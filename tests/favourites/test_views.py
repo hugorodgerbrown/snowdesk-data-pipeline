@@ -17,8 +17,9 @@ Covers:
                       non-HTMX → 400; unknown slug → 404; ungeocoded
                       resort → 422; rate-limited → 429.
   favourite_region_alerts (SNOW-1498) — anonymous → 403; non-HTMX → 400;
-                      rate-limited → 429; flag off → 404; unknown region
-                      → 404; on for an unfollowed region pins it and sends
+                      rate-limited POST → 429, GET never limited; flag
+                      off, no Account or unknown region → 404; GET reads
+                      the switch, no-store; on for an unfollowed region pins it and sends
                       HX-Trigger region-pin-changed; on/off for followed
                       places flips them and pins nothing; off deletes
                       nothing; the cap answers the switch, off, with the
@@ -3119,12 +3120,44 @@ class TestFavouriteRegionAlerts:
         region = MicroRegionFactory.create()
         assert client.post(_region_alerts_url(region.region_id)).status_code == 400
 
-    def test_get_is_refused(self, client: Client) -> None:
-        """POST only."""
+    def test_get_reads_the_switch_never_kept(self, client: Client) -> None:
+        """GET draws the reader's state, no-store, and writes nothing."""
+        user = self._signed_in(client)
+        region = MicroRegionFactory.create()
+        FavouriteFactory.create(user=user, region=region, region_pin=True)
+        resp = client.get(_region_alerts_url(region.region_id), **HTMX_HEADERS)
+        assert resp.status_code == 200
+        assert "no-store" in resp["Cache-Control"]
+        assert re.search(
+            r'id="region-alerts-toggle"[^>]*\bchecked\b', resp.content.decode()
+        )
+        assert Favourite.objects.for_user(user).count() == 1
+
+    def test_get_is_never_rate_limited(self, client: Client) -> None:
+        """Reading region after region never trips the switch's limit."""
         self._signed_in(client)
         region = MicroRegionFactory.create()
-        resp = client.get(_region_alerts_url(region.region_id), **HTMX_HEADERS)
+        url = _region_alerts_url(region.region_id)
+        for _ in range(12):
+            assert client.get(url, **HTMX_HEADERS).status_code == 200
+
+    def test_other_methods_are_refused(self, client: Client) -> None:
+        """GET and POST only."""
+        self._signed_in(client)
+        region = MicroRegionFactory.create()
+        resp = client.delete(_region_alerts_url(region.region_id), **HTMX_HEADERS)
         assert resp.status_code == 405
+
+    def test_no_account_gets_404(self, client: Client) -> None:
+        """A user with no Account has no alerts to switch."""
+        user = UserFactory.create()
+        client.force_login(user)
+        region = MicroRegionFactory.create()
+        resp = client.post(
+            _region_alerts_url(region.region_id), {"alerts": "on"}, **HTMX_HEADERS
+        )
+        assert resp.status_code == 404
+        assert not Favourite.objects.for_user(user).exists()
 
     def test_flag_off_gets_404(self, client: Client) -> None:
         """The endpoint does not exist while bulletin_alerts is off."""

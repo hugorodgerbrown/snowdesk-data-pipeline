@@ -25,7 +25,15 @@ the region sheet's "Sync with map terrain", which it sits directly above in
 the sheet (``public/partials/_region_sheet_body.html``). On the bulletin
 page it is the body's last block (``public/partials/_region_body.html``).
 
-The whole wrapper is the htmx target, swapped ``outerHTML`` with the
+TWO SHAPES. The bulletin page is publicly cached by its bulletin's ETag,
+and the map sheet's body is kept in memory, in the browser and offline, so
+neither can carry one reader's switch state: it would show the old state
+after the next flip. They render this with ``slot=True``, an empty
+placeholder that GETs ``favourites:region_alerts`` on load and is swapped
+for the switch itself (never kept: ``no-store``). Offline, the GET fails and
+the slot stays empty — there is nothing it could post to anyway.
+
+The switch's whole wrapper is the htmx target, swapped ``outerHTML`` with the
 switch in its new state from ``favourites:region_alerts``. Not a
 ``<form>``, so the CSRF token rides in ``hx-headers`` (as
 ``favourites/partials/_resort_favourite_button.html`` does), and the
@@ -34,7 +42,9 @@ when not.
 
 Context:
   alert_switch — ``on``, ``account_off`` and ``url``, from
-                 ``apps.favourites.services.region_alert_switch``.
+                 ``apps.favourites.services.region_alert_switch``; for the
+                 slot, ``url`` alone (``bulletin_panels._alert_switch``).
+  slot (bool, optional) — render the placeholder that loads the switch.
   switch_id (string, optional) — the switch input's DOM id. Defaults to
                  ``region-alerts-toggle``, the id map_region_sheet.js
                  watches; the component library passes namespaced ones.
@@ -42,29 +52,39 @@ Context:
                  region past the saved-pin limit; the limit line shows
                  under the switch, which is drawn off.
 {% endcomment %}
-<div
-    class="space-y-2"
-    data-testid="region-alerts-switch"
-    data-region-alerts-switch
-    hx-post="{{ alert_switch.url }}"
-    hx-trigger="change"
-    hx-include="find input"
-    hx-target="this"
-    hx-swap="outerHTML"
-    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
->
-    {% translate "Alerts for this region" as alerts_label %}
-    {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
-    {% if alert_switch.account_off %}
-        <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
-            {% url 'accounts:settings' as alert_settings_url %}
-            {% blocktrans trimmed with url=alert_settings_url %}
-                Alerts are off for your account. <a href="{{ url }}#settings-alerts" class="underline">Turn them on in
-                    settings</a>
-            {% endblocktrans %}
-        </p>
-    {% endif %}
-    {% if limit_reached %}
-        {% include "favourites/partials/_favourite_limit.html" only %}
-    {% endif %}
-</div>
+{% if slot %}
+    <div
+        data-testid="region-alerts-slot"
+        hx-get="{{ alert_switch.url }}"
+        hx-trigger="load"
+        hx-swap="outerHTML"
+    >
+    </div>
+{% else %}
+    <div
+        class="space-y-2"
+        data-testid="region-alerts-switch"
+        data-region-alerts-switch
+        hx-post="{{ alert_switch.url }}"
+        hx-trigger="change"
+        hx-include="find input"
+        hx-target="this"
+        hx-swap="outerHTML"
+        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+    >
+        {% translate "Alerts for this region" as alerts_label %}
+        {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
+        {% if alert_switch.account_off %}
+            <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
+                {% url 'accounts:settings' as alert_settings_url %}
+                {% blocktrans trimmed with url=alert_settings_url %}
+                    Alerts are off for your account. <a href="{{ url }}#settings-alerts" class="underline">Turn them on
+                        in settings</a>
+                {% endblocktrans %}
+            </p>
+        {% endif %}
+        {% if limit_reached %}
+            {% include "favourites/partials/_favourite_limit.html" only %}
+        {% endif %}
+    </div>
+{% endif %}
