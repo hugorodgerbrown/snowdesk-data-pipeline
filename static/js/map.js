@@ -5468,6 +5468,17 @@
     && !modeSuppressed('problem_terrain');
 
   /**
+   * The layer's ``raster-opacity``: the effective Bulletin opacity step,
+   * so the slopes are as strong as the region fill beside them and the 0
+   * step (or a suppression such as resort-edit mode) takes them off too.
+   *
+   * @returns {number}
+   */
+  const bulletinTerrainOpacity = () => BULLETIN_TERRAIN_CORE.rasterOpacity(
+    BULLETINS_CORE.effectiveOpacity(bulletinsVisibility),
+  );
+
+  /**
    * Tell the menu row, the region sheet's switch and the legend key that
    * the layer's state or its day moved.
    *
@@ -5575,7 +5586,9 @@
         minzoom: TERRAIN_CORE.MIN_ZOOM,
         layout: { visibility: bulletinTerrainShown() ? 'visible' : 'none' },
         paint: {
-          'raster-opacity': 1,
+          // The Bulletin opacity step, as the region fill (14 Nov 2026);
+          // applyBulletinsVisibility repaints it when the step moves.
+          'raster-opacity': bulletinTerrainOpacity(),
           // Categorical pixels, as the terrain filter's: never interpolate.
           'raster-resampling': 'nearest',
           'raster-fade-duration': 0,
@@ -7272,6 +7285,11 @@
       map.setLayoutProperty(
         'bulletin-groupings-line', 'visibility', effective ? 'visible' : 'none',
       );
+    }
+    // Problem terrain is the bulletin drawn on the slopes, so it follows the
+    // same step (Hugo, 14 Nov 2026).
+    if (BULLETIN_TERRAIN_ELIGIBLE && map.getLayer(BULLETIN_TERRAIN_LAYER_ID)) {
+      map.setPaintProperty(BULLETIN_TERRAIN_LAYER_ID, 'raster-opacity', bulletinTerrainOpacity());
     }
     // Mirror the EFFECTIVE step onto the control's five segments by direct
     // DOM write — the control

@@ -26,9 +26,9 @@ failed is never rated, so there the page's pick is used instead. The rules
 themselves are the service's, stored with the render model
 (``derived.terrain_rules``, SNOW-1341), so the feed computes nothing. A
 region with a bulletin but no rules (a low day, a favourable situation) is
-still listed, with an empty list: the client paints its steep ground as
-undescribed, never blank. A region with no bulletin that day, or none that
-built (SNOW-1368: a failed build describes nothing, so painting its steep
+still listed, with an empty list: the client classes its steep ground as
+undescribed and leaves it clear. A region with no bulletin that day, or none that
+built (SNOW-1368: a failed build describes nothing, so classing its steep
 ground as undescribed would claim the bulletin named nothing there), is
 left out, and keeps its danger colour.
 

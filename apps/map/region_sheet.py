@@ -108,8 +108,8 @@ def _problem_terrain_rules(
     ``None`` — so the sheet draws no switch — unless the terrain-class
     tiles are configured (the terrain filter's own gate), the region is
     inside their coverage, and the day has a bulletin. A bulletin that
-    describes no ground still gets the switch: its steep ground paints as
-    undescribed, never blank.
+    describes no ground still gets the switch: its steep ground is
+    undescribed, and left clear.
 
     Args:
         country: The region's ISO-2 country code.

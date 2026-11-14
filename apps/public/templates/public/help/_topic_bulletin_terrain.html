@@ -7,8 +7,9 @@ of the #help-topic-bulletin-terrain links in the region sheet and the map
 legend. Like the terrain
 filter's topic, this is where the layer's limits live: the sheet carries the
 switch, the key and one line, and links here for the rest. The most
-important paragraph is the one on undescribed ground — the layer paints it
-precisely so that it is not read as safe.
+important paragraph is the one on undescribed ground — the layer leaves it
+clear (14 Nov 2026; it was hatched), so the warning that clear is not safe
+lives here.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
@@ -26,10 +27,9 @@ precisely so that it is not read as safe.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-undescribed">
         {% blocktrans trimmed %}
-            <strong>Grey hatching is not &ldquo;safe&rdquo;.</strong> Steep ground that no problem describes is hatched
-            in warm grey rather than left blank. A bulletin&rsquo;s aspects and heights mark where a problem is most
-            pronounced, not a line beyond which it stops, so much of the steep ground on any day falls outside them and
-            can still slide.
+            <strong>Unpainted is not &ldquo;safe&rdquo;.</strong> Steep ground that no problem describes is left clear.
+            A bulletin&rsquo;s aspects and heights mark where a problem is most pronounced, not a line beyond which it
+            stops, so much of the steep ground on any day falls outside them and can still slide.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-undecided">
@@ -44,7 +44,7 @@ precisely so that it is not read as safe.
         {% blocktrans trimmed %}
             The terrain shows from zoom level 12, roughly a valley across the screen; further out the map shows each
             region&rsquo;s danger colour as usual, and switching it on from a region&rsquo;s panel takes the map there.
-            Ground the terrain data has nothing for is hatched in slate, the other way from the grey.
+            Ground the terrain data has nothing for is hatched in slate.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-automatic">

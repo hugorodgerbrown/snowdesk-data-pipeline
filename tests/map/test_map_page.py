@@ -2752,7 +2752,8 @@ def test_sync_with_map_terrain_is_on_the_bulletins_page() -> None:
     # level - it doesn't need repeating"); only the marks off it remain.
     assert "map-legend-swatch--terrain-very_high" not in legend
     assert "Same colours, on the slopes" in legend
-    assert "map-legend-swatch--terrain-undescribed" in legend
+    # Steep ground no problem describes is left clear (14 Nov 2026).
+    assert "map-legend-swatch--terrain-undescribed" not in legend
     assert "map-legend-swatch--terrain-nodata" in legend
     assert 'id="map-problem-terrain-strings-template"' not in content
 
@@ -3156,7 +3157,7 @@ def test_slopes_notice_renders_hidden_with_its_strings() -> None:
     # The fallback is the legend's whole-scale key.
     assert "data-slopes-notice-key" in card
     assert "map-legend-swatch--terrain-very_high" in card
-    assert "Additional steep terrain (>30°)" in text
+    assert "Additional steep terrain (>30°)" not in text
     assert "js/map_slopes_notice_core.js" in content
     assert "js/map_slopes_notice.js" in content
 
