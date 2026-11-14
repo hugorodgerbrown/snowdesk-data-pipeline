@@ -3133,6 +3133,32 @@ class TestFavouriteRegionAlerts:
         )
         assert Favourite.objects.for_user(user).count() == 1
 
+    def test_switch_re_reads_itself_when_a_pin_changes(self, client: Client) -> None:
+        """The outer wrapper GETs on region-pin-changed; the inner one POSTs.
+
+        So the map star's toggle refreshes an open sheet's switch, and the
+        POST swaps the wrapper rather than nesting a second one inside it.
+        """
+        self._signed_in(client)
+        region = MicroRegionFactory.create()
+        url = _region_alerts_url(region.region_id)
+        content = client.get(url, **HTMX_HEADERS).content.decode()
+        outer = re.search(r'<div[^>]*data-testid="region-alerts-switch"[^>]*>', content)
+        assert outer
+        tag = outer.group(0)
+        assert f'hx-get="{url}"' in tag
+        assert 'hx-trigger="region-pin-changed from:body"' in tag
+        assert 'hx-target="this"' in tag
+        assert 'hx-swap="outerHTML"' in tag
+        inner = re.search(r'<div[^>]*hx-post="[^"]*"[^>]*>', content)
+        assert inner
+        tag = inner.group(0)
+        assert f'hx-post="{url}"' in tag
+        assert 'hx-trigger="change"' in tag
+        assert 'hx-target="closest [data-region-alerts-switch]"' in tag
+        assert 'hx-swap="outerHTML"' in tag
+        assert content.index(outer.group(0)) < content.index(tag)
+
     def test_get_is_never_rate_limited(self, client: Client) -> None:
         """Reading region after region never trips the switch's limit."""
         self._signed_in(client)

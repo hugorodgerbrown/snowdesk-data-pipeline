@@ -33,6 +33,14 @@ placeholder that GETs ``favourites:region_alerts`` on load and is swapped
 for the switch itself (never kept: ``no-store``). Offline, the GET fails and
 the slot stays empty — there is nothing it could post to anyway.
 
+The switch is two divs. The outer one re-GETs itself on
+``region-pin-changed`` from the body, which fires when the map's star
+pins or unpins the region with the sheet open (map_region_panel.js
+dispatches it) and when this switch's own POST pinned the region (the
+response's ``HX-Trigger``; one extra GET, whose response triggers
+nothing, so it cannot loop). The inner one posts on change and swaps the
+outer one.
+
 The switch's whole wrapper is the htmx target, swapped ``outerHTML`` with the
 switch in its new state from ``favourites:region_alerts``. Not a
 ``<form>``, so the CSRF token rides in ``hx-headers`` (as
@@ -62,29 +70,36 @@ Context:
     </div>
 {% else %}
     <div
-        class="space-y-2"
         data-testid="region-alerts-switch"
         data-region-alerts-switch
-        hx-post="{{ alert_switch.url }}"
-        hx-trigger="change"
-        hx-include="find input"
+        hx-get="{{ alert_switch.url }}"
+        hx-trigger="region-pin-changed from:body"
         hx-target="this"
         hx-swap="outerHTML"
-        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
     >
-        {% translate "Alerts for this region" as alerts_label %}
-        {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
-        {% if alert_switch.account_off %}
-            <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
-                {% url 'accounts:settings' as alert_settings_url %}
-                {% blocktrans trimmed with url=alert_settings_url %}
-                    Alerts are off for your account. <a href="{{ url }}#settings-alerts" class="underline">Turn them on
-                        in settings</a>
-                {% endblocktrans %}
-            </p>
-        {% endif %}
-        {% if limit_reached %}
-            {% include "favourites/partials/_favourite_limit.html" only %}
-        {% endif %}
+        <div
+            class="space-y-2"
+            hx-post="{{ alert_switch.url }}"
+            hx-trigger="change"
+            hx-include="find input"
+            hx-target="closest [data-region-alerts-switch]"
+            hx-swap="outerHTML"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+        >
+            {% translate "Alerts for this region" as alerts_label %}
+            {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
+            {% if alert_switch.account_off %}
+                <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
+                    {% url 'accounts:settings' as alert_settings_url %}
+                    {% blocktrans trimmed with url=alert_settings_url %}
+                        Alerts are off for your account. <a href="{{ url }}#settings-alerts" class="underline">Turn them
+                            on in settings</a>
+                    {% endblocktrans %}
+                </p>
+            {% endif %}
+            {% if limit_reached %}
+                {% include "favourites/partials/_favourite_limit.html" only %}
+            {% endif %}
+        </div>
     </div>
 {% endif %}

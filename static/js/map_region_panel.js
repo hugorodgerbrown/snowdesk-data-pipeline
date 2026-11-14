@@ -235,7 +235,13 @@
         pinControl.setAttribute('aria-label', label);
         pinControl.setAttribute('title', label);
         window.pwaTelemetry?.emit('map.region.pin_toggled', { pinned: !!data.pinned });
-        loadPins();
+        // SNOW-1498: announced rather than loaded here. The listener below
+        // reloads the list (once), and the region sheet's "Alerts for this
+        // region" switch re-reads itself on the same event, since a pin
+        // carries the region's alerts.
+        document.body.dispatchEvent(
+          new CustomEvent('region-pin-changed', { detail: { region_id: currentRegionId } }),
+        );
       })
       .catch(() => {
         delete pinControl.dataset.pinBusy;
@@ -286,7 +292,9 @@
   // SNOW-1498: the region bulletin's "Alerts for this region" switch pins
   // the region when the reader follows no place in it. Its response says so
   // with `HX-Trigger: region-pin-changed`, which htmx fires on the switch
-  // and which bubbles here; the list is read again so the star fills.
+  // and which bubbles here; the list is read again so the star fills. The
+  // star's own toggle (above) announces the same event, so it is the one
+  // place the list reloads after any pin write.
   document.body.addEventListener('region-pin-changed', () => {
     loadPins();
   });
