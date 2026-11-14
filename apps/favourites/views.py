@@ -27,6 +27,10 @@ the map page's saved-pins feature (SNOW-413) and the favourite detail card
   was the SNOW-507 full page; a favourite is a map pin, not a document,
   so the URL now 301s to the pin's own weather page
   (``/weather/<short_id>/``), which the owner can always open.
+- ``favourite_region_alerts`` (POST) — SNOW-1498: a region bulletin's
+  "Alerts for this region" switch; switches the user's places in the
+  region on or off (pinning the region when they have none) and returns
+  the switch in its new state.
 - ``today`` (GET) — the Today panel's pinned regions and resorts (SNOW-1366).
 - ``places`` (GET) — the installed phone app's Places list: Today's regions
   with each region's dropped pins, and the pins in no region last
@@ -55,6 +59,7 @@ latitude/longitude in that order — ``(latitude, longitude)`` — matching
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 from typing import Any
 from uuid import UUID
@@ -87,6 +92,8 @@ from apps.favourites.services import (
     create_resort_favourite,
     delete_favourite,
     delete_region_favourite,
+    region_alert_switch,
+    set_region_alerts,
 )
 from apps.favourites.today import (
     build_places,
@@ -907,6 +914,92 @@ def favourite_region_toggle(request: HttpRequest, region_id: str) -> HttpRespons
         )
 
     return JsonResponse({"pinned": pinned})
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate="10/m", block=False)
+def favourite_region_alerts(request: HttpRequest, region_id: str) -> HttpResponse:
+    """Switch alerts for a region on or off; return the switch (SNOW-1498).
+
+    The control is ``public/partials/_region_alerts_switch.html`` at the
+    foot of a region's bulletin, on the bulletin page and in the map's
+    region sheet. It posts ``alerts=on`` when checked and nothing when not,
+    as a checkbox does, through ``hx-trigger="change"``.
+
+    The write is ``set_region_alerts``: it never touches account settings
+    and never deletes a place. When it had to pin the region, the response
+    carries ``HX-Trigger: region-pin-changed``, which
+    ``static/js/map_region_panel.js`` answers by reloading the pinned list,
+    so the map sheet's star fills.
+
+    Errors:
+        403 — anonymous request.
+        400 — non-HTMX request.
+        429 — rate limit exceeded (> 10 switches/min per user).
+        404 — the ``bulletin_alerts`` flag is off, or unknown ``region_id``.
+
+    Pinning past ``settings.FAVOURITES_MAX_PER_USER`` answers 200 with the
+    switch off and the saved-pin limit line under it (see below).
+
+    Args:
+        request: The incoming HTMX POST request.
+        region_id: The EAWS region identifier, from the URL.
+
+    Returns:
+        The switch partial in its new state, or an error.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before switching alerts.",
+            status=429,
+        )
+
+    if not waffle.flag_is_active(request, "bulletin_alerts"):
+        return HttpResponse("Not found.", status=404)
+
+    region = MicroRegion.objects.filter(region_id__iexact=region_id).first()
+    if region is None:
+        return HttpResponse("Region not found.", status=404)
+
+    on = request.POST.get("alerts") == "on"
+    try:
+        created = set_region_alerts(request.user, region, on)
+    except FavouriteLimitReached:
+        # A 200, not the 409 the other pin writes answer with: htmx swaps
+        # no 4xx by default, so a 409 would leave the switch drawn on over
+        # a write that never happened, with no word why. The switch comes
+        # back in its real state (off) with the limit line under it.
+        logger.info("Region alerts blocked: user=%s hit the cap", request.user.pk)
+        return render(
+            request,
+            "public/partials/_region_alerts_switch.html",
+            {
+                "alert_switch": region_alert_switch(request.user, region),
+                "limit_reached": True,
+            },
+        )
+    analytics.track(
+        "region_alerts_on" if on else "region_alerts_off",
+        user_identity(request.user),
+        {"region_id": region.region_id, "pinned": created},
+        page=analytics.page_of(request),
+    )
+
+    response = render(
+        request,
+        "public/partials/_region_alerts_switch.html",
+        {"alert_switch": region_alert_switch(request.user, region)},
+    )
+    if created:
+        response["HX-Trigger"] = json.dumps(
+            {"region-pin-changed": {"region_id": region.region_id}}
+        )
+    return response
 
 
 @require_htmx

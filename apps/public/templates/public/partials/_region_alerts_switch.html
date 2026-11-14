@@ -1,0 +1,70 @@
+{% load i18n %}
+{% comment %}
+public/partials/_region_alerts_switch.html — the "Alerts for this region"
+switch at the foot of a region's bulletin (SNOW-1498).
+
+It replaced SNOW-1325's one line ("You get alerts for this region." /
+"Turn on alerts"), which told the reader about alerts and left them to
+find the place to change them. The switch IS that place for this region:
+
+  - on when a place the reader follows in the region — a region pin, or a
+    saved resort in it — has its alerts on;
+  - turning it on switches those places' alerts on, or, with none, pins
+    the region with its alerts on (the map sheet's star then fills: the
+    response's ``HX-Trigger: region-pin-changed`` makes
+    ``static/js/map_region_panel.js`` reload the pinned list);
+  - turning it off switches their alerts off. It never deletes a place,
+    and never changes the account's own alert settings.
+
+While the account's alerts are off (``Account.notify_when`` OFF) the
+switch still works, and a line under it says nothing is sent until they
+are turned on in settings.
+
+The strip is ``includes/_map_overlay_toggle.html``, the same grey strip as
+the region sheet's "Sync with map terrain", which it sits directly above in
+the sheet (``public/partials/_region_sheet_body.html``). On the bulletin
+page it is the body's last block (``public/partials/_region_body.html``).
+
+The whole wrapper is the htmx target, swapped ``outerHTML`` with the
+switch in its new state from ``favourites:region_alerts``. Not a
+``<form>``, so the CSRF token rides in ``hx-headers`` (as
+``favourites/partials/_resort_favourite_button.html`` does), and the
+switch is sent through ``hx-include``: ``alerts=on`` when checked, nothing
+when not.
+
+Context:
+  alert_switch — ``on``, ``account_off`` and ``url``, from
+                 ``apps.favourites.services.region_alert_switch``.
+  switch_id (string, optional) — the switch input's DOM id. Defaults to
+                 ``region-alerts-toggle``, the id map_region_sheet.js
+                 watches; the component library passes namespaced ones.
+  limit_reached (bool, optional) — turning it on would have pinned the
+                 region past the saved-pin limit; the limit line shows
+                 under the switch, which is drawn off.
+{% endcomment %}
+<div
+    class="space-y-2"
+    data-testid="region-alerts-switch"
+    data-region-alerts-switch
+    hx-post="{{ alert_switch.url }}"
+    hx-trigger="change"
+    hx-include="find input"
+    hx-target="this"
+    hx-swap="outerHTML"
+    hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+>
+    {% translate "Alerts for this region" as alerts_label %}
+    {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
+    {% if alert_switch.account_off %}
+        <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
+            {% url 'accounts:settings' as alert_settings_url %}
+            {% blocktrans trimmed with url=alert_settings_url %}
+                Alerts are off for your account. <a href="{{ url }}#settings-alerts" class="underline">Turn them on in
+                    settings</a>
+            {% endblocktrans %}
+        </p>
+    {% endif %}
+    {% if limit_reached %}
+        {% include "favourites/partials/_favourite_limit.html" only %}
+    {% endif %}
+</div>

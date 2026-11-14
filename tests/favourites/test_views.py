@@ -16,6 +16,14 @@ Covers:
                       409 with the limit partial; anonymous → 403;
                       non-HTMX → 400; unknown slug → 404; ungeocoded
                       resort → 422; rate-limited → 429.
+  favourite_region_alerts (SNOW-1498) — anonymous → 403; non-HTMX → 400;
+                      rate-limited → 429; flag off → 404; unknown region
+                      → 404; on for an unfollowed region pins it and sends
+                      HX-Trigger region-pin-changed; on/off for followed
+                      places flips them and pins nothing; off deletes
+                      nothing; the cap answers the switch, off, with the
+                      limit line; account alerts off → the switch still
+                      works, says so and leaves the account alone.
   favourite_rename — owner isolation (user A cannot rename user B's pin);
                       name over max_length → 400; updated_at advances.
   favourite_delete — owner isolation (user A cannot delete user B's pin);
@@ -89,12 +97,14 @@ from django.utils import timezone as django_timezone
 from freezegun import freeze_time
 from waffle.testutils import override_flag
 
+from apps.accounts.models import Account
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.favourites.models import Favourite
 from apps.locations.models import Location
 from apps.regions.models import Resort
 from apps.weather.models import Weather
 from tests.factories import (
+    AccountFactory,
     BulletinFactory,
     FavouriteFactory,
     LocationFactory,
@@ -3072,3 +3082,160 @@ class TestPlacesView:
         response = client.get(PLACES_URL, **HTMX_HEADERS)
         assert "X-Data-Generated-At" in response
         assert "X-Data-Unsafe-After" not in response
+
+
+def _region_alerts_url(region_id: str) -> str:
+    """Build the region alerts switch URL for a region id (SNOW-1498)."""
+    return f"/favourites/partials/region/{region_id}/alerts/"
+
+
+@pytest.mark.django_db
+class TestFavouriteRegionAlerts:
+    """SNOW-1498: the "Alerts for this region" switch's endpoint."""
+
+    @pytest.fixture(autouse=True)
+    def _flag_on(self) -> Any:
+        """Turn bulletin_alerts on; a test that needs it off overrides it."""
+        with override_flag("bulletin_alerts", active=True):
+            yield
+
+    def _signed_in(
+        self, client: Client, notify_when: str = Account.NotifyWhen.CHANGES
+    ) -> Any:
+        """Sign in a user with an Account and return the user."""
+        account = AccountFactory.create(notify_when=notify_when)
+        client.force_login(account.user)
+        return account.user
+
+    def test_anonymous_gets_403(self, client: Client) -> None:
+        """No user, no write."""
+        region = MicroRegionFactory.create()
+        resp = client.post(_region_alerts_url(region.region_id), **HTMX_HEADERS)
+        assert resp.status_code == 403
+
+    def test_non_htmx_gets_400(self, client: Client) -> None:
+        """Invariant 4: require_htmx rejects a plain request."""
+        self._signed_in(client)
+        region = MicroRegionFactory.create()
+        assert client.post(_region_alerts_url(region.region_id)).status_code == 400
+
+    def test_get_is_refused(self, client: Client) -> None:
+        """POST only."""
+        self._signed_in(client)
+        region = MicroRegionFactory.create()
+        resp = client.get(_region_alerts_url(region.region_id), **HTMX_HEADERS)
+        assert resp.status_code == 405
+
+    def test_flag_off_gets_404(self, client: Client) -> None:
+        """The endpoint does not exist while bulletin_alerts is off."""
+        user = self._signed_in(client)
+        region = MicroRegionFactory.create()
+        with override_flag("bulletin_alerts", active=False):
+            resp = client.post(
+                _region_alerts_url(region.region_id), {"alerts": "on"}, **HTMX_HEADERS
+            )
+        assert resp.status_code == 404
+        assert not Favourite.objects.for_user(user).exists()
+
+    def test_unknown_region_gets_404(self, client: Client) -> None:
+        """A well-formed id with no region behind it."""
+        self._signed_in(client)
+        resp = client.post(_region_alerts_url("CH-9999"), **HTMX_HEADERS)
+        assert resp.status_code == 404
+
+    def test_rate_limited_gets_429(self, client: Client) -> None:
+        """Past 10 a minute, a 429 and no write."""
+        user = self._signed_in(client)
+        region = MicroRegionFactory.create()
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            resp = client.post(
+                _region_alerts_url(region.region_id), {"alerts": "on"}, **HTMX_HEADERS
+            )
+        assert resp.status_code == 429
+        assert not Favourite.objects.for_user(user).exists()
+
+    def test_on_for_an_unfollowed_region_pins_it(self, client: Client) -> None:
+        """A region pin with alerts on, the switch on, and the map told."""
+        user = self._signed_in(client)
+        region = MicroRegionFactory.create()
+        with patch("apps.favourites.views.analytics.track") as track:
+            resp = client.post(
+                _region_alerts_url(region.region_id), {"alerts": "on"}, **HTMX_HEADERS
+            )
+        assert resp.status_code == 200
+        pin = Favourite.objects.for_user(user).region_pins().get()
+        assert pin.region == region and pin.alerts
+        assert json.loads(resp["HX-Trigger"]) == {
+            "region-pin-changed": {"region_id": region.region_id}
+        }
+        content = resp.content.decode()
+        assert 'data-testid="region-alerts-switch"' in content
+        assert re.search(r'id="region-alerts-toggle"[^>]*\bchecked\b', content)
+        assert track.call_args.args[0] == "region_alerts_on"
+
+    def test_on_and_off_for_followed_places_pin_nothing(self, client: Client) -> None:
+        """A saved resort in the region flips on, then off, and stays saved."""
+        user = self._signed_in(client)
+        region = MicroRegionFactory.create()
+        saved = FavouriteFactory.create(
+            user=user, resort=ResortFactory.create(region=region), alerts=False
+        )
+        url = _region_alerts_url(region.region_id)
+        resp = client.post(url, {"alerts": "on"}, **HTMX_HEADERS)
+        assert resp.status_code == 200
+        assert "HX-Trigger" not in resp
+        saved.refresh_from_db()
+        assert saved.alerts
+        with patch("apps.favourites.views.analytics.track") as track:
+            resp = client.post(url, {}, **HTMX_HEADERS)
+        assert resp.status_code == 200
+        saved.refresh_from_db()
+        assert not saved.alerts
+        assert list(Favourite.objects.for_user(user)) == [saved]
+        assert not re.search(
+            r'id="region-alerts-toggle"[^>]*\bchecked\b', resp.content.decode()
+        )
+        assert track.call_args.args[0] == "region_alerts_off"
+
+    def test_off_never_deletes_a_region_pin(self, client: Client) -> None:
+        """Off keeps the star: the pin stays, with its alerts off."""
+        user = self._signed_in(client)
+        region = MicroRegionFactory.create()
+        pin = FavouriteFactory.create(user=user, region=region, region_pin=True)
+        client.post(_region_alerts_url(region.region_id), {}, **HTMX_HEADERS)
+        pin.refresh_from_db()
+        assert pin.alerts is False
+
+    def test_cap_answers_the_switch_off_with_the_limit_line(
+        self, client: Client, settings: Any
+    ) -> None:
+        """At the saved-pin limit the switch comes back off, saying why."""
+        settings.FAVOURITES_MAX_PER_USER = 1
+        user = self._signed_in(client)
+        FavouriteFactory.create(user=user)
+        region = MicroRegionFactory.create()
+        resp = client.post(
+            _region_alerts_url(region.region_id), {"alerts": "on"}, **HTMX_HEADERS
+        )
+        assert resp.status_code == 200
+        content = resp.content.decode()
+        assert "saved-pin limit" in content
+        assert not re.search(r'id="region-alerts-toggle"[^>]*\bchecked\b', content)
+        assert not Favourite.objects.for_user(user).region_pins().exists()
+
+    def test_account_alerts_off_still_switches_and_says_so(
+        self, client: Client
+    ) -> None:
+        """notify_when OFF: the write happens, the line shows, OFF stays."""
+        user = self._signed_in(client, Account.NotifyWhen.OFF)
+        region = MicroRegionFactory.create()
+        resp = client.post(
+            _region_alerts_url(region.region_id), {"alerts": "on"}, **HTMX_HEADERS
+        )
+        assert resp.status_code == 200
+        assert Favourite.objects.for_user(user).region_pins().get().alerts
+        content = resp.content.decode()
+        assert "Alerts are off for your account." in content
+        assert "/account/settings/#settings-alerts" in content
+        user.account.refresh_from_db()
+        assert user.account.notify_when == Account.NotifyWhen.OFF

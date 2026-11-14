@@ -53,6 +53,12 @@ urlpatterns = [
         views.favourite_region_toggle,
         name="region_toggle",
     ),
+    # SNOW-1498: a region bulletin's "Alerts for this region" switch.
+    path(
+        "partials/region/<region_id:region_id>/alerts/",
+        views.favourite_region_alerts,
+        name="region_alerts",
+    ),
     path(
         "partials/<uuid:uuid>/rename/",
         views.favourite_rename,
