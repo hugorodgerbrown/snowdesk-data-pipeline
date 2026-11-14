@@ -11,7 +11,7 @@ One message per person per run, naming every place whose bulletin is new
 or has changed. Push first; email when no device can show a notification,
 or always if the person asks. Phase A of the roadmap (SNOW-937).
 
-**Going public (SNOW-1361).** The settings, the region-panel prompt and the
+**Going public (SNOW-1361).** The settings, the region alerts switch and the
 since strip stay behind the `bulletin_alerts` flag, which is widened in the
 admin rather than in code. The scheduled sender is behind the
 `schedule_send_bulletin_alerts` switch. "Going public" records the order.
@@ -28,11 +28,26 @@ admin rather than in code. The scheduled sender is behind the
 | Email | Sent from `ALERTS_FROM_EMAIL` via a django-tasks worker, with one-click `List-Unsubscribe` | `apps/accounts/services/alert_email.py` |
 | Landing | Every alert lands on the Today page, `/today/`: a card per place, A–Z, with the detail; tomorrow once any followed place has it (SNOW-1497). `/today/<day>/` takes that day as today; `/alerts/<day>/` redirects there | `apps/public/alert_views.py` (`today`, `alerts_day`), `alerts.today_target`, `public/today.html` |
 | Since strip | "Since Friday" sentences at the top of the region body, same words as the alert | `templates/includes/_since_strip.html`, `public.bulletin_panels._since_strip` |
+| Region switch | "Alerts for this region" at the foot of every region's bulletin, signed in (SNOW-1498): on when a place in the region has alerts on; on switches them on or pins the region, off switches them off and deletes nothing. Never touches `notify_when` | `favourites.services.set_region_alerts`, `region_alert_switch`; `favourites:region_alerts`; `public/partials/_region_alerts_switch.html` |
 | Settings | Mode, email, this device, and a switch per place | `apps/accounts/alert_views.py`, `_alert_settings.html`, `alerts_optin.js` |
 | Dot | The Today sun in the map's date row shows a red dot (per device) while the newest message of the past week is one this device has not opened Today since; drawn only for an account with alerts on. The bell that listed the messages was retired by SNOW-1366 | `alerts.recent_alerts`, `accounts:alert_recent` (`/account/alerts/recent/`), `alert_views.alert_list_url`, `static/js/today_panel.js` |
 | Replay | A real season's alerts for one region, in delivery order | `services/replay.py`, `replay_bulletin_alerts`, staff `/_alerts-replay/` |
 
 ## Rules
+
+- **The region switch (SNOW-1498).** Every region's bulletin, on its page
+  and in the map's region sheet (above "Sync with map terrain"), ends with
+  an "Alerts for this region" switch for a signed-in reader while the
+  `bulletin_alerts` flag is on. It is on when a region pin on the region,
+  or a saved resort in it, has `Favourite.alerts` on. Turning it on flips
+  those places on, or, with none, pins the region with its alerts on, and
+  the response's `HX-Trigger: region-pin-changed` makes the map's star
+  fill. Turning it off flips them off and never deletes a place. It never
+  changes `Account.notify_when`: while that is off, a line under the
+  switch says so and links to settings. The page and the sheet are cached
+  (the page by its bulletin's ETag; the sheet in memory, in the browser
+  and offline), so they carry only a slot that GETs the switch, `no-store`,
+  on load. It replaced SNOW-1325's one-line prompt.
 
 - **Off until chosen.** `Account.notify_when` defaults to `OFF`. Email is
   the fallback, so a default of on would email people who never asked.
