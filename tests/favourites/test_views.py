@@ -3217,13 +3217,11 @@ class TestFavouriteRegionAlerts:
         resp = client.post(url, {"alerts": "on"}, **HTMX_HEADERS)
         assert resp.status_code == 200
         assert "HX-Trigger" not in resp
-        saved.refresh_from_db()
-        assert saved.alerts
+        assert Favourite.objects.get(pk=saved.pk).alerts
         with patch("apps.favourites.views.analytics.track") as track:
             resp = client.post(url, {}, **HTMX_HEADERS)
         assert resp.status_code == 200
-        saved.refresh_from_db()
-        assert not saved.alerts
+        assert not Favourite.objects.get(pk=saved.pk).alerts
         assert list(Favourite.objects.for_user(user)) == [saved]
         assert not re.search(
             r'id="region-alerts-toggle"[^>]*\bchecked\b', resp.content.decode()

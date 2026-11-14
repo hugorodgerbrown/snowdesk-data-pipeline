@@ -61,7 +61,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import waffle
@@ -116,6 +116,9 @@ from apps.weather.services.nearest import nearest_forecast
 from apps.weather.services.weather_display import (
     build_weather_display,
 )
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -922,7 +925,11 @@ def favourite_region_toggle(request: HttpRequest, region_id: str) -> HttpRespons
 
 
 def _region_alerts_response(
-    request: HttpRequest, region: MicroRegion, *, limit_reached: bool = False
+    request: HttpRequest,
+    user: "User",
+    region: MicroRegion,
+    *,
+    limit_reached: bool = False,
 ) -> HttpResponse:
     """Render the region alerts switch in its current state, never kept.
 
@@ -931,6 +938,7 @@ def _region_alerts_response(
 
     Args:
         request: The incoming request.
+        user: The signed-in reader.
         region: The region the switch is for.
         limit_reached: Show the saved-pin limit line under the switch.
 
@@ -942,7 +950,7 @@ def _region_alerts_response(
         request,
         "public/partials/_region_alerts_switch.html",
         {
-            "alert_switch": region_alert_switch(request.user, region),
+            "alert_switch": region_alert_switch(user, region),
             "limit_reached": limit_reached,
         },
     )
@@ -1013,14 +1021,16 @@ def favourite_region_alerts(request: HttpRequest, region_id: str) -> HttpRespons
         return HttpResponse("Region not found.", status=404)
 
     if request.method == "GET":
-        return _region_alerts_response(request, region)
+        return _region_alerts_response(request, request.user, region)
 
     on = request.POST.get("alerts") == "on"
     try:
         created = set_region_alerts(request.user, region, on)
     except FavouriteLimitReached:
         logger.info("Region alerts blocked: user=%s hit the cap", request.user.pk)
-        return _region_alerts_response(request, region, limit_reached=True)
+        return _region_alerts_response(
+            request, request.user, region, limit_reached=True
+        )
     analytics.track(
         "region_alerts_on" if on else "region_alerts_off",
         user_identity(request.user),
@@ -1028,7 +1038,7 @@ def favourite_region_alerts(request: HttpRequest, region_id: str) -> HttpRespons
         page=analytics.page_of(request),
     )
 
-    response = _region_alerts_response(request, region)
+    response = _region_alerts_response(request, request.user, region)
     if created:
         response["HX-Trigger"] = json.dumps(
             {"region-pin-changed": {"region_id": region.region_id}}
