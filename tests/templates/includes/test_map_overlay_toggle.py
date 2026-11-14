@@ -29,7 +29,7 @@ def _input_tag(html: str) -> str:
         The input tag's source.
 
     """
-    tags = re.findall(r"<input\b[^>]*>", html)
+    tags: list[str] = re.findall(r"<input\b[^>]*>", html)
     assert len(tags) == 1, tags
     return tags[0]
 
