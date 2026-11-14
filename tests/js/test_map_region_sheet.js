@@ -10,7 +10,8 @@
  * resort named in it opens the resort's own sheet rather than leaving the
  * map (SNOW-1161). While the timeline plays (SNOW-1239) the sheet stays open
  * under a "Playback in progress" band, fetches nothing, and loads once on
- * stop.
+ * stop. Every painted body is handed to htmx, so its "Alerts for this
+ * region" slot loads (SNOW-1498).
  *
  * The module wires itself at import against the elements present then, and
  * its listeners live on `document` for the rest of the file, so the page is
@@ -838,6 +839,23 @@ describe('a tap on a report\'s pin (SNOW-1291)', () => {
 
 
 // Last in the file: a report change stamps every later body URL with `r=`.
+describe('a painted body is handed to htmx (SNOW-1498)', () => {
+  it('processes each paint, fetched or kept, so its alerts slot loads', async () => {
+    const process = vi.fn();
+    vi.stubGlobal('htmx', { process });
+    select('CH-4115', 'tap');
+    await settle();
+    expect(process).toHaveBeenCalledWith(sheet);
+    process.mockClear();
+    select(null);
+    // A kept body is painted with no request, and still processed: the
+    // slot, not the switch, is what was kept.
+    select('CH-4115', 'tap');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(process).toHaveBeenCalledWith(sheet);
+  });
+});
+
 describe('a report filed or removed (SNOW-1295)', () => {
   afterEach(() => {
     localStorage.removeItem('snowdesk.reports.epoch');

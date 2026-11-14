@@ -283,6 +283,14 @@
     ready: ensurePins,
   });
 
+  // SNOW-1498: the region bulletin's "Alerts for this region" switch pins
+  // the region when the reader follows no place in it. Its response says so
+  // with `HX-Trigger: region-pin-changed`, which htmx fires on the switch
+  // and which bubbles here; the list is read again so the star fills.
+  document.body.addEventListener('region-pin-changed', () => {
+    loadPins();
+  });
+
   mirrorLabel();
   // Load the list at boot for a signed-in user, not on first use: the pin
   // roundel is in the header from the first paint and its state comes from
