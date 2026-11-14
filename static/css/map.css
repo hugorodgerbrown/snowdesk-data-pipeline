@@ -3461,28 +3461,18 @@ html[data-route-drawing] #map-slopes-notice {
     );
 }
 
-/* SNOW-979: the region sheet's problem-terrain key. A problem's ground is
-   its EAWS colour at the two-thirds the map paints it at
-   (bulletin_terrain_core.js FILL_ALPHA); steep ground no problem describes
-   is a hatch the other way from no data, and warm; ground a problem
-   describes but cannot be placed is a flat grey at the map's ~43%. */
-.map-legend-swatch--terrain-low          { background: color-mix(in srgb, var(--color-eaws-low) 68%, transparent); }
-.map-legend-swatch--terrain-moderate     { background: color-mix(in srgb, var(--color-eaws-moderate) 68%, transparent); }
-.map-legend-swatch--terrain-considerable { background: color-mix(in srgb, var(--color-eaws-considerable) 68%, transparent); }
-.map-legend-swatch--terrain-high         { background: color-mix(in srgb, var(--color-eaws-high) 68%, transparent); }
-.map-legend-swatch--terrain-very_high    { background: color-mix(in srgb, var(--color-eaws-very-high) 68%, transparent); }
+/* SNOW-979: the region sheet's problem-terrain key. The map paints a
+   problem's ground at the Bulletin opacity step (bulletin_terrain_core.js
+   rasterOpacity), so the key shows the default step, half; ground a problem
+   describes but cannot be placed is the grey at two-thirds of that. Steep
+   ground no problem describes is left clear on the map and has no row. */
+.map-legend-swatch--terrain-low          { background: color-mix(in srgb, var(--color-eaws-low) 50%, transparent); }
+.map-legend-swatch--terrain-moderate     { background: color-mix(in srgb, var(--color-eaws-moderate) 50%, transparent); }
+.map-legend-swatch--terrain-considerable { background: color-mix(in srgb, var(--color-eaws-considerable) 50%, transparent); }
+.map-legend-swatch--terrain-high         { background: color-mix(in srgb, var(--color-eaws-high) 50%, transparent); }
+.map-legend-swatch--terrain-very_high    { background: color-mix(in srgb, var(--color-eaws-very-high) 50%, transparent); }
 .map-legend-swatch--terrain-undecided {
-    background: color-mix(in srgb, var(--color-bulletin-terrain-undecided) 43%, transparent);
-}
-.map-legend-swatch--terrain-undescribed {
-    /* The map's strokes where (px - py) is constant: "\", a 45deg gradient. */
-    background: repeating-linear-gradient(
-        45deg,
-        var(--color-bulletin-terrain-undescribed) 0,
-        var(--color-bulletin-terrain-undescribed) 1.5px,
-        transparent 1.5px,
-        transparent 4px
-    );
+    background: color-mix(in srgb, var(--color-bulletin-terrain-undecided) 32%, transparent);
 }
 
 /* SNOW-1017: the route's two kinds of leg, drawn as the lines they are —

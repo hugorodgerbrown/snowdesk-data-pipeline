@@ -532,7 +532,7 @@ class TestProblemTerrainSwitch:
         key = content[content.index("data-region-sheet-terrain-key") :]
         assert "map-legend-swatch--terrain-considerable" in key
         assert "Considerable problem" in _text(key)
-        assert "Additional steep terrain (>30°)" in _text(key)
+        assert "Additional steep terrain (>30°)" not in _text(key)
         # No undecided rule, so no undecided swatch.
         assert "map-legend-swatch--terrain-undecided" not in key
 
@@ -617,7 +617,7 @@ class TestProblemTerrainSwitch:
     def test_switch_on_a_day_whose_bulletin_describes_no_ground(
         self, client: Client, settings: Any
     ) -> None:
-        """No rules is not no switch: steep ground paints as undescribed."""
+        """No rules is not no switch: steep ground is undescribed."""
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         _rated_today(region)
@@ -628,7 +628,7 @@ class TestProblemTerrainSwitch:
         assert 'data-testid="region-sheet-terrain"' in content
         key = content[content.index("data-region-sheet-terrain-key") :]
         assert "map-legend-swatch--terrain-considerable" not in key
-        assert "Additional steep terrain (>30°)" in _text(key)
+        assert "Additional steep terrain (>30°)" not in _text(key)
 
     def test_no_switch_on_a_day_without_a_bulletin(
         self, client: Client, settings: Any
@@ -1088,11 +1088,11 @@ class TestSlopesNoticeKey:
         # Only the levels this bulletin paints: not the whole scale.
         assert "map-legend-swatch--terrain-high" not in content
         assert "map-legend-swatch--terrain-undecided" not in content
-        assert content.index("terrain-considerable") < content.index(
-            "terrain-undescribed"
-        )
-        assert content.index("terrain-undescribed") < content.index("terrain-nodata")
-        assert "Additional steep terrain (>30°)" in _text(content)
+        assert content.index("terrain-considerable") < content.index("terrain-nodata")
+        # Steep ground no problem describes is left clear (14 Nov 2026), so
+        # it has no row.
+        assert "terrain-undescribed" not in content
+        assert "Additional steep terrain (>30°)" not in _text(content)
         assert "No terrain data" in _text(content)
         assert "private" in response["Cache-Control"]
 

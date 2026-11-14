@@ -868,7 +868,7 @@ class TestBulletinTerrainHelpTopic:
         )
 
     def test_topic_states_each_limit(self, client: Client) -> None:
-        """Grey is not safe, undecided ground, no runout, not a verdict,
+        """Unpainted is not safe, undecided ground, no runout, not a verdict,
         Switzerland only — each a distinct thing to get wrong.
         """
         content = client.get(reverse("public:help")).content

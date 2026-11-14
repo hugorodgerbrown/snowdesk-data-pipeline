@@ -156,7 +156,7 @@ class TestPayload:
         }
 
     def test_a_bulletin_without_problems_is_listed_empty(self, settings: Any) -> None:
-        """Its steep ground paints as undescribed, never blank."""
+        """Its steep ground is undescribed, and the client leaves it clear."""
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         today = timezone.localdate()
         region = MicroRegionFactory.create()

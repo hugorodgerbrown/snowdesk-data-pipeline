@@ -249,13 +249,15 @@ describe('the key swatches', () => {
   };
   const stripes = (angle) => ({ 45: 'difference', 135: 'sum' })[angle];
 
-  it('draws no data and steep-not-described the way the map strokes them', () => {
-    // Hugo, 23 Oct: the key's two hatches were swapped against the map.
-    const steep = [2500 >> 8, 2500 & 255, (4 << 5) | 8, 255];
+  it('draws no data the way the map strokes it', () => {
+    // Hugo, 23 Oct: the key's hatches were swapped against the map.
     const nodata = [0, 0, 255, 255];
     expect(stripes(swatchAngle('terrain-nodata'))).toBe(painted(core.STATE.NODATA, nodata));
-    expect(stripes(swatchAngle('terrain-undescribed'))).toBe(painted(core.STATE.UNDESCRIBED, steep));
-    expect(swatchAngle('terrain-nodata')).not.toBe(swatchAngle('terrain-undescribed'));
+  });
+
+  it('has no swatch for steep ground no problem describes', () => {
+    // Hugo, 14 Nov 2026: the hatch went from the map, so from the key too.
+    expect(readFileSync('static/css/map.css', 'utf8')).not.toContain('terrain-undescribed');
   });
 });
 
@@ -275,7 +277,7 @@ describe('palette', () => {
     expect(core.PALETTE).toHaveLength(core.STATE.DESCRIBED_BASE + 6);
   });
 
-  it('hatches undescribed ground the other way from no data', () => {
+  it('leaves undescribed ground clear', () => {
     const size = 256;
     const src = new Uint8ClampedArray(size * size * 4);
     // Row 0: one steep south-facing pixel per column, so every pixel is UNDESCRIBED.
@@ -288,8 +290,28 @@ describe('palette', () => {
     const out = new Uint8ClampedArray(src.length);
     terrain.paintTile(src, out, core.createClassifier([]), core.PALETTE, { z: 13, x: 0, y: 0 });
     const alphaAt = (px, py) => out[(py * size + px) * 4 + 3];
-    // The 135° hatch: px - py ≡ 0 (mod 8) is a stroke; px + py ≡ 0 is not, off the diagonal.
-    expect(alphaAt(9, 1)).toBeGreaterThan(0);
-    expect(alphaAt(7, 1)).toBe(0);
+    // Hugo, 14 Nov 2026: the warm-grey hatch was "very distracting".
+    let painted = 0;
+    for (let i = 3; i < out.length; i += 4) if (out[i] > 0) painted += 1;
+    expect(painted).toBe(0);
+  });
+
+  it('paints the described colours opaque, for the layer to fade', () => {
+    for (const id of ['low', 'moderate', 'considerable', 'high', 'very_high']) {
+      expect(core.PALETTE.find((e) => e.id === id).rgba[3], id).toBe(255);
+    }
+  });
+});
+
+describe('rasterOpacity', () => {
+  it('is the Bulletin opacity step', () => {
+    for (const step of [0, 0.25, 0.5, 0.75, 1]) expect(core.rasterOpacity(step)).toBe(step);
+  });
+
+  it('clamps to 0–1, and reads junk as off', () => {
+    expect(core.rasterOpacity(1.5)).toBe(1);
+    expect(core.rasterOpacity(-1)).toBe(0);
+    expect(core.rasterOpacity(undefined)).toBe(0);
+    expect(core.rasterOpacity(Number.NaN)).toBe(0);
   });
 });

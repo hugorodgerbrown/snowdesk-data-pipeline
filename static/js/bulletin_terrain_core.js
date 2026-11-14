@@ -19,14 +19,21 @@
  *                 problem that admits it;
  *   UNDECIDED   — ground a problem describes but the pixel test cannot
  *                 place (a treeline band, a prose-only trait), a flat grey;
- *   UNDESCRIBED — steep ground no problem describes, a warm-grey hatch;
+ *   UNDESCRIBED — steep ground no problem describes, left clear;
  *   NODATA      — no terrain data, the terrain filter's own slate hatch.
  *
- * A bulletin's aspects and heights mark its core zone, not a boundary, so
- * UNDESCRIBED is not "safe": it is painted precisely so it cannot be read
- * as blank. Ground under 30° and level ground are left transparent, and so
- * is everything outside the region. See
+ * UNDESCRIBED was a warm-grey hatch until 14 Nov 2026, painted so it could
+ * not be read as blank. Hugo found it "very distracting" over every steep
+ * slope, so it paints nothing now; the help topic carries the warning that
+ * clear steep ground is not safe. The state stays, so the classifier still
+ * says why a pixel is clear. Ground under 30° and level ground are left
+ * transparent, and so is everything outside the region. See
  * docs/decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md.
+ *
+ * OPACITY. The described colours are painted opaque here and the map's
+ * layer takes its `raster-opacity` from the Bulletin opacity step, so a
+ * problem's slope reads at the strength the region around it does
+ * (`rasterOpacity`).
  *
  * CLIPPING. `regionMask` rasterises one region's boundary into a tile's
  * pixel grid (even-odd scanline fill, sampled at pixel centres, in Web
@@ -46,6 +53,7 @@
  * Exports (frozen `self.pwaBulletinTerrainCore`):
  *
  *   PROTOCOL / STEEP_BAND / STATE / PALETTE / FILL_ALPHA
+ *   rasterOpacity(step)          → the layer's raster-opacity
  *   normaliseRules(raw)          → Rule[]
  *   normaliseDay(raw)            → Day (the /api/problem-terrain/ payload)
  *   createClassifier(rules)      → (cell) => PALETTE index
@@ -121,11 +129,35 @@
   });
 
   /**
-   * How opaque the described colours are: about two-thirds, so the
-   * hillshade still shapes the ground under them (mockup option 1, Hugo,
-   * 22 Oct).
+   * How opaque the described colours are in the tile: fully. The Bulletin
+   * opacity step is the one control of how strong they read (Hugo, 14 Nov
+   * 2026: "when problem terrain is shown it should obey the opacity"), so
+   * the strength comes from the layer's `raster-opacity` — see
+   * `rasterOpacity`. At the default step (0.5) that is half strength, the
+   * same as the region fill beside it; it was a fixed two-thirds before
+   * (mockup option 1, Hugo, 22 Oct).
    */
-  const FILL_ALPHA = 173;
+  const FILL_ALPHA = 255;
+
+  /**
+   * The undecided grey's alpha in the tile: the two-thirds of the
+   * described colours' strength it had when they were a fixed 173.
+   */
+  const UNDECIDED_ALPHA = 162;
+
+  /**
+   * The problem-terrain layer's `raster-opacity` for a Bulletin opacity
+   * step: the step itself, clamped to 0–1. Not a constant, so the 0 step
+   * takes the slopes off the map with the region fill.
+   *
+   * @param {number} step The effective step, 0–1.
+   * @returns {number}
+   */
+  function rasterOpacity(step) {
+    const n = Number(step);
+    if (!Number.isFinite(n)) return 0;
+    return Math.min(1, Math.max(0, n));
+  }
 
   /**
    * Parse `#rrggbb` into three channels.
@@ -160,17 +192,17 @@
 
   /**
    * What each state paints. The EAWS colours are the standard's own
-   * (src/css/main.css --color-eaws-*); the two greys are this layer's,
-   * `--color-bulletin-terrain-*`. A Vitest test holds every hex equal to
-   * its token, as terrain_filter_core.js's does.
+   * (src/css/main.css --color-eaws-*); the undecided grey is this layer's,
+   * `--color-bulletin-terrain-undecided`. A Vitest test holds every hex
+   * equal to its token, as terrain_filter_core.js's does.
    */
   const PALETTE = Object.freeze([
     TERRAIN.PALETTE[TERRAIN.PALETTE_INDEX.NONE],
     TERRAIN.PALETTE[TERRAIN.PALETTE_INDEX.NODATA],
-    // Strokes the other way from the no-data hatch, and warm rather than
-    // slate, so the two hatches are never mistaken for each other.
-    entry('undescribed', '--color-bulletin-terrain-undescribed', '#57534e', 150, { hatch: true, hatchBack: true }),
-    entry('undecided', '--color-bulletin-terrain-undecided', '#78716c', 110),
+    // Steep ground no problem describes: clear (14 Nov 2026; it was a
+    // warm-grey hatch). Its own entry, so STATE.UNDESCRIBED keeps its index.
+    Object.freeze({ id: 'undescribed', rgba: Object.freeze([0, 0, 0, 0]) }),
+    entry('undecided', '--color-bulletin-terrain-undecided', '#78716c', UNDECIDED_ALPHA),
     entry('low', '--color-eaws-low', '#ccff66', FILL_ALPHA),
     entry('moderate', '--color-eaws-moderate', '#ffff00', FILL_ALPHA),
     entry('considerable', '--color-eaws-considerable', '#ff9900', FILL_ALPHA),
@@ -227,7 +259,7 @@
    *
    * A region naming a bulletin the payload does not carry is dropped, so
    * every region in `regions` has rules to paint (possibly none, which
-   * paints its steep ground as undescribed).
+   * leaves its steep ground clear, as undescribed).
    *
    * @param {*} raw The parsed /api/problem-terrain/ response.
    * @returns {Day}
@@ -519,6 +551,7 @@
     STATE,
     PALETTE,
     FILL_ALPHA,
+    rasterOpacity,
     normaliseRules,
     normaliseDay,
     createClassifier,

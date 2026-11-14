@@ -1,8 +1,8 @@
 ---
 name: the-bulletin-terrain-layer-paints-what-it-cannot-decide
-description: Problem terrain, four states, never blank; Sync with map terrain, on by default, Steep terrain first; /api/problem-terrain/
+description: Problem terrain states, undescribed ground clear, Bulletin opacity step; Sync with map terrain, Steep terrain first; /api/problem-terrain/
 status: current
-last-reviewed: 2026-11-03
+last-reviewed: 2026-11-14
 ---
 
 # The problem-terrain layer paints what it cannot decide
@@ -26,7 +26,7 @@ states:
 |---|---|---|
 | described | a problem's aspects and heights take the pixel in | that problem's EAWS colour; the highest level wins |
 | undecided | only a problem the pixel test cannot place takes it in (a treeline band; a prose-only trait) | flat grey, `--color-bulletin-terrain-undecided` |
-| undescribed | steep, and no problem describes it | warm-grey `\` hatch, `--color-bulletin-terrain-undescribed` |
+| undescribed | steep, and no problem describes it | nothing (a warm-grey `\` hatch until 14 Nov 2026, below) |
 | no data | the tiles have nothing | the terrain filter's slate `/` hatch |
 
 Ground under 30°, level ground and everything outside a painted region is
@@ -44,6 +44,18 @@ orange; below z12 nothing paints and the choropleth shows as ever.
   outside the day's one problem. Shading only described ground would tell
   a reader that most of the steep ground is fine, so undescribed steep
   ground has a state of its own and blank never means "safe".
+- **Undescribed ground is left clear (Hugo, 14 Nov 2026).** The hatch
+  covered most of the steep ground on any day and was "very distracting".
+  It paints nothing now. The state stays in the classifier, so a pixel's
+  reason is still known, and the help topic's first warning says clear
+  steep ground is not safe. This reverses the bullet above for the paint,
+  not for the warning.
+- **The Bulletin opacity step sets its strength (Hugo, 14 Nov 2026).** The
+  described colours were a fixed two-thirds in the tile and ignored the
+  step. They are opaque in the tile now (`FILL_ALPHA` 255) and the layer's
+  `raster-opacity` is the effective step (`rasterOpacity`), written by
+  `applyBulletinsVisibility` with the region fill's, so a problem's slope
+  reads as strong as the region beside it and the 0 step takes it off.
 - No treeline height exists anywhere in the codebase, and prose-only
   aspects are not structured data; painting either as a match or a miss
   would claim a precision the bulletin does not have
