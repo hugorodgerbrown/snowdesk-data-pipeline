@@ -89,6 +89,7 @@ from apps.design_system._component_fixtures import (
     POINT_CARD_VARIANTS,
     RATING_BLOCK_ALBINA_BAND_VARIANTS,
     RATING_BLOCK_VARIANTS,
+    REGION_ALERTS_SWITCH_VARIANTS,
     REGION_TOOLTIP_VARIANTS,
     RESORT_FACTS_VARIANTS,
     RESORT_FORECAST_VARIANTS,
@@ -2500,6 +2501,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_map_overlay_toggle.html",
         variants=MAP_OVERLAY_TOGGLE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="region-alerts-switch",
+        label="Region alerts switch",
+        description=(
+            "'Alerts for this region' at the foot of a region's bulletin "
+            "(SNOW-1498), on the bulletin page and in the map's region "
+            "sheet, where it sits directly above 'Sync with map terrain'. "
+            "The map overlay toggle's grey strip, posting itself over htmx "
+            "and swapping in its new state. A line under it says when the "
+            "account's alerts are off, since the switch never changes them."
+        ),
+        kind="components",
+        partial="public/partials/_region_alerts_switch.html",
+        variants=REGION_ALERTS_SWITCH_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

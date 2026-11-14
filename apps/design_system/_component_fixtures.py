@@ -1995,6 +1995,36 @@ MAP_OVERLAY_TOGGLE_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Region alerts switch (SNOW-1498) ---------------------------------------------
+# The "Alerts for this region" switch at the foot of a region's bulletin.
+# Namespaced switch ids, so map_region_sheet.js never mistakes one for the
+# sheet's own; "#" for the post, so a flip here writes nothing.
+
+REGION_ALERTS_SWITCH_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "On: a place in the region has its alerts on",
+        "context": {
+            "switch_id": "component-library-region-alerts-on",
+            "alert_switch": {"on": True, "account_off": False, "url": "#"},
+        },
+    },
+    {
+        "caption": "Off, with the account's alerts off",
+        "context": {
+            "switch_id": "component-library-region-alerts-account-off",
+            "alert_switch": {"on": False, "account_off": True, "url": "#"},
+        },
+    },
+    {
+        "caption": "Turned on at the saved-pin limit",
+        "context": {
+            "switch_id": "component-library-region-alerts-limit",
+            "alert_switch": {"on": False, "account_off": False, "url": "#"},
+            "limit_reached": True,
+        },
+    },
+)
+
 # Overflow menu (SNOW-645) -----------------------------------------------------
 # First use: the "Manage downloads" sheet's per-row Rename/Remove actions.
 # `open=True` on one variant so the menu's contents are visible without
