@@ -30,6 +30,10 @@ Context:
   section_day, another_day — the map's sheet only: the day its dated
            section headers name (includes/_dated_eyebrow.html; Hugo,
            29 Oct 2026). Absent on the page, whose title card names it.
+  alert_switch — the "Alerts for this region" switch's state, or None
+                 (``build_bulletin_body``; SNOW-1498).
+  alerts_switch_in_sheet — the map's sheet only: it draws the switch
+                 itself, above "Sync with map terrain".
 {% endcomment %}
 {# ── On the ground (SNOW-1291) ───────────────────────────────── #}
 {# What people found in this region: first, because it is what a   #}
@@ -115,26 +119,9 @@ Context:
                    a bulletin alert uses, so tapping an alert lands on the
                    sentence that sent it. Flag-gated (bulletin_alerts) and
                    absent when the day before had no bulletin.
-                   SNOW-1325: under it, one line about alerts for this
-                   region — an offer while the reader's alerts are off, a
-                   note when this region is one they follow.
             {% endcomment %}
             {% if since_strip %}
                 {% include "includes/_since_strip.html" with heading=since_strip.heading sentences=since_strip.sentences quiet_text=since_strip.quiet_text only %}
-            {% endif %}
-            {% if alert_prompt == "offer" %}
-                <p class="mb-4 text-sm text-text-2" data-testid="alert-prompt">
-                    {% url 'accounts:settings' as alert_settings_url %}
-                    {% blocktrans trimmed with url=alert_settings_url %}
-                        Get this region’s bulletin when it comes out. <a
-                            href="{{ url }}#settings-alerts"
-                            class="underline">Turn on alerts</a>
-                    {% endblocktrans %}
-                </p>
-            {% elif alert_prompt == "on" %}
-                <p class="mb-4 text-sm text-text-3" data-testid="alert-prompt">
-                    {% trans "You get alerts for this region." %}
-                </p>
             {% endif %}
 
             {% comment %}
@@ -482,3 +469,13 @@ Context:
        Its last occupant, SNOW-324's "Reported today" counts, became the
        "On the ground" section at the top of the body (SNOW-1291).
 {% endcomment %}
+
+{% comment %}
+       SNOW-1498: the body ends with the reader's "Alerts for this region"
+       switch (signed in, bulletin_alerts flag on). The map's region sheet
+       draws it itself, above "Sync with map terrain", so the sheet sets
+       ``alerts_switch_in_sheet`` and the body leaves it out.
+{% endcomment %}
+{% if alert_switch and not alerts_switch_in_sheet %}
+    <div class="mt-4">{% include "public/partials/_region_alerts_switch.html" with slot=True %}</div>
+{% endif %}

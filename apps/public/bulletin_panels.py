@@ -721,7 +721,7 @@ def build_bulletin_body(
 
     return {
         "since_strip": since_strip,
-        "alert_prompt": _alert_prompt(request, region),
+        "alert_switch": _alert_switch(request, region),
         "bulletin": selected,
         "panel": panel,
         "page_date": page_date,
@@ -782,32 +782,42 @@ def _since_strip(
     }
 
 
-def _alert_prompt(request: HttpRequest, region: MicroRegion) -> str | None:
+def _alert_switch(request: HttpRequest, region: MicroRegion) -> dict[str, str] | None:
     """
-    Return the one-line alerts prompt under the region body (SNOW-1325).
+    Return the "Alerts for this region" slot at the foot of a region body.
+
+    SNOW-1498 replaced SNOW-1325's one-line prompt with a switch. Behind the
+    ``bulletin_alerts`` flag while alerts roll out, and only for a signed-in
+    reader with an ``Account``.
+
+    Only where the switch loads from, not its state: the bulletin page is
+    publicly cached by its bulletin's ETag and the map's sheet is kept in
+    memory, in the browser and offline, so a state rendered here would go
+    stale with the reader's next flip. The slot GETs
+    ``favourites:region_alerts`` on load instead, which reads it fresh.
 
     Args:
         request: The incoming request.
         region: The region.
 
     Returns:
-        ``"on"`` when the signed-in user gets alerts for this region,
-        ``"offer"`` when their alerts are off, None otherwise (flag off,
-        anonymous, alerts on but this region not followed).
+        ``url``, the switch's endpoint, or None (flag off, anonymous, no
+        account).
 
     """
     user = request.user
+    # Anonymous first, so a visitor's page pays no flag lookup.
     if not user.is_authenticated or not waffle.flag_is_active(
         request, "bulletin_alerts"
     ):
         return None
-    account = getattr(user, "account", None)
-    if account is None:
+    if getattr(user, "account", None) is None:
         return None
-    if account.notify_when == account.NotifyWhen.OFF:
-        return "offer"
-    places = alerts_service.account_places(user)
-    return "on" if any(p.region.pk == region.pk for p in places) else None
+    return {
+        "url": reverse(
+            "favourites:region_alerts", kwargs={"region_id": region.region_id}
+        )
+    }
 
 
 def build_resort_body(

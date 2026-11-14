@@ -31,14 +31,24 @@ from __future__ import annotations
 
 import datetime
 import re
+from collections.abc import Iterator
 
 import pytest
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
+from waffle.testutils import override_flag
 
 from apps.routes.models import Route
 from apps.trips.services.shares import mint_trip_share
-from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.factories import (
+    AccountFactory,
+    MicroRegionFactory,
+    RouteFactory,
+    TripFactory,
+    UserFactory,
+)
+from tests.public.test_alert_pages import _publish
 
 # Any hx-* attribute in the rendered markup. Deliberately broad: the fault
 # is a page carrying ANY htmx instruction with no htmx to read it, not a
@@ -71,6 +81,12 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
     recipient_client.force_login(recipient)
     staff_client = Client()
     staff_client.force_login(UserFactory.create())
+    # SNOW-1498: a reader with an Account gets the region bulletin's
+    # "Alerts for this region" switch, which posts itself.
+    alerts_client = Client()
+    alerts_client.force_login(AccountFactory.create().user)
+    region = MicroRegionFactory.create()
+    _publish(region, timezone.localdate(), "moderate")
 
     route: Route = RouteFactory.create(user=organiser)
     # A week out rather than a fixed date: a share link's life is measured
@@ -103,12 +119,19 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
         "trips_list": (organiser_client, reverse("trips:list")),
         # SNOW-1423: the staff ingest report polls its panel every minute.
         "ingest_report": (staff_client, reverse("public:ingest_report")),
+        "region_bulletin": (alerts_client, region.get_absolute_url()),
     }
 
 
 @pytest.mark.django_db
 class TestHtmxIsLoadedWhereItIsUsed:
     """The pairing that had never been asserted anywhere."""
+
+    @pytest.fixture(autouse=True)
+    def _bulletin_alerts(self) -> Iterator[None]:
+        """Turn bulletin_alerts on, so the region page draws its switch."""
+        with override_flag("bulletin_alerts", active=True):
+            yield
 
     def test_every_page_with_hx_attributes_loads_htmx(self) -> None:
         """A page that renders an hx-* attribute also loads the library."""
@@ -123,7 +146,13 @@ class TestHtmxIsLoadedWhereItIsUsed:
 
     @pytest.mark.parametrize(
         "label",
-        ["trip_new", "trip_detail", "trip_share_page", "ingest_report"],
+        [
+            "trip_new",
+            "trip_detail",
+            "trip_share_page",
+            "ingest_report",
+            "region_bulletin",
+        ],
     )
     def test_the_trips_pages_still_render_the_attributes(self, label: str) -> None:
         """The guard above is only worth anything if these still post.
