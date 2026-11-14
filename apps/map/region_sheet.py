@@ -224,6 +224,7 @@ def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
     # SNOW-1377: every reader gets the switch wherever the tiles cover the
     # region (SNOW-1374's flag is gone).
     terrain = _problem_terrain_rules(country, selected)
+    covered = region.region_id in covered_region_ids()
     context = {
         # The bulletin page's body (SNOW-1164), from the page's own builder.
         **body,
@@ -238,13 +239,19 @@ def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
         "section_day": target_date,
         "another_day": target_date != timezone.localdate(),
         "country_name": COUNTRY_NAMES.get(country, country),
-        "covered": region.region_id in covered_region_ids(),
+        "covered": covered,
         "provider_name": PROVIDER_BY_COUNTRY.get(country, ""),
         "resorts": list(Resort.objects.resorts().filter(region=region)),
         # SNOW-979: the "Sync with map terrain" switch and its key;
         # SNOW-1194 moved the rules themselves to /api/problem-terrain/.
         "terrain_switch": terrain is not None,
         "terrain_key": problem_terrain_key(terrain or []),
+        # SNOW-1498: the sheet draws the "Alerts for this region" slot
+        # above the terrain switch, so the body leaves it out; and not at
+        # all where the provider publishes nothing. Only the slot, which
+        # loads the reader's switch fresh, so the body stays keepable.
+        "alerts_switch_in_sheet": True,
+        "alert_switch": body.get("alert_switch") if selected or covered else None,
     }
     response = render(request, "public/partials/_region_sheet_body.html", context)
     if _renders_staff_callout(request, body.get("panel")) or _renders_mine(

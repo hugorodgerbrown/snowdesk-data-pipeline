@@ -13,6 +13,9 @@ URL structure:
   favourites/partials/region/<region_id>/toggle/
                                              POST — toggle a region pin,
                                              online-only (SNOW-802)
+  favourites/partials/region/<region_id>/alerts/
+                                             GET/POST — read or switch the
+                                             region's alerts (SNOW-1498)
   favourites/partials/<uuid>/rename/         POST — rename a favourite
   favourites/partials/<uuid>/delete/         POST — delete a favourite
   favourites/partials/<uuid>/card/           GET  — detail card (SNOW-415)
@@ -52,6 +55,12 @@ urlpatterns = [
         "partials/region/<region_id:region_id>/toggle/",
         views.favourite_region_toggle,
         name="region_toggle",
+    ),
+    # SNOW-1498: a region bulletin's "Alerts for this region" switch.
+    path(
+        "partials/region/<region_id:region_id>/alerts/",
+        views.favourite_region_alerts,
+        name="region_alerts",
     ),
     path(
         "partials/<uuid:uuid>/rename/",

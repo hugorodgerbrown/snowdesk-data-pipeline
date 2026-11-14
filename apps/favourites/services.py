@@ -8,6 +8,10 @@ whole-roster variant account erasure calls, and
 ``delete_favourite_instance``, the one-row delete all of them and
 ``FavouriteAdmin`` share.
 
+SNOW-1498: ``set_region_alerts`` is the write behind a region bulletin's
+"Alerts for this region" switch, and ``region_alert_switch`` the state it
+renders from; both address a region through ``region_alert_places``.
+
 Coordinate-argument convention: every function in this module takes
 latitude/longitude in that order — ``(latitude, longitude)`` — matching
 ``apps.ingest.sources.open_meteo.fetch_elevation`` and
@@ -18,15 +22,17 @@ SNOW-426).
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 
-from apps.favourites.models import Favourite
+from apps.favourites.models import Favourite, FavouriteQuerySet
 from apps.ingest.public import convert_to_3wa, fetch_elevation
 from apps.locations.models import Location
 from apps.locations.services.orphans import delete_location_if_orphaned
@@ -337,6 +343,102 @@ def delete_region_favourite(user: "User", region: "MicroRegion") -> bool:
     if deleted:
         logger.info("Region pin deleted: user=%s region=%s", user.pk, region.region_id)
     return bool(deleted)
+
+
+def region_alert_places(user: "User", region: "MicroRegion") -> FavouriteQuerySet:
+    """Return ``user``'s places that earn alerts for ``region`` (SNOW-1498).
+
+    A region pin on the region, or a saved resort in it — the places
+    ``apps.bulletins.services.alerts.account_places`` counts for a region —
+    narrowed by ``alertable()``, so a dropped pin or a retired resort is
+    never one. Whatever their switch says: the caller filters on it.
+
+    Args:
+        user: The user whose places are read.
+        region: The region they would alert for.
+
+    Returns:
+        The covering favourites.
+
+    """
+    return (
+        Favourite.objects.for_user(user)
+        .alertable()
+        .filter(Q(region=region, location__isnull=True) | Q(resort__region=region))
+    )
+
+
+def set_region_alerts(user: "User", region: "MicroRegion", on: bool) -> bool:
+    """Switch alerts for a region on or off for ``user`` (SNOW-1498).
+
+    The write behind a region bulletin's "Alerts for this region" switch.
+    On, every place the user follows in the region gets its alerts on; with
+    none, a region pin is made, with its alerts on, so the region becomes a
+    place they follow. Off, every such place gets its alerts off — a place
+    is never deleted, so turning the switch off keeps the star. Account
+    settings (``Account.notify_when``) are never touched.
+
+    Args:
+        user: The signed-in user.
+        region: The region whose alerts are switched.
+        on: The switch's new state.
+
+    Returns:
+        ``True`` when a region pin was created, so the caller can tell the
+        map its star should fill.
+
+    Raises:
+        FavouriteLimitReached: When creating the pin would exceed
+            ``settings.FAVOURITES_MAX_PER_USER``.
+
+    """
+    updated = region_alert_places(user, region).update(alerts=on)
+    if not on or updated:
+        logger.info(
+            "Region alerts set: user=%s region=%s on=%s places=%s",
+            user.pk,
+            region.region_id,
+            on,
+            updated,
+        )
+        return False
+    # A new pin's alerts default to on (``Favourite.alerts``).
+    create_region_favourite(user, region)
+    logger.info(
+        "Region alerts set: user=%s region=%s on=True pin created",
+        user.pk,
+        region.region_id,
+    )
+    return True
+
+
+def region_alert_switch(user: "User", region: "MicroRegion") -> dict[str, Any] | None:
+    """Return the state a region's "Alerts for this region" switch renders.
+
+    ``None`` for a user with no ``Account`` (an operator made with
+    ``createsuperuser``), who has no alert settings to speak of. The caller
+    checks sign-in and the ``bulletin_alerts`` flag first.
+
+    Args:
+        user: The signed-in user.
+        region: The region on the page.
+
+    Returns:
+        ``on`` (a place in the region has its alerts on), ``account_off``
+        (the account's alerts are off, so the switch alone sends nothing)
+        and ``url`` (where the switch posts), or None.
+
+    """
+    account = getattr(user, "account", None)
+    if account is None:
+        return None
+    return {
+        "on": region_alert_places(user, region).filter(alerts=True).exists(),
+        "account_off": account.notify_when == account.NotifyWhen.OFF,
+        "url": reverse(
+            "favourites:region_alerts", kwargs={"region_id": region.region_id}
+        ),
+    }
 
 
 def delete_favourite_instance(favourite: Favourite) -> None:

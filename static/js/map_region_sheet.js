@@ -281,6 +281,11 @@
    */
   const paintBody = (html, fresh = false) => {
     sheet.innerHTML = html;
+    // SNOW-1498: the body's "Alerts for this region" slot loads the
+    // reader's switch over htmx, which reads only what it has processed —
+    // innerHTML is not. The slot, not the switch, is what a kept body
+    // holds, so every paint asks for the switch's state afresh.
+    if (typeof htmx !== 'undefined') htmx.process(sheet);
     mirrorAll();
     syncTerrainControls();
     applyObservationFocus(fresh);

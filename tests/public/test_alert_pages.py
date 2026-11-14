@@ -6,8 +6,11 @@ Covers:
   - The region body's "Since <day>'s bulletin" strip: behind the
     bulletin_alerts flag, in the alert's own words, absent without a
     bulletin the day before.
-  - The region body's one-line alerts prompt: an offer while alerts are
-    off, a note when the region is followed.
+  - The region body's "Alerts for this region" switch (SNOW-1498, which
+    replaced SNOW-1325's one-line prompt): on when a place in the region
+    alerts, a line while the account's alerts are off, at the foot of the
+    bulletin page and above "Sync with map terrain" in the map sheet;
+    nothing signed out or with the flag off.
   (The page every alert opens, /today/, is tests/public/test_today_page.py.)
   - /_alerts-replay/: staff only, a season grouped by week.
 """
@@ -15,6 +18,7 @@ Covers:
 from __future__ import annotations
 
 import datetime
+import re
 from typing import Any
 from unittest.mock import patch
 
@@ -34,9 +38,10 @@ from tests.factories import (
     MicroRegionFactory,
     RegionBulletinFactory,
     RegionDayRatingFactory,
+    ResortFactory,
     UserFactory,
 )
-from tests.map.test_region_sheet import _render_model
+from tests.map.test_region_sheet import _TILES, _render_model
 
 
 def _publish(region: Any, day: datetime.date, key: str) -> None:
@@ -128,32 +133,117 @@ def test_strip_is_flag_gated(client: Client, region: Any) -> None:
         assert "since-strip" not in _sheet(client, region)
 
 
+_SLOT = 'data-testid="region-alerts-slot"'
+
+
+def _page(client: Client, region: Any) -> str:
+    """Return the region's bulletin page for today."""
+    return client.get(region.get_absolute_url()).content.decode()
+
+
+def _switch(client: Client, content: str) -> str:
+    """Load the switch the way the slot in ``content`` does, over htmx."""
+    url = re.search(r'data-testid="region-alerts-slot"\s+hx-get="([^"]+)"', content)
+    assert url, "no region alerts slot"
+    return client.get(url.group(1), HTTP_HX_REQUEST="true").content.decode()
+
+
+def _switch_is_on(content: str) -> bool:
+    """Whether the rendered region alerts switch is checked."""
+    tag = re.search(r'<input\s[^>]*id="region-alerts-toggle"[^>]*>', content)
+    assert tag, "no region alerts switch"
+    return re.search(r"\bchecked\b", tag.group(0)) is not None
+
+
 @pytest.mark.usefixtures("flag")
-class TestAlertPrompt:
-    """The one line about alerts under the strip."""
+class TestRegionAlertsSwitch:
+    """The "Alerts for this region" switch at the foot of the bulletin."""
 
-    def test_offer_while_off(self, client: Client, region: Any) -> None:
-        """Signed in, alerts off: the offer and its link."""
-        client.force_login(AccountFactory.create().user)
-        content = _sheet(client, region)
-        assert "Turn on alerts" in content
-
-    def test_note_when_followed(self, client: Client, region: Any) -> None:
-        """Signed in, alerts on, region pinned: the note."""
+    def test_off_for_an_unfollowed_region(self, client: Client, region: Any) -> None:
+        """Signed in, nothing followed here: the switch, off, and no old line."""
         account = AccountFactory.create(notify_when=Account.NotifyWhen.CHANGES)
+        client.force_login(account.user)
+        page = _page(client, region)
+        assert "You get alerts for this region." not in page
+        assert "Turn on alerts" not in page
+        switch = _switch(client, page)
+        assert "Alerts for this region" in switch
+        assert not _switch_is_on(switch)
+        assert "region-alerts-account-off" not in switch
+
+    def test_on_when_a_resort_in_the_region_alerts(
+        self, client: Client, region: Any
+    ) -> None:
+        """A saved resort in the region, alerts on: the switch is on."""
+        account = AccountFactory.create(notify_when=Account.NotifyWhen.CHANGES)
+        FavouriteFactory.create(
+            user=account.user, resort=ResortFactory.create(region=region)
+        )
+        client.force_login(account.user)
+        assert _switch_is_on(_switch(client, _page(client, region)))
+
+    def test_off_when_the_followed_place_is_switched_off(
+        self, client: Client, region: Any
+    ) -> None:
+        """A region pin with its alerts off leaves the switch off."""
+        account = AccountFactory.create(notify_when=Account.NotifyWhen.CHANGES)
+        FavouriteFactory.create(
+            user=account.user, region=region, region_pin=True, alerts=False
+        )
+        client.force_login(account.user)
+        assert not _switch_is_on(_switch(client, _sheet(client, region)))
+
+    def test_account_off_says_so_with_a_link(self, client: Client, region: Any) -> None:
+        """notify_when OFF: the switch still shows, and the settings line."""
+        account = AccountFactory.create(notify_when=Account.NotifyWhen.OFF)
         FavouriteFactory.create(user=account.user, region=region, region_pin=True)
         client.force_login(account.user)
-        assert "You get alerts for this region." in _sheet(client, region)
+        switch = _switch(client, _page(client, region))
+        assert _switch_is_on(switch)
+        assert "Alerts are off for your account." in switch
+        assert f"{reverse('accounts:settings')}#settings-alerts" in switch
 
-    def test_nothing_when_not_followed(self, client: Client, region: Any) -> None:
-        """Alerts on but another region: no line."""
-        account = AccountFactory.create(notify_when=Account.NotifyWhen.CHANGES)
-        client.force_login(account.user)
-        assert "alert-prompt" not in _sheet(client, region)
+    def test_the_page_body_ends_with_it(self, client: Client, region: Any) -> None:
+        """On the bulletin page it is the body's last block: one slot."""
+        client.force_login(AccountFactory.create().user)
+        content = _page(client, region)
+        assert content.count(_SLOT) == 1
+        assert (
+            reverse("favourites:region_alerts", kwargs={"region_id": region.region_id})
+            in content
+        )
+        # The page carries no reader's state: it is cached by bulletin.
+        assert "region-alerts-toggle" not in content
+
+    def test_the_sheet_draws_it_above_the_terrain_switch(
+        self, client: Client, region: Any, settings: Any
+    ) -> None:
+        """In the map sheet, once, directly above "Sync with map terrain"."""
+        settings.TERRAIN_CLASS_TILE_URL = _TILES
+        client.force_login(AccountFactory.create().user)
+        content = _sheet(client, region)
+        assert content.count(_SLOT) == 1
+        assert content.index(_SLOT) < content.index(
+            'data-testid="region-sheet-terrain"'
+        )
 
     def test_nothing_signed_out(self, client: Client, region: Any) -> None:
-        """A visitor gets no prompt."""
-        assert "alert-prompt" not in _sheet(client, region)
+        """A visitor gets no switch, on the page or in the sheet."""
+        assert "region-alerts" not in _page(client, region)
+        assert "region-alerts" not in _sheet(client, region)
+
+    def test_nothing_without_an_account(self, client: Client, region: Any) -> None:
+        """A user with no Account (createsuperuser) has no alerts to switch."""
+        client.force_login(UserFactory.create())
+        assert "region-alerts" not in _sheet(client, region)
+
+
+@pytest.mark.usefixtures("signed_in")
+def test_switch_is_flag_gated(client: Client, region: Any) -> None:
+    """Without the flag the switch does not render."""
+    with override_flag("bulletin_alerts", active=False):
+        assert "region-alerts" not in _page(client, region)
+        assert "region-alerts" not in _sheet(client, region)
 
 
 class TestReplayPage:

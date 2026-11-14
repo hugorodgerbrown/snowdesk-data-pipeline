@@ -46,6 +46,12 @@ Parameters (passed via {% include … with … %}):
   detail_shown (bool, optional) — render the detail line visible: a fixed
         second line, as the region sheet's "Sync with map terrain" switch
         carries ("From zoom 12, Switzerland", SNOW-1377).
+  checked (bool, optional) — render the switch on. The map's layer
+        switches leave it off and let their module set it; a switch whose
+        state is the server's — the region bulletin's "Alerts for this
+        region" (SNOW-1498) — renders it.
+  name  (string, optional) — the switch input's form name, so a strip
+        inside an htmx post submits "on" when checked (SNOW-1498).
 {% endcomment %}
 {# `data-panel-overlay-toggle` marks the strip itself, so a test or an    #}
 {# owning module can address the whole control rather than reaching for  #}
@@ -69,5 +75,5 @@ Parameters (passed via {% include … with … %}):
     {% else %}
         <label for="{{ id }}" class="text-sm font-medium text-text-1">{{ label }}</label>
     {% endif %}
-    {% include "includes/_switch.html" with id=id %}
+    {% include "includes/_switch.html" with id=id checked=checked name=name only %}
 </div>

@@ -51,6 +51,9 @@ Context:
   provider_name  — The provider that does not publish here, for the
                    uncovered line.
   resorts        — Resort rows in the region, possibly empty.
+  alert_switch, alerts_switch_in_sheet — the reader's "Alerts for this
+                 region" switch (SNOW-1498), drawn here above the terrain
+                 switch rather than at the foot of the body.
   terrain_switch, terrain_key — Whether to draw the problem-terrain switch,
                  and the levels its key lists (SNOW-979,
                  ``_region_sheet_terrain.html``). The switch turns on the
@@ -89,8 +92,19 @@ Context:
     {# SNOW-979: under the bulletin it paints (Hugo, 23 Oct: the bulletin  #}
     {# comes first) — only when the day has a bulletin and the region is #}
     {# inside the terrain tiles.                                          #}
-    {% if terrain_switch %}
-        <div>{% include "public/partials/_region_sheet_terrain.html" %}</div>
+    {# SNOW-1498: directly above it, the reader's "Alerts for this       #}
+    {# region" switch, a matching grey strip — the body's own last block #}
+    {# on the bulletin page (alerts_switch_in_sheet keeps it out of the  #}
+    {# body here). Not where the provider publishes nothing.             #}
+    {% if alert_switch or terrain_switch %}
+        <div class="space-y-2">
+            {% if alert_switch %}
+                {% include "public/partials/_region_alerts_switch.html" with slot=True %}
+            {% endif %}
+            {% if terrain_switch %}
+                {% include "public/partials/_region_sheet_terrain.html" %}
+            {% endif %}
+        </div>
     {% endif %}
 
     {% if resorts %}

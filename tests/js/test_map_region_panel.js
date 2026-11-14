@@ -12,7 +12,11 @@
  *   list, and toggling it writes through favourites:region_toggle;
  *   search reads the same loaded list (window.pwaPinnedRegions), so the
  *   pinned regions it lists are the ones the roundel agrees with — and a
- *   list that failed to load is retried the next time it is asked for.
+ *   list that failed to load is retried the next time it is asked for;
+ *   a region the bulletin's "Alerts for this region" switch pinned
+ *   (`HX-Trigger: region-pin-changed`, SNOW-1498) reloads the list, so the
+ *   star fills; and the star's own toggle announces the same event, so an
+ *   open sheet's switch re-reads itself and the list reloads once.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -259,5 +263,74 @@ describe('the list search reads', () => {
     const host = document.getElementById('region-pin-rows');
     expect(host.hidden).toBe(true);
     expect(host.querySelectorAll('[data-pinned-region]').length).toBeGreaterThan(0);
+  });
+});
+
+describe('a region pinned by the alerts switch (SNOW-1498)', () => {
+  it('reloads the list on region-pin-changed, so the star fills', async () => {
+    await window.pwaPinnedRegions.ready();
+    selectRegion('CH-9999');
+    await settle();
+    expect(pinControl.dataset.pinState).toBe('idle');
+    globalThis.htmx.ajax.mockClear();
+
+    // The switch's response pinned the region; htmx fires the trigger on
+    // the switch, inside the sheet, and it bubbles to the body.
+    pinnedIds.push(['CH-9999', 'Somewhere']);
+    document.getElementById('region-sheet').dispatchEvent(
+      new CustomEvent('region-pin-changed', {
+        bubbles: true,
+        detail: { region_id: 'CH-9999' },
+      }),
+    );
+    await settle();
+
+    expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
+    expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(PIN_LIST_URL);
+    expect(pinControl.dataset.pinState).toBe('pinned');
+    expect(pinControl.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe("the star's toggle announces region-pin-changed (SNOW-1498)", () => {
+  it('dispatches it on the body once, and the list reloads once', async () => {
+    await window.pwaPinnedRegions.ready();
+    selectRegion('CH-9999');
+    await settle();
+    delete pinControl.dataset.pinBusy;
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: true, json: () => Promise.resolve({ pinned: true }),
+    })));
+    pinnedIds.push(['CH-9999', 'Somewhere']);
+    const heard = vi.fn();
+    document.body.addEventListener('region-pin-changed', heard);
+    globalThis.htmx.ajax.mockClear();
+
+    pinControl.click();
+    await settle();
+
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.calls[0][0].detail).toEqual({ region_id: 'CH-9999' });
+    expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
+    expect(pinControl.dataset.pinState).toBe('pinned');
+    document.body.removeEventListener('region-pin-changed', heard);
+    vi.unstubAllGlobals();
+  });
+
+  it('says nothing when the write fails', async () => {
+    await window.pwaPinnedRegions.ready();
+    selectRegion('CH-4222');
+    await settle();
+    delete pinControl.dataset.pinBusy;
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 500 })));
+    const heard = vi.fn();
+    document.body.addEventListener('region-pin-changed', heard);
+
+    pinControl.click();
+    await settle();
+
+    expect(heard).not.toHaveBeenCalled();
+    document.body.removeEventListener('region-pin-changed', heard);
+    vi.unstubAllGlobals();
   });
 });

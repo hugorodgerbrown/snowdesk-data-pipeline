@@ -15,6 +15,11 @@ Covers:
   delete_favourite — owner-checked.
   delete_favourites_for_user — the whole roster, with the same orphan
     sweep, for account erasure.
+  set_region_alerts / region_alert_switch (SNOW-1498) — on flips the
+    region's places on, or pins the region; off flips them off and deletes
+    nothing; a dropped pin or a retired resort is never one of them; the
+    cap propagates; the switch's state reads the same places and leaves
+    the account's own setting alone.
 
 All Open-Meteo network calls are avoided by patching
 ``apps.favourites.services.fetch_elevation``.
@@ -30,6 +35,7 @@ from django.contrib.auth.models import User
 from django.db import connection
 from pytest_django.fixtures import Settings
 
+from apps.accounts.models import Account
 from apps.favourites.models import Favourite
 from apps.favourites.services import (
     FavouriteLimitReached,
@@ -39,9 +45,12 @@ from apps.favourites.services import (
     delete_favourite,
     delete_favourite_instance,
     delete_favourites_for_user,
+    region_alert_switch,
+    set_region_alerts,
 )
 from apps.locations.models import Location
 from tests.factories import (
+    AccountFactory,
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
@@ -760,3 +769,130 @@ class TestDeleteFavouriteInstance:
 
         assert not Favourite.objects.filter(pk=favourite_pk).exists()
         assert not Location.objects.filter(pk=location_pk).exists()
+
+
+@pytest.mark.django_db
+class TestSetRegionAlerts:
+    """SNOW-1498: the write behind "Alerts for this region"."""
+
+    def test_on_with_nothing_followed_pins_the_region(self) -> None:
+        """No place in the region: a region pin, alerts on, and True."""
+        user = UserFactory.create()
+        region = MicroRegionFactory.create()
+        assert set_region_alerts(user, region, True) is True
+        pin = Favourite.objects.for_user(user).region_pins().get()
+        assert pin.region == region
+        assert pin.alerts is True
+
+    def test_on_flips_existing_places_and_pins_nothing(self) -> None:
+        """A region pin and a saved resort in the region, both off: both on."""
+        user = UserFactory.create()
+        region = MicroRegionFactory.create()
+        pin = FavouriteFactory.create(
+            user=user, region=region, region_pin=True, alerts=False
+        )
+        saved = FavouriteFactory.create(
+            user=user, resort=ResortFactory.create(region=region), alerts=False
+        )
+        assert set_region_alerts(user, region, True) is False
+        pin.refresh_from_db()
+        saved.refresh_from_db()
+        assert pin.alerts and saved.alerts
+        assert Favourite.objects.for_user(user).count() == 2
+
+    def test_off_flips_places_off_and_deletes_nothing(self) -> None:
+        """Off keeps every place, with its alerts off."""
+        user = UserFactory.create()
+        region = MicroRegionFactory.create()
+        pin = FavouriteFactory.create(user=user, region=region, region_pin=True)
+        saved = FavouriteFactory.create(
+            user=user, resort=ResortFactory.create(region=region)
+        )
+        assert set_region_alerts(user, region, False) is False
+        pin.refresh_from_db()
+        saved.refresh_from_db()
+        assert not pin.alerts and not saved.alerts
+
+    def test_off_with_nothing_followed_creates_nothing(self) -> None:
+        """Off for an unfollowed region writes nothing."""
+        user = UserFactory.create()
+        assert set_region_alerts(user, MicroRegionFactory.create(), False) is False
+        assert not Favourite.objects.for_user(user).exists()
+
+    def test_leaves_other_regions_users_and_dropped_pins_alone(self) -> None:
+        """Only this user's alertable places in this region are switched."""
+        user = UserFactory.create()
+        region = MicroRegionFactory.create()
+        elsewhere = FavouriteFactory.create(
+            user=user, region=MicroRegionFactory.create(), region_pin=True
+        )
+        dropped = FavouriteFactory.create(user=user, region=region)
+        theirs = FavouriteFactory.create(region=region, region_pin=True)
+        retired = FavouriteFactory.create(
+            user=user,
+            resort=ResortFactory.create(region=region, retired=True),
+        )
+        # The dropped pin and the retired resort cannot alert, so turning
+        # the region on still pins it.
+        assert set_region_alerts(user, region, False) is False
+        assert set_region_alerts(user, region, True) is True
+        for fav in (elsewhere, dropped, theirs, retired):
+            fav.refresh_from_db()
+            assert fav.alerts is True
+
+    def test_cap_propagates(self, settings: Settings) -> None:
+        """Pinning past the cap raises, and writes nothing."""
+        settings.FAVOURITES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        FavouriteFactory.create(user=user)
+        with pytest.raises(FavouriteLimitReached):
+            set_region_alerts(user, MicroRegionFactory.create(), True)
+        assert Favourite.objects.for_user(user).count() == 1
+
+
+@pytest.mark.django_db
+class TestRegionAlertSwitch:
+    """SNOW-1498: the state the switch renders."""
+
+    def test_none_without_an_account(self) -> None:
+        """A user with no Account has no alert settings to show."""
+        assert (
+            region_alert_switch(UserFactory.create(), MicroRegionFactory.create())
+            is None
+        )
+
+    def test_on_when_a_resort_in_the_region_alerts(self) -> None:
+        """A saved resort counts for its region."""
+        account = AccountFactory.create(notify_when=Account.NotifyWhen.CHANGES)
+        region = MicroRegionFactory.create()
+        FavouriteFactory.create(
+            user=account.user, resort=ResortFactory.create(region=region)
+        )
+        state = region_alert_switch(account.user, region)
+        assert state is not None
+        assert state["on"] is True
+        assert state["account_off"] is False
+        assert state["url"].endswith(f"/region/{region.region_id}/alerts/")
+
+    def test_off_when_the_place_is_switched_off(self) -> None:
+        """A followed place whose switch is off leaves the region off."""
+        account = AccountFactory.create(notify_when=Account.NotifyWhen.CHANGES)
+        region = MicroRegionFactory.create()
+        FavouriteFactory.create(
+            user=account.user, region=region, region_pin=True, alerts=False
+        )
+        state = region_alert_switch(account.user, region)
+        assert state is not None
+        assert state["on"] is False
+
+    def test_account_off_is_reported_and_left_alone(self) -> None:
+        """notify_when OFF says so; switching the region never changes it."""
+        account = AccountFactory.create(notify_when=Account.NotifyWhen.OFF)
+        region = MicroRegionFactory.create()
+        set_region_alerts(account.user, region, True)
+        state = region_alert_switch(account.user, region)
+        assert state is not None
+        assert state["on"] is True
+        assert state["account_off"] is True
+        account.refresh_from_db()
+        assert account.notify_when == Account.NotifyWhen.OFF
