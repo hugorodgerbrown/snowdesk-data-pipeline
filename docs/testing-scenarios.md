@@ -540,7 +540,7 @@ pages redirect into the map's sheets.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | While signed in, with the Resorts layer on, open a resort (e.g. Adelboden) and press the star in its sheet | It fills, and the resort's dot on the map turns blue. The Favourites panel does NOT list it — that panel lists dropped pins |
+| 1 | While signed in, open a resort (e.g. Adelboden) and press the star in its sheet | It fills, and the resort's dot on the map turns blue. The Favourites panel does NOT list it — that panel lists dropped pins |
 | 2 | Open search and leave the field empty | The resort is listed under "Pinned resorts", above "Pinned regions", as a resort row with the gondola tile and "in <region>" |
 | 3 | Press it | The map flies to the resort and its sheet opens |
 | 4 | Turn the Favourites panel's "Show on the map" off, reload, and open search with the field empty | The resort is still listed under "Pinned resorts" |

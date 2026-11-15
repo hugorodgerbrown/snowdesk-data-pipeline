@@ -2609,7 +2609,7 @@
       type: 'symbol',
       source: 'favourites',
       // SNOW-1229: dropped pins only. A favourited resort is in the feed (it
-      // feeds search's "Pinned resorts") but is drawn by the resorts layer,
+      // feeds search's "Pinned resorts") but is drawn on resorts-pin,
       // as a blue resort dot — see applyResortPinFilter.
       filter: DROPPED_PIN_FILTER,
       layout: {
@@ -6924,7 +6924,9 @@
    */
   const ensureResortsFeed = () => {
     if (resortsGeojsonCache) {
-      installResortsLayer(resortsGeojsonCache);
+      // Mid basemap swap the style refuses a new source; the styledata
+      // handler re-installs from this cache once the new style is up.
+      if (map.isStyleLoaded()) installResortsLayer(resortsGeojsonCache);
       return Promise.resolve();
     }
     if (!RESORTS_GEOJSON_URL) return Promise.resolve();
@@ -8297,7 +8299,7 @@
       pendingResortSlugs = [];
       // SNOW-499: recompute before installFavouritesLayer's own call so a
       // resort favourited/unfavourited elsewhere (e.g. the resort popup
-      // star) is reflected on the resorts layer as soon as this refetch
+      // star) is reflected on its resort dot as soon as this refetch
       // lands, regardless of which branch below runs.
       syncFavouritedResortIds(fc);
       const source = map.getSource('favourites');
