@@ -2,11 +2,11 @@
 # Do not edit by hand; regenerate with:
 #   uv run python manage.py monitor_query_counts --commit
 # Format: <name> <count>
-home 4
-map 9
+home 5
+map 13
 api_ratings 1
 api_resorts_by_region 2
 api_regions_geojson 2
 api_area_content 3
-bulletin_historic 12
+bulletin_historic 13
 api_weather_geojson 2

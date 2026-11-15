@@ -1160,7 +1160,7 @@ describe('sharing a row (SNOW-764)', () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ url: 'https://snowdesk.app/routes/s/tok/' }),
+        json: () => Promise.resolve({ url: 'https://snowdesk.info/routes/s/tok/' }),
       }),
     );
   }
@@ -1175,7 +1175,7 @@ describe('sharing a row (SNOW-764)', () => {
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
 
     expect(globalThis.fetch.mock.calls[0][0]).toBe('/routes/abc-123/share/');
-    expect(share.mock.calls[0][0].url).toBe('https://snowdesk.app/routes/s/tok/');
+    expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/routes/s/tok/');
   });
 
   it('says nothing when the native sheet took it', async () => {
@@ -1275,7 +1275,7 @@ describe('sharing a row (SNOW-764)', () => {
       renderShareRow('abc-123').click();
       await vi.waitFor(() => expect(share).toHaveBeenCalled());
 
-      expect(share.mock.calls[0][0].url).toBe('https://snowdesk.app/routes/s/tok/3d/');
+      expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/routes/s/tok/3d/');
     });
 
     it('hands on the plain link while the map is flat', async () => {
@@ -1288,7 +1288,7 @@ describe('sharing a row (SNOW-764)', () => {
       renderShareRow('abc-123').click();
       await vi.waitFor(() => expect(share).toHaveBeenCalled());
 
-      expect(share.mock.calls[0][0].url).toBe('https://snowdesk.app/routes/s/tok/');
+      expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/routes/s/tok/');
     });
   });
 });
@@ -1364,7 +1364,7 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ url: 'https://snowdesk.app/routes/s/tok/' }),
+        json: () => Promise.resolve({ url: 'https://snowdesk.info/routes/s/tok/' }),
       }),
     );
     btn.click();

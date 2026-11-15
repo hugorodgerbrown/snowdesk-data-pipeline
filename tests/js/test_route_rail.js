@@ -1043,7 +1043,7 @@ describe('Delete', () => {
 });
 
 describe('Share (SNOW-1450)', () => {
-  const LINK = 'https://snowdesk.app/routes/s/tok/';
+  const LINK = 'https://snowdesk.info/routes/s/tok/';
 
   /**
    * Stub the share helper and the map's view, then press Share.

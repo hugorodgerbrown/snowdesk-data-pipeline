@@ -315,13 +315,15 @@ class TestHelpPageFlagGating:
         response = client.get(reverse("public:help"))
         assert b'data-testid="help-topic-map-modes"' not in response.content
 
-    def test_map_modes_panel_absent_signed_out_even_with_the_flag(
+    def test_map_modes_panel_present_signed_out_with_the_flag(
         self, client: Client
     ) -> None:
-        """The toggle needs an account during the rollout, so its topic does."""
+        """The toggle reaches signed-out readers since the launch, so its
+        topic does too.
+        """
         with override_flag("map_modes", active=True):
             response = client.get(reverse("public:help"))
-        assert b'data-testid="help-topic-map-modes"' not in response.content
+        assert b'data-testid="help-topic-map-modes"' in response.content
 
     def test_map_modes_panel_present_behind_the_flag(self, client: Client) -> None:
         """Signed in with the flag, the topic answers "what are the two

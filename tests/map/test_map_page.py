@@ -1128,12 +1128,14 @@ REST_ZONE_MARKERS = (
 
 
 @pytest.mark.django_db
-def test_rest_zones_layer_is_absent_signed_out() -> None:
-    """SNOW-1384: the layer rides on route_drawing, which needs an account."""
+def test_rest_zones_layer_renders_signed_out() -> None:
+    """SNOW-1384: the layer rides on route_drawing, which reaches signed-out
+    visitors too since the launch opened every feature to every reader.
+    """
     with override_flag("route_drawing", active=True):
         content = Client().get(reverse("public:map")).content.decode()
     for marker in REST_ZONE_MARKERS:
-        assert marker not in content, marker
+        assert marker in content, marker
 
 
 @pytest.mark.django_db
@@ -3215,12 +3217,13 @@ def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
     assert content.index('id="map-day-next"') < content.index('id="map-mode-terrain"')
 
 
-@pytest.mark.parametrize(("signed_in", "flag"), [(True, False), (False, True)])
+@pytest.mark.parametrize("signed_in", [True, False])
 @pytest.mark.django_db
-def test_map_modes_toggle_is_absent_otherwise(signed_in: bool, flag: bool) -> None:
-    """Outside the flag, or signed out (no waffle query is paid for an
-    anonymous request), the date row is as it was before the toggle.
+def test_map_modes_toggle_is_absent_otherwise(signed_in: bool) -> None:
+    """Outside the flag, signed in or not, the date row is as it was before
+    the toggle.
     """
+    flag = False
     content = _map_as(signed_in=signed_in, flag=flag)
     for marker in MAP_MODE_MARKERS:
         assert marker not in content, marker
@@ -3870,26 +3873,13 @@ def test_map_beyond_switzerland_says_3d_covers_the_alps() -> None:
 
 
 @pytest.mark.django_db
-def test_map_beyond_switzerland_asks_nothing_for_an_anonymous_reader(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An anonymous /map/ never asks waffle about the flag, and renders none of it."""
-    import waffle
-    from django.http import HttpRequest
-
-    asked: list[str] = []
-    real = waffle.flag_is_active
-
-    def spy(request: HttpRequest, name: str) -> bool:
-        """Record each flag asked for, then answer as waffle would."""
-        asked.append(name)
-        return bool(real(request, name))
-
-    monkeypatch.setattr(waffle, "flag_is_active", spy)
+def test_map_beyond_switzerland_reaches_an_anonymous_reader() -> None:
+    """Since the launch opened every feature to every reader, an anonymous
+    /map/ inside the flag loads the beyond-Switzerland scripts.
+    """
     with override_flag("map_beyond_switzerland", active=True):
         content = Client().get(reverse("public:map")).content.decode()
-    assert "map_beyond_switzerland" not in asked
-    assert "js/map_beyond_switzerland.js" not in content
+    assert "js/map_beyond_switzerland.js" in content
 
 
 # ---------------------------------------------------------------------------

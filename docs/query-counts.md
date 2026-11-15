@@ -2,7 +2,7 @@
 name: query-counts
 description: Query-count monitoring — monitor_query_counts baseline in perf/query_counts.txt and the X-DB-Query-Count header
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-11-15
 ---
 
 # Query-count monitoring (SNOW-13)
@@ -93,9 +93,11 @@ rows, and the symptom is distinctive: **the gate fails with a reduction,
 not a regression.** Each superuser-targeted flag out of step costs 2
 queries (3 present against 1 absent), so a handful of stale rows moved
 `home` by four before SNOW-724 cut the manifest to one flag. The surface
-is smaller now — the manifest carries three flags (`sync_log`,
-`debug_log`, `what3words`), and the one a monitored URL reads (`debug_log`,
-on every page) short-circuits before waffle for an anonymous request (see
+is different now — since the launch (15 Nov 2026) the manifest creates the
+rollout flags `map_3d`, `map_modes`, `map_beyond_switzerland` and
+`route_drawing` with `everyone=True`, and `home`, `map` and
+`bulletin_historic` read them for an anonymous request, while `debug_log`
+(on every page) still short-circuits before waffle (see
 [feature-flags.md](feature-flags.md)) — but the failure mode is unchanged: a
 database whose flag rows disagree with the manifest measures a page no
 environment serves.

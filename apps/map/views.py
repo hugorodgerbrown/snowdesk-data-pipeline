@@ -859,16 +859,11 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
             "routes:share_dismiss", args=["__TOKEN__"]
         ),
         # SNOW-1256: drawing a route on the map, behind the route_drawing
-        # flag. Short-circuited for an anonymous request, so a signed-out
-        # visitor pays no waffle query for it (the rule
-        # tests/public/test_debug_log_panel.py pins). Drawing is meant to be
-        # free, so rolling it out to signed-out visitors means removing this
-        # guard deliberately — and the endpoints themselves already read the
-        # flag for anyone.
-        "route_drawing_enabled": (
-            request.user.is_authenticated
-            and waffle.flag_is_active(request, "route_drawing")
-        ),
+        # flag, read for signed-out visitors too since the launch opened
+        # every feature to every reader (Hugo, 15 Nov 2026). An anonymous
+        # drawer's Save goes to sign-in (route_draw_signin_url below), and
+        # the endpoints themselves already read the flag for anyone.
+        "route_drawing_enabled": waffle.flag_is_active(request, "route_drawing"),
         "route_draw_preview_url": reverse("routes:draw_preview"),
         "route_create_drawn_url": reverse("routes:create_drawn"),
         # Where an anonymous drawer's Save sends them. The draft waits on

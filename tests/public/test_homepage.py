@@ -186,14 +186,13 @@ class TestHomepage3dBranding:
         assert "Stay avi-savvy" in body
 
     @override_flag("map_3d", active=True)
-    def test_anonymous_reader_never_sees_it(self, client: Client) -> None:
-        """A signed-out visitor gets no card even with the flag on."""
+    def test_anonymous_reader_sees_it_with_the_flag(self, client: Client) -> None:
+        """Since the launch a signed-out visitor inside the flag gets the card."""
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' not in body
-        assert 'data-testid="home-3d-card"' not in body
-        assert "view=3d" not in body
-        assert "Stay avi-savvy" in body
+        assert 'data-testid="wordmark-3d"' in body
+        assert 'data-testid="home-3d-card"' in body
+        assert "view=3d" in body
 
     def test_the_card_follows_the_gate_not_the_flags(
         self, client: Client, monkeypatch: pytest.MonkeyPatch

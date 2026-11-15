@@ -141,7 +141,7 @@ class FeedClient:
     """A client-credentials session against one data feed.
 
     Args:
-        base_url: The feed's base URL, e.g. ``https://snowdesk.app/api/data/v1/``.
+        base_url: The feed's base URL, e.g. ``https://snowdesk.info/api/data/v1/``.
         client_id: The service client's id.
         client_secret: The service client's secret.
         session: An optional ``requests.Session`` (tests pass a stub).

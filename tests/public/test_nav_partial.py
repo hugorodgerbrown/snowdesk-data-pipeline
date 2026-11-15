@@ -1007,15 +1007,19 @@ class TestNav3dWordmark:
         assert 'data-testid="wordmark-3d"' not in html
         assert "?view=3d" not in html
 
-    def test_anonymous_viewer_sees_the_text_wordmark(
-        self, rf: RequestFactory, django_assert_num_queries: Any
+    def test_anonymous_viewer_sees_the_3d_wordmark_with_the_flag(
+        self, rf: RequestFactory
     ) -> None:
-        """A signed-out viewer gets the text wordmark, and pays no query for it."""
-        with (
-            override_flag("map_3d", active=True),
-            override_flag("map_modes", active=True),
-            django_assert_num_queries(0),
-        ):
+        """Since the launch a signed-out viewer inside map_3d gets the specs."""
+        with override_flag("map_3d", active=True):
+            html = _render_nav_for(rf, AnonymousUser())
+        assert 'data-testid="wordmark-3d"' in html
+
+    def test_anonymous_viewer_sees_the_text_wordmark_without_the_flag(
+        self, rf: RequestFactory
+    ) -> None:
+        """Outside map_3d a signed-out viewer gets the text wordmark."""
+        with override_flag("map_3d", active=False):
             html = _render_nav_for(rf, AnonymousUser())
         assert 'data-testid="wordmark-3d"' not in html
 

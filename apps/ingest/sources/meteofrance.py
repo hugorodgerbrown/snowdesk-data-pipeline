@@ -50,7 +50,7 @@ CONNECT_RETRIES = 3
 CONNECT_BACKOFF_FACTOR = 0.5
 
 MF_ARCHIVE_BASE = "https://donneespubliques.meteofrance.fr/donnees_libres/Pdf/BRA"
-MF_USER_AGENT = "snowdesk/1.0 (contact@snowdesk.app)"
+MF_USER_AGENT = "snowdesk/1.0 (+https://snowdesk.info)"
 
 
 def pdf_session() -> requests.Session:

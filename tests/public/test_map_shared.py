@@ -66,17 +66,16 @@ def test_map_3d_view_follows_map_3d_alone_when_signed_in(
 @pytest.mark.django_db
 @pytest.mark.parametrize("map_modes", [True, False])
 @pytest.mark.parametrize("map_3d", [True, False])
-def test_map_3d_view_is_off_and_free_when_signed_out(
-    rf: RequestFactory, django_assert_num_queries: Any, map_3d: bool, map_modes: bool
+def test_map_3d_view_follows_the_flag_when_signed_out(
+    rf: RequestFactory, map_3d: bool, map_modes: bool
 ) -> None:
-    """Signed out it is always False, and asks waffle nothing."""
+    """Signed out it follows map_3d alone, since the launch opened 3D to all."""
     request = _request(rf, signed_in=False)
     with (
         override_flag("map_3d", active=map_3d),
         override_flag("map_modes", active=map_modes),
-        django_assert_num_queries(0),
     ):
-        assert map_3d_view_enabled(request) is False
+        assert map_3d_view_enabled(request) is map_3d
 
 
 @pytest.mark.django_db
@@ -149,13 +148,10 @@ def test_beyond_switzerland_follows_its_flag_when_signed_in(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("flag", [True, False])
-def test_beyond_switzerland_is_off_and_free_when_signed_out(
-    rf: RequestFactory, django_assert_num_queries: Any, flag: bool
+def test_beyond_switzerland_follows_the_flag_when_signed_out(
+    rf: RequestFactory, flag: bool
 ) -> None:
-    """SNOW-1460: signed out it is always False, and asks waffle nothing."""
+    """SNOW-1460: signed out it follows the flag, since the launch."""
     request = _request(rf, signed_in=False)
-    with (
-        override_flag("map_beyond_switzerland", active=flag),
-        django_assert_num_queries(0),
-    ):
-        assert map_beyond_switzerland_enabled(request) is False
+    with override_flag("map_beyond_switzerland", active=flag):
+        assert map_beyond_switzerland_enabled(request) is flag

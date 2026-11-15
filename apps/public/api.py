@@ -219,7 +219,7 @@ def share_create(request: HttpRequest) -> JsonResponse:
 
     Response (200)::
 
-        {"url": "https://snowdesk.app/s/<token>/"}
+        {"url": "https://snowdesk.info/s/<token>/"}
 
     Errors:
         400 — missing/malformed JSON, missing ``region_id`` or ``date``
