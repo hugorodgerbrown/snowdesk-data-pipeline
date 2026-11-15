@@ -1535,6 +1535,23 @@ function hangingFetch() {
   );
 }
 
+// A navigation reads the principal from IndexedDB before it starts its fetch
+// (the saved-copy lookup) and again in its fallback. The fake clock does not
+// drive IndexedDB, so these wait on real macrotasks: for the fetch to start
+// before a test advances to its budget, and for the fallback to settle after.
+async function untilFetched(fetchSpy, calls = 1) {
+  for (let i = 0; i < 200 && fetchSpy.mock.calls.length < calls; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(calls);
+}
+
+async function drainMacrotasks(rounds = 50) {
+  for (let i = 0; i < rounds; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 describe('read-path budgets (SNOW-742)', () => {
   beforeEach(() => {
     useTimersLeavingIndexedDb();
@@ -1562,6 +1579,7 @@ describe('read-path budgets (SNOW-742)', () => {
     await settleHydration(sw);
 
     const pending = sw._networkFirst(new Request(url));
+    await untilFetched(fetchSpy);
     await vi.advanceTimersByTimeAsync(sw.NAVIGATION_FETCH_BUDGET_MS + 1);
     const response = await pending;
 
@@ -1636,6 +1654,126 @@ describe('read-path budgets (SNOW-742)', () => {
 
     expect(await response.text()).toBe('body{}');
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('the launch wait on weak signal', () => {
+  // A launch on one bar with no data sat on the logo for 10s: `/` waited the
+  // full navigation budget, was redirected to `/map/`, and that navigation
+  // waited the full budget again. The launch screen cannot show progress, so
+  // the wait itself is what these pin.
+  beforeEach(() => {
+    useTimersLeavingIndexedDb();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function seedShell(cachesStub, sw, path = '/map/') {
+    cachesStub.seed(
+      'snowdesk-shell-UNSUBSTITUTED',
+      `${ORIGIN}${path}`,
+      basicResponse('<html><meta name="pwa-user-id" content=""></html>', {
+        headers: { [sw.PRINCIPAL_HEADER]: sw.PRINCIPAL_ANONYMOUS },
+      }),
+    );
+  }
+
+  it('gives up after the shorter budget when a saved copy exists', async () => {
+    const cachesStub = makeCaches();
+    const fetchSpy = hangingFetch();
+    const sw = loadSw({ caches: cachesStub, fetch: fetchSpy });
+    seedShell(cachesStub, sw);
+    await settleHydration(sw);
+
+    let settled = null;
+    sw._networkFirst(navRequest('/map/')).then((r) => {
+      settled = r;
+    });
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_SAVED_COPY_BUDGET_MS + 1);
+    await drainMacrotasks();
+
+    expect(sw.NAVIGATION_SAVED_COPY_BUDGET_MS).toBeLessThan(sw.NAVIGATION_FETCH_BUDGET_MS);
+    expect(settled).not.toBeNull();
+    expect(settled.headers.get('X-SW-Cache')).toBe('hit');
+  });
+
+  it('keeps the full budget when nothing is saved', async () => {
+    const cachesStub = makeCaches();
+    const fetchSpy = hangingFetch();
+    const sw = loadSw({ caches: cachesStub, fetch: fetchSpy });
+    await settleHydration(sw);
+
+    let settled = false;
+    sw._networkFirst(navRequest('/map/')).then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_SAVED_COPY_BUDGET_MS + 1);
+    await drainMacrotasks();
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_FETCH_BUDGET_MS);
+    await drainMacrotasks();
+    expect(settled).toBe(true);
+  });
+
+  it('counts the map shell as the saved copy for a launch at /', async () => {
+    const cachesStub = makeCaches();
+    const sw = loadSw({ caches: cachesStub });
+    seedShell(cachesStub, sw);
+    await settleHydration(sw);
+    const cache = await cachesStub.open('snowdesk-shell-UNSUBSTITUTED');
+
+    expect(await sw._holdsSavedNavigation(navRequest('/'), cache)).toBe(true);
+    expect(await sw._holdsSavedNavigation(navRequest('/help/'), cache)).toBe(false);
+  });
+
+  it('answers the redirected /map/ from the cache without a second wait', async () => {
+    const cachesStub = makeCaches();
+    const fetchSpy = hangingFetch();
+    const sw = loadSw({ caches: cachesStub, fetch: fetchSpy });
+    seedShell(cachesStub, sw);
+    await settleHydration(sw);
+
+    const launch = sw._networkFirst(navRequest('/'));
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_SAVED_COPY_BUDGET_MS + 1);
+    const redirect = await launch;
+    expect(redirect.status).toBe(302);
+    fetchSpy.mockClear();
+
+    // No timer is advanced: the follow-up must not wait on the network.
+    const map = await sw._networkFirst(navRequest('/map/'));
+    expect(map.headers.get('X-SW-Cache')).toBe('hit');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('tries the network again once the grace has passed', async () => {
+    const cachesStub = makeCaches();
+    const fetchSpy = hangingFetch();
+    const sw = loadSw({ caches: cachesStub, fetch: fetchSpy });
+    seedShell(cachesStub, sw);
+    await settleHydration(sw);
+
+    const first = sw._networkFirst(navRequest('/map/'));
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_SAVED_COPY_BUDGET_MS + 1);
+    await first;
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_FAILURE_GRACE_MS);
+    fetchSpy.mockClear();
+
+    const second = sw._networkFirst(navRequest('/map/'));
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_SAVED_COPY_BUDGET_MS + 1);
+    await second;
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
 

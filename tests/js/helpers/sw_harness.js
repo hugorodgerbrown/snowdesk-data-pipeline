@@ -151,6 +151,11 @@ export const SW_EXPORTS = [
   // in the file that did not consult the mode.
   '_guardedRespond',
   'NAVIGATION_FETCH_BUDGET_MS',
+  // The launch wait: a shorter budget when a saved copy exists, and the
+  // memory that stops a `/` launch's redirect paying a second budget.
+  'NAVIGATION_SAVED_COPY_BUDGET_MS',
+  'NAVIGATION_FAILURE_GRACE_MS',
+  '_holdsSavedNavigation',
   'SHELL_FETCH_BUDGET_MS',
   'BASEMAP_FETCH_BUDGET_MS',
   'OFFLINE_LATCH_THRESHOLD',
