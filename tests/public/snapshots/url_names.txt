@@ -39,6 +39,7 @@ public:terms  terms/  django.views.generic.base.RedirectView
 public:today  today/  apps.public.alert_views.today
 public:today_as_of  today/<str:day>/  apps.public.alert_views.today
 public:alerts_day  alerts/<str:day>/  apps.public.alert_views.alerts_day
+public:today_sheet_partial  partials/today/  apps.public.alert_views.today_sheet_partial
 public:colophon  colophon/  apps.public.views.colophon
 public:compare  compare/  apps.public.views.compare
 public:privacy  privacy/  apps.public.views.privacy

@@ -66,7 +66,7 @@
   // The gap between the date row's foot and the card's top, on a phone.
   const TOP_GAP_PX = 8;
 
-  const FALLBACKS = {
+  var FALLBACKS = {
     error: 'Today could not be loaded. Check your connection and try again.',
   };
   const STRINGS = window.pwaStrings
