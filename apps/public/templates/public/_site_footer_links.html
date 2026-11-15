@@ -1,6 +1,12 @@
 {% comment %}
 apps/public/templates/public/_site_footer_links.html — the footer's one line:
-Help, the legal links and the running release (SNOW-1476).
+Help, Feedback, the legal links and the running release (SNOW-1476).
+
+Feedback (SNOW-1503) sits beside Help because Snowdesk is steered by what
+readers send. Like Help it is left out of the "?" menu's copy
+(without_help), which has a Send feedback row of its own. Its link
+carries the current page as ``?from=`` (feedback_tags.feedback_url), so a
+message arrives with the page it is about.
 
 Extracted from public/_site_footer.html so the installed phone app's "?"
 menu (apps/map/templates/public/partials/_map_help_menu.html), where the
@@ -11,16 +17,18 @@ Parameters (passed via {% include … with … %}):
   testid (string, optional) — the prefix of the release's data-testid;
                               "site-footer" by default, so a second copy
                               on the page does not repeat the footer's.
-  without_help (bool, optional) — leave Help out: the "?" menu is help
-                              already, so the line keeps only the
+  without_help (bool, optional) — leave Help and Feedback out: the "?"
+                              menu is help already and lists Send
+                              feedback, so the line keeps only the
                               legal links and the release.
 {% endcomment %}
-{% load i18n %}
+{% load i18n feedback_tags %}
 <p>
     {% url 'public:help' as help_url %}
     {% url 'public:terms_of_service' as terms_url %}
     {% url 'public:privacy' as privacy_url %}
     {% url 'public:colophon' as colophon_url %}
+    {% feedback_url as feedback_url %}
     {% if without_help %}
         {% blocktrans trimmed %}
             <a class="underline hover:text-text-2" href="{{ terms_url }}">Terms of Service</a>
@@ -32,6 +40,8 @@ Parameters (passed via {% include … with … %}):
     {% else %}
         {% blocktrans trimmed %}
             <a class="underline hover:text-text-2" href="{{ help_url }}">Help</a>
+            &middot;
+            <a class="underline hover:text-text-2" href="{{ feedback_url }}">Feedback</a>
             &middot;
             <a class="underline hover:text-text-2" href="{{ terms_url }}">Terms of Service</a>
             &middot;

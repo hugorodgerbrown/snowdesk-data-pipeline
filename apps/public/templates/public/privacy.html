@@ -39,7 +39,7 @@ Two rules for editing this file:
         {% trans "Privacy Policy" as page_heading %}
         {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="privacy-heading" %}
         <p class="text-xs text-text-3 mb-6">
-            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 22 October 2026 &middot; Version 1.4" %}
+            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 16 November 2026 &middot; Version 1.5" %}
         </p>
 
         <div class="mb-6 p-4 bg-surface-2 rounded text-sm text-text-2 leading-relaxed">
@@ -137,6 +137,17 @@ Two rules for editing this file:
                     personal information beyond keeping you signed in.
                 {% endblocktrans %}
             </p>
+
+            {# SNOW-1503: the feedback page, open to anyone. #}
+            <h3>{% trans "2g. Feedback you send" %}</h3>
+            <p class="mb-2" data-testid="privacy-feedback">
+                {% blocktrans trimmed %}
+                    When you send feedback, we store what you wrote, the email address you gave (or your account's, if
+                    you are signed in), the Snowdesk page you sent it from, the version you were on and your browser's
+                    user agent. We use it to read and answer your message and to fix what it describes. It is emailed to
+                    the operator's feedback inbox and is never published.
+                {% endblocktrans %}
+            </p>
         </section>
 
         <section data-testid="privacy-why-we-use">
@@ -209,6 +220,12 @@ Two rules for editing this file:
                     {% blocktrans trimmed %}
                         <strong>Field observations</strong> — kept as part of the community record. Ask us and we will
                         remove yours.
+                    {% endblocktrans %}
+                </li>
+                <li>
+                    {% blocktrans trimmed %}
+                        <strong>Feedback</strong> — kept so it can be acted on, including after you delete your account.
+                        Ask us and we will delete yours.
                     {% endblocktrans %}
                 </li>
                 <li>

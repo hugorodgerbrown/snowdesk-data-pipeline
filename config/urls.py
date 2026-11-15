@@ -162,6 +162,9 @@ urlpatterns.append(path("trips/", include("apps.trips.urls")))
 # routes/ above: the public catch-all would otherwise resolve "downloads"
 # as a region_id.
 urlpatterns.append(path("downloads/", include("apps.downloads.urls")))
+# feedback/ (SNOW-1503) — same ordering constraint: the public catch-all
+# would otherwise resolve "feedback" as a region_id.
+urlpatterns.append(path("feedback/", include("apps.feedback.urls")))
 urlpatterns.append(path("", include("apps.public.urls")))
 
 handler400 = "apps.public.errors.bad_request"

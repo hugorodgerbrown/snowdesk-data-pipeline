@@ -1,0 +1,83 @@
+{% extends "public/base.html" %}
+{% comment %}
+apps/feedback/templates/feedback/feedback.html — The feedback page (SNOW-1503).
+
+One box, an optional email and Send. Snowdesk is steered by what its
+readers say, so the page asks for nothing it can find out for itself:
+the page the reader came from and the release ride along, and the note
+under the box says so, so nothing is collected that the reader cannot see.
+
+A signed-in reader is not asked for an email; the page names the address
+a reply goes to instead. ``website`` is the honeypot (apps/feedback/forms.py),
+off-screen and out of the tab order, so a person never meets it.
+
+A plain POST, not HTMX: the page is reached from the footer of every page,
+the map's Help menu and alert emails, and needs no script on any of them.
+
+Context:
+    form          — FeedbackForm, bound after a failed POST.
+    from_path     — the same-site path the reader came from, or "".
+    account_email — the signed-in reader's address, or "".
+    rate_limited  — True when the POST was over the rate limit.
+{% endcomment %}
+{% load i18n components %}
+
+{% block page_meta %}
+    {% trans "Feedback · Snowdesk" as page_title %}
+    {% trans "Tell Snowdesk what works, what doesn't and what's missing. The people using it steer where it goes." as page_description %}
+    {% include "includes/_page_meta.html" with title=page_title description=page_description %}
+{% endblock page_meta %}
+
+{% block content %}
+    <div class="px-4 py-10">
+        <div class="max-w-narrow mx-auto">
+            {% card padding="p-6 sm:p-8" %}
+            {% trans "Feedback" as eyebrow_text %}
+            {% include "includes/_eyebrow.html" with text=eyebrow_text tag="p" class_extra="mb-2" data_testid="feedback-eyebrow" only %}
+            {% trans "Tell me what you think" as page_heading %}
+            {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="feedback-heading" %}
+            <p class="text-text-2 text-sm mb-6 leading-prose">
+                {% trans "Snowdesk goes where the people using it steer it. What works, what doesn't, what's missing: tell me here. I read every message." %}
+                <span class="block mt-1 text-text-1">{% trans "Hugo" %}</span>
+            </p>
+            {% if rate_limited %}
+                {% trans "That's a lot of messages at once" as callout_heading %}
+                {% trans "Wait a minute, then send it again. Nothing you wrote is lost." as callout_body %}
+                {% include "includes/_callout.html" with kind="warning" heading=callout_heading body=callout_body %}
+            {% endif %}
+            <form method="post" action="{% url 'feedback:feedback' %}" novalidate data-testid="feedback-form">
+                {% csrf_token %}
+                <input type="hidden" name="from" value="{{ from_path }}">
+                {% trans "Your feedback" as message_label %}
+                {% include "includes/_form_field.html" with field=form.message label=message_label %}
+                {% if account_email %}
+                    <p class="text-sm text-text-2 mb-4" data-testid="feedback-reply-to">
+                        {% blocktrans trimmed %}
+                            If you'd like a reply, it goes to <span class="text-text-1">{{ account_email }}</span>.
+                        {% endblocktrans %}
+                    </p>
+                {% else %}
+                    {% trans "Your email, for a reply" as email_label %}
+                    {% include "includes/_form_field.html" with field=form.email label=email_label optional=True %}
+                {% endif %}
+                <div class="absolute -left-[9999px]" aria-hidden="true">
+                    <label for="{{ form.website.id_for_label }}">{% trans "Leave this empty" %}</label>
+                    {{ form.website }}
+                </div>
+                {% trans "Send" as send_label %}
+                {% include "includes/_button.html" with label=send_label variant="primary" full_width=True %}
+                <p class="mt-3 text-meta text-text-3" data-testid="feedback-context-note">
+                    {% if from_path %}
+                        {% blocktrans trimmed with page=from_path %}
+                            Sent with it: the page you came from ({{ page }}) and the version you're on, so I can see
+                            what you saw.
+                        {% endblocktrans %}
+                    {% else %}
+                        {% trans "Sent with it: the version you're on, so I can see what you saw." %}
+                    {% endif %}
+                </p>
+            </form>
+            {% endcard %}
+        </div>
+    </div>
+{% endblock %}

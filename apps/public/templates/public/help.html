@@ -34,7 +34,7 @@ of the same job: a control added to the map needs a step there and a
 section here, or it ships undocumented in both places, which is how
 Routes and Offline downloads came to have neither.
 {% endcomment %}
-{% load i18n components static %}
+{% load i18n components feedback_tags static %}
 
 {% block page_meta %}
     {% trans "Help" as page_name %}
@@ -49,6 +49,18 @@ Routes and Offline downloads came to have neither.
         <p class="text-sm leading-prose text-text-2 mb-6">
             {% trans "A plain-language guide to what Snowdesk does and how to use each part of it." %}
         </p>
+        {% comment %}
+            SNOW-1503: the way to say what this page does not answer, before
+            the topics rather than after twenty of them. The info callout,
+            not a card: a note on the page, not a section of it.
+        {% endcomment %}
+        {% feedback_url as help_feedback_url %}
+        {% trans "Something missing, wrong or confusing?" as feedback_heading %}
+        {% trans "Tell me. Every message is read, and what you send decides what changes next." as feedback_body %}
+        {% trans "Send feedback" as feedback_cta %}
+        <div class="mb-6" data-testid="help-feedback">
+            {% include "includes/_callout.html" with kind="info" heading=feedback_heading body=feedback_body cta_label=feedback_cta cta_href=help_feedback_url %}
+        </div>
 
         {# SNOW-743: the filter. Rendered hidden and revealed by              #}
         {# static/js/help_filter.js, so with JavaScript off there is no box   #}

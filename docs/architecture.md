@@ -217,6 +217,12 @@ apps/            Parent package for the nineteen Django apps (SNOW-557 — moved
                  The DEFINITION of an area only: the tiles stay in each
                  device's own pinned Cache Storage bucket and are never
                  uploaded, so a row carries no byte count and no tile indices
+  feedback/      What readers tell Snowdesk (SNOW-1503) — ``FeedbackMessage``
+                 (nullable FK to auth.User, so signed-out readers can send),
+                 the one-box page at /feedback/ and its thank-you, the
+                 ``{% feedback_url %}`` tag every entry point uses, and the
+                 task that emails each message to FEEDBACK_NOTIFY_EMAIL with
+                 Reply-To set to the sender. The admin changelist is the inbox
   analytics/     fivebar goals and the /api/telemetry receiver (see
                  docs/telemetry-pipeline.md). NOTE: signals.py here means
                  *telemetry* signals, not django.db.models.signals — it does

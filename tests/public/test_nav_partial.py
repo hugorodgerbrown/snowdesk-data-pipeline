@@ -346,6 +346,21 @@ class TestNavAccountMenuEntries:
             f'href="{reverse("accounts:settings")}"'
         )
 
+    def test_send_feedback_sits_above_settings(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """Send feedback opens /feedback/ from this page, above Settings (SNOW-1503)."""
+        html = _render_nav_for(rf, regular_user)
+        feedback = f'href="{reverse("feedback:feedback")}?from=%2F"'
+
+        assert "Send feedback" in html
+        assert html.index(f'href="{reverse("public:map")}?downloads=open"') < (
+            html.index(feedback)
+        )
+        assert html.index(feedback) < html.index(
+            f'href="{reverse("accounts:settings")}"'
+        )
+
     def test_downloads_opens_the_sheet_and_shows_in_the_app(
         self, rf: RequestFactory, regular_user: User
     ) -> None:

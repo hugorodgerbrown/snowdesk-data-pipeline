@@ -1,0 +1,13 @@
+{% comment %}
+apps/feedback/templates/feedback/emails/feedback_notification.txt — One feedback message, to Hugo (SNOW-1503).
+Plain text: it is read in a mail client and answered with Reply.
+{% endcomment %}{% autoescape off %}{{ feedback.message }}
+
+---
+From: {{ feedback.email|default:"anonymous (no email given)" }}{% if feedback.user_id %} (signed in){% endif %}
+Page: {{ feedback.page|default:"(not known)" }}
+Release: {{ feedback.release|default:"(not known)" }}
+Browser: {{ feedback.user_agent|default:"(not known)" }}
+
+Open in the admin: {{ admin_url }}
+{% endautoescape %}

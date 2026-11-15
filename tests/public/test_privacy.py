@@ -85,3 +85,33 @@ class TestPrivacyTelemetryCopy:
         response = client.get(reverse("public:privacy"))
         manage_url = reverse("accounts:hub")
         assert manage_url.encode() in response.content
+
+
+@pytest.mark.django_db
+class TestPrivacyFeedback:
+    """The policy says what a feedback message stores and keeps (SNOW-1503)."""
+
+    def test_feedback_storage_is_disclosed(self, client: Client) -> None:
+        """Message, email, page, version and user agent are all named."""
+        html = client.get(reverse("public:privacy")).content.decode()
+        start = html.index('data-testid="privacy-feedback"')
+        section = html[start : html.index("</p>", start)]
+        for term in (
+            "what you wrote",
+            "email address",
+            "page",
+            "version",
+            "user agent",
+        ):
+            assert term in section, term
+
+    def test_retention_matches_the_model(self, client: Client) -> None:
+        """Kept after account deletion, as user's SET_NULL makes it."""
+        from django.db import models
+
+        from apps.feedback.models import FeedbackMessage
+
+        html = client.get(reverse("public:privacy")).content.decode()
+        assert "including after you delete your" in html
+        field = FeedbackMessage._meta.get_field("user")
+        assert field.remote_field.on_delete is models.SET_NULL

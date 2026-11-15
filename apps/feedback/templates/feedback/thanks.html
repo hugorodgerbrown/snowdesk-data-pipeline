@@ -1,0 +1,47 @@
+{% extends "public/base.html" %}
+{% comment %}
+apps/feedback/templates/feedback/thanks.html — After a message is sent (SNOW-1503).
+
+Says it arrived and hands the reader straight back to the page they came
+from (``from_path``, already checked by the view), or to the map when there
+is none. Never shared: a thank-you has nothing to unfurl.
+
+Context:
+    from_path — the same-site path the reader came from, or "".
+{% endcomment %}
+{% load i18n components %}
+
+{% block page_meta %}
+    {% trans "Thank you · Snowdesk" as page_title %}
+    {% trans "Your feedback reached Snowdesk." as page_description %}
+    {# A thank-you for one sender: nothing here is worth a share card or a search result. #}
+    {% include "includes/_page_meta.html" with title=page_title description=page_description sharing=False noindex=True %}
+{% endblock page_meta %}
+
+{% block content %}
+    <div class="px-4 py-10">
+        <div class="max-w-narrow mx-auto">
+            {% card padding="p-6 sm:p-8" %}
+            {% trans "Thank you" as page_heading %}
+            {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="feedback-thanks-heading" %}
+            <p class="text-text-2 text-sm mb-6 leading-prose">
+                {% trans "Got it. I read every message, and if you left an email I'll reply. Anything else, send another: there's no limit to what you can tell me." %}
+            </p>
+            {% if from_path %}
+                {% trans "Back to where you were" as back_label %}
+                {% include "includes/_button.html" with label=back_label href=from_path variant="primary" full_width=True extra_classes="text-center" %}
+            {% else %}
+                {% url 'public:map' as map_url %}
+                {% trans "Back to the map" as back_label %}
+                {% include "includes/_button.html" with label=back_label href=map_url variant="primary" full_width=True extra_classes="text-center" %}
+            {% endif %}
+            <p class="mt-4 text-center text-sm">
+                <a
+                    class="underline text-text-2 hover:text-text-1"
+                    href="{% url 'feedback:feedback' %}{% if from_path %}?from={{ from_path|urlencode }}{% endif %}"
+                >{% trans "Send something else" %}</a>
+            </p>
+            {% endcard %}
+        </div>
+    </div>
+{% endblock %}

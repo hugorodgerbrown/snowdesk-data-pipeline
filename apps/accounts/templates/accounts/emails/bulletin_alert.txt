@@ -8,3 +8,4 @@
 {% trans "You get this because bulletin alerts are on for your Snowdesk places." %}
 {% trans "Change what you get:" %} {{ settings_url }}
 {% trans "Stop alert emails:" %} {{ unsubscribe_url }}
+{% trans "Tell me what you think:" %} {{ feedback_url }}

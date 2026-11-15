@@ -1,0 +1,168 @@
+"""
+apps/feedback/views.py — The feedback page and its thank-you (SNOW-1503).
+
+``feedback`` is a full page with a plain POST, not an HTMX fragment: it is
+reached from the footer of every page, the map's Help menu and alert
+emails, and a form that needs no script works on all of them.
+
+Where the reader came from travels as ``?from=`` on every link to the page
+(the footer and menus add it), then as a hidden field. It is kept only when
+it is a same-site path; otherwise the Referer's path stands in, and
+otherwise nothing. The thank-you page links back to it, so sending
+feedback never strands anyone.
+
+A filled-in honeypot gets the same redirect as a real message and stores
+nothing. A rate-limited request gets the page back with a plain sentence,
+status 429.
+"""
+
+from __future__ import annotations
+
+import logging
+from urllib.parse import urlsplit
+
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.views.decorators.http import require_http_methods
+from django_ratelimit.decorators import ratelimit
+
+from apps.feedback.forms import FeedbackForm
+from apps.feedback.services import submit_feedback
+from apps.public.release import release_label
+
+logger = logging.getLogger(__name__)
+
+# Submissions per IP before the form says "slow down".
+FEEDBACK_RATE: str = "5/m"
+
+# The longest ``from`` path kept; the column is this wide.
+_PAGE_MAX: int = 500
+
+
+def safe_from_path(request: HttpRequest, candidate: str | None) -> str:
+    """Return ``candidate`` when it is a same-site path, else blank.
+
+    A full URL on this host is reduced to its path and query; anything on
+    another host, any scheme-relative ``//host`` and anything that does not
+    start with ``/`` is dropped. The feedback pages themselves are dropped
+    too, so "back" never leads back to the form.
+
+    Args:
+        request: The current request, for the allowed host.
+        candidate: The raw ``from`` value or Referer.
+
+    Returns:
+        A path such as ``/map/?d=2026-12-01``, or ``""``.
+
+    """
+    if not candidate:
+        return ""
+    if not url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return ""
+    parts = urlsplit(candidate)
+    path = parts.path
+    if not path.startswith("/") or path.startswith("//"):
+        return ""
+    if path.startswith(reverse("feedback:feedback")):
+        return ""
+    full = f"{path}?{parts.query}" if parts.query else path
+    return full[:_PAGE_MAX]
+
+
+def _account_email(request: HttpRequest) -> str:
+    """Return the signed-in reader's email, lowercased, or blank.
+
+    Args:
+        request: The current request.
+
+    Returns:
+        The account's email address, or ``""`` for a signed-out reader.
+
+    """
+    if not request.user.is_authenticated:
+        return ""
+    return (request.user.email or "").strip().lower()
+
+
+@require_http_methods(["GET", "POST"])
+@ratelimit(key="ip", rate=FEEDBACK_RATE, method="POST", block=False)
+def feedback(request: HttpRequest) -> HttpResponse:
+    """Show the feedback form, or take a message and say thanks.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        The page (200, 400 with errors, 429 when rate-limited), or a
+        redirect to the thank-you page.
+
+    """
+    account_email = _account_email(request)
+    status = 200
+    rate_limited = False
+
+    if request.method == "POST":
+        from_path = safe_from_path(request, request.POST.get("from"))
+        form = FeedbackForm(request.POST)
+        if getattr(request, "limited", False):
+            rate_limited = True
+            status = 429
+        elif form.is_valid():
+            if not form.is_bot:
+                submit_feedback(
+                    message=form.cleaned_data["message"],
+                    email=account_email or form.cleaned_data["email"],
+                    user=request.user if request.user.is_authenticated else None,
+                    page=from_path,
+                    release=release_label(),
+                    user_agent=request.headers.get("User-Agent", ""),
+                )
+            else:
+                logger.info("Feedback honeypot filled; discarded")
+            thanks = reverse("feedback:thanks")
+            if from_path:
+                thanks = f"{thanks}?{urlencode({'from': from_path})}"
+            return HttpResponseRedirect(thanks)
+        else:
+            status = 400
+    else:
+        from_path = safe_from_path(
+            request, request.GET.get("from") or request.headers.get("Referer")
+        )
+        form = FeedbackForm()
+
+    return render(
+        request,
+        "feedback/feedback.html",
+        {
+            "form": form,
+            "from_path": from_path,
+            "account_email": account_email,
+            "rate_limited": rate_limited,
+        },
+        status=status,
+    )
+
+
+@require_http_methods(["GET"])
+def thanks(request: HttpRequest) -> HttpResponse:
+    """Thank the reader and offer the way back to where they were.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        The thank-you page.
+
+    """
+    return render(
+        request,
+        "feedback/thanks.html",
+        {"from_path": safe_from_path(request, request.GET.get("from"))},
+    )

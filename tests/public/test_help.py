@@ -919,3 +919,20 @@ class TestBulletinTerrainHelpTopic:
         steep = _text(steep[: steep.index("</p>")])
         assert "its colours replace the bulletin's slopes" in steep
         assert "Highlight problem terrain" not in steep
+
+
+@pytest.mark.django_db
+def test_the_help_page_offers_feedback_first(client: Client) -> None:
+    """A Send feedback note sits above the topics (SNOW-1503)."""
+    html = client.get("/help/").content.decode()
+    note = html.index('data-testid="help-feedback"')
+    assert note < html.index('data-testid="help-topic-overview"')
+    assert "/feedback/?from=%2Fhelp%2F" in html
+
+
+@pytest.mark.django_db
+def test_the_footer_links_feedback_on_every_page(client: Client) -> None:
+    """The footer line carries Feedback beside Help (SNOW-1503)."""
+    html = client.get("/help/").content.decode()
+    assert ">Help</a>" in html
+    assert ">Feedback</a>" in html
