@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-15
 ---
 
 
@@ -345,14 +345,20 @@ left column under search, where the installed app's Saved sits on a phone
 Why: [`docs/decisions/saved-is-one-panel-on-every-screen.md`](decisions/saved-is-one-panel-on-every-screen.md).
 
 **One sheet design on a phone (SNOW-1486).** Below 640px, in the app and a
-phone browser, Saved, Help and New pin are one card: the same 12px inset
-each side, the card's corners and the glass shadow; a grab handle, then
-the title and × on one row. Saved opens at half (50dvh) and its handle
-takes it to full (75dvh); a drag down from half closes it. It hides no
+phone browser, every map sheet is one card (every sheet since
+15 Nov 2026: Saved, Today, Help, New pin and the object sheets): the same
+12px inset each side, the card's corners and the glass shadow; a grab
+handle, then the title and × on one row. **One mechanic sets every
+sheet's height**: peek is one height for all (`--map-sheet-peek`, 140px),
+half fits the content up to half the screen and is offered only when the
+content is taller, and full fits the content up to just under the date
+row (`--map-sheet-room`), so any two sheets whose content overflows stand
+exactly as tall at full. Saved opens at half; a drag down from its
+lowest detent closes it. It hides no
 roundel and moves no camera, so at half it may sit over part of the
 right-hand roundels; × closes it. A task (`data-sheet-fit`: New pin, the
 report form, a saved confirmation) and the "?" menu are as tall as their
-content, never past 75dvh; a task's handle does not drag. Why:
+content, never past the date row; a task's handle does not drag. Why:
 [`docs/decisions/one-sheet-design-on-a-phone.md`](decisions/one-sheet-design-on-a-phone.md).
 Why, and the option declined:
 [`docs/decisions/a-panel-opens-beside-what-opened-it.md`](decisions/a-panel-opens-beside-what-opened-it.md).

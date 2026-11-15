@@ -6903,39 +6903,22 @@ body.map-framing #map-legend {
    639px so a fractional viewport width between the two breakpoints never
    matches both this and Tailwind's `sm:` (min-width: 640px).
 
-   PEEK fits content: map_sheet.js measures the bottom of the element the
-   content marks `data-sheet-peek` and writes it as --sheet-peek-height,
-   with a fixed fallback for content that marks nothing. HALF is half the
-   dynamic viewport. FULL is the room below the top inset.
-
-   FULL WIDTH, FLUSH TO THE FOOT. A detent sheet is not the inset card the
-   partial draws everywhere else: it spans the screen edge to edge and sits
-   on the bottom of it, with only its top corners rounded, so it reads as a
-   surface pulled up from below rather than a card floating over the map.
-   The safe-area inset goes inside it, as padding, so its content clears the
-   home indicator while its background runs under it.
-
-   A CARD SHEET (`data-sheet-card`, the Saved sheets, SNOW-1486) is none of
-   that: it keeps the inset card shape, takes its own two heights, holds
-   nothing still and leaves touch-action alone. Its rules are the "One
-   sheet design on a phone" block further down; the rules here that would
-   reach it say `:not([data-sheet-card])`.
+   PEEK, HALF AND FULL, AND THE SHAPE, ARE EVERY SHEET'S: see "One sheet
+   design on a phone" below. Peek was measured per sheet down to its
+   `data-sheet-peek` element, and a detent sheet was flush to the foot and
+   full width, until Hugo asked for one mechanic and the inset card for
+   every sheet (15 Nov 2026). What stays here is the object sheet's
+   behaviour: the slide up from the foot, the drag, and the furniture it
+   covers.
 
    During a drag the finger sets the height (--sheet-drag-height) and the
    transition is off, so the sheet follows without lag; on release the
    transition carries it to the detent it settled at. */
 @media (max-width: 639.98px) {
+    /* Its shape, top, bottom and heights are every sheet's: the "One
+       sheet design on a phone" block below (Hugo, 15 Nov 2026: one sheet
+       mechanic for every sheet, the inset card for all). */
     [data-detents][data-detent]:not([data-sheet-card]) {
-        left: 0;
-        right: 0;
-        bottom: 0;
-        max-height: calc(100dvh - var(--map-edge-inset-top));
-        border-width: 1px 0 0;
-        border-radius: var(--radius-card) var(--radius-card) 0 0;
-        padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-        /* Focused on open so Escape and the keyboard reach it; the ring
-           would outline the whole screen width for a press nobody made. */
-        outline: none;
         overflow: hidden;
     }
 
@@ -6967,21 +6950,27 @@ body.map-framing #map-legend {
         }
     }
 
+    /* ONE PEEK FOR EVERY SHEET (Hugo, 15 Nov 2026): --map-sheet-peek,
+       whatever the content, so no two sheets peek at different heights. */
     [data-detents][data-detent='peek'] {
-        height: var(--sheet-peek-height, 160px);
+        height: var(--map-sheet-peek);
     }
 
     /* HALF and FULL fit their content (Hugo, 16 Oct): map_sheet.js
        measures it and writes the height, capped at half the screen and at
-       the room below the top inset. The fallbacks are the caps. */
-    [data-detents][data-detent='half']:not([data-sheet-card]) {
+       the room under the date row (--map-sheet-room), the same cap for
+       every sheet. The fallbacks are the caps. */
+    [data-detents][data-detent='half'] {
         height: var(--sheet-half-height, 50dvh);
+    }
+
+    [data-detents][data-detent='full'] {
+        height: var(--sheet-full-height, var(--map-sheet-room));
     }
 
     /* The only detent at which the sheet itself scrolls: at peek and half
        a scroll gesture inside the sheet would fight the drag that grows it. */
     [data-detents][data-detent='full']:not([data-sheet-card]) {
-        height: var(--sheet-full-height, calc(100dvh - var(--map-edge-inset-top)));
         overflow-y: auto;
     }
 
@@ -7313,22 +7302,33 @@ body.map-framing #map-legend {
     }
 }
 
-/* —— One sheet design on a phone (SNOW-1486) ———————————————————————
-   Below 640px, in the installed app and in a phone browser alike, the
-   four Saved sheets (favourites (Places), routes, trips and report;
-   `data-sheet-card`, includes/_overlay_sheet.html's `card`) and the "?"
-   menu (#map-help-menu) are one card: the same 12px inset each side
-   (the --map-edge-inset-* tokens, whose bottom one clears the app's tab
-   bar), the card's corners and the glass shadow. Each starts with a grab
-   handle, then its title and × on one row
-   (docs/decisions/one-sheet-design-on-a-phone.md).
+/* —— One sheet design on a phone (SNOW-1486; every sheet since 15 Nov 2026)
+   Below 640px, in the installed app and in a phone browser alike, every
+   map sheet is one card: the four Saved sheets (favourites (Places),
+   routes, trips and report), Today, the "?" menu (#map-help-menu) and
+   every object sheet (resort and pin (#place-sheet), region, weather,
+   rest zone, the route rail). The same 12px inset each side and above the
+   tab bar (the --map-edge-inset-* tokens), the card's corners and the
+   glass shadow; each starts with a grab handle, then its title and × on
+   one row (docs/decisions/one-sheet-design-on-a-phone.md). The object
+   sheets were flush to the foot until Hugo chose the inset card for all
+   (15 Nov 2026).
 
-   ONE HEIGHT RULE. A Saved sheet opens at HALF (50dvh) so the map stays
-   in view, and its handle takes it to FULL (75dvh); static/js/map_sheet.js
-   drives the two. Content that marks `data-sheet-fit` — the New pin form,
-   the report form (its placing state included) and the saved
+   ONE MECHANIC (Hugo, 15 Nov 2026: "The mechanic for displaying a sheet
+   should be shared between every sheet, past, present, and future").
+   Every sheet has PEEK, one height for all (--map-sheet-peek), and the
+   upper levels its content earns: HALF fits the content up to half the
+   screen, and only counts when the content is taller than that; FULL
+   fits the content up to --map-sheet-room, the room from the sheets' one
+   bottom up to just under the date row. So a sheet whose content
+   overflows stands exactly as tall at FULL as every other.
+   static/js/map_sheet.js measures the content and the date row's foot
+   (into --map-sheet-top, on load, on a resize and as a sheet opens). The
+   fallback is the row's usual foot (the nav, the 12px gap, the 40px row
+   and an 8px gap). Content that marks `data-sheet-fit` — the New pin
+   form, the report form (its placing state included) and the saved
    confirmations — and the "?" menu are as tall as their content, never
-   past 75dvh, and scroll inside past that.
+   past the date row, and scroll inside past that.
 
    From 640px none of this applies: Saved docks left under search
    (side="left") and the "?" menu keeps its corner.
@@ -7337,30 +7337,40 @@ body.map-framing #map-legend {
    and the app's Saved tab, and by app_tabbar.js for the "?" menu). A Saved
    tab switch is not marked: only the content changes, at the same height. */
 @media (max-width: 639.98px) {
-    [data-sheet-card],
+    /* THE ONE TOP EVERY MAP SHEET STOPS UNDER (Hugo, 15 Nov 2026: "Three
+       panels extended to full height. Three different heights."). The
+       Saved cards, Today, Help and every object sheet (resort, region,
+       place, weather, route) reach no higher than --map-sheet-top, just
+       under the date row. map_sheet.js measures the row's foot into it
+       (an inline value on :root, which beats this fallback: the nav, the
+       12px gap, the 40px row and an 8px gap). --map-sheet-room is the
+       room from that top down to the sheets' one bottom, the inset above
+       the tab bar: no sheet is taller, and a sheet whose content overflows
+       stands exactly that tall at FULL. --map-sheet-peek is every sheet's
+       PEEK. tests/public/test_app_tabbar.py fails a sheet rule that
+       measures from anything else. */
+    :root {
+        --map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px);
+        --map-sheet-room: calc(100dvh - var(--map-sheet-top) - var(--map-edge-inset-bottom));
+        --map-sheet-peek: 140px;
+    }
+
+    [data-detents],
     #map-help-menu {
         left: var(--map-edge-inset-left);
         right: var(--map-edge-inset-right);
         bottom: var(--map-edge-inset-bottom);
     }
 
-    [data-sheet-card],
+    [data-detents],
     #map-help-menu > .map-tour-offer-card {
-        max-height: min(75dvh, calc(100dvh - var(--map-edge-inset-top) - var(--map-edge-inset-bottom)));
+        max-height: var(--map-sheet-room);
         border: 1px solid var(--color-border);
         border-radius: var(--radius-card);
         background: var(--color-card);
         box-shadow: var(--shadow-glass);
         padding-bottom: 1rem;
         outline: none;
-    }
-
-    [data-sheet-card][data-detent='half'] {
-        height: 50dvh;
-    }
-
-    [data-sheet-card][data-detent='full'] {
-        height: 75dvh;
     }
 
     /* Tasks fit their content: a form or a confirmation, whatever detent
@@ -7371,9 +7381,10 @@ body.map-framing #map-legend {
     }
 
     /* The "?" menu is the same card. It sits inside #map, but is fixed to
-       the viewport so its insets are the sheets'; as tall as its rows and
-       scrolling past 75dvh. Its phone header (handle, "Help", ×) replaces
-       the eyebrow and the small corner ×. */
+       the viewport so its insets are the sheets'; as tall as its rows,
+       never past the date row, and scrolling inside past that. Its phone
+       header (handle, "Help", ×) replaces the eyebrow and the small corner
+       ×. */
     #map-help-menu {
         position: fixed;
     }
@@ -7419,32 +7430,16 @@ body.map-framing #map-legend {
 /* —— The Today card (SNOW-1507) ————————————————————————————————————
    The Today page's cards over the map (#today-sheet,
    public/partials/_today_surface.html): a card with one detent, FULL,
-   which on a phone, in the installed app and in a browser alike, reaches
-   from just under the date row — the top row there, beside search — down
-   to the card's bottom inset, which clears the app's tab bar. The shared
-   card's FULL is 75dvh, so Today sets its own top and lets the height
-   follow. static/js/today_panel.js measures the date row's foot into
-   --today-sheet-top on open and on a resize; the fallback is the row's
-   usual foot (the nav, the 12px gap, the 40px row and an 8px gap).
-
-   A drag pulls the card down from its top, so while one runs the top lets
-   go and the finger's height (--sheet-drag-height) anchors at the foot.
+   which on a phone, in the installed app and in a browser alike, is the
+   shared card's FULL ("One sheet design on a phone", above): from just
+   under the date row — the top row there, beside search — down to the
+   card's bottom inset, which clears the app's tab bar. Saved's FULL has
+   the same top, so a swap between them changes only the content.
 
    The calendar drops from the date row over the card, so the row rises
    above the card while it is open, as it does above the left column from
    640px (above). From 640px Today docks left under search as Saved does. */
 @media (max-width: 639.98px) {
-    #today-sheet[data-sheet-card],
-    #today-sheet[data-sheet-card][data-detent='full'] {
-        top: var(--today-sheet-top, calc(env(safe-area-inset-top, 0px) + 116px));
-        height: auto;
-        max-height: none;
-    }
-
-    #today-sheet[data-sheet-card][data-sheet-dragging] {
-        top: auto;
-    }
-
     :root:has(#today-sheet:not([hidden])) .map-utility-cluster {
         z-index: calc(var(--z-popup) + 1);
     }
@@ -7499,12 +7494,6 @@ body.map-framing #map-legend {
         left: auto;
         right: 0;
         transform-origin: bottom right;
-    }
-
-    [data-detents][data-detent]:not([data-sheet-card]) {
-        bottom: var(--app-tabbar-h);
-        max-height: calc(100dvh - var(--map-edge-inset-top) - var(--app-tabbar-h));
-        padding-bottom: 1rem;
     }
 
 }

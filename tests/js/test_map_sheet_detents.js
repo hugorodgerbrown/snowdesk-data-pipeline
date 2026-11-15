@@ -103,15 +103,16 @@ describe('opening', () => {
     expect(sheet.getAttribute('data-detent')).toBe('half');
   });
 
-  it('writes the peek height from the marked summary', () => {
+  it('gives every sheet the one shared peek height', () => {
     const { sheet, controller } = attachSheet('peek,half,full', 'peek');
     const summary = document.createElement('div');
     summary.setAttribute('data-sheet-peek', '');
     summary.getBoundingClientRect = () => /** @type {DOMRect} */ ({ bottom: 768 - 400 + 90 });
     sheet.appendChild(summary);
     controller.open();
-    // 90 px to the summary's foot, plus the 16 px gap below it.
-    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('106px');
+    // jsdom reads no CSS token, so the 140 px fallback stands for --map-sheet-peek;
+    // what the sheet holds no longer moves it.
+    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('140px');
   });
 
   it('leaves a sheet with no detents untouched', () => {
@@ -779,6 +780,57 @@ describe('fitting the content (SNOW-1099)', () => {
     }
   });
 
+  it('ignores a change of a pixel or less, so rounding never loops it', () => {
+    /** @type {Array<function(): void>} */
+    const callbacks = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        /** @param {function(): void} fn */
+        constructor(fn) {
+          callbacks.push(fn);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { sheet, controller } = attachSheet('peek,half,full', 'half');
+      const header = childEndingAt(sheet, 100);
+      controller.open();
+      expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('116px');
+      header.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ top: 368, bottom: 469, height: 101, left: 0, right: 0, width: 0 });
+      callbacks.forEach((fn) => fn());
+      expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('116px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('re-fits when rows load into a nested scroller', async () => {
+    const { sheet, controller } = attachSheet('peek,half,full', 'half');
+    const scroller = childEndingAt(sheet, 100, 'data-panel-scroll');
+    let scrollHeight = 100;
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => scrollHeight });
+    Object.defineProperty(scroller, 'clientHeight', { get: () => 100 });
+    scroller.innerHTML = '<p>Loading today…</p>';
+    const loading = /** @type {HTMLElement} */ (scroller.firstElementChild);
+    loading.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ top: 368, bottom: 468, height: 100, left: 0, right: 0, width: 0 });
+    controller.open();
+    // Let the observers take the records from building the fixture first.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('116px');
+
+    // Today's cards replace "Loading today…": the scroller's box stays,
+    // its content grows by 60 px, and no direct child of the sheet changes.
+    scrollHeight = 160;
+    scroller.innerHTML = '<p>Loaded</p>';
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('176px');
+  });
+
   it('holds the drag height while a finger is on the sheet', () => {
     /** @type {Array<function(): void>} */
     const callbacks = [];
@@ -1125,10 +1177,12 @@ describe('the card variant (SNOW-1486)', () => {
     expect(setPadding).not.toHaveBeenCalled();
   });
 
-  it('the handle drags it from half to full, at three quarters', () => {
+  it('the handle drags it from half to full, the room under the date row', () => {
     const { sheet, handle, controller } = cardSheet();
+    // map.css caps the card at --map-sheet-room; say 620 px here.
+    sheet.style.maxHeight = '620px';
     controller.open();
-    // 384 + 200 = 584: nearest full, 576 (75% of 768), not half's 384.
+    // 384 + 200 = 584: nearest full, 620 (the cap), not half's 384.
     pointer(handle, 'pointerdown', 500, 0);
     pointer(handle, 'pointermove', 400, 500);
     pointer(handle, 'pointermove', 300, 1000);

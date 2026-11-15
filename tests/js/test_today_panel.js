@@ -405,13 +405,4 @@ describe('beside the map', () => {
       expect.objectContaining({ objectSheet: true }),
     );
   });
-
-  it('stands just under the date row on a phone', async () => {
-    window.matchMedia = vi.fn(() => ({ matches: true }));
-    $('map-utility-cluster').getBoundingClientRect = () => ({ bottom: 108 });
-    await load();
-    window.pwaTodayPanel.open();
-    expect($('today-sheet').style.getPropertyValue('--today-sheet-top')).toBe('116px');
-    delete window.matchMedia;
-  });
 });

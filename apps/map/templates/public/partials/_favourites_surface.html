@@ -39,7 +39,7 @@ Context expected:
 {# SNOW-1481: one of the four Saved sheets, docked left under search on a #}
 {# desktop: docs/decisions/saved-is-one-panel-on-every-screen.md. SNOW-1486: #}
 {# on a phone the inset card, at half or full (one-sheet-design-on-a-phone). #}
-{% include "includes/_overlay_sheet.html" with id="favourite-sheet" aria_label=favourite_sheet_aria_label scroll_body=True side="left" detents="half,full" initial="half" card=True %}
+{% include "includes/_overlay_sheet.html" with id="favourite-sheet" aria_label=favourite_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 {# SNOW-658: the panel the roundel now opens — the user's saved pins, a     #}
 {# CTA to add another, and a "Show on the map" switch bound to the layers   #}
 {# menu's Favourites row. Cloned by favourites.js on every open (so a stale row #}

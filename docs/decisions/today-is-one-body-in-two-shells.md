@@ -42,8 +42,10 @@ and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
   Map, the × or a drag below its one detent close it. Off the map the Today
   tab links to `/map/?panel=today`. On the web the date row's sun opens the
   same card, docked left from 640px as Saved is. On a phone the card stands
-  from just under the date row down to the tab bar (`static/css/map.css`,
-  "The Today card"), since the shared card's full height is 75dvh.
+  from just under the date row down to the tab bar: the shared card's
+  full, whose top Saved's full shares (`static/css/map.css`, "One sheet
+  design on a phone"). It set its own top until 15 Nov 2026, when the
+  shared full, then 75dvh, became the room under the date row.
 - **Rendered for every reader.** Signed out the fragment returns 200 with
   the page's sign-in prompt; its Sign in comes back to `/map/?panel=today`.
 - **A tapped alert.** `sw.js`'s `notificationclick`, for a target on

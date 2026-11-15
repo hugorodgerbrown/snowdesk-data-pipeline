@@ -668,9 +668,10 @@ class TestSavedOnEveryScreen:
     def test_each_sheet_docks_left_and_is_the_phone_card(
         self, signed_in_home_html: str, sheet_id: str
     ) -> None:
-        """Under search on a desktop; on a phone the card at half or full.
+        """Under search on a desktop; on a phone the card at peek, half or full.
 
-        SNOW-1486: half and full, opening at half, the card variant, and the
+        SNOW-1486: every sheet's peek, half and full (Hugo, 15 Nov 2026),
+        opening at half, the card variant, and the
         handle rendered as the sheet's first child (phone-only).
         """
         match = re.search(
@@ -679,7 +680,7 @@ class TestSavedOnEveryScreen:
         assert match, sheet_id
         tag = match.group(0)
         assert 'data-sheet-side="left"' in tag
-        assert 'data-detents="half,full"' in tag
+        assert 'data-detents="peek,half,full"' in tag
         assert 'data-detent-initial="half"' in tag
         assert "data-sheet-card" in tag
         after = signed_in_home_html[match.end() : match.end() + 400]

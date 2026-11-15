@@ -552,7 +552,7 @@ class TestTheGate:
 
     def _phone_card_block(self) -> str:
         """Return the "One sheet design on a phone" phone-query block."""
-        start = self.map_css.index("/* —— One sheet design on a phone (SNOW-1486)")
+        start = self.map_css.index("/* —— One sheet design on a phone (SNOW-1486")
         query = self.map_css.index("@media (max-width: 639.98px) {", start)
         depth, i = 1, query + len("@media (max-width: 639.98px) {")
         while depth:
@@ -560,76 +560,128 @@ class TestTheGate:
             i += 1
         return self.map_css[query:i]
 
-    def test_the_today_card_runs_from_the_date_row_down(self) -> None:
+    def test_the_today_card_is_the_shared_full(self) -> None:
         """SNOW-1507: on every phone, from under the date row to the bar.
 
-        Its top is the measured date row's foot, its height follows, and a
-        drag lets the top go so the finger's height anchors at the foot.
+        It is the shared card's full, so it sets no top or height of its
+        own and Saved's full stands at the same top (Hugo, 15 Nov 2026).
         """
         start = self.map_css.index("/* —— The Today card (SNOW-1507)")
         query = self.map_css.index("@media (max-width: 639.98px) {", start)
         block = self.map_css[query : self.map_css.index("\n}\n", query)]
-        assert "top: var(--today-sheet-top," in block
-        assert "height: auto;" in block
-        assert "max-height: none;" in block
-        assert re.search(
-            r"#today-sheet\[data-sheet-card\]\[data-sheet-dragging\] \{\s*top: auto;",
-            block,
-        )
+        assert "top:" not in block
+        assert "height" not in block
         assert "#today-sheet" not in _gated_blocks(self.map_css)
 
-    def test_one_card_on_every_phone(self) -> None:
-        """SNOW-1486: the card, heights and fit rule sit in the phone query.
+    def test_every_sheet_shares_one_top_room_and_peek(self) -> None:
+        """Hugo, 15 Nov 2026: one mechanic for every sheet.
 
-        Every phone, app or browser: the same insets, corners and shadow for
-        the Saved sheets and the "?" menu, half at 50dvh and full at 75dvh,
-        and a task as tall as its content, capped at 75dvh. None of it is in
-        the standalone gate.
+        ``--map-sheet-top`` is the measured foot of the date row
+        (static/js/map_sheet.js writes it), ``--map-sheet-room`` the room
+        from the sheets' one bottom up to it, and ``--map-sheet-peek`` the
+        one peek. Every detent sheet's peek and full read them, so a sheet
+        whose content overflows stands exactly as tall at full as every
+        other, and every sheet peeks at the same height.
         """
         block = self._phone_card_block()
         assert re.search(
-            r"\[data-sheet-card\],\s*#map-help-menu \{\s*left: var\(--map-edge-inset-left\);",
+            r"--map-sheet-top: calc\(env\(safe-area-inset-top, 0px\) \+ 116px\);",
             block,
         )
         assert re.search(
-            r"\[data-sheet-card\],\s*#map-help-menu > \.map-tour-offer-card \{\s*max-height: min\(75dvh",
+            r"--map-sheet-room: calc\(100dvh - var\(--map-sheet-top\) - var\(--map-edge-inset-bottom\)\);",
+            block,
+        )
+        assert re.search(r"--map-sheet-peek: \d+px;", block)
+        assert re.search(
+            r"^    \[data-detents\]\[data-detent='peek'\] \{\s*height: var\(--map-sheet-peek\);",
+            self.map_css,
+            re.M,
+        )
+        assert re.search(
+            r"^    \[data-detents\]\[data-detent='full'\] \{\s*height: var\(--sheet-full-height, var\(--map-sheet-room\)\);",
+            self.map_css,
+            re.M,
+        )
+        assert "75dvh" not in block
+
+    def test_no_sheet_sets_a_height_of_its_own(self) -> None:
+        """Hugo, 15 Nov 2026: "Three panels extended to full height. Three
+        different heights."
+
+        Each token is defined once, and no sheet rule (the cards, Today, the
+        "?" menu, the object sheets, in the browser or in the app's gate)
+        sets a height or max-height from the screen's own height: only the
+        shared tokens, the measured fit, or ``auto`` for a task. A rule that
+        measures from anything else (the old ``--map-edge-inset-top``, a
+        fixed ``75dvh``) fails here, and so does a peek or full scoped to
+        one kind of sheet.
+        """
+        for token in ("--map-sheet-top:", "--map-sheet-room:", "--map-sheet-peek:"):
+            assert len(re.findall(re.escape(token), self.map_css)) == 1, token
+        sheet_rule = re.compile(
+            r"(?P<sel>[^{}]*(?:\[data-detents\]|\[data-sheet-card\]|#today-sheet|#map-help-menu)[^{}]*)\{(?P<body>[^{}]*)\}"
+        )
+        for match in sheet_rule.finditer(self.map_css):
+            for line in match["body"].splitlines():
+                prop = line.strip().split(":", 1)[0]
+                if prop not in ("height", "max-height"):
+                    continue
+                assert "100dvh" not in line, (match["sel"].strip(), line.strip())
+                assert "--map-edge-inset-top" not in line, (match["sel"].strip(), line)
+            selector = match["sel"]
+            if "data-detent='peek'" in selector or "data-detent='full'" in selector:
+                assert "height:" not in match["body"] or ":not(" not in selector, (
+                    selector.strip()
+                )
+        assert len(re.findall(r"var\(--map-sheet-room\)", self.map_css)) >= 2
+
+    def test_one_card_on_every_phone(self) -> None:
+        """Every sheet is the inset card on every phone (Hugo, 15 Nov 2026).
+
+        Every phone, app or browser: the same insets, corners and shadow for
+        every detent sheet and the "?" menu, capped at the room under the
+        date row, and a task as tall as its content. None of it is in the
+        standalone gate.
+        """
+        block = self._phone_card_block()
+        assert re.search(
+            r"\[data-detents\],\s*#map-help-menu \{\s*left: var\(--map-edge-inset-left\);",
+            block,
+        )
+        assert re.search(
+            r"\[data-detents\],\s*#map-help-menu > \.map-tour-offer-card \{\s*max-height: var\(--map-sheet-room\);",
             block,
         )
         assert "border-radius: var(--radius-card);" in block
         assert "box-shadow: var(--shadow-glass);" in block
         assert re.search(
-            r"\[data-sheet-card\]\[data-detent='half'\] \{\s*height: 50dvh;", block
-        )
-        assert re.search(
-            r"\[data-sheet-card\]\[data-detent='full'\] \{\s*height: 75dvh;", block
-        )
-        assert re.search(
             r"\[data-sheet-card\]:has\(\[data-sheet-fit\]\) \{\s*height: auto;", block
         )
         assert re.search(r"#map-help-menu \{\s*position: fixed;", block)
         gated = _gated_blocks(self.map_css)
-        assert "data-sheet-card]" not in gated.replace(":not([data-sheet-card])", "")
+        assert "data-detents]" not in gated
+        assert "data-sheet-card]" not in gated
         assert "75dvh" not in gated
         assert "50dvh" not in gated
 
-    def test_the_card_is_not_the_flush_object_sheet(self) -> None:
-        """The detent rules that would reach a card say :not([data-sheet-card])."""
-        for rule in (
-            "[data-detents][data-detent]:not([data-sheet-card]) {\n        left: 0;",
-            "[data-detents]:not([data-sheet-handover]):not([data-sheet-card]) {",
-            "[data-detents][data-detent='half']:not([data-sheet-card]) {",
-            "[data-detents][data-detent='full']:not([data-sheet-card]) {",
-            "[data-detents][data-detent='half']:not([data-sheet-card]) .overflow-y-auto {\n        overflow-y: hidden;",
-            "[data-detents][data-detent='half']:not([data-sheet-card]),",
-        ):
-            assert rule in self.map_css, rule
+    def test_no_sheet_is_flush_to_the_foot(self) -> None:
+        """The object sheets were flush, full-width, until 15 Nov 2026."""
+        assert not re.search(
+            r"\[data-detents\]\[data-detent\][^{]*\{[^}]*\bleft: 0;", self.map_css
+        )
+        assert not re.search(
+            r"\[data-detents\]\[data-detent\][^{]*\{[^}]*border-radius: [^;]*0 0;",
+            self.map_css,
+        )
 
-    def test_the_gate_keeps_only_the_tab_bar_offsets_for_the_sheets(self) -> None:
+    def test_the_gate_keeps_no_sheet_rule(self) -> None:
         """SNOW-1486: no full-height Saved rule and no right-aligned "?" menu.
 
         The four Saved sheets lost their `top: …56px` rule and the two
-        `top: auto` releases; the "?" menu its right-hand corner. Only the
-        object sheets keep a bar offset; Today (SNOW-1507) is a card too.
+        `top: auto` releases; the "?" menu its right-hand corner; the object
+        sheets their own bar offset once every sheet became the inset card,
+        whose bottom inset already clears the bar (15 Nov 2026).
         """
         gated = _gated_blocks(self.map_css)
         for sheet in (
@@ -637,14 +689,12 @@ class TestTheGate:
             "#route-sheet",
             "#trips-sheet",
             "#report-sheet",
+            "#today-sheet",
+            "#map-help-menu",
+            "[data-detents]",
         ):
             assert sheet not in gated, sheet
-        assert "#map-help-menu" not in gated
         assert "top: auto;" not in gated
-        assert (
-            "[data-detents][data-detent]:not([data-sheet-card]) {\n        bottom: var(--app-tabbar-h);"
-            in gated
-        )
 
     def test_a_first_open_rises_on_every_screen(self) -> None:
         """The star's open rises as the app's Saved tab does (SNOW-1481)."""

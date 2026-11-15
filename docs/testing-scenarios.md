@@ -1170,7 +1170,7 @@ joined, and one observation.
 | 1 | Open the app on the map | The bar shows **Map**, **Today**, **Saved** and **Help** |
 | 1a | Tap **Today** | A card rises over the map, from under the date row to the bar, titled **Today** with a ×, showing the Today page's cards; the map does not reload and the date row moves to the alert's day (today, or tomorrow once a followed place has it). Tap **Saved** and then **Help**: each takes the card's place in place. Move the date row: the cards change to that day. Tap **Map**: the card closes and the date row stays where it was (SNOW-1507) |
 | 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then **Saved items** and ×, then the four icon tabs with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
-| 2a | Drag the handle up, switch tab, then drag it down | It rises to three quarters and the next tab opens at three quarters too; dragged down from half it closes |
+| 2a | Drag the handle up, switch tab, then drag it down | It rises to just under the date row and the next tab opens there too; dragged down from half it closes |
 | 3 | Read Places | Every region is listed by name with no danger tile; the saved resort sits under its region with no weather; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" (SNOW-1508) |
 | 3a | Scrub the map to tomorrow, then tap a region in Places | Its sheet opens and the map stays on tomorrow |
 | 4 | Tap the + on Places | **New pin** opens, only as tall as its field and Save, so the map and the pin stay in view. There is no Cancel; × cancels. Its handle does not drag |
@@ -1183,7 +1183,7 @@ joined, and one observation.
 | 11 | Open the avatar menu | Settings and Sign out show; **Today** and **Trips** do not |
 | 12 | Open `/map/?panel=today` (the Today tab's link from any other page) | The map opens with the Today card open, **Today** lit, and the URL loses `panel` |
 | 13 | With a new alert waiting | The alert dot shows on the **Today** tab; opening the Today card clears it. With the app open on the map, tapping the alert's notification brings the app forward with the Today card open |
-| 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past three quarters. A drag down its handle closes it |
+| 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past the date row. A drag down its handle closes it |
 | 14 | Open the same pages in a phone browser (not installed) | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
 
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
@@ -1208,7 +1208,7 @@ observation. A desktop browser and a phone browser.
 | 1 | On a desktop, tap the star | Saved opens on **Places**, docked left under search; the header is the four tabs, a + and the ×. The star is filled |
 | 2 | Tap the **Routes** tab, close Saved, tap the star again | Saved reopens on **Routes**; the star is outline while Saved is shut |
 | 3 | Tap the star while Saved is open | Saved closes |
-| 4 | In a phone browser, tap the star | Saved opens as the app's card (P14 steps 2–4): at half, three quarters by its handle, closed by a drag down or ×. At half it may sit over part of the right-hand roundels |
+| 4 | In a phone browser, tap the star | Saved opens as the app's card (P14 steps 2–4): at half, up to the date row by its handle, closed by a drag down or ×. At half it may sit over part of the right-hand roundels |
 | 4a | In a phone browser, tap the "?" roundel | The "?" menu is the same card as in the app (P14 step 13a) |
 | 5 | Tap the binoculars | A report starts at once (Finding your location…); there are no Saved tabs on it and the star stays outline |
 | 6 | Go offline and open Saved on Places | It says your places couldn't be loaded; no cached pins show |
