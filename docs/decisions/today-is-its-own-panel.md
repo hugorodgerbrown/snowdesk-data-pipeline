@@ -2,7 +2,7 @@
 name: today-is-its-own-panel
 description: Why Today is its own panel behind the sun (favourites:today, build_today, today_panel.js); bell retired; Saved → Places in the app
 status: current
-last-reviewed: 2026-11-09
+last-reviewed: 2026-11-15
 ---
 
 # Today is its own panel
@@ -75,6 +75,10 @@ shows that same day for those same places.
   "Elsewhere". So "dropped pins only on the Favourites panel" holds on the
   web, not in the app. `?panel=today` opens Places, and the alert dot sits
   on the Saved tab. The web keeps this panel unchanged.
+- **Places no longer shows the day (SNOW-1508, 15 Nov 2026).** Its rows
+  carry names and menus only, built by `build_places` without
+  `build_today`; this panel is the only one that still reads today's
+  danger and weather for pinned places.
 - The panel is online only. A failed load says so, rather than showing
   the empty state.
 - `build_today` runs a fixed number of queries however many places there

@@ -2376,12 +2376,12 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="places-list",
         label="Places list",
         description=(
-            "The installed phone app's Saved → Places (SNOW-1479): the Today "
-            "panel's regions, each with today's danger and a Share / Delete "
-            "menu when the region itself is pinned, its pinned resorts with "
-            "today's weather, and its dropped pins with their height; pins in "
-            "no region last, under Elsewhere. Built by "
-            "apps/favourites/today.py's build_places."
+            "Saved → Places (SNOW-1479), a list for managing saved places "
+            "(SNOW-1508): each region by name with a Share / Delete menu when "
+            "the region itself is pinned, its saved resorts with the same "
+            "menu, and its dropped pins with their height; pins in no region "
+            "last, under Elsewhere. No danger and no weather: Today shows the "
+            "day. Built by apps/favourites/today.py's build_places."
         ),
         kind="components",
         partial="favourites/partials/_places.html",

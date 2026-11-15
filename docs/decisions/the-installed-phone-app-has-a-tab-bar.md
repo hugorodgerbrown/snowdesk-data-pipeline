@@ -70,11 +70,15 @@ picker keeps that only for a reader with no routes, whose one item is
 `data-saved-go="routes"`. Places, Routes and Observations keep
 their "Show on the map" switch.
 
-- **Places** (`favourites:places`, `build_places`) is Today folded into
-  Saved: every region with its danger, the pinned resorts under it with
-  their weather, and the dropped pins with their height, pins outside
-  every region under "Elsewhere". A region listed only because of a resort
-  or a pin has no "…", since there is no region pin to share or delete.
+- **Places** (`favourites:places`, `build_places`) lists the saved
+  places for managing them: every region by name, the saved resorts under
+  it, and the dropped pins with their height, pins outside every region
+  under "Elsewhere". A region listed only because of a resort or a pin has
+  no "…", since there is no region pin to share or delete. It was Today
+  folded into Saved, with each region's danger and each resort's weather,
+  until SNOW-1508 took them off: "It's for managing saved places, not
+  viewing today" (Hugo, 15 Nov 2026). A row opens its place on the map's
+  own day.
 - **Routes**: a recorded route shows its date; a shared one says "Shared".
 - **Trips** (`trips:panel_list`, `trips_panel.js`): upcoming soonest
   first, then past. An organiser's row has Share, Rename and Delete; a

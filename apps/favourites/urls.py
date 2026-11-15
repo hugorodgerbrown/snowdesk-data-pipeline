@@ -94,8 +94,9 @@ urlpatterns = [
         views.today,
         name="today",
     ),
-    # SNOW-1479: the installed phone app's Saved → Places — Today's regions
-    # and resorts with the pins in each, and the pins in no region last.
+    # SNOW-1479: Saved → Places — the saved regions and resorts with the
+    # pins in each, and the pins in no region last; no danger or weather
+    # since SNOW-1508.
     path(
         "partials/places/",
         views.places,

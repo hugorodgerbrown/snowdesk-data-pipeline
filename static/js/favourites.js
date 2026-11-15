@@ -79,14 +79,13 @@
 /*
  * SNOW-1479 — PLACES, and SNOW-1481 — ONLY PLACES. The sheet is Saved ›
  * Places on every screen: ``window.pwaFavouritesSheet.open()`` loads
- * favourites:places (Today's regions and resorts with each region's pins,
- * and "Elsewhere") into the rows. The roundel's pins-only list
+ * favourites:places (the saved regions and resorts with each region's
+ * pins, and "Elsewhere"; no danger or weather since SNOW-1508) into the rows. The roundel's pins-only list
  * (favourites:list) is gone, and with it the cached paint of that list. In
  * Places:
  *   - a region or resort row is a link that opens its sheet on the map
- *     (map_panel_trail.js, back pill "Places"); following one puts the map
- *     on today first, as the Today panel's rows do (pwaTodayPanel.toToday),
- *     and closes this sheet;
+ *     (map_panel_trail.js, back pill "Places") on the map's own day, and
+ *     closes this sheet;
  *   - a pinned region's or resort's "…" Share hands over its page
  *     (data-place-share), and its Delete is a favourites:delete form the
  *     row-removed watch below re-reads the list after;
@@ -535,18 +534,8 @@
     return true;
   }
 
-  // The list is today's, so a followed row first puts the map on today, as
-  // the Today panel's rows do. Capture phase, so it lands before the place's
-  // sheet opens.
-  sheet.addEventListener(
-    'click',
-    function (event) {
-      const target = /** @type {HTMLElement} */ (event.target);
-      if (!target || !target.closest) return;
-      if (target.closest('a[data-panel-open]')) window.pwaTodayPanel?.toToday?.();
-    },
-    true
-  );
+  // SNOW-1508: Places is a list of saved places, not of today, so a
+  // followed row keeps the map's day: nothing moves it to today first.
 
   /** Handle a click on a row's name, which frames that pin on the map.
    *

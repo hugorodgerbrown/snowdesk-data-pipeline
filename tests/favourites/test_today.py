@@ -15,7 +15,8 @@ Covers ``apps.favourites.today``:
   - ``build_places`` (SNOW-1479): the pins nested under their region with
     their height, a region listed only for its pins or a resort carrying no
     region pin uuid (so no menu), "Elsewhere" for the pins in no region,
-    alphabetical throughout, and a fixed query count.
+    alphabetical throughout, and a fixed query count; since SNOW-1508 no
+    danger and no weather, and no query beyond the favourites' own.
 """
 
 from __future__ import annotations
@@ -35,7 +36,6 @@ from apps.favourites.today import (
     TodayRegion,
     build_places,
     build_today,
-    places_region_pks,
     today_region_pks,
     today_subjects,
 )
@@ -282,21 +282,17 @@ class TestQueries:
 
 
 def _places(user: User) -> Places:
-    """Build the Places list for a user, today, as the ``places`` view does."""
-    day = timezone.localdate()
-    favourites = _favourites(user)
-    ratings = {
-        r.region_id: r
-        for r in RegionDayRating.objects.filter(
-            region_id__in=places_region_pks(favourites), date=day
+    """Build the Places list for a user, as the ``places`` view does."""
+    return build_places(
+        Favourite.objects.filter(user=user).select_related(
+            "region", "location", "resort", "resort__region"
         )
-    }
-    return build_places(favourites, day, ratings)
+    )
 
 
 @pytest.mark.django_db
 class TestBuildPlaces:
-    """SNOW-1479: Today's regions, with the user's pins folded in."""
+    """SNOW-1479: the user's regions, resorts and pins; SNOW-1508: no day."""
 
     def test_a_pin_nests_under_its_region_with_its_height(self) -> None:
         user = UserFactory.create()
@@ -309,7 +305,7 @@ class TestBuildPlaces:
         places = _places(user)
 
         [group] = places.regions
-        assert group.today.name == "Martigny-Verbier"
+        assert group.region.name == "Martigny-Verbier"
         assert [p.favourite.pk for p in group.pins] == [pin.pk]
         assert group.pins[0].height == 2140.0
         assert places.elsewhere == []
@@ -345,23 +341,47 @@ class TestBuildPlaces:
 
         groups = _places(user).regions
 
-        assert [g.today.name for g in groups] == [
+        assert [g.region.name for g in groups] == [
             "A pinned",
             "B resort only",
             "C pin only",
         ]
         assert [g.pin_uuid for g in groups] == [str(region_pin.uuid), "", ""]
 
-    def test_a_pin_only_region_reads_its_danger_too(self) -> None:
+    def test_carries_no_danger_or_weather(self) -> None:
+        """SNOW-1508: Places is for managing places; Today shows the day."""
         user = UserFactory.create()
         region = MicroRegionFactory.create()
         _rate(region, R.HIGH)
-        FavouriteFactory.create(user=user, region=region)
+        point = _public_point(45.0, 7.0, temp=-2.0)
+        FavouriteFactory.create(user=user, region=region, region_pin=True)
+        FavouriteFactory.create(
+            user=user,
+            latitude=point.latitude,
+            longitude=point.longitude,
+            resort=ResortFactory.create(region=region, name="Verbier"),
+        )
 
         [group] = _places(user).regions
 
-        assert group.today.level == R.HIGH
-        assert group.today.rating is not None
+        assert not hasattr(group.region, "level")
+        [resort] = group.region.resorts
+        assert resort.name == "Verbier"
+        assert not hasattr(resort, "temp_max")
+        assert not hasattr(resort, "icon")
+
+    def test_resorts_alphabetical_under_their_region(self) -> None:
+        user = UserFactory.create()
+        region = MicroRegionFactory.create()
+        for name in ("Verbier", "Bruson"):
+            FavouriteFactory.create(
+                user=user, resort=ResortFactory.create(region=region, name=name)
+            )
+
+        [group] = _places(user).regions
+
+        assert [r.name for r in group.region.resorts] == ["Bruson", "Verbier"]
+        assert group.pin_uuid == ""
 
     def test_alphabetical_regions_and_pins(self) -> None:
         user = UserFactory.create()
@@ -377,7 +397,7 @@ class TestBuildPlaces:
 
         places = _places(user)
 
-        assert [g.today.name for g in places.regions] == [
+        assert [g.region.name for g in places.regions] == [
             "Arolla",
             "Martigny",
             "Zermatt",
@@ -395,7 +415,7 @@ class TestBuildPlaces:
 
         [group] = _places(user).regions
 
-        assert group.today.resorts == []
+        assert group.region.resorts == []
         assert [p.favourite.pk for p in group.pins] == [saved.pk]
 
     @staticmethod
@@ -419,15 +439,15 @@ class TestBuildPlaces:
     def test_a_fixed_number_of_queries(
         self, n: int, django_assert_num_queries: object
     ) -> None:
-        """One read of the favourites, one of the ratings, then the forecasts."""
+        """One read of the favourites, and nothing else (SNOW-1508)."""
         user = UserFactory.create()
         self._place_everything(user, n)
 
-        with django_assert_num_queries(7):  # type: ignore[operator]
+        with django_assert_num_queries(1):  # type: ignore[operator]
             places = _places(user)
 
         assert len(places.regions) == n
         assert all(
-            len(g.pins) == 1 and len(g.today.resorts) == 1 for g in places.regions
+            len(g.pins) == 1 and len(g.region.resorts) == 1 for g in places.regions
         )
         assert len(places.elsewhere) == n

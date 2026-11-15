@@ -1,4 +1,4 @@
-{% load i18n snowdesk_time weather_icons %}
+{% load i18n %}
 {% comment %}
 favourites/partials/_places.html — Saved › Places (SNOW-1479; on every
 screen since SNOW-1481).
@@ -8,20 +8,19 @@ sheet's [data-favourites-rows] by static/js/favourites.js whenever the sheet
 opens (window.pwaFavouritesSheet.open()): the star roundel and the app's
 Saved tab both open Saved on Places.
 
-Built by apps.favourites.today.build_places: Today's list
-(favourites/partials/_today.html) with the user's dropped pins folded in.
-One group per region the user pinned, holds a pinned resort in or dropped
+Built by apps.favourites.today.build_places. A list for managing saved
+places, not a view of today (SNOW-1508, Hugo, 15 Nov 2026): no danger
+level, no weather; Today shows the day. One group per region the user pinned, holds a pinned resort in or dropped
 a pin in, in name order, never by urgency (Hugo, 2 Nov 2026):
 
-  * the region's own row — its name and today's EAWS level, a link that
-    opens the region sheet on the map (map_panel_trail.js, as Today's rows
-    do), and a "…" menu of Share and Delete only when the region itself is
+  * the region's own row — its name, a link that opens the region sheet
+    on the map (map_panel_trail.js), and a "…" menu of Share and Delete only when the region itself is
     pinned. A region listed only because a resort or a pin of the user's
     sits in it has nothing of its own to share or delete, so no menu. Its
     Delete empties the region's own row only (``place-region-head-<id>``),
     never the group, so the resorts and pins under it stay until the list
     is read again;
-  * the pinned resorts in it, each with today's weather, a link to the
+  * the saved resorts in it, each a link to the
     resort sheet and the same Share / Delete menu;
   * the dropped pins in it, through the one saved-pin row
     (favourites/partials/_favourite.html) — Share, Rename, Delete as on the
@@ -49,7 +48,7 @@ Context:
     {% else %}
         <ul class="flex flex-col gap-2">
             {% for group in places.regions %}
-                {% with region=group.today %}
+                {% with region=group.region %}
                     {% firstof "place-region-"|add:region.region_id as region_dom_id %}
                     {% firstof "place-region-head-"|add:region.region_id as region_head_dom_id %}
                     <li
@@ -69,29 +68,6 @@ Context:
                                 <span
                                     class="min-w-0 flex-1 truncate text-label font-semibold text-text-1"
                                 >{{ region.name }}</span>
-                                {% if region.level %}
-                                    <span
-                                        class="danger-tile danger-tile--compact"
-                                        data-level="{{ region.level }}"
-                                        aria-hidden="true"
-                                        data-testid="places-region-level"
-                                    >{{ region.level|danger_level_digit }}{{ region.subdivision }}</span>
-                                    <span class="sr-only" data-testid="places-region-announce">
-                                        {% blocktrans trimmed with level=region.level|danger_level_digit|danger_level_label %}Danger
-                                            today: {{ level }}{% endblocktrans %}
-                                    </span>
-                                {% else %}
-                                    <span
-                                        class="danger-tile danger-tile--compact"
-                                        data-level="no_rating"
-                                        aria-hidden="true"
-                                        data-testid="places-region-level"
-                                    >–</span>
-                                    <span
-                                        class="sr-only"
-                                        data-testid="places-region-announce"
-                                    >{% trans "No bulletin today" %}</span>
-                                {% endif %}
                             </a>
                             {% if group.pin_uuid %}
                                 {% blocktrans trimmed with name=region.name asvar region_actions_label %}Actions for
@@ -122,20 +98,6 @@ Context:
                                             <span
                                                 class="min-w-0 flex-1 truncate text-sm text-text-1"
                                             >{{ resort.name }}</span>
-                                            {% if resort.icon %}
-                                                <span
-                                                    class="flex flex-none items-center gap-1 text-sm text-text-1 tabular-nums"
-                                                    data-testid="places-resort-forecast"
-                                                >
-                                                    <img
-                                                        src="{% weather_icon_url resort.icon %}"
-                                                        class="{% weather_icon_class %} h-5 w-5"
-                                                        alt=""
-                                                        aria-hidden="true"
-                                                    >
-                                                    {% if resort.temp_max is not None %}{{ resort.temp_max|floatformat:0 }}&deg;{% endif %}
-                                                </span>
-                                            {% endif %}
                                         </a>
                                         {% blocktrans trimmed with name=resort.name asvar resort_actions_label %}Actions
                                             for
