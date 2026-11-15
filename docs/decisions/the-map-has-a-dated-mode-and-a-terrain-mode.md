@@ -50,6 +50,9 @@ that is always on screen replaced it.
       the panel also opened with a "Map shows 2 Nov 2026" (or "Map shows
       Terrain") notice and a "Show today"; Hugo removed it, as a "Show
       today" on a panel, and a tab, named Today makes no sense.
+      Since SNOW-1507 the Today card shows the date row's day rather than
+      always today, so its "Open on the map" moves nothing first
+      ([`today-is-one-body-in-two-shells`](today-is-one-body-in-two-shells.md)).
   - A tap on the date opens the calendar. In Terrain, a tap on the
     calendar icon comes back to the dated map on the day the reader left.
 - **Terrain is the map with the dated overlays off, and nothing more.**

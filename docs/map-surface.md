@@ -136,13 +136,14 @@ opens, closes and coexists (AGENTS.md, design-system rule 6).
 | **Form panel** | field report, New pin, terrain filter | a call to action | docked panel, no detents, no drag-to-close; in a Saved sheet the card as tall as the form | its own buttons, its × |
 | **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, tour offer, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too), a saved pin's desktop popup | its toggle | anchored card | a click away, another overlay |
 
-In the installed app on a phone the roundel panels and the Today panel are
-**tab panels** instead (SNOW-1476): the bottom tab bar opens them,
+In the installed app on a phone Saved and the Today card (SNOW-1507,
+[`today-is-one-body-in-two-shells`](decisions/today-is-one-body-in-two-shells.md))
+are **tab panels** instead (SNOW-1476): the bottom tab bar opens them,
 `static/js/app_tabbar.js` lights the tab whose panel is open, and the
 control column is hidden
 ([`the-installed-phone-app-has-a-tab-bar`](decisions/the-installed-phone-app-has-a-tab-bar.md)).
-Saved and the "?" menu are the same inset card there as in a phone browser,
-above the bar (SNOW-1486,
+Saved, Today and the "?" menu are the same inset card there as in a phone
+browser, above the bar; Today stands from under the date row (SNOW-1486,
 [`one-sheet-design-on-a-phone`](decisions/one-sheet-design-on-a-phone.md)).
 
 Help mode (SNOW-1119, the "?" roundel) is none of these: it is a layer

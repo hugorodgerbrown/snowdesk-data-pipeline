@@ -1,6 +1,6 @@
 ---
 name: the-installed-phone-app-has-a-tab-bar
-description: Installed phone app tab bar (Map · Today · Saved · Help), standalone under 640px, Today links /today/, Saved tabs, .app-hidden
+description: Installed phone app tab bar (Map · Today · Saved · Help), standalone under 640px, Today card tab panel, Saved tabs, .app-hidden
 status: current
 last-reviewed: 2026-11-15
 ---
@@ -15,10 +15,13 @@ browser, a tablet, a desktop) nothing changes: the bar is rendered but
 `display: none`.
 
 - **Map** closes whatever tab panel is open and gives the map back.
-- **Today** is a link to the Today page (`/today/`, SNOW-1497), lit
-  there; a link on the map too, since it is a page, not a panel. It carries the alert dot,
-  mirrored from the hidden sun roundel; opening the page clears it
-  (`static/js/today_seen.js`).
+- **Today** opens the Today card, the Today page's own cards over the map
+  (SNOW-1507, [`today-is-one-body-in-two-shells.md`](today-is-one-body-in-two-shells.md)):
+  a tab panel beside Saved and Help, from just under the date row down to
+  the bar. It was a link to the Today page (`/today/`, SNOW-1497) from
+  15 Nov 2026 until then; the page still lights it. It carries the alert
+  dot, mirrored from the hidden sun roundel; opening the card or the page
+  clears it (`static/js/today_seen.js`).
 - **Saved** opens Places, Routes, Trips or Observations, whichever was last
   used (Places by default); four icon tabs in each header
   (`_saved_tabs.html`) swap between them in place: the card stays put, at
@@ -40,14 +43,15 @@ the header's avatar menu, unchanged from the web except that its Trips
 and Today entries are `.app-hidden`: Trips is a Saved tab here, Today a tab
 of its own.
 
-Saved is a **tab panel**, opened and closed by its tab. Since SNOW-1486 it
+Saved and Today are **tab panels**, opened and closed by their tabs, and
+they and Help change places in place (SNOW-1507). Since SNOW-1486 it
 is the phone card every phone shares, at half or full above the bar, with
 its × ([`one-sheet-design-on-a-phone.md`](one-sheet-design-on-a-phone.md));
 the gate keeps only the bar's offsets. Help is the "?" card, which rises
 over a tab panel. On the map the tabs are
 buttons (`static/js/app_tabbar.js`); on every other page they are links to
-`/map/?panel=saved|help`, which the script opens and strips from the
-URL; an older `?panel=today` opens Saved on Places. In that mode the bar replaces the site footer, the Today roundel, the
+`/map/?panel=today|saved|help`, which the script opens and strips from the
+URL (`?panel=today` opened Saved on Places from SNOW-1479 until SNOW-1507). In that mode the bar replaces the site footer, the Today roundel, the
 map-control column, and the "?" and (i) roundels, which the tabs and the
 "?" menu make redundant; zoom and compass drop to the bottom row. Signed out all three tabs still show: Saved opens
 the favourites sheet's own sign-in prompt.
@@ -114,9 +118,11 @@ row.
 **Today came back (15 Nov 2026).** SNOW-1497 made Today a page, `/today/`,
 where every alert lands: each followed place's bulletin, today until
 tomorrow's is out. Reached only from the avatar menu, Hugo found it too
-hidden for an important feature, and put it back in the bar. The tab is a
-link to that page, not the Today panel, which the sun roundel still opens
-on the web; Saved → Places keeps the places. The alert dot moved with it,
+hidden for an important feature, and put it back in the bar. The tab was a
+link to that page, not the Today panel, which the sun roundel still opened
+on the web; Saved → Places keeps the places. SNOW-1507 then opened the
+page's cards over the map from the tab, as Saved opens, so moving between
+Map, Today and Saved loads no page, and the sun opens the same card. The alert dot moved with it,
 and since the tab leads to the page, opening the page now marks the
 device's alerts seen; before, in the app, the dot on Saved cleared only if
 the Today panel was reached by a back pill.
