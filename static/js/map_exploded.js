@@ -24,8 +24,6 @@
     minor: 'L2 · Minor',
     micro: 'L4 · Micro',
     boundaries: 'EAWS boundaries',
-    resorts: 'Resorts',
-    'resort-locations': 'Resort locations',
     locations: 'Your locations',
     'saved-places': 'Saved places',
     'stacked-status': 'Stacked layer view.',
@@ -109,7 +107,6 @@
     [strings.major, strings.boundaries, ['major-regions-line', 'major-regions-label'], 'l1'],
     [strings.minor, strings.boundaries, ['sub-regions-line', 'sub-regions-label'], 'l2'],
     [strings.micro, strings.boundaries, ['regions-line', 'regions-label'], null],
-    [strings.resorts, strings['resort-locations'], ['resorts-pin', 'resorts-label'], 'resorts'],
   );
   if (mapEl?.dataset.favouritesEligible === 'true') {
     groups.push([strings.locations, strings['saved-places'], ['favourites-pin', 'favourites-label'], 'favourites']);
@@ -393,10 +390,6 @@
       for (const layer of map.getStyle().layers) {
         map.setLayoutProperty(layer.id, 'visibility', ids.includes(layer.id) ? 'visible' : 'none');
       }
-      // The resort dots are zoom-gated (from z8, map.js resortPinFilter) and
-      // this demo frames all of Switzerland below that, so its resorts sheet
-      // drops the gate; the restore below puts the filter back.
-      if (ids.includes('resorts-pin') && map.getLayer('resorts-pin')) map.setFilter('resorts-pin', null);
     };
     remember();
     const oldFill = map.getPaintProperty('regions-fill', 'fill-opacity');

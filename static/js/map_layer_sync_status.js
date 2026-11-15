@@ -4,7 +4,7 @@
  *
  * The layers popover (#basemap-menu in _map_embed.html) lists everything
  * the PWA can cache for offline use — the bulletin providers, the boundary
- * tiers (L1/L2/L4), resorts and the active basemap — but
+ * tiers (L1/L2/L4) and the active basemap — but
  * previously gave no signal of which of those are actually available
  * offline. This module is the read side of the existing "Cache this area
  * for offline" control (SNOW-492): a small two-state dot beside each
@@ -77,7 +77,7 @@
  *                          (SNOW-521) — so the label says "region data
  *                          available offline", not a bare "available
  *                          offline".
- *   l1, l2, l4, resorts  — same-origin GeoJSON feeds cached by sw.js's
+ *   l1, l2, l4           — same-origin GeoJSON feeds cached by sw.js's
  *                          STATIC_PATHS shell cache. Probed via the
  *                          GLOBAL ``caches.match()`` (searches every
  *                          cache, so nothing here hardcodes the
@@ -90,8 +90,8 @@
  *                          ones the Bulletins rows switch on — the boundary
  *                          tiers follow the ground the basemap covers, so
  *                          those are the feeds that are actually fetched.
- *                          resorts takes no country param and keeps the
- *                          single ``ignoreSearch`` probe.
+ *                          (SNOW-1504: ``resorts`` left with its row —
+ *                          resorts are no longer a map layer.)
  *   (SNOW-658: ``favourites`` and ``community_reports`` were probed via an
  *                          IndexedDB ``data:map_overlays`` row until their
  *                          rows left this menu for their own panels — see
@@ -237,9 +237,6 @@
     // and the geometry the choropleth paints onto is the ``l4`` row's answer,
     // unchanged. This menu's invariant is about the rows it lists; Bulletins
     // is no longer one of them.
-    // Not country-scoped: /api/resorts.geojson takes no ``?country=`` param,
-    // it's one payload for every country.
-    resorts: Object.freeze({ kind: 'geojson', path: '/api/resorts.geojson' }),
     // SNOW-904: the three user-data overlays are rows in this menu again,
     // so their dots are back. All three are ``idb`` — each overlay's
     // payload is written through to ``data:map_overlays`` by map.js's
