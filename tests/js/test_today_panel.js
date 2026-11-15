@@ -1,58 +1,98 @@
 /*
- * tests/js/test_today_panel.js — the Today panel behind the date row's sun
- * (SNOW-1366).
+ * tests/js/test_today_panel.js — the map's Today card (SNOW-1507; the Today
+ * panel behind the date row's sun, SNOW-1366, before it).
  *
- * static/js/today_panel.js against a reduced copy of the roundel, the sheet
- * and its template, with fetch, localStorage, htmx and ``window.MapSheet``
- * stubbed — the sheet controller's own behaviour is map_sheet.js's, tested
- * there; what is pinned here is this module's:
- *   - the roundel toggles the panel, and each open re-renders the body and
- *     asks favourites:today for the rows;
- *   - a failed load says so instead of leaving the loading line up;
- *   - a followed row closes the panel, so the place it opens is the one
- *     panel up, and moves a map on another day to today first;
- *   - the bell's dot, now the sun's: shown while the newest alert is newer
- *     than the last opening, cleared by opening, hidden on a failed read;
- *   - window.pwaTodayPanel, the back pill's way back in;
- *   - behind map_modes (window.pwaMapMode present): a followed row moving
- *     the map to Conditions on today first, and no "Map shows …" notice
- *     (removed on 8 Nov 2026).
+ * static/js/today_panel.js against a reduced copy of the sun, the card and
+ * its template, with fetch, localStorage, navigator.serviceWorker and
+ * ``window.MapSheet`` stubbed — the card's own drag and detent are
+ * map_sheet.js's, tested there; what is pinned here is this module's:
+ *   - the sun toggles the card, and each open asks public:today_sheet_partial
+ *     for the cards, with no ``?d`` so the server picks the alert's day;
+ *   - the day the server names in HX-Trigger moves the map's date row
+ *     (``snowdesk:scrub-to``), once, and not when the map is there already;
+ *   - ``snowdesk:date-changed`` while open asks again with ``?d=``, keeping
+ *     the last cards up, dimmed, until the answer lands;
+ *   - a failed load says so;
+ *   - closing, by Map, the × or a drag, never moves the map, and an answer
+ *     landing after a close is dropped;
+ *   - a back pill (``followMap``) reopens on the map's day without moving it;
+ *   - a tapped alert's ``open-today`` message opens the card;
+ *   - opening marks the alerts seen (window.pwaTodaySeen), and the sun's dot
+ *     shows while an alert is newer than that;
+ *   - the calendar spares the card (an object sheet to pwaMapOverlays), and
+ *     on a phone the card stands just under the date row.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const SHEET_URL = '/partials/today/';
+const ALERTS_URL = '/account/alerts/recent/';
+const SEEN_KEY = 'snowdesk:alerts-seen';
+
 const MARKUP = `
+  <div id="map-utility-cluster"></div>
   <button id="map-today-panel-toggle" type="button" aria-expanded="false"
-          data-alerts-url="/account/alerts/recent/">
+          data-alerts-url="${ALERTS_URL}">
     <span data-today-dot hidden></span>
   </button>
   <div id="today-sheet" hidden></div>
   <div id="season-scrubber" data-today="2026-11-02"></div>
   <template id="today-sheet-template">
-    <div data-today-rows data-today-url="/favourites/partials/today/"><p>Loading today…</p></div>
+    <button data-action="dismiss">×</button>
+    <div data-today-rows data-today-url="${SHEET_URL}"><p data-today-loading>Loading today…</p></div>
   </template>
   <template id="today-strings-template">
     <span data-string="error">Today could not be loaded.</span>
   </template>`;
 
-const ALERT = { sent_at: '2026-11-02T07:05:00+01:00' };
-
 let added = [];
 let controller;
+let teardown;
+let scrubs;
+let swListeners;
+let alertsBody;
+/** The partial answers still to land, in order: each {url, resolve, reject}. */
+let asks;
 
 const $ = (id) => document.getElementById(id);
 const dot = () => document.querySelector('[data-today-dot]');
 const rows = () => document.querySelector('#today-sheet [data-today-rows]');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** The fragment for a day, as public:today_sheet_partial renders it. */
+function fragment(day, text = `Cards for ${day}`) {
+  return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}">
+    <p data-card>${text}</p>
+    <a href="/map/?d=${day}#CH-4115" data-panel-open="region" data-panel-id="CH-4115">Open on the map</a>
+  </div>`;
+}
+
+/**
+ * Land the oldest pending partial request.
+ *
+ * @param {string} day The day the answer is for.
+ * @param {{ chosen?: boolean, status?: number, text?: string }} [opts]
+ */
+async function answer(day, { chosen = false, status = 200, text } = {}) {
+  const ask = asks.shift();
+  const headers = chosen
+    ? { 'HX-Trigger': JSON.stringify({ 'snowdesk:today-shown': { date: day } }) }
+    : {};
+  ask.resolve(new Response(fragment(day, text), { status, headers }));
+  await tick();
+  await tick();
+}
 
 /** A stand-in for MapSheet.attach: shows and hides, runs the teardown. */
 function stubMapSheet() {
   window.MapSheet = {
     attach: vi.fn((el, opts) => {
+      teardown = () => opts.onTeardown?.();
       controller = {
         open: vi.fn(() => el.removeAttribute('hidden')),
         close: vi.fn(() => {
           el.setAttribute('hidden', '');
-          opts.onTeardown?.();
+          teardown();
         }),
         isOpen: () => !el.hasAttribute('hidden'),
       };
@@ -61,32 +101,46 @@ function stubMapSheet() {
   };
 }
 
-/**
- * Load a fresh copy of the module against a stubbed alerts response.
- *
- * @param {?object} body The alerts JSON, or null for a failed read.
- */
-async function load(body) {
-  globalThis.fetch = vi.fn(() =>
-    body === null
-      ? Promise.reject(new Error('offline'))
-      : Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
-  );
+/** Load a fresh copy of the modules. */
+async function load() {
   vi.resetModules();
+  await import('../../static/js/today_seen.js');
   await import('../../static/js/today_panel.js');
-  await new Promise((r) => setTimeout(r, 0));
+  await tick();
 }
 
 beforeEach(() => {
   document.body.innerHTML = MARKUP;
   window.localStorage.clear();
+  window.history.replaceState(null, '', '/map/');
   stubMapSheet();
-  globalThis.htmx = { ajax: vi.fn() };
+  scrubs = [];
+  asks = [];
+  alertsBody = { alerts: [] };
+  swListeners = {};
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: { addEventListener: (type, fn) => { swListeners[type] = fn; } },
+  });
+  window.pwaMapOverlays = { register: vi.fn(), opening: vi.fn() };
+  globalThis.fetch = vi.fn((url, init) => {
+    if (url === ALERTS_URL) {
+      return alertsBody === null
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ ok: true, json: () => Promise.resolve(alertsBody) });
+    }
+    return new Promise((resolve, reject) => {
+      asks.push({ url, init, resolve, reject });
+      init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    });
+  });
   const original = document.addEventListener.bind(document);
   vi.spyOn(document, 'addEventListener').mockImplementation((type, fn, opts) => {
     added.push([type, fn]);
     return original(type, fn, opts);
   });
+  const onScrub = (event) => scrubs.push(event.detail);
+  document.addEventListener('snowdesk:scrub-to', onScrub);
 });
 
 afterEach(() => {
@@ -94,26 +148,29 @@ afterEach(() => {
   added = [];
   delete window.MapSheet;
   delete window.pwaTodayPanel;
-  delete globalThis.htmx;
-  delete window.pwaMapMode;
+  delete window.pwaTodaySeen;
+  delete window.pwaMapOverlays;
+  delete navigator.serviceWorker;
   vi.restoreAllMocks();
 });
 
-describe('the roundel', () => {
-  it('opens the panel and loads today', async () => {
-    await load({ alerts: [] });
+/** The partial URLs asked for, in order. */
+const asked = () => fetch.mock.calls.map((c) => c[0]).filter((u) => u.startsWith(SHEET_URL));
+
+describe('opening', () => {
+  it('opens on the sun, asking for the cards with no day', async () => {
+    await load();
     $('map-today-panel-toggle').click();
     expect($('today-sheet').hidden).toBe(false);
     expect($('map-today-panel-toggle').getAttribute('aria-expanded')).toBe('true');
-    expect(globalThis.htmx.ajax).toHaveBeenCalledWith(
-      'GET',
-      '/favourites/partials/today/',
-      expect.objectContaining({ target: rows(), swap: 'innerHTML' })
-    );
+    expect(asked()).toEqual([SHEET_URL]);
+    expect(asks[0].init.headers['HX-Request']).toBe('true');
+    await answer('2026-11-02', { chosen: true });
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
   });
 
-  it('closes it on a second press, and empties the sheet', async () => {
-    await load({ alerts: [] });
+  it('closes on a second tap of the sun', async () => {
+    await load();
     $('map-today-panel-toggle').click();
     $('map-today-panel-toggle').click();
     expect($('today-sheet').hidden).toBe(true);
@@ -121,162 +178,203 @@ describe('the roundel', () => {
     expect($('map-today-panel-toggle').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('is what the back pill reopens', async () => {
-    await load({ alerts: [] });
+  it('is window.pwaTodayPanel, with no toToday', async () => {
+    await load();
     window.pwaTodayPanel.open();
     expect(window.pwaTodayPanel.isOpen()).toBe(true);
+    expect(Object.keys(window.pwaTodayPanel).sort()).toEqual(['close', 'isOpen', 'open']);
+  });
+
+  it('works without the sun, for a visitor', async () => {
+    $('map-today-panel-toggle').remove();
+    await load();
+    window.pwaTodayPanel.open();
+    expect($('today-sheet').hidden).toBe(false);
+    expect(asked()).toEqual([SHEET_URL]);
   });
 });
 
-describe('the list', () => {
-  it('says a failed load failed', async () => {
-    await load({ alerts: [] });
-    $('map-today-panel-toggle').click();
-    document.dispatchEvent(
-      new CustomEvent('htmx:sendError', { detail: { target: rows() } })
-    );
-    expect(rows().textContent).toContain('could not be loaded');
+describe("the alert's day", () => {
+  it('moves the date row to the day the server chose', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-03', { chosen: true });
+    expect(scrubs).toEqual([{ date: '2026-11-03', source: 'today-panel' }]);
   });
 
-  it('steps aside when a row is followed', async () => {
-    await load({ alerts: [] });
-    $('map-today-panel-toggle').click();
-    const link = document.createElement('a');
-    link.href = '/bulletin/ch-4115/';
-    link.setAttribute('data-panel-open', 'region');
+  it('leaves a date row already on that day', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    expect(scrubs).toEqual([]);
+  });
+
+  it('does not ask again for the day it moved the map to', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-03', { chosen: true });
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-03' } }));
+    expect(asked()).toEqual([SHEET_URL]);
+  });
+});
+
+describe('following the date row', () => {
+  it('asks again with ?d= when the map moves', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-10-30' } }));
+    expect(asked()).toEqual([SHEET_URL, `${SHEET_URL}?d=2026-10-30`]);
+    await answer('2026-10-30');
+    expect(rows().textContent).toContain('Cards for 2026-10-30');
+    expect(scrubs).toEqual([]);
+  });
+
+  it('keeps the last cards up, dimmed, while the next load', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-10-30' } }));
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+    expect(rows().getAttribute('aria-busy')).toBe('true');
+    await answer('2026-10-30');
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('asks nothing while shut', async () => {
+    await load();
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-10-30' } }));
+    expect(asked()).toEqual([]);
+  });
+
+  it('reopens on the map day for a back pill, without moving it', async () => {
+    await load();
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-10-30' } }));
+    window.pwaTodayPanel.open({ followMap: true });
+    expect(asked()).toEqual([`${SHEET_URL}?d=2026-10-30`]);
+    await answer('2026-10-30');
+    expect(scrubs).toEqual([]);
+  });
+});
+
+describe('a failed load', () => {
+  it('says so when offline', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    asks.shift().reject(new TypeError('Failed to fetch'));
+    await tick();
+    expect(rows().textContent).toContain('Today could not be loaded.');
+    expect(rows().querySelector('[data-today-loading]')).toBeNull();
+  });
+
+  it('says so on a refusal', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { status: 500 });
+    expect(rows().textContent).toContain('Today could not be loaded.');
+  });
+});
+
+describe('closing', () => {
+  it('never moves the map, by Map, the × or a drag', async () => {
+    await load();
+    for (const shut of [
+      () => window.pwaTodayPanel.close(), // the Map tab
+      () => { $('today-sheet').setAttribute('hidden', ''); teardown(); }, // the ×, through overlays.js
+      () => controller.close(), // a drag below the detent (map_sheet.js's onClose)
+    ]) {
+      window.pwaTodayPanel.open();
+      await answer('2026-11-03', { chosen: true });
+      const before = scrubs.length;
+      shut();
+      await tick();
+      expect($('today-sheet').hidden).toBe(true);
+      expect(scrubs.length).toBe(before);
+    }
+  });
+
+  it('drops an answer that lands after it closed', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    window.pwaTodayPanel.close();
+    await tick();
+    expect(scrubs).toEqual([]);
+    expect($('today-sheet').children.length).toBe(0);
+  });
+
+  it('steps out of the way of a followed card', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    const link = rows().querySelector('a[data-panel-open]');
     link.addEventListener('click', (e) => e.preventDefault());
-    rows().append(link);
     link.click();
     expect($('today-sheet').hidden).toBe(true);
   });
+});
 
-  it('moves the map to today before a followed row opens its place', async () => {
-    await load({ alerts: [] });
-    const scrubs = [];
-    const onScrub = (e) => scrubs.push(e.detail.date);
-    document.addEventListener('snowdesk:scrub-to', onScrub);
-    document.dispatchEvent(
-      new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-01' } })
-    );
-    $('map-today-panel-toggle').click();
-    const link = document.createElement('a');
-    link.setAttribute('data-panel-open', 'region');
-    link.addEventListener('click', (e) => e.preventDefault());
-    rows().append(link);
-    link.click();
-    expect(scrubs).toEqual(['2026-11-02']);
+describe('a tapped alert', () => {
+  it('opens the card on the open-today message', async () => {
+    await load();
+    swListeners.message({ data: { type: 'open-today' } });
+    expect($('today-sheet').hidden).toBe(false);
+    expect(asked()).toEqual([SHEET_URL]);
+  });
 
-    document.dispatchEvent(
-      new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-02' } })
-    );
-    $('map-today-panel-toggle').click();
-    const again = document.createElement('a');
-    again.setAttribute('data-panel-open', 'region');
-    again.addEventListener('click', (e) => e.preventDefault());
-    rows().append(again);
-    again.click();
-    expect(scrubs).toEqual(['2026-11-02']);
-    document.removeEventListener('snowdesk:scrub-to', onScrub);
+  it('asks again for the alert day when already open', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    swListeners.message({ data: { type: 'open-today' } });
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+  });
+
+  it('ignores any other message', async () => {
+    await load();
+    swListeners.message({ data: { type: 'pwa-telemetry' } });
+    expect($('today-sheet').hidden).toBe(true);
   });
 });
 
-describe('the dot', () => {
-  it('shows for an alert not yet seen, and clears on opening', async () => {
-    await load({ alerts: [ALERT] });
+describe('the alert dot', () => {
+  it('shows while an alert is newer than the last opening', async () => {
+    window.localStorage.setItem(SEEN_KEY, '2026-11-01T08:00:00+00:00');
+    alertsBody = { alerts: [{ sent_at: '2026-11-02T07:05:00+01:00' }] };
+    await load();
     expect(dot().hidden).toBe(false);
-    $('map-today-panel-toggle').click();
-    expect(dot().hidden).toBe(true);
-    expect(window.localStorage.getItem('snowdesk:alerts-seen')).toBe(ALERT.sent_at);
   });
 
-  it('stays clear for an alert seen in the bell before it', async () => {
-    window.localStorage.setItem('snowdesk:alerts-seen', ALERT.sent_at);
-    await load({ alerts: [ALERT] });
-    expect(dot().hidden).toBe(true);
-  });
-
-  it('repaints on a back-forward restore after the Today page marked it seen', async () => {
-    await load({ alerts: [ALERT] });
+  it('opening marks the alerts seen and clears it', async () => {
+    alertsBody = { alerts: [{ sent_at: '2026-11-02T07:05:00+01:00' }] };
+    await load();
     expect(dot().hidden).toBe(false);
-    // The Today page (static/js/today_seen.js) wrote a later seen time.
-    window.localStorage.setItem('snowdesk:alerts-seen', '9999-01-01T00:00:00.000Z');
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
-    expect(dot().hidden).toBe(false);
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    window.pwaTodayPanel.open();
+    expect(window.localStorage.getItem(SEEN_KEY)).toBeTruthy();
     expect(dot().hidden).toBe(true);
   });
 
-  it('stays hidden on an empty week or a failed read', async () => {
-    await load({ alerts: [] });
-    expect(dot().hidden).toBe(true);
-    await load(null);
+  it('stays hidden when the alerts cannot be read', async () => {
+    alertsBody = null;
+    await load();
     expect(dot().hidden).toBe(true);
   });
 });
 
-describe('behind map_modes, a followed row', () => {
-
-  /**
-   * A stand-in for map_mode.js: a mode, and a toConditionsToday that
-   * raises the events the real one does.
-   *
-   * @param {string} initial 'dated' or 'terrain'.
-   */
-  function stubMapMode(initial) {
-    let mode = initial;
-    window.pwaMapMode = {
-      isTerrain: () => mode === 'terrain',
-      toConditionsToday: vi.fn(() => {
-        mode = 'dated';
-        document.dispatchEvent(new CustomEvent('snowdesk:map-mode-changed', { detail: { mode } }));
-        document.dispatchEvent(
-          new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-02' } })
-        );
-      }),
-    };
-  }
-
-  /** @param {string} date */
-  const moveMapTo = (date) =>
-    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date } }));
-
-  it('a followed row moves the map to Conditions on today first', async () => {
-    stubMapMode('terrain');
-    await load({ alerts: [] });
-    const scrubs = [];
-    const onScrub = (e) => scrubs.push(e.detail.date);
-    document.addEventListener('snowdesk:scrub-to', onScrub);
-    $('map-today-panel-toggle').click();
-    const link = document.createElement('a');
-    link.setAttribute('data-panel-open', 'resort');
-    link.addEventListener('click', (e) => e.preventDefault());
-    rows().append(link);
-    link.click();
-    expect(window.pwaMapMode.toConditionsToday).toHaveBeenCalledTimes(1);
-    // map_mode.js's one path, not a second scrub-to of this module's own.
-    expect(scrubs).toEqual([]);
-    document.removeEventListener('snowdesk:scrub-to', onScrub);
+describe('beside the map', () => {
+  it('is spared by the calendar as an object sheet', async () => {
+    await load();
+    expect(window.pwaMapOverlays.register).toHaveBeenCalledWith(
+      'today-sheet',
+      expect.objectContaining({ objectSheet: true }),
+    );
   });
 
-  it('a followed row leaves a map already on today alone', async () => {
-    stubMapMode('dated');
-    await load({ alerts: [] });
-    $('map-today-panel-toggle').click();
-    const link = document.createElement('a');
-    link.setAttribute('data-panel-open', 'region');
-    link.addEventListener('click', (e) => e.preventDefault());
-    rows().append(link);
-    link.click();
-    expect(window.pwaMapMode.toConditionsToday).not.toHaveBeenCalled();
-  });
-
-  it('opens with no "Map shows …" notice, wherever the map is', async () => {
-    // Hugo, 8 Nov 2026: a "Show today" on a panel named Today makes no sense.
-    stubMapMode('terrain');
-    await load({ alerts: [] });
-    moveMapTo('2026-11-01');
-    $('map-today-panel-toggle').click();
-    expect(document.querySelector('#today-sheet [data-today-elsewhere]')).toBeNull();
-    expect($('today-sheet').textContent).not.toContain('Show today');
+  it('stands just under the date row on a phone', async () => {
+    window.matchMedia = vi.fn(() => ({ matches: true }));
+    $('map-utility-cluster').getBoundingClientRect = () => ({ bottom: 108 });
+    await load();
+    window.pwaTodayPanel.open();
+    expect($('today-sheet').style.getPropertyValue('--today-sheet-top')).toBe('116px');
+    delete window.matchMedia;
   });
 });

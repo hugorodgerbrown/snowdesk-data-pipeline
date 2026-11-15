@@ -235,9 +235,9 @@ describe('a panel opening', () => {
 });
 
 describe('the back pill', () => {
-  it('leads back to the Today panel, which reopens itself (SNOW-1366)', async () => {
+  it('leads back to the Today card, on the map day as it stands (SNOW-1507)', async () => {
     const today = /** @type {HTMLElement} */ (document.getElementById('today-sheet'));
-    today.innerHTML = `<div data-panel-key="today:now" data-panel-label="Today">${REGION_ROW}</div>`;
+    today.innerHTML = `<div data-panel-key="today:2026-11-02" data-panel-label="Today">${REGION_ROW}</div>`;
     window.pwaTodayPanel = { open: vi.fn(), close: vi.fn(), isOpen: () => false };
     click(today.querySelector('[data-panel-open]'));
     today.innerHTML = '';
@@ -247,6 +247,7 @@ describe('the back pill', () => {
     expect(pill.querySelector('[data-panel-back-name]').textContent).toBe('Today');
     click(pill);
     expect(window.pwaTodayPanel.open).toHaveBeenCalledTimes(1);
+    expect(window.pwaTodayPanel.open).toHaveBeenCalledWith({ followMap: true });
     delete window.pwaTodayPanel;
   });
 

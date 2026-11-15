@@ -1,55 +1,51 @@
 {% load i18n %}
 {% comment %}
-public/partials/_today_surface.html — the Today panel (SNOW-1366).
+public/partials/_today_surface.html — the map's Today card (SNOW-1507;
+SNOW-1366's Today panel before it).
 
-Today's bulletin danger for the regions the reader has pinned, and the
-weather at the resorts they have pinned, each resort nested under its
-region (favourites/partials/_today.html, built by
-apps.favourites.today.build_today). Always today, whatever day the map is
-on: the panel answers "what is it like at my places this morning", and the
-date row beside its trigger is where the map's own day is chosen.
+The Today page's own cards (public/partials/_today_body.html, one body in
+two containers: docs/decisions/today-is-one-body-in-two-shells.md), over
+the map. static/js/today_panel.js loads them from
+public:today_sheet_partial into [data-today-rows] on every open, for the
+day the map's date row shows; the date row is the card's only day
+control, so the card has no Today · Tomorrow switch of its own. Opening
+it moves the date row to the alert's day, which the server names.
 
-Opened by the sun roundel in the date row (#map-today-panel-toggle in
-_map_embed.html), which it sits beside, so on a desktop it docks in the
-left column under search (``side="left"``), as the region, place and weather
-sheets do; on a phone it docks full width. A roundel panel: no detents, and
-the roundel toggles it (docs/design-system.md, "What opened a map panel
-decides its kind"). A row opens that region's or resort's own sheet in its
-place — one panel at a time — and map_panel_trail.js gives that sheet a back
-pill that reopens Today.
+A card (``card=True``, includes/_overlay_sheet.html) with one detent,
+FULL: on a phone it stands from just under the date row, at the top of the
+screen there, down to the tab bar (static/css/map.css, "The Today card"),
+and its handle or header dragged down closes it. From 640px it docks left
+under search, as Saved does (``side="left"``), and stops on the date row.
 
-Rendered only for a signed-in reader, the one who can have pinned anything
-(``favourites_eligible``); static/js/today_panel.js drives it.
+Opened by the installed app's Today tab (static/js/app_tabbar.js), beside
+Saved and Help, and by the date row's sun on the web
+(#map-today-panel-toggle in _map_embed.html, signed in only). Rendered for
+every reader: a visitor's card is the page's own sign-in prompt.
 
-The panel carries no "Map shows … / Show today" notice: Hugo removed it on
-8 Nov 2026, as a "Show today" on a panel and a tab named Today makes no
-sense. A followed row still moves the map to today first (today_panel.js).
-
-Context expected:
-  favourites_eligible — bool: the reader is signed in.
+Context expected: none.
 {% endcomment %}
-{% if favourites_eligible %}
-    {% trans "Today" as today_title %}
-    {% include "includes/_overlay_sheet.html" with id="today-sheet" aria_label=today_title scroll_body=True side="left" %}
-    <template id="today-sheet-template">
+{% trans "Today" as today_title %}
+{% include "includes/_overlay_sheet.html" with id="today-sheet" aria_label=today_title scroll_body=True side="left" detents="full" initial="full" card=True %}
+<template id="today-sheet-template">
+    <div data-sheet-drag>
         {% include "includes/_sheet_header.html" with title=today_title icon_template="includes/_icon_sun.html" close_action="dismiss" title_class="text-lg font-semibold" %}
-        {% comment %}
-        The list's rows bleed to the panel's edges (-mx-4 on its <ul>), so
-        the scroll box spans them too (-mx-4 px-4): a scroll box narrower
-        than its content scrolls sideways, as overflow-y-auto implies
-        overflow-x auto.
-        {% endcomment %}
-        <div
-            class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
-            data-today-rows
-            data-today-url="{% url 'favourites:today' %}"
-        >
-            <p class="text-sm text-text-2">{% trans "Loading today…" %}</p>
-        </div>
-    </template>
-    <template id="today-strings-template">
-        <span data-string="error">{% trans "Today could not be loaded. Check your connection and try again." %}</span>
-    </template>
-{% endif %}
+    </div>
+    {% comment %}
+    The scroll box is the card's one flex child that grows; the cards keep
+    their own margins, so it bleeds to the card's edges (-mx-4 px-4) and a
+    card's shadow is not clipped.
+    {% endcomment %}
+    <div
+        class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4"
+        data-today-rows
+        data-today-url="{% url 'public:today_sheet_partial' %}"
+        data-testid="today-sheet-rows"
+    >
+        <p class="text-sm text-text-2" data-today-loading>{% trans "Loading today…" %}</p>
+    </div>
+</template>
+<template id="today-strings-template">
+    <span data-string="error">{% trans "Today could not be loaded. Check your connection and try again." %}</span>
+</template>
 {# SNOW-1412: this surface's scripts are listed, with their ordering notes, in #}
 {# static/js/bundles/map_surfaces.txt and loaded by map.html.               #}
