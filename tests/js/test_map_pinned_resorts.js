@@ -1,20 +1,21 @@
 /*
  * tests/js/test_map_pinned_resorts.js — Vitest for how map.js draws and
  * lists pinned (favourited) resorts with the favourites overlay OFF
- * (SNOW-1229).
+ * (SNOW-1229, SNOW-1504).
  *
  * A pinned resort is a blue resort dot and a "Pinned resorts" row in
- * search, and neither depends on the favourites switch — but the feed both
- * read is the one the favourites layer loads, and the layer loads only
- * while that switch is on. So this suite boots with it off and the network
- * down, and checks the three things that must still hold:
+ * search, and neither depends on any switch — but the feed both read is
+ * the one the favourites layer loads, and the layer loads only while that
+ * switch is on. So this suite boots with it off, no resorts switch at all
+ * and the favourites network down, and checks what must still hold:
  *
- *   1. Installing the resorts layer reads the feed itself, so a pinned
- *      resort is blue without the user first opening search.
+ *   1. The boot reads the feed itself, and a saved resort loads the
+ *      resorts feed, so its dot is drawn, blue, with no switch.
  *   2. With the network down it reads the overlay cache the layer writes
  *      through to, so a device that has read the feed before keeps them.
  *   3. A resort starred offline stays blue when the favourites layer is
  *      (re)installed from the older cached feed — a basemap swap does that.
+ *   4. Only the saved resorts' dots and names are drawn, at every zoom.
  *
  * Boots map.js in jsdom the way test_map_favourites_overlay_bridge.js does,
  * whose stub and fixture this copies.
@@ -32,6 +33,11 @@ const RESORTS_GEOJSON = {
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [7.5, 46.1] },
       properties: { id: 'verbier', name: 'Verbier', region_id: 'CH-4115' },
+    },
+    {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [8.1, 46.6] },
+      properties: { id: 'grindelwald', name: 'Grindelwald', region_id: 'CH-1234' },
     },
   ],
 };
@@ -210,10 +216,9 @@ beforeAll(async () => {
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   loadMapBundle();
+  // No resorts switch: the saved resort in the cached feed brings the
+  // resorts layer in by itself.
   for (const handler of mapStub.handlers.load || []) await handler();
-  document.dispatchEvent(
-    new CustomEvent('snowdesk:overlay-load', { detail: { key: 'resorts' } }),
-  );
   await waitFor(() => !!mapStub.getLayer('resorts-pin'));
 });
 
@@ -225,7 +230,9 @@ afterAll(() => {
 });
 
 describe('pinned resorts with the favourites overlay off', () => {
-  it('paints them blue from the cached feed when the resorts install', async () => {
+  it('paints them blue from the cached feed, with no switch to turn on', async () => {
+    expect(mapStub.getLayer('resorts-pin')).not.toBeNull();
+    expect(localStorage.getItem('snowdesk.map.overlay.resorts')).toBeNull();
     expect(mapStub.getLayer('favourites-pin')).toBeNull();
     await waitFor(() => resortPaint(mapStub).includes('verbier'));
 
@@ -249,14 +256,24 @@ describe('pinned resorts with the favourites overlay off', () => {
   });
 });
 
-describe('resort dots from z8, pinned ones at every zoom', () => {
-  it('filters every resort to z8 and up, bar the pinned ones', async () => {
+describe('saved resorts are drawn at every zoom, and no other (SNOW-1504)', () => {
+  it('filters both the dots and the names to the saved resorts alone', async () => {
     await waitFor(() => JSON.stringify(mapStub.getFilter('resorts-pin')).includes('verbier'));
 
-    const [any, pinned, fromZoom] = mapStub.getFilter('resorts-pin');
-    expect(any).toBe('any');
-    expect(pinned[0]).toBe('in');
-    expect(pinned[2][1]).toEqual(expect.arrayContaining(['verbier', 'zermatt']));
-    expect(fromZoom).toEqual(['>=', ['zoom'], 8]);
+    for (const layer of ['resorts-pin', 'resorts-label']) {
+      const [op, get, [literal, ids]] = mapStub.getFilter(layer);
+      expect(op).toBe('in');
+      expect(get).toEqual(['get', 'id']);
+      expect(literal).toBe('literal');
+      expect(ids).toEqual(expect.arrayContaining(['verbier', 'zermatt']));
+      expect(ids).not.toContain('grindelwald');
+      // No zoom gate: the filter names no zoom anywhere.
+      expect(JSON.stringify(mapStub.getFilter(layer))).not.toContain('zoom');
+    }
+  });
+
+  it('keeps both layers visible, since nothing switches them', () => {
+    expect(mapStub.getLayoutProperty('resorts-pin', 'visibility')).toBe('visible');
+    expect(mapStub.getLayoutProperty('resorts-label', 'visibility')).toBe('visible');
   });
 });

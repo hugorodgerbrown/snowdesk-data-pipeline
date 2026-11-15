@@ -134,7 +134,6 @@ function buildFixture({
       ${overlayRow('l1')}
       ${overlayRow('l2')}
       ${overlayRow('l4')}
-      ${overlayRow('resorts')}
       ${idbRows.map(overlayRow).join('')}
       ${dotlessRows.map(dotlessRow).join('')}
       ${basemapRow('standard', STANDARD_STYLE, true)}
@@ -276,14 +275,13 @@ afterEach(() => {
   delete window.pwaMapOverlayCache;
 });
 
-describe('GeoJSON overlay rows (l1/l2/l4/resorts) — online', () => {
+describe('GeoJSON overlay rows (l1/l2/l4) — online', () => {
   it('resolves cached on a Cache Storage hit, uncached on a miss', async () => {
-    vi.stubGlobal('caches', fakeCaches({ hitPaths: [MAJOR_REGIONS_PATH, RESORTS_PATH] }));
+    vi.stubGlobal('caches', fakeCaches({ hitPaths: [MAJOR_REGIONS_PATH] }));
 
     await window.pwaLayerSyncStatus.refresh();
 
     expect(dotState('l1')).toBe('cached');
-    expect(dotState('resorts')).toBe('cached');
     expect(dotState('l2')).toBe('uncached');
     expect(dotState('l4')).toBe('uncached');
     // Online: an uncached row is advisory only — never disabled.
@@ -318,23 +316,17 @@ describe('GeoJSON overlay rows (l1/l2/l4/resorts) — online', () => {
     window.history.pushState({}, '', '/');
   });
 
-  // SNOW-638: the `resorts` row probes RESORTS_PATH (`/api/resorts.geojson`)
-  // ONLY. map.js's boot handler separately fetches the plain-JSON sibling
-  // `/api/resorts.json` (search-index metadata, not geometry) to populate
-  // RESORTS_BY_REGION — that fetch is deliberately absent from sw.js's
-  // STATIC_PATHS, so it always rejects offline. This dot must not claim
-  // anything about that feed: don't "fix" its absence here by adding a
-  // probe for it — the two paths serve different purposes and the .json
-  // one is intentionally uncacheable (see map.js's boot handler comment).
-  it('never probes /api/resorts.json — only the .geojson sibling has a row', async () => {
+  // SNOW-1504: resorts are not a map layer, so they have no row and no
+  // dot: neither resorts feed is probed.
+  it('never probes either resorts feed — resorts have no row', async () => {
     const caches = fakeCaches({ hitPaths: [RESORTS_PATH] });
     vi.stubGlobal('caches', caches);
 
     await window.pwaLayerSyncStatus.refresh();
 
-    expect(dotState('resorts')).toBe('cached');
     const probed = caches.match.mock.calls.map((call) => new URL(call[0].url).pathname);
     expect(probed).not.toContain('/api/resorts.json');
+    expect(probed).not.toContain(RESORTS_PATH);
   });
 });
 
@@ -920,11 +912,11 @@ describe('offline gating of overlay rows', () => {
     // l4 (regions.geojson) is cached — available offline, enabled.
     expect(dotState('l4')).toBe('cached');
     expect(rowDisabled('l4')).toBe(false);
-    // l1/l2/resorts uncached — red and locked.
+    // l1/l2 uncached — red and locked.
     expect(dotState('l1')).toBe('unavailable-offline');
     expect(rowDisabled('l1')).toBe(true);
-    expect(dotState('resorts')).toBe('unavailable-offline');
-    expect(rowDisabled('resorts')).toBe(true);
+    expect(dotState('l2')).toBe('unavailable-offline');
+    expect(rowDisabled('l2')).toBe(true);
   });
 
   it('coming back online re-enables a row this module disabled', async () => {
@@ -986,7 +978,7 @@ describe('Cache Storage unsupported', () => {
 
     await expect(window.pwaLayerSyncStatus.refresh()).resolves.toBeUndefined();
 
-    for (const key of ['l1', 'l2', 'l4', 'resorts']) {
+    for (const key of ['l1', 'l2', 'l4']) {
       expect(dotState(key)).toBe('unknown');
     }
     expect(basemapDotState('standard')).toBe('unknown');
@@ -1016,10 +1008,10 @@ describe('markCached (probe-backed live update)', () => {
     // resolved, but the background cache.put never landed.
     vi.stubGlobal('caches', fakeCaches({ hitPaths: [] }));
 
-    window.pwaLayerSyncStatus.markCached('resorts');
+    window.pwaLayerSyncStatus.markCached('l2');
     await settle();
 
-    expect(dotState('resorts')).toBe('uncached');
+    expect(dotState('l2')).toBe('uncached');
   });
 
   it('holds the row at "syncing" until the probe answers', async () => {

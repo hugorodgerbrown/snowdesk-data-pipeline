@@ -178,7 +178,6 @@ class TestFirstTier:
             "report-TRAIL",
             "report-live",
             "report-recent",
-            "pin-resort",
             "pin-pinned",
             "pin-favourite",
             "route-climb",
@@ -194,6 +193,8 @@ class TestFirstTier:
             "boundary-grouping",
         ):
             assert f'data-legend-item="{item}"' in now, item
+        # SNOW-1504: resorts are not a map layer, so no plain "Resort" row.
+        assert 'data-legend-item="pin-resort"' not in now
 
     @override_flag("route_drawing", active=True)
     def test_ski_tours_are_keyed_as_drawn(self, signed_in_drawer: Client) -> None:

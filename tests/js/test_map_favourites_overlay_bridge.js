@@ -19,8 +19,8 @@
  *   3. Neither edge touches a pinned (favourited) resort. SNOW-499 hid
  *      its plain dot while its star showed, so both edges had to
  *      recompute that exclusion; SNOW-1229 draws it as a blue resort dot
- *      instead, which is on the map exactly when the resorts are — so
- *      switching favourites off must leave it painted, blue.
+ *      instead, always drawn (SNOW-1504) — so switching favourites off
+ *      must leave it painted, blue.
  *   4. The bridge answers two different questions and does not confuse
  *      them (SNOW-658 review): isVisible() is what the map is drawing,
  *      isEnabled() is what the user asked for. The roundel ring reads the
@@ -199,14 +199,15 @@ function visibilities(map, ids) {
 
 /**
  * Whether the resorts filter can drop the pinned resort (SNOW-499's way).
- * The filter does gate resorts by zoom (resorts-appear-from-z8.md), but a
- * pinned slug is always its first, inclusive, term.
+ * The filter draws only the saved resorts and the one asked for
+ * (resorts-are-not-a-map-layer.md), so a pinned slug is always in it.
  */
 function resortsExcludeAny(map) {
   const filter = map.getFilter('resorts-pin') ?? null;
   if (filter === null) return false;
-  const [op, pinned] = filter;
-  return !(op === 'any' && pinned[0] === 'in' && pinned[2][1].includes('verbier'));
+  // SNOW-1504: one drawn-set filter, which names the saved resort.
+  const [op, , drawn] = filter;
+  return !(op === 'in' && drawn[1].includes('verbier'));
 }
 
 /** Whether the resort dot paint singles the favourited resort out. */
@@ -251,11 +252,8 @@ beforeAll(async () => {
   loadMapBundle();
   // MapLibre never fires 'load' in jsdom, and installRegionsLayers hangs off it.
   for (const handler of mapStub.handlers.load || []) await handler();
-  // The resorts layer is lazy too, and the exclusion filter this suite reads
-  // back only exists once it is installed.
-  document.dispatchEvent(
-    new CustomEvent('snowdesk:overlay-load', { detail: { key: 'resorts' } }),
-  );
+  // The resorts layer has no switch (SNOW-1504): the saved resort in the
+  // favourites feed loads it.
   await waitFor(() => !!mapStub.getLayer('resorts-pin'));
 });
 

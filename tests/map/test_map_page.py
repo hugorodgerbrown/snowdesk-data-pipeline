@@ -123,23 +123,16 @@ def test_map_element_carries_no_season_end_attribute() -> None:
 
 
 @pytest.mark.django_db
-def test_map_page_renders_resorts_overlay_toggle() -> None:
+@pytest.mark.parametrize("flag", [False, True])
+def test_map_page_has_no_resorts_switch(flag: bool) -> None:
     """
-    SNOW-78: a Resorts checkbox sits in the basemap-picker overlays
-    section so the user can toggle the geocoded-resort pin layer on/off.
-    Default is ``aria-checked="false"`` — the layer opens hidden.
+    SNOW-1504: resorts are not a map layer, so the Layers menu has no
+    Resorts switch, in either menu. The map still reads the resorts feed's
+    address, for the saved resorts and the one asked for.
     """
-    client = Client()
-    response = client.get(reverse("public:map"))
-    content = response.content.decode()
-    assert 'data-overlay-key="resorts"' in content
-    assert "Resorts" in content
-    # The toggle starts unchecked so the map opens uncluttered; the JS
-    # reads the persisted preference from localStorage on first paint.
-    resorts_btn_idx = content.index('data-overlay-key="resorts"')
-    aria_idx = content.find('aria-checked="false"', resorts_btn_idx)
-    next_li_idx = content.find("<li ", resorts_btn_idx)
-    assert 0 <= aria_idx < next_li_idx if next_li_idx > 0 else aria_idx >= 0
+    content = _menu_as(flag=flag)
+    assert 'data-overlay-key="resorts"' not in content
+    assert 'data-resorts-geojson-url="' in content
 
 
 @pytest.mark.django_db
@@ -469,13 +462,18 @@ def test_help_mode_links_each_card_to_a_help_topic() -> None:
 
 
 @pytest.mark.django_db
-def test_map_page_renders_resorts_legend_entry() -> None:
-    """SNOW-78: the danger-scale legend includes a Resorts entry."""
+def test_map_legend_has_no_resort_row_and_keeps_pinned() -> None:
+    """SNOW-1504: the legend's "Resort" row goes with the layer.
+
+    The "Pinned" row for a saved resort's blue dot stays.
+    """
     client = Client()
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    assert 'data-testid="map-legend-resorts"' in content
-    assert "map-legend-pin" in content
+    assert 'data-testid="map-legend-resorts"' not in content
+    assert 'data-legend-item="pin-resort"' not in content
+    assert 'data-testid="map-legend-pinned-resorts"' in content
+    assert "map-legend-pin--pinned" in content
 
 
 @pytest.mark.django_db
@@ -1060,7 +1058,6 @@ def test_map_layer_menu_level_one_order() -> None:
         'data-overlay-key="weather"',
         'data-layers-open="boundaries"',
         'data-overlay-key="community_reports"',
-        'data-overlay-key="resorts"',
         'data-layers-open="basemap"',
         ">Your data<",
         'data-overlay-key="favourites"',
@@ -1089,8 +1086,8 @@ def test_map_layer_menu_level_one_order() -> None:
 @pytest.mark.django_db
 def test_map_layer_menu_ski_routes_row_follows_steep_terrain() -> None:
     """SNOW-1267: with ``route_drawing`` on, the ski-touring row sits in
-    "Reference data" among the static layers: after Resorts and Steep
-    terrain, before the Basemap (the order of 3 Nov 2026).
+    "Reference data" among the static layers: after Steep terrain, before
+    the Basemap (the order of 3 Nov 2026; SNOW-1504 took Resorts out).
 
     The row rides on the drawing flag, which needs a signed-in user, so the
     level-one order test above (anonymous) never sees it.
@@ -1104,7 +1101,6 @@ def test_map_layer_menu_ski_routes_row_follows_steep_terrain() -> None:
     markers = [
         ">Reference data<",
         'data-layers-open="boundaries"',
-        'data-overlay-key="resorts"',
         'data-layer-master="ski_touring"',
         'data-layers-open="basemap"',
         ">Your data<",
@@ -1310,7 +1306,6 @@ def test_map_layer_menu_renders_sync_status_dots() -> None:
         "l1",
         "l2",
         "l4",
-        "resorts",
         "weather",
         "favourites",
         "routes",
@@ -1322,6 +1317,8 @@ def test_map_layer_menu_renders_sync_status_dots() -> None:
         assert 'class="sync-dot" data-sync-state="unknown"' in button_scope, key
     assert 'data-overlay-key="l3"' not in content
     assert 'data-overlay-key="bulletins"' not in content
+    # SNOW-1504: resorts are not a map layer, so they have no row or dot.
+    assert 'data-overlay-key="resorts"' not in content
 
 
 @pytest.mark.django_db
@@ -2811,8 +2808,8 @@ def test_terrain_filter_absent_without_tile_url() -> None:
 @pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_steep_terrain_is_a_level_one_row_whose_options_are_the_filter_sheet() -> None:
-    """SNOW-1266: "Steep terrain" sits in "Reference data" after Resorts,
-    with the static layers, below the dated ones (the order of 3 Nov 2026).
+    """SNOW-1266: "Steep terrain" sits in "Reference data" with the static
+    layers, below the dated ones (the order of 3 Nov 2026).
 
     It is the terrain filter (SNOW-978/1109) named for what it draws. Its
     switch is the ``terrain`` overlay row; its options half opens the
@@ -2823,7 +2820,7 @@ def test_steep_terrain_is_a_level_one_row_whose_options_are_the_filter_sheet() -
     main = _layers_page(content, "main")
     opener = main.index("data-terrain-filter-open")
     switch = main.index('data-overlay-key="terrain"')
-    assert main.index('data-overlay-key="resorts"') < opener < switch
+    assert main.index('data-overlay-key="community_reports"') < opener < switch
     assert switch < main.index('data-layers-open="basemap"')
     assert ">Steep terrain<" in main
     assert 'aria-controls="map-terrain-filter-sheet"' in main
@@ -3316,8 +3313,8 @@ def test_layers_menu_lists_each_mode_then_the_shared_rows() -> None:
     """Level one, flag on (Hugo, 5 Nov 2026): Conditions' own block
     (Avalanche bulletins, Sync problem terrain, Weather), Terrain's own
     block (Steep terrain, SAC ski touring, Wildlife rest zones), then the
-    shared Resorts, Regions and Basemap, then "User data". "Reference data"
-    goes.
+    shared Regions and Basemap, then "User data". "Reference data" goes.
+    SNOW-1504 took the Resorts row out.
     """
     main = _layers_page(_menu_as(flag=True), "main")
     markers = [
@@ -3329,7 +3326,6 @@ def test_layers_menu_lists_each_mode_then_the_shared_rows() -> None:
         'data-overlay-key="terrain"',
         'data-layer-master="ski_touring"',
         'data-overlay-key="rest_zones"',
-        'data-overlay-key="resorts"',
         'data-layers-open="boundaries"',
         'data-layers-open="basemap"',
         ">User data<",
@@ -3350,7 +3346,7 @@ def test_layers_menu_lists_each_mode_then_the_shared_rows() -> None:
         assert own in terrain and own not in dated
     # The shared rows are in neither block.
     for shared in (
-        'data-overlay-key="resorts"',
+        'data-layers-open="boundaries"',
         'data-overlay-key="community_reports"',
     ):
         assert shared not in dated and shared not in terrain
@@ -3405,7 +3401,6 @@ def test_layers_menu_is_unchanged_without_the_flag() -> None:
         'data-overlay-key="weather"',
         'data-layers-open="boundaries"',
         'data-overlay-key="community_reports"',
-        'data-overlay-key="resorts"',
         'data-overlay-key="terrain"',
         'data-layer-master="ski_touring"',
         'data-overlay-key="rest_zones"',

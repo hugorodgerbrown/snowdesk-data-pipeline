@@ -23,6 +23,11 @@
  * fetches the body (apps/map/place_sheet.py) for the day the map is
  * showing and paints it. A newer open drops an older answer.
  *
+ * Every open and every close, by any route, dispatches
+ * `snowdesk:place-sheet-changed` (detail `{kind, id}`, or null on a close),
+ * so map.js can drop the one resort pin it drew for a sheet the reader has
+ * moved off (SNOW-1504).
+ *
  * THE ACTIONS. A resort's Save star is favourites.js's own [data-resort-star]
  * handler, unchanged; this module turns the star at once (the create is
  * queued, possibly offline).
@@ -135,11 +140,29 @@
   // make once when it stops.
   let pendingRefresh = false;
 
+  /**
+   * Say which place the sheet now shows, or that it shows none (SNOW-1504).
+   *
+   * map.js draws the resort the reader asked for while its sheet is the one
+   * open, and drops it when the sheet moves to another place or closes.
+   *
+   * @param {?{kind: string, id: string}} which The place now open, or null.
+   * @returns {void}
+   */
+  const announcePlace = (which) => {
+    document.dispatchEvent(new CustomEvent('snowdesk:place-sheet-changed', {
+      detail: which ? { kind: which.kind, id: String(which.id) } : null,
+    }));
+  };
+
   const controller = window.MapSheet.attach(sheet, {
     onTeardown: () => {
       guard.invalidate();
       pendingRefresh = false;
       playback.markPaused(sheet, false);
+      // A close by any route — the ×, Escape, a drag below peek, another
+      // overlay opening — not only close() below.
+      announcePlace(null);
     },
   });
   const toast = window.MapSheet.toast || function () {};
@@ -413,6 +436,7 @@
     const switching = controller.isOpen();
     const sameKind = !!place && place.kind === next.kind;
     place = next;
+    announcePlace(next);
     document.dispatchEvent(new CustomEvent('snowdesk:sheet-leader-point'));
     if (playback.isPlaying()) {
       // SNOW-1239: opened during playback, the band alone, and the body
@@ -460,7 +484,9 @@
   const close = () => {
     guard.invalidate();
     place = null;
+    // An open sheet announces from its teardown; a closed one here.
     if (controller.isOpen()) controller.close();
+    else announcePlace(null);
   };
 
   // ---- the actions -------------------------------------------------------

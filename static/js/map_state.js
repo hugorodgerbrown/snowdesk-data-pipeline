@@ -85,7 +85,6 @@ const OVERLAY_STORAGE_KEY = {
   // (seedFromLegacy), so an existing 'l4=false' comes back with both rows
   // off rather than silently acquiring a choropleth the user switched off.
   bulletins: 'snowdesk.map.overlay.bulletins',
-  resorts: 'snowdesk.map.overlay.resorts',
   // SNOW-414: eligible-only — the toggle only exists in the DOM (and this
   // key is only ever read/written) when data-favourites-eligible="true".
   favourites: 'snowdesk.map.overlay.favourites',
@@ -214,7 +213,6 @@ const OVERLAY_LAYERS = Object.freeze({
   // choropleth painted onto it (SNOW-656). Driven by the picker's row.
   // SNOW-1196: plus the dashed ring of the regions no provider rates.
   l4: ['regions-line', 'regions-label', 'regions-line-unsupported'],
-  resorts: ['resorts-pin', 'resorts-label'],
   favourites: ['favourites-pin', 'favourites-label'],
   // SNOW-1290: the pin is a circle with its family glyph over it, a halo
   // under a live one and its age beside it.

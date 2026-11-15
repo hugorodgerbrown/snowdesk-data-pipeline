@@ -112,6 +112,10 @@ function mount({ terrain = true } = {}) {
   document.body.innerHTML = '<div id="map"></div>';
   map = makeMap(bootLayers());
   if (terrain) map.install({ id: 'terrain-filter-raster', type: 'raster', source: 'terrain-filter' });
+  // A reader's saved resorts are on the map with no switch (SNOW-1504):
+  // the demo has no sheet for them, and must hand them back as it found them.
+  map.install({ id: 'resorts-pin', type: 'circle', source: 'resorts' });
+  map.install({ id: 'resorts-label', type: 'symbol', source: 'resorts' });
 
   const late = {
     // None of these exists when ``ready`` resolves: the bulletin boundary's
@@ -125,10 +129,6 @@ function mount({ terrain = true } = {}) {
     l2: [
       { id: 'sub-regions-line', type: 'line', source: 'sub-regions' },
       { id: 'sub-regions-label', type: 'symbol', source: 'sub-regions' },
-    ],
-    resorts: [
-      { id: 'resorts-pin', type: 'circle', source: 'resorts' },
-      { id: 'resorts-label', type: 'symbol', source: 'resorts' },
     ],
   };
 
@@ -234,22 +234,16 @@ describe('map_exploded.js hands the map back as it found it', () => {
     expect(restoreCountries).toHaveBeenCalledTimes(1);
   });
 
-  it('lifts the resorts zoom gate for its sheet, then puts it back', async () => {
-    // The demo frames all of Switzerland below z8, where map.js's filter
-    // draws only pinned resorts; its resorts sheet would capture empty.
-    const gate = ['>=', ['zoom'], 8];
+  it('has no resorts sheet, and keeps the saved resorts out of every other (SNOW-1504)', async () => {
     mount();
-    const prepare = window.snowdeskLayerExplainer.prepare;
-    window.snowdeskLayerExplainer.prepare = vi.fn(async (key) => {
-      const metadata = await prepare(key);
-      if (key === 'resorts') map.getLayer('resorts-pin').filter = gate;
-      return metadata;
-    });
-    const setFilter = vi.spyOn(map, 'setFilter');
     await runDemo();
 
-    expect(setFilter).toHaveBeenCalledWith('resorts-pin', null);
-    expect(map.getLayer('resorts-pin').filter).toEqual(gate);
+    for (const frame of map.frames) {
+      expect(frame).not.toContain('resorts-pin');
+      expect(frame).not.toContain('resorts-label');
+    }
+    expect(visibilityOf('resorts-label')).toBe('visible');
+    expect(window.snowdeskLayerExplainer.prepare).not.toHaveBeenCalledWith('resorts');
   });
 });
 
@@ -266,7 +260,7 @@ describe('map_exploded.js has no slope sheet (SNOW-1073)', () => {
     mount({ terrain: false });
     await runDemo();
     expect(rowTitles()).toEqual([
-      'Resorts', 'L4 · Micro', 'L2 · Minor', 'L1 · Major', 'SLF bulletins', 'Swisstopo',
+      'L4 · Micro', 'L2 · Minor', 'L1 · Major', 'SLF bulletins', 'Swisstopo',
     ]);
     expect(document.querySelector('.map-exploded [role="status"]').textContent)
       .toBe('Every layer, together in one map.');
@@ -276,7 +270,7 @@ describe('map_exploded.js has no slope sheet (SNOW-1073)', () => {
 describe('map_exploded.js builds the ladder clean, whatever the map is showing', () => {
   it('photographs only the basemap on the first sheet, even mid-install', async () => {
     mount();
-    // The visitor has L1 and Resorts switched on, so their boot restores are
+    // The visitor has L1 switched on, so its boot restore is
     // in flight when ``ready`` resolves. This one lands during the Swisstopo
     // step's own idle wait — after that step hid everything it could see.
     map.lateArrival = { id: 'community-reports-pin', type: 'circle', source: 'community-reports' };
@@ -297,7 +291,6 @@ describe('map_exploded.js builds the ladder clean, whatever the map is showing',
       ['major-regions-line', 'major-regions-label'],
       ['sub-regions-line', 'sub-regions-label'],
       ['regions-line', 'regions-label'],
-      ['resorts-pin', 'resorts-label'],
     ]);
   });
 
@@ -306,11 +299,11 @@ describe('map_exploded.js builds the ladder clean, whatever the map is showing',
     await runDemo();
 
     // The ladder is fixed. `prepare` is called for each keyed tier before any
-    // capture, so a visitor with L1, L2 or Resorts switched off still sees
+    // capture, so a visitor with L1 or L2 switched off still sees
     // those sheets — and each tier is left at whatever visibility its own
     // toggle dictates, which the restore below puts back.
     const keys = window.snowdeskLayerExplainer.prepare.mock.calls.map(([key]) => key);
-    expect(keys.slice(0, 5)).toEqual([undefined, 'l3', 'l1', 'l2', 'resorts']);
+    expect(keys.slice(0, 4)).toEqual([undefined, 'l3', 'l1', 'l2']);
   });
 
   it('leaves the demo switches disconnected from the map', async () => {
@@ -333,7 +326,7 @@ describe('map_exploded.js lists the ladder in one fixed order', () => {
     await runDemo();
 
     const expected = [
-      'Resorts', 'L4 · Micro', 'L2 · Minor', 'L1 · Major',
+      'L4 · Micro', 'L2 · Minor', 'L1 · Major',
       'SLF bulletins', 'Swisstopo',
     ];
     expect(rowTitles()).toEqual(expected);

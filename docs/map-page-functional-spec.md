@@ -295,7 +295,14 @@ fixture — they are not a layer any avalanche service publishes**, and the
 placement of each pin may in future be crowd-sourced or corrected by
 users. They are shown as reference, not as authoritative geography.
 
-- **What it shows.** A circle pin at each geocoded resort. Tapping one
+- **What it shows.** Resorts are not a map layer (SNOW-1504,
+  [why](decisions/resorts-are-not-a-map-layer.md)): there is no Resorts
+  switch, and the map draws no resort the reader has not asked for. A
+  **saved resort** is a blue dot at every zoom, always shown. **The one
+  resort asked for** — picked in search, from a region's "Resorts in this
+  region" or from a resort page's "See on the map" — is a single pin while
+  its sheet is open; closing the sheet or opening another place removes
+  it, unless it is saved. Search finds any resort. Tapping a drawn dot
   opens the **place sheet** (SNOW-1100; on every width since SNOW-1161,
   which retired the desktop resort popup): at peek on a phone — the danger
   tile (an outlined "–" on a day with no bulletin), the resort's name over
@@ -319,13 +326,10 @@ users. They are shown as reference, not as authoritative geography.
   Minor below a zoom threshold; for this product that is backwards, since
   the small resorts are frequently the ones with the most interesting
   terrain. Size does the ranking.
-- **Resort dots start at z8.** Below it every resort is hidden alike, and a
-  pinned resort's blue dot is the one exception, drawn at every zoom
-  (`RESORT_PIN_MIN_ZOOM`, `resortPinFilter`;
-  [why](decisions/resorts-appear-from-z8.md)).
-- **Who can use it.** Everyone. The resorts overlay and the search box
-  are public. The overlay is **off by default** — a visitor opts in — but
-  search does not depend on it: a resort is its own row in the dropdown
+- **No zoom gate.** The drawn resorts show at every zoom, names from z10
+  (`resortsDrawnFilter`). Until SNOW-1504 every resort was a switchable
+  overlay drawn from z8 ([historical](decisions/resorts-appear-from-z8.md)).
+- **Who can use it.** Everyone. Search is public, and a resort is its own row in the dropdown
   (SNOW-697), labelled with its parent region, and selects that region
   exactly as the region's own row would. Between SNOW-188 and SNOW-697
   resort names were matched but never shown, so a query for "Verbier"
@@ -556,7 +560,7 @@ list.
 | Surface | Visibility gate | Create/write | Default overlay state | Data class |
 |---------|-----------------|--------------|-----------------------|------------|
 | Favourites | Signed in | Owner only, 10/min | On (eligible users) — switched from Saved › Places or the layers menu | Private, per-user |
-| Resorts | Public | Superusers, via the `/map/?edit=resorts` editor | Off | Shared reference |
+| Resorts | Public | Superusers, via the `/map/?edit=resorts` editor | Not an overlay: saved resorts always drawn, the one asked for while its sheet is open (SNOW-1504) | Shared reference |
 | Community reports | Public | via Report flow below | Off — switched from the field-observation panel, not the layer menu | Anonymised, public |
 | Routes | Signed in | Owner only, 10/min upload | Off — switched from the routes panel | Private, per-user |
 | Report (submit) | Signed in, verified + location | The reporter | n/a (a control, not an overlay) | Raw observation |
@@ -711,7 +715,6 @@ full width with its own ×; on a desktop it sits beside the roundels.
 | **Reference data** | Avalanche bulletins | Master: on while an opacity step above 0 is checked; remembers the step it was switched off at | SLF bulletins (CH), MétéoFrance (FR), ALBINA (AT, IT); Bulletin opacity (four steps); Sync with map terrain (a switch, on by default, one line; absent without `TERRAIN_CLASS_TILE_URL`) |
 | | Steep terrain (absent without `TERRAIN_CLASS_TILE_URL`) | The terrain filter | The terrain filter's own sheet (§3.5a–b) |
 | | Weather | Yes | None |
-| | Resorts | Yes | None |
 | | Ski touring: Tours and Summits (only with the `route_drawing` flag, signed in) | Yes, both on by default; SAC's tours, Switzerland only, drawn and tappable from z9 | None |
 | | Boundaries | Master: on while any tier is; remembers which | Major / Minor / Micro regions (EAWS L1, L2, L4), drawn for the countries the ACTIVE BASEMAP covers ([why](decisions/boundaries-follow-the-basemap.md)); Show unsupported regions |
 | | Basemap | None, because there is always one | One radio per basemap |

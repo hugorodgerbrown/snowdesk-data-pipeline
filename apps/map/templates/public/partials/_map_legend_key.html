@@ -209,10 +209,6 @@ paints a literal the class restates it.
         </span>{% trans "Start, finish" %}
     </div>
 {% elif key == "pins" %}
-    {# SNOW-78: the resorts overlay's dot. #}
-    <div class="map-legend-row" {% if now %}data-testid="map-legend-resorts" data-legend-item="pin-resort"{% endif %}>
-        <span class="map-legend-pin" aria-hidden="true"></span>{% trans "Resort" %}
-    </div>
     {# SNOW-1229: a resort you have pinned, drawn blue by map.js. #}
     <div
         class="map-legend-row"

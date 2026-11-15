@@ -132,7 +132,6 @@ function buildFixture({
           ${optionsRow('bulletins', 'Avalanche bulletins')}
           ${modes ? switchRow('problem_terrain', 'Sync problem terrain') : ''}
           ${switchRow('weather', 'Weather')}
-          ${switchRow('resorts', 'Resorts')}
           ${optionsRow('boundaries', 'Boundaries')}
           <li role="none" class="basemap-menu-layer">
             <button type="button" role="menuitem" class="basemap-menu-layer-options"
@@ -460,7 +459,7 @@ describe('the derived readout', () => {
     rowFor('weather').click();
     expect(count()).toBe('1 layer on');
 
-    rowFor('resorts').click();
+    rowFor('routes').click();
     expect(count()).toBe('2 layers on');
   });
 

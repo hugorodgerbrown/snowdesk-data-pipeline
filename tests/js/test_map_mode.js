@@ -58,7 +58,7 @@ const FIXTURE = `
         <li role="none"><button data-overlay-key="terrain">Steep terrain</button></li>
         <li role="none"><button data-layers-open="ski_touring">SAC ski touring</button></li>
       </ul></li>
-      <li role="none"><button data-overlay-key="resorts">Resorts</button></li>
+      <li role="none"><button data-overlay-key="favourites">Favourites</button></li>
       <li role="none"><button data-layers-open="boundaries">Regions</button></li>
       <li role="none"><button data-overlay-key="community_reports">Field observations</button></li>
     </ul>
@@ -343,7 +343,7 @@ describe('the layers menu\'s tabs', () => {
     expect(marked('[data-overlay-key="terrain"]').dataset.modeOnly).toBe('terrain');
     expect(marked('[data-layers-open="ski_touring"]').dataset.modeOnly).toBe('terrain');
     for (const selector of [
-      '[data-overlay-key="resorts"]', '[data-layers-open="boundaries"]',
+      '[data-overlay-key="favourites"]', '[data-layers-open="boundaries"]',
       '[data-overlay-key="community_reports"]',
     ]) {
       expect(marked(selector)).toBeNull();

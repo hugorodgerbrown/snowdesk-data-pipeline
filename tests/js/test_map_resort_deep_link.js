@@ -12,8 +12,9 @@
  *   - a known slug flies the camera to the pin's coordinates;
  *   - a slug nothing carries flies nowhere and says nothing;
  *   - the parameter is consumed, and ?d= and the hash survive;
- *   - the resorts overlay switched off is switched back on through the
- *     panel's own path (the stored preference flips to 'true').
+ *   - with no resorts switch at all (SNOW-1504), the feed loads for the
+ *     one resort asked for, that resort alone is drawn, and no overlay
+ *     preference is written.
  *
  * The MapLibre stub is the one the other deep-link suites boot with.
  */
@@ -47,6 +48,7 @@ const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 function stubMapLibre(record) {
   const handlers = {};
   const layouts = new Map();
+  const filters = new Map();
   const map = {
     on: (ev, a, b) => {
       (handlers[ev] ||= []).push(typeof a === 'function' ? a : b);
@@ -61,7 +63,7 @@ function stubMapLibre(record) {
     addControl: () => {},
     removeControl: () => {},
     getLayer: (id) => (layouts.has(id) ? { id } : null),
-    getFilter: () => null,
+    getFilter: (id) => filters.get(id) ?? null,
     getLayoutProperty: (id, prop) => (layouts.get(id) || {})[prop],
     getPaintProperty: () => undefined,
     getFeatureState: () => ({}),
@@ -70,6 +72,7 @@ function stubMapLibre(record) {
     addSource: () => {},
     addLayer: (def) => {
       layouts.set(def.id, { ...(def.layout || {}) });
+      if (def.filter !== undefined) filters.set(def.id, def.filter);
     },
     removeLayer: (id) => {
       layouts.delete(id);
@@ -85,7 +88,9 @@ function stubMapLibre(record) {
       layouts.set(id, layout);
     },
     setPaintProperty: () => {},
-    setFilter: () => {},
+    setFilter: (id, filter) => {
+      filters.set(id, filter);
+    },
     setFeatureState: () => {},
     removeFeatureState: () => {},
     setStyle: () => {},
@@ -169,13 +174,6 @@ async function waitFor(predicate, timeoutMs = 1000) {
   return predicate();
 }
 
-/** Fire the 'sourcedata' event MapLibre emits once a source has loaded. */
-function emitSourceData(map, sourceId) {
-  for (const handler of [...(map.handlers.sourcedata || [])]) {
-    handler({ sourceId, isSourceLoaded: true, dataType: 'source' });
-  }
-}
-
 /** Boot the map bundle at `url` with the resorts feed stubbed. */
 async function bootAt(url) {
   window.history.replaceState({}, '', url);
@@ -187,19 +185,21 @@ async function bootAt(url) {
     const body = href.includes('resorts.geojson') ? RESORTS_GEOJSON : EMPTY_FC;
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
   }));
+  // The place sheet the resort opens in; it takes every open.
+  window.pwaPlaceSheet = { open: vi.fn(() => true), close: () => {}, isOpen: () => true, point: () => null };
   vi.resetModules();
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   loadMapBundle();
   for (const handler of mapStub.handlers.load || []) await handler();
   await waitFor(() => !!mapStub.getLayer('resorts-pin'), 1000);
-  emitSourceData(mapStub, 'resorts');
   await new Promise((resolve) => setTimeout(resolve, 30));
   return { map: mapStub, ...record };
 }
 
 afterAll(() => {
   vi.unstubAllGlobals();
+  delete window.pwaPlaceSheet;
   delete globalThis.maplibregl;
   window.history.replaceState({}, '', '/');
 });
@@ -210,30 +210,34 @@ beforeEach(() => {
 
 describe('?resort=<slug>', () => {
   it('flies to the resort pin by its slug', async () => {
-    localStorage.setItem(RESORTS_KEY, 'true');
     const { flights } = await bootAt('/?resort=verbier');
     expect(flights.length).toBeGreaterThanOrEqual(1);
     expect(flights[flights.length - 1].center).toEqual(VERBIER);
   });
 
-  it('switches the resorts overlay on through the stored preference', async () => {
-    localStorage.setItem(RESORTS_KEY, 'false');
-    const { flights } = await bootAt('/?resort=verbier');
-    expect(localStorage.getItem(RESORTS_KEY)).toBe('true');
+  it('draws that resort alone and opens its sheet, writing no switch', async () => {
+    const { map, flights } = await bootAt('/?resort=verbier');
     expect(flights[flights.length - 1].center).toEqual(VERBIER);
+    expect(window.pwaPlaceSheet.open).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'resort', id: 'verbier' }),
+    );
+    for (const layer of ['resorts-pin', 'resorts-label']) {
+      expect(map.getFilter(layer)).toEqual(['in', ['get', 'id'], ['literal', ['verbier']]]);
+    }
+    expect(localStorage.getItem(RESORTS_KEY)).toBeNull();
   });
 
   it('consumes the parameter and keeps the rest of the address', async () => {
-    localStorage.setItem(RESORTS_KEY, 'true');
     await bootAt('/?resort=verbier&d=2026-02-16#CH-4115');
     expect(window.location.search).toBe('?d=2026-02-16');
     expect(window.location.hash).toBe('#CH-4115');
   });
 
   it('flies nowhere for a slug nothing carries', async () => {
-    localStorage.setItem(RESORTS_KEY, 'true');
-    const { flights } = await bootAt('/?resort=nowhere');
+    const { map, flights } = await bootAt('/?resort=nowhere');
     expect(flights.filter((f) => f.center && f.center[0] === VERBIER[0])).toEqual([]);
     expect(window.location.search).toBe('');
+    // Nothing asked for that exists, so no resort is drawn.
+    expect(map.getFilter('resorts-pin')).toEqual(['in', ['get', 'id'], ['literal', []]]);
   });
 });

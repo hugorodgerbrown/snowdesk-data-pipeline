@@ -106,6 +106,8 @@ describe('layers-menu overlay registry parity', () => {
     // registry side needs no such guard any more — it is a real object.
     expect(templateOverlayKeys().size).toBeGreaterThanOrEqual(5);
     expect(Object.keys(overlayLayers).length).toBeGreaterThanOrEqual(5);
-    expect(overlayLayers).toHaveProperty('resorts');
+    expect(overlayLayers).toHaveProperty('weather');
+    // SNOW-1504: resorts are not a map layer, so they have no entry.
+    expect(overlayLayers).not.toHaveProperty('resorts');
   });
 });

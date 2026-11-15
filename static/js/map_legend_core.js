@@ -162,14 +162,14 @@
     items['rest-binding-out-of-season'] = zones.some((f) => !inForce(f) && props(f).binding === true);
     items['rest-recommended-out-of-season'] = zones.some((f) => !inForce(f) && props(f).binding !== true);
 
-    // A pinned resort is a resort dot in the favourites blue, drawn with
-    // the resorts; a resort feature's `id` is its slug.
+    // A pinned resort is a resort dot in the favourites blue; a resort
+    // feature's `id` is its slug. SNOW-1504: resorts are not a map layer,
+    // so the key has no plain "Resort" row — the one resort the reader
+    // asked for is drawn too, and on its own shows no pins key.
     const pinned = typeof v.isPinnedResort === 'function' ? v.isPinnedResort : () => false;
-    const resortList = rendered(v, 'resorts');
-    const resorts = resortList.length > 0;
+    const pinnedResorts = rendered(v, 'resorts').some((f) => pinned(String(props(f).id)));
     const favourites = rendered(v, 'favourites').length > 0;
-    items['pin-resort'] = resortList.some((f) => !pinned(String(props(f).id)));
-    items['pin-pinned'] = resortList.some((f) => pinned(String(props(f).id)));
+    items['pin-pinned'] = pinnedResorts;
     items['pin-favourite'] = favourites;
 
     const tours = rendered(v, 'ski_tours');
@@ -210,7 +210,7 @@
       ski_tours: tours.length > 0 || marks.length > 0,
       rest_zones: zones.length > 0,
       routes: !!v.routeLegsOn && routeParts.some((name) => items[name]),
-      pins: resorts || favourites,
+      pins: pinnedResorts || favourites,
       boundaries: boundaries,
       location: !!v.location,
       downloads: !!v.downloads,
@@ -227,7 +227,7 @@
       ski_tours: !!switched.ski_tours || !!switched.ski_marks || keys.ski_tours,
       rest_zones: !!switched.rest_zones || zones.length > 0,
       routes: !!v.routeLegsOn,
-      pins: !!switched.resorts || !!switched.favourites || resorts || favourites,
+      pins: !!switched.favourites || pinnedResorts || favourites,
       // The grouping outline is the bulletins' own, not a boundary tier's.
       boundaries: ['major', 'minor', 'micro'].some((tier) => !!switched['boundary_' + tier])
         || boundaries,
