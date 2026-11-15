@@ -155,9 +155,15 @@ its own promotion.
     guides**. So Skida PRO is now a guide-facing professional tier, not
     just a paid feature unlock;
   - an open Q&A.
-  The email adds no prices or bulletin sources. Watch the webinar, or its
-  recording, if we can. It is the first chance to see which providers
-  feed the bulletin and whether route suggestions use the day's danger.
+  The email adds no prices or bulletin sources. **Hugo is attending
+  on Thursday 19 November 2026.** It is the first chance to get first-hand
+  answers to what this profile can't yet settle: which providers feed the
+  bulletin, and whether they are passed through or normalised; whether
+  route suggestions react to the day's danger; where the route data comes
+  from; how observations are moderated and expire; whether there are
+  danger-change or new-bulletin alerts; what Skida PRO and Premium cost;
+  whether there is a web version; and any team, funding or partner news.
+  Add the answers here after the session.
 - **Shape:** like [AvalancheClarity](#avalancheclarity), it **pulls
   together official bulletins from multiple national providers in one app
   without altering their content** — Varsom (Norway), WhiteRisk
