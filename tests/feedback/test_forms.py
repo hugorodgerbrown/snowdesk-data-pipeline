@@ -80,6 +80,11 @@ class TestFeedbackForm:
         message = "See https://a.example www.b.example http://c.example"
         assert FeedbackForm(_data(message=message)).is_valid()
 
+    def test_https_www_counts_as_one_link(self) -> None:
+        """``https://www.`` is one link, so three of them still pass."""
+        message = "https://www.a.example https://www.b.example https://www.c.example"
+        assert FeedbackForm(_data(message=message)).is_valid()
+
     def test_many_links_are_refused(self) -> None:
         """A fourth link marks link spam and is refused."""
         message = " ".join(f"https://spam{i}.example" for i in range(4))

@@ -44,7 +44,8 @@ MIN_SECONDS_TO_SEND: float = 3.0
 # The most links a message may carry.
 MAX_LINKS: int = 3
 
-_LINK = re.compile(r"https?://|www\.", re.IGNORECASE)
+# A whole link, so ``https://www.`` counts once, not twice.
+_LINK = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _SIGNER = signing.Signer(salt="feedback.started")
 
 
