@@ -32,14 +32,15 @@ weather belongs to the places in it.
 yesterday; that line went with the rest of the region's subtext when the
 panel became a bare snapshot of today (Hugo, 3 Nov 2026).
 
-PLACES (SNOW-1479). The installed phone app folds Today into the Saved
-tab's Places list: ``build_places`` takes ``build_today``'s regions and hangs
-each region's dropped pins under it too, with their height
-(``Favourite.pin_elevation``), and puts the pins outside every region last,
-under "Elsewhere". A region is listed because it is pinned, or holds a
-pinned resort or a pin; only a pinned one carries the region pin's uuid,
-which is what gives its row a menu. The desktop's Today panel is
-unchanged and still lists no pins.
+PLACES (SNOW-1479; SNOW-1508). Saved's Places list: every region the user
+pinned, or holds a saved resort or a dropped pin in, with the resorts and
+the pins (with their height, ``Favourite.pin_elevation``) under it, and the
+pins outside every region last, under "Elsewhere". A region is listed
+because it is pinned, or holds a saved resort or a pin; only a pinned one
+carries the region pin's uuid, which is what gives its row a menu. Since
+SNOW-1508 ``build_places`` carries no danger and no weather and queries
+nothing: Places is "for managing saved places, not viewing today" (Hugo,
+15 Nov 2026), and Today shows the day.
 """
 
 from __future__ import annotations
@@ -314,11 +315,69 @@ class TodayPin:
 
 
 @dataclass(frozen=True)
-class PlacesRegion:
-    """One region in the Places list: Today's row plus the pins in it.
+class PlaceResort:
+    """One saved resort in the Places list (SNOW-1508): its name and links.
+
+    No weather: Places is for managing saved places, and Today carries the
+    day's conditions (Hugo, 15 Nov 2026).
 
     Attributes:
-        today: The region's Today row — its danger and its pinned resorts.
+        uuid: The favourite's uuid, for a stable DOM id and its menu.
+        name: The resort's name (never the user's own label for it).
+        slug: The resort's slug, which its map sheet is opened by; "" for
+            a resort not yet backfilled with one.
+        url: The resort's page, for a reader off the map; "" with no slug.
+
+    """
+
+    uuid: str
+    name: str
+    slug: str
+    url: str
+
+    def to_string(self) -> str:
+        """Return the row in one line, for logs and test failures."""
+        return f"resort {self.name}"
+
+    def __str__(self) -> str:
+        """Delegate to ``to_string``."""
+        return self.to_string()
+
+
+@dataclass(frozen=True)
+class PlaceRegion:
+    """One region's heading in the Places list (SNOW-1508): name and link.
+
+    No danger level: the day's readings belong to Today.
+
+    Attributes:
+        region_id: The micro-region's EAWS id ("CH-4115").
+        name: The region's name.
+        url: The region's canonical bulletin page.
+        resorts: The user's saved resorts in this region, by name.
+
+    """
+
+    region_id: str
+    name: str
+    url: str
+    resorts: list[PlaceResort] = field(default_factory=list)
+
+    def to_string(self) -> str:
+        """Return the row in one line, for logs and test failures."""
+        return f"region {self.region_id} (+{len(self.resorts)} resorts)"
+
+    def __str__(self) -> str:
+        """Delegate to ``to_string``."""
+        return self.to_string()
+
+
+@dataclass(frozen=True)
+class PlacesRegion:
+    """One region in the Places list: its heading, resorts and pins.
+
+    Attributes:
+        region: The region's heading, with its saved resorts.
         pin_uuid: The region pin's uuid when the user pinned this region,
             else "". A region listed only because a resort or a pin of the
             user's sits in it has nothing of its own to share or delete, so
@@ -327,13 +386,13 @@ class PlacesRegion:
 
     """
 
-    today: TodayRegion
+    region: PlaceRegion
     pin_uuid: str = ""
     pins: list[TodayPin] = field(default_factory=list)
 
     def to_string(self) -> str:
         """Return the group in one line, for logs and test failures."""
-        return f"{self.today.to_string()} (+{len(self.pins)} pins)"
+        return f"{self.region.to_string()} (+{len(self.pins)} pins)"
 
     def __str__(self) -> str:
         """Delegate to ``to_string``."""
@@ -345,7 +404,7 @@ class Places:
     """The Places list: regions in name order, then the pins outside them.
 
     Attributes:
-        regions: Every region the user pinned, or holds a pinned resort or
+        regions: Every region the user pinned, or holds a saved resort or
             a dropped pin in, in name order.
         elsewhere: The dropped pins that fall in no region, by name.
 
@@ -368,29 +427,6 @@ class Places:
         return self.to_string()
 
 
-def places_region_pks(favourites: Iterable[Favourite]) -> set[int]:
-    """Return the pks of every region the Places list will name.
-
-    ``today_region_pks`` for the region pins and resorts, plus each dropped
-    pin's own region, so the caller reads today's ratings for all of them
-    in one query.
-
-    Args:
-        favourites: Any of a user's favourites, with ``region``, ``resort``
-            and ``resort__region`` joined.
-
-    Returns:
-        The regions' primary keys.
-
-    """
-    favourites = list(favourites)
-    pks = today_region_pks(today_subjects(favourites))
-    for favourite in favourites:
-        if _is_pin(favourite) and favourite.region_id is not None:
-            pks.add(favourite.region_id)
-    return pks
-
-
 def _is_pin(favourite: Favourite) -> bool:
     """Whether a favourite is listed as a pin: a dropped pin, or a retired resort.
 
@@ -409,88 +445,77 @@ def _pin_key(pin: TodayPin) -> tuple[str, str]:
     return ("\uffff" if not name else name.casefold(), pin.uuid)
 
 
-def build_places(
-    favourites: Iterable[Favourite],
-    day: datetime.date,
-    today_ratings: Mapping[int, RegionDayRating],
-) -> Places:
-    """Build the Places list: Today's regions with the pins in each.
+def _place_resort(favourite: Favourite) -> PlaceResort:
+    """Build one saved resort's Places row from its favourite."""
+    resort = favourite.resort
+    if resort is None:  # build_places passes resorts only
+        raise ValueError(f"{favourite.uuid} is not a saved resort")
+    slug = resort.slug or ""
+    return PlaceResort(
+        uuid=str(favourite.uuid),
+        name=resort.name,
+        slug=slug,
+        url=resort.get_absolute_url() if slug else "",
+    )
+
+
+def build_places(favourites: Iterable[Favourite]) -> Places:
+    """Build the Places list: the user's regions with the resorts and pins in each.
+
+    Queries nothing: every relation it reads is joined by the caller.
 
     Args:
         favourites: Every one of a user's favourites, with ``region``,
-            ``location``, ``resort``, ``resort__region`` and
-            ``resort__location`` joined, so reading them queries nothing.
-        day: Today.
-        today_ratings: Today's ``RegionDayRating`` rows by region pk, read
-            once by the caller for ``places_region_pks``.
+            ``location``, ``resort`` and ``resort__region`` joined.
 
     Returns:
-        The regions in name order — each with Today's row, its region pin's
-        uuid when it is pinned, and its pins by name — then the pins in no
-        region, by name. ``build_today``'s order, so a place is where it was
-        yesterday.
+        The regions in name order, each with its region pin's uuid when it
+        is pinned, its saved resorts by name and its pins by name, then the
+        pins in no region, by name: a fixed order, so a place is where it
+        was yesterday.
 
     """
     favourites = list(favourites)
-    pins = [f for f in favourites if _is_pin(f)]
-    # A retired resort is listed as a pin, never as Today's resort row.
-    subjects = [f for f in today_subjects(favourites) if not _is_pin(f)]
-    region_pins = {
-        f.region_id: str(f.uuid)
-        for f in subjects
-        if f.location_id is None and f.region_id is not None
-    }
-
     regions_by_pk: dict[int, MicroRegion] = {}
+    region_pins: dict[int, str] = {}
+    resorts_by_region: dict[int, list[PlaceResort]] = {}
     pins_by_region: dict[int, list[TodayPin]] = {}
     elsewhere: list[TodayPin] = []
-    for favourite in pins:
-        pin = TodayPin(favourite=favourite, height=favourite.pin_elevation)
-        region = favourite.region
+    for favourite in favourites:
+        if _is_pin(favourite):
+            # A dropped pin, or a retired resort (listed as a pin).
+            pin = TodayPin(favourite=favourite, height=favourite.pin_elevation)
+            if favourite.region is None:
+                elsewhere.append(pin)
+            else:
+                regions_by_pk[favourite.region.pk] = favourite.region
+                pins_by_region.setdefault(favourite.region.pk, []).append(pin)
+            continue
+        region = _parent(favourite)
         if region is None:
-            elsewhere.append(pin)
+            logger.debug("places: %s has no region to list it under", favourite.uuid)
             continue
         regions_by_pk[region.pk] = region
-        pins_by_region.setdefault(region.pk, []).append(pin)
+        if favourite.resort is not None:
+            resorts_by_region.setdefault(region.pk, []).append(_place_resort(favourite))
+        else:
+            region_pins[region.pk] = str(favourite.uuid)
 
-    today_rows = {
-        row.region_id: row for row in build_today(subjects, day, today_ratings)
-    }
-    # A region holding only pins has no Today row of its own; make one,
-    # from the same rating, so it reads like every other region.
-    for pk, region in regions_by_pk.items():
-        if region.region_id in today_rows:
-            continue
-        rating = today_ratings.get(pk)
-        if not _rank(rating):
-            rating = None
-        today_rows[region.region_id] = TodayRegion(
-            region_id=region.region_id,
-            name=region.name,
-            url=region.get_absolute_url(),
-            level=rating.max_rating if rating else None,
-            subdivision=(rating.max_subdivision or "") if rating else "",
-            rating=rating,
-        )
-
-    pk_by_region_id = {r.region_id: pk for pk, r in regions_by_pk.items()}
-    pk_by_region_id.update(
-        {
-            region.region_id: region.pk
-            for f in subjects
-            if (region := _parent(f)) is not None
-        }
-    )
     groups = [
         PlacesRegion(
-            today=row,
-            pin_uuid=region_pins.get(pk_by_region_id.get(region_id, -1), ""),
-            pins=sorted(
-                pins_by_region.get(pk_by_region_id.get(region_id, -1), []),
-                key=_pin_key,
+            region=PlaceRegion(
+                region_id=region.region_id,
+                name=region.name,
+                url=region.get_absolute_url(),
+                resorts=sorted(
+                    resorts_by_region.get(pk, []), key=lambda r: r.name.casefold()
+                ),
             ),
+            pin_uuid=region_pins.get(pk, ""),
+            pins=sorted(pins_by_region.get(pk, []), key=_pin_key),
         )
-        for region_id, row in today_rows.items()
+        for pk, region in regions_by_pk.items()
     ]
-    groups.sort(key=lambda g: (g.today.name.casefold(), g.today.region_id))
+    # Alphabetical, never by urgency (Hugo, 2 Nov 2026).
+    groups.sort(key=lambda g: (g.region.name.casefold(), g.region.region_id))
     return Places(regions=groups, elsewhere=sorted(elsewhere, key=_pin_key))

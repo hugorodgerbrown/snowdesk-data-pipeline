@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-15
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -1171,7 +1171,8 @@ joined, and one observation.
 | 1a | Tap **Today** | The Today page opens with **Today** lit; tapping **Map** goes back to the map |
 | 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then **Saved items** and ×, then the four icon tabs with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
 | 2a | Drag the handle up, switch tab, then drag it down | It rises to three quarters and the next tab opens at three quarters too; dragged down from half it closes |
-| 3 | Read Places | Every region with a pin shows today's danger; the pinned resort shows its weather under its region; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" |
+| 3 | Read Places | Every region is listed by name with no danger tile; the saved resort sits under its region with no weather; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" (SNOW-1508) |
+| 3a | Scrub the map to tomorrow, then tap a region in Places | Its sheet opens and the map stays on tomorrow |
 | 4 | Tap the + on Places | **New pin** opens, only as tall as its field and Save, so the map and the pin stay in view. There is no Cancel; × cancels. Its handle does not drag |
 | 5 | Tap the **Routes** tab, then its + | The Find / Create / Upload menu opens. The recorded route's row shows its date; a route you shared says **Shared** |
 | 6 | Tap the **Trips** tab | Upcoming trips, soonest first, then past ones. Your own trip's row has a "…" with Share, Rename and Delete; the joined trip's row has none |

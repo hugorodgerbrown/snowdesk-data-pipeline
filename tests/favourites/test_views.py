@@ -2425,89 +2425,47 @@ class TestFavouriteCardFreshness:
 
 @pytest.mark.django_db
 class TestPlacesFreshness:
-    """Places — freshness headers (SNOW-418; favourite_list's until SNOW-1481)."""
+    """Places — no freshness headers since SNOW-1508: nothing in it is dated."""
 
-    def test_no_ratings_omits_unsafe_after_header(self, client: Client) -> None:
-        """With no ratings at all, the response has no unsafe-after header."""
+    def test_no_freshness_headers(self, client: Client) -> None:
         user = UserFactory.create()
         client.force_login(user)
-        FavouriteFactory.create(user=user, region=None)
+        region = MicroRegionFactory.create()
+        RegionDayRatingFactory.create(region=region, max_rating="low")
+        FavouriteFactory.create(user=user, region=region, region_pin=True)
 
         response = client.get(PLACES_URL, **HTMX_HEADERS)
 
         assert response.status_code == 200
-        assert "X-Data-Generated-At" in response
+        assert "X-Data-Generated-At" not in response
         assert "X-Data-Unsafe-After" not in response
 
-    def test_generated_at_is_the_oldest_present_rating(self, client: Client) -> None:
-        """generated_at is the OLDEST rating's updated_at, not the newest."""
-        user = UserFactory.create()
-        client.force_login(user)
-        region_old = MicroRegionFactory.create()
-        region_new = MicroRegionFactory.create()
+    def test_query_count_does_not_scale_with_favourites(self, client: Client) -> None:
+        """The list costs the same queries for two places or six.
 
-        with freeze_time("2026-01-01T00:00:00Z"):
-            older = RegionDayRatingFactory.create(region=region_old, max_rating="low")
-        with freeze_time("2026-01-01T06:00:00Z"):
-            RegionDayRatingFactory.create(region=region_new, max_rating="high")
-
-        FavouriteFactory.create(user=user, region=region_old)
-        FavouriteFactory.create(user=user, region=region_new)
-
-        with freeze_time("2026-01-01T12:00:00Z"):
-            response = client.get(PLACES_URL, **HTMX_HEADERS)
-
-        assert response.status_code == 200
-        assert response["X-Data-Generated-At"] == older.updated_at.isoformat(
-            timespec="seconds"
-        )
-        assert response["X-Data-Unsafe-After"] == "172800"
-
-    def test_rating_lookup_is_batched_not_n_plus_one(self, client: Client) -> None:
-        """The rating lookup query count does not scale with favourite count.
-
-        A "warm-up" GET runs uncounted before either capture — the waffle
-        flag lookup and the CSP-rule lookup are each cached in-process
-        after their first hit, so the very first request in a test run
-        always costs a couple more queries than every subsequent one,
-        independent of anything this test is trying to measure. Without
-        the warm-up, that one-off cache-fill cost would be misread as
-        this view's rating lookup scaling with the favourite count.
+        A "warm-up" GET runs uncounted first: the waffle flag and CSP-rule
+        lookups are cached in-process after their first hit, so the first
+        request in a run costs a couple more queries than every later one.
         """
         user = UserFactory.create()
         client.force_login(user)
+        for _ in range(2):
+            FavouriteFactory.create(user=user, region=MicroRegionFactory.create())
 
-        region_a = MicroRegionFactory.create()
-        region_b = MicroRegionFactory.create()
-        RegionDayRatingFactory.create(region=region_a, max_rating="considerable")
-        RegionDayRatingFactory.create(region=region_b, max_rating="high")
-        FavouriteFactory.create(user=user, region=region_a)
-        FavouriteFactory.create(user=user, region=region_b)
-
-        # Uncounted warm-up — see docstring.
         client.get(PLACES_URL, **HTMX_HEADERS)
-
         with CaptureQueriesContext(connection) as ctx_small:
-            response = client.get(PLACES_URL, **HTMX_HEADERS)
-        assert response.status_code == 200
-        small_count = len(ctx_small.captured_queries)
+            assert client.get(PLACES_URL, **HTMX_HEADERS).status_code == 200
 
-        region_c = MicroRegionFactory.create()
-        region_d = MicroRegionFactory.create()
-        RegionDayRatingFactory.create(region=region_c, max_rating="low")
-        RegionDayRatingFactory.create(region=region_d, max_rating="moderate")
-        FavouriteFactory.create(user=user, region=region_c)
-        FavouriteFactory.create(user=user, region=region_d)
-
+        for _ in range(4):
+            region = MicroRegionFactory.create()
+            FavouriteFactory.create(user=user, region=region, region_pin=True)
+            FavouriteFactory.create(
+                user=user, resort=ResortFactory.create(region=region)
+            )
         with CaptureQueriesContext(connection) as ctx_large:
-            response = client.get(PLACES_URL, **HTMX_HEADERS)
-        assert response.status_code == 200
-        large_count = len(ctx_large.captured_queries)
+            assert client.get(PLACES_URL, **HTMX_HEADERS).status_code == 200
 
-        assert large_count == small_count, (
-            "favourite_list's query count scaled with the favourite count — "
-            "the RegionDayRating lookup is no longer batched into one query."
-        )
+        assert len(ctx_large.captured_queries) == len(ctx_small.captured_queries)
 
 
 def _extract_json_script(html: str, element_id: str) -> Any:
@@ -2875,7 +2833,7 @@ def _menu_items(content: str, menu_id: str) -> list[str]:
 
 @pytest.mark.django_db
 class TestPlacesView:
-    """favourites:places — Today's regions with the pins in each."""
+    """favourites:places — the saved regions with the resorts and pins in each."""
 
     def test_a_visitor_is_refused(self, client: Client) -> None:
         assert client.get(PLACES_URL, **HTMX_HEADERS).status_code == 403
@@ -2884,7 +2842,10 @@ class TestPlacesView:
         client.force_login(UserFactory.create())
         assert client.get(PLACES_URL).status_code == 400
 
-    def test_danger_weather_and_pin_heights(self, client: Client) -> None:
+    def test_names_and_pin_heights_but_no_danger_or_weather(
+        self, client: Client
+    ) -> None:
+        """SNOW-1508: a list for managing places; Today shows the day."""
         user = UserFactory.create()
         region = MicroRegionFactory.create(name="Martigny-Verbier")
         RegionDayRatingFactory.create(region=region, max_rating="considerable")
@@ -2906,23 +2867,35 @@ class TestPlacesView:
         content = client.get(PLACES_URL, **HTMX_HEADERS).content.decode()
 
         assert content.count('data-testid="places-region"') == 1
-        level = re.search(
-            r'data-testid="places-region-level"\s*>([^<]*)<', content, re.S
-        )
-        assert level and level.group(1).strip() == "3"
-        announce = re.search(
-            r'data-testid="places-region-announce"\s*>(.*?)</span>', content, re.S
-        )
-        assert announce
-        assert " ".join(announce.group(1).split()) == "Danger today: Considerable"
-        forecast = re.search(
-            r'data-testid="places-resort-forecast"\s*>(.*?)</span>', content, re.S
-        )
-        assert forecast and "<img" in forecast.group(1)
-        assert "-3&deg;" in forecast.group(1)
+        assert "Martigny-Verbier" in content
+        assert "Verbier" in content
+        assert "danger-tile" not in content
+        assert 'data-testid="places-region-level"' not in content
+        assert 'data-testid="places-region-announce"' not in content
+        assert 'data-testid="places-resort-forecast"' not in content
+        assert "&deg;" not in content
         assert "Car park" in content
         assert "2140m · saved" in content
         assert 'data-panel-key="places:now"' in content
+
+    def test_every_row_still_opens_its_place_on_the_map(self, client: Client) -> None:
+        """Region and resort rows keep data-panel-open; pins keep map focus."""
+        user = UserFactory.create()
+        region = MicroRegionFactory.create()
+        FavouriteFactory.create(user=user, region=region, region_pin=True)
+        resort = ResortFactory.create(name="Verbier", region=region)
+        FavouriteFactory.create(user=user, resort=resort)
+        FavouriteFactory.create(user=user, name="Car park", region=region)
+        client.force_login(user)
+
+        content = client.get(PLACES_URL, **HTMX_HEADERS).content.decode()
+
+        region_link = re.search(r'<a[^>]*data-panel-open="region"[^>]*>', content, re.S)
+        assert region_link
+        assert f'data-panel-id="{region.region_id}"' in region_link.group(0)
+        resort_link = re.search(r'<a[^>]*data-panel-open="resort"[^>]*>', content, re.S)
+        assert resort_link and f'data-panel-id="{resort.slug}"' in resort_link.group(0)
+        assert "data-row-focus=" in content
 
     def test_elsewhere_lists_the_pins_in_no_region_last(self, client: Client) -> None:
         user = UserFactory.create()
@@ -3063,26 +3036,6 @@ class TestPlacesView:
         client.force_login(UserFactory.create())
         content = client.get(PLACES_URL, **HTMX_HEADERS).content.decode()
         assert 'data-testid="places-empty"' in content
-
-    def test_freshness_headers_follow_the_oldest_rating(self, client: Client) -> None:
-        user = UserFactory.create()
-        region = MicroRegionFactory.create()
-        rating = RegionDayRatingFactory.create(region=region, max_rating="low")
-        FavouriteFactory.create(user=user, region=region, region_pin=True)
-        client.force_login(user)
-
-        response = client.get(PLACES_URL, **HTMX_HEADERS)
-
-        assert response["X-Data-Generated-At"] == rating.updated_at.isoformat(
-            timespec="seconds"
-        )
-        assert response["X-Data-Unsafe-After"] == "172800"
-
-    def test_no_rating_carries_no_unsafe_after(self, client: Client) -> None:
-        client.force_login(UserFactory.create())
-        response = client.get(PLACES_URL, **HTMX_HEADERS)
-        assert "X-Data-Generated-At" in response
-        assert "X-Data-Unsafe-After" not in response
 
 
 def _region_alerts_url(region_id: str) -> str:

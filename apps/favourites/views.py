@@ -103,7 +103,6 @@ from apps.favourites.services import (
 from apps.favourites.today import (
     build_places,
     build_today,
-    places_region_pks,
     today_region_pks,
     today_subjects,
 )
@@ -1171,22 +1170,20 @@ def today(request: HttpRequest) -> HttpResponse:
 @require_htmx
 @require_GET
 def places(request: HttpRequest) -> HttpResponse:
-    """Render the Places list: pinned regions, their resorts and pins, today.
+    """Render the Places list: pinned regions, their resorts and pins.
 
-    SNOW-1479. The installed phone app's Saved tab opens on Places, which
-    folds the Today panel into the saved places: every region the user
-    pinned, holds a pinned resort in or dropped a pin in, with its danger
-    today; under each, the pinned resorts with today's weather and the
-    dropped pins with their height; and the pins in no region last, under
-    "Elsewhere" (``apps.favourites.today.build_places``). Since SNOW-1481
-    it is the favourites sheet's only list, on every screen: the star opens
-    Saved on Places, and the pins-only ``favourite_list`` is gone.
+    SNOW-1479. Saved opens on Places: every region the user pinned, holds
+    a saved resort in or dropped a pin in; under each, the saved resorts
+    and the dropped pins with their height; and the pins in no region last,
+    under "Elsewhere" (``apps.favourites.today.build_places``). Since
+    SNOW-1481 it is the favourites sheet's only list, on every screen.
 
-    A fixed number of queries however many places there are: every
-    favourite in one, today's ratings for their regions in one, the
-    borrowed forecasts' own, and the ``what3words`` flag read once for the
-    pins' Share. The freshness headers (SNOW-418) are stamped from the
-    oldest rating shown, as ``today``'s are.
+    SNOW-1508: no danger and no weather. Places is "for managing saved
+    places, not viewing today" (Hugo, 15 Nov 2026); Today shows the day.
+    So it carries no freshness headers, as ``region_pin_list`` does not:
+    nothing in it is time-sensitive. Two queries however many places there
+    are: every favourite in one, and the ``what3words`` flag read once for
+    the pins' Share.
 
     Args:
         request: The incoming HTMX GET request.
@@ -1198,36 +1195,17 @@ def places(request: HttpRequest) -> HttpResponse:
     if not request.user.is_authenticated:
         return HttpResponse("Authentication required.", status=403)
 
-    favourites = list(
-        Favourite.objects.for_user(request.user).select_related(
-            "region", "location", "resort", "resort__region", "resort__location"
-        )
+    favourites = Favourite.objects.for_user(request.user).select_related(
+        "region", "location", "resort", "resort__region"
     )
-    day = timezone.localdate()
-    ratings_by_region_pk: dict[int, RegionDayRating] = {
-        rating.region_id: rating
-        for rating in RegionDayRating.objects.filter(
-            region_id__in=places_region_pks(favourites), date=day
-        )
-    }
-    listed = build_places(favourites, day, ratings_by_region_pk)
+    listed = build_places(favourites)
     pins = [pin.favourite for group in listed.regions for pin in group.pins]
     pins += [pin.favourite for pin in listed.elsewhere]
     _attach_share_text(request, pins)
-
-    present = [g.today.rating for g in listed.regions if g.today.rating is not None]
-    generated_at = (
-        min(rating.updated_at for rating in present) if present else timezone.now()
-    )
-    response = render(
+    return render(
         request,
         "favourites/partials/_places.html",
         {"places": listed},
-    )
-    return apply_freshness_headers(
-        response,
-        generated_at,
-        unsafe_after=DEFAULT_UNSAFE_AFTER_SECONDS if present else None,
     )
 
 

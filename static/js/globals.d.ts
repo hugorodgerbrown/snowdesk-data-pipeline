@@ -324,8 +324,8 @@ interface Window {
   pwaNetworkMode: any;
   /** static/js/map_weather_detail.js — the weather sheet; open/close/point. */
   pwaWeatherDetail: any;
-  /** SNOW-1366: the Today panel (static/js/today_panel.js); SNOW-1479 adds
-   *  toToday, which Saved → Places' rows borrow. */
+  /** SNOW-1366: the Today panel (static/js/today_panel.js); toToday moves
+   *  the map to today before one of its own rows opens a sheet. */
   pwaTodayPanel: { open(): void; close(): void; isOpen(): boolean; toToday(): void };
   /** SNOW-1476: the favourites, routes and report sheets' controllers.
    *  SNOW-1481: the favourites sheet always lists Places.

@@ -1805,7 +1805,8 @@ ROUTE_ADD_MENU_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # Places list -----------------------------------------------------------------
-# SNOW-1479: favourites/partials/_places.html as build_places() hands it over —
+# SNOW-1479: favourites/partials/_places.html as build_places() hands it over
+# (names and menus only since SNOW-1508) —
 # a pinned region with a resort and a pin, a region listed only for its resort
 # (no menu), and a pin in no region under "Elsewhere". A pin is a stand-in
 # with the attributes the one saved-pin row reads.
@@ -1829,26 +1830,22 @@ def _places_pin(name: str, uuid_int: int, height: float | None) -> Any:
 
 
 def _places_fixture() -> Any:
-    """Build the library's Places list."""
-    from apps.favourites.today import Places, PlacesRegion
+    """Build the library's Places list: names and menus, no day (SNOW-1508)."""
+    from apps.favourites.today import PlaceRegion, PlaceResort, Places, PlacesRegion
 
     return Places(
         regions=[
             PlacesRegion(
-                today=_today_region(
+                region=PlaceRegion(
                     region_id="CH-4115",
                     name="Martigny – Verbier",
-                    level="considerable",
-                    rating=SimpleNamespace(
-                        max_rating="considerable", max_subdivision=""
-                    ),
+                    url="#",
                     resorts=[
-                        _today_resort(
+                        PlaceResort(
                             uuid="00000000-0000-0000-0000-000000000011",
                             name="Verbier",
                             slug="verbier",
-                            icon="moderate_snow.svg",
-                            temp_max=-3.0,
+                            url="#",
                         )
                     ],
                 ),
@@ -1856,17 +1853,16 @@ def _places_fixture() -> Any:
                 pins=[_places_pin("Car park", 12, 1520.0)],
             ),
             PlacesRegion(
-                today=_today_region(
+                region=PlaceRegion(
                     region_id="CH-2211",
                     name="Südliches Urseren",
-                    level="moderate",
-                    rating=SimpleNamespace(max_rating="moderate", max_subdivision=""),
+                    url="#",
                     resorts=[
-                        _today_resort(
+                        PlaceResort(
                             uuid="00000000-0000-0000-0000-000000000021",
                             name="Andermatt",
                             slug="andermatt",
-                            temp_max=1.0,
+                            url="#",
                         )
                     ],
                 ),

@@ -538,7 +538,7 @@ describe("the app's Saved → Places (SNOW-1479)", () => {
     expect(window.PlacePicker.activate).toHaveBeenCalledTimes(1);
   });
 
-  it('puts the map on today and steps aside when a region row is followed', () => {
+  it("keeps the map's day and steps aside when a region row is followed (SNOW-1508)", () => {
     window.pwaTodayPanel = { toToday: vi.fn() };
     window.pwaFavouritesSheet.open();
     rows().innerHTML =
@@ -548,7 +548,7 @@ describe("the app's Saved → Places (SNOW-1479)", () => {
 
     link.click();
 
-    expect(window.pwaTodayPanel.toToday).toHaveBeenCalledTimes(1);
+    expect(window.pwaTodayPanel.toToday).not.toHaveBeenCalled();
     expect(sheet.hidden).toBe(true);
   });
 
