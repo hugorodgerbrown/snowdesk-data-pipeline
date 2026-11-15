@@ -57,10 +57,13 @@ def test_the_tag_answers_the_gate_for_a_signed_in_reader(
 
 
 @pytest.mark.django_db
-def test_the_tag_is_off_for_a_signed_out_visitor(rf: RequestFactory) -> None:
-    """Signed out, it is off even with the flag on."""
-    with override_flag("map_3d", active=True):
-        assert _render(rf, signed_in=False) == "no"
+@pytest.mark.parametrize(("flag", "expected"), [(True, "yes"), (False, "no")])
+def test_the_tag_follows_the_flag_for_a_signed_out_visitor(
+    rf: RequestFactory, flag: bool, expected: str
+) -> None:
+    """Signed out, it follows the flag since the launch opened 3D to all."""
+    with override_flag("map_3d", active=flag):
+        assert _render(rf, signed_in=False) == expected
 
 
 def test_the_tag_is_off_without_a_request() -> None:

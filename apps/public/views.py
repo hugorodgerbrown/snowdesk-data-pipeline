@@ -457,8 +457,8 @@ def home(request: HttpRequest) -> HttpResponseBase:
     daily_read = present_daily_read(cached_daily_read(timezone.localdate()))
     # SNOW-1454: the 3D card under the hero, for readers who can open the
     # map in 3D (map_3d, SNOW-1451); /map/?view=3d opens flat for everyone
-    # else (SNOW-1450). map_3d_view_enabled short-circuits an anonymous
-    # request, so most visitors pay no waffle query for it.
+    # else (SNOW-1450). Signed-out readers are inside the gate too since the
+    # launch opened every feature to everyone (15 Nov 2026).
     show_3d = map_3d_view_enabled(request)
     return render(
         request,

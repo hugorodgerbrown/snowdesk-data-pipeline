@@ -1274,7 +1274,7 @@ PRODUCTION_DATABASE_URL = config("PRODUCTION_DATABASE_URL", default="")
 
 # The production data feed, read by `pull_production_data` (SNOW-1197).
 # A CLIENT's settings: the feed's base URL on the serving environment (e.g.
-# https://snowdesk.app/api/data/v1/) and the client-credentials pair of the
+# https://snowdesk.info/api/data/v1/) and the client-credentials pair of the
 # service client created for this environment in that environment's admin.
 # Empty on production, which serves the feed and never pulls from it.
 DATA_FEED_URL = config("DATA_FEED_URL", default="")

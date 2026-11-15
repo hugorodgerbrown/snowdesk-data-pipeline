@@ -958,7 +958,7 @@ def route_share_create(request: HttpRequest, uuid: UUID) -> JsonResponse:
 
     Response (200)::
 
-        {"url": "https://snowdesk.app/routes/s/<token>/"}
+        {"url": "https://snowdesk.info/routes/s/<token>/"}
 
     Returns JSON rather than a partial because the caller does not render
     it: ``static/js/share.js`` hands the URL straight to the native share

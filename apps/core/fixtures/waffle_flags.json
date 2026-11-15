@@ -19,28 +19,33 @@
     },
     {
       "name": "route_drawing",
-      "note": "Gates drawing a route on the map (SNOW-1255/1256/1257/1259), the draft preview and save endpoints, the routes panel's Draw on the map CTA, the swisstopo ski-routes overlay shown while drawing (SNOW-1261) and the row menu's Download GPX (SNOW-1260). A rollout gate: superusers while it is a prototype. It sits on the surfaces that MAKE a drawn route and never on the ones that read one, so a drawn route shared with, or planned as a trip for, someone outside the flag still works for them.",
-      "superusers": true
+      "note": "Gates drawing a route on the map (SNOW-1255/1256/1257/1259), the draft preview and save endpoints, the routes panel's Draw on the map CTA, the swisstopo ski-routes overlay shown while drawing (SNOW-1261) and the row menu's Download GPX (SNOW-1260). On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. It sits on the surfaces that MAKE a drawn route and never on the ones that read one, so a drawn route shared with, or planned as a trip for, someone outside the flag still works for them.",
+      "superusers": true,
+      "everyone": true
     },
     {
       "name": "bulletin_alerts",
-      "note": "Gates bulletin alerts (SNOW-937): the Alerts group on /account/settings/, its endpoints, the region-pin prompt and the /alerts/<date>/ landing page. A rollout gate, being widened in the admin to everyone (SNOW-1361); the gate itself is removed once it has held at 100% for a week. The send command reads Account.notify_when, not this flag, so an account that opted in keeps its alerts if the flag is narrowed; the flag decides who can turn them on.",
-      "superusers": true
+      "note": "Gates bulletin alerts (SNOW-937): the Alerts group on /account/settings/, its endpoints, the region-pin prompt and the /alerts/<date>/ landing page. On for everyone since the launch (15 Nov 2026); kept as a kill switch until it has held for a week, then removed. Alerts need an account, so a signed-out request still short-circuits. The send command reads Account.notify_when, not this flag, so an account that opted in keeps its alerts if the flag is narrowed; the flag decides who can turn them on.",
+      "superusers": true,
+      "everyone": true
     },
     {
       "name": "map_modes",
-      "note": "Gates the map's Dated / Terrain toggle (SNOW-1394): the toggle in the date row, Terrain mode's suppression of the dated overlays (bulletins and their regions, problem-terrain sync, weather, field reports, the season scrubber) and its matching /help/ section. A rollout gate: superusers first. Off, the map has its date row as before and a stored or linked mode is ignored.",
-      "superusers": true
+      "note": "Gates the map's Conditions / Terrain toggle (SNOW-1394): the toggle in the date row, each mode's suppression of the other's layers and its matching /help/ section. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. Off, the map has its date row as before and a stored or linked mode is ignored.",
+      "superusers": true,
+      "everyone": true
     },
     {
       "name": "map_3d",
-      "note": "Gates /map/'s 3D view (SNOW-1449; apps/public/map_shared.py map_3d_view_enabled): MapLibre terrain on the swisstopo winter map, tilted by the 3D roundel or opened by ?view=3d. map_3d alone since SNOW-1451, signed-in readers only (anonymous requests short-circuit), plus anyone holding a route share's 3D grant while its sharer is in this flag (SNOW-1469). Superusers while it is tried out; production opens it to every signed-in reader after release. Outside the flag /map/ ignores ?view=3d and opens flat. The old /map/3d/ page is a redirect to it since SNOW-1450.",
-      "superusers": true
+      "note": "Gates /map/'s 3D view (SNOW-1449; apps/public/map_shared.py map_3d_view_enabled): MapLibre terrain on the swisstopo winter map, tilted by the 3D roundel or opened by ?view=3d. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. A route share's 3D grant (SNOW-1469) still opens 3D for anyone while its sharer is inside the flag. Outside the flag /map/ ignores ?view=3d and opens flat. The old /map/3d/ page is a redirect to it since SNOW-1450.",
+      "superusers": true,
+      "everyone": true
     },
     {
       "name": "map_beyond_switzerland",
-      "note": "Gates the swisstopo winter map beyond the Swiss border (SNOW-1460; apps/public/map_shared.py map_beyond_switzerland_enabled): OpenStreetMap vector tiles restyled with the winter style's own layers and clipped to outside the swisstopo extent, our relief from the DEM tiles past swisstopo's detail, and swisstopo's scree pattern on OSM scree, in 2D and 3D. With map_3d too, the 3D gate widens from Switzerland to the Alps. Signed-in readers only (anonymous requests short-circuit). Released on its own schedule, separate from map_3d; superusers while it is tried out. Off, the map is exactly as before.",
-      "superusers": true
+      "note": "Gates the swisstopo winter map beyond the Swiss border (SNOW-1460; apps/public/map_shared.py map_beyond_switzerland_enabled): OpenStreetMap vector tiles restyled with the winter style's own layers and clipped to outside the swisstopo extent, our relief from the DEM tiles past swisstopo's detail, and swisstopo's scree pattern on OSM scree, in 2D and 3D. With map_3d too, the 3D gate widens from Switzerland to the Alps. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. Off, the map is exactly as before.",
+      "superusers": true,
+      "everyone": true
     }
   ]
 }

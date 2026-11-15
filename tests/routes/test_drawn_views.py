@@ -495,14 +495,15 @@ class TestMapPageDrawSurface:
         # reader with no routes, is another label.)
         assert len(re.findall(r"Add a route(?! first)", body)) == 1
 
-    def test_absent_for_an_anonymous_visitor(self, client: Client) -> None:
-        """No waffle read and no surface for a visitor with no session."""
+    def test_present_for_an_anonymous_visitor(self, client: Client) -> None:
+        """Since the launch a visitor with no session can draw too; Save
+        sends them to sign in.
+        """
         with override_flag("route_drawing", active=True):
             body = client.get(reverse("public:map")).content.decode()
 
-        assert "data-route-draw-start" not in body
-        assert 'data-overlay-key="ski_tours"' not in body
-        assert 'data-ski-routes-eligible="false"' in body
+        assert 'data-overlay-key="ski_tours"' in body
+        assert 'data-ski-routes-eligible="true"' in body
 
     def test_absent_with_the_flag_off(self, client: Client) -> None:
         """The panel reads as it did before."""

@@ -31,7 +31,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://donneespubliques.meteofrance.fr/donnees_libres/Pdf/BRA"
-USER_AGENT = "snowdesk-backfill/1.0 (contact@snowdesk.app)"
+USER_AGENT = "snowdesk-backfill/1.0 (+https://snowdesk.info)"
 RATE_LIMIT_S = 0.2  # seconds between requests
 
 # Avalanche season: November through April (inclusive).

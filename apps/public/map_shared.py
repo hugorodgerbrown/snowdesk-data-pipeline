@@ -7,7 +7,7 @@ The answers the map and an apps/public page must give identically:
   toggle. The /help/ page reads it too, so the topic describing the toggle
   shows exactly where the toggle does.
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
-  ``map_3d`` flag alone (SNOW-1451) for signed-in readers, or a route
+  ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page, ``/offline/`` and
   the nav's wordmark read it too.
 - ``map_beyond_switzerland_enabled`` — whether a request gets the winter
@@ -47,12 +47,11 @@ logger = logging.getLogger(__name__)
 def map_modes_enabled(request: HttpRequest) -> bool:
     """Whether this request gets the map's Dated / Terrain toggle (SNOW-1394).
 
-    Behind the ``map_modes`` waffle flag, superusers first. Short-circuited
-    for an anonymous request, as ``route_drawing_enabled`` is, so a
-    signed-out visitor pays no waffle query for it; rolling it out to
-    signed-out visitors means removing that guard deliberately. The /help/
-    page reads the same answer, so the topic describing the toggle shows
-    exactly where the toggle does.
+    Behind the ``map_modes`` waffle flag, read for every request, signed in
+    or not: the launch opened every feature to every reader (Hugo,
+    15 Nov 2026), so the flag is now a kill switch rather than an audience.
+    The /help/ page reads the same answer, so the topic describing the
+    toggle shows exactly where the toggle does.
 
     Args:
         request: The incoming HTTP request.
@@ -61,9 +60,7 @@ def map_modes_enabled(request: HttpRequest) -> bool:
         True when the toggle (and its help topic) should render.
 
     """
-    return bool(
-        request.user.is_authenticated and waffle.flag_is_active(request, "map_modes")
-    )
+    return bool(waffle.flag_is_active(request, "map_modes"))
 
 
 # Where ``map_3d_view_enabled`` keeps its answer on the request: /map/ asks
@@ -78,17 +75,17 @@ def map_3d_view_enabled(request: HttpRequest) -> bool:
     The gate ``apps/map/views.py`` renders ``#map-view-toggle`` on
     (``map_3d_view``). Two ways in:
 
-    - a signed-in reader inside the ``map_3d`` flag (SNOW-1451: the flag
-      alone, so a reader without ``map_modes`` gets 3D on the map's one
-      dated view);
+    - any reader, signed in or not, inside the ``map_3d`` flag (SNOW-1451:
+      the flag alone, so a reader without ``map_modes`` gets 3D on the map's
+      one dated view);
     - anyone, signed in or not, whose session holds a route share's 3D
       grant that still holds (SNOW-1469,
       ``apps.routes.services.map_3d_grant``): the share is claimable and
       its sharer is inside ``map_3d``.
 
-    A signed-out visitor with no grant pays no query and stays flat; Hugo
-    chose signed-in readers only for the launch (7 Nov 2026), with a shared
-    route as the one way past it. The answer is kept on the request. Here so
+    Signed-out visitors were short-circuited to flat until the launch
+    opened every feature to every reader (Hugo, 15 Nov 2026); the flag is
+    now a kill switch. The answer is kept on the request. Here so
     that ``/offline/`` and the nav's ``{% map_3d_view_enabled %}`` tag can
     ask it without importing apps/map, which only the URL modules may
     (tests/map/test_boundary.py).
@@ -103,9 +100,7 @@ def map_3d_view_enabled(request: HttpRequest) -> bool:
     cached = getattr(request, _MAP_3D_VIEW_ATTR, None)
     if cached is not None:
         return bool(cached)
-    enabled = bool(
-        request.user.is_authenticated and waffle.flag_is_active(request, "map_3d")
-    )
+    enabled = bool(waffle.flag_is_active(request, "map_3d"))
     if not enabled:
         session = getattr(request, "session", None)
         enabled = session is not None and map_3d_granted(session)
@@ -117,9 +112,9 @@ def map_beyond_switzerland_enabled(request: HttpRequest) -> bool:
     """Whether the winter map is drawn past the Swiss border (SNOW-1460).
 
     Behind the ``map_beyond_switzerland`` waffle flag, superusers first,
-    released separately from ``map_3d``. Short-circuited for an anonymous
-    request, the shape ``map_3d_view_enabled`` has, so a signed-out visitor
-    pays no waffle query for it.
+    released separately from ``map_3d``. Read for every request, signed in
+    or not, since the launch opened every feature to every reader (Hugo,
+    15 Nov 2026).
 
     Args:
         request: The incoming HTTP request.
@@ -128,10 +123,7 @@ def map_beyond_switzerland_enabled(request: HttpRequest) -> bool:
         True when the map should load the beyond-Switzerland scripts.
 
     """
-    return bool(
-        request.user.is_authenticated
-        and waffle.flag_is_active(request, "map_beyond_switzerland")
-    )
+    return bool(waffle.flag_is_active(request, "map_beyond_switzerland"))
 
 
 def trip_url_templates() -> dict[str, Any]:

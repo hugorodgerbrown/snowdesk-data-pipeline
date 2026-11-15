@@ -26,7 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/share.js';
 
-const URL_UNDER_TEST = 'https://snowdesk.app/routes/s/abc123/';
+const URL_UNDER_TEST = 'https://snowdesk.info/routes/s/abc123/';
 
 /** Install a navigator with the given share/clipboard behaviour.
  *

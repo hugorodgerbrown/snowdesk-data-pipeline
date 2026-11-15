@@ -121,9 +121,9 @@ Usage
         map_3d flag, as map_shared.map_3d_view_enabled reads it, through the
         map_flags tag; SNOW-1451) sees the wordmark wearing red/cyan specs,
         drawn at the text wordmark's size (the SVG sets 64px type in 80 units
-        of height), and it opens the map in its 3D mode. The gate
-        short-circuits a signed-out request, so an anonymous page pays no
-        waffle query.
+        of height), and it opens the map in its 3D mode. Signed-out readers
+        get it too since the launch opened every feature to everyone
+        (15 Nov 2026), at the cost of one waffle lookup per page.
         {% endcomment %}
         {% map_3d_view_enabled as wears_specs %}
         {% if wears_specs %}

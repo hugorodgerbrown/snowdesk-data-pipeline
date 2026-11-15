@@ -2,7 +2,7 @@
 name: a-3d-map-is-maplibre-terrain
 description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline elevation, Alpine gate
 status: current
-last-reviewed: 2026-11-08
+last-reviewed: 2026-11-15
 ---
 
 # A 3-D map is MapLibre's own terrain
@@ -481,7 +481,11 @@ stays with superusers.
 - **Signed-in readers only.** Hugo chose on 7 Nov 2026 that signed-out
   visitors stay flat when `map_3d` goes on for everyone. The anonymous guard
   keeps those pages free of waffle queries. The one way past it is a route
-  share's 3D link (SNOW-1469, below).
+  share's 3D link (SNOW-1469, below). **Superseded at the launch:** on
+  15 Nov 2026 Hugo opened every feature to every reader, signed in or not,
+  so the anonymous guard is gone and `map_3d` is a kill switch. An
+  anonymous page now pays one waffle lookup for it (home 4 → 5 in
+  `perf/query_counts.txt`).
 
 ## A boot tilts with the elevation frozen (SNOW-1467, 7 Nov 2026)
 
