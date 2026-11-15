@@ -53,6 +53,27 @@ class TestFeedbackAdmin:
         assert response.status_code == 200
         assert 'name="status"' in response.content.decode()
 
+    def test_status_moves_from_the_changelist(self, staff_client: Client) -> None:
+        """list_editable status walks a message New → Read → Done."""
+        from apps.feedback.models import FeedbackMessage
+
+        feedback = FeedbackMessageFactory.create()
+        url = reverse("admin:feedback_feedbackmessage_changelist")
+        for status in (FeedbackMessage.STATUS.READ, FeedbackMessage.STATUS.DONE):
+            response = staff_client.post(
+                url,
+                {
+                    "form-TOTAL_FORMS": "1",
+                    "form-INITIAL_FORMS": "1",
+                    "form-0-id": str(feedback.pk),
+                    "form-0-status": status,
+                    "_save": "Save",
+                },
+            )
+            assert response.status_code == 302
+            feedback.refresh_from_db()
+            assert feedback.status == status
+
     def test_cannot_add_by_hand(self, staff_client: Client) -> None:
         """Feedback comes from readers only."""
         response = staff_client.get(reverse("admin:feedback_feedbackmessage_add"))

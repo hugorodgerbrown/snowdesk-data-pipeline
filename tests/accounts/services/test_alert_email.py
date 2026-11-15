@@ -54,10 +54,10 @@ class TestSendAlertEmail:
         assert "Open the bulletin" in str(html)
 
     def test_carries_a_feedback_link(self) -> None:
-        """Both parts link to /feedback/ from the Today page (SNOW-1503)."""
-        send_alert_email(AccountFactory.create(), "T", "Body.", "/map/")
+        """Both parts link to /feedback/ from the alert's page (SNOW-1503)."""
+        send_alert_email(AccountFactory.create(), "T", "Body.", "/CH-4115/")
         (message,) = mail.outbox
-        link = "/feedback/?from=%2Ftoday%2F%3Fvia%3Dalert-email"
+        link = "/feedback/?from=%2FCH-4115%2F"
         assert "Tell me what you think:" in message.body
         assert link in message.body
         assert isinstance(message, EmailMultiAlternatives)

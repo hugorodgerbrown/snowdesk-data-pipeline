@@ -22,8 +22,8 @@ two reputations are separate (docs/alerts.md).
 
 SNOW-1503: ``settings.ALERTS_REPLY_TO_EMAIL``, when set, is the Reply-To,
 so answering an alert reaches the feedback mailbox; and every alert carries
-a "Tell me what you think" link to /feedback/, coming from the Today page
-and marked ``via=alert-email``. Empty (the default) adds no Reply-To, and
+a "Tell me what you think" link to /feedback/ whose ``from`` is the page
+the alert opens. Empty (the default) adds no Reply-To, and
 a reply goes to the From:.
 """
 
@@ -131,12 +131,10 @@ def send_alert_email(
         "open_url": _absolute(url),
         "settings_url": _absolute(reverse("accounts:settings")),
         "unsubscribe_url": unsubscribe,
-        # ``from`` is the Today page, where every alert leads, marked so a
-        # message sent from an alert can be told apart in the admin.
+        # ``from`` is the page the alert opens, so the message arrives with
+        # the bulletin it is about and the thank-you leads back to it.
         "feedback_url": _absolute(
-            reverse("feedback:feedback")
-            + "?"
-            + urlencode({"from": reverse("public:today") + "?via=alert-email"})
+            reverse("feedback:feedback") + "?" + urlencode({"from": url})
         ),
     }
     reply_to = settings.ALERTS_REPLY_TO_EMAIL
