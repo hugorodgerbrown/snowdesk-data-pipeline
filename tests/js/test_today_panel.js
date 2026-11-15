@@ -195,6 +195,17 @@ describe('the dot', () => {
     expect(dot().hidden).toBe(true);
   });
 
+  it('repaints on a back-forward restore after the Today page marked it seen', async () => {
+    await load({ alerts: [ALERT] });
+    expect(dot().hidden).toBe(false);
+    // The Today page (static/js/today_seen.js) wrote a later seen time.
+    window.localStorage.setItem('snowdesk:alerts-seen', '9999-01-01T00:00:00.000Z');
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+    expect(dot().hidden).toBe(false);
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(dot().hidden).toBe(true);
+  });
+
   it('stays hidden on an empty week or a failed read', async () => {
     await load({ alerts: [] });
     expect(dot().hidden).toBe(true);

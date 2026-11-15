@@ -1821,12 +1821,13 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="App tab bar",
         description=(
             "The installed phone app's bottom tab bar (SNOW-1476): Map, "
-            "Saved, Help (Today folded into Saved → Places, SNOW-1479; its "
-            "alert dot is on Saved). Drawn only in standalone display mode under "
+            "Today, Saved, Help. Today links to the Today page and carries "
+            "the alert dot. Drawn only in standalone display mode under "
             "640px, where it replaces the footer; the avatar menu stays in "
             "the header. On the "
-            "map the tabs are buttons that open tab panels over it; elsewhere "
-            "they link to /map/?panel=…. Previewed here outside that mode."
+            "map Map, Saved and Help are buttons that open tab panels over "
+            "it; elsewhere they link to /map/?panel=…. Previewed here "
+            "outside that mode."
         ),
         kind="components",
         partial="includes/_app_tabbar.html",

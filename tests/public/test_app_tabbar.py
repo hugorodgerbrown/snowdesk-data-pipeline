@@ -1,14 +1,14 @@
 """
-tests/public/test_app_tabbar.py — the installed phone app's tab bar (SNOW-1476,
-three tabs since SNOW-1479).
+tests/public/test_app_tabbar.py — the installed phone app's tab bar (SNOW-1476;
+Today out in SNOW-1479, back as a link to the Today page on 15 Nov 2026).
 
 Covers:
   - The bar renders on pages that extend public/base.html, signed in and
-    signed out, with its three tabs: Map, Saved, Help. No Today.
-  - On the map the tabs are buttons; elsewhere they are links to
-    /map/?panel=….
-  - The tab lit on load: Help on the help and legal pages, none on an
-    account page (the header's avatar menu leads there), Map everywhere
+    signed out, with its four tabs: Map, Today, Saved, Help.
+  - On the map Map, Saved and Help are buttons; elsewhere they are links to
+    /map/?panel=…. Today is a link to /today/ everywhere.
+  - The tab lit on load: Today on the Today page, Help on the help and
+    legal pages, none on an account page (the header's avatar menu leads there), Map everywhere
     else.
   - The header keeps its avatar menu, as on the web (Hugo, 8 Nov 2026).
   - On the map the Help tab's "?" menu carries the Map key and the legal
@@ -17,8 +17,11 @@ Covers:
     (four icons) and a + roundel head each of the four Saved sheets,
     `app-only`, and each + carries its tab's hook — Trips' + a picker of
     the reader's routes, with its strings and item template; nothing in a
-    Saved sheet is `app-hidden` (SNOW-1486); the Saved tab carries the
+    Saved sheet is `app-hidden` (SNOW-1486); the Today tab carries the
     alert dot.
+  - The Today page loads today_seen.js for a signed-in reader, which
+    clears the dot. (The avatar menu's Today, `app-hidden` now, is in
+    tests/public/test_nav_partial.py.)
   - The CSS gate: the bar and the hidden chrome are drawn only under
     ``(display-mode: standalone) and (max-width: 639.98px)``, and
     `.app-hidden` hides only inside it. The Saved sheets' and the "?" menu's
@@ -47,7 +50,7 @@ from tests.factories import (
 )
 
 GATE = "@media (display-mode: standalone) and (max-width: 639.98px)"
-TABS = ("map", "saved", "help")
+TABS = ("map", "today", "saved", "help")
 SAVED_SHEETS = {
     "places": "favourite-list-template",
     "routes": "route-list-template",
@@ -109,6 +112,8 @@ def _representative_urls(user: object) -> dict[str, str]:
         "help": reverse("public:help"),
         "privacy": reverse("public:privacy"),
         "resorts": reverse("public:resorts"),
+        "today": reverse("public:today"),
+        "today_as_of": reverse("public:today_as_of", kwargs={"day": "2026-11-14"}),
     }
 
 
@@ -122,6 +127,8 @@ EXPECTED_LIT = {
     "help": "help",
     "privacy": "help",
     "resorts": "map",
+    "today": "today",
+    "today_as_of": "today",
 }
 
 
@@ -151,14 +158,16 @@ def test_every_kind_of_page_carries_the_bar(client: Client, signed_in: bool) -> 
 class TestOnEveryPage:
     """The bar on pages off the map: links, and which tab is lit."""
 
-    def test_signed_out_all_three_tabs_link_to_the_map(self, client: Client) -> None:
+    def test_signed_out_every_tab_is_a_link(self, client: Client) -> None:
         bar = _bar(client.get(reverse("public:resorts")).content.decode())
 
-        for tab in TABS:
-            assert f'data-app-tab="{tab}"' in bar
-        assert 'data-app-tab="today"' not in bar
+        tabs = re.findall(
+            r'<a\s+href="[^"]+"\s+class="app-tab"\s+data-app-tab="(\w+)"', bar
+        )
+        assert tabs == list(TABS)
         assert "<button" not in bar
         assert "?panel=today" not in bar
+        assert f'href="{reverse("public:today")}"' in bar
         assert 'href="/map/?panel=saved"' in bar
         assert 'href="/map/?panel=help"' in bar
         assert _lit(bar) == ["map"]
@@ -170,6 +179,13 @@ class TestOnEveryPage:
         self, client: Client, name: str
     ) -> None:
         assert _lit(_bar(client.get(reverse(name)).content.decode())) == ["help"]
+
+    def test_today_is_lit_on_the_today_page_signed_out_too(
+        self, client: Client
+    ) -> None:
+        bar = _bar(client.get(reverse("public:today")).content.decode())
+
+        assert _lit(bar) == ["today"]
 
     def test_nothing_is_lit_on_an_account_page(self, client: Client) -> None:
         client.force_login(UserFactory.create())
@@ -186,25 +202,44 @@ class TestOnEveryPage:
         assert "data-subscriber-menu" in content
         assert "account-menu-offline-areas" not in content
 
+    def test_the_today_page_marks_alerts_seen_for_a_signed_in_reader(
+        self, client: Client
+    ) -> None:
+        """today_seen.js clears the dot; a visitor has no alerts to clear."""
+        signed_out = client.get(reverse("public:today")).content.decode()
+        client.force_login(UserFactory.create())
+
+        signed_in = client.get(reverse("public:today")).content.decode()
+
+        assert "js/today_seen" not in signed_out
+        assert "js/today_seen" in signed_in
+
 
 @pytest.mark.django_db
 class TestOnTheMap:
     """On the map the tabs are buttons, and the panels they open are there."""
 
-    def test_the_tabs_are_buttons(self, client: Client) -> None:
+    def test_the_panel_tabs_are_buttons_and_today_is_a_link(
+        self, client: Client
+    ) -> None:
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
         assert "data-app-tabbar-on-map" in bar
-        assert "<a " not in bar
-        assert len(re.findall(r'<button\s+type="button"\s+class="app-tab"', bar)) == 3
-        assert 'data-app-tab="today"' not in bar
+        order = re.findall(r'<(a|button)\b[^>]*data-app-tab="(\w+)"', bar)
+        assert order == [
+            ("button", "map"),
+            ("a", "today"),
+            ("button", "saved"),
+            ("button", "help"),
+        ]
+        assert f'<a href="{reverse("public:today")}" class="app-tab"' in bar
         assert _lit(bar) == ["map"]
 
-    def test_the_saved_tab_carries_the_alert_dot(self, client: Client) -> None:
+    def test_the_today_tab_carries_the_alert_dot(self, client: Client) -> None:
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
-        saved = re.search(r'data-app-tab="saved".*?</button>', bar, re.S)
-        assert saved and "data-app-tab-dot" in saved.group(0)
+        today = re.search(r'data-app-tab="today".*?</a>', bar, re.S)
+        assert today and "data-app-tab-dot" in today.group(0)
         assert bar.count("data-app-tab-dot") == 1
 
     def test_the_help_menu_gains_the_map_key_and_legal_line_for_the_app(

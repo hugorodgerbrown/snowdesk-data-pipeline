@@ -288,12 +288,13 @@ class TestNavAccountMenuEntries:
             f'action="{reverse("accounts:sign_out")}"'
         )
 
-    def test_today_comes_first_and_shows_in_the_app(
+    def test_today_comes_first_and_is_hidden_in_the_app(
         self, rf: RequestFactory, regular_user: User
     ) -> None:
-        """Today heads the menu, in the installed app too (SNOW-1497).
+        """Today heads the menu (SNOW-1497), `app-hidden` in the installed app.
 
-        It is the page every alert opens; the phone app has no tab for it.
+        It is the page every alert opens; the phone app reaches it from its
+        Today tab (Hugo, 15 Nov 2026).
         """
         html = _render_nav_for(rf, regular_user)
         today = re.search(
@@ -301,7 +302,7 @@ class TestNavAccountMenuEntries:
             html,
             re.S,
         )
-        assert today and "app-hidden" not in today.group(0)
+        assert today and "app-hidden" in today.group(0)
         assert html.index(f'href="{reverse("public:today")}"') < html.index(
             f'href="{reverse("trips:list")}"'
         )

@@ -3023,8 +3023,8 @@ a.season-day:focus-visible {
   border-radius: var(--radius-sm);
 }
 
-/* The alert dot on the Saved tab (Today's until SNOW-1479), mirrored from
-   the sun roundel's (static/js/app_tabbar.js). */
+/* The alert dot on the Today tab (Saved's while Today was out of the bar,
+   SNOW-1479), mirrored from the sun roundel's (static/js/app_tabbar.js). */
 .app-tab-dot {
   position: absolute;
   top: 8px;

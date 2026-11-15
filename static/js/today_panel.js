@@ -44,7 +44,9 @@
  *     alert was sent after this device last opened Today — per device, in
  *     localStorage, under the bell's own key, so a reader who had seen an
  *     alert in the bell does not see it come back here. Opening Today
- *     clears it. Offline or refused, the dot stays hidden.
+ *     clears it, and so does opening the Today page (today_seen.js): a map
+ *     restored from the back-forward cache repaints it on `pageshow`.
+ *     Offline or refused, the dot stays hidden.
  *
  * Rendered only for a signed-in reader (public/partials/_today_surface.html),
  * so this module returns at once for a visitor.
@@ -160,6 +162,13 @@
   function close() {
     controller.close();
   }
+
+  // A map restored from the back-forward cache (Back from the Today page,
+  // which marks the alerts seen, static/js/today_seen.js) keeps the dot it
+  // had: read the seen time again.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) paintDot();
+  });
 
   toggle.addEventListener('click', function () {
     if (controller.isOpen()) {
