@@ -184,6 +184,10 @@ Optional context:
     {# SNOW-1394: the Dated / Terrain toggle, behind the map_modes flag.    #}
     {# map.js reads the boot mode before it installs a layer.              #}
     data-map-modes-enabled="{{ map_modes_enabled|yesno:'true,false' }}"
+    {# A staff reader may tune the Conditions wash over the basemap       #}
+    {# (map_basemap_wash_tuning.js); only then does map_basemap_wash.js   #}
+    {# read a saved strength back.                                       #}
+    {% if basemap_wash_tuning %}data-basemap-wash-tuning{% endif %}
     {# SNOW-1449: the 3-D view on this page, for a reader in map_3d, with   #}
     {# or without map_modes (SNOW-1451). map.js reads it for the boot view; #}
     {# map_view_3d.js draws it.                                             #}
@@ -1788,9 +1792,10 @@ Optional context:
                     id="map-date-ribbon"
                     class="map-date-ribbon"
                     aria-live="polite"
-                    {# SNOW-1394: with the toggle, the date says "Today" on today #}
-                    {# and the separate "Today" button below is not rendered.     #}
-                    {% if map_modes_enabled %}data-today-label='{% trans "Today" %}'{% endif %}
+                    {# SNOW-1394: with the toggle the separate "Today" button   #}
+                    {# below is not rendered, and the date names every day with #}
+                    {# its weekday, "Sun 15 Nov" (map_season_ribbon.js).        #}
+                    {% if map_modes_enabled %}data-date-style="weekday"{% endif %}
                     hidden
                 ></span>
                 {% if show_tour_offer %}
@@ -2387,6 +2392,11 @@ Optional context:
     {% endif %}
     {# SNOW-1456: "Test 3D on this device", a form panel opened from the   #}
     {# "?" menu and the why-slow line; static/js/map_3d_test.js runs it.    #}
+    {# The staff panel that tunes the Conditions wash over the basemap,  #}
+    {# opened from the "?" menu; static/js/map_basemap_wash_tuning.js.   #}
+    {% if basemap_wash_tuning %}
+        {% include "public/partials/_map_basemap_wash_tuning_panel.html" %}
+    {% endif %}
     {# The staff panel that tunes the relief past the border, opened from #}
     {# the "?" menu; static/js/map_relief_tuning.js runs it.             #}
     {% if relief_tuning %}

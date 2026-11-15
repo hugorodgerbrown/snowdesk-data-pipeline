@@ -389,3 +389,27 @@ def test_relief_tuning_loads_after_map_beyond_switzerland_for_staff_only(
         "map_relief_tuning.js"
     )
     assert "map_relief_tuning.js" not in rendered[False]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bundles", [False, True])
+def test_basemap_wash_loads_core_first_and_its_tuning_for_staff_only(
+    bundles: bool, settings: object
+) -> None:
+    """The wash's core comes before its runtime, the staff panel after both,
+    and only a staff reader gets the panel.
+    """
+    settings.JS_BUNDLES = bundles  # type: ignore[attr-defined]
+    rendered = {}
+    for staff in (True, False):
+        client = Client()
+        client.force_login(UserFactory.create(is_staff=staff, is_superuser=staff))
+        with override_flag("map_modes", active=True):
+            content = client.get(reverse("public:map")).content.decode()
+        rendered[staff] = _SCRIPT_SRC_RE.findall(content)
+    staff_scripts = rendered[True]
+    core_at = staff_scripts.index("basemap_wash_core.js")
+    runtime_at = staff_scripts.index("map_basemap_wash.js")
+    assert core_at < runtime_at < staff_scripts.index("map_basemap_wash_tuning.js")
+    assert "map_basemap_wash.js" in rendered[False]
+    assert "map_basemap_wash_tuning.js" not in rendered[False]

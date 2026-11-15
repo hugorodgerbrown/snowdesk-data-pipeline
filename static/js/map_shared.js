@@ -148,6 +148,20 @@ const formatDatePopup = (dateKey) => {
   return `${parseInt(d, 10)} ${POPUP_MONTHS[parseInt(m, 10) - 1]} ${y}`;
 };
 
+// The date row behind map_modes: the day with its weekday ("Sun 15 Nov"),
+// on today as on any other day, where the row used to say "Today" (Hugo,
+// 15 Nov 2026). The year joins it only for a day in another year than
+// `todayKey` ("Wed, 31 Dec 2025", with Intl's comma), so a season that
+// crosses New Year stays unambiguous. The words come from Intl in the
+// page's language, so none of them is ours to translate.
+const formatDateWeekday = (dateKey, todayKey) => {
+  const [y, m, d] = dateKey.split('-').map((part) => parseInt(part, 10));
+  const options = { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' };
+  if (!todayKey || String(y) !== todayKey.slice(0, 4)) options.year = 'numeric';
+  const lang = document.documentElement.lang || undefined;
+  return new Intl.DateTimeFormat(lang, options).format(new Date(Date.UTC(y, m - 1, d)));
+};
+
 // SNOW-419: ISO timestamp -> relative-time string ("2 hours ago") for the
 // community-reports and favourite-pin popups.
 //

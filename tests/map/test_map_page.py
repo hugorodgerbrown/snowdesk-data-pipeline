@@ -3178,7 +3178,8 @@ MAP_MODE_MARKERS = (
     # A leading space, so data-testid="map-mode-terrain" is not counted too.
     ' id="map-mode-terrain"',
     ' id="map-mode-strings-template"',
-    "data-today-label='Today'",
+    # The date row names every day with its weekday (15 Nov 2026).
+    'data-date-style="weekday"',
     # The way back to today with the date row's "Today" gone (5 Nov 2026).
     ' id="map-calendar-today"',
     # Not map_mode.js: since SNOW-1412 it loads for everyone and returns
@@ -3199,7 +3200,7 @@ def _map_as(*, signed_in: bool, flag: bool) -> str:
 def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
     """Signed in with the flag: the control, its strings and both scripts,
     each once, with the flag's data attribute on #map; the separate
-    "Today" button goes, because the date says "Today" itself.
+    "Today" button goes, and the date names every day with its weekday.
     """
     content = _map_as(signed_in=True, flag=True)
     for marker in MAP_MODE_MARKERS:
@@ -3980,3 +3981,72 @@ def test_map_page_renders_the_offline_basemap_banner_and_its_scripts() -> None:
     assert scripts.index("map_offline_basemap_core.js") < scripts.index(
         "map_offline_basemap.js"
     )
+
+
+# ---------------------------------------------------------------------------
+# The wash that quietens the basemap in Conditions, and its staff panel
+# ---------------------------------------------------------------------------
+
+_BASEMAP_WASH_SCRIPTS = ("js/basemap_wash_core.js", "js/map_basemap_wash.js")
+
+_BASEMAP_WASH_TUNING_MARKS = (
+    'data-help-menu="basemap-wash-tuning"',
+    'id="map-basemap-wash-tuning-sheet"',
+    'id="map-basemap-wash-tuning-template"',
+    "js/map_basemap_wash_tuning.js",
+)
+
+
+def _basemap_wash_map(*, staff: bool, modes: bool = True) -> str:
+    """Return /map/'s HTML for a signed-in reader, staff or not."""
+    client = Client()
+    client.force_login(UserFactory.create(is_staff=staff, is_superuser=staff))
+    with override_flag("map_modes", active=modes):
+        return client.get(reverse("public:map")).content.decode()
+
+
+@pytest.mark.django_db
+def test_basemap_wash_loads_for_a_reader_with_the_modes() -> None:
+    """The wash's two scripts load once each behind map_modes, staff or not,
+    with no tuning attribute or panel for a reader who is not staff.
+    """
+    content = _basemap_wash_map(staff=False)
+    for script in _BASEMAP_WASH_SCRIPTS:
+        assert content.count(script) == 1, script
+    assert "data-basemap-wash-tuning" not in _map_div(content)
+    for mark in _BASEMAP_WASH_TUNING_MARKS:
+        assert mark not in content, mark
+    assert "Tune the map" not in content
+
+
+@pytest.mark.django_db
+def test_basemap_wash_is_absent_without_the_modes() -> None:
+    """Off map_modes there is no Conditions for the wash to mark: none of it
+    renders, even for staff.
+    """
+    content = _basemap_wash_map(staff=True, modes=False)
+    for script in _BASEMAP_WASH_SCRIPTS:
+        assert script not in content, script
+    for mark in _BASEMAP_WASH_TUNING_MARKS:
+        assert mark not in content, mark
+    assert "data-basemap-wash-tuning" not in _map_div(content)
+
+
+@pytest.mark.django_db
+def test_basemap_wash_tuning_is_offered_to_staff_with_the_modes() -> None:
+    """A staff reader with map_modes gets the menu item, the attribute, the
+    panel and its script, once each, the panel docked on the left.
+    """
+    content = _basemap_wash_map(staff=True)
+    assert "data-basemap-wash-tuning" in _map_div(content)
+    for mark in _BASEMAP_WASH_TUNING_MARKS:
+        assert content.count(mark) == 1, mark
+    assert "Tune the map" in content
+    assert "Staff only: how much Conditions quietens the basemap." in content
+    assert "Quiet the map in Conditions" in content
+    assert "Staff only. Saved on this device. Terrain is never washed." in content
+    assert (
+        'data-sheet-side="left"'
+        in content[content.index('id="map-basemap-wash-tuning-sheet"') :]
+    )
+    assert "data-basemap-wash-input" in content
