@@ -45,6 +45,17 @@ class TestFeedbackForm:
         assert not form.is_valid()
         assert "email" in form.errors
 
+    def test_email_longer_than_the_column_is_refused(self) -> None:
+        """An address over 254 characters is a form error, not a 500."""
+        from apps.feedback.models import FeedbackMessage
+
+        limit = FeedbackMessage._meta.get_field("email").max_length
+        long_email = "a" * 64 + "@" + ".".join(["b" * 60] * 4) + ".com"
+        assert len(long_email) > limit
+        form = FeedbackForm({"message": "Hi", "email": long_email})
+        assert not form.is_valid()
+        assert "email" in form.errors
+
     def test_honeypot_marks_a_bot(self) -> None:
         """A filled honeypot leaves the form valid but flags it."""
         form = FeedbackForm({"message": "Buy now", "website": "spam.example"})

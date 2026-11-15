@@ -45,7 +45,13 @@ class FeedbackForm(forms.Form):
     )
     email = forms.EmailField(
         required=False,
-        error_messages={"invalid": _("That doesn't look like an email address.")},
+        # The model column's width (EmailField's default), so a longer
+        # address is a form error rather than a database one.
+        max_length=254,
+        error_messages={
+            "invalid": _("That doesn't look like an email address."),
+            "max_length": _("That email address is too long."),
+        },
         widget=forms.EmailInput(
             attrs={
                 "class": _INPUT_CLASSES,
