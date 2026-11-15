@@ -780,6 +780,34 @@ describe('fitting the content (SNOW-1099)', () => {
     }
   });
 
+  it('ignores a change of a pixel or less, so rounding never loops it', () => {
+    /** @type {Array<function(): void>} */
+    const callbacks = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        /** @param {function(): void} fn */
+        constructor(fn) {
+          callbacks.push(fn);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { sheet, controller } = attachSheet('peek,half,full', 'half');
+      const header = childEndingAt(sheet, 100);
+      controller.open();
+      expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('116px');
+      header.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ top: 368, bottom: 469, height: 101, left: 0, right: 0, width: 0 });
+      callbacks.forEach((fn) => fn());
+      expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('116px');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('re-fits when rows load into a nested scroller', async () => {
     const { sheet, controller } = attachSheet('peek,half,full', 'half');
     const scroller = childEndingAt(sheet, 100, 'data-panel-scroll');

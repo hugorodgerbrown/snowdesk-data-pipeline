@@ -145,17 +145,23 @@ def test_signed_in_add_flow_creates_favourite(
 
 @pytest.mark.django_db(transaction=True)
 def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
-    """Saved at ½ then ¾ and dragged shut; Help and New pin fit their content."""
+    """Saved at ½, full under the date row, then shut; Help and New pin fit."""
     page = favourites_page.page
     page.set_viewport_size(_PHONE)
     _navigate_home(page, favourites_page.live_server_url)
-    half, full = _PHONE["height"] * 0.5, _PHONE["height"] * 0.75
+    half = _PHONE["height"] * 0.5
+    row = page.locator("#map-utility-cluster").bounding_box()
+    assert row is not None
+    full = _PHONE["height"] - _INSET - (row["y"] + row["height"])
 
     page.click("#favourite-add-btn")
     _card_box(page, "#favourite-sheet", half)
     _drag_handle(page, "#favourite-sheet", -250)
     page.wait_for_selector("#favourite-sheet[data-detent=full]")
-    _card_box(page, "#favourite-sheet", full)
+    at_full = _card_box(page, "#favourite-sheet")
+    # Every sheet's full stops just under the date row (one mechanic).
+    assert row["y"] + row["height"] <= at_full["y"]
+    assert at_full["height"] <= full
     _drag_handle(page, "#favourite-sheet", 600)
     page.wait_for_selector("#favourite-sheet", state="hidden")
 

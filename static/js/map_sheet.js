@@ -823,8 +823,13 @@
       var value = measured[name] + 'px';
       var prop = '--sheet-' + name + '-height';
       // Unchanged writes are skipped: the resize observer below fires on
-      // this sheet's own children, and a no-op write must not loop it.
-      if (el.style.getPropertyValue(prop) !== value) el.style.setProperty(prop, value);
+      // this sheet's own children, and a no-op write must not loop it. So
+      // is a change of a pixel or less: a stretched scroll region measures
+      // from the sheet's own height, and sub-pixel rounding would flip it
+      // between two values every frame (an empty Saved list did).
+      var held = parseFloat(el.style.getPropertyValue(prop));
+      if (Number.isFinite(held) && Math.abs(held - measured[name]) <= 1) return;
+      el.style.setProperty(prop, value);
     }
 
     function open() {
