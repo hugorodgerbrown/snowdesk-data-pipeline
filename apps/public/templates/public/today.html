@@ -12,12 +12,14 @@ Today · Tomorrow switch once tomorrow has a bulletin; above everything, the
 another-day strip when the page takes a date other than today as today.
 
 Signed out, the page says what it shows and offers sign-in and the map.
+Signed in, it loads static/js/today_seen.js, which marks this device's
+alerts seen, clearing the alert dot.
 
 Context: ``heading``, ``another_day``, ``as_of``, ``today_url``; signed in,
 also ``rows``, ``switch``, ``target_date``
 (apps/public/alert_views.py::today).
 {% endcomment %}
-{% load i18n components card_tags accounts_tags %}
+{% load i18n static components card_tags accounts_tags %}
 
 {# sharing=False: a signed-in person's own places; an unfurl card would #}
 {# show nothing (a visitor sees only the sign-in prompt) and say nothing useful. #}
@@ -140,3 +142,10 @@ also ``rows``, ``switch``, ``target_date``
         </div>
     </div>
 {% endblock %}
+{% block extra_js %}
+    {# Opening Today counts as seeing this device's alerts: it clears the #}
+    {# alert dot on the sun roundel and the app's Today tab.              #}
+    {% if user.is_authenticated %}
+        <script defer src="{% static 'js/today_seen.js' %}"></script>
+    {% endif %}
+{% endblock extra_js %}

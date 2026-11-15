@@ -1,20 +1,24 @@
 ---
 name: the-installed-phone-app-has-a-tab-bar
-description: Installed phone app tab bar (Map · Saved · Help), standalone under 640px, Saved tabs and + roundel, .app-hidden, Help opens ? menu
+description: Installed phone app tab bar (Map · Today · Saved · Help), standalone under 640px, Today links /today/, Saved tabs, .app-hidden
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-15
 ---
 
 # The installed phone app has a tab bar
 
 **Decision.** In the installed app on a phone — `(display-mode: standalone)
-and (max-width: 639.98px)` — every page carries a bottom tab bar of three
-tabs: **Map · Saved · Help** (SNOW-1476; Today was a fourth until
-SNOW-1479, below). Everywhere else (a phone
+and (max-width: 639.98px)` — every page carries a bottom tab bar of four
+tabs: **Map · Today · Saved · Help** (SNOW-1476; Today left in SNOW-1479
+and came back on 15 Nov 2026, below). Everywhere else (a phone
 browser, a tablet, a desktop) nothing changes: the bar is rendered but
 `display: none`.
 
 - **Map** closes whatever tab panel is open and gives the map back.
+- **Today** is a link to the Today page (`/today/`, SNOW-1497), lit
+  there; a link on the map too, since it is a page, not a panel. It carries the alert dot,
+  mirrored from the hidden sun roundel; opening the page clears it
+  (`static/js/today_seen.js`).
 - **Saved** opens Places, Routes, Trips or Observations, whichever was last
   used (Places by default); four icon tabs in each header
   (`_saved_tabs.html`) swap between them in place: the card stays put, at
@@ -33,7 +37,8 @@ Items shown only in this app carry `.app-only`, which a negated copy of the
 gate hides everywhere else; items hidden only in this app carry
 `.app-hidden`, which the gate itself hides (SNOW-1479). The account stays in
 the header's avatar menu, unchanged from the web except that its Trips
-entry is `.app-hidden`: Trips is a Saved tab here.
+and Today entries are `.app-hidden`: Trips is a Saved tab here, Today a tab
+of its own.
 
 Saved is a **tab panel**, opened and closed by its tab. Since SNOW-1486 it
 is the phone card every phone shares, at half or full above the bar, with
@@ -77,7 +82,8 @@ their "Show on the map" switch.
 - **Observations**: the row's Delete sits behind a "…" alone, an exception
   to the one-bare-icon rule written in
   [`docs/design-system.md`](../design-system.md#interaction-principles).
-- The Today alert dot moves to the Saved tab.
+- The Today alert dot moved to the Saved tab, and back to Today when the
+  tab returned (below).
 
 **Why.** On a phone the map's lists sat behind a column of roundels that
 read as tools, not places, and the account behind an avatar most visitors
@@ -100,6 +106,16 @@ list in two. Places holds both, and the date row's sun still opens the
 Today panel on the web. A separate "Offline areas" row
 under Downloaded areas named the same thing twice, so the two became one
 row.
+
+**Today came back (15 Nov 2026).** SNOW-1497 made Today a page, `/today/`,
+where every alert lands: each followed place's bulletin, today until
+tomorrow's is out. Reached only from the avatar menu, Hugo found it too
+hidden for an important feature, and put it back in the bar. The tab is a
+link to that page, not the Today panel, which the sun roundel still opens
+on the web; Saved → Places keeps the places. The alert dot moved with it,
+and since the tab leads to the page, opening the page now marks the
+device's alerts seen; before, in the app, the dot on Saved cleared only if
+the Today panel was reached by a back pill.
 
 Installed-only, because a browser tab already has its own bottom chrome
 and the site's header and footer, and because the change can be judged by

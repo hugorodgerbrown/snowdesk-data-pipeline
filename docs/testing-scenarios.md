@@ -1157,7 +1157,7 @@ sources, each by a TileJSON document.
 > [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py) walks at
 > 390×844.
 
-**Goal**: Verify the bar is Map · Saved · Help, and that Saved's four tabs
+**Goal**: Verify the bar is Map · Today · Saved · Help, and that Saved's four tabs
 and each tab's + do what they say.
 
 **Preconditions**: A phone with the app installed to the home screen,
@@ -1167,7 +1167,8 @@ joined, and one observation.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open the app on the map | The bar shows **Map**, **Saved** and **Help**; there is no Today tab |
+| 1 | Open the app on the map | The bar shows **Map**, **Today**, **Saved** and **Help** |
+| 1a | Tap **Today** | The Today page opens with **Today** lit; tapping **Map** goes back to the map |
 | 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then **Saved items** and ×, then the four icon tabs with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
 | 2a | Drag the handle up, switch tab, then drag it down | It rises to three quarters and the next tab opens at three quarters too; dragged down from half it closes |
 | 3 | Read Places | Every region with a pin shows today's danger; the pinned resort shows its weather under its region; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" |
@@ -1178,11 +1179,11 @@ joined, and one observation.
 | 8 | Tap the + on Trips | A menu headed **Plan a trip from** lists your routes; each opens the trip form for that route |
 | 9 | Tap the **Observations** tab | The observation's row has a "…" holding Delete alone; the + starts a report |
 | 10 | On Places, Routes and Observations, find **Show on the map** | The switch is there on each |
-| 11 | Open the avatar menu | Settings and Sign out show; **Trips** does not |
+| 11 | Open the avatar menu | Settings and Sign out show; **Today** and **Trips** do not |
 | 12 | Open `/map/?panel=today` | Saved opens on Places, and the URL loses `panel` |
-| 13 | With a new alert waiting | The alert dot shows on the **Saved** tab |
+| 13 | With a new alert waiting | The alert dot shows on the **Today** tab; after opening the Today page and going back to the map it is gone |
 | 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past three quarters. A drag down its handle closes it |
-| 14 | Open the same pages in a phone browser (not installed) | No bar: the roundels and the avatar menu's Trips are as before, and the star opens Saved (P14b) |
+| 14 | Open the same pages in a phone browser (not installed) | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
 
 ### Scenario P14b: Saved from the star, in a browser (SNOW-1481)
 

@@ -4,7 +4,8 @@ apps/public/templatetags/app_tabbar.py — which tab the phone app's bar lights.
 SNOW-1476. ``{% app_tabbar_state as tabbar %}`` answers, for the request
 being rendered, the two facts ``includes/_app_tabbar.html`` needs:
 
-- ``active`` — the tab lit on page load. "help" on the pages the Help
+- ``active`` — the tab lit on page load. "today" on the Today page
+  (``/today/`` and ``/today/<date>/``), "help" on the pages the Help
   panel links to (Help and the three legal pages), "" (none) on an account
   page, which the header's avatar menu leads to, and "map" everywhere
   else, the map and the bulletin, weather, resort and trip pages included.
@@ -13,9 +14,9 @@ being rendered, the two facts ``includes/_app_tabbar.html`` needs:
   that open panels in place; elsewhere they are links to
   ``/map/?panel=…``.
 
-The bar has three tabs since SNOW-1479 (Map, Saved, Help); none of them is
-lit by this tag but Map and Help, so the Today tab's removal changed
-nothing here.
+The bar has four tabs (Map, Today, Saved, Help). Saved is never lit on
+load: it is a panel on the map, not a page. Today left the bar in
+SNOW-1479 and came back as a link to the Today page (Hugo, 15 Nov 2026).
 
 A tag and not a context processor, because the bar is the only reader and
 a processor would run for every template render, emails included.
@@ -37,6 +38,9 @@ HELP_URL_NAMES: frozenset[str] = frozenset(
     {"help", "privacy", "terms_of_service", "colophon"}
 )
 
+# The public URL names of the Today page (SNOW-1497).
+TODAY_URL_NAMES: frozenset[str] = frozenset({"today", "today_as_of"})
+
 # The path prefix of every account page (config/urls.py mounts
 # apps.accounts.urls there).
 ACCOUNT_PATH_PREFIX = "/account/"
@@ -50,7 +54,7 @@ def app_tabbar_state(context: Any) -> dict[str, Any]:
         context: The template context; its ``request`` is read.
 
     Returns:
-        A dict with ``active`` ("map", "help" or "") and ``on_map`` (bool).
+        A dict with ``active`` ("map", "today", "help" or "") and ``on_map`` (bool).
         Without a request (a bare ``render_to_string``, the component
         library's fixtures) the answer is Map, off the map.
 
@@ -63,7 +67,9 @@ def app_tabbar_state(context: Any) -> dict[str, Any]:
     url_name = getattr(match, "url_name", "") or ""
     on_map = namespace == "public" and url_name == "map"
     path = getattr(request, "path", "") or ""
-    if namespace == "public" and url_name in HELP_URL_NAMES:
+    if namespace == "public" and url_name in TODAY_URL_NAMES:
+        active = "today"
+    elif namespace == "public" and url_name in HELP_URL_NAMES:
         active = "help"
     elif path.startswith(ACCOUNT_PATH_PREFIX):
         active = ""

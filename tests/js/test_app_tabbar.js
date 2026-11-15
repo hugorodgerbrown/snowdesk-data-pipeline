@@ -1,13 +1,14 @@
 /*
  * tests/js/test_app_tabbar.js — the installed phone app's tab bar on the map
- * (SNOW-1476; three tabs since SNOW-1479).
+ * (SNOW-1476; Today back in the bar as a link to the Today page, 15 Nov 2026).
  *
  * static/js/app_tabbar.js against a reduced copy of the bar and the "?" menu,
  * with ``window.MapSheet`` and the panel controllers stubbed — the sheets'
  * own behaviour is tested beside each one, and Saved's
  * (static/js/saved_panel.js, SNOW-1481) in tests/js/test_saved_panel.js.
  * What is pinned here is the bar's:
- *   - three tabs, Map, Saved and Help; a tab opens its panel and lights;
+ *   - four tabs, Map, Today, Saved and Help; Today is a link the module
+ *     leaves alone; a panel tab opens its panel and lights;
  *     tapping it again, or Map, closes it;
  *   - Saved is window.pwaSavedPanel: it opens on Places, signed out too,
  *     and on the Saved tab last chosen, and a Saved tab switch keeps the
@@ -17,7 +18,7 @@
  *     rising rather than swapping, since it is a card of its own;
  *   - ?panel= opens its panel at boot and leaves the URL, other
  *     parameters kept; ?panel=today opens Saved on Places;
- *   - the Saved tab mirrors the sun roundel's alert dot.
+ *   - the Today tab mirrors the sun roundel's alert dot.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,8 @@ const MARKUP = `
   <button id="map-today-panel-toggle"><span data-today-dot hidden></span></button>
   <div data-app-tabbar data-app-tabbar-on-map>
     <button data-app-tab="map" aria-current="page">Map</button>
-    <button data-app-tab="saved"><span data-app-tab-dot hidden></span>Saved</button>
+    <a href="#today-page" data-app-tab="today"><span data-app-tab-dot hidden></span>Today</a>
+    <button data-app-tab="saved">Saved</button>
     <button data-app-tab="help">Help</button>
   </div>
   <div id="today-sheet" hidden></div>
@@ -110,12 +112,22 @@ afterEach(() => {
 });
 
 describe('the bar', () => {
-  it('has three tabs and no Today', async () => {
+  it('leaves Today, a link to the Today page, to navigate', async () => {
     await load();
-    const tabs = [...document.querySelectorAll('[data-app-tab]')].map((b) =>
-      b.getAttribute('data-app-tab'),
-    );
-    expect(tabs).toEqual(['map', 'saved', 'help']);
+    tab('saved').click();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    tab('today').dispatchEvent(click);
+    // Not prevented, so the link navigates; no panel opened or closed.
+    expect(click.defaultPrevented).toBe(false);
+    expect(lit()).toEqual(['saved']);
+    expect(window.pwaFavouritesSheet.close).not.toHaveBeenCalled();
+  });
+
+  it('never lights Today on the map', async () => {
+    await load();
+    tab('help').click();
+    tab('help').click();
+    expect(tab('today').hasAttribute('aria-current')).toBe(false);
   });
 });
 
@@ -281,11 +293,11 @@ describe('?panel=', () => {
 });
 
 describe('the alert dot', () => {
-  it('sits on the Saved tab and mirrors the sun roundel', async () => {
+  it('sits on the Today tab and mirrors the sun roundel', async () => {
     await load();
     const source = document.querySelector('#map-today-panel-toggle [data-today-dot]');
     const dot = document.querySelector('[data-app-tab-dot]');
-    expect(dot.closest('[data-app-tab]').getAttribute('data-app-tab')).toBe('saved');
+    expect(dot.closest('[data-app-tab]').getAttribute('data-app-tab')).toBe('today');
     expect(dot.hidden).toBe(true);
     source.hidden = false;
     await tick();

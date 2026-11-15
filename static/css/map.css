@@ -7450,8 +7450,8 @@ body.map-framing #map-legend {
      floating panels through --map-edge-inset-bottom, the phone detent
      sheets (region, place, weather, route) through their own bottom and
      max-height.
-   - The roundels the bar replaces go: the sun (Today, folded into Saved →
-     Places by SNOW-1479), the "yours" capsule
+   - The roundels the bar replaces go: the sun (the Today tab leads to the
+     Today page instead), the "yours" capsule
      and its collapse toggle (Saved; the downloads sheet opens from the layers menu),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.

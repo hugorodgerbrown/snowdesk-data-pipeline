@@ -8,8 +8,10 @@
  * and does nothing a visitor can see when the bar is not drawn — every
  * panel it opens is one the map already has.
  *
- *   - THREE TABS (SNOW-1479; Today was a fourth until SNOW-1479 folded it
- *     into Places). Saved is window.pwaSavedPanel (static/js/saved_panel.js,
+ *   - THREE TABS HERE, FOUR IN THE BAR. Today, back in the bar since
+ *     15 Nov 2026 (it left in SNOW-1479), is a plain link to the Today page
+ *     (/today/, SNOW-1497), not a panel: this module neither opens nor
+ *     lights it, and a tap on it navigates. Saved is window.pwaSavedPanel (static/js/saved_panel.js,
  *     SNOW-1481): the favourites, routes, trips and report sheets, one at a
  *     time, switched by the tabs each renders in its header, opening on the
  *     tab last chosen. The star roundel opens the same panel off the app.
@@ -35,9 +37,9 @@
  *     history.replaceState and every other parameter kept (the day in
  *     `d`, a camera in `at`), so a reload, Back or Forward never reopens
  *     it, and opening a panel adds no history entry, as no sheet does.
- *   - THE DOT. The Saved tab shows the alert dot the hidden sun roundel
- *     carries (static/js/today_panel.js owns it), mirrored as it changes:
- *     Today's places are Saved → Places now.
+ *   - THE DOT. The Today tab shows the alert dot the hidden sun roundel
+ *     carries (static/js/today_panel.js owns it), mirrored as it changes.
+ *     Opening the Today page clears it (static/js/today_seen.js).
  */
 (function appTabbarInit() {
   'use strict';
@@ -48,7 +50,7 @@
   const bar = found;
 
   /** @typedef {{ open(): void, close(): void, isOpen(): boolean }} Panel */
-  /** @typedef {'map'|'saved'|'help'} Tab */
+  /** @typedef {'map'|'saved'|'help'} Tab The tabs that open a panel here. */
 
   var TABS = /** @type {Array<Tab>} */ (['map', 'saved', 'help']);
   var PANEL_PARAM = 'panel';
