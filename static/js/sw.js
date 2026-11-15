@@ -4936,16 +4936,20 @@ async function _networkFirst(request) {
     _debugServe(request, 'navigate', 'timeout-504', latched, startedAt);
     return latched;
   }
+  const saved = await _holdsSavedNavigation(request, cache);
   // A navigation just failed (the `/` launch that redirected here, most
-  // often): answer from the cache rather than prove the dead route again.
-  // With nothing cached, fall through and try the network after all.
-  if (_navigationFailedAt && Date.now() - _navigationFailedAt < NAVIGATION_FAILURE_GRACE_MS) {
+  // often): answer from the saved page rather than prove the dead route
+  // again. Only a real saved page: with nothing saved the fallback would be
+  // offline.html, so try the network after all.
+  if (
+    saved &&
+    _navigationFailedAt &&
+    Date.now() - _navigationFailedAt < NAVIGATION_FAILURE_GRACE_MS
+  ) {
     const recent = await _networkFirstFallback(request, cache, startedAt);
     if (recent) return recent;
   }
-  const budget = (await _holdsSavedNavigation(request, cache))
-    ? NAVIGATION_SAVED_COPY_BUDGET_MS
-    : NAVIGATION_FETCH_BUDGET_MS;
+  const budget = saved ? NAVIGATION_SAVED_COPY_BUDGET_MS : NAVIGATION_FETCH_BUDGET_MS;
   try {
     const response = await _boundedFetch(request, budget);
     _navigationFailedAt = 0;

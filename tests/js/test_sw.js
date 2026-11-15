@@ -1755,6 +1755,29 @@ describe('the launch wait on weak signal', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('still tries the network in the grace for a page with nothing saved', async () => {
+    const cachesStub = makeCaches();
+    const fetchSpy = hangingFetch();
+    const sw = loadSw({ caches: cachesStub, fetch: fetchSpy });
+    seedShell(cachesStub, sw);
+    // The precached fallback a normal install holds: it must not count as a
+    // saved copy of /help/.
+    cachesStub.seed('snowdesk-shell-UNSUBSTITUTED', `${ORIGIN}${sw.OFFLINE_FALLBACK}`, basicResponse('offline'));
+    await settleHydration(sw);
+
+    const first = sw._networkFirst(navRequest('/map/'));
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_SAVED_COPY_BUDGET_MS + 1);
+    await first;
+    fetchSpy.mockClear();
+
+    const help = sw._networkFirst(navRequest('/help/'));
+    await untilFetched(fetchSpy);
+    await vi.advanceTimersByTimeAsync(sw.NAVIGATION_FETCH_BUDGET_MS + 1);
+    await help;
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('tries the network again once the grace has passed', async () => {
     const cachesStub = makeCaches();
     const fetchSpy = hangingFetch();
