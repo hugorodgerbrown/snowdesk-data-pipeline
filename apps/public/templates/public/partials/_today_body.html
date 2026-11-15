@@ -1,0 +1,72 @@
+{% load i18n accounts_tags %}
+{% comment %}
+public/partials/_today_body.html — what Today shows, in both its containers
+(SNOW-1507; docs/decisions/today-is-one-body-in-two-shells.md).
+
+The Today page (public/today.html) renders it under its switch and title;
+the map's Today card (public/partials/_today_sheet_body.html) renders it
+under its header. One card per followed place (includes/_today_card.html),
+or, following nothing, what Today is for and a way to find a place; then
+the alert settings. Signed out, what Today shows and a way to sign in, and
+the map.
+
+Over the map (``in_map``) the two map buttons close the card instead, since
+the map is already under it, and Sign in comes back to the map with the
+card open (``sign_in_url``).
+
+Context:
+  body       — apps.public.today_body.TodayBody.
+  in_map     — optional bool: drawn in the map's Today card.
+  sign_in_url — optional: where Sign in goes; the current page otherwise.
+{% endcomment %}
+{% if not body.signed_in %}
+    <div class="mt-8 text-center" data-testid="today-signed-out">
+        <h2 class="text-base font-semibold text-text-1">{% trans "Your places, on one page" %}</h2>
+        <p class="mt-2 text-sm text-text-2 leading-prose">
+            {% trans "Sign in to see the avalanche bulletin for every resort and region you follow. After the evening release it moves on to tomorrow." %}
+        </p>
+        <div class="mt-5 flex flex-col items-center gap-3">
+            {% if sign_in_url %}
+                {% trans "Sign in" as sign_in_label %}
+                {% include "includes/_button.html" with label=sign_in_label href=sign_in_url variant="primary" %}
+            {% else %}
+                {% sign_in_href as today_sign_in_href %}
+                {% trans "Sign in" as sign_in_label %}
+                {% include "includes/_button.html" with label=sign_in_label href=today_sign_in_href variant="primary" %}
+            {% endif %}
+            {% trans "Open the map" as map_label %}
+            {% if in_map %}
+                {% include "includes/_button.html" with label=map_label button_type="button" data_action="dismiss" variant="ghost" %}
+            {% else %}
+                {% url 'public:map' as map_url %}
+                {% include "includes/_button.html" with label=map_label href=map_url variant="ghost" %}
+            {% endif %}
+        </div>
+    </div>
+{% else %}
+    {% for row in body.rows %}
+        {% include "includes/_today_card.html" with row=row in_map=in_map only %}
+    {% empty %}
+        <div class="mt-8 text-center" data-testid="today-empty">
+            <h2 class="text-base font-semibold text-text-1">{% trans "Nothing to show yet" %}</h2>
+            <p class="mt-2 text-sm text-text-2 leading-prose">
+                {% trans "Today shows the avalanche bulletin for every place you follow. Pin a region or save a resort on the map and it appears here." %}
+            </p>
+            <div class="mt-5">
+                {% trans "Find a place on the map" as find_label %}
+                {% if in_map %}
+                    {% include "includes/_button.html" with label=find_label button_type="button" data_action="dismiss" variant="primary" %}
+                {% else %}
+                    {% url 'public:map' as map_url %}
+                    {% include "includes/_button.html" with label=find_label href=map_url variant="primary" %}
+                {% endif %}
+            </div>
+        </div>
+    {% endfor %}
+    <p class="text-sm text-text-3 mt-6">
+        <a
+            href="{% url 'accounts:settings' %}#settings-alerts"
+            class="underline"
+        >{% trans "Alert settings" %}</a>
+    </p>
+{% endif %}

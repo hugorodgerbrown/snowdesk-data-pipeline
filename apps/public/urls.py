@@ -16,6 +16,9 @@ URL structure:
                                                (SNOW-1497).
   /today/<date>/                               The Today page taking that date
                                                as today (SNOW-1497).
+  /partials/today/?d=<date>                    The map's Today card: the Today
+                                               page's cards for the map's day
+                                               (SNOW-1507, HTMX only).
   /alerts/<date>/                              Permanent redirect to
                                                /today/<date>/ (SNOW-1328's
                                                old landing page).
@@ -110,6 +113,12 @@ urlpatterns = [
     path("today/", alert_views.today, name="today"),
     path("today/<str:day>/", alert_views.today, name="today_as_of"),
     path("alerts/<str:day>/", alert_views.alerts_day, name="alerts_day"),
+    # SNOW-1507: the map's Today card, the page's own cards for the map's day.
+    path(
+        "partials/today/",
+        alert_views.today_sheet_partial,
+        name="today_sheet_partial",
+    ),
     # Technology credits and attribution page (SNOW-122).
     path("colophon/", views.colophon, name="colophon"),
     # Public comparison of the avalanche apps in this category (SNOW-836).

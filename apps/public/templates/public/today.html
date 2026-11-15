@@ -15,11 +15,16 @@ Signed out, the page says what it shows and offers sign-in and the map.
 Signed in, it loads static/js/today_seen.js, which marks this device's
 alerts seen, clearing the alert dot.
 
-Context: ``heading``, ``another_day``, ``as_of``, ``today_url``; signed in,
-also ``rows``, ``switch``, ``target_date``
+The cards, the empty state and the sign-in prompt are
+public/partials/_today_body.html, which the map's Today card renders too
+(SNOW-1507, docs/decisions/today-is-one-body-in-two-shells.md); this page
+keeps its frame: the another-day strip, the switch and the title.
+
+Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``body``
+(apps.public.today_body.TodayBody), ``rows``, ``switch``, ``target_date``
 (apps/public/alert_views.py::today).
 {% endcomment %}
-{% load i18n static components card_tags accounts_tags %}
+{% load i18n static %}
 
 {# sharing=False: a signed-in person's own places; an unfurl card would #}
 {# show nothing (a visitor sees only the sign-in prompt) and say nothing useful. #}
@@ -45,100 +50,12 @@ also ``rows``, ``switch``, ``target_date``
                 </nav>
             {% endif %}
             {% include "includes/_page_title.html" with text=heading %}
-            {% if not user.is_authenticated %}
-                <div class="mt-8 text-center" data-testid="today-signed-out">
-                    <h2 class="text-base font-semibold text-text-1">{% trans "Your places, on one page" %}</h2>
-                    <p class="mt-2 text-sm text-text-2 leading-prose">
-                        {% trans "Sign in to see the avalanche bulletin for every resort and region you follow. After the evening release it moves on to tomorrow." %}
-                    </p>
-                    <div class="mt-5 flex flex-col items-center gap-3">
-                        {% sign_in_href as today_sign_in_href %}
-                        {% trans "Sign in" as sign_in_label %}
-                        {% include "includes/_button.html" with label=sign_in_label href=today_sign_in_href variant="primary" %}
-                        {% trans "Open the map" as map_label %}
-                        {% url 'public:map' as map_url %}
-                        {% include "includes/_button.html" with label=map_label href=map_url variant="ghost" %}
-                    </div>
-                </div>
-            {% else %}
-                {% for row in rows %}
-                    {% card padding="p-4" extra="mb-3" %}
-                    <div class="flex items-center gap-3" data-testid="alerts-day-row">
-                        {% include "includes/_danger_tile.html" with day_rating=row.rating decorative=True only %}
-                        <div class="min-w-0">
-                            <h2 class="text-sm font-semibold text-text-1 truncate">{{ row.label }}</h2>
-                            {% if row.rating %}
-                                <p class="text-sm text-text-2" data-testid="alerts-day-level">
-                                    {{ row.level }}{% if row.trend %} · {{ row.trend }}{% endif %}
-                                </p>
-                            {% else %}
-                                <p class="text-sm text-text-3" data-testid="today-missing">{{ row.missing }}</p>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% if row.problems %}
-                        <ul class="mt-3 border-t border-border">
-                            {% for problem in row.problems %}
-                                <li class="flex items-center gap-3 pt-3" data-testid="alerts-day-problem">
-                                    {# aspect_rose returns a fixed SVG built from numeric values; safe to render unescaped. #}
-                                    <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
-                                    {{ problem.aspects|aspect_rose:32|safe }}
-                                    <div class="min-w-0">
-                                        <p class="text-sm text-text-1">
-                                            {{ problem.name }}{% if problem.period %} · {{ problem.period }}{% endif %}
-                                        </p>
-                                        {% if problem.where %}<p class="text-sm text-text-2">
-                                                {{ problem.where }}
-                                            </p>{% endif %}
-                                    </div>
-                                </li>
-                            {% endfor %}
-                        </ul>
-                    {% endif %}
-                    {% if row.new_snow %}<p class="mt-3 text-sm text-text-2">{{ row.new_snow }}</p>{% endif %}
-                    {% if row.provenance %}
-                        <p class="mt-3 font-mono text-meta text-text-3" data-testid="alerts-day-provenance">
-                            {{ row.provenance }}
-                        </p>
-                    {% endif %}
-                    <div class="mt-2 flex items-center justify-between gap-3">
-                        {% if row.trip_url %}
-                            {% trans "Open the trip" as open_label %}
-                            {% include "includes/_button.html" with label=open_label href=row.trip_url variant="ghost" size="compact" %}
-                        {% else %}
-                            {% trans "Open on the map" as open_label %}
-                            {% include "includes/_button.html" with label=open_label href=row.url variant="ghost" size="compact" %}
-                        {% endif %}
-                        {% if row.pdf_url %}
-                            <a
-                                href="{{ row.pdf_url }}"
-                                target="_blank"
-                                rel="noopener"
-                                class="inline-flex items-center gap-1 text-sm text-text-2 underline"
-                            >{% blocktrans with provider=row.provider %}{{ provider }} bulletin{% endblocktrans %}{% include "includes/_icon_external_link.html" with size=14 %}</a>
-                        {% endif %}
-                    </div>
-                    {% endcard %}
-                {% empty %}
-                    <div class="mt-8 text-center" data-testid="today-empty">
-                        <h2 class="text-base font-semibold text-text-1">{% trans "Nothing to show yet" %}</h2>
-                        <p class="mt-2 text-sm text-text-2 leading-prose">
-                            {% trans "Today shows the avalanche bulletin for every place you follow. Pin a region or save a resort on the map and it appears here." %}
-                        </p>
-                        <div class="mt-5">
-                            {% trans "Find a place on the map" as find_label %}
-                            {% url 'public:map' as map_url %}
-                            {% include "includes/_button.html" with label=find_label href=map_url variant="primary" %}
-                        </div>
-                    </div>
-                {% endfor %}
-                <p class="text-sm text-text-3 mt-6">
-                    <a
-                        href="{% url 'accounts:settings' %}#settings-alerts"
-                        class="underline"
-                    >{% trans "Alert settings" %}</a>
-                </p>
-            {% endif %}
+            {# The cards, or the sign-in prompt: the body the map's Today card #}
+            {# renders too (SNOW-1507). data-today-mark-seen: opening the page  #}
+            {# marks this device's alerts seen (static/js/today_seen.js).      #}
+            <div {% if body.signed_in %}data-today-mark-seen{% endif %}>
+                {% include "public/partials/_today_body.html" with body=body %}
+            </div>
         </div>
     </div>
 {% endblock %}
