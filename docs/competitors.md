@@ -1,13 +1,14 @@
 ---
 name: competitors
-description: Competitor list — WhiteRisk, SnowSafe, Whympr, OpenSnow — with feature profiles and the feature ideas each one suggests for Snowdesk
+description: Competitor list — Skida (main competitor), WhiteRisk, SnowSafe, Whympr, OpenSnow — profiles and feature ideas for Snowdesk
 status: current
 last-reviewed: 2026-11-15
 ---
 
 # Competitor list
 
-**Last updated: 2026-11-15 (automated competitor scan complete).** News,
+**Last updated: 2026-11-15 (automated competitor scan complete; Skida
+named main competitor the same day — see [Skida](#skida-alpine-adventures)).** News,
 product-update and new-entrant findings from that pass are marked inline as
 "2026-11-15 scan"; the full source list is in the PR description and commit
 message for that change. Findings from the prior 2026-11-08, 2026-11-01, 2026-10-25, 2026-10-18, 2026-10-11, 2026-10-04, 2026-09-27, 2026-09-20, 2026-09-13, 2026-09-06, 2026-08-30,
@@ -60,13 +61,144 @@ Every routine scan (whoever or whatever runs it) must, in the PR it opens:
 
 | Product | Built by | Scope | Our overlap |
 |---|---|---|---|
+| [Skida (Alpine Adventures)](#skida-alpine-adventures) | Skida AS (NO) | Ski-touring app: cross-provider bulletins, 3D terrain, route suggestions across the Alps | **Main competitor (Hugo, 2026-11-15)** — touches SLF and Météo-France directly, ALBINA-adjacent via Austria, and now suggests routes in every alpine touring area |
 | [WhiteRisk](#whiterisk) | SLF (CH) | Canonical Swiss avalanche platform | Highest — same bulletin, same author |
 | [SnowSafe](#snowsafe) | First Line Solutions (AT) | Focused bulletin app | Direct — same job, adjacent regions |
 | [Whympr](#whympr) | Whympr (FR) | All-in-one trip planner | Partial — bulletin is one tab |
 | [OpenSnow](#opensnow) | Cloudnine Weather (US) | Snow-forecast platform | Adjacent — forecast-led, US-centric |
 | [AvalancheClarity](#avalancheclarity) | Simon Perry (FR) | AI-translated bulletins + push alerts, pan-European | Direct — cross-provider consolidation across all three of our providers |
 | [Skitourenguru & Yéti](#skitourenguru--yéti) | Schmudlach (CH) / Petzl Foundation (FR) | Daily per-tour avalanche risk rating | Direct — route↔bulletin coupling, our own backlog item, shipped |
-| [Skida (Alpine Adventures)](#skida-alpine-adventures) | Skida AS (NO) | Norwegian ski-touring app with cross-provider bulletin pass-through + terrain tools | Partial — touches SLF and Météo-France territory directly, ALBINA-adjacent via Austria |
+
+---
+
+## Skida (Alpine Adventures)
+
+**Main competitor as of 2026-11-15** (Hugo's call). It leads this list.
+WhiteRisk is still the structural reference, but Skida is the product
+whose plans most directly overlap ours, so read its profile first and check
+its features first when sizing a [Feature inspiration](#feature-inspiration)
+item.
+
+**Promoted from "Not yet profiled" 2026-09-13** — three consecutive scan
+passes (2026-08-30, 2026-09-06, 2026-09-13) corroborated a picture that
+kept growing rather than shrinking back to a one-liner, meeting the doc's
+own promotion bar; `skida.app` and `www.skida.app` have been blocked to
+direct fetch on all three passes, so this profile is search-corroborated
+only, not primary-verified — the same caveat AvalancheClarity carried at
+its own promotion.
+
+- **What it is:** a Norwegian ski-touring app, built by Skida AS (founder
+  Bjarte Olsen, HQ Lillesand, Norway) — a very small team, not an
+  institution: ~4 employees, $429K raised (ESA Business Incubation Centre
+  Norway, TheFactory, K2 Gründerlab) plus a NOK 3M equity-crowdfunding round
+  with private Norwegian investors. Started life as a Kickstarter project.
+- **Checked:** 2026-08-30, 2026-09-06, 2026-09-13, 2026-09-20 — via web search
+  (skida.app's own page descriptions via search snippets, the App Store and
+  Google Play listings, Pitchbook, Nordic9, Kickstarter, LinkedIn,
+  Folkeinvest). Direct fetch of `skida.app` and `www.skida.app` blocked
+  (`EGRESS_BLOCKED`) on all four passes — see
+  [`environment-network-allowlist.md`](environment-network-allowlist.md).
+  **2026-09-20 scan finding:** Mountainsnow AS (the company behind Skida)
+  is running an active equity-crowdfunding round on Folkeinvest — "Invester
+  i Mountainsnow" — raising further capital beyond the NOK 3M round already
+  recorded below, alongside existing investors Fyrin and The Factory
+  Sportstech Fund. Amount and close date are not disclosed in what's
+  reachable via search; worth a primary-source check once the campaign
+  closes or `skida.app` clears.
+  **Re-scanned again 2026-09-27** (routine competitor scan) — `skida.app` and
+  `www.skida.app` remain blocked (`EGRESS_BLOCKED`) on a fifth consecutive
+  pass; no material change found via web search either, and no update on the
+  Folkeinvest round's amount or close date.
+  **Re-scanned again 2026-10-04** (routine competitor scan) — a direct fetch of
+  `www.skida.app` **succeeded for the first time**, clearing the block. The
+  homepage claims "more than 50,000 skiers" (store listings: 25K+ downloads,
+  4.4/5), lists 3D maps with runout zones, avalanche bulletins and maps,
+  weather, rated slopes and a tour catalogue, a **Skida PRO** tier (price not
+  published), and a Garmin tour-import integration. A user testimonial says it
+  "fills the void after Fatmap". The homepage names no bulletin sources, so the
+  provider list above is still search-corroborated.
+  **Re-scanned again 2026-10-11** (routine competitor scan) — `www.skida.app`
+  fetched again: no dated news, Skida PRO price still unpublished, no
+  bulletin sources named. Search surfaced a store listing at **v2.1.16
+  (29 Aug 2026)** — minor point release after v2.0 (8 May); nothing on the
+  Folkeinvest round.
+  **Re-scanned again 2026-10-25** (routine competitor scan) — `www.skida.app`
+  fetched again: no dated news, Skida PRO still unpriced, no bulletin
+  sources named. PitchBook lists a seed round as "upcoming" with no amount or
+  date. No material change.
+  **Re-scanned again 2026-11-01** (routine competitor scan) — `www.skida.app`
+  fetched again: no dated news, no new feature labelled as new, Skida PRO
+  still unpriced, no bulletin sources named. No material change.
+  **Re-scanned again 2026-11-08** (routine competitor scan) — `www.skida.app`
+  fetched again: still "more than 50.000 skiers", now also mentions "safe
+  route suggestions and planning"; no dated news, no pricing, no bulletin
+  sources named. Latest store version found is still v2.1.16 (29 Aug).
+  No material change.
+  **Re-scanned again 2026-11-15** (routine competitor scan) — `www.skida.app`
+  fetched again: avalanche bulletins and avalanche maps listed as features,
+  no dated news, partners or winter 2026/27 announcement, no bulletin sources
+  named. Store version still v2.1.16 (29 Aug, apkcombo). No material change.
+  **2026-11-15 — Skida webinar email** (forwarded by Hugo; primary source,
+  Skida's own marketing). Skida is running a free 45-minute Google Meet
+  session "with the people who build Skida" to **show "the new app" live**
+  and say what is coming this winter. The email itself says less than the
+  session will (the date and time are cut off in the screenshot; it starts
+  at some hour, New York time). The agenda:
+  - a live demo of **high-resolution 3D terrain and offline maps**;
+  - how **route suggestions** work, "**now in every alpine area where
+    people ski tour**". This is the big change: route suggestions were a
+    one-line mention on 2026-11-08, and now Skida says they cover the whole
+    Alps, which puts them on all three of our providers' territory;
+  - how to get involved: **observations, the community and sharing**, a
+    user-contribution loop like Whympr's activity wall;
+  - what's ahead this winter, including a **separate Skida PRO webinar for
+    guides**. So Skida PRO is now a guide-facing professional tier, not
+    just a paid feature unlock;
+  - an open Q&A.
+  The email adds no prices or bulletin sources. Watch the webinar, or its
+  recording, if we can. It is the first chance to see which providers
+  feed the bulletin and whether route suggestions use the day's danger.
+- **Shape:** like [AvalancheClarity](#avalancheclarity), it **pulls
+  together official bulletins from multiple national providers in one app
+  without altering their content** — Varsom (Norway), WhiteRisk
+  (Switzerland) and Météo-France are named sources, with steepness-map
+  coverage also confirmed across Austria, so it touches our SLF and
+  Météo-France territory directly and is ALBINA-adjacent. Local map-layer
+  coverage spans Norway, Svalbard, Sweden, Switzerland, France and Finland.
+- **Where it is stronger:**
+  - **Aspect/elevation "pizza" diagram** — compass slices for aspect, a
+    mountain-icon axis for elevation, rendering each avalanche problem in
+    one dial. A live, shipped example of
+    [Feature inspiration](#feature-inspiration) item 8, independent of
+    SnowSafe's own aspect compass — the second unrelated competitor to
+    converge on this shape.
+  - **Garmin integration** — a hardware tie-in matching Whympr's
+    watch/GPS integrations, gated behind Premium.
+  - **v2.0 (last update 8 May 2026)** added advanced route drawing and
+    high-resolution terrain analysis — a thin but real version of
+    [Feature inspiration](#feature-inspiration) item 2 (route↔bulletin
+    coupling), on top of the bulletin pass-through.
+- **Where it is weaker:** funding is grant-plus-crowdfunding rather than
+  institutional or subscription revenue at scale, a different risk profile
+  from WhiteRisk's or SnowSafe's; no evidence of a normalised CAAML-depth
+  render — it reads as a wrapper over each provider's own map/tile output,
+  not our render-model approach; Italy is not mentioned in any source
+  found; and three straight blocked scan passes mean nothing here is
+  primary-verified.
+- **Business model:** free core app; a Premium tier (price not found in any
+  source) unlocks full terrain analysis, advanced map layers, route
+  planning tools, Garmin sync and offline maps.
+- **Read:** *(2026-11-15)* now our main competitor. With route suggestions
+  across the Alps, 3D terrain, offline maps, community observations and a
+  PRO tier for guides, Skida is building the planning half of our product
+  on top of the same cross-provider bulletins. Our edge is still the render
+  model, which shows the whole bulletin normalised across providers rather
+  than passing each one through; their route suggestions have no such
+  depth behind them. Earlier read, still true: a third independent proof
+  point (after AvalancheClarity and Skitourenguru/Yéti) that cross-provider
+  bulletin consolidation is replicable by a small team, and the second (after SnowSafe) to ship the
+  aspect/elevation rose our own [Feature inspiration](#feature-inspiration)
+  item 8 already flags as the cheapest item on the list.
 
 ---
 
@@ -880,103 +1012,6 @@ the way the four originally-profiled products were; three scans
   own version, cross-provider coverage is the only differentiation left
   on the table.
 
-## Skida (Alpine Adventures)
-
-**Promoted from "Not yet profiled" 2026-09-13** — three consecutive scan
-passes (2026-08-30, 2026-09-06, 2026-09-13) corroborated a picture that
-kept growing rather than shrinking back to a one-liner, meeting the doc's
-own promotion bar; `skida.app` and `www.skida.app` have been blocked to
-direct fetch on all three passes, so this profile is search-corroborated
-only, not primary-verified — the same caveat AvalancheClarity carried at
-its own promotion.
-
-- **What it is:** a Norwegian ski-touring app, built by Skida AS (founder
-  Bjarte Olsen, HQ Lillesand, Norway) — a very small team, not an
-  institution: ~4 employees, $429K raised (ESA Business Incubation Centre
-  Norway, TheFactory, K2 Gründerlab) plus a NOK 3M equity-crowdfunding round
-  with private Norwegian investors. Started life as a Kickstarter project.
-- **Checked:** 2026-08-30, 2026-09-06, 2026-09-13, 2026-09-20 — via web search
-  (skida.app's own page descriptions via search snippets, the App Store and
-  Google Play listings, Pitchbook, Nordic9, Kickstarter, LinkedIn,
-  Folkeinvest). Direct fetch of `skida.app` and `www.skida.app` blocked
-  (`EGRESS_BLOCKED`) on all four passes — see
-  [`environment-network-allowlist.md`](environment-network-allowlist.md).
-  **2026-09-20 scan finding:** Mountainsnow AS (the company behind Skida)
-  is running an active equity-crowdfunding round on Folkeinvest — "Invester
-  i Mountainsnow" — raising further capital beyond the NOK 3M round already
-  recorded below, alongside existing investors Fyrin and The Factory
-  Sportstech Fund. Amount and close date are not disclosed in what's
-  reachable via search; worth a primary-source check once the campaign
-  closes or `skida.app` clears.
-  **Re-scanned again 2026-09-27** (routine competitor scan) — `skida.app` and
-  `www.skida.app` remain blocked (`EGRESS_BLOCKED`) on a fifth consecutive
-  pass; no material change found via web search either, and no update on the
-  Folkeinvest round's amount or close date.
-  **Re-scanned again 2026-10-04** (routine competitor scan) — a direct fetch of
-  `www.skida.app` **succeeded for the first time**, clearing the block. The
-  homepage claims "more than 50,000 skiers" (store listings: 25K+ downloads,
-  4.4/5), lists 3D maps with runout zones, avalanche bulletins and maps,
-  weather, rated slopes and a tour catalogue, a **Skida PRO** tier (price not
-  published), and a Garmin tour-import integration. A user testimonial says it
-  "fills the void after Fatmap". The homepage names no bulletin sources, so the
-  provider list above is still search-corroborated.
-  **Re-scanned again 2026-10-11** (routine competitor scan) — `www.skida.app`
-  fetched again: no dated news, Skida PRO price still unpublished, no
-  bulletin sources named. Search surfaced a store listing at **v2.1.16
-  (29 Aug 2026)** — minor point release after v2.0 (8 May); nothing on the
-  Folkeinvest round.
-  **Re-scanned again 2026-10-25** (routine competitor scan) — `www.skida.app`
-  fetched again: no dated news, Skida PRO still unpriced, no bulletin
-  sources named. PitchBook lists a seed round as "upcoming" with no amount or
-  date. No material change.
-  **Re-scanned again 2026-11-01** (routine competitor scan) — `www.skida.app`
-  fetched again: no dated news, no new feature labelled as new, Skida PRO
-  still unpriced, no bulletin sources named. No material change.
-  **Re-scanned again 2026-11-08** (routine competitor scan) — `www.skida.app`
-  fetched again: still "more than 50.000 skiers", now also mentions "safe
-  route suggestions and planning"; no dated news, no pricing, no bulletin
-  sources named. Latest store version found is still v2.1.16 (29 Aug).
-  No material change.
-  **Re-scanned again 2026-11-15** (routine competitor scan) — `www.skida.app`
-  fetched again: avalanche bulletins and avalanche maps listed as features,
-  no dated news, partners or winter 2026/27 announcement, no bulletin sources
-  named. Store version still v2.1.16 (29 Aug, apkcombo). No material change.
-- **Shape:** like [AvalancheClarity](#avalancheclarity), it **pulls
-  together official bulletins from multiple national providers in one app
-  without altering their content** — Varsom (Norway), WhiteRisk
-  (Switzerland) and Météo-France are named sources, with steepness-map
-  coverage also confirmed across Austria, so it touches our SLF and
-  Météo-France territory directly and is ALBINA-adjacent. Local map-layer
-  coverage spans Norway, Svalbard, Sweden, Switzerland, France and Finland.
-- **Where it is stronger:**
-  - **Aspect/elevation "pizza" diagram** — compass slices for aspect, a
-    mountain-icon axis for elevation, rendering each avalanche problem in
-    one dial. A live, shipped example of
-    [Feature inspiration](#feature-inspiration) item 8, independent of
-    SnowSafe's own aspect compass — the second unrelated competitor to
-    converge on this shape.
-  - **Garmin integration** — a hardware tie-in matching Whympr's
-    watch/GPS integrations, gated behind Premium.
-  - **v2.0 (last update 8 May 2026)** added advanced route drawing and
-    high-resolution terrain analysis — a thin but real version of
-    [Feature inspiration](#feature-inspiration) item 2 (route↔bulletin
-    coupling), on top of the bulletin pass-through.
-- **Where it is weaker:** funding is grant-plus-crowdfunding rather than
-  institutional or subscription revenue at scale, a different risk profile
-  from WhiteRisk's or SnowSafe's; no evidence of a normalised CAAML-depth
-  render — it reads as a wrapper over each provider's own map/tile output,
-  not our render-model approach; Italy is not mentioned in any source
-  found; and three straight blocked scan passes mean nothing here is
-  primary-verified.
-- **Business model:** free core app; a Premium tier (price not found in any
-  source) unlocks full terrain analysis, advanced map layers, route
-  planning tools, Garmin sync and offline maps.
-- **Read:** a third independent proof point (after AvalancheClarity and
-  Skitourenguru/Yéti) that cross-provider bulletin consolidation is
-  replicable by a small team, and the second (after SnowSafe) to ship the
-  aspect/elevation rose our own [Feature inspiration](#feature-inspiration)
-  item 8 already flags as the cheapest item on the list.
-
 ---
 
 ## Not yet profiled
@@ -1145,6 +1180,12 @@ terrain, for professionals. And PeakVisor shipped a **heatmap of recorded
 ski-touring lines** (28 Oct), a way to show where routes run without
 curating a corpus. If we couple routes to the bulletin, a heatmap of our
 own uploaded tracks is the cheap first version.
+**2026-11-15 Skida update:** Skida, now our main competitor, says its
+**route suggestions** cover "every alpine area where people ski tour". That
+makes route suggestions a feature our nearest competitor offers across the
+Alps today, not a future idea. The question to settle from its webinar:
+do the suggestions react to the day's bulletin? If they don't, the
+cross-provider coupled version is still unbuilt.
 
 **3. A written daily read** *(OpenSnow's Daily Snow)*
 OpenSnow's spine is a named meteorologist writing a regional narrative
@@ -1180,6 +1221,9 @@ bulletin page indefinitely.
 auto-translates community observations to the viewer's language before
 showing them — worth folding into the join above so a French- or
 German-language report doesn't need a reader fluent in it.
+**2026-11-15 Skida update:** Skida's winter webinar pitches "observations,
+the community and sharing" as how users get involved, so our main
+competitor is building the user-contribution loop this item describes.
 
 **5. Resort comparison view** *(OpenSnow)*
 **2026-11-08 scan update:** OpenSnow's 2026-27 release adds a **Powder Finder
@@ -1331,3 +1375,8 @@ the signal to watch for the "revisit" condition.
 **15. Professional / instructor tooling** *(WhiteRisk PRO)*
 Presentation decks and student licences serve avalanche educators, a
 market SLF already owns with material it authored. No route in for us.
+**2026-11-15 Skida update:** Skida is holding a separate Skida PRO webinar
+for guides, so a small team is now going after the guide market from the
+planning side rather than the teaching side. The verdict above stands. Our
+main competitor moving there is worth knowing, but it is not a reason to
+follow.
