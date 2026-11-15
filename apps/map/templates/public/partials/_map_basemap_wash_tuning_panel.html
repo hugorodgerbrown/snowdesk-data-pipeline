@@ -1,0 +1,79 @@
+{% load i18n %}
+{% comment %}
+public/partials/_map_basemap_wash_tuning_panel.html — tune how much Conditions quietens the basemap (staff only).
+
+In Conditions a pale wash sits over the basemap and under every layer of
+ours (static/js/basemap_wash_core.js), so the day reads on a quieter map
+than Terrain's. This panel lets a staff reader try another strength on
+their own map, 0–90 % opaque. Moving the slider repaints the wash
+(window.pwaBasemapWash.tune) and keeps the value on this device
+(localStorage); Reset goes back to the default, 50 %, which every other
+reader always gets. See
+docs/decisions/the-map-has-a-dated-mode-and-a-terrain-mode.md
+("Conditions quietens the basemap").
+
+A FORM PANEL (AGENTS.md design rule 6): includes/_overlay_sheet.html with
+no detents and so no drag-to-close, docked on the left on a desktop
+(``side="left"``) and sliding up on a phone. Opened from the "?" menu's
+"Tune the map" (_map_help_menu.html, ``basemap_wash_tuning``).
+MapSheet.attach empties the sheet on every close, so the body is a
+<template> that static/js/map_basemap_wash_tuning.js clones on every open
+and fills with the strength in use; the value below is the default, which
+the component library shows.
+
+Rendered two ways, by ``part``: the panel (the empty sheet plus the
+template), and ``part="body"``. ``static`` renders the body inline in a
+static card for the component library.
+
+Included by public/partials/_map_embed.html behind ``basemap_wash_tuning``
+(map_modes and a staff reader, apps/map/views.py).
+{% endcomment %}
+{% trans "Quiet the map in Conditions" as wash_tuning_title %}
+{% if part == "body" %}
+    <div data-map-basemap-wash-tuning class="flex flex-col">
+        {% include "includes/_sheet_header.html" with title=wash_tuning_title close_action="dismiss" title_class="text-lg font-semibold" %}
+        <div class="flex flex-col gap-4 px-2">
+            <div>
+                <div class="flex items-baseline justify-between gap-3">
+                    <label
+                        for="map-basemap-wash-strength"
+                        class="text-sm font-semibold text-text-1"
+                    >{% trans "Wash over the basemap" %}</label>
+                    <span class="text-sm tabular-nums text-text-2"><output
+                            for="map-basemap-wash-strength"
+                            data-basemap-wash-readout
+                        >50</output> %</span>
+                </div>
+                <input
+                    id="map-basemap-wash-strength"
+                    class="mt-2 w-full accent-accent"
+                    type="range"
+                    min="0"
+                    max="90"
+                    step="1"
+                    value="50"
+                    data-basemap-wash-input
+                >
+            </div>
+            <p class="text-summary text-text-3">
+                {% trans "Staff only. Saved on this device. Terrain is never washed." %}
+            </p>
+            <div>
+                {% trans "Reset" as reset_label %}
+                {% include "includes/_button.html" with label=reset_label button_type="button" variant="secondary" size="compact" data_action="basemap-wash-reset" %}
+            </div>
+        </div>
+    </div>
+{% elif static %}
+    <div
+        class="relative rounded-card border border-border bg-card px-4 pb-8 pt-4 shadow-glass"
+        aria-label="{{ wash_tuning_title }}"
+    >
+        {% include "public/partials/_map_basemap_wash_tuning_panel.html" with part="body" %}
+    </div>
+{% else %}
+    {% include "includes/_overlay_sheet.html" with id="map-basemap-wash-tuning-sheet" aria_label=wash_tuning_title side="left" %}
+    <template id="map-basemap-wash-tuning-template">
+        {% include "public/partials/_map_basemap_wash_tuning_panel.html" with part="body" %}
+    </template>
+{% endif %}

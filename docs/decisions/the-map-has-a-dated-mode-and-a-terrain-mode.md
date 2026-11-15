@@ -1,8 +1,8 @@
 ---
 name: the-map-has-a-dated-mode-and-a-terrain-mode
-description: Conditions / Terrain map modes (ONLY_IN, SUPPRESSION.MAP_MODE) suppress, never rewrite; no Terrain region taps; Today row; ?view=3d
+description: Conditions / Terrain modes (ONLY_IN, SUPPRESSION.MAP_MODE) suppress, never rewrite; Today row; ?view=3d; mode colours; basemap wash
 status: current
-last-reviewed: 2026-11-06
+last-reviewed: 2026-11-15
 ---
 
 # The map has a Dated mode and a Terrain mode
@@ -293,3 +293,53 @@ preference, and it is never stored on the device: a bare `/map/` opens
 flat even when the stored mode is Terrain. A date write carries `view` with
 `mode` (`withDate`). Details in
 [a-3d-map-is-maplibre-terrain.md](a-3d-map-is-maplibre-terrain.md).
+
+## Each mode looks like itself (15 Nov 2026)
+
+Hugo, 15 Nov 2026: "I feel like we need to make conditions and terrain more
+distinct visually. Especially on days with no bulletins there is very little
+to separate them." On such a day Conditions drew nothing of its own, so the
+two maps differed only in the toggle. Mockups: the project's
+`terrain-mockups/mode-distinction/`.
+
+- **Each mode has a colour.** Conditions is the status-info blue and
+  Terrain the status-success green, the pair the layers menu's mode blocks
+  already used. The active segment of the date row's toggle takes it, and a
+  3px frame of it runs round the map (`:root[data-map-mode] #map::after`,
+  `--map-mode-colour`, `map.css`), under every control and never in the way
+  of a tap.
+- **The date row names the day.** Behind the flag the row said "Today" on
+  today; now it names every day by its weekday and date, "Sun 15 Nov"
+  (`formatDateWeekday` in `map_shared.js`, asked for by
+  `data-date-style="weekday"` on `#map-date-ribbon`). The year joins it only
+  for a day in another year. The words come from `Intl` in the page's
+  language.
+- **Conditions quietens the basemap.** A pale wash (`basemap-wash`, one fill
+  over the world in `#f3f5f8`) sits over the basemap and directly under the
+  lowest of our layers (Steep terrain, else the region fill), so the day's
+  danger, problem terrain, weather, reports and routes are drawn at full
+  strength on a quieter map, and Terrain keeps the map as it is.
+  `basemap_wash_core.js` holds the rules; `map_basemap_wash.js` adds the
+  layer on every `style.load` and `styledata`, moves it back into place when
+  a lazy install lands under it, and shows it only in Conditions on
+  `snowdesk:map-mode-changed`. It is not a reader's layer: no row in the
+  layers menu, nothing stored, so suppression is not in play. Hugo picked 50
+  % opaque from 35, 50 and 65 %.
+- **Staff can tune it.** The "?" menu's "Tune the map", for a staff reader
+  in map_modes (`basemap_wash_tuning`), opens a form panel with one slider,
+  0–90 %, that repaints the wash as it moves and keeps the value on that
+  device (`snowdesk.map.basemapWash`), the shape of the relief tuning
+  ([the-winter-map-beyond-switzerland-is-restyled-osm.md](the-winter-map-beyond-switzerland-is-restyled-osm.md)).
+  Every other reader gets 50 %, whatever their storage holds.
+- **Loaded behind the flag, outside the bundle.** Without the toggle there is
+  no Conditions to mark, so `public/map.html` loads the three scripts only
+  with `map_modes_enabled`.
+
+### Rejected (15 Nov 2026)
+
+- **A "Conditions" label over the date** (option E). Hugo: "Too crowded."
+  The colour and the quieter map say which mode is on.
+- **Fading the basemap with a CSS filter on the canvas.** It fades our own
+  layers with it, the danger colours first.
+- **A "No avalanche bulletins today" chip and a grey wash over the regions**
+  (option C). It helps only on an empty day; not taken up.

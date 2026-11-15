@@ -83,6 +83,7 @@ async function loadRibbon(url) {
   globalThis.getSeasonRatings = () => Promise.resolve({ [DATED]: { [REGION]: 3 } });
   globalThis.formatDateLong = (d) => d;
   globalThis.formatDatePopup = (d) => `formatted:${d}`;
+  globalThis.formatDateWeekday = (d, today) => `weekday:${d}:${today}`;
   globalThis.MAP_STRINGS = {
     'no-region': 'No region selected',
     'map-date-none': 'No date selected',
@@ -123,6 +124,7 @@ afterEach(() => {
   delete globalThis.FEATURE_BY_REGION_ID;
   delete globalThis.readUrlDateParam;
   delete globalThis.readDisplayDate;
+  delete globalThis.formatDateWeekday;
 });
 
 describe('#map-date-ribbon with no ?d=', () => {
@@ -151,23 +153,23 @@ describe('#map-date-ribbon with no ?d=', () => {
     expect(ribbon.textContent).toBe('No date selected');
   });
 
-  it('says "Today" on today when the Dated / Terrain toggle renders (SNOW-1394)', async () => {
-    // With the toggle the separate "Today" button goes, so the date says it.
+  it('names today by its weekday and date with the Dated / Terrain toggle (15 Nov 2026)', async () => {
+    // The row said "Today" on today until Hugo asked for the date itself.
     withScrubberToday(TODAY);
-    document.getElementById('map-date-ribbon').dataset.todayLabel = 'Today';
+    document.getElementById('map-date-ribbon').dataset.dateStyle = 'weekday';
 
     await loadRibbon('/');
 
-    expect(document.getElementById('map-date-ribbon').textContent).toBe('Today');
+    expect(document.getElementById('map-date-ribbon').textContent).toBe(`weekday:${TODAY}:${TODAY}`);
   });
 
-  it('still names any other day by its date with the toggle', async () => {
+  it('names any other day the same way with the toggle', async () => {
     withScrubberToday(TODAY);
-    document.getElementById('map-date-ribbon').dataset.todayLabel = 'Today';
+    document.getElementById('map-date-ribbon').dataset.dateStyle = 'weekday';
 
     await loadRibbon(`/?d=${DATED}`);
 
-    expect(document.getElementById('map-date-ribbon').textContent).toBe(`formatted:${DATED}`);
+    expect(document.getElementById('map-date-ribbon').textContent).toBe(`weekday:${DATED}:${TODAY}`);
   });
 
   it('shows the date a ?d= asked for', async () => {
