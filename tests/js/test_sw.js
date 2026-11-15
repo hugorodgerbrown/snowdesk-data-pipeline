@@ -5432,3 +5432,76 @@ describe('OpenFreeMap fetches from the osmclip:// worker (SNOW-1460)', () => {
     expect(self.pwaBasemapCacheCore.isTileShapedURL(TILEJSON)).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------
+// SNOW-1507 — a tapped alert opens the map's Today card when the map is open
+// ---------------------------------------------------------------------------
+
+describe('notificationclick', () => {
+  /**
+   * Fire the real ``notificationclick`` listener and resolve what it holds
+   * the event open for.
+   *
+   * @param {object} sw The loaded worker.
+   * @param {string} url The notification's target.
+   */
+  async function tap(sw, url) {
+    let held;
+    const close = vi.fn();
+    sw.__listeners.notificationclick({
+      notification: { close, data: { url } },
+      waitUntil: (promise) => {
+        held = promise;
+      },
+    });
+    await held;
+    expect(close).toHaveBeenCalledOnce();
+  }
+
+  /** A window client on ``path``, recording what it is sent. */
+  function windowClient(path) {
+    const seen = [];
+    const client = {
+      url: `${ORIGIN}${path}`,
+      postMessage: (data) => seen.push(data),
+      seen,
+      focus: vi.fn(() => Promise.resolve(client)),
+    };
+    return client;
+  }
+
+  it('focuses the open map and asks it to open Today', async () => {
+    const map = windowClient('/map/');
+    const openWindow = vi.fn(() => Promise.resolve(null));
+    const sw = loadSw({ clients: [windowClient('/resorts/'), map], openWindow });
+
+    await tap(sw, '/today/');
+
+    expect(map.focus).toHaveBeenCalledOnce();
+    expect(map.seen).toContainEqual({ type: 'open-today' });
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('opens the Today page when no map is open', async () => {
+    const other = windowClient('/resorts/');
+    const openWindow = vi.fn(() => Promise.resolve(null));
+    const sw = loadSw({ clients: [other], openWindow });
+
+    await tap(sw, '/today/');
+
+    expect(openWindow).toHaveBeenCalledWith('/today/');
+    expect(other.focus).not.toHaveBeenCalled();
+    expect(other.seen).not.toContainEqual({ type: 'open-today' });
+  });
+
+  it('leaves a notification for another page to that page', async () => {
+    const map = windowClient('/map/');
+    const openWindow = vi.fn(() => Promise.resolve(null));
+    const sw = loadSw({ clients: [map], openWindow });
+
+    await tap(sw, '/ch-4115/');
+
+    expect(map.seen).not.toContainEqual({ type: 'open-today' });
+    expect(openWindow).toHaveBeenCalledWith('/ch-4115/');
+  });
+});
