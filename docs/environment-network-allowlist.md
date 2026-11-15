@@ -2,7 +2,7 @@
 name: environment-network-allowlist
 description: Canonical egress allowlist (bare + *. pairs) for Claude Code on the web — EGRESS_BLOCKED hosts, provider APIs, basemaps, scan sites
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-11-15
 ---
 
 # Environment network allow-list
@@ -376,6 +376,22 @@ because git traffic goes through the session's own git proxy.
 Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
+
+## Requested — 2026-11-15 (competitor-scan routine)
+
+All four failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
+not a site's own 403.
+
+- `skitourenguru.ch` — Skitourenguru's own site, a profiled competitor in
+  `competitors.md`; every pass so far has been search-only. Add
+  `skitourenguru.ch` and `*.skitourenguru.ch`.
+- `tirol.gv.at` — Land Tirol press releases on the Euregio CAIROS
+  scenario-map platform, the LWD's digital tools and the avalanche.report
+  season start. Add `tirol.gv.at` and `*.tirol.gv.at`.
+- `europaregion.info` — the Euregio's own CAIROS project page and closing
+  event. Add `europaregion.info` and `*.europaregion.info`.
+- `stol.it` — South Tyrolean news coverage of CAIROS. Add `stol.it` and
+  `*.stol.it`.
 
 ## Requested — 2026-11-01 (competitor-scan routine)
 
