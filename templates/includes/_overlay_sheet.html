@@ -59,17 +59,19 @@ Optional context:
                 and ``full`` (SNOW-1097); default none. Phones only: below
                 the ``sm`` breakpoint a sheet that declares detents renders
                 a drag handle and settles at fixed heights instead of
-                growing with its content — PEEK fits the element its content
-                marks ``data-sheet-peek`` and leaves the map clear, HALF is
-                50dvh, FULL fills the room between the top inset and the
-                bottom one and is the only height at which the sheet itself
-                scrolls. Only a thing tapped on the map declares detents,
+                growing with its content — the one mechanic every sheet
+                shares (docs/decisions/one-sheet-design-on-a-phone.md): PEEK
+                is one height for all (``--map-sheet-peek``), HALF fits the
+                content up to half the screen and is offered only when the
+                content is taller, FULL fits it up to the room under the
+                date row (``--map-sheet-room``) and is the only height at
+                which an object sheet itself scrolls. Only a thing tapped on the map declares detents,
                 and only those it can use. A LIST OPENED FROM A ROUNDEL
                 DECLARES NONE (SNOW-1102, cancelled): at half or full the
                 sheet hides the roundel column, and the roundel is what
                 closes or switches the list. The one exception is a
                 ``card`` sheet (below): the four Saved sheets declare
-                ``half,full`` and hide nothing. A FORM DECLARES NONE, because a
+                ``peek,half,full`` and hide nothing. A FORM DECLARES NONE, because a
                 swipe must never throw away a half-written report — so the
                 sign-in and terrain-filter sheets pass nothing and render
                 byte-identical to before, and a form inside a card sheet
@@ -93,15 +95,14 @@ Optional context:
                 Ignored without ``detents``.
   card        — Bool; default False (SNOW-1486). The phone sheet is the
                 inset card every sheet on a phone shares
-                (docs/decisions/one-sheet-design-on-a-phone.md) rather than
-                the flush, full-width object sheet: the same 12px inset each
-                side, card corners and glass shadow as Help. With
-                ``detents`` its HALF is 50dvh and its FULL 75dvh; it hides
+                (docs/decisions/one-sheet-design-on-a-phone.md), with the
+                card's behaviour: with ``detents`` it takes the shared
+                heights every sheet takes; it hides
                 none of the roundel column, lifts no camera, and drags from
                 the handle and its header only, so the list scrolls at
                 half. Content that marks ``data-sheet-fit`` (a form, a
                 confirmation) makes the sheet as tall as that content, at
-                most 75dvh, with the handle drawn but inert. The handle is
+                most the room under the date row, with the handle drawn but inert. The handle is
                 rendered whether or not ``detents`` is given. Renders
                 ``data-sheet-card``. The four Saved sheets pass it. Ignored
                 at ``sm`` and up.

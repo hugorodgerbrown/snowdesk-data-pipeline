@@ -962,16 +962,21 @@ lists as well as what they picked
 binoculars start opens in the same sheet.
 
 **One sheet design below `sm` (SNOW-1486).** In the app and a phone
-browser alike, Saved, Help (the "?" menu) and New pin are one card: the
+browser alike, every map sheet is one card (Saved, Today, Help (the "?"
+menu), New pin and, since 15 Nov 2026, the object sheets): the
 same 12px inset each side, card corners and glass shadow, and a header of a
 grab handle, then the title and × on one row. Saved is titled **Saved
-items**, its tabs on the row below with the + beside them. It opens at
-half the screen (`50dvh`) so the map stays in view, and its handle takes
-it to three quarters (`75dvh`); a drag down from half, or its ×, closes
+items**, its tabs on the row below with the + beside them. Every sheet
+shares one height mechanic: **peek** is one height for all (140px),
+**half** fits the content up to half the screen and is offered only when
+the content is taller, and **full** fits the content up to just under the
+date row, so any sheet whose content overflows stands exactly as tall at
+full as every other. Saved opens at half so the map stays in view; a drag
+down from its lowest detent, or its ×, closes
 it. It hides no roundel, so at half it may sit over part of the right-hand
 roundels. New pin, the report form and the saved confirmations
 (`data-sheet-fit`) and Help are as tall as their content, never past
-three quarters; New pin's and the report form's handle does not drag, so a
+the date row; New pin's and the report form's handle does not drag, so a
 swipe never loses what was typed. Help closes on a drag down its handle
 ([why](decisions/one-sheet-design-on-a-phone.md)).
 
@@ -990,13 +995,14 @@ them, a flick carries it past the nearest, a drag below the lowest closes
 it, and a press on the handle steps it up, so a keyboard user reaches all
 three. While it rests at peek or half the map's camera is padded by its
 height, so a fly-to lands above the sheet; a padding change waits for a
-camera already in flight, so it never cancels one. A detent sheet spans the
-full width, sits flush on the screen's foot with its top corners rounded,
-and slides up from the foot when it opens. **Nothing on the map moves or
+camera already in flight, so it never cancels one. A detent sheet is the
+inset card above (it was full width and flush on the screen's foot until
+15 Nov 2026), takes the shared heights, and slides up from the foot when
+it opens. **Nothing on the map moves or
 folds for it**: the sheet covers whatever is under it, and the furniture is
 where it was when the sheet closes. A sheet declares only the detents it
 can use, and only an object you tapped on the map declares any, with one
-exception: the Saved card's half and full (above). **Any other list
+exception: the Saved card's peek, half and full (above). **Any other list
 opened from a roundel uses none**, because the roundel that opened it
 is what closes or switches it (on a phone the full-width panel covers a
 tall list's roundel and the reader closes it with its ×, by choice,

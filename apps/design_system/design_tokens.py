@@ -1510,8 +1510,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "kind with detents), a roundel panel (a list or setting a "
             "roundel opened and toggles; must not cover the roundels) and "
             "a form panel (a task; no drag-to-close). SNOW-1486: on a "
-            "phone the four Saved sheets are the card (card=True): inset, "
-            "half at 50dvh and full at 75dvh, dragged from the handle and "
+            "phone every sheet is the inset card with one height mechanic "
+            "(peek one height for all, half only when the content earns it, "
+            "full up to just under the date row); the four Saved sheets "
+            "pass card=True and drag from the handle and "
             "header only; a form or confirmation in it (data-sheet-fit) is "
             "as tall as its content. See docs/design-system.md, Map panels."
         ),

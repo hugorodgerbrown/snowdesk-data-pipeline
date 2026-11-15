@@ -58,11 +58,11 @@
  *
  * What the binding does, and only on a phone:
  *
- *   - opens the sheet at its ``initial`` detent and measures PEEK from the
- *     element the content marks ``data-sheet-peek``; HALF and FULL fit the
- *     content too (SNOW-1099), HALF down to a ``data-sheet-half`` element
- *     or the content's end, capped at half the screen, FULL to the
- *     content's end, capped below the top inset;
+ *   - opens the sheet at its ``initial`` detent; PEEK is one height for
+ *     every sheet (``--map-sheet-peek``, Hugo, 15 Nov 2026), and HALF and
+ *     FULL fit the content (SNOW-1099), HALF down to a ``data-sheet-half``
+ *     element or the content's end, capped at half the screen, FULL to the
+ *     content's end, capped at the room under the date row;
  *   - lets the handle and any ``data-sheet-drag`` header drag it, and on
  *     release settles at the detent ``pwaSheetDetentsCore.settle`` picks
  *     from the release height and velocity — or closes it, for a drag below
@@ -105,7 +105,8 @@
  * Saved sheets) is the inset card every sheet on a phone shares
  * (docs/decisions/one-sheet-design-on-a-phone.md), not an object sheet.
  * Its detents bind as above, with five differences: HALF is half the
- * screen and FULL three quarters, whatever the content; it marks no
+ * screen and FULL the room up to just under the date row (placeCardTop),
+ * whatever the content; it marks no
  * `data-map-sheet` and wants no camera lift, so nothing on the map hides
  * or moves for it; it drags from the handle and a ``data-sheet-drag``
  * header only, so a finger on the list scrolls it; it stays out of the
@@ -223,9 +224,44 @@
   // below it; static/css/map.css's phone query is the same line.
   var DESKTOP_QUERY = '(min-width: 640px)';
 
-  // PEEK for content that marks no `data-sheet-peek` element: enough for a
-  // title and one line under the handle. The CSS carries the same fallback.
-  var PEEK_FALLBACK_PX = 160;
+  // PEEK when static/css/map.css's --map-sheet-peek cannot be read (it
+  // always can on a phone): one height for every sheet (Hugo, 15 Nov 2026).
+  var PEEK_FALLBACK_PX = 140;
+
+  // A scroll region a sheet's content lays out in (a scroll_body sheet's
+  // list, the Today cards): a flex child that grows to fill the sheet and
+  // scrolls past it, so its box says neither how tall its content is nor
+  // how much it overflows.
+  var SCROLLER_SELECTOR = '[data-panel-scroll], .flex-1.overflow-y-auto';
+
+  /**
+   * Every sheet's PEEK, in px: --map-sheet-peek (static/css/map.css).
+   *
+   * @returns {number}
+   */
+  function sheetPeek() {
+    var value = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--map-sheet-peek'));
+    return Number.isFinite(value) && value > 0 ? value : PEEK_FALLBACK_PX;
+  }
+
+  /**
+   * How much taller a scroll region's content is than its box: positive
+   * when it overflows, negative when the box is stretched past it.
+   *
+   * @param {Element} scroller
+   * @returns {number}
+   */
+  function scrollerSlack(scroller) {
+    var box = scroller.getBoundingClientRect();
+    if (scroller.scrollHeight > scroller.clientHeight + 1) return scroller.scrollHeight - scroller.clientHeight;
+    var bottom = box.top;
+    Array.prototype.forEach.call(scroller.children, function (child) {
+      var rect = child.getBoundingClientRect();
+      if (rect.height > 0 && rect.bottom > bottom) bottom = rect.bottom;
+    });
+    var padding = parseFloat(window.getComputedStyle(scroller).paddingBottom) || 0;
+    return Math.min(0, bottom + padding - box.bottom);
+  }
 
   // Space kept below the peek element's bottom edge, matching the sheet's
   // own top padding so the summary sits centred in what shows. The sheet's
@@ -272,6 +308,32 @@
     if (typeof window.matchMedia !== 'function') return true;
     return !window.matchMedia(DESKTOP_QUERY).matches;
   }
+
+  // The gap between the date row's foot and a card's top, on a phone.
+  var CARD_TOP_GAP_PX = 8;
+
+  /**
+   * On a phone, measure the date row's foot into --map-sheet-top, the one top
+   * every map sheet stops under, cards and object sheets alike (static/css/map.css,
+   * "One sheet design on a phone"). The row's height above it follows the
+   * nav, which varies, so CSS alone cannot place it. Off a phone, or with
+   * no row, the CSS fallback stands.
+   *
+   * @returns {void}
+   */
+  function placeCardTop() {
+    var root = document.documentElement;
+    var row = document.getElementById('map-utility-cluster');
+    if (!row || !isPhone()) {
+      root.style.removeProperty('--map-sheet-top');
+      return;
+    }
+    var bottom = row.getBoundingClientRect().bottom;
+    if (bottom > 0) root.style.setProperty('--map-sheet-top', Math.round(bottom + CARD_TOP_GAP_PX) + 'px');
+  }
+
+  placeCardTop();
+  window.addEventListener('resize', placeCardTop);
 
   /** @returns {boolean} Whether the reader asked for less motion. */
   function reducedMotion() {
@@ -547,12 +609,26 @@
     // Detents only the content's own code may open (`set`), never a tap on
     // the handle or a drag (`data-detents-reserved`, Hugo, 2026-10-31): the
     // route panel's FULL is its terrain data, opened by its own control.
-    /** @returns {Array<string>} The detents a tap or a drag may reach. */
+    /**
+     * The detents a tap or a drag may reach. HALF only counts when the
+     * content is taller than half the screen: below that, FULL already
+     * shows all of it, so the levels above PEEK are the content's.
+     *
+     * @returns {Array<string>}
+     */
     function reachable() {
       var reserved = core.parseDetents(el.getAttribute('data-detents-reserved'));
       var open = detents.filter(function (name) {
         return reserved.indexOf(name) === -1;
       });
+      if (open.indexOf('half') !== -1 && open.indexOf('full') !== -1 && isOpen()) {
+        var measured = heights();
+        if (measured.full <= measured.half + 1) {
+          open = open.filter(function (name) {
+            return name !== 'half';
+          });
+        }
+      }
       return open.length ? open : detents;
     }
     var opts = options || {};
@@ -612,11 +688,9 @@
       return Math.round(bottom - top + el.scrollTop + gap);
     }
 
+    /** PEEK is one height for every sheet, whatever the content. */
     function peekHeight() {
-      var marker = el.querySelector('[data-sheet-peek]');
-      if (!marker) return PEEK_FALLBACK_PX;
-      var measured = heightTo(marker.getBoundingClientRect().bottom);
-      return measured > 0 ? Math.min(measured, fullHeight()) : PEEK_FALLBACK_PX;
+      return Math.min(sheetPeek(), fullHeight());
     }
 
     /**
@@ -633,7 +707,14 @@
         if (box.height > 0 && box.bottom > bottom) bottom = box.bottom;
       });
       if (!Number.isFinite(bottom)) return null;
-      var measured = heightTo(bottom);
+      // A scroll region's box is the sheet's height, not its content's:
+      // add what it hides, take off what it stretches past.
+      var slack = 0;
+      Array.prototype.forEach.call(el.querySelectorAll(SCROLLER_SELECTOR), function (scroller) {
+        var outer = scroller.parentElement && scroller.parentElement.closest(SCROLLER_SELECTOR);
+        if (!outer || !el.contains(outer)) slack += scrollerSlack(scroller);
+      });
+      var measured = heightTo(bottom) + Math.round(slack);
       return measured > 0 ? measured : null;
     }
 
@@ -678,24 +759,23 @@
       return null;
     }
 
-    /** FULL fits its content too, up to the room below the top inset. */
+    /** FULL fits its content too, up to the room under the date row. */
     function fullFitHeight() {
       var cap = fullHeight();
       var measured = contentHeight();
       return measured ? Math.min(cap, measured) : cap;
     }
 
-    /** @returns {Record<string, number>} */
+    /**
+     * Every sheet's heights, card or object sheet alike (Hugo, 15 Nov
+     * 2026): PEEK one height for all, HALF and FULL fitting the content up
+     * to half the screen and up to the room under the date row, its
+     * max-height (--map-sheet-room). A sheet whose content overflows is
+     * exactly that tall at FULL.
+     *
+     * @returns {Record<string, number>}
+     */
     function heights() {
-      // A card's two heights are fixed (static/css/map.css): half the
-      // screen and three quarters, the latter capped by its max-height.
-      if (card) {
-        return {
-          peek: peekHeight(),
-          half: Math.round(window.innerHeight * 0.5),
-          full: Math.min(fullHeight(), Math.round(window.innerHeight * 0.75)),
-        };
-      }
       return {
         peek: peekHeight(),
         half: halfHeight(),
@@ -1297,6 +1377,7 @@
       // by the time this one is on screen.
       window.pwaMapOverlays?.opening(el.id);
       if (opts.onBeforeOpen) opts.onBeforeOpen();
+      if (el.hasAttribute('data-detents')) placeCardTop();
       if (handover) {
         // No slide from the foot (map.css's @starting-style skips a sheet
         // handed over), and the old sheet's height to start from.

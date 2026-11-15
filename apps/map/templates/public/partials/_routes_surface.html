@@ -89,7 +89,7 @@ Context expected:
 {% trans "Routes" as route_sheet_aria_label %}
 {# SNOW-1481: a Saved sheet, docked left like the other three; SNOW-1486: #}
 {# the phone card at half or full, as they are.                           #}
-{% include "includes/_overlay_sheet.html" with id="route-sheet" aria_label=route_sheet_aria_label scroll_body=True side="left" detents="half,full" initial="half" card=True %}
+{% include "includes/_overlay_sheet.html" with id="route-sheet" aria_label=route_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
 {# The panel the roundel opens — the user's saved routes and a CTA to add   #}
 {# another. Cloned by routes.js on every open (so a stale row can never     #}
 {# survive a re-open), which then loads the rows themselves over HTMX from  #}

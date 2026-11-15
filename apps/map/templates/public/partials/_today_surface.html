@@ -11,10 +11,10 @@ day the map's date row shows; the date row is the card's only day
 control, so the card has no Today · Tomorrow switch of its own. Opening
 it moves the date row to the alert's day, which the server names.
 
-A card (``card=True``, includes/_overlay_sheet.html) with one detent,
-FULL: on a phone it stands from just under the date row, at the top of the
-screen there, down to the tab bar (static/css/map.css, "The Today card"),
-and its handle or header dragged down closes it. From 640px it docks left
+A card (``card=True``, includes/_overlay_sheet.html) on every sheet's
+one mechanic (static/css/map.css, "One sheet design on a phone"): it opens
+at FULL, which fits its cards up to just under the date row, and drags
+down to HALF (when the cards earn one), PEEK and closed. From 640px it docks left
 under search, as Saved does (``side="left"``), and stops on the date row.
 
 Opened by the installed app's Today tab (static/js/app_tabbar.js), beside
@@ -25,7 +25,7 @@ every reader: a visitor's card is the page's own sign-in prompt.
 Context expected: none.
 {% endcomment %}
 {% trans "Today" as today_title %}
-{% include "includes/_overlay_sheet.html" with id="today-sheet" aria_label=today_title scroll_body=True side="left" detents="full" initial="full" card=True %}
+{% include "includes/_overlay_sheet.html" with id="today-sheet" aria_label=today_title scroll_body=True side="left" detents="peek,half,full" initial="full" card=True %}
 <template id="today-sheet-template">
     <div data-sheet-drag>
         {% include "includes/_sheet_header.html" with title=today_title icon_template="includes/_icon_sun.html" close_action="dismiss" title_class="text-lg font-semibold" %}

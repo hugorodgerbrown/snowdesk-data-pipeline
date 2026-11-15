@@ -43,9 +43,9 @@
  *     page). Opening the card marks them seen. The app's Today tab mirrors
  *     the dot (app_tabbar.js). Offline or refused, the dot stays hidden.
  *   - ON A PHONE the card stands from just under the date row, which sits
- *     at the top of the screen there, down to the tab bar (static/css/map.css,
- *     "The Today card"); the date row's foot is measured on open and on a
- *     resize into `--today-sheet-top`.
+ *     at the top of the screen there, down to the tab bar: the shared
+ *     card's FULL, whose top map_sheet.js measures (static/css/map.css,
+ *     "One sheet design on a phone" and "The Today card").
  *
  * Rendered for every reader: a visitor's card is the page's sign-in prompt.
  */
@@ -62,9 +62,6 @@
 
   const TOGGLE_SELECTOR = '#map-today-panel-toggle';
   const SHOWN_EVENT = 'snowdesk:today-shown';
-  const PHONE_QUERY = '(max-width: 639.98px)';
-  // The gap between the date row's foot and the card's top, on a phone.
-  const TOP_GAP_PX = 8;
 
   var FALLBACKS = {
     error: 'Today could not be loaded. Check your connection and try again.',
@@ -162,18 +159,6 @@
   /** @returns {HTMLElement|null} The cards' container now in the card. */
   function rowsEl() {
     return sheet.querySelector('[data-today-rows]');
-  }
-
-  /** On a phone, stand the card just under the date row. */
-  function placeTop() {
-    if (typeof window.matchMedia !== 'function' || !window.matchMedia(PHONE_QUERY).matches) {
-      sheet.style.removeProperty('--today-sheet-top');
-      return;
-    }
-    const row = document.getElementById('map-utility-cluster');
-    if (!row) return;
-    const bottom = row.getBoundingClientRect().bottom;
-    if (bottom > 0) sheet.style.setProperty('--today-sheet-top', Math.round(bottom + TOP_GAP_PX) + 'px');
   }
 
   /**
@@ -311,7 +296,6 @@
     }
     sheet.replaceChildren(template.content.cloneNode(true));
     controller.open();
-    placeTop();
     if (toggle) toggle.setAttribute('aria-expanded', 'true');
     load(followMap ? mapDate : '');
   }
@@ -339,10 +323,6 @@
       return;
     }
     load(mapDate);
-  });
-
-  window.addEventListener('resize', function () {
-    if (controller.isOpen()) placeTop();
   });
 
   // A followed card hands over to its region: map_panel_trail.js read the

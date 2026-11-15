@@ -103,15 +103,16 @@ describe('opening', () => {
     expect(sheet.getAttribute('data-detent')).toBe('half');
   });
 
-  it('writes the peek height from the marked summary', () => {
+  it('gives every sheet the one shared peek height', () => {
     const { sheet, controller } = attachSheet('peek,half,full', 'peek');
     const summary = document.createElement('div');
     summary.setAttribute('data-sheet-peek', '');
     summary.getBoundingClientRect = () => /** @type {DOMRect} */ ({ bottom: 768 - 400 + 90 });
     sheet.appendChild(summary);
     controller.open();
-    // 90 px to the summary's foot, plus the 16 px gap below it.
-    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('106px');
+    // jsdom reads no CSS token, so the 140 px fallback stands for --map-sheet-peek;
+    // what the sheet holds no longer moves it.
+    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('140px');
   });
 
   it('leaves a sheet with no detents untouched', () => {
@@ -1125,10 +1126,12 @@ describe('the card variant (SNOW-1486)', () => {
     expect(setPadding).not.toHaveBeenCalled();
   });
 
-  it('the handle drags it from half to full, at three quarters', () => {
+  it('the handle drags it from half to full, the room under the date row', () => {
     const { sheet, handle, controller } = cardSheet();
+    // map.css caps the card at --map-sheet-room; say 620 px here.
+    sheet.style.maxHeight = '620px';
     controller.open();
-    // 384 + 200 = 584: nearest full, 576 (75% of 768), not half's 384.
+    // 384 + 200 = 584: nearest full, 620 (the cap), not half's 384.
     pointer(handle, 'pointerdown', 500, 0);
     pointer(handle, 'pointermove', 400, 500);
     pointer(handle, 'pointermove', 300, 1000);

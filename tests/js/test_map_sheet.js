@@ -414,3 +414,43 @@ describe('attach — registration', () => {
     );
   });
 });
+
+describe('the card top (Today and Saved share it)', () => {
+  /**
+   * Put the date row in, at a foot of `bottom` px, and say whether the
+   * viewport is a phone (DESKTOP_QUERY unmatched).
+   */
+  function row(bottom, phone = true) {
+    document.body.innerHTML = `
+      <div id="map-utility-cluster"></div>
+      <div id="card" data-overlay hidden tabindex="-1" data-sheet-card data-detents="half,full"></div>`;
+    document.getElementById('map-utility-cluster').getBoundingClientRect = () => ({ bottom });
+    window.matchMedia = vi.fn((q) => ({ matches: q.includes('min-width') ? !phone : false }));
+  }
+
+  afterEach(() => {
+    delete window.matchMedia;
+    document.documentElement.style.removeProperty('--map-sheet-top');
+  });
+
+  it('measures the date row foot, plus the gap, as a card opens on a phone', () => {
+    row(108);
+    window.MapSheet.attach(document.getElementById('card')).open();
+    expect(document.documentElement.style.getPropertyValue('--map-sheet-top')).toBe('116px');
+  });
+
+  it('measures again on a resize', () => {
+    row(108);
+    window.MapSheet.attach(document.getElementById('card')).open();
+    document.getElementById('map-utility-cluster').getBoundingClientRect = () => ({ bottom: 140 });
+    window.dispatchEvent(new Event('resize'));
+    expect(document.documentElement.style.getPropertyValue('--map-sheet-top')).toBe('148px');
+  });
+
+  it('leaves the CSS fallback off a phone', () => {
+    row(108, false);
+    document.documentElement.style.setProperty('--map-sheet-top', '99px');
+    window.MapSheet.attach(document.getElementById('card')).open();
+    expect(document.documentElement.style.getPropertyValue('--map-sheet-top')).toBe('');
+  });
+});

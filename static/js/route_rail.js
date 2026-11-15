@@ -105,7 +105,7 @@
  * with detents (window.MapSheet.bindDetents, bound on the first open), and
  * each detent reveals one more layer (2026-10-18; re-cut 2026-10-31):
  * PEEK, the minimised state, is the title and the meta line
- * (`data-sheet-peek`); HALF, where a tap on a route opens it, adds the
+ * (`data-sheet-peek`), in the one peek height every sheet shares; HALF, where a tap on a route opens it, adds the
  * claim, the profile and the hint, which a placed point swaps for the point
  * header, the sheet rising to it (`data-sheet-half` on each, SNOW-1351); and
  * FULL is the terrain data (`[data-route-terrain]`, SNOW-1146; a staff
