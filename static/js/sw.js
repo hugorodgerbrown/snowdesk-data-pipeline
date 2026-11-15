@@ -399,6 +399,23 @@ let _basemapPutsSinceTrim = 0;
 // slow rather than absent.
 const NAVIGATION_FETCH_BUDGET_MS = 5000;
 
+// The navigation budget when this worker already holds a page it could serve
+// instead. Shorter, because the wait is spent on the launch screen, which
+// cannot show progress (it is the fixed iOS startup image, SNOW-878): on one
+// bar with no data, a 5s budget left the logo up for 5s, and 10s for `/`.
+// Two seconds is longer than a healthy launch needs (under one second on
+// staging), so a working connection still gets the live page.
+const NAVIGATION_SAVED_COPY_BUDGET_MS = 2000;
+
+// How long after a navigation fails that the next one skips the network and
+// answers from the cache. A launch at `/` that times out is answered with a
+// redirect to `/map/` (``_networkFirstFallback``), and that second
+// navigation used to pay its own full budget: one dead route, proved twice.
+// One timeout is not enough to latch (``OFFLINE_LATCH_THRESHOLD``), so this
+// is the narrow memory that stops the second wait without taking the whole
+// app offline on a single slow request.
+const NAVIGATION_FAILURE_GRACE_MS = 15000;
+
 // The same, for a same-origin shell asset or SWR-cached feed. Equal to the
 // navigation budget rather than derived from it: they are independently
 // tunable, and a stylesheet the page is blocked on is as load-bearing as the
@@ -495,6 +512,11 @@ let _networkModeHydrated = false;
 // Consecutive read-path timeouts seen while in ``'auto'``. Reset to 0 by any
 // successful read-path response, and by an unlatch.
 let _consecutiveTimeouts = 0;
+
+// When the last navigation's network attempt failed (``Date.now()``), or 0.
+// Read by ``_networkFirst`` against ``NAVIGATION_FAILURE_GRACE_MS``; reset by
+// any navigation the network answers.
+let _navigationFailedAt = 0;
 
 // Index into OFFLINE_PROBE_BACKOFF_MS for the next probe, and the handle of
 // the pending probe timer (null when none is scheduled). The timer is the only
@@ -4868,6 +4890,35 @@ async function _networkFirstFallback(request, cache, startedAt) {
   return null;
 }
 
+/**
+ * Does this worker hold a page it could serve for ``request`` without the
+ * network? The same lookups as ``_networkFirstFallback``, without its logging
+ * or its redirect, and without counting ``OFFLINE_FALLBACK``, which is the
+ * page that means the app did not open. A launch at `/` is answered by the
+ * map shell, so for `/` the question is asked of ``SHELL_PAGE``.
+ *
+ * Answers false on anything it cannot establish: false only costs the
+ * longer budget.
+ *
+ * @param {Request} request
+ * @param {Cache} cache The open shell cache.
+ * @returns {Promise<boolean>}
+ */
+async function _holdsSavedNavigation(request, cache) {
+  try {
+    const url = new URL(request.url);
+    const target = url.pathname === '/'
+      ? new Request(new URL(SHELL_PAGE, self.location.origin).toString())
+      : request;
+    const current = await _currentPrincipal();
+    const cached = await cache.match(target);
+    if (cached && _principalMatches(cached, current)) return true;
+    return (await _searchlessMatch(cache, target, current)) !== null;
+  } catch (_err) {
+    return false;
+  }
+}
+
 async function _networkFirst(request) {
   // SNOW-846: see _debugServe. The two cache branches log inside
   // _networkFirstFallback, which is the only place that knows whether the
@@ -4885,8 +4936,23 @@ async function _networkFirst(request) {
     _debugServe(request, 'navigate', 'timeout-504', latched, startedAt);
     return latched;
   }
+  const saved = await _holdsSavedNavigation(request, cache);
+  // A navigation just failed (the `/` launch that redirected here, most
+  // often): answer from the saved page rather than prove the dead route
+  // again. Only a real saved page: with nothing saved the fallback would be
+  // offline.html, so try the network after all.
+  if (
+    saved &&
+    _navigationFailedAt &&
+    Date.now() - _navigationFailedAt < NAVIGATION_FAILURE_GRACE_MS
+  ) {
+    const recent = await _networkFirstFallback(request, cache, startedAt);
+    if (recent) return recent;
+  }
+  const budget = saved ? NAVIGATION_SAVED_COPY_BUDGET_MS : NAVIGATION_FETCH_BUDGET_MS;
   try {
-    const response = await _boundedFetch(request, NAVIGATION_FETCH_BUDGET_MS);
+    const response = await _boundedFetch(request, budget);
+    _navigationFailedAt = 0;
     if (response && response.ok && response.type === 'basic' && !_isNoStore(response)) {
       _cacheNavigation(cache, request, response.clone(), response.clone());
     }
@@ -4898,6 +4964,7 @@ async function _networkFirst(request) {
     // the network held the request open for the OS TCP timeout and this code
     // simply never ran, which is why the app showed a blank page for minutes
     // with the cached shell sitting on disk the entire time.
+    _navigationFailedAt = Date.now();
     const fallback = await _networkFirstFallback(request, cache, startedAt);
     if (fallback) return fallback;
     // Nothing cached and no route: the rejection reaches the page as it
