@@ -2,7 +2,7 @@
 name: the-region-colour-gives-way-by-zoom
 description: Region fill fades out over z8.5–10; from z10 an edge band and level label (regions-edge, region-labels); region chip removed
 status: current
-last-reviewed: 2026-11-06
+last-reviewed: 2026-11-15
 ---
 
 # The region colour gives way by zoom
@@ -30,7 +30,7 @@ and band, and turns all three off at 0
 - At z10 one region fills most of a phone screen. A 50% fill over it hides
   the contours, labels and relief the reader zoomed in to read, and it says
   nothing a single label cannot.
-- The fill cannot simply vanish. Below z12 there are no terrain tiles to
+- The fill cannot simply vanish. Below z11 there are no terrain tiles to
   paint slopes from, and outside Switzerland there are none at any zoom, so
   something has to keep the day's level on screen. The band and label do it
   without covering the ground.

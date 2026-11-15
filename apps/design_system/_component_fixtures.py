@@ -3719,7 +3719,7 @@ SEASON_SCRUBBER_VARIANTS: tuple[dict[str, Any], ...] = (
 # map; here each variant sets them, across the map's range of z4 to z18.
 # The gates are the ones window.pwaZoomGates publishes on a page with every
 # layer: the ski-touring routes from z9, the region selector at z10 and
-# below, the rest zones from z11, the terrain overlay from z12 and the
+# below, the rest zones from z10, the terrain overlay from z11 and the
 # route slope angle from z14. All five are named on every variant, bold
 # where the camera's zoom makes them available — switched on or not — in
 # the label column, each tied to its level by a curve. The labels are
@@ -3839,8 +3839,8 @@ def _zoom_variant(
     ticks = [
         _zoom_tick("ski_routes", "SAC ski touring", 9, camera),
         _zoom_tick("region_select", "Region selector", 10, camera, up_to=True),
-        _zoom_tick("rest_zones", "Wildlife rest zones", 11, camera),
-        _zoom_tick("terrain_filter", "Steep terrain", 12, camera),
+        _zoom_tick("rest_zones", "Wildlife rest zones", 10, camera),
+        _zoom_tick("terrain_filter", "Steep terrain", 11, camera),
         _zoom_tick("route_slopes", "Route slope angle", 14, camera),
     ]
     level_ys = [_zoom_level_y(tick["zoom"]) for tick in ticks]

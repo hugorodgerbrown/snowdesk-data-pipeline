@@ -730,7 +730,7 @@ Optional context:
                         <ul class="basemap-menu-group" role="group" aria-label='{% trans "Conditions" %}'>
                             {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_bulletins icon="danger" master=True checked=map_default_opacity_step only %}
                             {# "Sync problem terrain": the bulletin drawn on the   #}
-                            {# ground, from z12. ON by default (map.js). It dims    #}
+                            {# ground, from z11. ON by default (map.js). It dims    #}
                             {# while the bulletins are off, with its switch live    #}
                             {# (map_basemap_picker.js). Steep terrain, which took   #}
                             {# precedence over it, is Terrain's now.                #}
@@ -2436,7 +2436,7 @@ Optional context:
     {% include "includes/_overlay_banner.html" with variant="floating" id="locate-failed-banner" position="top" icon="location-off" title=locate_failed_title title_id="locate-failed-banner-title" body=locate_failed_body cta_id="locate-retry" cta_label=locate_failed_cta aria_live="polite" dismissible=True %}
     {% if terrain_filter_eligible %}
         {# SNOW-1378: "Now showing the bulletin's slopes". Since SNOW-1377   #}
-        {# the bulletin's slopes paint from z12 by default and the region   #}
+        {# the bulletin's slopes paint from z11 by default and the region   #}
         {# colour drops out, so the surface changes by itself as a reader   #}
         {# zooms in. static/js/map_slopes_notice.js shows this card the     #}
         {# first time a device's map settles there, once per device; it     #}

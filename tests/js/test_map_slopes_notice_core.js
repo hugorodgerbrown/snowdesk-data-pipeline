@@ -2,7 +2,7 @@
  * tests/js/test_map_slopes_notice_core.js — when the map says the
  * bulletin's slopes have taken over (SNOW-1378).
  *
- * The card shows once per device, the first time the map settles at z12 or
+ * The card shows once per device, the first time the map settles at z11 or
  * closer with the bulletin's slopes drawn over a country the tiles cover
  * and nothing else on screen. Each condition is a way it could appear over
  * a map that is not showing what it says, or interrupt the reader, so
@@ -62,9 +62,9 @@ describe('claim', () => {
     expect(storage.items.has(core.SEEN_KEY)).toBe(true);
   });
 
-  it('does not show below z12', () => {
-    expect(core.claim({ ...base, zoom: 11.99 }, storage)).toBe(false);
-    expect(core.claim({ ...base, zoom: 12 }, storage)).toBe(true);
+  it('does not show below z11', () => {
+    expect(core.claim({ ...base, zoom: 10.99 }, storage)).toBe(false);
+    expect(core.claim({ ...base, zoom: 11 }, storage)).toBe(true);
   });
 
   it('does not show with the layer off or Steep terrain on', () => {

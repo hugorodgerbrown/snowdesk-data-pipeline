@@ -411,7 +411,7 @@ describe('the problem-terrain switch', () => {
     <div data-testid="region-sheet-terrain">
       <input type="checkbox" id="region-sheet-terrain-toggle">
       <div data-region-sheet-terrain-key hidden></div>
-      <span data-panel-overlay-toggle-detail>From zoom 12, Switzerland</span>
+      <span data-panel-overlay-toggle-detail>From zoom 11, Switzerland</span>
     </div>`;
 
   /** A bridge whose state the test drives, as map.js's would. */
@@ -437,7 +437,7 @@ describe('the problem-terrain switch', () => {
     const input = /** @type {HTMLInputElement} */ (sheet.querySelector('#region-sheet-terrain-toggle'));
     expect(input.checked).toBe(true);
     expect(sheet.querySelector('[data-region-sheet-terrain-key]').hidden).toBe(false);
-    // SNOW-1377: "From zoom 12, Switzerland" is fixed text, rendered shown.
+    // SNOW-1377: "From zoom 11, Switzerland" is fixed text, rendered shown.
     expect(sheet.querySelector('[data-panel-overlay-toggle-detail]').hidden).toBe(false);
   });
 

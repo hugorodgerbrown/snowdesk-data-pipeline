@@ -5579,11 +5579,12 @@
         id: BULLETIN_TERRAIN_LAYER_ID,
         type: 'raster',
         source: BULLETIN_TERRAIN_SOURCE_ID,
-        // The source's minzoom does not stop it drawing at z11: its tiles
-        // are 256 px, so MapLibre asks for z12 tiles one map zoom early. The
-        // regions' fills drop out only from z12 (syncBulletinTerrainFill),
-        // so without this the danger fill and the terrain both drew at z11.
-        minzoom: TERRAIN_CORE.MIN_ZOOM,
+        // The source's minzoom does not gate drawing: its tiles are 256 px,
+        // so MapLibre asks for z12 tiles from about map zoom 10.5. The layer
+        // starts at z11 with Steep terrain (the same tiles), and so does the
+        // regions' fill drop-out (syncBulletinTerrainFill), so the danger
+        // fill and the slopes never both draw.
+        minzoom: TERRAIN_CORE.DRAW_MIN_ZOOM,
         layout: { visibility: bulletinTerrainShown() ? 'visible' : 'none' },
         paint: {
           // The Bulletin opacity step, as the region fill (14 Nov 2026);
@@ -5603,7 +5604,7 @@
 
   /**
    * Drop the danger fill of every painted region while the layer shows and
-   * the camera is at the tiles' zoom, and bring back every other. Written
+   * the camera is at the layer's zoom (z11), and bring back every other. Written
    * as a difference, so a call that changes nothing writes nothing.
    *
    * @param {boolean} [reset] The regions source was rebuilt (a basemap
@@ -5613,7 +5614,7 @@
   const syncBulletinTerrainFill = (reset = false) => {
     if (!map.getSource('regions')) return;
     if (reset) bulletinTerrainHidden = new Set();
-    bulletinTerrainAtZoom = map.getZoom() >= TERRAIN_CORE.MIN_ZOOM;
+    bulletinTerrainAtZoom = map.getZoom() >= TERRAIN_CORE.DRAW_MIN_ZOOM;
     const want = new Set();
     if (bulletinTerrainShown() && bulletinTerrainAtZoom && bulletinTerrainDay) {
       for (const r of bulletinTerrainDay.regions) want.add(r.featureId);
@@ -5731,27 +5732,27 @@
   };
 
   /**
-   * Switching on below the tiles' zoom would draw nothing, so take the
-   * camera to the region's middle at the first zoom that has tiles. Only on
+   * Switching on below the layer's zoom would draw nothing, so take the
+   * camera to the region's middle at the first zoom the layer draws. Only on
    * the reader's own press in a region's sheet.
    *
    * @param {string} regionId
    * @returns {void}
    */
   const zoomToBulletinTerrain = (regionId) => {
-    if (map.getZoom() >= TERRAIN_CORE.MIN_ZOOM) return;
+    if (map.getZoom() >= TERRAIN_CORE.DRAW_MIN_ZOOM) return;
     const feature = FEATURE_BY_REGION_ID[regionId];
     if (!feature) return;
     const bbox = BULLETIN_TERRAIN_CORE.ringsBBox(BULLETIN_TERRAIN_CORE.ringsOf(feature.geometry));
     if (!bbox) return;
-    map.easeTo({ center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2], zoom: TERRAIN_CORE.MIN_ZOOM });
+    map.easeTo({ center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2], zoom: TERRAIN_CORE.DRAW_MIN_ZOOM });
   };
 
   if (BULLETIN_TERRAIN_ELIGIBLE) {
-    // The fills drop out only at the tiles' zoom, so a zoom across z12 is a
+    // The fills drop out only from the layer's zoom, so a zoom across z11 is a
     // sync. A zoom inside one side of it writes nothing.
     map.on('zoomend', () => {
-      if ((map.getZoom() >= TERRAIN_CORE.MIN_ZOOM) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
+      if ((map.getZoom() >= TERRAIN_CORE.DRAW_MIN_ZOOM) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
     });
 
     // currentDisplayedDate is updated by an earlier listener (registration
@@ -8542,7 +8543,7 @@
   //   rest_zones — FOEN's wildlife rest zones from REST_ZONES_MINZOOM
   //     (z10, SNOW-1384), on the same pages as ski_routes.
   //   problem_terrain — the bulletin's problem slopes from
-  //     TERRAIN_CORE.MIN_ZOOM (z12), where its tiles start (SNOW-1421: its
+  //     TERRAIN_CORE.DRAW_MIN_ZOOM (z11), with Steep terrain (SNOW-1421: its
   //     row moved to the menu's first level, so it carries the gate too).
   //     Named only on a page that has the layer, behind the map_modes flag
   //     that moved the row.
@@ -8555,7 +8556,7 @@
     ...(SKI_ROUTES_ELIGIBLE ? [Object.freeze({ key: 'rest_zones', zoom: REST_ZONES_MINZOOM })] : []),
     Object.freeze({ key: 'terrain_filter', zoom: TERRAIN_CORE ? TERRAIN_CORE.DRAW_MIN_ZOOM : 11 }),
     ...(PROBLEM_TERRAIN_ENABLED && MAP_MODES_ENABLED && TERRAIN_CORE
-      ? [Object.freeze({ key: 'problem_terrain', zoom: TERRAIN_CORE.MIN_ZOOM })]
+      ? [Object.freeze({ key: 'problem_terrain', zoom: TERRAIN_CORE.DRAW_MIN_ZOOM })]
       : []),
     Object.freeze({ key: 'route_slopes', zoom: ROUTE_SLOPE_MINZOOM }),
   ]);

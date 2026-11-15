@@ -25,7 +25,7 @@ describes its problems, not a hazard map.
 
 ``static/js/map_region_sheet.js`` binds the switch to
 ``window.pwaBulletinTerrain`` (map.js) and shows the strip under it while
-it is on. The switch's second line, "From zoom 12, Switzerland", is fixed
+it is on. The switch's second line, "From zoom 11, Switzerland", is fixed
 and always shown, as the layers-menu row's is (SNOW-1377; it replaced the
 "Zoom in on the map to see it" hint that showed only while zoomed out).
 
@@ -44,7 +44,7 @@ Context (from apps.map.region_sheet.region_sheet_partial):
 {% endcomment %}
 <div class="rounded-tag bg-tag" data-testid="region-sheet-terrain">
     {% translate "Sync with map terrain" as terrain_label %}
-    {% translate "From zoom 12, Switzerland" as terrain_detail %}
+    {% translate "From zoom 11, Switzerland" as terrain_detail %}
     {% include "includes/_map_overlay_toggle.html" with id="region-sheet-terrain-toggle" label=terrain_label detail=terrain_detail detail_shown=True %}
     <details class="group border-t border-border mx-3 py-2" data-region-sheet-terrain-key hidden>
         <summary class="flex cursor-pointer select-none list-none items-center [&::-webkit-details-marker]:hidden gap-1 text-xs font-medium text-text-1">

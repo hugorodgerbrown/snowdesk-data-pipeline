@@ -3133,7 +3133,7 @@ def test_slopes_notice_renders_hidden_with_its_strings() -> None:
     """SNOW-1378: the card, its copy and its fallback key render, hidden.
 
     map_slopes_notice.js shows it once per device, the first time the map
-    settles at z12 or closer over the bulletin's slopes.
+    settles at z11 or closer over the bulletin's slopes.
     """
     content = Client().get(reverse("public:map")).content.decode()
     start = content.index('id="map-slopes-notice"')
