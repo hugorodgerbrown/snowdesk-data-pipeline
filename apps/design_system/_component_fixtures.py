@@ -3950,14 +3950,6 @@ MAP_RELIEF_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-MAP_BASEMAP_WASH_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "The default every reader sees — staff only",
-        "context": {"static": True},
-    },
-)
-
-
 MAP_COMPASS_VARIANTS: tuple[dict[str, Any], ...] = (
     _compass_variant("North-up, as the map boots", 0),
     _compass_variant("Turned 40° east — the needle swings back west", 40),

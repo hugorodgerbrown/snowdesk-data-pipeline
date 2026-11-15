@@ -67,7 +67,6 @@ from apps.design_system._component_fixtures import (
     HOME_3D_CARD_VARIANTS,
     HOURLY_CHART_VARIANTS,
     MAP_3D_TEST_PANEL_VARIANTS,
-    MAP_BASEMAP_WASH_TUNING_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
@@ -1680,25 +1679,6 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         partial="public/partials/_map_3d_test_panel.html",
         variants=MAP_3D_TEST_PANEL_VARIANTS,
         panel_layout="two-col",
-    ),
-    FoundationCategory(
-        slug="map-basemap-wash-tuning-panel",
-        label="Basemap wash tuning panel",
-        description=(
-            "Tune how much Conditions quietens the basemap (staff only): a "
-            "form panel on the overlay sheet, opened from the map's '?' menu "
-            "for a staff reader in map_modes. Docked on the left on a "
-            "desktop, sliding up on a phone; no detents. One slider, the "
-            "wash over the basemap (0–90 %), repaints it as it moves and is "
-            "saved on this device; Reset goes back to the 50 % every other "
-            "reader sees. Filled on /map/ by "
-            "static/js/map_basemap_wash_tuning.js from the body's "
-            "<template>. Static here."
-        ),
-        kind="components",
-        partial="public/partials/_map_basemap_wash_tuning_panel.html",
-        variants=MAP_BASEMAP_WASH_TUNING_PANEL_VARIANTS,
-        panel_layout="stack",
     ),
     FoundationCategory(
         slug="map-relief-tuning-panel",

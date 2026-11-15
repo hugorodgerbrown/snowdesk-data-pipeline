@@ -2462,27 +2462,8 @@ html[data-route-drawing] #map-slopes-notice {
 /* Each mode in its own colour (Hugo, 15 Nov 2026: the two modes looked
    almost the same on a day with no bulletins). Conditions is the
    status-info blue and Terrain the status-success green, the pair the
-   layers menu's mode blocks already use. The active segment of the date
-   row's toggle takes the colour, and a thin frame of it runs round the
-   map, under every control (pointer-events: none). In Conditions the
-   basemap is quietened too: static/js/map_basemap_wash.js. */
-:root[data-map-mode] #map::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    box-shadow: inset 0 0 0 3px var(--map-mode-colour);
-}
-
-:root[data-map-mode="dated"] #map {
-    --map-mode-colour: var(--color-status-info-text);
-}
-
-:root[data-map-mode="terrain"] #map {
-    --map-mode-colour: var(--color-status-success-text);
-}
-
+   layers menu's mode blocks already use, on the active segment of the
+   date row's toggle. */
 :root[data-map-mode="dated"] .map-date-control,
 :root[data-map-mode="dated"] .map-day-step {
     background: var(--color-status-info-bg);

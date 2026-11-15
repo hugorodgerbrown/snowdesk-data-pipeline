@@ -21,12 +21,6 @@ run it again:
                                 ('snowdesk:map-3d-test-requested',
                                 map_3d_test.js; SNOW-1456), only for a
                                 reader with the 3D view (map_3d_view)
-  Tune the map                  the staff panel that tunes how much
-                                Conditions quietens the basemap
-                                ('snowdesk:map-basemap-wash-tuning-requested',
-                                map_basemap_wash_tuning.js), only for a
-                                staff reader in map_modes
-                                (basemap_wash_tuning)
   Tune the relief               the staff panel that tunes the relief past
                                 the border
                                 ('snowdesk:map-relief-tuning-requested',
@@ -156,22 +150,6 @@ first item to show, and the "?" keeps going straight to help mode.
                             <span
                                 class="map-tour-offer-option-sub"
                             >{% trans "See how well this phone draws the mountains in relief. About 30 seconds." %}</span>
-                        </span>
-                    </button>
-                </li>
-            {% endif %}
-            {% if basemap_wash_tuning %}
-                <li>
-                    <button type="button" class="map-tour-offer-option" data-help-menu="basemap-wash-tuning">
-                        <span
-                            class="map-tour-offer-option-icon"
-                            aria-hidden="true"
-                        >{% include "includes/_icon_layers.html" with size=20 %}</span>
-                        <span class="map-tour-offer-option-text">
-                            <span class="map-tour-offer-option-title">{% trans "Tune the map" %}</span>
-                            <span
-                                class="map-tour-offer-option-sub"
-                            >{% trans "Staff only: how much Conditions quietens the basemap." %}</span>
                         </span>
                     </button>
                 </li>

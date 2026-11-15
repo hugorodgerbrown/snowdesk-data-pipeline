@@ -327,10 +327,6 @@ def map_page(request: HttpRequest) -> HttpResponse:
             "alert_list_url": alert_list_url(request),
             # SNOW-1394: the Dated / Terrain toggle, behind its flag.
             "map_modes_enabled": modes_enabled,
-            # Staff may tune how much Conditions quietens the basemap on
-            # their own device ("?" menu → Tune the map); every other reader
-            # gets the default (basemap_wash_core.DEFAULT_STRENGTH).
-            "basemap_wash_tuning": modes_enabled and request.user.is_staff,
             # SNOW-1449: inside both flags the roundel tilts this map into
             # 3D; the view needs the modes as well. SNOW-1453: the one gate,
             # shared with /offline/'s elevation template. SNOW-1450: the

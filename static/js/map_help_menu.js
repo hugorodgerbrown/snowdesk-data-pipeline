@@ -12,8 +12,6 @@
  *   Test 3D on this device         → 'snowdesk:map-3d-test-requested',
  *                                    which map_3d_test.js answers
  *                                    (SNOW-1456; only with the 3D view).
- *   Tune the map                   → 'snowdesk:map-basemap-wash-tuning-requested',
- *                                    which map_basemap_wash_tuning.js answers
  *   Tune the relief                → 'snowdesk:map-relief-tuning-requested',
  *                                    which map_relief_tuning.js answers
  *                                    (staff only, past the border).
@@ -95,8 +93,7 @@
       document.dispatchEvent(new CustomEvent('snowdesk:map-3d-test-requested'));
     } else if (choice === 'relief-tuning') {
       document.dispatchEvent(new CustomEvent('snowdesk:map-relief-tuning-requested'));
-    } else if (choice === 'basemap-wash-tuning') {
-      document.dispatchEvent(new CustomEvent('snowdesk:map-basemap-wash-tuning-requested'));
+
     } else if (choice === 'key') {
       // After this click has finished bubbling: the card's own outside-tap
       // dismiss would read it as a tap away and close what just opened.
