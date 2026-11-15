@@ -1,11 +1,18 @@
 ---
 name: resorts-appear-from-z8
 description: Resort dots (resorts-pin) start at z8 via RESORT_PIN_MIN_ZOOM, resortPinFilter; pinned resorts at every zoom; reverses SNOW-543
-status: current
-last-reviewed: 2026-11-10
+status: historical
+last-reviewed: 2026-11-15
 ---
 
 # Resort dots start at z8
+
+> **Superseded on 2026-11-15** by
+> [resorts-are-not-a-map-layer](resorts-are-not-a-map-layer.md)
+> (SNOW-1504). Resorts are no longer a map layer: there is no Resorts
+> switch and no zoom gate. The map draws the reader's saved resorts and
+> the one they asked for, at every zoom. `RESORT_PIN_MIN_ZOOM` and
+> `resortPinFilter` are gone.
 
 **Decision (Hugo, 10 Nov 2026).** The resorts layer (`resorts-pin`) draws
 nothing below z8 (`RESORT_PIN_MIN_ZOOM` in `static/js/map.js`). A pinned

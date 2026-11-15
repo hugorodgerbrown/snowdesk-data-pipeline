@@ -1,8 +1,8 @@
 ---
 name: a-pinned-resort-is-found-in-search
-description: Why pinned resorts and dropped pins are found in search, resorts drawn blue (buildPinnedResortEntries, buildPinEntries, showFavourite)
+description: Pinned resorts and dropped pins found in search; resorts drawn blue, always on (buildPinnedResortEntries, buildPinEntries, showFavourite)
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-15
 ---
 
 # A pinned resort is found in search, and drawn as a blue resort dot
@@ -16,9 +16,13 @@ last-reviewed: 2026-11-10
   SNOW-1481 retired it for Saved › Places (`favourites:places`), which lists
   every kind.
 - **Drawn as a resort, not a favourite.** The resorts layer paints a pinned
-  resort's dot in the favourites blue (`applyFavouritedResortColour`); the
+  resort's dot in the favourites blue (`applyResortPinFilter`); the
   star layer draws dropped pins only (`DROPPED_PIN_FILTER`). It reverses
   SNOW-499, which hid a favourited resort's dot and drew a star instead.
+- **Always on, with no switch (SNOW-1504).** Resorts are no longer a map
+  layer, so a pinned resort's blue dot is drawn at every zoom whatever is
+  switched on, and opens its sheet when tapped
+  ([resorts-are-not-a-map-layer](resorts-are-not-a-map-layer.md)).
 
 ## Why
 
@@ -29,8 +33,9 @@ different colour".
 
 C's cost in the mock-up was that the panel's "Show on the map" would hide
 stars the panel no longer listed. The amendment removes it: a pinned resort
-is a resort, so it is on the map exactly when the resorts are, and the
-panel's switch governs only what the panel lists. Each saved thing now has
+is a resort, so it is on the map exactly when the resorts are — since
+SNOW-1504, always — and the panel's switch governs only what the panel
+lists. Each saved thing now has
 one list (pins → panel, resorts and regions → search) and one marker. It is
 the move SNOW-814 made for region pins, for the same reason.
 
