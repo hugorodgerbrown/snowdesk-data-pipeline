@@ -778,3 +778,53 @@ describe('in Terrain (SNOW-1422)', () => {
     }
   });
 });
+
+// SNOW-1504: map.js draws the one resort the reader asked for while its
+// sheet is the one open, so the sheet says whenever it moves.
+describe('snowdesk:place-sheet-changed', () => {
+  /** @type {Array<?{kind: string, id: string}>} */
+  let seen;
+  const record = (/** @type {Event} */ ev) => seen.push(/** @type {CustomEvent} */ (ev).detail);
+
+  beforeEach(() => {
+    seen = [];
+    document.addEventListener('snowdesk:place-sheet-changed', record);
+  });
+
+  afterEach(() => {
+    document.removeEventListener('snowdesk:place-sheet-changed', record);
+  });
+
+  it('names each place it opens, and the next one it switches to', () => {
+    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier', name: 'Verbier' });
+    window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' });
+    expect(seen).toEqual([
+      { kind: 'resort', id: 'verbier' },
+      { kind: 'favourite', id: 'abc-123' },
+    ]);
+  });
+
+  it('says null when it closes', () => {
+    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
+    seen = [];
+    window.pwaPlaceSheet.close();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((detail) => detail === null)).toBe(true);
+  });
+
+  it('says null when it closes by another route than close()', () => {
+    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
+    seen = [];
+    // The route overlays.js takes for Escape, an outside tap or another
+    // overlay opening: the element is hidden, then the sheet is told.
+    sheet.setAttribute('hidden', '');
+    document.dispatchEvent(new CustomEvent('overlay:dismissed', { detail: { overlay: sheet } }));
+    expect(seen).toEqual([null]);
+  });
+
+  it('says nothing for a place it declines', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' });
+    expect(seen).toEqual([]);
+  });
+});
