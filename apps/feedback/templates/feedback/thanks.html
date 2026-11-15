@@ -25,7 +25,7 @@ Context:
             {% trans "Thank you" as page_heading %}
             {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="feedback-thanks-heading" %}
             <p class="text-text-2 text-sm mb-6 leading-prose">
-                {% trans "Got it. I read every message, and if you left an email I'll reply. Anything else, send another: there's no limit to what you can tell me." %}
+                {% trans "Got it. I read every message, and I'll email you if there's something to follow up. Anything else, send another: there's no limit to what you can tell me." %}
             </p>
             {% if from_path %}
                 {% trans "Back to where you were" as back_label %}

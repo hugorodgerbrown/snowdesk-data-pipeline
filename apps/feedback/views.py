@@ -11,9 +11,11 @@ it is a same-site path; otherwise the Referer's path stands in, and
 otherwise nothing. The thank-you page links back to it, so sending
 feedback never strands anyone.
 
-A filled-in honeypot gets the same redirect as a real message and stores
-nothing. A rate-limited request gets the page back with a plain sentence,
-status 429.
+Spam: a filled-in honeypot or a missing or forged ``started`` token gets
+the same redirect as a real message and stores nothing; a form sent faster
+than a person writes comes back asking for Send again
+(apps/feedback/forms.py). Two rate limits per IP, a burst limit and an
+hourly one, give the page back with a plain sentence and status 429.
 """
 
 from __future__ import annotations
@@ -34,8 +36,10 @@ from apps.public.release import release_label
 
 logger = logging.getLogger(__name__)
 
-# Submissions per IP before the form says "slow down".
+# Submissions per IP before the form says "slow down": a burst limit, and
+# an hourly one that a script working slowly still meets.
 FEEDBACK_RATE: str = "5/m"
+FEEDBACK_HOURLY_RATE: str = "20/h"
 
 # The longest ``from`` path kept; the column is this wide.
 _PAGE_MAX: int = 500
@@ -92,6 +96,7 @@ def _account_email(request: HttpRequest) -> str:
 
 @require_http_methods(["GET", "POST"])
 @ratelimit(key="ip", rate=FEEDBACK_RATE, method="POST", block=False)
+@ratelimit(key="ip", rate=FEEDBACK_HOURLY_RATE, method="POST", block=False)
 def feedback(request: HttpRequest) -> HttpResponse:
     """Show the feedback form, or take a message and say thanks.
 
@@ -109,7 +114,7 @@ def feedback(request: HttpRequest) -> HttpResponse:
 
     if request.method == "POST":
         from_path = safe_from_path(request, request.POST.get("from"))
-        form = FeedbackForm(request.POST)
+        form = FeedbackForm(request.POST, account_email=account_email)
         if getattr(request, "limited", False):
             rate_limited = True
             status = 429
@@ -117,14 +122,14 @@ def feedback(request: HttpRequest) -> HttpResponse:
             if not form.is_bot:
                 submit_feedback(
                     message=form.cleaned_data["message"],
-                    email=account_email or form.cleaned_data["email"],
+                    email=form.cleaned_data["email"],
                     user=request.user if request.user.is_authenticated else None,
                     page=from_path,
                     release=release_label(),
                     user_agent=request.headers.get("User-Agent", ""),
                 )
             else:
-                logger.info("Feedback honeypot filled; discarded")
+                logger.info("Feedback looked automated; discarded")
             thanks = reverse("feedback:thanks")
             if from_path:
                 thanks = f"{thanks}?{urlencode({'from': from_path})}"
@@ -135,7 +140,7 @@ def feedback(request: HttpRequest) -> HttpResponse:
         from_path = safe_from_path(
             request, request.GET.get("from") or request.headers.get("Referer")
         )
-        form = FeedbackForm()
+        form = FeedbackForm(account_email=account_email)
 
     return render(
         request,
