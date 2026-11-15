@@ -36,7 +36,7 @@ const MARKUP = `
         <section data-legend-key="ski_tours">Tours</section>
         <section data-legend-key="routes" hidden>Routes</section>
         <section data-legend-key="pins">
-          <div data-legend-item="pin-resort"></div>
+          <div data-legend-item="pin-pinned"></div>
           <div data-legend-item="pin-favourite"></div>
         </section>
         <p data-legend-empty hidden>Nothing</p>
@@ -101,6 +101,7 @@ afterEach(() => {
   delete window.pwaBulletinsLayer;
   delete window.pwaTerrainFilter;
   delete window.pwaMapModeState;
+  delete window.pwaFavouritedResorts;
   globalThis.MAP = null;
 });
 
@@ -144,6 +145,22 @@ describe('the first tier', () => {
     await new Promise((resolve) => requestAnimationFrame(() => resolve()));
     expect(outOfView(key('routes'))).toBe(false);
     expect(document.querySelector('[data-legend-on="routes"]').hidden).toBe(false);
+  });
+
+  it('keys a saved resort as Pinned, and the one asked for not at all (SNOW-1504)', () => {
+    window.pwaFavouritedResorts = {
+      stateFor: (slug) => ({ favourited: slug === 'verbier' }),
+    };
+    features['resorts-pin'] = [{ properties: { id: 'zermatt' } }];
+    open();
+    // The picked resort alone, unsaved: no pins key.
+    expect(outOfView(key('pins'))).toBe(true);
+    document.getElementById('map-legend-toggle').click();
+    features['resorts-pin'] = [{ properties: { id: 'zermatt' } }, { properties: { id: 'verbier' } }];
+    open();
+    expect(outOfView(key('pins'))).toBe(false);
+    expect(outOfView(item('pin-pinned'))).toBe(false);
+    expect(outOfView(item('pin-favourite'))).toBe(true);
   });
 
   it('says so when nothing in view needs a key', () => {

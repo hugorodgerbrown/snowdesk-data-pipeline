@@ -469,13 +469,18 @@ def test_help_mode_links_each_card_to_a_help_topic() -> None:
 
 
 @pytest.mark.django_db
-def test_map_page_renders_resorts_legend_entry() -> None:
-    """SNOW-78: the danger-scale legend includes a Resorts entry."""
+def test_map_legend_has_no_resort_row_and_keeps_pinned() -> None:
+    """SNOW-1504: the legend's "Resort" row goes with the layer.
+
+    The "Pinned" row for a saved resort's blue dot stays.
+    """
     client = Client()
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    assert 'data-testid="map-legend-resorts"' in content
-    assert "map-legend-pin" in content
+    assert 'data-testid="map-legend-resorts"' not in content
+    assert 'data-legend-item="pin-resort"' not in content
+    assert 'data-testid="map-legend-pinned-resorts"' in content
+    assert "map-legend-pin--pinned" in content
 
 
 @pytest.mark.django_db

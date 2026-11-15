@@ -69,7 +69,7 @@ describe('legendState', () => {
 
   it('marks a switched-on layer On with nothing of it in view or at this zoom', () => {
     const { on, keys } = core.legendState({
-      switchedOn: { rest_zones: true, community_reports: true, resorts: true },
+      switchedOn: { rest_zones: true, community_reports: true, favourites: true },
       problemTerrainOn: true,
       terrainFilterOn: true,
       rendered: {},
@@ -137,20 +137,34 @@ describe('legendState', () => {
   });
 
   it('keys a pinned resort only when one is in view, favourites on their own', () => {
-    const resorts = core.legendState({ rendered: { resorts: [feature({ id: 'verbier' })] } });
-    expect(resorts.keys.pins).toBe(true);
-    expect(resorts.items).toMatchObject({
-      'pin-resort': true, 'pin-pinned': false, 'pin-favourite': false,
-    });
     const pinnedOnly = core.legendState({
       isPinnedResort: (slug) => slug === 'verbier',
       rendered: { resorts: [feature({ id: 'verbier' })] },
     });
-    expect(pinnedOnly.items).toMatchObject({ 'pin-resort': false, 'pin-pinned': true });
+    expect(pinnedOnly.keys.pins).toBe(true);
+    expect(pinnedOnly.on.pins).toBe(true);
+    expect(pinnedOnly.items).toMatchObject({ 'pin-pinned': true, 'pin-favourite': false });
     const pins = core.legendState({ rendered: { favourites: [feature({})] } });
-    expect(pins.items).toMatchObject({
-      'pin-resort': false, 'pin-pinned': false, 'pin-favourite': true,
+    expect(pins.items).toMatchObject({ 'pin-pinned': false, 'pin-favourite': true });
+  });
+
+  it('has no plain resort row, and the one resort asked for keys nothing (SNOW-1504)', () => {
+    // The resort the reader picked is drawn, unsaved: no row describes it,
+    // and on its own it shows no pins key, whatever is switched on.
+    const picked = core.legendState({
+      isPinnedResort: () => false,
+      switchedOn: { resorts: true },
+      rendered: { resorts: [feature({ id: 'zermatt' })] },
     });
+    expect(picked.keys.pins).toBe(false);
+    expect(picked.on.pins).toBe(false);
+    expect(picked.items['pin-pinned']).toBe(false);
+    for (const view of [picked, core.legendState({}), core.legendState({
+      isPinnedResort: () => true,
+      rendered: { resorts: [feature({ id: 'verbier' })], favourites: [feature({})] },
+    })]) {
+      expect(view.items).not.toHaveProperty('pin-resort');
+    }
   });
 
   it('keys a ski tour\'s way up and down, and summits apart from huts', () => {
