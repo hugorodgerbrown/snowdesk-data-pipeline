@@ -15,7 +15,7 @@
  *   - switching "Sync with map terrain" on turns Steep terrain off — but
  *     not with the map_modes flag (SNOW-1421), where the two are in
  *     different modes: there a Steep terrain Conditions holds hides nothing
- *     and is never written, and the row carries a z12 zoom gate;
+ *     and is never written, and the row carries a z11 zoom gate;
  *   - a device that left the filter on in the retired "By bulletin" colour
  *     comes back with problem terrain on and the filter off, its own
  *     settings kept, and the carry-over runs once.
@@ -48,9 +48,12 @@ const REGIONS_GEOJSON = {
 // The day's one region, painted by a bulletin that describes no ground.
 const PROBLEM_TERRAIN = { date: DAY, bulletins: { b1: [] }, regions: { 'CH-4115': 'b1' } };
 
+/** The stub camera's zoom; z12 unless a case sets it before booting. */
+let cameraZoom = 12;
+
 /**
  * MapLibre stub recording layouts and feature state, with the sources the
- * layer reads and a camera at the tiles' zoom.
+ * layer reads and a camera at `cameraZoom`.
  *
  * @returns {object} The stub map.
  */
@@ -113,7 +116,7 @@ function stubMapLibre() {
     fitBounds: () => {},
     easeTo: () => {},
     flyTo: () => {},
-    getZoom: () => 12,
+    getZoom: () => cameraZoom,
     getCenter: () => ({ lng: 7.5, lat: 46.5 }),
     getBounds: () => ({
       getWest: () => 7, getSouth: () => 46, getEast: () => 8, getNorth: () => 47,
@@ -268,6 +271,7 @@ function watchSwitchWrites() {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  cameraZoom = 12;
 });
 
 afterAll(() => {
@@ -381,9 +385,9 @@ describe('with the map_modes flag, in Conditions (SNOW-1421)', () => {
     expect(localStorage.getItem(SWITCH_KEY)).toBe(null);
   });
 
-  it('names the sync among the zoom gates, at z12', async () => {
+  it('names the sync among the zoom gates, at z11 with Steep terrain', async () => {
     await boot({}, { modes: true });
-    expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 12, upTo: false });
+    expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 11, upTo: false });
   });
 });
 
@@ -399,9 +403,21 @@ describe('the zoom the slopes draw from', () => {
     expect(map.layerDef('terrain-filter-raster').minzoom).toBe(gate.zoom);
   });
 
-  it('keeps the problem-terrain slopes at z12, where the region fills drop out', async () => {
+  it('draws the problem-terrain slopes from z11, with Steep terrain: the same tiles', async () => {
     const map = await boot({});
-    expect(map.layerDef(RASTER).minzoom).toBe(12);
+    expect(map.layerDef(RASTER).minzoom).toBe(11);
+  });
+
+  it('drops the painted region\'s fill from z11, where the slopes start', async () => {
+    cameraZoom = 11;
+    const map = await boot({});
+    expect(regionPainted(map)).toBe(true);
+  });
+
+  it('keeps the region\'s fill below z11, where nothing paints', async () => {
+    cameraZoom = 10.9;
+    const map = await boot({});
+    expect(regionPainted(map)).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-15
 ---
 
 # Map page — functional specification
@@ -608,8 +608,8 @@ than discrete features, and a visitor who opened the map to read danger
 ratings did not ask for a second full-screen colour scheme underneath
 them.
 
-**Where it is blank.** Below **z12** nothing is drawn — the class tiles
-start there — and the sheet says "zoom in". Coverage is **Switzerland
+**Where it is blank.** Below **z11** nothing is drawn — the class tiles start at z12 and,
+being 256 px, draw from z11 — and the sheet says "zoom in". Coverage is **Switzerland
 only** (the class tileset's rectangle, 5.95–10.50°E); inside the rectangle
 but outside the survey the ground is **hatched**, and outside it the sheet
 says there is no terrain data. swisstopo's raster drew from z0 and covered
@@ -662,7 +662,7 @@ of eight wedges with an "All" centre, an elevation mountain over two lists
 ("Above" / "Below", 1,000–4,500 m in 100 m steps), the no-data key row and
 the caveat. While the filter is on, the row's second line shows a short
 summary ("3 aspects · 35°+ · above 2,400 m") or why the map is empty — **"zoom in"** below
-z12, **"outside coverage"** outside Switzerland; the menu header counts it
+z11, **"outside coverage"** outside Switzerland; the menu header counts it
 as a layer, and the legend shows a **Terrain filter** section: the summary
 in full ("N, NE, NW · 35°+ · above 2,400 m", led by "Slope classes" in the
 slope mode), then Matches the filter / No data, or the five slope classes /

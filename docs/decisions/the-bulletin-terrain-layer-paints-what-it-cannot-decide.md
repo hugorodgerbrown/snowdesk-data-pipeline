@@ -2,7 +2,7 @@
 name: the-bulletin-terrain-layer-paints-what-it-cannot-decide
 description: Problem terrain states, undescribed ground clear, Bulletin opacity step; Sync with map terrain, Steep terrain first; /api/problem-terrain/
 status: current
-last-reviewed: 2026-11-14
+last-reviewed: 2026-11-15
 ---
 
 # The problem-terrain layer paints what it cannot decide
@@ -32,10 +32,11 @@ states:
 Ground under 30°, level ground and everything outside a painted region is
 left transparent. Morning and afternoon issues are flattened and the worse
 drawn — the peak rule of `docs/compressed-views-rating-rule.md`. An empty
-aspect list matches every aspect. From z12, where the tiles start, each
-painted region's choropleth fill drops out (`feature-state` `terrain`), so
-a moderate problem's yellow is not read through a considerable region's
-orange; below z12 nothing paints and the choropleth shows as ever.
+aspect list matches every aspect. From z11, where Steep terrain starts on
+the same tiles, each painted region's choropleth fill drops out
+(`feature-state` `terrain`), so a moderate problem's yellow is not read
+through a considerable region's orange; below z11 nothing paints and the
+choropleth shows as ever (z12 until 15 Nov 2026, below).
 
 **Why.**
 
@@ -75,7 +76,7 @@ orange; below z12 nothing paints and the choropleth shows as ever.
   settings taken from the bulletins: the same class tiles, the same LRU,
   the same `paintTile`. Hugo found it hidden there (Layers → Basemap →
   Terrain filter → adjust → By bulletin) and not a filter at all: it is the
-  bulletin drawn another way, and from z12 it replaces the region colour.
+  bulletin drawn another way, and from z11 it replaces the region colour.
   So it is a row next to the bulletins it comes from (under Avalanche
   bulletins since SNOW-1266),
   with its own state, `overlayState.problem_terrain`
@@ -110,15 +111,21 @@ orange; below z12 nothing paints and the choropleth shows as ever.
   brings the slopes back; switching "Sync with map terrain" on turns the
   filter off. The switches read what is drawn, so they read off while the
   filter is on. This replaces SNOW-1370's "last tap wins".
-- **Held to z12 by the layer, not only the source.** The tiles are 256 px,
-  so MapLibre asks for z12 tiles at map zoom 11 and the source's `minzoom`
-  alone let the layer draw there, over a choropleth that only drops out
-  from z12 (Hugo, 23 Oct: both showed at z11). The layer carries
-  `minzoom: 12` too.
+- **Held to its zoom by the layer, not only the source.** The tiles are
+  256 px, so MapLibre asks for z12 tiles from about map zoom 10.5 and the
+  source's `minzoom` alone let the layer draw there, over a choropleth that
+  had not yet dropped out (Hugo, 23 Oct: both showed at z11). The layer
+  carries its own `minzoom`, and the fill drop-out uses the same number.
+- **From z11, with Steep terrain (Hugo, 15 Nov 2026).** The layer was held
+  to z12, a zoom after Steep terrain (z11, `TERRAIN_CORE.DRAW_MIN_ZOOM`).
+  The two read the same tiles, and the map's modes keep them apart, so
+  there was no reason for two zooms. The layer, the fill drop-out, the
+  "zoom in" jump, the zoom-scale gate, the slopes notice
+  (`map_slopes_notice_core.js`) and the copy all moved to z11 together.
 - **The region sheet's key is folded away.** The strip under the switch is
   a `<details>` that renders closed on every bulletin (Hugo, 23 Oct: a
   reader needs the key once). Its summary asks "What is problem terrain?". The switch's own second
-  line is "From zoom 12, Switzerland", always shown (SNOW-1377; it was a
+  line is "From zoom 11, Switzerland" (z12 until 15 Nov 2026), always shown (SNOW-1377; it was a
   zoom hint shown only while the map was too far out). Inside are one key
   row per line, the steep hatch named "Additional steep terrain (>30°)",
   and one sentence on what the highlight claims. The map legend's
@@ -136,8 +143,8 @@ orange; below z12 nothing paints and the choropleth shows as ever.
 
 - The layer sits ABOVE the choropleth, unlike the terrain filter, which
   sits under it: here the layer is the danger for the regions it paints.
-- Switching on from a region's sheet below z12 takes the camera to the
-  region's middle at z12, because the tiles start there.
+- Switching on from a region's sheet below z11 takes the camera to the
+  region's middle at z11, where the layer starts.
 - A failed tile gives the regions in it their danger fill back rather than
   leave them blank; a failed feed paints nothing and hides no fill.
 - **Offline** the feed is not precached: the browser's HTTP cache holds a

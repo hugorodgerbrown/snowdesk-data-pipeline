@@ -320,7 +320,7 @@ def _renders_mine(ground: Ground | None) -> bool:
 def slopes_notice_key_partial(request: HttpRequest, region_id: str) -> HttpResponse:
     """Render the slopes notice's colour key for one region and day (SNOW-1378).
 
-    The first time a device's map settles at z12 or closer over painted
+    The first time a device's map settles at z11 or closer over painted
     slopes, ``static/js/map_slopes_notice.js`` shows a card saying the
     region colour has given way to the bulletin's slopes, and names the
     marks with this key: the region sheet's own

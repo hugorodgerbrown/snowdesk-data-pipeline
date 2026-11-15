@@ -163,18 +163,19 @@ def test_the_library_panel_renders(staff_client: Client) -> None:
 
 
 def test_crowded_labels_are_spread_and_tied_to_their_levels() -> None:
-    """2026-11-02: z9–z12 crowd, so the labels fan out and a curve ties each back."""
+    """z9–z11 crowd, so the labels fan out and a curve ties each back."""
     context = _variant("At z12")["context"]
     rows = [tick["row"] for tick in context["zoom_ticks"]]
-    # ski_routes, region_select, rest_zones, terrain_filter, route_slopes:
-    # one group, 30px apart, centred on the levels they want.
-    assert rows == [196.0, 166.0, 136.0, 106.0, 76.0]
+    # ski_routes (z9), region_select and rest_zones (both z10), and
+    # terrain_filter (z11) fan out 30px apart round the levels they want;
+    # route_slopes (z14) has room, so it sits level with its gate.
+    assert rows == [205.0, 145.0, 175.0, 115.0, 80.0]
     html = render_to_string(PARTIAL, context)
     assert html.count('class="map-zoom-connector"') == len(rows)
-    assert 'style="top: 106.0px"' in html
+    assert 'style="top: 115.0px"' in html
     connector = html[html.index('data-zoom-connector="terrain_filter"') :]
     assert "data-reached" in connector[: connector.index(">")]
-    assert 'd="M44 120 C77 120 77 106 104 106"' in connector
+    assert 'd="M44 140 C77 140 77 115 104 115"' in connector
 
 
 def test_a_label_with_room_has_a_straight_connector() -> None:

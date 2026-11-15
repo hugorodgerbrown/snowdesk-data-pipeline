@@ -566,7 +566,7 @@ class TestProblemTerrainSwitch:
         detail = re.search(r"<span[^>]*data-panel-overlay-toggle-detail[^>]*>", toggle)
         assert detail is not None
         assert "hidden" not in detail.group(0)
-        assert "From zoom 12, Switzerland" in toggle
+        assert "From zoom 11, Switzerland" in toggle
         assert "Zoom in on the map to see it" not in toggle
 
     def test_key_and_explainer_start_closed(

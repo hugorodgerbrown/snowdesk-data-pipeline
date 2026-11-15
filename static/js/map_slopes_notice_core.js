@@ -3,9 +3,9 @@
  * slopes have taken over (SNOW-1378).
  *
  * Since SNOW-1377 the problem-terrain layer ("Sync with map terrain") is on
- * by default: from z12, in Switzerland, it paints the slopes the day's
+ * by default: from z11, in Switzerland, it paints the slopes the day's
  * bulletin describes, and each painted region's fill drops out. The map's
- * surface changes by itself as a reader zooms past z12, so the first time
+ * surface changes by itself as a reader zooms past z11, so the first time
  * a device's map settles there, a card says what has changed and names the
  * marks (Hugo, 2 Nov 2026). This module decides when; the DOM half,
  * static/js/map_slopes_notice.js, reads the map and shows the card.
@@ -28,8 +28,8 @@
 (function () {
   'use strict';
 
-  /** Where the layer starts to paint (bulletin_terrain_core.js, map.js). */
-  const MIN_ZOOM = 12;
+  /** Where the layer starts to paint (TERRAIN_CORE.DRAW_MIN_ZOOM in map.js). */
+  const MIN_ZOOM = 11;
   /** Countries the terrain-class tiles cover (apps/map/problem_terrain.py). */
   const TERRAIN_COUNTRIES = Object.freeze(['CH']);
   /** The device's record that the card has been shown. */

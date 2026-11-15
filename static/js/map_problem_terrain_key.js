@@ -7,7 +7,7 @@
  switch. While it paints, this module shows the legend's problem-terrain
  * section ([data-problem-terrain-legend]), the layer's key.
  *
- * It also wrote the menu row's second line ("From zoom 12, Switzerland", or
+ * It also wrote the menu row's second line ("From zoom 11, Switzerland", or
  * "No bulletin for this day", SNOW-1195). SNOW-1410 removed that line: on
  * the bulletins options page it only repeated the context (Hugo, 3 Nov 2026).
  *
