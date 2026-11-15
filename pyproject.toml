@@ -17,7 +17,7 @@ dependencies = [
     "psycopg[binary]>=3.3.4,<4",
     "dj-database-url>=3.1.2,<4",
     "whitenoise>=6.12.0,<7",
-    "gunicorn>=26.0.0,<27",
+    "gunicorn>=27.0.1,<28",
     "pyyaml>=6.0.3,<7",
     "bleach>=6.3.0,<7",
     "django-ratelimit>=4.1.0,<5",
@@ -85,7 +85,7 @@ lint = [
     # ruff ahead of the pre-commit pin and re-drift CI. Bump this and
     # .pre-commit-config.yaml's rev in lockstep (SNOW-512). See
     # docs/coding-standards.md §6.5.
-    "ruff==0.17.4",
+    "ruff==0.17.5",
     "djangofmt>=0.2.6,<1.2",
 ]
 sast = [
