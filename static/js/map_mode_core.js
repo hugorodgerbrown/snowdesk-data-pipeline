@@ -7,7 +7,7 @@
  * themselves: Steep terrain, SAC's ski tours and summits, and the wildlife
  * rest zones. Each mode holds the other's own layers off the map
  * (SNOW-1421; until then Terrain only took the dated ones away). The rest —
- * the region boundaries, resorts, the basemap, the field reports and the
+ * the region boundaries, the basemap, the field reports and the
  * reader's own data — is shared, drawn in both as its switch says. Neither
  * mode switches anything on (Hugo, 2 Nov 2026).
  *

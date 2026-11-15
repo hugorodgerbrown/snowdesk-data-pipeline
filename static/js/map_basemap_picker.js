@@ -727,7 +727,7 @@
         writeStorage(OVERLAY_STORAGE_KEY[overlayKey], String(next));
         if (MAP) {
           if (next && (overlayKey === 'l1' || overlayKey === 'l2'
-                       || overlayKey === 'resorts' || overlayKey === 'weather')) {
+                       || overlayKey === 'weather')) {
             // SNOW-235: First enable of a lazy overlay tier — delegate to the
             // main IIFE via snowdesk:overlay-load so it can fetch the GeoJSON,
             // install the layers, and then make them visible. The main IIFE
@@ -761,13 +761,6 @@
                   layerId, 'visibility', next ? 'visible' : 'none',
                 );
               }
-            }
-            // The weather symbols sit beside a resort pin rather than over
-            // it, but only while the pins are drawn: hiding them hands the
-            // symbols their own points back. Enabling goes through
-            // overlay-load above, which does the same on its way out.
-            if (overlayKey === 'resorts') {
-              document.dispatchEvent(new CustomEvent('snowdesk:resorts-hidden'));
             }
             // SNOW-1196: map_weather_window.js drops its "Forecast only" line
             // when the layer goes off. Enabling announces from map.js's

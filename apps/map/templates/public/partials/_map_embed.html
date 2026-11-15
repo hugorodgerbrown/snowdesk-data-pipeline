@@ -756,7 +756,6 @@ Optional context:
                         </li>
                     {% endif %}
                     {# Shared by both modes: one setting each. #}
-                    {% include "public/partials/_map_layers_switch_row.html" with key="resorts" label=_("Resorts") icon="resort" sync=True only %}
                     {% include "public/partials/_map_layers_options_row.html" with page="boundaries" label=layer_boundaries icon="boundary" master=True checked=map_default_boundary only %}
                     {% include "public/partials/_map_layers_options_row.html" with page="basemap" label=layer_basemap icon="map" only %}
                     {# What people made: shared too. Field observations are   #}
@@ -774,8 +773,8 @@ Optional context:
                     {# The order (Hugo, 3 Nov 2026): the dated layers first and   #}
                     {# together, since Terrain mode switches them off together —  #}
                     {# Avalanche bulletins, Weather, Boundaries — then the static #}
-                    {# ones: Resorts, Steep terrain and the ski-touring layers,    #}
-                    {# and the Basemap last.                                        #}
+                    {# ones: Steep terrain and the ski-touring layers, and the     #}
+                    {# Basemap last. Resorts are no row (SNOW-1504).               #}
                     {# The bulletins' switch is on while any opacity step above 0 #}
                     {# is checked: it is the old "Bulletins off" step, and        #}
                     {# switching it back on restores the step it was switched off #}
@@ -791,7 +790,6 @@ Optional context:
                     {# sits with the dated layers; not part of the bulletins (Hugo,   #}
                     {# 3 Nov 2026), so no longer on their page. ON by default.        #}
                     {% include "public/partials/_map_layers_switch_row.html" with key="community_reports" label=_("Field observations") icon="observation" sync=True only %}
-                    {% include "public/partials/_map_layers_switch_row.html" with key="resorts" label=_("Resorts") icon="resort" sync=True only %}
                     {% if terrain_filter_eligible %}
                         {% include "public/partials/_map_layers_steep_terrain_row.html" only %}
                     {% endif %}

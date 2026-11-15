@@ -197,10 +197,6 @@
   // _map_embed.html. A pinned resort's dot takes MARKER_FAVOURITE_COLOUR
   // instead (SNOW-1229).
   const RESORT_PIN_COLOUR = '#1a1a1a';
-  // Resort dots start at this zoom (Hugo, 10 Nov 2026): below it 157 dots
-  // bury Switzerland, and search finds any resort. A pinned resort is the
-  // exception and draws at every zoom (resortPinFilter).
-  const RESORT_PIN_MIN_ZOOM = 8;
   // Hoist to module scope so fetchBulletinGroupingsForDate() (defined before
   // the IIFE) can reach the URL that was read from the DOM here.
   BULLETIN_GROUPINGS_URL_MODULE = BULLETIN_GROUPINGS_URL;
@@ -484,10 +480,12 @@
   // it after a basemap swap.
   // Keys: the module-scope OVERLAY_STORAGE_KEY above.
   // L4 defaults to visible: hiding it leaves only the basemap and any
-  // active overlay tiers, which is intended. SNOW-78 resorts default off
-  // so the map opens uncluttered.
+  // active overlay tiers, which is intended. Resorts are not an overlay at
+  // all (SNOW-1504): the reader's saved resorts and the one they asked for
+  // are drawn, and nothing switches them
+  // (docs/decisions/resorts-are-not-a-map-layer.md).
   // SNOW-414: favourites defaults ON — a user's own saved pins should be
-  // visible without an extra toggle-hunt, unlike resorts (a public dataset).
+  // visible without an extra toggle-hunt.
   // SNOW-1290: community_reports defaults ON ("On the ground") — the
   // layer is only worth anything if people see it, and with the day-based
   // window it is a few pins, not a pile. SNOW-419 had it off.
@@ -515,7 +513,7 @@
   // 'bulletins' is the user's PREFERENCE; what is actually painted is that
   // AND-ed with any active suppression, held in bulletinsVisibility below.
   const overlayState = {
-    l1: false, l2: false, l4: true, bulletins: true, resorts: false,
+    l1: false, l2: false, l4: true, bulletins: true,
     favourites: true, community_reports: true,
     // SNOW-761: weather defaults OFF — a layer of
     // condition symbols over every station is an opt-in, not the state the
@@ -658,7 +656,7 @@
   // SNOW-473: this seed is re-run inside the ``styledata`` handler after a
   // basemap swap (search "SNOW-473") — keep the two blocks in sync when adding
   // an overlay key.
-  for (const key of ['resorts', 'weather', 'routes', 'terrain_filter', 'unsupported']) {
+  for (const key of ['weather', 'routes', 'terrain_filter', 'unsupported']) {
     overlayState[key] = readBoolStorage(OVERLAY_STORAGE_KEY[key], false);
   }
   // SNOW-1377: on unless switched off. A page without the terrain tiles has
@@ -2197,16 +2195,12 @@
   // inherit their parent region's bulletin via click-through). Halo +
   // white stroke keep the pin readable on every basemap and rating fill.
   //
-  // SNOW-543: pin size is the resort's curated ``tier``. No tier is
-  // hidden before another — the small resorts are frequently the ones
-  // with the most interesting terrain for this product. Below
-  // RESORT_PIN_MIN_ZOOM every resort is hidden alike, bar the pinned
-  // ones (resortPinFilter; docs/decisions/resorts-appear-from-z8.md).
+  // SNOW-543: pin size is the resort's curated ``tier``.
   //
-  // Visibility is owned by ``overlayState.resorts`` and applied at
-  // install time; toggle clicks (handled in the basemap-picker IIFE)
-  // call ``setLayoutProperty`` on the pin and label layer ids via
-  // ``OVERLAY_LAYERS.resorts`` (map_state.js, SNOW-897).
+  // SNOW-1504: resorts are not a switchable layer. Both layers are always
+  // visible and draw only the resorts in ``resortsDrawnFilter``: the
+  // reader's saved ones and the one they asked for
+  // (docs/decisions/resorts-are-not-a-map-layer.md).
   const installResortsLayer = (geojson) => {
     if (!geojson || map.getSource('resorts')) return;
     map.addSource('resorts', { type: 'geojson', data: geojson });
@@ -2214,9 +2208,9 @@
       id: 'resorts-pin',
       type: 'circle',
       source: 'resorts',
-      filter: resortPinFilter(),
+      filter: resortsDrawnFilter(),
       layout: {
-        visibility: overlayState.resorts ? 'visible' : 'none',
+        visibility: 'visible',
       },
       paint: {
         // SNOW-543: radius carries the curated tier, so Zermatt and a
@@ -2237,7 +2231,7 @@
           12, ['match', ['get', 'tier'], 'CORE', 9.5, 'MINOR', 5, 7],
         ],
         // A pinned (favourited) resort is the one exception, drawn in the
-        // favourites blue (SNOW-1229) — applyFavouritedResortColour sets the
+        // favourites blue (SNOW-1229) — applyResortPinFilter sets the
         // expression; this is the colour before any favourites are known.
         'circle-color': RESORT_PIN_COLOUR,
         'circle-stroke-color': '#ffffff',
@@ -2258,8 +2252,9 @@
       type: 'symbol',
       source: 'resorts',
       minzoom: 10,
+      filter: resortsDrawnFilter(),
       layout: {
-        visibility: overlayState.resorts ? 'visible' : 'none',
+        visibility: 'visible',
         'text-field': ['get', 'name'],
         'text-font': overlayTextFont,
         'text-size': 10,
@@ -2283,15 +2278,15 @@
     // Re-apply in case favourites data (and therefore favouritedResortIds)
     // was already known before this layer installed — and read it if not,
     // since with the favourites overlay off nothing else will.
-    applyFavouritedResortColour();
+    applyResortPinFilter();
     loadFavouritesFeed();
   };
 
   // Slugs of the resorts the current user has favourited — "pinned
   // resorts". SNOW-1229 reversed SNOW-499's drawing of them: a pinned resort
   // was hidden from the resorts layers and drawn as a favourite star; it is
-  // now its own resort dot in the favourites blue, shown and hidden with the
-  // resorts (applyFavouritedResortColour), and the favourites layer draws
+  // now its own resort dot in the favourites blue, always drawn
+  // (applyResortPinFilter, SNOW-1504), and the favourites layer draws
   // dropped pins only. Recomputed from the favourites FeatureCollection
   // whenever it changes (installFavouritesLayer, the
   // snowdesk:favourites-changed handler, search's own read), and added to
@@ -2307,6 +2302,13 @@
   // cached feed (a basemap swap does) keeps their dots blue; cleared by the
   // authoritative refetch in the snowdesk:favourites-changed handler.
   let pendingResortSlugs = [];
+  // SNOW-1504: the slug of the one resort the reader asked for — a search
+  // pick, a region's "Resorts in this region", the resort page's "See on
+  // the map" or a tapped dot — set by openResortSheet and cleared when the
+  // place sheet moves off that resort (snowdesk:place-sheet-changed). Its
+  // dot is drawn alongside the saved ones; null when none was asked for.
+  /** @type {?string} */
+  let selectedResortSlug = null;
 
   /**
    * Broadcast that one of the three roundel-owned overlays has changed
@@ -2362,57 +2364,67 @@
     map.getLayoutProperty(layerId, 'visibility') !== 'none';
 
   /**
-   * Which resort dots draw: every one from RESORT_PIN_MIN_ZOOM, and a
-   * pinned one at every zoom.
+   * The slugs of the resorts drawn on the map: the saved ones, and the one
+   * the reader asked for (SNOW-1504).
    *
-   * Rebuilt with the colour whenever ``favouritedResortIds`` changes. A
-   * filter rather than a layer ``minzoom`` because the pinned dots share
-   * the layer, and rather than a zero opacity so a hidden dot cannot be
-   * tapped. The weather symbols read the same rule (resortsDrawnNow).
+   * @returns {string[]}
+   */
+  const resortsDrawnIds = () => (
+    selectedResortSlug && !favouritedResortIds.includes(selectedResortSlug)
+      ? favouritedResortIds.concat([selectedResortSlug])
+      : favouritedResortIds.slice()
+  );
+
+  /**
+   * Which resort dots and names draw: the saved resorts and the one asked
+   * for, at every zoom (SNOW-1504). No other resort is drawn.
+   *
+   * Applied to both resorts-pin and resorts-label, and rebuilt whenever
+   * either set changes. A filter rather than a zero opacity so a hidden dot
+   * cannot be tapped. The weather symbols read the same set
+   * (resortsDrawnNow).
    *
    * @returns {Array} A MapLibre filter expression.
    */
-  const resortPinFilter = () => {
-    const fromZoom = ['>=', ['zoom'], RESORT_PIN_MIN_ZOOM];
-    return favouritedResortIds.length
-      ? ['any', ['in', ['get', 'id'], ['literal', favouritedResortIds]], fromZoom]
-      : fromZoom;
-  };
+  const resortsDrawnFilter = () => ['in', ['get', 'id'], ['literal', resortsDrawnIds()]];
 
   /**
-   * The resorts whose dots draw at the current zoom, as a
-   * FeatureCollection (or null when there are none to read).
+   * The resorts whose dots are drawn, as a FeatureCollection (or null when
+   * there is no feed to read).
    *
    * @param {{type: string, features: Array<Object>}|null} collection
    * @returns {{type: string, features: Array<Object>}|null}
    */
   const resortsDrawnNow = (collection) => {
-    if (!collection || map.getZoom() >= RESORT_PIN_MIN_ZOOM) return collection;
+    if (!collection || !Array.isArray(collection.features)) return null;
+    const drawn = resortsDrawnIds();
     return {
       ...collection,
       features: collection.features.filter(
-        (feature) => favouritedResortIds.includes(feature.properties && feature.properties.id),
+        (feature) => drawn.includes(feature && feature.properties && feature.properties.id),
       ),
     };
   };
 
   /**
-   * Paint each pinned resort's dot in the favourites blue (SNOW-1229).
+   * Draw the saved resorts and the one asked for, and paint each saved
+   * resort's dot in the favourites blue (SNOW-1229, SNOW-1504).
    *
-   * A data-driven ``circle-color`` on resorts-pin, rebuilt from
-   * ``favouritedResortIds`` whenever that changes. Independent of the
-   * favourites overlay: a pinned resort is a resort, so it is on the map
-   * exactly when the resorts are, and the Favourites panel's "Show on the
-   * map" governs the dropped pins it lists and nothing else.
+   * Sets ``resortsDrawnFilter`` on both resort layers and a data-driven
+   * ``circle-color`` on resorts-pin, both rebuilt from
+   * ``favouritedResortIds`` and ``selectedResortSlug`` whenever either
+   * changes. Independent of the favourites overlay: the Favourites panel's
+   * "Show on the map" governs the dropped pins it lists and nothing else.
    *
    * @returns {void}
    */
-  const applyFavouritedResortColour = () => {
+  const applyResortPinFilter = () => {
     if (!map.getLayer('resorts-pin')) return;
-    map.setFilter('resorts-pin', resortPinFilter());
-    // Below z8 the pinned set is which dots draw, and so which weather
-    // symbols step aside (resortsDrawnNow): re-project them now, not at the
-    // next pan.
+    const filter = resortsDrawnFilter();
+    map.setFilter('resorts-pin', filter);
+    if (map.getLayer('resorts-label')) map.setFilter('resorts-label', filter);
+    // The drawn set is which weather symbols step aside (resortsDrawnNow):
+    // re-project them now, not at the next pan.
     refreshWeatherSourceData();
     map.setPaintProperty(
       'resorts-pin',
@@ -2424,6 +2436,18 @@
         : RESORT_PIN_COLOUR,
     );
   };
+
+  // SNOW-1504: the place sheet moved — to another place, or closed. The
+  // resort asked for stays drawn only while its own sheet is the one open;
+  // a saved resort stays drawn through favouritedResortIds whatever this
+  // says.
+  document.addEventListener('snowdesk:place-sheet-changed', (ev) => {
+    if (selectedResortSlug === null) return;
+    const detail = /** @type {CustomEvent} */ (ev).detail;
+    if (detail && detail.kind === 'resort' && String(detail.id) === selectedResortSlug) return;
+    selectedResortSlug = null;
+    applyResortPinFilter();
+  });
 
   // SNOW-499: recompute favouritedResortIds from a favourites
   // FeatureCollection and repaint the pinned resorts. Called whenever
@@ -2444,7 +2468,10 @@
     for (const slug of pendingResortSlugs) {
       if (!favouritedResortIds.includes(slug)) favouritedResortIds.push(slug);
     }
-    applyFavouritedResortColour();
+    applyResortPinFilter();
+    // A saved resort is drawn with no switch (SNOW-1504), so the resorts
+    // feed loads as soon as the reader is known to have one.
+    if (favouritedResortIds.length) ensureResortsFeed();
     announceFavouritedResorts();
   };
 
@@ -2465,8 +2492,8 @@
    *
    * The layer is the usual reader, but it loads only while its overlay is
    * on — and both things the feed now also serves do not depend on that
-   * switch: a pinned resort's blue dot (asked for when the resorts layer
-   * installs) and search's "Pinned resorts" (asked for on an empty focus).
+   * switch: a pinned resort's blue dot (asked for at boot and when the
+   * resorts layer installs) and search's "Pinned resorts" (asked for on an empty focus).
    * Network first, then the overlay cache the layer writes through to, so a
    * device that has read the feed before still has its pinned resorts
    * offline. Resolves at once when a feed has been read, or for a visitor;
@@ -2583,7 +2610,7 @@
       source: 'favourites',
       // SNOW-1229: dropped pins only. A favourited resort is in the feed (it
       // feeds search's "Pinned resorts") but is drawn by the resorts layer,
-      // as a blue resort dot — see applyFavouritedResortColour.
+      // as a blue resort dot — see applyResortPinFilter.
       filter: DROPPED_PIN_FILTER,
       layout: {
         visibility: overlayState.favourites ? 'visible' : 'none',
@@ -4637,9 +4664,9 @@
   //
   // Last, the stations that stand on a resort pin are flagged so the layer
   // sets their symbol beside the pin rather than over it. Only for the
-  // resort pins actually drawn: with the overlay off, or below the resorts'
-  // zoom for an unpinned one (resortsDrawnNow), there is nothing to step
-  // aside for, and the symbol goes back to centring on its own point.
+  // resort pins actually drawn — the saved ones and the one asked for
+  // (resortsDrawnNow, SNOW-1504): every other symbol centres on its own
+  // point.
   const weatherDataForCurrentView = () => {
     const collapsed = window.pwaWeatherCore.collapseToLowest(
       weatherGeojsonCache, weatherClusterRadius(),
@@ -4647,9 +4674,7 @@
     const projected = window.pwaWeatherCore.projectFeatureCollectionForDate(
       collapsed, currentDisplayedDate,
     );
-    const resortsDrawn =
-      readBoolStorage(OVERLAY_STORAGE_KEY.resorts, overlayState.resorts)
-      && !!map.getSource('resorts');
+    const resortsDrawn = !!map.getSource('resorts');
     return window.pwaWeatherCore.markResortPins(
       projected, resortsDrawn ? resortsDrawnNow(resortsGeojsonCache) : null,
     );
@@ -6639,13 +6664,13 @@
     }
   };
 
-  // SNOW-235: Lazy-load an overlay tier (l1 / l2 / resorts) on first use.
+  // SNOW-235: Lazy-load an overlay tier (l1 / l2 / …) on first use.
   // Modelled on ensureCountryLoaded — guard flag prevents duplicate fetches,
   // errors degrade silently (no layer install), applyCountryFilters is called
   // after install so freshly-added L1/L2 layers respect the active country
   // filter immediately.
   const overlayLoaded = {
-    l1: false, l2: false, l3: false, resorts: false, favourites: false,
+    l1: false, l2: false, l3: false, favourites: false,
     community_reports: false,
   };
 
@@ -6767,16 +6792,6 @@
         currentGroupingsFC = fc;
         groupingsDrawn = true;
       }
-    } else if (key === 'resorts') {
-      if (!RESORTS_GEOJSON_URL) return;
-      const data = await fetch(RESORTS_GEOJSON_URL)
-        .then(r => r.json()).catch(() => null);
-      if (!data) {
-        revealOfflineToast('map-offline-toast-layer');
-        return;
-      }
-      resortsGeojsonCache = data;
-      installResortsLayer(resortsGeojsonCache);
     } else if (key === 'favourites') {
       // SNOW-414: eligible-gated — anonymous/ineligible visitors never see
       // the toggle, but guard the fetch too in case this is ever reached
@@ -6891,6 +6906,45 @@
   // ``overlayLoading`` above), and otherwise starts one — clearing the slot
   // on settle so a genuine later retry (e.g. after an offline failure that
   // left ``overlayLoaded[key]`` false) can attempt the fetch again.
+  // SNOW-1504: the resorts feed, read once. Not an overlay: nothing
+  // switches it. It loads when a resort is asked for (openResort) and when
+  // the reader is known to have a saved one (syncFavouritedResortIds), and
+  // installs the resorts source, which draws only those.
+  let resortsFeedLoading = null;
+  /**
+   * Fetch ``/api/resorts.geojson`` once into ``resortsGeojsonCache`` and
+   * install the resorts layers from it.
+   *
+   * Resolves once the feed is on the map, or with nothing drawn when it
+   * could not be read — the slot is then cleared so the next ask tries
+   * again. A caller that needs the resort reads ``resortsGeojsonCache``
+   * afterwards.
+   *
+   * @returns {Promise<void>}
+   */
+  const ensureResortsFeed = () => {
+    if (resortsGeojsonCache) {
+      installResortsLayer(resortsGeojsonCache);
+      return Promise.resolve();
+    }
+    if (!RESORTS_GEOJSON_URL) return Promise.resolve();
+    if (!resortsFeedLoading) {
+      resortsFeedLoading = fetch(RESORTS_GEOJSON_URL)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((data) => {
+          if (!data || !Array.isArray(data.features)) return;
+          resortsGeojsonCache = data;
+          installResortsLayer(resortsGeojsonCache);
+        })
+        .catch(() => {})
+        .finally(() => {
+          resortsFeedLoading = null;
+        });
+    }
+    return resortsFeedLoading;
+  };
+
   const ensureOverlayLoaded = (key) => {
     if (overlayLoaded[key]) return Promise.resolve();
     if (overlayLoading[key]) return overlayLoading[key];
@@ -6980,12 +7034,6 @@
    */
   const panelOverlayPainted = (key) => layerPainted(OVERLAY_LAYERS[key][0]);
 
-  // Bridge for basemapPickerInit's resorts toggle-off: the weather symbols
-  // that stepped aside for a resort pin go back to centring on their point
-  // (see weatherDataForCurrentView). A re-enable of already-loaded pins
-  // takes overlay-load, below, which does the reverse.
-  document.addEventListener('snowdesk:resorts-hidden', refreshWeatherSourceData);
-
   // SNOW-235: Bridge for the basemapPickerInit IIFE — dispatched when
   // the user enables an overlay tier that hasn't been fetched yet.
   // We fetch the GeoJSON, install the layers, then make them visible.
@@ -7072,9 +7120,6 @@
       // SNOW-1196: a re-enable installs nothing, so the weather-window-loaded
       // announcement does not fire; map_weather_window.js hears this instead.
       if (key === 'weather') announceOverlayVisibility();
-      // The resort-pin half of snowdesk:resorts-hidden: a re-enable installs
-      // nothing, so installResortsLayer's own refresh does not run.
-      if (key === 'resorts') refreshWeatherSourceData();
       // SNOW-505: a successful lazy-load means the tier's GeoJSON has now
       // flowed through the SW (STATIC_PATHS → stale-while-revalidate cache)
       // or been written to the overlay IDB store, so it is now available
@@ -8287,7 +8332,8 @@
       }
       if (!favouritedResortIds.includes(detail.resortSlug)) {
         favouritedResortIds = favouritedResortIds.concat([detail.resortSlug]);
-        applyFavouritedResortColour();
+        applyResortPinFilter();
+        ensureResortsFeed();
       }
       announceFavouritedResorts();
       return;
@@ -9279,9 +9325,10 @@
 
   map.on('load', async () => {
     // SNOW-235: Fetch only the choropleth-critical payloads at boot.
-    // L1/L2/resorts overlay fetches have been removed from this
-    // Promise.all — they are off by default and loaded lazily on first
-    // toggle via ensureOverlayLoaded (see above). This trims ~123 KB
+    // L1/L2 overlay fetches have been removed from this Promise.all —
+    // they are off by default and loaded lazily on first toggle via
+    // ensureOverlayLoaded (see above); the resorts feed loads only when a
+    // resort is saved or asked for (ensureResortsFeed, SNOW-1504). This trims ~123 KB
     // uncompressed from the critical path on every default-preference
     // first-load.
     //
@@ -9549,7 +9596,7 @@
         })
         .catch(() => {});
 
-    for (const key of ['l1', 'l2', 'resorts']) {
+    for (const key of ['l1', 'l2']) {
       if (overlayState[key]) restoreOverlay(key);
     }
 
@@ -9570,6 +9617,11 @@
     // !FAVOURITES_ELIGIBLE as a second guard.
     if (FAVOURITES_ELIGIBLE && overlayState.favourites) {
       restoreOverlay('favourites');
+    } else if (FAVOURITES_ELIGIBLE) {
+      // SNOW-1504: a saved resort is drawn with no switch, so its dot needs
+      // the feed even with the favourites overlay off. Reading it loads the
+      // resorts feed when there is one (syncFavouritedResortIds).
+      loadFavouritesFeed();
     }
 
     // SNOW-419: restore the community-reports overlay. On by default since
@@ -9754,11 +9806,20 @@
     // the resort a third way (no danger, no weather, its own Save control);
     // docs/decisions/the-map-opens-a-resort-in-the-sheet.md.
     // `lngLat` is the pin, for the sheet's leader line (sheet_leader.js).
+    //
+    // SNOW-1504: the resort becomes the one asked for, and its dot is drawn
+    // BEFORE the sheet opens — the sheet's own snowdesk:place-sheet-changed
+    // then names this resort, so the dot stays until the sheet moves on.
     const openResortSheet = (resortId, name, lngLat) => {
       if (resortId == null) return false;
+      const previous = selectedResortSlug;
+      selectedResortSlug = String(resortId);
+      applyResortPinFilter();
       if (!window.pwaPlaceSheet?.open({
         kind: 'resort', id: String(resortId), name: name || '', lngLat: lngLat || null,
       })) {
+        selectedResortSlug = previous;
+        applyResortPinFilter();
         return false;
       }
       closeDetailPopup();
@@ -9853,12 +9914,10 @@
     /**
      * ``focusResort`` once the resorts feed is on the map.
      *
-     * The resorts overlay can be switched off, and its feed is fetched only
-     * when it is shown. Someone asking for one resort means to see its pin,
-     * so an overlay left off is switched on through the panel's own path —
-     * the favourite deep link's reasoning — and the resort is opened once
-     * the source installs, exactly once (``sourcedata`` is what the source
-     * emits whichever path loaded it).
+     * The feed is read only when something needs it (ensureResortsFeed,
+     * SNOW-1504): the resort is opened once it has landed, and its one pin
+     * is drawn as the sheet opens (openResortSheet). Nothing is switched
+     * on and nothing is stored: no other resort appears.
      *
      * @param {(props: Object) => boolean} matches As ``focusResort``.
      * @param {() => void} [onMissing] Called when the loaded feed has no
@@ -9867,20 +9926,14 @@
      * @returns {void}
      */
     const openResort = (matches, onMissing, keepZoom = false) => {
-      // Before the cached path too: a feed loaded earlier and then hidden
-      // would otherwise open the sheet over an invisible pin.
-      if (!overlayState.resorts) showPanelOverlay('resorts');
       if (focusResort(matches, keepZoom)) return;
       if (resortsGeojsonCache) {
         onMissing?.();
         return;
       }
-      const onResortsSourceData = (e) => {
-        if (e.sourceId !== 'resorts' || !map.isSourceLoaded('resorts')) return;
-        map.off('sourcedata', onResortsSourceData);
+      ensureResortsFeed().then(() => {
         if (!focusResort(matches, keepZoom)) onMissing?.();
-      };
-      map.on('sourcedata', onResortsSourceData);
+      });
     };
 
     // SNOW-1161: the region sheet's "Resorts in this region" asks for a
@@ -11774,8 +11827,9 @@
     // panel as a place on the map, and listed here as somewhere to go —
     // the same row a typed match draws, opening the same resort. Their rows
     // come from the favourites feed (favouritesFeedProps), which the layer
-    // loads at boot; with the layer switched off the resorts layer or the
-    // first empty-field focus reads it (loadFavouritesFeed), once.
+    // loads at boot; with the layer switched off the boot read for the saved
+    // resorts' dots (SNOW-1504) or the first empty-field focus reads it
+    // (loadFavouritesFeed), once.
 
     const pinnedResults = () => {
       const ids = window.pwaPinnedRegions?.ids?.() || [];
@@ -12400,7 +12454,7 @@
       // downloadedOverlayVisible instead, which this handler must not touch
       // — a basemap swap must not silently close the downloads overlay out
       // from under an open "Manage downloads" sheet.
-      for (const key of ['resorts', 'weather', 'routes', 'terrain_filter', 'unsupported']) {
+      for (const key of ['weather', 'routes', 'terrain_filter', 'unsupported']) {
         overlayState[key] = readBoolStorage(OVERLAY_STORAGE_KEY[key], false);
       }
       overlayState.problem_terrain =

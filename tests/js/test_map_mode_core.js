@@ -27,7 +27,7 @@ const DATED_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather'];
 const TERRAIN_ONLY = ['terrain_filter', 'ski_tours', 'ski_summits', 'rest_zones'];
 // The region tiers are fixed (a region exists beyond the day's bulletin),
 // and the field reports matter to a planner too (Hugo, 5 Nov 2026).
-const SHARED = ['l1', 'l2', 'l4', 'community_reports', 'routes', 'resorts', 'favourites', 'downloads'];
+const SHARED = ['l1', 'l2', 'l4', 'community_reports', 'routes', 'favourites', 'downloads'];
 
 describe('the per-mode table', () => {
   it('lists each mode\'s own layers', () => {

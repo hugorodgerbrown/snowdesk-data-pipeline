@@ -1,12 +1,12 @@
 /*
  * tests/js/test_map_weather_resort_pins.js — which resort dots a weather
- * symbol steps aside for, either side of the resorts' z8 start
- * (docs/decisions/resorts-appear-from-z8.md).
+ * symbol steps aside for (docs/decisions/resorts-are-not-a-map-layer.md).
  *
  * A station on a resort pin is marked `at_resort` so its symbol sits beside
- * the dot. Below z8 only a pinned resort's dot is drawn, so only that one
- * moves a symbol; from z8 every resort does. Pinning a resort while below
- * z8 re-projects at once rather than at the next pan.
+ * the dot. Only the reader's saved resorts and the one they asked for are
+ * drawn (SNOW-1504), at every zoom, so only those move a symbol; every other
+ * symbol sits on its own point. Asking for a resort, closing its sheet and
+ * pinning one each re-project at once rather than at the next pan.
  *
  * Harness lifted from tests/js/test_map_weather_refresh.js, with a resort
  * on each station and Verbier pinned.
@@ -104,7 +104,13 @@ function stubMapLibre() {
     setStyle: () => {},
     isStyleLoaded: () => true,
     getStyle: () => ({ layers: [], sources: {} }),
-    getCanvas: () => ({ style: {} }),
+    getCanvas: () => ({
+      style: {},
+      clientWidth: 800,
+      clientHeight: 600,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    }),
+    getPadding: () => ({}),
     getContainer: () => document.getElementById('map'),
     loaded: () => true,
     areTilesLoaded: () => true,
@@ -281,8 +287,13 @@ function body(url) {
 beforeAll(async () => {
   localStorage.clear();
   localStorage.setItem('snowdesk.map.overlay.weather', 'true');
-  localStorage.setItem('snowdesk.map.overlay.resorts', 'true');
+  // The favourites overlay off: the boot still reads the feed for the
+  // saved resort's dot (SNOW-1504), which is the path under test.
+  localStorage.setItem('snowdesk.map.overlay.favourites', 'false');
   buildFixture();
+  // The place sheet a picked resort opens; map.js draws its pin only once
+  // the sheet has taken it.
+  window.pwaPlaceSheet = { open: () => true, close: () => {}, isOpen: () => true, point: () => null };
   Object.defineProperty(window, 'caches', {
     value: { keys: async () => [], open: async () => ({ keys: async () => [] }) },
     configurable: true,
@@ -311,10 +322,8 @@ beforeAll(async () => {
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/elevation_profile_core.js');
   loadMapBundle();
+  // No resorts switch: the saved resort loads the resorts feed by itself.
   for (const handler of mapStub.handlers.load || []) await handler();
-  document.dispatchEvent(
-    new CustomEvent('snowdesk:overlay-load', { detail: { key: 'resorts' } }),
-  );
   for (let round = 0; round < 20; round += 1) await settle();
 });
 
@@ -323,23 +332,30 @@ beforeEach(() => {
 });
 
 describe('weather symbols step aside only for drawn resort dots', () => {
-  it('steps aside for every resort from z8', async () => {
-    zoom = 9;
-    moveend();
-    await settle();
+  it('steps aside only for the saved resort, at every zoom', async () => {
+    // From the weather layer's own z7 start to well past the old z8 gate.
+    for (const z of [7, 9, 13]) {
+      zoom = z;
+      moveend();
+      await settle();
 
-    expect(atResort()).toEqual({ 'Verbier station': true, 'Davos station': true });
+      expect(atResort()).toEqual({ 'Verbier station': true, 'Davos station': false });
+    }
   });
 
-  it('steps aside only for the pinned resort below z8', async () => {
-    zoom = 7.5;
-    moveend();
+  it('steps aside for the resort asked for, and back once its sheet closes', async () => {
+    zoom = 9;
+    document.dispatchEvent(new CustomEvent('snowdesk:resort-open', { detail: { slug: 'davos' } }));
     await settle();
+    expect(atResort()).toEqual({ 'Verbier station': true, 'Davos station': true });
 
+    setDataCalls.length = 0;
+    document.dispatchEvent(new CustomEvent('snowdesk:place-sheet-changed', { detail: null }));
+    await settle();
     expect(atResort()).toEqual({ 'Verbier station': true, 'Davos station': false });
   });
 
-  it('re-projects at once when a resort is pinned below z8', async () => {
+  it('re-projects at once when a resort is pinned', async () => {
     zoom = 7.5;
     document.dispatchEvent(new CustomEvent('snowdesk:favourite-pending', {
       detail: { lat: 46.5, lon: 9.8, name: 'Davos', resortSlug: 'davos' },
