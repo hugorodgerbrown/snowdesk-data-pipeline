@@ -50,6 +50,7 @@ class TestFeedbackForm:
         from apps.feedback.models import FeedbackMessage
 
         limit = FeedbackMessage._meta.get_field("email").max_length
+        assert limit is not None
         long_email = "a" * 64 + "@" + ".".join(["b" * 60] * 4) + ".com"
         assert len(long_email) > limit
         form = FeedbackForm({"message": "Hi", "email": long_email})

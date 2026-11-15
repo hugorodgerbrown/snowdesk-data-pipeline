@@ -38,8 +38,9 @@ run it again:
                                 hides that roundel (`app-only`)
   Help pages                    /help/
   Send feedback                 /feedback/, carrying this page as ?from=
-                                (SNOW-1503). Last, the menu's way out to
-                                a person rather than to more help.
+                                (SNOW-1503): a line under the list, not a
+                                row, so the phone card stays under half
+                                the screen.
 
 In that app the Help tab opens this menu (static/js/app_tabbar.js), and
 the footer it hides is replaced by the legal line under the list, also
@@ -209,26 +210,21 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </a>
             </li>
-            <li>
-                <a
-                    href="{% feedback_url %}"
-                    class="map-tour-offer-option"
-                    data-help-menu="feedback"
-                    data-testid="map-help-menu-feedback"
-                >
-                    <span
-                        class="map-tour-offer-option-icon"
-                        aria-hidden="true"
-                    >{% include "includes/_icon_message.html" with size=20 %}</span>
-                    <span class="map-tour-offer-option-text">
-                        <span class="map-tour-offer-option-title">{% trans "Send feedback" %}</span>
-                        <span
-                            class="map-tour-offer-option-sub"
-                        >{% trans "Tell me what works and what doesn't. I read every message." %}</span>
-                    </span>
-                </a>
-            </li>
         </ul>
+        {% comment %}
+            SNOW-1503: one line under the list, not a seventh row. A row
+            took the phone card past half the screen, where the sheets'
+            card test holds it; a line keeps the menu one glance tall and
+            still puts a person one press away.
+        {% endcomment %}
+        <p class="pt-3 text-center text-sm text-text-2" data-testid="map-help-menu-feedback">
+            {% trans "Something missing or wrong?" %}
+            <a
+                href="{% feedback_url %}"
+                class="underline text-text-1 hover:text-text-2"
+                data-help-menu="feedback"
+            >{% trans "Send feedback" %}</a>
+        </p>
         <div class="app-only pt-3 text-center text-xs leading-prose text-text-3" data-testid="map-help-menu-legal">
             {% include "public/_site_footer_links.html" with testid="map-help-menu" without_help=True %}
         </div>
