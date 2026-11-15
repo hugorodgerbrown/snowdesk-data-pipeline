@@ -31,10 +31,10 @@ the map page's saved-pins feature (SNOW-413) and the favourite detail card
   bulletin's "Alerts for this region" switch; GET reads it, POST switches
   the user's places in the region on or off (pinning the region when they
   have none), and both return the switch in its current state.
-- ``today`` (GET) — the Today panel's pinned regions and resorts (SNOW-1366).
-- ``places`` (GET) — the installed phone app's Places list: Today's regions
-  with each region's dropped pins, and the pins in no region last
-  (SNOW-1479).
+- ``places`` (GET) — Saved → Places: the saved regions with the resorts
+  and dropped pins in each, and the pins in no region last (SNOW-1479).
+  The Today panel's ``today`` view went in SNOW-1507: the map's Today card
+  is the Today page's own cards (``public:today_sheet_partial``).
 - ``favourites_geojson`` (GET) — a FeatureCollection of the requesting
   user's own favourites, for the map's saved-pins layer. Not
   ``@require_htmx`` — this is consumed by a JS ``fetch()`` call, not an
@@ -100,17 +100,11 @@ from apps.favourites.services import (
     region_alert_switch,
     set_region_alerts,
 )
-from apps.favourites.today import (
-    build_places,
-    build_today,
-    today_region_pks,
-    today_subjects,
-)
+from apps.favourites.today import build_places
 from apps.locations.services.what3words import what3words_map_url
 from apps.public.bulletin_panels import problem_cards_for_bulletin
 from apps.public.templatetags.snowdesk_time import danger_level_digit
 from apps.regions.models import MicroRegion, Resort
-from apps.trips.models import Trip
 from apps.weather.services.nearest import nearest_forecast
 from apps.weather.services.weather_display import (
     build_weather_display,
@@ -120,9 +114,6 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
 logger = logging.getLogger(__name__)
-
-# SNOW-1476: how many upcoming trips the Today panel lists.
-TODAY_UPCOMING_TRIPS = 3
 
 # Must match Favourite.name's max_length. Checked here so an over-length
 # submission is turned into a handled 400 instead of a DB DataError (500).
@@ -1088,82 +1079,6 @@ def region_pin_list(request: HttpRequest) -> HttpResponse:
         request,
         "favourites/partials/_region_pin_list.html",
         {"region_pins": region_pins},
-    )
-
-
-@require_htmx
-@require_GET
-def today(request: HttpRequest) -> HttpResponse:
-    """Render the Today panel: the user's pinned regions and resorts today.
-
-    SNOW-1366. Opened from the sun roundel in the map's date row and always
-    about today, whatever day the map is showing. One row per region the
-    user pinned or holds a pinned resort in, with that region's danger
-    today, and the pinned resorts nested under it with
-    their weather (``apps.favourites.today.build_today``). Dropped pins are
-    not listed: they are the Favourites panel's.
-
-    A fixed number of queries however many places there are: the user's
-    region pins and resorts in one, today's ratings for their regions in
-    one, then ``build_today``'s own (the borrowed forecasts), and one for
-    the reader's next trips (SNOW-1476). The freshness
-    headers (SNOW-418) are stamped from the oldest rating shown, as the
-    favourites list's are.
-
-    Args:
-        request: The incoming HTMX GET request.
-
-    Returns:
-        Rendered ``_today.html``, or a 403 for a visitor.
-
-    """
-    if not request.user.is_authenticated:
-        return HttpResponse("Authentication required.", status=403)
-
-    subjects = today_subjects(
-        Favourite.objects.for_user(request.user)
-        .exclude(location__isnull=False, resort__isnull=True)
-        # SNOW-1404: a retired resort has no today to show.
-        .listed()
-        .select_related(
-            "region", "location", "resort", "resort__region", "resort__location"
-        )
-    )
-    day = timezone.localdate()
-    ratings_by_region_pk: dict[int, RegionDayRating] = {
-        rating.region_id: rating
-        for rating in RegionDayRating.objects.filter(
-            region_id__in=today_region_pks(subjects), date=day
-        )
-    }
-    regions = build_today(subjects, day, ratings_by_region_pk)
-
-    present = [r.rating for r in regions if r.rating is not None]
-    generated_at = (
-        min(rating.updated_at for rating in present) if present else timezone.now()
-    )
-    # SNOW-1476: the Today panel lists the reader's next trips under their
-    # places (added for the app's Today tab, which SNOW-1479 retired),
-    # soonest first (TripQuerySet.upcoming counts a trip dated today as
-    # upcoming). One query, capped.
-    upcoming_trips = list(
-        Trip.objects.for_user(request.user)
-        .upcoming(day)
-        .only("uuid", "name", "route_name", "date", "start_time")[:TODAY_UPCOMING_TRIPS]
-    )
-    response = render(
-        request,
-        "favourites/partials/_today.html",
-        {
-            "today_regions": regions,
-            "today_date": day,
-            "today_trips": upcoming_trips,
-        },
-    )
-    return apply_freshness_headers(
-        response,
-        generated_at,
-        unsafe_after=DEFAULT_UNSAFE_AFTER_SECONDS if present else None,
     )
 
 

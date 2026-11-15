@@ -19,7 +19,6 @@ URL structure:
   favourites/partials/<uuid>/rename/         POST — rename a favourite
   favourites/partials/<uuid>/delete/         POST — delete a favourite
   favourites/partials/<uuid>/card/           GET  — detail card (SNOW-415)
-  favourites/partials/today/                 GET  — the Today panel (SNOW-1366)
   favourites/partials/places/                GET  — the app's Places list (SNOW-1479)
   favourites/favourites.geojson              GET  — the user's own pins
   favourites/<uuid>/                         GET  — 301 to the pin's weather
@@ -87,12 +86,6 @@ urlpatterns = [
         "partials/regions/",
         views.region_pin_list,
         name="region_list",
-    ),
-    # SNOW-1366: the Today panel — the pinned regions and resorts, today.
-    path(
-        "partials/today/",
-        views.today,
-        name="today",
     ),
     # SNOW-1479: Saved → Places — the saved regions and resorts with the
     # pins in each, and the pins in no region last; no danger or weather
