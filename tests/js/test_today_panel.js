@@ -194,6 +194,25 @@ describe('opening', () => {
   });
 });
 
+describe('in Terrain', () => {
+  it('switches the map to Conditions before it opens', async () => {
+    let mode = 'terrain';
+    window.pwaMapMode = { isTerrain: () => mode === 'terrain', set: vi.fn((m) => { mode = m; }) };
+    await load();
+    window.pwaTodayPanel.open();
+    expect(window.pwaMapMode.set).toHaveBeenCalledWith('dated');
+    delete window.pwaMapMode;
+  });
+
+  it('leaves Conditions alone', async () => {
+    window.pwaMapMode = { isTerrain: () => false, set: vi.fn() };
+    await load();
+    window.pwaTodayPanel.open();
+    expect(window.pwaMapMode.set).not.toHaveBeenCalled();
+    delete window.pwaMapMode;
+  });
+});
+
 describe("the alert's day", () => {
   it('moves the date row to the day the server chose', async () => {
     await load();
@@ -239,6 +258,24 @@ describe('following the date row', () => {
     expect(rows().getAttribute('aria-busy')).toBe('true');
     await answer('2026-10-30');
     expect(rows().hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('drops a load for a day the date row has already left', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    const change = (date) => document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date } }));
+    change('2026-11-03');
+    const late = asks[0];
+    change('2026-11-02');
+    expect(late.init.signal.aborted).toBe(true);
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+    asks.shift();
+    late.resolve(new Response(fragment('2026-11-03'), { status: 200 }));
+    await tick();
+    await tick();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+    expect(rows().textContent).not.toContain('Cards for 2026-11-03');
   });
 
   it('asks nothing while shut', async () => {

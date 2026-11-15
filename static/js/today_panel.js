@@ -265,6 +265,34 @@
   }
 
   /**
+   * Leave Terrain for Conditions, keeping the map's day. Terrain hides the
+   * date row, the card's only day control, and a region opened from a card
+   * in Terrain would go to Conditions on today, not the card's day.
+   * window.pwaMapMode is map_mode.js's, there only behind the map_modes
+   * flag, so it is read at the moment of use.
+   *
+   * @returns {void}
+   */
+  function toDated() {
+    const mode = window.pwaMapMode;
+    if (mode && mode.isTerrain()) mode.set('dated');
+  }
+
+  /**
+   * Stop a load still under way and undim the cards: the date row is back
+   * on the day they show, so its answer would be for a day nobody sees.
+   *
+   * @returns {void}
+   */
+  function cancelLoad() {
+    if (!inFlight) return;
+    inFlight.abort();
+    inFlight = null;
+    const rows = rowsEl();
+    if (rows) rows.removeAttribute('aria-busy');
+  }
+
+  /**
    * Open the card. Shut, it rises with the cards for the alert's day and
    * moves the date row there; `followMap` (the back pill) keeps the map's
    * day instead. Open already, it only reloads the alert's day.
@@ -274,6 +302,7 @@
    */
   function open(options) {
     const followMap = !!(options && options.followMap);
+    toDated();
     if (window.pwaTodaySeen) window.pwaTodaySeen.markSeen();
     paintDot();
     if (controller.isOpen()) {
@@ -299,11 +328,16 @@
     });
   }
 
-  // The date row moved: the cards follow it, unless they are on that day.
+  // The date row moved: the cards follow it. Back on the day they show, a
+  // load for the day it passed through is dropped.
   document.addEventListener('snowdesk:date-changed', function (event) {
     const detail = /** @type {CustomEvent} */ (event).detail;
     mapDate = (detail && detail.date) || mapDate;
-    if (!controller.isOpen() || !mapDate || mapDate === shownDate) return;
+    if (!controller.isOpen() || !mapDate) return;
+    if (mapDate === shownDate) {
+      cancelLoad();
+      return;
+    }
     load(mapDate);
   });
 
