@@ -53,6 +53,31 @@ class TestSendAlertEmail:
         html, _ = message.alternatives[0]
         assert "Open the bulletin" in str(html)
 
+    def test_carries_a_feedback_link(self) -> None:
+        """Both parts link to /feedback/ from the Today page (SNOW-1503)."""
+        send_alert_email(AccountFactory.create(), "T", "Body.", "/map/")
+        (message,) = mail.outbox
+        link = "/feedback/?from=%2Ftoday%2F%3Fvia%3Dalert-email"
+        assert "Tell me what you think:" in message.body
+        assert link in message.body
+        assert isinstance(message, EmailMultiAlternatives)
+        html, _ = message.alternatives[0]
+        assert link in str(html)
+
+    def test_reply_to_is_the_feedback_mailbox_when_set(self, settings: Any) -> None:
+        """ALERTS_REPLY_TO_EMAIL becomes the Reply-To (SNOW-1503)."""
+        settings.ALERTS_REPLY_TO_EMAIL = "feedback@example.com"
+        send_alert_email(AccountFactory.create(), "T", "Body.", "/map/")
+        (message,) = mail.outbox
+        assert message.reply_to == ["feedback@example.com"]
+
+    def test_no_reply_to_when_unset(self, settings: Any) -> None:
+        """Empty adds no Reply-To; a reply goes to the From:."""
+        settings.ALERTS_REPLY_TO_EMAIL = ""
+        send_alert_email(AccountFactory.create(), "T", "Body.", "/map/")
+        (message,) = mail.outbox
+        assert message.reply_to == []
+
     def test_never_is_not_emailed(self) -> None:
         """An account that stopped alert email is not emailed: False."""
         account = AccountFactory.create(alert_email=Account.AlertEmail.NEVER)

@@ -1,6 +1,12 @@
 {% comment %}
 templates/includes/_account_menu_items.html — the account menu's entries:
-Today, Trips, Downloads, Settings, then Sign out below a rule (SNOW-1476).
+Today, Trips, Downloads, Send feedback, Settings, then Sign out below a
+rule (SNOW-1476).
+
+Send feedback (SNOW-1503) opens /feedback/ carrying this page as ?from=. It
+sits above Settings so the account machinery stays together at the foot.
+A signed-out reader has no menu; the footer and the map's "?" menu carry
+the same link for them.
 
 Today (SNOW-1497) comes first: the page every alert opens, the bulletin for
 each place the person follows. It shows in the installed app too, which has
@@ -26,7 +32,7 @@ areas row was the only way in. On the map the click opens the sheet in place
 (`[data-downloads-open]`, static/js/map_downloads_manager.js); on any other
 page the link goes to the map with `?downloads=open`, which opens it there.
 {% endcomment %}
-{% load i18n %}
+{% load i18n feedback_tags %}
 <a
     role="menuitem"
     href="{% url 'public:today' %}"
@@ -48,6 +54,14 @@ page the link goes to the map with `?downloads=open`, which opens it there.
     class="block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
     {% trans "Downloads" %}
+</a>
+<a
+    role="menuitem"
+    href="{% feedback_url %}"
+    data-testid="account-menu-feedback"
+    class="block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
+>
+    {% trans "Send feedback" %}
 </a>
 <a
     role="menuitem"

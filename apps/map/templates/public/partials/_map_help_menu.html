@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n feedback_tags %}
 {% comment %}
 public/partials/_map_help_menu.html — the "?" roundel's menu (SNOW-1230).
 
@@ -37,6 +37,9 @@ run it again:
                                 only in the installed phone app, which
                                 hides that roundel (`app-only`)
   Help pages                    /help/
+  Send feedback                 /feedback/, carrying this page as ?from=
+                                (SNOW-1503). Last, the menu's way out to
+                                a person rather than to more help.
 
 In that app the Help tab opens this menu (static/js/app_tabbar.js), and
 the footer it hides is replaced by the legal line under the list, also
@@ -203,6 +206,25 @@ first item to show, and the "?" keeps going straight to help mode.
                         <span
                             class="map-tour-offer-option-sub"
                         >{% trans "Reading a bulletin, routes, offline maps." %}</span>
+                    </span>
+                </a>
+            </li>
+            <li>
+                <a
+                    href="{% feedback_url %}"
+                    class="map-tour-offer-option"
+                    data-help-menu="feedback"
+                    data-testid="map-help-menu-feedback"
+                >
+                    <span
+                        class="map-tour-offer-option-icon"
+                        aria-hidden="true"
+                    >{% include "includes/_icon_message.html" with size=20 %}</span>
+                    <span class="map-tour-offer-option-text">
+                        <span class="map-tour-offer-option-title">{% trans "Send feedback" %}</span>
+                        <span
+                            class="map-tour-offer-option-sub"
+                        >{% trans "Tell me what works and what doesn't. I read every message." %}</span>
                     </span>
                 </a>
             </li>

@@ -252,6 +252,7 @@ INSTALLED_APPS = [
     "apps.routes",
     "apps.trips",
     "apps.downloads",
+    "apps.feedback",
     "apps.mcp_server",
     "apps.data_feed",
     # SNOW-1193: OAuth 2.1 for the MCP endpoints is mcp-auth, on
@@ -1355,6 +1356,15 @@ DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="noreply@mail.snowdesk
 ALERTS_FROM_EMAIL = config(
     "ALERTS_FROM_EMAIL", default="Snowdesk alerts <alerts@mail.snowdesk.info>"
 )
+
+# SNOW-1503: where each message sent from /feedback/ is emailed, with
+# Reply-To set to the sender. Empty (the default) sends nothing: the
+# message is stored and read in the admin.
+FEEDBACK_NOTIFY_EMAIL = config("FEEDBACK_NOTIFY_EMAIL", default="")
+
+# SNOW-1503: the Reply-To on bulletin alert emails, so replying to an alert
+# is feedback too (feedback@snowdesk.info in production). Empty adds none.
+ALERTS_REPLY_TO_EMAIL = config("ALERTS_REPLY_TO_EMAIL", default="")
 
 # ---------------------------------------------------------------------------
 # Map — basemap style JSON URL consumed by MapLibre on /map/

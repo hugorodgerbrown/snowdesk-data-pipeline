@@ -337,6 +337,22 @@ class TestMapDemoMoved:
 
 
 @pytest.mark.django_db
+class TestSendFeedbackInHelpMenu:
+    """The "?" menu ends with Send feedback (SNOW-1503)."""
+
+    def test_the_last_row_opens_feedback_from_the_map(self) -> None:
+        """It follows Help pages and carries the map as ?from=."""
+        content = _map()
+        menu = content[content.index('id="map-help-menu"') :]
+        menu = menu[: menu.index("</ul>")]
+        assert menu.index('data-help-menu="pages"') < menu.index(
+            'data-help-menu="feedback"'
+        )
+        assert 'href="/feedback/?from=%2Fmap%2F"' in menu
+        assert "Send feedback" in menu
+
+
+@pytest.mark.django_db
 class TestMapKeyHelpTopic:
     """The legend's long form is a help topic of its own."""
 

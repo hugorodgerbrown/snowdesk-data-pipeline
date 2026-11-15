@@ -424,6 +424,14 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
     SettingSpec("DEFAULT_FROM_EMAIL", note="From: on outbound mail"),
     SettingSpec("ALERTS_FROM_EMAIL", note="From: on bulletin alert emails"),
     SettingSpec(
+        "FEEDBACK_NOTIFY_EMAIL",
+        note="Where /feedback/ messages are emailed; empty sends none",
+    ),
+    SettingSpec(
+        "ALERTS_REPLY_TO_EMAIL",
+        note="Reply-To on bulletin alert emails; empty adds none",
+    ),
+    SettingSpec(
         "SMTP_USE_TLS", note="STARTTLS on the SMTP connection, env EMAIL_USE_TLS"
     ),
     # --- WebAuthn ---------------------------------------------------------

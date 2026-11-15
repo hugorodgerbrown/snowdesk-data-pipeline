@@ -50,6 +50,7 @@ from apps.bulletins.services.render_model import (
 from apps.core.models import CommandRun, Lease, RequestLog
 from apps.downloads.models import DownloadArea
 from apps.favourites.models import Favourite
+from apps.feedback.models import FeedbackMessage
 from apps.ingest.models import (
     SourceBulletin,
     SourceDayRating,
@@ -1304,6 +1305,27 @@ class TripParticipantFactory(factory.django.DjangoModelFactory[TripParticipant])
 
     trip = factory.SubFactory(TripFactory)
     user = factory.SubFactory(UserFactory)
+
+
+class FeedbackMessageFactory(factory.django.DjangoModelFactory[FeedbackMessage]):
+    """Factory for FeedbackMessage instances (SNOW-1503).
+
+    Defaults to a signed-out reader who left an email, the common case on
+    the feedback page. Pass ``user=`` for a signed-in one and ``email=""``
+    for a message nobody can reply to.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = FeedbackMessage
+
+    message = "The 3D view is brilliant, but the slope colours are hard to read."
+    email = factory.Sequence(lambda n: f"reader{n}@example.com")
+    user = None
+    page = "/map/"
+    release = "v74"
+    user_agent = "Mozilla/5.0 (test)"
 
 
 class DownloadAreaFactory(factory.django.DjangoModelFactory[DownloadArea]):

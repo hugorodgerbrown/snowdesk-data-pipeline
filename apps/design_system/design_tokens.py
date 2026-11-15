@@ -578,6 +578,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         why="the banner roundel's glyph size",
     ),
     _icon("map", "See on the map — a folded map", 18),
+    _icon(
+        "message",
+        "Send feedback — a speech bubble",
+        20,
+        why="the Help menu row's icon size",
+    ),
     _icon("minus", "Zoom out", 18),
     _icon("mountain", "Terrain mode", 18),
     _icon(

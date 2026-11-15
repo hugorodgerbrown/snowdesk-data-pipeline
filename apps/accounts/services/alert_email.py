@@ -19,6 +19,12 @@ offer its own unsubscribe button. Following the link sets the account's
 
 Sent from ``settings.ALERTS_FROM_EMAIL``, not the sign-in sender, so the
 two reputations are separate (docs/alerts.md).
+
+SNOW-1503: ``settings.ALERTS_REPLY_TO_EMAIL``, when set, is the Reply-To,
+so answering an alert reaches the feedback mailbox; and every alert carries
+a "Tell me what you think" link to /feedback/, coming from the Today page
+and marked ``via=alert-email``. Empty (the default) adds no Reply-To, and
+a reply goes to the From:.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.http import urlencode
 
 from apps.accounts.logging_utils import mask_email
 from apps.accounts.models import Account
@@ -124,12 +131,21 @@ def send_alert_email(
         "open_url": _absolute(url),
         "settings_url": _absolute(reverse("accounts:settings")),
         "unsubscribe_url": unsubscribe,
+        # ``from`` is the Today page, where every alert leads, marked so a
+        # message sent from an alert can be told apart in the admin.
+        "feedback_url": _absolute(
+            reverse("feedback:feedback")
+            + "?"
+            + urlencode({"from": reverse("public:today") + "?via=alert-email"})
+        ),
     }
+    reply_to = settings.ALERTS_REPLY_TO_EMAIL
     message = EmailMultiAlternatives(
         subject=title,
         body=render_to_string("accounts/emails/bulletin_alert.txt", context),
         from_email=settings.ALERTS_FROM_EMAIL,
         to=[email],
+        reply_to=[reply_to] if reply_to else None,
         headers={
             "List-Unsubscribe": f"<{unsubscribe}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
