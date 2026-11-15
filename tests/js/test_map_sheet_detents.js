@@ -780,6 +780,29 @@ describe('fitting the content (SNOW-1099)', () => {
     }
   });
 
+  it('re-fits when rows load into a nested scroller', async () => {
+    const { sheet, controller } = attachSheet('peek,half,full', 'half');
+    const scroller = childEndingAt(sheet, 100, 'data-panel-scroll');
+    let scrollHeight = 100;
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => scrollHeight });
+    Object.defineProperty(scroller, 'clientHeight', { get: () => 100 });
+    scroller.innerHTML = '<p>Loading today…</p>';
+    const loading = /** @type {HTMLElement} */ (scroller.firstElementChild);
+    loading.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ top: 368, bottom: 468, height: 100, left: 0, right: 0, width: 0 });
+    controller.open();
+    // Let the observers take the records from building the fixture first.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('116px');
+
+    // Today's cards replace "Loading today…": the scroller's box stays,
+    // its content grows by 60 px, and no direct child of the sheet changes.
+    scrollHeight = 160;
+    scroller.innerHTML = '<p>Loaded</p>';
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sheet.style.getPropertyValue('--sheet-half-height')).toBe('176px');
+  });
+
   it('holds the drag height while a finger is on the sheet', () => {
     /** @type {Array<function(): void>} */
     const callbacks = [];

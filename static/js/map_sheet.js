@@ -910,6 +910,36 @@
     }
     observeChildren();
 
+    // Rows loaded INTO A NESTED SCROLLER (Today's cards replacing "Loading
+    // today…", a Saved list filling in) change the scroller's scroll height
+    // and not its box, so neither observer above sees them; the upper
+    // detents fit the content, so re-fit once per frame on any deeper
+    // change. Only the fit runs: the handle and the allowed detents are the
+    // direct-children observer's.
+    var refitQueued = false;
+    function queueRefit() {
+      if (refitQueued) return;
+      refitQueued = true;
+      var run = function () {
+        refitQueued = false;
+        if (!current || !isOpen() || el.hasAttribute('data-sheet-dragging')) return;
+        fit(current);
+        applySurroundings();
+      };
+      if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run);
+      else run();
+    }
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i += 1) {
+          if (records[i].target !== el) {
+            queueRefit();
+            return;
+          }
+        }
+      }).observe(el, { childList: true, subtree: true, characterData: true });
+    }
+
     /**
      * Route a pointer's later events to `node`, where the browser allows it.
      *
