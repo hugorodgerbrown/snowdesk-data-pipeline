@@ -1,11 +1,19 @@
 ---
 name: today-is-its-own-panel
 description: Why Today is its own panel behind the sun (favourites:today, build_today, today_panel.js); bell retired; Saved → Places in the app
-status: current
+status: historical
 last-reviewed: 2026-11-15
 ---
 
 # Today is its own panel
+
+> **Superseded on 2026-11-15** by
+> [today-is-one-body-in-two-shells](today-is-one-body-in-two-shells.md)
+> (SNOW-1507). The sun now opens the Today card, the Today page's own cards
+> over the map, which is also the installed app's Today tab panel;
+> `favourites:today`, `build_today`, `TodayRegion`, `TodayResort` and
+> `toToday` are gone, and `?panel=today` opens the Today card. What follows
+> is the panel as it was.
 
 **SNOW-1366.** A sun roundel in the map's date row, after "Today"
 (`#map-today-panel-toggle`), opens the Today panel (`#today-sheet`,

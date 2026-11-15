@@ -29,36 +29,36 @@ pin and saved resort is listed, alert switch on or off; dropped pins are not.
 
 Not flag-gated, and open to a visitor, who sees what the page is for and a
 way to sign in.
+
+SNOW-1507: the cards are built by ``apps.public.today_body`` and drawn by
+``public/partials/_today_body.html``, which the map's Today card
+(``today_sheet_partial``, ``/partials/today/``) renders too: one body, two
+containers. The page keeps its frame: the another-day strip, the
+Today · Tomorrow switch and the title.
 """
 
 from __future__ import annotations
 
 import datetime
+import json
 import logging
+from urllib.parse import quote
 
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
-from apps.bulletins.models import Bulletin
-from apps.bulletins.services import alerts as alerts_service
-from apps.bulletins.services.alert_wording import (
-    ALERT_TZ,
-    aspect_ranges,
-    hhmm,
-    level_word,
-    new_snow,
-    provider_name,
-    trend,
-)
-from apps.bulletins.services.bulletin_change import BulletinState, summarise_change
-from apps.public.bulletin_panels import problem_cards_for_bulletin
-from apps.regions.models import MicroRegion
+from apps.core.decorators import require_htmx
+from apps.public.today_body import DayChoice, build_today_body
 
 logger = logging.getLogger(__name__)
+
+# The HX-Trigger event naming the day the Today card opened on (SNOW-1507).
+TODAY_SHOWN_EVENT = "snowdesk:today-shown"
 
 
 def _parse_day(day: str) -> datetime.date:
@@ -122,226 +122,102 @@ def today(request: HttpRequest, day: str | None = None) -> HttpResponse:
         if day is None
         else reverse("public:today_as_of", kwargs={"day": as_of.isoformat()})
     )
-    context: dict = {
-        "another_day": as_of != real_today,
-        "as_of": as_of,
-        "today_url": reverse("public:today"),
-    }
-    if not request.user.is_authenticated:
-        context["heading"] = _("Today")
-        return render(request, "public/today.html", context)
-
-    user = request.user
-    next_day = as_of + datetime.timedelta(days=1)
-    pins = alerts_service.account_places(user, alerts_only=False)
-    next_places = alerts_service.places_on(
-        pins,
-        alerts_service.trip_places(user, next_day),
-    )
-    has_next = alerts_service.today_target(next_places, as_of) == next_day
-    choice = request.GET.get("day")
-    if choice == "next":
-        shown = next_day
-    elif choice == "today" or day is not None:
-        shown = as_of
+    asked = request.GET.get("day")
+    choice: DayChoice
+    if asked == "next":
+        choice = "next"
+    elif asked == "today" or day is not None:
+        choice = "today"
     else:
-        shown = next_day if has_next else as_of
-
-    places = (
-        next_places
-        if shown == next_day
-        else alerts_service.places_on(
-            pins,
-            alerts_service.trip_places(user, shown),
-        )
-    )
-    rows = [row for place in places for row in _rows(place, shown, real_today)]
-    # An alert opens the day it was about, so a trip on the day before (as_of,
-    # under the next day) would vanish from the page it was announced on.
-    # Its cards keep their own day, while that day is not before as_of.
-    previous_date = shown - datetime.timedelta(days=1)
-    if previous_date >= as_of:
-        rows += [
-            row
-            for place in alerts_service.trip_places(user, previous_date)
-            for row in _rows(place, previous_date, real_today, day_label=True)
-        ]
-    rows.sort(key=lambda r: r["label"].casefold())
+        choice = None
+    body = build_today_body(request.user, as_of, choice)
     switch = []
-    if has_next or shown == next_day:
+    if body.signed_in and (body.has_next or body.shown == body.next_day):
         switch = [
             {
                 "label": _("Today · %(day)s") % {"day": date_format(as_of, "D j")},
                 "href": f"{base_url}?day=today",
-                "selected": shown == as_of,
+                "selected": body.shown == as_of,
             },
             {
                 "label": _("Tomorrow · %(day)s")
-                % {"day": date_format(next_day, "D j")},
+                % {"day": date_format(body.next_day, "D j")},
                 "href": f"{base_url}?day=next",
-                "selected": shown == next_day,
+                "selected": body.shown == body.next_day,
             },
         ]
-    context.update(
-        rows=rows,
-        switch=switch,
-        target_date=shown,
-        heading=date_format(shown, "l j F"),
-    )
+    context: dict = {
+        "another_day": as_of != real_today,
+        "as_of": as_of,
+        "today_url": reverse("public:today"),
+        "body": body,
+        "rows": body.rows,
+        "switch": switch,
+        "target_date": body.shown,
+        "heading": body.heading,
+    }
     return render(request, "public/today.html", context)
 
 
-def _rows(
-    place: alerts_service.AlertPlace,
-    day: datetime.date,
-    today: datetime.date,
-    *,
-    day_label: bool = False,
-) -> list[dict]:
+@require_htmx
+def today_sheet_partial(request: HttpRequest) -> HttpResponse:
     """
-    Return a place's cards: one per name it is followed by, per region.
+    Render the map's Today card: the Today page's cards for one day.
+
+    ``?d=YYYY-MM-DD`` is the map's day. Today and tomorrow read as the page
+    reads them (``/today/`` and ``/today/?day=next``); any other day as the
+    page taking that day as today (``/today/<day>/``), so a day shows the
+    same cards in both containers. Without ``?d`` the alert's rule picks
+    the day (``alerts.today_target``), and a signed-in reader's response
+    names it in ``HX-Trigger`` (``snowdesk:today-shown``), which
+    static/js/today_panel.js moves the map's date row to.
+
+    A visitor gets 200 and the page's own sign-in prompt: the card is drawn
+    for every reader.
 
     Args:
-        place: The place.
-        day: The day its bulletin is read for.
-        today: The local date, for the new snow forecast.
-        day_label: Name the day after the label, for a card not on the
-            page's own day.
+        request: The incoming HTMX request.
 
     Returns:
-        The cards' contexts.
+        ``public/partials/_today_sheet_body.html``.
+
+    Raises:
+        Http404: For a malformed ``?d``.
 
     """
-    regions = place.covered
-    out = []
-    for name in place.labels or [place.region.name]:
-        for region in regions:
-            label = name if len(regions) == 1 else f"{name} · {region.name}"
-            if day_label:
-                label = f"{label} · {date_format(day, 'l')}"
-            # A name's own trip page, never another name's: two trips in
-            # one region are one place, and a pin beside a trip opens the map.
-            url = place.label_urls.get(name, "")
-            out.append(_card(label, region, day, today, url, waiting=day > today))
-    return out
-
-
-def _card(
-    label: str,
-    region: MicroRegion,
-    day: datetime.date,
-    today: datetime.date,
-    trip_url: str,
-    *,
-    waiting: bool = False,
-) -> dict:
-    """
-    Return one card's context: a region's bulletin on a day.
-
-    Args:
-        label: The card's name.
-        region: The region whose bulletin it shows.
-        day: The day.
-        today: The local date.
-        trip_url: The trip page when the card is a trip's, else "".
-        waiting: The day is after the real today, so a missing bulletin
-            is not out yet rather than absent.
-
-    Returns:
-        The card.
-
-    """
-    bulletin = alerts_service.authoritative_bulletin(region, day)
-    current = alerts_service.day_state(region, day)
-    card: dict = {
-        "label": label,
-        "url": f"{reverse('public:map')}?d={day.isoformat()}#{region.region_id}",
-        "trip_url": trip_url,
-        "rating": None,
-        "missing": (
-            _("%(weekday)s's bulletin isn't out yet.")
-            % {"weekday": date_format(day, "l")}
-            if waiting
-            else _("No bulletin for this day.")
-        ),
-    }
-    if bulletin is None or current is None:
-        return card
-    previous = alerts_service.day_state(region, day - datetime.timedelta(days=1))
-    card.update(
-        rating=_tile(current),
-        level=level_word(current),
-        trend=trend(summarise_change(previous, current)) if previous else "",
-        problems=_problems(bulletin),
-        new_snow=new_snow(alerts_service.forecast_new_snow(region, day, today)),
-        provenance=_provenance(bulletin),
-        provider=provider_name(bulletin.source),
-        pdf_url=bulletin.pdf_url,
+    real_today = timezone.localdate()
+    asked = request.GET.get("d") or ""
+    choice: DayChoice
+    if not asked:
+        as_of, choice = real_today, None
+    else:
+        target = _parse_day(asked)
+        if target == real_today:
+            as_of, choice = real_today, "today"
+        elif target == real_today + datetime.timedelta(days=1):
+            as_of, choice = real_today, "next"
+        else:
+            as_of, choice = target, "today"
+    body = build_today_body(request.user, as_of, choice)
+    response = render(
+        request,
+        "public/partials/_today_sheet_body.html",
+        {
+            "body": body,
+            "rows": body.rows,
+            "target_date": body.shown,
+            # Sign in comes back to the map with this card open, not to
+            # this fragment's own URL.
+            "sign_in_url": (
+                f"{reverse('accounts:sign_in')}?next="
+                f"{quote(reverse('public:map') + '?panel=today', safe='/')}"
+            ),
+        },
     )
-    return card
-
-
-def _problems(bulletin: Bulletin) -> list[dict]:
-    """
-    Return a bulletin's problems as its own page lists them.
-
-    Read from the bulletin page's problem cards, not the alert state, which
-    merges a problem's periods into one zone: a split-day bulletin keeps
-    each period's aspects and band apart, named by its period.
-
-    Args:
-        bulletin: The bulletin.
-
-    Returns:
-        One entry per card: name, aspects, where and period.
-
-    """
-    out = []
-    for card in problem_cards_for_bulletin(bulletin):
-        aspects = list(card.get("aspects") or [])
-        # ElevationBounds: falsy with no bound, ``display`` otherwise.
-        elevation = card.get("elevation")
-        display = str(getattr(elevation, "display", "")) if elevation else ""
-        out.append(
-            {
-                "name": card.get("label", ""),
-                "aspects": aspects,
-                "where": " · ".join(
-                    p for p in (aspect_ranges(tuple(aspects)), display) if p
-                ),
-                "period": (
-                    card.get("time_period_label", "")
-                    if card.get("time_period") not in ("", None, "all_day")
-                    else ""
-                ),
-            }
+    if not asked and body.signed_in:
+        response["HX-Trigger"] = json.dumps(
+            {TODAY_SHOWN_EVENT: {"date": body.shown.isoformat()}}
         )
-    return out
-
-
-def _tile(state: BulletinState) -> dict:
-    """Return what ``_danger_tile.html`` reads, from a bulletin state."""
-    return {
-        "max_rating": state.rating or "no_rating",
-        "max_subdivision": state.subdivision if state.subdivision in ("+", "-") else "",
-    }
-
-
-def _provenance(bulletin: Bulletin) -> str:
-    """
-    Write who released a bulletin, when, and until when it holds.
-
-    Args:
-        bulletin: The bulletin.
-
-    Returns:
-        "SLF · released Thu 17:00 · valid to Fri 17:00".
-
-    """
-    released = bulletin.issued_at.astimezone(ALERT_TZ)
-    until = bulletin.valid_to.astimezone(ALERT_TZ)
-    return _("%(provider)s · released %(released)s · valid to %(until)s") % {
-        "provider": provider_name(bulletin.source) or _("Unknown provider"),
-        "released": f"{date_format(released, 'D')} {hhmm(released)}",
-        "until": f"{date_format(until, 'D')} {hhmm(until)}",
-    }
+    # A reader's own places: never stored by a shared cache.
+    patch_cache_control(response, private=True, no_store=True)
+    return response

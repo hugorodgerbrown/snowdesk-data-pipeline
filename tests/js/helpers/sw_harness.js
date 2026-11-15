@@ -216,6 +216,8 @@ export function loadSw(options = {}) {
       matchAll: () => Promise.resolve(options.clients || []),
       // SNOW-1311: ``activate`` claims, and the carry tests dispatch it.
       claim: () => Promise.resolve(),
+      // SNOW-1507: ``notificationclick`` opens a window when none is open.
+      openWindow: options.openWindow || (() => Promise.resolve(null)),
     },
     registration: {
       showNotification: options.showNotification || (() => Promise.resolve()),

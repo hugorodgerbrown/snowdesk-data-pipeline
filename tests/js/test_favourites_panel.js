@@ -511,7 +511,6 @@ describe('saving a pin shows it on the map (SNOW-886)', () => {
 
 describe("the app's Saved → Places (SNOW-1479)", () => {
   afterEach(() => {
-    delete window.pwaTodayPanel;
     delete window.pwaShare;
     if (window.pwaFavouritesSheet.isOpen()) window.pwaFavouritesSheet.close();
   });
@@ -539,7 +538,8 @@ describe("the app's Saved → Places (SNOW-1479)", () => {
   });
 
   it("keeps the map's day and steps aside when a region row is followed (SNOW-1508)", () => {
-    window.pwaTodayPanel = { toToday: vi.fn() };
+    const scrubs = vi.fn();
+    document.addEventListener('snowdesk:scrub-to', scrubs);
     window.pwaFavouritesSheet.open();
     rows().innerHTML =
       '<a href="/region/CH-1/" data-panel-open="region" id="region-row">Valais</a>';
@@ -548,8 +548,9 @@ describe("the app's Saved → Places (SNOW-1479)", () => {
 
     link.click();
 
-    expect(window.pwaTodayPanel.toToday).not.toHaveBeenCalled();
+    expect(scrubs).not.toHaveBeenCalled();
     expect(sheet.hidden).toBe(true);
+    document.removeEventListener('snowdesk:scrub-to', scrubs);
   });
 
   it("hands a place's link to the share sheet", async () => {

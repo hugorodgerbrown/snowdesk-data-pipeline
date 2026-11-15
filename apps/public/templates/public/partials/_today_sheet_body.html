@@ -1,0 +1,29 @@
+{% load i18n %}
+{% comment %}
+public/partials/_today_sheet_body.html — the map's Today card's body
+(SNOW-1507).
+
+Rendered by apps/public/alert_views.py::today_sheet_partial and put by
+static/js/today_panel.js into the card's [data-today-rows]
+(public/partials/_today_surface.html), under its header. It is the Today
+page's own body, public/partials/_today_body.html, over the map
+(``in_map``): a card's "Open on the map" opens its region's sheet in place.
+
+The root names the panel for static/js/map_panel_trail.js: the sheet a
+card opens gets a back pill naming Today, which reopens this card.
+``data-today-date`` is the day the cards are for, which today_panel.js
+compares with the map's.
+
+Context:
+  body        — apps.public.today_body.TodayBody.
+  sign_in_url — where Sign in goes: back to the map with Today open.
+{% endcomment %}
+{% trans "Today" as today_label %}
+<div
+    data-panel-key="today:{{ body.shown|date:'Y-m-d' }}"
+    data-panel-label="{{ today_label }}"
+    data-today-date="{{ body.shown|date:'Y-m-d' }}"
+    data-testid="today-sheet-body"
+>
+    {% include "public/partials/_today_body.html" with body=body in_map=True sign_in_url=sign_in_url %}
+</div>

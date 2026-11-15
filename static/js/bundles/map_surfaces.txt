@@ -248,9 +248,13 @@ map_region_sheet.js
 
 map_place_sheet.js
 
-# SNOW-1366: the Today panel. Its markup renders only for a signed-in
-# reader; since SNOW-1412 the script loads for everyone and returns
-# early without #today-sheet.
+# SNOW-1507: when this device last opened Today, and marking its alerts
+# seen (window.pwaTodaySeen), shared with the Today page. Before the Today
+# card, which reads it to paint the alert dot and calls it on every open.
+today_seen.js
+
+# SNOW-1366: the Today panel; since SNOW-1507 the Today card, the Today
+# page's cards over the map, rendered for every reader.
 today_panel.js
 
 map_panel_trail.js

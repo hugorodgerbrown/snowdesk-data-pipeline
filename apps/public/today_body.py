@@ -1,0 +1,316 @@
+"""
+apps/public/today_body.py — What Today shows: one builder, two containers.
+
+SNOW-1507. The Today page (``/today/``, ``public:today``) and the map's
+Today card (``public:today_sheet_partial``) show the same cards, so both
+call ``build_today_body`` and render ``public/partials/_today_body.html``
+around it (docs/decisions/today-is-one-body-in-two-shells.md, after
+docs/decisions/the-sheet-is-the-page.md). Moved here from
+``apps/public/alert_views.py``, where SNOW-1328 and SNOW-1497 built it.
+
+One card per name a place is followed by, per region it covers, A–Z, with
+that day's danger tile, level and how it moved since the day before, the
+avalanche problems with their aspects and heights, the forecast new snow,
+the provider and when it released the bulletin, and links to the map (or
+the trip, SNOW-947) and the provider's own bulletin.
+
+Which day: ``as_of`` is taken as today. With no choice it is today until
+any followed place has tomorrow's bulletin (the evening release), then
+tomorrow (``alerts.today_target``); ``"today"`` and ``"next"`` pick one.
+A place still waiting keeps its card and says so. On tomorrow, a trip on
+``as_of`` keeps its own card, labelled with its day, so the alert announcing
+it does not lose it.
+
+A visitor gets the signed-out body (``signed_in=False``, no cards): both
+containers then show the page's own sign-in prompt.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.formats import date_format
+from django.utils.translation import gettext as _
+
+from apps.bulletins.models import Bulletin
+from apps.bulletins.services import alerts as alerts_service
+from apps.bulletins.services.alert_wording import (
+    ALERT_TZ,
+    aspect_ranges,
+    hhmm,
+    level_word,
+    new_snow,
+    provider_name,
+    trend,
+)
+from apps.bulletins.services.bulletin_change import BulletinState, summarise_change
+from apps.public.bulletin_panels import problem_cards_for_bulletin
+from apps.regions.models import MicroRegion
+
+logger = logging.getLogger(__name__)
+
+# Which day the caller asks for: as_of, the day after, or the alert's rule.
+DayChoice = Literal["today", "next"] | None
+
+
+@dataclass(frozen=True)
+class TodayBody:
+    """What Today shows for one reader and one day.
+
+    Attributes:
+        signed_in: Whether the reader is signed in; a visitor has no cards.
+        as_of: The date taken as today.
+        shown: The day the cards are for: ``as_of`` or the day after.
+        has_next: Whether any followed place has the next day's bulletin.
+        rows: The cards' contexts, A–Z by label.
+
+    """
+
+    signed_in: bool
+    as_of: datetime.date
+    shown: datetime.date
+    has_next: bool = False
+    rows: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def next_day(self) -> datetime.date:
+        """Return the day after ``as_of``."""
+        return self.as_of + datetime.timedelta(days=1)
+
+    @property
+    def heading(self) -> str:
+        """Return the shown day in full ("Monday 16 November"), or "Today"."""
+        if not self.signed_in:
+            return _("Today")
+        return date_format(self.shown, "l j F")
+
+    def to_string(self) -> str:
+        """Return the body in one line, for logs and test failures."""
+        who = "signed in" if self.signed_in else "signed out"
+        return f"today {self.shown.isoformat()} ({who}): {len(self.rows)} cards"
+
+    def __str__(self) -> str:
+        """Delegate to ``to_string``."""
+        return self.to_string()
+
+
+def build_today_body(user: Any, as_of: datetime.date, choice: DayChoice) -> TodayBody:
+    """
+    Build what Today shows for a reader, taking ``as_of`` as today.
+
+    Args:
+        user: The reader (``request.user``); an anonymous user gets the
+            signed-out body.
+        as_of: The date taken as today.
+        choice: ``"today"`` for ``as_of``, ``"next"`` for the day after, or
+            None for the alert's rule: the day after once any followed
+            place has its bulletin, else ``as_of``.
+
+    Returns:
+        The body: the shown day and its cards.
+
+    """
+    if not getattr(user, "is_authenticated", False):
+        return TodayBody(signed_in=False, as_of=as_of, shown=as_of)
+
+    real_today = timezone.localdate()
+    next_day = as_of + datetime.timedelta(days=1)
+    pins = alerts_service.account_places(user, alerts_only=False)
+    next_places = alerts_service.places_on(
+        pins,
+        alerts_service.trip_places(user, next_day),
+    )
+    has_next = alerts_service.today_target(next_places, as_of) == next_day
+    if choice == "next":
+        shown = next_day
+    elif choice == "today":
+        shown = as_of
+    else:
+        shown = next_day if has_next else as_of
+
+    places = (
+        next_places
+        if shown == next_day
+        else alerts_service.places_on(
+            pins,
+            alerts_service.trip_places(user, shown),
+        )
+    )
+    rows = [row for place in places for row in _rows(place, shown, real_today)]
+    # An alert opens the day it was about, so a trip on the day before (as_of,
+    # under the next day) would vanish from the page it was announced on.
+    # Its cards keep their own day, while that day is not before as_of.
+    previous_date = shown - datetime.timedelta(days=1)
+    if previous_date >= as_of:
+        rows += [
+            row
+            for place in alerts_service.trip_places(user, previous_date)
+            for row in _rows(place, previous_date, real_today, day_label=True)
+        ]
+    rows.sort(key=lambda r: r["label"].casefold())
+    return TodayBody(
+        signed_in=True, as_of=as_of, shown=shown, has_next=has_next, rows=rows
+    )
+
+
+def _rows(
+    place: alerts_service.AlertPlace,
+    day: datetime.date,
+    today: datetime.date,
+    *,
+    day_label: bool = False,
+) -> list[dict[str, Any]]:
+    """
+    Return a place's cards: one per name it is followed by, per region.
+
+    Args:
+        place: The place.
+        day: The day its bulletin is read for.
+        today: The local date, for the new snow forecast.
+        day_label: Name the day after the label, for a card not on the
+            body's own day.
+
+    Returns:
+        The cards' contexts.
+
+    """
+    regions = place.covered
+    out = []
+    for name in place.labels or [place.region.name]:
+        for region in regions:
+            label = name if len(regions) == 1 else f"{name} · {region.name}"
+            if day_label:
+                label = f"{label} · {date_format(day, 'l')}"
+            # A name's own trip page, never another name's: two trips in
+            # one region are one place, and a pin beside a trip opens the map.
+            url = place.label_urls.get(name, "")
+            out.append(_card(label, region, day, today, url, waiting=day > today))
+    return out
+
+
+def _card(
+    label: str,
+    region: MicroRegion,
+    day: datetime.date,
+    today: datetime.date,
+    trip_url: str,
+    *,
+    waiting: bool = False,
+) -> dict[str, Any]:
+    """
+    Return one card's context: a region's bulletin on a day.
+
+    Args:
+        label: The card's name.
+        region: The region whose bulletin it shows.
+        day: The day.
+        today: The local date.
+        trip_url: The trip page when the card is a trip's, else "".
+        waiting: The day is after the real today, so a missing bulletin
+            is not out yet rather than absent.
+
+    Returns:
+        The card. ``region_id`` is what the map opens the region by when
+        the card is drawn over the map (``in_map``).
+
+    """
+    bulletin = alerts_service.authoritative_bulletin(region, day)
+    current = alerts_service.day_state(region, day)
+    card: dict[str, Any] = {
+        "label": label,
+        "url": f"{reverse('public:map')}?d={day.isoformat()}#{region.region_id}",
+        "region_id": region.region_id,
+        "trip_url": trip_url,
+        "rating": None,
+        "missing": (
+            _("%(weekday)s's bulletin isn't out yet.")
+            % {"weekday": date_format(day, "l")}
+            if waiting
+            else _("No bulletin for this day.")
+        ),
+    }
+    if bulletin is None or current is None:
+        return card
+    previous = alerts_service.day_state(region, day - datetime.timedelta(days=1))
+    card.update(
+        rating=_tile(current),
+        level=level_word(current),
+        trend=trend(summarise_change(previous, current)) if previous else "",
+        problems=_problems(bulletin),
+        new_snow=new_snow(alerts_service.forecast_new_snow(region, day, today)),
+        provenance=_provenance(bulletin),
+        provider=provider_name(bulletin.source),
+        pdf_url=bulletin.pdf_url,
+    )
+    return card
+
+
+def _problems(bulletin: Bulletin) -> list[dict[str, Any]]:
+    """
+    Return a bulletin's problems as its own page lists them.
+
+    Read from the bulletin page's problem cards, not the alert state, which
+    merges a problem's periods into one zone: a split-day bulletin keeps
+    each period's aspects and band apart, named by its period.
+
+    Args:
+        bulletin: The bulletin.
+
+    Returns:
+        One entry per card: name, aspects, where and period.
+
+    """
+    out = []
+    for card in problem_cards_for_bulletin(bulletin):
+        aspects = list(card.get("aspects") or [])
+        # ElevationBounds: falsy with no bound, ``display`` otherwise.
+        elevation = card.get("elevation")
+        display = str(getattr(elevation, "display", "")) if elevation else ""
+        out.append(
+            {
+                "name": card.get("label", ""),
+                "aspects": aspects,
+                "where": " · ".join(
+                    p for p in (aspect_ranges(tuple(aspects)), display) if p
+                ),
+                "period": (
+                    card.get("time_period_label", "")
+                    if card.get("time_period") not in ("", None, "all_day")
+                    else ""
+                ),
+            }
+        )
+    return out
+
+
+def _tile(state: BulletinState) -> dict[str, str]:
+    """Return what ``_danger_tile.html`` reads, from a bulletin state."""
+    return {
+        "max_rating": state.rating or "no_rating",
+        "max_subdivision": state.subdivision if state.subdivision in ("+", "-") else "",
+    }
+
+
+def _provenance(bulletin: Bulletin) -> str:
+    """
+    Write who released a bulletin, when, and until when it holds.
+
+    Args:
+        bulletin: The bulletin.
+
+    Returns:
+        "SLF · released Thu 17:00 · valid to Fri 17:00".
+
+    """
+    released = bulletin.issued_at.astimezone(ALERT_TZ)
+    until = bulletin.valid_to.astimezone(ALERT_TZ)
+    return _("%(provider)s · released %(released)s · valid to %(until)s") % {
+        "provider": provider_name(bulletin.source) or _("Unknown provider"),
+        "released": f"{date_format(released, 'D')} {hhmm(released)}",
+        "until": f"{date_format(until, 'D')} {hhmm(until)}",
+    }

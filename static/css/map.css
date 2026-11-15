@@ -7416,6 +7416,40 @@ body.map-framing #map-legend {
     }
 }
 
+/* —— The Today card (SNOW-1507) ————————————————————————————————————
+   The Today page's cards over the map (#today-sheet,
+   public/partials/_today_surface.html): a card with one detent, FULL,
+   which on a phone, in the installed app and in a browser alike, reaches
+   from just under the date row — the top row there, beside search — down
+   to the card's bottom inset, which clears the app's tab bar. The shared
+   card's FULL is 75dvh, so Today sets its own top and lets the height
+   follow. static/js/today_panel.js measures the date row's foot into
+   --today-sheet-top on open and on a resize; the fallback is the row's
+   usual foot (the nav, the 12px gap, the 40px row and an 8px gap).
+
+   A drag pulls the card down from its top, so while one runs the top lets
+   go and the finger's height (--sheet-drag-height) anchors at the foot.
+
+   The calendar drops from the date row over the card, so the row rises
+   above the card while it is open, as it does above the left column from
+   640px (above). From 640px Today docks left under search as Saved does. */
+@media (max-width: 639.98px) {
+    #today-sheet[data-sheet-card],
+    #today-sheet[data-sheet-card][data-detent='full'] {
+        top: var(--today-sheet-top, calc(env(safe-area-inset-top, 0px) + 116px));
+        height: auto;
+        max-height: none;
+    }
+
+    #today-sheet[data-sheet-card][data-sheet-dragging] {
+        top: auto;
+    }
+
+    :root:has(#today-sheet:not([hidden])) .map-utility-cluster {
+        z-index: calc(var(--z-popup) + 1);
+    }
+}
+
 [data-tab-open] {
     animation: app-tab-panel-rise 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -7431,15 +7465,15 @@ body.map-framing #map-legend {
      floating panels through --map-edge-inset-bottom, the phone detent
      sheets (region, place, weather, route) through their own bottom and
      max-height.
-   - The roundels the bar replaces go: the sun (the Today tab leads to the
-     Today page instead), the "yours" capsule
+   - The roundels the bar replaces go: the sun (the Today tab opens the
+     same Today card), the "yours" capsule
      and its collapse toggle (Saved; the downloads sheet opens from the layers menu),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
-   - Today (reached only by a back pill now, SNOW-1479) stands at full
-     height, from under the nav to above the bar. The four Saved sheets and
-     the "?" menu are the phone card on every phone (SNOW-1486, "One sheet
-     design on a phone", above), which the bottom inset lifts above the bar.
+   - The Today card, the four Saved sheets and the "?" menu are the phone
+     card on every phone (SNOW-1486, "One sheet design on a phone", and
+     SNOW-1507, "The Today card", above), which the bottom inset lifts
+     above the bar.
    Nothing here applies outside the installed app on a phone. */
 @media (display-mode: standalone) and (max-width: 639.98px) {
     :root {
@@ -7473,18 +7507,6 @@ body.map-framing #map-legend {
         padding-bottom: 1rem;
     }
 
-    #today-sheet {
-        top: calc(env(safe-area-inset-top, 0px) + 56px);
-        max-height: none;
-        /* The bar sits right under the card, so half the web's pb-8. */
-        padding-bottom: 1rem;
-    }
-
-    /* Its list runs down to the foot, as a Saved card's does (above). */
-    #today-sheet [data-panel-scroll]:has(~ [data-panel-overlay-toggle]) {
-        margin-bottom: -0.625rem;
-        padding-bottom: 0.625rem;
-    }
 }
 
 @keyframes app-tab-panel-rise {

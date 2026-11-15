@@ -119,7 +119,7 @@ from apps.design_system._component_fixtures import (
     THREE_WORD_ADDRESS_VARIANTS,
     TOAST_BANNER_VARIANTS,
     TOAST_VARIANTS,
-    TODAY_VARIANTS,
+    TODAY_CARD_VARIANTS,
     TRIP_PANEL_ROWS_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
@@ -1753,18 +1753,19 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="today-panel",
-        label="Today panel",
+        slug="today-card",
+        label="Today card",
         description=(
-            "The map's Today panel (SNOW-1366): one row per region the "
-            "reader pinned or holds a pinned resort in, with the region's "
-            "danger today and its move since yesterday, and the pinned "
-            "resorts nested under it with their weather. Alphabetical, "
-            "always today. Built by apps/favourites/today.py."
+            "One Today card (SNOW-1507): a followed place's bulletin on a "
+            "day, with its danger, move, problems, new snow and provider, and "
+            "its link onward. The Today page and the map's Today card both "
+            "draw it (public/partials/_today_body.html), built by "
+            "apps/public/today_body.py. Over the map, Open on the map opens "
+            "the region in place."
         ),
         kind="components",
-        partial="favourites/partials/_today.html",
-        variants=TODAY_VARIANTS,
+        partial="includes/_today_card.html",
+        variants=TODAY_CARD_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

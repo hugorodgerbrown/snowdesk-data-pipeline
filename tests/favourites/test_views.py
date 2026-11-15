@@ -94,6 +94,7 @@ from django.db import connection
 from django.template.loader import render_to_string
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone as django_timezone
 from freezegun import freeze_time
 from waffle.testutils import override_flag
@@ -114,7 +115,6 @@ from tests.factories import (
     RegionDayRatingFactory,
     ResortFactory,
     ResortLocationFactory,
-    TripFactory,
     UserFactory,
     WeatherFactory,
 )
@@ -2486,272 +2486,18 @@ def _extract_json_script(html: str, element_id: str) -> Any:
     return json.loads(html[content_start:content_end])
 
 
-TODAY_URL = "/favourites/partials/today/"
-
-
 @pytest.mark.django_db
-class TestTodayView:
-    """SNOW-1366: the Today panel — pinned regions with their resorts nested."""
+class TestTodayViewRetired:
+    """SNOW-1507: the Today panel's own view is gone; the map's Today card
+    renders the Today page's cards (``public:today_sheet_partial``).
+    """
 
-    def test_a_visitor_is_refused(self, client: Client) -> None:
-        assert client.get(TODAY_URL, **HTMX_HEADERS).status_code == 403
-
-    def test_htmx_only(self, client: Client) -> None:
+    def test_favourites_today_no_longer_resolves(self, client: Client) -> None:
+        with pytest.raises(NoReverseMatch):
+            reverse("favourites:today")
         client.force_login(UserFactory.create())
-        assert client.get(TODAY_URL).status_code == 400
-
-    def test_always_today_whatever_day_the_map_asks_for(self, client: Client) -> None:
-        """A ``?d=`` from the map is ignored: the panel is today's, read off
-        ``timezone.localdate()`` (Codex's scope review).
-        """
-        user = UserFactory.create()
-        region = MicroRegionFactory.create()
-        today = django_timezone.localdate()
-        RegionDayRatingFactory.create(region=region, date=today, max_rating="high")
-        RegionDayRatingFactory.create(
-            region=region, date=today - datetime.timedelta(days=3), max_rating="low"
-        )
-        FavouriteFactory.create(user=user, region=region, region_pin=True)
-        client.force_login(user)
-        past = (today - datetime.timedelta(days=3)).isoformat()
-
-        content = client.get(
-            TODAY_URL, {"d": past, "date": past}, **HTMX_HEADERS
-        ).content.decode()
-
-        assert 'data-level="high"' in content
-        assert 'data-level="low"' not in content
-        assert today.strftime("%a %-d %b") in content
-
-    def test_regions_carry_the_danger_and_resorts_nest_under_them(
-        self, client: Client
-    ) -> None:
-        user = UserFactory.create()
-        verbier_region = MicroRegionFactory.create(name="Martigny-Verbier")
-        RegionDayRatingFactory.create(region=verbier_region, max_rating="considerable")
-        FavouriteFactory.create(user=user, region=verbier_region, region_pin=True)
-        resort = ResortFactory.create(name="Verbier", region=verbier_region)
-        FavouriteFactory.create(user=user, region=verbier_region, resort=resort)
-        FavouriteFactory.create(user=user, name="Car park", region=verbier_region)
-        client.force_login(user)
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert content.count('data-testid="today-region"') == 1
-        assert 'data-level="considerable"' in content
-        region_link = re.search(
-            r'<a\s+href="%s"\s+data-panel-open="region"\s+data-panel-id="%s"'
-            % (re.escape(verbier_region.get_absolute_url()), verbier_region.region_id),
-            content,
-        )
-        assert region_link
-        resort_at = content.index('data-testid="today-resort"')
-        assert resort_at > region_link.start()
-        assert f'data-panel-id="{resort.slug}"' in content
-        assert "Car park" not in content
-        assert 'data-panel-key="today:now"' in content
-
-    def test_a_screen_reader_hears_the_level(self, client: Client) -> None:
-        """The tile is aria-hidden, so the level is said in words too."""
-        user = UserFactory.create()
-        region = MicroRegionFactory.create()
-        RegionDayRatingFactory.create(region=region, max_rating="considerable")
-        FavouriteFactory.create(user=user, region=region, region_pin=True)
-        client.force_login(user)
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-        announce = re.search(
-            r'data-testid="today-region-announce"\s*>(.*?)</span>', content, re.S
-        )
-        assert announce
-        assert " ".join(announce.group(1).split()) == "Danger today: Considerable"
-
-    @staticmethod
-    def _resort_with_forecast(user: Any, km_east: float) -> None:
-        """Save a resort whose nearest curated forecast is ``km_east`` away."""
-        point = LocationFactory.create(
-            name="Les Ruinettes",
-            latitude=46.10,
-            longitude=7.40 + km_east / 77.0,
-        )
-        MicroRegionFactory.create(centroid_location=point)
-        WeatherFactory.create(location=point, temperature_2m_max=-3.0, weather_code=71)
-        FavouriteFactory.create(
-            user=user,
-            latitude=46.10,
-            longitude=7.40,
-            resort=ResortFactory.create(name="Verbier"),
-        )
-
-    def test_a_borrowed_forecast_names_where_it_is_from(self, client: Client) -> None:
-        user = UserFactory.create()
-        self._resort_with_forecast(user, km_east=4.0)
-        client.force_login(user)
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-        assert 'data-testid="today-resort-forecast"' in content
-        source = re.search(
-            r'data-testid="today-resort-source"\s*>(.*?)</p>', content, re.S
-        )
-        assert source
-        line = " ".join(source.group(1).split())
-        assert "Les Ruinettes" in line
-        assert "km from the resort" in line
-
-    def test_a_forecast_at_the_resort_itself_says_nothing_more(
-        self, client: Client
-    ) -> None:
-        user = UserFactory.create()
-        self._resort_with_forecast(user, km_east=0.0)
-        client.force_login(user)
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-        assert 'data-testid="today-resort-forecast"' in content
-        assert 'data-testid="today-resort-source"' not in content
-
-    def test_a_resorts_region_is_listed_even_unpinned(self, client: Client) -> None:
-        user = UserFactory.create()
-        region = MicroRegionFactory.create(name="Südliches Urseren")
-        FavouriteFactory.create(
-            user=user, resort=ResortFactory.create(name="Andermatt", region=region)
-        )
-        client.force_login(user)
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert "Südliches Urseren" in content
-        # Pinning is a setting, not a condition: the panel never says it.
-        assert "pinned" not in content.lower()
-
-    def test_a_region_carries_no_subtext(self, client: Client) -> None:
-        """A snapshot of today (Hugo, 3 Nov 2026): the name and the level,
-        no trend since yesterday; no bulletin is the muted tile, said in words
-        only to a screen reader.
-        """
-        user = UserFactory.create()
-        today = django_timezone.localdate()
-        rated = MicroRegionFactory.create(name="Engelberg")
-        RegionDayRatingFactory.create(region=rated, date=today, max_rating="high")
-        RegionDayRatingFactory.create(
-            region=rated,
-            date=today - datetime.timedelta(days=1),
-            max_rating="moderate",
-        )
-        unrated = MicroRegionFactory.create(name="Obergoms")
-        for region in (rated, unrated):
-            FavouriteFactory.create(user=user, region=region, region_pin=True)
-        client.force_login(user)
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert "yesterday" not in content
-        assert 'data-level="no_rating"' in content
-        announced = [
-            " ".join(m.split())
-            for m in re.findall(
-                r'data-testid="today-region-announce"\s*>(.*?)</span>', content, re.S
-            )
-        ]
-        assert announced == ["Danger today: High", "No bulletin today"]
-
-    def test_regions_are_alphabetical_not_by_danger(self, client: Client) -> None:
-        user = UserFactory.create()
-        for name, level in [("Zermatt", "high"), ("Arolla", "low"), ("Bex", None)]:
-            region = MicroRegionFactory.create(name=name)
-            if level:
-                RegionDayRatingFactory.create(region=region, max_rating=level)
-            FavouriteFactory.create(user=user, region=region, region_pin=True)
-        client.force_login(user)
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert content.index("Arolla") < content.index("Bex") < content.index("Zermatt")
-
-    def test_nothing_pinned_says_how_to_pin(self, client: Client) -> None:
-        user = UserFactory.create()
-        FavouriteFactory.create(user=user, name="Car park")
-        client.force_login(user)
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert 'data-testid="today-empty"' in content
-        assert 'data-testid="today-region"' not in content
-
-    def test_freshness_comes_from_the_ratings_shown(self, client: Client) -> None:
-        user = UserFactory.create()
-        region = MicroRegionFactory.create()
-        RegionDayRatingFactory.create(region=region, max_rating="high")
-        FavouriteFactory.create(user=user, region=region, region_pin=True)
-        client.force_login(user)
-
-        response = client.get(TODAY_URL, **HTMX_HEADERS)
-
-        assert response["X-Data-Unsafe-After"] == "172800"
-
-    def test_query_count_is_fixed_whatever_the_number_of_places(
-        self, client: Client
-    ) -> None:
-        user = UserFactory.create()
-        client.force_login(user)
-        point = LocationFactory.create(latitude=46.1, longitude=7.2)
-        MicroRegionFactory.create(centroid_location=point)
-        WeatherFactory.create(location=point)
-
-        def add_round() -> None:
-            region = MicroRegionFactory.create(centroid_location=None)
-            RegionDayRatingFactory.create(region=region, max_rating="moderate")
-            FavouriteFactory.create(
-                user=user, region=region, resort=ResortFactory.create(region=region)
-            )
-            FavouriteFactory.create(user=user, region=region, region_pin=True)
-
-        add_round()
-        client.get(TODAY_URL, **HTMX_HEADERS)  # warm the per-process caches
-        with CaptureQueriesContext(connection) as small:
-            client.get(TODAY_URL, **HTMX_HEADERS)
-        for _ in range(3):
-            add_round()
-        with CaptureQueriesContext(connection) as large:
-            response = client.get(TODAY_URL, **HTMX_HEADERS)
-
-        assert response.status_code == 200
-        assert response.content.decode().count('data-testid="today-resort"') == 4
-        assert len(large.captured_queries) == len(small.captured_queries)
-
-    def test_the_next_trips_follow_soonest_first(self, client: Client) -> None:
-        """SNOW-1476: up to three upcoming trips, past ones left out."""
-        user = UserFactory.create()
-        today = django_timezone.localdate()
-        TripFactory.create(
-            created_by=user, name="Gone", date=today - datetime.timedelta(days=1)
-        )
-        for offset, name in ((9, "Later"), (2, "Soon"), (0, "Dawn patrol")):
-            TripFactory.create(
-                created_by=user,
-                name=name,
-                date=today + datetime.timedelta(days=offset),
-            )
-        TripFactory.create(
-            created_by=user, name="Too far", date=today + datetime.timedelta(days=20)
-        )
-        TripFactory.create(name="Someone else's", date=today)
-        client.force_login(user)
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert content.count('data-testid="today-trip"') == 3
-        assert "Gone" not in content
-        assert "Too far" not in content
-        assert "Someone else" not in content
-        assert (
-            content.index("Dawn patrol")
-            < content.index("Soon")
-            < content.index("Later")
-        )
-
-    def test_no_trips_no_trips_section(self, client: Client) -> None:
-        client.force_login(UserFactory.create())
-
-        content = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-
-        assert 'data-testid="today-trips"' not in content
+        response = client.get("/favourites/partials/today/", **HTMX_HEADERS)
+        assert response.status_code == 404
 
 
 @pytest.mark.django_db
@@ -2794,13 +2540,6 @@ class TestRetiredResortFavourites:
         assert [f["properties"]["resort_name"] for f in body["features"]] == [
             "Live Hill"
         ]
-
-    def test_left_out_of_today(self, client: Client) -> None:
-        """The Today panel has no today for a retired resort."""
-        self._setup(client)
-        html = client.get(TODAY_URL, **HTMX_HEADERS).content.decode()
-        assert "Live Hill" in html
-        assert "Gone Hill" not in html
 
     def test_the_favourite_keeps_its_resort(self, client: Client) -> None:
         """The FK holds: nothing is lost by retiring."""

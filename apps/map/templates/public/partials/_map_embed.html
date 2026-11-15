@@ -1913,13 +1913,15 @@ Optional context:
                 </button>
             {% endif %}
             {% comment %}
-            SNOW-1366: the Today panel's roundel — the reader's pinned regions
-            and resorts, today (public/partials/_today_surface.html,
-            static/js/today_panel.js). In the date row because it is about a
-            day, and icon-only so it does not repeat the "Today" beside it,
-            which moves the map and not a panel. Signed in only: a visitor
-            has pinned nothing. On a phone map_calendar.js moves it up with
-            the date control.
+            SNOW-1366: the Today roundel. Since SNOW-1507 it opens the Today
+            card, the Today page's cards over the map
+            (public/partials/_today_surface.html, static/js/today_panel.js),
+            docked left from 640px as Saved is; the installed app's Today tab
+            opens the same card, and hides this roundel. In the date row
+            because it is about a day, and icon-only so it does not repeat
+            the "Today" beside it, which moves the map and not a card.
+            Signed in only: a visitor has followed nothing. On a phone
+            map_calendar.js moves it up with the date control.
 
             It took the place of SNOW-1333's bell, which listed the account's
             alerts of the past week: Today shows the same places as they are

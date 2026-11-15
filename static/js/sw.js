@@ -6096,6 +6096,21 @@ self.addEventListener('push', (event) => {
   event.waitUntil(Promise.all([promise, _postPushReceipt(payload.receipt)]));
 });
 
+/**
+ * Whether a notification's target is the Today page (``/today/`` or a dated
+ * ``/today/<day>/``), which the map's Today card stands in for (SNOW-1507).
+ *
+ * @param {string} target The notification's URL.
+ * @returns {boolean}
+ */
+function _opensToday(target) {
+  try {
+    return new URL(target, self.location.origin).pathname.startsWith('/today/');
+  } catch (_err) {
+    return false;
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = event.notification.data?.url || '/map/';
@@ -6108,6 +6123,18 @@ self.addEventListener('notificationclick', (event) => {
       type: 'window',
       includeUncontrolled: true,
     });
+    // SNOW-1507: an alert opens Today. With the app already open on the map,
+    // bring it forward and open its Today card there (static/js/today_panel.js
+    // listens for the message) rather than loading the Today page over it.
+    if (_opensToday(target)) {
+      for (const client of all) {
+        if (new URL(client.url).pathname === '/map/' && 'focus' in client) {
+          const focused = await client.focus();
+          (focused || client).postMessage({ type: 'open-today' });
+          return focused;
+        }
+      }
+    }
     for (const client of all) {
       if (new URL(client.url).pathname === target && 'focus' in client) {
         return client.focus();

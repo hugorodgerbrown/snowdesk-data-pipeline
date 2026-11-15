@@ -171,10 +171,9 @@ apps/            Parent package for the nineteen Django apps (SNOW-557 — moved
                  ``favourites:region_list``) and resorts (SNOW-1229),
                  the pins and resorts read from favourites.geojson. A
                  pinned resort is drawn as a blue resort dot, not a star.
-                 Region pins and resorts also make the Today panel behind
-                 the date row's sun (SNOW-1366, ``favourites:today``,
-                 today.py): today's danger per region, its resorts nested
-                 with their weather, alphabetical
+                 Region pins and resorts are also the places the Today
+                 page and the map's Today card show (SNOW-1507,
+                 ``apps/public/today_body.py``)
   observations/  Community field reports — the ``FieldObservation`` model and
                  the /partials/report/ submission endpoints
   routes/        Uploaded GPX routes (SNOW-685/686/690) — the ``Route`` model

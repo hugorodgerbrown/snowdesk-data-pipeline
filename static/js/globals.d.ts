@@ -199,7 +199,7 @@ interface Window {
    * registry. Read by map_help_mode.js (SNOW-1119), which closes them all.
    */
   pwaMapOverlays?: {
-    register(name: string, handlers: { close(): void; isOpen?(): boolean }): void;
+    register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean }): void;
     opening(name: string): void;
     closeAll(): void;
     openNames(): string[];
@@ -324,9 +324,13 @@ interface Window {
   pwaNetworkMode: any;
   /** static/js/map_weather_detail.js — the weather sheet; open/close/point. */
   pwaWeatherDetail: any;
-  /** SNOW-1366: the Today panel (static/js/today_panel.js); toToday moves
-   *  the map to today before one of its own rows opens a sheet. */
-  pwaTodayPanel: { open(): void; close(): void; isOpen(): boolean; toToday(): void };
+  /** SNOW-1507: the map's Today card (static/js/today_panel.js). open()
+   *  moves the date row to the alert's day; followMap (the back pill)
+   *  keeps the map's day. */
+  pwaTodayPanel: { open(options?: { followMap?: boolean }): void; close(): void; isOpen(): boolean };
+  /** SNOW-1507: static/js/today_seen.js — when this device last opened
+   *  Today, and marking its alerts seen now. */
+  pwaTodaySeen?: { KEY: string; read(): string; markSeen(): void };
   /** SNOW-1476: the favourites, routes and report sheets' controllers.
    *  SNOW-1481: the favourites sheet always lists Places.
    *  SNOW-1485: createAt opens it on the create form at a held point. */
@@ -357,7 +361,7 @@ interface Window {
     switchTo(choice: 'places' | 'routes' | 'trips' | 'observations'): void;
   };
   /** SNOW-1476: the installed phone app's tab bar (static/js/app_tabbar.js). */
-  pwaAppTabbar: { select(tab: 'map' | 'saved' | 'help'): void; light(): void };
+  pwaAppTabbar: { select(tab: 'map' | 'today' | 'saved' | 'help'): void; light(): void };
   /** static/js/map_sheet.js — the sheet controller; attach/bindDetents/handOff/toast. */
   MapSheet: any;
   /** static/js/route_rail.js — rail one below the map; open/close/cursor. */

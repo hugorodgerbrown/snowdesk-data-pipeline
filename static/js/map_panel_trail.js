@@ -27,9 +27,10 @@
  *             already opened by map_region_sheet.js, which prevents the
  *             link's default; this module then only records the trail;
  *   weather — `window.pwaWeatherDetail.open(shortId, dateKey)`;
- *   today   — `window.pwaTodayPanel.open()`, the Today panel (SNOW-1366):
- *             never a row's target, only the back pill's, for a region or
- *             resort reached from it;
+ *   today   — `window.pwaTodayPanel.open({ followMap: true })`, the Today
+ *             card (SNOW-1366; SNOW-1507): never a row's target, only the
+ *             back pill's, for a region reached from it. It reopens on the
+ *             map's day as it stands, without moving the date row;
  *   places  — `window.pwaFavouritesSheet.open()`, Saved → Places
  *             (SNOW-1479; on every screen since SNOW-1481), on the same
  *             terms as Today.
@@ -56,12 +57,12 @@
   'use strict';
 
   var SHEET_IDS = ['region-sheet', 'place-sheet', 'weather-sheet'];
-  // SNOW-1366: the Today panel's rows open a region or a resort the same
-  // way, so a row in it is followed too. It is not one of the place sheets
-  // above (it gets no back pill of its own and is not scrolled), so it
-  // joins only the list a followed row may sit in; its list's root carries
-  // `data-panel-key="today:now"`, so the sheet a row opens offers the way
-  // back to it (the `today` kind in openKey).
+  // SNOW-1366: the Today card's "Open on the map" links (SNOW-1507) open a
+  // region the same way, so a link in it is followed too. It is not one of
+  // the place sheets above (it gets no back pill of its own and is not
+  // scrolled), so it joins only the list a followed row may sit in; its
+  // body's root carries `data-panel-key="today:<day>"`, so the sheet a card
+  // opens offers the way back to it (the `today` kind in openKey).
   // SNOW-1479: so is the favourites sheet, whose Places list's root carries
   // `data-panel-key="places:now"` (the `places` kind in openKey).
   var LINK_SHEET_IDS = SHEET_IDS.concat(['today-sheet', 'favourite-sheet']);
@@ -130,7 +131,7 @@
         detail: { slug: id, href: href },
       }));
     } else if (kind === 'today') {
-      if (window.pwaTodayPanel) window.pwaTodayPanel.open();
+      if (window.pwaTodayPanel) window.pwaTodayPanel.open({ followMap: true });
     } else if (kind === 'places') {
       if (window.pwaFavouritesSheet) window.pwaFavouritesSheet.open();
     } else if (kind === 'weather') {

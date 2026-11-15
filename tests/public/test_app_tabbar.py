@@ -1,12 +1,13 @@
 """
 tests/public/test_app_tabbar.py — the installed phone app's tab bar (SNOW-1476;
-Today out in SNOW-1479, back as a link to the Today page on 15 Nov 2026).
+Today out in SNOW-1479, back as a link to the Today page on 15 Nov 2026, the
+Today card over the map since SNOW-1507).
 
 Covers:
   - The bar renders on pages that extend public/base.html, signed in and
     signed out, with its four tabs: Map, Today, Saved, Help.
-  - On the map Map, Saved and Help are buttons; elsewhere they are links to
-    /map/?panel=…. Today is a link to /today/ everywhere.
+  - On the map the four tabs are buttons, Today's opening the Today card;
+    elsewhere Today, Saved and Help are links to /map/?panel=….
   - The tab lit on load: Today on the Today page, Help on the help and
     legal pages, none on an account page (the header's avatar menu leads there), Map everywhere
     else.
@@ -166,8 +167,8 @@ class TestOnEveryPage:
         )
         assert tabs == list(TABS)
         assert "<button" not in bar
-        assert "?panel=today" not in bar
-        assert f'href="{reverse("public:today")}"' in bar
+        assert 'href="/map/?panel=today"' in bar
+        assert f'href="{reverse("public:today")}"' not in bar
         assert 'href="/map/?panel=saved"' in bar
         assert 'href="/map/?panel=help"' in bar
         assert _lit(bar) == ["map"]
@@ -219,26 +220,38 @@ class TestOnEveryPage:
 class TestOnTheMap:
     """On the map the tabs are buttons, and the panels they open are there."""
 
-    def test_the_panel_tabs_are_buttons_and_today_is_a_link(
-        self, client: Client
-    ) -> None:
+    def test_every_tab_is_a_button_on_the_map(self, client: Client) -> None:
+        """SNOW-1507: Today opens the Today card in place, as Saved and Help do."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
         assert "data-app-tabbar-on-map" in bar
         order = re.findall(r'<(a|button)\b[^>]*data-app-tab="(\w+)"', bar)
         assert order == [
             ("button", "map"),
-            ("a", "today"),
+            ("button", "today"),
             ("button", "saved"),
             ("button", "help"),
         ]
-        assert f'<a href="{reverse("public:today")}" class="app-tab"' in bar
+        assert "<a " not in bar
         assert _lit(bar) == ["map"]
+
+    @pytest.mark.parametrize("signed_in", [True, False])
+    def test_the_today_card_is_on_the_map_for_every_reader(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        """The tab's card renders signed out too: it holds the sign-in prompt."""
+        if signed_in:
+            client.force_login(UserFactory.create())
+        content = client.get(reverse("public:map")).content.decode()
+
+        assert 'id="today-sheet"' in content
+        assert 'id="today-sheet-template"' in content
+        assert reverse("public:today_sheet_partial") in content
 
     def test_the_today_tab_carries_the_alert_dot(self, client: Client) -> None:
         bar = _bar(client.get(reverse("public:map")).content.decode())
 
-        today = re.search(r'data-app-tab="today".*?</a>', bar, re.S)
+        today = re.search(r'data-app-tab="today".*?</button>', bar, re.S)
         assert today and "data-app-tab-dot" in today.group(0)
         assert bar.count("data-app-tab-dot") == 1
 
@@ -547,6 +560,24 @@ class TestTheGate:
             i += 1
         return self.map_css[query:i]
 
+    def test_the_today_card_runs_from_the_date_row_down(self) -> None:
+        """SNOW-1507: on every phone, from under the date row to the bar.
+
+        Its top is the measured date row's foot, its height follows, and a
+        drag lets the top go so the finger's height anchors at the foot.
+        """
+        start = self.map_css.index("/* —— The Today card (SNOW-1507)")
+        query = self.map_css.index("@media (max-width: 639.98px) {", start)
+        block = self.map_css[query : self.map_css.index("\n}\n", query)]
+        assert "top: var(--today-sheet-top," in block
+        assert "height: auto;" in block
+        assert "max-height: none;" in block
+        assert re.search(
+            r"#today-sheet\[data-sheet-card\]\[data-sheet-dragging\] \{\s*top: auto;",
+            block,
+        )
+        assert "#today-sheet" not in _gated_blocks(self.map_css)
+
     def test_one_card_on_every_phone(self) -> None:
         """SNOW-1486: the card, heights and fit rule sit in the phone query.
 
@@ -598,7 +629,7 @@ class TestTheGate:
 
         The four Saved sheets lost their `top: …56px` rule and the two
         `top: auto` releases; the "?" menu its right-hand corner. Only the
-        object sheets keep a bar offset, and Today its own full height.
+        object sheets keep a bar offset; Today (SNOW-1507) is a card too.
         """
         gated = _gated_blocks(self.map_css)
         for sheet in (
@@ -638,13 +669,11 @@ class TestTheGate:
         inside the scroll area, so the list runs to just above the switch and
         scrolls under its own edge; 0.5rem stays, the gap between region
         cards, so a part-scrolled row clips at a clear edge. SNOW-1486: a
-        Saved card's rule is in the phone query every phone shares; Today's
-        stays in the gate.
+        Saved card's rule is in the phone query every phone shares. SNOW-1507:
+        the Today card has no foot, so no rule of its own.
         """
-        for css, selector in (
-            (self._phone_card_block(), r"\[data-sheet-card\] "),
-            (_gated_blocks(self.map_css), r"#today-sheet "),
-        ):
+        assert "#today-sheet" not in _gated_blocks(self.map_css)
+        for css, selector in ((self._phone_card_block(), r"\[data-sheet-card\] "),):
             rule = re.search(
                 selector
                 + r"\[data-panel-scroll\]:has\(~ \[data-panel-overlay-toggle\]\)\s*\{([^}]*)\}",

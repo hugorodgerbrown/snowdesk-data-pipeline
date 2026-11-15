@@ -610,7 +610,9 @@ def test_the_today_sun_follows_today_and_carries_the_alert_dot() -> None:
     assert 'data-alerts-url="/account/alerts/recent/"' in tag
     assert "data-today-dot" in content
     assert 'id="today-sheet"' in content
-    assert "/favourites/partials/today/" in content
+    # SNOW-1507: the sun opens the Today card, the Today page's cards.
+    assert reverse("public:today_sheet_partial") in content
+    assert "/favourites/partials/today/" not in content
     assert "/static/js/today_panel.js" in content
     assert 'id="map-alerts"' not in content
     assert "/static/js/map_alerts.js" not in content
@@ -631,10 +633,14 @@ def test_the_sun_has_no_alerts_to_read_without_alerts(case: str) -> None:
 
 @pytest.mark.django_db
 def test_no_today_sun_for_a_visitor() -> None:
-    """SNOW-1366: a visitor has pinned nothing, so has no Today panel."""
+    """SNOW-1366: a visitor has followed nothing, so has no sun.
+
+    SNOW-1507: the Today card is there all the same, for the app's Today tab,
+    which shows a visitor the sign-in prompt.
+    """
     content = Client().get(reverse("public:map")).content.decode()
     assert 'id="map-today-panel-toggle"' not in content
-    assert 'id="today-sheet"' not in content
+    assert 'id="today-sheet"' in content
     assert "map-day-notes" not in content
 
 
@@ -3251,6 +3257,8 @@ def test_the_calendar_carries_today_in_its_footer_behind_the_flag() -> None:
 def test_the_today_panel_has_no_map_elsewhere_notice() -> None:
     """No "Map shows … / Show today" in the Today panel (Hugo, 8 Nov 2026):
     a "Show today" on a panel, and a tab, named Today makes no sense.
+
+    SNOW-1507: nor a day switch of its own; the date row is the card's.
     """
     content = _map_as(signed_in=True, flag=True)
     template = content[content.index('id="today-sheet-template"') :]
@@ -3258,6 +3266,7 @@ def test_the_today_panel_has_no_map_elsewhere_notice() -> None:
     assert "data-today-elsewhere" not in template
     assert "data-today-show" not in template
     assert "Show today" not in template
+    assert "today-switch" not in template
     strings = content[content.index('id="today-strings-template"') :]
     strings = strings[: strings.index("</template>")]
     assert "showing-day" not in strings

@@ -1,68 +1,70 @@
+// @ts-check
 /*
- * static/js/today_panel.js — the Today panel, behind the sun roundel in the
- * map's date row (SNOW-1366).
+ * static/js/today_panel.js — the map's Today card (SNOW-1507; SNOW-1366's
+ * Today panel before it).
  *
- * Today's bulletin danger for the regions the reader has pinned, with their
- * pinned resorts nested under them and each resort's weather — always
- * today, whatever day the map shows. Hugo, 2 Nov 2026: today's readings
- * were being laid over other surfaces (a "Today" block on the Favourites
- * panel, danger tiles in search); make Today a surface of its own.
+ * The Today page's own cards over the map
+ * (public/partials/_today_surface.html, one body in two containers:
+ * docs/decisions/today-is-one-body-in-two-shells.md), so moving between
+ * Map, Today and Saved never loads a page.
  *
- *   - THE ROUNDEL TOGGLES. #map-today-panel-toggle opens the panel and a
- *     second tap closes it, as every roundel does. The panel docks in the
- *     left column under search on a desktop, beside its trigger
- *     (_overlay_sheet.html side="left"), and full width on a phone.
- *   - THE LIST LOADS ON EVERY OPEN. favourites:today answers the rows, over
- *     HTMX, into [data-today-rows]; the body is re-cloned from
- *     #today-sheet-template each time, so a closed panel keeps nothing.
- *     A failed load says so, never "you have pinned nothing".
- *   - A ROW OPENS ITS PLACE. Rows are includes/_place_link_row.html links
- *     carrying data-panel-open; static/js/map_panel_trail.js opens the
- *     region or resort sheet and gives it a back pill naming Today, which
- *     comes back through window.pwaTodayPanel.open(). This panel closes
- *     itself out of the way when a row is followed: one panel at a time.
- *   - A ROW OPENS ITS PLACE ON TODAY. The list is today's, so a row followed
- *     while the map is on another day first moves the map to today, through
- *     ``snowdesk:scrub-to`` as map_today.js's "Today" does. Otherwise the
- *     sheet a row opens would show the map's day: a level of 3 on the row
- *     and "No bulletin on this date" in the sheet it opened. The commit is
- *     synchronous, so it lands before map_panel_trail.js opens the sheet.
- *     Behind map_modes it goes through ``window.pwaMapMode
- *     .toConditionsToday()`` instead, and in Terrain too: a resort's sheet
- *     in Terrain is today's but keeps its danger and forecast sections
- *     off, so the level the row showed would not be in the sheet it opened.
- *   - NO "MAP SHOWS …" NOTICE. Between 5 and 8 Nov 2026 the panel opened
- *     with "Map shows 2 Nov 2026" (or "Map shows Terrain") and a "Show
- *     today" when the map was elsewhere. Hugo removed it on 8 Nov: a
- *     "Show today" on a panel, and now a tab, named Today makes no sense.
- *     A followed row still moves the map to today first (above).
- *   - THE DOT IS THE BELL'S. The sun took the place of SNOW-1333's bell,
- *     which listed the account's alerts of the past week; Today shows the
- *     same places as they are now, so the list went (Hugo, 2 Nov 2026).
- *     For an account with alerts on, the roundel carries `data-alerts-url`
- *     (/account/alerts/recent/), and its red dot shows while the newest
- *     alert was sent after this device last opened Today — per device, in
- *     localStorage, under the bell's own key, so a reader who had seen an
- *     alert in the bell does not see it come back here. Opening Today
- *     clears it, and so does opening the Today page (today_seen.js): a map
- *     restored from the back-forward cache repaints it on `pageshow`.
- *     Offline or refused, the dot stays hidden.
+ *   - WHO OPENS IT. The installed app's Today tab (static/js/app_tabbar.js),
+ *     a tab panel beside Saved and Help; the date row's sun on the web
+ *     (#map-today-panel-toggle, signed in only), which toggles it; a back
+ *     pill from a region opened from it (static/js/map_panel_trail.js);
+ *     `?panel=today` (app_tabbar.js); and a tapped alert while the map is
+ *     open (static/js/sw.js posts `{type: 'open-today'}`).
+ *   - THE DAY IS THE DATE ROW'S. The card has no day switch: it shows the
+ *     day the map's date row shows. On open it asks public:today_sheet_partial
+ *     with no `?d`, and the server applies the alert's rule (today, or
+ *     tomorrow once any followed place has tomorrow's bulletin) and names
+ *     the day it chose in HX-Trigger (`snowdesk:today-shown`); this module
+ *     then moves the date row there (`snowdesk:scrub-to`). While open it
+ *     follows `snowdesk:date-changed`, asking again with `?d=`. A back pill
+ *     reopens it on the map's day as it stands, without moving it.
+ *   - CLOSING NEVER MOVES THE MAP. Map, the ×, Escape or a drag below the
+ *     card's one detent close it, and the date row stays on the day the
+ *     cards were showing.
+ *   - THE LAST RENDER STAYS WHILE THE NEXT LOADS. A change of day dims the
+ *     cards (`aria-busy`) rather than emptying them; a failed load (offline,
+ *     or a refusal) says so, never "you follow nothing".
+ *   - A CARD OPENS ITS REGION IN PLACE. "Open on the map" carries
+ *     `data-panel-open="region"`; map_panel_trail.js opens the region's
+ *     sheet with a back pill naming Today, and this card steps out of the
+ *     way: one panel at a time. A trip's card still opens the trip page.
+ *   - THE CALENDAR DOES NOT CLOSE IT. The calendar spares the object sheets
+ *     as it opens, because picking a day reloads them (SNOW-1195); this card
+ *     follows the day too, so it is registered with window.pwaMapOverlays as
+ *     one of them.
+ *   - THE DOT. For an account with alerts on, the sun carries
+ *     `data-alerts-url` (/account/alerts/recent/), and its red dot shows
+ *     while the newest alert was sent after this device last opened Today
+ *     (window.pwaTodaySeen, static/js/today_seen.js, shared with the Today
+ *     page). Opening the card marks them seen. The app's Today tab mirrors
+ *     the dot (app_tabbar.js). Offline or refused, the dot stays hidden.
+ *   - ON A PHONE the card stands from just under the date row, which sits
+ *     at the top of the screen there, down to the tab bar (static/css/map.css,
+ *     "The Today card"); the date row's foot is measured on open and on a
+ *     resize into `--today-sheet-top`.
  *
- * Rendered only for a signed-in reader (public/partials/_today_surface.html),
- * so this module returns at once for a visitor.
- *
- * In the installed phone app Today has no tab of its own (SNOW-1479): its
- * regions and resorts are Saved → Places, whose rows borrow ``toToday``
- * from this bridge. This panel is reached there only by a back pill.
+ * Rendered for every reader: a visitor's card is the page's sign-in prompt.
  */
 (function todayPanelInit() {
   'use strict';
 
-  const toggle = document.getElementById('map-today-panel-toggle');
-  const sheet = document.getElementById('today-sheet');
-  const template = document.getElementById('today-sheet-template');
-  if (!toggle || !sheet || !(template instanceof HTMLTemplateElement)) return;
+  const found = document.getElementById('today-sheet');
+  const foundTemplate = document.getElementById('today-sheet-template');
+  if (!found || !(foundTemplate instanceof HTMLTemplateElement)) return;
   if (!window.MapSheet) return;
+  // Consts, so the checks above hold inside the closures below.
+  const sheet = found;
+  const template = foundTemplate;
+
+  const TOGGLE_SELECTOR = '#map-today-panel-toggle';
+  const SHOWN_EVENT = 'snowdesk:today-shown';
+  const PHONE_QUERY = '(max-width: 639.98px)';
+  // The gap between the date row's foot and the card's top, on a phone.
+  const TOP_GAP_PX = 8;
 
   var FALLBACKS = {
     error: 'Today could not be loaded. Check your connection and try again.',
@@ -71,29 +73,20 @@
     ? window.pwaStrings.read('today-strings-template', FALLBACKS)
     : FALLBACKS;
 
-  const dot = toggle.querySelector('[data-today-dot]');
-  const alertsUrl = toggle.dataset.alertsUrl || '';
-  // The bell's key (SNOW-1333), kept so what was seen there stays seen.
-  const SEEN_KEY = 'snowdesk:alerts-seen';
+  const toggle = document.getElementById('map-today-panel-toggle');
+
+  // ---------------------------------------------------------------------
+  // The alert dot.
+  // ---------------------------------------------------------------------
+
+  const dot = toggle ? /** @type {HTMLElement|null} */ (toggle.querySelector('[data-today-dot]')) : null;
+  const alertsUrl = (toggle && toggle.dataset.alertsUrl) || '';
   // When the newest alert was sent, as an ISO string; "" for none.
   let newest = '';
 
   /** @returns {string} When this device last opened Today, or "". */
   function readSeen() {
-    try {
-      return window.localStorage.getItem(SEEN_KEY) || '';
-    } catch {
-      return '';
-    }
-  }
-
-  /** @param {string} value */
-  function writeSeen(value) {
-    try {
-      window.localStorage.setItem(SEEN_KEY, value);
-    } catch {
-      // Storage refused (private window): the dot simply comes back.
-    }
+    return window.pwaTodaySeen ? window.pwaTodaySeen.read() : '';
   }
 
   /** Show the dot while an alert is newer than the last opening. */
@@ -119,148 +112,253 @@
     }
   }
 
-  const controller = window.MapSheet.attach(sheet, {
-    triggerSelector: '#map-today-panel-toggle',
-    onTeardown: function () {
-      sheet.replaceChildren();
-      toggle.setAttribute('aria-expanded', 'false');
-    },
-  });
-
-  /** The rows container of the body now in the sheet, if any.
-   * @returns {HTMLElement|null}
-   */
-  function rowsEl() {
-    return sheet.querySelector('[data-today-rows]');
-  }
-
-  /** Fill the sheet from its template and load today's rows.
-   * @returns {void}
-   */
-  function render() {
-    sheet.replaceChildren(template.content.cloneNode(true));
-    const rows = rowsEl();
-    const url = rows ? rows.dataset.todayUrl || '' : '';
-    if (!rows || !url || typeof htmx === 'undefined') return;
-    htmx.ajax('GET', url, { target: rows, swap: 'innerHTML' });
-  }
-
-  /** Open the panel on today's list.
-   * @returns {void}
-   */
-  function open() {
-    controller.open();
-    toggle.setAttribute('aria-expanded', 'true');
-    if (newest) writeSeen(newest);
-    paintDot();
-    render();
-  }
-
-  /** Close the panel.
-   * @returns {void}
-   */
-  function close() {
-    controller.close();
-  }
-
   // A map restored from the back-forward cache (Back from the Today page,
-  // which marks the alerts seen, static/js/today_seen.js) keeps the dot it
-  // had: read the seen time again.
+  // which marks the alerts seen) keeps the dot it had: read it again.
   window.addEventListener('pageshow', function (event) {
     if (event.persisted) paintDot();
   });
 
-  toggle.addEventListener('click', function () {
-    if (controller.isOpen()) {
-      close();
-      return;
-    }
-    open();
-  });
+  // ---------------------------------------------------------------------
+  // The map's day.
+  // ---------------------------------------------------------------------
 
-  // Today as the page knows it (#season-scrubber[data-today]), and the
-  // map's day, from ``?d=`` until the scrubber's first commit says otherwise.
   const scrubber = document.getElementById('season-scrubber');
-  const today = (scrubber && scrubber.dataset.today) || '';
-  let mapDate = today;
+  // The map's day: ``?d=``, else today, until the scrubber's first commit.
+  let mapDate = (scrubber && scrubber.dataset.today) || '';
   try {
     mapDate = new URLSearchParams(location.search).get('d') || mapDate;
   } catch {
     // Keep today.
   }
-  document.addEventListener('snowdesk:date-changed', function (event) {
-    const detail = /** @type {CustomEvent} */ (event).detail;
-    mapDate = (detail && detail.date) || mapDate;
+
+  // ---------------------------------------------------------------------
+  // The card.
+  // ---------------------------------------------------------------------
+
+  /** @type {AbortController|null} */
+  let inFlight = null;
+  /** The day the cards in the card are for, "" before any has landed. */
+  let shownDate = '';
+
+  const controller = window.MapSheet.attach(sheet, {
+    triggerSelector: TOGGLE_SELECTOR,
+    onTeardown: function () {
+      if (inFlight) inFlight.abort();
+      inFlight = null;
+      shownDate = '';
+      sheet.replaceChildren();
+      if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    },
   });
 
-  /**
-   * Where the map is, when it is not where this panel is.
-   *
-   * @returns {string} ``'terrain'``, ``'day'`` for Conditions on another
-   *   day, or ``''`` for Conditions on today and whenever the map has no
-   *   modes (off the flag).
-   */
-  function elsewhere() {
-    const mode = window.pwaMapMode;
-    if (!mode || !today) return '';
-    if (mode.isTerrain()) return 'terrain';
-    return mapDate === today ? '' : 'day';
+  // Spared by the calendar as the object sheets are (map_overlay_exclusivity.js):
+  // picking a day is how this card changes day. Replaces the entry attach made.
+  window.pwaMapOverlays?.register(sheet.id, {
+    isOpen: controller.isOpen,
+    close: controller.close,
+    objectSheet: true,
+  });
+
+  /** @returns {HTMLElement|null} The cards' container now in the card. */
+  function rowsEl() {
+    return sheet.querySelector('[data-today-rows]');
+  }
+
+  /** On a phone, stand the card just under the date row. */
+  function placeTop() {
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia(PHONE_QUERY).matches) {
+      sheet.style.removeProperty('--today-sheet-top');
+      return;
+    }
+    const row = document.getElementById('map-utility-cluster');
+    if (!row) return;
+    const bottom = row.getBoundingClientRect().bottom;
+    if (bottom > 0) sheet.style.setProperty('--today-sheet-top', Math.round(bottom + TOP_GAP_PX) + 'px');
   }
 
   /**
-   * Bring the map to what this panel shows: Conditions on today. Behind
-   * map_modes through map_mode.js's one path there; off it, the scrubber's
-   * own request, as the date row's "Today" makes it.
+   * Say the cards could not be loaded, in place of whatever is there.
+   *
+   * @param {HTMLElement} rows
+   */
+  function showError(rows) {
+    const p = document.createElement('p');
+    p.className = 'text-sm text-text-2';
+    p.setAttribute('data-today-error', '');
+    p.textContent = STRINGS.error;
+    rows.replaceChildren(p);
+    rows.removeAttribute('aria-busy');
+  }
+
+  /**
+   * The day the server chose, from the response's HX-Trigger header.
+   *
+   * @param {Response} res
+   * @returns {string}
+   */
+  function chosenDay(res) {
+    const header = res.headers && res.headers.get('HX-Trigger');
+    if (!header) return '';
+    try {
+      const parsed = JSON.parse(header);
+      return (parsed && parsed[SHOWN_EVENT] && parsed[SHOWN_EVENT].date) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * Load the cards for a day into the card, keeping the last ones up,
+   * dimmed, until the answer lands. With no day the server picks the
+   * alert's, and the map's date row is moved to it.
+   *
+   * @param {string} day ``YYYY-MM-DD``, or "" for the server's choice.
+   * @returns {Promise<void>}
+   */
+  async function load(day) {
+    const rows = rowsEl();
+    const base = rows ? rows.dataset.todayUrl || '' : '';
+    if (!rows || !base) return;
+    if (inFlight) inFlight.abort();
+    const ask = new AbortController();
+    inFlight = ask;
+    if (shownDate) rows.setAttribute('aria-busy', 'true');
+    const url = day ? base + '?d=' + encodeURIComponent(day) : base;
+    let res;
+    let html;
+    try {
+      res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'HX-Request': 'true' },
+        signal: ask.signal,
+      });
+      html = res.ok ? await res.text() : '';
+    } catch {
+      if (ask.signal.aborted) return;
+      if (inFlight === ask) inFlight = null;
+      showError(rows);
+      return;
+    }
+    if (ask.signal.aborted || inFlight !== ask) return;
+    inFlight = null;
+    if (!res.ok) {
+      showError(rows);
+      return;
+    }
+    // The server's own fragment (public/partials/_today_sheet_body.html),
+    // escaped there; nothing in it is built here.
+    rows.innerHTML = html;
+    rows.removeAttribute('aria-busy');
+    rows.scrollTop = 0;
+    const body = rows.querySelector('[data-today-date]');
+    shownDate = day || chosenDay(res) || (body && body.getAttribute('data-today-date')) || '';
+    // The server chose the day: the date row goes there. Set first, so the
+    // date-changed the commit announces is this day, not a new one.
+    const picked = !day ? chosenDay(res) : '';
+    if (picked && picked !== mapDate) {
+      document.dispatchEvent(
+        new CustomEvent('snowdesk:scrub-to', {
+          detail: { date: picked, source: 'today-panel' },
+        })
+      );
+    }
+  }
+
+  /**
+   * Leave Terrain for Conditions, keeping the map's day. Terrain hides the
+   * date row, the card's only day control, and a region opened from a card
+   * in Terrain would go to Conditions on today, not the card's day.
+   * window.pwaMapMode is map_mode.js's, there only behind the map_modes
+   * flag, so it is read at the moment of use.
    *
    * @returns {void}
    */
-  function mapToToday() {
+  function toDated() {
     const mode = window.pwaMapMode;
-    if (mode) {
-      if (elsewhere()) mode.toConditionsToday();
-      return;
-    }
-    if (!today || mapDate === today) return;
-    document.dispatchEvent(
-      new CustomEvent('snowdesk:scrub-to', {
-        detail: { date: today, source: 'today-panel' },
-      })
-    );
+    if (mode && mode.isTerrain()) mode.set('dated');
   }
 
-  // Capture phase, so the map is on today before the row's sheet opens.
-  sheet.addEventListener(
-    'click',
-    function (event) {
-      const target = /** @type {HTMLElement} */ (event.target);
-      if (!target || !target.closest) return;
-      // A followed row: the map goes to today before the row's sheet opens.
-      if (target.closest('a[data-panel-open]')) mapToToday();
-    },
-    true
-  );
+  /**
+   * Stop a load still under way and undim the cards: the date row is back
+   * on the day they show, so its answer would be for a day nobody sees.
+   *
+   * @returns {void}
+   */
+  function cancelLoad() {
+    if (!inFlight) return;
+    inFlight.abort();
+    inFlight = null;
+    const rows = rowsEl();
+    if (rows) rows.removeAttribute('aria-busy');
+  }
 
-  // A followed row hands over to the place it names; map_panel_trail.js has
-  // already read the row (in the capture phase) and opens the place in the
-  // bubble phase, so stepping out of the way here loses nothing.
+  /**
+   * Open the card. Shut, it rises with the cards for the alert's day and
+   * moves the date row there; `followMap` (the back pill) keeps the map's
+   * day instead. Open already, it only reloads the alert's day.
+   *
+   * @param {{ followMap?: boolean }} [options]
+   * @returns {void}
+   */
+  function open(options) {
+    const followMap = !!(options && options.followMap);
+    toDated();
+    if (window.pwaTodaySeen) window.pwaTodaySeen.markSeen();
+    paintDot();
+    if (controller.isOpen()) {
+      load(followMap ? mapDate : '');
+      return;
+    }
+    sheet.replaceChildren(template.content.cloneNode(true));
+    controller.open();
+    placeTop();
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    load(followMap ? mapDate : '');
+  }
+
+  /** Close the card. The map stays on the day it shows. */
+  function close() {
+    controller.close();
+  }
+
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      if (controller.isOpen()) close();
+      else open();
+    });
+  }
+
+  // The date row moved: the cards follow it. Back on the day they show, a
+  // load for the day it passed through is dropped.
+  document.addEventListener('snowdesk:date-changed', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    mapDate = (detail && detail.date) || mapDate;
+    if (!controller.isOpen() || !mapDate) return;
+    if (mapDate === shownDate) {
+      cancelLoad();
+      return;
+    }
+    load(mapDate);
+  });
+
+  window.addEventListener('resize', function () {
+    if (controller.isOpen()) placeTop();
+  });
+
+  // A followed card hands over to its region: map_panel_trail.js read the
+  // link in the capture phase and opens the region in the bubble phase, so
+  // stepping out of the way here loses nothing.
   sheet.addEventListener('click', function (event) {
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target || !target.closest) return;
     if (target.closest('a[data-panel-open]')) close();
   });
 
-  // No reply (offline) or a non-2xx reply: say the list failed rather than
-  // leave the loading line up, or fall through to the empty state, which
-  // would tell the reader they have pinned nothing.
-  for (const name of ['htmx:responseError', 'htmx:sendError']) {
-    document.addEventListener(name, function (event) {
-      const rows = rowsEl();
-      const detail = /** @type {CustomEvent} */ (event).detail;
-      if (!rows || !detail || detail.target !== rows) return;
-      const p = document.createElement('p');
-      p.className = 'text-sm text-text-2';
-      p.textContent = STRINGS.error;
-      rows.replaceChildren(p);
+  // A tapped alert while the map is open (static/js/sw.js).
+  if (navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+    navigator.serviceWorker.addEventListener('message', function (event) {
+      const data = /** @type {MessageEvent} */ (event).data;
+      if (data && data.type === 'open-today') open();
     });
   }
 
@@ -270,8 +368,5 @@
     open: open,
     close: close,
     isOpen: controller.isOpen,
-    // SNOW-1479: the Saved tab's Places list is today's too, and its rows
-    // put the map on today the same way before their sheet opens.
-    toToday: mapToToday,
   });
 }());

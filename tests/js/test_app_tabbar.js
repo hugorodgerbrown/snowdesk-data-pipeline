@@ -1,15 +1,18 @@
 /*
  * tests/js/test_app_tabbar.js — the installed phone app's tab bar on the map
- * (SNOW-1476; Today back in the bar as a link to the Today page, 15 Nov 2026).
+ * (SNOW-1476; Today back in the bar, 15 Nov 2026, and the Today card over the
+ * map since SNOW-1507).
  *
  * static/js/app_tabbar.js against a reduced copy of the bar and the "?" menu,
  * with ``window.MapSheet`` and the panel controllers stubbed — the sheets'
  * own behaviour is tested beside each one, and Saved's
  * (static/js/saved_panel.js, SNOW-1481) in tests/js/test_saved_panel.js.
  * What is pinned here is the bar's:
- *   - four tabs, Map, Today, Saved and Help; Today is a link the module
- *     leaves alone; a panel tab opens its panel and lights;
- *     tapping it again, or Map, closes it;
+ *   - four tabs, Map, Today, Saved and Help; a panel tab opens its panel and
+ *     lights; tapping it again, or Map, closes it;
+ *   - Today is window.pwaTodayPanel, the Today card, signed out too; it
+ *     changes places with Saved and Help in place (the open card hands its
+ *     height on, and Today reached from another card does not rise);
  *   - Saved is window.pwaSavedPanel: it opens on Places, signed out too,
  *     and on the Saved tab last chosen, and a Saved tab switch keeps the
  *     Saved tab lit;
@@ -17,7 +20,7 @@
  *   - Help opens and closes the map's own "?" menu (window.pwaMapHelpMenu),
  *     rising rather than swapping, since it is a card of its own;
  *   - ?panel= opens its panel at boot and leaves the URL, other
- *     parameters kept; ?panel=today opens Saved on Places;
+ *     parameters kept; ?panel=today opens the Today card;
  *   - the Today tab mirrors the sun roundel's alert dot.
  */
 
@@ -28,7 +31,7 @@ const MARKUP = `
   <button id="map-today-panel-toggle"><span data-today-dot hidden></span></button>
   <div data-app-tabbar data-app-tabbar-on-map>
     <button data-app-tab="map" aria-current="page">Map</button>
-    <a href="#today-page" data-app-tab="today"><span data-app-tab-dot hidden></span>Today</a>
+    <button data-app-tab="today"><span data-app-tab-dot hidden></span>Today</button>
     <button data-app-tab="saved">Saved</button>
     <button data-app-tab="help">Help</button>
   </div>
@@ -64,10 +67,11 @@ function panel(id) {
 
 /** Publish every stubbed panel the map would. */
 function stubPanels({ signedIn = true } = {}) {
-  window.MapSheet = { attach: vi.fn((el) => panel(el.id)) };
+  window.MapSheet = { attach: vi.fn((el) => panel(el.id)), handOff: vi.fn() };
   $('favourite-add-btn').setAttribute('data-favourites-eligible', String(signedIn));
+  // The Today card renders for every reader (SNOW-1507).
+  window.pwaTodayPanel = panel('today-sheet');
   if (signedIn) {
-    window.pwaTodayPanel = panel('today-sheet');
     window.pwaTripsSheet = panel('trips-sheet');
   }
   window.pwaFavouritesSheet = panel('favourite-sheet');
@@ -111,23 +115,80 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the bar', () => {
-  it('leaves Today, a link to the Today page, to navigate', async () => {
+describe('Today', () => {
+  it('opens the Today card and lights, rising as a first open', async () => {
     await load();
-    tab('saved').click();
-    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    tab('today').dispatchEvent(click);
-    // Not prevented, so the link navigates; no panel opened or closed.
-    expect(click.defaultPrevented).toBe(false);
-    expect(lit()).toEqual(['saved']);
-    expect(window.pwaFavouritesSheet.close).not.toHaveBeenCalled();
+    tab('today').click();
+    expect(window.pwaTodayPanel.open).toHaveBeenCalledOnce();
+    expect($('today-sheet').hidden).toBe(false);
+    expect($('today-sheet').hasAttribute('data-tab-open')).toBe(true);
+    expect(lit()).toEqual(['today']);
   });
 
-  it('never lights Today on the map', async () => {
+  it('opens signed out too', async () => {
+    await load({ signedIn: false });
+    tab('today').click();
+    expect($('today-sheet').hidden).toBe(false);
+    expect(lit()).toEqual(['today']);
+  });
+
+  it('closes on Map, and on a second tap', async () => {
+    await load();
+    tab('today').click();
+    tab('map').click();
+    expect($('today-sheet').hidden).toBe(true);
+    expect(lit()).toEqual(['map']);
+    tab('today').click();
+    tab('today').click();
+    expect($('today-sheet').hidden).toBe(true);
+    expect(lit()).toEqual(['map']);
+  });
+
+  it('changes places with Saved in place, handing its height on', async () => {
+    await load();
+    tab('today').click();
+    tab('saved').click();
+    expect(window.MapSheet.handOff).toHaveBeenCalledOnce();
+    expect($('today-sheet').hidden).toBe(true);
+    expect($('favourite-sheet').hidden).toBe(false);
+    expect(lit()).toEqual(['saved']);
+  });
+
+  it('takes Saved\'s place without rising', async () => {
+    await load();
+    tab('saved').click();
+    tab('today').click();
+    expect(window.MapSheet.handOff).toHaveBeenCalledOnce();
+    expect($('favourite-sheet').hidden).toBe(true);
+    expect($('today-sheet').hidden).toBe(false);
+    expect($('today-sheet').hasAttribute('data-tab-open')).toBe(false);
+    expect(lit()).toEqual(['today']);
+  });
+
+  it('changes places with Help', async () => {
     await load();
     tab('help').click();
+    tab('today').click();
+    expect($('map-help-menu').hidden).toBe(true);
+    expect($('today-sheet').hidden).toBe(false);
     tab('help').click();
-    expect(tab('today').hasAttribute('aria-current')).toBe(false);
+    expect($('today-sheet').hidden).toBe(true);
+    expect(lit()).toEqual(['help']);
+  });
+
+  it('lights Map again when the card closes from elsewhere', async () => {
+    await load();
+    tab('today').click();
+    window.pwaTodayPanel.close();
+    await tick();
+    expect(lit()).toEqual(['map']);
+  });
+
+  it('lights Today when a back pill reopens the card', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await tick();
+    expect(lit()).toEqual(['today']);
   });
 });
 
@@ -272,15 +333,14 @@ describe('?panel=', () => {
     expect(lit()).toEqual(['help']);
   });
 
-  it('opens Saved on Places for an old ?panel=today', async () => {
+  it('opens the Today card for ?panel=today', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'routes');
-    await load({ url: '/map/?panel=today' });
-    expect($('favourite-sheet').hidden).toBe(false);
+    await load({ url: '/map/?panel=today&d=2026-11-07' });
+    expect($('today-sheet').hidden).toBe(false);
+    expect($('favourite-sheet').hidden).toBe(true);
     expect($('route-sheet').hidden).toBe(true);
-    expect($('today-sheet').hidden).toBe(true);
-    expect(window.pwaFavouritesSheet.open).toHaveBeenCalled();
-    expect(lit()).toEqual(['saved']);
-    expect(window.location.search).toBe('');
+    expect(lit()).toEqual(['today']);
+    expect(window.location.search).toBe('?d=2026-11-07');
   });
 
   it("leaves map.js's own panel names in the URL for it to open", async () => {

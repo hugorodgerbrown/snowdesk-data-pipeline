@@ -11,12 +11,15 @@ being rendered, the two facts ``includes/_app_tabbar.html`` needs:
   else, the map and the bulletin, weather, resort and trip pages included.
   On the map the bar's script then follows whichever tab panel is open.
 - ``on_map`` — whether this is the map page. There the tabs are buttons
-  that open panels in place; elsewhere they are links to
-  ``/map/?panel=…``.
+  that open panels in place (the Today card, Saved, Help); elsewhere they
+  are links to ``/map/?panel=…``.
 
 The bar has four tabs (Map, Today, Saved, Help). Saved is never lit on
 load: it is a panel on the map, not a page. Today left the bar in
-SNOW-1479 and came back as a link to the Today page (Hugo, 15 Nov 2026).
+SNOW-1479 and came back as a link to the Today page (Hugo, 15 Nov 2026);
+since SNOW-1507 it opens the Today card over the map
+(``/map/?panel=today`` off the map), and is lit on load on the Today page,
+which it still is.
 
 A tag and not a context processor, because the bar is the only reader and
 a processor would run for every template render, emails included.

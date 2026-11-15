@@ -1168,7 +1168,7 @@ joined, and one observation.
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Open the app on the map | The bar shows **Map**, **Today**, **Saved** and **Help** |
-| 1a | Tap **Today** | The Today page opens with **Today** lit; tapping **Map** goes back to the map |
+| 1a | Tap **Today** | A card rises over the map, from under the date row to the bar, titled **Today** with a ×, showing the Today page's cards; the map does not reload and the date row moves to the alert's day (today, or tomorrow once a followed place has it). Tap **Saved** and then **Help**: each takes the card's place in place. Move the date row: the cards change to that day. Tap **Map**: the card closes and the date row stays where it was (SNOW-1507) |
 | 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then **Saved items** and ×, then the four icon tabs with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
 | 2a | Drag the handle up, switch tab, then drag it down | It rises to three quarters and the next tab opens at three quarters too; dragged down from half it closes |
 | 3 | Read Places | Every region is listed by name with no danger tile; the saved resort sits under its region with no weather; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" (SNOW-1508) |
@@ -1181,8 +1181,8 @@ joined, and one observation.
 | 9 | Tap the **Observations** tab | The observation's row has a "…" holding Delete alone; the + starts a report |
 | 10 | On Places, Routes and Observations, find **Show on the map** | The switch is there on each |
 | 11 | Open the avatar menu | Settings and Sign out show; **Today** and **Trips** do not |
-| 12 | Open `/map/?panel=today` | Saved opens on Places, and the URL loses `panel` |
-| 13 | With a new alert waiting | The alert dot shows on the **Today** tab; after opening the Today page and going back to the map it is gone |
+| 12 | Open `/map/?panel=today` (the Today tab's link from any other page) | The map opens with the Today card open, **Today** lit, and the URL loses `panel` |
+| 13 | With a new alert waiting | The alert dot shows on the **Today** tab; opening the Today card clears it. With the app open on the map, tapping the alert's notification brings the app forward with the Today card open |
 | 13a | Tap **Help** | The "?" menu is the same card, a handle, **Help** and ×, as tall as its rows and never past three quarters. A drag down its handle closes it |
 | 14 | Open the same pages in a phone browser (not installed) | No bar: the roundels and the avatar menu's Today and Trips are as before, and the star opens Saved (P14b) |
 

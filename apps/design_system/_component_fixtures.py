@@ -649,98 +649,68 @@ CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 # Rendered via the _status_page_demo.html wrapper template.
 
 
-# SNOW-1366: the Today panel, as build_today() hands it to
-# favourites/partials/_today.html — a pinned region with two resorts, one
-# reading a point elsewhere; a region listed only for its pinned resort; a
-# pinned region with no bulletin today. Alphabetical, as the panel is.
-def _today_resort(**fields: Any) -> Any:
-    """Build one TodayResort row for the library, defaults filled."""
-    from apps.favourites.today import TodayResort
+# SNOW-1507: one Today card, as apps.public.today_body.build_today_body hands
+# it to includes/_today_card.html — on the Today page and in the map's Today
+# card alike: a place with its bulletin, a place still waiting, a trip, and
+# the same place over the map, whose "Open on the map" opens it in place.
+_TODAY_CARD_ROW: dict[str, Any] = {
+    "label": "Verbier",
+    "url": "/map/?d=2026-11-16#CH-4115",
+    "region_id": "CH-4115",
+    "trip_url": "",
+    "rating": {"max_rating": "considerable", "max_subdivision": "+"},
+    "missing": "",
+    "level": "Considerable",
+    "trend": "up from Moderate",
+    "problems": [
+        {
+            "name": "Wind slab",
+            "aspects": ["N", "NE", "E"],
+            "where": "N–E · above 2200m",
+            "period": "",
+        },
+    ],
+    "new_snow": "20 cm new snow forecast.",
+    "provenance": "SLF · released Sun 17:00 · valid to Mon 17:00",
+    "provider": "SLF",
+    "pdf_url": "#",
+}
 
-    base: dict[str, Any] = {
-        "uuid": "00000000-0000-0000-0000-000000000000",
-        "name": "",
-        "slug": "",
-        "url": "#",
-        "icon": "partly_cloudy-day.svg",
-        "temp_max": -2.0,
-        "source": None,
-    }
-    base.update(fields)
-    return TodayResort(**base)
-
-
-def _today_region(**fields: Any) -> Any:
-    """Build one TodayRegion row for the library, defaults filled."""
-    from apps.favourites.today import TodayRegion
-
-    base: dict[str, Any] = {
-        "region_id": "CH-4115",
-        "name": "",
-        "url": "#",
-        "level": None,
-        "subdivision": "",
-        # The tile reads max_rating / max_subdivision off the rating row.
-        "rating": None,
-        "resorts": [],
-    }
-    base.update(fields)
-    return TodayRegion(**base)
-
-
-TODAY_VARIANTS: tuple[dict[str, Any], ...] = (
+TODAY_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Regions in name order, their pinned resorts nested",
+        "caption": "A followed place, with its bulletin",
+        "solo": True,
+        "context": {"row": _TODAY_CARD_ROW},
+    },
+    {
+        "caption": "Still waiting for tomorrow's bulletin",
         "solo": True,
         "context": {
-            "today_date": datetime.date(2026, 11, 2),
-            "today_regions": [
-                _today_region(
-                    region_id="CH-4115",
-                    name="Martigny – Verbier",
-                    level="considerable",
-                    subdivision="+",
-                    rating=SimpleNamespace(
-                        max_rating="considerable", max_subdivision="+"
-                    ),
-                    resorts=[
-                        _today_resort(
-                            name="Bruson", slug="bruson", icon="light_snow.svg"
-                        ),
-                        _today_resort(
-                            name="Verbier",
-                            slug="verbier",
-                            icon="moderate_snow.svg",
-                            temp_max=-3.0,
-                            source=SimpleNamespace(
-                                label="Mont Fort",
-                                elevation_m=3329,
-                                distance_km=2.1,
-                                is_same_place=False,
-                            ),
-                        ),
-                    ],
-                ),
-                _today_region(
-                    region_id="CH-2223",
-                    name="Obere Leventina",
-                ),
-                _today_region(
-                    region_id="CH-2211",
-                    name="Südliches Urseren",
-                    level="moderate",
-                    rating=SimpleNamespace(max_rating="moderate", max_subdivision=""),
-                    resorts=[
-                        _today_resort(name="Andermatt", slug="andermatt", temp_max=1.0)
-                    ],
-                ),
-            ],
+            "row": {
+                "label": "Obere Leventina",
+                "url": "/map/?d=2026-11-16#CH-2223",
+                "region_id": "CH-2223",
+                "trip_url": "",
+                "rating": None,
+                "missing": "Monday's bulletin isn't out yet.",
+            }
         },
     },
     {
-        "caption": "Nothing pinned yet",
+        "caption": "A trip on the day opens the trip",
         "solo": True,
-        "context": {"today_date": datetime.date(2026, 11, 2), "today_regions": []},
+        "context": {
+            "row": {
+                **_TODAY_CARD_ROW,
+                "label": "Mont Fort loop",
+                "trip_url": "/trips/00000000-0000-0000-0000-000000000000/",
+            }
+        },
+    },
+    {
+        "caption": "Over the map: Open on the map opens the region in place",
+        "solo": True,
+        "context": {"row": _TODAY_CARD_ROW, "in_map": True},
     },
 )
 

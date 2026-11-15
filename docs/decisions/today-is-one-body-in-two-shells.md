@@ -1,0 +1,78 @@
+---
+name: today-is-one-body-in-two-shells
+description: Today page and map Today card share one body (build_today_body, _today_body.html, today_sheet_partial, today_panel.js); date row is its day
+status: current
+last-reviewed: 2026-11-15
+---
+
+# Today is one body in two shells
+
+## Decision
+
+**The Today page and the map's Today card show the same cards, built once
+and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
+[`the-sheet-is-the-page`](the-sheet-is-the-page.md).
+
+| | |
+|---|---|
+| Builder | `apps.public.today_body.build_today_body(user, as_of, choice)` → `TodayBody` |
+| Body | `public/partials/_today_body.html`; each card `includes/_today_card.html` |
+| Page | `public/today.html` (`public:today`, `public:today_as_of`) |
+| Card | `public/partials/_today_sheet_body.html` (`public:today_sheet_partial`, `/partials/today/`), in `#today-sheet` (`public/partials/_today_surface.html`, `static/js/today_panel.js`) |
+
+- **The page keeps its frame**: the another-day strip, the Today · Tomorrow
+  switch and the title. The card has none of them. **The map's date row is
+  the card's only day control**: the card shows the day the date row
+  shows, and follows it while open.
+- **Opening the card moves the date row to the alert's day.** The card asks
+  for the fragment with no `?d`; the server applies the page's rule
+  (`alerts.today_target`: today, or tomorrow once any followed place has
+  tomorrow's bulletin) and names the day it chose in `HX-Trigger`
+  (`snowdesk:today-shown`); the card then dispatches `snowdesk:scrub-to`.
+  A `?d=` for today or tomorrow reads as `/today/` and `/today/?day=next`
+  do; any other day as `/today/<day>/`. **Closing never moves the map**: it
+  stays on the day the cards were showing. A back pill reopens the card on
+  the map's day as it stands.
+- **Over the map (`in_map`) only "Open on the map" changes**: it carries
+  `data-panel-open="region"`, so `map_panel_trail.js` opens the region's
+  sheet in place with a back pill naming Today. A trip's card still opens
+  the trip page, and the provider's link stays.
+- **A tab panel.** In the installed phone app Today is a tab panel beside
+  Saved and Help (`app_tabbar.js`): the tabs change places in place, and
+  Map, the × or a drag below its one detent close it. Off the map the Today
+  tab links to `/map/?panel=today`. On the web the date row's sun opens the
+  same card, docked left from 640px as Saved is. On a phone the card stands
+  from just under the date row down to the tab bar (`static/css/map.css`,
+  "The Today card"), since the shared card's full height is 75dvh.
+- **Rendered for every reader.** Signed out the fragment returns 200 with
+  the page's sign-in prompt; its Sign in comes back to `/map/?panel=today`.
+- **A tapped alert.** `sw.js`'s `notificationclick`, for a target on
+  `/today/`, focuses an open `/map/` window and posts it
+  `{type: 'open-today'}`; with no map open it opens the target as before.
+- **The alert dot** clears when either container opens:
+  `static/js/today_seen.js` (`window.pwaTodaySeen`) is the one read and
+  write of `snowdesk:alerts-seen`.
+
+## Why
+
+From the app's Today tab, a tap loaded the Today page: a new page between
+Map, Today and Saved, where Saved opened over the map. Hugo asked for
+Today to open like Saved, without leaving the map. The old Today panel
+behind the sun (a snapshot of pinned regions' danger and resorts'
+weather, [`today-is-its-own-panel`](today-is-its-own-panel.md)) said less
+than the page, and two surfaces named Today drifted; one body cannot.
+
+## Consequences
+
+- **A fact about a Today card is added to `_today_card.html`** (built in
+  `_card`), never to the page or the card alone.
+- Retired with the old panel: `favourites:today`,
+  `favourites/partials/_today.html`, `build_today`, `TodayRegion`,
+  `TodayResort` and `window.pwaTodayPanel.toToday`. Places keeps
+  `TodayPin`.
+- `?panel=today` opens the Today card, no longer Saved → Places.
+- The calendar spares the card as it spares the object sheets
+  (`window.pwaMapOverlays`, `objectSheet: true`), because picking a day is
+  how the card changes day.
+- Supersedes [`today-is-its-own-panel`](today-is-its-own-panel.md), and
+  amends [`the-installed-phone-app-has-a-tab-bar`](the-installed-phone-app-has-a-tab-bar.md).
