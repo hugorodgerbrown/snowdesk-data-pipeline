@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-11-15
 ---
 
 # Deployment / path-to-live
@@ -21,7 +21,7 @@ feature/SNOW-xxx ──PR──▶ main ─────────────�
 
 | Branch    | Deploys to | When                                   | Services |
 |-----------|------------|----------------------------------------|----------|
-| `main`    | Staging    | every merge (the default branch)       | 1 web    |
+| `main`    | Staging (<https://staging.snowdesk.info>) | every merge (the default branch) | 1 web |
 | `release` | Production | when the release PR merges to `main`   | web + scheduler + task worker |
 
 `main` is the GitHub default branch; feature PRs target it. `release`
@@ -261,9 +261,11 @@ Nothing has shipped at that point; read the list and merge when you want to
 ship.
 
 **The staging check.** Before opening the release PR, the agent cutting it checks
-staging and reports the result; Hugo decides whether to ship:
+staging (<https://staging.snowdesk.info>; take hosts from this file, never
+guess one) and reports the result; Hugo decides whether to ship. A cloud
+session reaches it only if the host is in its environment's allowed domains:
 
-- `current` from `/api/version` on staging is `main`'s head commit.
+- `current` from `https://staging.snowdesk.info/api/version` is `main`'s head commit.
 - `/`, `/map/` and a dated bulletin page answer 200.
 - The `main` workflows on that commit are green.
 
