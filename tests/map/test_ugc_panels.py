@@ -775,9 +775,7 @@ class TestOnePhoneSheet:
         ):
             assert "data-sheet-fit" in _saved_body(home_html, template_id), template_id
 
-    def test_the_help_menu_has_one_header_at_every_width(
-        self, home_html: str
-    ) -> None:
+    def test_the_help_menu_has_one_header_at_every_width(self, home_html: str) -> None:
         """SNOW-1523: the help glyph, "Help" and ×, with no width gate.
 
         The "HELP" eyebrow and the desktop corner × are gone; the title
