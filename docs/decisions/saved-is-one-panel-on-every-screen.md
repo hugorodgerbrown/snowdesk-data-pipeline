@@ -7,6 +7,8 @@ last-reviewed: 2026-11-16
 
 # Saved is one panel on every screen
 
+> Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): the star no longer fills while Saved is open. The roundel for the Saved tab on show inverts instead: the star for Places and Trips, Routes for Routes, the binoculars for Observations.
+
 **Decision.** Outside the installed phone app, the star roundel
 (`#favourite-add-btn`) opens the same **Saved** panel the app's Saved tab
 does: Places · Routes · Trips · Observations, with a + (SNOW-1481).
@@ -15,9 +17,9 @@ does: Places · Routes · Trips · Observations, with a + (SNOW-1481).
   owns Saved: the four sheets (favourites, routes, trips, report), the tab
   last used for the session (Places at first; Places always for a visitor,
   whose sheet asks them to sign in), the `saved-tab` radios and
-  `data-saved-go`. It owns the star's click, and sets the star's
-  `aria-expanded` while Saved is open; `static/css/map.css` then shows the
-  filled star. `app_tabbar.js` calls it for its Saved tab.
+  `data-saved-go`. It owns the star's click, and sets `aria-expanded` on the
+  roundel for the tab on show (SNOW-1516); `static/css/map.css` then
+  inverts that roundel. `app_tabbar.js` calls it for its Saved tab.
 - **One header.** The Saved tabs, the + and the Trips route picker draw on
   every screen. A Saved sheet's context line, section label and add-button
   foot are hidden on every screen. Since SNOW-1486 the × shows on every

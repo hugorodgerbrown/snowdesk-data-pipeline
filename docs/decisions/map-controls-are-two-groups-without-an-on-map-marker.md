@@ -2,10 +2,12 @@
 name: map-controls-are-two-groups-without-an-on-map-marker
 description: .map-control-group capsules (map, yours), no data-overlay-shown ring, bulletin opacity menu row, map_panel_overlay_switch.js
 status: current
-last-reviewed: 2026-10-28
+last-reviewed: 2026-11-16
 ---
 
 # The map controls are two groups, with no on-map marker
+
+> Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): a roundel whose panel is open inverts, keyed on `aria-expanded`. That brings back "selected" for an open panel only; the "layer drawn" marker below stays gone.
 
 > Amended by [the-layers-menu-is-on-off-then-options](the-layers-menu-is-on-off-then-options.md) (SNOW-1266): the bulletin opacity row is now on the Avalanche bulletins options page, with four steps; "off" is that row's switch.
 
