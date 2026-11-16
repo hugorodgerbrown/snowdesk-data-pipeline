@@ -62,6 +62,19 @@ Parameters (passed via ``{% include … with … %}``):
                            owning. Sheets with no roundel of their own (the
                            favourite create form, the report form) pass
                            nothing and render exactly as before.
+                           SNOW-1523: every panel a map roundel opens
+                           passes its roundel's glyph too — Help
+                           (_icon_help.html), Layers (_icon_layers.html),
+                           Map key (_icon_info.html) and the
+                           new-observation form (_icon_observation.html),
+                           beside Today (_icon_sun.html) — all with
+                           ``title_class="text-lg font-semibold"``, so the
+                           five headers share one icon size, title size
+                           and × position.
+  heading_id   (string, optional) — rendered as the title's ``id``, so
+                           the owning panel can name itself with
+                           ``aria-labelledby`` (SNOW-1523: the "?" menu,
+                           ``map-help-menu-title``). No ``id`` without it.
 
 SNOW-645 review, three times over on the × itself:
 
@@ -161,6 +174,7 @@ one keyed to the glyph's text.
                 </span>
             {% endif %}
             <span
+                {% if heading_id %}id="{{ heading_id }}"{% endif %}
                 class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
             >
                 {{ title }}
