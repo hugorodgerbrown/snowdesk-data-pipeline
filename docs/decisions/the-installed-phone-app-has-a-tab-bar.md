@@ -2,7 +2,7 @@
 name: the-installed-phone-app-has-a-tab-bar
 description: Installed phone app tab bar (Map · Today · Saved · Help), standalone under 640px, Today card tab panel, Saved tabs, .app-hidden
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # The installed phone app has a tab bar
@@ -22,19 +22,22 @@ browser, a tablet, a desktop) nothing changes: the bar is rendered but
   15 Nov 2026 until then; the page still lights it. It carries the alert
   dot, mirrored from the hidden sun roundel; opening the card or the page
   clears it (`static/js/today_seen.js`).
-- **Saved** opens Places, Routes, Trips or Observations, whichever was last
-  used (Places by default); four icon tabs in each header
-  (`_saved_tabs.html`) swap between them in place: the card stays put, at
+- **Saved** opens Places, Routes, Trips, Observations or Downloads,
+  whichever was last used (Places by default); five icon tabs in each header
+  (`_saved_tabs.html`, Downloads the fifth since SNOW-1518) swap between
+  them in place: the card stays put, at
   the same height, and only its content changes. Only the selected tab
   shows its name.
 - **Help** opens the map's own "?" menu (`_map_help_menu.html`, through
   `window.pwaMapHelpMenu`), the phone card it is in a browser too
   (SNOW-1486). In this app only it gains **Map key**, which opens the (i)
   legend card (`window.pwaMapLegend`), and the footer's legal line.
-- The downloads sheet, whose roundel this app hides, opens from the layers
-  menu's **Downloaded areas** row (`_map_layers_downloads_row.html`): its
-  left half opens the sheet, its switch shows the areas on the map, as on
-  Steep terrain's row. The row is the same on the web.
+- Downloads, whose frame roundel this app hides, is Saved's fifth tab
+  (SNOW-1518), so the Saved tab reaches it. The layers menu's **Downloaded
+  areas** row (`_map_layers_downloads_row.html`) still opens it: its left
+  half opens Saved › Downloads, its switch shows the areas on the map, as on
+  Steep terrain's row. The row is the same on the web. Before SNOW-1518 the
+  row was this app's only way in.
 
 Items shown only in this app carry `.app-only`, which a negated copy of the
 gate hides everywhere else; items hidden only in this app carry

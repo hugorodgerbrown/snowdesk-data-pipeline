@@ -14,8 +14,8 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
 
 - **One card.** The same 12px inset each side (`--map-edge-inset-*`, whose
   bottom one clears the app's tab bar), the card's corners and the glass
-  shadow. Every sheet that declares detents takes it; the four Saved
-  sheets also pass `card=True` to `includes/_overlay_sheet.html`
+  shadow. Every sheet that declares detents takes it; the five Saved
+  sheets (Downloads since SNOW-1518) also pass `card=True` to `includes/_overlay_sheet.html`
   (`data-sheet-card`) for the card's behaviour below; the "?" menu
   (`#map-help-menu`), the layers menu (`#basemap-menu`) and the map key
   (`#map-legend-card`) take the same rules in `static/css/map.css`'s "One
@@ -24,9 +24,10 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   a phone, as `static/js/map_overlay_bounds.js` writes nothing for a
   sheet.
 - **One header.** A grab handle, then the title and × on one row.
-  Saved's title is **Saved items**, with its tabs on the row below and the
-  + right beside them (`includes/_sheet_header.html`, `lead_template`). The
-  × shows on every phone: nothing in Saved is `.app-hidden`.
+  Saved's is the star and **Saved** (SNOW-1518; **Saved items** before),
+  with its tabs on the row below and the + right beside them
+  (`includes/_sheet_header.html`, `lead_template`), the same from 640px.
+  The × shows on every phone: nothing in Saved is `.app-hidden`.
 - **One height rule** (Hugo, 15 Nov 2026: "The mechanic for displaying a
   sheet should be shared between every sheet, past, present, and future").
   Every detent sheet, card or object sheet, rests at the same heights:
@@ -44,7 +45,7 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   the saved confirmations), the "?" menu, the layers menu and the map key
   are as tall as their content, never past the date row.
 - **× closes every roundel panel** (SNOW-1517). Saved, Help, Layers, Map
-  key and downloads are roundel panels; Layers and Map key have no detents
+  key and downloads (a Saved tab since SNOW-1518) are roundel panels; Layers and Map key have no detents
   and no handle (design rule 6). At half and full height the card covers
   the roundel column, the opening roundel included, so its × is the way
   out; Escape and a tap outside still close a panel that had them. The map

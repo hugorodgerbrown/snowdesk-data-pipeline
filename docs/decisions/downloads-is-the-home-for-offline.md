@@ -1,14 +1,20 @@
 ---
 name: downloads-is-the-home-for-offline
-description: Downloads sheet is the home for offline — row verdict dot, inventory reveal (inventoryFor), Sync all, /offline/ unlinked
+description: Downloads (Saved › Downloads tab) is the home for offline — row verdict dot, inventory reveal (inventoryFor), Sync all, /offline/ unlinked
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-16
 ---
 
 # The Downloads sheet is the one home for offline
 
 SNOW-1420. Supersedes
 [the-connection-panel-answers-per-area.md](the-connection-panel-answers-per-area.md).
+
+> SNOW-1518: the Downloads sheet is Saved's fifth tab, Saved › Downloads
+> ([saved-is-one-panel-on-every-screen.md](saved-is-one-panel-on-every-screen.md)),
+> docked left with the other Saved lists and the phone card at half or
+> full. What it holds and does is unchanged, and it still works with no
+> connection: the tab reads only the device.
 
 **Decision.** A download is everything you need to go offline, so the map's
 Downloads sheet (`public/partials/_map_downloads_sheet.html`) is where a user

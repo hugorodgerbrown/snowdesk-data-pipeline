@@ -271,7 +271,7 @@ action — it is the rule being applied at the moment it starts to bite.
 **One exception: the observation row's one-item menu (SNOW-1479).** An
 observation row's only action is Delete, which by the rule above would be a
 bare trash icon. It sits behind a "…" menu holding Delete alone, so that
-every Saved list (Places, Routes, Trips, Observations) carries its actions
+every Saved list (Places, Routes, Trips, Observations, Downloads) carries its actions
 behind the same trigger in the same place, and a destructive control is
 never the one bare icon in a list whose siblings all hide theirs. A row
 with no action at all (a trip the reader only joined) has no menu.
@@ -298,9 +298,9 @@ differ in side (below).
 | Kind | Opened by | On a phone | Detents | Closed by | Today |
 |---|---|---|---|---|---|
 | **Object sheet** | Tapping a thing on the map | Full width, slides up from the foot, covers the map controls at half and full | `peek,half,full`, narrowed by content | Its ×, a drag below peek | Region, route, place (resort, saved pin), weather |
-| **Roundel panel** | A map-control roundel | The phone card at the foot, over the roundel column (SNOW-1486, SNOW-1517) | None; Saved `half,full` as a card | On a phone its × (Escape and a tap outside also work where the panel has them); on a desktop also a second tap on the roundel that opened it; Saved also a drag down from half | Saved (Places, Routes, Trips, Observations), Layers, Map key, Help, downloads, terrain filter |
+| **Roundel panel** | A map-control roundel | The phone card at the foot, over the roundel column (SNOW-1486, SNOW-1517) | None; Saved `half,full` as a card | On a phone its × (Escape and a tap outside also work where the panel has them); on a desktop also a second tap on the roundel that opened it; Saved also a drag down from half | Saved (Places, Routes, Trips, Observations, Downloads; the frame roundel opens Saved › Downloads since SNOW-1518), Layers, Map key, Help, terrain filter |
 | **Form panel** | An action that starts a task | Docked at the foot; in a Saved sheet, the card as tall as the form (`data-sheet-fit`) | None; a Saved card's handle is inert | Submit, cancel, or the shared dismissals (×, Escape, a tap outside, another overlay opening); never a drag | Report, New pin, rename favourite, sign in |
-| **Tab panel** | A tab of the installed phone app's bar (SNOW-1476) | The phone card, above the bar (SNOW-1486) | Saved `half,full` | Its tab (a toggle), the Map tab, another tab, its × | Saved (Places, Routes, Trips, Observations); Help opens the "?" menu, the same card |
+| **Tab panel** | A tab of the installed phone app's bar (SNOW-1476) | The phone card, above the bar (SNOW-1486) | Saved `half,full` | Its tab (a toggle), the Map tab, another tab, its × | Saved (Places, Routes, Trips, Observations, Downloads); Help opens the "?" menu, the same card |
 
 **Object sheet.** The reader asked "what is this?" about a place on the
 ground, so the sheet answers in stages and gives the ground back: peek is a
@@ -383,17 +383,21 @@ A Saved tab switch keeps the card where it is, at the same height, and
 replaces only its content (Hugo, 8 Nov 2026; the height since SNOW-1486).
 Object sheets still open over the map above the bar.
 
-A Saved panel's header carries four icon tabs
-(`includes/_saved_tabs.html` — Places, Routes, Trips, Observations; only
-the selected one shows its name) and a + roundel
-(`includes/_saved_add_roundel.html`) right beside them (SNOW-1479). From
-640px it is one row of tabs, + and ×; on a phone the title **Saved items**
-and the × come first, with the tabs and + on the row below (SNOW-1486).
-The sheet's subtitle and section label are hidden, as is the foot's add
-button the + replaces; the × shows on every screen. Each tab's + does that list's add: Places
-drops a pin, Routes opens the Find / Create / Upload menu, Trips opens a
-menu of the reader's routes to plan a trip from, Observations starts a
-report.
+A Saved panel's header is the star and **Saved** with the ×, at the icon
+and title size every panel header uses, then five icon tabs
+(`includes/_saved_tabs.html` — Places, Routes, Trips, Observations,
+Downloads; only the selected one shows its name) and a + roundel
+(`includes/_saved_add_roundel.html`) right beside them on the row below
+(SNOW-1479; one layout on every screen since SNOW-1518, which retired the
+phone's **Saved items** and the desktop's untitled row). Every reader sees
+all five tabs; a list a visitor cannot have asks them to sign in. The
+sheet's subtitle and section label are hidden, as is the foot's add button
+the + replaces (Downloads keeps its foot: Sync all and its two ways to
+add); the × shows on every screen. Each tab's + does that list's add:
+Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
+opens a menu of the reader's routes to plan a trip from, Observations
+starts a report, and Downloads frames a custom area, with a "…" (Copy
+report) beside it.
 Why:
 [`docs/decisions/the-installed-phone-app-has-a-tab-bar.md`](decisions/the-installed-phone-app-has-a-tab-bar.md).
 

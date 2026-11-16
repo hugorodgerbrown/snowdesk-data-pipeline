@@ -18,7 +18,7 @@ and naming the panel roundels by id:
 | `#favourite-add-btn` (the star) | Saved › Places or Trips | `saved_panel.js` |
 | `#route-add-btn` | Saved › Routes | `saved_panel.js` |
 | `#report-btn` (the binoculars) | Saved › Observations, or a direct report form | `saved_panel.js` |
-| `#map-custom-download-control` (the frame) | the downloads sheet | `map_downloads_manager.js`, from `#map-downloads-sheet`'s `hidden` |
+| `#map-custom-download-control` (the frame) | Saved › Downloads | `saved_panel.js` (SNOW-1518; `map_downloads_manager.js`, from `#map-downloads-sheet`'s `hidden`, before) |
 | `#basemap-toggle` (Layers) | the layers menu | `map_basemap_picker.js` |
 | `#map-help-toggle` (the "?") | the help menu, `#map-help-menu` | `map_help_menu.js` |
 | `#map-legend-toggle` (Map key) | the legend card | `map_legend.js` |
@@ -28,11 +28,12 @@ and naming the panel roundels by id:
   "my panel is open" to a screen reader, or now does; drawing the same
   attribute keeps what is seen and what is heard in step.
 - **Inside Saved the tab on show owns a roundel.** `saved_panel.js` paints
-  all three Saved roundels from `current()`, so a tab switch moves the
+  all four Saved roundels from `current()`, so a tab switch moves the
   inversion and the three can never disagree. A direct report form
   (`data-report-direct`, from the hold bar or a region's "Report what you
   see") is not Saved, but it is the binoculars' sheet, so it lights them.
-  Downloads joins this table as a Saved tab with SNOW-1518.
+  Downloads joined as a Saved tab with SNOW-1518: the frame inverts while
+  Saved shows Downloads, and the star then does not.
 - **One at a time.** Every panel closes the others
   (`map_overlay_exclusivity.js`), so one roundel is inverted at a time.
   `tests/js/test_map_overlay_exclusivity_surfaces.js` runs the open-A-then-B
