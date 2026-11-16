@@ -153,29 +153,29 @@
    * answers "what is in here?" as well as "where is it?" without those
    * resorts ever outranking a row matched on its own name.
    *
-   * A resort whose name matches its region's is skipped: "Davos" the
-   * resort in "Davos" the region would render as a near-duplicate row
-   * selecting exactly what the region row already selects. This is the
-   * case SNOW-188's type badge existed to disambiguate — cheaper to not
-   * emit the row at all.
+   * A resort that shares its region's name ("Zermatt" in "Zermatt") gets
+   * its row like any other. SNOW-697 skipped it as a near-duplicate that
+   * selected what the region row selects, but since SNOW-1161 a resort
+   * row opens the resort (its pin and sheet), not the region, and with
+   * the resorts layer gone (SNOW-1504) search is the only way to the
+   * resort. The two rows sit under their own headings, so they read as
+   * the two places they are.
    *
    * @param {{regionID?: string, name?: string}} props A region feature's
    *   properties — the parent of every resort in ``resorts``.
    * @param {string[]} [resorts] Resort names attached to the region.
-   * @returns {SearchEntry[]} Possibly empty: a region with no resorts, no
-   *   ``regionID``, or only a same-named resort yields no rows.
+   * @returns {SearchEntry[]} Possibly empty: a region with no resorts or
+   *   no ``regionID`` yields no rows.
    */
   function buildResortEntries(props, resorts) {
     if (!props || !props.regionID) return [];
     var regionID = props.regionID;
     var regionName = props.name || regionID;
-    var regionKey = normalise(regionName);
     /** @type {SearchEntry[]} */
     var entries = [];
     (resorts || []).forEach(function (resortName) {
       if (!resortName) return;
       var primaryKey = normalise(resortName);
-      if (primaryKey === regionKey) return;
       entries.push({
         type: 'resort',
         primary: resortName,
@@ -231,7 +231,6 @@
    * A favourited resort is a ``Favourite`` with a resort, and the user's
    * favourites feed (favourites.geojson) names each one's resort and region
    * — so these rows come from that feed rather than from the index, which
-   * skips a resort named like its region ("Adelboden" in Adelboden) and
    * holds only the countries loaded so far. The row is the shape a typed
    * resort match has, plus ``slug``: the row opens the resort it names,
    * whatever the user renamed the favourite to.
