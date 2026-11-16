@@ -188,7 +188,7 @@ function buildFixture() {
             aria-label="Saved"></button>
     <button id="${REPORTS_ROUNDEL}"
             data-overlay-shown="false"
-            aria-label="Your field observations"></button>
+            aria-label="Observations"></button>
     <button id="${ROUTES_ROUNDEL}"
             data-overlay-shown="false"
             aria-label="Your routes"></button>

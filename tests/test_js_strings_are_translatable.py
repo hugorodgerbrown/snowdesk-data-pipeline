@@ -285,7 +285,7 @@ class TestMakemessages:
             # One string from each of the surfaces this ticket converted.
             for msgid in (
                 "Not cached — view online first",  # map_layer_sync_status.js
-                "Sign in to save a favourite.",  # favourites.js
+                "Sign in to save a place.",  # favourites.js
                 "Play timelapse",  # map.js
                 "Something went wrong — please try again.",  # report.js
                 "Snowdesk needs a refresh",  # sw_register.js

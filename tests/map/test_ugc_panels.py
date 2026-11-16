@@ -97,7 +97,7 @@ PANEL_CONTEXT_LINES = {
     # are asserted instead, in
     # ``test_the_downloads_panel_says_it_in_its_list_headings``.
     "map-downloads-body-template": None,
-    "favourite-list-template": "Favourites are private and not shared.",
+    "favourite-list-template": "Places are private and not shared.",
     "report-list-template": "Reports are shared with the community.",
     # SNOW-765: conditional, and the condition is the point. It said
     # "Routes are private and not shared." until SNOW-764 put a Share

@@ -1048,7 +1048,7 @@ DATED_EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
     },
     {
         "caption": "No day (a page): the plain eyebrow",
-        "context": {"text": "On the ground"},
+        "context": {"text": "Observations"},
     },
 )
 
@@ -1541,7 +1541,7 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Favourite / report sheet shell",
         "context": {
             "id": "component-library-overlay-sheet",
-            "aria_label": "Favourite",
+            "aria_label": "Places",
             "static": True,
         },
     },
@@ -1588,16 +1588,16 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
 SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Report sheet",
-        "context": {"title": "Report", "close_action": "dismiss"},
+        "context": {"title": "New observation", "close_action": "dismiss"},
     },
     {
-        "caption": "Favourite sheet",
-        "context": {"title": "Favourite", "close_action": "dismiss"},
+        "caption": "Places sheet",
+        "context": {"title": "Places", "close_action": "dismiss"},
     },
     {
         "caption": "Manage downloads sheet (title_class override)",
         "context": {
-            "title": "Your downloads",
+            "title": "Downloads",
             "close_action": "dismiss",
             "title_class": "text-lg font-bold",
         },
@@ -1615,7 +1615,7 @@ SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "actions_template": "includes/_saved_add_roundel.html",
             "saved_tab": "places",
             "preview": True,
-            "cta_label": "Add a favourite",
+            "cta_label": "Add a place",
         },
     },
     {
@@ -1749,7 +1749,7 @@ SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
 SAVED_ADD_ROUNDEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Places, Routes, Observations — the panel's own add",
-        "context": {"cta_label": "Add a favourite"},
+        "context": {"cta_label": "Add a place"},
     },
 )
 
@@ -2382,21 +2382,21 @@ POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 
 UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Favourites panel (no header extra)",
+        "caption": "Places panel (no header extra)",
         "context": {
-            "title": "Favourites",
+            "title": "Places",
             "icon_template": "includes/_icon_favourite.html",
-            "context_line": "Favourites are private and not shared.",
+            "context_line": "Places are private and not shared.",
             "section_label": "Places",
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
-            "cta_label": "Add a favourite",
+            "cta_label": "Add a place",
             "toggle_id": "component-library-ugc-panel-toggle-favourites",
         },
     },
     {
         "caption": "Downloads panel (budget block in the header slot)",
         "context": {
-            "title": "Your downloads",
+            "title": "Downloads",
             "icon_template": "includes/_icon_downloads.html",
             "context_line": (
                 "Your areas follow your account. The map data and the budget "
@@ -2408,7 +2408,7 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
             # SNOW-1414: the second way to add, above the panel's own button.
             "foot_template": "public/partials/_map_downloads_add_region.html",
-            "cta_label": "Download a custom area",
+            "cta_label": "Download an area",
             "toggle_id": "component-library-ugc-panel-toggle-downloads",
         },
     },
@@ -2678,7 +2678,7 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
 PANEL_ADD_BUTTON_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "The panel's own add (data-panel-add)",
-        "context": {"label": "Download a custom area", "hook": "panel-add"},
+        "context": {"label": "Download an area", "hook": "panel-add"},
     },
     {
         "caption": "A second way to add, in a panel's foot (data-panel-add-region)",

@@ -35,7 +35,7 @@ Context expected:
 {# them scrolls. Every body this sheet renders (the panel, the form, the  #}
 {# confirmation) therefore carries `min-h-0 flex-1` and owns its own      #}
 {# scroll region; see that partial's docstring for the mechanism.         #}
-{% trans "Field observation report" as report_sheet_aria_label %}
+{% trans "Observations" as report_sheet_aria_label %}
 {# SNOW-1481: a Saved sheet, docked left like the other three; the form #}
 {# the binoculars start (report.js) opens in the same place. SNOW-1486: #}
 {# the phone card at half or full; the form (data-sheet-fit) fits.      #}
@@ -57,8 +57,8 @@ Context expected:
 {# header's + (includes/_saved_add_roundel.html) carries data-panel-add, #}
 {# so it starts a report as the foot's button does.                      #}
 <template id="report-list-template">
-    {% trans "Field observations" as report_list_title %}
-    {% trans "Report an observation" as report_add_label %}
+    {% trans "Observations" as report_list_title %}
+    {% trans "New observation" as report_add_label %}
     {# The context strip — where this panel's data lives. This is the one   #}
     {# panel of the three whose contents LEAVE the device, so its line says #}
     {# so before the user adds another.                                     #}
@@ -81,8 +81,8 @@ Context expected:
     {# strings went with that copy.                                           #}
     <span
         data-string="verify-email"
-    >{% trans "Verify your email to submit a field observation. Check your inbox for the verification link." %}</span>
-    <span data-string="signin-prompt">{% trans "Sign in to submit a field observation." %}</span>
+    >{% trans "Verify your email to submit an observation. Check your inbox for the verification link." %}</span>
+    <span data-string="signin-prompt">{% trans "Sign in to submit an observation." %}</span>
     <span data-string="signin-cta">{% trans "Sign in" %}</span>
     {# SNOW-658: the panel's own failure line, for a failed request with     #}
     {# nothing cached behind it. Distinct from observations:list's empty     #}

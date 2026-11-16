@@ -32,13 +32,13 @@ document.body.innerHTML = `
   <template id="report-list-template">
     <div>
       <div class="flex items-center justify-between px-2 pt-1 pb-3">
-        <span>Field observations</span>
+        <span>Observations</span>
         <button type="button" data-action="dismiss" aria-label="Close">×</button>
       </div>
       <div data-report-gate></div>
       <div data-report-rows><p>Loading your reports…</p></div>
       <button type="button" data-panel-add data-testid="saved-add-roundel">+</button>
-      <button type="button" data-panel-add>Report an observation</button>
+      <button type="button" data-panel-add>New observation</button>
     </div>
   </template>
 `;
@@ -77,7 +77,7 @@ describe('anonymous tap on Report', () => {
   });
 
   it('explains why, rather than showing an empty sheet', () => {
-    expect(sheet.textContent).toContain('Sign in to submit a field observation.');
+    expect(sheet.textContent).toContain('Sign in to submit an observation.');
   });
 
   it('offers a link to the configured sign-in page', () => {
@@ -116,7 +116,7 @@ describe("anonymous Report from the hold bar (SNOW-1485)", () => {
 
     expect(sheet.hidden).toBe(false);
     expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
-    expect(sheet.textContent).toContain('Sign in to submit a field observation.');
+    expect(sheet.textContent).toContain('Sign in to submit an observation.');
     expect(sheet.querySelector(`a[href^="${SIGNIN_URL}"]`)).not.toBeNull();
     expect(Object.isFrozen(window.pwaReportSheet)).toBe(true);
   });

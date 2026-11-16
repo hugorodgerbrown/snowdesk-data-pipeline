@@ -98,23 +98,23 @@ class TestTheDownloadsSheet:
         custom_at = custom_match.start()
         assert region_at < custom_at
         assert "Download a region" in body
-        assert "Download a custom area" in body
+        assert "Download an area" in body
 
     def test_a_panel_without_a_foot_renders_one_add_button(self) -> None:
         """The extracted button leaves favourites and field reports unchanged."""
         html = render_to_string(
             "includes/_ugc_panel.html",
             {
-                "title": "Favourites",
+                "title": "Places",
                 "icon_template": "includes/_icon_favourite.html",
-                "context_line": "Favourites are private and not shared.",
+                "context_line": "Places are private and not shared.",
                 "rows_template": "public/partials/_ugc_panel_demo_rows.html",
-                "cta_label": "Add a favourite",
+                "cta_label": "Add a place",
             },
         )
         assert html.count("data-panel-add") == 1
         assert "data-panel-add-region" not in html
-        assert "Add a favourite" in html
+        assert "Add a place" in html
 
 
 @pytest.mark.django_db

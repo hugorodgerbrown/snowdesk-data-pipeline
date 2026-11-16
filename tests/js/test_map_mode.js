@@ -58,9 +58,9 @@ const FIXTURE = `
         <li role="none"><button data-overlay-key="terrain">Steep terrain</button></li>
         <li role="none"><button data-layers-open="ski_touring">SAC ski touring</button></li>
       </ul></li>
-      <li role="none"><button data-overlay-key="favourites">Favourites</button></li>
+      <li role="none"><button data-overlay-key="favourites">Places</button></li>
       <li role="none"><button data-layers-open="boundaries">Regions</button></li>
-      <li role="none"><button data-overlay-key="community_reports">Field observations</button></li>
+      <li role="none"><button data-overlay-key="community_reports">Observations</button></li>
     </ul>
     <ul data-layers-page="ski_touring" hidden>
       <li role="none"><button data-layers-back>Back</button></li>

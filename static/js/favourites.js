@@ -113,7 +113,7 @@
     // SNOW-658: 'close' and 'sheet-title' went with buildSheetHeader — every
     // state this module renders now clones a template that includes the real
     // includes/_sheet_header.html.
-    'signin-prompt': 'Sign in to save a favourite.',
+    'signin-prompt': 'Sign in to save a place.',
     'signin-cta': 'Sign in',
     // Still the pin popup's title for a favourite saved without a name.
     // 'name-label' and 'remove' went with the popup's editable name field

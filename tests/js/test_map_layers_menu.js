@@ -143,8 +143,8 @@ function buildFixture({
           <li role="presentation" class="basemap-menu-group-label">Your data</li>
           ${switchRow('favourites', 'Favourites')}
           ${switchRow('routes', 'Routes')}
-          ${switchRow('community_reports', 'Field observations')}
-          ${switchRow('downloads', 'Downloaded areas')}
+          ${switchRow('community_reports', 'Observations')}
+          ${switchRow('downloads', 'Downloads')}
         </ul>
         ${page('bulletins', `
           <li role="none"><ul id="basemap-menu-group-bulletins" class="basemap-menu-group" role="group">
@@ -596,7 +596,7 @@ describe('the sign-in hand-off', () => {
 
     const sheet = document.getElementById('map-layer-signin-sheet');
     expect(sheet.hidden).toBe(false);
-    expect(sheet.textContent).toContain('show your favourites on the map');
+    expect(sheet.textContent).toContain('save places and show them on the map');
     // SNOW-903: with a `next` back to the page it was tapped on.
     expect(sheet.querySelector('a').getAttribute('href')).toMatch(/^\/account\/sign-in\/\?next=/);
     // Nothing was toggled and no overlay was asked for.

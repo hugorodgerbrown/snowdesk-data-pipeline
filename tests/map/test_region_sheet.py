@@ -678,6 +678,14 @@ class TestOnTheGround:
         # The sheet IS the map: no link back to it.
         assert "Report on the map" not in content
 
+    def test_the_section_is_headed_observations(self, client: Client) -> None:
+        """SNOW-1522: the section takes the map's one name for reports."""
+        region = MicroRegionFactory.create()
+        FieldObservationFactory.create(region=region, observed_at=timezone.now())
+        content = _get(client, _url(region.region_id.lower())).content.decode()
+        assert re.search(r'data-testid="on-the-ground-heading"\s*>Observations<', content)
+        assert "On the ground" not in content
+
     def test_empty_today_is_one_row_with_short_calls(self, client: Client) -> None:
         """SNOW-1296: no reports is one row, not a sentence and a button."""
         region = MicroRegionFactory.create()

@@ -88,7 +88,7 @@
     'count-many': '%(count)s layers on',
     'none-selected': 'None selected',
     'summary-overflow': '%(count)s of %(total)s on',
-    'signin-favourites': 'Sign in to save places and show your favourites on the map.',
+    'signin-favourites': 'Sign in to save places and show them on the map.',
     'signin-routes': 'Sign in to upload routes and show them on the map.',
     'signin-cta': 'Sign in',
   });

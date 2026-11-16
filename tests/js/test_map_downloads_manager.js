@@ -134,7 +134,7 @@ function buildFixture() {
           <button type="button" data-downloads-sync-stop hidden>Stop</button>
           <p data-downloads-sync-foot hidden></p>
           <button type="button" data-panel-add-region>Download a region</button>
-          <button type="button" data-panel-add>Download a custom area</button>
+          <button type="button" data-panel-add>Download an area</button>
         </div>
       </div>
     </template>
@@ -331,7 +331,7 @@ function buildFixture() {
     </template>
     <div id="map-downloads-restore-notice" class="hidden" data-overlay data-overlay-hide="class">
       <p id="map-downloads-restore-notice-title"> </p>
-      <p id="map-downloads-restore-notice-body">Download them again from Your downloads while you have a connection.</p>
+      <p id="map-downloads-restore-notice-body">Download them again from Downloads while you have a connection.</p>
       <button type="button" id="map-downloads-restore-notice-open">Show downloads</button>
       <button type="button" data-action="dismiss">×</button>
     </div>
@@ -949,12 +949,12 @@ describe('opening the sheet', () => {
     );
   });
 
-  it("opens from the layers menu's Downloaded areas row", async () => {
+  it("opens from the layers menu's Downloads row", async () => {
     seed({ 'basemap.regions': REGIONS });
     await loadModule();
     const opener = document.createElement('button');
     opener.setAttribute('data-downloads-open', '');
-    opener.innerHTML = '<span>Downloaded areas</span>';
+    opener.innerHTML = '<span>Downloads</span>';
     document.body.append(opener);
 
     opener.querySelector('span').click();
@@ -3578,7 +3578,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     await settle();
 
     const add = document.querySelector('[data-panel-add]');
-    expect(add.textContent).toBe('Download a custom area');
+    expect(add.textContent).toBe('Download an area');
 
     add.click();
     await settle();
@@ -3641,7 +3641,7 @@ describe('the "Download a region" trigger (SNOW-1414)', () => {
 });
 
 describe('the add-trigger', () => {
-  // SNOW-634: "Download a custom area" moved from the roundel's own click
+  // SNOW-634: "Download an area" moved from the roundel's own click
   // into this sheet, as [data-panel-add] above the list.
 
   it('hides the sheet and opens framing when online', async () => {
@@ -3700,7 +3700,7 @@ describe('the add-trigger', () => {
     const add = document.querySelector('[data-panel-add]');
     expect(add.hasAttribute('disabled')).toBe(false);
     expect(add.hasAttribute('aria-disabled')).toBe(false);
-    expect(add.textContent).toBe('Download a custom area');
+    expect(add.textContent).toBe('Download an area');
   });
 
   it('cannot reach framing while offline, even if the click lands', async () => {
@@ -3752,7 +3752,7 @@ describe('the add-trigger', () => {
 
     const add = document.querySelector('[data-panel-add]');
     expect(add.hasAttribute('disabled')).toBe(false);
-    expect(add.textContent).toBe('Download a custom area');
+    expect(add.textContent).toBe('Download an area');
   });
 
   it('does not re-render a closed sheet on a connectivity change', async () => {

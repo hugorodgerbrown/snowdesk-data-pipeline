@@ -37,7 +37,7 @@ Context:
              names (includes/_dated_eyebrow.html).
   map_url  — The bulletin page's link to this region on the map (page only).
 {% endcomment %}
-{% trans "On the ground" as on_the_ground_label %}
+{% trans "Observations" as on_the_ground_label %}
 {% if ground.is_today and not ground.count %}
     {# Empty today: one row, so the section costs a line, not three. #}
     <section class="mb-4 flex items-center gap-2" data-testid="on-the-ground" data-on-the-ground>
