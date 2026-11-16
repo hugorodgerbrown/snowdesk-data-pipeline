@@ -1242,6 +1242,38 @@ describe('Saved › Downloads (SNOW-1518)', () => {
     expect(window.pwaDownloadsSheet.isOpen()).toBe(false);
   });
 
+  it('a refresh while hidden leaves the open Saved tab checked (review)', async () => {
+    // All five Saved sheets share the saved-tab radio group; the body's
+    // checked Downloads option must not uncheck Places from a hidden render.
+    const template = /** @type {HTMLTemplateElement} */ (
+      document.getElementById('map-downloads-body-template')
+    );
+    template.content.querySelector('[data-saved-tabs]').innerHTML =
+      '<input type="radio" name="saved-tab" value="downloads" checked>';
+    const places = document.createElement('input');
+    places.type = 'radio';
+    places.name = 'saved-tab';
+    places.value = 'places';
+    places.checked = true;
+    document.body.append(places);
+    seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+
+    const downloads = () => /** @type {HTMLInputElement} */ (
+      document.querySelector('#map-downloads-sheet input[value="downloads"]')
+    );
+
+    // A browser unchecks the rest of a group when a checked radio is put in
+    // the document (jsdom does not), so the hidden copy must arrive unchecked.
+    await window.pwaDownloadsManager.refresh();
+    expect(downloads().checked).toBe(false);
+    expect(places.checked).toBe(true);
+
+    await window.pwaDownloadsSheet.open();
+    expect(downloads().checked).toBe(true);
+    places.remove();
+  });
+
   it('attaches the sheet through MapSheet, registered as no object sheet', async () => {
     seed({});
     await loadModule();

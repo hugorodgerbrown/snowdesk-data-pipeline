@@ -1095,6 +1095,30 @@
   }
 
   /**
+   * A fresh copy of the sheet's body (SNOW-1518 review).
+   *
+   * The body carries Saved's tab row, whose Downloads option is checked,
+   * and all five Saved sheets share that ``name="saved-tab"`` radio group.
+   * Putting a checked radio in the document unchecks the visible tab, so a
+   * render while this sheet is hidden (a background sync's refresh while
+   * Places is open, or one finishing after a switch away) would strip the
+   * open tab's fill and label. While hidden the copy's radio is unchecked;
+   * open() clones a checked one again as it shows the sheet.
+   *
+   * @param {boolean} [showing] The sheet is about to show (open()).
+   * @returns {DocumentFragment}
+   */
+  function cloneBody(showing) {
+    const body = /** @type {DocumentFragment} */ (bodyTemplate.content.cloneNode(true));
+    if (!showing && !controller.isOpen()) {
+      body.querySelectorAll('input[name="saved-tab"]:checked').forEach(function (radio) {
+        /** @type {HTMLInputElement} */ (radio).checked = false;
+      });
+    }
+    return body;
+  }
+
+  /**
    * Rebuild the sheet's contents from the current records.
    *
    * @param {function(): boolean} [stillWanted] Asked after each read; when
@@ -1165,7 +1189,7 @@
 
     // Re-clone rather than update in place — see the module header.
     sheet.textContent = '';
-    sheet.appendChild(bodyTemplate.content.cloneNode(true));
+    sheet.appendChild(cloneBody());
     // The "Show on the map" switch at the foot starts unchecked in the
     // clone; seed it from window.pwaDownloadedOverlay.isEnabled() (the
     // tri-state's derived answer — reading it writes nothing).
@@ -2870,7 +2894,7 @@
       // map_sheet.js puts the handle back and re-fits the detent on that
       // swap.
       sheet.textContent = '';
-      sheet.appendChild(bodyTemplate.content.cloneNode(true));
+      sheet.appendChild(cloneBody(true));
       controller.open();
     }
     // A close, or another open, landing while the device is read wins: the
