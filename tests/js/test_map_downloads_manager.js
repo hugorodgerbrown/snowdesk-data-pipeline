@@ -1035,6 +1035,26 @@ describe('opening the sheet', () => {
     expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
   });
 
+  it('closes on its ×, and opens again on the next tap (SNOW-1517)', async () => {
+    // On a phone the sheet is the bottom card over the roundel that opened
+    // it, so × is the way out: overlays.js's shared dismiss, which the
+    // page loads ahead of this module.
+    seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+    await import('../../static/js/overlays.js');
+    await window.pwaDownloadsManager.toggle();
+    await settle();
+    const sheet = document.getElementById('map-downloads-sheet');
+    expect(sheet.hidden).toBe(false);
+
+    sheet.querySelector('[data-action="dismiss"]').click();
+
+    expect(sheet.hidden).toBe(true);
+    await window.pwaDownloadsManager.toggle();
+    await settle();
+    expect(sheet.hidden).toBe(false);
+  });
+
   it('shows the empty state, and no rows, on a device with no downloads', async () => {
     seed({});
     await loadModule();

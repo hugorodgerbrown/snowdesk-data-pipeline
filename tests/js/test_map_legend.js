@@ -15,7 +15,10 @@
  *   - the one-line credit names the tile providers, and the avalanche
  *     providers only while their key is in view;
  *   - each map mode keys its own layers and not the other's (SNOW-1421),
- *     even where the other's section was left showing by its module.
+ *     even where the other's section was left showing by its module;
+ *   - the phone card's × closes the card, persists that, and hands focus
+ *     back to the (i), or to Help where the installed app hides the (i)
+ *     (SNOW-1517); a second tap on the (i) still closes it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +26,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const MARKUP = `
   <div id="map-legend" data-state="collapsed">
     <div id="map-legend-card" data-legend-page="now">
+      <div class="map-legend-card-head">
+        <button type="button" data-legend-close aria-label="Close map key">×</button>
+      </div>
       <div data-legend-panel="now">
         <section data-legend-key="danger">Danger</section>
         <section data-legend-key="problem_terrain" data-problem-terrain-legend hidden>Problem</section>
@@ -276,5 +282,64 @@ describe("open(), for the phone app's Help menu", () => {
     expect(document.getElementById('map-legend').dataset.state).toBe('expanded');
     expect(card().dataset.legendPage).toBe('now');
     expect(document.querySelector('[data-legend-sources]').textContent).toContain('SLF');
+  });
+});
+
+describe('closing (SNOW-1517)', () => {
+  const legend = () => document.getElementById('map-legend');
+  const closeButton = () => document.querySelector('[data-legend-close]');
+
+  it('collapses the card from its ×, and remembers that', () => {
+    const writes = [];
+    globalThis.writeStorage = (k, v) => writes.push([k, v]);
+    open();
+
+    closeButton().click();
+
+    expect(legend().dataset.state).toBe('collapsed');
+    expect(document.getElementById('map-legend-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(writes.at(-1)).toEqual(['snowdesk.map.legend', 'collapsed']);
+  });
+
+  it('hands focus back to the (i) roundel', () => {
+    open();
+
+    closeButton().click();
+
+    expect(document.activeElement).toBe(document.getElementById('map-legend-toggle'));
+  });
+
+  it('hands focus to Help where the installed app hides the (i)', () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="map-help-toggle" type="button">?</button>');
+    document.getElementById('map-legend-toggle').style.display = 'none';
+    window.pwaMapLegend.open();
+
+    closeButton().click();
+
+    expect(legend().dataset.state).toBe('collapsed');
+    expect(document.activeElement).toBe(document.getElementById('map-help-toggle'));
+  });
+
+  it("falls back to the tab bar's Help tab where both roundels are hidden", () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button id="map-help-toggle" type="button" style="display: none">?</button>'
+        + '<button type="button" data-app-tab="help">Help</button>',
+    );
+    document.getElementById('map-legend-toggle').style.display = 'none';
+    window.pwaMapLegend.open();
+
+    closeButton().click();
+
+    expect(document.activeElement).toBe(document.querySelector('[data-app-tab="help"]'));
+  });
+
+  it('still closes on a second tap on the (i)', () => {
+    open();
+    expect(legend().dataset.state).toBe('expanded');
+
+    open();
+
+    expect(legend().dataset.state).toBe('collapsed');
   });
 });

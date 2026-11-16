@@ -1203,6 +1203,20 @@ Optional context:
             aria-label='{% trans "Map information" %}'
             data-legend-page="now"
         >
+            {# Phone only (CSS, SNOW-1517): there the card is the sheets'  #}
+            {# bottom card over the roundel that opened it, so it carries  #}
+            {# its own way out (map_legend.js).                            #}
+            <div class="map-legend-card-head">
+                <button
+                    type="button"
+                    class="map-legend-close hover-affordance"
+                    data-legend-close
+                    data-testid="map-legend-close"
+                    aria-label='{% trans "Close map key" %}'
+                >
+                    {% include "includes/_icon_close.html" with size=18 only %}
+                </button>
+            </div>
             {# ── Tier one: on the map now ─────────────────────────────── #}
             <div class="map-legend-page map-legend-now" data-legend-panel="now">
                 <div class="map-legend-eyebrow">{% trans "On the map now" %}</div>

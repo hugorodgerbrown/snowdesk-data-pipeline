@@ -1213,8 +1213,11 @@
 }
 
 /* The header's close button, on a phone only: there the menu covers the
-   roundel that opened it, so it needs a way out of its own. */
-.basemap-menu-close {
+   roundel that opened it, so it needs a way out of its own. The map key's
+   × (.map-legend-close, SNOW-1517) is the same button for the same
+   reason. */
+.basemap-menu-close,
+.map-legend-close {
     display: none;
     align-items: center;
     justify-content: center;
@@ -1230,13 +1233,19 @@
 }
 
 @media (max-width: 639.98px) {
-    /* SNOW-1266: full width on a phone. The menu's containing block is the
-       roundel stack, which sits --map-edge-inset-right in from #map's right
-       edge, so the menu's right edge is pulled back out to the same gap from
-       the screen edge and its width is the screen less two gaps. */
+    /* SNOW-1517: on a phone the menu is the sheets' bottom card ("One sheet
+       design on a phone", below, holds its insets, cap, corners and
+       shadow), fixed to the viewport so its insets are every other card's,
+       with no detents (a roundel panel, docs/design-system.md rule 6). It
+       covers the roundel column that opened it, so × is the way out.
+       positionMenu() (map_basemap_picker.js) writes nothing here. The
+       z-index orders the menu only inside .map-controls-br (4): enough to
+       paint over its own column's roundels, and over the left-hand column
+       (3) only because 4 is above it. */
     .basemap-menu {
-        right: calc(var(--map-edge-gap) - var(--map-edge-inset-right));
-        width: calc(100vw - 2 * var(--map-edge-gap));
+        position: fixed;
+        width: auto;
+        z-index: var(--z-popup);
     }
 
     .basemap-menu-close {
@@ -2752,6 +2761,84 @@ html[data-route-drawing] #map-slopes-notice {
 .map-legend-card {
     width: 264px;
     max-height: min(60dvh, calc(100dvh - var(--map-edge-inset-top) - var(--map-legend-card-bottom-offset)));
+}
+
+/* The phone-only head: the card's × (SNOW-1517). Nothing from 640px, where
+   the card opens beside its roundel and a second tap on it closes it. */
+.map-legend-card-head {
+    display: none;
+}
+
+/* —— The map key on a phone (SNOW-1517) ——————————————————————————————
+   The sheets' bottom card ("One sheet design on a phone", below, holds its
+   insets, cap, corners and shadow), fixed to the viewport, with no detents
+   (a roundel panel, docs/design-system.md rule 6). It covers both roundel
+   columns, so × is the way out; a tap outside still closes it.
+
+   The card cannot lift itself over the right-hand column: it sits inside
+   .map-legend (z-index 3), under .map-controls-br (4), and a child's
+   z-index only orders it within its parent. So the open cluster rises to
+   --z-popup, and comes back down only once the card has faded out, so the
+   fade is not cut off behind the right-hand roundels.
+
+   Inside .map-legend the card is also a sibling of the compass, "?" and
+   (i) roundels, which come after it in the document and so paint over a
+   card left at z-index auto; z-index 1 lifts it over them.
+
+   The head is a real row, opaque and pinned to the top of the card's
+   scroll, so the × never sits on a key (the first row's chips are on the
+   right, under it) and nothing scrolls through it. The second page's own
+   pinned head stops under it. */
+@media (max-width: 639.98px) {
+    .map-legend {
+        transition: z-index 0s linear 160ms;
+    }
+
+    .map-legend[data-state="expanded"] {
+        z-index: var(--z-popup);
+        transition-delay: 0s;
+    }
+
+    .map-legend-card {
+        position: fixed;
+        z-index: 1;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        transform-origin: bottom center;
+        /* Closed, it is out of the tab order too: its × is the card's
+           first stop. Hidden only once the fade has run. */
+        visibility: hidden;
+        transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
+    }
+
+    .map-legend[data-state="expanded"] .map-legend-card {
+        visibility: visible;
+        transition-delay: 0s;
+    }
+
+    .map-legend-card-head {
+        position: sticky;
+        top: -10px;
+        z-index: 2;
+        display: flex;
+        justify-content: flex-end;
+        margin: -10px -12px 0;
+        padding: 4px 4px 0;
+        background: var(--color-card);
+    }
+
+    .map-legend-close {
+        display: inline-flex;
+        margin: 0;
+    }
+
+    /* Under the × row (4px + a 36px button), not under the card's top,
+       and opaque like the card, so the keys do not scroll through it. */
+    .map-legend-card .map-legend-all-head {
+        top: 30px;
+        background: var(--color-card);
+    }
 }
 
 /* The second page's head stays put while its keys scroll under it. */
@@ -7288,12 +7375,14 @@ body.map-framing #map-legend {
 /* —— One sheet design on a phone (SNOW-1486; every sheet since 15 Nov 2026)
    Below 640px, in the installed app and in a phone browser alike, every
    map sheet is one card: the four Saved sheets (favourites (Places),
-   routes, trips and report), Today, the "?" menu (#map-help-menu) and
-   every object sheet (resort and pin (#place-sheet), region, weather,
-   rest zone, the route rail). The same 12px inset each side and above the
-   tab bar (the --map-edge-inset-* tokens), the card's corners and the
-   glass shadow; each starts with a grab handle, then its title and × on
-   one row (docs/decisions/one-sheet-design-on-a-phone.md). The object
+   routes, trips and report), Today, the "?" menu (#map-help-menu), the
+   layers menu (#basemap-menu) and the map key (#map-legend-card) (both
+   SNOW-1517), and every object sheet (resort and pin (#place-sheet),
+   region, weather, rest zone, the route rail). The same 12px inset each
+   side and above the tab bar (the --map-edge-inset-* tokens), the card's
+   corners and the glass shadow; each starts with a grab handle, then its
+   title and × on one row (docs/decisions/one-sheet-design-on-a-phone.md),
+   but for the layers menu and the map key, which have no handle. The object
    sheets were flush to the foot until Hugo chose the inset card for all
    (15 Nov 2026).
 
@@ -7310,11 +7399,14 @@ body.map-framing #map-legend {
    fallback is the row's usual foot (the nav, the 12px gap, the 40px row
    and an 8px gap). Content that marks `data-sheet-fit` — the New pin
    form, the report form (its placing state included) and the saved
-   confirmations — and the "?" menu are as tall as their content, never
-   past the date row, and scroll inside past that.
+   confirmations — and the "?" menu, the layers menu and the map key are
+   as tall as their content, never past the date row, and scroll inside
+   past that. The layers menu and the map key are roundel panels with no
+   detents, and × is the way out.
 
    From 640px none of this applies: Saved docks left under search
-   (side="left") and the "?" menu keeps its corner.
+   (side="left"), the "?" menu keeps its corner, and the layers menu and
+   the map key open beside their roundels.
 
    A first open rises (`data-tab-open`, set by saved_panel.js for the star
    and the app's Saved tab, and by app_tabbar.js for the "?" menu). A Saved
@@ -7339,6 +7431,8 @@ body.map-framing #map-legend {
         --map-sheet-peek: 80px;
     }
 
+    #basemap-menu,
+    #map-legend-card,
     [data-detents],
     #map-help-menu {
         left: var(--map-edge-inset-left);
@@ -7346,6 +7440,8 @@ body.map-framing #map-legend {
         bottom: var(--map-edge-inset-bottom);
     }
 
+    #basemap-menu,
+    #map-legend-card,
     [data-detents],
     #map-help-menu > .map-tour-offer-card {
         max-height: var(--map-sheet-room);
@@ -7457,10 +7553,10 @@ body.map-framing #map-legend {
      and its collapse toggle (Saved; the downloads sheet opens from the layers menu),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
-   - The Today card, the four Saved sheets and the "?" menu are the phone
-     card on every phone (SNOW-1486, "One sheet design on a phone", and
-     SNOW-1507, "The Today card", above), which the bottom inset lifts
-     above the bar.
+   - The Today card, the four Saved sheets, the "?" menu and the map key
+     its Map key item opens are the phone card on every phone (SNOW-1486,
+     "One sheet design on a phone", SNOW-1507, "The Today card", above,
+     and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies outside the installed app on a phone. */
 @media (display-mode: standalone) and (max-width: 639.98px) {
     :root {
@@ -7478,16 +7574,6 @@ body.map-framing #map-legend {
     #map-legend-toggle {
         display: none;
     }
-
-    /* The map key the Help tab's menu opens stands on the right, beside
-       the roundels (a surface opens beside its trigger,
-       docs/design-system.md rule 7). */
-    .map-legend > #map-legend-card {
-        left: auto;
-        right: 0;
-        transform-origin: bottom right;
-    }
-
 }
 
 @keyframes app-tab-panel-rise {

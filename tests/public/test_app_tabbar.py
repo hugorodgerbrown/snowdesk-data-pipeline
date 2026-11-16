@@ -665,6 +665,74 @@ class TestTheGate:
         assert "75dvh" not in gated
         assert "50dvh" not in gated
 
+    def _phone_blocks(self) -> list[str]:
+        """Return the body of every phone-width block in map.css."""
+        query = "@media (max-width: 639.98px) {"
+        out = []
+        start = self.map_css.find(query)
+        while start != -1:
+            depth, i = 1, start + len(query)
+            while depth:
+                depth += {"{": 1, "}": -1}.get(self.map_css[i], 0)
+                i += 1
+            out.append(self.map_css[start + len(query) : i - 1])
+            start = self.map_css.find(query, i)
+        return out
+
+    def test_layers_and_the_map_key_are_the_phone_card(self) -> None:
+        """SNOW-1517: both roundel panels join the shared card on a phone.
+
+        The layers menu (#basemap-menu) and the map key (#map-legend-card)
+        take the card's insets, cap, corners and shadow from the shared
+        rule, fixed to the viewport, and set no phone height of their own.
+        """
+        block = self._phone_card_block()
+        assert re.search(
+            r"#basemap-menu,\s*#map-legend-card,\s*\[data-detents\],\s*#map-help-menu \{"
+            r"\s*left: var\(--map-edge-inset-left\);"
+            r"\s*right: var\(--map-edge-inset-right\);"
+            r"\s*bottom: var\(--map-edge-inset-bottom\);",
+            block,
+        )
+        assert re.search(
+            r"#basemap-menu,\s*#map-legend-card,\s*\[data-detents\],"
+            r"\s*#map-help-menu > \.map-tour-offer-card \{\s*max-height: var\(--map-sheet-room\);",
+            block,
+        )
+        panel = re.compile(r"[#.](?:basemap-menu|map-legend-card)(?![-\w])")
+        fixed = {"basemap-menu": False, "map-legend-card": False}
+        for css in self._phone_blocks():
+            for match in re.finditer(r"(?P<sel>[^{}]*)\{(?P<body>[^{}]*)\}", css):
+                selector = match["sel"]
+                if not panel.search(selector) or "[data-detents]" in selector:
+                    continue
+                props = [
+                    line.strip().split(":", 1)[0]
+                    for line in match["body"].splitlines()
+                    if ":" in line
+                ]
+                assert "height" not in props, selector.strip()
+                assert "max-height" not in props, selector.strip()
+                if "position: fixed;" in match["body"]:
+                    for name in fixed:
+                        if re.search(rf"[#.]{name}(?![-\w])", selector):
+                            fixed[name] = True
+        assert fixed == {"basemap-menu": True, "map-legend-card": True}
+
+    def test_layers_and_the_map_key_paint_over_the_roundels(self) -> None:
+        """SNOW-1517: each card covers the roundel column on a phone.
+
+        The layers menu states its z-index rather than relying on document
+        order. The map key cannot lift itself out of .map-legend (z-index 3,
+        under the right-hand column's 4), so the open cluster rises.
+        """
+        phone = "\n".join(self._phone_blocks())
+        assert re.search(r"[#.]basemap-menu \{[^}]*z-index: var\(--z-popup\);", phone)
+        assert re.search(
+            r'\.map-legend\[data-state="expanded"\] \{[^}]*z-index: var\(--z-popup\);',
+            phone,
+        )
+
     def test_no_sheet_is_flush_to_the_foot(self) -> None:
         """The object sheets were flush, full-width, until 15 Nov 2026."""
         assert not re.search(
@@ -772,8 +840,11 @@ class TestTheGate:
         assert "#map-controls-collapsible" in gated
         assert "#map-help-toggle" in gated
         assert "#map-legend-toggle" in gated
-        assert ".map-legend > #map-legend-card" in gated
         assert "--app-tabbar-h" in gated
+
+    def test_the_map_key_keeps_no_right_hand_corner_in_the_app(self) -> None:
+        """SNOW-1517: the app's map key is the phone card, as in a browser."""
+        assert "#map-legend-card" not in _gated_blocks(self.map_css)
 
     def test_the_tab_swap_is_gone(self) -> None:
         """SNOW-1486: no `data-tab-swap` rule or its keyframes remain."""

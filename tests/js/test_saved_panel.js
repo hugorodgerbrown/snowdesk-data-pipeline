@@ -7,7 +7,8 @@
  * and the tab bar's use of this module in tests/js/test_app_tabbar.js.
  * Pinned here:
  *   - the star toggles Saved, and `aria-expanded` follows whichever of the
- *     four sheets is open, however it opened or closed;
+ *     four sheets is open, however it opened or closed, its × included
+ *     (SNOW-1517);
  *   - Saved opens on the tab last chosen, Places at first; signed out, on
  *     Places always;
  *   - a Saved tab (`saved-tab` radios) and `data-saved-go` close one sheet
@@ -113,6 +114,32 @@ describe('the star', () => {
     expect($('favourite-sheet').hidden).toBe(true);
     await tick();
     expect(star().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes on the sheet\'s ×, whichever tab is showing (SNOW-1517)', async () => {
+    // On a phone Saved is the bottom card over the star, so × is the way
+    // out: each sheet's header × is overlays.js's shared dismiss.
+    await load();
+    await import('../../static/js/overlays.js');
+    for (const id of ['favourite-sheet', 'route-sheet', 'trips-sheet', 'report-sheet']) {
+      $(id).setAttribute('data-overlay', '');
+    }
+    star().click();
+    choose('favourite-sheet', 'routes');
+    await tick();
+    expect($('route-sheet').hidden).toBe(false);
+    $('route-sheet').insertAdjacentHTML(
+      'beforeend',
+      '<button type="button" data-action="dismiss" aria-label="Close">×</button>',
+    );
+
+    $('route-sheet').querySelector('[data-action="dismiss"]').click();
+    await tick();
+
+    expect($('route-sheet').hidden).toBe(true);
+    expect(window.pwaSavedPanel.isOpen()).toBe(false);
+    expect(star().getAttribute('aria-expanded')).toBe('false');
+    expect($('route-add-btn').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('follows a sheet closed from elsewhere', async () => {
