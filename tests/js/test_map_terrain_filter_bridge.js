@@ -117,7 +117,6 @@ function buildFixture() {
     <ul id="search-results" hidden></ul>
     <div id="basemap-pill"><button id="basemap-toggle"></button></div>
     <div id="basemap-menu" hidden>
-      <p data-layers-count></p>
       <ul role="menu">
         <li role="none">
           <button
@@ -152,7 +151,6 @@ function buildFixture() {
 
 const row = () => document.querySelector('[data-overlay-key="terrain"]');
 const adjust = () => document.querySelector('[data-terrain-filter-open]');
-const count = () => document.querySelector('[data-layers-count]').textContent;
 
 beforeAll(async () => {
   window.localStorage.removeItem(SWITCH_KEY);
@@ -241,11 +239,9 @@ describe('window.pwaTerrainFilter', () => {
 });
 
 describe('the layers menu row', () => {
-  it('counts the filter as a layer while it is on', () => {
+  it('remembers the filter switched off once it is hidden', () => {
     window.pwaTerrainFilter.show();
-    expect(count()).toBe('1 layer on');
     window.pwaTerrainFilter.hide();
-    expect(count()).toBe('No layers on');
     expect(window.localStorage.getItem(SWITCH_KEY)).toBe('false');
   });
 
@@ -261,7 +257,6 @@ describe('the layers menu row', () => {
     expect(window.pwaTerrainFilter.isEnabled()).toBe(true);
     expect(row().getAttribute('aria-checked')).toBe('true');
     expect(window.localStorage.getItem(SWITCH_KEY)).toBe('true');
-    expect(count()).toBe('1 layer on');
     row().click();
     expect(window.pwaTerrainFilter.isEnabled()).toBe(false);
     expect(row().getAttribute('aria-checked')).toBe('false');

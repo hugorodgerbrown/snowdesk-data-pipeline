@@ -889,33 +889,24 @@
     z-index: 5;
 }
 
-/* SNOW-904: the pinned header — the menu's title and the live "N layers
-   on" count map_basemap_picker.js recomputes on every open and every
-   toggle. Outside the scroll region on purpose: it is the one line that
-   answers "what am I looking at" without scrolling to find out. */
+/* SNOW-904: the pinned header, outside the scroll region on purpose: it
+   is the one line that answers "what am I looking at" without scrolling
+   to find out. SNOW-1523 made it the header every roundel's panel shares
+   (includes/_sheet_header.html: the layers glyph, "Layers" and ×, at
+   every width), inset as an overlay sheet's (16px), with the Conditions |
+   Terrain tabs on the row under it behind map_modes. The "N layers on"
+   count it carried went with it. */
 .basemap-menu-header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
     flex: 0 0 auto;
-    padding: 10px 12px 8px;
+    padding: 16px 16px 0;
     border-bottom: 0.5px solid var(--color-border);
 }
 
-.basemap-menu-title {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--color-text-1);
-    white-space: nowrap;
-}
-
-.basemap-menu-count {
-    margin: 0 0 0 auto;
-    font-size: 11px;
-    color: var(--color-text-2, var(--color-text-1));
-    white-space: nowrap;
+.basemap-menu-header .map-mode-tabs {
+    flex: 0 0 auto;
+    margin-bottom: 12px;
 }
 
 /* The scroll region. `min-height: 0` is load-bearing in the same way it is
@@ -1212,32 +1203,13 @@
     color: var(--color-text-1);
 }
 
-/* The header's close button, on a phone only: there the menu covers the
-   roundel that opened it, so it needs a way out of its own. The map key's
-   × (.map-legend-close, SNOW-1517) is the same button for the same
-   reason. */
-.basemap-menu-close,
-.map-legend-close {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    margin: -8px -8px -8px 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-2);
-    cursor: pointer;
-}
-
 @media (max-width: 639.98px) {
     /* SNOW-1517: on a phone the menu is the sheets' bottom card ("One sheet
        design on a phone", below, holds its insets, cap, corners and
        shadow), fixed to the viewport so its insets are every other card's,
        with no detents (a roundel panel, docs/design-system.md rule 6). It
-       covers the roundel column that opened it, so × is the way out.
+       covers the roundel column that opened it, so × (its header's, at
+       every width since SNOW-1523) is the way out.
        positionMenu() (map_basemap_picker.js) writes nothing here. The
        z-index orders the menu only inside .map-controls-br (4): enough to
        paint over its own column's roundels, and over the left-hand column
@@ -1246,10 +1218,6 @@
         position: fixed;
         width: auto;
         z-index: var(--z-popup);
-    }
-
-    .basemap-menu-close {
-        display: inline-flex;
     }
 }
 
@@ -2436,8 +2404,8 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 /* SNOW-1421: the layers menu's header, behind map_modes — the map's mode
-   as a Conditions | Terrain segmented control (map_mode.js), in place of
-   the "Map layers" title and the count. The pressed segment is the card
+   as a Conditions | Terrain segmented control (map_mode.js), on the row
+   under the shared "Layers" header (SNOW-1523). The pressed segment is the card
    raised out of a tag-coloured track, the date row's own active-segment
    look. */
 .map-mode-tabs {
@@ -2479,12 +2447,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-mode-tab:focus-visible {
     outline: 2px solid var(--color-text-1);
     outline-offset: 1px;
-}
-
-/* With the tabs the header centres its controls, rather than aligning a
-   title's baseline. */
-.basemap-menu-header:has(.map-mode-tabs) {
-    align-items: center;
 }
 
 /* Each mode's own rows, as one tinted block at the top of level one: the

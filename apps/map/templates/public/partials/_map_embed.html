@@ -683,13 +683,20 @@ Optional context:
             {# (bulletins, boundaries) are new, and they are not items.       #}
             {# See docs/decisions/the-layers-menu-is-on-off-then-options.md.  #}
             {#                                                                #}
-            {# SNOW-1421, behind map_modes: the header is the map's mode, a   #}
+            {# SNOW-1523: the header every roundel's panel shares — the      #}
+            {# layers glyph, "Layers" and ×, in both flag states and at      #}
+            {# every width (map_basemap_picker.js closes on the × and hands  #}
+            {# focus back to the roundel).                                   #}
+            {#                                                                #}
+            {# SNOW-1421, behind map_modes: under it, the map's mode, a      #}
             {# Conditions | Terrain control (map_mode.js) that changes the    #}
-            {# map live, in place of the title and the count. Level one opens #}
-            {# on a tinted block of the mode's own layers (data-mode-only;    #}
-            {# map.css hides the other mode's), then the shared ones and      #}
-            {# "User data". Off the flag the menu is as it was.               #}
+            {# map live. Level one opens on a tinted block of the mode's own #}
+            {# layers (data-mode-only; map.css hides the other mode's), then #}
+            {# the shared ones and "User data". Off the flag there are no    #}
+            {# tabs.                                                          #}
             <div class="basemap-menu-header">
+                {% trans "Layers" as layers_menu_title %}
+                {% include "includes/_sheet_header.html" with title=layers_menu_title icon_template="includes/_icon_layers.html" close_action="layers-close" title_class="text-lg font-semibold" %}
                 {% if map_modes_enabled %}
                     <div class="map-mode-tabs" role="group" aria-label='{% trans "Map mode" %}'>
                         <button
@@ -711,20 +718,7 @@ Optional context:
                             <span>{% trans "Terrain" %}</span>
                         </button>
                     </div>
-                {% else %}
-                    <p class="basemap-menu-title">{% trans "Map layers" %}</p>
-                    <p class="basemap-menu-count" data-layers-count aria-live="polite"></p>
                 {% endif %}
-                {# Phone only (CSS): there the menu is full width over the  #}
-                {# roundel that opened it, so it carries its own way out.   #}
-                <button
-                    type="button"
-                    class="basemap-menu-close hover-affordance"
-                    data-layers-close
-                    aria-label='{% trans "Close map layers" %}'
-                >
-                    {% include "includes/_icon_close.html" with size=18 only %}
-                </button>
             </div>
             {% trans "Avalanche bulletins" as layer_bulletins %}
             {% trans "Basemap" as layer_basemap %}
@@ -2837,17 +2831,14 @@ Optional context:
     <span data-string="zoom-in">{% trans "· zoom in" %}</span>
     <span data-string="zoom-out">{% trans "· zoom out" %}</span>
 </template>
-{# SNOW-904: the layers menu's own derived copy — the header count and each  #}
-{# section's second line. Neither can be server-rendered: both are read off  #}
-{# the rows' live ``aria-checked``, which changes on every toggle, so the    #}
-{# sentences are assembled in map_basemap_picker.js and the words come from  #}
-{# here. The short forms in that second line are derived from each row's own #}
+{# SNOW-904: the layers menu's own derived copy — each section's second    #}
+{# line (SNOW-1523 took the header count away). It cannot be server-        #}
+{# rendered: it is read off the rows' live ``aria-checked``, which changes  #}
+{# on every toggle, so the sentences are assembled in map_basemap_picker.js #}
+{# and the words come from here. The short forms in that second line are derived from each row's own #}
 {# label — a trailing parenthetical and a leading "Display " are stripped —  #}
 {# so no row needs a second string.                                          #}
 <template id="map-layers-menu-strings-template">
-    <span data-string="count-none">{% trans "No layers on" %}</span>
-    <span data-string="count-one">{% trans "1 layer on" %}</span>
-    <span data-string="count-many">{% blocktrans %}%(count)s layers on{% endblocktrans %}</span>
     <span data-string="none-selected">{% trans "None selected" %}</span>
     {# The fallback when the listed names would not fit on the line, rather  #}
     {# than clipping a name mid-word.                                        #}
