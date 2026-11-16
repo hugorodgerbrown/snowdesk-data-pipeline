@@ -232,6 +232,16 @@ function pointer(target, type, clientY, timeStamp) {
 }
 
 describe('the phone card (SNOW-1486)', () => {
+  // The drag is a phone's gesture: below 640px the header is the handle.
+  let originalMatchMedia;
+  beforeEach(() => {
+    originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query) => ({ matches: query === '(max-width: 639.98px)' }));
+  });
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
   /** Open the menu with its card 300 px tall. */
   function openAt300() {
     request();
@@ -287,6 +297,16 @@ describe('the phone card (SNOW-1486)', () => {
     } finally {
       delete window.pwaSheetDetentsCore;
     }
+  });
+
+  it('takes no drag from 640px, where the header is no handle', () => {
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+    const { card, handle } = openAt300();
+    pointer(handle, 'pointerdown', 400, 0);
+    pointer(handle, 'pointermove', 580, 500);
+    expect(card.style.transform).toBe('');
+    pointer(handle, 'pointerup', 580, 1000);
+    expect(menu().hidden).toBe(false);
   });
 
   it('ignores a drag that starts on the menu rows', () => {

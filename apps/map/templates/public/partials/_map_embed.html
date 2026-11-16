@@ -696,7 +696,8 @@ Optional context:
             {# tabs.                                                          #}
             <div class="basemap-menu-header">
                 {% trans "Layers" as layers_menu_title %}
-                {% include "includes/_sheet_header.html" with title=layers_menu_title icon_template="includes/_icon_layers.html" close_action="layers-close" title_class="text-lg font-semibold" %}
+                {% trans "Close map layers" as layers_close_label %}
+                {% include "includes/_sheet_header.html" with title=layers_menu_title icon_template="includes/_icon_layers.html" close_action="layers-close" close_label=layers_close_label title_class="text-lg font-semibold" %}
                 {% if map_modes_enabled %}
                     <div class="map-mode-tabs" role="group" aria-label='{% trans "Map mode" %}'>
                         <button
@@ -1206,7 +1207,8 @@ Optional context:
             {# SNOW-1517 drew it on a phone only.                            #}
             <div class="map-legend-card-head">
                 {% trans "Map key" as legend_card_title %}
-                {% include "includes/_sheet_header.html" with title=legend_card_title icon_template="includes/_icon_info.html" close_action="legend-close" title_class="text-lg font-semibold" %}
+                {% trans "Close map key" as legend_close_label %}
+                {% include "includes/_sheet_header.html" with title=legend_card_title icon_template="includes/_icon_info.html" close_action="legend-close" close_label=legend_close_label title_class="text-lg font-semibold" %}
             </div>
             {# ── Tier one: on the map now ─────────────────────────────── #}
             <div class="map-legend-page map-legend-now" data-legend-panel="now">

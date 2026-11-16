@@ -3407,7 +3407,7 @@ def _assert_layers_shared_header(header: str) -> None:
     assert title
     assert row.index(icon) < title.start()
     assert re.search(
-        r'<button\s+type="button"\s+data-action="layers-close"\s+aria-label="Close"',
+        r'<button\s+type="button"\s+data-action="layers-close"\s+aria-label="Close map layers"',
         header,
     )
     assert ">Map layers<" not in header

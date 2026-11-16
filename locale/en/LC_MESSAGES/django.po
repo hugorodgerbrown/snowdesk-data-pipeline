@@ -2575,6 +2575,12 @@ msgstr ""
 msgid "Map key"
 msgstr ""
 
+msgid "Close map key"
+msgstr ""
+
+msgid "Close map layers"
+msgstr ""
+
 msgid "Danger level"
 msgstr ""
 

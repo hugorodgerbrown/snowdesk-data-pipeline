@@ -698,6 +698,23 @@ class TestOneSheetDesign:
         )
         assert "id=" not in html
 
+    def test_the_close_names_what_it_closes_when_given(self) -> None:
+        """close_label names the ×; without it, "Close"."""
+        labelled = render_to_string(
+            "includes/_sheet_header.html",
+            {
+                "title": "Map key",
+                "close_action": "legend-close",
+                "close_label": "Close map key",
+            },
+        )
+        assert 'aria-label="Close map key"' in labelled
+        plain = render_to_string(
+            "includes/_sheet_header.html",
+            {"title": "Help", "close_action": "help-menu-close"},
+        )
+        assert 'aria-label="Close"' in plain
+
     def test_the_tabs_carry_no_trim_of_their_own(self) -> None:
         """The header gives the tabs' cell the -12px trim from sm."""
         html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})

@@ -163,6 +163,9 @@
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest('[data-help-menu-drag]')) return;
     if (target.closest('button, a')) return;
+    // A phone's gesture only (SNOW-1486): from 640px the header is no handle,
+    // so a mouse drag there selects its text rather than pulling the card.
+    if (window.matchMedia && !window.matchMedia('(max-width: 639.98px)').matches) return;
     const el = card();
     if (!el) return;
     // Hold the pointer so a fast pull that leaves the header still ends here.

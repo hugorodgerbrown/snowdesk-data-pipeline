@@ -71,6 +71,9 @@ Parameters (passed via ``{% include … with … %}``):
                            ``title_class="text-lg font-semibold"``, so the
                            five headers share one icon size, title size
                            and × position.
+  close_label  (string, optional) — the ×'s accessible name, for a panel
+                           that names what it closes ("Close map key").
+                           "Close" without it.
   heading_id   (string, optional) — rendered as the title's ``id``, so
                            the owning panel can name itself with
                            ``aria-labelledby`` (SNOW-1523: the "?" menu,
@@ -156,7 +159,7 @@ one keyed to the glyph's text.
         <button
             type="button"
             data-action="{{ close_action }}"
-            aria-label="{% trans 'Close' %}"
+            aria-label="{% if close_label %}{{ close_label }}{% else %}{% trans 'Close' %}{% endif %}"
             class="{% icon_button_classes extra='-mt-3 -mr-3 justify-self-end [grid-area:close]' %}"
         >
             {% include "includes/_icon_close.html" only %}
@@ -188,7 +191,7 @@ one keyed to the glyph's text.
                 <button
                     type="button"
                     data-action="{{ close_action }}"
-                    aria-label="{% trans 'Close' %}"
+                    aria-label="{% if close_label %}{{ close_label }}{% else %}{% trans 'Close' %}{% endif %}"
                     class="{% icon_button_classes %}"
                 >
                     {% include "includes/_icon_close.html" only %}
@@ -198,7 +201,7 @@ one keyed to the glyph's text.
             <button
                 type="button"
                 data-action="{{ close_action }}"
-                aria-label="{% trans 'Close' %}"
+                aria-label="{% if close_label %}{{ close_label }}{% else %}{% trans 'Close' %}{% endif %}"
                 class="{% icon_button_classes extra='-mt-3 -mr-3' %}"
             >
                 {% include "includes/_icon_close.html" only %}

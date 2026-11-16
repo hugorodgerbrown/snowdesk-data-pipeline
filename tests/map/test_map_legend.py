@@ -192,7 +192,7 @@ class TestTheHeader:
         button = re.search(r"<button[^>]*data-action=\"legend-close\"[^>]*>", head)
         assert button
         assert 'type="button"' in button[0]
-        assert 'aria-label="Close"' in button[0]
+        assert 'aria-label="Close map key"' in button[0]
         assert title.start() < button.start()
 
     def test_the_header_sits_outside_both_pages(self) -> None:
