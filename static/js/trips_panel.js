@@ -81,6 +81,8 @@
   const DUMMY_UUID = '00000000-0000-0000-0000-000000000000';
 
   const controller = window.MapSheet.attach(sheet, {
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
     onTeardown: function () {
       sheet.replaceChildren();
     },

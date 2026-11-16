@@ -264,6 +264,38 @@ describe('attach — click-outside', () => {
     clickOn('chip');
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
+
+  /** Put the four Saved roundels on the page. */
+  function savedRoundels() {
+    document.getElementById('outside').innerHTML = `
+      <button id="favourite-add-btn" type="button"></button>
+      <button id="route-add-btn" type="button"></button>
+      <button id="report-btn" type="button"></button>
+      <button id="map-custom-download-control" type="button"></button>`;
+  }
+
+  it('leaves every Saved roundel to a Saved sheet (SNOW-1518)', () => {
+    // Each opens or switches Saved itself: the frame over Places switches
+    // after its click, and the star opens a remembered tab inside it.
+    const { sheet, controller } = attachSheet({ triggerSelector: '#sheet-trigger', savedTab: true });
+    savedRoundels();
+    controller.open();
+
+    for (const id of ['favourite-add-btn', 'route-add-btn', 'report-btn', 'map-custom-download-control']) {
+      clickOn(id);
+      expect(sheet.hasAttribute('hidden'), id).toBe(false);
+    }
+  });
+
+  it('closes on a Saved roundel when it is not a Saved sheet', () => {
+    const { sheet, controller } = attachSheet();
+    savedRoundels();
+    controller.open();
+
+    clickOn('map-custom-download-control');
+
+    expect(sheet.hasAttribute('hidden')).toBe(true);
+  });
 });
 
 describe('toast', () => {

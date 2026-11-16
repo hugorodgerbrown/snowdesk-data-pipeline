@@ -1382,13 +1382,25 @@
   }
 
   /**
+   * The roundels that open a Saved tab (static/js/saved_panel.js's
+   * ROUNDELS): the star, Routes, the binoculars and the frame (SNOW-1518).
+   * Each opens or switches Saved itself, so a Saved sheet reads none of
+   * them as a tap outside it: the star opening Saved on a remembered tab,
+   * or the frame switching Places to Downloads, would otherwise see the
+   * sheet it opened, or the one it switches from, closed by that tap.
+   */
+  var SAVED_ROUNDELS = '#favourite-add-btn, #route-add-btn, #report-btn, #map-custom-download-control';
+
+  /**
    * Wire one sheet element and return its controller.
    *
    * @param {HTMLElement} el - The sheet container ([data-overlay], hidden).
-   * @param {{ triggerSelector?: string, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
+   * @param {{ triggerSelector?: string, savedTab?: boolean, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
    *   ``triggerSelector`` — the control that opens the sheet. Its own click
    *   handler does the opening, so a click on it must not also be read as
    *   an outside click and close what just opened.
+   *   ``savedTab`` — the sheet is one of Saved's five tabs: every Saved
+   *   roundel (SAVED_ROUNDELS) is one of its triggers too.
    *   ``onBeforeOpen`` — runs before the sheet is revealed.
    *   ``onTeardown`` — runs after every close, by whichever route (Escape,
    *   click-outside, the ×, a drag below peek, another overlay opening).
@@ -1679,6 +1691,7 @@
       if (!target || !target.closest) return;
       if (el.contains(target)) return;
       if (opts.triggerSelector && target.closest(opts.triggerSelector)) return;
+      if (opts.savedTab && target.closest(SAVED_ROUNDELS)) return;
       if (target.closest('#map')) return;
       if (target.closest('[data-place-picker]')) return;
       // A row that opens another map panel, or the back pill, hands over

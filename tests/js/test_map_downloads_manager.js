@@ -1303,6 +1303,110 @@ describe('Saved › Downloads (SNOW-1518)', () => {
     expect(window.pwaSavedPanel.switchTo).not.toHaveBeenCalled();
   });
 
+  it('is on screen in the same task as Places hides, the rows after', async () => {
+    // A switch from Places closes Places and opens Downloads in one task
+    // (saved_panel.js's switchTo); the device is read after.
+    seed({ 'basemap.regions': REGIONS });
+    const places = document.createElement('div');
+    places.id = 'favourite-sheet';
+    document.body.append(places);
+    window.pwaFavouritesSheet = {
+      open: vi.fn(() => places.removeAttribute('hidden')),
+      close: vi.fn(() => places.setAttribute('hidden', '')),
+      isOpen: () => !places.hasAttribute('hidden'),
+    };
+    await loadModule();
+    await import('../../static/js/saved_panel.js');
+    const sheet = document.getElementById('map-downloads-sheet');
+
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      window.pwaSavedPanel.switchTo('downloads');
+      expect(places.hidden).toBe(false);
+      vi.runOnlyPendingTimers();
+      // The same task: Places shut, Downloads shown with its header.
+      expect(places.hidden).toBe(true);
+      expect(sheet.hidden).toBe(false);
+      expect(sheet.querySelector('[data-saved-tab-row]')).not.toBeNull();
+      expect(rowLabels()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    await settle();
+    expect(rowLabels()).toEqual(['Aletsch']);
+    delete window.pwaFavouritesSheet;
+  });
+
+  it('paints nothing into a sheet closed while the device is read', async () => {
+    seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+    const sheet = document.getElementById('map-downloads-sheet');
+
+    const pending = window.pwaDownloadsSheet.open();
+    expect(sheet.hidden).toBe(false);
+    window.pwaDownloadsSheet.close();
+    await pending;
+    await settle();
+
+    expect(sheet.hidden).toBe(true);
+    expect(sheet.children.length).toBe(0);
+  });
+
+  it('paints nothing after an Escape lands during the read', async () => {
+    seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+    const sheet = document.getElementById('map-downloads-sheet');
+
+    const pending = window.pwaDownloadsSheet.open();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await pending;
+    await settle();
+
+    expect(sheet.hidden).toBe(true);
+    expect(rowLabels()).toEqual([]);
+  });
+
+  it('paints the latest open only when it is reopened during the read', async () => {
+    const rows = seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+
+    const first = window.pwaDownloadsSheet.open();
+    window.pwaDownloadsSheet.close();
+    rows.set('basemap.customAreas', CUSTOM_AREAS);
+    const second = window.pwaDownloadsSheet.open();
+    await Promise.all([first, second]);
+    await settle();
+
+    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
+    expect(rowLabels()).toEqual(['Aletsch', 'Custom area 1']);
+  });
+
+  it("the region control's Sync opens Saved on Downloads", async () => {
+    seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+    window.pwaSavedPanel = { switchTo: vi.fn() };
+
+    window.pwaDownloadsManager.sync('region-CH-2101');
+    await settle();
+
+    expect(window.pwaSavedPanel.switchTo).toHaveBeenCalledWith('downloads');
+    expect(window.pwaBasemapDownloads.syncArea).toHaveBeenCalledWith('region-CH-2101', expect.any(Function));
+  });
+
+  it("the region control's Sync leaves Saved to reopen on Downloads", async () => {
+    seed({ 'basemap.regions': REGIONS });
+    await loadModule();
+    await import('../../static/js/saved_panel.js');
+
+    window.pwaDownloadsManager.sync('region-CH-2101');
+    await settle();
+    await settle();
+
+    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
+    expect(window.sessionStorage.getItem('snowdesk:app-tab-saved')).toBe('downloads');
+  });
+
   it('renders the list offline from the device, with no request', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);

@@ -242,6 +242,8 @@
 
   const controller = window.MapSheet.attach(sheet, {
     triggerSelector: '#route-add-btn',
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
   });
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;

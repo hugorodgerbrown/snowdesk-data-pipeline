@@ -445,6 +445,56 @@ describe('the star over Saved › Downloads (SNOW-1518)', () => {
   });
 });
 
+describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
+  /**
+   * Bind the frame roundel as map_custom_download.js does: its whole
+   * handler is `pwaDownloadsManager.toggle()`.
+   */
+  function bindFrame() {
+    document.getElementById('map-custom-download-control').addEventListener('click', () => {
+      window.pwaDownloadsManager.toggle();
+    });
+  }
+
+  it('the frame switches Places to Downloads, handing the detent off', async () => {
+    bindFrame();
+    openSurface('favourite-sheet');
+    await settle();
+    expect(isOpen('favourite-sheet')).toBe(true);
+    // MapSheet.handOff reads the height of the sheet still open: Places.
+    const real = window.MapSheet.handOff;
+    const handOff = vi.fn(() => {
+      expect(isOpen('favourite-sheet')).toBe(true);
+      return real();
+    });
+    window.MapSheet.handOff = handOff;
+
+    document.getElementById('map-custom-download-control').click();
+    // Places' own tap-outside did not close it under the switch.
+    expect(isOpen('favourite-sheet')).toBe(true);
+    await settle();
+
+    expect(handOff).toHaveBeenCalledTimes(1);
+    expect(isOpen('favourite-sheet')).toBe(false);
+    expect(isOpen('map-downloads-sheet')).toBe(true);
+    expect(sessionStorage.getItem('snowdesk:app-tab-saved')).toBe('downloads');
+  });
+
+  it.each([
+    ['routes', 'route-sheet'],
+    ['observations', 'report-sheet'],
+    ['downloads', 'map-downloads-sheet'],
+  ])('the star opens Saved on a remembered %s and it stays open', async (tab, id) => {
+    sessionStorage.setItem('snowdesk:app-tab-saved', tab);
+
+    openSurface('favourite-sheet');
+    await settle();
+
+    expect(isOpen(id)).toBe(true);
+    expect(isOpen('favourite-sheet')).toBe(false);
+  });
+});
+
 describe('the star over the sheet the binoculars open (SNOW-1515)', () => {
   it('closes it, Saved › Observations being a Saved tab', async () => {
     openSurface('report-sheet');

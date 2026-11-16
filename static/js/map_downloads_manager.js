@@ -22,9 +22,12 @@
  * map_custom_download.js calls ``window.pwaDownloadsManager.toggle()``),
  * the layers menu's Downloaded areas row and the account menu's Downloads
  * (``[data-downloads-open]``, public/partials/_map_layers_downloads_row.html),
- * the restore notice and ``?downloads=open``. ``window.pwaDownloadsManager``
- * keeps the operations other modules call: ``refresh``, ``sync`` and the
- * roundel's ``toggle``.
+ * the restore notice, the region control's Sync confirm
+ * (``window.pwaDownloadsManager.sync``) and the two URLs: ``?downloads=open``,
+ * the account menu's link from another page, which ``_openFromUrl`` below
+ * reads, and ``?panel=downloads``, which map.js's panel bridge reads.
+ * ``window.pwaDownloadsManager`` keeps the operations other modules call:
+ * ``refresh``, ``sync`` and the roundel's ``toggle``.
  * SNOW-588 through SNOW-632 reached this sheet only via a
  * ``[data-menu-action="manage-downloads"]`` row buried in the layers menu,
  * while the roundel opened a DIFFERENT surface directly (the "Download a
@@ -285,6 +288,8 @@
   // nothing.
   var controller = window.MapSheet.attach(sheet, {
     triggerSelector: '#map-custom-download-control',
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
   });
 
   /**
@@ -1092,12 +1097,16 @@
   /**
    * Rebuild the sheet's contents from the current records.
    *
+   * @param {function(): boolean} [stillWanted] Asked after each read; when
+   *   it answers false (the sheet ``open()`` painted for has closed, or
+   *   opened again since), nothing is painted.
    * @returns {Promise<void>}
    */
-  async function render() {
+  async function render(stillWanted) {
     regionNamesMissed = false;
     const core = manageCore();
     if (!core) return;
+    const wanted = typeof stillWanted === 'function' ? stillWanted : function () { return true; };
 
     const [allAreas, budgetMb, records] = await Promise.all([
       readAreas(),
@@ -1105,6 +1114,7 @@
       // SNOW-1420: the stored records each row's offline answer is read from.
       window.pwaDownloadsSyncAll ? window.pwaDownloadsSyncAll.records() : new Map(),
     ]);
+    if (!wanted()) return;
     areaRecords = records;
     // SNOW-749: drop anything the user has forgotten this session whose
     // queued mutation has not drained yet — see FORGOTTEN's own comment.
@@ -1136,6 +1146,7 @@
     // second pass over already-rendered rows would be a second place that
     // has to agree with this one.
     await markIncompleteRows(rows);
+    if (!wanted()) return;
 
     // SNOW-832 removed a pre-pass here. SNOW-645 resolved every orphaned
     // row's basemap by INFERENCE — opening the orphan's own pinned bucket
@@ -2820,11 +2831,15 @@
     readInventory(id);
   }
 
+  /** Bumped by every open() and close(): a render for an earlier one stops. */
+  let openToken = 0;
+
   /**
    * Open the sheet, as Saved's Downloads tab: what saved_panel.js calls
    * through ``window.pwaDownloadsSheet``. Every opener outside Saved goes
    * through ``window.pwaSavedPanel.switchTo('downloads')``, which lands
-   * here (``show()``).
+   * here (``show()``). It is on screen when this returns; its rows land
+   * when the device has been read.
    *
    * @returns {Promise<void>}
    */
@@ -2842,15 +2857,27 @@
     // SNOW-1140: the notice points at this sheet; once it is open the
     // notice has nothing left to say.
     hideRestoreNotice();
-    // Rendered before the controller shows the sheet, so the card is
-    // measured with its rows in it: everything render() reads is on this
-    // device, so there is nothing to wait for on a slow or absent network.
-    await render();
-    // SNOW-1518: MapSheet.attach's open announces this sheet to
-    // window.pwaMapOverlays (closing whatever else is up), places it on a
-    // desktop (window.pwaOverlayBounds), opens its detents on a phone and
-    // focuses it.
-    if (!controller.isOpen()) controller.open();
+    const token = ++openToken;
+    if (!controller.isOpen()) {
+      // SNOW-1518: shown in the same task as the call, as the other four
+      // Saved sheets are, so a tab switch from Places never leaves the box
+      // empty while IndexedDB answers. The body is painted first (its
+      // header, the Saved tabs and the foot, the list not yet filled in),
+      // then MapSheet.attach's open announces this sheet to
+      // window.pwaMapOverlays (closing whatever else is up), places it on a
+      // desktop (window.pwaOverlayBounds), opens its detents on a phone and
+      // focuses it. render() then re-clones the body with the rows in it;
+      // map_sheet.js puts the handle back and re-fits the detent on that
+      // swap.
+      sheet.textContent = '';
+      sheet.appendChild(bodyTemplate.content.cloneNode(true));
+      controller.open();
+    }
+    // A close, or another open, landing while the device is read wins: the
+    // render this open asked for paints nothing into a sheet shut since.
+    await render(function () {
+      return token === openToken && controller.isOpen();
+    });
   }
 
   /**
@@ -2860,19 +2887,24 @@
    * @returns {void}
    */
   function close() {
+    openToken += 1;
     controller.close();
   }
 
   /**
    * Open the sheet as Saved › Downloads from outside Saved: the Saved tab
-   * switch where Saved is on the page (the map always), so the star and
-   * the tab row agree; the sheet's own open otherwise.
+   * switch where Saved is on the page (the map always), so the star, the
+   * tab row and the tab Saved reopens on agree; the sheet's own open
+   * otherwise.
    *
    * @returns {void}
    */
   function show() {
     if (window.pwaSavedPanel) window.pwaSavedPanel.switchTo('downloads');
-    else open();
+    // After the click that asked, as switchTo opens: the sheet shows in
+    // the same task as its open() call, and a sheet open during a click on
+    // something outside it would read that click as one to close on.
+    else window.setTimeout(open, 0);
   }
 
   /**
@@ -3953,14 +3985,18 @@
   /**
    * Hugo, 12 Nov 2026: open the sheet and Sync one area, as its row's Sync
    * does — the region control's "Sync it to add the Swiss map?" confirm.
+   * SNOW-1518: opened as Saved › Downloads (``show()``), as every other
+   * way in from outside Saved is, so Saved remembers the tab.
    *
    * @param {string} areaId
-   * @returns {Promise<void>}
+   * @returns {void}
    */
-  async function syncFromOutside(areaId) {
-    await open();
+  function syncFromOutside(areaId) {
+    show();
     // `syncRow` disables the control it was pressed from; the row's own
     // re-renders take that from `syncing`, so a detached stand-in is enough.
+    // Started now: the sheet's open renders the row from `syncing`, as
+    // syncing.
     syncRow(areaId, document.createElement('button'));
   }
 
@@ -3975,9 +4011,8 @@
     isOpen: controller.isOpen,
   });
 
-  // The operations other modules call. `open` and `toggle` reach the sheet
-  // as Saved › Downloads (`show`); `sync` opens it directly, as a Saved
-  // sheet opening closes whatever else is up.
+  // The operations other modules call. `open`, `toggle` and `sync` reach
+  // the sheet as Saved › Downloads (`show`).
   window.pwaDownloadsManager = Object.freeze({
     open: show,
     toggle: toggle,
