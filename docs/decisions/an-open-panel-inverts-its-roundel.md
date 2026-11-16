@@ -36,7 +36,13 @@ and naming the panel roundels by id:
 - **One at a time.** Every panel closes the others
   (`map_overlay_exclusivity.js`), so one roundel is inverted at a time.
   `tests/js/test_map_overlay_exclusivity_surfaces.js` runs the open-A-then-B
-  matrix over the roundels to hold it.
+  matrix over the roundels to hold it. Today is the one roundel panel that
+  is also an object sheet, so the calendar can change its day without
+  closing it. On a desktop the layers menu and legend card spare object
+  sheets (`spareObjectSheets: 'wide'`), which would have left Today open,
+  and inverted, beside them. Today therefore registers as a
+  `roundelPanel`, which only the calendar's `spareObjectSheets: true`
+  spares.
 - **Every roundel glyph is an outline**, at rest and open. The star no
   longer fills while Saved is open (SNOW-1481's `.map-saved-star--filled`
   swap is gone; the filled star stays for the place sheet's save and the
