@@ -125,6 +125,48 @@ def subject(
     return drawn
 
 
+# The fixed subject: Martigny-Verbier on the Swisstopo winter map. A test
+# whose assertion needs something the weekly draw does not guarantee (every
+# feature flag's surface, a weather sheet inside the area) uses this instead
+# of ``subject``.
+MARTIGNY_VERBIER_REGION_ID = "CH-4115"
+
+
+def martigny_verbier_subject(django_db_blocker: Any) -> OfflineSubject:
+    """Return the fixed Martigny-Verbier subject, read from the seeded data.
+
+    Args:
+        django_db_blocker: pytest-django's blocker, to read the region.
+
+    Returns:
+        The subject, with ``seed`` set to ``fixed:martigny-verbier``.
+
+    """
+    from apps.regions.models import MicroRegion
+
+    with django_db_blocker.unblock():
+        region = MicroRegion.objects.get(region_id=MARTIGNY_VERBIER_REGION_ID)
+        blob = region.basemap_download or {}
+        centre = region.centre_point()
+    assert centre is not None and blob.get("count"), (
+        f"{MARTIGNY_VERBIER_REGION_ID} has no centre or no download blob in "
+        "the seeded data."
+    )
+    latitude, longitude = centre
+    return OfflineSubject(
+        seed="fixed:martigny-verbier",
+        region_id=region.region_id,
+        region_name=region.name,
+        tile_count=int(blob["count"]),
+        centre=(latitude, longitude),
+        outside=(latitude + 0.5, longitude + 0.5),
+        basemap_key="swisstopo_winter",
+        inside_zoom=12,
+        above_band_zoom=16,
+        below_band_zoom=9,
+    )
+
+
 @pytest.fixture()
 def network() -> Iterator[RecordingProxy]:
     """Start the recording proxy for the duration of one test."""
