@@ -7,8 +7,8 @@ body_template parameter of includes/_collapsible_panel.html.
 Rewritten to describe the panel the triangle roundel opens (SNOW-658) —
 the user's own reports, the report action, and the "Show on the map"
 switch bound to the layers menu's "Observations" row. SNOW-1481: the
-binoculars start a report in one tap, and the list is Saved › Observations.
-SNOW-1289
+list is Saved › Observations. SNOW-1515: the binoculars open it, and its +
+starts a report. SNOW-1289
 widened the report to the three families the form offers
 (FieldObservation.OBSERVATION_FAMILY), any number of types per report.
 {% endcomment %}
@@ -24,9 +24,9 @@ widened the report to the three families the form offers
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-observations-panel">
         {% blocktrans trimmed %}
-            Sign in with a verified email address, then tap the binoculars on the right of the map to start a report.
-            Your own reports are in Saved, under Observations, whose "Show on the map" switch draws the community's
-            reports, as the "Observations" row in the layers menu does.
+            Sign in with a verified email address, then tap the binoculars on the right of the map to open your
+            observations, in Saved, and tap + to start a report. The list's "Show on the map" switch draws the
+            community's reports, as the "Observations" row in the layers menu does.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-observations-location">

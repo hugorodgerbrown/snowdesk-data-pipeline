@@ -922,6 +922,20 @@ class TestBulletinTerrainHelpTopic:
 
 
 @pytest.mark.django_db
+class TestObservationsHelpTopic:
+    """SNOW-1515: the binoculars open the list; its + starts a report."""
+
+    def test_topic_says_the_binoculars_open_the_list(self, client: Client) -> None:
+        """The panel paragraph no longer says the binoculars start a report."""
+        content = client.get(reverse("public:help")).content.decode()
+        para = content[content.index('data-testid="help-observations-panel"') :]
+        para = _text(para[: para.index("</p>")])
+        assert "binoculars on the right of the map to start a report" not in para
+        assert "binoculars on the right of the map to open your observations" in para
+        assert "tap + to start a report" in para
+
+
+@pytest.mark.django_db
 def test_the_help_page_offers_feedback_first(client: Client) -> None:
     """A Send feedback note sits above the topics (SNOW-1503)."""
     html = client.get("/help/").content.decode()

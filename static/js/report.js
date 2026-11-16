@@ -31,10 +31,12 @@
  * static/js/map_panel_overlay_switch.js owns it, and this module only
  * seeds it after each clone.
  *
- * SNOW-1481: the binoculars roundel (#report-btn) starts a report in one
- * tap, straight to the flow below; the panel of the reader's own reports is
- * Saved › Observations (static/js/saved_panel.js), which opens it through
- * window.pwaReportSheet.
+ * SNOW-1515: the binoculars roundel (#report-btn) opens Saved ›
+ * Observations (static/js/saved_panel.js), the panel of the reader's own
+ * reports, for everyone; its [data-panel-add] starts a report. (SNOW-1481
+ * had the roundel start a report in one tap; SNOW-1515 reversed that.) The
+ * direct routes to the form are the map's hold bar (reportAt) and a
+ * region's "Report what you see" (openForm).
  *
  * Flow when eligible (authenticated):
  *   1. User taps the floating #report-btn, or [data-panel-add] in Saved ›
@@ -685,8 +687,9 @@
 
   /** Open the sheet straight on the report form, no list before it.
    *
-   * SNOW-1481: what the binoculars roundel and a region's "Report what you
-   * see" do. The sheet is marked ``data-report-direct``, so
+   * SNOW-1291: what a region's "Report what you see" does (the binoculars
+   * did too under SNOW-1481, until SNOW-1515 sent them to the list). The
+   * sheet is marked ``data-report-direct``, so
    * static/js/saved_panel.js does not read it as Saved › Observations: the
    * form has no Saved tabs, and the reader's own reports are in Saved. The
    * mark goes when the list opens (openSheet) or the sheet closes.
@@ -700,25 +703,22 @@
     else paintGate(sheet);
   }
 
-  // SNOW-1481: one tap starts a report (Hugo). The roundel still TOGGLES,
-  // as SNOW-658 made it: a second tap closes whatever the sheet holds.
-  // Bound on the button, so it runs before MapSheet's own document-level
+  // SNOW-1515: the roundel opens Saved › Observations for everyone — the
+  // reader's own reports and the add button that starts one, or, for a
+  // visitor who cannot report, the gate that says why (sign in, or verify
+  // an email) with a × to close it (SNOW-474). It still TOGGLES, as
+  // SNOW-658 made it: a second tap closes whatever the sheet holds. Bound
+  // on the button, so it runs before MapSheet's own document-level
   // click-outside handler, which then sees a closed sheet and does nothing.
-  //
-  // A visitor who cannot report gets the panel instead: Saved ›
-  // Observations, whose gate says why (sign in, or verify an email) and
-  // whose × closes it — a bare gate in the sheet would be a dead end with
-  // no way out (SNOW-474).
   btn.addEventListener('click', function () {
     if (controller.isOpen()) {
       closeSheet();
       return;
     }
-    if (IS_ELIGIBLE) openForm();
-    else openSheet();
+    openSheet();
   });
 
-  // The mark is the binoculars' open only; a closed sheet carries none.
+  // The mark is a direct open's only; a closed sheet carries none.
   if (typeof MutationObserver === 'function') {
     new MutationObserver(function () {
       if (sheet.hidden) sheet.removeAttribute('data-report-direct');

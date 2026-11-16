@@ -13,7 +13,7 @@
  *   - a Saved tab (`saved-tab` radios) and `data-saved-go` close one sheet
  *     as they open its sibling, with no entrance mark, at the same detent
  *     on a phone (SNOW-1486); a first open rises;
- *   - the report sheet holding the binoculars' own form is not Saved.
+ *   - the report sheet holding a directly opened report form is not Saved.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -260,7 +260,7 @@ describe('a Saved tab', () => {
   });
 });
 
-describe("the binoculars' own form", () => {
+describe('a directly opened report form', () => {
   it('is not Saved, so the star stays outline over it', async () => {
     await load();
     $('report-sheet').setAttribute('data-report-direct', '');

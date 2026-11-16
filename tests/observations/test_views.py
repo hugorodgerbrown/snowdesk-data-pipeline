@@ -250,7 +250,7 @@ class TestReportFormPlaced:
     def test_any_other_value_is_false_and_keeps_the_row(
         self, client: Client, params: dict[str, str]
     ) -> None:
-        """Absent or any value but ``1``: the binoculars path keeps Move pin."""
+        """Absent or any value but ``1``: the list's add-button path keeps Move pin."""
         client.force_login(_verified_user())
         response = client.get(
             FORM_URL, {"lat": "46.1", "lon": "7.1", **params}, **HTMX_HEADERS
