@@ -837,6 +837,25 @@ class TestOverlaySheetHandle:
         )
         assert re.search(r'<form\s+id="report-form"[^>]*\bdata-sheet-fit\b', form, re.S)
         assert "data-report-placing" in form
+
+    def test_the_report_form_header_is_new_observation_with_binoculars(
+        self,
+    ) -> None:
+        """SNOW-1523: the roundel's outline binoculars, "New observation", ×."""
+        form = render_to_string(
+            "observations/partials/_report_form.html",
+            {"families": [], "submit_url": "/x/", "has_coords": True},
+            request=RequestFactory().get("/"),
+        )
+        start = form.index('<div class="flex items-center justify-between')
+        header = form[start : form.index('data-action="dismiss"', start)]
+        icon = render_to_string("includes/_icon_observation.html", {"size": 22})
+        assert icon in header
+        title = re.search(
+            r"text-lg font-semibold text-text-1\"\s*>\s*New observation", header
+        )
+        assert title
+        assert header.index(icon) < title.start()
         confirmation = render_to_string(
             "observations/partials/_report_confirmation.html", {}
         )
