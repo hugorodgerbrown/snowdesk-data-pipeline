@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-10 18:26+0000\n"
+"POT-Creation-Date: 2026-11-16 18:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -73,6 +73,9 @@ msgid "Confirm your new Snowdesk email address"
 msgstr ""
 
 msgid "Your Snowdesk email address is changing"
+msgstr ""
+
+msgid "Alerts stopped reaching one of your devices"
 msgstr ""
 
 msgid "Access your account — Snowdesk"
@@ -237,6 +240,9 @@ msgstr ""
 msgid "Change what you get"
 msgstr ""
 
+msgid "Tell me what you think"
+msgstr ""
+
 msgid "Open the bulletin:"
 msgstr ""
 
@@ -244,6 +250,28 @@ msgid "Change what you get:"
 msgstr ""
 
 msgid "Stop alert emails:"
+msgstr ""
+
+msgid "Tell me what you think:"
+msgstr ""
+
+#, python-format
+msgid ""
+"The device you set up for Snowdesk alerts on %(set_up)s has not shown any of "
+"the last few alerts we sent it, so we have stopped sending alerts there."
+msgstr ""
+
+msgid ""
+"If you still use that device, open Snowdesk on it and turn notifications on "
+"again."
+msgstr ""
+
+msgid "Open alert settings"
+msgstr ""
+
+msgid ""
+"If you still use that device, open Snowdesk on it and turn notifications on "
+"again:"
 msgstr ""
 
 msgid ""
@@ -807,89 +835,45 @@ msgstr ""
 msgid "%(problems)s no longer named."
 msgstr ""
 
-msgid "today"
-msgstr ""
-
-msgid "tomorrow"
-msgstr ""
-
 #, python-format
 msgid "%(day)s at %(time)s"
 msgstr ""
 
-#, python-format
-msgid "Valid from %(start)s to %(end)s."
+msgid "no change"
 msgstr ""
 
 #, python-format
-msgid "%(place)s – %(day)s bulletins update"
+msgid "up from %(level)s"
 msgstr ""
 
 #, python-format
-msgid "%(place)s – %(day)s bulletins"
-msgstr ""
-
-#, python-format
-msgid "%(place)s – %(day)s bulletin update"
-msgstr ""
-
-#, python-format
-msgid "%(place)s – %(day)s bulletin"
-msgstr ""
-
-#, python-format
-msgid "%(level)s."
-msgstr ""
-
-#, python-format
-msgid "%(level)s, up from %(previous)s."
-msgstr ""
-
-#, python-format
-msgid "%(level)s, down from %(previous)s."
-msgstr ""
-
-#, python-format
-msgid "%(level)s, avalanche problems changed."
-msgstr ""
-
-#, python-format
-msgid "%(level)s, no change."
+msgid "down from %(level)s"
 msgstr ""
 
 #, python-format
 msgid "%(cm)d cm new snow forecast."
 msgstr ""
 
-msgid "For your trip."
+msgid "New bulletin."
 msgstr ""
 
 #, python-format
-msgid "%(count)d bulletin."
-msgid_plural "%(count)d bulletins."
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "First of the season."
-msgstr ""
-
-msgid "Bulletins are back."
+msgid "Bulletin released at %(time)s by %(provider)s."
 msgstr ""
 
 #, python-format
-msgid "Bulletins updated for your %(count)d places"
+msgid "Bulletins released at %(time)s by %(providers)s."
 msgstr ""
 
 #, python-format
-msgid "Bulletins for your %(count)d places"
+msgid "Bulletins released by %(provider)s."
 msgstr ""
 
 #, python-format
-msgid "%(head)s and %(count)d more"
+msgid "Bulletins released by %(providers)s."
 msgstr ""
 
-#, python-format
-msgid "%(places)s, for %(day)s."
+msgid "New avalanche bulletin"
 msgstr ""
 
 msgid "new snow"
@@ -1518,13 +1502,6 @@ msgid ""
 "a pin with +, to see it here."
 msgstr ""
 
-#, python-format
-msgid "Danger today: %(level)s"
-msgstr ""
-
-msgid "No bulletin today"
-msgstr ""
-
 msgid "Elsewhere"
 msgstr ""
 
@@ -1534,15 +1511,110 @@ msgstr ""
 msgid "Save resort"
 msgstr ""
 
-msgid "Today"
+msgid "Write a few words first."
+msgstr ""
+
+#, python-format
+msgid ""
+"That's longer than %(limit_value)d characters. Could you trim it, or send it "
+"in two?"
+msgstr ""
+
+msgid "What works, what doesn't, what's missing?"
+msgstr ""
+
+msgid "Add your email so I can reply."
+msgstr ""
+
+msgid "That doesn't look like an email address."
+msgstr ""
+
+msgid "That email address is too long."
+msgstr ""
+
+msgid "you@example.com"
+msgstr ""
+
+msgid "That's a lot of links. Could you send it with fewer?"
+msgstr ""
+
+msgid "That was quick. Check it reads as you meant, then press Send again."
+msgstr ""
+
+msgid "Feedback · Snowdesk"
 msgstr ""
 
 msgid ""
-"Pin a region from its bulletin, or a resort with the star on its sheet, to "
-"see its danger and weather here every day."
+"Tell Snowdesk what works, what doesn't and what's missing. The people using "
+"it steer where it goes."
 msgstr ""
 
-msgid "Trips"
+msgid "Feedback"
+msgstr ""
+
+msgid ""
+"Snowdesk goes where the people using it steer it. What works, what doesn't, "
+"what's missing: tell me here. I read every message."
+msgstr ""
+
+msgid "Hugo"
+msgstr ""
+
+msgid "That's a lot of messages at once"
+msgstr ""
+
+msgid "Give it a few minutes, then send it again. Nothing you wrote is lost."
+msgstr ""
+
+msgid "Your feedback"
+msgstr ""
+
+#, python-format
+msgid ""
+"If you'd like a reply, it goes to <span class=\"text-"
+"text-1\">%(account_email)s</span>."
+msgstr ""
+
+msgid "Your email, for a reply"
+msgstr ""
+
+msgid "Leave this empty"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+#, python-format
+msgid ""
+"Sent with it: the page you came from (%(page)s) and the version you're on, "
+"so I can see what you saw."
+msgstr ""
+
+msgid "Sent with it: the version you're on, so I can see what you saw."
+msgstr ""
+
+msgid "Thank you · Snowdesk"
+msgstr ""
+
+msgid "Your feedback reached Snowdesk."
+msgstr ""
+
+msgid "Thank you"
+msgstr ""
+
+msgid ""
+"Got it. I read every message, and I'll email you if there's something to "
+"follow up. Anything else, send another: there's no limit to what you can "
+"tell me."
+msgstr ""
+
+msgid "Back to where you were"
+msgstr ""
+
+msgid "Back to the map"
+msgstr ""
+
+msgid "Send something else"
 msgstr ""
 
 msgid "How the map is built"
@@ -1600,12 +1672,6 @@ msgid "L4 · Micro"
 msgstr ""
 
 msgid "EAWS boundaries"
-msgstr ""
-
-msgid "Resorts"
-msgstr ""
-
-msgid "Resort locations"
 msgstr ""
 
 msgid "Your locations"
@@ -1675,25 +1741,22 @@ msgstr ""
 msgid "Editors"
 msgstr ""
 
+msgid "Resorts"
+msgstr ""
+
 msgid "Locations"
 msgstr ""
 
 msgid "Close editor"
 msgstr ""
 
-msgid "Loading your favourites…"
+msgid "Loading your places…"
 msgstr ""
 
-msgid "Favourite"
+msgid "Add a place"
 msgstr ""
 
-msgid "Favourites"
-msgstr ""
-
-msgid "Add a favourite"
-msgstr ""
-
-msgid "Favourites are private and not shared."
+msgid "Places are private and not shared."
 msgstr ""
 
 msgid "New pin"
@@ -1708,7 +1771,7 @@ msgstr ""
 msgid "Pin saved!"
 msgstr ""
 
-msgid "Your favourite has been saved to this device."
+msgid "Your place has been saved to this device."
 msgstr ""
 
 msgid "Saved — will sync when you're back online."
@@ -1717,7 +1780,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-msgid "Sign in to save a favourite."
+msgid "Sign in to save a place."
 msgstr ""
 
 msgid "That name couldn't be saved. Try again."
@@ -1919,6 +1982,9 @@ msgstr ""
 msgid "Back to today"
 msgstr ""
 
+msgid "Today"
+msgstr ""
+
 msgid "Point north"
 msgstr ""
 
@@ -1932,6 +1998,9 @@ msgid "Sync all"
 msgstr ""
 
 msgid "Syncing…"
+msgstr ""
+
+msgid "Stop"
 msgstr ""
 
 msgid "Download a region"
@@ -1951,10 +2020,10 @@ msgstr ""
 msgid "No areas downloaded yet."
 msgstr ""
 
-msgid "Your downloads"
+msgid "Downloads"
 msgstr ""
 
-msgid "Download a custom area"
+msgid "Download an area"
 msgstr ""
 
 msgid "Download all"
@@ -1969,11 +2038,117 @@ msgstr ""
 msgid "Incomplete"
 msgstr ""
 
+msgid "Download failed"
+msgstr ""
+
+msgid ""
+"This area has not been fully downloaded. Choose Retry in the … menu to get "
+"the rest."
+msgstr ""
+
+msgid ""
+"This area has not been fully downloaded. Remove it and frame the area again."
+msgstr ""
+
+msgid "Part of the map is missing"
+msgstr ""
+
+msgid ""
+"This area has not been fully downloaded. Choose Sync now in the … menu to "
+"get the rest."
+msgstr ""
+
+#, python-format
+msgid "Retry downloading %%(name)s"
+msgstr ""
+
 #, python-format
 msgid "Sync %%(name)s now"
 msgstr ""
 
-msgid "That area couldn't be brought up to date. Try again."
+#, python-format
+msgid "%%(name)s: up to date"
+msgstr ""
+
+#, python-format
+msgid "%%(name)s: didn't finish"
+msgstr ""
+
+#, python-format
+msgid "%%(name)s: stopped"
+msgstr ""
+
+#, python-format
+msgid "%%(name)s: download it again"
+msgstr ""
+
+#, python-format
+msgid "Last synced %%(when)s"
+msgstr ""
+
+#, python-format
+msgid "Last synced %%(when)s · 1 area didn't finish"
+msgstr ""
+
+#, python-format
+msgid "Last synced %%(when)s · %%(count)s areas didn't finish"
+msgstr ""
+
+msgid "Saving the map"
+msgstr ""
+
+msgid "Saving terrain"
+msgstr ""
+
+msgid "Saving bulletins"
+msgstr ""
+
+msgid "Saving weather"
+msgstr ""
+
+msgid "Saving your trips and pins"
+msgstr ""
+
+#, python-format
+msgid "%%(done)s of %%(total)s"
+msgstr ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "The Swiss map"
+msgstr ""
+
+msgid "Terrain"
+msgstr ""
+
+#, python-format
+msgid "%%(part)s didn't finish: the connection dropped."
+msgstr ""
+
+#, python-format
+msgid "%%(part)s stopped part way."
+msgstr ""
+
+#, python-format
+msgid "%%(part)s would take you over your download limit."
+msgstr ""
+
+#, python-format
+msgid "%%(part)s won't fit: this phone is nearly full."
+msgstr ""
+
+#, python-format
+msgid "%%(part)s couldn't be reached."
+msgstr ""
+
+msgid "Try again"
+msgstr ""
+
+msgid "Carry on"
+msgstr ""
+
+msgid "Change limit"
 msgstr ""
 
 msgid "Works offline"
@@ -2001,9 +2176,6 @@ msgstr ""
 msgid "Map"
 msgstr ""
 
-msgid "Terrain"
-msgstr ""
-
 msgid "Avalanche bulletin"
 msgstr ""
 
@@ -2011,6 +2183,9 @@ msgid "Weather"
 msgstr ""
 
 msgid "Your routes"
+msgstr ""
+
+msgid "Trips"
 msgstr ""
 
 msgid "SAC tours"
@@ -2033,6 +2208,12 @@ msgid "Needs a sync"
 msgstr ""
 
 msgid "Missing"
+msgstr ""
+
+msgid "Swiss map"
+msgstr ""
+
+msgid "Not added yet"
 msgstr ""
 
 msgid "Bulletins not saved"
@@ -2217,7 +2398,15 @@ msgid "1 change still waiting to send"
 msgstr ""
 
 #, python-format
+msgid "Syncing %%(n)s of %%(total)s areas"
+msgstr ""
+
+#, python-format
 msgid "Checking the map… (%%(n)s of %%(total)s)"
+msgstr ""
+
+#, python-format
+msgid "Saving terrain… (%%(n)s of %%(total)s)"
 msgstr ""
 
 #, python-format
@@ -2232,7 +2421,7 @@ msgstr ""
 msgid "Saving your trips and pins… (%%(n)s of %%(total)s)"
 msgstr ""
 
-msgid "Download them again from Your downloads while you have a connection."
+msgid "Download them again from Downloads while you have a connection."
 msgstr ""
 
 msgid "Show downloads"
@@ -2271,7 +2460,7 @@ msgstr ""
 msgid "2D"
 msgstr ""
 
-msgid "Your field observations"
+msgid "Observations"
 msgstr ""
 
 msgid "Map mode"
@@ -2302,9 +2491,6 @@ msgid "Wildlife rest zones"
 msgstr ""
 
 msgid "User data"
-msgstr ""
-
-msgid "Field observations"
 msgstr ""
 
 msgid "Routes"
@@ -2650,7 +2836,7 @@ msgstr ""
 msgid "<b>Saved</b> places, routes, trips and observations"
 msgstr ""
 
-msgid "<b>Report</b> what you see"
+msgid "<b>Observations</b> report what you see"
 msgstr ""
 
 msgid "<b>Routes</b> GPX tracks you upload"
@@ -2735,9 +2921,6 @@ msgid ""
 "the sky, then try again."
 msgstr ""
 
-msgid "Try again"
-msgstr ""
-
 msgid "Now showing the bulletin's slopes"
 msgstr ""
 
@@ -2804,7 +2987,7 @@ msgstr ""
 msgid "This map layer isn't available offline yet — view it online first."
 msgstr ""
 
-msgid "Favourites aren't available offline yet — view them online first."
+msgid "Places aren't available offline yet — view them online first."
 msgstr ""
 
 msgid ""
@@ -2862,6 +3045,15 @@ msgstr ""
 msgid "Replace and download"
 msgstr ""
 
+msgid "You already have this area. Sync it to add the Swiss map?"
+msgstr ""
+
+msgid "Nothing you have saved is removed."
+msgstr ""
+
+msgid "Sync"
+msgstr ""
+
 msgid "Show map controls"
 msgstr ""
 
@@ -2909,7 +3101,7 @@ msgstr ""
 msgid "%%(count)s of %%(total)s on"
 msgstr ""
 
-msgid "Sign in to save places and show your favourites on the map."
+msgid "Sign in to save places and show them on the map."
 msgstr ""
 
 msgid "Sign in to upload routes and show them on the map."
@@ -3094,6 +3286,12 @@ msgid ""
 "            (%%(size)s)"
 msgstr ""
 
+#, python-format
+msgid ""
+"You already have %%(region)s. Sync it to add the\n"
+"            Swiss map?"
+msgstr ""
+
 msgid "Sign in to download this region's basemap"
 msgstr ""
 
@@ -3250,6 +3448,12 @@ msgstr ""
 msgid "Reading a bulletin, routes, offline maps."
 msgstr ""
 
+msgid "Something missing or wrong?"
+msgstr ""
+
+msgid "Send feedback"
+msgstr ""
+
 msgid "Tap anything to see what it does"
 msgstr ""
 
@@ -3344,7 +3548,7 @@ msgstr ""
 msgid "Open today"
 msgstr ""
 
-msgid "Your pinned regions and resorts, and their danger today."
+msgid "The avalanche bulletin for each place you follow, on the map's day."
 msgstr ""
 
 msgid "Use it"
@@ -3368,8 +3572,8 @@ msgid "Open layers"
 msgstr ""
 
 msgid ""
-"Pick the base map, choose what is drawn over it (resorts, pins, routes, "
-"weather, slope) and set how strongly the danger colours show."
+"Pick the base map, choose what is drawn over it (pins, routes, weather, "
+"slope) and set how strongly the danger colours show."
 msgstr ""
 
 msgid "Open Saved"
@@ -3378,10 +3582,7 @@ msgstr ""
 msgid "Your places, routes, trips and observations."
 msgstr ""
 
-msgid "Observations"
-msgstr ""
-
-msgid "Report"
+msgid "New observation"
 msgstr ""
 
 msgid "Share what you see. Yours are in Saved."
@@ -3395,15 +3596,12 @@ msgid ""
 "along it."
 msgstr ""
 
-msgid "Downloads"
-msgstr ""
-
 msgid "Open downloads"
 msgstr ""
 
 msgid ""
-"The areas you have downloaded to use offline. Download a custom area, and "
-"see how much space they take on this device."
+"The areas you have downloaded to use offline. Download an area, and see how "
+"much space they take on this device."
 msgstr ""
 
 msgid "Fold “yours”"
@@ -3518,9 +3716,6 @@ msgstr ""
 msgid "<b>Plan a trip, share, rename</b> or delete"
 msgstr ""
 
-msgid "Downloaded areas"
-msgstr ""
-
 msgid "Back to map layers"
 msgstr ""
 
@@ -3531,9 +3726,6 @@ msgid "Same colours, on the slopes"
 msgstr ""
 
 msgid "Described, can't be placed"
-msgstr ""
-
-msgid "Other steep ground"
 msgstr ""
 
 msgid "No terrain data"
@@ -3609,6 +3801,9 @@ msgid "Start, finish"
 msgstr ""
 
 msgid "Pinned"
+msgstr ""
+
+msgid "Saved place"
 msgstr ""
 
 msgid "Major region"
@@ -3941,9 +4136,6 @@ msgstr ""
 msgid "Your location"
 msgstr ""
 
-msgid "Saved place"
-msgstr ""
-
 msgid "Remove from saved places"
 msgstr ""
 
@@ -4065,12 +4257,6 @@ msgstr ""
 msgid "Loading your reports…"
 msgstr ""
 
-msgid "Field observation report"
-msgstr ""
-
-msgid "Report an observation"
-msgstr ""
-
 msgid "Reports are shared with the community."
 msgstr ""
 
@@ -4087,11 +4273,11 @@ msgid "Something went wrong — please try again."
 msgstr ""
 
 msgid ""
-"Verify your email to submit a field observation. Check your inbox for the "
+"Verify your email to submit an observation. Check your inbox for the "
 "verification link."
 msgstr ""
 
-msgid "Sign in to submit a field observation."
+msgid "Sign in to submit an observation."
 msgstr ""
 
 msgid "Your reports couldn't be loaded — check your connection."
@@ -4681,7 +4867,7 @@ msgstr ""
 msgid "Go to your account"
 msgstr ""
 
-msgid "You haven't reported any field observations yet."
+msgid "You haven't reported any observations yet."
 msgstr ""
 
 #, python-format
@@ -4697,9 +4883,6 @@ msgstr ""
 msgid "Delete this %(kind)s report? It can't be recovered."
 msgstr ""
 
-msgid "On the ground"
-msgstr ""
-
 msgid "No reports in 3 days"
 msgstr ""
 
@@ -4708,6 +4891,9 @@ msgstr ""
 
 #, python-format
 msgid "Observed on %(day)s · %(n)s"
+msgstr ""
+
+msgid "Report"
 msgstr ""
 
 msgid "Report what you see"
@@ -4762,19 +4948,11 @@ msgid "Observations are visible to other users."
 msgstr ""
 
 #, python-format
-msgid "Your places on %(day)s"
+msgid "Today · %(day)s"
 msgstr ""
 
 #, python-format
-msgid "Since %(day)s"
-msgstr ""
-
-#, python-format
-msgid "%(region)s: %(text)s"
-msgstr ""
-
-#, python-format
-msgid "%(count)d bulletins"
+msgid "Tomorrow · %(day)s"
 msgstr ""
 
 msgid "Constant avalanche danger"
@@ -4820,7 +4998,7 @@ msgstr ""
 msgid "Do not enter avalanche terrain"
 msgstr ""
 
-msgid "No rating available"
+msgid "No assessment for this day"
 msgstr ""
 
 msgid "New snow"
@@ -5093,6 +5271,9 @@ msgid "New and revised bulletins"
 msgstr ""
 
 msgid "Snowfall thresholds"
+msgstr ""
+
+msgid "Level or problem changes for saved places, by push or email"
 msgstr ""
 
 msgid "Slope-angle layer"
@@ -5547,61 +5728,14 @@ msgstr ""
 msgid ""
 "<a class=\"underline hover:text-text-2\" href=\"%(help_url)s\">Help</a> "
 "&middot; <a class=\"underline hover:text-text-2\" "
-"href=\"%(terms_url)s\">Terms of Service</a> &middot; <a class=\"underline "
-"hover:text-text-2\" href=\"%(privacy_url)s\">Privacy Policy</a> &middot; <a "
-"class=\"underline hover:text-text-2\" href=\"%(colophon_url)s\">Colophon</a>"
+"href=\"%(feedback_url)s\">Feedback</a> &middot; <a class=\"underline hover:"
+"text-text-2\" href=\"%(terms_url)s\">Terms of Service</a> &middot; <a "
+"class=\"underline hover:text-text-2\" href=\"%(privacy_url)s\">Privacy "
+"Policy</a> &middot; <a class=\"underline hover:text-text-2\" "
+"href=\"%(colophon_url)s\">Colophon</a>"
 msgstr ""
 
 msgid "Version"
-msgstr ""
-
-msgid "Today — Snowdesk"
-msgstr ""
-
-msgid "The avalanche bulletin for each place you follow on Snowdesk."
-msgstr ""
-
-msgid "Your places, on one page"
-msgstr ""
-
-msgid ""
-"Sign in to see the avalanche bulletin for every resort and region you "
-"follow. After the evening release it moves on to tomorrow."
-msgstr ""
-
-msgid "No bulletin for this day."
-msgstr ""
-
-msgid "Open the trip"
-msgstr ""
-
-msgid "Open on the map"
-msgstr ""
-
-msgid "Nothing to show yet"
-msgstr ""
-
-msgid ""
-"Today shows the avalanche bulletin for every place you follow. Pin a region "
-"or save a resort on the map and it appears here."
-msgstr ""
-
-msgid "Find a place on the map"
-msgstr ""
-
-#, python-format
-msgid "Today · %(day)s"
-msgstr ""
-
-#, python-format
-msgid "Tomorrow · %(day)s"
-msgstr ""
-
-#, python-format
-msgid "%(weekday)s's bulletin isn't out yet."
-msgstr ""
-
-msgid "Alert settings"
 msgstr ""
 
 msgid "Snowdesk — Alpine Avalanche Bulletins"
@@ -6307,20 +6441,21 @@ msgid ""
 "swisstopo's swissALTI3D elevation model and drawn in the same band "
 "classification as the Swiss maps, the national topographic basemaps for "
 "Switzerland, France and Austria, mountain weather forecasts refreshed four "
-"times a day, uploaded routes, and shared trips."
+"times a day, uploaded routes, shared trips, and alerts when the bulletin "
+"changes for a place you have saved."
 msgstr ""
 
 msgid ""
 "<strong class=\"text-text-1\">Strongest at</strong> reading the same way "
 "across four countries, on a phone, offline, with nothing to install — and at "
 "planning a day with other people. <strong class=\"text-text-1\">Weakest at</"
-"strong> alerting, which it does not do at all; observed weather-station "
-"readings, where it has forecasts but no live station network; per-tour risk "
-"scoring, which it deliberately does not do — the day's problem terrain is a "
-"map layer you read your line against, and SAC's tours carry SAC's own grade, "
-"but nothing rates a tour for the day; languages other than English; and "
-"teaching material, where WhiteRisk is far ahead. If you ski only in "
-"Switzerland, WhiteRisk is the better product and it is not close."
+"strong> observed weather-station readings, where it has forecasts but no "
+"live station network; per-tour risk scoring, which it deliberately does not "
+"do — the day's problem terrain is a map layer you read your line against, "
+"and SAC's tours carry SAC's own grade, but nothing rates a tour for the day; "
+"languages other than English; and teaching material, where WhiteRisk is far "
+"ahead. If you ski only in Switzerland, WhiteRisk is the better product and "
+"it is not close."
 msgstr ""
 
 msgid "Tools that rate a specific tour"
@@ -6544,6 +6679,13 @@ msgid ""
 "A plain-language guide to what Snowdesk does and how to use each part of it."
 msgstr ""
 
+msgid "Something missing, wrong or confusing?"
+msgstr ""
+
+msgid ""
+"Tell me. Every message is read, and what you send decides what changes next."
+msgstr ""
+
 msgid "Find a topic"
 msgstr ""
 
@@ -6599,9 +6741,6 @@ msgstr ""
 msgid "The meeting point"
 msgstr ""
 
-msgid "Offline downloads"
-msgstr ""
-
 msgid "Your account and this device"
 msgstr ""
 
@@ -6625,9 +6764,17 @@ msgid ""
 "An account holds the things you save: the places and regions you pin, the "
 "routes you upload, the trips you plan, and the map areas you download to "
 "read offline. All of it is private to you, and everything except a field "
-"observation stays that way. Snowdesk sends no bulletin alerts &mdash; the "
-"only email it will send you is a sign-in link, a password reset, or a "
-"confirmation that you changed your address."
+"observation stays that way."
+msgstr ""
+
+#, python-format
+msgid ""
+"Snowdesk can tell you when the avalanche bulletin changes for a place you "
+"have saved: a push notification on a device you allow, with email as the "
+"fallback (or always, if you prefer). Alerts are off until you turn them on "
+"in <a class=\"underline\" href=\"%(settings_url)s\">your account settings</"
+"a>. Apart from alerts, the only email Snowdesk sends is a sign-in link, a "
+"password reset, or a confirmation that you changed your address."
 msgstr ""
 
 msgid ""
@@ -6652,11 +6799,10 @@ msgid ""
 msgstr ""
 
 msgid ""
-"<strong>Grey hatching is not &ldquo;safe&rdquo;.</strong> Steep ground that "
-"no problem describes is hatched in warm grey rather than left blank. A "
-"bulletin&rsquo;s aspects and heights mark where a problem is most "
-"pronounced, not a line beyond which it stops, so much of the steep ground on "
-"any day falls outside them and can still slide."
+"<strong>Unpainted is not &ldquo;safe&rdquo;.</strong> Steep ground that no "
+"problem describes is left clear. A bulletin&rsquo;s aspects and heights mark "
+"where a problem is most pronounced, not a line beyond which it stops, so "
+"much of the steep ground on any day falls outside them and can still slide."
 msgstr ""
 
 msgid ""
@@ -6671,8 +6817,7 @@ msgid ""
 "The terrain shows from zoom level 12, roughly a valley across the screen; "
 "further out the map shows each region&rsquo;s danger colour as usual, and "
 "switching it on from a region&rsquo;s panel takes the map there. Ground the "
-"terrain data has nothing for is hatched in slate, the other way from the "
-"grey."
+"terrain data has nothing for is hatched in slate."
 msgstr ""
 
 msgid ""
@@ -6757,22 +6902,21 @@ msgid ""
 "A download saves an area onto this device &mdash; the background map, and "
 "the avalanche bulletins and weather inside it &mdash; so it still works "
 "where there is no signal. The framed-square button on the right of the map "
-"opens \"Your downloads\": everything you have stored, the space it takes, "
-"and the way to add more."
+"opens \"Downloads\": everything you have stored, the space it takes, and the "
+"way to add more."
 msgstr ""
 
 msgid ""
 "There are three ways to store an area. To take a whole region, select it on "
 "the map and use the download button on its sheet, or use \"Download a "
-"region\" inside \"Your downloads\": the map shows plain region outlines, you "
-"tap the one you want, check its size and download it. That second way works "
-"in Terrain mode too, where the map draws no regions of its own. Use "
-"\"Download a custom area\" inside the sheet to frame any part of the map "
-"yourself &mdash; the right choice for a tour that straddles a boundary. Or "
-"tap the locate button and, once it has found you, tap it again to drop a "
-"zone: a circle of map around where you are standing, sized by zooming in or "
-"out. Each row in the sheet says which kind it is, and custom areas and drop "
-"zones can be renamed."
+"region\" inside \"Downloads\": the map shows plain region outlines, you tap "
+"the one you want, check its size and download it. That second way works in "
+"Terrain mode too, where the map draws no regions of its own. Use \"Download "
+"an area\" inside the sheet to frame any part of the map yourself &mdash; the "
+"right choice for a tour that straddles a boundary. Or tap the locate button "
+"and, once it has found you, tap it again to drop a zone: a circle of map "
+"around where you are standing, sized by zooming in or out. Each row in the "
+"sheet says which kind it is, and custom areas and drop zones can be renamed."
 msgstr ""
 
 msgid ""
@@ -6819,12 +6963,12 @@ msgid ""
 msgstr ""
 
 msgid ""
-"\"Downloaded areas\", under Yours in the layers menu &mdash; or the \"Show "
-"on the map\" switch at the foot of the downloads panel, which is the same "
-"setting &mdash; shades the areas you hold, so you can see the edges of your "
-"own coverage before you set off. Left alone it switches itself on whenever "
-"you are offline, which is when the answer matters; set it either way and "
-"your choice stands."
+"\"Downloads\", under Yours in the layers menu &mdash; or the \"Show on the "
+"map\" switch at the foot of the downloads panel, which is the same setting "
+"&mdash; shades the areas you hold, so you can see the edges of your own "
+"coverage before you set off. Left alone it switches itself on whenever you "
+"are offline, which is when the answer matters; set it either way and your "
+"choice stands."
 msgstr ""
 
 msgid ""
@@ -6862,7 +7006,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Favourites let you pin specific spots &mdash; a trailhead, a car park, a "
+"Places let you pin specific spots &mdash; a trailhead, a car park, a "
 "favourite line &mdash; directly on the map. Sign in and tap the star on the "
 "right of the map: it opens Saved on Places. Tap + to add a pin: the map "
 "moves under a fixed pin, so you place it with one hand."
@@ -6871,8 +7015,8 @@ msgstr ""
 msgid ""
 "Places lists the regions and resorts you follow, with the pins you dropped "
 "in each. Saved also holds your routes, trips and observations, one tab each. "
-"The \"Show on the map\" switch at the foot draws your pins, as the "
-"Favourites row in the layers menu does."
+"The \"Show on the map\" switch at the foot draws your pins, as the Places "
+"row in the layers menu does."
 msgstr ""
 
 msgid ""
@@ -6890,9 +7034,9 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Favourites are private: they are yours alone and are never shown to other "
-"users. A pin dropped with no connection is saved on the device and sent when "
-"you are back online."
+"Places are private: they are yours alone and are never shown to other users. "
+"A pin dropped with no connection is saved on the device and sent when you "
+"are back online."
 msgstr ""
 
 msgid ""
@@ -7010,24 +7154,22 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Favourites draws your own saved places, and Routes draws every track you "
-"have uploaded. Both need an account: tapping one while you are signed out "
-"offers you the way in rather than switching on a layer with nothing in it. "
-"Each panel has its own \"Show on the map\" switch, which is the same setting "
-"as the switch here."
+"Places draws your own saved places, and Routes draws every track you have "
+"uploaded. Both need an account: tapping one while you are signed out offers "
+"you the way in rather than switching on a layer with nothing in it. Each "
+"panel has its own \"Show on the map\" switch, which is the same setting as "
+"the switch here."
 msgstr ""
 
 msgid ""
-"Field observations draws what people have reported from the ground, fading "
-"as each report ages. It is public, so it works whether or not you are signed "
-"in."
+"Observations draws what people have reported from the ground, fading as each "
+"report ages. It is public, so it works whether or not you are signed in."
 msgstr ""
 
 msgid ""
-"Downloaded areas shades the ground you already hold on this device, so you "
-"can see the edges of your own coverage before you set off. Left alone it "
-"switches itself on whenever you are offline, which is when the answer "
-"matters."
+"Downloads shades the ground you already hold on this device, so you can see "
+"the edges of your own coverage before you set off. Left alone it switches "
+"itself on whenever you are offline, which is when the answer matters."
 msgstr ""
 
 msgid "The dot on each row"
@@ -7065,10 +7207,10 @@ msgstr ""
 
 msgid ""
 "The buttons down the right-hand side are the map's controls: layers, "
-"bulletin shading strength, offline downloads, your favourites, your field "
-"observations and your routes. The chevron at the foot folds them away when "
-"you want a clear map, and the \"?\" above it replays a short tour that names "
-"every one of them."
+"bulletin shading strength, offline downloads, your places, your observations "
+"and your routes. The chevron at the foot folds them away when you want a "
+"clear map, and the \"?\" above it replays a short tour that names every one "
+"of them."
 msgstr ""
 
 msgid ""
@@ -7088,18 +7230,18 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Your saved favourite pins can be drawn on the map alongside the resorts "
-"layer &mdash; see \"Favourites\" below."
+"Your saved place pins can be drawn on the map alongside your saved resorts "
+"&mdash; see \"Places\" below."
 msgstr ""
 
 msgid ""
-"A community-reports overlay shows anonymised, publicly-shared field "
-"observations from other Snowdesk users on the map."
+"A community-reports overlay shows anonymised, publicly-shared observations "
+"from other Snowdesk users on the map."
 msgstr ""
 
 msgid ""
-"The field-observations button lets you submit conditions you have seen in "
-"person &mdash; see \"Field observations\" below."
+"The observations button lets you submit conditions you have seen in person "
+"&mdash; see \"Observations\" below."
 msgstr ""
 
 msgid ""
@@ -7119,10 +7261,10 @@ msgstr ""
 msgid ""
 "With \"Sync with map terrain\" on, the steep ground an avalanche problem in "
 "the bulletin describes is painted in that problem's danger colour, from zoom "
-"12 in Switzerland. The colours are the danger scale's, so the key does not "
-"repeat them. Grey is other steep ground over 30° that no problem describes, "
-"which is not the same as safe; hatching is ground the terrain data does not "
-"cover."
+"11 in Switzerland. The colours are the danger scale's, so the key does not "
+"repeat them, and they follow the bulletin opacity setting. Steep ground no "
+"problem describes is left unpainted, which is not the same as safe; hatching "
+"is ground the terrain data does not cover."
 msgstr ""
 
 msgid ""
@@ -7225,8 +7367,8 @@ msgid "To get back to today, open the calendar and press Today."
 msgstr ""
 
 msgid ""
-"Field observations are quick reports of what the ground is like, from anyone "
-"who has been out on it. Tick whatever is true &mdash; warning signs such as "
+"Observations are quick reports of what the ground is like, from anyone who "
+"has been out on it. Tick whatever is true &mdash; warning signs such as "
 "whumpfing or shooting cracks, the snow surface (powder, crust, icy) or the "
 "trail (busy, quiet, a skin track in) &mdash; and share it. That, with where "
 "and when you saw it, is the whole report. You see everyone else's; they see "
@@ -7237,7 +7379,7 @@ msgid ""
 "Sign in with a verified email address, then tap the binoculars on the right "
 "of the map to start a report. Your own reports are in Saved, under "
 "Observations, whose \"Show on the map\" switch draws the community's "
-"reports, as the \"Field observations\" row in the layers menu does."
+"reports, as the \"Observations\" row in the layers menu does."
 msgstr ""
 
 msgid ""
@@ -8346,6 +8488,9 @@ msgstr ""
 msgid "Download here"
 msgstr ""
 
+msgid "Retry"
+msgstr ""
+
 msgid "Sync now"
 msgstr ""
 
@@ -8353,6 +8498,15 @@ msgid "Remove"
 msgstr ""
 
 msgid "Forget"
+msgstr ""
+
+msgid "Alerts for this region"
+msgstr ""
+
+#, python-format
+msgid ""
+"Alerts are off for your account. <a href=\"%(url)s#settings-alerts\" "
+"class=\"underline\">Turn them on in settings</a>"
 msgstr ""
 
 msgid "No bulletin available"
@@ -8398,15 +8552,6 @@ msgstr ""
 
 msgid ""
 "The provider reissued this bulletin outside the normal publication cycle."
-msgstr ""
-
-#, python-format
-msgid ""
-"Get this region’s bulletin when it comes out. <a href=\"%(url)s#settings-"
-"alerts\" class=\"underline\">Turn on alerts</a>"
-msgstr ""
-
-msgid "You get alerts for this region."
 msgstr ""
 
 msgid "Problem type changes as the day progresses"
@@ -8548,6 +8693,28 @@ msgstr ""
 msgid "Avalanche danger • %(region)s region"
 msgstr ""
 
+msgid "Your places, on one page"
+msgstr ""
+
+msgid ""
+"Sign in to see the avalanche bulletin for every resort and region you "
+"follow. After the evening release it moves on to tomorrow."
+msgstr ""
+
+msgid "Nothing to show yet"
+msgstr ""
+
+msgid ""
+"Today shows the avalanche bulletin for every place you follow. Pin a region "
+"or save a resort on the map and it appears here."
+msgstr ""
+
+msgid "Find a place on the map"
+msgstr ""
+
+msgid "Alert settings"
+msgstr ""
+
 #, python-format
 msgid "Forecast issued %(issued)s. It may change before the day."
 msgstr ""
@@ -8570,8 +8737,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Snowdesk &middot; snowdesk.info &middot; Effective 22 October 2026 &middot; "
-"Version 1.4"
+"Snowdesk &middot; snowdesk.info &middot; Effective 16 November 2026 &middot; "
+"Version 1.5"
 msgstr ""
 
 msgid "The short version:"
@@ -8677,6 +8844,17 @@ msgid ""
 "section 8. They carry no personal information beyond keeping you signed in."
 msgstr ""
 
+msgid "2g. Feedback you send"
+msgstr ""
+
+msgid ""
+"When you send feedback, we store what you wrote, the email address you gave "
+"(or your account's, if you are signed in), the Snowdesk page you sent it "
+"from, the version you were on and your browser's user agent. We use it to "
+"read and answer your message and to fix what it describes. It is emailed to "
+"the operator's feedback inbox and is never published."
+msgstr ""
+
 msgid "3. Why we use your data"
 msgstr ""
 
@@ -8740,6 +8918,11 @@ msgstr ""
 msgid ""
 "<strong>Field observations</strong> — kept as part of the community record. "
 "Ask us and we will remove yours."
+msgstr ""
+
+msgid ""
+"<strong>Feedback</strong> — kept so it can be acted on, including after you "
+"delete your account. Ask us and we will delete yours."
 msgstr ""
 
 msgid ""
@@ -9244,6 +9427,15 @@ msgid ""
 "privacy@snowdesk.info\">privacy@snowdesk.info</a>"
 msgstr ""
 
+msgid "Today — Snowdesk"
+msgstr ""
+
+msgid "The avalanche bulletin for each place you follow on Snowdesk."
+msgstr ""
+
+msgid "Day"
+msgstr ""
+
 msgid "Elevation: above lower bound"
 msgstr ""
 
@@ -9281,6 +9473,20 @@ msgid "W"
 msgstr ""
 
 msgid "NW"
+msgstr ""
+
+#, python-format
+msgid "%(weekday)s's bulletin isn't out yet."
+msgstr ""
+
+msgid "No bulletin for this day."
+msgstr ""
+
+#, python-format
+msgid "%(provider)s · released %(released)s · valid to %(until)s"
+msgstr ""
+
+msgid "Unknown provider"
 msgstr ""
 
 msgid "GO"
@@ -9573,9 +9779,6 @@ msgid ""
 msgstr ""
 
 msgid "Delete trip"
-msgstr ""
-
-msgid "Day"
 msgstr ""
 
 msgid "Meeting at"
@@ -9912,9 +10115,6 @@ msgstr ""
 
 #, python-format
 msgid "%(level)s problem"
-msgstr ""
-
-msgid "Additional steep terrain (>30°)"
 msgstr ""
 
 msgid "Online"
@@ -10870,6 +11070,16 @@ msgid "Some changes couldn't be saved and won't be retried."
 msgstr ""
 
 msgid "A route drawn offline under another account was discarded."
+msgstr ""
+
+msgid "Open the trip"
+msgstr ""
+
+msgid "Open on the map"
+msgstr ""
+
+#, python-format
+msgid "%(provider)s bulletin"
 msgstr ""
 
 msgid "Saved items"
