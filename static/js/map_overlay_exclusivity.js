@@ -53,8 +53,10 @@
  *                               Hugo's screen.
  *
  * The registered set is the layers menu, the three UGC sheets (downloads,
- * favourites, field observations), the anchored map-detail popup (a resort
- * or an existing favourite pin), the legend card and the help tour's
+ * favourites, field observations), the place sheet (a resort, an existing
+ * favourite pin or the reader's location; the anchored map-detail popup a
+ * desktop click on a pin opened went with SNOW-1519), the legend card and
+ * the help tour's
  * coachmark. (A bulletin fill-strength flyout was registered here too until
  * its five steps moved into the layers menu.)
  *

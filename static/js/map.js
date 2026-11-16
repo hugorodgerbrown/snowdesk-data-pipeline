@@ -9719,26 +9719,11 @@
     // until SNOW-1173 retired that panel; the region sheet's body
     // (`public:region_sheet_partial`) is what the map reads now.
 
-    // SNOW-499: a single "detail popup" handle, separate from the region
-    // popup — a resort or an *existing* favourite is a point fixed to the
-    // map, so its detail overlay is a MapLibre popup anchored to the point
-    // (not the docked create/placement sheet, which stays put while the map
-    // pans a mobile pin under it). Only one detail popup can be open at a
-    // time. Since SNOW-895 it is the ONLY popup handle in this file — the
-    // region popup it used to be tracked separately from is gone.
-    let activeDetailPopup = null;
-
-    // Remove the open detail popup, if any.
-    const closeDetailPopup = () => {
-      if (!activeDetailPopup) return;
-      const p = activeDetailPopup;
-      activeDetailPopup = null;
-      p.remove();
-    };
-
     // SNOW-973: the surface that describes ONE thing on the map — the
-    // anchored popup (a resort pin, a favourite pin). It sat beside the
-    // route detail sheet here until SNOW-1095 removed the sheet. It is
+    // place sheet (a resort pin, a favourite pin, the reader's location),
+    // on every width since SNOW-1519, which retired the anchored popup a
+    // desktop click on a favourite opened. It sat beside the route detail
+    // sheet here until SNOW-1095 removed the sheet. It is
     // dismissed by the gestures that move the reader on from what they
     // were looking at: deselecting a region, tapping a different one,
     // entering pin-placement focus.
@@ -9750,56 +9735,9 @@
     // underneath it, and routing these through the registry would reverse
     // that decision for every sheet as a side effect of this ticket.
     const closeMapDetailSurfaces = () => {
-      closeDetailPopup();
-      // SNOW-1100: on a phone the resort/pin detail is the place sheet, which
-      // MapSheet never closes on a tap inside #map — so it is closed here.
+      // SNOW-1100: the resort/pin detail is the place sheet, which MapSheet
+      // never closes on a tap inside #map — so it is closed here.
       window.pwaPlaceSheet?.close();
-    };
-
-    // SNOW-658: the anchored detail popup is a map overlay like the layers
-    // menu and the three UGC panels, so it takes part in the same
-    // "only one at a time" rule through window.pwaMapOverlays
-    // (static/js/map_overlay_exclusivity.js) rather than through the pair of
-    // custom events it and favourites.js used to swap.
-    window.pwaMapOverlays?.register('map-detail-popup', {
-      isOpen: () => !!activeDetailPopup,
-      close: closeDetailPopup,
-    });
-
-    // Anchor a detail popup at ``lngLat`` with server HTML (``content.html``)
-    // or a client-built DOM node (``content.node``). Replaces any open detail
-    // popup, dismisses the region popup, and closes every other map overlay —
-    // only one map-detail surface is meaningful at a time.
-    const mountDetailPopup = (lngLat, content) => {
-      closeDetailPopup();
-      // SNOW-658: replaces the snowdesk:map-detail-opening dispatch, which
-      // only favourites.js listened for — so this popup opened over the
-      // report sheet, the downloads sheet and the layers menu alike.
-      window.pwaMapOverlays?.opening('map-detail-popup');
-
-      const popup = new maplibregl.Popup({
-        closeButton: true,
-        closeOnClick: false,
-        focusAfterOpen: false,
-        anchor: 'bottom',
-        maxWidth: 'min(320px, calc(100vw - 32px))',
-        className: 'detail-popup',
-      });
-      if (content.html != null) {
-        // Server-trusted HTML: rendered by Django templates with all
-        // user-supplied values escaped by autoescape — safe for setHTML.
-        popup.setHTML(content.html);
-      } else if (content.node) {
-        popup.setDOMContent(content.node);
-      }
-      popup.setLngLat(lngLat).addTo(map);
-      if (typeof popup._update === 'function') popup._update();
-
-      activeDetailPopup = popup;
-      popup.on('close', () => {
-        if (activeDetailPopup === popup) activeDetailPopup = null;
-      });
-      return popup;
     };
 
     // SNOW-499 / SNOW-1161: a tapped resort opens the place sheet, on every
@@ -9824,7 +9762,6 @@
         applyResortPinFilter();
         return false;
       }
-      closeDetailPopup();
       return true;
     };
     const openResortFeature = (resortFeature) =>
@@ -10074,7 +10011,7 @@
 
     // Entering Terrain drops the region selection and closes the region
     // sheet, which listens for the null selection. Narrower than
-    // deselectRegion: an open place sheet or pin popup stays, because a
+    // deselectRegion: an open place sheet stays, because a
     // resort is a Terrain thing too (the place sheet repaints its Today
     // row). The hash is replaced rather than popped, so the ?mode=terrain
     // map_mode.js has just written stays in the URL.
@@ -10357,47 +10294,25 @@
         .catch(() => {});
     };
 
-    // SNOW-414 / SNOW-499: tapping an *existing* favourite pin opens its
-    // detail in a popup anchored to the pin — a favourite is a point fixed to
-    // the map, so (like a resort or a region) its detail is a pinned popup,
-    // not the docked sheet the mobile create/placement pin uses.
-    // favourites.js owns the popup's markup, so map.js hands it an empty
-    // [data-favourite-detail] container to fill (via the snowdesk:
-    // favourite-selected contract), then anchors the filled container in a
-    // popup at the favourite's coordinates. If favourites.js isn't loaded
-    // (never happens for a rendered favourite pin — the layer is
-    // eligibility-gated), the container stays empty and no popup opens.
+    // SNOW-414 / SNOW-499 / SNOW-1519: tapping an *existing* favourite pin
+    // opens the place sheet, on every width — at PEEK on a phone, as the
+    // inset panel docked left on a desktop, with the "…" menu (Share,
+    // Rename, Delete) the body renders (apps/map/place_sheet.py). The small
+    // popup a desktop click anchored to the pin until SNOW-1519 showed the
+    // name, the saved time and × and nothing else; see
+    // docs/decisions/the-map-opens-a-resort-in-the-sheet.md.
     //
-    // SNOW-658: the detail carries created_at — the raw ISO timestamp off
-    // the feature, formatted into the popup's relative subheader by
-    // favourites.js exactly as the observation popup below formats
-    // observed_at. Reading it off the feature the map already holds is what
-    // lets the popup open offline; renaming and removing moved to the
-    // favourites panel, which is why nothing else rides this event now.
+    // SNOW-658: the sheet is handed created_at — the raw ISO timestamp off
+    // the feature — so an offline sheet still says when the pin was saved
+    // without a request.
     const activateFavourite = (feature) => {
       const props = feature.properties;
-      // SNOW-1100: on a phone the place sheet answers the tap instead.
-      if (window.pwaPlaceSheet?.open({
+      window.pwaPlaceSheet?.open({
         kind: 'favourite',
         id: props.uuid,
         name: props.name || '',
         createdAt: props.created_at || '',
-      })) {
-        closeDetailPopup();
-        return;
-      }
-      const container = document.createElement('div');
-      container.setAttribute('data-favourite-detail', '');
-      document.dispatchEvent(new CustomEvent('snowdesk:favourite-selected', {
-        detail: {
-          uuid: props.uuid,
-          name: props.name,
-          created_at: props.created_at,
-          container: container,
-        },
-      }));
-      if (!container.childNodes.length) return;
-      mountDetailPopup(feature.geometry.coordinates, { node: container });
+      });
     };
 
     // ==== SNOW-711: the /map/?favourite=<uuid> deep link ====
@@ -10407,8 +10322,8 @@
     // gesture only available to someone already looking at the map. What
     // the visitor lands on has to be indistinguishable from having tapped
     // the pin themselves, which is why this calls ``activateFavourite``
-    // above rather than building a popup of its own: two popup paths for
-    // one pin drift apart, and the one nobody taps drifts first.
+    // above rather than opening a surface of its own: two paths for one pin
+    // drift apart, and the one nobody taps drifts first.
     //
     // The feature is looked up in ``favouritesGeojsonCache``, not through
     // ``queryRenderedFeatures``. The cache is the collection the layer was
@@ -10470,7 +10385,7 @@
 
     /**
      * Honour a ``/map/?favourite=<uuid>`` arrival: fly to that favourite's
-     * pin and open the popup a tap on it would have opened.
+     * pin and open the place sheet a tap on it would have opened.
      *
      * Silent in every case it cannot satisfy. An ineligible visitor reaches
      * this URL only by guessing it (the link is rendered for the owner
@@ -10514,8 +10429,8 @@
       const flyToFavourite = () => {
         const feature = favouriteFeatureByUuid(uuid);
         if (!feature) return false;
-        // Fly first, open second: the popup anchors to the coordinate and
-        // rides the camera in, so the pin is never briefly popup-less.
+        // Fly first, open second: the camera is already on its way to the
+        // pin when its place sheet opens.
         map.flyTo({
           center: feature.geometry.coordinates,
           zoom: FAVOURITE_DEEP_LINK_ZOOM,
@@ -11535,8 +11450,8 @@
           deselectRegion();
           return;
         }
-        // SNOW-499: close any anchored resort/favourite detail popup so it
-        // does not linger over a region the user has moved on from.
+        // SNOW-499: close any resort/favourite place sheet so it does not
+        // linger over a region the user has moved on from.
         closeMapDetailSurfaces();
         selectFeature(region.id, { via: 'tap' });
       }

@@ -2,13 +2,13 @@
 apps/map/place_sheet.py — the body of the map's place sheet (SNOW-1100).
 
 A tap on a resort pin or a saved pin opened a 320px MapLibre popup anchored
-above it (``mountDetailPopup`` in ``static/js/map.js``), which on a phone
-covered much of the ground around the place the reader had asked about. On
-a phone the tap now opens ``#place-sheet``, a sheet with the three detents
-SNOW-1097 gave ``includes/_overlay_sheet.html``, at PEEK. Since SNOW-1161 a
-resort opens this sheet on a desktop too, as the inset panel with no
-detents (``docs/decisions/the-map-opens-a-resort-in-the-sheet.md``); a
-saved pin keeps its desktop popup.
+above it, which on a phone covered much of the ground around the place the
+reader had asked about. On a phone the tap now opens ``#place-sheet``, a
+sheet with the three detents SNOW-1097 gave
+``includes/_overlay_sheet.html``, at PEEK. Since SNOW-1161 a resort opens
+this sheet on a desktop too, as the inset panel with no detents
+(``docs/decisions/the-map-opens-a-resort-in-the-sheet.md``), and since
+SNOW-1519 so does a saved pin; the desktop popup is gone.
 
 One fragment serves both kinds and all three detents. PEEK is one row for
 both: the region's danger tile, the place's name over the region's code,

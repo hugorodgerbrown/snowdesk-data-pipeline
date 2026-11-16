@@ -6409,66 +6409,6 @@ body.map-framing #map-legend {
     color: var(--color-text-2, #5f5e5a);
 }
 
-/* SNOW-499: resort- and existing-favourite-detail popups are anchored to a
- * point fixed on the map (a resort pin / a saved favourite), so they share
- * the same frosted-glass MapLibre-popup chrome as .region-popup and
- * .community-report-popup-wrapper — one consistent popup family, rather than
- * MapLibre's default white box. No data-level border (neither has a danger
- * rating). Mirrors the community-report treatment (the simpler sibling). */
-.detail-popup .maplibregl-popup-content {
-    /* Right padding reserves room for the absolutely-positioned close button
-     * so content never runs under it. */
-    padding: 12px 34px 12px 14px;
-    border-radius: 12px;
-    background: var(--color-popup-glass);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    border: 2px solid var(--color-border, rgba(0, 0, 0, 0.12));
-    box-shadow: var(--shadow-glass, 0 4px 16px rgba(0, 0, 0, 0.12));
-    color: var(--color-text-1, #1a1a1a);
-    font-family: var(--sans);
-    min-width: 200px;
-}
-
-.detail-popup .maplibregl-popup-close-button {
-    top: 6px;
-    right: 6px;
-    width: 22px;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    font-size: 16px;
-    line-height: 1;
-    border-radius: 6px;
-    color: var(--color-text-2, #5f5e5a);
-}
-
-.detail-popup .maplibregl-popup-close-button:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: var(--color-text-1, #1a1a1a);
-}
-
-/* SNOW-658: two rules lived here to flatten the client-built rename/delete
- * row (and the _favourite.html a rename swapped in) against the glass, and
- * to underline its editable name field. The favourite popup carries neither
- * now — renaming and removing moved to the favourites panel, and what is
- * left is a name plus a saved time, styled by the same token utilities as
- * the observation popup's own two lines.
- *
- * The 200px floor above was sized for that rename field and its Remove
- * button, and the resort popup still needs it — but a two-line favourite
- * card in a box a third wider than the observation card it now mirrors
- * reads as a different component. Keyed off the card's own attribute
- * (favourites.js buildDetailCard) rather than a popup-level modifier class,
- * so map.js's shared mountDetailPopup keeps one className for both. */
-.detail-popup .maplibregl-popup-content:has([data-favourite-card]) {
-    min-width: 0;
-    padding: 10px 34px 10px 14px;
-}
-
-
 /* —————————————————————————————————————————————————————————
    SNOW-792 — the map's date picker
 

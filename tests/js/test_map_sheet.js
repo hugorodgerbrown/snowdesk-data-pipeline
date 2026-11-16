@@ -88,8 +88,8 @@ describe('attach — open', () => {
 
     controller.open();
 
-    // The favourites sheet uses this to close the anchored detail popup, so
-    // it must land before the sheet is on screen, not after.
+    // The shared registry uses this to close whatever else is open, so it
+    // must land before the sheet is on screen, not after.
     expect(hiddenWhenCalled).toBe(true);
   });
 

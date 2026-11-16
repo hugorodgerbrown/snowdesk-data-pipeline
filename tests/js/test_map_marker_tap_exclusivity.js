@@ -1,11 +1,16 @@
 /*
- * tests/js/test_map_detail_popup_exclusivity.js — the anchored map-detail
- * popup takes part in "one open map overlay at a time" (SNOW-658).
+ * tests/js/test_map_marker_tap_exclusivity.js — what a tap on a map marker
+ * opens, and that it takes part in "one open map overlay at a time"
+ * (SNOW-658). Was test_map_detail_popup_exclusivity.js.
  *
- * The popup — a resort pin's or an existing favourite pin's detail,
- * anchored to the point it describes — is the one map overlay that cannot
- * be reached without booting map.js, so it sits here rather than in the
- * surfaces matrix (tests/js/test_map_overlay_exclusivity_surfaces.js).
+ * A FAVOURITE PIN opens the place sheet on every width (SNOW-1519). Until
+ * then a desktop click anchored a MapLibre "detail popup" to the pin,
+ * registered with the shared registry as `map-detail-popup`; that popup
+ * and its registry entry are gone. The place sheet is the real module here
+ * (static/js/map_place_sheet.js), attached through map_sheet.js, so the
+ * exclusivity it gets is the shared overlay controller's own: opening it
+ * closes whatever else is open. The viewport is a desktop's, the width the
+ * popup used to answer on.
  *
  * SNOW-973 TOOK THE ROUTE OUT OF THAT POPUP, into a docked route detail
  * sheet; SNOW-1018 moved the sheet behind rail one's "Terrain" menu item,
@@ -16,19 +21,9 @@
  * the whole bundle booted against a MapLibre stub. The routes PANEL
  * (`route-sheet`, SNOW-686) is another surface, and stays in the matrix.
  *
- * Both directions matter, and before this ticket only one existed: map.js
- * dispatched ``snowdesk:map-detail-opening``, which favourites.js alone
- * listened for, and favourites.js dispatched
- * ``snowdesk:favourite-detail-close`` from its own open. The report sheet,
- * the downloads sheet and the layers menu were in neither conversation, so
- * a pin tap opened a popup straight over any of them.
- *
  * Booting map.js in jsdom follows tests/js/test_map_favourites_overlay_bridge.js's
  * pattern — see its header for the general rationale. favourites.js is NOT
- * loaded: map.js hands it an empty ``[data-favourite-detail]`` container to
- * fill through ``snowdesk:favourite-selected`` and gives up if it comes back
- * empty, so the listener below stands in for that one contract (covered on
- * its own in tests/js/test_favourites.js).
+ * loaded: nothing it does is on a pin tap's path any more.
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,7 +39,7 @@ const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 const FAVOURITE_FEATURE = {
   layer: { id: 'favourites-pin' },
   geometry: { type: 'Point', coordinates: [7.5, 46.1] },
-  properties: { uuid: 'f-1', name: 'Verbier' },
+  properties: { uuid: 'f-1', name: 'Verbier', created_at: '2026-02-01T08:00:00+00:00' },
 };
 
 /** The saved route the route-tap below lands on. */
@@ -189,6 +184,7 @@ function buildFixture() {
          data-resorts-url="/api/resorts.json"
          data-resorts-geojson-url="/api/resorts.geojson"
          data-favourites-url="/favourites/favourites.geojson"
+         data-favourite-sheet-url="/partials/place-sheet/favourite/00000000-0000-0000-0000-000000000000/"
          data-favourites-eligible="true"
          data-routes-url="/routes/routes.geojson"
          data-routes-eligible="true"
@@ -198,7 +194,15 @@ function buildFixture() {
       <button id="search-toggle" aria-expanded="false"></button>
       <input id="search-input">
     </div>
-    <ul id="search-results" hidden></ul>`;
+    <ul id="search-results" hidden></ul>
+    <div id="place-sheet" data-overlay hidden tabindex="-1"
+         data-detents="peek,half,full" data-detent-initial="peek">
+      <button type="button" data-sheet-handle aria-label="Resize panel"></button>
+    </div>
+    <template id="sheet-playback-band-template"><div role="status"><p>Playback in progress</p></div></template>
+    <template id="place-sheet-strings-template">
+      <span data-string="loading">Loading place details…</span>
+    </template>`;
 }
 
 /** Tap the map at the given point, whatever the hit-test currently returns. */
@@ -242,8 +246,21 @@ beforeAll(async () => {
   });
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(EMPTY_FC) })),
+    vi.fn(() => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(EMPTY_FC),
+      text: () => Promise.resolve('<h2 data-row-label>Verbier</h2>'),
+    })),
   );
+  // A desktop: the width the favourite's popup used to answer on.
+  vi.stubGlobal('matchMedia', (query) => ({
+    matches: /min-width/.test(String(query)),
+    media: query,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 
   // Assigned before the bundle boots — map.js constructs the map at parse
   // time, so the stub has to be in place first.
@@ -252,19 +269,17 @@ beforeAll(async () => {
   await import('../../static/js/basemap_download_core.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
-  // The sheet controller, before the bundle, as the page loads it.
+  // The sheet controller and the place sheet, before the bundle, as the
+  // page loads them.
+  await import('../../static/js/sheet_detents_core.js');
   await import('../../static/js/map_sheet.js');
+  await import('../../static/js/sheet_playback_core.js');
+  window.snowdeskMapState = { isPlaying: false };
+  await import('../../static/js/map_place_sheet.js');
   rail = installRouteRailStub();
   loadMapBundle();
-  // MapLibre never fires 'load' in jsdom, and the detail-popup surface
-  // hangs off it.
+  // MapLibre never fires 'load' in jsdom, and the marker taps hang off it.
   for (const handler of mapStub.handlers.load || []) await handler();
-
-  // Stand in for favourites.js: map.js gives up on an empty container, so
-  // without a filler no popup is ever mounted.
-  document.addEventListener('snowdesk:favourite-selected', (event) => {
-    event.detail.container.appendChild(document.createElement('span'));
-  });
 });
 
 afterAll(() => {
@@ -278,14 +293,35 @@ beforeEach(() => {
   fits.length = 0;
   hitFeatures = [FAVOURITE_FEATURE];
   rail.reset();
+  window.pwaPlaceSheet.close();
 });
 
-describe('the anchored detail popup and the shared registry', () => {
-  it('registers itself, so any other overlay can close it', () => {
-    expect(window.pwaMapOverlays.names()).toContain('map-detail-popup');
+describe('a favourite pin opens the place sheet (SNOW-1519)', () => {
+  /** @returns {HTMLElement} */
+  const placeSheet = () => /** @type {HTMLElement} */ (document.getElementById('place-sheet'));
+
+  it('opens the place sheet for the pin on a desktop, and mounts no popup', () => {
+    // pwaPlaceSheet is frozen, so the open is read off the sheet's own
+    // announcement rather than a spy.
+    const seen = [];
+    const record = (/** @type {Event} */ ev) => seen.push(/** @type {CustomEvent} */ (ev).detail);
+    document.addEventListener('snowdesk:place-sheet-changed', record);
+    try {
+      tapTheFavouritePin(mapStub);
+    } finally {
+      document.removeEventListener('snowdesk:place-sheet-changed', record);
+    }
+
+    expect(seen).toContainEqual({ kind: 'favourite', id: 'f-1' });
+    expect(placeSheet().hasAttribute('hidden')).toBe(false);
+    expect(window.fetch).toHaveBeenCalledWith(
+      '/partials/place-sheet/favourite/f-1/',
+      expect.anything(),
+    );
+    expect(popups).toEqual([]);
   });
 
-  it('closes every other overlay as it opens', () => {
+  it('replaces another open sheet through the shared overlay controller', () => {
     const sheet = { open: true };
     window.pwaMapOverlays.register('a-sheet', {
       isOpen: () => sheet.open,
@@ -294,17 +330,22 @@ describe('the anchored detail popup and the shared registry', () => {
 
     tapTheFavouritePin(mapStub);
 
-    expect(openPopup()).not.toBeNull();
+    expect(placeSheet().hasAttribute('hidden')).toBe(false);
     expect(sheet.open).toBe(false);
   });
 
   it('is closed when another overlay opens', () => {
     tapTheFavouritePin(mapStub);
-    expect(openPopup()).not.toBeNull();
+    expect(placeSheet().hasAttribute('hidden')).toBe(false);
 
     window.pwaMapOverlays.opening('a-sheet');
 
-    expect(openPopup()).toBeNull();
+    expect(placeSheet().hasAttribute('hidden')).toBe(true);
+  });
+
+  it('registers no anchored detail popup with the overlay registry', () => {
+    expect(window.pwaMapOverlays.names()).not.toContain('map-detail-popup');
+    expect(window.pwaMapOverlays.names()).toContain('place-sheet');
   });
 });
 

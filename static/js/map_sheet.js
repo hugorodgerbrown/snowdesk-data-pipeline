@@ -34,7 +34,7 @@
  * ``window.pwaMapOverlays`` (static/js/map_overlay_exclusivity.js) under
  * the sheet's own DOM id, and announces every open through it — so
  * opening either sheet closes the layers menu, the downloads sheet and
- * any anchored detail popup, and each of those closes this one. Both
+ * the place sheet, and each of those closes this one. Both
  * sheets get that from ``attach``; neither names a sibling.
  *
  * The teardown — deactivate the place-picker, empty the sheet — runs on

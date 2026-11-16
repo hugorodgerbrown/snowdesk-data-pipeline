@@ -1,13 +1,15 @@
 /*
  * tests/js/test_map_favourite_deep_link.js — /map/?favourite=<uuid> flies to
- * that favourite's pin and opens its popup (SNOW-711, static/js/map.js).
+ * that favourite's pin and opens its place sheet (SNOW-711, static/js/map.js;
+ * the sheet on every width since SNOW-1519).
  *
- * The deep link is the map half of the favourite detail card's crosshair
- * link, and its whole promise is that following it is indistinguishable
- * from tapping the pin: the same popup, built by the same activateFavourite
- * the pin's own tap handler calls. So this suite asserts on the two things
- * that promise is made of — where the camera went, and what was mounted in
- * the popup — rather than on any internal the deep-link code owns.
+ * The deep link's whole promise is that following it is indistinguishable
+ * from tapping the pin: the same place sheet, opened by the same
+ * activateFavourite the pin's own tap handler calls. So this suite asserts
+ * on the two things that promise is made of — where the camera went, and
+ * what `window.pwaPlaceSheet.open` was asked for — rather than on any
+ * internal the deep-link code owns. On a desktop as on a phone it mounts no
+ * MapLibre popup: the anchored one a desktop click opened is gone.
  *
  * Most of the cases are things that must NOT happen, and each is a way the
  * feature could ship looking correct:
@@ -200,27 +202,37 @@ async function waitFor(predicate, timeoutMs = 1000) {
 /**
  * Boot the map bundle at `url` and let its async boot work settle.
  *
- * Stands in for favourites.js as well as for MapLibre: activateFavourite
- * hands out an empty [data-favourite-detail] container over
- * snowdesk:favourite-selected and bails unless something fills it, so the
- * listener here is what makes a mounted popup observable at all.
+ * Stands in for map_place_sheet.js as well as for MapLibre: the place
+ * sheet is a separate module, so `window.pwaPlaceSheet` is a stub that
+ * records each open and takes it, as the real one does on every width.
+ * The viewport is a desktop's (`matchMedia` matches `sm`), the width a
+ * popup used to answer on.
  *
  * @param {string} url - The address the visitor arrives on.
  * @param {boolean} eligible - Whether the visitor may see favourites at all
  *   (`data-favourites-eligible`); false is an anonymous or ineligible
  *   visitor guessing the URL.
  * @returns {Promise<object>} The stub map, the recorded flights and popups,
- *   and the UUIDs favourites.js was asked to render.
+ *   and the places the sheet was asked to open.
  */
 async function bootAt(url, eligible = true) {
   window.history.replaceState({}, '', url);
   buildFixture(eligible);
 
-  const record = { flights: [], popups: [], selected: [] };
-  document.addEventListener('snowdesk:favourite-selected', (event) => {
-    record.selected.push(event.detail.uuid);
-    event.detail.container.appendChild(document.createTextNode(event.detail.name));
-  });
+  const record = { flights: [], popups: [], opened: [] };
+  vi.stubGlobal('matchMedia', (query) => ({
+    matches: /min-width/.test(String(query)),
+    media: query,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  window.pwaPlaceSheet = {
+    open: (place) => { record.opened.push(place); return true; },
+    close: () => {},
+    point: () => null,
+  };
 
   const mapStub = stubMapLibre(record);
   vi.stubGlobal('fetch', vi.fn((input) => {
@@ -254,6 +266,7 @@ function emitSourceData(map, sourceId = 'favourites') {
 
 afterAll(() => {
   vi.unstubAllGlobals();
+  delete window.pwaPlaceSheet;
   delete globalThis.maplibregl;
   window.history.replaceState({}, '', '/');
 });
@@ -263,19 +276,21 @@ beforeEach(() => {
 });
 
 describe('/map/?favourite=<uuid>', () => {
-  it('flies to the pin and opens the popup the pin\'s own tap opens', async () => {
+  it('flies to the pin and opens the place sheet the pin\'s own tap opens, on a desktop', async () => {
     const booted = await bootAt(`/map/?favourite=${TARGET_UUID}`);
 
     emitSourceData(booted.map);
 
     expect(booted.flights).toEqual([{ center: TARGET_COORDS, zoom: 11 }]);
-    // The popup is anchored to the pin, and its body is the container
-    // favourites.js filled — i.e. it came through activateFavourite, which
-    // is the whole point of not having a second popup path.
-    expect(booted.selected).toEqual([TARGET_UUID]);
-    expect(booted.popups).toHaveLength(1);
-    expect(booted.popups[0].lngLat).toEqual(TARGET_COORDS);
-    expect(booted.popups[0].node.textContent).toBe('Cabane du Mont Fort');
+    // Through activateFavourite, the pin tap's own path: the sheet is asked
+    // for this favourite, and no MapLibre popup is mounted (SNOW-1519).
+    expect(booted.opened).toEqual([{
+      kind: 'favourite',
+      id: TARGET_UUID,
+      name: 'Cabane du Mont Fort',
+      createdAt: '2026-02-02T08:00:00+00:00',
+    }]);
+    expect(booted.popups).toEqual([]);
   });
 
   it('strips the parameter so a later refetch cannot re-fire it', async () => {
@@ -299,12 +314,12 @@ describe('/map/?favourite=<uuid>', () => {
 
     expect(booted.flights).toEqual([]);
     expect(booted.popups).toEqual([]);
-    expect(booted.selected).toEqual([]);
+    expect(booted.opened).toEqual([]);
   });
 
   it('does nothing for a uuid the collection does not hold', async () => {
     // A deleted favourite, or one belonging to another user — the URL is
-    // guessable, and neither case may produce a popup, a camera move, or
+    // guessable, and neither case may produce a sheet, a camera move, or
     // any hint that the UUID was or was not real.
     const booted = await bootAt('/map/?favourite=ffffffff-9999-4444-8888-000000000009');
 
@@ -312,7 +327,7 @@ describe('/map/?favourite=<uuid>', () => {
 
     expect(booted.flights).toEqual([]);
     expect(booted.popups).toEqual([]);
-    expect(booted.selected).toEqual([]);
+    expect(booted.opened).toEqual([]);
   });
 
   it('does nothing for a visitor who may not see favourites at all', async () => {
@@ -348,6 +363,7 @@ describe('/map/?favourite=<uuid>', () => {
     expect(localStorage.getItem(FAVOURITES_KEY)).toBe('true');
     expect(window.pwaFavouritesOverlay.isEnabled()).toBe(true);
     expect(booted.flights).toEqual([{ center: TARGET_COORDS, zoom: 11 }]);
-    expect(booted.popups).toHaveLength(1);
+    expect(booted.opened.map((place) => place.id)).toEqual([TARGET_UUID]);
+    expect(booted.popups).toEqual([]);
   });
 });

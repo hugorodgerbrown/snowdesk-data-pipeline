@@ -22,7 +22,7 @@
  * incidental to it. What the rail then shows (the name, the figures, the
  * profile) is tests/js/test_route_rail.js's.
  *
- * Booting map.js in jsdom follows tests/js/test_map_detail_popup_exclusivity.js's
+ * Booting map.js in jsdom follows tests/js/test_map_marker_tap_exclusivity.js's
  * pattern — see its header for the rationale.
  */
 
@@ -368,9 +368,9 @@ describe('tapping a saved route', () => {
     installedLayers.add('favourites-pin');
     favouriteUnderPoint = true;
 
-    // The rail does not open. The favourite's own popup needs favourites.js to
-    // fill its container (see activateFavourite), and this suite does not
-    // load it — so "nothing mounted" is exactly the favourite winning.
+    // The rail does not open. The favourite's own surface is the place sheet
+    // (activateFavourite, SNOW-1519), which this suite does not load — so
+    // "nothing mounted" is exactly the favourite winning.
     expect(tapAt(LINE_Y)).toBeUndefined();
   });
 
