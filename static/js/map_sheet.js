@@ -1573,6 +1573,14 @@
       // the right shape.
       window.pwaOverlayBounds?.positionSheet(el);
       if (detents) detents.open({ from: cardFrom });
+      // A sheet landing at PEEK has nothing to wait for: peek is the title
+      // row (--map-sheet-peek), whatever the body, so it neither holds the
+      // old height nor glides down from it. A glide is a height
+      // transition, which runs on the main thread, and the work a region
+      // pick starts held it at the old height as a tall empty card for up
+      // to two seconds on staging (16 Nov 2026). It drops in place instead.
+      var atPeek = handover && el.getAttribute('data-detent') === 'peek';
+      if (atPeek) hold = false;
       // What the owner painted before opening (its loading line) and the
       // handle put back on the way in are not the body landing.
       if (swaps) swaps.takeRecords();
@@ -1581,6 +1589,11 @@
         if (!handover) el.style.height = from + 'px';
         holding = true;
         holdTimer = window.setTimeout(releaseHold, HOLD_MS);
+      } else if (atPeek) {
+        el.style.transition = 'none';
+        el.style.removeProperty('height');
+        void el.offsetHeight;
+        afterTwoFrames(function () { el.style.removeProperty('transition'); });
       } else if (handover) {
         // Laid out at the old height, then let go: the detent's own height
         // takes over through the sheet's height transition.
@@ -1670,10 +1683,42 @@
     };
   }
 
+  // How long the "?" card's glide from a handed-over height runs: the
+  // detent sheets' own height transition (map.css, the phone card block).
+  var TAKE_OVER_MS = 240;
+
+  /**
+   * Show a card with no detents (the "?" menu) in the place of the sheet
+   * that just handed off (Hugo, 16 Nov 2026: a switch swaps in place). It
+   * skips its own fade-in, which showed the map through it, starts at the
+   * height the sheet going stood at, and glides once to its own. With no
+   * hand-off, or off a phone, it opens as it is.
+   *
+   * @param {HTMLElement} el The card, already shown.
+   */
+  function takeOver(el) {
+    var taken = takeHandOff(true);
+    if (!taken || !taken.height || !isPhone()) return;
+    el.style.animation = 'none';
+    if (reducedMotion()) return;
+    var own = el.getBoundingClientRect().height;
+    if (!own || Math.abs(own - taken.height) <= 1) return;
+    el.style.transition = 'none';
+    el.style.height = taken.height + 'px';
+    void el.offsetHeight;
+    el.style.transition = 'height ' + TAKE_OVER_MS + 'ms cubic-bezier(0.32, 0.72, 0, 1)';
+    el.style.height = own + 'px';
+    window.setTimeout(function () {
+      el.style.removeProperty('transition');
+      el.style.removeProperty('height');
+    }, TAKE_OVER_MS + 40);
+  }
+
   window.MapSheet = {
     attach: attach,
     bindDetents: bindDetents,
     handOff: handOff,
+    takeOver: takeOver,
     toast: toast,
     canQueueMutations: canQueueMutations,
   };

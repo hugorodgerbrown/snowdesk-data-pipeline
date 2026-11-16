@@ -87,6 +87,14 @@ describe('opening and closing', () => {
     expect(menu().hidden).toBe(true);
   });
 
+  it('fades in again on the next open after a switch skipped its fade', () => {
+    request();
+    const card = /** @type {HTMLElement} */ (menu().querySelector('.map-tour-offer-card'));
+    card.style.animation = 'none';
+    request();
+    expect(card.style.animation).toBe('');
+  });
+
   it('closes when another overlay opens', () => {
     request();
     window.pwaMapOverlays.opening('basemap-menu');

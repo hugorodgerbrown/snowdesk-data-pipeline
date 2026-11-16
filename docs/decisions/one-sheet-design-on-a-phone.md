@@ -49,6 +49,14 @@ pin, region, weather, rest zone, the route rail):
   the fit of its loading line, so a switch shrank and grew back, and Help
   and Saved rose a second time, which read as the sheet closing and
   reopening.
+- **The "?" card takes over too, and peek drops in place** (staging, 16 Nov
+  2026). The "?" menu has no detents, so a tab switch into it calls
+  `MapSheet.takeOver`: it skips its own fade-in (`map-tour-offer-in`, which
+  showed the map through it), starts at the height handed to it and glides
+  once to its own. An object sheet handed over to land at PEEK drops there
+  in place with no hold and no glide: peek is the title row whatever the
+  body, and a height glide runs on the main thread, which a region pick
+  keeps busy, so it showed a tall empty card for up to two seconds.
 - **A first open lands at its fit.** A card's first detent lands with no
   height transition, and a card is measured stood at its room
   (`heightsAtRoom`), because its scroll region stretches to the card and
