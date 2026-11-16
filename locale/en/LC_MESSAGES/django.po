@@ -3569,7 +3569,7 @@ msgstr ""
 msgid "Open Saved"
 msgstr ""
 
-msgid "Your places, routes, trips and observations."
+msgid "Your places, routes, trips, observations and downloads."
 msgstr ""
 
 msgid "Open observations"
@@ -7007,9 +7007,9 @@ msgstr ""
 
 msgid ""
 "Places lists the regions and resorts you follow, with the pins you dropped "
-"in each. Saved also holds your routes, trips and observations, one tab each. "
-"The \"Show on the map\" switch at the foot draws your pins, as the Places "
-"row in the layers menu does."
+"in each. Saved also holds your routes, trips, observations and the areas "
+"downloaded to this device, one tab each. The \"Show on the map\" switch at "
+"the foot draws your pins, as the Places row in the layers menu does."
 msgstr ""
 
 msgid ""
