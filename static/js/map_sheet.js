@@ -263,6 +263,21 @@
     return Math.min(0, bottom + padding - box.bottom);
   }
 
+  /**
+   * Run `fn` once two animation frames have painted (at once without rAF).
+   *
+   * @param {function(): void} fn
+   */
+  function afterTwoFrames(fn) {
+    if (typeof window.requestAnimationFrame !== 'function') {
+      fn();
+      return;
+    }
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(fn);
+    });
+  }
+
   // Space kept below the peek element's bottom edge, matching the sheet's
   // own top padding so the summary sits centred in what shows. The sheet's
   // computed bottom padding wins when larger: on a phone with a home
@@ -845,12 +860,42 @@
     }
 
     /**
+     * A card's heights, measured with the card stood at its full room.
+     *
+     * A card's scroll region stretches to the card, so what it measures
+     * depends on the height the card stands at: read where a card still
+     * gliding stands, it under-read and chased its fit up a few pixels a
+     * frame (its children resize with it, and each resize re-fits). Stood
+     * at its room for the read, the card reads its content the same at any
+     * height. Nothing paints in between, and a glide under way carries on
+     * from where it stood: the card is pinned there with no transition
+     * before the transition comes back.
+     *
+     * @returns {{ peek: number, half: number, full: number }}
+     */
+    function heightsAtRoom() {
+      var height = el.style.height;
+      var transition = el.style.transition;
+      var standing = el.getBoundingClientRect().height;
+      el.style.transition = 'none';
+      el.style.height = 'var(--map-sheet-room)';
+      var measured = heights();
+      if (standing > 0) {
+        el.style.height = standing + 'px';
+        void el.offsetHeight;
+      }
+      el.style.transition = transition;
+      el.style.height = height;
+      return measured;
+    }
+
+    /**
      * Write the measured height of one detent onto the sheet.
      *
      * @param {string} name
      */
     function fit(name) {
-      var measured = heights();
+      var measured = card ? heightsAtRoom() : heights();
       if (!Object.prototype.hasOwnProperty.call(measured, name)) return;
       var value = measured[name] + 'px';
       var prop = '--sheet-' + name + '-height';
@@ -882,7 +927,17 @@
       // opens a resort at HALF, a saved pin at PEEK; Hugo, 27 Oct 2026).
       initial = core.initialDetent(detents, el.getAttribute('data-detent-initial'));
       var detent = carried && detents.indexOf(carried.detent) !== -1 ? carried.detent : null;
+      // A card's first detent lands at once, not by a height transition:
+      // the browser holds the height the card stood at before it (the
+      // 50dvh cap, or its bare loading line) as the start, and animating
+      // from there grew the card from the foot of the screen, or to half
+      // the screen and back, on every first open.
+      var landing = card && !current;
+      if (landing) el.style.transition = 'none';
       set(detent || /** @type {string} */ (initial));
+      // Back on once two frames have painted: the owner's own changes on
+      // the way in (the loading line, the card marks) land with it.
+      if (landing) afterTwoFrames(function () { el.style.removeProperty('transition'); });
       var from = (carried && carried.height) || (options && options.from) || 0;
       if (card && from > 0 && isPhone() && !reducedMotion()) holdCard(from);
     }

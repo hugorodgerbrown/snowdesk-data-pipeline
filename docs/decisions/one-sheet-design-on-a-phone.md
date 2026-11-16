@@ -49,6 +49,12 @@ pin, region, weather, rest zone, the route rail):
   the fit of its loading line, so a switch shrank and grew back, and Help
   and Saved rose a second time, which read as the sheet closing and
   reopening.
+- **A first open lands at its fit.** A card's first detent lands with no
+  height transition, and a card is measured stood at its room
+  (`heightsAtRoom`), because its scroll region stretches to the card and
+  reads differently at every height. Before this, Saved grew to half the
+  screen and shrank back to its fit on every first open, and a read taken
+  mid-glide chased the fit up a few pixels a frame.
 - **History.** Full was 75dvh for the cards, and the object sheets were
   flush to the foot with a peek measured to their own `data-sheet-peek`
   summary, until 15 Nov 2026: three sheets at full stood at three heights,

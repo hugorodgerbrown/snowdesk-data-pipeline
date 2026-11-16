@@ -1295,6 +1295,42 @@ describe('the card variant (SNOW-1486)', () => {
     expect(b.sheet.style.height).toBe('');
   });
 
+  it('a card first opens at its fit, with no height transition from the cap', async () => {
+    const card = cardSheet();
+    /** @type {string[]} */
+    const transitions = [];
+    const setAttribute = card.sheet.setAttribute.bind(card.sheet);
+    card.sheet.setAttribute = (name, value) => {
+      if (name === 'data-detent') transitions.push(card.sheet.style.transition);
+      setAttribute(name, value);
+    };
+    card.controller.open();
+    // The detent landed while the transition was off; it stays off for the
+    // first frames the owner paints on the way in, then comes back.
+    expect(transitions[0]).toBe('none');
+    expect(card.sheet.style.transition).toBe('none');
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(card.sheet.style.transition).toBe('');
+  });
+
+  it('measures a card at its room, whatever height it stands at', () => {
+    const card = cardSheet();
+    /** @type {string[]} */
+    const heldAt = [];
+    const child = document.createElement('div');
+    child.getBoundingClientRect = () => {
+      heldAt.push(card.sheet.style.height);
+      return /** @type {DOMRect} */ ({ top: 600, bottom: 700, height: 100, left: 0, right: 0, width: 0 });
+    };
+    card.sheet.appendChild(child);
+    card.sheet.style.height = '40px';
+    card.controller.open();
+    expect(heldAt.length).toBeGreaterThan(0);
+    expect(heldAt.every((height) => height === 'var(--map-sheet-room)')).toBe(true);
+    // The read leaves the height it found.
+    expect(card.sheet.style.height).toBe('40px');
+  });
+
   it('a card opening over an object sheet takes its height and does not rise', () => {
     document.body.innerHTML += `<div id="object" data-overlay hidden tabindex="-1" data-detents="peek,half,full"></div>`;
     const objectSheet = /** @type {HTMLElement} */ (document.getElementById('object'));
