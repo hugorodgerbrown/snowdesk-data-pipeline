@@ -4,8 +4,9 @@
  *
  * map.js calls `pwaPlaceSheet.open()` for a resort or a saved pin; on a
  * phone the sheet opens at peek and fetches the body. On a desktop it opens
- * for a resort (SNOW-1161, which retired the resort popup) and declines a
- * saved pin, so map.js keeps that pin's popup. A newer open drops an older answer, a
+ * for a resort (SNOW-1161, which retired the resort popup) and for a saved
+ * pin (SNOW-1519, which retired the pin's popup), and declines a kind it
+ * cannot load. A newer open drops an older answer, a
  * failed fetch falls back to what the map already holds, the date follows
  * the scrubber, and the saved pin's Share and Delete act from inside the
  * sheet. While the timeline plays (SNOW-1239) the sheet stays open under a
@@ -121,9 +122,45 @@ describe('opening', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/resort/verbier/');
   });
 
-  it('declines a saved pin on a desktop, so map.js keeps its popup', () => {
+  it('opens a saved pin on a desktop too, as the inset panel (SNOW-1519)', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
-    expect(window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' })).toBe(false);
+    expect(window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' })).toBe(true);
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/favourite/abc-123/');
+  });
+
+  it("keeps a saved pin's sheet open when the window widens or narrows (SNOW-1519)", () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    window.dispatchEvent(new Event('resize'));
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    window.dispatchEvent(new Event('resize'));
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('swaps a saved pin for a resort on a desktop without closing (SNOW-1519)', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    fetchMock
+      .mockImplementationOnce(() => answer(FAVOURITE_BODY))
+      .mockImplementationOnce(() => answer(RESORT_BODY));
+    window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123', name: 'Lac des Vaux' });
+    await settle();
+    expect(sheet.textContent).toContain('Lac des Vaux');
+    expect(window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier', name: 'Verbier' })).toBe(true);
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    await settle();
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    expect(sheet.textContent).toContain('Verbier');
+    expect(sheet.textContent).not.toContain('Lac des Vaux');
+    expect(fetchMock.mock.calls[1][0]).toBe('/partials/place-sheet/resort/verbier/');
+  });
+
+  it('declines a kind it cannot load, on every width', () => {
+    expect(window.pwaPlaceSheet.open({ kind: 'observation', id: 'x' })).toBe(false);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    expect(window.pwaPlaceSheet.open({ kind: 'observation', id: 'x' })).toBe(false);
     expect(sheet.hasAttribute('hidden')).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -823,8 +860,7 @@ describe('snowdesk:place-sheet-changed', () => {
   });
 
   it('says nothing for a place it declines', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
-    window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' });
+    window.pwaPlaceSheet.open({ kind: 'observation', id: 'abc-123' });
     expect(seen).toEqual([]);
   });
 });
