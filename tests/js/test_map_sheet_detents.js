@@ -1328,7 +1328,12 @@ describe('the card variant (SNOW-1486)', () => {
     expect(objectSheet.getAttribute('data-detent')).toBe('peek');
   });
 
-  it('a card switch holds the height the last card stood at until the body lands', async () => {
+  /**
+   * Open card-b as a switch from card-a, which stood at 332px.
+   *
+   * @param {string} [content] Markup card-b's owner paints on the way in.
+   */
+  function switchCards(content = '') {
     const a = cardSheet('card-a');
     const b = cardSheet('card-b');
     a.controller.open();
@@ -1336,34 +1341,61 @@ describe('the card variant (SNOW-1486)', () => {
     window.MapSheet.handOff();
     a.controller.close();
     b.controller.open();
-    // The loading line its owner painted on the way in does not let go.
-    b.sheet.insertAdjacentHTML('beforeend', '<p>Loading…</p>');
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (content) b.sheet.insertAdjacentHTML('beforeend', content);
+    return b;
+  }
+  const frames = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+  it('a card switch holds the height the last card stood at while a loading line is up', async () => {
+    const b = switchCards('<p data-sheet-loading>Loading…</p>');
+    await frames();
     expect(b.sheet.style.height).toBe('332px');
-    // The body landing, after this task, does: one move to its own fit.
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    b.sheet.insertAdjacentHTML('beforeend', '<div><p>Rows</p></div>');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The body replacing the line: one move to its own fit.
+    b.sheet.querySelector('[data-sheet-loading]').replaceWith(Object.assign(document.createElement('div'), { textContent: 'Rows' }));
+    await frames();
     expect(b.sheet.style.height).toBe('');
   });
 
-  it('a card switch waits out a slow body, rather than falling to its loading line', () => {
+  it('a card switch holds while an HTMX request from inside it is in flight, landed or failed', async () => {
+    const b = switchCards('<div data-rows><p>Loading…</p></div>');
+    const rows = b.sheet.querySelector('[data-rows]');
+    // htmx.ajax() with a target and no source fires on document.body, the
+    // target in the detail (htmx 2.0.4); another card's request is not it.
+    const xhr = {};
+    const other = {};
+    const fire = (type, detail) => document.body.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
+    fire('htmx:beforeSend', { target: rows, xhr });
+    fire('htmx:beforeSend', { target: document.body, xhr: other });
+    await frames();
+    expect(b.sheet.style.height).toBe('332px');
+    // A failed request swaps nothing, and lets go all the same.
+    fire('htmx:afterRequest', { target: rows, xhr });
+    await frames();
+    expect(b.sheet.style.height).toBe('');
+  });
+
+  it('a card switch lets go at once of a body painted on the way in (a sign-in prompt)', async () => {
+    const b = switchCards('<p>Sign in to save places</p>');
+    expect(b.sheet.style.height).toBe('332px');
+    await frames();
+    expect(b.sheet.style.height).toBe('');
+  });
+
+  it('a card switch waits out a slow body, and warns if the backstop lets go', () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const a = cardSheet('card-a');
-      const b = cardSheet('card-b');
-      a.controller.open();
-      stubHeight(a.sheet, 332);
-      window.MapSheet.handOff();
-      a.controller.close();
-      b.controller.open();
-      // Today's rows two seconds away on a slow phone: still held.
+      const b = switchCards('<p data-sheet-loading>Loading today…</p>');
+      // Today's cards two seconds away on a slow phone: still held.
       vi.advanceTimersByTime(2000);
       expect(b.sheet.style.height).toBe('332px');
-      // Only a body that never comes lets go on the clock.
+      expect(warn).not.toHaveBeenCalled();
+      // Only a body that never comes lets go on the clock, and says so.
       vi.advanceTimersByTime(3100);
       expect(b.sheet.style.height).toBe('');
+      expect(warn).toHaveBeenCalledWith('[MapSheet] #card-b held for its body until the backstop');
     } finally {
+      warn.mockRestore();
       vi.useRealTimers();
     }
   });
