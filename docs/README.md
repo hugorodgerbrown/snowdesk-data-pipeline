@@ -2,7 +2,7 @@
 name: README
 description: Index of every doc, decision record and runbook by topic and code symbol; the router bin/docs-lint checks
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # Documentation index
@@ -168,7 +168,7 @@ Read these when working in the relevant area:
 | Why UI icons are `_icon_*.html` stroke partials (24×24, stroke-2, currentColor; the three Font Awesome filled glyphs are the named exception) | [`docs/decisions/ui-icons-are-house-stroke-partials.md`](decisions/ui-icons-are-house-stroke-partials.md) |
 | Account-area navigation (no sub-nav; menu is the navigation) | [`docs/decisions/account-area-navigation-lives-in-the-nav-menu.md`](decisions/account-area-navigation-lives-in-the-nav-menu.md) |
 | Why the installed phone app has a bottom tab bar (Map · Today · Saved · Help; Today opens the Today card, `today_seen.js`; display-mode standalone under 640px; `_app_tabbar.html`, `app_tabbar.js`, `app_tabbar_state`, tab panels, Saved tabs Places / Routes / Trips / Observations, `_saved_tabs.html`, `_saved_add_roundel.html`, `data-saved-go`, `_trip_route_picker.html`, Plan a trip from, `_trips_surface.html`, `trips_panel.js`, `pwaTripsSheet`, `trips:panel_list`, `trips:rename`, Help opens the ? menu, Map key, `pwaMapHelpMenu`, `pwaMapLegend`, `saved_panel.js`, `pwaSavedPanel`, `.app-only`, `.app-hidden`, `_map_layers_downloads_row.html`, `_account_menu_items.html`, `?panel=`) | [`docs/decisions/the-installed-phone-app-has-a-tab-bar.md`](decisions/the-installed-phone-app-has-a-tab-bar.md) |
-| Why Saved is one panel on every screen (the star roundel opens Places / Routes / Trips / Observations; `saved_panel.js`, `pwaSavedPanel`, `snowdesk:saved-panel-change`, `data-report-direct`, filled star, `aria-expanded`, docked left, binoculars start a report, `favourites:list` retired; SNOW-1481) | [`docs/decisions/saved-is-one-panel-on-every-screen.md`](decisions/saved-is-one-panel-on-every-screen.md) |
+| Why Saved is one panel on every screen (the star roundel opens Places / Routes / Trips / Observations; `saved_panel.js`, `pwaSavedPanel`, `snowdesk:saved-panel-change`, `data-report-direct`, filled star, `aria-expanded`, docked left, binoculars open Saved › Observations, `favourites:list` retired; SNOW-1481, SNOW-1515) | [`docs/decisions/saved-is-one-panel-on-every-screen.md`](decisions/saved-is-one-panel-on-every-screen.md) |
 | Why every map sheet is one card with one height mechanic on a phone (`_overlay_sheet.html` `card`, `data-sheet-card`, `data-sheet-fit`, shared peek `--map-sheet-peek`, half only when content earns it, full to just under the date row, `--map-sheet-top`, `--map-sheet-room`, `MapSheet` `heights()` / `reachable()`, `_sheet_header.html` `lead_template` grid and `handle`, "Saved items", `MapSheet.handOff` on a tab switch, `#map-help-menu` drag to close; SNOW-1486) | [`docs/decisions/one-sheet-design-on-a-phone.md`](decisions/one-sheet-design-on-a-phone.md) |
 | Feature flags and switches (django-waffle; waffle_flags.json, waffle_switches.json, the scheduled jobs' schedule_<job id> switches) | [`docs/feature-flags.md`](feature-flags.md) |
 | Which test layer to use; the e2e cap; Playwright + Vitest harnesses | [`docs/client-side-tests.md`](client-side-tests.md) |

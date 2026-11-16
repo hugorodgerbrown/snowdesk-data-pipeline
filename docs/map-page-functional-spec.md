@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # Map page — functional specification
@@ -758,7 +758,7 @@ toggle** (`.map-control-group`; why:
 | the map (`#map-control-group-map`) | Locate me (`#locate-toggle`) | **yes** |
 | the map | Layers (`#basemap-pill`) | **yes** |
 | yours (`#map-control-group-yours`) | Saved, the star (`#favourite-add-btn`, SNOW-1481) | no |
-| yours | Field observations (`#report-btn`) — starts a report in one tap; your reports are in Saved › Observations (SNOW-1481) | no |
+| yours | Field observations (`#report-btn`) — opens Saved › Observations, your reports, whose + starts a report (SNOW-1515) | no |
 | yours | Routes (`#route-add-btn`, SNOW-686) | no |
 | yours | Downloads (`_map_custom_download_control.html` — opens the downloads sheet, SNOW-634) | no |
 | foot | Expand / collapse toggle (`#map-controls-toggle`) | **yes** |
@@ -904,7 +904,7 @@ needs: how close the camera is to the next whole zoom.
 
 Downloads, Favourites (Saved, since SNOW-1481), Field observations and
 Routes each open a panel from their own roundel in the bottom-right stack
-(the binoculars start a report instead since SNOW-1481). The four share one shape — a
+(the binoculars open Saved › Observations since SNOW-1515). The four share one shape — a
 header carrying the roundel's own mark, a list of what the user has, and an
 "add" call to action — and **two layouts**, chosen by viewport width at the
 `sm` breakpoint (640px). The weather sheet is built on the same
@@ -958,8 +958,9 @@ left column under search, though its roundel is on the right: an exception
 to "beside what opened it", Hugo's call, so that Saved sits where the
 installed app's Saved sits and the selection column holds the reader's own
 lists as well as what they picked
-([why](decisions/saved-is-one-panel-on-every-screen.md)). The report the
-binoculars start opens in the same sheet.
+([why](decisions/saved-is-one-panel-on-every-screen.md)). The binoculars
+open Saved › Observations (SNOW-1515), and the report form, from its + or
+straight from the hold bar or a region sheet, opens in the same sheet.
 
 **One sheet design below `sm` (SNOW-1486).** In the app and a phone
 browser alike, every map sheet is one card (Saved, Today, Help (the "?"

@@ -1,8 +1,8 @@
 ---
 name: saved-is-one-panel-on-every-screen
-description: Saved panel on every screen — star opens Places · Routes · Trips · Observations, saved_panel.js, docked left, binoculars report
+description: Saved panel on every screen — star opens Places · Routes · Trips · Observations, saved_panel.js, docked left, binoculars open Observations
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-16
 ---
 
 # Saved is one panel on every screen
@@ -32,9 +32,13 @@ does: Places · Routes · Trips · Observations, with a + (SNOW-1481).
   `favourites:places`. The pins-only `favourites:list` is retired, and with
   it the cached paint of that list: offline, Places says it couldn't be
   loaded, as Today does.
-- **The binoculars start a report.** One tap opens the report form
-  (`report.js`), in a sheet marked `data-report-direct` so Saved does not
-  count it as Saved › Observations; the reader's own reports are in Saved.
+- **The binoculars open Saved › Observations** (SNOW-1515). One tap
+  opens the reader's own reports, and the list's + starts a report; a
+  visitor who cannot report gets the list's sign-in or verify-email
+  prompt. SNOW-1481 had the binoculars open the report form directly;
+  SNOW-1515 reversed that. The hold bar's Report and a region's "Report what you
+  see" still open the form directly (`report.js`), in a sheet marked
+  `data-report-direct` so Saved does not count it as Saved › Observations.
 
 **Why.** The app's Saved put the reader's places, routes, trips and
 observations in one place, and a desktop or phone-browser reader had four
@@ -43,9 +47,11 @@ shows. One panel everywhere means one thing to learn. Docking left breaks
 "a surface opens beside its trigger"
 ([`a-panel-opens-beside-what-opened-it.md`](a-panel-opens-beside-what-opened-it.md));
 Hugo chose it so Saved sits in the column that holds the reader's own
-things on a desktop, where the app's Saved sits on a phone. The binoculars
-became one tap because a report is what that roundel is for; the list
-behind it moved to Saved, where the other lists are.
+things on a desktop, where the app's Saved sits on a phone. SNOW-1481 made
+the binoculars start a report in one tap, on the grounds that a report is
+what that roundel is for. SNOW-1515 reversed that: the binoculars open the
+reader's own reports, which start a report in one more tap, and holding the
+map or a region's "Report what you see" stay the direct ways to the form.
 
 **Consequences.**
 
