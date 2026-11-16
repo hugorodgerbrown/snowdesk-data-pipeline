@@ -2772,7 +2772,7 @@ html[data-route-drawing] #map-slopes-notice {
    The sheets' bottom card ("One sheet design on a phone", below, holds its
    insets, cap, corners and shadow), fixed to the viewport, with no detents
    (a roundel panel, docs/design-system.md rule 6). It covers both roundel
-   columns, so × is the way out; Escape and a tap outside still close it.
+   columns, so × is the way out; a tap outside still closes it.
 
    The card cannot lift itself over the right-hand column: it sits inside
    .map-legend (z-index 3), under .map-controls-br (4), and a child's
@@ -7353,10 +7353,11 @@ body.map-framing #map-legend {
    routes, trips and report), Today, the "?" menu (#map-help-menu), the
    layers menu (#basemap-menu) and the map key (#map-legend-card) (both
    SNOW-1517), and every object sheet (resort and pin (#place-sheet),
-   region, weather, rest zone, the route rail). The same 12px inset each side and above the
-   tab bar (the --map-edge-inset-* tokens), the card's corners and the
-   glass shadow; each starts with a grab handle, then its title and × on
-   one row (docs/decisions/one-sheet-design-on-a-phone.md). The object
+   region, weather, rest zone, the route rail). The same 12px inset each
+   side and above the tab bar (the --map-edge-inset-* tokens), the card's
+   corners and the glass shadow; each starts with a grab handle, then its
+   title and × on one row (docs/decisions/one-sheet-design-on-a-phone.md),
+   but for the layers menu and the map key, which have no handle. The object
    sheets were flush to the foot until Hugo chose the inset card for all
    (15 Nov 2026).
 
@@ -7375,8 +7376,8 @@ body.map-framing #map-legend {
    form, the report form (its placing state included) and the saved
    confirmations — and the "?" menu, the layers menu and the map key are
    as tall as their content, never past the date row, and scroll inside
-   past that. Those three are roundel panels: no detents and no handle,
-   and × is the way out.
+   past that. The layers menu and the map key are roundel panels with no
+   detents, and × is the way out.
 
    From 640px none of this applies: Saved docks left under search
    (side="left"), the "?" menu keeps its corner, and the layers menu and
@@ -7528,9 +7529,9 @@ body.map-framing #map-legend {
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
    - The Today card, the four Saved sheets, the "?" menu and the map key
-     its Map key item opens are the phone card on every phone (SNOW-1486, "One sheet design on a phone", and
-     SNOW-1507, "The Today card", above), which the bottom inset lifts
-     above the bar.
+     its Map key item opens are the phone card on every phone (SNOW-1486,
+     "One sheet design on a phone", SNOW-1507, "The Today card", above,
+     and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies outside the installed app on a phone. */
 @media (display-mode: standalone) and (max-width: 639.98px) {
     :root {
