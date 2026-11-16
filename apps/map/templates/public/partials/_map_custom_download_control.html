@@ -44,6 +44,13 @@ has no visual marker: the ring SNOW-658 drew for it was dropped with the
 two-capsule column, where this button is the last of the "yours" capsule
 and takes the capsule's shared glass rather than its own.
 
+SNOW-1516: `aria-expanded` is the roundel's open state — true while the
+downloads sheet is open, painted by static/js/map_downloads_manager.js
+from the sheet's `hidden` — and static/css/map.css inverts the roundel
+then, as it does every panel roundel. It is not `data-overlay-shown`:
+"my panel is open" and "my layer is drawn" are two facts, and only the
+first is drawn.
+
 SNOW-635: dropped the `data-area-label` attribute this element used to
 carry ("Custom area", the display name a completed download recorded onto
 its own `basemap.customArea.name` at download time). Every custom area now
@@ -92,6 +99,7 @@ apps.map.views._downloads_context.
     data-download-rename-url-template="{{ download_rename_url_template }}"
     data-download-forget-url-template="{{ download_forget_url_template }}"
     aria-haspopup="dialog"
+    aria-expanded="false"
     aria-controls="map-downloads-sheet"
     aria-label='{% trans "Manage downloads" %}'
     title='{% trans "Manage downloads" %}'

@@ -30,6 +30,13 @@
  * needed a ring. See
  * docs/decisions/map-controls-are-two-groups-without-an-on-map-marker.md.
  *
+ * NOT THE OPEN STATE. SNOW-1516 inverts a roundel while its PANEL is open,
+ * from ``aria-expanded`` (static/css/map.css), which other modules paint.
+ * That is a different fact from this one — a layer can be drawn with its
+ * panel shut, and a panel open with its layer off — so this module never
+ * reads or writes ``aria-expanded``, and nothing draws this attribute. See
+ * docs/decisions/an-open-panel-inverts-its-roundel.md.
+ *
  * PAINT, not preference. Each bridge's ``isVisible()`` answers from the
  * layers MapLibre is actually drawing (SNOW-658 review), so an overlay the
  * user has switched on but whose data never arrived — offline, first enable,

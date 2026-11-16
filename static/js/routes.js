@@ -102,7 +102,10 @@
  * The roundel's `data-overlay-shown` state (attribute and aria-label; no
  * visual ring since the two-capsule column) follows from the same bridge,
  * painted by static/js/map_roundel_overlay_state.js — nothing here writes
- * it.
+ * it. Nor its `aria-expanded` (SNOW-1516: true while Saved › Routes is on
+ * show, which map.css draws as the inverted roundel): this sheet is a
+ * Saved tab, so static/js/saved_panel.js paints it with the star's and the
+ * binoculars', and one painter keeps the three from disagreeing.
  *
  * UPLOAD IS ONLINE-ONLY, and posts straight to routes:create rather than
  * through window.pwaMutationQueue. The queue persists JSON bodies in

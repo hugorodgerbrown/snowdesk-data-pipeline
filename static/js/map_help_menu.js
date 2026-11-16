@@ -20,6 +20,13 @@
  *                                    which hides that roundel.
  *   Help pages                     → a link to /help/.
  *
+ * THE MENU IS THE "?"'S PANEL (SNOW-1516). `aria-expanded` on the "?" is
+ * true while this menu is open, and static/css/map.css inverts the roundel
+ * then, as it does every panel roundel. Nothing else inverts it: help
+ * mode's `aria-pressed` (map_help_mode.js) stays on while guided sheets are
+ * open, and the coachmark tour is an overlay of its own, so either would
+ * leave two roundels inverted at once.
+ *
  * HELP MODE KEEPS THE ROUNDEL'S PRESS. map_help_mode.js takes every click
  * on the "?" in the capture phase, so nothing else bound to it ever runs;
  * while help mode is off and this menu is on the page, it dispatches

@@ -44,6 +44,10 @@
  * cannot render a Django template). Each panel's own contents are asserted
  * in its own suite; what matters here is only which of them is on screen.
  *
+ * SNOW-1516 runs the same ordered matrix over the roundels: after each
+ * open, exactly the roundel whose panel is up is `aria-expanded` (what
+ * static/css/map.css inverts), and the tour and the zoom flyout light none.
+ *
  * One of the eight hides itself differently, which is the point of asking
  * each surface how to read its own state rather than assuming: the five
  * panels, the coachmark and the zoom flyout use the `hidden` attribute (the
@@ -189,6 +193,8 @@ function buildFixture() {
       <input type="hidden" name="csrfmiddlewaretoken" value="tok">
       <input type="file" id="route-upload-input" name="file">
     </form>
+    <button id="map-custom-download-control" type="button"
+            data-downloads-eligible="true" aria-expanded="false"></button>
     <div id="map-downloads-sheet" hidden tabindex="-1" data-overlay></div>
     <template id="map-downloads-body-template">
       <div><div data-downloads-groups></div>
@@ -417,6 +423,68 @@ describe('the star over the sheet the binoculars open (SNOW-1515)', () => {
     expect(isOpen('report-sheet')).toBe(false);
     expect(isOpen('favourite-sheet')).toBe(false);
   });
+});
+
+/**
+ * SNOW-1516: the roundel each surface inverts while it is open, by its
+ * `aria-expanded`; null for a surface that inverts none (the tour is an
+ * overlay, not the "?"'s panel, and the zoom control is not a panel
+ * roundel).
+ */
+const OWNING_ROUNDEL = {
+  'basemap-menu': 'basemap-toggle',
+  'favourite-sheet': 'favourite-add-btn',
+  'report-sheet': 'report-btn',
+  'map-downloads-sheet': 'map-custom-download-control',
+  'route-sheet': 'route-add-btn',
+  'map-legend-card': 'map-legend-toggle',
+  'map-help-overlay': null,
+  'map-zoom-flyout': null,
+};
+
+/** The panel roundels the open-state block in map.css names. */
+const PANEL_ROUNDELS = [
+  'favourite-add-btn', 'route-add-btn', 'report-btn',
+  'map-custom-download-control', 'basemap-toggle', 'map-help-toggle',
+  'map-legend-toggle',
+];
+
+/** @returns {string[]} The panel roundels marked expanded now. */
+function expandedRoundels() {
+  return PANEL_ROUNDELS.filter(
+    (id) => document.getElementById(id)?.getAttribute('aria-expanded') === 'true',
+  );
+}
+
+describe('one roundel is inverted at a time (SNOW-1516)', () => {
+  it('covers every surface in the matrix', () => {
+    expect(Object.keys(OWNING_ROUNDEL).sort()).toEqual([...SURFACE_NAMES].sort());
+  });
+
+  it('none while nothing is open', () => {
+    expect(expandedRoundels()).toEqual([]);
+  });
+
+  for (const opened of SURFACE_NAMES) {
+    for (const already of SURFACE_NAMES) {
+      if (opened === already) continue;
+      // The star over a Saved tab closes Saved (the cells above).
+      if (
+        opened === 'favourite-sheet'
+        && (already === 'route-sheet' || already === 'report-sheet')
+      ) continue;
+      const owner = OWNING_ROUNDEL[opened];
+
+      it(`only ${owner || 'none'} after ${opened} opens over ${already}`, async () => {
+        openSurface(already);
+        await settle();
+        openSurface(opened);
+        await settle();
+
+        expect(expandedRoundels()).toEqual(owner ? [owner] : []);
+      });
+    }
+  }
 });
 
 describe('the registry alone closes a surface', () => {

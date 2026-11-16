@@ -14,8 +14,14 @@
  *
  *   - THE STAR TOGGLES SAVED. Shut, it opens on the tab last chosen
  *     (sessionStorage, for the session), Places at first; open, it closes
- *     whichever sheet is showing. `aria-expanded` on the star is true while
- *     Saved is open, and map.css draws the filled star then.
+ *     whichever sheet is showing.
+ *   - THE TAB ON SHOW OWNS A ROUNDEL (SNOW-1516). `aria-expanded` is true
+ *     on the roundel for the Saved tab showing, and map.css inverts that
+ *     roundel: the star for Places and Trips, Routes (#route-add-btn) for
+ *     Routes, the binoculars (#report-btn) for Observations. A tab switch
+ *     moves it. A direct report form lights the binoculars too: it is the
+ *     binoculars' sheet, though not Saved. Only this module paints the
+ *     three, so they can never disagree.
  *   - A TAB SWITCHES IN PLACE. Choosing another Saved tab (`saved-tab`
  *     radios) closes one sheet as it opens its sibling in the same task, so
  *     only the content changes; `data-saved-go` does the same from a
@@ -31,11 +37,11 @@
  *     region's "Report what you see" open the report form straight in the
  *     report sheet (report.js), marking it `data-report-direct`; that sheet
  *     is not Saved › Observations until Saved opens it, so the star stays
- *     outline over it. The binoculars open Saved › Observations itself
- *     (SNOW-1515).
+ *     unlit over it (the binoculars light instead). The binoculars open
+ *     Saved › Observations itself (SNOW-1515).
  *   - The four sheets' `hidden` attribute is watched, so however a sheet
  *     opens or closes (its ×, Escape, a row handing off to the map) the
- *     star follows, and `snowdesk:saved-panel-change` tells the tab bar
+ *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
  *     (on every change, a sheet opened and shut in one task included).
  *
  * Loads after the four sheet controllers and before app_tabbar.js
@@ -68,6 +74,18 @@
   if (!sheets.length) return;
 
   var star = document.getElementById('favourite-add-btn');
+
+  /**
+   * The roundel each Saved tab lights while it is on show (SNOW-1516).
+   *
+   * @type {Record<SavedChoice, string>}
+   */
+  var ROUNDEL_IDS = {
+    places: 'favourite-add-btn',
+    routes: 'route-add-btn',
+    trips: 'favourite-add-btn',
+    observations: 'report-btn',
+  };
 
   /** @returns {boolean} The reader is signed in, read off the star. */
   function signedIn() {
@@ -223,13 +241,34 @@
   }
 
   // ---------------------------------------------------------------------
-  // The star, and the tab bar, follow the sheets however they change.
+  // The roundels, and the tab bar, follow the sheets however they change.
   // ---------------------------------------------------------------------
 
-  /** Paint the star's state, and tell the tab bar the sheets changed. */
+  /**
+   * The id of the roundel whose panel is open, or null: the Saved tab on
+   * show, or the binoculars over a direct report form.
+   *
+   * @returns {string|null}
+   */
+  function litRoundelId() {
+    var choice = current();
+    if (choice) return ROUNDEL_IDS[choice];
+    var report = controllerFor('observations');
+    if (report && report.isOpen()) return ROUNDEL_IDS.observations;
+    return null;
+  }
+
+  /**
+   * Paint `aria-expanded` on the three Saved roundels, true on the one
+   * whose panel is open, and tell the tab bar the sheets changed.
+   */
   function paint() {
     var openNow = isOpen();
-    if (star) star.setAttribute('aria-expanded', openNow ? 'true' : 'false');
+    var lit = litRoundelId();
+    ['favourite-add-btn', 'route-add-btn', 'report-btn'].forEach(function (id) {
+      var roundel = document.getElementById(id);
+      if (roundel) roundel.setAttribute('aria-expanded', id === lit ? 'true' : 'false');
+    });
     document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: openNow } }));
   }
 

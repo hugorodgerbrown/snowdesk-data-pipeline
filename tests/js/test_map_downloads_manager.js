@@ -1115,6 +1115,45 @@ describe('opening the sheet', () => {
   });
 });
 
+describe("the roundel's open state (SNOW-1516)", () => {
+  /** @returns {string|null} The frame roundel's aria-expanded. */
+  const expanded = () =>
+    document.getElementById('map-custom-download-control').getAttribute('aria-expanded');
+
+  it('is false while the sheet is shut', async () => {
+    installDownloadsGate({ eligible: true });
+    seed({ 'basemap.regions': REGIONS, 'basemap.budgetMb': 500 });
+    await loadModule();
+    expect(expanded()).toBe('false');
+  });
+
+  it('is true once the sheet opens, and false again once it closes', async () => {
+    installDownloadsGate({ eligible: true });
+    seed({ 'basemap.regions': REGIONS, 'basemap.budgetMb': 500 });
+    await loadModule();
+    openSheet();
+    await settle();
+    expect(expanded()).toBe('true');
+
+    await window.pwaDownloadsManager.toggle();
+    await settle();
+    expect(expanded()).toBe('false');
+  });
+
+  it('follows the sheet however it is hidden', async () => {
+    installDownloadsGate({ eligible: true });
+    seed({ 'basemap.regions': REGIONS, 'basemap.budgetMb': 500 });
+    await loadModule();
+    openSheet();
+    await settle();
+
+    // Framing and the sign-in hand-off hide the sheet directly.
+    document.getElementById('map-downloads-sheet').hidden = true;
+    await settle();
+    expect(expanded()).toBe('false');
+  });
+});
+
 describe('the downloaded-areas overlay bridge (SNOW-645 review)', () => {
   it('does NOT turn the overlay on just because the sheet opened (SNOW-656)', async () => {
     // SNOW-645 called show() unconditionally here, for discoverability. That

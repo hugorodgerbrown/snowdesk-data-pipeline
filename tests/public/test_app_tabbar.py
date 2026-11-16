@@ -704,13 +704,13 @@ class TestTheGate:
         )
         assert "[data-tab-open] {" not in _gated_blocks(self.map_css)
 
-    def test_the_star_is_filled_while_saved_is_open(self) -> None:
-        """Both glyphs are drawn; aria-expanded picks one (SNOW-1481)."""
+    def test_the_star_inverts_rather_than_fills_while_saved_is_open(self) -> None:
+        """SNOW-1516 dropped SNOW-1481's filled star: the open roundel inverts."""
+        assert "map-saved-star--filled" not in self.map_css
         assert re.search(
-            r"#favourite-add-btn\[aria-expanded='true'\] \.map-saved-star--filled \{\s*display: block;",
+            r":is\([^)]*#favourite-add-btn[^)]*\)\[aria-expanded=\"true\"\] \{",
             self.map_css,
         )
-        assert "#favourite-add-btn .map-saved-star--filled," in self.map_css
 
     def test_a_tab_panels_list_runs_down_to_its_foot(self) -> None:
         """No gap and blank card under a long list (SNOW-1479).

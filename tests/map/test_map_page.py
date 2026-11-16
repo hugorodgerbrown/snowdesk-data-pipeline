@@ -268,18 +268,18 @@ def _star(content: str) -> str:
 
 
 @pytest.mark.django_db
-def test_the_star_is_labelled_saved_with_both_glyphs() -> None:
-    """SNOW-1481: the star opens Saved, and is filled while it is open."""
+def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
+    """SNOW-1481: the star opens Saved. SNOW-1516: one outline, never filled."""
     client = Client()
     client.force_login(UserFactory.create())
     star = _star(client.get(reverse("public:map")).content.decode())
 
     assert re.search(r"aria-label=['\"]Saved['\"]", star)
     assert 'aria-expanded="false"' in star
-    assert star.count("<svg") == 2
+    assert star.count("<svg") == 1
     assert 'class="map-saved-star"' in star
-    assert 'class="map-saved-star map-saved-star--filled"' in star
-    assert 'fill="currentColor"' in star
+    assert "map-saved-star--filled" not in star
+    assert 'fill="currentColor"' not in star
     # Four lists, no one layer: no overlay state, and no pins-list URL.
     assert "data-overlay-shown" not in star
     assert "data-favourite-list-url" not in star
@@ -335,6 +335,83 @@ def _uncommented_css(*parts: str) -> str:
     """Read a stylesheet under BASE_DIR with its comments stripped."""
     css = Path(settings.BASE_DIR, *parts).read_text()
     return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+
+
+# SNOW-1516: the panel roundels, each of which inverts while its panel is open.
+PANEL_ROUNDEL_IDS = (
+    "favourite-add-btn",
+    "route-add-btn",
+    "report-btn",
+    "map-custom-download-control",
+    "basemap-toggle",
+    "map-help-toggle",
+    "map-legend-toggle",
+    "map-today-panel-toggle",
+)
+
+
+def _button_open_tag(content: str, element_id: str) -> str:
+    """Return the open tag of the button with ``element_id``, comments and all."""
+    match = re.search(rf'<button\s+(?:[^>]*?\s)?id="{element_id}".*?>', content, re.S)
+    assert match, f"no #{element_id}"
+    return match.group(0)
+
+
+@pytest.mark.django_db
+def test_the_panel_roundels_render_shut() -> None:
+    """
+    SNOW-1516: every panel roundel the page renders shut says so.
+
+    ``aria-expanded`` is the one open-state signal map.css inverts on, so a
+    roundel the server renders must start ``false``; the "?" is the
+    exception, its menu's module adds the attribute with ``aria-controls``.
+    """
+    client = Client()
+    client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    for element_id in PANEL_ROUNDEL_IDS:
+        if element_id == "map-help-toggle":
+            continue
+        assert 'aria-expanded="false"' in _button_open_tag(content, element_id), (
+            element_id
+        )
+
+
+def _open_state_rules(css: str) -> list[str]:
+    """Return every rule in ``css`` whose selector keys on an open roundel."""
+    return [
+        m.group(0)
+        for m in re.finditer(r"[^{}]*\{[^}]*\}", css)
+        if '[aria-expanded="true"]' in m.group(0).split("{")[0]
+        and "#favourite-add-btn" in m.group(0).split("{")[0]
+    ]
+
+
+def test_an_open_panel_inverts_its_roundel_in_tokens() -> None:
+    """
+    SNOW-1516: one block inverts an open roundel, in tokens, on aria-expanded.
+
+    The ink becomes the ground and the card colour the glyph, named through
+    the theme's variables so a theme that moves them moves this; no hex. Every
+    panel roundel is in it, and nothing keys it on ``aria-pressed`` (help mode
+    holds that on while guided sheets are open) or on the star's old filled
+    glyph.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    rules = _open_state_rules(css)
+    assert rules, "the open-state block has gone from map.css"
+    inversion = rules[0]
+    selector, body = inversion.split("{", 1)
+    for element_id in PANEL_ROUNDEL_IDS:
+        assert f"#{element_id}" in selector, element_id
+    assert re.search(r"background:\s*var\(--color-text-1\)", body)
+    assert re.search(r"color:\s*var\(--color-card\)", body)
+    for rule in rules:
+        assert "#" not in rule.split("{", 1)[1], "a raw colour in the open-state block"
+        assert "aria-pressed" not in rule
+    assert "map-saved-star--filled" not in css
+    assert ".map-today-panel-toggle[aria-expanded" not in css
 
 
 def test_hover_affordance_hovers_only_where_a_pointer_can() -> None:

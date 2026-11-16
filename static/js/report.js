@@ -38,6 +38,11 @@
  * direct routes to the form are the map's hold bar (reportAt) and a
  * region's "Report what you see" (openForm).
  *
+ * SNOW-1516: the roundel's `aria-expanded` — true while this sheet is open,
+ * as Saved › Observations or a direct form, which map.css draws as the
+ * inverted roundel — is painted by static/js/saved_panel.js with the other
+ * two Saved roundels', not here: one painter keeps them from disagreeing.
+ *
  * Flow when eligible (authenticated):
  *   1. User taps the floating #report-btn, or [data-panel-add] in Saved ›
  *      Observations.
