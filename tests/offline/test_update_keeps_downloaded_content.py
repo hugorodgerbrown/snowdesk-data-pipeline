@@ -23,17 +23,23 @@ precedence, quota, the budget, complete-or-keep. This holds the one thing it
 cannot: that a real Chromium, real Cache Storage and a real activation
 leave the downloaded pages readable offline.
 
+The subject is fixed to Martigny-Verbier rather than the week's draw: the
+assertion needs a weather sheet inside the downloaded area, and not every
+drawn region has one (2026-W47 drew CH-7124, Val Suot, which has none).
+
 Scenario: D1, P4
 """
 
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import pytest
 
 from apps.core.sw_shell import served_cache_version
-from tests.offline.conftest import OfflineMapPage
+from tests.offline.conftest import OfflineMapPage, martigny_verbier_subject
+from tests.offline.fuzz import OfflineSubject
 
 # What the download writes, as paths: a region's bulletin for a day
 # (``areaContentURLs`` in basemap_download_core.js) and a weather sheet dated
@@ -61,6 +67,15 @@ _APPLY_UPDATE_JS = """async () => {
     }
     return next.state;
 }"""
+
+
+@pytest.fixture()
+def subject(django_db_blocker: Any, _load_offline_dataset: None) -> OfflineSubject:
+    """Martigny-Verbier, whose download always holds a weather sheet.
+
+    Overrides the conftest's seeded ``subject`` for this module only.
+    """
+    return martigny_verbier_subject(django_db_blocker)
 
 
 @pytest.mark.usefixtures("_load_offline_dataset")

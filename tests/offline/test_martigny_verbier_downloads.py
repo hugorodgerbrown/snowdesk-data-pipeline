@@ -34,10 +34,8 @@ from playwright.sync_api import expect
 from waffle.models import Flag
 
 from apps.core.sw_shell import served_cache_version
-from tests.offline.conftest import OfflineMapPage
+from tests.offline.conftest import OfflineMapPage, martigny_verbier_subject
 from tests.offline.fuzz import OfflineSubject
-
-_REGION_ID = "CH-4115"
 
 # Every rollout flag that changes the map page, on for everyone.
 _FLAGS = ("map_beyond_switzerland", "map_3d", "map_modes", "route_drawing")
@@ -67,28 +65,7 @@ def subject(django_db_blocker: Any, _load_offline_dataset: None) -> OfflineSubje
 
     Overrides the conftest's seeded ``subject`` for this module only.
     """
-    from apps.regions.models import MicroRegion
-
-    with django_db_blocker.unblock():
-        region = MicroRegion.objects.get(region_id=_REGION_ID)
-        blob = region.basemap_download or {}
-        centre = region.centre_point()
-    assert centre is not None and blob.get("count"), (
-        f"{_REGION_ID} has no centre or no download blob in the seeded data."
-    )
-    latitude, longitude = centre
-    return OfflineSubject(
-        seed="fixed:martigny-verbier",
-        region_id=region.region_id,
-        region_name=region.name,
-        tile_count=int(blob["count"]),
-        centre=(latitude, longitude),
-        outside=(latitude + 0.5, longitude + 0.5),
-        basemap_key="swisstopo_winter",
-        inside_zoom=12,
-        above_band_zoom=16,
-        below_band_zoom=9,
-    )
+    return martigny_verbier_subject(django_db_blocker)
 
 
 @pytest.fixture()

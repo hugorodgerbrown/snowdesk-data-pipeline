@@ -6951,7 +6951,8 @@ body.map-framing #map-legend {
     }
 
     /* ONE PEEK FOR EVERY SHEET (Hugo, 15 Nov 2026): --map-sheet-peek,
-       whatever the content, so no two sheets peek at different heights. */
+       whatever the content, so no two sheets peek at different heights.
+       It shows the title row only (16 Nov 2026). */
     [data-detents][data-detent='peek'] {
         height: var(--map-sheet-peek);
     }
@@ -7347,12 +7348,13 @@ body.map-framing #map-legend {
        room from that top down to the sheets' one bottom, the inset above
        the tab bar: no sheet is taller, and a sheet whose content overflows
        stands exactly that tall at FULL. --map-sheet-peek is every sheet's
-       PEEK. tests/public/test_app_tabbar.py fails a sheet rule that
+       PEEK: the grab handle and the title row, nothing more (Hugo,
+       16 Nov 2026). tests/public/test_app_tabbar.py fails a sheet rule that
        measures from anything else. */
     :root {
         --map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px);
         --map-sheet-room: calc(100dvh - var(--map-sheet-top) - var(--map-edge-inset-bottom));
-        --map-sheet-peek: 140px;
+        --map-sheet-peek: 80px;
     }
 
     [data-detents],
@@ -7371,6 +7373,14 @@ body.map-framing #map-legend {
         box-shadow: var(--shadow-glass);
         padding-bottom: 1rem;
         outline: none;
+    }
+
+    /* PEEK IS THE TITLE ROW (Hugo, 16 Nov 2026: "It just needs to say what
+       it is"). --map-sheet-peek stops under every sheet's title; Saved's
+       tabs and + sit on the row below it, so at peek they are not drawn,
+       rather than showing as a sliver at the card's foot. */
+    [data-detents][data-detent='peek'] :is([data-saved-tabs], [data-panel-add]) {
+        visibility: hidden;
     }
 
     /* Tasks fit their content: a form or a confirmation, whatever detent

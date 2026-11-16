@@ -5,10 +5,10 @@ Read docs/client-side-tests.md before adding anything here: the suite
 is capped, and bin/e2e-lint enforces the cap.
 
 SNOW-1486 adds the same journey at a phone viewport, where the layout is
-what is under test and only a real browser lays it out: Saved opens at
-half the screen as the 12px-inset card, its handle takes it to three
-quarters and a drag down closes it, and Help and New pin are as tall as
-their content.
+what is under test and only a real browser lays it out: Saved opens as
+the 12px-inset card at its fit, no taller than half the screen, its
+handle takes it to full under the date row and a drag down closes it,
+and Help and New pin are as tall as their content.
 
 SNOW-1485: the hold test drops the pin by holding a finger on the map,
 which needs MapLibre's real canvas and real touch events (sent through a
@@ -67,20 +67,24 @@ _INSET = 12
 def _card_box(page: Page, selector: str, height: float | None = None) -> Any:
     """Return the card's box once it has settled, at `height` px if given.
 
-    The card's height transitions between detents, so the box is read once
-    two frames agree (and match `height`). Its 12px insets are asserted.
+    The card's height transitions between detents, and again when its rows
+    land after its loading line, so the box is read once ten frames in a
+    row agree (and match `height`). The predicate returns a plain boolean:
+    one that returned a Promise read as truthy at once, so the old wait
+    never waited. Its 12px insets are asserted.
     """
     page.wait_for_function(
-        """([s, h]) => new Promise((done) => {
-            const read = () => document.querySelector(s)?.getBoundingClientRect();
-            const a = read();
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-                const b = read();
-                done(!!a && !!b && a.height > 0 && Math.abs(a.height - b.height) < 1
-                     && (h === null || Math.abs(b.height - h) < 3));
-            }));
-        })""",
+        """([s, h]) => {
+            const box = document.querySelector(s)?.getBoundingClientRect();
+            const seen = (window.__cardBoxSeen ??= {});
+            const last = seen[s];
+            const same = !!box && !!last && box.height > 0
+                && Math.abs(box.height - last.height) < 0.5;
+            seen[s] = { height: box ? box.height : 0, run: same ? last.run + 1 : 0 };
+            return seen[s].run >= 10 && (h === null || Math.abs(box.height - h) < 3);
+        }""",
         arg=[selector, height],
+        polling="raf",
     )
     box = page.locator(selector).bounding_box()
     assert box is not None
@@ -145,7 +149,7 @@ def test_signed_in_add_flow_creates_favourite(
 
 @pytest.mark.django_db(transaction=True)
 def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
-    """Saved at ½, full under the date row, then shut; Help and New pin fit."""
+    """Saved at ½ or less, full under the date row, then shut; Help and New pin fit."""
     page = favourites_page.page
     page.set_viewport_size(_PHONE)
     _navigate_home(page, favourites_page.live_server_url)
@@ -155,7 +159,10 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
     full = _PHONE["height"] - _INSET - (row["y"] + row["height"])
 
     page.click("#favourite-add-btn")
-    _card_box(page, "#favourite-sheet", half)
+    # Half fits the content, up to half the screen: a short Saved list
+    # stops where it ends.
+    at_half = _card_box(page, "#favourite-sheet")
+    assert at_half["height"] <= half + 1
     _drag_handle(page, "#favourite-sheet", -250)
     page.wait_for_selector("#favourite-sheet[data-detent=full]")
     at_full = _card_box(page, "#favourite-sheet")

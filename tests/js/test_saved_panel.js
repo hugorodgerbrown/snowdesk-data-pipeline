@@ -133,6 +133,13 @@ describe('the star', () => {
     star().click();
     expect($('favourite-sheet').hasAttribute('data-tab-open')).toBe(true);
   });
+
+  it('does not rise when told it is a switch from another panel', async () => {
+    await load();
+    window.pwaSavedPanel.open({ rise: false });
+    expect($('favourite-sheet').hidden).toBe(false);
+    expect($('favourite-sheet').hasAttribute('data-tab-open')).toBe(false);
+  });
 });
 
 describe('the remembered tab', () => {

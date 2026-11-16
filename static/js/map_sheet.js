@@ -226,7 +226,7 @@
 
   // PEEK when static/css/map.css's --map-sheet-peek cannot be read (it
   // always can on a phone): one height for every sheet (Hugo, 15 Nov 2026).
-  var PEEK_FALLBACK_PX = 140;
+  var PEEK_FALLBACK_PX = 80;
 
   // A scroll region a sheet's content lays out in (a scroll_body sheet's
   // list, the Today cards): a flex child that grows to fill the sheet and
@@ -261,6 +261,21 @@
     });
     var padding = parseFloat(window.getComputedStyle(scroller).paddingBottom) || 0;
     return Math.min(0, bottom + padding - box.bottom);
+  }
+
+  /**
+   * Run `fn` once two animation frames have painted (at once without rAF).
+   *
+   * @param {function(): void} fn
+   */
+  function afterTwoFrames(fn) {
+    if (typeof window.requestAnimationFrame !== 'function') {
+      fn();
+      return;
+    }
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(fn);
+    });
   }
 
   // Space kept below the peek element's bottom edge, matching the sheet's
@@ -501,7 +516,12 @@
    * tab switch keeps its height, while a Places row opening the region
    * sheet still opens it at its own first detent.
    *
-   * @type {{ detent: string, at: number, card: boolean }|null}
+   * A card also hands over the HEIGHT it stood at (Hugo, 16 Nov 2026: a
+   * Saved → Today switch "closes, then reopens"): the card coming opens
+   * at that height and holds it until its body lands, then moves once to
+   * its own fit, rather than shrinking to its loading line and growing back.
+   *
+   * @type {{ detent: string, at: number, card: boolean, height: number }|null}
    */
   var handedOff = null;
   var HAND_OFF_MS = 5000;
@@ -517,14 +537,27 @@
     prune(cardDetents);
     var latest = null;
     var card = false;
-    restingDetents.forEach(function (value) {
+    /** @type {HTMLElement|null} */
+    var from = null;
+    restingDetents.forEach(function (value, key) {
       latest = value;
+      from = key;
     });
-    cardDetents.forEach(function (value) {
+    cardDetents.forEach(function (value, key) {
       latest = value;
+      from = key;
       card = true;
     });
-    handedOff = latest ? { detent: latest, at: Date.now(), card: card } : null;
+    // The "?" menu is a card with no detents: it hands over its height alone.
+    var help = document.getElementById('map-help-menu');
+    if (!latest && help && !help.hasAttribute('hidden') && isPhone()) {
+      from = /** @type {HTMLElement|null} */ (help.querySelector('.map-tour-offer-card')) || help;
+      card = true;
+    }
+    var height = from ? Math.round(/** @type {HTMLElement} */ (from).getBoundingClientRect().height) : 0;
+    handedOff = latest || height > 0
+      ? { detent: latest || '', at: Date.now(), card: card, height: height }
+      : null;
   }
 
   /**
@@ -532,15 +565,18 @@
    * it came from the other kind of sheet.
    *
    * @param {boolean} card Whether the sheet taking it is a card sheet.
-   * @returns {string|null}
+   * @returns {{ detent: string, height: number }|null}
    */
   function takeHandOff(card) {
     var taken = handedOff;
     handedOff = null;
     if (!taken || Date.now() - taken.at > HAND_OFF_MS) return null;
     if (taken.card !== card) return null;
-    return taken.detent;
+    return { detent: taken.detent, height: taken.height };
   }
+
+  // The longest a card handed a height holds it for its body to land.
+  var CARD_HOLD_MS = 800;
 
   /**
    * ONE BOTTOM SHEET AT A TIME ON A PHONE (2026-10-19). Every detent sheet
@@ -580,10 +616,21 @@
    */
   function openSheetHeight(el) {
     var height = 0;
+    /** @param {Element|null} other */
+    function read(other) {
+      if (!other || other === el || !other.isConnected || other.hasAttribute('hidden')) return;
+      height = Math.max(height, other.getBoundingClientRect().height);
+    }
     boundSheets.forEach(function (entry) {
-      if (entry.el === el || !entry.el.isConnected || entry.el.hasAttribute('hidden')) return;
-      height = Math.max(height, entry.el.getBoundingClientRect().height);
+      read(entry.el);
     });
+    // A card or the "?" menu hands over too (Hugo, 16 Nov 2026: every
+    // switch between sheets swaps in place).
+    cardDetents.forEach(function (_detent, other) {
+      read(other);
+    });
+    var help = document.getElementById('map-help-menu');
+    if (help && !help.hasAttribute('hidden')) read(help.querySelector('.map-tour-offer-card'));
     return height;
   }
 
@@ -594,7 +641,7 @@
    * @param {{ onClose?: function(): void }} [options]
    *   ``onClose`` — how the sheet closes when a drag pulls it below its
    *   lowest detent. The owner's own close, so its teardown runs as usual.
-   * @returns {{ open: function(): void, reset: function(): void, set: function(string): void, current: function(): (string|null) }|null}
+   * @returns {{ open: function({ from?: number }=): void, reset: function(): void, set: function(string): void, current: function(): (string|null) }|null}
    *   Null when the sheet declares no detents or the core is absent.
    */
   function bindDetents(el, options) {
@@ -813,12 +860,42 @@
     }
 
     /**
+     * A card's heights, measured with the card stood at its full room.
+     *
+     * A card's scroll region stretches to the card, so what it measures
+     * depends on the height the card stands at: read where a card still
+     * gliding stands, it under-read and chased its fit up a few pixels a
+     * frame (its children resize with it, and each resize re-fits). Stood
+     * at its room for the read, the card reads its content the same at any
+     * height. Nothing paints in between, and a glide under way carries on
+     * from where it stood: the card is pinned there with no transition
+     * before the transition comes back.
+     *
+     * @returns {{ peek: number, half: number, full: number }}
+     */
+    function heightsAtRoom() {
+      var height = el.style.height;
+      var transition = el.style.transition;
+      var standing = el.getBoundingClientRect().height;
+      el.style.transition = 'none';
+      el.style.height = 'var(--map-sheet-room)';
+      var measured = heights();
+      if (standing > 0) {
+        el.style.height = standing + 'px';
+        void el.offsetHeight;
+      }
+      el.style.transition = transition;
+      el.style.height = height;
+      return measured;
+    }
+
+    /**
      * Write the measured height of one detent onto the sheet.
      *
      * @param {string} name
      */
     function fit(name) {
-      var measured = heights();
+      var measured = card ? heightsAtRoom() : heights();
       if (!Object.prototype.hasOwnProperty.call(measured, name)) return;
       var value = measured[name] + 'px';
       var prop = '--sheet-' + name + '-height';
@@ -832,7 +909,12 @@
       el.style.setProperty(prop, value);
     }
 
-    function open() {
+    /**
+     * @param {{ from?: number }} [options]
+     *   ``from`` — the height another sheet, now closing, stood at: a card
+     *   holds it until its body lands, as for a card's hand-off.
+     */
+    function open(options) {
       if (!card) closeOtherSheets(el);
       restoreHandle();
       syncAllowed();
@@ -844,10 +926,61 @@
       // can ask for a different first detent per kind (the place sheet
       // opens a resort at HALF, a saved pin at PEEK; Hugo, 27 Oct 2026).
       initial = core.initialDetent(detents, el.getAttribute('data-detent-initial'));
-      set(carried && detents.indexOf(carried) !== -1 ? carried : /** @type {string} */ (initial));
+      var detent = carried && detents.indexOf(carried.detent) !== -1 ? carried.detent : null;
+      // A card's first detent lands at once, not by a height transition:
+      // the browser holds the height the card stood at before it (the
+      // 50dvh cap, or its bare loading line) as the start, and animating
+      // from there grew the card from the foot of the screen, or to half
+      // the screen and back, on every first open.
+      var landing = card && !current;
+      if (landing) el.style.transition = 'none';
+      set(detent || /** @type {string} */ (initial));
+      // Back on once two frames have painted: the owner's own changes on
+      // the way in (the loading line, the card marks) land with it.
+      if (landing) afterTwoFrames(function () { el.style.removeProperty('transition'); });
+      var from = (carried && carried.height) || (options && options.from) || 0;
+      if (card && from > 0 && isPhone() && !reducedMotion()) holdCard(from);
+    }
+
+    // A CARD SWITCH SWAPS IN PLACE (Hugo, 16 Nov 2026). The card coming
+    // stands at the height the card going stood at until its body lands —
+    // the first change to its content after this task, which is the
+    // fetched rows rather than the loading line its owner painted on the
+    // way in — or CARD_HOLD_MS passes; then the height transition carries
+    // it once to its own fit. A drag or a close lets go at once.
+    var cardHold = { on: false, armed: false, timer: 0 };
+    /** @param {number} height */
+    function holdCard(height) {
+      // Already shown at its own detent by now (the owner reveals it before
+      // the detent lands): jump to the held height, never animate to it.
+      el.style.transition = 'none';
+      el.style.height = height + 'px';
+      void el.offsetHeight;
+      el.style.removeProperty('transition');
+      cardHold.on = true;
+      cardHold.armed = false;
+      clearTimeout(cardHold.timer);
+      setTimeout(function () {
+        cardHold.armed = true;
+      }, 0);
+      cardHold.timer = window.setTimeout(releaseCard, CARD_HOLD_MS);
+    }
+    function releaseCard() {
+      if (!cardHold || !cardHold.on) return;
+      cardHold.on = false;
+      clearTimeout(cardHold.timer);
+      el.style.removeProperty('height');
+    }
+    function releaseCardWhenLanded() {
+      if (!cardHold || !cardHold.on || !cardHold.armed) return;
+      var later = typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame
+        : function (fn) { fn(); };
+      later(releaseCard);
     }
 
     function reset() {
+      releaseCard();
       current = null;
       drag = null;
       suppressClick = false;
@@ -885,6 +1018,7 @@
       new MutationObserver(function () {
         restoreHandle();
         syncAllowed();
+        releaseCardWhenLanded();
         if (!current || !isOpen()) return;
         // New content that no longer allows the detent the sheet rests at
         // (FULL, for a day with no bulletin) brings it down to the highest
@@ -938,6 +1072,7 @@
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i += 1) {
           if (records[i].target !== el) {
+            releaseCardWhenLanded();
             queueRefit();
             return;
           }
@@ -1080,6 +1215,7 @@
         // with a gesture of its own (the route profile's scrub) stops
         // hearing a finger that is now moving the sheet.
         if (drag.body) capture(el, event.pointerId);
+        releaseCard();
         el.setAttribute('data-sheet-dragging', '');
       }
       var height = core.clampHeight(drag.startHeight + dy, fullHeight());
@@ -1405,6 +1541,12 @@
       // one panel slide away and the next slide up from the foot.
       var from = objectDetents && !isOpen() ? openSheetHeight(el) : 0;
       if (reducedMotion()) from = 0;
+      // A card opening over another sheet takes over from it as well: no
+      // first-open rise, and its height held until its body lands.
+      var cardFrom = detents && !objectSheet && !isOpen() && isPhone() && !reducedMotion()
+        ? openSheetHeight(el)
+        : 0;
+      if (cardFrom > 0) el.removeAttribute('data-tab-open');
       var handover = from > 0 && isPhone();
       var hold = from > 0 && !!(options && options.awaiting);
       // SNOW-658: only one overlay is open over the map at a time. Announce
@@ -1430,7 +1572,7 @@
       // library. A no-op below the `sm` breakpoint, where the bottom dock is
       // the right shape.
       window.pwaOverlayBounds?.positionSheet(el);
-      if (detents) detents.open();
+      if (detents) detents.open({ from: cardFrom });
       // What the owner painted before opening (its loading line) and the
       // handle put back on the way in are not the body landing.
       if (swaps) swaps.takeRecords();

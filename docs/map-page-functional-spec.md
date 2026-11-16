@@ -967,7 +967,8 @@ menu), New pin and, since 15 Nov 2026, the object sheets): the
 same 12px inset each side, card corners and glass shadow, and a header of a
 grab handle, then the title and × on one row. Saved is titled **Saved
 items**, its tabs on the row below with the + beside them. Every sheet
-shares one height mechanic: **peek** is one height for all (140px),
+shares one height mechanic: **peek** is one height for all, the title
+row and nothing more (80px),
 **half** fits the content up to half the screen and is offered only when
 the content is taller, and **full** fits the content up to just under the
 date row, so any sheet whose content overflows stands exactly as tall at

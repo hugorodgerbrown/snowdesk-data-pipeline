@@ -26,7 +26,8 @@ pin, region, weather, rest zone, the route rail):
 - **One height rule** (Hugo, 15 Nov 2026: "The mechanic for displaying a
   sheet should be shared between every sheet, past, present, and future").
   Every detent sheet, card or object sheet, rests at the same heights:
-  **peek** is one height for all (`--map-sheet-peek`, 140px); **half** fits
+  **peek** is one height for all (`--map-sheet-peek`, 80px: the grab
+  handle and the title row, nothing more); **half** fits
   the content up to half the screen and is offered only when the content
   is taller than that; **full** fits the content up to `--map-sheet-room`,
   the room from the one bottom inset up to just under the date row. A
@@ -38,6 +39,22 @@ pin, region, weather, rest zone, the route rail):
   card at full. Content marked `data-sheet-fit` (New pin, the report form,
   the saved confirmations) and the "?" menu are as tall as their content,
   never past the date row.
+- **A switch swaps in place** (Hugo, 16 Nov 2026). A sheet opening as
+  another closes, whatever the two kinds, starts at the height the other
+  stood at: an object sheet through its hand-over, a card by holding that
+  height (`holdCard` in `static/js/map_sheet.js`) until its body lands,
+  the first change to its content after it opens, or 800ms passes. Then
+  it moves once to its own fit. Only a first open rises
+  (`data-tab-open`); a tab switch does not. Before this, a card opened at
+  the fit of its loading line, so a switch shrank and grew back, and Help
+  and Saved rose a second time, which read as the sheet closing and
+  reopening.
+- **A first open lands at its fit.** A card's first detent lands with no
+  height transition, and a card is measured stood at its room
+  (`heightsAtRoom`), because its scroll region stretches to the card and
+  reads differently at every height. Before this, Saved grew to half the
+  screen and shrank back to its fit on every first open, and a read taken
+  mid-glide chased the fit up a few pixels a frame.
 - **History.** Full was 75dvh for the cards, and the object sheets were
   flush to the foot with a peek measured to their own `data-sheet-peek`
   summary, until 15 Nov 2026: three sheets at full stood at three heights,
@@ -47,7 +64,8 @@ pin, region, weather, rest zone, the route rail):
 The card is not an object sheet. `static/js/map_sheet.js` binds its
 detents but marks no `data-map-sheet`, lifts no camera, and drags from the
 handle and header only, so a finger on the list scrolls it. It hands its
-detent only to another card, so a Saved tab switch keeps the height. A
+detent only to another card, and its height to any sheet, so a Saved tab
+switch keeps the height. A
 fit sheet's handle is drawn but inert, so a typed name is never lost. Help
 closes on a drag down its header, at the distance a Saved sheet closes at
 (`map_help_menu.js`). From 640px nothing changes: Saved docks left under
@@ -64,8 +82,10 @@ row, so the day stays readable above the list. A task fits its content so the ma
 
 - Saved at half may sit over part of the right-hand roundels in a phone
   browser; × closes it.
-- An object sheet at peek shows a fixed 140px, not exactly its summary
-  row; content is laid out to read at that height.
+- Peek says what the sheet is and nothing more (Hugo, 16 Nov 2026: "It's
+  literally there to peek"): the title row. It was 140px for a day, which
+  showed a region's breadcrumb and a clipped "On the ground". Saved's tabs
+  and + sit on the row below the title, so at peek they are not drawn.
 - This supersedes, for the Saved sheets, the "a roundel list declares no
   detents" rule of
   [`sheet-detents-are-phone-only.md`](sheet-detents-are-phone-only.md):
