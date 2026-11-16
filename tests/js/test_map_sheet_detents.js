@@ -971,13 +971,17 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
     return () => callbacks.forEach((fn) => fn());
   }
 
-  /** The old panel open at 400 px and a second one about to take over. */
-  function twoPanels() {
+  /**
+   * The old panel open at 400 px and a second one about to take over.
+   *
+   * @param {string} [initialB] The detent the second one opens at.
+   */
+  function twoPanels(initialB = 'peek') {
     const handle = '<button type="button" data-sheet-handle aria-label="Resize panel"></button>';
     document.body.innerHTML = `
       <div id="map"></div>
       <div id="sheet-a" data-overlay hidden tabindex="-1" data-detents="peek,half,full" data-detent-initial="half">${handle}</div>
-      <div id="sheet-b" data-overlay hidden tabindex="-1" data-detents="peek,half,full" data-detent-initial="peek">${handle}</div>
+      <div id="sheet-b" data-overlay hidden tabindex="-1" data-detents="peek,half,full" data-detent-initial="${initialB}">${handle}</div>
     `;
     const a = /** @type {HTMLElement} */ (document.getElementById('sheet-a'));
     const b = /** @type {HTMLElement} */ (document.getElementById('sheet-b'));
@@ -1089,7 +1093,7 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
     });
 
     it('holds the old height while its body is on its way, until it lands', async () => {
-      const t = twoPanels();
+      const t = twoPanels('half');
       t.b.innerHTML = '<p data-sheet-peek>Loading…</p>';
       t.cb.open({ awaiting: true });
       await Promise.resolve();
@@ -1102,11 +1106,24 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
 
     it('lets go of the old height when the body is slow', () => {
       vi.useFakeTimers();
-      const t = twoPanels();
+      const t = twoPanels('half');
       t.cb.open({ awaiting: true });
       expect(t.b.style.height).toBe('400px');
       vi.advanceTimersByTime(1600);
       expect(t.b.style.height).toBe('');
+    });
+
+    it('drops straight to peek in place, with nothing to wait for (16 Nov 2026)', async () => {
+      const t = twoPanels();
+      t.b.innerHTML = '<p data-sheet-peek>Loading…</p>';
+      t.cb.open({ awaiting: true });
+      // No hold and no glide: peek is the title row, whatever the body.
+      expect(t.b.getAttribute('data-detent')).toBe('peek');
+      expect(t.b.hasAttribute('data-sheet-handover')).toBe(true);
+      expect(t.b.style.height).toBe('');
+      expect(t.b.style.transition).toBe('none');
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(t.b.style.transition).toBe('');
     });
 
     it('slides up as before when nothing was open', () => {
@@ -1329,6 +1346,33 @@ describe('the card variant (SNOW-1486)', () => {
     expect(heldAt.every((height) => height === 'var(--map-sheet-room)')).toBe(true);
     // The read leaves the height it found.
     expect(card.sheet.style.height).toBe('40px');
+  });
+
+  it('a card with no detents takes over at the height handed to it, without its fade', async () => {
+    const a = cardSheet('card-a');
+    a.controller.open();
+    stubHeight(a.sheet, 332);
+    window.MapSheet.handOff();
+    a.controller.close();
+    const help = document.createElement('div');
+    document.body.appendChild(help);
+    stubHeight(help, 300);
+    window.MapSheet.takeOver(help);
+    expect(help.style.animation).toBe('none');
+    expect(help.style.height).toBe('300px');
+    expect(help.style.transition).toContain('height');
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    expect(help.style.height).toBe('');
+    expect(help.style.transition).toBe('');
+  });
+
+  it('leaves a card with no detents alone when nothing was handed to it', () => {
+    const help = document.createElement('div');
+    document.body.appendChild(help);
+    stubHeight(help, 300);
+    window.MapSheet.takeOver(help);
+    expect(help.style.animation).toBe('');
+    expect(help.style.height).toBe('');
   });
 
   it('a card opening over an object sheet takes its height and does not rise', () => {

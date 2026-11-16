@@ -40,7 +40,7 @@ const MARKUP = `
   <div id="route-sheet" hidden></div>
   <div id="trips-sheet" hidden></div>
   <div id="report-sheet" hidden></div>
-  <div id="map-help-menu" hidden></div>`;
+  <div id="map-help-menu" hidden><div class="map-tour-offer-card"></div></div>`;
 
 const $ = (id) => document.getElementById(id);
 const tab = (name) => document.querySelector(`[data-app-tab="${name}"]`);
@@ -67,7 +67,7 @@ function panel(id) {
 
 /** Publish every stubbed panel the map would. */
 function stubPanels({ signedIn = true } = {}) {
-  window.MapSheet = { attach: vi.fn((el) => panel(el.id)), handOff: vi.fn() };
+  window.MapSheet = { attach: vi.fn((el) => panel(el.id)), handOff: vi.fn(), takeOver: vi.fn() };
   $('favourite-add-btn').setAttribute('data-favourites-eligible', String(signedIn));
   // The Today card renders for every reader (SNOW-1507).
   window.pwaTodayPanel = panel('today-sheet');
@@ -287,6 +287,21 @@ describe('Help', () => {
     tab('help').click();
     expect($('favourite-sheet').hidden).toBe(true);
     expect($('map-help-menu').hasAttribute('data-tab-open')).toBe(false);
+  });
+
+  it('hands the place of the card going to the "?" card (staging, 16 Nov 2026)', async () => {
+    await load();
+    tab('today').click();
+    expect(window.MapSheet.takeOver).not.toHaveBeenCalled();
+    tab('help').click();
+    expect(window.MapSheet.takeOver).toHaveBeenCalledOnce();
+    expect(window.MapSheet.takeOver).toHaveBeenCalledWith($('map-help-menu').querySelector('.map-tour-offer-card'));
+  });
+
+  it('opens Help on its own with its first-open rise, not a take-over', async () => {
+    await load();
+    tab('help').click();
+    expect(window.MapSheet.takeOver).not.toHaveBeenCalled();
   });
 
   it('opens Saved from another panel without a rise', async () => {

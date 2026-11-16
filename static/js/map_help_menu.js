@@ -52,6 +52,10 @@
   const close = () => {
     if (!isOpen()) return;
     menu.hidden = true;
+    // A switch that brought the card in skipped its fade (MapSheet.takeOver);
+    // the next first open fades in again.
+    const card = menu.querySelector('.map-tour-offer-card');
+    if (card instanceof HTMLElement) card.style.removeProperty('animation');
     toggle.setAttribute('aria-expanded', 'false');
   };
 

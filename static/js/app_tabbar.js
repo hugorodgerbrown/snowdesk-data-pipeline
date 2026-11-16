@@ -230,6 +230,14 @@
     if (!next.isOpen()) {
       if (rise || tab !== 'saved') openPanel(next, rise);
       else next.open({ rise: !handing });
+      // The "?" card has no detents to carry the height it is handed: it
+      // takes over the place of the card going itself (map_sheet.js).
+      var helpCard = tab === 'help' && handing && helpMenu
+        ? helpMenu.querySelector('.map-tour-offer-card')
+        : null;
+      if (helpCard instanceof HTMLElement && typeof window.MapSheet?.takeOver === 'function') {
+        window.MapSheet.takeOver(helpCard);
+      }
     }
     light();
   }
