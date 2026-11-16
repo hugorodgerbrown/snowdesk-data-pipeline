@@ -1359,11 +1359,17 @@ describe('the card variant (SNOW-1486)', () => {
   it('a card switch holds while an HTMX request from inside it is in flight, landed or failed', async () => {
     const b = switchCards('<div data-rows><p>Loading…</p></div>');
     const rows = b.sheet.querySelector('[data-rows]');
-    rows.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true }));
+    // htmx.ajax() with a target and no source fires on document.body, the
+    // target in the detail (htmx 2.0.4); another card's request is not it.
+    const xhr = {};
+    const other = {};
+    const fire = (type, detail) => document.body.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
+    fire('htmx:beforeSend', { target: rows, xhr });
+    fire('htmx:beforeSend', { target: document.body, xhr: other });
     await frames();
     expect(b.sheet.style.height).toBe('332px');
     // A failed request swaps nothing, and lets go all the same.
-    rows.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true }));
+    fire('htmx:afterRequest', { target: rows, xhr });
     await frames();
     expect(b.sheet.style.height).toBe('');
   });

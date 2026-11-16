@@ -967,17 +967,26 @@
     // request lets go as a landed one does. CARD_HOLD_MS is the backstop
     // for a body that never comes, and nothing should reach it.
     var cardHold = { on: false, armed: false, timer: 0 };
-    var loadsInFlight = 0;
-    el.addEventListener('htmx:beforeSend', function () {
-      loadsInFlight += 1;
+    // The requests swapping into this card, by their XHR. Heard on the
+    // document and picked by their target: `htmx.ajax()` with a target and
+    // no source (favourites.js, trips_panel.js, panel_rows_cache.js) fires
+    // its events on document.body, not on the target (htmx 2.0.4). Keyed by
+    // the XHR so a request whose target has left the card still clears.
+    /** @type {Set<unknown>} */
+    var loadsInFlight = new Set();
+    document.addEventListener('htmx:beforeSend', function (event) {
+      var detail = /** @type {CustomEvent} */ (event).detail;
+      var target = detail && detail.target;
+      if (target instanceof Node && el.contains(target)) loadsInFlight.add(detail.xhr || detail);
     });
-    el.addEventListener('htmx:afterRequest', function () {
-      loadsInFlight = Math.max(0, loadsInFlight - 1);
+    document.addEventListener('htmx:afterRequest', function (event) {
+      var detail = /** @type {CustomEvent} */ (event).detail;
+      if (!detail || !loadsInFlight.delete(detail.xhr || detail)) return;
       releaseCardWhenLanded();
     });
     /** Whether any of the body is still on its way. */
     function bodyOnItsWay() {
-      return loadsInFlight > 0 || !!el.querySelector('[data-sheet-loading]');
+      return loadsInFlight.size > 0 || !!el.querySelector('[data-sheet-loading]');
     }
     /** @param {number} height */
     function holdCard(height) {

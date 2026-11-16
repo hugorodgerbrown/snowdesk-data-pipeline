@@ -17,9 +17,10 @@
  * Each case loads a fresh map_sheet.js and the owner's own module against
  * a reduced copy of its surface, marked as a card the way
  * includes/_overlay_sheet.html marks it (`data-sheet-card`, detents). HTMX
- * is a stand-in that fires the two events htmx 2.0.4 fires on the target
- * around a request: `htmx:beforeSend` as it goes, `htmx:afterRequest` once
- * the answer is swapped in (or has failed).
+ * is a stand-in that fires the two events htmx 2.0.4 fires around an
+ * `htmx.ajax()` with a target and no source: on document.body, with the
+ * target and the XHR in their detail, `htmx:beforeSend` as it goes and
+ * `htmx:afterRequest` once the answer is swapped in (or has failed).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,7 +84,9 @@ function handOffFromAnotherCard() {
 async function answer(html) {
   const request = requests.shift();
   if (html !== null) request.target.innerHTML = html;
-  request.target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true }));
+  document.body.dispatchEvent(
+    new CustomEvent('htmx:afterRequest', { bubbles: true, detail: { target: request.target, xhr: request.xhr } }),
+  );
   await tick();
 }
 
@@ -107,8 +110,11 @@ beforeEach(() => {
       const target = typeof options.target === 'string'
         ? document.querySelector(options.target)
         : options.target;
-      target.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true }));
-      requests.push({ target });
+      // As htmx 2.0.4 does for htmx.ajax() with a target and no source:
+      // the events fire on document.body, the target in their detail.
+      const xhr = {};
+      document.body.dispatchEvent(new CustomEvent('htmx:beforeSend', { bubbles: true, detail: { target, xhr } }));
+      requests.push({ target, xhr });
       return Promise.resolve();
     }),
   };
