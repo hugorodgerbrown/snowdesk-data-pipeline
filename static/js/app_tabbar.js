@@ -222,17 +222,22 @@
       if (typeof window.MapSheet?.handOff === 'function') window.MapSheet.handOff();
       currentPanel.close();
     }
+    // An object sheet (a region, a resort) is not a tab's panel, so it is
+    // not "handing" above; the "?" card still takes over its place.
+    var takingOver = !handing && tab === 'help' && typeof window.MapSheet?.handOff === 'function'
+      ? !!window.MapSheet.handOff()
+      : false;
     openedBy = tab;
     // A SWITCH SWAPS IN PLACE (Hugo, 16 Nov 2026): only a first open
     // rises. The "?" menu and the Today card are not Saved's sheets, so
     // they are marked here; Saved marks its own, unless told not to.
-    var rise = handing ? null : tab === 'help' ? helpMenu : tab === 'today' ? todaySheet : null;
+    var rise = handing || takingOver ? null : tab === 'help' ? helpMenu : tab === 'today' ? todaySheet : null;
     if (!next.isOpen()) {
       if (rise || tab !== 'saved') openPanel(next, rise);
       else next.open({ rise: !handing });
       // The "?" card has no detents to carry the height it is handed: it
       // takes over the place of the card going itself (map_sheet.js).
-      var helpCard = tab === 'help' && handing && helpMenu
+      var helpCard = tab === 'help' && (handing || takingOver) && helpMenu
         ? helpMenu.querySelector('.map-tour-offer-card')
         : null;
       if (helpCard instanceof HTMLElement && typeof window.MapSheet?.takeOver === 'function') {

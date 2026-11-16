@@ -298,6 +298,15 @@ describe('Help', () => {
     expect(window.MapSheet.takeOver).toHaveBeenCalledWith($('map-help-menu').querySelector('.map-tour-offer-card'));
   });
 
+  it('takes over from a region or resort sheet, which is no tab\'s panel (16 Nov 2026)', async () => {
+    await load();
+    // A sheet at peek is open over the map: handOff finds it.
+    window.MapSheet.handOff.mockReturnValue(true);
+    tab('help').click();
+    expect(window.MapSheet.takeOver).toHaveBeenCalledOnce();
+    expect($('map-help-menu').hasAttribute('data-tab-open')).toBe(false);
+  });
+
   it('opens Help on its own with its first-open rise, not a take-over', async () => {
     await load();
     tab('help').click();

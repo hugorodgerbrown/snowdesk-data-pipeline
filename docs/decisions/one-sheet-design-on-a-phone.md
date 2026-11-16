@@ -51,7 +51,8 @@ pin, region, weather, rest zone, the route rail):
   reopening.
 - **The "?" card takes over too, and peek drops in place** (staging, 16 Nov
   2026). The "?" menu has no detents, so a tab switch into it calls
-  `MapSheet.takeOver`: it skips its own fade-in (`map-tour-offer-in`, which
+  `MapSheet.takeOver`, from a tab's panel or from any object sheet (a
+  region or resort at peek, which is no tab's panel): it skips its own fade-in (`map-tour-offer-in`, which
   showed the map through it), starts at the height handed to it and glides
   once to its own. An object sheet handed over to land at PEEK drops there
   in place with no hold and no glide: peek is the title row whatever the
