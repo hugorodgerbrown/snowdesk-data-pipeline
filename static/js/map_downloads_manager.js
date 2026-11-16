@@ -2909,6 +2909,25 @@
   // The sheet closes through its controller; it does not reopen when framing
   // closes — SNOW-632 already ends a run on an in-overlay "23.4 MB
   // downloaded" + Close, so there is nothing here for a re-open to add.
+  // SNOW-1518: an Escape that cancels a rename or closes the "Incomplete"
+  // popover is that control's, not the sheet's. MapSheet.attach closes the
+  // sheet on an Escape reaching the document, so it stops here, on its way
+  // up from the input or the term; one with nothing to cancel still closes
+  // the sheet. (A row's "…" menu stops its own: static/js/overflow_menu.js.)
+  sheet.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    const target = event.target instanceof Element ? event.target : null;
+    let popoverOpen = false;
+    try {
+      popoverOpen = !!sheet.querySelector('[popover]:popover-open');
+    } catch (_err) {
+      // A browser without :popover-open has no open popover to close.
+    }
+    if (popoverOpen || (target && target.closest('[data-row-rename-input]'))) {
+      event.stopPropagation();
+    }
+  });
+
   // SNOW-1418: a row's chevron opens what the area holds. The shared
   // disclosure is an `<a role="button">` with no href, so Enter and Space
   // are answered here as a button's would be.

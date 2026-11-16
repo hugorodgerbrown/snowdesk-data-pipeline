@@ -4193,12 +4193,23 @@ describe('renaming an area (SNOW-635; inline since SNOW-658)', () => {
     await settle();
 
     expect(rows.get('basemap.customAreas')[0].name).toBeUndefined();
-    // SNOW-1518: the Escape also reaches MapSheet's own Escape, which
-    // closes Saved › Downloads as it closes every Saved sheet; reopened,
-    // the row keeps its old name.
+    expect(rowLabels()).toEqual(['Custom area 1']);
+    // SNOW-1518: the Escape is the rename's; MapSheet's own Escape, which
+    // closes the sheet, never hears it.
+    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
+  });
+
+  it('still closes the sheet on an Escape with nothing to cancel (SNOW-1518)', async () => {
+    seed({ 'basemap.customAreas': CUSTOM_AREAS });
+    await loadModule();
     openSheet();
     await settle();
-    expect(rowLabels()).toEqual(['Custom area 1']);
+
+    document.getElementById('map-downloads-sheet').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+
+    expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
   });
 
   it('writes nothing when the field is emptied', async () => {
