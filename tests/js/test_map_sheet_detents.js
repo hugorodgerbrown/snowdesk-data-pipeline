@@ -1104,13 +1104,21 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
       expect(t.b.style.height).toBe('');
     });
 
-    it('lets go of the old height when the body is slow', () => {
+    it('waits out a slow body at the old height, letting go only when one never comes', () => {
       vi.useFakeTimers();
-      const t = twoPanels('half');
-      t.cb.open({ awaiting: true });
-      expect(t.b.style.height).toBe('400px');
-      vi.advanceTimersByTime(1600);
-      expect(t.b.style.height).toBe('');
+      try {
+        const t = twoPanels('half');
+        t.cb.open({ awaiting: true });
+        expect(t.b.style.height).toBe('400px');
+        // A body two seconds away is still waited for: no fall to the
+        // loading line and back up when it lands.
+        vi.advanceTimersByTime(2000);
+        expect(t.b.style.height).toBe('400px');
+        vi.advanceTimersByTime(3100);
+        expect(t.b.style.height).toBe('');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('drops straight to peek in place, with nothing to wait for (16 Nov 2026)', async () => {
@@ -1337,6 +1345,27 @@ describe('the card variant (SNOW-1486)', () => {
     b.sheet.insertAdjacentHTML('beforeend', '<div><p>Rows</p></div>');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(b.sheet.style.height).toBe('');
+  });
+
+  it('a card switch waits out a slow body, rather than falling to its loading line', () => {
+    vi.useFakeTimers();
+    try {
+      const a = cardSheet('card-a');
+      const b = cardSheet('card-b');
+      a.controller.open();
+      stubHeight(a.sheet, 332);
+      window.MapSheet.handOff();
+      a.controller.close();
+      b.controller.open();
+      // Today's rows two seconds away on a slow phone: still held.
+      vi.advanceTimersByTime(2000);
+      expect(b.sheet.style.height).toBe('332px');
+      // Only a body that never comes lets go on the clock.
+      vi.advanceTimersByTime(3100);
+      expect(b.sheet.style.height).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a card first opens at its fit, with no height transition from the cap', async () => {

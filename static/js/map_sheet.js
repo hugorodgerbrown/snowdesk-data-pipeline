@@ -316,7 +316,12 @@
 
   // The longest a sheet handed over from another waits at the other's
   // height for its body before settling on what it has (a loading line).
-  var HOLD_MS = 1500;
+  // A backstop for a body that never comes, not a budget for a slow one:
+  // let go sooner, a sheet whose fetch outran it fell to its loading line
+  // and grew again when the body landed, so it moved twice (Today after
+  // Help on staging, 16 Nov 2026, with an 800ms wait). A failed fetch
+  // paints its error, which lets go at once.
+  var HOLD_MS = 5000;
 
   /** @returns {boolean} */
   function isPhone() {
@@ -576,8 +581,9 @@
     return { detent: taken.detent, height: taken.height };
   }
 
-  // The longest a card handed a height holds it for its body to land.
-  var CARD_HOLD_MS = 800;
+  // The longest a card handed a height holds it for its body to land: the
+  // same backstop as an object sheet's (HOLD_MS).
+  var CARD_HOLD_MS = HOLD_MS;
 
   /**
    * ONE BOTTOM SHEET AT A TIME ON A PHONE (2026-10-19). Every detent sheet
