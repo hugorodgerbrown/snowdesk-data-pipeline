@@ -565,7 +565,10 @@ class TestIconSegmentedOption:
         for checked in (False, True):
             html = self._render(checked)
             assert html.index("<label") < html.index("Routes") < html.index("</label>")
-            assert '<span class="sr-only group-has-checked:not-sr-only" data-segmented-label>' in html
+            assert (
+                '<span class="sr-only group-has-checked:not-sr-only" data-segmented-label>'
+                in html
+            )
 
     def test_the_label_is_shown_only_when_checked(self) -> None:
         """Visually hidden until its radio is checked; the glyph always shows."""
