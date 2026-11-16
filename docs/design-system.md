@@ -319,7 +319,12 @@ and at half and full height it covers the column, the opening roundel
 included, so × is the way out: the reader closes it with its × before
 reaching another roundel (SNOW-1517). Escape and a tap outside still
 close a panel that had them; at Saved's peek the roundels stay tappable.
-Today keeps its re-tap, because its sun sits in the date row, not the
+**Every roundel panel opens on one header** (SNOW-1523):
+`includes/_sheet_header.html` with the glyph of the roundel that opened it
+(`icon_template`), the panel's name and ×, at every width and in one icon
+size, title size and × position: Help, Layers, Map key, Today and the
+new-observation form; Saved draws its tabs there instead. Layers'
+Conditions | Terrain tabs sit on the row under it. Today keeps its re-tap, because its sun sits in the date row, not the
 column. That is a choice, not a gap (Hugo, 17 Oct 2026,
 SNOW-1106): a panel stopped short of the column was built and shown, and
 the full-width list was judged worth the extra tap; revisit only if

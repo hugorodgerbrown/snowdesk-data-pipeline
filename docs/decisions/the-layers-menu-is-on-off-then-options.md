@@ -32,7 +32,10 @@ lists the map's current mode, and its header is the mode:
 - **The header** is a Conditions | Terrain segmented control
   (`[data-map-mode-tab]`, buttons with `aria-pressed`, driven by
   `static/js/map_mode.js`) in place of the "Map layers" title and the
-  count. The phone's close button stays. A tap changes the map live and
+  count. The phone's close button stays. (SNOW-1523: the header is now
+  the shared panel header, the layers glyph, "Layers" and × at every
+  width, in both flag states; the tabs sit on the row under it, and the
+  count is gone.) A tap changes the map live and
   brings the menu back to level one.
 - **The mode's own rows** come first, in a tinted block
   (`.basemap-menu-mode-block`, `data-mode-only`): Conditions has Avalanche
