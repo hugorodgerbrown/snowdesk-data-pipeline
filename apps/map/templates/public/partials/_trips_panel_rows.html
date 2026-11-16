@@ -10,12 +10,18 @@ builds each row's Share and Rename endpoints from the two URL templates. It
 starts with a loading line rather than empty, and a failed load says so
 rather than falling through to "no trips yet", which would be a wrong
 statement about the reader's own data.
+
+SNOW-1518: the sheet renders for every reader. ``data-trips-eligible`` says
+whether the reader is signed in; signed out, trips_panel.js requests
+nothing and puts the sign-in prompt here, to ``data-signin-url``.
 {% endcomment %}
 {# The share and rename endpoints, reversed with the zero uuid that         #}
 {# trips_panel.js swaps for the row's own at click time.                   #}
 <div
     data-trips-rows
     data-trips-url="{% url 'trips:panel_list' %}"
+    data-trips-eligible="{{ favourites_eligible|yesno:'true,false' }}"
+    data-signin-url="{{ favourites_signin_url }}"
     data-trips-share-url-template="{% url 'trips:share_create' '00000000-0000-0000-0000-000000000000' %}"
     data-trips-rename-url-template="{% url 'trips:rename' '00000000-0000-0000-0000-000000000000' %}"
 >

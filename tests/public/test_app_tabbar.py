@@ -57,7 +57,10 @@ SAVED_SHEETS = {
     "routes": "route-list-template",
     "trips": "trips-sheet-template",
     "observations": "report-list-template",
+    # SNOW-1518: Downloads, the fifth Saved tab.
+    "downloads": "map-downloads-body-template",
 }
+FIVE_TABS = ["places", "routes", "trips", "observations", "downloads"]
 
 
 def _template(content: str, template_id: str) -> str:
@@ -298,7 +301,7 @@ class TestOnTheMap:
         footer = content[content.index('data-testid="site-footer"') :]
         assert f'href="{reverse("public:help")}"' in footer
 
-    def test_each_saved_sheet_carries_the_four_tabs_on_its_own(
+    def test_each_saved_sheet_carries_the_five_tabs_on_its_own(
         self, client: Client
     ) -> None:
         client.force_login(UserFactory.create())
@@ -313,7 +316,7 @@ class TestOnTheMap:
             # SNOW-1481: on every screen, not only in the app.
             assert "app-only" not in row, current
             values = re.findall(r'name="saved-tab"\s+value="(\w+)"', row)
-            assert values == ["places", "routes", "trips", "observations"]
+            assert values == FIVE_TABS
             checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', row)
             assert checked == [current]
 
@@ -337,7 +340,7 @@ class TestOnTheMap:
             options = re.findall(
                 r'<label class="group cursor-pointer">.*?</label>', row, re.S
             )
-            assert len(options) == 4, current
+            assert len(options) == 5, current
             for option in options:
                 value = re.search(r'value="(\w+)"', option)
                 assert value
@@ -353,24 +356,22 @@ class TestOnTheMap:
                     value.group(1) == current
                 ), (current, value.group(1))
 
-    def test_a_signed_out_reader_gets_no_trips_tab(self, client: Client) -> None:
-        """No #trips-sheet for a visitor, so no Trips option to check."""
+    def test_a_signed_out_reader_gets_all_five_tabs(self, client: Client) -> None:
+        """SNOW-1518: a visitor sees Places to Downloads, Trips included."""
         content = client.get(reverse("public:map")).content.decode()
 
         rows = re.findall(r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", content, re.S)
-        assert rows
+        assert len(rows) == len(SAVED_SHEETS)
         for row in rows:
             values = re.findall(r'name="saved-tab"\s+value="(\w+)"', row)
-            assert values == ["places", "routes", "observations"]
+            assert values == FIVE_TABS
 
-    def test_the_header_is_saved_items_over_the_tabs_and_plus(
-        self, client: Client
-    ) -> None:
-        """Context line and section label hidden; "Saved items" and × shown.
+    def test_the_header_is_saved_over_the_tabs_and_plus(self, client: Client) -> None:
+        """Context line and section label hidden; the star, "Saved" and × shown.
 
-        SNOW-1486: nothing is `app-hidden` — the × closes Saved in the app as
-        in a phone browser — and the title, "Saved items", is drawn on a
-        phone only (from sm the header is the tabs, + and × row).
+        SNOW-1518: one header on every screen and in the app, the star and
+        "Saved" beside the ×, with nothing `app-hidden` or `sm:hidden`.
+        Downloads has no section label: its group headings are its own.
         """
         client.force_login(UserFactory.create())
 
@@ -378,12 +379,15 @@ class TestOnTheMap:
 
         for current, template_id in SAVED_SHEETS.items():
             body = _template(content, template_id)
-            assert "Saved items" in body, current
+            assert "Saved items" not in body, current
+            assert re.search(r">\s*Saved\s*</span>", body), current
             close = re.search(r'<button[^>]*data-action="dismiss"[^>]*>', body, re.S)
             assert close, current
+            assert "sm:hidden" not in close.group(0), current
             assert "app-hidden" not in body, current
             assert re.search(r'<p hidden class="-mt-1.5 px-2', body), current
-            assert re.search(r'class="[^"]*hidden pb-1 font-medium', body), current
+            if current != "downloads":
+                assert re.search(r'class="[^"]*hidden pb-1 font-medium', body), current
 
     def test_each_tabs_plus_carries_its_hook(self, client: Client) -> None:
         client.force_login(UserFactory.create())
@@ -403,6 +407,8 @@ class TestOnTheMap:
         assert "data-panel-add" in plus(SAVED_SHEETS["observations"])
         # Routes without route drawing: the + uploads, as the foot's button.
         assert "data-panel-add" in plus(SAVED_SHEETS["routes"])
+        # SNOW-1518: Downloads' + frames a custom area, as its foot's does.
+        assert "data-panel-add" in plus(SAVED_SHEETS["downloads"])
 
     def test_trips_plus_is_a_picker_of_the_readers_routes(self, client: Client) -> None:
         """A + named "Plan a trip" opens "Plan a trip from", on every screen."""
@@ -478,13 +484,28 @@ class TestOnTheMap:
             assert re.search(r"\bhidden\b", foot.group(0)), template_id
             assert "app-hidden" not in foot.group(0), template_id
 
-    def test_the_trips_sheet_is_for_a_signed_in_reader(self, client: Client) -> None:
+    def test_the_trips_sheet_renders_for_every_reader(self, client: Client) -> None:
+        """SNOW-1518: signed out, Trips is a sign-in prompt and lists nothing."""
         content = client.get(reverse("public:map")).content.decode()
-        assert 'id="trips-sheet-template"' not in content
+        body = _template(content, SAVED_SHEETS["trips"])
+        rows = re.search(r"<div\s+data-trips-rows[^>]*>", body, re.S)
+        assert rows
+        assert 'data-trips-eligible="false"' in rows.group(0)
+        assert f'data-signin-url="{reverse("accounts:sign_in")}"' in rows.group(0)
+        strings = _template(content, "trips-strings-template")
+        assert 'data-string="signin-prompt">Sign in to see your trips.<' in strings
+        assert 'data-string="signin-cta">Sign in<' in strings
         client.force_login(UserFactory.create())
         content = client.get(reverse("public:map")).content.decode()
         assert 'id="trips-sheet"' in content
         assert reverse("trips:panel_list") in content
+        rows = re.search(
+            r"<div\s+data-trips-rows[^>]*>",
+            _template(content, SAVED_SHEETS["trips"]),
+            re.S,
+        )
+        assert rows
+        assert 'data-trips-eligible="true"' in rows.group(0)
 
     def test_the_script_is_in_the_map_bundle(self) -> None:
         bundle = Path(
@@ -493,7 +514,7 @@ class TestOnTheMap:
         assert "app_tabbar.js" in bundle
         assert "trips_panel.js" in bundle
         assert bundle.index("trips_panel.js") < bundle.index("app_tabbar.js")
-        # SNOW-1481: Saved after the four sheets, before the bar that calls it.
+        # SNOW-1481: Saved after the five sheets, before the bar that calls it.
         scripts = [
             line.strip()
             for line in bundle.splitlines()
@@ -505,6 +526,7 @@ class TestOnTheMap:
             "routes.js",
             "trips_panel.js",
             "report.js",
+            "map_downloads_manager.js",
         ):
             assert scripts.index(sheet_script) < saved
         assert saved == scripts.index("app_tabbar.js") - 1

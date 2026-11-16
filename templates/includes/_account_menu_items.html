@@ -28,11 +28,13 @@ a tab of Saved there, so the menu would be a second way to the same list.
 Today is `app-hidden` there too: the app's tab bar has a Today tab again
 (Hugo, 15 Nov 2026), and from the avatar menu alone it was too hidden.
 
-Downloads (Hugo, 11 Nov 2026) opens the map's Downloads sheet, above
-Settings. He looked here first for it, and the layers menu's Downloaded
-areas row was the only way in. On the map the click opens the sheet in place
-(`[data-downloads-open]`, static/js/map_downloads_manager.js); on any other
-page the link goes to the map with `?downloads=open`, which opens it there.
+Downloads (Hugo, 11 Nov 2026) opens the map's Downloads, above Settings.
+He looked here first for it, and the layers menu's Downloaded areas row was
+the only way in. Since SNOW-1518 Downloads is Saved's fifth tab, so the link
+opens Saved › Downloads: on the map in place (`[data-downloads-open]`,
+static/js/map_downloads_manager.js, through
+window.pwaSavedPanel.switchTo('downloads')); on any other page the link goes
+to the map with `?downloads=open`, which opens it there.
 {% endcomment %}
 {% load i18n feedback_tags %}
 <a

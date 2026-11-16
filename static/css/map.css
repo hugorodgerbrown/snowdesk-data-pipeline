@@ -7405,8 +7405,9 @@ body.map-framing #map-legend {
     /* PEEK IS THE TITLE ROW (Hugo, 16 Nov 2026: "It just needs to say what
        it is"). --map-sheet-peek stops under every sheet's title; Saved's
        tabs and + sit on the row below it, so at peek they are not drawn,
-       rather than showing as a sliver at the card's foot. */
-    [data-detents][data-detent='peek'] :is([data-saved-tabs], [data-panel-add]) {
+       rather than showing as a sliver at the card's foot. The row holds
+       Downloads' "…" too (SNOW-1518). */
+    [data-detents][data-detent='peek'] :is([data-saved-tab-row], [data-saved-tabs], [data-panel-add]) {
         visibility: hidden;
     }
 

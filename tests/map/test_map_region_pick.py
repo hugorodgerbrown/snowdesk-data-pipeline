@@ -90,8 +90,13 @@ class TestTheDownloadsSheet:
     """The Downloads sheet's two add actions."""
 
     def test_it_offers_a_region_before_a_custom_area(self, client: Client) -> None:
-        """Both triggers render, the cheaper one (a tap) first."""
+        """Both foot triggers render, the cheaper one (a tap) first.
+
+        SNOW-1518: the header's + (Saved › Downloads) frames a custom area
+        too; the order asked here is the foot's.
+        """
         body = _downloads_body(_map_page(client))
+        body = body[body.index("data-panel-foot") :]
         region_at = body.index("data-panel-add-region")
         custom_match = re.search(r"data-panel-add(?![-\w])", body)
         assert custom_match is not None

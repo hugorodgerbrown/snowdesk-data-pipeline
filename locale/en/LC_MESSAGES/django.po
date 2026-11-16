@@ -11075,7 +11075,7 @@ msgstr ""
 msgid "%(provider)s bulletin"
 msgstr ""
 
-msgid "Saved items"
+msgid "Sign in to see your trips."
 msgstr ""
 
 msgid "Show on the map"

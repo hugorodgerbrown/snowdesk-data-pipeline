@@ -383,11 +383,16 @@ class TestUgcPanelSkeleton:
         """
         body = _panel_body(home_html, template_id)
         if template_id in SAVED_LIST_TEMPLATES:
-            # SNOW-1486: a Saved sheet is titled "Saved items" and its tab
-            # names the list, so it wears no roundel's glyph.
-            assert "Saved items" in body
+            # SNOW-1518: a Saved sheet is titled "Saved" beside the star, the
+            # Saved roundel's glyph, on every screen; its tab names the list,
+            # so it wears no other panel's glyph.
+            assert re.search(r">\s*Saved\s*<", body)
+            assert "Saved items" not in body
+            star = PANEL_ICONS["favourite-list-template"]
+            assert star in body
             for path in PANEL_ICONS.values():
-                assert path not in body
+                if path != star:
+                    assert path not in body
             return
         assert PANEL_ICONS[template_id] in body
         for other_id, path in PANEL_ICONS.items():
@@ -611,14 +616,22 @@ class TestUgcPanelSkeleton:
             assert "text-sm font-semibold text-text-1" not in body
 
 
-# SNOW-1481: Saved — the four sheets behind the star and the app's Saved tab.
+# SNOW-1481: Saved — the five sheets behind the star and the app's Saved tab
+# (Downloads the fifth since SNOW-1518).
 SAVED_LIST_TEMPLATES = (
     "favourite-list-template",
     "route-list-template",
     "trips-sheet-template",
     "report-list-template",
+    "map-downloads-body-template",
 )
-SAVED_SHEET_IDS = ("favourite-sheet", "route-sheet", "trips-sheet", "report-sheet")
+SAVED_SHEET_IDS = (
+    "favourite-sheet",
+    "route-sheet",
+    "trips-sheet",
+    "report-sheet",
+    "map-downloads-sheet",
+)
 
 
 @pytest.fixture()
@@ -689,40 +702,60 @@ class TestSavedOnEveryScreen:
         assert "sm:hidden" in handle.group(0)
 
     @pytest.mark.parametrize("template_id", SAVED_LIST_TEMPLATES)
-    def test_the_header_is_title_and_close_over_the_tabs_and_plus(
+    def test_the_header_is_star_saved_and_close_over_the_tabs_and_plus(
         self, signed_in_home_html: str, template_id: str
     ) -> None:
-        """SNOW-1486: the phone grid "title close" / "lead actions .".
+        """SNOW-1518: the star, "Saved" and × on one row, the tabs and + below.
 
-        From sm the grid is one row, "lead actions close", and the title is
-        not drawn, so the desktop header is the row of tabs, + and × it was.
-        The row is a drag surface for the sheet.
+        One layout on every screen: nothing in the header is `sm:hidden`,
+        and no grid swaps the rows from `sm` as SNOW-1486's did. The header
+        is a drag surface for the sheet.
         """
         body = _saved_body(signed_in_home_html, template_id)
-        grid = re.search(r"<div\s+data-sheet-drag\s+class=\"([^\"]*)\"", body)
-        assert grid, template_id
-        classes = grid.group(1)
-        assert "[grid-template-areas:'title_title_close'_'lead_actions_.']" in classes
-        assert "sm:[grid-template-areas:'lead_actions_close']" in classes
-        title = re.search(
-            r'<span\s+class="([^"]*\[grid-area:title\][^"]*)"\s*>\s*Saved items', body
-        )
+        header = re.search(r"<div\s+data-sheet-drag\s+class=\"([^\"]*)\"", body)
+        assert header, template_id
+        assert "flex-col" in header.group(1)
+        head = body[header.start() :]
+        assert "sm:hidden" not in head[: head.index("</fieldset>")]
+        assert "grid-template-areas" not in body
+        star = head.index("12 2 15.09 8.26")
+        title = re.search(r"text-lg font-semibold text-text-1\"\s*>\s*Saved\s*<", head)
         assert title, template_id
-        assert "sm:hidden" in title.group(1)
-        lead = body.index("[grid-area:lead]")
-        actions = body.index("[grid-area:actions]")
-        close = body.index("[grid-area:close]")
-        assert lead < body.index("data-saved-tabs") < actions < close
-        # The + sits in the actions cell, right of the tabs, not after the ×.
+        close = head.index('data-action="dismiss"')
+        row = head.index("data-saved-tab-row")
+        assert star < title.start() < close < row < head.index("data-saved-tabs")
+        # The + sits right of the tabs, on their row.
         plus = re.search(
-            r"saved-add-roundel|trip-route-picker-trigger|route-add-menu-trigger", body
+            r"saved-add-roundel|trip-route-picker-trigger|route-add-menu-trigger", head
         )
-        assert plus and actions < plus.start() < close
+        assert plus and head.index("data-saved-tabs") < plus.start()
 
-    def test_the_saved_header_has_no_title_icon(self, signed_in_home_html: str) -> None:
-        """The Saved grid draws no icon box; the other headers keep theirs."""
+    def test_the_saved_header_draws_the_star_at_the_panels_size(
+        self, signed_in_home_html: str
+    ) -> None:
+        """The star sits in the 26px box at 22px, as Help's and Layers' glyphs do."""
         body = _saved_body(signed_in_home_html, "favourite-list-template")
-        assert "h-6.5 w-6.5" not in body
+        box = re.search(
+            r'<span class="flex h-6.5 w-6.5 flex-none[^"]*" aria-hidden="true">\s*<svg[^>]*>',
+            body,
+        )
+        assert box
+        assert 'width="22"' in box.group(0)
+        assert "Saved items" not in body
+
+    def test_downloads_puts_its_menu_beside_the_plus(
+        self, signed_in_home_html: str
+    ) -> None:
+        """Answer 1 (Hugo): on Downloads the + frames an area, the "…" beside it."""
+        body = _saved_body(signed_in_home_html, "map-downloads-body-template")
+        row = body[body.index("data-saved-tab-row") :]
+        tabs = row.index("data-saved-tabs")
+        plus = re.search(r"<button[^>]*data-panel-add[^>]*>", row, re.S)
+        assert plus and 'data-testid="saved-add-roundel"' in plus.group(0)
+        assert 'aria-label="Download an area"' in plus.group(0)
+        menu = row.index('id="downloads-header-menu-trigger"')
+        assert tabs < plus.start() < menu
+        assert row.index("data-downloads-copy-report") > menu
 
 
 def _saved_body(html: str, template_id: str) -> str:
