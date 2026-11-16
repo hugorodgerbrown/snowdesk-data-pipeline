@@ -488,3 +488,142 @@ describe('the change event', () => {
     expect(seen).toEqual([true, false]);
   });
 });
+
+describe('the tabs fit their row (SNOW-1518)', () => {
+  /** The ResizeObserver stand-in, with what it was asked to watch. */
+  class FakeResizeObserver {
+    static last = null;
+
+    constructor(callback) {
+      this.callback = callback;
+      this.targets = [];
+      FakeResizeObserver.last = this;
+    }
+
+    observe(el) {
+      this.targets.push(el);
+    }
+
+    unobserve(el) {
+      this.targets = this.targets.filter((t) => t !== el);
+    }
+
+    /** Report a change of size on every watched row. */
+    fire() {
+      this.callback(this.targets.map((target) => ({ target })));
+    }
+  }
+
+  /**
+   * Put a tab row in `sheetId`, the tabs `track` wide with the checked
+   * name shown and the fieldset `room` wide; jsdom lays nothing out.
+   * `seen` records, per measurement, whether the name was hidden then.
+   */
+  function tabRow(sheetId, { track, room }) {
+    $(sheetId).insertAdjacentHTML(
+      'beforeend',
+      `<div data-saved-tab-row>
+         <fieldset data-saved-tabs><div data-saved-tabs-track></div></fieldset>
+         <button data-panel-add></button>
+       </div>`,
+    );
+    const row = $(sheetId).querySelector('[data-saved-tab-row]');
+    const sizes = { track, room, seen: [] };
+    Object.defineProperty(row.querySelector('[data-saved-tabs-track]'), 'offsetWidth', {
+      configurable: true,
+      get: () => {
+        sizes.seen.push(row.hasAttribute('data-tabs-tight'));
+        return sizes.track;
+      },
+    });
+    Object.defineProperty(row.querySelector('[data-saved-tabs]'), 'clientWidth', {
+      configurable: true,
+      get: () => sizes.room,
+    });
+    return { row, sizes };
+  }
+
+  beforeEach(() => {
+    FakeResizeObserver.last = null;
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('marks the row tight when the tabs, named, are wider than its room', async () => {
+    // iPhone SE, Downloads: 291px of tabs in 154px beside the + and "…".
+    await load();
+    const { row } = tabRow('favourite-sheet', { track: 291, room: 154 });
+    star().click();
+    await tick();
+    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+  });
+
+  it('leaves the name shown when the row has room', async () => {
+    await load();
+    const { row } = tabRow('favourite-sheet', { track: 214, room: 214 });
+    star().click();
+    await tick();
+    expect(row.hasAttribute('data-tabs-tight')).toBe(false);
+  });
+
+  it('follows the row as its width changes, measured with the name shown', async () => {
+    await load();
+    const { row, sizes } = tabRow('favourite-sheet', { track: 260, room: 300 });
+    star().click();
+    await tick();
+    expect(FakeResizeObserver.last.targets).toEqual([row]);
+    expect(row.hasAttribute('data-tabs-tight')).toBe(false);
+
+    sizes.room = 224;
+    FakeResizeObserver.last.fire();
+    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+
+    // Measured with the name shown again, so it does not flip back.
+    sizes.seen = [];
+    FakeResizeObserver.last.fire();
+    expect(sizes.seen).toEqual([false]);
+    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+
+    sizes.room = 320;
+    FakeResizeObserver.last.fire();
+    expect(row.hasAttribute('data-tabs-tight')).toBe(false);
+  });
+
+  it('fits the row of the tab switched to, and lets the old one go', async () => {
+    await load();
+    const places = tabRow('favourite-sheet', { track: 200, room: 250 });
+    star().click();
+    await tick();
+    window.pwaRoutesSheet.open.mockImplementation(() => {
+      $('route-sheet').removeAttribute('hidden');
+    });
+    const routes = tabRow('route-sheet', { track: 291, room: 224 });
+    choose('favourite-sheet', 'routes');
+    await tick();
+    await tick();
+    expect(routes.row.hasAttribute('data-tabs-tight')).toBe(true);
+    expect(FakeResizeObserver.last.targets).toEqual([routes.row]);
+    expect(places.row.isConnected).toBe(false);
+  });
+
+  it('fits a row whose body lands after the sheet opened', async () => {
+    await load();
+    star().click();
+    await tick();
+    const { row } = tabRow('favourite-sheet', { track: 291, room: 224 });
+    await tick();
+    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+  });
+
+  it('still fits on open where there is no ResizeObserver', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    await load();
+    const { row } = tabRow('favourite-sheet', { track: 291, room: 224 });
+    star().click();
+    await tick();
+    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+  });
+});

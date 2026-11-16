@@ -345,7 +345,8 @@ class TestOnTheMap:
                 value = re.search(r'value="(\w+)"', option)
                 assert value
                 name = re.search(
-                    r'<span class="([^"]*)">[^<]+</span>\s*</span>', option
+                    r'<span class="([^"]*)" data-segmented-label>[^<]+</span>\s*</span>',
+                    option,
                 )
                 assert name, option
                 assert name.group(1).split() == [
@@ -355,6 +356,51 @@ class TestOnTheMap:
                 assert ("checked" in option.split("peer sr-only")[1].split(">")[0]) == (
                     value.group(1) == current
                 ), (current, value.group(1))
+
+    def test_a_tight_row_hides_the_checked_name_too(self) -> None:
+        """SNOW-1518: short of room, the fill alone marks the checked tab.
+
+        static/js/saved_panel.js marks the row `data-tabs-tight` (tested in
+        tests/js/test_saved_panel.js); map.css then hides the checked name
+        as `sr-only` does, so it stays the radio's accessible name, and lets
+        the options narrow so nothing overflows the row. Not under a media
+        query: the row is measured on every screen.
+        """
+        map_css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        hide = re.search(
+            r"^\[data-saved-tab-row\]\[data-tabs-tight\] \[data-segmented-label\] \{([^}]*)\}",
+            map_css,
+            re.M,
+        )
+        assert hide, "no tight-row rule at the top level of map.css"
+        for declaration in (
+            "position: absolute",
+            "width: 1px",
+            "height: 1px",
+            "overflow: hidden",
+            "clip-path: inset(50%)",
+            "white-space: nowrap",
+        ):
+            assert declaration in hide.group(1), declaration
+        assert re.search(
+            r"^\[data-saved-tab-row\]\[data-tabs-tight\] \[data-saved-tabs-track\] \{\s*max-width: 100%;",
+            map_css,
+            re.M,
+        )
+
+    def test_the_tabs_carry_the_hooks_the_fit_reads(self, client: Client) -> None:
+        """The track and each name carry the hooks saved_panel.js and map.css use."""
+        client.force_login(UserFactory.create())
+
+        content = client.get(reverse("public:map")).content.decode()
+
+        for current, template_id in SAVED_SHEETS.items():
+            body = _template(content, template_id)
+            [row] = re.findall(
+                r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", body, re.S
+            )
+            assert row.count("data-saved-tabs-track") == 1, current
+            assert row.count("data-segmented-label") == 5, current
 
     def test_a_signed_out_reader_gets_all_five_tabs(self, client: Client) -> None:
         """SNOW-1518: a visitor sees Places to Downloads, Trips included."""

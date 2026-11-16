@@ -54,6 +54,13 @@
  *     opens or closes (its ×, Escape, a row handing off to the map) the
  *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
  *     (on every change, a sheet opened and shut in one task included).
+ *   - THE CHECKED TAB NAMES ITSELF ONLY WITH ROOM (SNOW-1518). A
+ *     ResizeObserver on each Saved sheet's tab row on show (refitted on
+ *     open, on a tab switch and when a body lands) marks the row
+ *     `data-tabs-tight` when the tabs, with the checked one's name shown,
+ *     would be wider than the room beside the + (and Downloads' "…").
+ *     map.css then hides that name as sr-only does and the accent fill
+ *     alone marks the tab, so nothing overflows the row.
  *
  * Loads after the five sheet controllers and before app_tabbar.js
  * (static/js/bundles/map_surfaces.txt). Every controller is read when it
@@ -300,16 +307,88 @@
     document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: openNow } }));
   }
 
+  // ---------------------------------------------------------------------
+  // The tabs fit their row (SNOW-1518).
+  // ---------------------------------------------------------------------
+
+  var TIGHT_ATTR = 'data-tabs-tight';
+
+  /**
+   * Mark `row` tight when its tabs, with the checked one's name shown,
+   * are wider than the room the fieldset has beside the + (and Downloads'
+   * "…"); clear the mark when they fit. map.css hides the checked name in
+   * a tight row, as sr-only does, and lets the options narrow.
+   *
+   * Measured with the name shown, whatever the row shows now, so hiding
+   * it cannot make the row look roomy and flip the mark back. The
+   * fieldset is as wide as the tabs where they fit and as wide as the row
+   * allows where they do not, so the tabs are too wide exactly when they
+   * overflow it. Read and written in one task: nothing is painted with the
+   * mark lifted.
+   *
+   * @param {Element} row A `[data-saved-tab-row]`.
+   */
+  function fitTabs(row) {
+    var fieldset = row.querySelector('[data-saved-tabs]');
+    var track = fieldset ? fieldset.querySelector('[data-saved-tabs-track]') : null;
+    if (!(fieldset instanceof HTMLElement) || !(track instanceof HTMLElement)) return;
+    row.removeAttribute(TIGHT_ATTR);
+    if (track.offsetWidth > fieldset.clientWidth) row.setAttribute(TIGHT_ATTR, '');
+  }
+
+  /** @type {Array<Element>} The tab rows the observer below watches. */
+  var watchedRows = [];
+  var resizer = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        fitTabs(entry.target);
+      });
+    })
+    : null;
+
+  /**
+   * Fit the tab row of every Saved sheet on show, and watch each one for
+   * a change of width (a rotation, a resized window, a sheet docked
+   * wider). A sheet's body is re-cloned on every open, so a row is new
+   * each time: one no longer in the page is let go. Without
+   * ResizeObserver a row is fitted on open and on a tab switch only.
+   */
+  function fitVisibleTabs() {
+    watchedRows = watchedRows.filter(function (row) {
+      if (row.isConnected) return true;
+      if (resizer) resizer.unobserve(row);
+      return false;
+    });
+    sheets.forEach(function (el) {
+      if (!el || el.hasAttribute('hidden')) return;
+      el.querySelectorAll('[data-saved-tab-row]').forEach(function (row) {
+        fitTabs(row);
+        if (!resizer || watchedRows.indexOf(row) !== -1) return;
+        watchedRows.push(row);
+        resizer.observe(row);
+      });
+    });
+  }
+
   if (typeof MutationObserver === 'function') {
-    var observer = new MutationObserver(paint);
+    var observer = new MutationObserver(function () {
+      paint();
+      fitVisibleTabs();
+    });
+    // A sheet's body lands after its open: its owner replaces the sheet's
+    // children (from a template, or the downloads list once IndexedDB has
+    // answered), so its tab row is fitted then.
+    var bodies = new MutationObserver(fitVisibleTabs);
     sheets.forEach(function (el) {
       observer.observe(/** @type {Node} */ (el), {
         attributes: true,
         attributeFilter: ['hidden', DIRECT_ATTR],
       });
+      bodies.observe(/** @type {Node} */ (el), { childList: true });
     });
   }
   paint();
+  fitVisibleTabs();
 
   window.pwaSavedPanel = Object.freeze({
     open: open,

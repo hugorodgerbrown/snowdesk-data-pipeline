@@ -106,7 +106,11 @@ shape on signing in.
 - The frame roundel stays beside the star for now; SNOW-1520 decides the
   roundels.
 - Five icon tabs and a + (and on Downloads a "…") share the row under the
-  title; on a narrow phone that row is close to full.
+  title. The checked tab names itself only when the row has room; otherwise
+  the accent fill marks it, its name stays the radio's accessible name, and
+  the options narrow so nothing overflows (SNOW-1518: `saved_panel.js`
+  measures the row and marks it `data-tabs-tight`, and `map.css` hides the
+  name).
 - A new Saved list joins in three places: `SAVED_SHEET_IDS` and `CHOICES`
   in `saved_panel.js` (with its `controllerFor` bridge), `_saved_tabs.html`,
   and its surface's `_overlay_sheet.html` include
