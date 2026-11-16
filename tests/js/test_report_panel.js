@@ -23,12 +23,17 @@
  * report carries NO coordinates, and that create must still switch the
  * layer on while moving nothing, rather than flying the map to NaN.
  *
+ * SNOW-1516: the binoculars are `aria-expanded` while their sheet is open,
+ * as Saved › Observations or as a direct form, and map.css inverts them
+ * then. static/js/saved_panel.js paints it, so the last block loads it
+ * beside this module.
+ *
  * `IS_ELIGIBLE` is captured once when the IIFE runs, so the two ineligible
  * states keep their own files (test_report_gate_anonymous.js,
  * test_report_gate_unverified.js).
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/row_focus.js';
@@ -825,5 +830,45 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
   it('stays on the frozen bridge', () => {
     expect(Object.isFrozen(window.pwaReportSheet)).toBe(true);
     expect(typeof window.pwaReportSheet.reportAt).toBe('function');
+  });
+});
+
+describe("the binoculars' open state (SNOW-1516)", () => {
+  beforeAll(async () => {
+    // The painter of the three Saved roundels; it reads this module's
+    // bridge when the sheet changes.
+    await import('../../static/js/saved_panel.js');
+  });
+
+  it('is expanded while Saved › Observations is open, and not once it closes', async () => {
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    btn.click();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    btn.click();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('is expanded over a direct report form from a region sheet', async () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-action', 'open-report');
+    document.body.appendChild(trigger);
+
+    trigger.click();
+    await settle();
+
+    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    trigger.remove();
+  });
+
+  it("is expanded over the hold bar's direct report form", async () => {
+    window.pwaReportSheet.reportAt(46.1, 7.2);
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    window.pwaReportSheet.close();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 });

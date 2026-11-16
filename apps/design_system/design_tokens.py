@@ -544,8 +544,9 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
             IconParameter(
                 "filled",
                 "bool, optional — solid rather than outline, the on state "
-                "of a star used as a toggle, and the star roundel's while "
-                "Saved is open (SNOW-1481).",
+                "of a star used as a toggle (the place sheet, the region "
+                "pin). Not the star roundel's: it stays an outline while "
+                "Saved is open, and the roundel inverts (SNOW-1516).",
             ),
             _SVG_CLASS,
         ),
@@ -581,7 +582,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     _icon("mountain", "Terrain mode", 18),
     _icon(
         "observation",
-        "Field observations — binoculars, the observation roundel",
+        "Field observations — binoculars in outline, the observation roundel",
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),

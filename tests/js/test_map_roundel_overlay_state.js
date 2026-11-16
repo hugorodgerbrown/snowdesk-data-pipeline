@@ -42,6 +42,11 @@
  * composed aria-label, which the module still paints. "Lit" and "on" below
  * mean ``data-overlay-shown="true"``.
  *
+ * SNOW-1516 inverts a roundel while its PANEL is open, from
+ * ``aria-expanded``. A drawn layer is a different fact, so the last case in
+ * "each roundel tracks its own overlay" pins that lighting this state never
+ * touches that one.
+ *
  * Booting map.js in jsdom follows test_map_favourites_overlay_bridge.js's
  * pattern — see its header, and test_map_download_bytes.js's, for the
  * general rationale.
@@ -182,15 +187,18 @@ function buildFixture() {
     <ul id="search-results" hidden></ul>
     <button id="${DOWNLOADS_ROUNDEL}"
             data-overlay-shown="false"
+            aria-expanded="false"
             aria-label="Manage downloads"
             title="Manage downloads"></button>
     <button id="${STAR_ROUNDEL}"
             aria-label="Saved"></button>
     <button id="${REPORTS_ROUNDEL}"
             data-overlay-shown="false"
+            aria-expanded="false"
             aria-label="Observations"></button>
     <button id="${ROUTES_ROUNDEL}"
             data-overlay-shown="false"
+            aria-expanded="false"
             aria-label="Your routes"></button>
     <template id="map-roundel-strings-template">
       <span data-string="roundel-overlay-shown">%(label)s — shown on the map</span>
@@ -384,6 +392,21 @@ describe('each roundel tracks its own overlay', () => {
     expect(document.getElementById(STAR_ROUNDEL).hasAttribute('data-overlay-shown')).toBe(false);
     expect(label(STAR_ROUNDEL)).toBe('Saved');
     window.pwaFavouritesOverlay.hide();
+  });
+
+  it('never marks a roundel open: a drawn layer is not an open panel (SNOW-1516)', async () => {
+    await window.pwaDownloadedOverlay.show();
+    window.pwaCommunityReportsOverlay.show();
+    window.pwaRoutesOverlay.show();
+    await waitFor(() => shown(ROUTES_ROUNDEL) === 'true' && shown(REPORTS_ROUNDEL) === 'true');
+
+    for (const id of [DOWNLOADS_ROUNDEL, REPORTS_ROUNDEL, ROUTES_ROUNDEL]) {
+      expect(shown(id)).toBe('true');
+      expect(document.getElementById(id).getAttribute('aria-expanded')).toBe('false');
+    }
+    window.pwaDownloadedOverlay.hide();
+    window.pwaCommunityReportsOverlay.hide();
+    window.pwaRoutesOverlay.hide();
   });
 });
 

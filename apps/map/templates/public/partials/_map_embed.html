@@ -487,8 +487,9 @@ Optional context:
                 {# and a +, the panel the installed app's Saved tab opens — on the  #}
                 {# tab last used (static/js/saved_panel.js owns the click). Saved   #}
                 {# is four lists and no one layer, so the star carries no           #}
-                {# data-overlay-shown. aria-expanded is true while Saved is open,   #}
-                {# and static/css/map.css shows the filled star then. The id is    #}
+                {# data-overlay-shown. aria-expanded is true while Saved is open on #}
+                {# Places or Trips, and map.css inverts the roundel then (SNOW-1516; #}
+                {# Routes and Observations invert their own roundels). The id is   #}
                 {# unchanged: favourites.js reads its data-* and map_help.js        #}
                 {# targets it.                                                      #}
                 <div class="map-utility-pill map-utility-pill--favourite">
@@ -505,10 +506,10 @@ Optional context:
                         aria-label='{% trans "Saved" %}'
                         aria-expanded="false"
                     >
-                        {# The star's paths live in includes/_icon_favourite.html: #}
-                        {# outline while Saved is shut, filled while it is open.   #}
+                        {# The star's paths live in includes/_icon_favourite.html. #}
+                        {# An outline, open or shut: SNOW-1516 inverts the open    #}
+                        {# roundel rather than filling its star.                   #}
                         {% include "includes/_icon_favourite.html" with size=18 svg_class="map-saved-star" only %}
-                        {% include "includes/_icon_favourite.html" with size=18 filled=True svg_class="map-saved-star map-saved-star--filled" only %}
                     </button>
                 </div>
                 {# SNOW-333: field-report / observations roundel — folded into the      #}
@@ -530,6 +531,10 @@ Optional context:
                         data-report-unverified="{{ report_unverified|yesno:'true,false' }}"
                         data-signin-url="{{ report_signin_url }}"
                         aria-label='{% trans "Observations" %}'
+                        {# SNOW-1516: true while Saved › Observations or a direct #}
+                        {# report form is open (static/js/saved_panel.js paints  #}
+                        {# it), and map.css inverts the roundel then.            #}
+                        aria-expanded="false"
                         {# SNOW-658: see #favourite-add-btn above — same          #}
                         {# attribute, same meaning, same painter.                 #}
                         data-overlay-shown="false"
@@ -585,6 +590,10 @@ Optional context:
                         data-route-share-url-template="{{ route_share_url_template }}"
                         data-signin-url="{{ routes_signin_url }}"
                         aria-label='{% trans "Your routes" %}'
+                        {# SNOW-1516: true while Saved › Routes is open         #}
+                        {# (static/js/saved_panel.js paints it), and map.css    #}
+                        {# inverts the roundel then.                            #}
+                        aria-expanded="false"
                         {# SNOW-687: see #favourite-add-btn above — same          #}
                         {# attribute, same meaning, same painter. Server-rendered #}
                         {# false because that is the truth with JS off.           #}

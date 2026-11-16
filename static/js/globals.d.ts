@@ -199,7 +199,7 @@ interface Window {
    * registry. Read by map_help_mode.js (SNOW-1119), which closes them all.
    */
   pwaMapOverlays?: {
-    register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean }): void;
+    register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean; roundelPanel?: boolean }): void;
     opening(name: string): void;
     closeAll(): void;
     openNames(): string[];

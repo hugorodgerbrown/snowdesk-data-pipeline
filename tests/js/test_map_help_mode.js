@@ -154,6 +154,17 @@ describe('the "?" roundel', () => {
     document.removeEventListener('snowdesk:map-help-requested', tour);
   });
 
+  it('sets aria-pressed only, never aria-expanded, which would invert it (SNOW-1516)', async () => {
+    await setUp();
+    $('map-help-toggle').click();
+    expect($('map-help-toggle').getAttribute('aria-pressed')).toBe('true');
+    expect($('map-help-toggle').getAttribute('aria-expanded')).not.toBe('true');
+
+    $('map-help-toggle').click();
+    expect($('map-help-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect($('map-help-toggle').getAttribute('aria-expanded')).not.toBe('true');
+  });
+
   it('turns it off again', async () => {
     await setUp();
     $('map-help-toggle').click();

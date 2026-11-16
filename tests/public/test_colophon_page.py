@@ -115,9 +115,11 @@ class TestColophonPage:
         assert b"OpenMapTiles" in response.content
 
     def test_font_awesome_credited(self, client: Client) -> None:
-        """Three filled Font Awesome Free glyphs ship under CC BY 4.0."""
+        """Two filled Font Awesome Free glyphs ship under CC BY 4.0."""
         response = client.get(reverse("public:colophon"))
         assert b"Font Awesome Free" in response.content
+        # SNOW-1516 redrew the binoculars as our own stroke: not credited.
+        assert b"observations binoculars" not in response.content
         assert b"fontawesome.com/license/free" in response.content
 
     def test_what3words_credited(self, client: Client) -> None:

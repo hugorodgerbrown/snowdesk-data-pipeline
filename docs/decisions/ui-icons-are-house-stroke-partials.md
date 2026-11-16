@@ -1,11 +1,13 @@
 ---
 name: ui-icons-are-house-stroke-partials
-description: UI icons are _icon_*.html partials — 24×24, stroke-2, currentColor, one source per mark; three Font Awesome filled glyphs excepted
+description: UI icons are _icon_*.html partials — 24×24, stroke-2, currentColor, one source per mark; two Font Awesome filled map glyphs excepted
 status: current
-last-reviewed: 2026-11-05
+last-reviewed: 2026-11-16
 ---
 
 # UI icons are house stroke partials
+
+> Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): `_icon_observation.html`'s binoculars are a house stroke now, so two glyphs are excepted, not three.
 
 **Decision.** Every icon in the site chrome is a `templates/includes/_icon_*.html`
 partial: a `24 24` viewBox, `fill="none"`, `stroke="currentColor"`,
@@ -14,17 +16,16 @@ optional `svg_class`. One partial per mark, and every surface that shows
 that mark includes it — an icon is never drawn inline in a calling
 template.
 
-Three glyphs are the named exception, and they are filled Font Awesome
+Two glyphs are the named exception, and they are filled Font Awesome
 Free paths on a 512 grid, each carrying its CC BY 4.0 attribution inline:
 the map's favourites star and community-report flag (`static/js/map.js`,
 with the same two paths repeated as the legend key in
-`public/partials/_map_embed.html`), and `_icon_observation.html`'s
-binoculars. The first two are MapLibre SDF
+`public/partials/_map_embed.html`). They are MapLibre SDF
 symbols painted at roughly 18px over aerial imagery, where a 2px stroke
-washes out and a filled silhouette does not. The third is the roundel that
-opens the observation panel, deliberately heavier than its two neighbours
-so a reader can confirm which roundel they tapped — Hugo's choice, recorded
-in the partial's own header.
+washes out and a filled silhouette does not. `_icon_observation.html`'s
+binoculars were a third, filled to sit heavier than their neighbours,
+until SNOW-1516: an open panel inverts its roundel, so every roundel glyph
+is an outline that reads the same on either ground.
 
 **Why.** The rule exists because of what happened without it. The service-
 worker update banner's refresh mark lived inline in

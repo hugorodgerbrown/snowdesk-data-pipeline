@@ -102,6 +102,31 @@ describe('opening and closing', () => {
   });
 });
 
+// SNOW-1516: the menu is the "?"'s panel, so `aria-expanded` — what
+// map.css inverts the roundel on — is true exactly while it is open.
+describe("the roundel's open state (SNOW-1516)", () => {
+  const expanded = () => $('map-help-toggle').getAttribute('aria-expanded');
+
+  it('goes back to false on the menu\'s ×', () => {
+    request();
+    expect(expanded()).toBe('true');
+    menu().querySelector('[data-help-menu-close]').click();
+    expect(expanded()).toBe('false');
+  });
+
+  it('goes back to false when another overlay opens', () => {
+    request();
+    window.pwaMapOverlays.opening('basemap-menu');
+    expect(expanded()).toBe('false');
+  });
+
+  it('goes back to false once an item is chosen, help mode included', () => {
+    request();
+    menu().querySelector('[data-help-menu="help-mode"]').click();
+    expect(expanded()).toBe('false');
+  });
+});
+
 describe('the items', () => {
   it('"Show me around again" asks for the welcome card', () => {
     const welcome = vi.fn();

@@ -3937,6 +3937,26 @@
     syncRow(areaId, document.createElement('button'));
   }
 
+  // SNOW-1516: the frame roundel's open state. `aria-expanded` is true
+  // while this sheet is open, and static/css/map.css inverts the roundel
+  // then, as it does every panel roundel. Painted from the sheet's own
+  // `hidden` rather than from open() and close(), because more than those
+  // two hide it (framing, the restore notice, a sign-in hand-off) and the
+  // layers menu's Downloaded areas row opens it too: however it goes up or
+  // down, the roundel follows.
+  /** Paint the roundel's `aria-expanded` from the sheet. */
+  function paintRoundel() {
+    if (!DOWNLOADS_CONFIG_EL) return;
+    DOWNLOADS_CONFIG_EL.setAttribute('aria-expanded', sheet.hidden ? 'false' : 'true');
+  }
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(paintRoundel).observe(sheet, {
+      attributes: true,
+      attributeFilter: ['hidden'],
+    });
+  }
+  paintRoundel();
+
   window.pwaDownloadsManager = Object.freeze({
     open: open,
     toggle: toggle,

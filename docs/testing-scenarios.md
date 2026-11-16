@@ -1205,12 +1205,12 @@ observation. A desktop browser and a phone browser.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a desktop, tap the star | Saved opens on **Places**, docked left under search; the header is the four tabs, a + and the ×. The star is filled |
-| 2 | Tap the **Routes** tab, close Saved, tap the star again | Saved reopens on **Routes**; the star is outline while Saved is shut |
+| 1 | On a desktop, tap the star | Saved opens on **Places**, docked left under search; the header is the four tabs, a + and the ×. The star inverts (dark ground, light outline star) |
+| 2 | Tap the **Routes** tab, close Saved, tap the star again | Saved reopens on **Routes**; the Routes roundel inverts, not the star. Nothing is inverted while Saved is shut |
 | 3 | Tap the star while Saved is open | Saved closes |
 | 4 | In a phone browser, tap the star | Saved opens as the app's card (P14 steps 2–4): at half, up to the date row by its handle, closed by a drag down or ×. At half it may sit over part of the right-hand roundels |
 | 4a | In a phone browser, tap the "?" roundel | The "?" menu is the same card as in the app (P14 step 13a) |
-| 5 | Tap the binoculars, then tap them again | Saved opens on **Observations**, listing your observation, with no location asked for; the star is filled. Its + starts a report (Finding your location…). The second tap closes it |
+| 5 | Tap the binoculars, then tap them again | Saved opens on **Observations**, listing your observation, with no location asked for; the binoculars invert, not the star. Its + starts a report (Finding your location…). The second tap closes it |
 | 6 | Go offline and open Saved on Places | It says your places couldn't be loaded; no cached pins show |
 | 7 | Signed out, tap the star | Saved opens on Places with the sign-in prompt |
 

@@ -500,6 +500,56 @@
     outline-offset: -3px;
 }
 
+/* —— An open panel inverts its roundel (SNOW-1516) ———————————————
+   While a roundel's panel is up, its ground and glyph swap: the ink
+   (--color-text-1) becomes the ground and the card colour the glyph, so
+   the map says which panel is open. Tokens only, so a theme that moves
+   them moves this too.
+
+   `aria-expanded="true"` is the one signal, and each roundel's own module
+   paints it: saved_panel.js the star, Routes and the binoculars (for the
+   Saved tab on show, and the binoculars for a direct report form),
+   map_downloads_manager.js the frame, map_basemap_picker.js Layers,
+   map_help_menu.js Help (its menu only), map_legend.js the map key and
+   today_panel.js Today. Each panel closes the others
+   (map_overlay_exclusivity.js), so one roundel is inverted at a time.
+
+   Named by id, not by class: the search toggle, the zoom control and the
+   sheets' overflow triggers carry aria-expanded too, and are not panel
+   roundels. Not `aria-pressed`: help mode holds it on the "?" while guided
+   sheets are open, and keeps its own look (the help-mode block below).
+   `data-overlay-shown` ("this layer is drawn") stays unpainted: see
+   docs/decisions/an-open-panel-inverts-its-roundel.md. */
+:is(
+    #favourite-add-btn,
+    #route-add-btn,
+    #report-btn,
+    #map-custom-download-control,
+    #basemap-toggle,
+    #map-help-toggle,
+    #map-legend-toggle,
+    #map-today-panel-toggle
+)[aria-expanded="true"] {
+    background: var(--color-text-1);
+    color: var(--color-card);
+    /* No hover infill over the inverted ground: .hover-affordance's wash
+       would only muddy it, and the press it invites is the one that
+       closes the panel. */
+    background-image: none;
+}
+
+/* The capsule's focus ring is drawn inside the button in the ink colour,
+   which the inverted ground would swallow; it takes the card colour. */
+.map-control-group :is(
+    #favourite-add-btn,
+    #route-add-btn,
+    #report-btn,
+    #map-custom-download-control,
+    #basemap-toggle
+)[aria-expanded="true"]:focus-visible {
+    outline-color: var(--color-card);
+}
+
 /* —— Collapsible control group ————————————————————————————————
    The chevron collapses the "yours" capsule — favourites, field
    observations, routes and downloads — and nothing else. The "map" capsule
@@ -1382,17 +1432,10 @@
     justify-content: center;
 }
 
-/* SNOW-1481: the star opens Saved, and is filled while Saved is open
-   (static/js/saved_panel.js sets aria-expanded). Both glyphs are rendered,
-   so the swap needs no script beyond the attribute. */
-#favourite-add-btn .map-saved-star--filled,
-#favourite-add-btn[aria-expanded='true'] .map-saved-star:not(.map-saved-star--filled) {
-    display: none;
-}
-
-#favourite-add-btn[aria-expanded='true'] .map-saved-star--filled {
-    display: block;
-}
+/* SNOW-1481 filled the star while Saved was open. SNOW-1516 dropped the
+   swap: every roundel glyph is an outline at rest and open alike, and an
+   open panel inverts its roundel instead (the open-state block under the
+   control groups, above). */
 
 
 /* SNOW-686: saved-routes pill — the fourth UGC roundel, identical geometry
@@ -2525,9 +2568,8 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: pointer;
 }
 
-.map-today-panel-toggle[aria-expanded="true"] {
-    background: var(--color-card);
-}
+/* Open, it inverts like every panel roundel (SNOW-1516's open-state block
+   under the control groups); the lighter card ground it took here went. */
 
 /* The dot: an alert sent since this device last opened Today. The
    high-danger red is the map's one "look here" colour, ringed in the card

@@ -66,8 +66,8 @@ PANEL_ICONS = {
     "map-downloads-body-template": "M3 7V5a2 2 0 0 1 2-2h2",
     # The star's first two points.
     "favourite-list-template": "12 2 15.09 8.26",
-    # The binoculars' left eyepiece (Font Awesome Free, 512 grid).
-    "report-list-template": "M128 32l32 0c17.7 0 32 14.3 32 32",
+    # The binoculars' left eyepiece (SNOW-1516's 24-grid stroke).
+    "report-list-template": "M5 7V4.5A1.5 1.5 0 0 1 6.5 3h1",
     # The S-bend track between the route glyph's two waypoints.
     #
     # SNOW-765: routes was ABSENT from this file until now. SNOW-658 wrote
