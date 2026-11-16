@@ -7,7 +7,7 @@ One source for one mark. The glyph identifies the field-observation roundel
 (#report-btn, public/partials/_map_embed.html) AND, at 22px, the header of
 the panel that roundel opens — Hugo's design makes the roundel's own icon
 the panel's only identity mark, so a reader can confirm which roundel they
-tapped.
+tapped. Saved's Observations tab and the hold bar's Report show it too.
 
 Why binoculars rather than the warning triangle it replaces: the triangle
 said "hazard", which is the bulletin's job — the danger scale, the
@@ -15,19 +15,15 @@ choropleth and the problem cards all carry it, and it collided with the
 avalanche-problem iconography elsewhere on the page. A field observation
 is a report of something SEEN.
 
-ATTRIBUTION — this path is Font Awesome Free v7.3.1 ("binoculars", solid),
-supplied by Hugo. Icons in Font Awesome Free are licensed CC BY 4.0
-(https://fontawesome.com/license/free), Copyright 2026 Fonticons, Inc.
-This project does not depend on the Font Awesome library; like the two
-glyphs in static/js/map.js, the path is inlined with its attribution
-rather than pulling in a webfont for one icon.
-
-NOTE ON STYLE — this glyph is FILLED (fill="currentColor", no stroke) on a
-512 grid, whereas its two siblings (_icon_favourite.html's outline star,
-_icon_downloads.html's viewfinder) are 24-grid 2px strokes. It therefore
-reads heavier than they do at the same box size. That is a deliberate
-choice by Hugo, not an oversight — do not "fix" it by redrawing this as a
-stroke, which is the version it replaced.
+STYLE — a 24-grid 2px stroke, like every other roundel glyph
+(_icon_favourite.html's star, _icon_route.html's track,
+_icon_downloads.html's viewfinder). SNOW-658 shipped a filled Font Awesome
+binoculars on a 512 grid, heavier than its neighbours on purpose. SNOW-1516
+made every roundel glyph an outline at rest, because an open panel now
+inverts its roundel and the glyph has to read the same on either ground,
+so this is our own stroke drawing and carries no third-party attribution.
+(The note that stood here, "do not redraw this as a stroke", is retired by
+that ticket; see docs/decisions/an-open-panel-inverts-its-roundel.md.)
 
 Parameters (passed via {% include … with … %}):
   size      (int, optional) — rendered px, both axes. Default 18, the
@@ -38,9 +34,19 @@ Parameters (passed via {% include … with … %}):
     {% if svg_class %}class="{{ svg_class }}"{% endif %}
     width="{{ size|default:18 }}"
     height="{{ size|default:18 }}"
-    viewBox="0 0 512 512"
-    fill="currentColor"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
     aria-hidden="true"
 >
-    <path d="M128 32l32 0c17.7 0 32 14.3 32 32l0 32-96 0 0-32c0-17.7 14.3-32 32-32zm64 96l0 320c0 17.7-14.3 32-32 32L32 480c-17.7 0-32-14.3-32-32l0-59.1c0-34.6 9.4-68.6 27.2-98.3 13.7-22.8 22.5-48.2 25.8-74.6L60.5 156c2-16 15.6-28 31.8-28l99.8 0zm227.8 0c16.1 0 29.8 12 31.8 28L459 216c3.3 26.4 12.1 51.8 25.8 74.6 17.8 29.7 27.2 63.7 27.2 98.3l0 59.1c0 17.7-14.3 32-32 32l-128 0c-17.7 0-32-14.3-32-32l0-320 99.8 0zM320 64c0-17.7 14.3-32 32-32l32 0c17.7 0 32 14.3 32 32l0 32-96 0 0-32zm-32 64l0 160-64 0 0-160 64 0z" />
+    <path d="M5 7V4.5A1.5 1.5 0 0 1 6.5 3h1A1.5 1.5 0 0 1 9 4.5V7" />
+    <path d="M15 7V4.5A1.5 1.5 0 0 1 16.5 3h1A1.5 1.5 0 0 1 19 4.5V7" />
+    <path d="M4 7h6v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.5Z" />
+    <path d="M20 7h-6v12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-5.5Z" />
+    <path d="M10 11h4" />
+    <path d="M2 16h8" />
+    <path d="M14 16h8" />
 </svg>

@@ -745,9 +745,10 @@ class TestMapHoldBar:
     def test_each_action_carries_its_roundel_glyph(self) -> None:
         html = render_to_string("includes/_map_hold_bar.html")
         save, report = re.split(r'data-hold-action="report"', html)
-        # The star is a 24-grid stroke; the binoculars a 512-grid fill.
+        # Both are 24-grid strokes (the binoculars since SNOW-1516).
         assert 'viewBox="0 0 24 24"' in save.split('data-hold-action="save-pin"')[1]
-        assert 'viewBox="0 0 512' in report
+        assert 'viewBox="0 0 24 24"' in report
+        assert "M5 7V4.5" in report  # the binoculars' left eyepiece
 
     @pytest.mark.django_db
     def test_the_library_renders_it(self, admin_client: Client) -> None:
@@ -758,3 +759,35 @@ class TestMapHoldBar:
         html = response.content.decode()
         assert 'data-hold-action="save-pin"' in html
         assert "Move the map to fine-tune." in html
+
+
+class TestIconObservation:
+    """includes/_icon_observation.html: the binoculars, in outline (SNOW-1516)."""
+
+    def test_it_is_a_24_grid_stroke(self) -> None:
+        """Every roundel glyph is an outline at rest, the binoculars included."""
+        html = render_to_string("includes/_icon_observation.html")
+        assert 'viewBox="0 0 24 24"' in html
+        assert 'fill="none"' in html
+        assert 'stroke="currentColor"' in html
+        assert 'stroke-width="2"' in html
+        assert 'fill="currentColor"' not in html
+        assert "0 0 512" not in html
+
+    def test_the_panel_header_size(self) -> None:
+        """The panel header passes 22; the roundel takes the default 18."""
+        assert 'width="22"' in render_to_string(
+            "includes/_icon_observation.html", {"size": 22}
+        )
+        assert 'width="18"' in render_to_string("includes/_icon_observation.html")
+
+
+class TestIconFavourite:
+    """includes/_icon_favourite.html keeps its filled variant (SNOW-1516)."""
+
+    def test_outline_by_default_and_filled_on_request(self) -> None:
+        """The roundel's star is an outline; the place sheet's may be filled."""
+        assert 'fill="none"' in render_to_string("includes/_icon_favourite.html")
+        assert 'fill="currentColor"' in render_to_string(
+            "includes/_icon_favourite.html", {"filled": True}
+        )

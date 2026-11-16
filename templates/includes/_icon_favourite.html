@@ -21,6 +21,12 @@ a literal ``★``/``☆`` text character in the button and a trash can on the
 row that undid it, so the same act was drawn twice, differently, and one of
 the drawings said "delete".
 
+SNOW-1481 had the star roundel show the filled star while Saved was open;
+SNOW-1516 took that away. Every roundel glyph is an outline at rest and
+open alike, and an open panel inverts its roundel instead
+(static/css/map.css). The filled variant stays for the toggles that mean
+"saved": the place sheet's star, the region pin, a search result's pin.
+
 Parameters (passed via {% include … with … %}):
   size      (int, optional) — rendered px, both axes. Default 18, the
             roundel size; the panel header passes 22.
