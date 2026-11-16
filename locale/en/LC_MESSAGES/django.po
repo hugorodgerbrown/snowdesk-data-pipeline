@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 20:27+0000\n"
+"POT-Creation-Date: 2026-11-16 21:57+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2463,13 +2463,13 @@ msgstr ""
 msgid "Observations"
 msgstr ""
 
+msgid "Layers"
+msgstr ""
+
 msgid "Map mode"
 msgstr ""
 
 msgid "Conditions"
-msgstr ""
-
-msgid "Close map layers"
 msgstr ""
 
 msgid "Avalanche bulletins"
@@ -2572,10 +2572,13 @@ msgstr ""
 msgid "Map information"
 msgstr ""
 
+msgid "Map key"
+msgstr ""
+
 msgid "Close map key"
 msgstr ""
 
-msgid "On the map now"
+msgid "Close map layers"
 msgstr ""
 
 msgid "Danger level"
@@ -2816,9 +2819,6 @@ msgstr ""
 msgid ""
 "Tap 3D or tilt with two fingers to see the mountains in relief. Tap 2D to "
 "lay the map flat again."
-msgstr ""
-
-msgid "Layers"
 msgstr ""
 
 msgid ""
@@ -3085,16 +3085,6 @@ msgid "· zoom in"
 msgstr ""
 
 msgid "· zoom out"
-msgstr ""
-
-msgid "No layers on"
-msgstr ""
-
-msgid "1 layer on"
-msgstr ""
-
-#, python-format
-msgid "%%(count)s layers on"
 msgstr ""
 
 msgid "None selected"
@@ -3418,9 +3408,6 @@ msgid "What is everything on the map?"
 msgstr ""
 
 msgid "Name every control, then tap one to see what it does."
-msgstr ""
-
-msgid "Map key"
 msgstr ""
 
 msgid "What the colours and marks mean."

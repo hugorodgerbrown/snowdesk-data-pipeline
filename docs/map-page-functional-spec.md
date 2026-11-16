@@ -700,16 +700,17 @@ verdict, Switzerland only, hatched means no data.
 ## 3.6 What the layer menu lists (SNOW-904, SNOW-1266)
 
 The layer menu (the stacked-layers roundel) is the map's **one control for
-everything it draws**. It is titled "Map layers" and carries a live
-"N layers on" count of the level-one switches that are on. The basemap,
-which has no switch, is never counted.
+everything it draws**. Its header is the one every roundel's panel
+shares (SNOW-1523): the layers glyph, "Layers" and ×, at every width.
+The "N layers on" count it carried until then is gone.
 
 **On/off first, options one level down** (SNOW-1266,
 [why](decisions/the-layers-menu-is-on-off-then-options.md)). Level one has
 one row per layer, in two groups. A row's switch says whether the layer is
 drawn. A row with an arrow also opens its options, on a page of their own
 with a back arrow. Every open starts at level one. On a phone the menu is
-full width with its own ×; on a desktop it sits beside the roundels.
+the bottom card; on a desktop it sits beside the roundels. Its × closes it
+at every width.
 
 | Group | Row | Switch | Options |
 |-------|-----|--------|---------|

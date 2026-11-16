@@ -48,8 +48,11 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   and no handle (design rule 6). At half and full height the card covers
   the roundel column, the opening roundel included, so its × is the way
   out; Escape and a tap outside still close a panel that had them. The map
-  key's × is phone-only (`data-legend-close`) and hands focus back to the
-  (i), or in the installed app, which hides it, to Help. At Saved's peek
+  key's × hands focus back to the (i), or in the installed app, which
+  hides it, to Help. SNOW-1517 drew it and Layers' × on a phone only;
+  SNOW-1523 gave both the shared panel header (`_sheet_header.html`:
+  glyph, name, ×) at every width, the map key's as
+  `data-action="legend-close"`, Layers' as `data-action="layers-close"`. At Saved's peek
   the roundels stay tappable. On a desktop a second tap on the roundel
   closes its panel; Today keeps its re-tap on a phone too, because its sun
   sits in the date row. To cover the right-hand column the map key's open

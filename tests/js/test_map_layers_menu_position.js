@@ -63,8 +63,10 @@ function buildFixture({ stackTop = 319, bottomRow = true, topRow = null } = {}) 
       </div>
       <div id="basemap-menu" hidden>
         <div class="basemap-menu-header">
-          <p class="basemap-menu-title">Map layers</p>
-          <p class="basemap-menu-count" data-layers-count></p>
+          <div>
+            <span>Layers</span>
+            <button type="button" data-action="layers-close" aria-label="Close"></button>
+          </div>
         </div>
         <ul class="basemap-menu-list" role="menu" data-layers-page="main">
           <li role="none">

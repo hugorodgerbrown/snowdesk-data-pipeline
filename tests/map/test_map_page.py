@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.core.cache import cache
+from django.template.loader import render_to_string
 from django.test import Client, override_settings
 from django.urls import reverse
 from freezegun import freeze_time
@@ -1162,7 +1163,6 @@ def test_map_layer_menu_level_one_order() -> None:
     reports = reports[: reports.index("</button>")]
     assert ">Observations<" in reports
     assert "data-layer-switch" in reports
-    assert ">Map layers<" in content
     assert "data-section-toggle" not in content
     assert "Map display options" not in content
     assert "Display downloaded areas" not in content
@@ -3393,6 +3393,28 @@ def _menu_header(content: str) -> str:
     return content[start : content.index('data-layers-page="main"', start)]
 
 
+def _assert_layers_shared_header(header: str) -> None:
+    """SNOW-1523: the layers glyph, "Layers" and ×, and no count.
+
+    Args:
+        header: The layers menu's pinned header.
+
+    """
+    row = header[: header.index('data-action="layers-close"')]
+    icon = render_to_string("includes/_icon_layers.html", {"size": 22})
+    assert icon in row
+    title = re.search(r'text-lg font-semibold text-text-1"\s*>\s*Layers\s*<', row)
+    assert title
+    assert row.index(icon) < title.start()
+    assert re.search(
+        r'<button\s+type="button"\s+data-action="layers-close"\s+aria-label="Close map layers"',
+        header,
+    )
+    assert ">Map layers<" not in header
+    assert "data-layers-count" not in header
+    assert "layers on" not in header
+
+
 def _mode_block(main: str, mode: str) -> str:
     """One mode's own block on level one, from its marker to its list's end."""
     start = main.index(f'data-mode-only="{mode}"')
@@ -3401,17 +3423,17 @@ def _mode_block(main: str, mode: str) -> str:
 
 @pytest.mark.django_db
 def test_layers_menu_header_is_the_mode_switch_behind_the_flag() -> None:
-    """The header is a Conditions | Terrain control, each segment a button
-    with aria-pressed, in place of the "Map layers" title and the count.
-    The phone's close button stays.
+    """A Conditions | Terrain control, each segment a button with
+    aria-pressed, on the row under the shared "Layers" header (SNOW-1523).
     """
     header = _menu_header(_menu_as(flag=True))
     tabs = re.findall(r'data-map-mode-tab="(\w+)"\s+aria-pressed="(\w+)"', header)
     assert tabs == [("dated", "true"), ("terrain", "false")]
     assert header.index(">Conditions<") < header.index(">Terrain<")
-    assert ">Map layers<" not in header
-    assert "data-layers-count" not in header
-    assert "data-layers-close" in header
+    _assert_layers_shared_header(header)
+    assert header.index('data-action="layers-close"') < header.index(
+        'class="map-mode-tabs"'
+    )
 
 
 @pytest.mark.django_db
@@ -3490,14 +3512,13 @@ def test_regions_is_named_regions_behind_the_flag() -> None:
 
 @pytest.mark.django_db
 def test_layers_menu_is_unchanged_without_the_flag() -> None:
-    """Off the flag: "Map layers" and the count, one list in the order of
-    3 Nov 2026, the problem-terrain switch on the bulletins' page, no tabs
-    and no mode blocks.
+    """Off the flag: the shared "Layers" header (SNOW-1523), one list in
+    the order of 3 Nov 2026, the problem-terrain switch on the bulletins'
+    page, no tabs and no mode blocks.
     """
     content = _menu_as(flag=False)
     header = _menu_header(content)
-    assert ">Map layers<" in header
-    assert "data-layers-count" in header
+    _assert_layers_shared_header(header)
     assert "data-map-mode-tab" not in content
     assert "data-mode-only" not in content
     main = _layers_page(content, "main")

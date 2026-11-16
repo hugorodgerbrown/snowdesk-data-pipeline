@@ -889,33 +889,24 @@
     z-index: 5;
 }
 
-/* SNOW-904: the pinned header — the menu's title and the live "N layers
-   on" count map_basemap_picker.js recomputes on every open and every
-   toggle. Outside the scroll region on purpose: it is the one line that
-   answers "what am I looking at" without scrolling to find out. */
+/* SNOW-904: the pinned header, outside the scroll region on purpose: it
+   is the one line that answers "what am I looking at" without scrolling
+   to find out. SNOW-1523 made it the header every roundel's panel shares
+   (includes/_sheet_header.html: the layers glyph, "Layers" and ×, at
+   every width), inset as an overlay sheet's (16px), with the Conditions |
+   Terrain tabs on the row under it behind map_modes. The "N layers on"
+   count it carried went with it. */
 .basemap-menu-header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
     flex: 0 0 auto;
-    padding: 10px 12px 8px;
+    padding: 16px 16px 0;
     border-bottom: 0.5px solid var(--color-border);
 }
 
-.basemap-menu-title {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--color-text-1);
-    white-space: nowrap;
-}
-
-.basemap-menu-count {
-    margin: 0 0 0 auto;
-    font-size: 11px;
-    color: var(--color-text-2, var(--color-text-1));
-    white-space: nowrap;
+.basemap-menu-header .map-mode-tabs {
+    flex: 0 0 auto;
+    margin-bottom: 12px;
 }
 
 /* The scroll region. `min-height: 0` is load-bearing in the same way it is
@@ -1212,32 +1203,13 @@
     color: var(--color-text-1);
 }
 
-/* The header's close button, on a phone only: there the menu covers the
-   roundel that opened it, so it needs a way out of its own. The map key's
-   × (.map-legend-close, SNOW-1517) is the same button for the same
-   reason. */
-.basemap-menu-close,
-.map-legend-close {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    margin: -8px -8px -8px 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-2);
-    cursor: pointer;
-}
-
 @media (max-width: 639.98px) {
     /* SNOW-1517: on a phone the menu is the sheets' bottom card ("One sheet
        design on a phone", below, holds its insets, cap, corners and
        shadow), fixed to the viewport so its insets are every other card's,
        with no detents (a roundel panel, docs/design-system.md rule 6). It
-       covers the roundel column that opened it, so × is the way out.
+       covers the roundel column that opened it, so × (its header's, at
+       every width since SNOW-1523) is the way out.
        positionMenu() (map_basemap_picker.js) writes nothing here. The
        z-index orders the menu only inside .map-controls-br (4): enough to
        paint over its own column's roundels, and over the left-hand column
@@ -1246,10 +1218,6 @@
         position: fixed;
         width: auto;
         z-index: var(--z-popup);
-    }
-
-    .basemap-menu-close {
-        display: inline-flex;
     }
 }
 
@@ -2436,8 +2404,8 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 /* SNOW-1421: the layers menu's header, behind map_modes — the map's mode
-   as a Conditions | Terrain segmented control (map_mode.js), in place of
-   the "Map layers" title and the count. The pressed segment is the card
+   as a Conditions | Terrain segmented control (map_mode.js), on the row
+   under the shared "Layers" header (SNOW-1523). The pressed segment is the card
    raised out of a tag-coloured track, the date row's own active-segment
    look. */
 .map-mode-tabs {
@@ -2479,12 +2447,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-mode-tab:focus-visible {
     outline: 2px solid var(--color-text-1);
     outline-offset: 1px;
-}
-
-/* With the tabs the header centres its controls, rather than aligning a
-   title's baseline. */
-.basemap-menu-header:has(.map-mode-tabs) {
-    align-items: center;
 }
 
 /* Each mode's own rows, as one tinted block at the top of level one: the
@@ -2719,7 +2681,11 @@ html[data-route-drawing] #map-slopes-notice {
     opacity: 0;
     transform: translateY(4px) scale(0.98);
     pointer-events: none;
-    transition: opacity 160ms ease-out, transform 160ms ease-out;
+    /* Closed, it is out of the tab order too: its header's × is the card's
+       first stop at every width (SNOW-1523; SNOW-1517 on a phone). Hidden
+       only once the fade has run. */
+    visibility: hidden;
+    transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
 }
 
 /* Hairline divider between the three sections of the info card so the
@@ -2763,10 +2729,24 @@ html[data-route-drawing] #map-slopes-notice {
     max-height: min(60dvh, calc(100dvh - var(--map-edge-inset-top) - var(--map-legend-card-bottom-offset)));
 }
 
-/* The phone-only head: the card's × (SNOW-1517). Nothing from 640px, where
-   the card opens beside its roundel and a second tap on it closes it. */
+/* The card's head (SNOW-1523): the header every roundel's panel shares —
+   the info glyph, "Map key" and × (includes/_sheet_header.html) — at every
+   width, above both pages. SNOW-1517 drew only a × here, on a phone.
+
+   A real row, pinned to the top of the card's scroll and drawn on the
+   card's own surface (the glass from 640px, the opaque card on a phone,
+   below), so the × never sits on a key and the keys scroll under it. The negative
+   margin takes it to the card's edges over the card's 10px 12px padding;
+   its own 16px inset is an overlay sheet's, so its glyph, title and ×
+   sit where every other panel's do. `top: -10px` cancels the card's top
+   padding, which a sticky box is held inside. */
 .map-legend-card-head {
-    display: none;
+    position: sticky;
+    top: -10px;
+    z-index: 2;
+    margin: -10px -12px 0;
+    padding: 16px 16px 0;
+    background: var(--color-glass);
 }
 
 /* —— The map key on a phone (SNOW-1517) ——————————————————————————————
@@ -2785,10 +2765,7 @@ html[data-route-drawing] #map-slopes-notice {
    (i) roundels, which come after it in the document and so paint over a
    card left at z-index auto; z-index 1 lifts it over them.
 
-   The head is a real row, opaque and pinned to the top of the card's
-   scroll, so the × never sits on a key (the first row's chips are on the
-   right, under it) and nothing scrolls through it. The second page's own
-   pinned head stops under it. */
+   The head (above) is drawn on the card's opaque surface here. */
 @media (max-width: 639.98px) {
     .map-legend {
         transition: z-index 0s linear 160ms;
@@ -2806,48 +2783,24 @@ html[data-route-drawing] #map-slopes-notice {
         min-width: 0;
         max-width: none;
         transform-origin: bottom center;
-        /* Closed, it is out of the tab order too: its × is the card's
-           first stop. Hidden only once the fade has run. */
-        visibility: hidden;
-        transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
     }
 
-    .map-legend[data-state="expanded"] .map-legend-card {
-        visibility: visible;
-        transition-delay: 0s;
-    }
-
-    .map-legend-card-head {
-        position: sticky;
-        top: -10px;
-        z-index: 2;
-        display: flex;
-        justify-content: flex-end;
-        margin: -10px -12px 0;
-        padding: 4px 4px 0;
-        background: var(--color-card);
-    }
-
-    .map-legend-close {
-        display: inline-flex;
-        margin: 0;
-    }
-
-    /* Under the × row (4px + a 36px button), not under the card's top,
-       and opaque like the card, so the keys do not scroll through it. */
+    .map-legend-card-head,
     .map-legend-card .map-legend-all-head {
-        top: 30px;
         background: var(--color-card);
     }
 }
 
-/* The second page's head stays put while its keys scroll under it. */
+/* The second page's head stays put while its keys scroll under it, and
+   stops under the card's head (SNOW-1523): that head is 64px tall (its
+   16px inset and the shared header's 48px row: 4px over, a 44px × trimmed
+   by 12px, 12px under), less the 10px of the card's padding it covers. */
 .map-legend-all-head {
     position: sticky;
-    top: -10px;
+    top: 54px;
     z-index: 1;
-    margin: -10px -12px 4px;
-    padding: 10px 12px 6px;
+    margin: 0 -12px 4px;
+    padding: 6px 12px;
     background: var(--color-glass);
 }
 
@@ -3185,6 +3138,8 @@ html[data-route-drawing] #map-slopes-notice {
     opacity: 1;
     transform: none;
     pointer-events: auto;
+    visibility: visible;
+    transition-delay: 0s;
 }
 
 /* —— The zoom control (SNOW-1077) ————————————————————————————————————————
@@ -5617,12 +5572,6 @@ html[data-route-drawing] #map-slopes-notice {
     }
 }
 
-/* The "?" menu is the welcome card's surface in the welcome card's corner;
-   only one of the two is ever open (window.pwaMapOverlays). */
-.map-help-menu .map-tour-offer-eyebrow {
-    margin-bottom: 2px;
-}
-
 /* —————————————————————————————————————————————————————————
    SNOW-457 — Map help / coachmark tour (#map-help-overlay)
    A first-run walkthrough of the map's controls: a highlight ring plus a
@@ -7470,9 +7419,9 @@ body.map-framing #map-legend {
 
     /* The "?" menu is the same card. It sits inside #map, but is fixed to
        the viewport so its insets are the sheets'; as tall as its rows,
-       never past the date row, and scrolling inside past that. Its phone
-       header (handle, "Help", ×) replaces the eyebrow and the small corner
-       ×. */
+       never past the date row, and scrolling inside past that. Its header
+       (help glyph, "Help", ×; SNOW-1523) is the one every width draws, with
+       the phone's grab handle above it. */
     #map-help-menu {
         position: fixed;
     }
@@ -7481,11 +7430,6 @@ body.map-framing #map-legend {
         width: auto;
         overflow-y: auto;
         padding-top: 4px;
-    }
-
-    #map-help-menu .map-tour-offer-eyebrow,
-    #map-help-menu .map-tour-offer-close {
-        display: none;
     }
 
     /* The handle: the compact strip the detent sheets draw (above). The

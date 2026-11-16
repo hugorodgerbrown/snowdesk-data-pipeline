@@ -16,9 +16,10 @@
  *     providers only while their key is in view;
  *   - each map mode keys its own layers and not the other's (SNOW-1421),
  *     even where the other's section was left showing by its module;
- *   - the phone card's × closes the card, persists that, and hands focus
- *     back to the (i), or to Help where the installed app hides the (i)
- *     (SNOW-1517); a second tap on the (i) still closes it.
+ *   - the header's × closes the card from either page, persists that, and
+ *     hands focus back to the (i), or to Help where the installed app
+ *     hides the (i) (SNOW-1517; every width since SNOW-1523); a second tap
+ *     on the (i) still closes it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,8 @@ const MARKUP = `
   <div id="map-legend" data-state="collapsed">
     <div id="map-legend-card" data-legend-page="now">
       <div class="map-legend-card-head">
-        <button type="button" data-legend-close aria-label="Close map key">×</button>
+        <span>Map key</span>
+        <button type="button" data-action="legend-close" aria-label="Close">×</button>
       </div>
       <div data-legend-panel="now">
         <section data-legend-key="danger">Danger</section>
@@ -285,9 +287,9 @@ describe("open(), for the phone app's Help menu", () => {
   });
 });
 
-describe('closing (SNOW-1517)', () => {
+describe('closing (SNOW-1517, SNOW-1523)', () => {
   const legend = () => document.getElementById('map-legend');
-  const closeButton = () => document.querySelector('[data-legend-close]');
+  const closeButton = () => document.querySelector('[data-action="legend-close"]');
 
   it('collapses the card from its ×, and remembers that', () => {
     const writes = [];
@@ -306,6 +308,18 @@ describe('closing (SNOW-1517)', () => {
 
     closeButton().click();
 
+    expect(document.activeElement).toBe(document.getElementById('map-legend-toggle'));
+  });
+
+  it('collapses the card from "All keys & sources" too', () => {
+    open();
+    document.querySelector('[data-legend-go="all"]').click();
+    expect(card().dataset.legendPage).toBe('all');
+    expect(document.querySelector('[data-legend-panel="all"]').hidden).toBe(false);
+
+    closeButton().click();
+
+    expect(legend().dataset.state).toBe('collapsed');
     expect(document.activeElement).toBe(document.getElementById('map-legend-toggle'));
   });
 

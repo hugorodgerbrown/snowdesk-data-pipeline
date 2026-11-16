@@ -676,6 +676,45 @@ class TestOneSheetDesign:
         assert html.index("data-sheet-handle") < html.index("Help")
         assert 'data-action="help-menu-close"' in html
 
+    def test_the_title_carries_heading_id_when_given(self) -> None:
+        """SNOW-1523: a panel can point aria-labelledby at its title."""
+        html = render_to_string(
+            "includes/_sheet_header.html",
+            {
+                "title": "Help",
+                "close_action": "help-menu-close",
+                "heading_id": "map-help-menu-title",
+            },
+        )
+        title = re.search(r'<span\s+id="map-help-menu-title"[^>]*>\s*Help', html)
+        assert title
+        assert "truncate" in title.group(0)
+
+    def test_the_title_has_no_id_without_heading_id(self) -> None:
+        """No heading_id: the title renders no id at all."""
+        html = render_to_string(
+            "includes/_sheet_header.html",
+            {"title": "Help", "close_action": "help-menu-close"},
+        )
+        assert "id=" not in html
+
+    def test_the_close_names_what_it_closes_when_given(self) -> None:
+        """close_label names the ×; without it, "Close"."""
+        labelled = render_to_string(
+            "includes/_sheet_header.html",
+            {
+                "title": "Map key",
+                "close_action": "legend-close",
+                "close_label": "Close map key",
+            },
+        )
+        assert 'aria-label="Close map key"' in labelled
+        plain = render_to_string(
+            "includes/_sheet_header.html",
+            {"title": "Help", "close_action": "help-menu-close"},
+        )
+        assert 'aria-label="Close"' in plain
+
     def test_the_tabs_carry_no_trim_of_their_own(self) -> None:
         """The header gives the tabs' cell the -12px trim from sm."""
         html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})

@@ -62,7 +62,9 @@ Context:
     {% if gps_lon is not None %}<input type="hidden" name="gps_lon" value="{{ gps_lon }}">{% endif %}
 
     {% trans "New observation" as report_form_title %}
-    {% include "includes/_sheet_header.html" with title=report_form_title close_action="dismiss" title_class="text-lg font-semibold" %}
+    {# SNOW-1523: the observation roundel's binoculars, as every roundel's #}
+    {# panel shows its roundel's glyph in the shared header.               #}
+    {% include "includes/_sheet_header.html" with title=report_form_title icon_template="includes/_icon_observation.html" close_action="dismiss" title_class="text-lg font-semibold" %}
 
     {# SNOW-1295: WHERE, then WHAT. The tiles fill most of a phone, so  #}
     {# while the reporter places the pin (Move pin, or straight away     #}

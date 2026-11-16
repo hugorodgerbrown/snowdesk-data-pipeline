@@ -22,7 +22,6 @@ function buildFixture() {
         <span>Help</span>
         <button type="button" data-action="help-menu-close">×</button>
       </div>
-      <button type="button" data-help-menu-close>×</button>
       <button type="button" data-help-menu="welcome">Show me around again</button>
       <button type="button" data-help-menu="help-mode">What is everything?</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
@@ -77,10 +76,14 @@ describe('opening and closing', () => {
     expect(menu().hidden).toBe(true);
   });
 
-  it('closes on its ×, and on Escape', () => {
+  it('closes on its one header ×, and on Escape', () => {
     request();
-    menu().querySelector('[data-help-menu-close]').click();
+    menu().querySelector('[data-action="help-menu-close"]').click();
     expect(menu().hidden).toBe(true);
+    // SNOW-1523: the shared header's × is the only one, at every width, and
+    // it hands focus back to the "?" that opened the menu.
+    expect(menu().querySelectorAll('button[data-action="help-menu-close"]').length).toBe(1);
+    expect(document.activeElement).toBe($('map-help-toggle'));
 
     request();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -110,7 +113,7 @@ describe("the roundel's open state (SNOW-1516)", () => {
   it('goes back to false on the menu\'s ×', () => {
     request();
     expect(expanded()).toBe('true');
-    menu().querySelector('[data-help-menu-close]').click();
+    menu().querySelector('[data-action="help-menu-close"]').click();
     expect(expanded()).toBe('false');
   });
 
@@ -229,6 +232,16 @@ function pointer(target, type, clientY, timeStamp) {
 }
 
 describe('the phone card (SNOW-1486)', () => {
+  // The drag is a phone's gesture: below 640px the header is the handle.
+  let originalMatchMedia;
+  beforeEach(() => {
+    originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query) => ({ matches: query === '(max-width: 639.98px)' }));
+  });
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
   /** Open the menu with its card 300 px tall. */
   function openAt300() {
     request();
@@ -284,6 +297,16 @@ describe('the phone card (SNOW-1486)', () => {
     } finally {
       delete window.pwaSheetDetentsCore;
     }
+  });
+
+  it('takes no drag from 640px, where the header is no handle', () => {
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+    const { card, handle } = openAt300();
+    pointer(handle, 'pointerdown', 400, 0);
+    pointer(handle, 'pointermove', 580, 500);
+    expect(card.style.transform).toBe('');
+    pointer(handle, 'pointerup', 580, 1000);
+    expect(menu().hidden).toBe(false);
   });
 
   it('ignores a drag that starts on the menu rows', () => {

@@ -208,7 +208,8 @@ the danger colours. So each mode now has layers of its own.
   write a Terrain setting from Conditions. Off the flag nothing changed.
 - **The layers menu says which mode it lists.** Its header is a
   Conditions | Terrain control (`[data-map-mode-tab]`, buttons with
-  `aria-pressed`) in place of the "Map layers" title and the count. A tap
+  `aria-pressed`) in place of the "Map layers" title and the count
+  (SNOW-1523: under the shared "Layers" header now, with no count). A tap
   changes the map live, exactly as the date-row toggle does, and the two
   stay in step. The mode's own rows sit in a tinted block at the top of
   level one (`data-mode-only`); `map.css` hides the other mode's under

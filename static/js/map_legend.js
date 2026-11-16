@@ -25,11 +25,14 @@
  * Worked out only while the card is open: a closed card costs a pan
  * nothing.
  *
- * On a phone the card is the sheets' bottom card (SNOW-1517), over the
- * roundel that opened it, so it carries a × (`data-legend-close`) that
- * collapses it and hands focus back to that roundel — or, in the installed
- * app, which hides it, to the Help control whose menu opened the card.
- * A tap outside and a second tap on the (i) still close it too.
+ * The card carries the shared panel header (includes/_sheet_header.html,
+ * SNOW-1523): the info glyph, "Map key" and a × (`data-action=
+ * "legend-close"`) at every width, above both pages. The × collapses the
+ * card from either page and hands focus back to the (i) roundel — or, in
+ * the installed app, which hides it, to the Help control whose menu opened
+ * the card. SNOW-1517 drew that × on a phone only, where the card is the
+ * sheets' bottom card over the roundel. A tap outside and a second tap on
+ * the (i) still close it too.
  */
 
 // SNOW-38: Collapsible danger-scale legend. State persists in localStorage
@@ -326,9 +329,9 @@
   if (card) {
     card.addEventListener('click', (e) => {
       const target = e.target instanceof Element ? e.target : null;
-      // SNOW-1517: the phone card's ×. On a phone the card covers the
-      // roundel that opened it, so it carries its own way out.
-      if (target && target.closest('[data-legend-close]')) {
+      // The header's × (SNOW-1523; SNOW-1517 on a phone only), from either
+      // page.
+      if (target && target.closest('[data-action="legend-close"]')) {
         closeFromButton();
         return;
       }
