@@ -22,6 +22,12 @@ worker update, a framed custom area, and Sync all over a downloaded region.
 Each asserts the download finished and that no request the worker cannot
 make was attempted.
 
+SNOW-1518: Downloads is Saved's fifth tab, so every way in here opens
+Saved › Downloads (``?downloads=open`` included), the custom area starts
+from the + beside the Saved tabs, and one journey reaches the list from the
+star and the Downloads tab with no connection at all: the list, an area's
+details, Remove and Sync read what the device holds.
+
 Scenario: D1, P4
 """
 
@@ -149,11 +155,13 @@ def test_a_custom_area_downloads(
     latitude, longitude = offline_map_page.subject.centre
     offline_map_page.jump_to(longitude, latitude, 13)
 
+    # SNOW-1518: Saved › Downloads, whose + beside the tabs frames an area.
+    plus = '#map-downloads-sheet [data-saved-tab-row] [data-testid="saved-add-roundel"]'
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
-    page.wait_for_selector("#map-downloads-sheet [data-panel-add]", state="visible")
+    page.wait_for_selector(plus, state="visible")
     offline_map_page.jump_to(longitude, latitude, 13)
-    page.click("#map-downloads-sheet [data-panel-add]")
+    page.click(plus)
     confirm = page.locator("#map-frame-confirm")
     confirm.wait_for(state="visible", timeout=15_000)
     page.wait_for_function(
@@ -286,3 +294,69 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
         timeout=240_000,
     )
     _assert_clean(offline_map_page)
+
+
+def test_saved_downloads_reads_the_device_with_no_connection(
+    every_flag_on: None, offline_map_page: OfflineMapPage
+) -> None:
+    """Offline, Saved › Downloads lists, details, syncs and removes from disk.
+
+    SNOW-1518: the star opens Saved and its fifth tab is Downloads. With the
+    network gone, the tab still shows the area this device holds, what it
+    holds, and its Sync and Remove; only starting a new download is refused.
+    """
+    page = offline_map_page.page
+    subject = offline_map_page.subject
+    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.select_region(subject.region_name)
+    offline_map_page.download_selected_region()
+    offline_map_page.go_offline()
+
+    # Saved › Downloads from the star and the tab, as a reader reaches it.
+    page.click("#favourite-add-btn")
+    tab = page.locator(
+        '[data-saved-tabs] label:has(input[name="saved-tab"][value="downloads"])'
+    ).first
+    tab.wait_for(state="visible", timeout=10_000)
+    tab.click()
+    sheet = page.locator("#map-downloads-sheet")
+    row = sheet.locator(f'li[data-row-area="region-{subject.region_id}"]')
+    row.wait_for(state="visible", timeout=20_000)
+    expect(row.locator("[data-row-label]")).to_have_text(
+        subject.region_name, timeout=20_000
+    )
+    assert sheet.locator('input[name="saved-tab"][value="downloads"]').is_checked()
+
+    # Starting a new download needs a signal; the + and the foot say so.
+    assert sheet.locator("[data-saved-tab-row] [data-panel-add]").is_disabled()
+    assert sheet.locator("[data-panel-add-region]").is_disabled()
+
+    # The area's details: what this device holds for it.
+    row.locator("[data-row-disclosure]").click()
+    details = row.locator("[data-row-panel]")
+    details.wait_for(state="visible", timeout=10_000)
+    assert details.locator("[data-inventory-item]").count() > 0
+
+    # Sync is offered and says it needs a connection; nothing is fetched.
+    row.locator('[data-overflow-menu] [aria-haspopup="menu"]').click()
+    sync = row.locator("[data-downloads-sync]")
+    sync.wait_for(state="visible", timeout=5_000)
+    sync.click()
+    page.wait_for_function(
+        """() => (document.getElementById('map-sheet-toast')?.textContent || '')
+            .includes('Syncing needs a connection')""",
+        timeout=10_000,
+    )
+
+    # Remove frees the device's copy, offline.
+    page.once("dialog", lambda dialog: dialog.accept())
+    row.locator('[data-overflow-menu] [aria-haspopup="menu"]').click()
+    row.locator("[data-downloads-delete]").click()
+    page.wait_for_function(
+        """async (regionId) => {
+            const name = self.pwaBasemapDownloadCore.pinnedCacheName('region-' + regionId);
+            return !(await caches.has(name));
+        }""",
+        arg=subject.region_id,
+        timeout=20_000,
+    )
