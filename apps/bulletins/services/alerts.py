@@ -474,9 +474,19 @@ def decide(
     sent, skipped = BulletinAlert.Outcome.SENT, BulletinAlert.Outcome.SKIPPED
     if has_row:
         change = summarise_change(logged, current)
-        # Only a moved level or a problem added or removed is worth an
-        # update; a shifted aspect or band is logged and not told.
-        outcome = sent if change.is_notable else skipped
+        # Every new bulletin tells any reissue that reads differently from
+        # what was last told (Hugo, 2026-11-16: SLF's unscheduled morning
+        # update went untold). Only when something changes tells a moved
+        # level or a problem added or removed; a shifted aspect or band is
+        # logged and not told. An unreadable logged state is never told, so
+        # a state-version bump cannot alert everyone.
+        reads_differently = (
+            logged is not None and logged.fingerprint() != current.fingerprint()
+        )
+        if mode == Account.NotifyWhen.NEW_BULLETIN:
+            outcome = sent if reads_differently else skipped
+        else:
+            outcome = sent if change.is_notable else skipped
         return Decision(outcome, "update", change, day)
 
     compared_to = day - datetime.timedelta(days=1)

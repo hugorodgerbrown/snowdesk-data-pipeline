@@ -175,8 +175,22 @@ class TestDecide:
         )
         assert d.outcome == BulletinAlert.Outcome.SKIPPED
 
-    def test_update_with_a_shifted_problem_is_skipped(self) -> None:
-        """An update that only shifts a problem's band is logged, not told."""
+    def test_changes_update_with_a_shifted_problem_is_skipped(self) -> None:
+        """Only-changes logs an update that only shifts a band, untold."""
+        low = ProblemState("wind_slab", ("N",), lower=2000)
+        high = ProblemState("wind_slab", ("N",), lower=2400)
+        d = decide(
+            **self.kwargs(
+                mode="CHANGES",
+                has_row=True,
+                logged=state(problems=(low,)),
+                current=state(problems=(high,)),
+            )
+        )
+        assert d.kind == "update" and d.outcome == BulletinAlert.Outcome.SKIPPED
+
+    def test_new_bulletin_update_that_reads_differently_sends(self) -> None:
+        """Every-new-bulletin tells a reissue that only shifts a band."""
         low = ProblemState("wind_slab", ("N",), lower=2000)
         high = ProblemState("wind_slab", ("N",), lower=2400)
         d = decide(
@@ -186,7 +200,12 @@ class TestDecide:
                 current=state(problems=(high,)),
             )
         )
-        assert d.kind == "update" and d.outcome == BulletinAlert.Outcome.SKIPPED
+        assert d.kind == "update" and d.sends
+
+    def test_new_bulletin_update_that_reads_the_same_is_skipped(self) -> None:
+        """Every-new-bulletin does not tell a reissue that reads the same."""
+        d = decide(**self.kwargs(has_row=True, logged=state(), current=state()))
+        assert d.outcome == BulletinAlert.Outcome.SKIPPED
 
     def test_update_with_an_added_problem_sends(self) -> None:
         """An update that adds a problem is told."""
@@ -350,6 +369,31 @@ class TestEvaluateAndDeliver:
         assert row.decision.kind == "update"
         assert run.message is not None
         assert run.message.title == "New avalanche bulletin"
+
+    @pytest.mark.parametrize(
+        ("mode", "told"),
+        [(Account.NotifyWhen.NEW_BULLETIN, True), (Account.NotifyWhen.CHANGES, False)],
+    )
+    def test_morning_reissue_that_shifts_a_band(
+        self, follower: tuple, mode: str, told: bool
+    ) -> None:
+        """A same-day reissue that only moves a band: told in every-new mode."""
+        account, region = follower
+        account.notify_when = mode
+        account.save(update_fields=["notify_when"])
+        low = ProblemState("wind_slab", ("N",), lower=2000)
+        BulletinAlertFactory.create(
+            account=account,
+            region=region,
+            target_date=TOMORROW,
+            fingerprint=state(problems=(low,)).fingerprint(),
+            state=state(problems=(low,)).to_json(),
+        )
+        publish(region, TOMORROW, render(problems=[WIND_RM]))
+        run = evaluate_account(account, NOW)
+        (row,) = run.rows
+        assert row.decision.kind == "update"
+        assert (run.message is not None) is told
 
     def test_a_state_that_recurs_is_told_once(self, follower: tuple) -> None:
         """A, then B, then A again: the return of A sends once, not every run."""
