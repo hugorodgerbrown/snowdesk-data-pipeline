@@ -2681,7 +2681,11 @@ html[data-route-drawing] #map-slopes-notice {
     opacity: 0;
     transform: translateY(4px) scale(0.98);
     pointer-events: none;
-    transition: opacity 160ms ease-out, transform 160ms ease-out;
+    /* Closed, it is out of the tab order too: its header's × is the card's
+       first stop at every width (SNOW-1523; SNOW-1517 on a phone). Hidden
+       only once the fade has run. */
+    visibility: hidden;
+    transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
 }
 
 /* Hairline divider between the three sections of the info card so the
@@ -2725,10 +2729,24 @@ html[data-route-drawing] #map-slopes-notice {
     max-height: min(60dvh, calc(100dvh - var(--map-edge-inset-top) - var(--map-legend-card-bottom-offset)));
 }
 
-/* The phone-only head: the card's × (SNOW-1517). Nothing from 640px, where
-   the card opens beside its roundel and a second tap on it closes it. */
+/* The card's head (SNOW-1523): the header every roundel's panel shares —
+   the info glyph, "Map key" and × (includes/_sheet_header.html) — at every
+   width, above both pages. SNOW-1517 drew only a × here, on a phone.
+
+   A real row, pinned to the top of the card's scroll and drawn on the
+   card's own surface (the glass from 640px, the opaque card on a phone,
+   below), so the × never sits on a key and the keys scroll under it. The negative
+   margin takes it to the card's edges over the card's 10px 12px padding;
+   its own 16px inset is an overlay sheet's, so its glyph, title and ×
+   sit where every other panel's do. `top: -10px` cancels the card's top
+   padding, which a sticky box is held inside. */
 .map-legend-card-head {
-    display: none;
+    position: sticky;
+    top: -10px;
+    z-index: 2;
+    margin: -10px -12px 0;
+    padding: 16px 16px 0;
+    background: var(--color-glass);
 }
 
 /* —— The map key on a phone (SNOW-1517) ——————————————————————————————
@@ -2747,10 +2765,7 @@ html[data-route-drawing] #map-slopes-notice {
    (i) roundels, which come after it in the document and so paint over a
    card left at z-index auto; z-index 1 lifts it over them.
 
-   The head is a real row, opaque and pinned to the top of the card's
-   scroll, so the × never sits on a key (the first row's chips are on the
-   right, under it) and nothing scrolls through it. The second page's own
-   pinned head stops under it. */
+   The head (above) is drawn on the card's opaque surface here. */
 @media (max-width: 639.98px) {
     .map-legend {
         transition: z-index 0s linear 160ms;
@@ -2768,48 +2783,24 @@ html[data-route-drawing] #map-slopes-notice {
         min-width: 0;
         max-width: none;
         transform-origin: bottom center;
-        /* Closed, it is out of the tab order too: its × is the card's
-           first stop. Hidden only once the fade has run. */
-        visibility: hidden;
-        transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
     }
 
-    .map-legend[data-state="expanded"] .map-legend-card {
-        visibility: visible;
-        transition-delay: 0s;
-    }
-
-    .map-legend-card-head {
-        position: sticky;
-        top: -10px;
-        z-index: 2;
-        display: flex;
-        justify-content: flex-end;
-        margin: -10px -12px 0;
-        padding: 4px 4px 0;
-        background: var(--color-card);
-    }
-
-    .map-legend-close {
-        display: inline-flex;
-        margin: 0;
-    }
-
-    /* Under the × row (4px + a 36px button), not under the card's top,
-       and opaque like the card, so the keys do not scroll through it. */
+    .map-legend-card-head,
     .map-legend-card .map-legend-all-head {
-        top: 30px;
         background: var(--color-card);
     }
 }
 
-/* The second page's head stays put while its keys scroll under it. */
+/* The second page's head stays put while its keys scroll under it, and
+   stops under the card's head (SNOW-1523): that head is 64px tall (its
+   16px inset and the shared header's 48px row: 4px over, a 44px × trimmed
+   by 12px, 12px under), less the 10px of the card's padding it covers. */
 .map-legend-all-head {
     position: sticky;
-    top: -10px;
+    top: 54px;
     z-index: 1;
-    margin: -10px -12px 4px;
-    padding: 10px 12px 6px;
+    margin: 0 -12px 4px;
+    padding: 6px 12px;
     background: var(--color-glass);
 }
 
@@ -3147,6 +3138,8 @@ html[data-route-drawing] #map-slopes-notice {
     opacity: 1;
     transform: none;
     pointer-events: auto;
+    visibility: visible;
+    transition-delay: 0s;
 }
 
 /* —— The zoom control (SNOW-1077) ————————————————————————————————————————

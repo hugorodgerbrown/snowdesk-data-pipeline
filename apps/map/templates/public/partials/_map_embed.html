@@ -1197,23 +1197,19 @@ Optional context:
             aria-label='{% trans "Map information" %}'
             data-legend-page="now"
         >
-            {# Phone only (CSS, SNOW-1517): there the card is the sheets'  #}
-            {# bottom card over the roundel that opened it, so it carries  #}
-            {# its own way out (map_legend.js).                            #}
+            {# SNOW-1523: the header every roundel's panel shares — the info #}
+            {# glyph, "Map key" and × — at every width, above both pages, so #}
+            {# it stays put on "All keys & sources". Pinned to the top of the #}
+            {# card's scroll (map.css), so the × never sits on a key and the #}
+            {# second page's own head stops under it. The × collapses the    #}
+            {# card and hands focus back to what opened it (map_legend.js);  #}
+            {# SNOW-1517 drew it on a phone only.                            #}
             <div class="map-legend-card-head">
-                <button
-                    type="button"
-                    class="map-legend-close hover-affordance"
-                    data-legend-close
-                    data-testid="map-legend-close"
-                    aria-label='{% trans "Close map key" %}'
-                >
-                    {% include "includes/_icon_close.html" with size=18 only %}
-                </button>
+                {% trans "Map key" as legend_card_title %}
+                {% include "includes/_sheet_header.html" with title=legend_card_title icon_template="includes/_icon_info.html" close_action="legend-close" title_class="text-lg font-semibold" %}
             </div>
             {# ── Tier one: on the map now ─────────────────────────────── #}
             <div class="map-legend-page map-legend-now" data-legend-panel="now">
-                <div class="map-legend-eyebrow">{% trans "On the map now" %}</div>
                 {# The danger scale, once, as a strip: problem slopes below  #}
                 {# are painted in the same colours and do not repeat it.    #}
                 <section class="map-legend-section" data-legend-key="danger" data-testid="map-legend-now-danger">
