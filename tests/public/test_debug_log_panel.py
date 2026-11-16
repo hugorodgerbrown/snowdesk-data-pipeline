@@ -149,8 +149,18 @@ def test_anonymous_visitors_pay_no_query_for_the_gate(client: Client) -> None:
         response = client.get(reverse("public:map"))
 
     assert response.status_code == 200
-    waffle_queries = [q for q in ctx.captured_queries if "waffle" in q["sql"]]
-    assert waffle_queries == []
+    # Scoped to this flag's own lookup: the map view reads other flags for
+    # every visitor (``route_drawing`` in apps/map/views.py), and with a cold
+    # cache those lookups would fail an assertion over every waffle query,
+    # which only passed when an earlier test on the worker had warmed them.
+    # A read of ``debug_log`` starts with its by-name lookup, so that is the
+    # query whose absence proves the short-circuit.
+    gate_queries = [
+        q
+        for q in ctx.captured_queries
+        if "waffle_flag" in q["sql"] and "'debug_log'" in q["sql"]
+    ]
+    assert gate_queries == []
 
 
 @pytest.mark.django_db
