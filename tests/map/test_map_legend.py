@@ -6,21 +6,27 @@ static/js/map_legend.js shows only while the current view draws it, and
 keeps every key and the sources on a second page, "All keys & sources",
 whose full descriptions are the help page's "Map key" topic. These tests
 pin the server-rendered half: the two pages, the keys and their order, the
-danger scale shown once, the wildlife zones behind their flag, and "Show
-map demo" moved from the card to the "?" menu.
+danger scale shown once, the wildlife zones behind their flag, "Show
+map demo" moved from the card to the "?" menu, and the phone card's ×
+(SNOW-1517).
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from waffle.testutils import override_flag
 
 from tests.factories import UserFactory
+
+#: The map partial the card is rendered from.
+EMBED_TEMPLATE = "apps/map/templates/public/partials/_map_embed.html"
 
 TERRAIN_CLASS_URL = "https://tiles.example.test/terrain-class/{z}/{x}/{y}.png"
 
@@ -137,6 +143,32 @@ class TestTwoPages:
         back = _panel(content, "all")
         assert 'data-legend-go="now"' in back
         assert "aria-label='Back to on the map now'" in back
+
+
+@pytest.mark.django_db
+class TestTheCloseControl:
+    """SNOW-1517: on a phone the card is the bottom card, closed by its ×."""
+
+    def test_the_card_carries_its_close_control(self) -> None:
+        """A × at the head of the card, above both pages, named for it."""
+        card = _card(_map())
+        head = card[card.index('class="map-legend-card-head"') :]
+        head = head[: head.index('data-legend-panel="now"')]
+        button = re.search(r"<button[^>]*data-legend-close[^>]*>", head)
+        assert button
+        assert 'type="button"' in button[0]
+        assert "aria-label='Close map key'" in button[0]
+        assert "<svg" in head
+        assert card.index("map-legend-card-head") < card.index(
+            'data-legend-panel="now"'
+        )
+
+    def test_the_close_control_is_translated(self) -> None:
+        """Its name is a catalogue string, not a literal in the markup."""
+        template = Path(settings.BASE_DIR, EMBED_TEMPLATE).read_text()
+        assert "aria-label='{% trans \"Close map key\" %}'" in template
+        catalogue = Path(settings.BASE_DIR, "locale/en/LC_MESSAGES/django.po")
+        assert 'msgid "Close map key"' in catalogue.read_text()
 
 
 @pytest.mark.django_db

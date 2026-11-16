@@ -24,6 +24,12 @@
  * that attribute on them, only data-legend-out-of-view, and reads it.
  * Worked out only while the card is open: a closed card costs a pan
  * nothing.
+ *
+ * On a phone the card is the sheets' bottom card (SNOW-1517), over the
+ * roundel that opened it, so it carries a × (`data-legend-close`) that
+ * collapses it and hands focus back to that roundel — or, in the installed
+ * app, which hides it, to the Help control whose menu opened the card.
+ * A tap outside and a second tap on the (i) still close it too.
  */
 
 // SNOW-38: Collapsible danger-scale legend. State persists in localStorage
@@ -287,9 +293,46 @@
     map.on('idle', scheduleRefresh);
   }
 
+  /**
+   * Whether a control can take focus: on the page, not `hidden` and not
+   * `display: none` (the installed phone app hides the (i) and "?"
+   * roundels with the latter).
+   *
+   * @param {Element|null} el
+   * @returns {el is HTMLElement}
+   */
+  function focusable(el) {
+    return el instanceof HTMLElement && !el.hidden
+      && window.getComputedStyle(el).display !== 'none';
+  }
+
+  /**
+   * Close the card from its own × and hand focus back to what opened it:
+   * the (i) roundel, or where the installed app hides that, the "?" roundel
+   * or the tab bar's Help tab, whose menu's Map key item opened it.
+   *
+   * @returns {void}
+   */
+  function closeFromButton() {
+    setState('collapsed');
+    const back = [
+      toggle,
+      document.getElementById('map-help-toggle'),
+      document.querySelector('[data-app-tab="help"]'),
+    ].find(focusable);
+    if (back) back.focus();
+  }
+
   if (card) {
     card.addEventListener('click', (e) => {
-      const go = e.target instanceof Element && e.target.closest('[data-legend-go]');
+      const target = e.target instanceof Element ? e.target : null;
+      // SNOW-1517: the phone card's ×. On a phone the card covers the
+      // roundel that opened it, so it carries its own way out.
+      if (target && target.closest('[data-legend-close]')) {
+        closeFromButton();
+        return;
+      }
+      const go = target && target.closest('[data-legend-go]');
       if (!go) return;
       showPage(go.getAttribute('data-legend-go') || 'now', true);
     });
