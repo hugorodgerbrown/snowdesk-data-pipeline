@@ -369,8 +369,12 @@ describe('opening one overlay closes every other', () => {
     for (const already of SURFACE_NAMES) {
       if (opened === already) continue;
       // SNOW-1481: the routes sheet is a Saved tab, so the star over it
-      // closes Saved rather than opening Places — the cell below.
-      if (opened === 'favourite-sheet' && already === 'route-sheet') continue;
+      // closes Saved rather than opening Places — the cell below. SNOW-1515:
+      // so is the report sheet the binoculars open, Saved › Observations.
+      if (
+        opened === 'favourite-sheet'
+        && (already === 'route-sheet' || already === 'report-sheet')
+      ) continue;
 
       it(`${opened} closes ${already}`, async () => {
         openSurface(already);
@@ -397,6 +401,20 @@ describe('the star over the routes sheet (SNOW-1481)', () => {
     await settle();
 
     expect(isOpen('route-sheet')).toBe(false);
+    expect(isOpen('favourite-sheet')).toBe(false);
+  });
+});
+
+describe('the star over the sheet the binoculars open (SNOW-1515)', () => {
+  it('closes it, Saved › Observations being a Saved tab', async () => {
+    openSurface('report-sheet');
+    await settle();
+    expect(isOpen('report-sheet')).toBe(true);
+
+    openSurface('favourite-sheet');
+    await settle();
+
+    expect(isOpen('report-sheet')).toBe(false);
     expect(isOpen('favourite-sheet')).toBe(false);
   });
 });

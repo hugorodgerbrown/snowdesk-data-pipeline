@@ -27,10 +27,12 @@
  *   - SIGNED OUT, Saved opens Places, whose sheet invites a visitor to sign
  *     in; the trips sheet is not rendered for them. Signed-in state is the
  *     star's `data-favourites-eligible`.
- *   - THE BINOCULARS' OWN FORM IS NOT SAVED. The binoculars roundel starts
- *     a report in the report sheet (report.js), marking it
- *     `data-report-direct`; that sheet is not Saved › Observations until
- *     Saved opens it, so the star stays outline over it.
+ *   - A DIRECT REPORT FORM IS NOT SAVED. The hold bar's Report and a
+ *     region's "Report what you see" open the report form straight in the
+ *     report sheet (report.js), marking it `data-report-direct`; that sheet
+ *     is not Saved › Observations until Saved opens it, so the star stays
+ *     outline over it. The binoculars open Saved › Observations itself
+ *     (SNOW-1515).
  *   - The four sheets' `hidden` attribute is watched, so however a sheet
  *     opens or closes (its ×, Escape, a row handing off to the map) the
  *     star follows, and `snowdesk:saved-panel-change` tells the tab bar
@@ -88,7 +90,7 @@
 
   /**
    * True when `choice`'s sheet is open as part of Saved: the report sheet
-   * holding the binoculars' own form is not.
+   * holding a directly opened report form is not.
    *
    * @param {SavedChoice} choice
    * @returns {boolean}
