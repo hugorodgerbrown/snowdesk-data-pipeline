@@ -354,7 +354,7 @@ interface Window {
   pwaDownloadsManager: { open(): void; toggle(): void; refresh(): void; sync(areaId: string): Promise<void> };
   /** SNOW-1481: Saved, the four sheets as one panel (static/js/saved_panel.js). */
   pwaSavedPanel: {
-    open(): void;
+    open(options?: { rise?: boolean }): void;
     close(): void;
     isOpen(): boolean;
     toggle(): void;

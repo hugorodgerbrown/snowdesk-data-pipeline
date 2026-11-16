@@ -281,19 +281,20 @@ describe('Help', () => {
     expect(lit()).toEqual(['help']);
   });
 
-  it('rises in over another panel, and drops the mark once risen', async () => {
+  it('swaps in place over another panel: no second rise (Hugo, 16 Nov 2026)', async () => {
     await load();
-    vi.useFakeTimers();
-    try {
-      tab('saved').click();
-      tab('help').click();
-      expect($('favourite-sheet').hidden).toBe(true);
-      expect($('map-help-menu').hasAttribute('data-tab-open')).toBe(true);
-      vi.advanceTimersByTime(200);
-      expect($('map-help-menu').hasAttribute('data-tab-open')).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    tab('saved').click();
+    tab('help').click();
+    expect($('favourite-sheet').hidden).toBe(true);
+    expect($('map-help-menu').hasAttribute('data-tab-open')).toBe(false);
+  });
+
+  it('opens Saved from another panel without a rise', async () => {
+    await load();
+    tab('help').click();
+    tab('saved').click();
+    expect($('favourite-sheet').hidden).toBe(false);
+    expect($('favourite-sheet').hasAttribute('data-tab-open')).toBe(false);
   });
 
   it('closes on a second tap', async () => {

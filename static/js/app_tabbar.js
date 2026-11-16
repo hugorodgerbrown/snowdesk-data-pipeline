@@ -56,7 +56,7 @@
   // A const, so the null check above holds inside the closures below.
   const bar = found;
 
-  /** @typedef {{ open(): void, close(): void, isOpen(): boolean }} Panel */
+  /** @typedef {{ open(options?: { rise?: boolean }): void, close(): void, isOpen(): boolean }} Panel */
   /** @typedef {'map'|'today'|'saved'|'help'} Tab The tabs that open a panel here. */
 
   var TABS = /** @type {Array<Tab>} */ (['map', 'today', 'saved', 'help']);
@@ -71,8 +71,9 @@
    * @type {Panel}
    */
   var savedPanel = {
-    open: function () {
-      window.pwaSavedPanel?.open();
+    /** @param {{ rise?: boolean }} [options] */
+    open: function (options) {
+      window.pwaSavedPanel?.open(options);
     },
     close: function () {
       window.pwaSavedPanel?.close();
@@ -187,7 +188,7 @@
    */
   function openPanel(panel, el) {
     if (!el) {
-      panel.open();
+      panel.open({ rise: false });
       return;
     }
     const target = el;
@@ -222,10 +223,14 @@
       currentPanel.close();
     }
     openedBy = tab;
-    // The "?" menu and the Today card are not Saved's sheets, so they are
-    // marked here; Today rises only when no card was up.
-    var rise = tab === 'help' ? helpMenu : tab === 'today' && !handing ? todaySheet : null;
-    if (!next.isOpen()) openPanel(next, rise);
+    // A SWITCH SWAPS IN PLACE (Hugo, 16 Nov 2026): only a first open
+    // rises. The "?" menu and the Today card are not Saved's sheets, so
+    // they are marked here; Saved marks its own, unless told not to.
+    var rise = handing ? null : tab === 'help' ? helpMenu : tab === 'today' ? todaySheet : null;
+    if (!next.isOpen()) {
+      if (rise || tab !== 'saved') openPanel(next, rise);
+      else next.open({ rise: !handing });
+    }
     light();
   }
 

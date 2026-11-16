@@ -349,12 +349,13 @@ phone browser, every map sheet is one card (every sheet since
 15 Nov 2026: Saved, Today, Help, New pin and the object sheets): the same
 12px inset each side, the card's corners and the glass shadow; a grab
 handle, then the title and × on one row. **One mechanic sets every
-sheet's height**: peek is one height for all (`--map-sheet-peek`, 140px),
+sheet's height**: peek is one height for all, the title row only (`--map-sheet-peek`, 80px),
 half fits the content up to half the screen and is offered only when the
 content is taller, and full fits the content up to just under the date
 row (`--map-sheet-room`), so any two sheets whose content overflows stand
-exactly as tall at full. Saved opens at half; a drag down from its
-lowest detent closes it. It hides no
+exactly as tall at full. A switch from one sheet to another swaps in
+place: the new sheet starts at the old one's height and moves once to its
+own. Saved opens at half; a drag down from its lowest detent closes it. It hides no
 roundel and moves no camera, so at half it may sit over part of the
 right-hand roundels; × closes it. A task (`data-sheet-fit`: New pin, the
 report form, a saved confirmation) and the "?" menu are as tall as their

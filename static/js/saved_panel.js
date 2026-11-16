@@ -137,14 +137,19 @@
     }
   }
 
-  /** Open Saved on the remembered tab, rising in. Open already: nothing. */
-  function open() {
+  /**
+   * Open Saved on the remembered tab, rising in unless `rise` is false (a
+   * switch from another tab's panel swaps in place). Open already: nothing.
+   *
+   * @param {{ rise?: boolean }} [options]
+   */
+  function open(options) {
     if (isOpen()) return;
     var choice = remembered();
     var controller = controllerFor(choice);
     if (!controller) return;
     const el = document.getElementById(SAVED_SHEET_IDS[choice]);
-    if (el) {
+    if (el && !(options && options.rise === false)) {
       el.setAttribute('data-tab-open', '');
       window.setTimeout(function () {
         el.removeAttribute('data-tab-open');

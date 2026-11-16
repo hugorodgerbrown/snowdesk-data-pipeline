@@ -110,9 +110,9 @@ describe('opening', () => {
     summary.getBoundingClientRect = () => /** @type {DOMRect} */ ({ bottom: 768 - 400 + 90 });
     sheet.appendChild(summary);
     controller.open();
-    // jsdom reads no CSS token, so the 140 px fallback stands for --map-sheet-peek;
-    // what the sheet holds no longer moves it.
-    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('140px');
+    // jsdom reads no CSS token, so the 80 px fallback (the title row) stands
+    // for --map-sheet-peek; what the sheet holds no longer moves it.
+    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('80px');
   });
 
   it('leaves a sheet with no detents untouched', () => {
@@ -1274,6 +1274,37 @@ describe('the card variant (SNOW-1486)', () => {
     b.controller.close();
     controller.open();
     expect(objectSheet.getAttribute('data-detent')).toBe('peek');
+  });
+
+  it('a card switch holds the height the last card stood at until the body lands', async () => {
+    const a = cardSheet('card-a');
+    const b = cardSheet('card-b');
+    a.controller.open();
+    stubHeight(a.sheet, 332);
+    window.MapSheet.handOff();
+    a.controller.close();
+    b.controller.open();
+    // The loading line its owner painted on the way in does not let go.
+    b.sheet.insertAdjacentHTML('beforeend', '<p>Loading…</p>');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(b.sheet.style.height).toBe('332px');
+    // The body landing, after this task, does: one move to its own fit.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    b.sheet.insertAdjacentHTML('beforeend', '<div><p>Rows</p></div>');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(b.sheet.style.height).toBe('');
+  });
+
+  it('a card opening over an object sheet takes its height and does not rise', () => {
+    document.body.innerHTML += `<div id="object" data-overlay hidden tabindex="-1" data-detents="peek,half,full"></div>`;
+    const objectSheet = /** @type {HTMLElement} */ (document.getElementById('object'));
+    stubHeight(objectSheet, 160);
+    window.MapSheet.attach(objectSheet).open();
+    const card = cardSheet();
+    card.sheet.setAttribute('data-tab-open', '');
+    card.controller.open();
+    expect(card.sheet.style.height).toBe('160px');
+    expect(card.sheet.hasAttribute('data-tab-open')).toBe(false);
   });
 
   it('does not close an open object sheet as it opens', () => {
