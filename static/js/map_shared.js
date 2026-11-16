@@ -163,7 +163,7 @@ const formatDateWeekday = (dateKey, todayKey) => {
 };
 
 // SNOW-419: ISO timestamp -> relative-time string ("2 hours ago") for the
-// community-reports and favourite-pin popups.
+// community-report popup and the place sheet's offline fallback.
 //
 // It formats nothing itself any more. It had its own ladder — "just now",
 // "12 min ago", "2 h ago" — which was three English literals `makemessages`
@@ -188,11 +188,11 @@ const formatRelativeTime = (isoString) => {
   return window.pwaRelativeTime.format(then - Date.now());
 };
 
-// SNOW-658: the favourite pin's popup carries the same relative-time
-// subheader as the observation pin's, and favourites.js builds it — but
-// that module is NOT part of the map bundle, so the bare identifier above
-// is not a contract it can rely on (its own load order sits in a surface
-// partial, not in map.html's bundle run). Publish the formatter on a named
+// SNOW-658: the place sheet's offline fallback for a saved pin carries the
+// same relative-time subheader as the observation pin's, and
+// map_place_sheet.js builds it — but that module is NOT part of the map
+// bundle, so the bare identifier above is not a contract it can rely on
+// (it loads in the map_surfaces bundle, not in map.html's bundle run). Publish the formatter on a named
 // channel instead, the way map_state.js publishes window.snowdeskMapState:
 // one greppable name, and no second implementation of "5 h ago".
 window.snowdeskMapFormat = Object.freeze({ relativeTime: formatRelativeTime });

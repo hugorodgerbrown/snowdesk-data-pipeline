@@ -8298,7 +8298,7 @@
       // are in ``fc``, and one whose mutation failed for good is not.
       pendingResortSlugs = [];
       // SNOW-499: recompute before installFavouritesLayer's own call so a
-      // resort favourited/unfavourited elsewhere (e.g. the resort popup
+      // resort favourited/unfavourited elsewhere (e.g. the place sheet's
       // star) is reflected on its resort dot as soon as this refetch
       // lands, regardless of which branch below runs.
       syncFavouritedResortIds(fc);
@@ -11396,7 +11396,7 @@
       if (features.length === 0 && !resortFromWeather) {
         // Genuine tap on empty map area (outside any region) — deselects the
         // region (greys the ribbon, drops the readout to date-only, removes the
-        // highlight) and closes any anchored resort/favourite popup. Runs even
+        // highlight) and closes the place sheet. Runs even
         // during playback (unchanged from before).
         deselectRegion();
         return;
