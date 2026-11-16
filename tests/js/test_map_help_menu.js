@@ -22,7 +22,6 @@ function buildFixture() {
         <span>Help</span>
         <button type="button" data-action="help-menu-close">×</button>
       </div>
-      <button type="button" data-help-menu-close>×</button>
       <button type="button" data-help-menu="welcome">Show me around again</button>
       <button type="button" data-help-menu="help-mode">What is everything?</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
@@ -77,10 +76,14 @@ describe('opening and closing', () => {
     expect(menu().hidden).toBe(true);
   });
 
-  it('closes on its ×, and on Escape', () => {
+  it('closes on its one header ×, and on Escape', () => {
     request();
-    menu().querySelector('[data-help-menu-close]').click();
+    menu().querySelector('[data-action="help-menu-close"]').click();
     expect(menu().hidden).toBe(true);
+    // SNOW-1523: the shared header's × is the only one, at every width, and
+    // it hands focus back to the "?" that opened the menu.
+    expect(menu().querySelectorAll('button[data-action="help-menu-close"]').length).toBe(1);
+    expect(document.activeElement).toBe($('map-help-toggle'));
 
     request();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -110,7 +113,7 @@ describe("the roundel's open state (SNOW-1516)", () => {
   it('goes back to false on the menu\'s ×', () => {
     request();
     expect(expanded()).toBe('true');
-    menu().querySelector('[data-help-menu-close]').click();
+    menu().querySelector('[data-action="help-menu-close"]').click();
     expect(expanded()).toBe('false');
   });
 

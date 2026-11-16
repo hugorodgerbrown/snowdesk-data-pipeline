@@ -35,9 +35,9 @@
  *
  * A map overlay like the welcome card it shares a corner with, so it
  * registers with window.pwaMapOverlays: opening anything else closes it.
- * Escape and its "×" close it too: the corner × from 640px
- * (`data-help-menu-close`), and on a phone the header's
- * (`data-action="help-menu-close"`, includes/_sheet_header.html).
+ * Escape and its "×" close it too: the one header's, at every width
+ * (`data-action="help-menu-close"`, includes/_sheet_header.html; SNOW-1523
+ * retired the desktop corner ×), and focus goes back to the "?".
  *
  * ON A PHONE IT IS THE SHEETS' CARD (SNOW-1486), with a grab handle in its
  * header (`data-help-menu-drag`). A drag down there closes it at the same
@@ -85,7 +85,7 @@
   menu.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    if (target.closest('[data-help-menu-close], [data-action="help-menu-close"]')) {
+    if (target.closest('[data-action="help-menu-close"]')) {
       close();
       toggle.focus();
       return;

@@ -5617,12 +5617,6 @@ html[data-route-drawing] #map-slopes-notice {
     }
 }
 
-/* The "?" menu is the welcome card's surface in the welcome card's corner;
-   only one of the two is ever open (window.pwaMapOverlays). */
-.map-help-menu .map-tour-offer-eyebrow {
-    margin-bottom: 2px;
-}
-
 /* —————————————————————————————————————————————————————————
    SNOW-457 — Map help / coachmark tour (#map-help-overlay)
    A first-run walkthrough of the map's controls: a highlight ring plus a
@@ -7470,9 +7464,9 @@ body.map-framing #map-legend {
 
     /* The "?" menu is the same card. It sits inside #map, but is fixed to
        the viewport so its insets are the sheets'; as tall as its rows,
-       never past the date row, and scrolling inside past that. Its phone
-       header (handle, "Help", ×) replaces the eyebrow and the small corner
-       ×. */
+       never past the date row, and scrolling inside past that. Its header
+       (help glyph, "Help", ×; SNOW-1523) is the one every width draws, with
+       the phone's grab handle above it. */
     #map-help-menu {
         position: fixed;
     }
@@ -7481,11 +7475,6 @@ body.map-framing #map-legend {
         width: auto;
         overflow-y: auto;
         padding-top: 4px;
-    }
-
-    #map-help-menu .map-tour-offer-eyebrow,
-    #map-help-menu .map-tour-offer-close {
-        display: none;
     }
 
     /* The handle: the compact strip the detent sheets draw (above). The

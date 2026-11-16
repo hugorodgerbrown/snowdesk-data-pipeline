@@ -775,28 +775,37 @@ class TestOnePhoneSheet:
         ):
             assert "data-sheet-fit" in _saved_body(home_html, template_id), template_id
 
-    def test_the_help_menu_has_a_phone_header_with_a_handle(
+    def test_the_help_menu_has_one_header_at_every_width(
         self, home_html: str
     ) -> None:
-        """A sm:hidden header: handle, "Help" and a × the menu closes on.
+        """SNOW-1523: the help glyph, "Help" and ×, with no width gate.
 
-        From sm the eyebrow and the corner × are still the menu's own, so a
-        desktop draws it as before.
+        The "HELP" eyebrow and the desktop corner × are gone; the title
+        carries the id the region's aria-labelledby points at, and the
+        phone's grab handle stays phone-only.
         """
         start = home_html.index('id="map-help-menu"')
         menu = home_html[start : home_html.index("map-tour-offer-options", start)]
-        phone = re.search(
-            r'<div class="sm:hidden" data-help-menu-drag>(.*?)</button>', menu, re.S
-        )
-        assert phone
-        header = phone.group(1)
-        handle = re.search(r"<div\s+data-sheet-handle[^>]*>", header, re.S)
+        assert 'aria-labelledby="map-help-menu-title"' in menu
+        header = re.search(r"<div data-help-menu-drag>(.*?)</button>", menu, re.S)
+        assert header
+        head = header.group(1)
+        handle = re.search(r"<div\s+data-sheet-handle[^>]*>", head, re.S)
         assert handle
         assert "sm:hidden" in handle.group(0)
-        assert "Help" in header
+        # The help glyph: the "?" roundel's own question mark.
+        assert render_to_string("includes/_icon_help.html", {"size": 22}) in head
+        title = re.search(
+            r'<span\s+id="map-help-menu-title"\s+class="([^"]*)"\s*>\s*Help\s*<', head
+        )
+        assert title
+        assert "text-lg font-semibold" in title.group(1)
         assert 'data-action="help-menu-close"' in menu
-        assert 'class="map-tour-offer-close"' in menu
-        assert 'class="map-tour-offer-eyebrow" id="map-help-menu-title"' in menu
+        assert len(re.findall(r'data-action="help-menu-close"', menu)) == 1
+        assert "map-tour-offer-eyebrow" not in menu
+        assert "map-tour-offer-close" not in menu
+        assert "data-help-menu-close" not in menu
+        assert 'class="sm:hidden" data-help-menu-drag' not in menu
 
 
 class TestOverlaySheetHandle:
