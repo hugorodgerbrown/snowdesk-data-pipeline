@@ -176,3 +176,25 @@ class TestDetents:
         )
         assert "data-sheet-handle" in html
         assert "sm:hidden" not in html
+
+    def test_a_saved_card_that_scrolls_its_body(self) -> None:
+        """SNOW-1518: Saved › Downloads' shape — left dock, card, detents, scroll body."""
+        html = render(
+            {
+                "id": "map-downloads-sheet",
+                "aria_label": "Downloads",
+                "scroll_body": True,
+                "side": "left",
+                "detents": "peek,half,full",
+                "initial": "half",
+                "card": True,
+            }
+        )
+        assert 'data-sheet-side="left"' in html
+        assert "sm:right-auto sm:w-[25rem]" in html
+        assert 'data-detents="peek,half,full"' in html
+        assert 'data-detent-initial="half"' in html
+        assert "data-sheet-card" in html
+        assert "data-sheet-handle" in html
+        assert "flex flex-col overflow-hidden" in html
+        assert "overflow-y-auto" not in html
