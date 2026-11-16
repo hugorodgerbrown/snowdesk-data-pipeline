@@ -2280,11 +2280,12 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "sheet's existing delegated close listener. SNOW-658 adds an "
             "optional icon_template: the three UGC panels put the glyph of "
             "the roundel that opens them before the title, as the panel's "
-            "one identity mark. SNOW-1486: with lead_template (the Saved "
-            "tabs) it is a Saved sheet's header, one grid in two layouts — "
-            "on a phone the title and × over the tabs with the + beside "
-            "them, from sm one row of tabs, + and × — and handle=True draws "
-            "the phone grab handle the Help menu's header carries."
+            "one identity mark. With lead_template (the Saved tabs) it is a "
+            "Saved sheet's header, the same on every screen since "
+            "SNOW-1518: the star, Saved and × on one row, at the other "
+            "panels' icon and title size, then the tabs with the + beside "
+            "them. handle=True draws the phone grab handle the Help menu's "
+            "header carries (SNOW-1486)."
         ),
         kind="components",
         partial="includes/_sheet_header.html",
@@ -2303,7 +2304,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "SNOW-1109 replaced it with two option tiles.) SNOW-1479 adds an "
             "optional icon_template: the glyph first, and the label shown "
             "only beside the checked option — in every radio's accessible "
-            "name all the same. The Saved tabs draw their four that way. "
+            "name all the same. The Saved tabs draw their five that way. "
             "SNOW-1497 adds an optional href: the option is a link in the "
             "same pill, aria-current when selected, for a switch whose "
             "options are pages — the Today page's Today · Tomorrow."
@@ -2317,12 +2318,13 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="saved-tabs",
         label="Saved tabs",
         description=(
-            "The Saved tabs — Places, Routes, Trips, Observations — four "
-            "icons, the selected one named, at the start of each of the four "
-            "Saved sheets' headers (SNOW-1479; on every screen since "
-            "SNOW-1481, where the star opens Saved). A segmented control of "
-            "icon options, with the + roundel beside it; on a phone under "
-            "the title Saved items and its × (SNOW-1486)."
+            "The Saved tabs — Places, Routes, Trips, Observations, "
+            "Downloads — five icons, the selected one named, in each of the "
+            "five Saved sheets' headers (SNOW-1479; on every screen since "
+            "SNOW-1481, where the star opens Saved; Downloads since "
+            "SNOW-1518). A segmented control of icon options, with the + "
+            "roundel beside it, under the star, the title Saved and its × "
+            "on every screen. Every reader sees all five."
         ),
         kind="components",
         partial="includes/_saved_tabs.html",
@@ -2335,8 +2337,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "The + beside the Saved tabs (SNOW-1479; on every screen since "
             "SNOW-1481): a glass roundel carrying the panel's own add hook "
-            "(data-panel-add: drop a pin, report, upload). Trips has the "
-            "trip route picker instead."
+            "(data-panel-add: drop a pin, report, upload, frame a custom "
+            "area). Trips has the trip route picker instead; Downloads has "
+            "its … menu (Copy report) beside it."
         ),
         kind="components",
         partial="includes/_saved_add_roundel.html",
