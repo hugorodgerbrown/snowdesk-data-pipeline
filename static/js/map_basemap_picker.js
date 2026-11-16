@@ -352,6 +352,19 @@
   // map_overlay_bounds.js leaves under that row for a left-hand sheet.
   const TOP_ROW_GAP = 8;
 
+  // The width below which the menu is the phone card: static/css/map.css's
+  // own phone query, so the two cannot disagree about which layout is on.
+  const PHONE_QUERY = '(max-width: 639.98px)';
+
+  /**
+   * Whether the viewport is a phone's, where the CSS alone places the menu.
+   *
+   * @returns {boolean} False when `matchMedia` is unavailable: the measured
+   *   desktop placement is the one that was always written.
+   */
+  const isPhone = () => typeof window.matchMedia === 'function'
+    && window.matchMedia(PHONE_QUERY).matches;
+
   /**
    * Place the menu's lower edge and cap its height to the room that leaves.
    *
@@ -364,6 +377,16 @@
    * @returns {void}
    */
   const positionMenu = () => {
+    // SNOW-1517: on a phone the menu is the sheets' bottom card, placed by
+    // static/css/map.css alone, so nothing is written there — the rule
+    // map_overlay_bounds.js keeps for the sheets. A value left from a wider
+    // window (an orientation flip, a resize) is cleared on the way down, or
+    // its inline `bottom` would beat the card's inset.
+    if (isPhone()) {
+      menu.style.removeProperty('bottom');
+      menu.style.removeProperty('max-height');
+      return;
+    }
     const bounds = window.pwaOverlayBounds?.compute();
     if (!bounds) return;
 
