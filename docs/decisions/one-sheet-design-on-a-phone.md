@@ -2,7 +2,7 @@
 name: one-sheet-design-on-a-phone
 description: One phone sheet mechanic for every map sheet — inset card, shared peek, content-earned half, full under the date row (--map-sheet-room)
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # One sheet design on a phone
@@ -43,8 +43,11 @@ pin, region, weather, rest zone, the route rail):
   another closes, whatever the two kinds, starts at the height the other
   stood at: an object sheet through its hand-over, a card by holding that
   height (`holdCard` in `static/js/map_sheet.js`) until its body lands,
-  the first change to its content after it opens, or 800ms passes. Then
-  it moves once to its own fit. Only a first open rises
+  the first change to its content after it opens. Then it moves once to
+  its own fit. A timer lets go only of a body that never comes (5 seconds,
+  `HOLD_MS`, shared by both kinds): at 800ms, a slow Today fetch on
+  staging let the card fall to its loading line and grow again when the
+  cards landed. Only a first open rises
   (`data-tab-open`); a tab switch does not. Before this, a card opened at
   the fit of its loading line, so a switch shrank and grew back, and Help
   and Saved rose a second time, which read as the sheet closing and
