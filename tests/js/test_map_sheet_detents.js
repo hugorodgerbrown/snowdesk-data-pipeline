@@ -1126,6 +1126,33 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
       expect(t.b.style.transition).toBe('');
     });
 
+    it('hands a peeking sheet\'s height to the "?" card, which has no detents (16 Nov 2026)', () => {
+      const t = twoPanels();
+      // The region (or resort) sheet rests at peek, the title row.
+      t.cb.open();
+      stubHeight(t.b, 80);
+      expect(window.MapSheet.handOff()).toBe(true);
+      t.cb.close();
+      const help = document.createElement('div');
+      document.body.appendChild(help);
+      stubHeight(help, 472);
+      const observer = new MutationObserver(() => {});
+      observer.observe(help, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
+      window.MapSheet.takeOver(help);
+      const before = observer.takeRecords().map((record) => record.oldValue || '');
+      observer.disconnect();
+      // It started at the peek's 80px, then glides to its own 472px.
+      expect(before.some((style) => style.includes('height: 80px'))).toBe(true);
+      expect(help.style.animation).toBe('none');
+      expect(help.style.height).toBe('472px');
+      expect(help.style.transition).toContain('height');
+    });
+
+    it('says there was nothing to hand off when no sheet is open', () => {
+      document.body.innerHTML = '<div id="map"></div>';
+      expect(window.MapSheet.handOff()).toBe(false);
+    });
+
     it('slides up as before when nothing was open', () => {
       const { sheet, controller } = attachSheet('peek,half,full', 'half');
       controller.open({ awaiting: true });

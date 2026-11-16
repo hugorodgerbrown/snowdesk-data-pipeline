@@ -530,7 +530,7 @@
    * Remember the detent the open detent sheet rests at, for the panel the
    * reader is about to open from it.
    *
-   * @returns {void}
+   * @returns {boolean} whether there was an open sheet to hand off.
    */
   function handOff() {
     prune(restingDetents);
@@ -558,6 +558,7 @@
     handedOff = latest || height > 0
       ? { detent: latest || '', at: Date.now(), card: card, height: height }
       : null;
+    return !!handedOff;
   }
 
   /**
@@ -1697,7 +1698,11 @@
    * @param {HTMLElement} el The card, already shown.
    */
   function takeOver(el) {
-    var taken = takeHandOff(true);
+    // From either kind of sheet: the "?" card has no detent to carry, only
+    // a height, so a peeking region or resort hands over as well as a card.
+    var taken = handedOff;
+    handedOff = null;
+    if (taken && Date.now() - taken.at > HAND_OFF_MS) taken = null;
     if (!taken || !taken.height || !isPhone()) return;
     el.style.animation = 'none';
     if (reducedMotion()) return;
