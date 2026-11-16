@@ -1,5 +1,5 @@
 {% comment %}
-apps/public/templates/public/help/_topic_favourites.html — "Favourites" panel body.
+apps/public/templates/public/help/_topic_favourites.html — "Places" panel body.
 
 Content partial for the help page (SNOW-456); included via the
 body_template parameter of includes/_collapsible_panel.html.
@@ -16,16 +16,16 @@ a panel of pins alone.
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
-            Favourites let you pin specific spots &mdash; a trailhead, a car park, a favourite line &mdash; directly on
-            the map. Sign in and tap the star on the right of the map: it opens Saved on Places. Tap + to add a pin: the
-            map moves under a fixed pin, so you place it with one hand.
+            Places let you pin specific spots &mdash; a trailhead, a car park, a favourite line &mdash; directly on the
+            map. Sign in and tap the star on the right of the map: it opens Saved on Places. Tap + to add a pin: the map
+            moves under a fixed pin, so you place it with one hand.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-favourites-panel">
         {% blocktrans trimmed %}
             Places lists the regions and resorts you follow, with the pins you dropped in each. Saved also holds your
             routes, trips and observations, one tab each. The "Show on the map" switch at the foot draws your pins, as
-            the Favourites row in the layers menu does.
+            the Places row in the layers menu does.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-favourites-resorts">
@@ -43,7 +43,7 @@ a panel of pins alone.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-favourites-private">
         {% blocktrans trimmed %}
-            Favourites are private: they are yours alone and are never shown to other users. A pin dropped with no
+            Places are private: they are yours alone and are never shown to other users. A pin dropped with no
             connection is saved on the device and sent when you are back online.
         {% endblocktrans %}
     </p>

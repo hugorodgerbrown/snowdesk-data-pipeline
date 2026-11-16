@@ -7,8 +7,8 @@ parameter of includes/_collapsible_panel.html.
 Documents the layers menu (#basemap-menu in
 public/partials/_map_embed.html) row by row, in the order the menu
 renders them: "Reference data" (bulletins, weather, boundaries, resorts,
-steep terrain, basemap), then "Your data" (favourites, routes, field
-observations, downloaded areas). Three of those rows have a panel of their
+steep terrain, basemap), then "Your data" (places, routes,
+observations, downloads). Three of those rows have a panel of their
 own on this page — Weather, Slope angle and Downloads — so they get a
 sentence and a pointer rather than a second copy of the detail.
 
@@ -98,23 +98,22 @@ headings (help-layers-sections) now explains the two kinds of row.
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Your data" %}</h3>
     <p class="mb-3 last:mb-0" data-testid="help-layers-ugc">
         {% blocktrans trimmed %}
-            Favourites draws your own saved places, and Routes draws every track you have uploaded. Both need an
-            account: tapping one while you are signed out offers you the way in rather than switching on a layer with
-            nothing in it. Each panel has its own "Show on the map" switch, which is the same setting as the switch
-            here.
+            Places draws your own saved places, and Routes draws every track you have uploaded. Both need an account:
+            tapping one while you are signed out offers you the way in rather than switching on a layer with nothing in
+            it. Each panel has its own "Show on the map" switch, which is the same setting as the switch here.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-observations">
         {% blocktrans trimmed %}
-            Field observations draws what people have reported from the ground, fading as each report ages. It is
-            public, so it works whether or not you are signed in.
+            Observations draws what people have reported from the ground, fading as each report ages. It is public, so
+            it works whether or not you are signed in.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-downloads">
         {% blocktrans trimmed %}
-            Downloaded areas shades the ground you already hold on this device, so you can see the edges of your own
-            coverage before you set off. Left alone it switches itself on whenever you are offline, which is when the
-            answer matters.
+            Downloads shades the ground you already hold on this device, so you can see the edges of your own coverage
+            before you set off. Left alone it switches itself on whenever you are offline, which is when the answer
+            matters.
         {% endblocktrans %}
     </p>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "The dot on each row" %}</h3>

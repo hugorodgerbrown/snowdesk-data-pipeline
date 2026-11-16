@@ -218,11 +218,11 @@ def synthetic_season_calendar() -> dict[str, Any]:
 # the switch; the two-capsule column restored both.)
 _PANELS: dict[str, dict[str, Any]] = {
     "favourites": {
-        "title": _("Favourites"),
+        "title": _("Places"),
         "icon_template": "includes/_icon_favourite.html",
-        "context_line": _("Favourites are private and not shared."),
+        "context_line": _("Places are private and not shared."),
         "section_label": _("Places"),
-        "cta_label": _("Add a favourite"),
+        "cta_label": _("Add a place"),
         "toggle_id": "help-illustration-toggle-favourites",
         "rows": (
             {"label": _("Cabane des Dix"), "meta": _("Val des Dix")},
@@ -230,11 +230,11 @@ _PANELS: dict[str, dict[str, Any]] = {
         ),
     },
     "observations": {
-        "title": _("Field observations"),
+        "title": _("Observations"),
         "icon_template": "includes/_icon_observation.html",
         "context_line": _("Reports are shared with the community."),
         "section_label": _("Reports"),
-        "cta_label": _("Report an observation"),
+        "cta_label": _("New observation"),
         "toggle_id": "help-illustration-toggle-observations",
         "rows": (
             {"label": _("Whumpfing"), "meta": _("Arolla · 2 hours ago")},
@@ -274,7 +274,7 @@ _PANELS: dict[str, dict[str, Any]] = {
         # not a stale mock — it is /help/ showing a reader a panel that
         # does not exist. Identical msgids to _map_downloads_sheet.html's
         # own, so the catalogue carries one entry for each.
-        "title": _("Your downloads"),
+        "title": _("Downloads"),
         "icon_template": "includes/_icon_downloads.html",
         "context_line": _(
             "Your areas follow your account. The map data and the budget "
@@ -287,7 +287,7 @@ _PANELS: dict[str, dict[str, Any]] = {
         # this is not tidiness: a reader would otherwise be shown a panel
         # laid out a way the product no longer is.
         "section_label": _("OpenFreeMap"),
-        "cta_label": _("Download a custom area"),
+        "cta_label": _("Download an area"),
         "toggle_id": "help-illustration-toggle-downloads",
         "rows": (
             {
