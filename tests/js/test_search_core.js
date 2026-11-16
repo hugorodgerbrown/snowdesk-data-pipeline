@@ -121,15 +121,12 @@ describe('buildResortEntries', () => {
     expect(entries[0].regionID).toBe('CH-4115');
   });
 
-  it('skips a resort whose name is its region name', () => {
-    // "Davos" in "Davos" would be a near-duplicate row selecting exactly
-    // what the region row already selects.
-    expect(core.buildResortEntries({ regionID: 'CH-5121', name: 'Davos' }, ['Davos'])).toEqual([]);
-  });
-
-  it('matches that name case- and accent-insensitively when skipping', () => {
-    const entries = core.buildResortEntries({ regionID: 'CH-2101', name: 'Évolène' }, ['evolene']);
-    expect(entries).toEqual([]);
+  it('keeps a resort whose name is its region name', () => {
+    // A resort row opens the resort, not the region (SNOW-1161), so
+    // "Zermatt" in "Zermatt" is a second place, not a duplicate row.
+    const entries = core.buildResortEntries({ regionID: 'CH-4222', name: 'Zermatt' }, ['Zermatt']);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ type: 'resort', primary: 'Zermatt', secondary: 'Zermatt' });
   });
 
   it('tolerates a region with no resorts, and blank names', () => {
@@ -181,7 +178,13 @@ describe('runSearch', () => {
   });
 
   it('matches a region by its EAWS id', () => {
-    expect(primaries(core.runSearch(INDEX, 'CH-2101'))).toEqual(['Évolène']);
+    // The region leads; its same-named resort follows, matched on the
+    // parent id it carries in `searchable`.
+    const rows = core.runSearch(INDEX, 'CH-2101');
+    expect(rows.map((r) => [r.type, r.primary])).toEqual([
+      ['region', 'Évolène'],
+      ['resort', 'Évolène'],
+    ]);
   });
 
   it('matches a region by its parent sub-region name', () => {
@@ -189,7 +192,8 @@ describe('runSearch', () => {
   });
 
   it('matches an accented name typed without accents', () => {
-    expect(primaries(core.runSearch(INDEX, 'evolene'))).toEqual(['Évolène']);
+    // Region and same-named resort both match (Zermatt in Zermatt).
+    expect(primaries(core.runSearch(INDEX, 'evolene'))).toEqual(['Évolène', 'Évolène']);
     expect(primaries(core.runSearch(INDEX, 'graubunden'))).toEqual(['Graubünden Border']);
   });
 

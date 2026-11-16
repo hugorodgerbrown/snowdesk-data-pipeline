@@ -2,7 +2,7 @@
 name: resorts-are-search-rows
 description: Map search shows a row per resort, not just per region, and ranks by match quality rather than EAWS region id
 status: current
-last-reviewed: 2026-10-21
+last-reviewed: 2026-11-16
 ---
 
 # Resorts are search rows, and ranking is by match quality
@@ -64,6 +64,11 @@ character narrows the set, so the best match stays pinned at the top.
 - A resort whose name equals its region's (Davos in Davos) is **not** emitted
   as a row. It would duplicate a row selecting the same region — the case
   SNOW-188's type badge existed to disambiguate.
+  **Superseded (16 Nov 2026):** since SNOW-1161 a resort row opens the
+  resort (its pin and sheet), not its region, and since SNOW-1504 removed the
+  resorts layer, search is the only way to reach it. Skipping the row left
+  Zermatt, Davos, Adelboden and every other same-named resort unfindable, so
+  it is now emitted; the "Resorts" and "Regions" headings tell the two apart.
 - Rows are visually distinguished by a pin glyph, not a text badge; the badge
   slot keeps the region id and country flag SNOW-188 introduced.
   **Amended by SNOW-1173 (21 Oct 2026):** a glyph was not enough — the first
