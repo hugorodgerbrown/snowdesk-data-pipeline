@@ -2,7 +2,7 @@
 name: sheet-detents-are-phone-only
 description: Phone sheet detents (_overlay_sheet.html detents, data-sheet-detents, bindDetents); forms take none; sheet covers, never moves, map controls
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-16
 ---
 
 # Sheet detents are phone-only, and forms take none
@@ -88,6 +88,9 @@ only binds it to pointer events. Without the core on the page,
   this decision is unchanged by it, or by SNOW-1164 putting the resort
   page's body in it ([`the-sheet-is-the-page`](the-sheet-is-the-page.md))
   ([`the-map-opens-a-resort-in-the-sheet`](the-map-opens-a-resort-in-the-sheet.md)).
+  A saved pin's place sheet follows since SNOW-1519, which retired its
+  desktop popup; a pin's `data-detent-initial="peek"` is read on a phone
+  only.
 - The region sheet opens on a desktop too since SNOW-1173, which retired
   the region chip's dropdown panel: a region tap there opened nothing while
   a resort or a weather symbol opened the inset panel. It is the same inset

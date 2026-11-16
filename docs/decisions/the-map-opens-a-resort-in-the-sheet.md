@@ -2,7 +2,7 @@
 name: the-map-opens-a-resort-in-the-sheet
 description: Inside the map a resort opens in the place sheet, on every width; outside it, the page; one formatter for resort facts
 status: current
-last-reviewed: 2026-10-21
+last-reviewed: 2026-11-16
 ---
 
 # The map opens a resort in the sheet
@@ -19,8 +19,14 @@ Every way into a resort from inside the map lands on the same sheet: a pin
 tap, a search pick, the region sheet's "Resorts in this region" (its links
 keep the page as their `href`, for a new tab or no JS) and a
 `/map/?resort=<slug>` arrival. On a desktop the sheet is the inset panel;
-the MapLibre resort popup and `api:resort_popup` are gone. A saved pin
-keeps its desktop popup.
+the MapLibre resort popup and `api:resort_popup` are gone.
+
+**A saved pin opens in the sheet too, on every width (SNOW-1519).** Its
+desktop popup showed the pin's name, when it was saved and ×, and nothing
+else, while a phone's tap opened the place sheet with the "…" menu (Share,
+Rename, Delete). A desktop click, a search pick and a
+`/map/?favourite=<uuid>` arrival now open that same sheet, docked left under
+the search pill, and the popup is gone.
 
 *(Superseded by [`the-sheet-is-the-page`](the-sheet-is-the-page.md),
 SNOW-1164: the sheet and the page no longer own different things. Under
@@ -63,6 +69,10 @@ does better.
   the page.
 - A new resort fact is added to `resort_facts()`, never formatted in a
   template; the sheet's line and the page's card then cannot disagree.
+- A new kind of place opened from the map goes through
+  `window.pwaPlaceSheet.open`, whose `takes()` accepts exactly the kinds
+  `load()` can read (`resort`, `favourite`, `location`) at every width.
+  There is no anchored detail popup to fall back to.
 - This amends [`resorts-are-search-rows`](resorts-are-search-rows.md) (a
   resort row opens the resort) and leaves
   [`sheet-detents-are-phone-only`](sheet-detents-are-phone-only.md) as it
