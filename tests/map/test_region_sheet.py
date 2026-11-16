@@ -683,7 +683,9 @@ class TestOnTheGround:
         region = MicroRegionFactory.create()
         FieldObservationFactory.create(region=region, observed_at=timezone.now())
         content = _get(client, _url(region.region_id.lower())).content.decode()
-        assert re.search(r'data-testid="on-the-ground-heading"\s*>Observations<', content)
+        assert re.search(
+            r'data-testid="on-the-ground-heading"\s*>Observations<', content
+        )
         assert "On the ground" not in content
 
     def test_empty_today_is_one_row_with_short_calls(self, client: Client) -> None:
