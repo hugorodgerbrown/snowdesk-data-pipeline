@@ -13,9 +13,9 @@
  *   - Today is window.pwaTodayPanel, the Today card, signed out too; it
  *     changes places with Saved and Help in place (the open card hands its
  *     height on, and Today reached from another card does not rise);
- *   - Saved is window.pwaSavedPanel: it opens on Places, signed out too,
- *     and on the Saved tab last chosen, and a Saved tab switch keeps the
- *     Saved tab lit;
+ *   - Saved is window.pwaSavedPanel: it opens on Places at first, and on
+ *     the Saved tab last chosen, signed out too (SNOW-1518), Downloads
+ *     included, and a Saved tab switch keeps the Saved tab lit;
  *   - a panel closed from elsewhere lights Map again;
  *   - Help opens and closes the map's own "?" menu (window.pwaMapHelpMenu),
  *     rising rather than swapping, since it is a card of its own;
@@ -40,6 +40,7 @@ const MARKUP = `
   <div id="route-sheet" hidden></div>
   <div id="trips-sheet" hidden></div>
   <div id="report-sheet" hidden></div>
+  <div id="map-downloads-sheet" hidden></div>
   <div id="map-help-menu" hidden><div class="map-tour-offer-card"></div></div>`;
 
 const $ = (id) => document.getElementById(id);
@@ -71,9 +72,10 @@ function stubPanels({ signedIn = true } = {}) {
   $('favourite-add-btn').setAttribute('data-favourites-eligible', String(signedIn));
   // The Today card renders for every reader (SNOW-1507).
   window.pwaTodayPanel = panel('today-sheet');
-  if (signedIn) {
-    window.pwaTripsSheet = panel('trips-sheet');
-  }
+  // SNOW-1518: the trips sheet renders for every reader, and Downloads is
+  // the fifth Saved sheet.
+  window.pwaTripsSheet = panel('trips-sheet');
+  window.pwaDownloadsSheet = panel('map-downloads-sheet');
   window.pwaFavouritesSheet = panel('favourite-sheet');
   window.pwaRoutesSheet = panel('route-sheet');
   window.pwaReportSheet = panel('report-sheet');
@@ -110,7 +112,7 @@ afterEach(() => {
   for (const key of [
     'MapSheet', 'pwaTodayPanel', 'pwaFavouritesSheet', 'pwaRoutesSheet',
     'pwaTripsSheet', 'pwaReportSheet', 'pwaAppTabbar', 'pwaMapHelpMenu',
-    'pwaSavedPanel',
+    'pwaSavedPanel', 'pwaDownloadsSheet',
   ]) delete window[key];
   vi.restoreAllMocks();
 });
@@ -235,13 +237,35 @@ describe('Saved', () => {
     expect($('favourite-sheet').hidden).toBe(false);
   });
 
-  it('opens on Places signed out too', async () => {
-    window.sessionStorage.setItem('snowdesk:app-tab-saved', 'routes');
+  it('opens on Places signed out at first', async () => {
     await load({ signedIn: false });
     tab('saved').click();
     expect($('favourite-sheet').hidden).toBe(false);
-    expect($('route-sheet').hidden).toBe(true);
     expect(lit()).toEqual(['saved']);
+  });
+
+  it('opens on the tab a signed-out visitor left it on (SNOW-1518)', async () => {
+    window.sessionStorage.setItem('snowdesk:app-tab-saved', 'routes');
+    await load({ signedIn: false });
+    tab('saved').click();
+    expect($('route-sheet').hidden).toBe(false);
+    expect($('favourite-sheet').hidden).toBe(true);
+    expect(lit()).toEqual(['saved']);
+  });
+
+  it('reaches Downloads, the fifth Saved tab (SNOW-1518)', async () => {
+    await load();
+    tab('saved').click();
+    window.pwaSavedPanel.switchTo('downloads');
+    await tick();
+    expect($('favourite-sheet').hidden).toBe(true);
+    expect($('map-downloads-sheet').hidden).toBe(false);
+    expect(lit()).toEqual(['saved']);
+    tab('saved').click();
+    expect($('map-downloads-sheet').hidden).toBe(true);
+    expect(lit()).toEqual(['map']);
+    tab('saved').click();
+    expect($('map-downloads-sheet').hidden).toBe(false);
   });
 
   it('opens on the Saved tab last chosen', async () => {

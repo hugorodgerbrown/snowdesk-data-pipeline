@@ -86,8 +86,10 @@ function shownByAttribute(id) {
  * click: its roundel (#map-custom-download-control) belongs to
  * map_custom_download.js, a map-bundle module this fixture does not boot,
  * and that roundel's whole handler is `pwaDownloadsManager.toggle()` —
- * asserted in tests/js/test_map_downloads_manager.js. The other roundels
- * are bound by the modules loaded here, so they are clicked.
+ * asserted in tests/js/test_map_downloads_manager.js. Since SNOW-1518 it
+ * opens Saved › Downloads (window.pwaSavedPanel.switchTo), so the sheet is
+ * a Saved tab here as Routes and Observations are. The other roundels are
+ * bound by the modules loaded here, so they are clicked.
  */
 const SURFACES = {
   'basemap-menu': {
@@ -130,6 +132,9 @@ const SURFACES = {
 };
 
 const SURFACE_NAMES = Object.keys(SURFACES);
+
+/** The other Saved tabs' sheets in the matrix: the star over one closes Saved. */
+const SAVED_TABS = ['route-sheet', 'report-sheet', 'map-downloads-sheet'];
 
 /**
  * The surfaces whose own control toggles — a second tap closes what the
@@ -324,6 +329,9 @@ function settle() {
 
 beforeEach(async () => {
   buildFixture();
+  // Saved reopens on the tab last chosen (SNOW-1518: signed out too), so
+  // each cell starts from Places, as a fresh session does.
+  sessionStorage.clear();
   // The tour offer shows itself once the map settles, which could leave a
   // surface open that no cell asked for. An answered offer never appears.
   localStorage.setItem('snowdesk.map.tour-offer', 'dismissed');
@@ -376,11 +384,9 @@ describe('opening one overlay closes every other', () => {
       if (opened === already) continue;
       // SNOW-1481: the routes sheet is a Saved tab, so the star over it
       // closes Saved rather than opening Places — the cell below. SNOW-1515:
-      // so is the report sheet the binoculars open, Saved › Observations.
-      if (
-        opened === 'favourite-sheet'
-        && (already === 'route-sheet' || already === 'report-sheet')
-      ) continue;
+      // so is the report sheet the binoculars open, Saved › Observations,
+      // and SNOW-1518 the downloads sheet, Saved › Downloads.
+      if (opened === 'favourite-sheet' && SAVED_TABS.includes(already)) continue;
 
       it(`${opened} closes ${already}`, async () => {
         openSurface(already);
@@ -408,6 +414,34 @@ describe('the star over the routes sheet (SNOW-1481)', () => {
 
     expect(isOpen('route-sheet')).toBe(false);
     expect(isOpen('favourite-sheet')).toBe(false);
+  });
+});
+
+describe('the star over Saved › Downloads (SNOW-1518)', () => {
+  it('closes it, Downloads being a Saved tab', async () => {
+    openSurface('map-downloads-sheet');
+    await settle();
+    expect(isOpen('map-downloads-sheet')).toBe(true);
+    expect(expandedRoundels()).toEqual(['map-custom-download-control']);
+
+    openSurface('favourite-sheet');
+    await settle();
+
+    expect(isOpen('map-downloads-sheet')).toBe(false);
+    expect(isOpen('favourite-sheet')).toBe(false);
+    expect(expandedRoundels()).toEqual([]);
+  });
+
+  it('reopens Saved on Downloads, the tab it was left on', async () => {
+    openSurface('map-downloads-sheet');
+    await settle();
+    openSurface('favourite-sheet');
+    await settle();
+
+    openSurface('favourite-sheet');
+    await settle();
+
+    expect(isOpen('map-downloads-sheet')).toBe(true);
   });
 });
 
@@ -469,10 +503,7 @@ describe('one roundel is inverted at a time (SNOW-1516)', () => {
     for (const already of SURFACE_NAMES) {
       if (opened === already) continue;
       // The star over a Saved tab closes Saved (the cells above).
-      if (
-        opened === 'favourite-sheet'
-        && (already === 'route-sheet' || already === 'report-sheet')
-      ) continue;
+      if (opened === 'favourite-sheet' && SAVED_TABS.includes(already)) continue;
       const owner = OWNING_ROUNDEL[opened];
 
       it(`only ${owner || 'none'} after ${opened} opens over ${already}`, async () => {

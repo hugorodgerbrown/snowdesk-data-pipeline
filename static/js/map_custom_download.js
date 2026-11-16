@@ -1479,6 +1479,8 @@
   // the sheet it opened, matching the layers pill and the other two panel
   // roundels. `open()` re-rendered an already-open sheet, so the tap read as
   // doing nothing.
+  // SNOW-1518: the sheet is Saved › Downloads, so `toggle()` opens Saved on
+  // that tab (window.pwaSavedPanel.switchTo('downloads')), or closes it.
   btn.addEventListener('click', () => {
     window.pwaDownloadsManager?.toggle();
   });

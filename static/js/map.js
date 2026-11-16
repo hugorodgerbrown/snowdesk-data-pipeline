@@ -8666,7 +8666,8 @@
     reports: () => window.pwaReportSheet,
     // SNOW-1141: the network menu's "Download again", on an area whose tiles
     // this device no longer holds — the re-download is in this sheet.
-    downloads: () => window.pwaDownloadsManager,
+    // SNOW-1518: the sheet is Saved › Downloads, so it opens as that tab.
+    downloads: () => window.pwaSavedPanel && { open: () => window.pwaSavedPanel.switchTo('downloads') },
   };
 
   /**
