@@ -17,10 +17,11 @@
  *    expected name list is asserted first, so a surface that stops
  *    registering fails with "which surface?" rather than with a pass.
  *
- * The anchored map-detail popup (map.js) is registered too but is not in
- * this matrix: reaching it means booting the whole map bundle with a
- * MapLibre stub, so it is covered where that boot already exists —
- * tests/js/test_map_detail_popup_exclusivity.js.
+ * The place sheet a marker tap opens is registered too but is not in this
+ * matrix: reaching it through a tap means booting the whole map bundle with
+ * a MapLibre stub, so it is covered where that boot already exists —
+ * tests/js/test_map_marker_tap_exclusivity.js. (The anchored map-detail
+ * popup it replaced on a desktop went with SNOW-1519.)
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

@@ -2,7 +2,7 @@
 name: map-surface
 description: Map zoom bands (REGION_SELECT_MAXZOOM), tap priority, overlay kinds, pwaMapOverlays, one bottom sheet, camera padding owner
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # The map surface: zoom, taps and overlays
@@ -134,7 +134,7 @@ opens, closes and coexists (AGENTS.md, design-system rule 6).
 | **Object sheet** | region sheet, place sheet, weather sheet, rest zone sheet, route rail | a tap on something on the map | bottom sheet with detents (peek, half, full) | ×, drag below peek, Escape, deselecting, another object sheet |
 | **Roundel panel** | Saved (routes, favourites, trips, reports), downloads lists | its roundel | full-width docked panel, no detents; Saved is the inset card at half or full (SNOW-1486) | its roundel, its ×, another overlay; Saved a drag down from half |
 | **Form panel** | field report, New pin, terrain filter | a call to action | docked panel, no detents, no drag-to-close; in a Saved sheet the card as tall as the form | its own buttons, its × |
-| **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, tour offer, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too), a saved pin's desktop popup | its toggle | anchored card | a click away, another overlay |
+| **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, tour offer, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too) | its toggle | anchored card | a click away, another overlay |
 
 In the installed app on a phone Saved and the Today card (SNOW-1507,
 [`today-is-one-body-in-two-shells`](decisions/today-is-one-body-in-two-shells.md))

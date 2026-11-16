@@ -21,7 +21,7 @@
  * panel row does — the word read from map-strings-template, whose English
  * fallback is what this fixture (no template) renders.
  *
- * Booting map.js in jsdom follows tests/js/test_map_detail_popup_exclusivity.js's
+ * Booting map.js in jsdom follows tests/js/test_map_marker_tap_exclusivity.js's
  * pattern — see its header for the rationale.
  */
 

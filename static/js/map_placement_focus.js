@@ -53,10 +53,10 @@
  *                                  Cancel, Escape, or selecting another row).
  *
  * static/js/map.js additionally listens for the ``snowdesk:placement-focus``
- * event dispatched below and closes any open region / detail popup on
- * entry — a card anchored to a region that is no longer drawn would be a
- * leftover distraction. Popups are not restored on exit: the map has
- * usually been panned by then, so the old anchor is meaningless.
+ * event dispatched below and closes any open place sheet on entry — a
+ * surface describing a place that is no longer drawn would be a leftover
+ * distraction. It is not restored on exit: the map has usually been panned
+ * by then, so the old place is out of view.
  *
  * Every transition also dispatches ``snowdesk:overlay-visibility-changed``,
  * so the three overlay roundels drop their "shown on the map" ring for the

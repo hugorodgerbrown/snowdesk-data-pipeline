@@ -32,8 +32,8 @@
  * a failing test rather than a surface nobody thought about — which is
  * why ``names()`` is asserted first, so the failure says which one.
  *
- * The anchored detail popup is registered too (map.js), and is covered in
- * tests/js/test_map_detail_popup_exclusivity.js — reaching it needs the
+ * The place sheet a marker tap opens is registered too, and is covered in
+ * tests/js/test_map_marker_tap_exclusivity.js — reaching it needs the
  * whole map bundle booted against a MapLibre stub, which is a fixture of
  * its own rather than an eighth entry in this one. SNOW-973's route detail
  * sheet was absent from this matrix for the same reason until SNOW-1095
@@ -339,8 +339,8 @@ beforeEach(async () => {
 describe('the registered set', () => {
   it('is every surface the matrix below runs over', () => {
     // A new overlay that forgets to register fails HERE, naming itself,
-    // rather than opening over whatever happens to be up. `map-detail-popup`
-    // is map.js's and is not loaded by this fixture.
+    // rather than opening over whatever happens to be up. The place sheet
+    // is not loaded by this fixture.
     // The tour offer and the slopes notice register but open themselves
     // (see the header), so they are the registered names outside the
     // matrix.

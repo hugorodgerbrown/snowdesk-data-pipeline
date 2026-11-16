@@ -178,7 +178,7 @@
   //
   // SNOW-658: attaching also registers this sheet with
   // window.pwaMapOverlays, so opening it closes the layers menu, the other
-  // two panels and any anchored detail popup — and each of those closes
+  // two panels and the place sheet — and each of those closes
   // this one. This surface had no exclusivity wiring of its own at all
   // before that, which is what made the old hand-wired pairs read as
   // arbitrary: it opened over whatever happened to be up.

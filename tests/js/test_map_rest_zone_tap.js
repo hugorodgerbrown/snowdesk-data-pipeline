@@ -7,7 +7,7 @@
  * map draws, so each thing over it must keep its tap, and a tap the zone
  * does take must not select the region under it as well.
  *
- * map.js is booted as tests/js/test_map_detail_popup_exclusivity.js boots
+ * map.js is booted as tests/js/test_map_marker_tap_exclusivity.js boots
  * it, against a MapLibre stub whose hit-test answers per layer. The zone
  * module is a stub (window.pwaRestZones.tap, recording) — the module is
  * covered on its own in tests/js/test_rest_zones.js — and so are the tours

@@ -330,7 +330,7 @@ beforeEach(() => {
 describe('arriving on a share link frames the route', () => {
   // The one path that still frames a route on opening it: the recipient
   // has never seen this route, so the map takes them to it. A tap frames
-  // nothing (tests/js/test_map_detail_popup_exclusivity.js).
+  // nothing (tests/js/test_map_marker_tap_exclusivity.js).
   it('fits the shared route\'s bounds, once', () => {
     expect(arrivalFits).toHaveLength(1);
     expect(arrivalFits[0][0]).toEqual([[7.2, 46.0], [7.2, 46.04]]);

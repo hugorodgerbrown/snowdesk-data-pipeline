@@ -1,14 +1,15 @@
 {% load i18n static %}
 {% comment %}
-public/partials/_place_sheet_surface.html — the phone place sheet and its JS
+public/partials/_place_sheet_surface.html — the place sheet and its JS
 (SNOW-1100).
 
 Included from map.html beside the region sheet it is modelled on: an empty
 sheet with no roundel and no trigger button, because the trigger is a tap on
-a resort pin, a saved pin or (SNOW-1395) the locate-me dot. On a phone that tap opens this sheet at PEEK
-instead of the anchored detail popup, which covered the ground around the
-place the reader had asked about. At ``sm`` and up the popup stays and this
-sheet never opens.
+a resort pin, a saved pin or (SNOW-1395) the locate-me dot. On a phone that
+tap opens this sheet at PEEK instead of the anchored detail popup, which
+covered the ground around the place the reader had asked about. At ``sm``
+and up it opens as the inset panel with no detents: a resort's since
+SNOW-1161, a saved pin's since SNOW-1519, when the popup was retired.
 
 Context expected:
   (None. map_place_sheet.js reads the two endpoint templates off #map's

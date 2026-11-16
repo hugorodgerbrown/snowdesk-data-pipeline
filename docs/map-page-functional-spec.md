@@ -242,10 +242,11 @@ track a specific location — a col, a slope, a hut, a chosen line — and
 return to it across sessions. It is the user's own private data.
 
 - **What it shows.** A `★` marker at the saved point, labelled with the
-  user's chosen name. On a desktop, tapping it opens a pinned popup holding
-  the name and when it was saved (SNOW-658) — nothing else; the point's
-  weather page is one tap from Saved › Places. On a phone (below
-  640px) the tap opens the **place sheet** (SNOW-1100) instead, at peek:
+  user's chosen name. Tapping it opens the **place sheet** on every width
+  (SNOW-1100 on a phone; SNOW-1519 on a desktop, which retired the small
+  popup that held only the name and when it was saved). On a desktop it is
+  the inset panel docked left under the search pill, with no detents, as
+  a resort's is; on a phone (below 640px) it opens at peek:
   the region's danger tile, the pin's name over the region's code, level
   and name, the panel row's own "…" menu (Share → Rename → Delete, acting
   from inside the sheet) and the ×. Half adds the day's weather at the
@@ -271,8 +272,8 @@ return to it across sessions. It is the user's own private data.
   pin**, a card only as tall as its form so the map and the pin stay in
   view: placing the pin, naming it and Save creates the favourite
   (rate-limited to 10 creates per minute); the × cancels. Renaming, removing and
-  sharing live in Places' row menu, and on a phone in the place sheet's,
-  never in the desktop popup. Offline, Places says it couldn't be loaded
+  sharing live in Places' row menu and in the place sheet's, on every
+  width. Offline, Places says it couldn't be loaded
   rather than showing cached pins.
 - **Default on.** Unlike the public overlays, favourites default to
   _visible_ for eligible users and are fetched at load — it is the user's
@@ -531,8 +532,8 @@ on the scrubbed day (SNOW-973) until SNOW-1062 removed that: the day's
 danger is a map layer (SNOW-979), drawn on the ground around the route
 rather than judged along it.
 
-The resort pin and the favourite pin keep the anchored popup on a desktop,
-and open the place sheet on a phone (SNOW-1100, §3.1). The tap priority puts a route
+The resort pin and the favourite pin open the place sheet on every width
+(SNOW-1100, SNOW-1161, SNOW-1519, §3.1). The tap priority puts a route
 *below* the point markers: where a favourite star or a report flag sits on
 top of a line, the pin wins, because a pin is a smaller and more
 deliberate target.
@@ -1051,7 +1052,7 @@ The **downloads** panel has no such control: its rows are basemap areas,
 not places, and its own "zoom to this area" question is already answered
 by the map behind it.
 
-This does not open the item's own detail — the favourite's popup, or the
+This does not open the item's own detail — the favourite's place sheet, or the
 route's panel — which a tap on the pin or the line does. The three panels
 share one row, and only one of the three could offer a detail surface at
 all — the community-reports feed is anonymised and carries no identifier a

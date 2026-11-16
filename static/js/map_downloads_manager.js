@@ -2828,7 +2828,7 @@
     // than a state this function just imposed.
     // SNOW-658: only one overlay is open over the map at a time. Announced
     // before this sheet is unhidden, so whatever it replaces — the layers
-    // menu, one of the two other panels, an anchored detail popup — is gone
+    // menu, one of the two other panels, the place sheet — is gone
     // by the time this one is on screen. It replaces the single hand-wired
     // ``window.pwaLayersMenu?.close()`` this function used to make, which
     // covered the one sibling it happened to know about.
