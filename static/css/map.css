@@ -1239,8 +1239,9 @@
        with no detents (a roundel panel, docs/design-system.md rule 6). It
        covers the roundel column that opened it, so × is the way out.
        positionMenu() (map_basemap_picker.js) writes nothing here. The
-       z-index is stated rather than left to document order: the card must
-       paint over its own column's roundels. */
+       z-index orders the menu only inside .map-controls-br (4): enough to
+       paint over its own column's roundels, and over the left-hand column
+       (3) only because 4 is above it. */
     .basemap-menu {
         position: fixed;
         width: auto;
@@ -2780,9 +2781,14 @@ html[data-route-drawing] #map-slopes-notice {
    --z-popup, and comes back down only once the card has faded out, so the
    fade is not cut off behind the right-hand roundels.
 
-   The head is a row of no height, pinned to the top of the card's scroll,
-   so the × sits on the eyebrow's line and stays put while the keys scroll;
-   it paints above the second page's own pinned head. */
+   Inside .map-legend the card is also a sibling of the compass, "?" and
+   (i) roundels, which come after it in the document and so paint over a
+   card left at z-index auto; z-index 1 lifts it over them.
+
+   The head is a real row, opaque and pinned to the top of the card's
+   scroll, so the × never sits on a key (the first row's chips are on the
+   right, under it) and nothing scrolls through it. The second page's own
+   pinned head stops under it. */
 @media (max-width: 639.98px) {
     .map-legend {
         transition: z-index 0s linear 160ms;
@@ -2795,24 +2801,43 @@ html[data-route-drawing] #map-slopes-notice {
 
     .map-legend-card {
         position: fixed;
+        z-index: 1;
         width: auto;
         min-width: 0;
         max-width: none;
         transform-origin: bottom center;
+        /* Closed, it is out of the tab order too: its × is the card's
+           first stop. Hidden only once the fade has run. */
+        visibility: hidden;
+        transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
+    }
+
+    .map-legend[data-state="expanded"] .map-legend-card {
+        visibility: visible;
+        transition-delay: 0s;
     }
 
     .map-legend-card-head {
         position: sticky;
-        top: 10px;
+        top: -10px;
         z-index: 2;
         display: flex;
         justify-content: flex-end;
-        height: 0;
+        margin: -10px -12px 0;
+        padding: 4px 4px 0;
+        background: var(--color-card);
     }
 
     .map-legend-close {
         display: inline-flex;
-        margin: -8px -8px 0 0;
+        margin: 0;
+    }
+
+    /* Under the × row (4px + a 36px button), not under the card's top,
+       and opaque like the card, so the keys do not scroll through it. */
+    .map-legend-card .map-legend-all-head {
+        top: 30px;
+        background: var(--color-card);
     }
 }
 

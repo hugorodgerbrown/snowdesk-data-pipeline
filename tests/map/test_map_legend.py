@@ -163,6 +163,30 @@ class TestTheCloseControl:
             'data-legend-panel="now"'
         )
 
+    def test_the_close_control_is_phone_only(self) -> None:
+        """Hidden by default; only rules inside a phone-width block show it."""
+        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        assert re.search(r"\n\.map-legend-card-head \{\s*display: none;", css)
+        assert re.search(
+            r"\.basemap-menu-close,\s*\.map-legend-close \{[^}]*display: none;", css
+        )
+        query = "@media (max-width: 639.98px) {"
+        spans, start = [], css.find(query)
+        while start != -1:
+            depth, i = 1, start + len(query)
+            while depth:
+                depth += {"{": 1, "}": -1}.get(css[i], 0)
+                i += 1
+            spans.append((start, i))
+            start = css.find(query, i)
+        shown = re.compile(r"([^{}]*)\{([^{}]*display: (?:inline-)?flex;[^{}]*)\}")
+        found = 0
+        for match in shown.finditer(css):
+            if re.search(r"\.map-legend-(close|card-head)\b", match[1]):
+                found += 1
+                assert any(a < match.start() < b for a, b in spans), match[1].strip()
+        assert found == 2
+
     def test_the_close_control_is_translated(self) -> None:
         """Its name is a catalogue string, not a literal in the markup."""
         template = Path(settings.BASE_DIR, EMBED_TEMPLATE).read_text()
