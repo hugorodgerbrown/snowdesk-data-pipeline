@@ -139,8 +139,8 @@
     // state this module renders now clones a template that includes the real
     // includes/_sheet_header.html.
     'verify-email':
-      'Verify your email to submit a field observation. Check your inbox for the verification link.',
-    'signin-prompt': 'Sign in to submit a field observation.',
+      'Verify your email to submit an observation. Check your inbox for the verification link.',
+    'signin-prompt': 'Sign in to submit an observation.',
     'signin-cta': 'Sign in',
     'list-failed': "Your reports couldn't be loaded — check your connection.",
     // SNOW-661: the same list, painted from the last response this device

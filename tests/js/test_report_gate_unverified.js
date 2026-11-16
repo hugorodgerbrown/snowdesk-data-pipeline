@@ -31,12 +31,12 @@ document.body.innerHTML = `
   <template id="report-list-template">
     <div>
       <div class="flex items-center justify-between px-2 pt-1 pb-3">
-        <span>Field observations</span>
+        <span>Observations</span>
         <button type="button" data-action="dismiss" aria-label="Close">×</button>
       </div>
       <div data-report-gate></div>
       <div data-report-rows><p>Loading your reports…</p></div>
-      <button type="button" data-panel-add>Report an observation</button>
+      <button type="button" data-panel-add>New observation</button>
     </div>
   </template>
 `;

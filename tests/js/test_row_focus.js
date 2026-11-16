@@ -73,7 +73,7 @@ function buildRegionSheet(regionId) {
           <button data-row-label data-row-focus-region="${regionId}">Binntal</button>
         </li>
       </ul>
-      <button data-panel-add>Download a custom area</button>
+      <button data-panel-add>Download an area</button>
     </div>`;
   return document.getElementById('sheet');
 }

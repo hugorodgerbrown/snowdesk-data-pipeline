@@ -129,7 +129,7 @@ function buildFixture() {
             class="basemap-menu-item basemap-menu-item--overlay"
             data-overlay-key="favourites"
             aria-checked="false"
-          >Favourites</button>
+          >Places</button>
         </li>
         <li role="none">
           <button

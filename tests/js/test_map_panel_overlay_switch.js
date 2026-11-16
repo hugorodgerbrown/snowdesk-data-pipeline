@@ -87,7 +87,7 @@ function buildFixture({ favouritesEligible = true, menu = true } = {}) {
             <ul id="basemap-menu-group-places" class="basemap-menu-group" role="group">
               ${row('favourites', 'Favourites')}
               ${row('routes', 'Routes')}
-              ${row('community_reports', 'Field observations')}
+              ${row('community_reports', 'Observations')}
               ${row('downloads', 'Display downloaded areas')}
             </ul>
           </li>

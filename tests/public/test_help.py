@@ -678,10 +678,10 @@ class TestHelpIllustrations:
         # is the one string that differs between the four. (SNOW-904 moved
         # these off the switch ids; the switch is back, but the labels are
         # still the clearer marker.)
-        "help-topic-favourites": b"Add a favourite",
-        "help-topic-observations": b"Report an observation",
+        "help-topic-favourites": b"Add a place",
+        "help-topic-observations": b"New observation",
         "help-topic-routes": b"Add a route",
-        "help-topic-downloads": b"Download a custom area",
+        "help-topic-downloads": b"Download an area",
     }
 
     @pytest.mark.parametrize("testid,marker", ILLUSTRATED.items())

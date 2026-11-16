@@ -35,7 +35,7 @@ Context expected:
 {# them scrolls. Every body this sheet renders (the panel, the create     #}
 {# form, the confirmation) therefore carries `min-h-0 flex-1` and owns    #}
 {# its own scroll region; see that partial's docstring for the mechanism. #}
-{% trans "Favourite" as favourite_sheet_aria_label %}
+{% trans "Places" as favourite_sheet_aria_label %}
 {# SNOW-1481: one of the four Saved sheets, docked left under search on a #}
 {# desktop: docs/decisions/saved-is-one-panel-on-every-screen.md. SNOW-1486: #}
 {# on a phone the inset card, at half or full (one-sheet-design-on-a-phone). #}
@@ -62,12 +62,12 @@ Context expected:
 {# a whole-sheet scroll. All that is gone; what stays here is the panel's own  #}
 {# strings and its rows template (public/partials/_favourites_panel_rows.html).#}
 <template id="favourite-list-template">
-    {% trans "Favourites" as favourite_list_title %}
-    {% trans "Add a favourite" as favourite_add_label %}
+    {% trans "Places" as favourite_list_title %}
+    {% trans "Add a place" as favourite_add_label %}
     {# The context strip — where this panel's data lives. A favourite is    #}
     {# the user's own and is never published, unlike a field observation;   #}
     {# the strip is where each panel says so in its own words.              #}
-    {% trans "Favourites are private and not shared." as favourites_context_line %}
+    {% trans "Places are private and not shared." as favourites_context_line %}
     {% trans "Places" as favourites_section_label %}
     {# SNOW-1479: this sheet is Saved → Places (on every screen since      #}
     {# SNOW-1481), whose header is the Saved tabs and a + that drops a pin #}
@@ -135,7 +135,7 @@ Context expected:
         <div class="text-4xl text-status-low-text" aria-hidden="true">✓</div>
         <p class="text-base font-medium text-text-1">{% trans "Pin saved!" %}</p>
         <p class="text-sm text-text-2">
-            {% trans "Your favourite has been saved to this device." %}
+            {% trans "Your place has been saved to this device." %}
         </p>
         {# Hidden by default; favourites.js reveals this on the optimistic #}
         {# clone only when the tap happened offline.                       #}
@@ -161,7 +161,7 @@ Context expected:
     {# DOM-built sheet header. Every state the module renders now clones a     #}
     {# template that includes the real includes/_sheet_header.html, so both    #}
     {# strings went with that copy.                                            #}
-    <span data-string="signin-prompt">{% trans "Sign in to save a favourite." %}</span>
+    <span data-string="signin-prompt">{% trans "Sign in to save a place." %}</span>
     <span data-string="signin-cta">{% trans "Sign in" %}</span>
     {# SNOW-658: the pin popup's title for a favourite saved without a name.  #}
     {# "name-label" (the popup's editable name field) and "remove" (its       #}

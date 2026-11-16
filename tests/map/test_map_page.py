@@ -1080,7 +1080,7 @@ def test_map_layer_menu_level_one_order() -> None:
     )
     reports = main[main.index('data-overlay-key="community_reports"') :]
     reports = reports[: reports.index("</button>")]
-    assert ">Field observations<" in reports
+    assert ">Observations<" in reports
     assert "data-layer-switch" in reports
     assert ">Map layers<" in content
     assert "data-section-toggle" not in content
@@ -1258,9 +1258,9 @@ def test_map_layer_menu_options_pages() -> None:
         "SLF bulletins (CH)",
         "MétéoFrance (FR)",
         "ALBINA (AT, IT)",
-        "Field observations",
+        "Observations",
         "Major regions (EAWS L1)",
-        "Downloaded areas",
+        "Downloads",
     ):
         assert label in content, label
     assert 'data-overlay-key="slope"' not in content
@@ -3992,3 +3992,71 @@ def test_map_page_renders_the_offline_basemap_banner_and_its_scripts() -> None:
     assert scripts.index("map_offline_basemap_core.js") < scripts.index(
         "map_offline_basemap.js"
     )
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1522: one name per content type across the map
+# ---------------------------------------------------------------------------
+
+
+def _opening_tag(content: str, element_id: str) -> str:
+    """The opening tag of the element whose id is ``element_id``.
+
+    Args:
+        content: The rendered page.
+        element_id: The element's DOM id.
+
+    Returns:
+        Everything from ``<`` to the first ``>`` of that element's tag.
+
+    """
+    return _one(rf'(<[a-z]+\s[^>]*?id="{element_id}"[^>]*>)', content, element_id)
+
+
+def _aria_label(tag: str) -> str:
+    """The ``aria-label`` an opening tag carries, whichever quotes it uses."""
+    return _one(r"""aria-label=["']([^"']*)["']""", tag, "aria-label")
+
+
+def _template_body(content: str, template_id: str) -> str:
+    """The contents of the ``<template id=…>`` element in ``content``."""
+    opener = f'<template id="{template_id}">'
+    start = content.index(opener) + len(opener)
+    return content[start : content.index("</template>", start)]
+
+
+@pytest.mark.django_db
+def test_the_map_uses_one_name_per_content_type() -> None:
+    """Places, Observations and Downloads read the same on every surface."""
+    content = Client().get(reverse("public:map")).content.decode()
+
+    # The Observations roundel and its sheet.
+    assert _aria_label(_opening_tag(content, "report-btn")) == "Observations"
+    assert _aria_label(_opening_tag(content, "report-sheet")) == "Observations"
+    report_panel = _template_body(content, "report-list-template")
+    assert 'aria-label="New observation"' in report_panel
+    assert "Report an observation" not in content
+    assert "Your field observations" not in content
+
+    # The layer rows, one name each.
+    main = _layers_page(content, "main")
+    for label in ("Observations", "Places", "Routes", "Downloads"):
+        assert f"<span data-row-label>{label}</span>" in main, label
+    for old in ("Field observations", "Favourites", "Downloaded areas"):
+        assert old not in main, old
+
+    # The Downloads sheet: its name, its title and its one add action.
+    assert _aria_label(_opening_tag(content, "map-downloads-sheet")) == "Downloads"
+    downloads_panel = _template_body(content, "map-downloads-body-template")
+    assert re.search(r">\s*Downloads\s*<", downloads_panel)
+    assert re.search(r">\s*Download an area\s*<", downloads_panel)
+    assert _aria_label(_opening_tag(content, "map-frame-overlay")) == "Download an area"
+    assert "Your downloads" not in content
+    assert "Download a custom area" not in content
+
+    # The Places sheet, and the map key's pin.
+    assert _aria_label(_opening_tag(content, "favourite-sheet")) == "Places"
+    places_panel = _template_body(content, "favourite-list-template")
+    assert 'aria-label="Add a place"' in places_panel
+    assert "Places are private and not shared." in places_panel
+    assert re.search(r"</span>\s*Saved place\s*</div>", content)

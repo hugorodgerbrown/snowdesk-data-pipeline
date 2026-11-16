@@ -197,10 +197,10 @@ Routes and Offline downloads came to have neither.
         {# from apps.public.component_previews. The repetition is the point:  #}
         {# the copy says the four panels share one shape, and four renders of #}
         {# one partial show it rather than asserting it.                      #}
-        {% translate "Favourites" as t_favourites %}
+        {% translate "Places" as t_favourites %}
         {% include "includes/_collapsible_panel.html" with title=t_favourites data_testid="help-topic-favourites" anchor_id="help-topic-favourites" illustration="public/help/illustrations/_panel.html" panel=panels.favourites body_template="public/help/_topic_favourites.html" %}
 
-        {% translate "Field observations" as t_observations %}
+        {% translate "Observations" as t_observations %}
         {% include "includes/_collapsible_panel.html" with title=t_observations data_testid="help-topic-observations" anchor_id="help-topic-observations" illustration="public/help/illustrations/_panel.html" panel=panels.observations body_template="public/help/_topic_observations.html" %}
 
         {% translate "Routes" as t_routes %}
@@ -217,7 +217,7 @@ Routes and Offline downloads came to have neither.
             {% include "includes/_collapsible_panel.html" with title=t_what3words data_testid="help-topic-what3words" anchor_id="help-topic-what3words" body_template="public/help/_topic_what3words.html" %}
         {% endif %}
 
-        {% translate "Offline downloads" as t_downloads %}
+        {% translate "Downloads" as t_downloads %}
         {% include "includes/_collapsible_panel.html" with title=t_downloads data_testid="help-topic-downloads" anchor_id="help-topic-downloads" illustration="public/help/illustrations/_panel.html" panel=panels.downloads body_template="public/help/_topic_downloads.html" %}
 
         {% translate "Your account and this device" as t_section_account %}

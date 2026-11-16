@@ -119,6 +119,15 @@ class TestReportFormAuthGate:
         response = client.get(FORM_URL, **HTMX_HEADERS)
         assert response.status_code == 200
 
+    def test_the_form_is_headed_new_observation(self, client: Client) -> None:
+        """SNOW-1522: the form's header and label name the action, not "Report"."""
+        user = _verified_user(is_staff=False)
+        client.force_login(user)
+        content = client.get(FORM_URL, **HTMX_HEADERS).content.decode()
+        assert re.search(r">\s*New observation\s*<", content)
+        assert "aria-label='New observation'" in content
+        assert "Field observation report" not in content
+
 
 @pytest.mark.django_db
 class TestReportFormHtmxGate:

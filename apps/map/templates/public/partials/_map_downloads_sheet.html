@@ -97,7 +97,7 @@ the row's own label, so map.html loads that module once for both.
     {% include "includes/_offline_audit_host_attrs.html" with default_basemap_key=offline_audit.default_basemap_key content_feeds=offline_audit.content_feeds content_countries=offline_audit.content_countries today=offline_audit.today terrain_class_tile_url=offline_audit.terrain_class_tile_url dem_tile_url=offline_audit.dem_tile_url %}
 >
 </div>
-{% trans "Your downloads" as downloads_sheet_aria_label %}
+{% trans "Downloads" as downloads_sheet_aria_label %}
 {# SNOW-645 review: scroll_body=True — this sheet's own header (title,   #}
 {# budget) and foot (CTA, toggle) stay pinned while only the row groups   #}
 {# between them scroll; see includes/_overlay_sheet.html's own docstring  #}
@@ -116,8 +116,8 @@ the row's own label, so map.html loads that module once for both.
 {# positional as far as the JS is concerned: every element is addressed by   #}
 {# data-attribute, never by index or sibling relationship.                   #}
 <template id="map-downloads-body-template">
-    {% trans "Your downloads" as downloads_sheet_title %}
-    {% trans "Download a custom area" as downloads_add_label %}
+    {% trans "Downloads" as downloads_sheet_title %}
+    {% trans "Download an area" as downloads_add_label %}
     {# The context strip: where this panel's data lives, in one line. It    #}
     {# was a paragraph inside the budget block; the shared skeleton renders #}
     {# it for every panel now, directly under the title, with the budget    #}
@@ -582,7 +582,7 @@ the row's own label, so map.html loads that module once for both.
 {# primitive, bottom-centre like the trip-arrival banner — the title is    #}
 {# written at runtime (it carries the count), which is what title_id is    #}
 {# the hook for.                                                            #}
-{% trans "Download them again from Your downloads while you have a connection." as downloads_restore_notice_body %}
+{% trans "Download them again from Downloads while you have a connection." as downloads_restore_notice_body %}
 {% trans "Show downloads" as downloads_restore_notice_cta %}
 {% include "includes/_overlay_banner.html" with variant="floating" id="map-downloads-restore-notice" title=" " title_id="map-downloads-restore-notice-title" body=downloads_restore_notice_body body_id="map-downloads-restore-notice-body" cta_id="map-downloads-restore-notice-open" cta_label=downloads_restore_notice_cta aria_live="polite" dismissible=True %}
 {# SNOW-1412: this surface's scripts are listed, with their ordering notes, in #}
