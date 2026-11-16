@@ -29,6 +29,13 @@ open, so it can never be clicked mid-run) and no offline guard (the sheet
 lists and deletes offline, which is exactly when storage pressure is
 felt). aria-controls points at the sheet it now opens, not the overlay.
 
+SNOW-1518: that sheet is Saved's fifth tab, so this roundel opens Saved on
+Downloads (static/js/map_custom_download.js → window.pwaDownloadsManager
+.toggle() → window.pwaSavedPanel.switchTo('downloads')), docked left under
+search on a desktop, and a second tap closes it. Its `aria-expanded` is
+painted by static/js/saved_panel.js, true while Saved shows Downloads.
+SNOW-1520 decides whether the roundel stays.
+
 SNOW-658: the roundel carries ONE state, `data-overlay-shown`, and it
 means here exactly what it means on the favourites and field-observation
 roundels — "my overlay is drawn on the map right now"

@@ -36,7 +36,7 @@ Context expected:
 {# form, the confirmation) therefore carries `min-h-0 flex-1` and owns    #}
 {# its own scroll region; see that partial's docstring for the mechanism. #}
 {% trans "Places" as favourite_sheet_aria_label %}
-{# SNOW-1481: one of the four Saved sheets, docked left under search on a #}
+{# SNOW-1481: one of the five Saved sheets, docked left under search on a #}
 {# desktop: docs/decisions/saved-is-one-panel-on-every-screen.md. SNOW-1486: #}
 {# on a phone the inset card, at half or full (one-sheet-design-on-a-phone). #}
 {% include "includes/_overlay_sheet.html" with id="favourite-sheet" aria_label=favourite_sheet_aria_label scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}

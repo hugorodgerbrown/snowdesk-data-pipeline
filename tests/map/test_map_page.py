@@ -281,7 +281,7 @@ def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
     assert 'class="map-saved-star"' in star
     assert "map-saved-star--filled" not in star
     assert 'fill="currentColor"' not in star
-    # Four lists, no one layer: no overlay state, and no pins-list URL.
+    # Five lists, no one layer: no overlay state, and no pins-list URL.
     assert "data-overlay-shown" not in star
     assert "data-favourite-list-url" not in star
     assert f'data-favourite-places-url="{reverse("favourites:places")}"' in star
@@ -295,7 +295,46 @@ def test_help_mode_names_the_star_saved() -> None:
     assert card
     assert re.search(r"data-label=['\"]Saved['\"]", card.group(0))
     assert "Open Saved" in card.group(0)
-    assert "places, routes, trips and observations" in card.group(0)
+    # SNOW-1518: Downloads is Saved's fifth tab.
+    assert "places, routes, trips, observations and downloads" in card.group(0)
+
+
+# SNOW-1518: the five Saved sheets, Downloads the fifth.
+_SAVED_SHEET_IDS = (
+    "favourite-sheet",
+    "route-sheet",
+    "trips-sheet",
+    "report-sheet",
+    "map-downloads-sheet",
+)
+
+
+def _sheet_tag(content: str, sheet_id: str) -> str:
+    """Return one overlay sheet's opening tag."""
+    match = re.search(rf'<div\s+id="{sheet_id}"[^>]*>', content, re.S)
+    assert match, f"no #{sheet_id}"
+    return match.group(0)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [False, True])
+def test_the_five_saved_sheets_are_left_docked_cards(signed_in: bool) -> None:
+    """SNOW-1518: every Saved sheet, Downloads and Trips included, for everyone.
+
+    Each is docked left under search on a desktop and is the phone card at
+    half or full, so a tab switch only changes what the box holds.
+    """
+    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    for sheet_id in _SAVED_SHEET_IDS:
+        tag = _sheet_tag(content, sheet_id)
+        assert 'data-sheet-side="left"' in tag, sheet_id
+        assert 'data-detents="peek,half,full"' in tag, sheet_id
+        assert 'data-detent-initial="half"' in tag, sheet_id
+        assert "data-sheet-card" in tag, sheet_id
 
 
 @pytest.mark.django_db

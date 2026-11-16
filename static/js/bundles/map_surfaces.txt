@@ -286,17 +286,19 @@ map_downloads_manager.js
 
 # SNOW-1479: the Saved tab's Trips sheet (window.pwaTripsSheet). Reads
 # window.pwaShare, window.pwaRowRenameCommit and window.pwaRowRemoved at
-# init or click time, all above. Its markup renders only for a signed-in
-# reader; the script returns early without #trips-sheet.
+# init or click time, all above. Its markup renders for every reader since
+# SNOW-1518 (a sign-in prompt signed out); the script returns early
+# without #trips-sheet.
 trips_panel.js
 
-# SNOW-1481: Saved, the one panel of the four sheets above (favourites.js,
-# routes.js, trips_panel.js, report.js), opened by the star roundel and the
-# app's Saved tab (window.pwaSavedPanel). After those four, whose
-# controllers it reads when used, and before app_tabbar.js, which calls it.
+# SNOW-1481: Saved, the one panel of the five sheets above (favourites.js,
+# routes.js, trips_panel.js, report.js and, since SNOW-1518,
+# map_downloads_manager.js), opened by the star roundel and the app's Saved
+# tab (window.pwaSavedPanel). After those five, whose controllers it reads
+# when used, and before app_tabbar.js, which calls it.
 saved_panel.js
 
 # SNOW-1476: the installed phone app's tab bar. Last, because it drives the
-# panels every module above attaches (today_panel.js, saved_panel.js) and
-# opens map_downloads_manager.js's sheet.
+# panels every module above attaches (today_panel.js, saved_panel.js),
+# Saved › Downloads among them.
 app_tabbar.js

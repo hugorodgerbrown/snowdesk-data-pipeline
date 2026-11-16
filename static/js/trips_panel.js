@@ -42,8 +42,11 @@
  *   - Every listener is delegated on the sheet, because its body is
  *     replaced on every open.
  *
- * Rendered only for a signed-in reader, so this module returns at once for
- * a visitor.
+ *   - SIGNED OUT, A SIGN-IN PROMPT (SNOW-1518). The sheet renders for every
+ *     reader, so Saved shows all five tabs; for a visitor
+ *     (`data-trips-eligible="false"` on the rows container) the rows are the
+ *     shared sign-in prompt (static/js/signin_cta.js), the + is removed, and
+ *     nothing is requested: there are no trips to list.
  */
 (function tripsPanelInit() {
   'use strict';
@@ -66,6 +69,8 @@
     'picker-untitled': 'Untitled route',
     'meta-km': '%(km)skm',
     'meta-ascent': '%(km)skm · %(ascent)sm ↑',
+    'signin-prompt': 'Sign in to see your trips.',
+    'signin-cta': 'Sign in',
   };
   const STRINGS = window.pwaStrings
     ? window.pwaStrings.read('trips-strings-template', FALLBACKS)
@@ -76,6 +81,8 @@
   const DUMMY_UUID = '00000000-0000-0000-0000-000000000000';
 
   const controller = window.MapSheet.attach(sheet, {
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
     onTeardown: function () {
       sheet.replaceChildren();
     },
@@ -122,9 +129,40 @@
     htmx.ajax('GET', url, { target: rows, swap: 'innerHTML' });
   }
 
+  /**
+   * A visitor's body: the sign-in prompt in place of the rows, and no +.
+   * Nothing is requested.
+   */
+  function renderSignedOut() {
+    sheet.querySelectorAll('[data-overflow-menu], [data-panel-add]').forEach(function (el) {
+      if (el.closest('[data-saved-tab-row]')) el.remove();
+    });
+    const rows = rowsEl();
+    const cta = window.snowdeskSigninCta;
+    if (!rows) return;
+    const url = rows.dataset.signinUrl || '';
+    if (cta) rows.replaceChildren(cta.build(url, STRINGS['signin-prompt'], STRINGS['signin-cta']));
+    else rows.replaceChildren();
+  }
+
+  /**
+   * Whether the reader is signed in, read off the rows container the body
+   * just cloned (public/partials/_trips_panel_rows.html).
+   *
+   * @returns {boolean}
+   */
+  function signedIn() {
+    const rows = rowsEl();
+    return !rows || rows.dataset.tripsEligible !== 'false';
+  }
+
   /** Fill the sheet from its template and load the trips. */
   function render() {
     sheet.replaceChildren(tpl.content.cloneNode(true));
+    if (!signedIn()) {
+      renderSignedOut();
+      return;
+    }
     loadRows();
   }
 

@@ -565,7 +565,10 @@ class TestIconSegmentedOption:
         for checked in (False, True):
             html = self._render(checked)
             assert html.index("<label") < html.index("Routes") < html.index("</label>")
-            assert '<span class="sr-only group-has-checked:not-sr-only">' in html
+            assert (
+                '<span class="sr-only group-has-checked:not-sr-only" data-segmented-label>'
+                in html
+            )
 
     def test_the_label_is_shown_only_when_checked(self) -> None:
         """Visually hidden until its radio is checked; the glyph always shows."""
@@ -584,44 +587,45 @@ class TestIconSegmentedOption:
 
 
 class TestSavedTabs:
-    """includes/_saved_tabs.html: four icon tabs, one checked (SNOW-1479)."""
+    """includes/_saved_tabs.html: five icon tabs, one checked (SNOW-1479, -1518)."""
 
-    def test_four_tabs_and_the_current_one_checked(self) -> None:
+    def test_five_tabs_in_order_and_the_current_one_checked(self) -> None:
         html = render_to_string(
             "includes/_saved_tabs.html",
             {"saved_tab": "trips", "favourites_eligible": True},
         )
-        values = [
-            v
-            for v in ("places", "routes", "trips", "observations")
-            if f'value="{v}"' in html
-        ]
-        assert values == ["places", "routes", "trips", "observations"]
+        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
+        assert values == ["places", "routes", "trips", "observations", "downloads"]
         checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
         assert checked == ["trips"]
         # SNOW-1481: drawn on every screen, not the installed app alone.
         assert "app-only" not in html
 
-    def test_no_trips_option_for_a_reader_who_is_not_signed_in(self) -> None:
+    def test_a_reader_who_is_not_signed_in_gets_all_five(self) -> None:
+        """SNOW-1518: Trips is offered signed out; its sheet asks them to sign in."""
         html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
-        assert 'value="trips"' not in html
-        assert 'value="observations"' in html
+        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
+        assert values == ["places", "routes", "trips", "observations", "downloads"]
 
-    def test_the_preview_is_not_app_only(self) -> None:
-        html = render_to_string(
-            "includes/_saved_tabs.html", {"saved_tab": "places", "preview": True}
-        )
+    def test_downloads_wears_the_frame_glyph_and_can_be_checked(self) -> None:
+        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "downloads"})
+        checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
+        assert checked == ["downloads"]
+        option = html[html.index('value="downloads"') :]
+        assert "M3 7V5a2 2 0 0 1 2-2h2" in option
+        assert ">Downloads<" in option
         assert "app-only" not in html
 
 
 class TestOneSheetDesign:
-    """SNOW-1486: the Saved header's two layouts, the Help handle, the card."""
+    """SNOW-1518: the Saved header's one layout, the Help handle, the card."""
 
     def _saved_header(self) -> str:
         return render_to_string(
             "includes/_sheet_header.html",
             {
-                "title": "Saved items",
+                "title": "Saved",
+                "icon_template": "includes/_icon_favourite.html",
                 "close_action": "dismiss",
                 "title_class": "text-lg font-semibold",
                 "lead_template": "includes/_saved_tabs.html",
@@ -631,21 +635,29 @@ class TestOneSheetDesign:
             },
         )
 
-    def test_the_saved_header_is_title_and_close_over_tabs_and_plus(self) -> None:
+    def test_the_saved_header_is_star_title_and_close_over_tabs_and_plus(
+        self,
+    ) -> None:
+        """SNOW-1518: one layout on every width, at the other panels' sizes."""
         html = self._saved_header()
-        assert "[grid-template-areas:'title_title_close'_'lead_actions_.']" in html
-        assert "sm:[grid-template-areas:'lead_actions_close']" in html
-        assert re.search(
-            r"\[grid-area:title\] sm:hidden[^\"]*\"\s*>\s*Saved items", html
+        assert "grid-area" not in html
+        assert "sm:hidden" not in html
+        box = re.search(
+            r'<span class="flex h-6\.5 w-6\.5 flex-none[^"]*" aria-hidden="true">'
+            r"\s*<svg[^>]*>",
+            html,
         )
-        assert html.index("[grid-area:lead]") < html.index("data-saved-tabs")
-        assert html.index("data-saved-tabs") < html.index("[grid-area:actions]")
-        assert html.index("[grid-area:actions]") < html.index(
+        assert box
+        assert 'width="22"' in box.group(0)
+        title = re.search(r'text-lg font-semibold text-text-1"\s*>\s*Saved\s*<', html)
+        assert title
+        close = html.index('data-action="dismiss"')
+        row = html.index("data-saved-tab-row")
+        assert box.start() < title.start() < close < row
+        assert row < html.index("data-saved-tabs")
+        assert html.index("data-saved-tabs") < html.index(
             'data-testid="saved-add-roundel"'
         )
-        close = re.search(r'<button[^>]*data-action="dismiss"[^>]*>', html, re.S)
-        assert close
-        assert "[grid-area:close]" in close.group(0)
         assert "app-hidden" not in html
         assert "data-sheet-handle" not in html
 

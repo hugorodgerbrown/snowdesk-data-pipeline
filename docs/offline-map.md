@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-16
 ---
 
 # PWA shell
@@ -1493,7 +1493,8 @@ to N MB" readout and a Cancel/Download CTA sheet.
 
 **SNOW-634 moved the way in.** Through SNOW-632 the roundel opened that
 overlay directly. It now opens the **downloads sheet** instead
-(`window.pwaDownloadsManager.open()` — see "Manage downloads" below), and
+(`window.pwaDownloadsManager.open()` — see "Manage downloads" below; Saved ›
+Downloads since SNOW-1518), and
 framing is entered from that sheet's `[data-downloads-add]` trigger, so
 one surface answers both "what have I got?" and "give me another".
 Everything below the entry point is unchanged once framing is open.
@@ -2347,6 +2348,20 @@ The sheet (`public/partials/_map_downloads_sheet.html`, driven by
 `static/js/basemap_manage_core.js`) lists every stored area with its name
 and size, a running total against the budget, an explicit delete, and the
 budget control itself.
+
+**A Saved tab (SNOW-1518).** The sheet is Saved's fifth tab, Saved ›
+Downloads ([decision](decisions/saved-is-one-panel-on-every-screen.md)):
+docked left under search on a desktop and the phone card at half or full,
+attached through `MapSheet.attach` and switched to by `saved_panel.js`
+through `window.pwaDownloadsSheet`. Every way in — the frame roundel, the
+layers menu's and the account menu's Downloads, the restore notice,
+`?downloads=open` and `?panel=downloads` — opens Saved on it with
+`pwaSavedPanel.switchTo('downloads')`. The tab reads only this device
+(IndexedDB, Cache Storage and the cached `regions.geojson` names) and the
+switch makes no request, so it lists, details, syncs and removes with no
+connection; starting a new download (the + beside the tabs, "Download a
+region", "Download an area") is what offline refuses. The + starts framing
+as the foot's button does.
 
 **One reader, two surfaces (SNOW-860).** `basemapDownloadedAreas()` moved
 out of `static/js/map_basemap_downloads.js` into the page-agnostic
@@ -3408,8 +3423,9 @@ about tiles, which `pwa_offline.js` cannot see. After a press it says what
 `syncArea` found: "Up to date", "Parts missing" (a failed or unjudgeable
 tile half, or content that fell short) or "Tiles gone · Download again".
 That last row links to `/map/?panel=downloads`, which opens the Manage
-downloads sheet (`map.js`'s `PANEL_SHEET_BRIDGES`; on the map page the menu
-opens the sheet in place), rather than offering a retry a sync can never
+downloads sheet (`map.js`'s `PANEL_SHEET_BRIDGES`, through
+`pwaSavedPanel.switchTo('downloads')` since SNOW-1518; on the map page the
+menu opens the sheet in place), rather than offering a retry a sync can never
 win. Every word is in `_connection_panel.html` or
 `_network_mode_strings.html`; the script toggles and interpolates.
 

@@ -1,12 +1,14 @@
 // @ts-check
 /*
  * static/js/saved_panel.js — Saved, the one panel for the reader's places,
- * routes, trips and observations, on every screen (SNOW-1481).
+ * routes, trips, observations and downloads, on every screen (SNOW-1481;
+ * Downloads since SNOW-1518).
  *
- * Saved is four existing sheets — the favourites, routes, trips and report
- * sheets (window.pwaFavouritesSheet / pwaRoutesSheet / pwaTripsSheet /
- * pwaReportSheet), one at a time — switched by the tabs each renders in
- * its header (includes/_saved_tabs.html). SNOW-1479 built it for the
+ * Saved is five existing sheets — the favourites, routes, trips, report and
+ * downloads sheets (window.pwaFavouritesSheet / pwaRoutesSheet /
+ * pwaTripsSheet / pwaReportSheet / pwaDownloadsSheet), one at a time —
+ * switched by the tabs each renders in its header
+ * (includes/_saved_tabs.html). SNOW-1479 built it for the
  * installed phone app's Saved tab, inside static/js/app_tabbar.js; this
  * module is that logic moved out, so the star roundel (#favourite-add-btn)
  * opens the same panel on a desktop and in a phone browser. The tab bar
@@ -18,10 +20,11 @@
  *   - THE TAB ON SHOW OWNS A ROUNDEL (SNOW-1516). `aria-expanded` is true
  *     on the roundel for the Saved tab showing, and map.css inverts that
  *     roundel: the star for Places and Trips, Routes (#route-add-btn) for
- *     Routes, the binoculars (#report-btn) for Observations. A tab switch
- *     moves it. A direct report form lights the binoculars too: it is the
- *     binoculars' sheet, though not Saved. Only this module paints the
- *     three, so they can never disagree.
+ *     Routes, the binoculars (#report-btn) for Observations, the frame
+ *     (#map-custom-download-control) for Downloads (SNOW-1518). A tab
+ *     switch moves it. A direct report form lights the binoculars too: it
+ *     is the binoculars' sheet, though not Saved. Only this module paints
+ *     the four, so they can never disagree.
  *   - A TAB SWITCHES IN PLACE. Choosing another Saved tab (`saved-tab`
  *     radios) closes one sheet as it opens its sibling in the same task, so
  *     only the content changes; `data-saved-go` does the same from a
@@ -30,21 +33,36 @@
  *     window.MapSheet.handOff.
  *   - A FIRST OPEN RISES. The sheet is marked `data-tab-open` for the
  *     length of map.css's rise animation; a tab switch is not marked.
- *   - SIGNED OUT, Saved opens Places, whose sheet invites a visitor to sign
- *     in; the trips sheet is not rendered for them. Signed-in state is the
- *     star's `data-favourites-eligible`.
+ *   - SIGNED OUT, all five tabs show (SNOW-1518): each list a visitor
+ *     cannot have invites them to sign in (Trips' since SNOW-1518), and
+ *     Downloads lists what the device holds. Saved
+ *     reopens on the tab a visitor left it on, as it does for a reader.
+ *   - DOWNLOADS NEEDS NO NETWORK. Its sheet reads this device
+ *     (map_downloads_manager.js), and a switch to it makes no request, so
+ *     the tab works offline from the cached map page.
+ *   - OPENED FROM OUTSIDE ON A TAB. `switchTo(choice)` with Saved shut
+ *     opens it on that tab, rising as the star's open does: the frame
+ *     roundel, the layers menu's and the account menu's Downloads, the
+ *     restore notice and ?panel=downloads all open Saved › Downloads so.
  *   - A DIRECT REPORT FORM IS NOT SAVED. The hold bar's Report and a
  *     region's "Report what you see" open the report form straight in the
  *     report sheet (report.js), marking it `data-report-direct`; that sheet
  *     is not Saved › Observations until Saved opens it, so the star stays
  *     unlit over it (the binoculars light instead). The binoculars open
  *     Saved › Observations itself (SNOW-1515).
- *   - The four sheets' `hidden` attribute is watched, so however a sheet
+ *   - The five sheets' `hidden` attribute is watched, so however a sheet
  *     opens or closes (its ×, Escape, a row handing off to the map) the
  *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
  *     (on every change, a sheet opened and shut in one task included).
+ *   - THE CHECKED TAB NAMES ITSELF ONLY WITH ROOM (SNOW-1518). A
+ *     ResizeObserver on each Saved sheet's tab row on show (refitted on
+ *     open, on a tab switch and when a body lands) marks the row
+ *     `data-tabs-tight` when the tabs, with the checked one's name shown,
+ *     would be wider than the room beside the + (and Downloads' "…").
+ *     map.css then hides that name as sr-only does and the accent fill
+ *     alone marks the tab, so nothing overflows the row.
  *
- * Loads after the four sheet controllers and before app_tabbar.js
+ * Loads after the five sheet controllers and before app_tabbar.js
  * (static/js/bundles/map_surfaces.txt). Every controller is read when it
  * is used, so a sheet the page does not render is simply not offered.
  */
@@ -52,7 +70,7 @@
   'use strict';
 
   /** @typedef {{ open(): void, close(): void, isOpen(): boolean }} Panel */
-  /** @typedef {'places'|'routes'|'trips'|'observations'} SavedChoice */
+  /** @typedef {'places'|'routes'|'trips'|'observations'|'downloads'} SavedChoice */
 
   var SAVED_KEY = 'snowdesk:app-tab-saved';
   var RISE_MS = 200;
@@ -65,8 +83,9 @@
     routes: 'route-sheet',
     trips: 'trips-sheet',
     observations: 'report-sheet',
+    downloads: 'map-downloads-sheet',
   };
-  var CHOICES = /** @type {Array<SavedChoice>} */ (['places', 'routes', 'trips', 'observations']);
+  var CHOICES = /** @type {Array<SavedChoice>} */ (['places', 'routes', 'trips', 'observations', 'downloads']);
 
   var sheets = CHOICES.map(function (choice) {
     return document.getElementById(SAVED_SHEET_IDS[choice]);
@@ -85,12 +104,9 @@
     routes: 'route-add-btn',
     trips: 'favourite-add-btn',
     observations: 'report-btn',
+    downloads: 'map-custom-download-control',
   };
-
-  /** @returns {boolean} The reader is signed in, read off the star. */
-  function signedIn() {
-    return !!star && star.getAttribute('data-favourites-eligible') === 'true';
-  }
+  var ROUNDELS = ['favourite-add-btn', 'route-add-btn', 'report-btn', 'map-custom-download-control'];
 
   /**
    * The controller behind one Saved choice, or null where the map does not
@@ -103,6 +119,7 @@
     if (choice === 'routes') return window.pwaRoutesSheet || null;
     if (choice === 'trips') return window.pwaTripsSheet || null;
     if (choice === 'observations') return window.pwaReportSheet || null;
+    if (choice === 'downloads') return window.pwaDownloadsSheet || null;
     return window.pwaFavouritesSheet || null;
   }
 
@@ -133,18 +150,20 @@
     return current() !== null;
   }
 
-  /** @returns {SavedChoice} The tab Saved opens on. */
+  /**
+   * The tab Saved opens on: the one last chosen this session, signed in or
+   * out (SNOW-1518), or Places.
+   *
+   * @returns {SavedChoice}
+   */
   function remembered() {
-    if (!signedIn()) return 'places';
     var stored = null;
     try {
       stored = window.sessionStorage.getItem(SAVED_KEY);
     } catch (_err) {
       // Storage refused (private window): places, every time.
     }
-    if (stored === 'routes' || stored === 'trips' || stored === 'observations') {
-      if (controllerFor(stored)) return stored;
-    }
+    if (isChoice(stored) && controllerFor(stored)) return stored;
     return 'places';
   }
 
@@ -165,7 +184,16 @@
    */
   function open(options) {
     if (isOpen()) return;
-    var choice = remembered();
+    openOn(remembered(), options);
+  }
+
+  /**
+   * Open Saved, shut, on `choice`, rising in unless `rise` is false.
+   *
+   * @param {SavedChoice} choice
+   * @param {{ rise?: boolean }} [options]
+   */
+  function openOn(choice, options) {
     var controller = controllerFor(choice);
     if (!controller) return;
     const el = document.getElementById(SAVED_SHEET_IDS[choice]);
@@ -194,7 +222,8 @@
   }
 
   /**
-   * Show another Saved tab in the box the current one is in.
+   * Show another Saved tab in the box the current one is in, or, with
+   * Saved shut, open it on that tab.
    *
    * @param {SavedChoice} choice
    */
@@ -204,9 +233,15 @@
     var from = current();
     remember(choice);
     // After this event's own dispatch: the sheet the tab sits in is about
-    // to be emptied, and nothing else should read it mid-change.
+    // to be emptied, and nothing else should read it mid-change. An opener
+    // outside Saved (the frame roundel, a menu row) has finished its click
+    // by then too, so no sheet reads that click as one outside it.
     window.setTimeout(function () {
-      if (from && from !== choice) {
+      if (!from) {
+        if (!isOpen()) openOn(choice);
+        return;
+      }
+      if (from !== choice) {
         var previous = controllerFor(from);
         // The sibling opens at the height this one stands at (SNOW-1486):
         // map_sheet.js hands a card's detent to the next card to open.
@@ -259,29 +294,101 @@
   }
 
   /**
-   * Paint `aria-expanded` on the three Saved roundels, true on the one
+   * Paint `aria-expanded` on the four Saved roundels, true on the one
    * whose panel is open, and tell the tab bar the sheets changed.
    */
   function paint() {
     var openNow = isOpen();
     var lit = litRoundelId();
-    ['favourite-add-btn', 'route-add-btn', 'report-btn'].forEach(function (id) {
+    ROUNDELS.forEach(function (id) {
       var roundel = document.getElementById(id);
       if (roundel) roundel.setAttribute('aria-expanded', id === lit ? 'true' : 'false');
     });
     document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: openNow } }));
   }
 
+  // ---------------------------------------------------------------------
+  // The tabs fit their row (SNOW-1518).
+  // ---------------------------------------------------------------------
+
+  var TIGHT_ATTR = 'data-tabs-tight';
+
+  /**
+   * Mark `row` tight when its tabs, with the checked one's name shown,
+   * are wider than the room the fieldset has beside the + (and Downloads'
+   * "…"); clear the mark when they fit. map.css hides the checked name in
+   * a tight row, as sr-only does, and lets the options narrow.
+   *
+   * Measured with the name shown, whatever the row shows now, so hiding
+   * it cannot make the row look roomy and flip the mark back. The
+   * fieldset is as wide as the tabs where they fit and as wide as the row
+   * allows where they do not, so the tabs are too wide exactly when they
+   * overflow it. Read and written in one task: nothing is painted with the
+   * mark lifted.
+   *
+   * @param {Element} row A `[data-saved-tab-row]`.
+   */
+  function fitTabs(row) {
+    var fieldset = row.querySelector('[data-saved-tabs]');
+    var track = fieldset ? fieldset.querySelector('[data-saved-tabs-track]') : null;
+    if (!(fieldset instanceof HTMLElement) || !(track instanceof HTMLElement)) return;
+    row.removeAttribute(TIGHT_ATTR);
+    if (track.offsetWidth > fieldset.clientWidth) row.setAttribute(TIGHT_ATTR, '');
+  }
+
+  /** @type {Array<Element>} The tab rows the observer below watches. */
+  var watchedRows = [];
+  var resizer = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        fitTabs(entry.target);
+      });
+    })
+    : null;
+
+  /**
+   * Fit the tab row of every Saved sheet on show, and watch each one for
+   * a change of width (a rotation, a resized window, a sheet docked
+   * wider). A sheet's body is re-cloned on every open, so a row is new
+   * each time: one no longer in the page is let go. Without
+   * ResizeObserver a row is fitted on open and on a tab switch only.
+   */
+  function fitVisibleTabs() {
+    watchedRows = watchedRows.filter(function (row) {
+      if (row.isConnected) return true;
+      if (resizer) resizer.unobserve(row);
+      return false;
+    });
+    sheets.forEach(function (el) {
+      if (!el || el.hasAttribute('hidden')) return;
+      el.querySelectorAll('[data-saved-tab-row]').forEach(function (row) {
+        fitTabs(row);
+        if (!resizer || watchedRows.indexOf(row) !== -1) return;
+        watchedRows.push(row);
+        resizer.observe(row);
+      });
+    });
+  }
+
   if (typeof MutationObserver === 'function') {
-    var observer = new MutationObserver(paint);
+    var observer = new MutationObserver(function () {
+      paint();
+      fitVisibleTabs();
+    });
+    // A sheet's body lands after its open: its owner replaces the sheet's
+    // children (from a template, or the downloads list once IndexedDB has
+    // answered), so its tab row is fitted then.
+    var bodies = new MutationObserver(fitVisibleTabs);
     sheets.forEach(function (el) {
       observer.observe(/** @type {Node} */ (el), {
         attributes: true,
         attributeFilter: ['hidden', DIRECT_ATTR],
       });
+      bodies.observe(/** @type {Node} */ (el), { childList: true });
     });
   }
   paint();
+  fitVisibleTabs();
 
   window.pwaSavedPanel = Object.freeze({
     open: open,

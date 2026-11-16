@@ -15,7 +15,7 @@ the handle is hidden. Only a thing tapped on the map (a region, a route, a
 resort, a pin, a weather symbol) declares detents, and only the ones it can
 use. A list opened from a roundel (downloads, the terrain filter) and a
 form (sign in) declare none and keep their one docked state. Since
-SNOW-1486 the four Saved sheets are the exception: they declare half and
+SNOW-1486 the Saved sheets (five since SNOW-1518) are the exception: they declare half and
 full as the phone card, which covers no roundel, and their forms mark
 `data-sheet-fit` ([`one-sheet-design-on-a-phone.md`](one-sheet-design-on-a-phone.md)).
 

@@ -32,14 +32,17 @@ Parameters (passed via ``{% include … with … %}``):
                            user (public/partials/_route_add_menu.html).
   lead_template (string, optional) — the Saved tabs
                            (includes/_saved_tabs.html, SNOW-1479). Given,
-                           the header is a Saved sheet's, in two layouts
-                           drawn from one grid (SNOW-1486). On a phone: the
-                           title and × on one row, then the tabs with the
-                           + (``actions_template``) right beside them, left
-                           aligned. From ``sm``: one row of tabs, + and ×,
-                           the title not drawn. No icon either way. The row
-                           carries ``data-sheet-drag``, so on a phone the
-                           sheet drags from it as from its handle.
+                           the header is a Saved sheet's, one layout on
+                           every screen since SNOW-1518 (two from SNOW-1486,
+                           which drew no title from ``sm``): the glyph
+                           (``icon_template``, the star) and the title
+                           ("Saved") with the × on one row, then the tabs
+                           with the + (``actions_template``) right beside
+                           them, left aligned. The glyph and title are the
+                           other panels' size: 22px in a 26px box, and
+                           ``title_class``. The rows carry
+                           ``data-sheet-drag``, so on a phone the sheet
+                           drags from them as from its handle.
   handle       (bool, optional) — draw a phone-only grab handle above the
                            row (SNOW-1486), for a card that is not an
                            includes/_overlay_sheet.html sheet and so has no
@@ -137,33 +140,40 @@ one keyed to the glyph's text.
     </div>
 {% endif %}
 {% if lead_template %}
-    {# A Saved sheet's header (SNOW-1486): one grid, two layouts. Phone:   #}
-    {# "title close" over "tabs +", the + right beside the tabs. From sm: #}
-    {# "tabs + close" in one row, the title not drawn. Every cell from sm #}
-    {# takes the actions' -12px top trim, as the row did before.          #}
-    <div
-        data-sheet-drag
-        class="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3 px-2 pt-1 pb-3 [grid-template-areas:'title_title_close'_'lead_actions_.'] sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-1 sm:gap-y-0 sm:[grid-template-areas:'lead_actions_close']"
-    >
-        <span
-            class="truncate [grid-area:title] sm:hidden {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
-        >
-            {{ title }}
-        </span>
-        <span class="flex min-w-0 [grid-area:lead] sm:-mt-3 sm:mr-3">{% include lead_template %}</span>
-        {% if actions_template %}
-            <span
-                class="flex flex-none items-center gap-1 [grid-area:actions] sm:-mt-3"
-            >{% include actions_template %}</span>
-        {% endif %}
-        <button
-            type="button"
-            data-action="{{ close_action }}"
-            aria-label="{% if close_label %}{{ close_label }}{% else %}{% trans 'Close' %}{% endif %}"
-            class="{% icon_button_classes extra='-mt-3 -mr-3 justify-self-end [grid-area:close]' %}"
-        >
-            {% include "includes/_icon_close.html" only %}
-        </button>
+    {# A Saved sheet's header (SNOW-1518): the star, "Saved" and × on one  #}
+    {# row, then the tabs with the + right beside them, on every screen.  #}
+    {# The title row is the icon-and-title branch's below, so Saved reads #}
+    {# as the other panels do.                                             #}
+    <div data-sheet-drag class="flex flex-col gap-3 px-2 pt-1 pb-3">
+        <div class="flex items-center justify-between gap-4">
+            <span class="flex min-w-0 items-center gap-2.5">
+                {% if icon_template %}
+                    <span class="flex h-6.5 w-6.5 flex-none items-center justify-center text-text-1" aria-hidden="true">
+                        {% include icon_template with size=22 only %}
+                    </span>
+                {% endif %}
+                <span
+                    {% if heading_id %}id="{{ heading_id }}"{% endif %}
+                    class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
+                >
+                    {{ title }}
+                </span>
+            </span>
+            <button
+                type="button"
+                data-action="{{ close_action }}"
+                aria-label="{% if close_label %}{{ close_label }}{% else %}{% trans 'Close' %}{% endif %}"
+                class="{% icon_button_classes extra='-mt-3 -mr-3' %}"
+            >
+                {% include "includes/_icon_close.html" only %}
+            </button>
+        </div>
+        <div data-saved-tab-row class="flex min-w-0 items-center gap-2">
+            <span class="flex min-w-0">{% include lead_template %}</span>
+            {% if actions_template %}
+                <span class="flex flex-none items-center gap-1">{% include actions_template %}</span>
+            {% endif %}
+        </div>
     </div>
 {% else %}
     <div class="flex items-center justify-between gap-4 px-2 pt-1 pb-3">

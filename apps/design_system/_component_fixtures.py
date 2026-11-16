@@ -1561,7 +1561,7 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        # SNOW-1486: the phone card the four Saved sheets are (``card``):
+        # SNOW-1486: the phone card the five Saved sheets are (``card``):
         # inset, at the shared peek, half or full (up to the date row),
         # dragged from its handle and header. In the static library render
         # the card mark is left off, so the shell shows as above with its
@@ -1603,18 +1603,17 @@ SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        # SNOW-1486: a Saved sheet's header. On a phone "Saved items" and
-        # the × over the tabs with the + beside them; from `sm` (the width
-        # the library is read at) the one row of tabs, + and ×.
-        "caption": "Saved sheet (tabs and +; titled on a phone)",
+        # SNOW-1518: a Saved sheet's header, the same on every screen: the
+        # star, "Saved" and × on one row, the five tabs and the + below.
+        "caption": "Saved sheet (star, Saved and ×; tabs and + below)",
         "context": {
-            "title": "Saved items",
+            "title": "Saved",
+            "icon_template": "includes/_icon_favourite.html",
             "close_action": "dismiss",
             "title_class": "text-lg font-semibold",
             "lead_template": "includes/_saved_tabs.html",
             "actions_template": "includes/_saved_add_roundel.html",
             "saved_tab": "places",
-            "preview": True,
             "cta_label": "Add a place",
         },
     },
@@ -1736,11 +1735,12 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
 
 # Saved tabs ------------------------------------------------------------------
 # SNOW-1479 (the Saved chips of SNOW-1476 before it): the Saved tab's Places /
-# Routes / Trips / Observations icons, the selected one named. ``preview``
-# draws the Trips option whoever is signed in.
+# Routes / Trips / Observations / Downloads icons, the selected one named.
+# Every reader sees all five since SNOW-1518.
 SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Places", "context": {"saved_tab": "places", "preview": True}},
-    {"caption": "Trips", "context": {"saved_tab": "trips", "preview": True}},
+    {"caption": "Places", "context": {"saved_tab": "places"}},
+    {"caption": "Trips", "context": {"saved_tab": "trips"}},
+    {"caption": "Downloads", "context": {"saved_tab": "downloads"}},
 )
 
 
@@ -1748,7 +1748,7 @@ SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1479: the + beside the Saved tabs, on every screen since SNOW-1481.
 SAVED_ADD_ROUNDEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Places, Routes, Observations — the panel's own add",
+        "caption": "Places, Routes, Observations, Downloads — the panel's own add",
         "context": {"cta_label": "Add a place"},
     },
 )

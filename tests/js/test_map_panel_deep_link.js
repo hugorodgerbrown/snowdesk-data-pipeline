@@ -158,12 +158,18 @@ async function bootAt(url) {
     favourites: { open: vi.fn(), close: vi.fn(), isOpen: () => false },
     routes: { open: vi.fn(), close: vi.fn(), isOpen: () => false },
     reports: { open: vi.fn(), close: vi.fn(), isOpen: () => false },
-    downloads: { open: vi.fn(), toggle: vi.fn(), refresh: vi.fn() },
+    // SNOW-1518: Downloads is a Saved tab, so ?panel=downloads opens Saved
+    // on it (window.pwaSavedPanel.switchTo); `open` stands for that tab.
+    downloads: { open: vi.fn(), close: vi.fn(), isOpen: () => false },
   };
   window.pwaFavouritesSheet = bridges.favourites;
   window.pwaRoutesSheet = bridges.routes;
   window.pwaReportSheet = bridges.reports;
-  window.pwaDownloadsManager = bridges.downloads;
+  window.pwaSavedPanel = {
+    switchTo: vi.fn((choice) => {
+      if (choice === 'downloads') bridges.downloads.open();
+    }),
+  };
 
   const record = { flights: [], popups: [] };
   const mapStub = stubMapLibre(record);
@@ -194,7 +200,7 @@ afterEach(() => {
   delete window.pwaFavouritesSheet;
   delete window.pwaRoutesSheet;
   delete window.pwaReportSheet;
-  delete window.pwaDownloadsManager;
+  delete window.pwaSavedPanel;
 });
 
 describe('?panel= opens the named sheet', () => {
@@ -209,6 +215,12 @@ describe('?panel= opens the named sheet', () => {
     for (const [other, bridge] of Object.entries(bridges)) {
       expect(bridge.open).toHaveBeenCalledTimes(other === key ? 1 : 0);
     }
+  });
+
+  it('/?panel=downloads opens Saved on its Downloads tab (SNOW-1518)', async () => {
+    await bootAt('/?panel=downloads');
+    expect(window.pwaSavedPanel.switchTo).toHaveBeenCalledTimes(1);
+    expect(window.pwaSavedPanel.switchTo).toHaveBeenCalledWith('downloads');
   });
 
   it('strips the parameter and keeps the rest of the address', async () => {

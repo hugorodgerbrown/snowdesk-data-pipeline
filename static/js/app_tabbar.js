@@ -13,15 +13,16 @@
  *     card over the map. It was a link to the Today page (/today/,
  *     SNOW-1497) from 15 Nov 2026 until SNOW-1507, and a panel only a back
  *     pill reached before that (SNOW-1479). Saved is window.pwaSavedPanel
- *     (static/js/saved_panel.js, SNOW-1481): the favourites, routes, trips
- *     and report sheets, one at a time, switched by the tabs each renders
- *     in its header, opening on the tab last chosen. The star roundel opens
+ *     (static/js/saved_panel.js, SNOW-1481): the favourites, routes, trips,
+ *     report and downloads sheets, one at a time, switched by the tabs each
+ *     renders in its header, opening on the tab last chosen. The star roundel opens
  *     the same panel off the app. Help is the map's own "?" menu
  *     (window.pwaMapHelpMenu, public/partials/_map_help_menu.html), whose
  *     roundel this app hides; it gains a Map key item there. Map closes
  *     whichever is open.
- *   - The downloads sheet, whose roundel this app hides, opens from the
- *     layers menu's Downloaded areas row (map_downloads_manager.js).
+ *   - Downloads, whose frame roundel this app hides, is Saved's fifth tab
+ *     (SNOW-1518), so the Saved tab reaches it; the layers menu's
+ *     Downloaded areas row opens Saved on it too (map_downloads_manager.js).
  *   - A TAB TOGGLES. Tapping the lit tab closes its panel; tapping another
  *     changes it in place: the open card hands its height on
  *     (window.MapSheet.handOff) as it closes and the next opens, as Saved's

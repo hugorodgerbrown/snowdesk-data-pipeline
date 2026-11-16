@@ -7321,10 +7321,46 @@ body.map-framing #map-legend {
     }
 }
 
+/* —— The Saved tabs short of room (SNOW-1518) ——————————————————————————
+   The five Saved tabs show the checked one's name only when the row has
+   room for it beside the + (and Downloads' "…"). static/js/saved_panel.js
+   measures the track with the name shown and marks the row
+   `data-tabs-tight` when it would overflow; then the name is hidden the
+   way sr-only hides it, so it is still the radio's accessible name, and
+   the accent fill alone marks the tab. The options may narrow, down to
+   the icon and a little air, so nothing overflows the row even on the
+   smallest phone with both roundels beside it
+   (docs/decisions/saved-is-one-panel-on-every-screen.md). */
+[data-saved-tab-row][data-tabs-tight] [data-segmented-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+}
+
+[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] {
+    max-width: 100%;
+}
+
+[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] > label {
+    flex: 0 1 2.625rem;
+    min-width: 1.75rem;
+}
+
+[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] > label > span {
+    width: 100%;
+    padding-inline: 0;
+}
+
 /* —— One sheet design on a phone (SNOW-1486; every sheet since 15 Nov 2026)
    Below 640px, in the installed app and in a phone browser alike, every
-   map sheet is one card: the four Saved sheets (favourites (Places),
-   routes, trips and report), Today, the "?" menu (#map-help-menu), the
+   map sheet is one card: the five Saved sheets (favourites (Places),
+   routes, trips, report and downloads), Today, the "?" menu (#map-help-menu), the
    layers menu (#basemap-menu) and the map key (#map-legend-card) (both
    SNOW-1517), and every object sheet (resort and pin (#place-sheet),
    region, weather, rest zone, the route rail). The same 12px inset each
@@ -7405,8 +7441,9 @@ body.map-framing #map-legend {
     /* PEEK IS THE TITLE ROW (Hugo, 16 Nov 2026: "It just needs to say what
        it is"). --map-sheet-peek stops under every sheet's title; Saved's
        tabs and + sit on the row below it, so at peek they are not drawn,
-       rather than showing as a sliver at the card's foot. */
-    [data-detents][data-detent='peek'] :is([data-saved-tabs], [data-panel-add]) {
+       rather than showing as a sliver at the card's foot. The row holds
+       Downloads' "…" too (SNOW-1518). */
+    [data-detents][data-detent='peek'] :is([data-saved-tab-row], [data-saved-tabs], [data-panel-add]) {
         visibility: hidden;
     }
 
@@ -7497,7 +7534,7 @@ body.map-framing #map-legend {
      and its collapse toggle (Saved; the downloads sheet opens from the layers menu),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
-   - The Today card, the four Saved sheets, the "?" menu and the map key
+   - The Today card, the five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
      and SNOW-1517), which the bottom inset lifts above the bar.

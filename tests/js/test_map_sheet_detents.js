@@ -474,6 +474,84 @@ describe('dragging by the body (Hugo, 25 Oct 2026)', () => {
   });
 });
 
+describe('Saved › Downloads, a card that scrolls its own list (SNOW-1518)', () => {
+  /**
+   * The Downloads shape: the Saved header's two drag rows (the star,
+   * "Saved" and ×, then the tabs, + and "…"), over an inner
+   * `[data-panel-scroll]` list, the sheet itself not scrolling
+   * (`scroll_body`).
+   */
+  function withDownloads() {
+    const fixture = attachSheet('peek,half,full', 'half');
+    fixture.sheet.insertAdjacentHTML(
+      'beforeend',
+      `<div data-sheet-drag>
+         <div><span data-title>Saved</span><button type="button" data-action="dismiss">×</button></div>
+         <div data-sheet-drag data-saved-tab-row>
+           <fieldset data-saved-tabs><label><input type="radio" name="saved-tab" value="downloads" checked></label></fieldset>
+           <button type="button" data-panel-add>+</button>
+         </div>
+       </div>
+       <div data-panel-scroll><p data-row>Verbier</p></div>`,
+    );
+    fixture.controller.open();
+    const q = (/** @type {string} */ sel) => /** @type {HTMLElement} */ (fixture.sheet.querySelector(sel));
+    return {
+      ...fixture,
+      title: q('[data-title]'),
+      tabRow: q('[data-saved-tab-row]'),
+      plus: q('[data-panel-add]'),
+      list: q('[data-panel-scroll]'),
+      row: q('[data-row]'),
+    };
+  }
+
+  it('opens at half, the card the other Saved tabs open at', () => {
+    const { sheet } = withDownloads();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
+  it('a tap on the title row steps up; the + keeps its press', () => {
+    const { sheet, title, plus } = withDownloads();
+    plus.click();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+    title.click();
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('drags by the tab row, as by the handle', () => {
+    const { sheet, tabRow } = withDownloads();
+    pointer(tabRow, 'pointerdown', 500, 0);
+    pointer(tabRow, 'pointermove', 300, 500);
+    expect(sheet.hasAttribute('data-sheet-dragging')).toBe(true);
+    pointer(tabRow, 'pointermove', 200, 1000);
+    pointer(tabRow, 'pointerup', 200, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('at full, its list scrolled down scrolls rather than drags', () => {
+    const { sheet, list, row, handle } = withDownloads();
+    /** @type {HTMLElement} */ (handle).click();
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+    stubScroller(list, { box: 400, content: 1200, top: 200 });
+    finger(row, 'pointerdown', { y: 300, t: 0 });
+    finger(row, 'pointermove', { y: 500, t: 100 });
+    expect(sheet.hasAttribute('data-sheet-dragging')).toBe(false);
+  });
+
+  it('at full, a pull down from the top of its list takes the sheet down', () => {
+    const { sheet, list, row, handle } = withDownloads();
+    /** @type {HTMLElement} */ (handle).click();
+    stubScroller(list, { box: 400, content: 1200, top: 0 });
+    finger(row, 'pointerdown', { y: 300, t: 0 });
+    finger(row, 'pointermove', { y: 400, t: 500 });
+    expect(sheet.hasAttribute('data-sheet-dragging')).toBe(true);
+    finger(row, 'pointermove', { y: 450, t: 1000 });
+    finger(row, 'pointerup', { y: 450, t: 1000 });
+    expect(sheet.getAttribute('data-detent')).not.toBe('full');
+  });
+});
+
 describe('the map around the sheet', () => {
   it('pads the camera by the sheet height and marks the root, then clears both', () => {
     const jumpTo = vi.fn();
