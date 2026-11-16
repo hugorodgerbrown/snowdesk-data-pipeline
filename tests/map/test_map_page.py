@@ -401,8 +401,11 @@ def test_an_open_panel_inverts_its_roundel_in_tokens() -> None:
     css = _uncommented_css("static", "css", "map.css")
     rules = _open_state_rules(css)
     assert rules, "the open-state block has gone from map.css"
-    inversion = rules[0]
-    selector, body = inversion.split("{", 1)
+    inversions = [
+        r for r in rules if re.search(r"background:\s*var\(--color-text-1\)", r)
+    ]
+    assert len(inversions) == 1, "expected exactly one inversion block"
+    selector, body = inversions[0].split("{", 1)
     for element_id in PANEL_ROUNDEL_IDS:
         assert f"#{element_id}" in selector, element_id
     assert re.search(r"background:\s*var\(--color-text-1\)", body)
