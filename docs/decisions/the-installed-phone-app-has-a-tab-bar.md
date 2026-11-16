@@ -56,11 +56,11 @@ buttons (`static/js/app_tabbar.js`); on every other page they are links to
 `/map/?panel=today|saved|help`, which the script opens and strips from the
 URL (`?panel=today` opened Saved on Places from SNOW-1479 until SNOW-1507). In that mode the bar replaces the site footer, the Today roundel, the
 map-control column, and the "?" and (i) roundels, which the tabs and the
-"?" menu make redundant; zoom and compass drop to the bottom row. Signed out all three tabs still show: Saved opens
+"?" menu make redundant; zoom and compass drop to the bottom row. Signed out all four tabs still show: Saved opens
 the favourites sheet's own sign-in prompt.
 
 **Saved's header (SNOW-1479).** In the app a Saved sheet's header is just
-the four tabs and a **+** roundel (`_saved_add_roundel.html`); its title,
+the five tabs and a **+** roundel (`_saved_add_roundel.html`); its title,
 subtitle, section label and the foot's add button the + replaces are
 hidden, and its × was `.app-hidden` until SNOW-1486 titled it **Saved
 items** and showed the × here too. Since SNOW-1481 the same Saved panel

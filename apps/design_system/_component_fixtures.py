@@ -1561,7 +1561,7 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        # SNOW-1486: the phone card the four Saved sheets are (``card``):
+        # SNOW-1486: the phone card the five Saved sheets are (``card``):
         # inset, at the shared peek, half or full (up to the date row),
         # dragged from its handle and header. In the static library render
         # the card mark is left off, so the shell shows as above with its

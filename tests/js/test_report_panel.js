@@ -835,7 +835,7 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
 
 describe("the binoculars' open state (SNOW-1516)", () => {
   beforeAll(async () => {
-    // The painter of the three Saved roundels; it reads this module's
+    // The painter of the four Saved roundels; it reads this module's
     // bridge when the sheet changes.
     await import('../../static/js/saved_panel.js');
   });

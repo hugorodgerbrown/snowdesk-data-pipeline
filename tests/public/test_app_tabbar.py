@@ -15,7 +15,7 @@ Covers:
   - On the map the Help tab's "?" menu carries the Map key and the legal
     line, only in the installed app (`app-only`); the layers menu's
     Downloaded areas row opens the downloads sheet; the Saved tabs
-    (four icons) and a + roundel head each of the four Saved sheets,
+    (five icons) and a + roundel head each of the five Saved sheets,
     `app-only`, and each + carries its tab's hook — Trips' + a picker of
     the reader's routes, with its strings and item template; nothing in a
     Saved sheet is `app-hidden` (SNOW-1486); the Today tab carries the
@@ -814,7 +814,7 @@ class TestTheGate:
     def test_the_gate_keeps_no_sheet_rule(self) -> None:
         """SNOW-1486: no full-height Saved rule and no right-aligned "?" menu.
 
-        The four Saved sheets lost their `top: …56px` rule and the two
+        The Saved sheets (four then) lost their `top: …56px` rule and the two
         `top: auto` releases; the "?" menu its right-hand corner; the object
         sheets their own bar offset once every sheet became the inset card,
         whose bottom inset already clears the bar (15 Nov 2026).

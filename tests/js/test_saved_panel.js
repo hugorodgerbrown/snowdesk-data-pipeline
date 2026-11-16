@@ -8,7 +8,7 @@
  * and the tab bar's use of this module in tests/js/test_app_tabbar.js.
  * Pinned here:
  *   - the star toggles Saved, and `aria-expanded` follows whichever of the
- *     four sheets is open, however it opened or closed, its × included
+ *     five sheets is open, however it opened or closed, its × included
  *     (SNOW-1517);
  *   - Saved opens on the tab last chosen, Places at first, signed in or
  *     out (SNOW-1518);

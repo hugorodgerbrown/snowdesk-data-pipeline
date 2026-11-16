@@ -7359,8 +7359,8 @@ body.map-framing #map-legend {
 
 /* —— One sheet design on a phone (SNOW-1486; every sheet since 15 Nov 2026)
    Below 640px, in the installed app and in a phone browser alike, every
-   map sheet is one card: the four Saved sheets (favourites (Places),
-   routes, trips and report), Today, the "?" menu (#map-help-menu), the
+   map sheet is one card: the five Saved sheets (favourites (Places),
+   routes, trips, report and downloads), Today, the "?" menu (#map-help-menu), the
    layers menu (#basemap-menu) and the map key (#map-legend-card) (both
    SNOW-1517), and every object sheet (resort and pin (#place-sheet),
    region, weather, rest zone, the route rail). The same 12px inset each
@@ -7534,7 +7534,7 @@ body.map-framing #map-legend {
      and its collapse toggle (Saved; the downloads sheet opens from the layers menu),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
-   - The Today card, the four Saved sheets, the "?" menu and the map key
+   - The Today card, the five Saved sheets, the "?" menu and the map key
      its Map key item opens are the phone card on every phone (SNOW-1486,
      "One sheet design on a phone", SNOW-1507, "The Today card", above,
      and SNOW-1517), which the bottom inset lifts above the bar.
