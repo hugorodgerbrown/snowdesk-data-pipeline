@@ -950,12 +950,35 @@
     }
 
     // A CARD SWITCH SWAPS IN PLACE (Hugo, 16 Nov 2026). The card coming
-    // stands at the height the card going stood at until its body lands —
-    // the first change to its content after this task, which is the
-    // fetched rows rather than the loading line its owner painted on the
-    // way in — or CARD_HOLD_MS passes; then the height transition carries
-    // it once to its own fit. A drag or a close lets go at once.
+    // stands at the height the card going stood at until its body lands,
+    // then the height transition carries it once to its own fit. A drag or
+    // a close lets go at once.
+    //
+    // THE BODY HAS LANDED when nothing is still on its way: no HTMX request
+    // from inside the card is in flight, and no element marked
+    // `data-sheet-loading` (a loading line an owner fills by a plain fetch,
+    // Today's) is left in it. It is read once the open's own task is over,
+    // so what the owner paints on the way in counts: a body painted at once
+    // (a visitor's sign-in prompt, an empty list) lets go on the next
+    // frame, and a request started on the way in is waited for. Before
+    // this the hold waited for the first change to the content after that
+    // task, which a body painted at once never makes, so a signed-out Saved
+    // stood still until the backstop (staging, 16 Nov 2026). A failed
+    // request lets go as a landed one does. CARD_HOLD_MS is the backstop
+    // for a body that never comes, and nothing should reach it.
     var cardHold = { on: false, armed: false, timer: 0 };
+    var loadsInFlight = 0;
+    el.addEventListener('htmx:beforeSend', function () {
+      loadsInFlight += 1;
+    });
+    el.addEventListener('htmx:afterRequest', function () {
+      loadsInFlight = Math.max(0, loadsInFlight - 1);
+      releaseCardWhenLanded();
+    });
+    /** Whether any of the body is still on its way. */
+    function bodyOnItsWay() {
+      return loadsInFlight > 0 || !!el.querySelector('[data-sheet-loading]');
+    }
     /** @param {number} height */
     function holdCard(height) {
       // Already shown at its own detent by now (the owner reveals it before
@@ -969,8 +992,15 @@
       clearTimeout(cardHold.timer);
       setTimeout(function () {
         cardHold.armed = true;
+        releaseCardWhenLanded();
       }, 0);
-      cardHold.timer = window.setTimeout(releaseCard, CARD_HOLD_MS);
+      cardHold.timer = window.setTimeout(function () {
+        if (!cardHold.on) return;
+        // A body that never came: say so, so a sheet that leans on this
+        // is found rather than felt as a five-second stall.
+        console.warn('[MapSheet] #' + el.id + ' held for its body until the backstop');
+        releaseCard();
+      }, CARD_HOLD_MS);
     }
     function releaseCard() {
       if (!cardHold || !cardHold.on) return;
@@ -979,11 +1009,13 @@
       el.style.removeProperty('height');
     }
     function releaseCardWhenLanded() {
-      if (!cardHold || !cardHold.on || !cardHold.armed) return;
+      if (!cardHold || !cardHold.on || !cardHold.armed || bodyOnItsWay()) return;
       var later = typeof window.requestAnimationFrame === 'function'
         ? window.requestAnimationFrame
         : function (fn) { fn(); };
-      later(releaseCard);
+      later(function () {
+        if (!bodyOnItsWay()) releaseCard();
+      });
     }
 
     function reset() {

@@ -42,12 +42,20 @@ pin, region, weather, rest zone, the route rail):
 - **A switch swaps in place** (Hugo, 16 Nov 2026). A sheet opening as
   another closes, whatever the two kinds, starts at the height the other
   stood at: an object sheet through its hand-over, a card by holding that
-  height (`holdCard` in `static/js/map_sheet.js`) until its body lands,
-  the first change to its content after it opens. Then it moves once to
-  its own fit. A timer lets go only of a body that never comes (5 seconds,
-  `HOLD_MS`, shared by both kinds): at 800ms, a slow Today fetch on
-  staging let the card fall to its loading line and grow again when the
-  cards landed. Only a first open rises
+  height (`holdCard` in `static/js/map_sheet.js`) until its body lands.
+  Then it moves once to its own fit. A card's body has landed when nothing
+  is on its way: no HTMX request from inside it in flight, and no
+  `data-sheet-loading` line left (Today's, filled by a plain fetch). A
+  body painted on the way in, such as a visitor's sign-in prompt or an
+  empty list, lets go on the next frame; a failed request lets go as a
+  landed one does. A timer lets go only of a body that never comes (5
+  seconds, `HOLD_MS`, shared by both kinds), and warns in the console when
+  it does; `tests/js/test_map_sheet_card_landing.js` opens every card
+  sheet signed in and out and fails if one reaches it. At 800ms, a slow
+  Today fetch on staging let the card fall to its loading line and grow
+  again; waiting for "the first change to the content" instead left a
+  signed-out Saved, whose body is painted at once, standing until the
+  timer. Only a first open rises
   (`data-tab-open`); a tab switch does not. Before this, a card opened at
   the fit of its loading line, so a switch shrank and grew back, and Help
   and Saved rose a second time, which read as the sheet closing and

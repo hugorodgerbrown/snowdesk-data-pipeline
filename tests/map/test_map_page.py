@@ -3273,6 +3273,23 @@ def test_the_today_panel_has_no_map_elsewhere_notice() -> None:
     assert "showing-terrain" not in strings
 
 
+@pytest.mark.django_db
+def test_the_today_loading_line_marks_itself_as_on_its_way() -> None:
+    """Today's loading line carries ``data-sheet-loading`` (16 Nov 2026).
+
+    Today fills its card by a plain fetch, which static/js/map_sheet.js
+    cannot see, so the line is how a card switch knows the cards are still
+    on their way: it holds the height it was handed until the line is
+    replaced. Without the mark it would let go to the loading line and grow
+    again when the cards landed.
+    """
+    content = _map_as(signed_in=True, flag=True)
+    template = content[content.index('id="today-sheet-template"') :]
+    template = template[: template.index("</template>")]
+    line = template[template.index("data-today-loading") :]
+    assert "data-sheet-loading" in line[: line.index(">")]
+
+
 # ---------------------------------------------------------------------------
 # SNOW-1421: a layers menu per mode, behind the map_modes flag
 # ---------------------------------------------------------------------------
