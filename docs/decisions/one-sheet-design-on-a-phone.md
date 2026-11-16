@@ -1,6 +1,6 @@
 ---
 name: one-sheet-design-on-a-phone
-description: One phone sheet mechanic for every map sheet — inset card, shared peek, content-earned half, full under the date row (--map-sheet-room)
+description: One phone card for every map sheet and roundel panel (Layers, Map key) — shared peek, fitted half, full under the date row, × closes
 status: current
 last-reviewed: 2026-11-16
 ---
@@ -9,16 +9,20 @@ last-reviewed: 2026-11-16
 
 **Decision.** Below 640px, in the installed app and in a phone browser
 alike, every map sheet is one card (SNOW-1486; every sheet since
-15 Nov 2026): Saved, Today, Help, New pin and the object sheets (resort,
-pin, region, weather, rest zone, the route rail):
+15 Nov 2026): Saved, Today, Help, Layers, Map key, New pin and the object
+sheets (resort, pin, region, weather, rest zone, the route rail):
 
 - **One card.** The same 12px inset each side (`--map-edge-inset-*`, whose
   bottom one clears the app's tab bar), the card's corners and the glass
   shadow. Every sheet that declares detents takes it; the four Saved
   sheets also pass `card=True` to `includes/_overlay_sheet.html`
   (`data-sheet-card`) for the card's behaviour below; the "?" menu
-  (`#map-help-menu`) takes the same rules in `static/css/map.css`'s "One
-  sheet design on a phone" block.
+  (`#map-help-menu`), the layers menu (`#basemap-menu`) and the map key
+  (`#map-legend-card`) take the same rules in `static/css/map.css`'s "One
+  sheet design on a phone" block, fixed to the viewport (SNOW-1517).
+  `positionMenu()` in `static/js/map_basemap_picker.js` writes nothing on
+  a phone, as `static/js/map_overlay_bounds.js` writes nothing for a
+  sheet.
 - **One header.** A grab handle, then the title and × on one row.
   Saved's title is **Saved items**, with its tabs on the row below and the
   + right beside them (`includes/_sheet_header.html`, `lead_template`). The
@@ -37,8 +41,20 @@ pin, region, weather, rest zone, the route rail):
   `reachable()`) and the date row's foot into `--map-sheet-top` (on load,
   on a resize and as a sheet opens). Saved opens at half and the Today
   card at full. Content marked `data-sheet-fit` (New pin, the report form,
-  the saved confirmations) and the "?" menu are as tall as their content,
-  never past the date row.
+  the saved confirmations), the "?" menu, the layers menu and the map key
+  are as tall as their content, never past the date row.
+- **× closes every roundel panel** (SNOW-1517). Saved, Help, Layers, Map
+  key and downloads are roundel panels; Layers and Map key have no detents
+  and no handle (design rule 6). At half and full height the card covers
+  the roundel column, the opening roundel included, so its × is the way
+  out; Escape and a tap outside still close a panel that had them. The map
+  key's × is phone-only (`data-legend-close`) and hands focus back to the
+  (i), or in the installed app, which hides it, to Help. At Saved's peek
+  the roundels stay tappable. On a desktop a second tap on the roundel
+  closes its panel; Today keeps its re-tap on a phone too, because its sun
+  sits in the date row. To cover the right-hand column the map key's open
+  cluster (`.map-legend`) rises to `--z-popup`: the card sits inside it
+  and a child's z-index orders it only within its parent.
 - **A switch swaps in place** (Hugo, 16 Nov 2026). A sheet opening as
   another closes, whatever the two kinds, starts at the height the other
   stood at: an object sheet through its hand-over, a card by holding that
@@ -89,7 +105,8 @@ switch keeps the height. A
 fit sheet's handle is drawn but inert, so a typed name is never lost. Help
 closes on a drag down its header, at the distance a Saved sheet closes at
 (`map_help_menu.js`). From 640px nothing changes: Saved docks left under
-search and the "?" menu keeps its corner.
+search, the "?" menu keeps its corner, and Layers and Map key open beside
+their roundels.
 
 **Why.** Each panel drew its own card, header and height: Saved filled the
 screen with no title or ×, Help was flush left at half height with a
@@ -102,6 +119,10 @@ row, so the day stays readable above the list. A task fits its content so the ma
 
 - Saved at half may sit over part of the right-hand roundels in a phone
   browser; × closes it.
+- Layers was a full-width box above the date row and Map key a popover
+  beside its roundel, closed only by a re-tap or a tap away, until
+  SNOW-1517 made both the card. In the installed app the map key the Help
+  tab's Map key item opens is the same card, not a right-hand popover.
 - Peek says what the sheet is and nothing more (Hugo, 16 Nov 2026: "It's
   literally there to peek"): the title row. It was 140px for a day, which
   showed a region's breadcrumb and a clipped "On the ground". Saved's tabs

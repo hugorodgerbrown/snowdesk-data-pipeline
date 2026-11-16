@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 
@@ -298,7 +298,7 @@ differ in side (below).
 | Kind | Opened by | On a phone | Detents | Closed by | Today |
 |---|---|---|---|---|---|
 | **Object sheet** | Tapping a thing on the map | Full width, slides up from the foot, covers the map controls at half and full | `peek,half,full`, narrowed by content | Its ×, a drag below peek | Region, route, place (resort, saved pin), weather |
-| **Roundel panel** | A map-control roundel | Docked full width at the foot, over the roundel column (SNOW-1106); Saved is the phone card (SNOW-1486, below) | None; Saved `half,full` as a card | Its ×, or the roundel that opened it (a toggle); Saved also a drag down from half | Saved (Places, Routes, Trips, Observations), downloads, terrain filter |
+| **Roundel panel** | A map-control roundel | The phone card at the foot, over the roundel column (SNOW-1486, SNOW-1517) | None; Saved `half,full` as a card | On a phone its × (Escape and a tap outside also work where the panel has them); on a desktop also a second tap on the roundel that opened it; Saved also a drag down from half | Saved (Places, Routes, Trips, Observations), Layers, Map key, Help, downloads, terrain filter |
 | **Form panel** | An action that starts a task | Docked at the foot; in a Saved sheet, the card as tall as the form (`data-sheet-fit`) | None; a Saved card's handle is inert | Submit, cancel, or the shared dismissals (×, Escape, a tap outside, another overlay opening); never a drag | Report, New pin, rename favourite, sign in |
 | **Tab panel** | A tab of the installed phone app's bar (SNOW-1476) | The phone card, above the bar (SNOW-1486) | Saved `half,full` | Its tab (a toggle), the Map tab, another tab, its × | Saved (Places, Routes, Trips, Observations); Help opens the "?" menu, the same card |
 
@@ -311,10 +311,16 @@ object, not the controls. The sheet is the only kind with a drag handle.
 **Roundel panel.** The reader asked a control to show a list or a setting,
 and that control stays in charge: tapping the same roundel closes the
 panel, tapping another switches to it. On a desktop the panel therefore
-sits beside the roundel column and never covers it. On a phone it
-docks full width at the foot and a tall list covers the column, the
-opening roundel included, so the reader closes it with its × before
-reaching another roundel. That is a choice, not a gap (Hugo, 17 Oct 2026,
+sits beside the roundel column and never covers it, and a second tap on
+its roundel closes it. On a phone every roundel panel (Saved, Layers, Map
+key, Help, downloads) is the same bottom card
+([`one-sheet-design-on-a-phone.md`](decisions/one-sheet-design-on-a-phone.md)),
+and at half and full height it covers the column, the opening roundel
+included, so × is the way out: the reader closes it with its × before
+reaching another roundel (SNOW-1517). Escape and a tap outside still
+close a panel that had them; at Saved's peek the roundels stay tappable.
+Today keeps its re-tap, because its sun sits in the date row, not the
+column. That is a choice, not a gap (Hugo, 17 Oct 2026,
 SNOW-1106): a panel stopped short of the column was built and shown, and
 the full-width list was judged worth the extra tap; revisit only if
 readers complain. A list has no one-line summary to peek with either. This
