@@ -61,8 +61,8 @@ from apps.routes.services.ski_tours import (
     localised,
     sac_time_seconds,
     save_ski_tour,
+    summits,
     tour_points,
-    tour_slope_samples,
     tour_title,
 )
 from apps.trips.models import Trip
@@ -70,6 +70,7 @@ from apps.trips.services import exposure as exposure_service, trips as trip_serv
 from apps.trips.services.plan_days import trip_dangers
 from apps.weather.services.nearest import nearest_forecasts
 from apps.weather.services.weather_display import build_point_forecast_panel
+from track import sac
 from track.geo import OCTANTS, haversine_km
 from track.render import is_current
 from track.slope_samples import stride_coordinates
@@ -394,16 +395,38 @@ class Candidate:
         return float(lat), float(lon)
 
 
-def _tour_candidate(tour: SkiTour) -> Candidate:
-    """Return an SAC tour as an option."""
+def _held_record(tour: SkiTour, reverse: bool) -> dict[str, Any] | None:
+    """Return the terrain record a tour holds for its line's order, or None.
+
+    ``tour_slope_samples(tour, sample=False)``'s answer, with the order
+    already worked out: a record walked there and back, or in the other
+    order, is not the line's.
+    """
+    held = sac.usable(tour.slope_samples)
+    if held is not None and bool(held.get(sac.WALKED_REVERSED, False)) != reverse:
+        return None
+    return held
+
+
+def _tour_candidate(tour: SkiTour, summit_map: Any) -> Candidate:
+    """Return an SAC tour as an option.
+
+    Args:
+        tour: The tour.
+        summit_map: ``summits()``, read once for every tour in the list:
+            ``tour_points`` and ``tour_slope_samples`` each read it per
+            call, and its cache stamp is a query each time.
+
+    """
     render = tour.track_render
     ascent = render["ascent_m"] if is_current(render) else tour.ascent_m
+    reverse = sac.runs_reversed(tour, summit_map)
     return Candidate(
         kind="sac_tour",
         option_id=str(tour.source_uuid),
         name=tour_title(tour),
-        points=tour_points(tour),
-        record=tour_slope_samples(tour, sample=False),
+        points=sac.tour_points(tour, summit_map, reverse=reverse),
+        record=_held_record(tour, reverse),
         ascent_m=ascent,
         time_s=sac_time_seconds(tour.ascent_time_label),
         url=localised(tour.urls, tour.urls.get("de", "")),
@@ -500,8 +523,9 @@ def gather_candidates(actor: User, place: Place) -> list[Candidate]:
             pk__in=_nearest_first(tour_rows, place, MAX_OPTIONS - len(own))
         )
     )
+    summit_map = summits() if tours else {}
     candidates = [_route_candidate(r) for r in own if r.points] + [
-        _tour_candidate(t) for t in tours
+        _tour_candidate(t, summit_map) for t in tours
     ]
     candidates = [c for c in candidates if c.points]
     for candidate in candidates:
@@ -650,11 +674,18 @@ def _forecasts(
     for every option in a fixed number of queries.
     """
     nearest = nearest_forecasts({c.option_id: c.start for c in candidates}, today)
+    # One panel per forecast point, not per option: neighbouring options
+    # share a point, and building a panel reads the point's days ahead.
+    panels: dict[int, dict[Any, Any]] = {}
     found: dict[str, dict[str, Any] | None] = {}
     for candidate in candidates:
         point = nearest.get(candidate.option_id)
-        panel = build_point_forecast_panel(point.row) if point is not None else None
-        days = {d["date"]: d for d in panel["days"]} if panel else {}
+        if point is not None and point.row.pk not in panels:
+            panel = build_point_forecast_panel(point.row)
+            panels[point.row.pk] = (
+                {d["date"]: d for d in panel["days"]} if panel else {}
+            )
+        days = panels[point.row.pk] if point is not None else {}
         found[candidate.option_id] = _forecast(days.get(day), point)
     return found
 
@@ -1416,6 +1447,7 @@ TRIP_TOOLS: dict[str, ToolSpec] = {
         },
         handler=_handle_create_trip,
         writes=True,
+        idempotent=False,
         required_scope=_TRIPS_SCOPE,
     ),
     "update_trip": ToolSpec(
@@ -1447,7 +1479,6 @@ TRIP_TOOLS: dict[str, ToolSpec] = {
         required_scope=_TRIPS_SCOPE,
     ),
     "my_trips": ToolSpec(
-        idempotent=False,
         name="my_trips",
         description=(
             "List the user's upcoming trips, soonest first: those they "

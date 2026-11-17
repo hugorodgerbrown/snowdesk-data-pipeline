@@ -20,7 +20,8 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test.utils import override_settings
+from django.db import connection
+from django.test.utils import CaptureQueriesContext, override_settings
 from django.urls import reverse
 from freezegun import freeze_time
 
@@ -380,6 +381,32 @@ class TestFindTripOptions:
         assert "Since Sat 14 Mar: Mont Gelé: danger 3 → 2" in sunday["changes"]
         assert "problem terrain 0 m → 334 m" in sunday["changes"]
         assert saturday["options"][0]["forecast"] != sunday["options"][0]["forecast"]
+
+    def test_the_query_count_does_not_grow_with_the_options(
+        self, skier: User, django_assert_max_num_queries: Any
+    ) -> None:
+        """Two options or eight: the same fixed number of queries, so an N+1 fails."""
+
+        def add(n: int) -> None:
+            """Add one SAC tour and one of the skier's routes."""
+            lon = 7.235 + n * 0.01
+            _tour(f"Tour {n}", lon, 1000, "03:00 h", _record(lon, 46.1, 0))
+            RouteFactory.create(
+                user=skier,
+                points=[[lon, 46.1, 1600.0], [lon, 46.11, 2400.0]],
+                bounds=[lon, 46.1, lon, 46.11],
+                slope_samples=_record(lon, 46.1, 180),
+            )
+
+        add(0)
+        with CaptureQueriesContext(connection) as two:
+            assert len(_find(skier)["options"]) == 2
+        for n in range(1, 4):
+            add(n)
+        cache.clear()
+        with django_assert_max_num_queries(len(two)):
+            assert len(_find(skier)["options"]) == 8
+        assert len(two) <= 26
 
     def test_the_same_day_twice_reports_nothing_new(
         self, skier: User, region: MicroRegion, tours: dict[str, SkiTour]
@@ -763,3 +790,11 @@ def test_a_one_point_line_is_sampled_at_its_point() -> None:
     """The regions of a one-point line are read at that point."""
     assert trip_tools._region_samples([[7.2, 46.1, None]]) == [(46.1, 7.2)]
     assert trip_tools._region_samples([]) == []
+
+
+def test_a_record_walked_the_other_way_is_not_the_lines() -> None:
+    """A record whose walk order disagrees with the line's is not held."""
+    record = {**_record(7.2, 46.1, 0), "walked_reversed": True}
+    tour = SkiTourFactory.create(slope_samples=record)
+    assert trip_tools._held_record(tour, reverse=False) is None
+    assert trip_tools._held_record(tour, reverse=True) == record
