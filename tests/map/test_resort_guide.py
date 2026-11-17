@@ -11,7 +11,8 @@ Covers:
   - The map page renders the guide (#map-resort-guide with its day, the
     bar, the pill, the finish card, the strings template) and the popular
     resorts as JSON, and the finish card's pin is a favourites star for a
-    signed-in visitor and a sign-in link otherwise.
+    signed-in visitor and a sign-in link otherwise. Its copy says Save,
+    never Pin (SNOW-1525).
   - The map's context carries both values, the day read from the example
     share in the same query that answers the welcome card's link.
   - SNOW-1431: no between-seasons note in any state; with no rated row
@@ -147,6 +148,21 @@ class TestMapPage:
             response.context["is_offseason"], share.example_date
         )
         assert response.context["example_route_url"] == reverse("routes:example")
+
+    def test_the_finish_card_says_save_not_pin(self) -> None:
+        """SNOW-1525: the resort sheet's star saves, so the guide says Save."""
+        content = Client().get(reverse("public:map")).content.decode()
+        start = content.index('id="map-resort-guide-finish"')
+        end = content.index('id="map-resort-guide-popular"')
+        guide = content[start:end]
+
+        assert "Save it and it waits at the top of search" in guide
+        assert '<span data-string="pin">Save %(name)s</span>' in guide
+        assert '<span data-string="pinned">%(name)s is saved</span>' in guide
+        assert "Continue with email to save %(name)s" in guide
+        # The words a reader sees; the string keys and hooks keep "pin".
+        words = re.sub(r"<[^>]+>", " ", guide)
+        assert not re.search(r"\bpin(ned)?\b", words, re.I)
 
     def test_anonymous_finish_card_signs_in_to_pin(self) -> None:
         """A signed-out visitor is offered sign-in, not a star."""

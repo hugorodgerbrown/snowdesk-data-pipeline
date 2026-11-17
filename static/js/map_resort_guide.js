@@ -54,9 +54,9 @@
     'step-of': 'Find a resort · %(n)s of %(count)s',
     popular: 'Popular resorts',
     'finish-title': 'Keep %(name)s one tap away',
-    pin: 'Pin %(name)s',
-    pinned: '%(name)s is pinned',
-    'sign-in-to-pin': 'Continue with email to pin %(name)s',
+    pin: 'Save %(name)s',
+    pinned: '%(name)s is saved',
+    'sign-in-to-pin': 'Continue with email to save %(name)s',
     'back-to-day': 'Back to %(date)s',
     'back-to-today': 'Back to today · %(date)s',
   });
