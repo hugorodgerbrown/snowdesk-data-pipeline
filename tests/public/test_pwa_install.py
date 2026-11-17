@@ -16,10 +16,12 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
-from django.test import Client
+from django.contrib.auth.models import AnonymousUser
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from waffle.testutils import override_flag
 
+from apps.public.context_processors import pwa_first_launch
 from tests.factories import (
     AccountFactory,
     FavouriteFactory,
@@ -221,3 +223,18 @@ class TestFirstLaunchCard:
             body = client.get(reverse("accounts:settings")).content.decode()
         assert body.count("js/alerts_optin.js") == 1
         assert body.count('name="vapid-public-key"') == 1
+
+
+@pytest.mark.django_db
+class TestFirstLaunchQueryCost:
+    """The first-launch context costs an anonymous request nothing."""
+
+    def test_anonymous_request_runs_no_query(
+        self, django_assert_num_queries: object
+    ) -> None:
+        """is_authenticated is checked before the flag and account_places."""
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+        context = pwa_first_launch(request)
+        with django_assert_num_queries(0):  # type: ignore[operator]
+            assert not dict(context["PWA_FIRST_LAUNCH"])
