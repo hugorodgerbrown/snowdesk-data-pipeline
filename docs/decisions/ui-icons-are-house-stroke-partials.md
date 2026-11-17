@@ -1,13 +1,15 @@
 ---
 name: ui-icons-are-house-stroke-partials
-description: UI icons are _icon_*.html partials — 24×24, stroke-2, currentColor, one source per mark; two Font Awesome filled map glyphs excepted
+description: UI icons — _icon_*.html stroke partials, 24×24 stroke-2; one icon per content type (Places pin, Trips people); two filled map glyphs exempt
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # UI icons are house stroke partials
 
 > Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): `_icon_observation.html`'s binoculars are a house stroke now, so two glyphs are excepted, not three.
+>
+> Amended by SNOW-1521: one icon per content type, in the table below.
 
 **Decision.** Every icon in the site chrome is a `templates/includes/_icon_*.html`
 partial: a `24 24` viewBox, `fill="none"`, `stroke="currentColor"`,
@@ -22,10 +24,35 @@ the map's favourites star and community-report flag (`static/js/map.js`,
 with the same two paths repeated as the legend key in
 `public/partials/_map_embed.html`). They are MapLibre SDF
 symbols painted at roughly 18px over aerial imagery, where a 2px stroke
-washes out and a filled silhouette does not. `_icon_observation.html`'s
-binoculars were a third, filled to sit heavier than their neighbours,
-until SNOW-1516: an open panel inverts its roundel, so every roundel glyph
-is an outline that reads the same on either ground.
+washes out and a filled silhouette does not. Every other icon is an
+outline, so a roundel glyph reads the same on either ground when an open
+panel inverts it.
+
+**One icon per content type** (SNOW-1521). Each kind of content has one
+icon, and every surface that shows that kind uses it: the Saved rail's
+roundels, Saved's tabs, sheet headers and tiles, search rows, menus and
+Help. Before it a saved place, a region and a search result swapped icons
+from surface to surface, Trips had none of its own and Downloads drew an
+arrow in some places and a frame in others.
+
+| Content | Icon | Partial |
+|---|---|---|
+| Saved, the group | star | `_icon_favourite.html` |
+| Places | placemark pin | `_icon_pin.html` |
+| Routes | route line | `_icon_route.html` |
+| Trips | two people | `_icon_trip.html` |
+| Observations | binoculars | `_icon_observation.html` |
+| Downloads | frame | `_icon_downloads.html` |
+
+The rail and the tabs read the table from one place, the `saved_choices`
+tag (`apps/public/templatetags/components.py`). The star stays on the save
+toggles, which put a thing into Saved. A download control carries the frame
+in its idle state; its busy, refresh and error glyphs are state marks, not
+content types. Terrain mode takes the slope glyph (`_icon_slope.html`),
+since its job is steep ground, and Help's "Test 3D" a "3D" text mark, the
+3D switch's own face. The map key keeps its flag marks for observations
+(`_icon_observation_family.html`), because they match what is painted on
+the map, and the map paint is not part of this rule.
 
 **Why.** The rule exists because of what happened without it. The service-
 worker update banner's refresh mark lived inline in
@@ -49,10 +76,11 @@ The uniform geometry is what makes copies comparable at all. Two marks at
 the same box size read as the same weight only if they share a grid and a
 stroke width, so "24×24, stroke 2" is not a style preference — it is the
 thing that lets a reviewer see that one glyph is heavier than the rest and
-ask why. The three exceptions are legible precisely because they are
+ask why. The two exceptions are legible precisely because they are
 enumerated here.
 
-**Consequences.** A new mark means a new `_icon_*.html`, not an inline
+**Consequences.** A new kind of content gets a row in the table above and
+one partial. A new mark means a new `_icon_*.html`, not an inline
 `<svg>` in the template that happens to need it first — and a second
 surface wanting the same mark includes the partial rather than pasting the
 path. Every icon partial is registered in the component library, in
@@ -64,9 +92,9 @@ composed surface and needs no entry — which left forty glyphs that a designer
 could only compare by opening forty files. Hugo's rule that day: all icons
 are in the component library.
 
-A fourth filled glyph needs an argument that answers this file, not a
-precedent from the three above — "there is already a filled one" is not
-the reason any of them is filled. A path taken from a third-party set
+A third filled glyph needs an argument that answers this file, not a
+precedent from the two above — "there is already a filled one" is not
+the reason either of them is filled. A path taken from a third-party set
 carries its licence attribution in the partial's header comment, as the
-existing three do; the project depends on no icon webfont and adding one
+existing two do; the project depends on no icon webfont and adding one
 would be a separate decision.
