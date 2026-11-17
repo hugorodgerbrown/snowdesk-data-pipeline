@@ -14,10 +14,11 @@ costing me". Saved's fifth tab, Saved › Downloads, since SNOW-1518
 search on a desktop and the phone card at half or full, as the other four
 Saved sheets are, its header the Saved tabs with a + that frames a custom
 area and the "…" holding Copy report. Opened from the Saved tabs, from
-``#map-custom-download-control`` (the bottom-right roundel —
-public/partials/_map_custom_download_control.html), from the layers menu's
-and the account menu's Downloads, from the restore notice and from
-``?panel=downloads``, all through ``window.pwaSavedPanel.switchTo
+``#map-custom-download-control`` (the Saved rail's Downloads roundel —
+public/partials/_map_custom_download_control.html — through
+``window.pwaSavedPanel.openAt``, SNOW-1520), from the layers menu's and the
+account menu's Downloads, from the restore notice and from
+``?panel=downloads``, the rest through ``window.pwaSavedPanel.switchTo
 ('downloads')``, and driven by static/js/map_downloads_manager.js. It reads
 only this device, so it opens and lists with no connection.
 

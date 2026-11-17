@@ -159,14 +159,4 @@
     setOpen(false);
     starEl.focus();
   });
-
-  window.pwaSavedFlyout = Object.freeze({
-    isOpen: isOpen,
-    open: function () {
-      setOpen(true);
-    },
-    close: function () {
-      setOpen(false);
-    },
-  });
 }());

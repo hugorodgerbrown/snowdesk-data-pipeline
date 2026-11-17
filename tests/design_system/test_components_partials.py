@@ -635,7 +635,9 @@ class TestTheSavedRailSharesTheTabs:
             render_to_string("includes/_saved_tabs.html", context),
         )
         rail = re.findall(r'data-saved-choice="(\w+)"', self._rail(context))
-        assert rail == tabs == ["places", "routes", "trips", "observations", "downloads"]
+        assert (
+            rail == tabs == ["places", "routes", "trips", "observations", "downloads"]
+        )
 
     def test_each_roundel_wears_its_tab_glyph(self) -> None:
         """The icon partial is the tab's, so the two cannot drift."""

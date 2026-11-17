@@ -334,7 +334,9 @@ def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
     """SNOW-1520: the star stands for the rail; one outline, never filled."""
     client = Client()
     client.force_login(UserFactory.create())
-    star = _roundel(client.get(reverse("public:map")).content.decode(), "map-saved-star")
+    star = _roundel(
+        client.get(reverse("public:map")).content.decode(), "map-saved-star"
+    )
 
     assert re.search(r"aria-label=['\"]Saved['\"]", star)
     assert 'aria-expanded="false"' in star

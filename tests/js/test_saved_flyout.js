@@ -117,7 +117,7 @@ afterEach(() => {
   added = [];
   for (const key of [
     'pwaFavouritesSheet', 'pwaRoutesSheet', 'pwaTripsSheet', 'pwaReportSheet',
-    'pwaDownloadsSheet', 'pwaSavedPanel', 'pwaSavedFlyout', 'pwaMapOverlays',
+    'pwaDownloadsSheet', 'pwaSavedPanel', 'pwaMapOverlays',
   ]) delete window[key];
   vi.restoreAllMocks();
 });
