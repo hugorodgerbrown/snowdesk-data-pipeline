@@ -80,16 +80,17 @@ parameters never reaches this template — views.home 301s it to /map/.
             </h1>
         </section>
 
+        {# The daily read (SNOW-1357, SNOW-1526): one slim line of day     #}
+        {# pies, opening to the 14-day chart; full grid width like the    #}
+        {# cards around it. Absent on a day no region is rated.            #}
+        {% if daily_read %}
+            {% include "public/partials/_daily_read.html" %}
+        {% endif %}
+
         {# SNOW-1454: the 3D card, for readers who can open the map in 3D  #}
         {# (map_3d, SNOW-1451); /map/?view=3d opens flat for everyone else. #}
         {% if show_3d %}
             {% include "public/partials/_home_3d_card.html" %}
-        {% endif %}
-
-        {# The daily read (SNOW-1357): what moved since yesterday. Absent  #}
-        {# on a day no region is rated, so the page reads as it did.       #}
-        {% if daily_read %}
-            {% include "public/partials/_daily_read.html" %}
         {% endif %}
 
         {# ---------------------------------------------------------------- #}
