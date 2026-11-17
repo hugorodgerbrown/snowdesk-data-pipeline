@@ -9,7 +9,8 @@
  * roundel column's height and left a third of the map unused. Both halves
  * are MEASURED rather than declared, because everything they measure moves:
  * the banner is conditional, the safe-area insets vary by device, and the
- * column's height varies with the collapsible group.
+ * column's height varies with which roundels it holds (the 3D switch is
+ * per-reader).
  *
  * SNOW-1520: a Saved sheet, docked left, also clears the Saved rail
  * (#map-saved-rail) beside it, measured like the column on the right.
@@ -28,8 +29,8 @@
  * translation to each caller, because the two callers do not share a base:
  *
  *   - the layers menu is `position: absolute` inside #map-controls-br (it was
- *     inside #basemap-pill until SNOW-664 moved that pill into the clipped
- *     collapsible group), so its `bottom` is measured from the stack —
+ *     inside #basemap-pill until SNOW-664 moved that pill into a clipping
+ *     capsule), so its `bottom` is measured from the stack —
  *     `stackBottom - floorY`;
  *   - a sheet is `position: fixed`, so its `bottom` is measured from the
  *     viewport — `window.innerHeight - floorY`.

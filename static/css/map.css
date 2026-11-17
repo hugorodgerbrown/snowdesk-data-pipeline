@@ -673,10 +673,10 @@
 /* Basemap layer picker (SNOW-58) — round 40×40 pill that opens the layers
    popover. Same geometry as every other roundel in the column.
 
-   SNOW-664: it no longer ANCHORS that popover. The pill moved into
-   #map-controls-collapsible, which is `overflow: hidden` for its height
-   animation; a menu absolutely positioned inside it would be clipped the
-   moment it opened leftward. ``.basemap-menu`` is a child of
+   SNOW-664: it no longer ANCHORS that popover. The pill moved into a
+   clipping box (a collapsible strip then, the "map" capsule
+   .map-control-group now); a menu absolutely positioned inside it would be
+   clipped the moment it opened leftward. ``.basemap-menu`` is a child of
    .map-controls-br now and is positioned against that, so the
    ``position: relative`` this rule used to carry is gone with the job it
    did. */
@@ -6518,9 +6518,9 @@ body.map-framing #map-legend {
    thing as the favourites, observations and routes controls — a roundel
    that opens one surface over the map — so it sits with them, and the
    popup is positioned against .map-controls-br exactly as .basemap-menu
-   is. The roundel itself is inside
-   #map-controls-collapsible, which is `overflow: hidden` for its height
-   animation and would clip a popup opening leftward out of it.
+   is. The roundel itself was inside a collapsible strip, `overflow:
+   hidden` for its height animation, which would have clipped a popup
+   opening leftward out of it.
    ————————————————————————————————————————————————————————— */
 
 /* Position, surface and z-index come from the utility classes in the

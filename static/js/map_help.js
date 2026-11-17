@@ -130,9 +130,9 @@
    *
    * ``checkVisibility()`` is the right question: it is false for
    * ``display: none`` on the element OR any ancestor, and TRUE for something
-   * merely clipped — which matters, because the collapsible control group
-   * shrinks to height 0 rather than hiding and its steps must survive so the
-   * force-open below can reveal them. Where it is missing (older browsers,
+   * merely clipped — which mattered while a collapsible control group shrank
+   * to height 0 rather than hiding (until SNOW-1520), and still keeps a
+   * clipped target's step. Where it is missing (older browsers,
    * and jsdom, which has no layout at all) the fallback reads the element's
    * own computed ``display``.
    *
@@ -564,18 +564,13 @@
     // (#map-legend-toggle is the nearest miss: it is a SIBLING of the legend
     // card inside #map-legend, and stays on screen when the card collapses.)
     window.pwaMapOverlays?.opening(OVERLAY_NAME);
-    // Several step targets live in the collapsible control group, which clips
-    // to height 0 when collapsed; since SNOW-794 the season scrubber can be
-    // collapsed too, and it hides outright rather than clipping. Both still
-    // match document.querySelector. Announce the tour so
-    // mapControlsCollapseInit and mapScrubberCollapseInit can force their
-    // surfaces open (and restore the user's preference on close).
+    // Announce the tour. Surfaces that once folded listened for this to
+    // force themselves open (the "yours" capsule's chevron, gone with
+    // SNOW-1520); today map_help_mode.js listens, to leave help mode.
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-open'));
-    // Rebuild AFTER the force-open, not before: those two surfaces are now
-    // drawn, so buildSteps measures what the visitor will actually see. At
-    // parse time a collapsed scrubber would have been dropped from a tour
-    // that is about to reveal it — and on a phone, where CSS drops the
-    // scrubber for good, it is dropped here and stays dropped.
+    // Rebuild on open, not at parse time, so buildSteps measures what the
+    // visitor will actually see — on a phone, where CSS drops the scrubber
+    // for good, its step is dropped here and stays dropped.
     steps = buildSteps();
     if (steps.length === 0) return;
     // Clamp rather than reset: `fromStart` above owns whether the tour
@@ -605,7 +600,7 @@
     releaseAction();
     overlay.setAttribute('hidden', '');
     overlay.setAttribute('aria-hidden', 'true');
-    // Hand the collapsible group back to the user's own preference.
+    // The open event's pair, for any surface that reacts to the tour.
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-close'));
     if (persist) persistDismissed();
     if (!restoreFocus) return;

@@ -771,10 +771,10 @@ one roundel per Saved tab, top to bottom in the tabs' order:
 | the star (`#map-saved-star`, a viewport 600px high or less only) | the five as a horizontal row |
 
 The roundel for the tab on show inverts, and a tap on it closes Saved. A
-signed-out visitor sees all five, as Saved offers all five tabs. Until
-SNOW-1520 a "yours" capsule in this column held the star, the
-observations, routes and downloads roundels, and a chevron
-(`#map-controls-toggle`) folded it.
+signed-out visitor sees all five, as Saved offers all five tabs.
+SNOW-1520 removed the "yours" capsule that held the star and the
+observations, routes and downloads roundels in this column, and removed
+with it the chevron (`#map-controls-toggle`) that folded it.
 
 The map help "?" (`#map-help-toggle`) is not in this column: it sits in the
 bottom-LEFT stack (`#map-legend`), above the legend toggle and the date row

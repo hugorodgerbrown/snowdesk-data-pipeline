@@ -263,9 +263,9 @@ The fill flyout had a third dismiss path, an observer that closed it when
 the collapsible strip hid the roundel it was anchored to, and SNOW-664 gave
 the layers menu the same observer once `#basemap-pill` moved into that
 strip. Both are gone: the fill flyout became the layers menu's "Bulletin
-opacity" row, and `#basemap-pill` sits in the "map" capsule the chevron
-never folds, so the menu can no longer be orphaned and stays open when the
-"yours" capsule collapses (see
+opacity" row, and `#basemap-pill` sits in the "map" capsule, which nothing
+folds (the "yours" capsule and its chevron were removed by SNOW-1520), so
+the menu can no longer be orphaned (see
 [`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)). The
 coachmark closes
 without persisting `snowdesk.map.help`: being displaced is not the user

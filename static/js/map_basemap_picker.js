@@ -320,8 +320,8 @@
   //
   // SNOW-664 changed that base. The menu is a child of .map-controls-br now,
   // not of #basemap-pill: the pill sits inside a box that clips both axes
-  // (#map-controls-collapsible then, the "map" capsule — .map-control-group —
-  // since the column became two groups), so a menu opening leftward out of
+  // (a collapsible strip then, the "map" capsule — .map-control-group —
+  // now, the column's one capsule since SNOW-1520), so a menu opening leftward out of
   // it would simply be cut off. The floor and the cap are unchanged; only the
   // box the `bottom` offset is measured from is, which is why the pill's own
   // height no longer enters into it.
@@ -349,7 +349,7 @@
    * Place the menu's lower edge and cap its height to the room that leaves.
    *
    * Both halves are measured rather than declared: the column's height varies
-   * with the collapsible group and with which roundels are eligible, and
+   * with which roundels are eligible, and
    * `#map`'s top moves with the nav, the conditional off-season banner and
    * the safe-area inset. Recomputed on every open and on resize for the same
    * reason.
@@ -606,9 +606,9 @@
 
   // SNOW-664 closed this menu whenever the collapsible strip closed, because
   // #basemap-pill lived inside that strip. It does not any more: layers sits
-  // in the always-visible "map" capsule with locate, and the chevron folds
-  // only the "yours" capsule away, so collapsing it leaves the menu's own
-  // roundel on screen and the menu has no reason to go.
+  // in the always-visible "map" capsule with locate, and since SNOW-1520
+  // nothing in the column folds, so the menu's own roundel is always on
+  // screen and the menu has no reason to go.
 
   toggle.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -632,7 +632,7 @@
   //
   // SNOW-664: the menu has to be named here as well as the pill. It used to be
   // a DESCENDANT of the pill, so `pill.contains` covered both; it is a sibling
-  // of the collapsible group now. Item clicks stop propagation and so never
+  // of the "map" capsule now. Item clicks stop propagation and so never
   // reach this handler either way — but this menu is mostly not items. A tap
   // on a group label, a separator, the 4px padding or the scrollbar would
   // otherwise read as "outside" and close the menu the user was reading.

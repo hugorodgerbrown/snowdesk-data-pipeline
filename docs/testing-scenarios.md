@@ -414,7 +414,7 @@ steps in four chapters, the second of which shows a real region
 | 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at the foot of the screen, ringed; the card ("Tap a region") sits above it and the tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
 | 4 | Click "Next" | Search, locate and the zoom number are ringed together: "Find your way". The progress bar's current chapter is Move |
-| 5 | Click "Next", then "Next" | "Layers" rings the layers roundel; "Your things" rings the whole "yours" capsule and lists Pins, Observations, Routes and Offline, each with its roundel's glyph. Signed out, the copy ends "Sign in to keep them." |
+| 5 | Click "Next", then "Next" | "Layers" rings the layers roundel; "Your things" rings the whole Saved rail (the star alone on a short viewport) and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's glyph (SNOW-1520; the "yours" capsule before it). Signed out, the copy ends "Sign in to keep them." |
 | 6 | Click "Next" | "Help is always here" rings the "?" roundel, and the button reads "Done" |
 | 7 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
 | 8 | At desktop width, repeat steps 1–3 | Step 2 rings the region's inset sheet at the right, or the search pill at the top left when no sheet is open |
