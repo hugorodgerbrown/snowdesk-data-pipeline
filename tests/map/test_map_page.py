@@ -455,10 +455,14 @@ def _uncommented_css(*parts: str) -> str:
 
 
 # SNOW-1516: the panel roundels, each of which inverts while its panel is open.
+# SNOW-1520: Trips has its own in the Saved rail, and the rail's star inverts
+# while the row it opens is out.
 PANEL_ROUNDEL_IDS = (
     "favourite-add-btn",
     "route-add-btn",
+    "trips-btn",
     "report-btn",
+    "map-saved-star",
     "map-custom-download-control",
     "basemap-toggle",
     "map-help-toggle",
@@ -532,6 +536,59 @@ def test_an_open_panel_inverts_its_roundel_in_tokens() -> None:
         assert "aria-pressed" not in rule
     assert "map-saved-star--filled" not in css
     assert ".map-today-panel-toggle[aria-expanded" not in css
+
+
+def _rule_body(css: str, selector: str) -> str:
+    """Return the body of the first rule whose selector is exactly ``selector``."""
+    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+        if match.group(1).strip() == selector:
+            return match.group(2)
+    raise AssertionError(f"no rule for {selector}")
+
+
+def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
+    """
+    SNOW-1520: the rail hangs down the map's left side, on search's shelf.
+
+    The same top as a route panel and a selection sheet (the row's inset, its
+    lg height and the gap), at the left edge inset, over the canvas and level
+    with the right-hand column; its five are the right-hand column's own
+    capsule, so they match it. In flyout mode the star shows and the row is
+    folded until it is opened, as a row; in rail mode the star is hidden.
+    Beside it, a route's panel stands one roundel and a gap in from 640px,
+    and so do the phone's top banners.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    rail = _rule_body(css, ".map-saved-rail")
+    assert (
+        "top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px)"
+        in rail
+    )
+    assert "left: var(--map-edge-inset-left)" in rail
+    assert "position: absolute" in rail
+    assert "z-index: 4" in rail
+
+    star_hidden = _rule_body(
+        css, ".map-saved-rail[data-saved-mode='rail'] > .map-utility-pill--saved-star"
+    )
+    assert "display: none" in star_hidden
+    folded = _rule_body(
+        css, ".map-saved-rail[data-saved-mode='flyout'] > .map-saved-row"
+    )
+    assert "display: none" in folded
+    row = _rule_body(
+        css,
+        ".map-saved-rail[data-saved-mode='flyout'][data-saved-open] > .map-saved-row",
+    )
+    assert "flex-direction: row" in row
+
+    clear = "calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px)"
+    assert f"left: {clear}" in css.split(".route-rail {", 2)[2].split("}")[0]
+    banners = _rule_body(
+        css,
+        "#map-3d-notice,\n#offline-basemap-banner,\n#offmap-banner,\n#locate-failed-banner",
+    )
+    assert f"left: {clear}" in banners
 
 
 def test_hover_affordance_hovers_only_where_a_pointer_can() -> None:
