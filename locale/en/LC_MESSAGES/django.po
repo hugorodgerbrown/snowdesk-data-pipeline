@@ -1988,6 +1988,19 @@ msgstr ""
 msgid "Point north"
 msgstr ""
 
+msgid "Show the map"
+msgstr ""
+
+msgid "Back to the map, closing whatever another tab opened over it."
+msgstr ""
+
+msgid "Open Help"
+msgstr ""
+
+msgid ""
+"Name every control on the map, open the map key, or read the help pages."
+msgstr ""
+
 msgid "Select a region to download its basemap"
 msgstr ""
 
@@ -2757,9 +2770,6 @@ msgstr ""
 msgid "Move"
 msgstr ""
 
-msgid "Yours"
-msgstr ""
-
 msgid "Help"
 msgstr ""
 
@@ -2784,8 +2794,8 @@ msgid "Tap a region"
 msgstr ""
 
 msgid ""
-"Its name and danger level open here. Open it further for the day’s avalanche "
-"problems and the link to the full bulletin."
+"Its name and danger level open here, then the day’s avalanche problems and "
+"the link to the full bulletin. Save, Download and Share are in its “…” menu."
 msgstr ""
 
 msgid "Choose the day"
@@ -2816,14 +2826,16 @@ msgid ""
 msgstr ""
 
 msgid ""
+"Tap 3D, or tilt with two fingers, to lift the mountains into relief. Tap 2D "
+"to lay the map flat again. When 3D is greyed out, tap it to see why."
+msgstr ""
+
+msgid ""
 "Switch the base map, choose what is drawn over it, and set how strongly the "
 "danger colours show."
 msgstr ""
 
-msgid "Your things"
-msgstr ""
-
-msgid "Five lists of what you have saved, each opened by its own roundel."
+msgid "Five lists of what you have saved."
 msgstr ""
 
 msgid "Sign in to keep them."
@@ -2848,8 +2860,8 @@ msgid "Help is always here"
 msgstr ""
 
 msgid ""
-"Tap ? to name every control on the map, and to ask any sheet what it shows. "
-"The tour is in there too."
+"Open Help any time to name every control on the map and to ask any sheet "
+"what it shows. The tour is in there too."
 msgstr ""
 
 msgid "Map help"
@@ -3473,37 +3485,7 @@ msgid ""
 "editors."
 msgstr ""
 
-msgid "Sign in to keep your pins, routes and observations."
-msgstr ""
-
-msgid "Open the region"
-msgstr ""
-
-msgid ""
-"The region you have selected and its danger on the day shown. Tap it for the "
-"day’s avalanche problems and the link to the full bulletin."
-msgstr ""
-
-msgid "Pin region"
-msgstr ""
-
-msgid "Pin it"
-msgstr ""
-
-msgid ""
-"Pin the selected region to follow it. Pinned regions are listed first when "
-"you search."
-msgstr ""
-
-msgid "Save offline"
-msgstr ""
-
-msgid "Save it"
-msgstr ""
-
-msgid ""
-"Save the selected region’s map and bulletins to this device, so it opens "
-"without a signal."
+msgid "Sign in to keep your places, routes, trips and observations."
 msgstr ""
 
 msgid "Day shown"
@@ -3555,8 +3537,8 @@ msgid "Open layers"
 msgstr ""
 
 msgid ""
-"Pick the base map, choose what is drawn over it (pins, routes, weather, "
-"slope) and set how strongly the danger colours show."
+"Pick the base map, choose what is drawn over it (your places, routes, "
+"weather, slope) and set how strongly the danger colours show."
 msgstr ""
 
 msgid "Open Saved"
@@ -3614,7 +3596,7 @@ msgid "Open the key"
 msgstr ""
 
 msgid ""
-"The danger scale, what each pin means, and where the map data comes from."
+"The danger scale, what each mark means, and where the map data comes from."
 msgstr ""
 
 msgid "Region sheet"
@@ -3626,7 +3608,7 @@ msgstr ""
 msgid "<b>Danger level</b> for the whole region on this day"
 msgstr ""
 
-msgid "<b>Pin</b> it to follow it, or <b>save it offline</b>"
+msgid "<b>Save, Download or Share</b> it, in the “…” menu"
 msgstr ""
 
 msgid "<b>Where it sits</b>: country, area and sub-area"
@@ -3650,10 +3632,8 @@ msgstr ""
 msgid "<b>Danger level</b> in that region on this day"
 msgstr ""
 
-msgid "<b>Save</b> a resort, or <b>share, rename</b> or delete a pin of yours"
-msgstr ""
-
-msgid "<b>The week’s weather</b>: tap a day to see it"
+msgid ""
+"<b>Save</b> a resort, or <b>share, rename</b> or delete a place of yours"
 msgstr ""
 
 msgid "<b>Onward</b>: the full forecast, the resort, the bulletin"
@@ -3698,7 +3678,7 @@ msgstr ""
 msgid "<b>Terrain slope</b>: how steep the ground around it is"
 msgstr ""
 
-msgid "<b>Plan a trip, share, rename</b> or delete"
+msgid "<b>Centre on route</b>, or plan a trip, share, rename or delete it"
 msgstr ""
 
 msgid "Back to map layers"
@@ -3896,7 +3876,7 @@ msgid "Example day · %(day)s"
 msgstr ""
 
 msgid ""
-"Pin it and it waits at the top of search, one tap from its region’s "
+"Save it and it waits at the top of search, one tap from its region’s "
 "bulletin. The guide is in the “?” menu if you want it again."
 msgstr ""
 
@@ -3915,15 +3895,15 @@ msgid "Keep %%(name)s one tap away"
 msgstr ""
 
 #, python-format
-msgid "Pin %%(name)s"
+msgid "Save %%(name)s"
 msgstr ""
 
 #, python-format
-msgid "%%(name)s is pinned"
+msgid "%%(name)s is saved"
 msgstr ""
 
 #, python-format
-msgid "Continue with email to pin %%(name)s"
+msgid "Continue with email to save %%(name)s"
 msgstr ""
 
 msgid "The map changes as you change these."
