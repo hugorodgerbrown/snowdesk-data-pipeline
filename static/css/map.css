@@ -2325,11 +2325,12 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 /* SNOW-1394: the Dated / Terrain toggle. The date and its day steps are the
-   Dated segment; this mountain is the Terrain one, joined to the step's
-   right end as "Today" was. The active segment carries the label and the
-   inactive one collapses to its icon, so in Dated this is the mountain
-   alone and in Terrain it reads "Terrain" while the date shrinks to its
-   calendar glyph. <html data-map-mode> is written by map_mode.js. */
+   Dated segment; this slope glyph (the mountain until SNOW-1521) is the
+   Terrain one, joined to the step's right end as "Today" was. The active
+   segment carries the label and the inactive one collapses to its icon, so
+   in Dated this is the slope alone and in Terrain it reads "Terrain" while
+   the date shrinks to its calendar glyph. <html data-map-mode> is written by
+   map_mode.js. */
 .map-mode-terrain {
     display: inline-flex;
     flex: none;

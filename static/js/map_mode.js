@@ -3,10 +3,10 @@
  * SNOW-1421). Conditions is the `dated` mode in code.
  *
  * Two controls for one mode. The first is in the date row, two segments:
- * the date, with its day steps either side, and a mountain. The active
+ * the date, with its day steps either side, and the slope glyph. The active
  * segment carries the label and the inactive one collapses to an icon:
  *
- *     Dated:    [ ‹ Today › | ⛰ ]       Terrain:  [ 📅 | ⛰ Terrain ]
+ *     Dated:    [ ‹ Today › | ◢ ]       Terrain:  [ 📅 | ◢ Terrain ]
  *
  * Built from the controls the date row already has rather than beside
  * them: #map-day-prev / #map-day-next stay map_day_nav.js's, the date stays

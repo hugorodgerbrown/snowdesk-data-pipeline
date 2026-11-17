@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 from django.conf import settings
+from django.template.loader import render_to_string
 from django.template.utils import get_app_template_dirs
 
 from apps.design_system.design_tokens import ICON_PARTIALS, IconPartial
@@ -220,3 +221,35 @@ def test_base_context_reaches_every_render() -> None:
         {"family": "SURFACE"},
         {"family": "TRAIL"},
     ]
+
+
+@pytest.mark.parametrize("icon", ICON_PARTIALS, ids=lambda i: i.name)
+def test_every_icon_renders_an_outline(icon: IconPartial) -> None:
+    """SNOW-1521: every icon is an outline on the 24 grid, in currentColor.
+
+    Its default render, with only the keys every render needs, is an
+    ``<svg>`` that fills nothing and strokes in the text colour. A dot of
+    ink inside a glyph (the share graph's nodes, the bullseye's centre) is
+    drawn on purpose; the chart's raindrops and snowflake stroke at 1.6
+    inside a group, so neither is asserted here.
+    """
+    html = render_to_string(icon.partial, dict(icon.base_context))
+    svg = html[html.index("<svg") : html.index(">", html.index("<svg"))]
+    assert 'viewBox="0 0 24 24"' in svg
+    assert 'fill="none"' in svg
+    assert 'stroke="currentColor"' in html
+
+
+def test_one_icon_per_content_type_is_registered() -> None:
+    """SNOW-1521: Places has the pin, Trips its own mark; the arrow is gone.
+
+    The download arrow gave way to Downloads' frame on every download
+    control, and the mountain to the pin (Places) and the slope (Terrain
+    mode), so neither has a caller or an entry.
+    """
+    registered = {icon.name for icon in ICON_PARTIALS}
+    assert {"pin", "trip", "route", "observation", "downloads", "favourite"} <= (
+        registered
+    )
+    assert "download_arrow" not in registered
+    assert "mountain" not in registered

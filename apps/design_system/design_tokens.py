@@ -574,7 +574,6 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("map", "See on the map — a folded map", 18),
     _icon("minus", "Zoom out", 18),
-    _icon("mountain", "Terrain mode", 18),
     _icon(
         "observation",
         "Field observations — binoculars in outline, the observation roundel",
@@ -636,7 +635,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         variants=(_PANEL_HEADER,),
     ),
     _icon("share", "Share", 17, why="the design's row-action glyph size"),
-    _icon("slope", "Steep terrain — the slope and terrain-filter layer", 18),
+    _icon(
+        "slope",
+        "Steep terrain — the slope and terrain-filter layer, and Terrain mode",
+        18,
+    ),
     _icon(
         "snowflake",
         "New snow — labels the snowfall baseline",

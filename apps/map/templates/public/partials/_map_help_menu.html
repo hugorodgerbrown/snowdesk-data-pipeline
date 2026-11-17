@@ -139,10 +139,13 @@ first item to show, and the "?" keeps going straight to help mode.
             {% if map_3d_view %}
                 <li>
                     <button type="button" class="map-tour-offer-option" data-help-menu="test-3d">
+                        {# SNOW-1521: a "3D" text mark, the 3D switch's own face #}
+                        {# (#map-view-toggle), rather than a borrowed glyph.     #}
                         <span
-                            class="map-tour-offer-option-icon"
+                            class="map-tour-offer-option-icon text-chip font-semibold"
                             aria-hidden="true"
-                        >{% include "includes/_icon_mountain.html" with size=20 %}</span>
+                            data-testid="help-test-3d-mark"
+                        >{% trans "3D" %}</span>
                         <span class="map-tour-offer-option-text">
                             <span class="map-tour-offer-option-title">{% trans "Test 3D on this device" %}</span>
                             <span
