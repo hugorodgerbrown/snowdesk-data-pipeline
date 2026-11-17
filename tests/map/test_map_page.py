@@ -214,26 +214,26 @@ def test_bulletin_opacity_is_a_row_in_the_layers_menu() -> None:
         assert "basemap-menu-item" not in button, button
 
 
-# The two capsules, and their members in render order. Ids only: every one of
-# these is what the JS binds, so they are also what must not move.
+# The map capsule, and the Saved rail's members in render order. Ids only:
+# every one of these is what the JS binds, so they are also what must not move.
 _MAP_GROUP = ("locate-toggle", "basemap-toggle")
-_YOURS_GROUP = (
-    "favourite-add-btn",
-    "report-btn",
-    "route-add-btn",
-    "map-custom-download-control",
+_SAVED_RAIL = (
+    ("places", "favourite-add-btn"),
+    ("routes", "route-add-btn"),
+    ("trips", "trips-btn"),
+    ("observations", "report-btn"),
+    ("downloads", "map-custom-download-control"),
 )
 
 
 @pytest.mark.django_db
-def test_the_control_column_is_two_groups() -> None:
+def test_the_control_column_is_the_map_capsule() -> None:
     """
-    The bottom-right column is two capsules: "the map", then "yours".
+    The bottom-right column is one capsule: "the map" (SNOW-1520).
 
-    The map group — locate and layers — sits outside
-    ``#map-controls-collapsible`` and so is always on screen. The yours group
-    — favourites, field observations, routes, downloads, in that order — is
-    the collapsible group itself, so the chevron folds it alone.
+    Locate and layers are its members. The "yours" capsule, its collapsible
+    wrapper and the chevron that folded it are gone: what the reader keeps
+    is the Saved rail on the left.
     """
     client = Client()
     content = client.get(reverse("public:map")).content.decode()
@@ -241,62 +241,139 @@ def test_the_control_column_is_two_groups() -> None:
     for control in _MAP_GROUP:
         ancestors = _ancestor_ids(content, control)
         assert "map-control-group-map" in ancestors, (control, ancestors)
-        assert "map-controls-collapsible" not in ancestors, (control, ancestors)
         assert "map-controls-br" in ancestors, (control, ancestors)
 
-    for control in _YOURS_GROUP:
-        ancestors = _ancestor_ids(content, control)
-        assert "map-control-group-yours" in ancestors, (control, ancestors)
-        assert "map-controls-collapsible" in ancestors, (control, ancestors)
-
-    order = [content.index(f'id="{control}"') for control in _MAP_GROUP + _YOURS_GROUP]
-    assert order == sorted(order), "the column's members are out of order"
-
-    # The yours capsule IS the collapsible inner, so the open-height count
-    # (its direct children) is exactly its buttons.
-    inner = _one(
-        r'(<div[^>]*id="map-control-group-yours"[^>]*>)', content, "the yours group"
+    for gone in (
+        "map-control-group-yours",
+        "map-controls-collapsible",
+        "map-controls-toggle",
+        "map-controls-strings-template",
+    ):
+        assert f'id="{gone}"' not in content, gone
+    assert "map_controls_collapse" not in content
+    assert "data-expanded" not in _one(
+        r'(<div[^>]*id="map-controls-br"[^>]*>)', content, "the column"
     )
-    assert "map-controls-collapsible-inner" in inner
-    assert "map-control-group" in inner.split('class="')[1].split('"')[0].split()
 
 
-def _star(content: str) -> str:
-    """Return the star roundel's button, open tag to close tag."""
-    match = re.search(r'<button\s+id="favourite-add-btn".*?</button>', content, re.S)
-    assert match, "no star roundel"
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_saved_rail_is_five_roundels_in_the_tabs_order(signed_in: bool) -> None:
+    """SNOW-1520: one roundel per Saved tab, top to bottom in the tabs' order.
+
+    Each carries its choice, starts unexpanded and controls its sheet; the
+    star that stands for them on a short viewport comes first. All five show
+    signed out (SNOW-1518), as all five tabs do.
+    """
+    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    rail = _one(r'(<div[^>]*id="map-saved-rail"[^>]*>)', content, "the rail")
+    assert 'data-saved-mode="rail"' in rail
+    assert 'role="group"' in rail
+    assert re.search(r"aria-label=['\"]Saved['\"]", rail)
+
+    choices = re.findall(r'data-saved-choice="(\w+)"', content)
+    assert choices == [choice for choice, _ in _SAVED_RAIL]
+    for _choice, control in _SAVED_RAIL:
+        ancestors = _ancestor_ids(content, control)
+        assert "map-saved-row" in ancestors, (control, ancestors)
+        assert "map-saved-rail" in ancestors, (control, ancestors)
+    order = [content.index(f'id="{control}"') for _, control in _SAVED_RAIL]
+    assert order == sorted(order), "the rail's members are out of order"
+    assert content.index('id="map-saved-star"') < order[0]
+
+    # The tabs run in the same order, from the same list.
+    tabs = re.findall(r'name="saved-tab"\s+value="(\w+)"', content)
+    assert tabs[:5] == [choice for choice, _ in _SAVED_RAIL]
+
+    row = _one(r'(<div[^>]*id="map-saved-row"[^>]*>)', content, "the row")
+    assert "map-control-group" in row
+
+
+def _roundel(content: str, control: str) -> str:
+    """Return one rail roundel's button, open tag to close tag."""
+    match = re.search(
+        rf'<button\s+(?:type="button"\s+)?id="{control}".*?</button>', content, re.S
+    )
+    assert match, f"no {control} roundel"
     return match.group(0)
 
 
 @pytest.mark.django_db
-def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
-    """SNOW-1481: the star opens Saved. SNOW-1516: one outline, never filled."""
+def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
+    """SNOW-1520: the glyph and the name are the tab's; Places is the mountain."""
     client = Client()
     client.force_login(UserFactory.create())
-    star = _star(client.get(reverse("public:map")).content.decode())
+    content = client.get(reverse("public:map")).content.decode()
+    names = {
+        "favourite-add-btn": ("Places", "m8 3 4 8 5-5 5 14H2z", "favourite-sheet"),
+        "route-add-btn": ("Routes", None, "route-sheet"),
+        "trips-btn": ("Trips", None, "trips-sheet"),
+        "report-btn": ("Observations", None, "report-sheet"),
+        "map-custom-download-control": (
+            "Downloads",
+            "M3 7V5a2 2 0 0 1 2-2h2",
+            "map-downloads-sheet",
+        ),
+    }
+    for control, (label, path, sheet) in names.items():
+        roundel = _roundel(content, control)
+        assert f'aria-label="{label}"' in roundel, control
+        assert 'aria-expanded="false"' in roundel, control
+        assert f'aria-controls="{sheet}"' in roundel, control
+        assert roundel.count("<svg") == 1, control
+        if path:
+            assert path in roundel, control
+
+
+@pytest.mark.django_db
+def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
+    """SNOW-1520: the star stands for the rail; one outline, never filled."""
+    client = Client()
+    client.force_login(UserFactory.create())
+    star = _roundel(client.get(reverse("public:map")).content.decode(), "map-saved-star")
 
     assert re.search(r"aria-label=['\"]Saved['\"]", star)
     assert 'aria-expanded="false"' in star
+    assert 'aria-controls="map-saved-row"' in star
     assert star.count("<svg") == 1
     assert 'class="map-saved-star"' in star
-    assert "map-saved-star--filled" not in star
     assert 'fill="currentColor"' not in star
+    assert "data-saved-choice" not in star
+
+
+@pytest.mark.django_db
+def test_the_places_roundel_carries_the_favourites_configuration() -> None:
+    """favourites.js reads its URLs off #favourite-add-btn, which is Places."""
+    client = Client()
+    client.force_login(UserFactory.create())
+    places = _roundel(
+        client.get(reverse("public:map")).content.decode(), "favourite-add-btn"
+    )
     # Five lists, no one layer: no overlay state, and no pins-list URL.
-    assert "data-overlay-shown" not in star
-    assert "data-favourite-list-url" not in star
-    assert f'data-favourite-places-url="{reverse("favourites:places")}"' in star
+    assert "data-overlay-shown" not in places
+    assert "data-favourite-list-url" not in places
+    assert f'data-favourite-places-url="{reverse("favourites:places")}"' in places
+    assert 'data-favourites-eligible="true"' in places
 
 
 @pytest.mark.django_db
 def test_help_mode_names_the_star_saved() -> None:
     """SNOW-1481: the help card says what Saved holds, in few words."""
     content = Client().get(reverse("public:map")).content.decode()
-    card = re.search(r'<li\s+data-control="#favourite-add-btn".*?</li>', content, re.S)
+    card = re.search(r'<li\s+data-control="#map-saved-star".*?</li>', content, re.S)
     assert card
     assert re.search(r"data-label=['\"]Saved['\"]", card.group(0))
     assert "Open Saved" in card.group(0)
     # SNOW-1518: Downloads is Saved's fifth tab.
     assert "places, routes, trips, observations and downloads" in card.group(0)
+    # SNOW-1520: each rail roundel has its own card, and the fold is gone.
+    for _choice, control in _SAVED_RAIL:
+        assert f'data-control="#{control}"' in content, control
+    assert 'data-control="#map-controls-toggle"' not in content
 
 
 # SNOW-1518: the five Saved sheets, Downloads the fifth.
@@ -501,8 +578,8 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     thirteen steps that never said what the colours mean or that a region
     opens. Now it reads the map (the colours, a region, the day), then how
     to move about it, then what is yours, then where help lives. The three
-    ways of moving share one step, and the "yours" capsule is one step that
-    rings the whole capsule. The bulletin-fill roundel's step went with the
+    ways of moving share one step, and the Saved rail (the "yours" capsule
+    until SNOW-1520) is one step that rings the whole rail. The bulletin-fill roundel's step went with the
     roundel — the layers step names the opacity row instead.
     """
     client = Client()
@@ -519,7 +596,8 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
         # SNOW-1449: the compass, always shown.
         ("#map-compass", "move"),
         ("#basemap-toggle", "move"),
-        ("#map-control-group-yours", "yours"),
+        # SNOW-1520: the Saved rail, which is the star alone when short.
+        ("#map-saved-rail", "yours"),
         ("#map-help-toggle", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
@@ -1154,7 +1232,7 @@ def _layers_page(content: str, slug: str) -> str:
         i
         for i in (
             content.find("data-layers-page=", start + 1),
-            content.find('id="map-controls-toggle"', start),
+            content.find('id="map-saved-rail"', start),
         )
         if i != -1
     ]
@@ -1498,7 +1576,7 @@ def test_map_layer_menu_holds_every_user_data_row() -> None:
     # The menu runs from its own opening tag to the chevron that follows it
     # in the stack; no panel switch may render inside that span.
     menu_start = content.index('id="basemap-menu"')
-    menu_end = content.index('id="map-controls-toggle"')
+    menu_end = content.index('id="map-saved-rail"')
     for toggle_id in (
         "map-favourites-overlay-toggle",
         "map-community-reports-overlay-toggle",
@@ -1753,7 +1831,6 @@ MAP_CONTROL_CLASSES = (
     "map-fill-step",
     "map-download-control",
     "map-legend-toggle",
-    "map-controls-toggle",
 )
 
 _CLASS_ATTR_RE = re.compile(r'class="([^"]*)"')
@@ -1784,113 +1861,6 @@ def test_every_map_control_carries_the_shared_hover_affordance(
     assert occurrences, f"no {control} rendered — has it been renamed?"
     for classes in occurrences:
         assert "hover-affordance" in classes.split(), classes
-
-
-class _CollapsibleChildCounter(HTMLParser):
-    """Count the direct element children of ``.map-controls-collapsible-inner``.
-
-    Stdlib rather than a parser dependency: the markup being counted is a
-    flat run of ``<div>``/``<button>`` roundels whose only descendants are
-    balanced ``<svg>`` wrappers and self-closing ``<path>``/``<polygon>``
-    shapes, which ``html.parser`` handles without help. ``_VOID`` is carried
-    anyway so a future ``<img>`` or ``<input>`` inside a roundel cannot throw
-    the depth count off silently.
-    """
-
-    #: Elements that never take a closing tag, so they must not open a level.
-    _VOID = frozenset(
-        {
-            "area",
-            "base",
-            "br",
-            "col",
-            "embed",
-            "hr",
-            "img",
-            "input",
-            "link",
-            "meta",
-            "source",
-            "track",
-            "wbr",
-        }
-    )
-
-    def __init__(self) -> None:
-        """Start outside the target element with an empty count."""
-        super().__init__(convert_charrefs=True)
-        self.count = 0
-        self._depth: int | None = None
-        self._done = False
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """Enter the target element, or count/descend once inside it."""
-        if self._done:
-            return
-        if self._depth is None:
-            classes = dict(attrs).get("class") or ""
-            if "map-controls-collapsible-inner" in classes.split():
-                self._depth = 0
-            return
-        if tag in self._VOID:
-            # Opens no level, so it is a child at the current depth rather
-            # than a new one.
-            if self._depth == 0:
-                self.count += 1
-            return
-        self._depth += 1
-        if self._depth == 1:
-            self.count += 1
-
-    def handle_endtag(self, tag: str) -> None:
-        """Leave the current level, latching shut on the target's own close."""
-        if self._done or self._depth is None or tag in self._VOID:
-            return
-        if self._depth == 0:
-            # The target element's own closing tag. Latch rather than reset:
-            # without this the counter would treat everything after the stack
-            # as a fresh level-1 run and keep counting.
-            self._done = True
-            return
-        self._depth -= 1
-
-
-@pytest.mark.django_db
-def test_collapsible_group_css_fallback_matches_the_rendered_child_count() -> None:
-    """map.css's ``--map-controls-count`` fallback must equal the real count.
-
-    The fallback is only read before mapControlsCollapseInit publishes the
-    live count — but ``.map-controls-br`` is server-rendered
-    ``data-expanded="true"``, so a stale fallback is a visible clip rather
-    than an unused default: ``#map-controls-collapsible`` is
-    ``overflow: hidden``, and a group sized for fewer children than it holds
-    swallows the ones at the top until the JS corrects it.
-
-    It has gone stale once already — it sat at 4 after SNOW-664 moved the
-    layers roundel into the group and SNOW-656 added the bulletin fill,
-    hiding both on a pre-JS paint. (It is 4 again now, honestly: the group
-    is the "yours" capsule's four buttons.) This is a cross-file invariant that
-    neither file can hold alone, which is why it is asserted here rather
-    than left to the comment above the rule.
-    """
-    client = Client()
-    content = client.get(reverse("public:map")).content.decode()
-
-    counter = _CollapsibleChildCounter()
-    counter.feed(content)
-    assert counter.count, (
-        "no .map-controls-collapsible-inner children found — has the "
-        "bottom-right control stack been restructured?"
-    )
-
-    css = (settings.BASE_DIR / "static" / "css" / "map.css").read_text()
-    fallbacks = {int(n) for n in re.findall(r"--map-controls-count,\s*(\d+)", css)}
-    assert fallbacks, "the --map-controls-count fallback has gone from map.css"
-    assert fallbacks == {counter.count}, (
-        f"map.css falls back to {sorted(fallbacks)} but the stack renders "
-        f"{counter.count} children — update the fallback in "
-        f"`.map-controls-br[data-expanded='true'] #map-controls-collapsible`."
-    )
 
 
 @pytest.mark.django_db
@@ -3071,9 +3041,9 @@ def test_terrain_filter_sheet_has_the_standard_panel_header() -> None:
 # (SNOW-1098): peek cuts the bottom row on both sides, half and full cover
 # both stacks whole.
 _SHEET_HIDES = {
-    "peek": (".map-controls-toggle", "#map-legend-toggle"),
-    "half": ("#map-controls-br", "#map-legend"),
-    "full": ("#map-controls-br", "#map-legend"),
+    "peek": ("#map-legend-toggle",),
+    "half": ("#map-controls-br", "#map-legend", "#map-saved-rail"),
+    "full": ("#map-controls-br", "#map-legend", "#map-saved-rail"),
 }
 
 

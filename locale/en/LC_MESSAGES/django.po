@@ -1988,9 +1988,6 @@ msgstr ""
 msgid "Point north"
 msgstr ""
 
-msgid "Manage downloads"
-msgstr ""
-
 msgid "Select a region to download its basemap"
 msgstr ""
 
@@ -2566,9 +2563,6 @@ msgstr ""
 msgid "3D uses the swisstopo winter map; yours comes back in 2D."
 msgstr ""
 
-msgid "Hide map controls"
-msgstr ""
-
 msgid "Map information"
 msgstr ""
 
@@ -2829,14 +2823,16 @@ msgstr ""
 msgid "Your things"
 msgstr ""
 
-msgid ""
-"Four lists of what you have saved. Each one has a Show on the map switch."
+msgid "Five lists of what you have saved, each opened by its own roundel."
 msgstr ""
 
 msgid "Sign in to keep them."
 msgstr ""
 
-msgid "<b>Saved</b> places, routes, trips and observations"
+msgid "<b>Places</b> you keep an eye on"
+msgstr ""
+
+msgid "<b>Trips</b> you plan on a route"
 msgstr ""
 
 msgid "<b>Observations</b> report what you see"
@@ -3055,9 +3051,6 @@ msgid "Nothing you have saved is removed."
 msgstr ""
 
 msgid "Sync"
-msgstr ""
-
-msgid "Show map controls"
 msgstr ""
 
 msgid "Available offline"
@@ -3594,14 +3587,16 @@ msgid ""
 "much space they take on this device."
 msgstr ""
 
-msgid "Fold “yours”"
+msgid "Open places"
 msgstr ""
 
-msgid "Fold them"
+msgid "The places you have saved, in Saved."
 msgstr ""
 
-msgid ""
-"Fold away your four lists to clear the map. Tap again to bring them back."
+msgid "Open trips"
+msgstr ""
+
+msgid "Trips you plan on a route, in Saved."
 msgstr ""
 
 msgid "Zoom"

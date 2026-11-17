@@ -29,12 +29,13 @@ open, so it can never be clicked mid-run) and no offline guard (the sheet
 lists and deletes offline, which is exactly when storage pressure is
 felt). aria-controls points at the sheet it now opens, not the overlay.
 
-SNOW-1518: that sheet is Saved's fifth tab, so this roundel opens Saved on
-Downloads (static/js/map_custom_download.js → window.pwaDownloadsManager
-.toggle() → window.pwaSavedPanel.switchTo('downloads')), docked left under
-search on a desktop, and a second tap closes it. Its `aria-expanded` is
-painted by static/js/saved_panel.js, true while Saved shows Downloads.
-SNOW-1520 decides whether the roundel stays.
+SNOW-1518: that sheet is Saved's fifth tab. SNOW-1520: this roundel is the
+last of the Saved rail (public/partials/_map_saved_rail.html), which
+includes it; it carries ``data-saved-choice="downloads"`` and
+static/js/saved_panel.js owns its click (window.pwaSavedPanel.openAt),
+opening Saved on Downloads, and a second tap closes it. Its
+`aria-expanded` is painted by saved_panel.js, true while Saved shows
+Downloads. Its name is the tab's, ``choice_label`` ("Downloads").
 
 SNOW-658: the roundel carries ONE state, `data-overlay-shown`, and it
 means here exactly what it means on the favourites and field-observation
@@ -89,6 +90,10 @@ not data, and every endpoint behind them 403s an anonymous request on its
 own — so there is nothing to withhold, and withholding them would leave
 the signed-out sign-in path unable to say where it leads.
 
+Parameters (passed via {% include … with … %}):
+  choice_label (string, required) — the Downloads tab's label, from the
+                                    rail's ``saved_choices`` loop.
+
 Context: `downloads_eligible`, `downloads_signin_url`,
 `download_sync_url`, `download_areas_url`,
 `download_rename_url_template`, `download_forget_url_template` — all from
@@ -98,6 +103,7 @@ apps.map.views._downloads_context.
     type="button"
     id="map-custom-download-control"
     class="{% roundel_classes extra='map-custom-download-control map-download-control' %}"
+    data-saved-choice="downloads"
     data-overlay-shown="false"
     data-downloads-eligible="{{ downloads_eligible|yesno:'true,false' }}"
     data-signin-url="{{ downloads_signin_url }}"
@@ -108,8 +114,8 @@ apps.map.views._downloads_context.
     aria-haspopup="dialog"
     aria-expanded="false"
     aria-controls="map-downloads-sheet"
-    aria-label='{% trans "Manage downloads" %}'
-    title='{% trans "Manage downloads" %}'
+    aria-label="{{ choice_label }}"
+    title="{{ choice_label }}"
 >
     {# Viewfinder/frame glyph — four corner brackets — distinct from the   #}
     {# plain download-arrow glyph the per-region control uses. Unchanged   #}

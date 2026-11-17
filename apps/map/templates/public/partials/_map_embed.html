@@ -335,31 +335,21 @@ Optional context:
     <div id="map-place-pin" class="map-place-pin text-status-info-text" hidden aria-hidden="true">
         {% include "includes/_place_pin.html" %}
     </div>
-    {# Bottom-right control stack — two capsules in one bottom-anchored       #}
-    {# column, then the expand/collapse toggle (level with the bottom-left    #}
-    {# (i) toggle). map.js/report.js/favourites.js bind by id, so the         #}
-    {# ordering is DOM-only; #map-controls-br is on the click guard.          #}
-    {#                                                                        #}
-    {# The column is TWO GROUPS, each one glass capsule (.map-control-group  #}
-    {# in static/css/map.css — one shared background, border and shadow,     #}
-    {# hairlines between the buttons, no gap):                                #}
-    {#   1. THE MAP — locate and layers. Where you are, and what the map is   #}
-    {#      drawing. Always on screen.                                        #}
-    {#   2. YOURS — favourites, field observations, routes and downloads:     #}
-    {#      the things the reader keeps. Downloads belongs here rather than   #}
-    {#      with the map because what it opens is a list of areas THIS        #}
-    {#      reader saved, managed exactly like the other three.               #}
-    {# The chevron collapses group 2 only. SNOW-664 had collapsed layers too, #}
-    {# leaving locate alone outside; "what is the map showing" is the other   #}
-    {# question a map always has to answer, so layers stays out with locate.  #}
-    {# See docs/decisions/map-controls-are-two-groups-without-an-on-map-marker.md. #}
-    {# data-expanded drives the collapsible group below. Server-rendered      #}
-    {# "true" so the controls are discoverable on a first visit and present   #}
-    {# with JS disabled; mapControlsCollapseInit re-reads the persisted       #}
-    {# preference from localStorage on boot.                                  #}
-    <div class="map-controls-br" id="map-controls-br" data-expanded="true">
-        {# Group 1, "the map": locate + layers in one capsule. Never inside   #}
-        {# #map-controls-collapsible, so the chevron cannot hide either.      #}
+    {# Bottom-right control column — one glass capsule (.map-control-group  #}
+    {# in static/css/map.css — one shared background, border and shadow,    #}
+    {# hairlines between the buttons, no gap): THE MAP — locate, layers and #}
+    {# the 3D switch. Where you are, and what the map is drawing. Always on #}
+    {# screen. map.js binds by id, so the ordering is DOM-only;             #}
+    {# #map-controls-br is on the click guard.                              #}
+    {#                                                                      #}
+    {# What the reader keeps — places, routes, trips, observations and      #}
+    {# downloads — is the Saved rail on the left (SNOW-1520, included after #}
+    {# this column). The "yours" capsule and the chevron that folded it are #}
+    {# gone with it. See                                                    #}
+    {# docs/decisions/map-controls-are-two-groups-without-an-on-map-marker.md #}
+    {# and docs/decisions/a-short-viewport-folds-saved-into-a-flyout.md.    #}
+    <div class="map-controls-br" id="map-controls-br">
+        {# "The map": locate + layers (+ 3D) in one capsule.                  #}
         <div class="map-control-group" id="map-control-group-map" data-control-group="map">
             {# SNOW-328: "Locate me" roundel — triggers the MapLibre       #}
             {# GeolocateControl to pan/zoom to the user's position once.  #}
@@ -465,164 +455,6 @@ Optional context:
                     </button>
                 </div>
             {% endif %}
-        </div>
-        {# Group 2, "yours", in the collapsible wrapper. The chevron at the     #}
-        {# foot reveals and hides this capsule alone, easing out of the toggle. #}
-        {# The wrapper is what animates (height, clipped by overflow) and the   #}
-        {# inner — which IS the capsule — holds the flex column, because a      #}
-        {# height transition needs a fixed-height box wrapping an auto-height   #}
-        {# one. The inner's children are the capsule's buttons and nothing      #}
-        {# else: mapControlsCollapseInit counts them for the open height.       #}
-        <div id="map-controls-collapsible">
-            <div
-                class="map-controls-collapsible-inner map-control-group"
-                id="map-control-group-yours"
-                data-control-group="yours"
-            >
-                {# SNOW-414: the star — rendered regardless of authentication     #}
-                {# state, so anonymous visitors see the affordance and get a       #}
-                {# sign-in CTA on tap (favourites.js branches on                    #}
-                {# data-favourites-eligible).                                       #}
-                {# SNOW-1481: it opens SAVED — Places, Routes, Trips, Observations #}
-                {# and a +, the panel the installed app's Saved tab opens — on the  #}
-                {# tab last used (static/js/saved_panel.js owns the click). Saved   #}
-                {# is four lists and no one layer, so the star carries no           #}
-                {# data-overlay-shown. aria-expanded is true while Saved is open on #}
-                {# Places or Trips, and map.css inverts the roundel then (SNOW-1516; #}
-                {# Routes and Observations invert their own roundels). The id is   #}
-                {# unchanged: favourites.js reads its data-* and map_help.js        #}
-                {# targets it.                                                      #}
-                <div class="map-utility-pill map-utility-pill--favourite">
-                    <button
-                        id="favourite-add-btn"
-                        type="button"
-                        class="map-utility-button hover-affordance"
-                        data-favourite-create-url="{{ favourite_create_url }}"
-                        data-favourite-places-url="{{ favourite_places_url }}"
-                        data-favourite-rename-url-template="{{ favourite_rename_url_template }}"
-                        data-favourite-delete-url-template="{{ favourite_delete_url_template }}"
-                        data-favourites-eligible="{{ favourites_eligible|yesno:'true,false' }}"
-                        data-signin-url="{{ favourites_signin_url }}"
-                        aria-label='{% trans "Saved" %}'
-                        aria-expanded="false"
-                    >
-                        {# The star's paths live in includes/_icon_favourite.html. #}
-                        {# An outline, open or shut: SNOW-1516 inverts the open    #}
-                        {# roundel rather than filling its star.                   #}
-                        {% include "includes/_icon_favourite.html" with size=18 svg_class="map-saved-star" only %}
-                    </button>
-                </div>
-                {# SNOW-333: field-report / observations roundel — folded into the      #}
-                {# bottom-right stack (was an independently-positioned pill) so the      #}
-                {# stack bottom-anchors as one unit. report.js binds #report-btn by id,  #}
-                {# so the relocation is DOM-only.                                        #}
-                {# SNOW-658: it opens a PANEL now — the user's own reports, a "Report    #}
-                {# an observation" CTA, and the "Show community reports on the map"      #}
-                {# switch that used to be a layers-menu row — rather than jumping        #}
-                {# straight into the GPS-fix flow. The id is unchanged; the label is.    #}
-                <div class="map-utility-pill map-report-control">
-                    <button
-                        id="report-btn"
-                        type="button"
-                        class="map-utility-button hover-affordance"
-                        data-report-form-url="{{ report_form_url }}"
-                        data-report-list-url="{{ report_list_url }}"
-                        data-report-eligible="{{ report_eligible|yesno:'true,false' }}"
-                        data-report-unverified="{{ report_unverified|yesno:'true,false' }}"
-                        data-signin-url="{{ report_signin_url }}"
-                        aria-label='{% trans "Observations" %}'
-                        {# SNOW-1516: true while Saved › Observations or a direct #}
-                        {# report form is open (static/js/saved_panel.js paints  #}
-                        {# it), and map.css inverts the roundel then.            #}
-                        aria-expanded="false"
-                        {# SNOW-658: see #favourite-add-btn above — same          #}
-                        {# attribute, same meaning, same painter.                 #}
-                        data-overlay-shown="false"
-                    >
-                        {# SNOW-658: the triangle's paths live in                #}
-                        {# includes/_icon_observation.html — the field-          #}
-                        {# observation panel this roundel opens carries the same #}
-                        {# mark in its header (its only identity mark), and one  #}
-                        {# glyph rendered in two places needs one source.        #}
-                        {% include "includes/_icon_observation.html" with size=18 only %}
-                    </button>
-                </div>
-                {# SNOW-686: saved-routes roundel — the fourth UGC control, opening a    #}
-                {# panel listing the user's imported GPX routes with a file picker to    #}
-                {# add one. Sits after the field-observation roundel and before the      #}
-                {# help "?" , which stays last (see its own note below).                 #}
-                {#                                                                       #}
-                {# Ungated since SNOW-724 retired the ``routes`` rollout flag, as is     #}
-                {# the surface partial that pairs with it                                #}
-                {# (public/partials/_routes_surface.html, included from map.html), so   #}
-                {# the roundel can never render without the sheet it opens.              #}
-                {#                                                                       #}
-                {# Rendered regardless of AUTHENTICATION state, so a signed-out visitor  #}
-                {# sees the affordance and gets a sign-in CTA on tap (routes.js branches #}
-                {# on data-routes-eligible, mirroring #favourite-add-btn's               #}
-                {# data-favourites-eligible anon branch).                                #}
-                {#                                                                       #}
-                {# SNOW-687: this roundel now carries `data-overlay-shown` like the       #}
-                {# other three — the routes overlay exists, and                          #}
-                {# map_roundel_overlay_state.js paints it here from                       #}
-                {# window.pwaRoutesOverlay.isVisible(), into the aria-label (no visual    #}
-                {# marker: the on-map ring was dropped by design).                        #}
-                <div class="map-utility-pill map-utility-pill--route">
-                    <button
-                        id="route-add-btn"
-                        type="button"
-                        class="map-utility-button hover-affordance"
-                        data-route-create-url="{{ route_create_url }}"
-                        data-route-list-url="{{ route_list_url }}"
-                        data-route-rename-url-template="{{ route_rename_url_template }}"
-                        {# SNOW-764. Two eligibility attributes now, because #}
-                        {# they answer two questions that used to be one:     #}
-                        {# `routes-eligible` is "is there a routes list for   #}
-                        {# this request", which an anonymous visitor holding  #}
-                        {# a followed share link now satisfies, and           #}
-                        {# `routes-upload-eligible` is "may this request      #}
-                        {# upload", which stays authentication. routes.js     #}
-                        {# reads both: the first decides whether to load rows #}
-                        {# at all, the second the add CTA and the sign-in     #}
-                        {# prompt.                                            #}
-                        data-routes-eligible="{{ routes_eligible|yesno:'true,false' }}"
-                        data-routes-upload-eligible="{{ routes_upload_eligible|yesno:'true,false' }}"
-                        data-route-share-url-template="{{ route_share_url_template }}"
-                        data-signin-url="{{ routes_signin_url }}"
-                        aria-label='{% trans "Your routes" %}'
-                        {# SNOW-1516: true while Saved › Routes is open         #}
-                        {# (static/js/saved_panel.js paints it), and map.css    #}
-                        {# inverts the roundel then.                            #}
-                        aria-expanded="false"
-                        {# SNOW-687: see #favourite-add-btn above — same          #}
-                        {# attribute, same meaning, same painter. Server-rendered #}
-                        {# false because that is the truth with JS off.           #}
-                        data-overlay-shown="false"
-                    >
-                        {# The track glyph lives in includes/_icon_route.html — the   #}
-                        {# panel this roundel opens carries the same mark in its      #}
-                        {# header (its only identity mark), and one glyph rendered in  #}
-                        {# two places needs one source.                               #}
-                        {% include "includes/_icon_route.html" with size=18 only %}
-                    </button>
-                </div>
-                {# SNOW-522: "Download this area" — a user-framed custom-area    #}
-                {# basemap download, taking the slot the per-region download     #}
-                {# control (_map_download_control.html) vacated when it moved    #}
-                {# back to the ribbon header (public/partials/_season_ribbon.html). #}
-                {# Always rendered (no focused-region dependency, unlike its      #}
-                {# sibling there), so the group's height never changes under the  #}
-                {# user. See public/partials/_map_custom_download_control.html.   #}
-                {# LAST in the "yours" capsule: the areas it lists are the        #}
-                {# reader's own, like the three above it.                         #}
-                {% include "public/partials/_map_custom_download_control.html" %}
-                {# SNOW-794: the help roundel LEFT this stack. Everything in the       #}
-                {# bottom-right column changes what the map is showing — layers,       #}
-                {# basemap, bulletin opacity, downloads, the UGC pins. Help changes    #}
-                {# nothing; it explains. It now sits in the bottom-left row with the   #}
-                {# legend and the date, which is the other thing there that describes  #}
-                {# the map rather than altering it.                                     #}
-            </div>
         </div>
         {# SNOW-664: the layers menu is a child of .map-controls-br, NOT of the #}
         {# #basemap-pill it belongs to. The pill sat in #map-controls-collapsible #}
@@ -1138,33 +970,11 @@ Optional context:
                 </li>
             </ul>
         </div>
-        {# Expand/collapse the group above. Anchored at the foot of the stack  #}
-        {# so it never moves — the group grows and shrinks upward out of it.   #}
-        {# aria-controls/aria-expanded are kept in sync by                     #}
-        {# mapControlsCollapseInit, which also persists the choice.            #}
-        <button
-            type="button"
-            id="map-controls-toggle"
-            class="map-utility-pill map-controls-toggle hover-affordance"
-            aria-controls="map-controls-collapsible"
-            aria-expanded="true"
-            aria-label='{% trans "Hide map controls" %}'
-        >
-            <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-            >
-                <path d="m6 15 6-6 6 6" />
-            </svg>
-        </button>
     </div>
+    {# SNOW-1520: the Saved rail — one roundel per Saved tab, in the tabs'  #}
+    {# order, down the map's left side under search; on a short viewport  #}
+    {# one star that opens them as a row. See the partial.                 #}
+    {% include "public/partials/_map_saved_rail.html" %}
     {% comment %}
     Map info panel (SNOW-38, redesigned SNOW-230; two tiers since
     3 Nov 2026). The (i) toggle opens a card of two pages:
@@ -1722,7 +1532,7 @@ Optional context:
         SNOW-794 turned this cluster from a row into a column so these two can
         share a line while the legend and help sit above them. The row is
         `align-self: stretch`, so the scrubber fills everything from the date
-        control out to the bottom-right chevron — the empty strip left once
+        control out to the bottom-right column — the empty strip left once
         both clusters dropped to the map's own bottom edge.
         {% endcomment %}
         <div id="map-date-row" class="map-date-row">
@@ -2154,18 +1964,21 @@ Optional context:
                 {% trans "Switch the base map, choose what is drawn over it, and set how strongly the danger colours show." %}
             </p>
         </li>
-        {# The "yours" capsule as ONE step: four lists of what you have saved, #}
-        {# each with its own Show on the map switch (SNOW-658). The glyphs are #}
-        {# the roundels' own partials, so a row names the button it describes, #}
-        {# and data-help-names says which: tests/public/test_help.py holds    #}
-        {# every roundel to a step that targets or names it.                  #}
+        {# The Saved rail as ONE step (SNOW-1520; the "yours" capsule's step  #}
+        {# before it, SNOW-1118): five lists of what you have saved, a row     #}
+        {# each in the rail's order. The glyphs are the roundels' own          #}
+        {# partials, so a row names the button it describes, and               #}
+        {# data-help-names says which: tests/public/test_help.py holds every   #}
+        {# roundel to a step that targets or names it. On a short viewport the #}
+        {# rail is the star alone, and the ring falls on it. The copy and the  #}
+        {# tour's order for the new layout are SNOW-1525's.                    #}
         <li
-            data-help-target="#map-control-group-yours"
+            data-help-target="#map-saved-rail"
             data-help-chapter="yours"
             data-help-title='{% trans "Your things" %}'
         >
             <p data-help-body>
-                {% trans "Four lists of what you have saved. Each one has a Show on the map switch." %}
+                {% trans "Five lists of what you have saved, each opened by its own roundel." %}
                 {% if not favourites_eligible %}
                     {% trans "Sign in to keep them." %}
                 {% endif %}
@@ -2173,17 +1986,20 @@ Optional context:
             <div data-help-extra>
                 <ul class="map-help-list">
                     <li data-help-names="#favourite-add-btn">
-                        {% include "includes/_icon_favourite.html" with size=16 only %}
-                        <span>{% blocktrans trimmed %}<b>Saved</b> places, routes, trips and
-                                observations{% endblocktrans %}</span>
-                    </li>
-                    <li data-help-names="#report-btn">
-                        {% include "includes/_icon_observation.html" with size=16 only %}
-                        <span>{% blocktrans trimmed %}<b>Observations</b> report what you see{% endblocktrans %}</span>
+                        {% include "includes/_icon_mountain.html" with size=16 only %}
+                        <span>{% blocktrans trimmed %}<b>Places</b> you keep an eye on{% endblocktrans %}</span>
                     </li>
                     <li data-help-names="#route-add-btn">
                         {% include "includes/_icon_route.html" with size=16 only %}
                         <span>{% blocktrans trimmed %}<b>Routes</b> GPX tracks you upload{% endblocktrans %}</span>
+                    </li>
+                    <li data-help-names="#trips-btn">
+                        {% include "includes/_icon_trip.html" with size=16 only %}
+                        <span>{% blocktrans trimmed %}<b>Trips</b> you plan on a route{% endblocktrans %}</span>
+                    </li>
+                    <li data-help-names="#report-btn">
+                        {% include "includes/_icon_observation.html" with size=16 only %}
+                        <span>{% blocktrans trimmed %}<b>Observations</b> report what you see{% endblocktrans %}</span>
                     </li>
                     <li data-help-names="#map-custom-download-control">
                         {% include "includes/_icon_downloads.html" with size=16 only %}
@@ -2792,19 +2608,13 @@ Optional context:
 {% trans "Nothing you have saved is removed." as basemap_download_sync_instead_body %}
 {% trans "Sync" as basemap_download_sync_instead_cta_label %}
 {% include "includes/_overlay_banner.html" with id="map-download-sync-instead" variant="floating" title=basemap_download_sync_instead_title title_id="map-download-sync-instead-title" body=basemap_download_sync_instead_body body_id="map-download-sync-instead-body" cta_id="map-download-sync-instead-cta" cta_label=basemap_download_sync_instead_cta_label dismissible=True aria_live="assertive" %}
-{# SNOW-620: strings templates for the three modules whose surface is this   #}
+{# SNOW-620: strings templates for the modules whose surface is this         #}
 {# partial. makemessages scans templates and Python, never JavaScript, so a  #}
 {# string a module writes into the DOM itself has to be rendered here to     #}
 {# reach the catalogue at all. Each module reads its own template back via   #}
 {# window.pwaStrings.read() and keeps the English literal as the fallback,   #}
 {# so a page that omits this partial still shows words. See                  #}
 {# static/js/i18n_strings.js.                                                #}
-<template id="map-controls-strings-template">
-    {# The expanded label is also rendered directly onto the button above    #}
-    {# (aria-label) for the pre-JS state; same msgid, so one catalogue entry.#}
-    <span data-string="collapse">{% trans "Hide map controls" %}</span>
-    <span data-string="expand">{% trans "Show map controls" %}</span>
-</template>
 {# The layers-menu sync dots. The layer / basemap / country groups keep      #}
 {# separate entries even where their English is identical: gettext dedupes   #}
 {# identical msgids so the repetition is free, and each row stays free to    #}
