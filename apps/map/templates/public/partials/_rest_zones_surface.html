@@ -50,7 +50,10 @@ Context expected:
             </div>
             <p data-rest-zone-status class="pt-2 text-sm font-medium text-text-1"></p>
         </div>
-        <dl class="space-y-3">
+        {# MID ends under the period and the restriction (SNOW-1524: mid #}
+        {# is set per kind, to fit what the sheet shows); FULL adds the   #}
+        {# rules link and the credit.                                      #}
+        <dl class="space-y-3" data-sheet-half>
             <div>
                 {% trans "Protected period" as rest_zone_period_label %}
                 {% include "includes/_meta_cell.html" with tag="dt" text=rest_zone_period_label only %}

@@ -12,18 +12,23 @@ next part of it:
   1. PEEK (``data-sheet-peek``, which is where map_sheet.js measures the
      peek height to; its own partial, ``_region_sheet_peek.html``, because
      the surface renders it a second time, empty, for the page to fill
-     before this body arrives) — the header ROW: the danger tile, the
-     region's name, the pin and download controls and the ×; then where
-     the region is, the breadcrumb (Hugo, 21 Oct, had taken the code,
-     level and area out of the header). The day has no row of its own:
-     the body's dated section headers name it (includes/_dated_eyebrow.html;
-     Hugo, 29 Oct 2026, retiring the "Data from <day>" row). The name truncates rather
-     than wraps, because a peek that grows a line for a long name stops
-     being a peek (Hugo's review, 16 Oct). The header is also
-     ``data-sheet-drag``, so the reader can drag the sheet by it as well as
-     by the handle; its buttons keep their own press.
-  2. HALF and FULL — the region's bulletin for the
-     day: the bulletin page's own body, ``public/partials/_region_body.html``
+     before this body arrives) — the header ROW every object sheet draws
+     (SNOW-1524): the danger tile, the "Avalanche region" kind line, the
+     region's name and, as its one detail line, where the region is (the
+     breadcrumb; Hugo, 21 Oct, had taken the code, level and area out of
+     the header), then the "…" menu (Save, Download, Share) and the ×.
+     The day has no row of its own: the body's dated section headers
+     name it (includes/_dated_eyebrow.html; Hugo, 29 Oct 2026, retiring
+     the "Data from <day>" row). The name truncates rather than wraps,
+     because a peek that grows a line for a long name stops being a peek
+     (Hugo's review, 16 Oct). The header is also ``data-sheet-drag``, so
+     the reader can drag the sheet by it as well as by the handle; its
+     buttons keep their own press.
+  2. HALF, where the sheet opens (SNOW-1524), and FULL — the region's
+     bulletin for the day. HALF marks no ``data-sheet-half``: it is the
+     bulletin's top, up to half the screen, which is what this kind's mid
+     fits (map_sheet.js). The bulletin is the bulletin page's own body,
+     ``public/partials/_region_body.html``
      (SNOW-1164). On a phone the sheet at full height covers the screen, so
      the sheet IS the page rather than a summary with a link on to it. FULL
      on every day, bulletin or not: FULL fits its content (map_sheet.js),
@@ -34,12 +39,13 @@ next part of it:
      to its resort page that, on the map, opens the resort's own sheet
      instead (SNOW-1161, map_region_sheet.js).
 
-THE PIN AND DOWNLOAD BUTTONS ARE PROXIES. Each one presses the roundel of
-the same name in the ribbon header (``#map-region-pin-control``,
-``#map-download-control``), and map_region_sheet.js copies that roundel's
-state onto it. The roundels stay the one owner of each verb, so the sheet's
-star and the header's star are the same fact and cannot disagree. The
-labels rendered here are what shows before the first copy.
+SAVE AND DOWNLOAD ARE PROXIES. Each item of the header's "…" menu presses
+the roundel of the same name in the ribbon header
+(``#map-region-pin-control``, ``#map-download-control``), and
+map_region_sheet.js copies that roundel's state onto it. The roundels stay
+the one owner of each verb, so the sheet's Save and the header's star are
+the same fact and cannot disagree. Share hands over the region's evergreen
+page (``share_url``).
 
 Context:
   region         — MicroRegion, with subregion__major select_related.
@@ -48,6 +54,7 @@ Context:
   target_date    — The day the map is showing.
   country_name   — "Switzerland" and so on.
   covered        — Whether any provider ever rates this region.
+  share_url      — The region's evergreen page, for the menu's Share.
   provider_name  — The provider that does not publish here, for the
                    uncovered line.
   resorts        — Resort rows in the region, possibly empty.

@@ -265,7 +265,8 @@
         visibility: hidden;
     }
 
-    /* PEEK is the title and the meta line (2026-10-31), so below it the
+    /* PEEK is the header (2026-10-31; the one peek height every sheet
+       shares, --map-sheet-peek, SNOW-1524), so below it the
        claim's buttons and the profile are covered too, and a covered
        button must not take a tap or a tab stop. Hidden rather than taken
        out of the flow, so HALF still measures down to the point header. */

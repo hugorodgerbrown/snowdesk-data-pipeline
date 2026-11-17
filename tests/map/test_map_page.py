@@ -1499,6 +1499,25 @@ def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
 
 
 @pytest.mark.django_db
+def test_rest_zone_mid_ends_under_the_period_and_restriction() -> None:
+    """SNOW-1524: mid is set per kind; a rest zone's stops above its rules
+    link and credit, which full adds.
+    """
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    match = re.search(
+        r'<template id="rest-zone-body-template">(.*?)</template>', content, re.S
+    )
+    assert match is not None
+    body = match.group(1)
+    marker = re.search(r"<dl\b[^>]*data-sheet-half[^>]*>", body)
+    assert marker is not None
+    assert body.count("data-sheet-half") == 1
+    assert body.index("data-rest-zone-period") < body.index("data-rest-zone-rules")
+    assert marker.start() < body.index("data-rest-zone-period")
+
+
+@pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_layers_menu_marks_its_zoom_limited_rows() -> None:
     """SNOW-1280: each zoom-limited row carries its gate key and an empty,

@@ -280,6 +280,15 @@ class TestPeek:
         assert response.context["share_url"] == expected
         assert "2026-02-03" not in response.context["share_url"]
 
+    def test_mid_is_the_bulletins_top(self, client: Client) -> None:
+        """SNOW-1524: the region's mid marks nothing — it is the bulletin's
+        top, up to half the screen (map_sheet.js's cap).
+        """
+        region = MicroRegionFactory.create()
+        _rated_today(region)
+        content = _get(client, _url(region.region_id.lower())).content.decode()
+        assert "data-sheet-half" not in content
+
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
         """SNOW-1524: tile, kind label, name, one detail line, then the menu."""
         region = MicroRegionFactory.create(name="Martigny-Verbier")
