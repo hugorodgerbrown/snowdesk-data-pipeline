@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # Glossary — domain terms to code symbols
@@ -329,6 +329,7 @@ Which coordinate on which model is exact, approximate or derived:
 | Shell | The pages and scripts the service worker precaches so the app opens with no signal — the map page and `/offline/`, re-warmed after every activation. Its cache name is derived from the served file's hash, never bumped by hand (SNOW-590) | `SHELL_PAGES` / `_rewarmShell` / `CACHE_VERSION` in `static/js/sw.js`; `serve_sw` in `apps/public/views.py`; [the-shell-is-rewarmed-after-an-activation.md](decisions/the-shell-is-rewarmed-after-an-activation.md) |
 | Update banner | The one visible sign of a service-worker update, shown only for a worker that is STUCK — a routine update applies silently on the next fresh tab or when the page is hidden | `window.pwaUpdateBanner`, `queueSilentUpdate` / `applyWaitingWorker` / `shellIsStale` / `workerIsStuck` in `static/js/sw_register.js`; the `shell` field of `/api/version`; [service-worker-updates-apply-silently.md](decisions/service-worker-updates-apply-silently.md) |
 | Warm cache | Asking the worker to fetch a URL list into the cache ahead of need — what a download run and the offline report both call | `window.pwaWarmCache` in `static/js/sw_register.js` |
+| Install moment | A point where installing the app helps a signed-in phone reader, and the only time Snowdesk asks: `alerts` (alerts on an iPhone in Safari), `download`, `saved` (a new pin or trip), `visit` (the third in 14 days) and `menu` (the reader asking). One per visit, never on a first visit, mid-task or offline; each `pwa.install.prompted` names its moment (SNOW-1513) | `momentAllowed` in `static/js/pwa_install_core.js` (`window.pwaInstallCore`); `window.pwaInstall.offer` in `static/js/pwa_install.js`; `templates/includes/_pwa_install_prompt.html`, `_pwa_install_nudge.html`, `_pwa_first_launch.html` |
 | Network mode | The user's standing instruction about the connection as one VALUE — `'offline-forced'` means spend nothing, and the worker keeps that promise on every read path; the switch out of it is on the offline page itself (SNOW-922) | `window.pwaNetworkMode` in `static/js/pwa_network_mode.js`; [the-way-out-of-offline-mode-is-on-the-page-it-strands-you-on.md](decisions/the-way-out-of-offline-mode-is-on-the-page-it-strands-you-on.md) |
 | IndexedDB layer | The one client database — schema version, upgrades and the named stores (`meta:app`, `queue:mutations`, `queue:events`, `log:debug`, `data:*`) every other module reads through | `window.pwaDb` in `static/js/db.js`; [indexeddb-scaffolding.md](indexeddb-scaffolding.md) |
 | Mutation queue | Writes made offline, held in `queue:mutations` and replayed with exponential backoff and one `Idempotency-Key` per mutation across every retry (SNOW-376) | `window.pwaMutationQueue` in `static/js/mutation_queue.js`; `static/js/mutation_queue_core.js`; [mutation-queue.md](mutation-queue.md) |
