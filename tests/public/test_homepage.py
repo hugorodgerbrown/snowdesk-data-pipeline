@@ -135,10 +135,14 @@ class TestHomepage3dBranding:
 
     @override_flag("map_3d", active=True)
     @override_flag("map_modes", active=False)
-    def test_the_card_renders_between_the_hero_and_the_daily_read(
+    def test_the_card_renders_between_the_daily_read_and_the_features(
         self, client: Client
     ) -> None:
-        """With map_3d alone, signed in: the card, in place, with its copy and CTA."""
+        """With map_3d alone, signed in: the card, in place, with its copy and CTA.
+
+        Today's conditions lead: the daily read sits above the 3D card (Hugo,
+        2026-11-17).
+        """
         self._rated_day()
         client.force_login(UserFactory.create())
         body = client.get("/").content.decode()
@@ -146,8 +150,8 @@ class TestHomepage3dBranding:
         assert 'data-testid="wordmark-3d"' in body
         assert (
             body.index('id="home-heading"')
-            < body.index('data-testid="home-3d-card"')
             < body.index('data-testid="home-daily-read"')
+            < body.index('data-testid="home-3d-card"')
             < body.index('data-testid="home-features"')
         )
         card = self._card(body)
