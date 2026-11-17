@@ -324,6 +324,9 @@ def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
         assert f'aria-label="{label}"' in roundel, control
         assert 'aria-expanded="false"' in roundel, control
         assert f'aria-controls="{sheet}"' in roundel, control
+        # All five behave alike, so they announce alike: none claims a popup.
+        opening = roundel[: roundel.index(">")]
+        assert "aria-haspopup" not in opening, control
         assert roundel.count("<svg") == 1, control
         if path:
             assert path in roundel, control

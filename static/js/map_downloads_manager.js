@@ -17,9 +17,9 @@
  * registry, and ``window.pwaDownloadsSheet`` (``{open, close, isOpen}``)
  * is the controller saved_panel.js switches to. Every way in from outside
  * Saved goes through ``window.pwaSavedPanel.switchTo('downloads')``:
- * ``#map-custom-download-control`` (the bottom-right roundel —
- * public/partials/_map_custom_download_control.html; its click handler in
- * map_custom_download.js calls ``window.pwaDownloadsManager.toggle()``),
+ * ``#map-custom-download-control`` (the Saved rail's Downloads roundel —
+ * public/partials/_map_custom_download_control.html; since SNOW-1520 its
+ * click belongs to saved_panel.js, ``window.pwaSavedPanel.openAt``),
  * the layers menu's Downloaded areas row and the account menu's Downloads
  * (``[data-downloads-open]``, public/partials/_map_layers_downloads_row.html),
  * the restore notice, the region control's Sync confirm
@@ -2934,7 +2934,8 @@
   /**
    * Open Saved › Downloads, or close it when it is already open (SNOW-658).
    *
-   * What ``#map-custom-download-control`` calls. A roundel that opens a
+   * What ``#map-custom-download-control`` called until SNOW-1520, when
+   * saved_panel.js took that roundel's tap (``openAt('downloads')``). A roundel that opens a
    * surface closes it on the second tap — the layers pill has always
    * behaved that way, and Hugo's report is that the panels should behave
    * alike.
