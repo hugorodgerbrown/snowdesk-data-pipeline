@@ -4427,7 +4427,7 @@ html[data-route-drawing] #map-slopes-notice {
 
 /* No dark-mode colours here, and none further down since SNOW-1334: the
    map surface stays light in both themes (src/css/main.css 1c), so this
-   star and the download arrow beside it in .ribbon-header take the same
+   star and the download control beside it in .ribbon-header take the same
    light ink in dark mode too. They once drifted apart — this control
    shipped with its own --ink / --muted pair while the arrow had a dark
    override, so in dark mode the star was near-black on dark glass (Hugo's

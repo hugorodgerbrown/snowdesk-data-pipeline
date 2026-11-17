@@ -512,14 +512,8 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("danger", "Avalanche bulletin — a warning triangle", 18),
     _icon(
-        "download_arrow",
-        "Fetch this area — an arrow onto a line",
-        17,
-        why="the design's row-action glyph size",
-    ),
-    _icon(
         "downloads",
-        "Offline downloads — a viewfinder, the downloads roundel",
+        "Downloads — a frame, on the downloads roundel and every download control",
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
