@@ -121,6 +121,10 @@ class TestTheRailShipsWithTheMap:
         assert title is not None
         assert "text-lg" in title.group(0)
 
+    def test_it_opens_at_half(self, client: Client) -> None:
+        """SNOW-1524: every object sheet opens at half; the route's did."""
+        assert 'data-detent-initial="half"' in _opening_tag(_rail(_home(client)))
+
     def test_the_meta_line_is_not_its_own_peek(self, client: Client) -> None:
         """SNOW-1524: the rail peeks at the shared height, like every sheet."""
         meta = re.search(r"<p\b[^>]*data-route-rail-meta[^>]*>", _rail(_home(client)))
