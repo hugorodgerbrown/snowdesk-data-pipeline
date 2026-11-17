@@ -192,7 +192,7 @@ function buildFixture() {
          every one of these to bind at all (map_custom_download.js:150) —
          without them the roundel below (the "the custom roundel stays
          monochrome" describe block) has nothing to render onto. -->
-    <button id="map-custom-download-control" type="button"></button>
+    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"></button>
     <div id="map-frame-overlay" hidden>
       <div id="map-frame-instruction"></div>
       <div id="map-frame-area">

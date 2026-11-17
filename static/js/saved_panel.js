@@ -10,21 +10,21 @@
  * switched by the tabs each renders in its header
  * (includes/_saved_tabs.html). SNOW-1479 built it for the
  * installed phone app's Saved tab, inside static/js/app_tabbar.js; this
- * module is that logic moved out, so the star roundel (#favourite-add-btn)
- * opens the same panel on a desktop and in a phone browser. The tab bar
- * calls it for its Saved tab.
+ * module is that logic moved out, so the Saved rail
+ * (public/partials/_map_saved_rail.html) opens the same panel on a desktop
+ * and in a phone browser. The tab bar calls it for its Saved tab.
  *
- *   - THE STAR TOGGLES SAVED. Shut, it opens on the tab last chosen
- *     (sessionStorage, for the session), Places at first; open, it closes
- *     whichever sheet is showing.
+ *   - EACH RAIL ROUNDEL OPENS ITS TAB (SNOW-1520). The five roundels carry
+ *     `data-saved-choice`; a tap opens Saved at that tab (`openAt`), in
+ *     place if Saved is open on another, and a tap on the roundel already
+ *     inverted closes it. This module owns those clicks: favourites.js,
+ *     routes.js, report.js and map_custom_download.js bind none of their
+ *     own, so no two handlers compete for one tap.
  *   - THE TAB ON SHOW OWNS A ROUNDEL (SNOW-1516). `aria-expanded` is true
- *     on the roundel for the Saved tab showing, and map.css inverts that
- *     roundel: the star for Places and Trips, Routes (#route-add-btn) for
- *     Routes, the binoculars (#report-btn) for Observations, the frame
- *     (#map-custom-download-control) for Downloads (SNOW-1518). A tab
- *     switch moves it. A direct report form lights the binoculars too: it
- *     is the binoculars' sheet, though not Saved. Only this module paints
- *     the four, so they can never disagree.
+ *     on the rail roundel for the Saved tab showing, and map.css inverts
+ *     it. A tab switch moves it. A direct report form lights the
+ *     binoculars too: it is the binoculars' sheet, though not Saved. Only
+ *     this module paints the five, so they can never disagree.
  *   - A TAB SWITCHES IN PLACE. Choosing another Saved tab (`saved-tab`
  *     radios) closes one sheet as it opens its sibling in the same task, so
  *     only the content changes; `data-saved-go` does the same from a
@@ -41,15 +41,15 @@
  *     (map_downloads_manager.js), and a switch to it makes no request, so
  *     the tab works offline from the cached map page.
  *   - OPENED FROM OUTSIDE ON A TAB. `switchTo(choice)` with Saved shut
- *     opens it on that tab, rising as the star's open does: the frame
- *     roundel, the layers menu's and the account menu's Downloads, the
- *     restore notice and ?panel=downloads all open Saved › Downloads so.
+ *     opens it on that tab, rising as a roundel's open does: the layers
+ *     menu's and the account menu's Downloads, the restore notice and
+ *     ?panel=downloads all open Saved › Downloads so.
  *   - A DIRECT REPORT FORM IS NOT SAVED. The hold bar's Report and a
  *     region's "Report what you see" open the report form straight in the
  *     report sheet (report.js), marking it `data-report-direct`; that sheet
- *     is not Saved › Observations until Saved opens it, so the star stays
- *     unlit over it (the binoculars light instead). The binoculars open
- *     Saved › Observations itself (SNOW-1515).
+ *     is not Saved › Observations until Saved opens it (the binoculars
+ *     light over it all the same, and a tap on them closes it). The
+ *     binoculars open Saved › Observations itself (SNOW-1515).
  *   - The five sheets' `hidden` attribute is watched, so however a sheet
  *     opens or closes (its ×, Escape, a row handing off to the map) the
  *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
@@ -92,21 +92,18 @@
   }).filter(Boolean);
   if (!sheets.length) return;
 
-  var star = document.getElementById('favourite-add-btn');
-
   /**
-   * The roundel each Saved tab lights while it is on show (SNOW-1516).
+   * The rail's roundels (SNOW-1520), one per Saved tab, each naming its
+   * choice in `data-saved-choice`. Read when painted, so a rail rendered
+   * after this module (a test fixture) is still found.
    *
-   * @type {Record<SavedChoice, string>}
+   * @returns {Array<HTMLElement>}
    */
-  var ROUNDEL_IDS = {
-    places: 'favourite-add-btn',
-    routes: 'route-add-btn',
-    trips: 'favourite-add-btn',
-    observations: 'report-btn',
-    downloads: 'map-custom-download-control',
-  };
-  var ROUNDELS = ['favourite-add-btn', 'route-add-btn', 'report-btn', 'map-custom-download-control'];
+  function roundels() {
+    return /** @type {Array<HTMLElement>} */ (
+      Array.prototype.slice.call(document.querySelectorAll('[data-saved-choice]'))
+    );
+  }
 
   /**
    * The controller behind one Saved choice, or null where the map does not
@@ -215,10 +212,46 @@
     });
   }
 
-  /** What a tap on the star does. */
+  /** Open Saved on the remembered tab, or close it: the tab bar's Saved. */
   function toggle() {
     if (isOpen()) close();
     else open();
+  }
+
+  /**
+   * Open Saved at `choice` (SNOW-1520): from shut, rising, at once; open on
+   * another tab, in place (`switchTo`). On show already: nothing.
+   *
+   * @param {SavedChoice} choice
+   */
+  function openAt(choice) {
+    if (!controllerFor(choice) || showing(choice)) return;
+    if (isOpen()) {
+      switchTo(choice);
+      return;
+    }
+    remember(choice);
+    openOn(choice);
+  }
+
+  /**
+   * What a tap on a rail roundel does: open Saved at its tab, or, on the
+   * roundel already inverted, close what it lit — the Saved tab, or the
+   * direct report form the binoculars light.
+   *
+   * @param {SavedChoice} choice
+   */
+  function tapRoundel(choice) {
+    if (litChoice() !== choice) {
+      openAt(choice);
+      return;
+    }
+    if (isOpen()) {
+      close();
+      return;
+    }
+    var controller = controllerFor(choice);
+    if (controller) controller.close();
   }
 
   /**
@@ -271,38 +304,44 @@
     if (isChoice(choice)) switchTo(choice);
   });
 
-  if (star) {
-    star.addEventListener('click', toggle);
-  }
+  // On each roundel rather than the document, as the star's was: it runs
+  // before MapSheet's click-outside listeners, which read a rail roundel as
+  // one of every Saved sheet's triggers (map_sheet.js, SAVED_ROUNDELS).
+  roundels().forEach(function (roundel) {
+    roundel.addEventListener('click', function () {
+      var choice = roundel.getAttribute('data-saved-choice');
+      if (isChoice(choice)) tapRoundel(choice);
+    });
+  });
 
   // ---------------------------------------------------------------------
   // The roundels, and the tab bar, follow the sheets however they change.
   // ---------------------------------------------------------------------
 
   /**
-   * The id of the roundel whose panel is open, or null: the Saved tab on
-   * show, or the binoculars over a direct report form.
+   * The choice whose roundel is lit, or null: the Saved tab on show, or
+   * the binoculars over a direct report form.
    *
-   * @returns {string|null}
+   * @returns {SavedChoice|null}
    */
-  function litRoundelId() {
+  function litChoice() {
     var choice = current();
-    if (choice) return ROUNDEL_IDS[choice];
+    if (choice) return choice;
     var report = controllerFor('observations');
-    if (report && report.isOpen()) return ROUNDEL_IDS.observations;
+    if (report && report.isOpen()) return 'observations';
     return null;
   }
 
   /**
-   * Paint `aria-expanded` on the four Saved roundels, true on the one
+   * Paint `aria-expanded` on the rail's five roundels, true on the one
    * whose panel is open, and tell the tab bar the sheets changed.
    */
   function paint() {
     var openNow = isOpen();
-    var lit = litRoundelId();
-    ROUNDELS.forEach(function (id) {
-      var roundel = document.getElementById(id);
-      if (roundel) roundel.setAttribute('aria-expanded', id === lit ? 'true' : 'false');
+    var lit = litChoice();
+    roundels().forEach(function (roundel) {
+      var choice = roundel.getAttribute('data-saved-choice');
+      roundel.setAttribute('aria-expanded', choice === lit ? 'true' : 'false');
     });
     document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: openNow } }));
   }
@@ -396,5 +435,6 @@
     isOpen: isOpen,
     toggle: toggle,
     switchTo: switchTo,
+    openAt: openAt,
   });
 }());

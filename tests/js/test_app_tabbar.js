@@ -27,7 +27,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MARKUP = `
-  <button id="favourite-add-btn" data-favourites-eligible="true"></button>
+  <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="true"></button>
   <button id="map-today-panel-toggle"><span data-today-dot hidden></span></button>
   <div data-app-tabbar data-app-tabbar-on-map>
     <button data-app-tab="map" aria-current="page">Map</button>

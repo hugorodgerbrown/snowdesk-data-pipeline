@@ -1468,22 +1468,11 @@
     });
   }
 
-  // SNOW-634: the roundel now opens the downloads sheet unconditionally —
-  // no busy guard (framing hides #map-controls-br, the roundel's own
-  // container, for as long as it is open, so this can never be clicked
-  // mid-run anyway) and no offline guard (the sheet lists and deletes
-  // offline, which is exactly when storage pressure is felt). Confirming
-  // a NEW download is still gated on connectivity, both by the sheet's own
-  // add-trigger and by this overlay's own Download button.
-  // SNOW-658: `toggle()`, not `open()` — a second tap on the roundel closes
-  // the sheet it opened, matching the layers pill and the other two panel
-  // roundels. `open()` re-rendered an already-open sheet, so the tap read as
-  // doing nothing.
-  // SNOW-1518: the sheet is Saved › Downloads, so `toggle()` opens Saved on
-  // that tab (window.pwaSavedPanel.switchTo('downloads')), or closes it.
-  btn.addEventListener('click', () => {
-    window.pwaDownloadsManager?.toggle();
-  });
+  // SNOW-1520: the roundel binds no click of its own. It is the Saved
+  // rail's Downloads (SNOW-634 made it open the downloads sheet, SNOW-1518
+  // made that sheet Saved › Downloads), and static/js/saved_panel.js owns
+  // its tap: openAt('downloads'), or a close on the inverted roundel. It
+  // stays this module's config carrier.
 
   confirmBtn.addEventListener('click', () => handleConfirm());
 

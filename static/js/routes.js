@@ -459,25 +459,17 @@
     loadRows();
   });
 
-  // The roundel TOGGLES, matching the layers pill and the other three UGC
-  // roundels — a second tap on the control that opened the panel closes it.
-  // Bound on the button, so it runs before MapSheet's own document-level
-  // click-outside handler, which then sees a closed sheet and does nothing.
-  /** Open the sheet on its list — what a roundel tap does when it is shut.
+  // SNOW-1520: the roundel binds no click of its own. It is the Saved
+  // rail's Routes, and static/js/saved_panel.js owns its tap (openAt, or a
+  // close on the inverted roundel), opening this sheet through
+  // window.pwaRoutesSheet below.
+  /** Open the sheet on its list — what Saved › Routes opens.
    * @returns {void}
    */
   function openSheet() {
     controller.open();
     showListPanel();
   }
-
-  btn.addEventListener('click', function () {
-    if (controller.isOpen()) {
-      closeSheet();
-      return;
-    }
-    openSheet();
-  });
 
   // SNOW-803: the sheet-level bridge, read by static/js/map.js to honour a
   // ``/?panel=routes`` arrival — what /account/routes/ redirects to now.

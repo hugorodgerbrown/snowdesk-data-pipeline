@@ -713,17 +713,10 @@
   // SNOW-1515: the roundel opens Saved › Observations for everyone — the
   // reader's own reports and the add button that starts one, or, for a
   // visitor who cannot report, the gate that says why (sign in, or verify
-  // an email) with a × to close it (SNOW-474). It still TOGGLES, as
-  // SNOW-658 made it: a second tap closes whatever the sheet holds. Bound
-  // on the button, so it runs before MapSheet's own document-level
-  // click-outside handler, which then sees a closed sheet and does nothing.
-  btn.addEventListener('click', function () {
-    if (controller.isOpen()) {
-      closeSheet();
-      return;
-    }
-    openSheet();
-  });
+  // an email) with a × to close it (SNOW-474). SNOW-1520: it is the Saved
+  // rail's Observations and binds no click of its own; static/js/
+  // saved_panel.js owns its tap (openAt, or a close on the inverted
+  // roundel, a direct report form included), through window.pwaReportSheet.
 
   // The mark is a direct open's only; a closed sheet carries none.
   if (typeof MutationObserver === 'function') {

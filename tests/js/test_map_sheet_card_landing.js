@@ -130,7 +130,7 @@ afterEach(() => {
 
 describe('Saved › Places', () => {
   const surface = (eligible) => `
-    <button id="favourite-add-btn" data-favourites-eligible="${eligible}"
+    <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="${eligible}"
             data-signin-url="/sign-in/"
             data-favourite-places-url="/favourites/partials/places/"></button>
     <div id="favourite-sheet" ${CARD}>${HANDLE}</div>
@@ -178,7 +178,7 @@ describe('Saved › Places', () => {
 
 describe('Saved › Routes', () => {
   const surface = (eligible) => `
-    <button id="route-add-btn" data-routes-eligible="${eligible}"
+    <button id="route-add-btn" data-saved-choice="routes" data-routes-eligible="${eligible}"
             data-routes-upload-eligible="false"
             data-signin-url="/sign-in/"
             data-route-create-url="/routes/partials/create/"
@@ -286,7 +286,7 @@ describe('Saved › Downloads (SNOW-1518)', () => {
 
 describe('Saved › Observations', () => {
   const surface = (eligible) => `
-    <button id="report-btn" data-report-eligible="${eligible}" data-report-unverified="false"
+    <button id="report-btn" data-saved-choice="observations" data-report-eligible="${eligible}" data-report-unverified="false"
             data-signin-url="/sign-in/"
             data-report-list-url="/observations/partials/list/"
             data-report-form-url="/partials/report/form/"></button>

@@ -22,7 +22,7 @@ function buildFixture({ sheetOpen = false } = {}) {
   document.body.innerHTML = `
     <div id="map">
       <button id="basemap-toggle" type="button">Layers</button>
-      <button id="route-add-btn" type="button" hidden>Routes</button>
+      <button id="route-add-btn" data-saved-choice="routes" type="button" hidden>Routes</button>
       <button id="map-day-prev" type="button">‹</button>
       <button id="map-calendar-toggle" type="button">Today</button>
       <div id="map-canvas"></div>

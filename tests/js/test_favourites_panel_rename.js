@@ -38,7 +38,7 @@ const PLACES_URL = '/favourites/partials/places/';
 const UUID = '11111111-2222-3333-4444-555555555555';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn"
+  <button id="favourite-add-btn" data-saved-choice="places"
           data-favourites-eligible="true"
           data-signin-url="/sign-in/"
           data-favourite-create-url="/favourites/partials/create/"

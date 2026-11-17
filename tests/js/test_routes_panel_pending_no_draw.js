@@ -20,7 +20,7 @@ import '../../static/js/route_draw_core.js';
 const DRAFT_KEY = 'snowdesk.route-draft';
 
 document.body.innerHTML = `
-  <button id="route-add-btn" data-routes-eligible="true" data-routes-upload-eligible="true"
+  <button id="route-add-btn" data-saved-choice="routes" data-routes-eligible="true" data-routes-upload-eligible="true"
           data-signin-url="/sign-in/" data-route-list-url="/routes/partials/list/?variant=map"></button>
   <div id="route-sheet" hidden></div>
   <template id="route-list-template">
@@ -45,6 +45,8 @@ let queued = [];
 window.pwaMutationQueue = { list: vi.fn(async () => queued), discard: vi.fn(async () => true) };
 
 await import('../../static/js/routes.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('route-add-btn');
 const sheet = document.getElementById('route-sheet');
