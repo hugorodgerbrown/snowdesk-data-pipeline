@@ -1349,6 +1349,25 @@ input[type="time"]::-webkit-date-and-time-value {
   border-radius: 2px;
 }
 
+/* The slim line's day pies (2026-11-17). The fill is an inline
+   conic-gradient from present_daily_read() reading the --color-eaws-*
+   tokens; a day with no bulletin is a dashed ring, as in the chart. */
+.daily-line > summary::-webkit-details-marker { display: none; }
+.daily-pie {
+  flex: none;
+  /* 22px on a 390px phone, shrinking so the line still fits at 320px. */
+  width: clamp(1rem, 5.5vw, 1.375rem);
+  height: clamp(1rem, 5.5vw, 1.375rem);
+  border-radius: 9999px;
+}
+@media (min-width: 48rem) {
+  .daily-pie { width: 1rem; height: 1rem; }
+}
+.daily-pie[data-empty] { border: 1.5px dashed var(--color-border-strong); }
+.daily-pie[data-today] {
+  outline: 1.5px solid var(--color-text-1);
+  outline-offset: 2px;
+}
 
 /* —— Problem tag used as <summary> —————————
    Removes the native disclosure triangle when

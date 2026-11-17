@@ -31,12 +31,14 @@ from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.alert_wording import ALERT_TZ
 from apps.public.daily_read import (
     HISTORY_DAYS,
+    PHONE_DAYS,
     CountryRead,
     DailyRead,
     DayColumn,
     build_daily_read,
     cached_daily_read,
     new_snow_chip,
+    new_snow_notice,
     present_daily_read,
     problem_chip,
 )
@@ -485,6 +487,53 @@ class TestPresentation:
     def test_new_snow_chip(self, regions: int, text: str) -> None:
         """The chip counts today's regions, singular and plural."""
         assert new_snow_chip(regions) == text
+
+    @pytest.mark.parametrize(
+        ("regions", "text"),
+        [
+            (0, None),
+            (1, "New snow in the Alps · 1 region"),
+            (35, "New snow in the Alps · 35 regions"),
+        ],
+    )
+    def test_new_snow_notice(self, regions: int, text: str | None) -> None:
+        """The notice above the line shows only on a day with new snow."""
+        assert new_snow_notice(regions) == text
+
+    def test_snow_notice_sums_the_countries(self) -> None:
+        """Today's new snow across every country, or None with none."""
+        presented = present_daily_read(
+            DailyRead(day=DAY, countries=(country(), country(country="FR")))
+        )
+        assert presented is not None
+        assert presented["snow_notice"] == "New snow in the Alps · 60 regions"
+        dry = (column(0, {"low": 40}),)
+        assert present(country(history=dry))["snow_notice"] is None
+
+    def test_pies(self) -> None:
+        """A day's pie is its levels' shares clockwise; no bulletin, none."""
+        columns = present(country())["countries"][0]["columns"]
+
+        assert columns[0]["pie"] == ""
+        assert columns[-1]["pie"] == (
+            "conic-gradient(var(--color-eaws-low) 0.0deg 72.0deg, "
+            "var(--color-eaws-moderate) 72.0deg 230.4deg, "
+            "var(--color-eaws-considerable) 230.4deg 288.0deg, "
+            "var(--color-border-strong) 288.0deg 360deg)"
+        )
+        very_high = present(country(history=(column(0, {"very_high": 5}),)))
+        assert (
+            "var(--color-eaws-very-high) 0.0deg 36.0deg"
+            in (very_high["countries"][0]["columns"][0]["pie"])
+        )
+
+    def test_a_phone_shows_the_last_seven_days(self) -> None:
+        """Only the last PHONE_DAYS columns are marked recent."""
+        columns = present(country())["countries"][0]["columns"]
+
+        assert [c["recent"] for c in columns] == [False] * (
+            HISTORY_DAYS - PHONE_DAYS
+        ) + [True] * PHONE_DAYS
 
     def test_problem_chip(self) -> None:
         """The problem named most, capitalised, of today's rated regions."""

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-17 11:24+0000\n"
+"POT-Creation-Date: 2026-11-17 12:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -5443,6 +5443,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #, python-format
+msgid "New snow in the Alps · %(n)d region"
+msgid_plural "New snow in the Alps · %(n)d regions"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
 msgid "%(problem)s · %(count)d of %(total)d"
 msgstr ""
 
@@ -8398,8 +8404,14 @@ msgstr ""
 msgid "Across the Alps today"
 msgstr ""
 
+msgid "Last 14 days"
+msgstr ""
+
 #, python-format
 msgid "Highest danger level today: %(level)s"
+msgstr ""
+
+msgid "Show the last 14 days"
 msgstr ""
 
 msgid "Avalanche danger · 14 days"
