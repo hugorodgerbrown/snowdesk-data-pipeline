@@ -288,7 +288,9 @@ class TestHelpPage:
         """The address to paste into Claude is absolute, on this site's origin."""
         content = client.get(reverse("public:help")).content.decode()
         url = "https://snowdesk.example" + reverse("api:mcp:endpoint")
-        assert f'data-testid="help-claude-url">{url}</code>' in content
+        assert re.search(
+            rf'data-testid="help-claude-url"\s*>{re.escape(url)}</code>', content
+        )
         assert 'data-testid="help-claude-disconnect"' in content
         assert reverse("accounts:settings") in content
 
