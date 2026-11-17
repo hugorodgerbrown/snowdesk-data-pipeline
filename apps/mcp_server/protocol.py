@@ -132,14 +132,19 @@ class ToolServer(NamedTuple):
     """One MCP server this endpoint can speak as: its name and its catalogue.
 
     ``actor`` is the signed-in user a view binds per request (with
-    ``_replace``) so a tool that ``writes`` can attribute its change. The
-    module-level servers carry none, and a write tool refuses without one.
+    ``_replace``) so a tool that ``writes`` can attribute its change, and a
+    tool that ``reads_actor`` can read the user's own data. ``scopes`` are
+    the OAuth scopes the request's token holds, bound the same way, which a
+    tool's ``required_scope`` is checked against (SNOW-1512). The
+    module-level servers carry neither, and such a tool refuses without
+    them.
     """
 
     name: str
     tools: Mapping[str, Any]
     resources: Mapping[str, Any]
     actor: Any = None
+    scopes: frozenset[str] = frozenset()
 
 
 #: The public avalanche-data server at ``/api/mcp/``, with the docs tools
@@ -451,28 +456,53 @@ def _handle_tools_call(params: dict[str, Any], server: ToolServer) -> dict[str, 
     }
 
 
+def missing_scope_message(scope: str) -> str:
+    """Return the refusal for a call whose token lacks ``scope``.
+
+    Named by the scope's own description on the consent page
+    (``OAUTH2_PROVIDER["SCOPES"]``), so the sentence and the permission the
+    skier was asked for read the same.
+
+    Args:
+        scope: The OAuth scope the tool needs, e.g. ``"trips"``.
+
+    Returns:
+        A sentence telling the skier how to grant it.
+
+    """
+    description = settings.OAUTH2_PROVIDER.get("SCOPES", {}).get(scope, scope)
+    return (
+        f"This needs the '{description}' permission, which this connection "
+        "was not given. Reconnect Snowdesk to grant it."
+    )
+
+
 def _call_tool(spec: Any, arguments: dict[str, Any], server: ToolServer) -> Any:
-    """Call one tool's handler, passing the actor to a tool that writes.
+    """Call one tool's handler, passing the actor to a tool that needs one.
 
     Args:
         spec: The :class:`apps.mcp_server.tools.ToolSpec` being called.
         arguments: The call's ``arguments``.
-        server: The server answering, carrying the request's actor.
+        server: The server answering, carrying the request's actor and the
+            scopes its token holds.
 
     Returns:
         The handler's result.
 
     Raises:
-        ToolError: A writing tool called with no actor bound — nothing
-            unattributed is ever changed.
+        ToolError: A tool whose ``required_scope`` the token does not hold;
+            or a tool that writes or reads the actor's own data, called
+            with no actor bound — nothing unattributed is ever changed, and
+            nobody's data is read on nobody's behalf.
 
     """
-    if not spec.writes:
+    if spec.required_scope is not None and spec.required_scope not in server.scopes:
+        raise ToolError(missing_scope_message(spec.required_scope))
+    if not (spec.writes or spec.reads_actor):
         return spec.handler(arguments)
     if server.actor is None or not server.actor.is_authenticated:
-        raise ToolError(
-            f"{spec.name} changes the environment and needs a signed-in account."
-        )
+        verb = "changes the environment" if spec.writes else "reads your own data"
+        raise ToolError(f"{spec.name} {verb} and needs a signed-in account.")
     return spec.handler(arguments, server.actor)
 
 
