@@ -1,7 +1,7 @@
 {% comment %}
 templates/includes/_account_menu_items.html — the account menu's entries:
-Today, Trips, Downloads, Send feedback, Settings, then Sign out below a
-rule (SNOW-1476).
+Today, Trips, Downloads, Send feedback, Install the app, Settings, then Sign
+out below a rule (SNOW-1476).
 
 Send feedback (SNOW-1503) opens /feedback/ carrying this page as ?from=. It
 sits above Settings so the account machinery stays together at the foot.
@@ -35,6 +35,12 @@ opens Saved › Downloads: on the map in place (`[data-downloads-open]`,
 static/js/map_downloads_manager.js, through
 window.pwaSavedPanel.switchTo('downloads')); on any other page the link goes
 to the map with `?downloads=open`, which opens it there.
+
+Install the app (SNOW-1513) sits above Settings, on a phone in the browser
+only: `pwa-install-phone-only` hides it at 640px and up and `app-hidden` in
+the installed app. A press is static/js/pwa_install.js's ``menu`` moment —
+the Add to Home Screen guide on iPhone, the browser's own install prompt on
+Android — and works after a dismissed install banner.
 {% endcomment %}
 {% load i18n feedback_tags %}
 <a
@@ -67,6 +73,17 @@ to the map with `?downloads=open`, which opens it there.
 >
     {% trans "Send feedback" %}
 </a>
+{# SNOW-1513: phone browser only — `pwa-install-phone-only` hides it at #}
+{# 640px and up, `app-hidden` inside the installed app.                #}
+<button
+    type="button"
+    role="menuitem"
+    data-pwa-install="menu"
+    data-testid="account-menu-install"
+    class="app-hidden pwa-install-phone-only w-full cursor-pointer text-left block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
+>
+    {% trans "Install the app" %}
+</button>
 <a
     role="menuitem"
     href="{% url 'accounts:settings' %}"

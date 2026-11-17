@@ -30,6 +30,13 @@ run it again:
   Map key                       the (i) card (window.pwaMapLegend.open),
                                 only in the installed phone app, which
                                 hides that roundel (`app-only`)
+  Install the app               the Add to Home Screen guide or the
+                                browser's install prompt
+                                (static/js/pwa_install.js's ``menu``
+                                moment; SNOW-1513), only for a signed-in
+                                reader on a phone in the browser:
+                                `pwa-install-phone-only` hides it at 640px
+                                and up, `app-hidden` in the installed app
   Help pages                    /help/
   Send feedback                 /feedback/, carrying this page as ?from=
                                 (SNOW-1503): a line under the list, not a
@@ -167,6 +174,29 @@ first item to show, and the "?" keeps going straight to help mode.
                             <span
                                 class="map-tour-offer-option-sub"
                             >{% trans "Staff only: rock and shadow past the border." %}</span>
+                        </span>
+                    </button>
+                </li>
+            {% endif %}
+            {% if user.is_authenticated %}
+                {# SNOW-1513: phone browser only (see the comment above). #}
+                <li class="app-hidden pwa-install-phone-only">
+                    <button
+                        type="button"
+                        class="map-tour-offer-option"
+                        data-help-menu="install"
+                        data-pwa-install="menu"
+                        data-testid="map-help-menu-install"
+                    >
+                        <span
+                            class="map-tour-offer-option-icon"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_downloads.html" with size=20 %}</span>
+                        <span class="map-tour-offer-option-text">
+                            <span class="map-tour-offer-option-title">{% trans "Install the app" %}</span>
+                            <span
+                                class="map-tour-offer-option-sub"
+                            >{% trans "Snowdesk on your home screen, and alerts on iPhone." %}</span>
                         </span>
                     </button>
                 </li>
