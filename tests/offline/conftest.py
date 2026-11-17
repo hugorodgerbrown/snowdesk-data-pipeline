@@ -174,8 +174,9 @@ def network() -> Iterator[RecordingProxy]:
         yield proxy
 
 
-# The region sheet's download button: a proxy that presses, and is redrawn
-# as, the ribbon's #map-download-control (map_region_sheet.js).
+# The region sheet's Download: an item of its header's "…" menu (SNOW-1524)
+# that presses the ribbon's #map-download-control (map_region_sheet.js).
+REGION_MENU_TRIGGER = "#region-sheet #region-sheet-actions"
 DOWNLOAD_PROXY = '#region-sheet [data-region-sheet-proxy="map-download-control"]'
 
 
@@ -509,10 +510,12 @@ class OfflineMapPage:
         result = self.page.locator("#search-results .search-result").first
         result.wait_for(state="visible", timeout=10_000)
         result.click()
-        # The region sheet opening with its download button is the signal
-        # that the selection landed. The ribbon's own roundel is not drawn
-        # at any width since SNOW-1173; the sheet's header button proxies it.
-        self.page.wait_for_selector(DOWNLOAD_PROXY, state="visible", timeout=15_000)
+        # The region sheet opening with its "…" menu is the signal that the
+        # selection landed. The ribbon's own roundel is not drawn at any
+        # width since SNOW-1173; the menu's Download proxies it (SNOW-1524).
+        self.page.wait_for_selector(
+            REGION_MENU_TRIGGER, state="visible", timeout=15_000
+        )
 
     def download_selected_region(self, timeout_ms: int = 240_000) -> None:
         """Press the download roundel and wait for it to report ``done``.
@@ -534,8 +537,10 @@ class OfflineMapPage:
                 ``done``.
 
         """
-        # Press the sheet's button, as a user does. The state is read from
-        # the hidden roundel it proxies, which map_region_download.js owns.
+        # Open the sheet's menu and press Download, as a user does. The
+        # state is read from the hidden roundel it proxies, which
+        # map_region_download.js owns.
+        self.page.locator(REGION_MENU_TRIGGER).click()
         self.page.locator(DOWNLOAD_PROXY).click()
         roundel = self.page.locator("#map-download-control")
         self.page.wait_for_function(

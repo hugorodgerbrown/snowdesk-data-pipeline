@@ -1,0 +1,68 @@
+{% load i18n %}
+{% comment %}
+public/partials/_region_sheet_menu_items.html — the region sheet header's
+"…" menu: Save, Download and Share (SNOW-1524).
+
+includes/_overflow_menu.html's ``items_template`` slot, reached from
+public/partials/_region_sheet_peek.html. Three actions in a restricted area
+are one menu (design-system rule 5), where the header carried a pin roundel
+and a download roundel until SNOW-1524.
+
+SAVE AND DOWNLOAD ARE PROXIES. Each carries ``data-region-sheet-proxy``,
+the id of the roundel in the ribbon header it stands for
+(#map-region-pin-control, #map-download-control): a press presses that
+roundel, so each verb keeps its one owner (map_region_panel.js,
+map_region_download.js). static/js/map_region_sheet.js copies the
+roundel's state onto the item — ``aria-disabled``, its title and its
+``data-pin-state`` / ``data-download-state`` — and gives Save the label
+``data-label-remove`` while the region is saved.
+
+SHARE hands over the region's evergreen page (``share_url``,
+apps/map/region_sheet.py; Hugo, 16 Nov 2026: the page that always shows the
+latest bulletin), through static/js/share.js. The blank copy cloned before
+the body lands has no URL, so its Share is disabled until the body arrives.
+
+Context: the peek's — ``region``, ``share_url``, ``blank``.
+{% endcomment %}
+<li role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-region-sheet-proxy="map-region-pin-control"
+        data-label-save="{% trans 'Save' %}"
+        data-label-remove="{% trans 'Remove from saved places' %}"
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_favourite.html" with size=17 only %}
+        <span data-region-sheet-item-label>{% trans "Save" %}</span>
+    </button>
+</li>
+<li role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-region-sheet-proxy="map-download-control"
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_download_arrow.html" only %}
+        <span>{% trans "Download" %}</span>
+    </button>
+</li>
+<li role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-region-sheet-share
+        {% if blank or not share_url %}
+            disabled
+            aria-disabled="true"
+        {% else %}
+            data-share-url="{{ share_url }}"
+            data-share-title="{{ region.name }}"
+        {% endif %}
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1 disabled:cursor-default disabled:text-text-3"
+    >
+        {% include "includes/_icon_share.html" only %}
+        {% trans "Share" %}
+    </button>
+</li>

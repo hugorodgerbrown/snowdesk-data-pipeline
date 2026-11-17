@@ -123,6 +123,13 @@ def _render_model() -> dict[str, Any]:
     }
 
 
+def _peek(content: str) -> str:
+    """Return the header row: from ``data-sheet-peek`` to the end of its ×."""
+    start = content.index("data-sheet-peek")
+    close = content.index('data-action="dismiss"', start)
+    return content[start : content.index("</button>", close)]
+
+
 def _section_days(content: str) -> list[str]:
     """Return each dated eyebrow's day tag (``section-day``), as markup."""
     return re.findall(r'<span[^>]*data-testid="section-day"[^>]*>[^<]*</span>', content)
@@ -229,17 +236,24 @@ class TestPeek:
         assert "search-result-badge" not in content
         assert "Data from" not in content
 
-    def test_header_carries_the_two_proxies_and_a_close(self, client: Client) -> None:
+    def test_header_is_one_menu_and_a_close(self, client: Client) -> None:
+        """SNOW-1524: Save, Download and Share in one "…", then the ×."""
         region = MicroRegionFactory.create()
         content = _get(client, _url(region.region_id.lower())).content.decode()
-        assert 'data-region-sheet-proxy="map-region-pin-control"' in content
-        assert 'data-region-sheet-proxy="map-download-control"' in content
-        assert 'data-action="dismiss"' in content
+        peek = _peek(content)
+        assert peek.count("data-overflow-menu") == 1
+        assert 'id="region-sheet-actions"' in peek
+        assert 'data-action="dismiss"' in peek
+        menu = peek[peek.index('role="menu"') :]
+        save_at = menu.index('data-region-sheet-proxy="map-region-pin-control"')
+        download_at = menu.index('data-region-sheet-proxy="map-download-control"')
+        share_at = menu.index("data-region-sheet-share")
+        assert save_at < download_at < share_at
+        # The × follows the menu.
+        assert peek.index("data-overflow-menu") < peek.index('data-action="dismiss"')
 
-    def test_the_proxies_paint_as_glass_roundels_before_the_script(
-        self, client: Client
-    ) -> None:
-        """The server copy takes the roundels' shape, so first paint matches."""
+    def test_no_separate_pin_or_download_roundels(self, client: Client) -> None:
+        """The two roundels the header carried became the menu's items."""
         region = MicroRegionFactory.create()
         content = _get(client, _url(region.region_id.lower())).content.decode()
         for target in ("map-region-pin-control", "map-download-control"):
@@ -247,7 +261,37 @@ class TestPeek:
                 rf'<button\b[^>]*data-region-sheet-proxy="{target}"[^>]*>', content
             )
             assert proxy is not None
-            assert "map-glass-roundel" in proxy.group(0)
+            assert 'role="menuitem"' in proxy.group(0)
+            assert "map-glass-roundel" not in proxy.group(0)
+
+    def test_share_is_the_regions_evergreen_url(self, client: Client) -> None:
+        """Hugo, 16 Nov 2026: the region's page, never a dated bulletin."""
+        region = MicroRegionFactory.create()
+        response = _get(client, _url(region.region_id.lower()))
+        expected = f"{settings.SITE_BASE_URL.rstrip('/')}{region.get_absolute_url()}"
+        assert response.context["share_url"] == expected
+        assert f'data-share-url="{expected}"' in response.content.decode()
+
+    def test_share_is_the_same_on_a_past_day(self, client: Client) -> None:
+        region = MicroRegionFactory.create()
+        _rated_on(region, datetime.date(2026, 2, 3))
+        response = _get(client, _url(region.region_id.lower(), "2026-02-03"))
+        expected = f"{settings.SITE_BASE_URL.rstrip('/')}{region.get_absolute_url()}"
+        assert response.context["share_url"] == expected
+        assert "2026-02-03" not in response.context["share_url"]
+
+    def test_header_has_the_shared_anatomy(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, then the menu."""
+        region = MicroRegionFactory.create(name="Martigny-Verbier")
+        _rated_today(region)
+        peek = _peek(_get(client, _url(region.region_id.lower())).content.decode())
+        tile_at = peek.index("danger-tile")
+        kind_at = peek.index('data-testid="sheet-kind"')
+        name_at = peek.index("<h2")
+        detail_at = peek.index('data-testid="region-sheet-breadcrumb"')
+        menu_at = peek.index("data-overflow-menu")
+        assert tile_at < kind_at < name_at < detail_at < menu_at
+        assert "Martigny-Verbier" in _text(peek[name_at:detail_at])
 
     def test_an_unrated_day_has_no_tile(self, client: Client) -> None:
         region = MicroRegionFactory.create()
@@ -435,6 +479,11 @@ class TestMapPage:
         for slot in ("rating", "name"):
             assert f'data-region-sheet-slot="{slot}"' in row
         assert 'data-region-sheet-proxy="map-region-pin-control"' in row
+        # SNOW-1524: no body yet, so no link — Share waits for it, disabled.
+        share = re.search(r"<button\b[^>]*data-region-sheet-share[^>]*>", row)
+        assert share is not None
+        assert "disabled" in share.group(0)
+        assert "data-share-url" not in share.group(0)
         # No day to fill: the body's dated headings name it (29 Oct 2026).
         assert "data-sheet-date-day" not in row
         # A blank line holds the breadcrumb's place, so the peek keeps its
