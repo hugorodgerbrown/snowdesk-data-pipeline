@@ -604,7 +604,9 @@ is upcoming.
 * `find_trip_options` lists at most eight options, from lines starting
   within 15 km of the place, in a fixed number of queries whatever the
   number of options (one region lookup, one ratings query, one bulletins
-  query, one forecast lookup).
+  query, one forecast lookup, and one forecast panel per distinct forecast
+  point, which neighbouring options share);
+  `test_the_query_count_does_not_grow_with_the_options` holds it.
 * `list_locations_in_region` and `get_location_weather` need no cap — a
   single region or a single location, a single day.
 * Most bulletin-scoped tools (`get_current_conditions`,
