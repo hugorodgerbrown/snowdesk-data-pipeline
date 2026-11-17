@@ -284,6 +284,27 @@ class TestResortPeek:
         # Hugo, 29 Oct 2026: no "Data from" row; the eyebrows name the day.
         assert "Data from" not in content
 
+    def test_header_has_the_shared_anatomy(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, one action, ×."""
+        resort = _resort(name_alt="Les 4 Vallées")
+        peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
+        major = resort.region.subregion.major
+        assert (
+            peek.index('data-testid="resort-tile"')
+            < peek.index('data-testid="sheet-kind"')
+            < peek.index("<h2")
+            < peek.index('data-testid="place-sheet-detail"')
+            < peek.index("data-resort-star")
+            < peek.index('data-action="dismiss"')
+        )
+        assert "Ski resort" in _text(peek[peek.index('data-testid="sheet-kind"') :])
+        detail = peek[peek.index('data-testid="place-sheet-detail"') :]
+        assert _text(detail[: detail.index("</p>")]).endswith(
+            f"Les 4 Vallées · {major.name_en} · Switzerland"
+        )
+        # One action: the star (its sign-in twin is hidden), no "…".
+        assert "data-overflow-menu" not in peek
+
     def test_the_tile_draws_the_gondola_cabin(self, client: Client) -> None:
         """SNOW-1177: a resort's tile is the cabin, not the placemark."""
         resort = _resort()
@@ -390,6 +411,33 @@ class TestFavouritePeek:
         assert "data-row-rename-input" in content
         assert 'id="place-sheet-actions"' in content
         assert "data-row-remove" in content
+
+    def test_header_has_the_shared_anatomy(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, the "…", ×."""
+        region = MicroRegionFactory.create()
+        favourite = FavouriteFactory.create(
+            name="Lac des Vaux",
+            region=region,
+            location=LocationFactory.create(elevation_m=2410.0),
+        )
+        client.force_login(favourite.user)
+        peek = _peek(_get(client, _favourite_url(favourite.uuid)).content.decode())
+        assert (
+            peek.index('data-testid="resort-tile"')
+            < peek.index('data-testid="sheet-kind"')
+            < peek.index("<h2")
+            < peek.index('data-testid="place-sheet-detail"')
+            < peek.index("data-overflow-menu")
+            < peek.index('data-action="dismiss"')
+        )
+        assert "Saved place" in _text(peek[peek.index('data-testid="sheet-kind"') :])
+        detail = peek[peek.index('data-testid="place-sheet-detail"') :]
+        major = region.subregion.major
+        assert (
+            _text(detail[: detail.index("</p>")]).split(">")[-1].strip()
+            == f"2,410 m · {major.name_en} · Switzerland"
+        )
+        assert peek.count("data-overflow-menu") == 1
 
     def test_the_tile_keeps_the_placemark(self, client: Client) -> None:
         """SNOW-1177: a saved pin is any point, not a resort — no cabin."""

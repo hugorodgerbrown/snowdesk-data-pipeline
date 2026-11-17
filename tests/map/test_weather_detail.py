@@ -332,6 +332,43 @@ class TestCard:
         assert f"{past:%a} {past.day} {past:%b}" in day
         assert "data-back-to-today" not in html
 
+    @freeze_time("2026-01-12T11:00:00+00:00")
+    def test_header_has_the_shared_anatomy(
+        self, client: Client, resort_location: Location
+    ) -> None:
+        """SNOW-1524: the symbol as the tile, the kind label, the name, the
+        day's condition as the one detail line, then the ×.
+        """
+        html = client.get(
+            _card_url(resort_location), {"date": TODAY.isoformat()}
+        ).json()["html"]
+        assert (
+            html.index('data-testid="weather-detail-icon"')
+            < html.index('data-testid="sheet-kind"')
+            < html.index('data-testid="weather-detail-heading"')
+            < html.index('data-testid="weather-detail-condition"')
+            < html.index('data-action="dismiss"')
+        )
+        icon = re.search(r'<img\b[^>]*data-testid="weather-detail-icon"[^>]*>', html)
+        assert icon is not None
+        alt = re.search(r'alt="([^"]+)"', icon.group(0))
+        assert alt is not None
+        start = html.index('data-testid="weather-detail-condition"')
+        line = html[start : html.index("</p>", start)]
+        assert alt.group(1) in line
+
+    def test_a_day_with_no_reading_keeps_a_tile(
+        self, client: Client, resort_location: Location
+    ) -> None:
+        """No symbol to lead with: the round tile's cloud, of the same size."""
+        past = TODAY - datetime.timedelta(days=30)
+        html = client.get(
+            _card_url(resort_location), {"date": past.isoformat()}
+        ).json()["html"]
+        assert 'data-testid="weather-detail-icon"' not in html
+        assert 'data-testid="weather-tile"' in html
+        assert 'data-testid="weather-detail-condition"' not in html
+
     def test_names_an_anonymous_location_by_its_resort(
         self, client: Client, resort_location: Location
     ) -> None:
