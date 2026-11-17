@@ -68,7 +68,7 @@
  * per-module-instance-state reason the favourites panel's suites are split.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/inline_rename.js';
@@ -86,7 +86,7 @@ const LIST_URL = '/routes/partials/list/?variant=map';
 const CREATE_URL = '/routes/partials/create/';
 
 document.body.innerHTML = `
-  <button id="route-add-btn"
+  <button id="route-add-btn" data-saved-choice="routes"
           data-routes-eligible="true"
           data-routes-upload-eligible="true"
           data-route-share-url-template="/routes/__UUID__/share/"
@@ -121,6 +121,8 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/routes.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('route-add-btn');
 const sheet = document.getElementById('route-sheet');
@@ -1382,5 +1384,39 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
     row.querySelector('[data-row-rename]').click();
 
     expect(row.querySelector('[data-row-rename-input]').hidden).toBe(false);
+  });
+});
+
+// SNOW-1516: the roundel is `aria-expanded` while its sheet is open, and
+// map.css inverts it then. The sheet is Saved › Routes, so
+// static/js/saved_panel.js paints it, and this block loads it beside
+// routes.js to pin the pair as the map runs them.
+describe("the roundel's open state (SNOW-1516)", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeAll(async () => {
+    await import('../../static/js/saved_panel.js');
+  });
+
+  afterAll(() => {
+    delete window.pwaSavedPanel;
+  });
+
+  it('is expanded while the panel is open, and not once it closes', async () => {
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    btn.click();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    btn.click();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('follows the panel closed from elsewhere', async () => {
+    btn.click();
+    await settle();
+    window.pwaRoutesSheet.close();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 });

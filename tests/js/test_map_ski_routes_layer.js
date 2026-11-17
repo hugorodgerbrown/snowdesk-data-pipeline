@@ -164,7 +164,6 @@ function buildFixture(eligible) {
       <div id="basemap-pill" data-state="collapsed">
         <button id="basemap-toggle" aria-expanded="false"></button>
         <div id="basemap-menu" hidden>
-          <p data-layers-count></p>
           <ul role="menu">
             <li role="none">
               <button class="basemap-menu-item"

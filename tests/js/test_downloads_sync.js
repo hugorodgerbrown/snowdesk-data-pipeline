@@ -61,7 +61,7 @@ function buildFixture(options) {
   setAccount(opts.account);
   document.body.innerHTML = `
     <form><input type="hidden" name="csrfmiddlewaretoken" value="${CSRF}"></form>
-    <button id="map-custom-download-control" type="button"
+    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
             data-downloads-eligible="${opts.eligible}"
             data-signin-url="/accounts/sign-in/"
             data-download-sync-url="${SYNC_URL}"

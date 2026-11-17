@@ -56,7 +56,7 @@ function formLoads() {
 }
 
 document.body.innerHTML = `
-  <button id="report-btn"
+  <button id="report-btn" data-saved-choice="observations"
           data-report-eligible="true"
           data-report-unverified="false"
           data-signin-url="/sign-in/"
@@ -67,7 +67,7 @@ document.body.innerHTML = `
     <div>
       <div data-report-gate></div>
       <div data-report-rows><p>Loading your reports…</p></div>
-      <button type="button" data-panel-add>Report an observation</button>
+      <button type="button" data-panel-add>New observation</button>
     </div>
   </template>
 `;
@@ -82,6 +82,8 @@ globalThis.htmx = {
 };
 
 await import('../../static/js/report.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const sheet = document.getElementById('report-sheet');
 

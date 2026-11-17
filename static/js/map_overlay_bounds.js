@@ -9,7 +9,11 @@
  * roundel column's height and left a third of the map unused. Both halves
  * are MEASURED rather than declared, because everything they measure moves:
  * the banner is conditional, the safe-area insets vary by device, and the
- * column's height varies with the collapsible group.
+ * column's height varies with which roundels it holds (the 3D switch is
+ * per-reader).
+ *
+ * SNOW-1520: a Saved sheet, docked left, also clears the Saved rail
+ * (#map-saved-rail) beside it, measured like the column on the right.
  *
  * The three UGC sheets (#map-downloads-sheet, #favourite-sheet,
  * #report-sheet) need the same answer and had none: includes/_overlay_sheet.html
@@ -25,8 +29,8 @@
  * translation to each caller, because the two callers do not share a base:
  *
  *   - the layers menu is `position: absolute` inside #map-controls-br (it was
- *     inside #basemap-pill until SNOW-664 moved that pill into the clipped
- *     collapsible group), so its `bottom` is measured from the stack —
+ *     inside #basemap-pill until SNOW-664 moved that pill into a clipping
+ *     capsule), so its `bottom` is measured from the stack —
  *     `stackBottom - floorY`;
  *   - a sheet is `position: fixed`, so its `bottom` is measured from the
  *     viewport — `window.innerHeight - floorY`.
@@ -163,8 +167,31 @@
   function clear(el) {
     el.style.top = '';
     el.style.bottom = '';
+    el.style.left = '';
     el.style.right = '';
     el.style.maxHeight = '';
+  }
+
+  /**
+   * Where a sheet the Saved rail opens must start, in viewport x: one gap
+   * beyond the rail's right edge (SNOW-1520), or null when the sheet is not
+   * one of the rail's, the rail has no box (absent, or the installed app,
+   * which hides it), or the rail ends above `top` — on a short viewport
+   * its star stands in the pill row, above the shelf the sheet hangs from.
+   * A rail roundel names its sheet in `aria-controls`, so the rail itself
+   * says which sheets are Saved's.
+   *
+   * @param {HTMLElement} el The sheet container.
+   * @param {number} top The y the sheet hangs from.
+   * @returns {number|null}
+   */
+  function savedRailClearance(el, top) {
+    var rail = document.getElementById('map-saved-rail');
+    if (!rail || !el.id) return null;
+    if (!rail.querySelector('[aria-controls="' + el.id + '"]')) return null;
+    var box = rail.getBoundingClientRect();
+    if (!(box.width > 0) || box.bottom <= top) return null;
+    return Math.round(box.right + SIDE_GAP);
   }
 
   /**
@@ -197,7 +224,11 @@
     // picked from, on the same floor, with its `left` left to the partial's
     // inset. Its top is the pill row's bottom plus the column's gap, the
     // shelf the route panel sits on too; with no row to measure it takes
-    // the full height a right-hand sheet would.
+    // the full height a right-hand sheet would. A Saved sheet docks beside
+    // the Saved rail on that shelf rather than over it (SNOW-1520): its
+    // left edge is measured off the rail's column. On a short viewport the
+    // rail is a star in the pill row, above the shelf, and the sheet keeps
+    // the partial's inset.
     if (el.dataset.sheetSide === 'left') {
       var cluster = document.getElementById('map-utility-cluster');
       var clusterBox = cluster ? cluster.getBoundingClientRect() : null;
@@ -210,6 +241,8 @@
       // height instead.
       el.style.top = Math.round(top) + 'px';
       el.style.bottom = 'auto';
+      var left = savedRailClearance(el, top);
+      el.style.left = left === null ? '' : left + 'px';
       el.style.right = '';
       el.style.maxHeight = Math.max(0, Math.round(bounds.floorY - top)) + 'px';
       return;

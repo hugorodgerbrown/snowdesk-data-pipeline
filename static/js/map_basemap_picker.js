@@ -27,11 +27,11 @@
 // and each is a row here. Three things follow from that, all of them in
 // this file:
 //
-//   - the menu has a pinned header carrying a live "N layers on" count, and
-//     each layer with options a derived second line naming what is on in
-//     them. Both
-//     are read off the rows' own ``aria-checked``, so nothing here keeps a
-//     flag that could disagree with the controls;
+//   - each layer with options has a derived second line naming what is on
+//     in them, read off the rows' own ``aria-checked``, so nothing here
+//     keeps a flag that could disagree with the controls (the header's
+//     "N layers on" count went with SNOW-1523: the header is the shared
+//     panel header, icon, "Layers" and ×);
 //   - (SNOW-1266 replaced SNOW-904's collapsible sections — see below);
 //   - a row whose overlay needs an account (favourites and routes, never
 //     field observations — those are public) hands an anonymous visitor to
@@ -78,17 +78,14 @@
 
   const STORAGE_KEY = BASEMAP_STORAGE_KEY;
 
-  // SNOW-904: the header count and the level-one summaries are assembled
-  // here, so their words have to be server-translated and read back —
-  // ``makemessages`` never scans JavaScript. The literals are the English
+  // SNOW-904: the level-one summaries are assembled here (SNOW-1523 took
+  // the header count away), so their words have to be server-translated
+  // and read back — ``makemessages`` never scans JavaScript. The literals are the English
   // fallback for a page that omits the strings template.
   const STRINGS = self.pwaStrings.read('map-layers-menu-strings-template', {
-    'count-none': 'No layers on',
-    'count-one': '1 layer on',
-    'count-many': '%(count)s layers on',
     'none-selected': 'None selected',
     'summary-overflow': '%(count)s of %(total)s on',
-    'signin-favourites': 'Sign in to save places and show your favourites on the map.',
+    'signin-favourites': 'Sign in to save places and show them on the map.',
     'signin-routes': 'Sign in to upload routes and show them on the map.',
     'signin-cta': 'Sign in',
   });
@@ -255,14 +252,10 @@
     .filter(Boolean);
 
   /**
-   * Repaint the header count, the two master switches and every level-one
-   * summary from the rows' live ``aria-checked``.
-   *
-   * The count is the level-one SWITCHES that are on — one per layer, so a
-   * provider or a tier never counts on top of the layer it belongs to, and
-   * the basemap, which has no switch, never inflates it. Run on every open,
-   * after every toggle and at parse time, which is after map.js has seeded
-   * the rows from the persisted state.
+   * Repaint the master switches and every level-one summary from the
+   * rows' live ``aria-checked``. Run on every open, after every toggle and
+   * at parse time, which is after map.js has seeded the rows from the
+   * persisted state.
    *
    * @returns {void}
    */
@@ -275,19 +268,6 @@
       const master = menu.querySelector(`[data-layer-master="${name}"]`);
       if (master) {
         master.setAttribute('aria-checked', masterRows(name).some(rowIsOn) ? 'true' : 'false');
-      }
-    }
-    const countEl = menu.querySelector('[data-layers-count]');
-    if (countEl) {
-      const on = Array.from(menu.querySelectorAll('[data-layer-switch]')).filter(rowIsOn).length;
-      if (on === 0) {
-        countEl.textContent = STRINGS['count-none'];
-      } else if (on === 1) {
-        countEl.textContent = STRINGS['count-one'];
-      } else {
-        countEl.textContent = self.pwaStrings.interpolate(STRINGS['count-many'], {
-          count: on,
-        });
       }
     }
     for (const summary of menu.querySelectorAll('[data-page-summary]')) {
@@ -340,8 +320,8 @@
   //
   // SNOW-664 changed that base. The menu is a child of .map-controls-br now,
   // not of #basemap-pill: the pill sits inside a box that clips both axes
-  // (#map-controls-collapsible then, the "map" capsule — .map-control-group —
-  // since the column became two groups), so a menu opening leftward out of
+  // (a collapsible strip then, the "map" capsule — .map-control-group —
+  // now, the column's one capsule since SNOW-1520), so a menu opening leftward out of
   // it would simply be cut off. The floor and the cap are unchanged; only the
   // box the `bottom` offset is measured from is, which is why the pill's own
   // height no longer enters into it.
@@ -352,11 +332,24 @@
   // map_overlay_bounds.js leaves under that row for a left-hand sheet.
   const TOP_ROW_GAP = 8;
 
+  // The width below which the menu is the phone card: static/css/map.css's
+  // own phone query, so the two cannot disagree about which layout is on.
+  const PHONE_QUERY = '(max-width: 639.98px)';
+
+  /**
+   * Whether the viewport is a phone's, where the CSS alone places the menu.
+   *
+   * @returns {boolean} False when `matchMedia` is unavailable: the measured
+   *   desktop placement is the one that was always written.
+   */
+  const isPhone = () => typeof window.matchMedia === 'function'
+    && window.matchMedia(PHONE_QUERY).matches;
+
   /**
    * Place the menu's lower edge and cap its height to the room that leaves.
    *
    * Both halves are measured rather than declared: the column's height varies
-   * with the collapsible group and with which roundels are eligible, and
+   * with which roundels are eligible, and
    * `#map`'s top moves with the nav, the conditional off-season banner and
    * the safe-area inset. Recomputed on every open and on resize for the same
    * reason.
@@ -364,6 +357,16 @@
    * @returns {void}
    */
   const positionMenu = () => {
+    // SNOW-1517: on a phone the menu is the sheets' bottom card, placed by
+    // static/css/map.css alone, so nothing is written there — the rule
+    // map_overlay_bounds.js keeps for the sheets. A value left from a wider
+    // window (an orientation flip, a resize) is cleared on the way down, or
+    // its inline `bottom` would beat the card's inset.
+    if (isPhone()) {
+      menu.style.removeProperty('bottom');
+      menu.style.removeProperty('max-height');
+      return;
+    }
     const bounds = window.pwaOverlayBounds?.compute();
     if (!bounds) return;
 
@@ -510,10 +513,10 @@
     // bucket, so repeated opens coalesce inside `refresh()` rather than
     // each starting their own pass.
     if (open) window.pwaLayerSyncStatus?.refresh();
-    // SNOW-904: the count and the level-one summaries are derived, so they are
+    // SNOW-904: the level-one summaries are derived, so they are
     // recomputed here as well as on every toggle — the downloads row can
     // change under the menu while it is closed (its untouched state follows
-    // the connection), and a stale header is exactly the kind of quiet lie
+    // the connection), and a stale summary is exactly the kind of quiet lie
     // this menu was rebuilt to stop telling.
     if (open) refreshReadout();
     // SNOW-511/SNOW-656: place the baseline and size the menu to the visible
@@ -603,18 +606,19 @@
 
   // SNOW-664 closed this menu whenever the collapsible strip closed, because
   // #basemap-pill lived inside that strip. It does not any more: layers sits
-  // in the always-visible "map" capsule with locate, and the chevron folds
-  // only the "yours" capsule away, so collapsing it leaves the menu's own
-  // roundel on screen and the menu has no reason to go.
+  // in the always-visible "map" capsule with locate, and since SNOW-1520
+  // nothing in the column folds, so the menu's own roundel is always on
+  // screen and the menu has no reason to go.
 
   toggle.addEventListener('click', (e) => {
     e.stopPropagation();
     setMenuOpen(menu.hidden);
   });
 
-  // SNOW-1266: the header's close button, shown on a phone only, where the
-  // full-width menu covers the roundel that opened it.
-  const closeButton = menu.querySelector('[data-layers-close]');
+  // The header's ×: the shared panel header's (includes/_sheet_header.html,
+  // SNOW-1523), at every width. It closes the menu and hands focus back to
+  // the roundel that opened it.
+  const closeButton = menu.querySelector('[data-action="layers-close"]');
   if (closeButton) {
     closeButton.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -628,7 +632,7 @@
   //
   // SNOW-664: the menu has to be named here as well as the pill. It used to be
   // a DESCENDANT of the pill, so `pill.contains` covered both; it is a sibling
-  // of the collapsible group now. Item clicks stop propagation and so never
+  // of the "map" capsule now. Item clicks stop propagation and so never
   // reach this handler either way — but this menu is mostly not items. A tap
   // on a group label, a separator, the 4px padding or the scrollbar would
   // otherwise read as "outside" and close the menu the user was reading.
@@ -812,7 +816,7 @@
         );
       }
       // The Basemap row's summary names its selection, so it moves with
-      // the radios even though the header count deliberately does not.
+      // the radios.
       refreshReadout();
       setMenuOpen(false);
       resolveBasemapStyle(key, url).then((style) => MAP.setStyle(style));

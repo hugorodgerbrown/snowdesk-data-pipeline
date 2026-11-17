@@ -11,7 +11,9 @@ detents, ordered so that each detent shows the next part of it:
 
   1. PEEK (``data-sheet-peek``) — the header ROW: the round pin tile
      (``includes/_resort_tile.html``, a place's shape in search; the square
-     danger tile is a region's), the place's name, the actions and the ×.
+     danger tile is a region's), the kind line, the place's name, one line
+     of detail (``detail_line``: where it is, SNOW-1524), the actions and
+     the ×.
      The day is not in the peek: a resort's dated eyebrows name it
      ("Avalanche bulletin • SLF … Today", includes/_dated_eyebrow.html), a
      saved pin's weather line and bulletin link already did, and the
@@ -23,14 +25,14 @@ detents, ordered so that each detent shows the next part of it:
      (``_favourite_row_menu_items.html``: Share → Rename → Delete). The
      header is ``data-sheet-drag`` and, for a saved pin, also the row the
      inline rename edits (``data-row-renameable``).
-  2. HALF (ends under ``data-sheet-half``) — for a RESORT, where the sheet
-     OPENS (Hugo, 27 Oct 2026; ``map_place_sheet.js`` sets
-     ``data-detent-initial``): the bulletin callout ("Avalanche bulletin •
+  2. HALF (ends under ``data-sheet-half``) — where the sheet OPENS, for
+     every kind since SNOW-1524 (a resort's since Hugo, 27 Oct 2026). For
+     a RESORT: the bulletin callout ("Avalanche bulletin •
      SLF", the region's level or "No bulletin available on this date"),
      then the weather section down to today's tile for the chosen point.
      The curated line moved into the folded "About this resort". For a
-     saved pin, which still opens at PEEK: the region's level, then the
-     day's weather at the place and "Full forecast →".
+     saved pin: the region's level, then the day's weather at the place
+     and "Full forecast →".
   3. FULL — a resort's week, Base / Mid / Summit chips, "View hourly
      forecast →" and "About this resort"; a saved pin's avalanche problems,
      then the links onward: the day's bulletin (primary) and the resort
@@ -68,6 +70,10 @@ read as a second date control), no sign-up prompt or curation hint where
 Context:
   kind            — "resort", "favourite" or "location".
   name            — the place's name; "" for an unnamed pin.
+  detail_line     — the header's one line of detail (SNOW-1524;
+                    ``place_sheet._detail_line``): a resort's other name, a
+                    saved pin's height, then the major region and country;
+                    or "".
   region          — MicroRegion or None.
   day_rating      — RegionDayRating for target_date, or None.
   level_label     — the danger level's name, or "".
@@ -187,6 +193,10 @@ Context:
                         aria-label="{{ rename_label }}"
                         class="-mx-1.5 w-full min-w-0 rounded-pill border border-accent bg-card px-1.5 py-0.5 text-lg font-semibold text-text-1 focus:outline-none"
                     >
+                {% endif %}
+                {# The header's one detail line (SNOW-1524): where the place is. #}
+                {% if detail_line %}
+                    <p class="truncate text-sm text-text-2" data-testid="place-sheet-detail">{{ detail_line }}</p>
                 {% endif %}
             </div>
             {% if kind == "resort" %}

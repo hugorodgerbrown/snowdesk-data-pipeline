@@ -35,7 +35,8 @@
  * card's own button.
  *
  * Positions are re-read every animation frame while help mode is on: the
- * things it labels move (the "yours" capsule folds, a sheet is dragged
+ * things it labels move (the Saved rail folds into its star and back as
+ * the viewport's height changes, a sheet is dragged
  * between detents and scrolled), and a dozen rectangle reads a frame is
  * cheaper than an observer for each way they can move.
  */

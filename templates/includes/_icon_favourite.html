@@ -2,11 +2,12 @@
 templates/includes/_icon_favourite.html — the favourites glyph: a star
 (SNOW-414; extracted here by SNOW-658).
 
-One source for one mark. The glyph identifies the favourites roundel
-(#favourite-add-btn, public/partials/_map_embed.html) AND, at 22px, the
-header of the panel that roundel opens — Hugo's design makes the roundel's
-own icon the panel's only identity mark, so a reader can confirm which
-roundel they tapped.
+One source for one mark. The glyph is Saved's: the Saved rail's star
+(#map-saved-rail's #map-saved-star, public/partials/_map_saved_rail.html,
+which stands for the five on a short viewport; until SNOW-1520 the star
+was #favourite-add-btn, which is now Places, the pin) AND, at 22px,
+the header of the Saved panel — Hugo's design makes a roundel's own icon
+the panel's identity mark.
 
 Our own star, not the design mock's drawn one (confirmed with Hugo): the
 mock draws its glyphs from scratch, and matching the roundel a user
@@ -20,6 +21,12 @@ toggle. Two glyphs for one meaning was what the region pin shipped with:
 a literal ``★``/``☆`` text character in the button and a trash can on the
 row that undid it, so the same act was drawn twice, differently, and one of
 the drawings said "delete".
+
+SNOW-1481 had the star roundel show the filled star while Saved was open;
+SNOW-1516 took that away. Every roundel glyph is an outline at rest and
+open alike, and an open panel inverts its roundel instead
+(static/css/map.css). The filled variant stays for the toggles that mean
+"saved": the place sheet's star, the region pin, a search result's pin.
 
 Parameters (passed via {% include … with … %}):
   size      (int, optional) — rendered px, both axes. Default 18, the

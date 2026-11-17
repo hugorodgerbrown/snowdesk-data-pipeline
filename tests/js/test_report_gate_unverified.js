@@ -22,7 +22,7 @@ import '../../static/js/map_sheet.js';
 const SIGNIN_URL = '/accounts/sign-in/';
 
 document.body.innerHTML = `
-  <button id="report-btn"
+  <button id="report-btn" data-saved-choice="observations"
           data-report-eligible="false"
           data-report-unverified="true"
           data-signin-url="${SIGNIN_URL}"
@@ -31,12 +31,12 @@ document.body.innerHTML = `
   <template id="report-list-template">
     <div>
       <div class="flex items-center justify-between px-2 pt-1 pb-3">
-        <span>Field observations</span>
+        <span>Observations</span>
         <button type="button" data-action="dismiss" aria-label="Close">×</button>
       </div>
       <div data-report-gate></div>
       <div data-report-rows><p>Loading your reports…</p></div>
-      <button type="button" data-panel-add>Report an observation</button>
+      <button type="button" data-panel-add>New observation</button>
     </div>
   </template>
 `;
@@ -44,6 +44,8 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()) };
 
 await import('../../static/js/report.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('report-btn');
 const sheet = document.getElementById('report-sheet');

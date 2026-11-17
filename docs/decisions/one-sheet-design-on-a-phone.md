@@ -1,28 +1,63 @@
 ---
 name: one-sheet-design-on-a-phone
-description: One phone sheet mechanic for every map sheet — inset card, shared peek, content-earned half, full under the date row (--map-sheet-room)
+description: One phone card for every map sheet — shared peek, fitted half, full under the date row, × closes; one object-sheet header; opens at half
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # One sheet design on a phone
 
 **Decision.** Below 640px, in the installed app and in a phone browser
 alike, every map sheet is one card (SNOW-1486; every sheet since
-15 Nov 2026): Saved, Today, Help, New pin and the object sheets (resort,
-pin, region, weather, rest zone, the route rail):
+15 Nov 2026): Saved, Today, Help, Layers, Map key, New pin and the object
+sheets (resort, pin, region, weather, rest zone, the route rail):
 
 - **One card.** The same 12px inset each side (`--map-edge-inset-*`, whose
   bottom one clears the app's tab bar), the card's corners and the glass
-  shadow. Every sheet that declares detents takes it; the four Saved
-  sheets also pass `card=True` to `includes/_overlay_sheet.html`
+  shadow. Every sheet that declares detents takes it; the five Saved
+  sheets (Downloads since SNOW-1518) also pass `card=True` to `includes/_overlay_sheet.html`
   (`data-sheet-card`) for the card's behaviour below; the "?" menu
-  (`#map-help-menu`) takes the same rules in `static/css/map.css`'s "One
-  sheet design on a phone" block.
+  (`#map-help-menu`), the layers menu (`#basemap-menu`) and the map key
+  (`#map-legend-card`) take the same rules in `static/css/map.css`'s "One
+  sheet design on a phone" block, fixed to the viewport (SNOW-1517).
+  `positionMenu()` in `static/js/map_basemap_picker.js` writes nothing on
+  a phone, as `static/js/map_overlay_bounds.js` writes nothing for a
+  sheet.
 - **One header.** A grab handle, then the title and × on one row.
-  Saved's title is **Saved items**, with its tabs on the row below and the
-  + right beside them (`includes/_sheet_header.html`, `lead_template`). The
-  × shows on every phone: nothing in Saved is `.app-hidden`.
+  Saved's is the star and **Saved** (SNOW-1518; **Saved items** before),
+  with its tabs on the row below and the + right beside them
+  (`includes/_sheet_header.html`, `lead_template`), the same from 640px.
+  The × shows on every phone: nothing in Saved is `.app-hidden`.
+- **One object-sheet header** (SNOW-1524). Every sheet opened by a tap
+  on the map — region, resort, saved pin, your location, weather point,
+  rest zone and the route panel — draws the same header: a 36px tile with
+  the object's glyph (the region's danger tile, a weather point's
+  condition symbol, otherwise `includes/_resort_tile.html` with the
+  kind's glyph), the kind label above the name (`data-testid="sheet-kind"`),
+  the name as an `h2`, one line of detail, at most one action and then
+  the ×. One action is a bare icon; two or more are one "…" menu
+  (`includes/_overflow_menu.html`, design rule 5). So the region's pin and
+  download roundels became its menu's Save and Download, beside a Share
+  that hands over the region's evergreen page (`share_url`,
+  `apps/map/region_sheet.py`; Hugo, 16 Nov 2026: the page that always shows
+  the latest bulletin, whatever day the map is on), and the route's
+  "Centre on route" bullseye leads its menu, for every route. The detail
+  line is the region's breadcrumb, a place's whereabouts
+  (`place_sheet._detail_line`), a weather point's condition, a rest
+  zone's kind and canton, or a route's figures. The tile is the object
+  sheets' own size, not the 22px-in-26px glyph of a roundel panel's
+  `_sheet_header.html` (SNOW-1523): a tile says what was tapped, where a
+  panel's glyph names the roundel that opened it.
+- **Object sheets open at half** (SNOW-1524; Hugo, 16 Nov 2026: a tap
+  must show something worth having). Region, resort, saved pin, your
+  location, weather and rest zone declare `initial="half"`, as the route
+  panel already did; region, saved pin, weather and rest zone opened at
+  peek until then. Mid is set per kind by where the content marks
+  `data-sheet-half` (a weather point's under its week, a rest zone's
+  under its period and restriction, a saved pin's under its weather; a
+  region marks none, so its mid is the bulletin's top up to half the
+  screen). Peek and full are every sheet's. From half the handle steps to
+  full, then peek, then half again.
 - **One height rule** (Hugo, 15 Nov 2026: "The mechanic for displaying a
   sheet should be shared between every sheet, past, present, and future").
   Every detent sheet, card or object sheet, rests at the same heights:
@@ -37,8 +72,23 @@ pin, region, weather, rest zone, the route rail):
   `reachable()`) and the date row's foot into `--map-sheet-top` (on load,
   on a resize and as a sheet opens). Saved opens at half and the Today
   card at full. Content marked `data-sheet-fit` (New pin, the report form,
-  the saved confirmations) and the "?" menu are as tall as their content,
-  never past the date row.
+  the saved confirmations), the "?" menu, the layers menu and the map key
+  are as tall as their content, never past the date row.
+- **× closes every roundel panel** (SNOW-1517). Saved, Help, Layers, Map
+  key and downloads (a Saved tab since SNOW-1518) are roundel panels; Layers and Map key have no detents
+  and no handle (design rule 6). At half and full height the card covers
+  the roundel column, the opening roundel included, so its × is the way
+  out; Escape and a tap outside still close a panel that had them. The map
+  key's × hands focus back to the (i), or in the installed app, which
+  hides it, to Help. SNOW-1517 drew it and Layers' × on a phone only;
+  SNOW-1523 gave both the shared panel header (`_sheet_header.html`:
+  glyph, name, ×) at every width, the map key's as
+  `data-action="legend-close"`, Layers' as `data-action="layers-close"`. At Saved's peek
+  the roundels stay tappable. On a desktop a second tap on the roundel
+  closes its panel; Today keeps its re-tap on a phone too, because its sun
+  sits in the date row. To cover the right-hand column the map key's open
+  cluster (`.map-legend`) rises to `--z-popup`: the card sits inside it
+  and a child's z-index orders it only within its parent.
 - **A switch swaps in place** (Hugo, 16 Nov 2026). A sheet opening as
   another closes, whatever the two kinds, starts at the height the other
   stood at: an object sheet through its hand-over, a card by holding that
@@ -89,7 +139,8 @@ switch keeps the height. A
 fit sheet's handle is drawn but inert, so a typed name is never lost. Help
 closes on a drag down its header, at the distance a Saved sheet closes at
 (`map_help_menu.js`). From 640px nothing changes: Saved docks left under
-search and the "?" menu keeps its corner.
+search, the "?" menu keeps its corner, and Layers and Map key open beside
+their roundels.
 
 **Why.** Each panel drew its own card, header and height: Saved filled the
 screen with no title or ×, Help was flush left at half height with a
@@ -102,8 +153,14 @@ row, so the day stays readable above the list. A task fits its content so the ma
 
 - Saved at half may sit over part of the right-hand roundels in a phone
   browser; × closes it.
+- Layers was a full-width box above the date row and Map key a popover
+  beside its roundel, closed only by a re-tap or a tap away, until
+  SNOW-1517 made both the card. In the installed app the map key the Help
+  tab's Map key item opens is the same card, not a right-hand popover.
 - Peek says what the sheet is and nothing more (Hugo, 16 Nov 2026: "It's
-  literally there to peek"): the title row. It was 140px for a day, which
+  literally there to peek"): the title row. An object sheet's detail line
+  sits under its name, so a tall header may show only part of it at
+  peek; it is whole at half, where the sheet opens. It was 140px for a day, which
   showed a region's breadcrumb and a clipped "On the ground". Saved's tabs
   and + sit on the row below the title, so at peek they are not drawn.
 - This supersedes, for the Saved sheets, the "a roundel list declares no

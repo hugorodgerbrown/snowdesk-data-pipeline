@@ -2,10 +2,14 @@
 name: map-controls-are-two-groups-without-an-on-map-marker
 description: .map-control-group capsules (map, yours), no data-overlay-shown ring, bulletin opacity menu row, map_panel_overlay_switch.js
 status: current
-last-reviewed: 2026-10-28
+last-reviewed: 2026-11-17
 ---
 
 # The map controls are two groups, with no on-map marker
+
+> Amended by [a-short-viewport-folds-saved-into-a-flyout](a-short-viewport-folds-saved-into-a-flyout.md) (SNOW-1520): the "yours" capsule, `#map-controls-collapsible` and the chevron (`#map-controls-toggle`, `map_controls_collapse.js`) are gone. What the reader keeps is the Saved rail on the map's left, one roundel per Saved tab, itself one `.map-control-group` capsule; the bottom-right column is the map capsule alone. The "Show on the map" switches and the unmarked roundels below stand.
+
+> Amended by [an-open-panel-inverts-its-roundel](an-open-panel-inverts-its-roundel.md) (SNOW-1516): a roundel whose panel is open inverts, keyed on `aria-expanded`. That brings back "selected" for an open panel only; the "layer drawn" marker below stays gone.
 
 > Amended by [the-layers-menu-is-on-off-then-options](the-layers-menu-is-on-off-then-options.md) (SNOW-1266): the bulletin opacity row is now on the Avalanche bulletins options page, with four steps; "off" is that row's switch.
 

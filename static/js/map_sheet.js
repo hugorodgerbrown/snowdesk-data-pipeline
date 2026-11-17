@@ -34,7 +34,7 @@
  * ``window.pwaMapOverlays`` (static/js/map_overlay_exclusivity.js) under
  * the sheet's own DOM id, and announces every open through it — so
  * opening either sheet closes the layers menu, the downloads sheet and
- * any anchored detail popup, and each of those closes this one. Both
+ * the place sheet, and each of those closes this one. Both
  * sheets get that from ``attach``; neither names a sibling.
  *
  * The teardown — deactivate the place-picker, empty the sheet — runs on
@@ -64,9 +64,10 @@
  *     element or the content's end, capped at half the screen, FULL to the
  *     content's end, capped at the room under the date row;
  *   - lets the handle and any ``data-sheet-drag`` header drag it, and on
- *     release settles at the detent ``pwaSheetDetentsCore.settle`` picks
- *     from the release height and velocity — or closes it, for a drag below
- *     the lowest detent;
+ *     release settles at the detent ``pwaSheetDetentsCore.settle`` picks:
+ *     one level up or down from the detent the drag began at, in the
+ *     drag's direction (a flick's own, when it is one; SNOW-1524) — or
+ *     closes it, for a drag down from the lowest detent;
  *   - lets a finger anywhere on the body drag it too (Hugo, 25 Oct 2026),
  *     as Google and Apple Maps do: below the tallest detent an up or down
  *     drag moves the sheet, while a sideways one is left to the content;
@@ -693,7 +694,7 @@
 
     /** @type {string|null} */
     var current = null;
-    /** @type {{ id: number, startX: number, startY: number, startHeight: number, moved: boolean, body: boolean, samples: Array<{t: number, h: number}> }|null} */
+    /** @type {{ id: number, startX: number, startY: number, startHeight: number, startDetent: string|null, moved: boolean, body: boolean, samples: Array<{t: number, h: number}> }|null} */
     var drag = null;
     var suppressClick = false;
     // When a body drag ended: the click that follows it is swallowed.
@@ -1232,6 +1233,9 @@
         startX: event.clientX,
         startY: event.clientY,
         startHeight: startHeight,
+        // The detent the drag leaves, which settle() steps one level from
+        // in the drag's direction (SNOW-1524).
+        startDetent: current,
         moved: false,
         body: body,
         samples: [{ t: now, h: startHeight }],
@@ -1298,6 +1302,11 @@
         heights: heights(),
         height: last.h,
         velocity: event.type === 'pointercancel' ? 0 : velocity,
+        // Directional settling is for object sheets only (SNOW-1524's scope
+        // leaves the Saved, Today and roundel cards alone): a card passes no
+        // start, so it keeps the nearest-detent rule.
+        start: card ? undefined : finished.startDetent,
+        startHeight: card ? undefined : finished.startHeight,
       });
       if (next === 'close') {
         if (opts.onClose) opts.onClose();
@@ -1382,13 +1391,26 @@
   }
 
   /**
+   * The Saved rail's buttons (public/partials/_map_saved_rail.html,
+   * SNOW-1520): its five roundels, each `data-saved-choice`, and the star
+   * that opens them as a row on a short viewport. Each roundel opens or
+   * switches Saved itself (static/js/saved_panel.js), and the star only
+   * unfolds the row, so a Saved sheet reads none of them as a tap outside
+   * it: Trips switching Places to Trips, or the star showing the row over
+   * an open Saved, would otherwise see the sheet closed by that tap.
+   */
+  var SAVED_ROUNDELS = '[data-saved-choice], #map-saved-star';
+
+  /**
    * Wire one sheet element and return its controller.
    *
    * @param {HTMLElement} el - The sheet container ([data-overlay], hidden).
-   * @param {{ triggerSelector?: string, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
+   * @param {{ triggerSelector?: string, savedTab?: boolean, onBeforeOpen?: function(): void, onTeardown?: function(): void }} [options]
    *   ``triggerSelector`` — the control that opens the sheet. Its own click
    *   handler does the opening, so a click on it must not also be read as
    *   an outside click and close what just opened.
+   *   ``savedTab`` — the sheet is one of Saved's five tabs: every Saved
+   *   roundel (SAVED_ROUNDELS) is one of its triggers too.
    *   ``onBeforeOpen`` — runs before the sheet is revealed.
    *   ``onTeardown`` — runs after every close, by whichever route (Escape,
    *   click-outside, the ×, a drag below peek, another overlay opening).
@@ -1679,6 +1701,7 @@
       if (!target || !target.closest) return;
       if (el.contains(target)) return;
       if (opts.triggerSelector && target.closest(opts.triggerSelector)) return;
+      if (opts.savedTab && target.closest(SAVED_ROUNDELS)) return;
       if (target.closest('#map')) return;
       if (target.closest('[data-place-picker]')) return;
       // A row that opens another map panel, or the back pill, hands over

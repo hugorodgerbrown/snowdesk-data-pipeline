@@ -71,6 +71,7 @@ from apps.design_system._component_fixtures import (
     MAP_HOLD_BAR_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
+    MAP_SAVED_RAIL_VARIANTS,
     MAP_ZOOM_CONTROL_VARIANTS,
     META_CELL_VARIANTS,
     NAV_VARIANTS,
@@ -511,14 +512,8 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("danger", "Avalanche bulletin — a warning triangle", 18),
     _icon(
-        "download_arrow",
-        "Fetch this area — an arrow onto a line",
-        17,
-        why="the design's row-action glyph size",
-    ),
-    _icon(
         "downloads",
-        "Offline downloads — a viewfinder, the downloads roundel",
+        "Downloads — a frame, on the downloads roundel and every download control",
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
@@ -544,8 +539,9 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
             IconParameter(
                 "filled",
                 "bool, optional — solid rather than outline, the on state "
-                "of a star used as a toggle, and the star roundel's while "
-                "Saved is open (SNOW-1481).",
+                "of a star used as a toggle (the place sheet, the region "
+                "pin). Not the star roundel's: it stays an outline while "
+                "Saved is open, and the roundel inverts (SNOW-1516).",
             ),
             _SVG_CLASS,
         ),
@@ -578,10 +574,9 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("map", "See on the map — a folded map", 18),
     _icon("minus", "Zoom out", 18),
-    _icon("mountain", "Terrain mode", 18),
     _icon(
         "observation",
-        "Field observations — binoculars, the observation roundel",
+        "Field observations — binoculars in outline, the observation roundel",
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
@@ -605,6 +600,13 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         ),
     ),
     _icon("pencil", "Rename", 17, why="the design's row-action glyph size"),
+    _icon(
+        "pin",
+        "Places — a placemark, the Places tab and roundel",
+        18,
+        why="the roundel size; the panel header passes 22",
+        variants=(_PANEL_HEADER,),
+    ),
     _icon("plus", "Zoom in", 18),
     _icon(
         "raindrops",
@@ -633,7 +635,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         variants=(_PANEL_HEADER,),
     ),
     _icon("share", "Share", 17, why="the design's row-action glyph size"),
-    _icon("slope", "Steep terrain — the slope and terrain-filter layer", 18),
+    _icon(
+        "slope",
+        "Steep terrain — the slope and terrain-filter layer, and Terrain mode",
+        18,
+    ),
     _icon(
         "snowflake",
         "New snow — labels the snowfall baseline",
@@ -655,7 +661,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         17,
         why="the design's row-action glyph size",
     ),
-    _icon("trip", "Plan a trip — a map pin", 17),
+    _icon("trip", "Trips — two people, the Trips tab and roundel", 17),
     _icon(
         "undo",
         "Back to today",
@@ -1512,7 +1518,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "a form panel (a task; no drag-to-close). SNOW-1486: on a "
             "phone every sheet is the inset card with one height mechanic "
             "(peek one height for all, half only when the content earns it, "
-            "full up to just under the date row); the four Saved sheets "
+            "full up to just under the date row); the five Saved sheets "
             "pass card=True and drag from the handle and "
             "header only; a form or confirmation in it (data-sheet-fit) is "
             "as tall as its content. See docs/design-system.md, Map panels."
@@ -1639,6 +1645,28 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_map_zoom_control_demo.html",
         variants=MAP_ZOOM_CONTROL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-saved-rail",
+        label="Map Saved rail",
+        description=(
+            "One roundel per Saved tab down the map's left side, under "
+            "search on a desktop and under the date on a phone (SNOW-1520): "
+            "Places, Routes, Trips, Observations, Downloads, top to bottom in "
+            "the order the Saved tabs run, from the same list "
+            "(the saved_choices tag). One glass capsule, the right-hand "
+            "column's own size and tokens. Each opens Saved at its tab; the "
+            "one for the tab on show is inverted, and a tap on it closes "
+            "Saved. On a viewport 600px high or less the five fold behind "
+            "one star, which opens them as a horizontal row beside it (beside "
+            "search from 640px wide); a choice, the star or a tap outside "
+            "folds the row. Driven on /map/ by static/js/saved_panel.js and "
+            "static/js/saved_flyout.js. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_saved_rail_demo.html",
+        variants=MAP_SAVED_RAIL_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -2042,7 +2070,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The round tile a place (a resort or a saved pin) leads with, "
             "where a region leads with its square danger tile — the search "
             "rows' two shapes, carried onto the place sheet. A resort draws "
-            "the gondola cabin, a saved pin the placemark."
+            "the gondola cabin, a saved pin the placemark; the route panel "
+            "and the rest-zone sheet take it too, with their own glyphs."
         ),
         kind="components",
         partial="includes/_resort_tile.html",
@@ -2279,11 +2308,12 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "sheet's existing delegated close listener. SNOW-658 adds an "
             "optional icon_template: the three UGC panels put the glyph of "
             "the roundel that opens them before the title, as the panel's "
-            "one identity mark. SNOW-1486: with lead_template (the Saved "
-            "tabs) it is a Saved sheet's header, one grid in two layouts — "
-            "on a phone the title and × over the tabs with the + beside "
-            "them, from sm one row of tabs, + and × — and handle=True draws "
-            "the phone grab handle the Help menu's header carries."
+            "one identity mark. With lead_template (the Saved tabs) it is a "
+            "Saved sheet's header, the same on every screen since "
+            "SNOW-1518: the star, Saved and × on one row, at the other "
+            "panels' icon and title size, then the tabs with the + beside "
+            "them. handle=True draws the phone grab handle the Help menu's "
+            "header carries (SNOW-1486)."
         ),
         kind="components",
         partial="includes/_sheet_header.html",
@@ -2302,7 +2332,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "SNOW-1109 replaced it with two option tiles.) SNOW-1479 adds an "
             "optional icon_template: the glyph first, and the label shown "
             "only beside the checked option — in every radio's accessible "
-            "name all the same. The Saved tabs draw their four that way. "
+            "name all the same. The Saved tabs draw their five that way. "
             "SNOW-1497 adds an optional href: the option is a link in the "
             "same pill, aria-current when selected, for a switch whose "
             "options are pages — the Today page's Today · Tomorrow."
@@ -2316,12 +2346,14 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="saved-tabs",
         label="Saved tabs",
         description=(
-            "The Saved tabs — Places, Routes, Trips, Observations — four "
-            "icons, the selected one named, at the start of each of the four "
-            "Saved sheets' headers (SNOW-1479; on every screen since "
-            "SNOW-1481, where the star opens Saved). A segmented control of "
-            "icon options, with the + roundel beside it; on a phone under "
-            "the title Saved items and its × (SNOW-1486)."
+            "The Saved tabs — Places, Routes, Trips, Observations, "
+            "Downloads — five icons, the selected one named, in each of the "
+            "five Saved sheets' headers (SNOW-1479; on every screen since "
+            "SNOW-1481; Downloads since SNOW-1518), in the order the map's "
+            "Saved rail runs, from the same list (SNOW-1520). A segmented "
+            "control of icon options, with the + roundel beside it, under "
+            "the star, the title Saved and its × "
+            "on every screen. Every reader sees all five."
         ),
         kind="components",
         partial="includes/_saved_tabs.html",
@@ -2334,8 +2366,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "The + beside the Saved tabs (SNOW-1479; on every screen since "
             "SNOW-1481): a glass roundel carrying the panel's own add hook "
-            "(data-panel-add: drop a pin, report, upload). Trips has the "
-            "trip route picker instead."
+            "(data-panel-add: drop a pin, report, upload, frame a custom "
+            "area). Trips has the trip route picker instead; Downloads has "
+            "its … menu (Copy report) beside it."
         ),
         kind="components",
         partial="includes/_saved_add_roundel.html",

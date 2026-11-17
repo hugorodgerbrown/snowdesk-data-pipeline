@@ -215,3 +215,12 @@ def test_every_help_entry_names_a_control_that_renders(pages: list[_Controls]) -
     drawn = {i for page in pages for i in page.drawn}
     stale = sorted(_named(pages[0]) - drawn)
     assert stale == [], f"help-mode entries for controls neither page draws: {stale}"
+
+
+def test_the_binoculars_entry_opens_the_list(client: Client) -> None:
+    """SNOW-1515: the binoculars open Saved › Observations, not a new report."""
+    content = client.get(reverse("public:map")).content.decode()
+    entry = content[content.index('data-control="#report-btn"') :]
+    entry = entry[: entry.index("</li>")]
+    assert "data-open='Open observations'" in entry
+    assert "New observation" not in entry

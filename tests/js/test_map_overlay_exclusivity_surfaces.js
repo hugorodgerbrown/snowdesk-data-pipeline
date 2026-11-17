@@ -32,8 +32,8 @@
  * a failing test rather than a surface nobody thought about — which is
  * why ``names()`` is asserted first, so the failure says which one.
  *
- * The anchored detail popup is registered too (map.js), and is covered in
- * tests/js/test_map_detail_popup_exclusivity.js — reaching it needs the
+ * The place sheet a marker tap opens is registered too, and is covered in
+ * tests/js/test_map_marker_tap_exclusivity.js — reaching it needs the
  * whole map bundle booted against a MapLibre stub, which is a fixture of
  * its own rather than an eighth entry in this one. SNOW-973's route detail
  * sheet was absent from this matrix for the same reason until SNOW-1095
@@ -43,6 +43,10 @@
  * the modules bind to — the standing trade-off for this harness (Vitest
  * cannot render a Django template). Each panel's own contents are asserted
  * in its own suite; what matters here is only which of them is on screen.
+ *
+ * SNOW-1516 runs the same ordered matrix over the roundels: after each
+ * open, exactly the roundel whose panel is up is `aria-expanded` (what
+ * static/css/map.css inverts), and the tour and the zoom flyout light none.
  *
  * One of the eight hides itself differently, which is the point of asking
  * each surface how to read its own state rather than assuming: the five
@@ -78,12 +82,12 @@ function shownByAttribute(id) {
  * coachmark and the zoom flyout, `data-state` on the legend card's parent
  * cluster.
  *
- * The downloads sheet is driven through its bridge rather than a DOM
- * click: its roundel (#map-custom-download-control) belongs to
- * map_custom_download.js, a map-bundle module this fixture does not boot,
- * and that roundel's whole handler is `pwaDownloadsManager.toggle()` —
- * asserted in tests/js/test_map_downloads_manager.js. The other roundels
- * are bound by the modules loaded here, so they are clicked.
+ * The Saved rail's roundels (SNOW-1520) are bound by saved_panel.js, so
+ * the four Saved sheets here are opened by a click on their roundel, the
+ * downloads sheet's frame included. A roundel over another Saved tab
+ * switches Saved in place: the tab it leaves closes as the other opens,
+ * which the matrix holds like any other pair. The other roundels are
+ * bound by the modules loaded here, so they are clicked.
  */
 const SURFACES = {
   'basemap-menu': {
@@ -99,7 +103,7 @@ const SURFACES = {
     isOpen: () => shownByAttribute('report-sheet'),
   },
   'map-downloads-sheet': {
-    open: () => window.pwaDownloadsManager.toggle(),
+    open: () => document.getElementById('map-custom-download-control').click(),
     isOpen: () => shownByAttribute('map-downloads-sheet'),
   },
   'route-sheet': {
@@ -149,7 +153,7 @@ function buildFixture() {
         <li><button class="basemap-menu-item" data-basemap-key="openfreemap_liberty"></button></li>
       </ul>
     </div>
-    <button id="favourite-add-btn"
+    <button id="favourite-add-btn" data-saved-choice="places"
             data-favourites-eligible="true"
             data-favourite-create-url="/favourites/partials/create/"
             data-favourite-places-url="/favourites/partials/places/"
@@ -166,7 +170,7 @@ function buildFixture() {
         <input type="hidden" name="lat"><input type="hidden" name="lon">
       </form>
     </template>
-    <button id="report-btn"
+    <button id="report-btn" data-saved-choice="observations"
             data-report-eligible="true"
             data-report-form-url="/partials/report/form/"
             data-report-list-url="/partials/report/list/"></button>
@@ -175,7 +179,7 @@ function buildFixture() {
       <div><div data-report-rows></div>
         <button type="button" data-panel-add></button>
     </template>
-    <button id="route-add-btn"
+    <button id="route-add-btn" data-saved-choice="routes"
             data-routes-eligible="true"
             data-route-create-url="/routes/partials/create/"
             data-route-list-url="/routes/partials/list/?variant=map"
@@ -189,6 +193,8 @@ function buildFixture() {
       <input type="hidden" name="csrfmiddlewaretoken" value="tok">
       <input type="file" id="route-upload-input" name="file">
     </form>
+    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
+            data-downloads-eligible="true" aria-expanded="false"></button>
     <div id="map-downloads-sheet" hidden tabindex="-1" data-overlay></div>
     <template id="map-downloads-body-template">
       <div><div data-downloads-groups></div>
@@ -205,11 +211,7 @@ function buildFixture() {
     <template id="map-downloads-row-template">
       <li><span data-row-label></span><span data-row-meta></span></li>
     </template>
-    <div class="map-controls-br" id="map-controls-br" data-expanded="true">
-      <div id="map-controls-collapsible">
-        <div class="map-controls-collapsible-inner map-control-group"></div>
-      </div>
-    </div>
+    <div class="map-controls-br" id="map-controls-br"></div>
     <div id="map-legend" data-state="collapsed">
       <div id="map-legend-card"></div>
       <button id="map-zoom-toggle" type="button" aria-expanded="false"
@@ -270,7 +272,8 @@ async function loadSurfaces() {
   await import('../../static/js/favourites.js');
   await import('../../static/js/report.js');
   await import('../../static/js/routes.js');
-  // SNOW-1481: the star is Saved's (window.pwaSavedPanel), after the sheets.
+  // SNOW-1520: the rail's roundels are Saved's (window.pwaSavedPanel.openAt),
+  // after the sheets.
   await import('../../static/js/saved_panel.js');
   await import('../../static/js/map_downloads_manager.js');
   await import('../../static/js/map_legend.js');
@@ -318,6 +321,9 @@ function settle() {
 
 beforeEach(async () => {
   buildFixture();
+  // Saved reopens on the tab last chosen (SNOW-1518: signed out too), so
+  // each cell starts from Places, as a fresh session does.
+  sessionStorage.clear();
   // The tour offer shows itself once the map settles, which could leave a
   // surface open that no cell asked for. An answered offer never appears.
   localStorage.setItem('snowdesk.map.tour-offer', 'dismissed');
@@ -339,8 +345,8 @@ beforeEach(async () => {
 describe('the registered set', () => {
   it('is every surface the matrix below runs over', () => {
     // A new overlay that forgets to register fails HERE, naming itself,
-    // rather than opening over whatever happens to be up. `map-detail-popup`
-    // is map.js's and is not loaded by this fixture.
+    // rather than opening over whatever happens to be up. The place sheet
+    // is not loaded by this fixture.
     // The tour offer and the slopes notice register but open themselves
     // (see the header), so they are the registered names outside the
     // matrix.
@@ -368,9 +374,6 @@ describe('opening one overlay closes every other', () => {
   for (const opened of SURFACE_NAMES) {
     for (const already of SURFACE_NAMES) {
       if (opened === already) continue;
-      // SNOW-1481: the routes sheet is a Saved tab, so the star over it
-      // closes Saved rather than opening Places — the cell below.
-      if (opened === 'favourite-sheet' && already === 'route-sheet') continue;
 
       it(`${opened} closes ${already}`, async () => {
         openSurface(already);
@@ -387,18 +390,120 @@ describe('opening one overlay closes every other', () => {
   }
 });
 
-describe('the star over the routes sheet (SNOW-1481)', () => {
-  it('closes it, the routes sheet being a Saved tab', async () => {
-    openSurface('route-sheet');
+describe('a Saved roundel over another Saved tab (SNOW-1520)', () => {
+  it.each([
+    ['favourite-sheet', 'route-sheet'],
+    ['route-sheet', 'map-downloads-sheet'],
+    ['map-downloads-sheet', 'report-sheet'],
+    ['report-sheet', 'favourite-sheet'],
+  ])('%s gives way to %s in place', async (from, to) => {
+    openSurface(from);
     await settle();
-    expect(isOpen('route-sheet')).toBe(true);
+    openSurface(to);
+    await settle();
+    await settle();
 
+    expect(isOpen(from)).toBe(false);
+    expect(isOpen(to)).toBe(true);
+    expect(expandedRoundels()).toEqual([OWNING_ROUNDEL[to]]);
+  });
+});
+
+describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
+  it('the frame switches Places to Downloads, handing the detent off', async () => {
+    openSurface('favourite-sheet');
+    await settle();
+    expect(isOpen('favourite-sheet')).toBe(true);
+    // MapSheet.handOff reads the height of the sheet still open: Places.
+    const real = window.MapSheet.handOff;
+    const handOff = vi.fn(() => {
+      expect(isOpen('favourite-sheet')).toBe(true);
+      return real();
+    });
+    window.MapSheet.handOff = handOff;
+
+    document.getElementById('map-custom-download-control').click();
+    // Places' own tap-outside did not close it under the switch.
+    expect(isOpen('favourite-sheet')).toBe(true);
+    await settle();
+
+    expect(handOff).toHaveBeenCalledTimes(1);
+    expect(isOpen('favourite-sheet')).toBe(false);
+    expect(isOpen('map-downloads-sheet')).toBe(true);
+    expect(sessionStorage.getItem('snowdesk:app-tab-saved')).toBe('downloads');
+  });
+
+  it.each([
+    ['route-add-btn', 'route-sheet'],
+    ['report-btn', 'report-sheet'],
+    ['map-custom-download-control', 'map-downloads-sheet'],
+  ])('%s opens its tab from Places and it stays open', async (roundel, id) => {
     openSurface('favourite-sheet');
     await settle();
 
-    expect(isOpen('route-sheet')).toBe(false);
+    document.getElementById(roundel).click();
+    await settle();
+
+    expect(isOpen(id)).toBe(true);
     expect(isOpen('favourite-sheet')).toBe(false);
   });
+});
+
+/**
+ * SNOW-1516: the roundel each surface inverts while it is open, by its
+ * `aria-expanded`; null for a surface that inverts none (the tour is an
+ * overlay, not the "?"'s panel, and the zoom control is not a panel
+ * roundel).
+ */
+const OWNING_ROUNDEL = {
+  'basemap-menu': 'basemap-toggle',
+  'favourite-sheet': 'favourite-add-btn',
+  'report-sheet': 'report-btn',
+  'map-downloads-sheet': 'map-custom-download-control',
+  'route-sheet': 'route-add-btn',
+  'map-legend-card': 'map-legend-toggle',
+  'map-help-overlay': null,
+  'map-zoom-flyout': null,
+};
+
+/** The panel roundels the open-state block in map.css names. */
+const PANEL_ROUNDELS = [
+  'favourite-add-btn', 'route-add-btn', 'report-btn',
+  'map-custom-download-control', 'basemap-toggle', 'map-help-toggle',
+  'map-legend-toggle',
+];
+
+/** @returns {string[]} The panel roundels marked expanded now. */
+function expandedRoundels() {
+  return PANEL_ROUNDELS.filter(
+    (id) => document.getElementById(id)?.getAttribute('aria-expanded') === 'true',
+  );
+}
+
+describe('one roundel is inverted at a time (SNOW-1516)', () => {
+  it('covers every surface in the matrix', () => {
+    expect(Object.keys(OWNING_ROUNDEL).sort()).toEqual([...SURFACE_NAMES].sort());
+  });
+
+  it('none while nothing is open', () => {
+    expect(expandedRoundels()).toEqual([]);
+  });
+
+  for (const opened of SURFACE_NAMES) {
+    for (const already of SURFACE_NAMES) {
+      if (opened === already) continue;
+      const owner = OWNING_ROUNDEL[opened];
+
+      it(`only ${owner || 'none'} after ${opened} opens over ${already}`, async () => {
+        openSurface(already);
+        await settle();
+        openSurface(opened);
+        await settle();
+
+        expect(expandedRoundels()).toEqual(owner ? [owner] : []);
+      });
+    }
+  }
 });
 
 describe('the registry alone closes a surface', () => {

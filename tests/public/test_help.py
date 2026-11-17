@@ -678,10 +678,10 @@ class TestHelpIllustrations:
         # is the one string that differs between the four. (SNOW-904 moved
         # these off the switch ids; the switch is back, but the labels are
         # still the clearer marker.)
-        "help-topic-favourites": b"Add a favourite",
-        "help-topic-observations": b"Report an observation",
+        "help-topic-favourites": b"Add a place",
+        "help-topic-observations": b"New observation",
         "help-topic-routes": b"Add a route",
-        "help-topic-downloads": b"Download a custom area",
+        "help-topic-downloads": b"Download an area",
     }
 
     @pytest.mark.parametrize("testid,marker", ILLUSTRATED.items())
@@ -919,6 +919,20 @@ class TestBulletinTerrainHelpTopic:
         steep = _text(steep[: steep.index("</p>")])
         assert "its colours replace the bulletin's slopes" in steep
         assert "Highlight problem terrain" not in steep
+
+
+@pytest.mark.django_db
+class TestObservationsHelpTopic:
+    """SNOW-1515: the binoculars open the list; its + starts a report."""
+
+    def test_topic_says_the_binoculars_open_the_list(self, client: Client) -> None:
+        """The panel paragraph no longer says the binoculars start a report."""
+        content = client.get(reverse("public:help")).content.decode()
+        para = content[content.index('data-testid="help-observations-panel"') :]
+        para = _text(para[: para.index("</p>")])
+        assert "binoculars on the right of the map to start a report" not in para
+        assert "binoculars on the right of the map to open your observations" in para
+        assert "tap + to start a report" in para
 
 
 @pytest.mark.django_db

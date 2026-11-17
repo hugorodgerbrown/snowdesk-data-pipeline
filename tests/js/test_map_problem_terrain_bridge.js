@@ -164,7 +164,6 @@ function buildFixture(modes = false) {
     <ul id="search-results" hidden></ul>
     <div id="basemap-pill"><button id="basemap-toggle"></button></div>
     <div id="basemap-menu" hidden>
-      <p data-layers-count></p>
       <ul role="menu">
         <li role="none">
           <button

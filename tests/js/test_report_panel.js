@@ -8,7 +8,10 @@
  * user's own reports, filing one is an action inside it, and the panel owns
  * the overlay switch. SNOW-1481 moved the panel to Saved › Observations
  * (window.pwaReportSheet.open()) and gave the binoculars roundel its one
- * tap back: it starts a report, in a sheet marked `data-report-direct`. tests/js/test_report_location_flow.js still covers the
+ * tap back: it started a report, in a sheet marked `data-report-direct`.
+ * SNOW-1515 reversed that: the binoculars open Saved › Observations, and
+ * the direct form is the hold bar's Report and a region's "Report what you
+ * see". tests/js/test_report_location_flow.js still covers the
  * location state machine that CTA starts; this file covers the panel around
  * it, and mirrors tests/js/test_favourites_panel.js, which is the same
  * treatment applied to the other roundel in the same ticket.
@@ -20,12 +23,17 @@
  * report carries NO coordinates, and that create must still switch the
  * layer on while moving nothing, rather than flying the map to NaN.
  *
+ * SNOW-1516: the binoculars are `aria-expanded` while their sheet is open,
+ * as Saved › Observations or as a direct form, and map.css inverts them
+ * then. static/js/saved_panel.js paints it, so the last block loads it
+ * beside this module.
+ *
  * `IS_ELIGIBLE` is captured once when the IIFE runs, so the two ineligible
  * states keep their own files (test_report_gate_anonymous.js,
  * test_report_gate_unverified.js).
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/row_focus.js';
@@ -36,7 +44,7 @@ const LIST_URL = '/partials/report/list/';
 const FORM_URL = '/partials/report/form/';
 
 document.body.innerHTML = `
-  <button id="report-btn"
+  <button id="report-btn" data-saved-choice="observations"
           data-report-eligible="true"
           data-report-unverified="false"
           data-signin-url="/sign-in/"
@@ -49,7 +57,7 @@ document.body.innerHTML = `
       <button type="button" data-panel-add data-testid="saved-add-roundel">+</button>
       <div data-report-gate></div>
       <div data-report-rows><p>Loading your reports…</p></div>
-      <button type="button" data-panel-add>Report an observation</button>
+      <button type="button" data-panel-add>New observation</button>
     </div>
   </template>
 `;
@@ -59,13 +67,15 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/report.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('report-btn');
 const sheet = document.getElementById('report-sheet');
 
 /**
- * Open the panel, as Saved › Observations does (SNOW-1481: the binoculars
- * roundel starts a report instead — its own block below).
+ * Open the panel, as Saved › Observations and the binoculars roundel do
+ * (SNOW-1515 — the roundel has its own block below).
  *
  * @returns {void}
  */
@@ -477,8 +487,8 @@ describe('framing a report from its row', () => {
 });
 
 
-describe('the binoculars roundel (SNOW-1481)', () => {
-  it('starts a report in one tap, with no list before it', () => {
+describe('the binoculars roundel (SNOW-1515)', () => {
+  it('opens Saved › Observations, with no fix asked for and no mark', () => {
     const seen = [];
     const handler = () => seen.push(true);
     document.addEventListener('snowdesk:locate-request', handler);
@@ -486,30 +496,72 @@ describe('the binoculars roundel (SNOW-1481)', () => {
     btn.click();
 
     expect(sheet.hidden).toBe(false);
+    expect(rows()).not.toBeNull();
+    expect(seen).toHaveLength(0);
+    expect(sheet.hasAttribute('data-report-direct')).toBe(false);
+    expect(sheet.textContent).not.toContain('Finding your location');
+    document.removeEventListener('snowdesk:locate-request', handler);
+  });
+
+  it('loads the rows, as Saved › Observations does', () => {
+    btn.click();
+
+    expect(globalThis.htmx.ajax).toHaveBeenCalledOnce();
+    expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
+  });
+
+  it("starts a report from the list's add button", () => {
+    const seen = [];
+    const handler = () => seen.push(true);
+    document.addEventListener('snowdesk:locate-request', handler);
+
+    btn.click();
+    sheet.querySelector('[data-panel-add]').click();
+
     expect(seen).toHaveLength(1);
-    expect(rows()).toBeNull();
     expect(sheet.textContent).toContain('Finding your location');
     document.removeEventListener('snowdesk:locate-request', handler);
   });
 
-  it('marks the sheet as not Saved while the form is up', () => {
-    btn.click();
-    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
-  });
-
-  it('closes on a second tap, taking the mark with it', async () => {
+  it('closes on a second tap', async () => {
     btn.click();
     btn.click();
     await settle();
     expect(sheet.hidden).toBe(true);
-    expect(sheet.hasAttribute('data-report-direct')).toBe(false);
+  });
+});
+
+describe('"Report what you see" in a region sheet (SNOW-1291)', () => {
+  it('still opens the form directly, marked not Saved', () => {
+    const seen = [];
+    const handler = () => seen.push(true);
+    document.addEventListener('snowdesk:locate-request', handler);
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-action', 'open-report');
+    document.body.appendChild(trigger);
+
+    trigger.click();
+
+    expect(sheet.hidden).toBe(false);
+    expect(seen).toHaveLength(1);
+    expect(rows()).toBeNull();
+    expect(sheet.textContent).toContain('Finding your location');
+    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
+    trigger.remove();
+    document.removeEventListener('snowdesk:locate-request', handler);
   });
 
-  it('leaves the panel unmarked when Saved opens it', () => {
-    btn.click();
+  it('leaves the panel unmarked when Saved opens it after', () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-action', 'open-report');
+    document.body.appendChild(trigger);
+
+    trigger.click();
     openPanel();
+
     expect(sheet.hasAttribute('data-report-direct')).toBe(false);
     expect(rows()).not.toBeNull();
+    trigger.remove();
   });
 });
 
@@ -766,8 +818,10 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
     document.removeEventListener('snowdesk:locate-request', handler);
   });
 
-  it('the binoculars path still sends no placed flag', () => {
+  it("the list's add button still sends no placed flag", () => {
     btn.click();
+    sheet.querySelector('[data-panel-add]').click();
+    globalThis.htmx.ajax.mockClear();
     document.dispatchEvent(
       new CustomEvent('snowdesk:geolocate', { detail: { lat: 46.1, lon: 7.2, accuracy: 5 } }),
     );
@@ -778,5 +832,45 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
   it('stays on the frozen bridge', () => {
     expect(Object.isFrozen(window.pwaReportSheet)).toBe(true);
     expect(typeof window.pwaReportSheet.reportAt).toBe('function');
+  });
+});
+
+describe("the binoculars' open state (SNOW-1516)", () => {
+  beforeAll(async () => {
+    // The painter of the four Saved roundels; it reads this module's
+    // bridge when the sheet changes.
+    await import('../../static/js/saved_panel.js');
+  });
+
+  it('is expanded while Saved › Observations is open, and not once it closes', async () => {
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    btn.click();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    btn.click();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('is expanded over a direct report form from a region sheet', async () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-action', 'open-report');
+    document.body.appendChild(trigger);
+
+    trigger.click();
+    await settle();
+
+    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    trigger.remove();
+  });
+
+  it("is expanded over the hold bar's direct report form", async () => {
+    window.pwaReportSheet.reportAt(46.1, 7.2);
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    window.pwaReportSheet.close();
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 });

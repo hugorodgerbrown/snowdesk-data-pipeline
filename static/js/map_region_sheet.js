@@ -4,10 +4,10 @@
  *
  * Tapping a region selected it and showed nothing about it: the popup that
  * used to answer the tap covered the terrain the reader had just tapped, and
- * SNOW-895 removed it. On a phone the tap now opens #region-sheet at PEEK —
- * name, danger level, date, pin and download — which leaves that terrain in
- * view; dragging up reveals the problems and resorts (HALF) and the bulletin
- * link (FULL). The detents themselves are SNOW-1097's, bound by
+ * SNOW-895 removed it. On a phone the tap now opens #region-sheet — name,
+ * danger level and the "…" menu at the top, at HALF since SNOW-1524 so the
+ * tap shows the day's bulletin at once; dragging up reveals the rest of it
+ * (FULL), and down leaves the title row (PEEK). The detents themselves are SNOW-1097's, bound by
  * `window.MapSheet.attach` because the partial declares them.
  *
  * WHEN IT OPENS. For every selection, on every width — a tap, a search
@@ -32,16 +32,17 @@
  * route) repaints it for that region at the detent it is resting at, a date
  * change repaints it for the new day, and deselecting the region closes it.
  *
- * THE PIN AND DOWNLOAD BUTTONS IN ITS HEADER ARE PROXIES for the two
+ * SAVE AND DOWNLOAD IN ITS HEADER'S "…" MENU ARE PROXIES for the two
  * roundels in the ribbon header (#map-region-pin-control,
- * #map-download-control). A press presses the roundel, and the proxy is
- * redrawn AS the roundel whenever it changes: its classes, its state
- * attributes (data-pin-state, data-download-state, the basemap key), its
- * inline style (the --download-progress fill), its ARIA and its glyphs. The
- * ribbon is hidden while the sheet is open, so the proxy is the only place
- * a filled star, a rising download fill or an error glyph can show. Each verb keeps one owner (map_region_panel.js and
- * map_region_download.js), so the sheet's star cannot disagree with the
- * header's.
+ * #map-download-control); SNOW-1524 moved them from two roundels into the
+ * menu, beside Share (design-system rule 5). A press presses the roundel,
+ * and the item follows the roundel whenever it changes: whether it can be
+ * pressed, its title and its state attribute, and Save's label while the
+ * region is saved (`mirror`). Each verb keeps
+ * one owner (map_region_panel.js and map_region_download.js), so the
+ * sheet's Save cannot disagree with the header's star. Share hands over
+ * the region's evergreen page (the body's `data-share-url`) through
+ * window.pwaShare.
  *
  * THE PEEK PAINTS AT ONCE, AND A BODY IS FETCHED ONCE (2026-10-19). Every
  * selection used to wait on a round trip before the peek said anything,
@@ -81,20 +82,12 @@
   const URL_TEMPLATE = mapEl.dataset.regionSheetUrl || '';
   if (!URL_TEMPLATE) return;
 
-  /**
-   * Whether a proxy copies this attribute from the roundel it stands for:
-   * its ARIA and title, its inline style, and every data-* state attribute.
-   *
-   * @param {string} name
-   * @returns {boolean}
-   */
-  const isMirrored = (name) =>
-    name.startsWith('aria-') || name.startsWith('data-') || name === 'title' || name === 'style';
-
   const STRINGS = self.pwaStrings.read('region-sheet-strings-template', {
     loading: 'Loading region details…',
     failed: 'Region details are unavailable offline.',
     notDownloaded: "This day isn't downloaded for offline use.",
+    'share-copied': 'Copied.',
+    'share-failed': 'Could not share this region.',
   });
 
   // SNOW-1312: the header the service worker's region-sheet read puts on
@@ -415,32 +408,33 @@
   });
 
   /**
-   * Copy one roundel's state onto its proxy in the sheet.
+   * Copy a roundel's state onto its item in the header's "…" menu
+   * (SNOW-1524). An item keeps its own look and visible label — it is a
+   * row of the menu, not a roundel — and takes what says what a press
+   * will do: whether it can be pressed, the roundel's title (the download's
+   * size, the sign-in prompt) and its state attribute. Save reads
+   * "Remove from saved places" while the region is saved. An item whose
+   * roundel is not on the page is hidden.
    *
-   * @param {HTMLElement} proxy
+   * @param {HTMLElement} item
    * @returns {void}
    */
-  const mirror = (proxy) => {
-    const source = document.getElementById(proxy.dataset.regionSheetProxy || '');
+  const mirror = (item) => {
+    const source = document.getElementById(item.dataset.regionSheetProxy || '');
     if (!source) {
-      proxy.hidden = true;
+      item.hidden = true;
       return;
     }
-    Array.from(proxy.attributes).forEach(({ name }) => {
-      if (name !== 'data-region-sheet-proxy' && isMirrored(name) && !source.hasAttribute(name)) {
-        proxy.removeAttribute(name);
-      }
+    ['aria-disabled', 'title', 'data-pin-state', 'data-download-state'].forEach((name) => {
+      const value = source.getAttribute(name);
+      if (value === null) item.removeAttribute(name);
+      else item.setAttribute(name, value);
     });
-    Array.from(source.attributes).forEach(({ name, value }) => {
-      if (isMirrored(name)) proxy.setAttribute(name, value);
-    });
-    // The roundel's classes carry its shape and every state rule in map.css
-    // (.map-download-control[data-download-state="busy"]::before, …), so the
-    // proxy takes them whole rather than a copy of each state's look.
-    proxy.className = source.className;
-    // Its glyphs too: the download roundel swaps between four, and they are
-    // server-rendered markup with no ids, so a copy cannot collide.
-    if (proxy.innerHTML !== source.innerHTML) proxy.innerHTML = source.innerHTML;
+    const label = item.querySelector('[data-region-sheet-item-label]');
+    if (!label) return;
+    const saved = source.getAttribute('data-pin-state') === 'pinned';
+    const text = item.getAttribute(saved ? 'data-label-remove' : 'data-label-save');
+    if (text) label.textContent = text;
   };
 
   const mirrorAll = () => {
@@ -478,6 +472,25 @@
     document.dispatchEvent(new CustomEvent('snowdesk:resort-open', {
       detail: { slug: link.getAttribute('data-resort-slug'), href: link.href },
     }));
+  });
+
+  // SNOW-1524: the menu's Share hands over the region's evergreen page,
+  // which the body renders (`share_url`, apps/map/region_sheet.py), so the
+  // link is the same whatever day the map shows. The blank peek's Share has
+  // no URL and is disabled until the body lands.
+  sheet.addEventListener('click', (ev) => {
+    const share = ev.target.closest?.('[data-region-sheet-share]');
+    if (!share || !sheet.contains(share)) return;
+    ev.preventDefault();
+    const url = share.getAttribute('data-share-url');
+    if (!url || share.hasAttribute('disabled') || !window.pwaShare) return;
+    window.pwaShare
+      .shareOrCopy(url, share.getAttribute('data-share-title') || undefined)
+      .then((outcome) => {
+        if (outcome === 'copied') window.MapSheet.toast(STRINGS['share-copied']);
+        else if (outcome === 'failed') window.MapSheet.toast(STRINGS['share-failed']);
+      })
+      .catch(() => window.MapSheet.toast(STRINGS['share-failed']));
   });
 
   sheet.addEventListener('click', (ev) => {

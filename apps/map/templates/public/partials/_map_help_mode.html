@@ -234,21 +234,23 @@ What the JS reads:
     >
         {% trans "Tap 3D or tilt with two fingers to see the mountains in relief. Tap 2D to lay the map flat again." %}
     </li>
+    {# SNOW-1520: the Saved rail, a card per roundel in its order, and the #}
+    {# star that stands for all five on a short viewport.                  #}
     <li
-        data-control="#favourite-add-btn"
+        data-control="#map-saved-star"
         data-label='{% trans "Saved" %}'
         data-topic="help-topic-favourites"
         data-open='{% trans "Open Saved" %}'
     >
-        {% trans "Your places, routes, trips and observations." %}
+        {% trans "Your places, routes, trips, observations and downloads." %}
     </li>
     <li
-        data-control="#report-btn"
-        data-label='{% trans "Observations" %}'
-        data-topic="help-topic-observations"
-        data-open='{% trans "Report" %}'
+        data-control="#favourite-add-btn"
+        data-label='{% trans "Places" %}'
+        data-topic="help-topic-favourites"
+        data-open='{% trans "Open places" %}'
     >
-        {% trans "Share what you see. Yours are in Saved." %}
+        {% trans "The places you have saved, in Saved." %}
     </li>
     <li
         data-control="#route-add-btn"
@@ -259,20 +261,28 @@ What the JS reads:
         {% trans "Upload a GPX track to see its slope, its profile and the day’s bulletin along it." %}
     </li>
     <li
+        data-control="#trips-btn"
+        data-label='{% trans "Trips" %}'
+        data-topic="help-topic-routes"
+        data-open='{% trans "Open trips" %}'
+    >
+        {% trans "Trips you plan on a route, in Saved." %}
+    </li>
+    <li
+        data-control="#report-btn"
+        data-label='{% trans "Observations" %}'
+        data-topic="help-topic-observations"
+        data-open='{% trans "Open observations" %}'
+    >
+        {% trans "Share what you see. Yours are in Saved." %}
+    </li>
+    <li
         data-control="#map-custom-download-control"
         data-label='{% trans "Downloads" %}'
         data-topic="help-topic-downloads"
         data-open='{% trans "Open downloads" %}'
     >
-        {% trans "The areas you have downloaded to use offline. Download a custom area, and see how much space they take on this device." %}
-    </li>
-    <li
-        data-control="#map-controls-toggle"
-        data-label='{% trans "Fold “yours”" %}'
-        data-topic="help-topic-map"
-        data-open='{% trans "Fold them" %}'
-    >
-        {% trans "Fold away your four lists to clear the map. Tap again to bring them back." %}
+        {% trans "The areas you have downloaded to use offline. Download an area, and see how much space they take on this device." %}
     </li>
     <li
         data-control="#map-zoom-toggle"

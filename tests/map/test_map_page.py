@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.core.cache import cache
+from django.template.loader import render_to_string
 from django.test import Client, override_settings
 from django.urls import reverse
 from freezegun import freeze_time
@@ -213,26 +214,38 @@ def test_bulletin_opacity_is_a_row_in_the_layers_menu() -> None:
         assert "basemap-menu-item" not in button, button
 
 
-# The two capsules, and their members in render order. Ids only: every one of
-# these is what the JS binds, so they are also what must not move.
+# The map capsule, and the Saved rail's members in render order. Ids only:
+# every one of these is what the JS binds, so they are also what must not move.
 _MAP_GROUP = ("locate-toggle", "basemap-toggle")
-_YOURS_GROUP = (
-    "favourite-add-btn",
-    "report-btn",
-    "route-add-btn",
-    "map-custom-download-control",
+# SNOW-1521: one icon per content type. A path from each glyph that no other
+# house glyph draws, so its presence names the partial.
+_PIN_PATH = "M12 21.5c4.4-5 6.5-8.5 6.5-11.5a6.5 6.5 0 1 0-13 0c0 3 2.1 6.5 6.5 11.5Z"
+_TRIP_PATH = "M2.5 20a6.5 6.5 0 0 1 13 0"
+_FRAME_PATH = "M3 7V5a2 2 0 0 1 2-2h2"
+_SLOPE_PATH = "M3 20 21 5v15z"
+_STAR_POINTS = "12 2 15.09 8.26 22 9.27"
+# The retired download arrow's baseline and the retired mountain's peaks.
+_ARROW_PATH = "M5 21h14"
+_MOUNTAIN_PATH = "m8 3 4 8 5-5 5 14H2z"
+_BINOCULARS_PATH = "M10 11h4"
+
+_SAVED_RAIL = (
+    ("places", "favourite-add-btn"),
+    ("routes", "route-add-btn"),
+    ("trips", "trips-btn"),
+    ("observations", "report-btn"),
+    ("downloads", "map-custom-download-control"),
 )
 
 
 @pytest.mark.django_db
-def test_the_control_column_is_two_groups() -> None:
+def test_the_control_column_is_the_map_capsule() -> None:
     """
-    The bottom-right column is two capsules: "the map", then "yours".
+    The bottom-right column is one capsule: "the map" (SNOW-1520).
 
-    The map group — locate and layers — sits outside
-    ``#map-controls-collapsible`` and so is always on screen. The yours group
-    — favourites, field observations, routes, downloads, in that order — is
-    the collapsible group itself, so the chevron folds it alone.
+    Locate and layers are its members. The "yours" capsule, its collapsible
+    wrapper and the chevron that folded it are gone: what the reader keeps
+    is the Saved rail on the left.
     """
     client = Client()
     content = client.get(reverse("public:map")).content.decode()
@@ -240,61 +253,185 @@ def test_the_control_column_is_two_groups() -> None:
     for control in _MAP_GROUP:
         ancestors = _ancestor_ids(content, control)
         assert "map-control-group-map" in ancestors, (control, ancestors)
-        assert "map-controls-collapsible" not in ancestors, (control, ancestors)
         assert "map-controls-br" in ancestors, (control, ancestors)
 
-    for control in _YOURS_GROUP:
-        ancestors = _ancestor_ids(content, control)
-        assert "map-control-group-yours" in ancestors, (control, ancestors)
-        assert "map-controls-collapsible" in ancestors, (control, ancestors)
-
-    order = [content.index(f'id="{control}"') for control in _MAP_GROUP + _YOURS_GROUP]
-    assert order == sorted(order), "the column's members are out of order"
-
-    # The yours capsule IS the collapsible inner, so the open-height count
-    # (its direct children) is exactly its buttons.
-    inner = _one(
-        r'(<div[^>]*id="map-control-group-yours"[^>]*>)', content, "the yours group"
+    for gone in (
+        "map-control-group-yours",
+        "map-controls-collapsible",
+        "map-controls-toggle",
+        "map-controls-strings-template",
+    ):
+        assert f'id="{gone}"' not in content, gone
+    assert "map_controls_collapse" not in content
+    assert "data-expanded" not in _one(
+        r'(<div[^>]*id="map-controls-br"[^>]*>)', content, "the column"
     )
-    assert "map-controls-collapsible-inner" in inner
-    assert "map-control-group" in inner.split('class="')[1].split('"')[0].split()
 
 
-def _star(content: str) -> str:
-    """Return the star roundel's button, open tag to close tag."""
-    match = re.search(r'<button\s+id="favourite-add-btn".*?</button>', content, re.S)
-    assert match, "no star roundel"
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_saved_rail_is_five_roundels_in_the_tabs_order(signed_in: bool) -> None:
+    """SNOW-1520: one roundel per Saved tab, top to bottom in the tabs' order.
+
+    Each carries its choice, starts unexpanded and controls its sheet; the
+    star that stands for them on a short viewport comes first. All five show
+    signed out (SNOW-1518), as all five tabs do.
+    """
+    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    rail = _one(r'(<div[^>]*id="map-saved-rail"[^>]*>)', content, "the rail")
+    assert 'data-saved-mode="rail"' in rail
+    assert 'role="group"' in rail
+    assert re.search(r"aria-label=['\"]Saved['\"]", rail)
+
+    choices = re.findall(r'data-saved-choice="(\w+)"', content)
+    assert choices == [choice for choice, _ in _SAVED_RAIL]
+    for _choice, control in _SAVED_RAIL:
+        ancestors = _ancestor_ids(content, control)
+        assert "map-saved-row" in ancestors, (control, ancestors)
+        assert "map-saved-rail" in ancestors, (control, ancestors)
+    order = [content.index(f'id="{control}"') for _, control in _SAVED_RAIL]
+    assert order == sorted(order), "the rail's members are out of order"
+    assert content.index('id="map-saved-star"') < order[0]
+
+    # The tabs run in the same order, from the same list.
+    tabs = re.findall(r'name="saved-tab"\s+value="(\w+)"', content)
+    assert tabs[:5] == [choice for choice, _ in _SAVED_RAIL]
+
+    row = _one(r'(<div[^>]*id="map-saved-row"[^>]*>)', content, "the row")
+    assert "map-control-group" in row
+
+
+def _roundel(content: str, control: str) -> str:
+    """Return one rail roundel's button, open tag to close tag."""
+    match = re.search(
+        rf'<button\s+(?:type="button"\s+)?id="{control}".*?</button>', content, re.S
+    )
+    assert match, f"no {control} roundel"
     return match.group(0)
 
 
 @pytest.mark.django_db
-def test_the_star_is_labelled_saved_with_both_glyphs() -> None:
-    """SNOW-1481: the star opens Saved, and is filled while it is open."""
+def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
+    """SNOW-1520: the glyph and the name are the tab's.
+
+    SNOW-1521: Places is the pin and Trips the two people.
+    """
     client = Client()
     client.force_login(UserFactory.create())
-    star = _star(client.get(reverse("public:map")).content.decode())
+    content = client.get(reverse("public:map")).content.decode()
+    names = {
+        "favourite-add-btn": ("Places", _PIN_PATH, "favourite-sheet"),
+        "route-add-btn": ("Routes", None, "route-sheet"),
+        "trips-btn": ("Trips", _TRIP_PATH, "trips-sheet"),
+        "report-btn": ("Observations", None, "report-sheet"),
+        "map-custom-download-control": (
+            "Downloads",
+            "M3 7V5a2 2 0 0 1 2-2h2",
+            "map-downloads-sheet",
+        ),
+    }
+    for control, (label, path, sheet) in names.items():
+        roundel = _roundel(content, control)
+        assert f'aria-label="{label}"' in roundel, control
+        assert 'aria-expanded="false"' in roundel, control
+        assert f'aria-controls="{sheet}"' in roundel, control
+        # All five behave alike, so they announce alike: none claims a popup.
+        opening = roundel[: roundel.index(">")]
+        assert "aria-haspopup" not in opening, control
+        assert roundel.count("<svg") == 1, control
+        if path:
+            assert path in roundel, control
+
+
+@pytest.mark.django_db
+def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
+    """SNOW-1520: the star stands for the rail; one outline, never filled."""
+    client = Client()
+    client.force_login(UserFactory.create())
+    star = _roundel(
+        client.get(reverse("public:map")).content.decode(), "map-saved-star"
+    )
 
     assert re.search(r"aria-label=['\"]Saved['\"]", star)
     assert 'aria-expanded="false"' in star
-    assert star.count("<svg") == 2
+    assert 'aria-controls="map-saved-row"' in star
+    assert star.count("<svg") == 1
     assert 'class="map-saved-star"' in star
-    assert 'class="map-saved-star map-saved-star--filled"' in star
-    assert 'fill="currentColor"' in star
-    # Four lists, no one layer: no overlay state, and no pins-list URL.
-    assert "data-overlay-shown" not in star
-    assert "data-favourite-list-url" not in star
-    assert f'data-favourite-places-url="{reverse("favourites:places")}"' in star
+    assert 'fill="currentColor"' not in star
+    assert "data-saved-choice" not in star
+
+
+@pytest.mark.django_db
+def test_the_places_roundel_carries_the_favourites_configuration() -> None:
+    """favourites.js reads its URLs off #favourite-add-btn, which is Places."""
+    client = Client()
+    client.force_login(UserFactory.create())
+    places = _roundel(
+        client.get(reverse("public:map")).content.decode(), "favourite-add-btn"
+    )
+    # Five lists, no one layer: no overlay state, and no pins-list URL.
+    assert "data-overlay-shown" not in places
+    assert "data-favourite-list-url" not in places
+    assert f'data-favourite-places-url="{reverse("favourites:places")}"' in places
+    assert 'data-favourites-eligible="true"' in places
 
 
 @pytest.mark.django_db
 def test_help_mode_names_the_star_saved() -> None:
     """SNOW-1481: the help card says what Saved holds, in few words."""
     content = Client().get(reverse("public:map")).content.decode()
-    card = re.search(r'<li\s+data-control="#favourite-add-btn".*?</li>', content, re.S)
+    card = re.search(r'<li\s+data-control="#map-saved-star".*?</li>', content, re.S)
     assert card
     assert re.search(r"data-label=['\"]Saved['\"]", card.group(0))
     assert "Open Saved" in card.group(0)
-    assert "places, routes, trips and observations" in card.group(0)
+    # SNOW-1518: Downloads is Saved's fifth tab.
+    assert "places, routes, trips, observations and downloads" in card.group(0)
+    # SNOW-1520: each rail roundel has its own card, and the fold is gone.
+    for _choice, control in _SAVED_RAIL:
+        assert f'data-control="#{control}"' in content, control
+    assert 'data-control="#map-controls-toggle"' not in content
+
+
+# SNOW-1518: the five Saved sheets, Downloads the fifth.
+_SAVED_SHEET_IDS = (
+    "favourite-sheet",
+    "route-sheet",
+    "trips-sheet",
+    "report-sheet",
+    "map-downloads-sheet",
+)
+
+
+def _sheet_tag(content: str, sheet_id: str) -> str:
+    """Return one overlay sheet's opening tag."""
+    match = re.search(rf'<div\s+id="{sheet_id}"[^>]*>', content, re.S)
+    assert match, f"no #{sheet_id}"
+    return match.group(0)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [False, True])
+def test_the_five_saved_sheets_are_left_docked_cards(signed_in: bool) -> None:
+    """SNOW-1518: every Saved sheet, Downloads and Trips included, for everyone.
+
+    Each is docked left under search on a desktop and is the phone card at
+    half or full, so a tab switch only changes what the box holds.
+    """
+    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    for sheet_id in _SAVED_SHEET_IDS:
+        tag = _sheet_tag(content, sheet_id)
+        assert 'data-sheet-side="left"' in tag, sheet_id
+        assert 'data-detents="peek,half,full"' in tag, sheet_id
+        assert 'data-detent-initial="half"' in tag, sheet_id
+        assert "data-sheet-card" in tag, sheet_id
 
 
 @pytest.mark.django_db
@@ -335,6 +472,168 @@ def _uncommented_css(*parts: str) -> str:
     """Read a stylesheet under BASE_DIR with its comments stripped."""
     css = Path(settings.BASE_DIR, *parts).read_text()
     return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+
+
+# SNOW-1516: the panel roundels, each of which inverts while its panel is open.
+# SNOW-1520: Trips has its own in the Saved rail, and the rail's star inverts
+# while the row it opens is out.
+PANEL_ROUNDEL_IDS = (
+    "favourite-add-btn",
+    "route-add-btn",
+    "trips-btn",
+    "report-btn",
+    "map-saved-star",
+    "map-custom-download-control",
+    "basemap-toggle",
+    "map-help-toggle",
+    "map-legend-toggle",
+    "map-today-panel-toggle",
+)
+
+
+def _button_open_tag(content: str, element_id: str) -> str:
+    """Return the open tag of the button with ``element_id``, comments and all."""
+    match = re.search(rf'<button\s+(?:[^>]*?\s)?id="{element_id}".*?>', content, re.S)
+    assert match, f"no #{element_id}"
+    return match.group(0)
+
+
+@pytest.mark.django_db
+def test_the_panel_roundels_render_shut() -> None:
+    """
+    SNOW-1516: every panel roundel the page renders shut says so.
+
+    ``aria-expanded`` is the one open-state signal map.css inverts on, so a
+    roundel the server renders must start ``false``; the "?" is the
+    exception, its menu's module adds the attribute with ``aria-controls``.
+    """
+    client = Client()
+    client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    for element_id in PANEL_ROUNDEL_IDS:
+        if element_id == "map-help-toggle":
+            continue
+        assert 'aria-expanded="false"' in _button_open_tag(content, element_id), (
+            element_id
+        )
+
+
+def _open_state_rules(css: str) -> list[str]:
+    """Return every rule in ``css`` whose selector keys on an open roundel."""
+    return [
+        m.group(0)
+        for m in re.finditer(r"[^{}]*\{[^}]*\}", css)
+        if '[aria-expanded="true"]' in m.group(0).split("{")[0]
+        and "#favourite-add-btn" in m.group(0).split("{")[0]
+    ]
+
+
+def test_an_open_panel_inverts_its_roundel_in_tokens() -> None:
+    """
+    SNOW-1516: one block inverts an open roundel, in tokens, on aria-expanded.
+
+    The ink becomes the ground and the card colour the glyph, named through
+    the theme's variables so a theme that moves them moves this; no hex. Every
+    panel roundel is in it, and nothing keys it on ``aria-pressed`` (help mode
+    holds that on while guided sheets are open) or on the star's old filled
+    glyph.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    rules = _open_state_rules(css)
+    assert rules, "the open-state block has gone from map.css"
+    inversions = [
+        r for r in rules if re.search(r"background:\s*var\(--color-text-1\)", r)
+    ]
+    assert len(inversions) == 1, "expected exactly one inversion block"
+    selector, body = inversions[0].split("{", 1)
+    for element_id in PANEL_ROUNDEL_IDS:
+        assert f"#{element_id}" in selector, element_id
+    assert re.search(r"background:\s*var\(--color-text-1\)", body)
+    assert re.search(r"color:\s*var\(--color-card\)", body)
+    for rule in rules:
+        assert "#" not in rule.split("{", 1)[1], "a raw colour in the open-state block"
+        assert "aria-pressed" not in rule
+    assert "map-saved-star--filled" not in css
+    assert ".map-today-panel-toggle[aria-expanded" not in css
+
+
+def _rule_body(css: str, selector: str) -> str:
+    """Return the body of the first rule whose selector is exactly ``selector``."""
+    for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+        if match.group(1).strip() == selector:
+            return match.group(2)
+    raise AssertionError(f"no rule for {selector}")
+
+
+def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
+    """
+    SNOW-1520: the rail hangs down the map's left side, on search's shelf.
+
+    The same top as a route panel and a selection sheet (the row's inset, its
+    lg height and the gap), at the left edge inset, over the canvas and level
+    with the right-hand column; its five are the right-hand column's own
+    capsule, so they match it. In flyout mode the star shows and the row is
+    folded until it is opened, as a row; in rail mode the star is hidden.
+    Beside it, a route's panel stands one roundel and a gap in from 640px,
+    and so do the phone's top banners.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    rail = _rule_body(css, ".map-saved-rail")
+    assert (
+        "top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px)"
+        in rail
+    )
+    assert "left: var(--map-edge-inset-left)" in rail
+    assert "position: absolute" in rail
+    assert "z-index: 4" in rail
+
+    star_hidden = _rule_body(
+        css, ".map-saved-rail[data-saved-mode='rail'] > .map-utility-pill--saved-star"
+    )
+    assert "display: none" in star_hidden
+    folded = _rule_body(
+        css, ".map-saved-rail[data-saved-mode='flyout'] > .map-saved-row"
+    )
+    assert "display: none" in folded
+    row = _rule_body(
+        css,
+        ".map-saved-rail[data-saved-mode='flyout'][data-saved-open] > .map-saved-row",
+    )
+    assert "flex-direction: row" in row
+    # From 640px a folded rail's star stands in the top row, beside search.
+    beside = _rule_body(css, ".map-saved-rail[data-saved-mode='flyout']")
+    assert "top: calc(env(safe-area-inset-top, 0px) + 12px)" in beside
+    assert "left: var(--map-saved-star-left," in beside
+
+    clear = "calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px)"
+    assert f"left: {clear}" in css.split(".route-rail {", 2)[2].split("}")[0]
+    banners = _rule_body(
+        css,
+        "#map-3d-notice,\n#offline-basemap-banner,\n#offmap-banner,\n#locate-failed-banner",
+    )
+    assert f"left: {clear}" in banners
+
+
+def test_framing_a_custom_area_hides_the_saved_rail() -> None:
+    """
+    SNOW-1520: the custom-area frame hides the Saved rail with the other controls.
+
+    The Downloads roundel that opens the frame now sits in the rail, so the
+    rail joins the list ``body.map-framing`` hides; left lit, its roundels
+    would sit inside the cutout looking like part of the area being chosen.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    hidden = _rule_body(
+        css,
+        "body.map-framing #season-ribbon,\n"
+        "body.map-framing #map-date-ribbon,\n"
+        "body.map-framing #map-utility-cluster,\n"
+        "body.map-framing #map-controls-br,\n"
+        "body.map-framing #map-saved-rail,\n"
+        "body.map-framing #map-legend",
+    )
+    assert "display: none" in hidden
 
 
 def test_hover_affordance_hovers_only_where_a_pointer_can() -> None:
@@ -381,8 +680,8 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     thirteen steps that never said what the colours mean or that a region
     opens. Now it reads the map (the colours, a region, the day), then how
     to move about it, then what is yours, then where help lives. The three
-    ways of moving share one step, and the "yours" capsule is one step that
-    rings the whole capsule. The bulletin-fill roundel's step went with the
+    ways of moving share one step, and the Saved rail (the "yours" capsule
+    until SNOW-1520) is one step that rings the whole rail. The bulletin-fill roundel's step went with the
     roundel — the layers step names the opacity row instead.
     """
     client = Client()
@@ -399,7 +698,8 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
         # SNOW-1449: the compass, always shown.
         ("#map-compass", "move"),
         ("#basemap-toggle", "move"),
-        ("#map-control-group-yours", "yours"),
+        # SNOW-1520: the Saved rail, which is the star alone when short.
+        ("#map-saved-rail", "yours"),
         ("#map-help-toggle", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
@@ -1034,7 +1334,7 @@ def _layers_page(content: str, slug: str) -> str:
         i
         for i in (
             content.find("data-layers-page=", start + 1),
-            content.find('id="map-controls-toggle"', start),
+            content.find('id="map-saved-rail"', start),
         )
         if i != -1
     ]
@@ -1080,9 +1380,8 @@ def test_map_layer_menu_level_one_order() -> None:
     )
     reports = main[main.index('data-overlay-key="community_reports"') :]
     reports = reports[: reports.index("</button>")]
-    assert ">Field observations<" in reports
+    assert ">Observations<" in reports
     assert "data-layer-switch" in reports
-    assert ">Map layers<" in content
     assert "data-section-toggle" not in content
     assert "Map display options" not in content
     assert "Display downloaded areas" not in content
@@ -1179,6 +1478,61 @@ def test_rest_zones_layer_renders_once_behind_the_flag() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("sheet_id", ["weather-sheet", "rest-zone-sheet"])
+def test_object_sheets_open_at_half(sheet_id: str) -> None:
+    """SNOW-1524: a weather point and a rest zone open at half on a phone."""
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    sheet = re.search(rf'<[^>]*id="{sheet_id}"[^>]*>', content)
+    assert sheet is not None
+    assert 'data-detents="peek,half,full"' in sheet.group(0)
+    assert 'data-detent-initial="half"' in sheet.group(0)
+
+
+@pytest.mark.django_db
+def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
+    """SNOW-1524: a tile, the "Wildlife rest zone" kind line, the name and
+    one detail line, then the ×, as every object sheet draws them.
+    """
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    match = re.search(
+        r'<template id="rest-zone-body-template">(.*?)</template>', content, re.S
+    )
+    assert match is not None
+    body = match.group(1)
+    assert 'data-testid="rest-zone-tile"' in body
+    kind = body[body.index('data-testid="sheet-kind"') :]
+    assert "Wildlife rest zone" in kind[: kind.index("</p>")]
+    assert (
+        body.index('data-testid="rest-zone-tile"')
+        < body.index('data-testid="sheet-kind"')
+        < body.index("data-rest-zone-name")
+        < body.index('data-testid="rest-zone-detail"')
+        < body.index('data-action="dismiss"')
+    )
+
+
+@pytest.mark.django_db
+def test_rest_zone_mid_ends_under_the_period_and_restriction() -> None:
+    """SNOW-1524: mid is set per kind; a rest zone's stops above its rules
+    link and credit, which full adds.
+    """
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    match = re.search(
+        r'<template id="rest-zone-body-template">(.*?)</template>', content, re.S
+    )
+    assert match is not None
+    body = match.group(1)
+    marker = re.search(r"<dl\b[^>]*data-sheet-half[^>]*>", body)
+    assert marker is not None
+    assert body.count("data-sheet-half") == 1
+    assert body.index("data-rest-zone-period") < body.index("data-rest-zone-rules")
+    assert marker.start() < body.index("data-rest-zone-period")
+
+
+@pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_layers_menu_marks_its_zoom_limited_rows() -> None:
     """SNOW-1280: each zoom-limited row carries its gate key and an empty,
@@ -1258,9 +1612,9 @@ def test_map_layer_menu_options_pages() -> None:
         "SLF bulletins (CH)",
         "MétéoFrance (FR)",
         "ALBINA (AT, IT)",
-        "Field observations",
+        "Observations",
         "Major regions (EAWS L1)",
-        "Downloaded areas",
+        "Downloads",
     ):
         assert label in content, label
     assert 'data-overlay-key="slope"' not in content
@@ -1379,7 +1733,7 @@ def test_map_layer_menu_holds_every_user_data_row() -> None:
     # The menu runs from its own opening tag to the chevron that follows it
     # in the stack; no panel switch may render inside that span.
     menu_start = content.index('id="basemap-menu"')
-    menu_end = content.index('id="map-controls-toggle"')
+    menu_end = content.index('id="map-saved-rail"')
     for toggle_id in (
         "map-favourites-overlay-toggle",
         "map-community-reports-overlay-toggle",
@@ -1634,7 +1988,6 @@ MAP_CONTROL_CLASSES = (
     "map-fill-step",
     "map-download-control",
     "map-legend-toggle",
-    "map-controls-toggle",
 )
 
 _CLASS_ATTR_RE = re.compile(r'class="([^"]*)"')
@@ -1665,113 +2018,6 @@ def test_every_map_control_carries_the_shared_hover_affordance(
     assert occurrences, f"no {control} rendered — has it been renamed?"
     for classes in occurrences:
         assert "hover-affordance" in classes.split(), classes
-
-
-class _CollapsibleChildCounter(HTMLParser):
-    """Count the direct element children of ``.map-controls-collapsible-inner``.
-
-    Stdlib rather than a parser dependency: the markup being counted is a
-    flat run of ``<div>``/``<button>`` roundels whose only descendants are
-    balanced ``<svg>`` wrappers and self-closing ``<path>``/``<polygon>``
-    shapes, which ``html.parser`` handles without help. ``_VOID`` is carried
-    anyway so a future ``<img>`` or ``<input>`` inside a roundel cannot throw
-    the depth count off silently.
-    """
-
-    #: Elements that never take a closing tag, so they must not open a level.
-    _VOID = frozenset(
-        {
-            "area",
-            "base",
-            "br",
-            "col",
-            "embed",
-            "hr",
-            "img",
-            "input",
-            "link",
-            "meta",
-            "source",
-            "track",
-            "wbr",
-        }
-    )
-
-    def __init__(self) -> None:
-        """Start outside the target element with an empty count."""
-        super().__init__(convert_charrefs=True)
-        self.count = 0
-        self._depth: int | None = None
-        self._done = False
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        """Enter the target element, or count/descend once inside it."""
-        if self._done:
-            return
-        if self._depth is None:
-            classes = dict(attrs).get("class") or ""
-            if "map-controls-collapsible-inner" in classes.split():
-                self._depth = 0
-            return
-        if tag in self._VOID:
-            # Opens no level, so it is a child at the current depth rather
-            # than a new one.
-            if self._depth == 0:
-                self.count += 1
-            return
-        self._depth += 1
-        if self._depth == 1:
-            self.count += 1
-
-    def handle_endtag(self, tag: str) -> None:
-        """Leave the current level, latching shut on the target's own close."""
-        if self._done or self._depth is None or tag in self._VOID:
-            return
-        if self._depth == 0:
-            # The target element's own closing tag. Latch rather than reset:
-            # without this the counter would treat everything after the stack
-            # as a fresh level-1 run and keep counting.
-            self._done = True
-            return
-        self._depth -= 1
-
-
-@pytest.mark.django_db
-def test_collapsible_group_css_fallback_matches_the_rendered_child_count() -> None:
-    """map.css's ``--map-controls-count`` fallback must equal the real count.
-
-    The fallback is only read before mapControlsCollapseInit publishes the
-    live count — but ``.map-controls-br`` is server-rendered
-    ``data-expanded="true"``, so a stale fallback is a visible clip rather
-    than an unused default: ``#map-controls-collapsible`` is
-    ``overflow: hidden``, and a group sized for fewer children than it holds
-    swallows the ones at the top until the JS corrects it.
-
-    It has gone stale once already — it sat at 4 after SNOW-664 moved the
-    layers roundel into the group and SNOW-656 added the bulletin fill,
-    hiding both on a pre-JS paint. (It is 4 again now, honestly: the group
-    is the "yours" capsule's four buttons.) This is a cross-file invariant that
-    neither file can hold alone, which is why it is asserted here rather
-    than left to the comment above the rule.
-    """
-    client = Client()
-    content = client.get(reverse("public:map")).content.decode()
-
-    counter = _CollapsibleChildCounter()
-    counter.feed(content)
-    assert counter.count, (
-        "no .map-controls-collapsible-inner children found — has the "
-        "bottom-right control stack been restructured?"
-    )
-
-    css = (settings.BASE_DIR / "static" / "css" / "map.css").read_text()
-    fallbacks = {int(n) for n in re.findall(r"--map-controls-count,\s*(\d+)", css)}
-    assert fallbacks, "the --map-controls-count fallback has gone from map.css"
-    assert fallbacks == {counter.count}, (
-        f"map.css falls back to {sorted(fallbacks)} but the stack renders "
-        f"{counter.count} children — update the fallback in "
-        f"`.map-controls-br[data-expanded='true'] #map-controls-collapsible`."
-    )
 
 
 @pytest.mark.django_db
@@ -2952,9 +3198,9 @@ def test_terrain_filter_sheet_has_the_standard_panel_header() -> None:
 # (SNOW-1098): peek cuts the bottom row on both sides, half and full cover
 # both stacks whole.
 _SHEET_HIDES = {
-    "peek": (".map-controls-toggle", "#map-legend-toggle"),
-    "half": ("#map-controls-br", "#map-legend"),
-    "full": ("#map-controls-br", "#map-legend"),
+    "peek": ("#map-legend-toggle",),
+    "half": ("#map-controls-br", "#map-legend", "#map-saved-rail"),
+    "full": ("#map-controls-br", "#map-legend", "#map-saved-rail"),
 }
 
 
@@ -3313,6 +3559,28 @@ def _menu_header(content: str) -> str:
     return content[start : content.index('data-layers-page="main"', start)]
 
 
+def _assert_layers_shared_header(header: str) -> None:
+    """SNOW-1523: the layers glyph, "Layers" and ×, and no count.
+
+    Args:
+        header: The layers menu's pinned header.
+
+    """
+    row = header[: header.index('data-action="layers-close"')]
+    icon = render_to_string("includes/_icon_layers.html", {"size": 22})
+    assert icon in row
+    title = re.search(r'text-lg font-semibold text-text-1"\s*>\s*Layers\s*<', row)
+    assert title
+    assert row.index(icon) < title.start()
+    assert re.search(
+        r'<button\s+type="button"\s+data-action="layers-close"\s+aria-label="Close map layers"',
+        header,
+    )
+    assert ">Map layers<" not in header
+    assert "data-layers-count" not in header
+    assert "layers on" not in header
+
+
 def _mode_block(main: str, mode: str) -> str:
     """One mode's own block on level one, from its marker to its list's end."""
     start = main.index(f'data-mode-only="{mode}"')
@@ -3321,17 +3589,17 @@ def _mode_block(main: str, mode: str) -> str:
 
 @pytest.mark.django_db
 def test_layers_menu_header_is_the_mode_switch_behind_the_flag() -> None:
-    """The header is a Conditions | Terrain control, each segment a button
-    with aria-pressed, in place of the "Map layers" title and the count.
-    The phone's close button stays.
+    """A Conditions | Terrain control, each segment a button with
+    aria-pressed, on the row under the shared "Layers" header (SNOW-1523).
     """
     header = _menu_header(_menu_as(flag=True))
     tabs = re.findall(r'data-map-mode-tab="(\w+)"\s+aria-pressed="(\w+)"', header)
     assert tabs == [("dated", "true"), ("terrain", "false")]
     assert header.index(">Conditions<") < header.index(">Terrain<")
-    assert ">Map layers<" not in header
-    assert "data-layers-count" not in header
-    assert "data-layers-close" in header
+    _assert_layers_shared_header(header)
+    assert header.index('data-action="layers-close"') < header.index(
+        'class="map-mode-tabs"'
+    )
 
 
 @pytest.mark.django_db
@@ -3410,14 +3678,13 @@ def test_regions_is_named_regions_behind_the_flag() -> None:
 
 @pytest.mark.django_db
 def test_layers_menu_is_unchanged_without_the_flag() -> None:
-    """Off the flag: "Map layers" and the count, one list in the order of
-    3 Nov 2026, the problem-terrain switch on the bulletins' page, no tabs
-    and no mode blocks.
+    """Off the flag: the shared "Layers" header (SNOW-1523), one list in
+    the order of 3 Nov 2026, the problem-terrain switch on the bulletins'
+    page, no tabs and no mode blocks.
     """
     content = _menu_as(flag=False)
     header = _menu_header(content)
-    assert ">Map layers<" in header
-    assert "data-layers-count" in header
+    _assert_layers_shared_header(header)
     assert "data-map-mode-tab" not in content
     assert "data-mode-only" not in content
     main = _layers_page(content, "main")
@@ -3992,3 +4259,197 @@ def test_map_page_renders_the_offline_basemap_banner_and_its_scripts() -> None:
     assert scripts.index("map_offline_basemap_core.js") < scripts.index(
         "map_offline_basemap.js"
     )
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1522: one name per content type across the map
+# ---------------------------------------------------------------------------
+
+
+def _opening_tag(content: str, element_id: str) -> str:
+    """The opening tag of the element whose id is ``element_id``.
+
+    Args:
+        content: The rendered page.
+        element_id: The element's DOM id.
+
+    Returns:
+        Everything from ``<`` to the first ``>`` of that element's tag.
+
+    """
+    return _one(rf'(<[a-z]+\s[^>]*?id="{element_id}"[^>]*>)', content, element_id)
+
+
+def _aria_label(tag: str) -> str:
+    """The ``aria-label`` an opening tag carries, whichever quotes it uses."""
+    return _one(r"""aria-label=["']([^"']*)["']""", tag, "aria-label")
+
+
+def _template_body(content: str, template_id: str) -> str:
+    """The contents of the ``<template id=…>`` element in ``content``."""
+    opener = f'<template id="{template_id}">'
+    start = content.index(opener) + len(opener)
+    return content[start : content.index("</template>", start)]
+
+
+@pytest.mark.django_db
+def test_the_map_uses_one_name_per_content_type() -> None:
+    """Places, Observations and Downloads read the same on every surface."""
+    content = Client().get(reverse("public:map")).content.decode()
+
+    # The Observations roundel and its sheet.
+    assert _aria_label(_opening_tag(content, "report-btn")) == "Observations"
+    assert _aria_label(_opening_tag(content, "report-sheet")) == "Observations"
+    report_panel = _template_body(content, "report-list-template")
+    assert 'aria-label="New observation"' in report_panel
+    assert "Report an observation" not in content
+    assert "Your field observations" not in content
+
+    # The layer rows, one name each.
+    main = _layers_page(content, "main")
+    for label in ("Observations", "Places", "Routes", "Downloads"):
+        assert f"<span data-row-label>{label}</span>" in main, label
+    for old in ("Field observations", "Favourites", "Downloaded areas"):
+        assert old not in main, old
+
+    # The Downloads sheet: its name, its title and its one add action.
+    assert _aria_label(_opening_tag(content, "map-downloads-sheet")) == "Downloads"
+    downloads_panel = _template_body(content, "map-downloads-body-template")
+    assert re.search(r">\s*Downloads\s*<", downloads_panel)
+    assert re.search(r">\s*Download an area\s*<", downloads_panel)
+    assert _aria_label(_opening_tag(content, "map-frame-overlay")) == "Download an area"
+    assert "Your downloads" not in content
+    assert "Download a custom area" not in content
+
+    # The Places sheet, and the map key's pin.
+    assert _aria_label(_opening_tag(content, "favourite-sheet")) == "Places"
+    places_panel = _template_body(content, "favourite-list-template")
+    assert 'aria-label="Add a place"' in places_panel
+    assert "Places are private and not shared." in places_panel
+    assert re.search(r"</span>\s*Saved place\s*</div>", content)
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1521: one icon per content type across the map
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_the_places_panel_header_shows_the_pin_under_the_saved_star() -> None:
+    """Places is the pin; the star above it is Saved's, the group's."""
+    client = Client()
+    client.force_login(UserFactory.create())
+    places_panel = _template_body(
+        client.get(reverse("public:map")).content.decode(), "favourite-list-template"
+    )
+    checked = places_panel[places_panel.index('value="places"') :]
+    assert _PIN_PATH in checked[: checked.index("</label>")]
+    assert _STAR_POINTS in places_panel
+    assert _MOUNTAIN_PATH not in places_panel
+
+
+@pytest.mark.django_db
+def test_every_download_control_wears_the_frame() -> None:
+    """The frame is Downloads' one mark; the arrow is gone from the page.
+
+    The per-region control wears it in its idle state, while its busy,
+    refresh and error glyphs stay its own state marks. The region sheet's
+    Download and the Manage downloads row's Download here and Retry wear it
+    too.
+    """
+    content = Client().get(reverse("public:map")).content.decode()
+    # The ribbon draws the control only on a day with ratings, so the
+    # partial is rendered on its own.
+    control = render_to_string("public/partials/_map_download_control.html")
+    idle = _one(r"(<svg[^>]*map-download-control-icon--idle.*?</svg>)", control, "idle")
+    assert _FRAME_PATH in idle
+    for state in ("busy", "refresh", "error"):
+        assert f"map-download-control-icon--{state}" in control, state
+    assert _ARROW_PATH not in control
+    row = _template_body(content, "map-downloads-row-template")
+    for hook in ("data-downloads-here", "data-downloads-complete"):
+        items = re.findall(rf"<button[^>]*{hook}.*?</button>", row, re.S)
+        assert items, hook
+        for item in items:
+            assert _FRAME_PATH in item, hook
+    assert _ARROW_PATH not in content
+
+
+def test_the_region_sheet_download_item_wears_the_frame() -> None:
+    """The region sheet's "…" menu: Download is the frame, Save the star."""
+    menu = render_to_string(
+        "public/partials/_region_sheet_menu_items.html", {"blank": True}
+    )
+    download = menu[menu.index('data-region-sheet-proxy="map-download-control"') :]
+    assert _FRAME_PATH in download[: download.index("</button>")]
+    assert _ARROW_PATH not in menu
+
+
+@pytest.mark.django_db
+def test_terrain_mode_wears_the_slope() -> None:
+    """Both Terrain controls draw the slope glyph, not a borrowed mountain."""
+    content = _map_as(signed_in=True, flag=True)
+    button = _one(
+        r'(<button[^>]*id="map-mode-terrain".*?</button>)', content, "terrain"
+    )
+    assert _SLOPE_PATH in button
+    tab = _one(r'(<button[^>]*data-map-mode-tab="terrain".*?</button>)', content, "tab")
+    assert _SLOPE_PATH in tab
+    assert _MOUNTAIN_PATH not in content
+
+
+@pytest.mark.django_db
+def test_help_test_3d_shows_a_3d_text_mark() -> None:
+    """Help's "Test 3D" leads with the 3D switch's own face, not a glyph."""
+    content = _flagged_map(map_3d=True, map_modes=False)
+    option = _one(
+        r'(<button[^>]*data-help-menu="test-3d".*?</button>)', content, "test-3d"
+    )
+    mark = _one(
+        r'(<span[^>]*data-testid="help-test-3d-mark"[^>]*>[^<]*</span>)', option, "mark"
+    )
+    assert mark.endswith(">3D</span>")
+    assert 'aria-hidden="true"' in mark
+    assert "<svg" not in option
+
+
+@pytest.mark.django_db
+def test_help_lists_places_with_the_pin_and_trips_with_the_people() -> None:
+    """Help's Saved step draws each list's own glyph."""
+    content = Client().get(reverse("public:map")).content.decode()
+    places = _one(
+        r'(<li data-help-names="#favourite-add-btn">.*?</li>)', content, "places"
+    )
+    trips = _one(r'(<li data-help-names="#trips-btn">.*?</li>)', content, "trips")
+    assert _PIN_PATH in places
+    assert _TRIP_PATH in trips
+
+
+@pytest.mark.django_db
+def test_the_map_key_keeps_the_flag_marks_for_observations() -> None:
+    """The key matches the map's paint: each family's mark, no binoculars."""
+    content = Client().get(reverse("public:map")).content.decode()
+    for family in ("WARNING", "SURFACE", "TRAIL"):
+        row = _one(
+            rf'(<div[^>]*data-legend-item="report-{family}"[^>]*>.*?</div>)',
+            content,
+            family,
+        )
+        mark = render_to_string(
+            "includes/_icon_observation_family.html", {"family": family, "size": 12}
+        )
+        path = re.search(r"<(?:path|circle)[^>]*/>", mark)
+        assert path and path.group(0) in row, family
+        assert _BINOCULARS_PATH not in row, family
+
+
+@pytest.mark.django_db
+def test_a_dropped_pins_search_row_clones_the_places_pin() -> None:
+    """search_result_tile_core.js clones this template into a pin row."""
+    content = Client().get(reverse("public:map")).content.decode()
+    template = _template_body(content, "search-pin-icon-template")
+    assert _PIN_PATH in template
+    assert 'fill="none"' in template
+    assert _STAR_POINTS not in template
+    # The region row keeps its neutral map glyph.
+    assert "<svg" in _template_body(content, "search-region-icon-template")

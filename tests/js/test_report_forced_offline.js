@@ -33,7 +33,7 @@ import '../../static/js/map_sheet.js';
 const SUBMIT_URL = '/partials/report/submit/';
 
 document.body.innerHTML = `
-  <button id="report-btn"
+  <button id="report-btn" data-saved-choice="observations"
           data-report-eligible="true"
           data-report-unverified="false"
           data-signin-url="/sign-in/"
@@ -44,7 +44,7 @@ document.body.innerHTML = `
     <div>
       <div data-report-gate></div>
       <div data-report-rows></div>
-      <button type="button" data-panel-add>Report an observation</button>
+      <button type="button" data-panel-add>New observation</button>
     </div>
   </template>
   <template id="report-confirmation-template">

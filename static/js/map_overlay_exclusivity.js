@@ -53,8 +53,10 @@
  *                               Hugo's screen.
  *
  * The registered set is the layers menu, the three UGC sheets (downloads,
- * favourites, field observations), the anchored map-detail popup (a resort
- * or an existing favourite pin), the legend card and the help tour's
+ * favourites, field observations), the place sheet (a resort, an existing
+ * favourite pin or the reader's location; the anchored map-detail popup a
+ * desktop click on a pin opened went with SNOW-1519), the legend card and
+ * the help tour's
  * coachmark. (A bulletin fill-strength flyout was registered here too until
  * its five steps moved into the layers menu.)
  *
@@ -80,6 +82,11 @@
  * layers menu and legend card open beside it rather than over it. On a phone
  * both would cover the sheet, so there they still close it.
  *
+ * ``roundelPanel: true`` (SNOW-1516) marks an object sheet a roundel opens
+ * (Today). The calendar's ``true`` still spares it; ``'wide'`` does not,
+ * because the layers menu and legend card are roundel panels too and only
+ * one roundel may show its panel open at a time.
+ *
  * ``close()`` is only called on a surface that reports itself open, so a
  * controller's close path never runs for a surface already closed — the
  * sheets' own teardown (map_sheet.js) empties the sheet body, which is
@@ -104,7 +111,7 @@
   /**
    * The registered overlays, by name.
    *
-   * @type {Map<string, { isOpen: function(): boolean, close: function(): void, objectSheet?: boolean }>}
+   * @type {Map<string, { isOpen: function(): boolean, close: function(): void, objectSheet?: boolean, roundelPanel?: boolean }>}
    */
   var overlays = new Map();
 
@@ -113,9 +120,11 @@
    *
    * @param {string} name Stable identifier — the element's own DOM id
    *   wherever it has one, so a failure names something greppable.
-   * @param {{ isOpen: function(): boolean, close: function(): void, objectSheet?: boolean }} controller
+   * @param {{ isOpen: function(): boolean, close: function(): void, objectSheet?: boolean, roundelPanel?: boolean }} controller
    *   How to ask whether this overlay is open, and how to close it;
-   *   ``objectSheet`` marks a sheet a tap on the map opened.
+   *   ``objectSheet`` marks a sheet a tap on the map opened;
+   *   ``roundelPanel`` marks one of those that a roundel opened instead
+   *   (Today), which only the calendar spares (SNOW-1516).
    * @returns {void}
    */
   function register(name, controller) {
@@ -153,9 +162,15 @@
 
   function opening(name, options) {
     var spare = sparesObjectSheets(options);
+    // SNOW-1516: a roundel's own panel is spared only by an explicit
+    // ``true`` (the calendar, which changes its day), never by ``'wide'``
+    // (the layers menu and legend card). Those open from roundels too, and
+    // an open panel inverts its roundel, so sparing Today beside them
+    // would leave two roundels inverted at once.
+    var spareRoundelPanels = !!(options && options.spareObjectSheets === true);
     overlays.forEach(function (controller, registered) {
       if (registered === name) return;
-      if (spare && controller.objectSheet) return;
+      if (controller.roundelPanel ? spareRoundelPanels : spare && controller.objectSheet) return;
       if (!controller.isOpen()) return;
       controller.close();
     });

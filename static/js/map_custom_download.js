@@ -214,8 +214,8 @@
   // download state at all since SNOW-658.
   // Mirrored onto `#map-frame-overlay` as `data-run-state` by `paintRun`,
   // which IS visible for the run's whole life (`.map-framing` hides
-  // `#map-controls-br`, the roundel's own container, for as long as the
-  // overlay is open — see this IIFE's own header comment) and is what an
+  // `#map-saved-rail`, the roundel's own container since SNOW-1520, for as
+  // long as the overlay is open — see this IIFE's own header comment) and is what an
   // e2e test now reads to synchronise on a run in progress.
   let runState = 'idle';
 
@@ -281,8 +281,9 @@
    * (SNOW-634) — that function used to ALSO paint the roundel
    * (data-download-state, the busy fill percentage, an aria-label/title
    * drawn from a five-entry state map), but that channel was never
-   * visible: `.map-framing` hides `#map-controls-br` — the roundel's own
-   * container — for the overlay's entire open life (static/css/map.css),
+   * visible: `.map-framing` hides the roundel's own container — the
+   * Saved rail, `#map-saved-rail`, since SNOW-1520 — for the overlay's
+   * entire open life (static/css/map.css),
    * and since SNOW-632 a successful run leaves the overlay open, so
    * 'busy'/'error' were painted onto an element nobody could see. SNOW-658
    * removed the roundel's storage-derived successor state too, so nothing
@@ -319,7 +320,7 @@
     const wasBusy = runState === 'busy';
     runState = state;
     // SNOW-634: the run's own observable, now that the roundel is not —
-    // visible for the run's whole life (unlike #map-controls-br), which
+    // visible for the run's whole life (unlike #map-saved-rail), which
     // is what an e2e test (or anything else needing to observe a run in
     // flight) reads instead of the roundel.
     overlayEl.dataset.runState = state;
@@ -1468,20 +1469,11 @@
     });
   }
 
-  // SNOW-634: the roundel now opens the downloads sheet unconditionally —
-  // no busy guard (framing hides #map-controls-br, the roundel's own
-  // container, for as long as it is open, so this can never be clicked
-  // mid-run anyway) and no offline guard (the sheet lists and deletes
-  // offline, which is exactly when storage pressure is felt). Confirming
-  // a NEW download is still gated on connectivity, both by the sheet's own
-  // add-trigger and by this overlay's own Download button.
-  // SNOW-658: `toggle()`, not `open()` — a second tap on the roundel closes
-  // the sheet it opened, matching the layers pill and the other two panel
-  // roundels. `open()` re-rendered an already-open sheet, so the tap read as
-  // doing nothing.
-  btn.addEventListener('click', () => {
-    window.pwaDownloadsManager?.toggle();
-  });
+  // SNOW-1520: the roundel binds no click of its own. It is the Saved
+  // rail's Downloads (SNOW-634 made it open the downloads sheet, SNOW-1518
+  // made that sheet Saved › Downloads), and static/js/saved_panel.js owns
+  // its tap: openAt('downloads'), or a close on the inverted roundel. It
+  // stays this module's config carrier.
 
   confirmBtn.addEventListener('click', () => handleConfirm());
 

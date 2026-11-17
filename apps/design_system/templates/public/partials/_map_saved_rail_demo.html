@@ -1,0 +1,13 @@
+{% comment %}
+public/partials/_map_saved_rail_demo.html — component-library wrapper for
+the map's Saved rail (SNOW-1520), /_components/?slug=map-saved-rail.
+
+Renders the same partial /map/ includes, in a static box standing in for
+the map's left edge: the rail sits at the box's top-left rather than on
+the shelf under search. No JS is wired on this page; each variant's
+context sets the mode (``saved_rail_mode``) and whether the flyout's row
+is out (``saved_rail_open``).
+{% endcomment %}
+<div class="map-saved-rail-demo">
+    {% include "public/partials/_map_saved_rail.html" %}
+</div>

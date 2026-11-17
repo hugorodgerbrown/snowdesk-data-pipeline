@@ -5,8 +5,9 @@
  * A tap opens it at peek, painted from the page at once, and fetches its
  * body, which is then kept and reused for the same region and day; a
  * selection that was not a tap opens it too; while it is open it follows the selection and the
- * date, and a deselect closes it; a failed fetch says so; and the pin and
- * download proxies press, and mirror, the roundels they stand for. A
+ * date, and a deselect closes it; a failed fetch says so; and the header's
+ * "…" menu (SNOW-1524) presses, and follows, the roundels its Save and
+ * Download stand for, and shares the region's evergreen page. A
  * resort named in it opens the resort's own sheet rather than leaving the
  * map (SNOW-1161). While the timeline plays (SNOW-1239) the sheet stays open
  * under a "Playback in progress" band, fetches nothing, and loads once on
@@ -24,11 +25,22 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The header's "…" menu (SNOW-1524): Save and Download proxy the ribbon's
+// roundels, and Share carries the region's evergreen page.
+const MENU = (share) => `
+  <ul role="menu">
+    <li role="none"><button type="button" role="menuitem" data-region-sheet-proxy="map-region-pin-control"
+      data-label-save="Save" data-label-remove="Remove from saved places"><span data-region-sheet-item-label>Save</span></button></li>
+    <li role="none"><button type="button" role="menuitem" data-region-sheet-proxy="map-download-control"><span>Download</span></button></li>
+    <li role="none"><button type="button" role="menuitem" data-region-sheet-share ${share}>Share</button></li>
+  </ul>`;
+
+const SHARE_URL = 'https://snowdesk.test/ch-4115/martigny-verbier/';
+
 const BODY = `
   <div data-sheet-peek>
     <h2>Martigny-Verbier</h2>
-    <button type="button" data-region-sheet-proxy="map-region-pin-control" aria-label="Pin this region"></button>
-    <button type="button" data-region-sheet-proxy="map-download-control" aria-label="Download this region"></button>
+    ${MENU(`data-share-url="${SHARE_URL}" data-share-title="Martigny-Verbier"`)}
   </div>
   <div data-testid="region-sheet-bulletin"><h3>Avalanche problems</h3></div>
   <a href="/resorts/verbier/" data-resort-slug="verbier">Verbier</a>
@@ -39,7 +51,7 @@ document.body.innerHTML = `
   <button id="map-region-pin-control" aria-pressed="false" aria-label="Pin this region"></button>
   <button id="map-download-control" aria-label="Download this region"></button>
   <div id="region-sheet" data-overlay hidden tabindex="-1"
-       data-detents="peek,half,full" data-detent-initial="peek">
+       data-detents="peek,half,full" data-detent-initial="half">
     <button type="button" data-sheet-handle aria-label="Resize panel"></button>
   </div>
   <template id="sheet-playback-band-template"><div role="status"><p>Playback in progress</p></div></template>
@@ -47,12 +59,13 @@ document.body.innerHTML = `
     <span data-string="loading">Loading region details…</span>
     <span data-string="failed">Region details are unavailable offline.</span>
     <span data-string="notDownloaded">This day isn't downloaded for offline use.</span>
+    <span data-string="share-copied">Copied.</span>
+    <span data-string="share-failed">Could not share this region.</span>
   </template>
   <template id="region-sheet-peek-template"><div data-sheet-peek>
     <span class="danger-tile" data-level="no_rating" data-region-sheet-slot="rating">–</span>
     <h2 data-region-sheet-slot="name"></h2>
-    <button type="button" data-region-sheet-proxy="map-region-pin-control" aria-label="Pin this region"></button>
-    <button type="button" data-region-sheet-proxy="map-download-control" aria-label="Download this region"></button>
+    ${MENU('disabled aria-disabled="true"')}
   </div></template>
 `;
 await import('../../static/js/i18n_strings.js');
@@ -182,11 +195,13 @@ describe('a body fetched once', () => {
 });
 
 describe('opening', () => {
-  it('opens at peek on a tap and fetches the region', async () => {
+  // SNOW-1524: at half, as every object sheet opens (the surface's
+  // `initial`), so a tap shows the day's bulletin at once.
+  it('opens at half on a tap and fetches the region', async () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     expect(sheet.hasAttribute('hidden')).toBe(false);
-    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.getAttribute('data-detent')).toBe('half');
     expect(fetchMock).toHaveBeenCalledWith(
       '/partials/region-sheet/ch-4115/',
       expect.objectContaining({ headers: { 'HX-Request': 'true' } }),
@@ -266,7 +281,7 @@ describe('reopening (2026-10-19)', () => {
     sheet.setAttribute('hidden', '');
     expect(window.pwaRegionSheet.reopen()).toBe(true);
     expect(sheet.hasAttribute('hidden')).toBe(false);
-    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.getAttribute('data-detent')).toBe('half');
     expect(sheet.textContent).toContain('Martigny-Verbier');
   });
 
@@ -293,7 +308,7 @@ describe('while open', () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     await settle();
-    sheet.querySelector('[data-sheet-handle]').click();
+    // SNOW-1524: it opens at half.
     expect(sheet.getAttribute('data-detent')).toBe('half');
     select('CH-4116');
     expect(fetchMock).toHaveBeenLastCalledWith(
@@ -369,7 +384,6 @@ describe('from one region to the next (Hugo, 27 Oct 2026)', () => {
     const sheet = await boot();
     select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
     await settle();
-    sheet.querySelector('[data-sheet-handle]').click();
     select('CH-4116', 'tap', { region_name: "Val d'Hérens" });
     return { sheet, release: (r) => release(r) };
   }
@@ -476,60 +490,71 @@ describe('the problem-terrain switch', () => {
   });
 });
 
-describe('the proxies', () => {
-  it('mirror the roundel they stand for', async () => {
+describe('the menu\'s Save and Download (SNOW-1524)', () => {
+  it.each(['map-region-pin-control', 'map-download-control'])('press the roundel they stand for (%s)', async (id) => {
+    const sheet = await boot();
+    select('CH-4115', 'tap');
+    await settle();
+    const roundel = document.getElementById(id);
+    const pressed = vi.fn();
+    roundel.addEventListener('click', pressed);
+    sheet.querySelector(`[role="menuitem"][data-region-sheet-proxy="${id}"]`).click();
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('read "Remove from saved places" while the region is saved', async () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     await settle();
     const roundel = document.getElementById('map-region-pin-control');
-    roundel.setAttribute('aria-pressed', 'true');
-    roundel.setAttribute('aria-label', 'Unpin this region');
+    roundel.setAttribute('data-pin-state', 'pinned');
+    roundel.setAttribute('title', 'Unpin this region');
     await settle();
-    const proxy = sheet.querySelector('[data-region-sheet-proxy="map-region-pin-control"]');
-    expect(proxy.getAttribute('aria-pressed')).toBe('true');
-    expect(proxy.getAttribute('aria-label')).toBe('Unpin this region');
+    const item = sheet.querySelector('[data-region-sheet-proxy="map-region-pin-control"]');
+    expect(item.textContent.trim()).toBe('Remove from saved places');
+    expect(item.getAttribute('data-pin-state')).toBe('pinned');
+    expect(item.getAttribute('title')).toBe('Unpin this region');
+    roundel.setAttribute('data-pin-state', 'idle');
+    await settle();
+    expect(item.textContent.trim()).toBe('Save');
   });
 
-  it('take the roundel\'s look: its classes, state, fill and glyphs', async () => {
+  it('keep their own look: the roundel\'s classes and glyphs stay behind', async () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     await settle();
     const roundel = document.getElementById('map-download-control');
     roundel.className = 'map-glass-roundel map-download-control';
     roundel.setAttribute('data-download-state', 'busy');
-    roundel.style.setProperty('--download-progress', '40%');
     roundel.innerHTML = '<svg class="map-download-control-icon--busy"></svg>';
     await settle();
-    const proxy = sheet.querySelector('[data-region-sheet-proxy="map-download-control"]');
-    expect(proxy.className).toBe('map-glass-roundel map-download-control');
-    expect(proxy.getAttribute('data-download-state')).toBe('busy');
-    expect(proxy.style.getPropertyValue('--download-progress')).toBe('40%');
-    expect(proxy.querySelector('.map-download-control-icon--busy')).not.toBeNull();
-    expect(proxy.getAttribute('data-region-sheet-proxy')).toBe('map-download-control');
+    const item = sheet.querySelector('[data-region-sheet-proxy="map-download-control"]');
+    expect(item.getAttribute('data-download-state')).toBe('busy');
+    expect(item.className).not.toContain('map-glass-roundel');
+    expect(item.querySelector('.map-download-control-icon--busy')).toBeNull();
+    expect(item.textContent.trim()).toBe('Download');
   });
 
-  it('press the roundel, and not when it is disabled', async () => {
+  it('do not press the roundel while it is disabled', async () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     await settle();
     const roundel = document.getElementById('map-download-control');
     const pressed = vi.fn();
     roundel.addEventListener('click', pressed);
-    const proxy = sheet.querySelector('[data-region-sheet-proxy="map-download-control"]');
-    proxy.click();
-    expect(pressed).toHaveBeenCalledTimes(1);
-
     roundel.setAttribute('aria-disabled', 'true');
     await settle();
-    proxy.click();
-    expect(pressed).toHaveBeenCalledTimes(1);
+    const item = sheet.querySelector('[data-region-sheet-proxy="map-download-control"]');
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    item.click();
+    expect(pressed).not.toHaveBeenCalled();
   });
 
-  // SNOW-1130: on a phone the proxy is the only download button, and a tap
+  // SNOW-1130: on a phone the menu is the only download button, and a tap
   // on a downloaded ('done') or half-refreshed ('partial') region refreshes
   // its bulletins and weather. The roundel announces both as actionable, so
-  // the proxy must pass the press through.
-  it.each(['done', 'partial'])('presses the roundel in the %s state', async (state) => {
+  // the item must pass the press through.
+  it.each(['done', 'partial'])('press the roundel in the %s state', async (state) => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     await settle();
@@ -539,10 +564,77 @@ describe('the proxies', () => {
     roundel.setAttribute('data-download-state', state);
     roundel.setAttribute('aria-disabled', 'false');
     await settle();
-    const proxy = sheet.querySelector('[data-region-sheet-proxy="map-download-control"]');
-    expect(proxy.getAttribute('aria-disabled')).toBe('false');
-    proxy.click();
+    const item = sheet.querySelector('[data-region-sheet-proxy="map-download-control"]');
+    expect(item.getAttribute('aria-disabled')).toBe('false');
+    item.click();
     expect(pressed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the menu\'s Share (SNOW-1524)', () => {
+  let shareOrCopy;
+
+  beforeEach(() => {
+    shareOrCopy = vi.fn(() => Promise.resolve('shared'));
+    window.pwaShare = { shareOrCopy };
+  });
+
+  afterEach(() => {
+    delete window.pwaShare;
+  });
+
+  it('is disabled in the blank header, before the body lands', async () => {
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const sheet = await boot();
+    select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
+    const share = sheet.querySelector('[data-region-sheet-share]');
+    expect(share.hasAttribute('disabled')).toBe(true);
+    share.click();
+    expect(shareOrCopy).not.toHaveBeenCalled();
+  });
+
+  it("hands over the body's evergreen share_url, named for the region", async () => {
+    const sheet = await boot();
+    select('CH-4115', 'tap');
+    await settle();
+    sheet.querySelector('[data-region-sheet-share]').click();
+    expect(shareOrCopy).toHaveBeenCalledWith(SHARE_URL, 'Martigny-Verbier');
+  });
+
+  it('hands over the same link whatever day the map is on', async () => {
+    const sheet = await boot();
+    select('CH-4115', 'tap');
+    await settle();
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+      detail: { date: '2026-02-03' },
+    }));
+    await settle();
+    expect(fetchMock.mock.calls.at(-1)[0]).toContain('2026-02-03');
+    sheet.querySelector('[data-region-sheet-share]').click();
+    expect(shareOrCopy).toHaveBeenCalledWith(SHARE_URL, 'Martigny-Verbier');
+    expect(shareOrCopy.mock.calls[0][0]).not.toContain('2026-02-03');
+  });
+
+  it('says so when the link was copied', async () => {
+    shareOrCopy.mockImplementation(() => Promise.resolve('copied'));
+    const toast = vi.spyOn(window.MapSheet, 'toast').mockImplementation(() => {});
+    const sheet = await boot();
+    select('CH-4115', 'tap');
+    await settle();
+    sheet.querySelector('[data-region-sheet-share]').click();
+    await settle();
+    expect(toast).toHaveBeenCalledWith('Copied.');
+  });
+
+  it('says so when it could not share', async () => {
+    shareOrCopy.mockImplementation(() => Promise.resolve('failed'));
+    const toast = vi.spyOn(window.MapSheet, 'toast').mockImplementation(() => {});
+    const sheet = await boot();
+    select('CH-4115', 'tap');
+    await settle();
+    sheet.querySelector('[data-region-sheet-share]').click();
+    await settle();
+    expect(toast).toHaveBeenCalledWith('Could not share this region.');
   });
 });
 

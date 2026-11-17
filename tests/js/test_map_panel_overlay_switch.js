@@ -79,7 +79,6 @@ function buildFixture({ favouritesEligible = true, menu = true } = {}) {
   const menuMarkup = menu
     ? `
       <div id="basemap-menu" data-signin-url="/account/sign-in/" hidden>
-        <p data-layers-count></p>
         <ul class="basemap-menu-list" role="menu">
           <li role="presentation" class="basemap-menu-section">
             <button type="button" data-section-toggle="places" aria-expanded="true"
@@ -87,7 +86,7 @@ function buildFixture({ favouritesEligible = true, menu = true } = {}) {
             <ul id="basemap-menu-group-places" class="basemap-menu-group" role="group">
               ${row('favourites', 'Favourites')}
               ${row('routes', 'Routes')}
-              ${row('community_reports', 'Field observations')}
+              ${row('community_reports', 'Observations')}
               ${row('downloads', 'Display downloaded areas')}
             </ul>
           </li>

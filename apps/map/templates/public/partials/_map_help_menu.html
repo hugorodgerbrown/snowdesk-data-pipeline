@@ -48,11 +48,14 @@ control. static/js/map_help_menu.js opens and closes it.
 ON A PHONE IT IS THE SHEETS' CARD (SNOW-1486). Below 640px, in the app and
 in a phone browser alike, static/css/map.css draws it as the Saved sheets
 are drawn: fixed at the sheet insets, the card's corners and shadow, as
-tall as its rows and never past 75dvh. Its header there is
-includes/_sheet_header.html with a grab handle, "Help" and a ×, in a
-``sm:hidden`` wrapper, and the eyebrow and the small corner × are not
-drawn; from ``sm`` it is exactly as before. A drag down on the header
+tall as its rows and never past 75dvh. A drag down on the header
 closes it (map_help_menu.js).
+
+ONE HEADER AT EVERY WIDTH (SNOW-1523): includes/_sheet_header.html with
+the help glyph, "Help" and a ×, the header every roundel's panel shares.
+Its title carries ``id="map-help-menu-title"``, which names the region.
+The grab handle inside it is phone-only (the partial's ``handle``). The
+small "HELP" eyebrow and the corner × it replaced are gone.
 
 Included from public/partials/_map_embed.html inside #map, on the map page
 only (show_tour_offer) — without the welcome card there is nothing for its
@@ -67,18 +70,9 @@ first item to show, and the "?" keeps going straight to help mode.
 >
     <div class="map-tour-offer-card">
         {% trans "Help" as help_menu_title %}
-        <div class="sm:hidden" data-help-menu-drag>
-            {% include "includes/_sheet_header.html" with title=help_menu_title close_action="help-menu-close" title_class="text-lg font-semibold" handle=True %}
+        <div data-help-menu-drag>
+            {% include "includes/_sheet_header.html" with title=help_menu_title icon_template="includes/_icon_help.html" heading_id="map-help-menu-title" close_action="help-menu-close" title_class="text-lg font-semibold" handle=True %}
         </div>
-        <button
-            type="button"
-            class="map-tour-offer-close"
-            data-help-menu-close
-            aria-label='{% trans "Close" %}'
-        >
-            {% include "includes/_icon_close.html" with size=16 only %}
-        </button>
-        <p class="map-tour-offer-eyebrow" id="map-help-menu-title">{% trans "Help" %}</p>
         <ul class="map-tour-offer-options">
             <li>
                 <button type="button" class="map-tour-offer-option" data-help-menu="welcome">
@@ -145,10 +139,13 @@ first item to show, and the "?" keeps going straight to help mode.
             {% if map_3d_view %}
                 <li>
                     <button type="button" class="map-tour-offer-option" data-help-menu="test-3d">
+                        {# SNOW-1521: a "3D" text mark, the 3D switch's own face #}
+                        {# (#map-view-toggle), rather than a borrowed glyph.     #}
                         <span
-                            class="map-tour-offer-option-icon"
+                            class="map-tour-offer-option-icon text-chip font-semibold"
                             aria-hidden="true"
-                        >{% include "includes/_icon_mountain.html" with size=20 %}</span>
+                            data-testid="help-test-3d-mark"
+                        >{% trans "3D" %}</span>
                         <span class="map-tour-offer-option-text">
                             <span class="map-tour-offer-option-title">{% trans "Test 3D on this device" %}</span>
                             <span

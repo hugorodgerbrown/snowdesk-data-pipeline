@@ -39,10 +39,12 @@ from __future__ import annotations
 
 import datetime
 import re
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import pytest
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -284,6 +286,27 @@ class TestResortPeek:
         # Hugo, 29 Oct 2026: no "Data from" row; the eyebrows name the day.
         assert "Data from" not in content
 
+    def test_header_has_the_shared_anatomy(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, one action, ×."""
+        resort = _resort(name_alt="Les 4 Vallées")
+        peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
+        major = resort.region.subregion.major
+        assert (
+            peek.index('data-testid="resort-tile"')
+            < peek.index('data-testid="sheet-kind"')
+            < peek.index("<h2")
+            < peek.index('data-testid="place-sheet-detail"')
+            < peek.index("data-resort-star")
+            < peek.index('data-action="dismiss"')
+        )
+        assert "Ski resort" in _text(peek[peek.index('data-testid="sheet-kind"') :])
+        detail = peek[peek.index('data-testid="place-sheet-detail"') :]
+        assert _text(detail[: detail.index("</p>")]).endswith(
+            f"Les 4 Vallées · {major.name_en} · Switzerland"
+        )
+        # One action: the star (its sign-in twin is hidden), no "…".
+        assert "data-overflow-menu" not in peek
+
     def test_the_tile_draws_the_gondola_cabin(self, client: Client) -> None:
         """SNOW-1177: a resort's tile is the cabin, not the placemark."""
         resort = _resort()
@@ -391,13 +414,46 @@ class TestFavouritePeek:
         assert 'id="place-sheet-actions"' in content
         assert "data-row-remove" in content
 
+    def test_header_has_the_shared_anatomy(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, the "…", ×."""
+        region = MicroRegionFactory.create()
+        favourite = FavouriteFactory.create(
+            name="Lac des Vaux",
+            region=region,
+            location=LocationFactory.create(elevation_m=2410.0),
+        )
+        client.force_login(favourite.user)
+        peek = _peek(_get(client, _favourite_url(favourite.uuid)).content.decode())
+        assert (
+            peek.index('data-testid="resort-tile"')
+            < peek.index('data-testid="sheet-kind"')
+            < peek.index("<h2")
+            < peek.index('data-testid="place-sheet-detail"')
+            < peek.index("data-overflow-menu")
+            < peek.index('data-action="dismiss"')
+        )
+        assert "Saved place" in _text(peek[peek.index('data-testid="sheet-kind"') :])
+        detail = peek[peek.index('data-testid="place-sheet-detail"') :]
+        major = region.subregion.major
+        assert (
+            _text(detail[: detail.index("</p>")]).split(">")[-1].strip()
+            == f"2,410 m · {major.name_en} · Switzerland"
+        )
+        assert peek.count("data-overflow-menu") == 1
+
     def test_the_tile_keeps_the_placemark(self, client: Client) -> None:
-        """SNOW-1177: a saved pin is any point, not a resort — no cabin."""
+        """SNOW-1177: a saved pin is any point, not a resort — no cabin.
+
+        SNOW-1521: the placemark is the Places glyph, includes/_icon_pin.html.
+        """
         favourite = FavouriteFactory.create()
         client.force_login(favourite.user)
         peek = _peek(_get(client, _favourite_url(favourite.uuid)).content.decode())
         assert 'data-testid="resort-tile"' in peek
-        assert "a7 7 0 1 0-14 0" in peek
+        tile = peek[peek.index('data-testid="resort-tile"') :]
+        tile = tile[: tile.index("</span>")]
+        pin = render_to_string("includes/_icon_pin.html", {"size": 16}).strip()
+        assert pin.split(">", 1)[1].strip()[:80] in tile
         assert 'd="M3 6.5 21 3"' not in peek
 
     def test_unnamed_pin_is_labelled(self, client: Client) -> None:
@@ -847,6 +903,19 @@ class TestMapPage:
         ) in content
         assert 'data-location-sheet-url="/partials/place-sheet/location/"' in content
         assert 'id="place-sheet-strings-template"' in content
+
+    def test_every_kind_opens_at_half(self, client: Client) -> None:
+        """SNOW-1524: resort, saved pin and your location share the sheet,
+        and it opens at half; no kind sets its own opening detent.
+        """
+        content = client.get(reverse("public:map")).content.decode()
+        sheet = re.search(r'<[^>]*id="place-sheet"[^>]*>', content)
+        assert sheet is not None
+        assert 'data-detent-initial="half"' in sheet.group(0)
+        script = (
+            Path(__file__).resolve().parents[2] / "static/js/map_place_sheet.js"
+        ).read_text()
+        assert "data-detent-initial" not in script
 
 
 def _today_row(content: str) -> str:

@@ -17,10 +17,11 @@
  *    expected name list is asserted first, so a surface that stops
  *    registering fails with "which surface?" rather than with a pass.
  *
- * The anchored map-detail popup (map.js) is registered too but is not in
- * this matrix: reaching it means booting the whole map bundle with a
- * MapLibre stub, so it is covered where that boot already exists —
- * tests/js/test_map_detail_popup_exclusivity.js.
+ * The place sheet a marker tap opens is registered too but is not in this
+ * matrix: reaching it through a tap means booting the whole map bundle with
+ * a MapLibre stub, so it is covered where that boot already exists —
+ * tests/js/test_map_marker_tap_exclusivity.js. (The anchored map-detail
+ * popup it replaced on a desktop went with SNOW-1519.)
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +41,7 @@ async function loadRegistry() {
  * @param {boolean} open Whether it starts open.
  * @returns {{ name: string, open: boolean, closes: number }}
  */
-function fakeOverlay(name, open = false, objectSheet = false) {
+function fakeOverlay(name, open = false, objectSheet = false, roundelPanel = false) {
   const overlay = { name: name, open: open, closes: 0 };
   window.pwaMapOverlays.register(name, {
     isOpen: () => overlay.open,
@@ -49,6 +50,7 @@ function fakeOverlay(name, open = false, objectSheet = false) {
       overlay.closes += 1;
     },
     objectSheet: objectSheet,
+    roundelPanel: roundelPanel,
   });
   return overlay;
 }
@@ -148,6 +150,25 @@ describe('window.pwaMapOverlays', () => {
     wide.value = false;
     window.pwaMapOverlays.opening('map-legend-card', { spareObjectSheets: 'wide' });
     expect(region.open).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  // SNOW-1516: Today is an object sheet a roundel opens. The calendar still
+  // spares it, but the layers menu and legend card close it even on a
+  // desktop, so only one roundel shows its panel open at a time.
+  it("spares a roundel's own panel for the calendar but not for 'wide'", () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: query === '(min-width: 768px)',
+    }));
+    const today = fakeOverlay('today-sheet', true, true, true);
+    const region = fakeOverlay('map-region-sheet', true, true);
+
+    window.pwaMapOverlays.opening('map-calendar', { spareObjectSheets: true });
+    expect(today.open).toBe(true);
+
+    window.pwaMapOverlays.opening('map-legend-card', { spareObjectSheets: 'wide' });
+    expect(today.open).toBe(false);
+    expect(region.open).toBe(true);
     vi.restoreAllMocks();
   });
 

@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-17
 ---
 
 
@@ -271,7 +271,7 @@ action — it is the rule being applied at the moment it starts to bite.
 **One exception: the observation row's one-item menu (SNOW-1479).** An
 observation row's only action is Delete, which by the rule above would be a
 bare trash icon. It sits behind a "…" menu holding Delete alone, so that
-every Saved list (Places, Routes, Trips, Observations) carries its actions
+every Saved list (Places, Routes, Trips, Observations, Downloads) carries its actions
 behind the same trigger in the same place, and a destructive control is
 never the one bare icon in a list whose siblings all hide theirs. A row
 with no action at all (a trip the reader only joined) has no menu.
@@ -298,9 +298,9 @@ differ in side (below).
 | Kind | Opened by | On a phone | Detents | Closed by | Today |
 |---|---|---|---|---|---|
 | **Object sheet** | Tapping a thing on the map | Full width, slides up from the foot, covers the map controls at half and full | `peek,half,full`, narrowed by content | Its ×, a drag below peek | Region, route, place (resort, saved pin), weather |
-| **Roundel panel** | A map-control roundel | Docked full width at the foot, over the roundel column (SNOW-1106); Saved is the phone card (SNOW-1486, below) | None; Saved `half,full` as a card | Its ×, or the roundel that opened it (a toggle); Saved also a drag down from half | Saved (Places, Routes, Trips, Observations), downloads, terrain filter |
+| **Roundel panel** | A map-control roundel | The phone card at the foot, over the roundel column (SNOW-1486, SNOW-1517) | None; Saved `half,full` as a card | On a phone its × (Escape and a tap outside also work where the panel has them); on a desktop also a second tap on the roundel that opened it; Saved also a drag down from half | Saved (Places, Routes, Trips, Observations, Downloads; the frame roundel opens Saved › Downloads since SNOW-1518), Layers, Map key, Help, terrain filter |
 | **Form panel** | An action that starts a task | Docked at the foot; in a Saved sheet, the card as tall as the form (`data-sheet-fit`) | None; a Saved card's handle is inert | Submit, cancel, or the shared dismissals (×, Escape, a tap outside, another overlay opening); never a drag | Report, New pin, rename favourite, sign in |
-| **Tab panel** | A tab of the installed phone app's bar (SNOW-1476) | The phone card, above the bar (SNOW-1486) | Saved `half,full` | Its tab (a toggle), the Map tab, another tab, its × | Saved (Places, Routes, Trips, Observations); Help opens the "?" menu, the same card |
+| **Tab panel** | A tab of the installed phone app's bar (SNOW-1476) | The phone card, above the bar (SNOW-1486) | Saved `half,full` | Its tab (a toggle), the Map tab, another tab, its × | Saved (Places, Routes, Trips, Observations, Downloads); Help opens the "?" menu, the same card |
 
 **Object sheet.** The reader asked "what is this?" about a place on the
 ground, so the sheet answers in stages and gives the ground back: peek is a
@@ -311,10 +311,21 @@ object, not the controls. The sheet is the only kind with a drag handle.
 **Roundel panel.** The reader asked a control to show a list or a setting,
 and that control stays in charge: tapping the same roundel closes the
 panel, tapping another switches to it. On a desktop the panel therefore
-sits beside the roundel column and never covers it. On a phone it
-docks full width at the foot and a tall list covers the column, the
-opening roundel included, so the reader closes it with its × before
-reaching another roundel. That is a choice, not a gap (Hugo, 17 Oct 2026,
+sits beside the roundel column and never covers it, and a second tap on
+its roundel closes it. On a phone every roundel panel (Saved, Layers, Map
+key, Help, downloads) is the same bottom card
+([`one-sheet-design-on-a-phone.md`](decisions/one-sheet-design-on-a-phone.md)),
+and at half and full height it covers the column, the opening roundel
+included, so × is the way out: the reader closes it with its × before
+reaching another roundel (SNOW-1517). Escape and a tap outside still
+close a panel that had them; at Saved's peek the roundels stay tappable.
+**Every roundel panel opens on one header** (SNOW-1523):
+`includes/_sheet_header.html` with the glyph of the roundel that opened it
+(`icon_template`), the panel's name and ×, at every width and in one icon
+size, title size and × position: Help, Layers, Map key, Today and the
+new-observation form; Saved draws its tabs there instead. Layers'
+Conditions | Terrain tabs sit on the row under it. Today keeps its re-tap, because its sun sits in the date row, not the
+column. That is a choice, not a gap (Hugo, 17 Oct 2026,
 SNOW-1106): a panel stopped short of the column was built and shown, and
 the full-width list was judged worth the extra tap; revisit only if
 readers complain. A list has no one-line summary to peek with either. This
@@ -366,23 +377,42 @@ Why, and the option declined:
 
 **Tab panel.** Only in the installed app on a phone, where the bar
 replaces the roundels that would otherwise open these lists; elsewhere the
-star opens the same Saved panel as a roundel panel (SNOW-1481). The tab stays
+Saved rail's roundels open the same Saved panel as a roundel panel
+(SNOW-1481; one roundel per tab since SNOW-1520). The tab stays
 in charge, as a roundel does: its tab closes it and another tab swaps it.
 A Saved tab switch keeps the card where it is, at the same height, and
 replaces only its content (Hugo, 8 Nov 2026; the height since SNOW-1486).
 Object sheets still open over the map above the bar.
 
-A Saved panel's header carries four icon tabs
-(`includes/_saved_tabs.html` — Places, Routes, Trips, Observations; only
-the selected one shows its name) and a + roundel
-(`includes/_saved_add_roundel.html`) right beside them (SNOW-1479). From
-640px it is one row of tabs, + and ×; on a phone the title **Saved items**
-and the × come first, with the tabs and + on the row below (SNOW-1486).
-The sheet's subtitle and section label are hidden, as is the foot's add
-button the + replaces; the × shows on every screen. Each tab's + does that list's add: Places
-drops a pin, Routes opens the Find / Create / Upload menu, Trips opens a
-menu of the reader's routes to plan a trip from, Observations starts a
-report.
+A Saved panel's header is the star and **Saved** with the ×, at the icon
+and title size every panel header uses, then five icon tabs
+(`includes/_saved_tabs.html` — Places, Routes, Trips, Observations,
+Downloads; only the selected one shows its name) and a + roundel
+(`includes/_saved_add_roundel.html`) right beside them on the row below
+(SNOW-1479; one layout on every screen since SNOW-1518, which retired the
+phone's **Saved items** and the desktop's untitled row). Every reader sees
+all five tabs; a list a visitor cannot have asks them to sign in. The
+sheet's subtitle and section label are hidden, as is the foot's add button
+the + replaces (Downloads keeps its foot: Sync all and its two ways to
+add); the × shows on every screen. Each tab's + does that list's add:
+Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
+opens a menu of the reader's routes to plan a trip from, Observations
+starts a report, and Downloads frames a custom area, with a "…" (Copy
+report) beside it.
+
+**The Saved rail (SNOW-1520).** Off the app, each Saved tab has its own
+roundel in a column down the map's left (`public/partials/_map_saved_rail.html`,
+component library `map-saved-rail`): Places, Routes, Trips, Observations,
+Downloads, top to bottom in the tabs' order, from the one `saved_choices`
+list the tabs loop over, each wearing its tab's glyph. The five are one
+glass capsule, the right-hand column's own size, hairlines and tokens, and
+the roundel for the tab on show inverts. On a desktop the rail hangs under
+search and the Saved card docks beside it; on a phone it hangs under the
+date and the card covers it. On a viewport 600px high or less the five fold
+behind one star (the **Saved flyout**), which opens them as a horizontal
+row in the same order, beside search from 640px wide; a choice, the star
+or a tap outside folds it
+([why](decisions/a-short-viewport-folds-saved-into-a-flyout.md)).
 Why:
 [`docs/decisions/the-installed-phone-app-has-a-tab-bar.md`](decisions/the-installed-phone-app-has-a-tab-bar.md).
 

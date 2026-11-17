@@ -102,7 +102,10 @@
  * The roundel's `data-overlay-shown` state (attribute and aria-label; no
  * visual ring since the two-capsule column) follows from the same bridge,
  * painted by static/js/map_roundel_overlay_state.js — nothing here writes
- * it.
+ * it. Nor its `aria-expanded` (SNOW-1516: true while Saved › Routes is on
+ * show, which map.css draws as the inverted roundel): this sheet is a
+ * Saved tab, so static/js/saved_panel.js paints it with the star's and the
+ * binoculars', and one painter keeps the three from disagreeing.
  *
  * UPLOAD IS ONLINE-ONLY, and posts straight to routes:create rather than
  * through window.pwaMutationQueue. The queue persists JSON bodies in
@@ -239,6 +242,8 @@
 
   const controller = window.MapSheet.attach(sheet, {
     triggerSelector: '#route-add-btn',
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
   });
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
@@ -454,25 +459,17 @@
     loadRows();
   });
 
-  // The roundel TOGGLES, matching the layers pill and the other three UGC
-  // roundels — a second tap on the control that opened the panel closes it.
-  // Bound on the button, so it runs before MapSheet's own document-level
-  // click-outside handler, which then sees a closed sheet and does nothing.
-  /** Open the sheet on its list — what a roundel tap does when it is shut.
+  // SNOW-1520: the roundel binds no click of its own. It is the Saved
+  // rail's Routes, and static/js/saved_panel.js owns its tap (openAt, or a
+  // close on the inverted roundel), opening this sheet through
+  // window.pwaRoutesSheet below.
+  /** Open the sheet on its list — what Saved › Routes opens.
    * @returns {void}
    */
   function openSheet() {
     controller.open();
     showListPanel();
   }
-
-  btn.addEventListener('click', function () {
-    if (controller.isOpen()) {
-      closeSheet();
-      return;
-    }
-    openSheet();
-  });
 
   // SNOW-803: the sheet-level bridge, read by static/js/map.js to honour a
   // ``/?panel=routes`` arrival — what /account/routes/ redirects to now.

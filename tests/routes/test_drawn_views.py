@@ -415,6 +415,30 @@ class TestRowMenuDownload:
 
         assert reverse("routes:gpx", args=[route.uuid]) in body
 
+    def test_the_item_wears_the_downloads_frame(self, client: Client) -> None:
+        """SNOW-1521: Download GPX carries Downloads' one mark, the frame."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+
+        with override_flag("route_drawing", active=True):
+            body = self._rows(client)
+
+        item = body[body.index("data-route-gpx") :]
+        item = item[: item.index("</a>")]
+        assert 'd="M3 7V5a2 2 0 0 1 2-2h2"' in item  # includes/_icon_downloads.html
+        assert 'd="M5 21h14"' not in item  # the retired download arrow
+
+    def test_plan_a_trip_wears_the_trips_glyph(self, client: Client) -> None:
+        """SNOW-1521: the row's Plan a trip is the two people, not a pin."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+
+        body = self._rows(client)
+
+        assert 'd="M2.5 20a6.5 6.5 0 0 1 13 0"' in body  # includes/_icon_trip.html
+
     def test_absent_with_the_flag_off(self, client: Client) -> None:
         """No item, no link."""
         user = UserFactory.create()

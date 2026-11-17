@@ -51,22 +51,10 @@ no basemap to fetch, which is what the label says.
     aria-label="{% trans 'Select a region to download its basemap' %}"
     title="{% trans 'Select a region to download its basemap' %}"
 >
-    <svg
-        class="map-download-control-icon map-download-control-icon--idle"
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-    >
-        <path d="M12 3v12" />
-        <path d="m7 10 5 5 5-5" />
-        <path d="M5 21h14" />
-    </svg>
+    {# SNOW-1521: the idle glyph is Downloads' own frame, the content-type #}
+    {# mark every download control carries. The busy, refresh and error   #}
+    {# glyphs below are state marks and stay this control's own.           #}
+    {% include "includes/_icon_downloads.html" with size=18 svg_class="map-download-control-icon map-download-control-icon--idle" only %}
     <svg
         class="map-download-control-icon map-download-control-icon--busy"
         width="18"

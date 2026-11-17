@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -414,7 +414,7 @@ steps in four chapters, the second of which shows a real region
 | 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at the foot of the screen, ringed; the card ("Tap a region") sits above it and the tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
 | 4 | Click "Next" | Search, locate and the zoom number are ringed together: "Find your way". The progress bar's current chapter is Move |
-| 5 | Click "Next", then "Next" | "Layers" rings the layers roundel; "Your things" rings the whole "yours" capsule and lists Pins, Observations, Routes and Offline, each with its roundel's glyph. Signed out, the copy ends "Sign in to keep them." |
+| 5 | Click "Next", then "Next" | "Layers" rings the layers roundel; "Your things" rings the whole Saved rail (the star alone on a short viewport) and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's glyph (SNOW-1520; the "yours" capsule before it). Signed out, the copy ends "Sign in to keep them." |
 | 6 | Click "Next" | "Help is always here" rings the "?" roundel, and the button reads "Done" |
 | 7 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
 | 8 | At desktop width, repeat steps 1–3 | Step 2 rings the region's inset sheet at the right, or the search pill at the top left when no sheet is open |
@@ -517,11 +517,11 @@ pages redirect into the map's sheets.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | While signed in (Scenario 10), tap a region on the map | The region sheet opens (the inset panel at the right on a desktop, a bottom sheet at peek on a phone). A star roundel sits in its header, outlined — the region is not pinned |
-| 2 | Click the star roundel | It fills (no page reload) |
+| 1 | While signed in (Scenario 10), tap a region on the map | The region sheet opens (the inset panel docked left on a desktop, a bottom sheet at half on a phone). Its header has one "…" menu holding Save, Download and Share (SNOW-1524); Save reads "Save" — the region is not pinned |
+| 2 | Open the "…" menu and choose Save | The region is saved (no page reload); opened again, the item reads "Remove from saved places" |
 | 3 | Open search and leave the field empty | The region is listed under "Pinned regions" before anything is typed, as a region row with its danger tile, flag and code, and a bar at its left edge while it is the selected region |
 | 4 | Open the pins sheet from its roundel | The region is NOT listed there — that sheet lists places (SNOW-814) |
-| 5 | Sign out and reload | The sheet's star roundel is still there, muted, and links to the sign-in page. An empty search lists nothing |
+| 5 | Sign out and reload | The sheet's menu still offers Save, which goes to the sign-in page. An empty search lists nothing |
 
 ### Scenario 12: Switch region from the pinned list, and unpin
 
@@ -1157,7 +1157,7 @@ sources, each by a TileJSON document.
 > [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py) walks at
 > 390×844.
 
-**Goal**: Verify the bar is Map · Today · Saved · Help, and that Saved's four tabs
+**Goal**: Verify the bar is Map · Today · Saved · Help, and that Saved's five tabs
 and each tab's + do what they say.
 
 **Preconditions**: A phone with the app installed to the home screen,
@@ -1169,7 +1169,7 @@ joined, and one observation.
 |------|--------|-----------------|
 | 1 | Open the app on the map | The bar shows **Map**, **Today**, **Saved** and **Help** |
 | 1a | Tap **Today** | A card rises over the map, from under the date row to the bar, titled **Today** with a ×, showing the Today page's cards; the map does not reload and the date row moves to the alert's day (today, or tomorrow once a followed place has it). Tap **Saved** and then **Help**: each takes the card's place in place. Move the date row: the cards change to that day. Tap **Map**: the card closes and the date row stays where it was (SNOW-1507) |
-| 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then **Saved items** and ×, then the four icon tabs with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
+| 2 | Tap **Saved** | Saved opens on **Places** at half the screen, an inset card with 12px either side. The header is a grab handle, then the star, **Saved** and ×, then the five icon tabs (Places, Routes, Trips, Observations, Downloads) with a + right beside them; no subtitle or section label. Only the selected tab shows its name |
 | 2a | Drag the handle up, switch tab, then drag it down | It rises to just under the date row and the next tab opens there too; dragged down from half it closes |
 | 3 | Read Places | Every region is listed by name with no danger tile; the saved resort sits under its region with no weather; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" (SNOW-1508) |
 | 3a | Scrub the map to tomorrow, then tap a region in Places | Its sheet opens and the map stays on tomorrow |
@@ -1198,19 +1198,19 @@ joined, and one observation.
 > [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py).
 
 **Goal**: Verify the star opens the app's Saved panel on a desktop and in a
-phone browser, and the binoculars start a report.
+phone browser, and the binoculars open Saved › Observations.
 
 **Preconditions**: Signed in, not installed, with a pin, a route and an
 observation. A desktop browser and a phone browser.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a desktop, tap the star | Saved opens on **Places**, docked left under search; the header is the four tabs, a + and the ×. The star is filled |
-| 2 | Tap the **Routes** tab, close Saved, tap the star again | Saved reopens on **Routes**; the star is outline while Saved is shut |
+| 1 | On a desktop, tap the star | Saved opens on **Places**, docked left under search; the header is the five tabs, a + and the ×. The star inverts (dark ground, light outline star) |
+| 2 | Tap the **Routes** tab, close Saved, tap the star again | Saved reopens on **Routes**; the Routes roundel inverts, not the star. Nothing is inverted while Saved is shut |
 | 3 | Tap the star while Saved is open | Saved closes |
 | 4 | In a phone browser, tap the star | Saved opens as the app's card (P14 steps 2–4): at half, up to the date row by its handle, closed by a drag down or ×. At half it may sit over part of the right-hand roundels |
 | 4a | In a phone browser, tap the "?" roundel | The "?" menu is the same card as in the app (P14 step 13a) |
-| 5 | Tap the binoculars | A report starts at once (Finding your location…); there are no Saved tabs on it and the star stays outline |
+| 5 | Tap the binoculars, then tap them again | Saved opens on **Observations**, listing your observation, with no location asked for; the binoculars invert, not the star. Its + starts a report (Finding your location…). The second tap closes it |
 | 6 | Go offline and open Saved on Places | It says your places couldn't be loaded; no cached pins show |
 | 7 | Signed out, tap the star | Saved opens on Places with the sign-in prompt |
 

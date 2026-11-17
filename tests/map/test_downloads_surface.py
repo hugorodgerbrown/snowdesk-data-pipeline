@@ -312,15 +312,16 @@ class TestDownloadsSheetAnswersOffline:
             "map_downloads_manager.js"
         )
 
-    def test_the_roundel_is_named_manage_downloads(self, client: Client) -> None:
-        """The feature is "downloads"; the roundel says so without "offline"."""
+    def test_the_roundel_is_named_downloads(self, client: Client) -> None:
+        """The feature is "downloads"; the roundel says so without "offline".
+
+        SNOW-1520: it is the Saved rail's last roundel, named as its tab is.
+        """
         tag = _roundel(client)
 
-        assert (
-            'aria-label="Manage downloads"' in tag
-            or "aria-label='Manage downloads'" in tag
-        )
-        assert "Manage offline downloads" not in tag
+        assert 'aria-label="Downloads"' in tag
+        assert 'data-saved-choice="downloads"' in tag
+        assert "offline" not in tag.split(">")[0]
 
     def test_a_region_run_has_its_own_quota_and_budget_toasts(
         self, client: Client
@@ -358,7 +359,7 @@ class TestDownloadsSheetCopyReport:
         return match.group(0)
 
     def test_the_header_menu_offers_copy_report(self, client: Client) -> None:
-        """A "…" roundel beside the ×, holding the one item."""
+        """A "…" roundel beside the +, holding the one item (SNOW-1518)."""
         html = client.get(reverse("public:map")).content.decode()
         body = self._template(html, "map-downloads-body-template")
 
@@ -556,3 +557,61 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
         assert foot.index("data-downloads-sync-all") < foot.index(
             "data-downloads-sync-stop"
         )
+
+
+@pytest.mark.django_db
+class TestDownloadsIsASavedTab:
+    """SNOW-1518: Downloads is Saved's fifth tab, for every reader."""
+
+    def _sheet(self, html: str) -> str:
+        """The downloads sheet's opening tag."""
+        match = re.search(r'<div\s+id="map-downloads-sheet"[^>]*>', html, re.S)
+        assert match is not None, "#map-downloads-sheet is not on the page"
+        return match.group(0)
+
+    def _body(self, html: str) -> str:
+        """The inner markup of the sheet's body template."""
+        return html.split('<template id="map-downloads-body-template">', 1)[1].split(
+            "</template>", 1
+        )[0]
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    def test_the_sheet_is_a_left_docked_card_with_detents(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        """Docked left under search, the phone card at half, for anyone."""
+        if signed_in:
+            client.force_login(UserFactory.create())
+        tag = self._sheet(client.get(reverse("public:map")).content.decode())
+
+        assert 'data-sheet-side="left"' in tag
+        assert 'data-detents="peek,half,full"' in tag
+        assert 'data-detent-initial="half"' in tag
+        assert "data-sheet-card" in tag
+        # The body still scrolls between a pinned header and foot.
+        assert "flex flex-col overflow-hidden" in tag
+
+    def test_the_header_is_saved_with_downloads_checked(self, client: Client) -> None:
+        """The star, "Saved" and ×, then the five tabs with Downloads checked."""
+        body = self._body(client.get(reverse("public:map")).content.decode())
+
+        assert re.search(r">\s*Saved\s*<", body)
+        assert "Saved items" not in body
+        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', body)
+        assert values == ["places", "routes", "trips", "observations", "downloads"]
+        checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', body)
+        assert checked == ["downloads"]
+
+    def test_the_menu_sits_beside_the_plus_in_the_tab_row(self, client: Client) -> None:
+        """Answer 1 (Hugo): the + frames a custom area, the "…" beside it."""
+        body = self._body(client.get(reverse("public:map")).content.decode())
+        row = body[body.index("data-saved-tab-row") :]
+
+        tabs_end = row.index("</fieldset>")
+        plus = re.search(r'<button[^>]*data-testid="saved-add-roundel"[^>]*>', row)
+        assert plus is not None
+        assert re.search(r"data-panel-add(?![-\w])", plus.group(0))
+        menu = row.index('id="downloads-header-menu-trigger"')
+        assert tabs_end < plus.start() < menu
+        # The × is on the row above, beside "Saved", not in the tab row.
+        assert 'data-action="dismiss"' not in row[:menu]

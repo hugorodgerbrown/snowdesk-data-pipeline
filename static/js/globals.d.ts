@@ -188,6 +188,17 @@ interface Window {
   pwaScrubberCore: any;
   /** static/js/search_core.js — diacritic-insensitive region/resort match. */
   pwaSearchCore: any;
+  /** static/js/search_result_tile_core.js — a search row's leading tile (SNOW-1521). */
+  pwaSearchResultTileCore: {
+    resultTile(
+      row: { type: string; hut?: boolean },
+      templates?: {
+        resort?: HTMLTemplateElement | null;
+        region?: HTMLTemplateElement | null;
+        pin?: HTMLTemplateElement | null;
+      },
+    ): HTMLSpanElement;
+  };
   /** static/js/layer_visibility_core.js — overlay visibility derivation. */
   pwaLayerVisibilityCore: any;
   /** static/js/sheet_detents_core.js — where a phone map sheet settles (SNOW-1097). */
@@ -199,7 +210,7 @@ interface Window {
    * registry. Read by map_help_mode.js (SNOW-1119), which closes them all.
    */
   pwaMapOverlays?: {
-    register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean }): void;
+    register(name: string, handlers: { close(): void; isOpen?(): boolean; objectSheet?: boolean; roundelPanel?: boolean }): void;
     opening(name: string): void;
     closeAll(): void;
     openNames(): string[];
@@ -350,15 +361,27 @@ interface Window {
     isOpen(): boolean;
     reportAt(lat: number, lon: number): void;
   };
-  /** static/js/map_downloads_manager.js — the downloads sheet. */
+  /** static/js/map_downloads_manager.js — the downloads sheet's operations,
+   *  for map_basemap_downloads.js, map_region_download.js and the frame
+   *  roundel (SNOW-1518: open and toggle go through Saved › Downloads). */
   pwaDownloadsManager: { open(): void; toggle(): void; refresh(): void; sync(areaId: string): Promise<void> };
-  /** SNOW-1481: Saved, the four sheets as one panel (static/js/saved_panel.js). */
+  /** SNOW-1518: Saved › Downloads' sheet controller, for saved_panel.js. */
+  pwaDownloadsSheet: { open(): void; close(): void; isOpen(): boolean };
+  /** SNOW-1481: Saved, the five sheets as one panel (static/js/saved_panel.js;
+   *  Downloads the fifth since SNOW-1518). */
   pwaSavedPanel: {
     open(options?: { rise?: boolean }): void;
     close(): void;
     isOpen(): boolean;
     toggle(): void;
-    switchTo(choice: 'places' | 'routes' | 'trips' | 'observations'): void;
+    switchTo(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
+    openAt(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
+  };
+  /** static/js/signin_cta.js — the map sheets' one sign-in prompt. */
+  snowdeskSigninCta?: {
+    build(signinUrl: string, promptText: string, ctaText: string): HTMLElement;
+    withNext(url: string): string;
+    bindNext(link: HTMLAnchorElement, url: string): void;
   };
   /** SNOW-1476: the installed phone app's tab bar (static/js/app_tabbar.js). */
   pwaAppTabbar: { select(tab: 'map' | 'today' | 'saved' | 'help'): void; light(): void };

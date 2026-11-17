@@ -10,12 +10,24 @@
  * holds no logic worth testing without a DOM.
  *
  * Markup: apps/map/templates/public/partials/_map_downloads_sheet.html.
- * Opened from ``#map-custom-download-control`` (the bottom-right roundel —
- * public/partials/_map_custom_download_control.html), driven by that
- * button's own click handler in map.js calling ``window.pwaDownloadsManager
- * .open()`` (this module's own bridge — see the bridges section below),
- * and from the layers menu's Downloaded areas row
- * (``[data-downloads-open]``, public/partials/_map_layers_downloads_row.html).
+ * SNOW-1518: the sheet is Saved's fifth tab, Saved › Downloads
+ * (docs/decisions/saved-is-one-panel-on-every-screen.md). It is attached
+ * through ``window.MapSheet.attach``, as the other four Saved sheets are,
+ * for its detents, drag, hand-off and its place in the one-overlay
+ * registry, and ``window.pwaDownloadsSheet`` (``{open, close, isOpen}``)
+ * is the controller saved_panel.js switches to. Every way in from outside
+ * Saved goes through ``window.pwaSavedPanel.switchTo('downloads')``:
+ * ``#map-custom-download-control`` (the Saved rail's Downloads roundel —
+ * public/partials/_map_custom_download_control.html; since SNOW-1520 its
+ * click belongs to saved_panel.js, ``window.pwaSavedPanel.openAt``),
+ * the layers menu's Downloaded areas row and the account menu's Downloads
+ * (``[data-downloads-open]``, public/partials/_map_layers_downloads_row.html),
+ * the restore notice, the region control's Sync confirm
+ * (``window.pwaDownloadsManager.sync``) and the two URLs: ``?downloads=open``,
+ * the account menu's link from another page, which ``_openFromUrl`` below
+ * reads, and ``?panel=downloads``, which map.js's panel bridge reads.
+ * ``window.pwaDownloadsManager`` keeps the operations other modules call:
+ * ``refresh``, ``sync`` and the roundel's ``toggle``.
  * SNOW-588 through SNOW-632 reached this sheet only via a
  * ``[data-menu-action="manage-downloads"]`` row buried in the layers menu,
  * while the roundel opened a DIFFERENT surface directly (the "Download a
@@ -265,6 +277,20 @@
   var rowTemplate = document.getElementById(ROW_TEMPLATE_ID);
   var groupTemplate = document.getElementById(GROUP_TEMPLATE_ID);
   if (!sheet || !bodyTemplate || !rowTemplate || !groupTemplate) return;
+  if (!window.MapSheet || typeof window.MapSheet.attach !== 'function') return;
+
+  // SNOW-1518: Saved › Downloads is attached like the other four Saved
+  // sheets: detents, drag and hand-off on a phone, the desktop's left
+  // dock, Escape and a tap outside, and the one-overlay registry
+  // (window.pwaMapOverlays). The frame roundel is its trigger, so its own
+  // second tap is not read as a tap outside. The body is re-cloned by
+  // render() on every open, so the controller's emptying on close costs
+  // nothing.
+  var controller = window.MapSheet.attach(sheet, {
+    triggerSelector: '#map-custom-download-control',
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
+  });
 
   /**
    * SNOW-748: true when the app is actually using the network — the interface
@@ -1069,14 +1095,42 @@
   }
 
   /**
+   * A fresh copy of the sheet's body (SNOW-1518 review).
+   *
+   * The body carries Saved's tab row, whose Downloads option is checked,
+   * and all five Saved sheets share that ``name="saved-tab"`` radio group.
+   * Putting a checked radio in the document unchecks the visible tab, so a
+   * render while this sheet is hidden (a background sync's refresh while
+   * Places is open, or one finishing after a switch away) would strip the
+   * open tab's fill and label. While hidden the copy's radio is unchecked;
+   * open() clones a checked one again as it shows the sheet.
+   *
+   * @param {boolean} [showing] The sheet is about to show (open()).
+   * @returns {DocumentFragment}
+   */
+  function cloneBody(showing) {
+    const body = /** @type {DocumentFragment} */ (bodyTemplate.content.cloneNode(true));
+    if (!showing && !controller.isOpen()) {
+      body.querySelectorAll('input[name="saved-tab"]:checked').forEach(function (radio) {
+        /** @type {HTMLInputElement} */ (radio).checked = false;
+      });
+    }
+    return body;
+  }
+
+  /**
    * Rebuild the sheet's contents from the current records.
    *
+   * @param {function(): boolean} [stillWanted] Asked after each read; when
+   *   it answers false (the sheet ``open()`` painted for has closed, or
+   *   opened again since), nothing is painted.
    * @returns {Promise<void>}
    */
-  async function render() {
+  async function render(stillWanted) {
     regionNamesMissed = false;
     const core = manageCore();
     if (!core) return;
+    const wanted = typeof stillWanted === 'function' ? stillWanted : function () { return true; };
 
     const [allAreas, budgetMb, records] = await Promise.all([
       readAreas(),
@@ -1084,6 +1138,7 @@
       // SNOW-1420: the stored records each row's offline answer is read from.
       window.pwaDownloadsSyncAll ? window.pwaDownloadsSyncAll.records() : new Map(),
     ]);
+    if (!wanted()) return;
     areaRecords = records;
     // SNOW-749: drop anything the user has forgotten this session whose
     // queued mutation has not drained yet — see FORGOTTEN's own comment.
@@ -1115,6 +1170,7 @@
     // second pass over already-rendered rows would be a second place that
     // has to agree with this one.
     await markIncompleteRows(rows);
+    if (!wanted()) return;
 
     // SNOW-832 removed a pre-pass here. SNOW-645 resolved every orphaned
     // row's basemap by INFERENCE — opening the orphan's own pinned bucket
@@ -1133,7 +1189,7 @@
 
     // Re-clone rather than update in place — see the module header.
     sheet.textContent = '';
-    sheet.appendChild(bodyTemplate.content.cloneNode(true));
+    sheet.appendChild(cloneBody());
     // The "Show on the map" switch at the foot starts unchecked in the
     // clone; seed it from window.pwaDownloadedOverlay.isEnabled() (the
     // tri-state's derived answer — reading it writes nothing).
@@ -1241,12 +1297,16 @@
     // it, and stays visible for the same reason. It keeps its own label:
     // the custom area's relabel, directly under it, already says why, and
     // one sentence is enough.
-    const addButton = sheet.querySelector('[data-panel-add]');
+    // SNOW-1518: the + beside the Saved tabs carries `data-panel-add` too.
+    // It is disabled with the foot's button and keeps its glyph: only the
+    // foot's labelled button is relabelled.
+    const addButton = sheet.querySelector('[data-panel-foot] [data-panel-add]');
+    const headerAdd = sheet.querySelector('[data-saved-tab-row] [data-panel-add]');
     const regionButton = sheet.querySelector('[data-panel-add-region]');
     if (addButton && NEEDS_SIGNIN) {
       addButton.textContent = STRINGS['add-signin-disabled'] || '';
     } else if (!networkInUse()) {
-      for (const button of [addButton, regionButton]) {
+      for (const button of [addButton, headerAdd, regionButton]) {
         if (!button) continue;
         button.setAttribute('disabled', '');
         // Alongside the native property, not instead of it: `disabled` is
@@ -2795,8 +2855,15 @@
     readInventory(id);
   }
 
+  /** Bumped by every open() and close(): a render for an earlier one stops. */
+  let openToken = 0;
+
   /**
-   * Open the sheet.
+   * Open the sheet, as Saved's Downloads tab: what saved_panel.js calls
+   * through ``window.pwaDownloadsSheet``. Every opener outside Saved goes
+   * through ``window.pwaSavedPanel.switchTo('downloads')``, which lands
+   * here (``show()``). It is on screen when this returns; its rows land
+   * when the device has been read.
    *
    * @returns {Promise<void>}
    */
@@ -2805,78 +2872,82 @@
     //
     // SNOW-645 called `show()` unconditionally here, on the reasoning that a
     // user who opens "Manage downloads" wants to see what they have, and an
-    // overlay nobody knows about is an overlay nobody uses. That was a cheap
-    // side effect while the squares were the only thing it changed.
+    // overlay nobody knows about is an overlay nobody uses. It stopped being
+    // cheap when the squares and the danger choropleth became mutually
+    // exclusive, and the auto-show has not come back: the overlay is the
+    // switch's business, and render() paints the switch from
+    // window.pwaDownloadedOverlay.isEnabled() on every open.
     //
-    // It stopped being cheap when the squares and the danger choropleth
-    // became mutually exclusive: merely OPENING this sheet took the
-    // choropleth off the map, which nobody asked for. The exclusivity has
-    // since gone (the squares are a hatch the choropleth reads through), but
-    // the auto-show has not come back — an implicit repaint of the map is
-    // still a poor trade for discoverability.
-    //
-    // So the overlay is now entirely the switch's business: it starts at
-    // whatever the user last set (the preference is persisted, like the
-    // other three panels'), and it stays there until they change it —
-    // closing the sheet does not hide it, and opening the sheet does not
-    // show it. See the toggle's own change handler, and
-    // window.pwaDownloadedOverlay's comment in map.js for why visibility is
-    // bound to the switch rather than to the sheet's lifecycle.
-    //
-    // render() reads window.pwaDownloadedOverlay.isEnabled() to paint the
-    // switch, so it now shows the overlay's real state on every open rather
-    // than a state this function just imposed.
-    // SNOW-658: only one overlay is open over the map at a time. Announced
-    // before this sheet is unhidden, so whatever it replaces — the layers
-    // menu, one of the two other panels, an anchored detail popup — is gone
-    // by the time this one is on screen. It replaces the single hand-wired
-    // ``window.pwaLayersMenu?.close()`` this function used to make, which
-    // covered the one sibling it happened to know about.
-    window.pwaMapOverlays?.opening(SHEET_ID);
     // SNOW-1140: the notice points at this sheet; once it is open the
     // notice has nothing left to say.
     hideRestoreNotice();
-    await render();
-    sheet.hidden = false;
-    // SNOW-658: inset the sheet past the scrubber and the roundel column on
-    // desktop — the same call MapSheet.attach()'s own open() makes for the
-    // other two UGC sheets. This module does not go through that controller
-    // (it owns `sheet.hidden` itself), so it makes the call directly.
-    window.pwaOverlayBounds?.positionSheet(sheet);
-    sheet.focus();
+    const token = ++openToken;
+    if (!controller.isOpen()) {
+      // SNOW-1518: shown in the same task as the call, as the other four
+      // Saved sheets are, so a tab switch from Places never leaves the box
+      // empty while IndexedDB answers. The body is painted first (its
+      // header, the Saved tabs and the foot, the list not yet filled in),
+      // then MapSheet.attach's open announces this sheet to
+      // window.pwaMapOverlays (closing whatever else is up), places it on a
+      // desktop (window.pwaOverlayBounds), opens its detents on a phone and
+      // focuses it. render() then re-clones the body with the rows in it;
+      // map_sheet.js puts the handle back and re-fits the detent on that
+      // swap.
+      sheet.textContent = '';
+      sheet.appendChild(cloneBody(true));
+      controller.open();
+    }
+    // A close, or another open, landing while the device is read wins: the
+    // render this open asked for paints nothing into a sheet shut since.
+    await render(function () {
+      return token === openToken && controller.isOpen();
+    });
   }
 
   /**
-   * Close the sheet.
-   *
-   * The half of the registry's contract this module has to state itself:
-   * every other overlay reaches it through
-   * ``window.pwaMapOverlays``. Hiding directly, matching ``open()``'s own
-   * ``sheet.hidden = false`` — the body is re-cloned on the next open, so
-   * there is no teardown to run.
+   * Close the sheet, through the controller, which hides it and empties it
+   * (the body is re-cloned on the next open).
    *
    * @returns {void}
    */
   function close() {
-    sheet.hidden = true;
+    openToken += 1;
+    controller.close();
   }
 
   /**
-   * Open the sheet, or close it when it is already open (SNOW-658).
+   * Open the sheet as Saved › Downloads from outside Saved: the Saved tab
+   * switch where Saved is on the page (the map always), so the star, the
+   * tab row and the tab Saved reopens on agree; the sheet's own open
+   * otherwise.
    *
-   * What ``#map-custom-download-control`` calls. A roundel that opens a
-   * surface closes it on the second tap — the layers pill has always
-   * behaved that way, and Hugo's report is that the three panels should
-   * behave alike.
-   *
-   * @returns {Promise<void>}
+   * @returns {void}
    */
-  async function toggle() {
-    if (!sheet.hidden) {
+  function show() {
+    if (window.pwaSavedPanel) window.pwaSavedPanel.switchTo('downloads');
+    // After the click that asked, as switchTo opens: the sheet shows in
+    // the same task as its open() call, and a sheet open during a click on
+    // something outside it would read that click as one to close on.
+    else window.setTimeout(open, 0);
+  }
+
+  /**
+   * Open Saved › Downloads, or close it when it is already open (SNOW-658).
+   *
+   * What ``#map-custom-download-control`` called until SNOW-1520, when
+   * saved_panel.js took that roundel's tap (``openAt('downloads')``). A roundel that opens a
+   * surface closes it on the second tap — the layers pill has always
+   * behaved that way, and Hugo's report is that the panels should behave
+   * alike.
+   *
+   * @returns {void}
+   */
+  function toggle() {
+    if (controller.isOpen()) {
       close();
       return;
     }
-    await open();
+    show();
   }
 
   // Delegated on the sheet: cloned along with the body template on every
@@ -2890,11 +2961,30 @@
   // covers a connection lost between the paint and the tap, which no
   // render-time check can catch. Online hides this sheet and hands off to
   // map.js's own bridge, which
-  // opens framing exactly as the roundel's own click used to. Hiding
-  // directly (rather than a dismiss idiom) mirrors `open()`'s own
-  // `sheet.hidden = false` above; the sheet does not reopen when framing
+  // opens framing exactly as the roundel's own click used to. SNOW-1518:
+  // the + beside the Saved tabs carries the same hook, so it does the same.
+  // The sheet closes through its controller; it does not reopen when framing
   // closes — SNOW-632 already ends a run on an in-overlay "23.4 MB
   // downloaded" + Close, so there is nothing here for a re-open to add.
+  // SNOW-1518: an Escape that cancels a rename or closes the "Incomplete"
+  // popover is that control's, not the sheet's. MapSheet.attach closes the
+  // sheet on an Escape reaching the document, so it stops here, on its way
+  // up from the input or the term; one with nothing to cancel still closes
+  // the sheet. (A row's "…" menu stops its own: static/js/overflow_menu.js.)
+  sheet.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    const target = event.target instanceof Element ? event.target : null;
+    let popoverOpen = false;
+    try {
+      popoverOpen = !!sheet.querySelector('[popover]:popover-open');
+    } catch (_err) {
+      // A browser without :popover-open has no open popover to close.
+    }
+    if (popoverOpen || (target && target.closest('[data-row-rename-input]'))) {
+      event.stopPropagation();
+    }
+  });
+
   // SNOW-1418: a row's chevron opens what the area holds. The shared
   // disclosure is an `<a role="button">` with no href, so Enter and Space
   // are answered here as a button's would be.
@@ -2935,7 +3025,7 @@
         return;
       }
       if (!window.pwaRegionPick) return;
-      sheet.hidden = true;
+      close();
       window.pwaRegionPick.open();
       return;
     }
@@ -2955,7 +3045,7 @@
         window.MapSheet.toast(STRINGS['add-offline']);
         return;
       }
-      sheet.hidden = true;
+      close();
       // SNOW-645 review: hiding the sheet here does NOT hide the
       // downloaded-tiles overlay — only the in-sheet toggle's own change
       // handler ever calls hide() now (see this module's header and
@@ -3249,7 +3339,7 @@
       return true;
     }
 
-    sheet.hidden = true;
+    close();
     if (regionId && window.pwaRegionDownload) {
       window.pwaRegionDownload.start(regionId, { terrain: terrain }).then(function (outcome) {
         // A refusal is silent on the roundel — it settles into whatever
@@ -3352,7 +3442,7 @@
     // were — the same rule the per-row confirm keeps.
     if (!_confirmDownloadAll(items)) return true;
 
-    sheet.hidden = true;
+    close();
     _runDownloadAll(queueCore, items);
     return true;
   }
@@ -3682,15 +3772,8 @@
     render();
   });
 
-  // SNOW-658: one open map overlay at a time. Registered here rather than
-  // through MapSheet.attach (this sheet does not use that controller — it
-  // owns `sheet.hidden` itself), but the contract is identical.
-  window.pwaMapOverlays?.register(SHEET_ID, {
-    isOpen: function () {
-      return !sheet.hidden;
-    },
-    close: close,
-  });
+  // SNOW-658: one open map overlay at a time. SNOW-1518: registered by
+  // MapSheet.attach above, as every Saved sheet is.
 
   /**
    * SNOW-749: push every local area the account has not been told about.
@@ -3856,12 +3939,13 @@
   }
 
   // Two openers carry `data-downloads-open`: the layers menu's Downloaded
-  // areas row, whose left half opens the sheet
+  // areas row, whose left half opens Saved › Downloads
   // (public/partials/_map_layers_downloads_row.html), and the account
-  // menu's Downloads link (includes/_account_menu_items.html). The installed
-  // phone app hides the roundel, so these are its way in. The link is an
-  // anchor to `/map/?downloads=open` so it works from every page; here, on
-  // the map, it opens the sheet in place and closes its menu instead.
+  // menu's Downloads link (includes/_account_menu_items.html). The link is
+  // an anchor to `/map/?downloads=open` so it works from every page; here,
+  // on the map, it opens Saved › Downloads in place and closes its menu
+  // instead. In the installed app, which hides the frame roundel, the Saved
+  // tab reaches Downloads too (SNOW-1518).
   document.addEventListener('click', function (event) {
     var target = event.target instanceof Element ? event.target : null;
     var opener = target ? target.closest('[data-downloads-open]') : null;
@@ -3869,7 +3953,7 @@
     if (opener.tagName === 'A') event.preventDefault();
     var menu = opener.closest('details');
     if (menu) menu.removeAttribute('open');
-    open();
+    show();
   });
 
   /**
@@ -3893,13 +3977,13 @@
     } catch (_err) {
       // A sandboxed frame can refuse; the sheet still opens.
     }
-    open();
+    show();
   }
 
-  // The CTA opens the sheet; the × is overlays.js's shared dismiss.
+  // The CTA opens Saved › Downloads; the × is overlays.js's shared dismiss.
   document.getElementById(NOTICE_ID + '-open')?.addEventListener('click', function () {
     hideRestoreNotice();
-    open();
+    show();
   });
 
   // Only ``'complete'`` runs it now; every other state waits for
@@ -3926,19 +4010,36 @@
   /**
    * Hugo, 12 Nov 2026: open the sheet and Sync one area, as its row's Sync
    * does — the region control's "Sync it to add the Swiss map?" confirm.
+   * SNOW-1518: opened as Saved › Downloads (``show()``), as every other
+   * way in from outside Saved is, so Saved remembers the tab.
    *
    * @param {string} areaId
-   * @returns {Promise<void>}
+   * @returns {void}
    */
-  async function syncFromOutside(areaId) {
-    await open();
+  function syncFromOutside(areaId) {
+    show();
     // `syncRow` disables the control it was pressed from; the row's own
     // re-renders take that from `syncing`, so a detached stand-in is enough.
+    // Started now: the sheet's open renders the row from `syncing`, as
+    // syncing.
     syncRow(areaId, document.createElement('button'));
   }
 
-  window.pwaDownloadsManager = Object.freeze({
+  // SNOW-1516: the frame roundel's open state. SNOW-1518: saved_panel.js
+  // paints it with the other Saved roundels, true while Saved shows
+  // Downloads, so a tab switch moves the inversion and no two disagree.
+
+  // SNOW-1518: Saved › Downloads' controller, for saved_panel.js.
+  window.pwaDownloadsSheet = Object.freeze({
     open: open,
+    close: close,
+    isOpen: controller.isOpen,
+  });
+
+  // The operations other modules call. `open`, `toggle` and `sync` reach
+  // the sheet as Saved › Downloads (`show`).
+  window.pwaDownloadsManager = Object.freeze({
+    open: show,
     toggle: toggle,
     refresh: render,
     sync: syncFromOutside,

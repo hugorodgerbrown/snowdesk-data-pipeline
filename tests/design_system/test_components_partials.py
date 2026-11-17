@@ -565,7 +565,10 @@ class TestIconSegmentedOption:
         for checked in (False, True):
             html = self._render(checked)
             assert html.index("<label") < html.index("Routes") < html.index("</label>")
-            assert '<span class="sr-only group-has-checked:not-sr-only">' in html
+            assert (
+                '<span class="sr-only group-has-checked:not-sr-only" data-segmented-label>'
+                in html
+            )
 
     def test_the_label_is_shown_only_when_checked(self) -> None:
         """Visually hidden until its radio is checked; the glyph always shows."""
@@ -584,44 +587,112 @@ class TestIconSegmentedOption:
 
 
 class TestSavedTabs:
-    """includes/_saved_tabs.html: four icon tabs, one checked (SNOW-1479)."""
+    """includes/_saved_tabs.html: five icon tabs, one checked (SNOW-1479, -1518)."""
 
-    def test_four_tabs_and_the_current_one_checked(self) -> None:
+    def test_five_tabs_in_order_and_the_current_one_checked(self) -> None:
         html = render_to_string(
             "includes/_saved_tabs.html",
             {"saved_tab": "trips", "favourites_eligible": True},
         )
-        values = [
-            v
-            for v in ("places", "routes", "trips", "observations")
-            if f'value="{v}"' in html
-        ]
-        assert values == ["places", "routes", "trips", "observations"]
+        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
+        assert values == ["places", "routes", "trips", "observations", "downloads"]
         checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
         assert checked == ["trips"]
         # SNOW-1481: drawn on every screen, not the installed app alone.
         assert "app-only" not in html
 
-    def test_no_trips_option_for_a_reader_who_is_not_signed_in(self) -> None:
+    def test_a_reader_who_is_not_signed_in_gets_all_five(self) -> None:
+        """SNOW-1518: Trips is offered signed out; its sheet asks them to sign in."""
         html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
-        assert 'value="trips"' not in html
-        assert 'value="observations"' in html
+        values = re.findall(r'name="saved-tab"\s+value="(\w+)"', html)
+        assert values == ["places", "routes", "trips", "observations", "downloads"]
 
-    def test_the_preview_is_not_app_only(self) -> None:
-        html = render_to_string(
-            "includes/_saved_tabs.html", {"saved_tab": "places", "preview": True}
-        )
+    def test_downloads_wears_the_frame_glyph_and_can_be_checked(self) -> None:
+        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "downloads"})
+        checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
+        assert checked == ["downloads"]
+        option = html[html.index('value="downloads"') :]
+        assert "M3 7V5a2 2 0 0 1 2-2h2" in option
+        assert ">Downloads<" in option
         assert "app-only" not in html
+
+    def test_each_tab_wears_its_content_types_one_icon(self) -> None:
+        """SNOW-1521: Places is the pin, Trips the two people.
+
+        Each option carries the partial its content type uses everywhere,
+        so the tab, the rail and the panel cannot disagree.
+        """
+        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
+        glyphs = {
+            "places": "includes/_icon_pin.html",
+            "routes": "includes/_icon_route.html",
+            "trips": "includes/_icon_trip.html",
+            "observations": "includes/_icon_observation.html",
+            "downloads": "includes/_icon_downloads.html",
+        }
+        for value, partial in glyphs.items():
+            option = html[html.index(f'value="{value}"') :]
+            option = option[: option.index("</label>")]
+            body = render_to_string(partial).split(">", 1)[1].strip()[:60]
+            assert body in option, value
+        places = html[html.index('value="places"') :]
+        assert "6.5 6.5 0 1 0-13 0" in places[: places.index("</label>")]
+        trips = html[html.index('value="trips"') :]
+        assert 'd="M2.5 20a6.5 6.5 0 0 1 13 0"' in trips[: trips.index("</label>")]
+
+
+class TestTheSavedRailSharesTheTabs:
+    """SNOW-1520: the rail and the tabs loop over one list, in one order."""
+
+    @staticmethod
+    def _rail(context: dict[str, object]) -> str:
+        return render_to_string("public/partials/_map_saved_rail.html", context)
+
+    @pytest.mark.parametrize("favourites_eligible", [True, False])
+    def test_the_rail_offers_what_the_tabs_offer_in_their_order(
+        self, favourites_eligible: bool
+    ) -> None:
+        """Signed in or out (SNOW-1518: all five either way)."""
+        context = {"saved_tab": "places", "favourites_eligible": favourites_eligible}
+        tabs = re.findall(
+            r'name="saved-tab"\s+value="(\w+)"',
+            render_to_string("includes/_saved_tabs.html", context),
+        )
+        rail = re.findall(r'data-saved-choice="(\w+)"', self._rail(context))
+        assert (
+            rail == tabs == ["places", "routes", "trips", "observations", "downloads"]
+        )
+
+    def test_each_roundel_wears_its_tab_glyph(self) -> None:
+        """The icon partial is the tab's, so the two cannot drift."""
+        from apps.public.templatetags.components import saved_choices
+
+        html = self._rail({})
+        for choice in saved_choices():
+            glyph = render_to_string(choice["icon_template"], {"size": 18}).strip()
+            start = html.index(f'data-saved-choice="{choice["value"]}"')
+            assert glyph.split(">", 1)[1][:60] in html[start:], choice["value"]
+
+    def test_the_library_render_takes_a_mode(self) -> None:
+        folded = self._rail({"saved_rail_mode": "flyout"})
+        assert 'data-saved-mode="flyout"' in folded
+        assert "data-saved-open" not in folded
+        out = self._rail({"saved_rail_mode": "flyout", "saved_rail_open": True})
+        assert "data-saved-open" in out
+        star = out[out.index('id="map-saved-star"') :].split(">", 1)[0]
+        assert 'aria-expanded="true"' in star
+        assert 'data-saved-mode="rail"' in self._rail({})
 
 
 class TestOneSheetDesign:
-    """SNOW-1486: the Saved header's two layouts, the Help handle, the card."""
+    """SNOW-1518: the Saved header's one layout, the Help handle, the card."""
 
     def _saved_header(self) -> str:
         return render_to_string(
             "includes/_sheet_header.html",
             {
-                "title": "Saved items",
+                "title": "Saved",
+                "icon_template": "includes/_icon_favourite.html",
                 "close_action": "dismiss",
                 "title_class": "text-lg font-semibold",
                 "lead_template": "includes/_saved_tabs.html",
@@ -631,21 +702,29 @@ class TestOneSheetDesign:
             },
         )
 
-    def test_the_saved_header_is_title_and_close_over_tabs_and_plus(self) -> None:
+    def test_the_saved_header_is_star_title_and_close_over_tabs_and_plus(
+        self,
+    ) -> None:
+        """SNOW-1518: one layout on every width, at the other panels' sizes."""
         html = self._saved_header()
-        assert "[grid-template-areas:'title_title_close'_'lead_actions_.']" in html
-        assert "sm:[grid-template-areas:'lead_actions_close']" in html
-        assert re.search(
-            r"\[grid-area:title\] sm:hidden[^\"]*\"\s*>\s*Saved items", html
+        assert "grid-area" not in html
+        assert "sm:hidden" not in html
+        box = re.search(
+            r'<span class="flex h-6\.5 w-6\.5 flex-none[^"]*" aria-hidden="true">'
+            r"\s*<svg[^>]*>",
+            html,
         )
-        assert html.index("[grid-area:lead]") < html.index("data-saved-tabs")
-        assert html.index("data-saved-tabs") < html.index("[grid-area:actions]")
-        assert html.index("[grid-area:actions]") < html.index(
+        assert box
+        assert 'width="22"' in box.group(0)
+        title = re.search(r'text-lg font-semibold text-text-1"\s*>\s*Saved\s*<', html)
+        assert title
+        close = html.index('data-action="dismiss"')
+        row = html.index("data-saved-tab-row")
+        assert box.start() < title.start() < close < row
+        assert row < html.index("data-saved-tabs")
+        assert html.index("data-saved-tabs") < html.index(
             'data-testid="saved-add-roundel"'
         )
-        close = re.search(r'<button[^>]*data-action="dismiss"[^>]*>', html, re.S)
-        assert close
-        assert "[grid-area:close]" in close.group(0)
         assert "app-hidden" not in html
         assert "data-sheet-handle" not in html
 
@@ -676,6 +755,45 @@ class TestOneSheetDesign:
         assert html.index("data-sheet-handle") < html.index("Help")
         assert 'data-action="help-menu-close"' in html
 
+    def test_the_title_carries_heading_id_when_given(self) -> None:
+        """SNOW-1523: a panel can point aria-labelledby at its title."""
+        html = render_to_string(
+            "includes/_sheet_header.html",
+            {
+                "title": "Help",
+                "close_action": "help-menu-close",
+                "heading_id": "map-help-menu-title",
+            },
+        )
+        title = re.search(r'<span\s+id="map-help-menu-title"[^>]*>\s*Help', html)
+        assert title
+        assert "truncate" in title.group(0)
+
+    def test_the_title_has_no_id_without_heading_id(self) -> None:
+        """No heading_id: the title renders no id at all."""
+        html = render_to_string(
+            "includes/_sheet_header.html",
+            {"title": "Help", "close_action": "help-menu-close"},
+        )
+        assert "id=" not in html
+
+    def test_the_close_names_what_it_closes_when_given(self) -> None:
+        """close_label names the ×; without it, "Close"."""
+        labelled = render_to_string(
+            "includes/_sheet_header.html",
+            {
+                "title": "Map key",
+                "close_action": "legend-close",
+                "close_label": "Close map key",
+            },
+        )
+        assert 'aria-label="Close map key"' in labelled
+        plain = render_to_string(
+            "includes/_sheet_header.html",
+            {"title": "Help", "close_action": "help-menu-close"},
+        )
+        assert 'aria-label="Close"' in plain
+
     def test_the_tabs_carry_no_trim_of_their_own(self) -> None:
         """The header gives the tabs' cell the -12px trim from sm."""
         html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
@@ -690,6 +808,7 @@ class TestSnow1479Fixtures:
         "slug",
         [
             "saved-tabs",
+            "map-saved-rail",
             "saved-add-roundel",
             "route-add-menu",
             "trip-route-picker",
@@ -745,9 +864,10 @@ class TestMapHoldBar:
     def test_each_action_carries_its_roundel_glyph(self) -> None:
         html = render_to_string("includes/_map_hold_bar.html")
         save, report = re.split(r'data-hold-action="report"', html)
-        # The star is a 24-grid stroke; the binoculars a 512-grid fill.
+        # Both are 24-grid strokes (the binoculars since SNOW-1516).
         assert 'viewBox="0 0 24 24"' in save.split('data-hold-action="save-pin"')[1]
-        assert 'viewBox="0 0 512' in report
+        assert 'viewBox="0 0 24 24"' in report
+        assert "M5 7V4.5" in report  # the binoculars' left eyepiece
 
     @pytest.mark.django_db
     def test_the_library_renders_it(self, admin_client: Client) -> None:
@@ -758,3 +878,35 @@ class TestMapHoldBar:
         html = response.content.decode()
         assert 'data-hold-action="save-pin"' in html
         assert "Move the map to fine-tune." in html
+
+
+class TestIconObservation:
+    """includes/_icon_observation.html: the binoculars, in outline (SNOW-1516)."""
+
+    def test_it_is_a_24_grid_stroke(self) -> None:
+        """Every roundel glyph is an outline at rest, the binoculars included."""
+        html = render_to_string("includes/_icon_observation.html")
+        assert 'viewBox="0 0 24 24"' in html
+        assert 'fill="none"' in html
+        assert 'stroke="currentColor"' in html
+        assert 'stroke-width="2"' in html
+        assert 'fill="currentColor"' not in html
+        assert "0 0 512" not in html
+
+    def test_the_panel_header_size(self) -> None:
+        """The panel header passes 22; the roundel takes the default 18."""
+        assert 'width="22"' in render_to_string(
+            "includes/_icon_observation.html", {"size": 22}
+        )
+        assert 'width="18"' in render_to_string("includes/_icon_observation.html")
+
+
+class TestIconFavourite:
+    """includes/_icon_favourite.html keeps its filled variant (SNOW-1516)."""
+
+    def test_outline_by_default_and_filled_on_request(self) -> None:
+        """The roundel's star is an outline; the place sheet's may be filled."""
+        assert 'fill="none"' in render_to_string("includes/_icon_favourite.html")
+        assert 'fill="currentColor"' in render_to_string(
+            "includes/_icon_favourite.html", {"filled": True}
+        )

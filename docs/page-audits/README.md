@@ -1,6 +1,6 @@
 # Page audits
 
-Most recent audit: [2026-11-08](2026-11-08.html)
+Most recent audit: [2026-11-15](2026-11-15.html)
 
 ## Purpose
 
@@ -83,6 +83,7 @@ Sections in order, omitting any that would be empty:
 
 | Date | Baseline | Headline |
 |------|----------|----------|
+| [2026-11-15](2026-11-15.html) | `ababe1f` → `a83fc1d` | Launch week: every rollout flag opened to every reader, and Help now describes alerts (closing N13); the new `/feedback/` and `/today/` pages are both linked, but Feedback filled the footer's fifth and last slot, the Terms of Service still predate alerts and feedback, and 3D has no Help topic now that it is open to everyone |
 | [2026-11-08](2026-11-08.html) | `0b9ed87` → `ababe1f` | A week of map and phone-app work with no change to any tracked page finding; the new finding is that Help still says Snowdesk sends no bulletin alerts while the privacy policy already describes them, and the explainers, connector and `/compare/` stay unlinked |
 | [2026-11-01](2026-11-01.html) | `b09d298` → `0b9ed87` | The bulletin guide finally covers all three providers (SNOW-679, closed after ten audits) and bulletin alerts landed as a superuser-only dark launch while the privacy policy already describes them; the homepage lost its Help/Compare/blog panels, so `/compare/` is now unlinked everywhere and the explainers and Claude connector still have no inbound link |
 | [2026-10-25](2026-10-25.html) | `4ce4425` → `b09d298` | The Trip page now draws routes with the map's legs modules (closing that finding), and `/resorts/` plus a flagged example-route onboarding arrived; the footer is at its five-link ceiling, and the bulletin guide is still SLF-only for the tenth audit |

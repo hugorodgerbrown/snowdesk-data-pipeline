@@ -22,7 +22,7 @@ function buildFixture({ sheetOpen = false } = {}) {
   document.body.innerHTML = `
     <div id="map">
       <button id="basemap-toggle" type="button">Layers</button>
-      <button id="route-add-btn" type="button" hidden>Routes</button>
+      <button id="route-add-btn" data-saved-choice="routes" type="button" hidden>Routes</button>
       <button id="map-day-prev" type="button">‹</button>
       <button id="map-calendar-toggle" type="button">Today</button>
       <div id="map-canvas"></div>
@@ -152,6 +152,17 @@ describe('the "?" roundel', () => {
     expect($('map-help-toggle').getAttribute('aria-pressed')).toBe('true');
     expect(tour).not.toHaveBeenCalled();
     document.removeEventListener('snowdesk:map-help-requested', tour);
+  });
+
+  it('sets aria-pressed only, never aria-expanded, which would invert it (SNOW-1516)', async () => {
+    await setUp();
+    $('map-help-toggle').click();
+    expect($('map-help-toggle').getAttribute('aria-pressed')).toBe('true');
+    expect($('map-help-toggle').getAttribute('aria-expanded')).not.toBe('true');
+
+    $('map-help-toggle').click();
+    expect($('map-help-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect($('map-help-toggle').getAttribute('aria-expanded')).not.toBe('true');
   });
 
   it('turns it off again', async () => {

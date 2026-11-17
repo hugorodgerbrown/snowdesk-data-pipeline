@@ -9,9 +9,10 @@
  * left in it. CARD_HOLD_MS (5s) only catches a body that never comes. A
  * sheet whose body never says it landed stands still for those 5s, which
  * is what a signed-out Saved did on staging (16 Nov 2026), so this file
- * opens each of the five card sheets — Saved's Places, Routes, Trips and
- * Observations, and Today — the ways a reader meets them: signed out, with
- * an answer on its way, with an answer that fails. Each has to let go
+ * opens each of the six card sheets — Saved's Places, Routes, Trips,
+ * Observations and Downloads (SNOW-1518), and Today — the ways a reader
+ * meets them: signed out, with an answer on its way, with an answer that
+ * fails. Each has to let go
  * within a few frames of its body, and never warn that it hit the backstop.
  *
  * Each case loads a fresh map_sheet.js and the owner's own module against
@@ -129,7 +130,7 @@ afterEach(() => {
 
 describe('Saved › Places', () => {
   const surface = (eligible) => `
-    <button id="favourite-add-btn" data-favourites-eligible="${eligible}"
+    <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="${eligible}"
             data-signin-url="/sign-in/"
             data-favourite-places-url="/favourites/partials/places/"></button>
     <div id="favourite-sheet" ${CARD}>${HANDLE}</div>
@@ -177,7 +178,7 @@ describe('Saved › Places', () => {
 
 describe('Saved › Routes', () => {
   const surface = (eligible) => `
-    <button id="route-add-btn" data-routes-eligible="${eligible}"
+    <button id="route-add-btn" data-saved-choice="routes" data-routes-eligible="${eligible}"
             data-routes-upload-eligible="false"
             data-signin-url="/sign-in/"
             data-route-create-url="/routes/partials/create/"
@@ -235,9 +236,57 @@ describe('Saved › Trips', () => {
   });
 });
 
+describe('Saved › Trips, signed out (SNOW-1518)', () => {
+  const surface = `
+    <div id="trips-sheet" ${CARD}>${HANDLE}</div>
+    <template id="trips-sheet-template">
+      <div>
+        <div data-trips-rows data-trips-url="/trips/partials/list/"
+             data-trips-eligible="false" data-signin-url="/sign-in/"><p>Loading your trips…</p></div>
+      </div>
+    </template>`;
+
+  it('lets go as the sign-in prompt is painted', async () => {
+    await boot(surface, ['row_removed.js', 'signin_cta.js', 'trips_panel.js']);
+    const sheet = /** @type {HTMLElement} */ (document.getElementById('trips-sheet'));
+    handOffFromAnotherCard();
+    window.pwaTripsSheet.open();
+    await frames();
+    expect(requests).toEqual([]);
+    expectLetGo(sheet);
+  });
+});
+
+describe('Saved › Downloads (SNOW-1518)', () => {
+  const surface = `
+    <div id="map-downloads-sheet" ${CARD}>${HANDLE}</div>
+    <template id="map-downloads-body-template">
+      <div>
+        <div data-downloads-groups></div>
+        <p data-downloads-empty hidden>No areas downloaded yet.</p>
+        <div data-panel-foot><button type="button" data-panel-add>Download an area</button></div>
+      </div>
+    </template>
+    <template id="map-downloads-group-template">
+      <div data-panel-group><p data-hook="group-label"></p><ul data-group-rows></ul></div>
+    </template>
+    <template id="map-downloads-row-template"><li><span data-row-label></span></li></template>`;
+
+  it('lets go at once: its list is read from the device, with no request', async () => {
+    await boot(surface, ['basemap_manage_core.js', 'map_downloads_manager.js']);
+    const sheet = /** @type {HTMLElement} */ (document.getElementById('map-downloads-sheet'));
+    handOffFromAnotherCard();
+    await window.pwaDownloadsSheet.open();
+    await frames();
+    expect(requests).toEqual([]);
+    expect(sheet.querySelector('[data-downloads-empty]')).not.toBeNull();
+    expectLetGo(sheet);
+  });
+});
+
 describe('Saved › Observations', () => {
   const surface = (eligible) => `
-    <button id="report-btn" data-report-eligible="${eligible}" data-report-unverified="false"
+    <button id="report-btn" data-saved-choice="observations" data-report-eligible="${eligible}" data-report-unverified="false"
             data-signin-url="/sign-in/"
             data-report-list-url="/observations/partials/list/"
             data-report-form-url="/partials/report/form/"></button>
@@ -246,7 +295,7 @@ describe('Saved › Observations', () => {
       <div>
         <div data-report-gate></div>
         <div data-report-rows><p>Loading your reports…</p></div>
-        <button type="button" data-panel-add>Report an observation</button>
+        <button type="button" data-panel-add>New observation</button>
       </div>
     </template>`;
 

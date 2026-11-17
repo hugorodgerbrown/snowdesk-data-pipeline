@@ -238,7 +238,8 @@ forecast" Location waits for a second, non-SAC source of places.
   SNOW-1284 had moved the camera only when part of the tour was hidden,
   and never zoomed in (`frameTour`, `ski_tours_core.fitsView`, both
   removed), so picking a second tour with the panel open left the map
-  where it was. The bullseye in the panel's header re-frames the route
+  where it was. The bullseye in the panel's header (its "…" menu's
+  "Centre on route" since SNOW-1524) re-frames the route
   after the reader has moved the map; with a point placed it centres
   the point at z14 instead, where the line is drawn in slope classes.
 

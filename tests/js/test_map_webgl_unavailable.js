@@ -32,7 +32,7 @@ import { loadMapBundle } from './_load_map_bundle.js';
  * The page as the server renders it: the panel present but hidden, and one
  * piece of chrome to prove the stamp is what hides it.
  *
- * `#map-controls-toggle` stands in for the thirteen sibling containers
+ * `#map-saved-rail` stands in for the thirteen sibling containers
  * _map_embed.html puts inside `#map`. The CSS hides "every child except the
  * panel" rather than a list of ids, so one representative is enough — and a
  * list here would rot exactly as a list in the stylesheet would.
@@ -47,7 +47,7 @@ function buildFixture() {
       <div id="map-unavailable" class="map-unavailable" hidden>
         <div data-testid="callout" data-kind="warning"></div>
       </div>
-      <div id="map-controls-toggle"></div>
+      <div id="map-saved-rail"></div>
     </div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>

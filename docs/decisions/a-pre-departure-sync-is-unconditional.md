@@ -124,7 +124,7 @@ load is spent at the one moment the network is there by definition.
 - A tiles-gone (`'absent'`) area is not offered a retry it cannot win: its
   row reads "Tiles gone · Download again" and links to
   `/map/?panel=downloads`, which opens the Manage downloads sheet (in place,
-  when the menu is already on the map).
+  when the menu is already on the map; Saved › Downloads since SNOW-1518).
 - On `/offline/?sync=all` an area whose tiles do not verify is counted as
   not ready rather than fetched — that page cannot mend tiles — and its row
   keeps the remedy the report names.

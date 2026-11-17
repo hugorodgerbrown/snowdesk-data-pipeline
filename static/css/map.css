@@ -133,8 +133,8 @@
    there is nothing under either cluster and both sit on the map's edge
    gap like everything else. Held as one token rather than the same
    expression twice, because the two must not drift: they share a baseline
-   by design, and #map-controls-toggle lands at the right-hand end of the
-   very line the scrubber fills. */
+   by design, and the right-hand column (#map-controls-br) stands at the
+   right-hand end of the very line the scrubber fills. */
 #map {
     --map-bottom-row-offset: var(--map-edge-inset-bottom);
     /* How tall the bottom-left stack is: four control-height members —
@@ -186,8 +186,11 @@
 }
 
 @media (min-width: 640px) {
+    /* SNOW-1520: the Saved rail hangs from the same shelf, so the panel
+       stands just beyond the rail's column, as the Saved card does. */
     .route-rail {
         top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+        left: calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px);
     }
 
     /* The terrain data (SNOW-1146) opens in the card: a press on the point
@@ -262,7 +265,8 @@
         visibility: hidden;
     }
 
-    /* PEEK is the title and the meta line (2026-10-31), so below it the
+    /* PEEK is the header (2026-10-31; the one peek height every sheet
+       shares, --map-sheet-peek, SNOW-1524), so below it the
        claim's buttons and the profile are covered too, and a covered
        button must not take a tap or a tab stop. Hidden rather than taken
        out of the flow, so HALF still measures down to the point header. */
@@ -307,11 +311,11 @@
                             date matters only for a route on the day, which
                             is the Tour feature's to bring back);
      #map-tour-offer      — the tour offer, if it is showing;
-   and, in #map-controls-br, the collapse chevron and every button in the
-   "yours" capsule but routes. The "map" capsule (locate and layers) is
-   never collapsible, so it needs no rule; routes is shown, alone in its
-   capsule, whatever the chevron last left the group as, so the three are
-   always one tap away.
+   and, in the Saved rail (SNOW-1520; the "yours" capsule before it), every
+   roundel but Routes, and the star that folds them on a short phone.
+   The "map" capsule (locate and layers) needs no rule; Routes is shown
+   alone in the rail's capsule, as a column whatever the rail's mode, so
+   the three are always one tap away.
 
    `visibility: hidden` also takes the controls out of the tab order and
    the accessibility tree, which opacity alone would not. It changes after
@@ -336,27 +340,23 @@
         transition: opacity 150ms ease-out, visibility 0s linear 150ms;
     }
 
-    #map[data-route-rail-open] .map-controls-toggle,
-    #map[data-route-rail-open] .map-controls-collapsible-inner > :not(.map-utility-pill--route) {
+    #map[data-route-rail-open] #map-saved-row > :not(.map-utility-pill--routes),
+    #map[data-route-rail-open] .map-utility-pill--saved-star {
         display: none;
     }
 
+    /* Routes alone, as a column whatever the rail's mode: the star that
+       would fold it is withdrawn above. */
+    #map[data-route-rail-open] #map-saved-row {
+        display: flex;
+        flex-direction: column;
+        width: var(--map-control-lg);
+    }
+
     /* Routes is no longer the first of its siblings on screen, so it drops
-       the hairline the capsule draws above every button after the first. */
-    #map[data-route-rail-open] .map-controls-collapsible-inner > .map-utility-pill--route {
-        border-top: 0;
-    }
-
-    /* One button's height, open whatever the chevron last left the group
-       as. */
-    #map[data-route-rail-open] #map-controls-collapsible {
-        height: calc(var(--map-control-lg) + 1px);
-        opacity: 1;
-        margin-bottom: 0;
-    }
-
-    #map[data-route-rail-open] .map-controls-collapsible-inner {
-        transform: none;
+       the hairline the capsule draws between its buttons. */
+    #map[data-route-rail-open] #map-saved-row > .map-utility-pill--routes {
+        border: 0;
     }
 }
 
@@ -384,7 +384,10 @@
     #map {
         --route-column-width: min(
             400px,
-            calc(100% - var(--map-edge-inset-left) - var(--map-edge-inset-right))
+            calc(
+                100% - var(--map-edge-inset-left) - var(--map-control-lg) - 8px
+                    - var(--map-edge-inset-right)
+            )
         );
     }
 }
@@ -415,14 +418,13 @@
     gap: 8px;
 }
 
-/* Bottom-right control stack — two capsules (.map-control-group, below) in
-   one bottom-anchored column: "the map" (locate, layers) and "yours"
-   (favourites, field observations, routes, downloads), with the chevron at
-   the foot so it sits level with the bottom-left (i) legend toggle.
+/* Bottom-right control column — one capsule (.map-control-group, below),
+   "the map": locate, layers and the 3D switch. What the reader keeps is the
+   Saved rail on the left (SNOW-1520, below); the "yours" capsule and the
+   chevron that folded it went with it.
    Bottom-anchored + column means a hidden control simply shortens the stack
    from the top: the column always sits on the baseline, never leaving a gap
-   above the corner. The 16px gap separates the two groups; the chevron's
-   own top margin takes it back to 8px below the "yours" capsule. */
+   above the corner. */
 .map-controls-br {
     position: absolute;
     right: var(--map-edge-inset-right);
@@ -434,8 +436,15 @@
     gap: 16px;
 }
 
-.map-controls-br > .map-controls-toggle {
-    margin-top: -8px;
+/* On a phone the column keeps the height the chevron under it gave it
+   (SNOW-1520): a peeking sheet covers the bottom row's slot and stops just
+   short of the one above, so standing one slot up leaves nothing of the
+   capsule half-covered ("Covered, not moved", below). The installed app,
+   whose chevron was never drawn, puts it back on the baseline. */
+@media (max-width: 639.98px) {
+    .map-controls-br {
+        bottom: calc(var(--map-bottom-row-offset) + var(--map-control-lg) + 8px);
+    }
 }
 
 /* —— Control groups (the two capsules) ————————————————————————
@@ -449,8 +458,7 @@
 
    Every member stays exactly --map-control-lg tall — the divider is a
    border INSIDE that height (border-box) — so a capsule of n buttons is
-   n * lg, which is what #map-controls-collapsible's computed height
-   relies on.
+   n * lg (the Saved rail's capsule is five, SNOW-1520).
 
    Focus rings are drawn INSIDE the button for the same reason the hover
    fill is clipped: an outline offset outwards would be cut off by the
@@ -500,104 +508,146 @@
     outline-offset: -3px;
 }
 
-/* —— Collapsible control group ————————————————————————————————
-   The chevron collapses the "yours" capsule — favourites, field
-   observations, routes and downloads — and nothing else. The "map" capsule
-   (locate and layers) stays out: where you are and what the map is drawing
-   are the two questions a map always has to answer, and SNOW-664's column,
-   which folded layers away with everything else, left one of them behind
-   the chevron.
+/* —— An open panel inverts its roundel (SNOW-1516) ———————————————
+   While a roundel's panel is up, its ground and glyph swap: the ink
+   (--color-text-1) becomes the ground and the card colour the glyph, so
+   the map says which panel is open. Tokens only, so a theme that moves
+   them moves this too.
 
-   The toggle is the LAST child, so the bottom-anchored stack grows and
-   shrinks upward out of it: the toggle never moves under the finger that
-   is pressing it, and the revealed capsule appears directly beneath the
-   "map" one.
+   `aria-expanded="true"` is the one signal, and each roundel's own module
+   paints it: saved_panel.js the Saved rail's five (SNOW-1520: the one for
+   the Saved tab on show, and the binoculars for a direct report form),
+   saved_flyout.js the rail's star while its row is out,
+   map_basemap_picker.js Layers,
+   map_help_menu.js Help (its menu only), map_legend.js the map key and
+   today_panel.js Today. Each panel closes the others
+   (map_overlay_exclusivity.js), so one roundel is inverted at a time.
 
-   SNOW-794: help is not in this column. Everything here changes what the
-   map SHOWS; help changes nothing, it explains. It sits in the
-   bottom-left stack, with the legend and the date.
-
-   Height is COMPUTED, not measured. The capsule's members are each exactly
-   --map-control-lg tall with no gap between them (the hairline divider is
-   drawn inside each button's own height), so n members occupy n*lg, plus
-   1px for the capsule's own two 0.5px borders.
-   --map-controls-count is set from the live child count by
-   mapControlsCollapseInit, which keeps this correct if a control ever
-   becomes conditional again. Measuring instead would mean reading
-   offsetHeight off an already-clipped box (it returns 0) or un-clipping to
-   measure and forcing a reflow on every toggle.
-
-   THE FALLBACK MUST TRACK THE MARKUP. It is only reached before the JS
-   runs — but the group is server-rendered `data-expanded="true"` (so the
-   controls are discoverable on a first visit and present with JS off), so
-   a stale fallback is a visible clip, not a harmless default: once it sat
-   at 4 against six real children and `overflow: hidden` swallowed the top
-   two until the JS corrected the count (the roundel sizing audit). The
-   "yours" capsule holds four buttons; if you add or remove a child of
-   .map-controls-collapsible-inner, change the 4 below to match
-   (tests/map/test_map_page.py asserts the two agree).
-
-   The wrapper animates height and is what clips; the inner — the capsule
-   itself — holds the flex column, because transitioning height needs a
-   fixed-height box wrapping an auto-height one. margin-bottom cancels the
-   stack's 16px gap while collapsed, so a collapsed group leaves no phantom
-   slot: the chevron sits 8px under the "map" capsule, as it sits 8px under
-   the "yours" one when the group is open. */
-#map-controls-collapsible {
-    overflow: hidden;
-    flex: 0 0 auto;
-    height: 0;
-    opacity: 0;
-    margin-bottom: -16px;
-    transition:
-        height 300ms cubic-bezier(0.32, 0.72, 0, 1),
-        opacity 200ms ease-out,
-        margin-bottom 300ms cubic-bezier(0.32, 0.72, 0, 1);
+   Named by id, not by class: the search toggle, the zoom control and the
+   sheets' overflow triggers carry aria-expanded too, and are not panel
+   roundels. Not `aria-pressed`: help mode holds it on the "?" while guided
+   sheets are open, and keeps its own look (the help-mode block below).
+   `data-overlay-shown` ("this layer is drawn") stays unpainted: see
+   docs/decisions/an-open-panel-inverts-its-roundel.md. */
+:is(
+    #favourite-add-btn,
+    #route-add-btn,
+    #trips-btn,
+    #report-btn,
+    #map-custom-download-control,
+    #map-saved-star,
+    #basemap-toggle,
+    #map-help-toggle,
+    #map-legend-toggle,
+    #map-today-panel-toggle
+)[aria-expanded="true"] {
+    background: var(--color-text-1);
+    color: var(--color-card);
+    /* No hover infill over the inverted ground: .hover-affordance's wash
+       would only muddy it, and the press it invites is the one that
+       closes the panel. */
+    background-image: none;
 }
 
-.map-controls-br[data-expanded="true"] #map-controls-collapsible {
-    height: calc(var(--map-controls-count, 4) * var(--map-control-lg) + 1px);
-    opacity: 1;
-    margin-bottom: 0;
+/* The capsule's focus ring is drawn inside the button in the ink colour,
+   which the inverted ground would swallow; it takes the card colour. */
+.map-control-group :is(
+    #favourite-add-btn,
+    #route-add-btn,
+    #trips-btn,
+    #report-btn,
+    #map-custom-download-control,
+    #basemap-toggle
+)[aria-expanded="true"]:focus-visible {
+    outline-color: var(--color-card);
 }
 
-/* The lift makes the group rise into place rather than materialise; it is on
-   the inner so it composites independently of the wrapper's height. The
-   inner is the capsule, so its column carries no gap (.map-control-group). */
-.map-controls-collapsible-inner {
-    transform: translateY(10px);
-    transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+/* —— The Saved rail (SNOW-1520) —————————————————————————————————————
+   One roundel per Saved tab — Places, Routes, Trips, Observations,
+   Downloads — top to bottom in the tabs' order
+   (public/partials/_map_saved_rail.html), down the map's LEFT side under
+   the top row: under search from 640px, under the date on a phone. The
+   same shelf the route panel and a selection sheet hang from (the row's
+   top inset, its lg height and the 8px gap). The five are one glass
+   capsule, the right-hand column's own (.map-control-group, above): the
+   same 40px members, hairlines and tokens, so every roundel on the map
+   looks and inverts alike.
+
+   On a desktop the Saved card docks beside the column, its left edge
+   measured off the rail by static/js/map_overlay_bounds.js. On a phone
+   the card rises over it (it is under the card's half and full; "Covered,
+   not moved", below), and its × closes it.
+
+   ON A SHORT VIEWPORT, A STAR AND A ROW. At 600px high or less
+   static/js/saved_flyout.js sets data-saved-mode="flyout": the column
+   folds behind one star roundel, and the star opens the five as a
+   horizontal capsule beside it (data-saved-open), in the same order.
+   Server-rendered "rail", which needs no script. See
+   docs/decisions/a-short-viewport-folds-saved-into-a-flyout.md.
+
+   Over the canvas and the route panel (3), level with the right-hand
+   column (4) and under the top row (6), whose calendar and search results
+   drop over it; the open row rises over the sheets, so it can switch the
+   tab of a Saved card it sits beside. */
+.map-saved-rail {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+    left: var(--map-edge-inset-left);
+    z-index: 4;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
 }
 
-.map-controls-br[data-expanded="true"] .map-controls-collapsible-inner {
-    transform: translateY(0);
+.map-saved-rail[data-saved-open] {
+    z-index: calc(var(--z-popup) + 1);
 }
 
-.map-controls-toggle {
+.map-utility-pill--saved-star {
     width: var(--map-control-lg);
     flex: 0 0 auto;
     justify-content: center;
-    cursor: pointer;
 }
 
-
-/* Chevron points up when collapsed ("open upward") and flips to point down
-   when expanded ("close downward"), so it always indicates what the next tap
-   will do rather than the current state. */
-.map-controls-toggle svg {
-    transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+.map-saved-rail[data-saved-mode='rail'] > .map-utility-pill--saved-star {
+    display: none;
 }
 
-.map-controls-br[data-expanded="true"] .map-controls-toggle svg {
-    transform: rotate(180deg);
+/* Folded: the star alone, until it opens the row beside it. */
+.map-saved-rail[data-saved-mode='flyout'] > .map-saved-row {
+    display: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    #map-controls-collapsible,
-    .map-controls-collapsible-inner,
-    .map-controls-toggle svg {
-        transition: none;
+.map-saved-rail[data-saved-mode='flyout'][data-saved-open] > .map-saved-row {
+    display: flex;
+    flex-direction: row;
+    width: auto;
+    height: var(--map-control-lg);
+}
+
+.map-saved-rail[data-saved-mode='flyout'] > .map-saved-row > :is(.map-utility-pill, .map-glass-roundel) {
+    width: var(--map-control-lg);
+    flex: 0 0 auto;
+}
+
+/* From 640px wide a viewport this short has no shelf to spare under
+   search: the bottom-left stack rises into it. So the star stands in the
+   top row, just beyond the search pill (saved_flyout.js measures where the
+   pill row ends into --map-saved-star-left; the fallback clears the pill at
+   its widest), and the row opens on along that line. Below 640px the date
+   row spans the map and the star keeps the shelf under it. */
+@media (min-width: 640px) {
+    .map-saved-rail[data-saved-mode='flyout'] {
+        top: calc(env(safe-area-inset-top, 0px) + 12px);
+        left: var(--map-saved-star-left, calc(var(--map-edge-inset-left) + 320px + 8px));
     }
+}
+
+/* In a row the hairline stands between the buttons rather than over them.
+   As specific as the capsule's own divider rule, and later, so it wins. */
+.map-saved-rail[data-saved-mode='flyout'] .map-saved-row > :is(.map-utility-pill, .map-glass-roundel) + :is(.map-utility-pill, .map-glass-roundel) {
+    border-top: 0;
+    border-left: 0.5px solid var(--color-border);
 }
 
 .map-utility-pill {
@@ -624,10 +674,10 @@
 /* Basemap layer picker (SNOW-58) — round 40×40 pill that opens the layers
    popover. Same geometry as every other roundel in the column.
 
-   SNOW-664: it no longer ANCHORS that popover. The pill moved into
-   #map-controls-collapsible, which is `overflow: hidden` for its height
-   animation; a menu absolutely positioned inside it would be clipped the
-   moment it opened leftward. ``.basemap-menu`` is a child of
+   SNOW-664: it no longer ANCHORS that popover. The pill moved into a
+   clipping box (a collapsible strip then, the "map" capsule
+   .map-control-group now); a menu absolutely positioned inside it would be
+   clipped the moment it opened leftward. ``.basemap-menu`` is a child of
    .map-controls-br now and is positioned against that, so the
    ``position: relative`` this rule used to carry is gone with the job it
    did. */
@@ -839,33 +889,24 @@
     z-index: 5;
 }
 
-/* SNOW-904: the pinned header — the menu's title and the live "N layers
-   on" count map_basemap_picker.js recomputes on every open and every
-   toggle. Outside the scroll region on purpose: it is the one line that
-   answers "what am I looking at" without scrolling to find out. */
+/* SNOW-904: the pinned header, outside the scroll region on purpose: it
+   is the one line that answers "what am I looking at" without scrolling
+   to find out. SNOW-1523 made it the header every roundel's panel shares
+   (includes/_sheet_header.html: the layers glyph, "Layers" and ×, at
+   every width), inset as an overlay sheet's (16px), with the Conditions |
+   Terrain tabs on the row under it behind map_modes. The "N layers on"
+   count it carried went with it. */
 .basemap-menu-header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
     flex: 0 0 auto;
-    padding: 10px 12px 8px;
+    padding: 16px 16px 0;
     border-bottom: 0.5px solid var(--color-border);
 }
 
-.basemap-menu-title {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--color-text-1);
-    white-space: nowrap;
-}
-
-.basemap-menu-count {
-    margin: 0 0 0 auto;
-    font-size: 11px;
-    color: var(--color-text-2, var(--color-text-1));
-    white-space: nowrap;
+.basemap-menu-header .map-mode-tabs {
+    flex: 0 0 auto;
+    margin-bottom: 12px;
 }
 
 /* The scroll region. `min-height: 0` is load-bearing in the same way it is
@@ -1162,35 +1203,21 @@
     color: var(--color-text-1);
 }
 
-/* The header's close button, on a phone only: there the menu covers the
-   roundel that opened it, so it needs a way out of its own. */
-.basemap-menu-close {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    margin: -8px -8px -8px 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-2);
-    cursor: pointer;
-}
-
 @media (max-width: 639.98px) {
-    /* SNOW-1266: full width on a phone. The menu's containing block is the
-       roundel stack, which sits --map-edge-inset-right in from #map's right
-       edge, so the menu's right edge is pulled back out to the same gap from
-       the screen edge and its width is the screen less two gaps. */
+    /* SNOW-1517: on a phone the menu is the sheets' bottom card ("One sheet
+       design on a phone", below, holds its insets, cap, corners and
+       shadow), fixed to the viewport so its insets are every other card's,
+       with no detents (a roundel panel, docs/design-system.md rule 6). It
+       covers the roundel column that opened it, so × (its header's, at
+       every width since SNOW-1523) is the way out.
+       positionMenu() (map_basemap_picker.js) writes nothing here. The
+       z-index orders the menu only inside .map-controls-br (4): enough to
+       paint over its own column's roundels, and over the left-hand column
+       (3) only because 4 is above it. */
     .basemap-menu {
-        right: calc(var(--map-edge-gap) - var(--map-edge-inset-right));
-        width: calc(100vw - 2 * var(--map-edge-gap));
-    }
-
-    .basemap-menu-close {
-        display: inline-flex;
+        position: fixed;
+        width: auto;
+        z-index: var(--z-popup);
     }
 }
 
@@ -1382,17 +1409,10 @@
     justify-content: center;
 }
 
-/* SNOW-1481: the star opens Saved, and is filled while Saved is open
-   (static/js/saved_panel.js sets aria-expanded). Both glyphs are rendered,
-   so the swap needs no script beyond the attribute. */
-#favourite-add-btn .map-saved-star--filled,
-#favourite-add-btn[aria-expanded='true'] .map-saved-star:not(.map-saved-star--filled) {
-    display: none;
-}
-
-#favourite-add-btn[aria-expanded='true'] .map-saved-star--filled {
-    display: block;
-}
+/* SNOW-1481 filled the star while Saved was open. SNOW-1516 dropped the
+   swap: every roundel glyph is an outline at rest and open alike, and an
+   open panel inverts its roundel instead (the open-state block under the
+   control groups, above). */
 
 
 /* SNOW-686: saved-routes pill — the fourth UGC roundel, identical geometry
@@ -1624,8 +1644,9 @@
     color: var(--color-text-2);
 }
 
-/* SNOW-1264: a dropped pin's tile — round, because it is a place, and
-   carrying the star in the blue the map draws the pin in. */
+/* SNOW-1264: a dropped pin's tile — round, because it is a place, in the
+   blue the map draws the pin in, carrying the Places placemark (the star
+   until SNOW-1521). Built by static/js/search_result_tile_core.js. */
 .search-result-tile--pin {
     display: inline-flex;
     align-items: center;
@@ -1660,8 +1681,9 @@
     border: 2.5px solid var(--color-text-1);
 }
 
-/* The gondola cabin inside the resort tile (SNOW-1177). `display` is explicit because the global
-   reset sets `svg { display: block }`; the tile centres it either way. */
+/* The glyph inside a round tile: the gondola cabin (SNOW-1177) or the Places
+   placemark (SNOW-1521). `display` is explicit because the global reset sets
+   `svg { display: block }`; the tile centres it either way. */
 .search-result-pin {
     display: block;
     width: 16px;
@@ -1902,7 +1924,7 @@ html[data-route-drawing] #map-slopes-notice {
 
        `right` is what lets that bottom line reach across the map: the stack
        stops one roundel-and-a-gap short of the right edge, which is exactly
-       where #map-controls-toggle sits on the same baseline. The scrubber
+       where the right-hand column (#map-controls-br) stands. The scrubber
        then flexes into everything the date control leaves.
 
        Bottom-anchored, so a hidden member shortens the stack from the TOP
@@ -1976,6 +1998,12 @@ html[data-route-drawing] #map-slopes-notice {
 @media (min-width: 640px) {
     :root:has([data-sheet-side='left']:not([hidden])) .map-legend > :is(#map-legend-card, #map-zoom-flyout, #map-calendar) {
         translate: calc(25rem + 8px) 0;
+    }
+
+    /* A Saved card stands beside the Saved rail (SNOW-1520), one lg roundel
+       and a gap further in, so what these open clears it by as much. */
+    :root:has(:is(#favourite-sheet, #route-sheet, #trips-sheet, #report-sheet, #map-downloads-sheet):not([hidden])) .map-legend > :is(#map-legend-card, #map-zoom-flyout, #map-calendar) {
+        translate: calc(25rem + 8px + var(--map-control-lg) + 8px) 0;
     }
 
     /* The tour offer floats over the same corner and is an offer, not a
@@ -2299,11 +2327,12 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 /* SNOW-1394: the Dated / Terrain toggle. The date and its day steps are the
-   Dated segment; this mountain is the Terrain one, joined to the step's
-   right end as "Today" was. The active segment carries the label and the
-   inactive one collapses to its icon, so in Dated this is the mountain
-   alone and in Terrain it reads "Terrain" while the date shrinks to its
-   calendar glyph. <html data-map-mode> is written by map_mode.js. */
+   Dated segment; this slope glyph (the mountain until SNOW-1521) is the
+   Terrain one, joined to the step's right end as "Today" was. The active
+   segment carries the label and the inactive one collapses to its icon, so
+   in Dated this is the slope alone and in Terrain it reads "Terrain" while
+   the date shrinks to its calendar glyph. <html data-map-mode> is written by
+   map_mode.js. */
 .map-mode-terrain {
     display: inline-flex;
     flex: none;
@@ -2384,8 +2413,8 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 /* SNOW-1421: the layers menu's header, behind map_modes — the map's mode
-   as a Conditions | Terrain segmented control (map_mode.js), in place of
-   the "Map layers" title and the count. The pressed segment is the card
+   as a Conditions | Terrain segmented control (map_mode.js), on the row
+   under the shared "Layers" header (SNOW-1523). The pressed segment is the card
    raised out of a tag-coloured track, the date row's own active-segment
    look. */
 .map-mode-tabs {
@@ -2427,12 +2456,6 @@ html[data-route-drawing] #map-slopes-notice {
 .map-mode-tab:focus-visible {
     outline: 2px solid var(--color-text-1);
     outline-offset: 1px;
-}
-
-/* With the tabs the header centres its controls, rather than aligning a
-   title's baseline. */
-.basemap-menu-header:has(.map-mode-tabs) {
-    align-items: center;
 }
 
 /* Each mode's own rows, as one tinted block at the top of level one: the
@@ -2525,9 +2548,8 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: pointer;
 }
 
-.map-today-panel-toggle[aria-expanded="true"] {
-    background: var(--color-card);
-}
+/* Open, it inverts like every panel roundel (SNOW-1516's open-state block
+   under the control groups); the lighter card ground it took here went. */
 
 /* The dot: an alert sent since this device last opened Today. The
    high-danger red is the map's one "look here" colour, ringed in the card
@@ -2668,7 +2690,11 @@ html[data-route-drawing] #map-slopes-notice {
     opacity: 0;
     transform: translateY(4px) scale(0.98);
     pointer-events: none;
-    transition: opacity 160ms ease-out, transform 160ms ease-out;
+    /* Closed, it is out of the tab order too: its header's × is the card's
+       first stop at every width (SNOW-1523; SNOW-1517 on a phone). Hidden
+       only once the fade has run. */
+    visibility: hidden;
+    transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 160ms;
 }
 
 /* Hairline divider between the three sections of the info card so the
@@ -2712,13 +2738,78 @@ html[data-route-drawing] #map-slopes-notice {
     max-height: min(60dvh, calc(100dvh - var(--map-edge-inset-top) - var(--map-legend-card-bottom-offset)));
 }
 
-/* The second page's head stays put while its keys scroll under it. */
-.map-legend-all-head {
+/* The card's head (SNOW-1523): the header every roundel's panel shares —
+   the info glyph, "Map key" and × (includes/_sheet_header.html) — at every
+   width, above both pages. SNOW-1517 drew only a × here, on a phone.
+
+   A real row, pinned to the top of the card's scroll and drawn on the
+   card's own surface (the glass from 640px, the opaque card on a phone,
+   below), so the × never sits on a key and the keys scroll under it. The negative
+   margin takes it to the card's edges over the card's 10px 12px padding;
+   its own 16px inset is an overlay sheet's, so its glyph, title and ×
+   sit where every other panel's do. `top: -10px` cancels the card's top
+   padding, which a sticky box is held inside. */
+.map-legend-card-head {
     position: sticky;
     top: -10px;
+    z-index: 2;
+    margin: -10px -12px 0;
+    padding: 16px 16px 0;
+    background: var(--color-glass);
+}
+
+/* —— The map key on a phone (SNOW-1517) ——————————————————————————————
+   The sheets' bottom card ("One sheet design on a phone", below, holds its
+   insets, cap, corners and shadow), fixed to the viewport, with no detents
+   (a roundel panel, docs/design-system.md rule 6). It covers both roundel
+   columns, so × is the way out; a tap outside still closes it.
+
+   The card cannot lift itself over the right-hand column: it sits inside
+   .map-legend (z-index 3), under .map-controls-br (4), and a child's
+   z-index only orders it within its parent. So the open cluster rises to
+   --z-popup, and comes back down only once the card has faded out, so the
+   fade is not cut off behind the right-hand roundels.
+
+   Inside .map-legend the card is also a sibling of the compass, "?" and
+   (i) roundels, which come after it in the document and so paint over a
+   card left at z-index auto; z-index 1 lifts it over them.
+
+   The head (above) is drawn on the card's opaque surface here. */
+@media (max-width: 639.98px) {
+    .map-legend {
+        transition: z-index 0s linear 160ms;
+    }
+
+    .map-legend[data-state="expanded"] {
+        z-index: var(--z-popup);
+        transition-delay: 0s;
+    }
+
+    .map-legend-card {
+        position: fixed;
+        z-index: 1;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        transform-origin: bottom center;
+    }
+
+    .map-legend-card-head,
+    .map-legend-card .map-legend-all-head {
+        background: var(--color-card);
+    }
+}
+
+/* The second page's head stays put while its keys scroll under it, and
+   stops under the card's head (SNOW-1523): that head is 64px tall (its
+   16px inset and the shared header's 48px row: 4px over, a 44px × trimmed
+   by 12px, 12px under), less the 10px of the card's padding it covers. */
+.map-legend-all-head {
+    position: sticky;
+    top: 54px;
     z-index: 1;
-    margin: -10px -12px 4px;
-    padding: 10px 12px 6px;
+    margin: 0 -12px 4px;
+    padding: 6px 12px;
     background: var(--color-glass);
 }
 
@@ -3056,6 +3147,8 @@ html[data-route-drawing] #map-slopes-notice {
     opacity: 1;
     transform: none;
     pointer-events: auto;
+    visibility: visible;
+    transition-delay: 0s;
 }
 
 /* —— The zoom control (SNOW-1077) ————————————————————————————————————————
@@ -3374,6 +3467,18 @@ html[data-route-drawing] #map-slopes-notice {
 /* The component library's stand-in for the bottom-left stack
    (_map_zoom_control_demo.html): a box whose foot is where the date row
    would be, so the flyout's two offsets land it where they do on /map/. */
+/* The component library's static Saved rail (SNOW-1520): the rail at the
+   box's top-left, in either mode, rather than on the map's shelf. */
+.map-saved-rail-demo {
+    position: relative;
+    min-height: calc(5 * var(--map-control-lg) + 8px);
+}
+
+.map-saved-rail-demo > .map-saved-rail {
+    top: 0;
+    left: 0;
+}
+
 .map-zoom-control-demo {
     position: relative;
     display: flex;
@@ -4325,7 +4430,7 @@ html[data-route-drawing] #map-slopes-notice {
 
 /* No dark-mode colours here, and none further down since SNOW-1334: the
    map surface stays light in both themes (src/css/main.css 1c), so this
-   star and the download arrow beside it in .ribbon-header take the same
+   star and the download control beside it in .ribbon-header take the same
    light ink in dark mode too. They once drifted apart — this control
    shipped with its own --ink / --muted pair while the arrow had a dark
    override, so in dark mode the star was near-black on dark glass (Hugo's
@@ -5488,12 +5593,6 @@ html[data-route-drawing] #map-slopes-notice {
     }
 }
 
-/* The "?" menu is the welcome card's surface in the welcome card's corner;
-   only one of the two is ever open (window.pwaMapOverlays). */
-.map-help-menu .map-tour-offer-eyebrow {
-    margin-bottom: 2px;
-}
-
 /* —————————————————————————————————————————————————————————
    SNOW-457 — Map help / coachmark tour (#map-help-overlay)
    A first-run walkthrough of the map's controls: a highlight ring plus a
@@ -6220,9 +6319,10 @@ html[data-route-drawing] #map-slopes-notice {
      #season-ribbon      names a region the custom area does not follow
      #map-date-ribbon    describes a day; a download has no date
      #map-utility-cluster search/locate — navigating away mid-frame
-     #map-controls-br    layers/favourite/report/help, incl. this very
-                         control (the sheet carries Cancel, so there is no
-                         way to get stuck with it hidden)
+     #map-controls-br    layers, map key, help, locate, 3D
+     #map-saved-rail     the Saved roundels, incl. the Downloads roundel
+                         that opened this frame (the sheet carries Cancel,
+                         so there is no way to get stuck with it hidden)
      #map-legend         a key for the choropleth, which is dimmed anyway
 
    The season scrubber needs no rule: the full-bleed CTA sheet covers it.
@@ -6231,6 +6331,7 @@ body.map-framing #season-ribbon,
 body.map-framing #map-date-ribbon,
 body.map-framing #map-utility-cluster,
 body.map-framing #map-controls-br,
+body.map-framing #map-saved-rail,
 body.map-framing #map-legend {
     display: none;
 }
@@ -6409,66 +6510,6 @@ body.map-framing #map-legend {
     color: var(--color-text-2, #5f5e5a);
 }
 
-/* SNOW-499: resort- and existing-favourite-detail popups are anchored to a
- * point fixed on the map (a resort pin / a saved favourite), so they share
- * the same frosted-glass MapLibre-popup chrome as .region-popup and
- * .community-report-popup-wrapper — one consistent popup family, rather than
- * MapLibre's default white box. No data-level border (neither has a danger
- * rating). Mirrors the community-report treatment (the simpler sibling). */
-.detail-popup .maplibregl-popup-content {
-    /* Right padding reserves room for the absolutely-positioned close button
-     * so content never runs under it. */
-    padding: 12px 34px 12px 14px;
-    border-radius: 12px;
-    background: var(--color-popup-glass);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    border: 2px solid var(--color-border, rgba(0, 0, 0, 0.12));
-    box-shadow: var(--shadow-glass, 0 4px 16px rgba(0, 0, 0, 0.12));
-    color: var(--color-text-1, #1a1a1a);
-    font-family: var(--sans);
-    min-width: 200px;
-}
-
-.detail-popup .maplibregl-popup-close-button {
-    top: 6px;
-    right: 6px;
-    width: 22px;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    font-size: 16px;
-    line-height: 1;
-    border-radius: 6px;
-    color: var(--color-text-2, #5f5e5a);
-}
-
-.detail-popup .maplibregl-popup-close-button:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: var(--color-text-1, #1a1a1a);
-}
-
-/* SNOW-658: two rules lived here to flatten the client-built rename/delete
- * row (and the _favourite.html a rename swapped in) against the glass, and
- * to underline its editable name field. The favourite popup carries neither
- * now — renaming and removing moved to the favourites panel, and what is
- * left is a name plus a saved time, styled by the same token utilities as
- * the observation popup's own two lines.
- *
- * The 200px floor above was sized for that rename field and its Remove
- * button, and the resort popup still needs it — but a two-line favourite
- * card in a box a third wider than the observation card it now mirrors
- * reads as a different component. Keyed off the card's own attribute
- * (favourites.js buildDetailCard) rather than a popup-level modifier class,
- * so map.js's shared mountDetailPopup keeps one className for both. */
-.detail-popup .maplibregl-popup-content:has([data-favourite-card]) {
-    min-width: 0;
-    padding: 10px 34px 10px 14px;
-}
-
-
 /* —————————————————————————————————————————————————————————
    SNOW-792 — the map's date picker
 
@@ -6481,9 +6522,9 @@ body.map-framing #map-legend {
    thing as the favourites, observations and routes controls — a roundel
    that opens one surface over the map — so it sits with them, and the
    popup is positioned against .map-controls-br exactly as .basemap-menu
-   is. The roundel itself is inside
-   #map-controls-collapsible, which is `overflow: hidden` for its height
-   animation and would clip a popup opening leftward out of it.
+   is. The roundel itself was inside a collapsible strip, `overflow:
+   hidden` for its height animation, which would have clipped a popup
+   opening leftward out of it.
    ————————————————————————————————————————————————————————— */
 
 /* Position, surface and z-index come from the utility classes in the
@@ -7031,42 +7072,23 @@ body.map-framing #map-legend {
        And a covered control is still in the tab order and the
        accessibility tree, so a keyboard or screen reader reaches buttons
        nobody can see. `visibility: hidden` fixes both without moving
-       anything: at peek the bottom row on each side (the chevron, the
-       info roundel) goes, and at half and full both stacks go whole,
-       since the sheet covers them entirely there. Root-keyed on
-       data-map-sheet, which map_sheet.js sets to the current detent. */
-    :root[data-map-sheet='peek'] .map-controls-toggle,
+       anything: at peek the bottom row on the left (the info roundel)
+       goes — the right-hand column stands one slot up on a phone, clear
+       of a peek (SNOW-1520, .map-controls-br above) — and at half and
+       full both stacks and the Saved rail go whole, since the sheet
+       covers them entirely there (the Saved card over its own rail
+       included). Root-keyed on data-map-sheet, which map_sheet.js sets to
+       the current detent. At peek the column keeps locate and layers and
+       the rail, at the top, keeps all five (2026-10-19 kept routes; the
+       rail is not under a peek). */
     :root[data-map-sheet='peek'] #map-legend-toggle,
     :root[data-map-sheet='half'] #map-controls-br,
     :root[data-map-sheet='half'] #map-legend,
+    :root[data-map-sheet='half'] #map-saved-rail,
     :root[data-map-sheet='full'] #map-controls-br,
-    :root[data-map-sheet='full'] #map-legend {
+    :root[data-map-sheet='full'] #map-legend,
+    :root[data-map-sheet='full'] #map-saved-rail {
         visibility: hidden;
-    }
-
-    /* AT PEEK THE COLUMN KEEPS ITS THREE (2026-10-19). A sheet at peek is
-       someone reading one thing on the map, so the column is trimmed to
-       what a route-open phone keeps (Route-open furniture, above): the
-       "map" capsule (locate and layers), which nothing here touches, and
-       routes, the one member of the "yours" capsule kept, shown open
-       whatever the chevron last left it as. Half and full hide the column
-       whole (above). */
-    :root[data-map-sheet='peek'] .map-controls-collapsible-inner > :not(.map-utility-pill--route) {
-        display: none;
-    }
-
-    :root[data-map-sheet='peek'] .map-controls-collapsible-inner > .map-utility-pill--route {
-        border-top: 0;
-    }
-
-    :root[data-map-sheet='peek'] #map-controls-collapsible {
-        height: calc(var(--map-control-lg) + 1px);
-        opacity: 1;
-        margin-bottom: 0;
-    }
-
-    :root[data-map-sheet='peek'] .map-controls-collapsible-inner {
-        transform: none;
     }
 
     /* A TIGHT PEEK, AS GOOGLE MAPS DRAWS ONE (Hugo, 16 Oct). The handle is
@@ -7268,7 +7290,9 @@ body.map-framing #map-legend {
    drops to just under that row: the row's top inset, its lg height and the
    8px gap the map's chrome uses. On a short phone the right-hand roundels
    reach that high, so the banner stops one lg roundel and a gap short of
-   the right edge rather than being centred across them. */
+   the right edge rather than being centred across them; the Saved rail
+   hangs from the same shelf on the left (SNOW-1520), so it starts one lg
+   roundel and a gap in from the left edge too. */
 #map-3d-notice,
 #offline-basemap-banner,
 #offmap-banner,
@@ -7276,7 +7300,7 @@ body.map-framing #map-legend {
     position: absolute;
     z-index: 3;
     top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
-    left: var(--map-edge-inset-left);
+    left: calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px);
     right: calc(var(--map-edge-inset-right) + var(--map-control-lg) + 8px);
     width: auto;
     /* Tailwind v4's -translate-x-1/2 sets `translate`, not `transform`. */
@@ -7303,15 +7327,53 @@ body.map-framing #map-legend {
     }
 }
 
+/* —— The Saved tabs short of room (SNOW-1518) ——————————————————————————
+   The five Saved tabs show the checked one's name only when the row has
+   room for it beside the + (and Downloads' "…"). static/js/saved_panel.js
+   measures the track with the name shown and marks the row
+   `data-tabs-tight` when it would overflow; then the name is hidden the
+   way sr-only hides it, so it is still the radio's accessible name, and
+   the accent fill alone marks the tab. The options may narrow, down to
+   the icon and a little air, so nothing overflows the row even on the
+   smallest phone with both roundels beside it
+   (docs/decisions/saved-is-one-panel-on-every-screen.md). */
+[data-saved-tab-row][data-tabs-tight] [data-segmented-label] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+}
+
+[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] {
+    max-width: 100%;
+}
+
+[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] > label {
+    flex: 0 1 2.625rem;
+    min-width: 1.75rem;
+}
+
+[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] > label > span {
+    width: 100%;
+    padding-inline: 0;
+}
+
 /* —— One sheet design on a phone (SNOW-1486; every sheet since 15 Nov 2026)
    Below 640px, in the installed app and in a phone browser alike, every
-   map sheet is one card: the four Saved sheets (favourites (Places),
-   routes, trips and report), Today, the "?" menu (#map-help-menu) and
-   every object sheet (resort and pin (#place-sheet), region, weather,
-   rest zone, the route rail). The same 12px inset each side and above the
-   tab bar (the --map-edge-inset-* tokens), the card's corners and the
-   glass shadow; each starts with a grab handle, then its title and × on
-   one row (docs/decisions/one-sheet-design-on-a-phone.md). The object
+   map sheet is one card: the five Saved sheets (favourites (Places),
+   routes, trips, report and downloads), Today, the "?" menu (#map-help-menu), the
+   layers menu (#basemap-menu) and the map key (#map-legend-card) (both
+   SNOW-1517), and every object sheet (resort and pin (#place-sheet),
+   region, weather, rest zone, the route rail). The same 12px inset each
+   side and above the tab bar (the --map-edge-inset-* tokens), the card's
+   corners and the glass shadow; each starts with a grab handle, then its
+   title and × on one row (docs/decisions/one-sheet-design-on-a-phone.md),
+   but for the layers menu and the map key, which have no handle. The object
    sheets were flush to the foot until Hugo chose the inset card for all
    (15 Nov 2026).
 
@@ -7328,11 +7390,14 @@ body.map-framing #map-legend {
    fallback is the row's usual foot (the nav, the 12px gap, the 40px row
    and an 8px gap). Content that marks `data-sheet-fit` — the New pin
    form, the report form (its placing state included) and the saved
-   confirmations — and the "?" menu are as tall as their content, never
-   past the date row, and scroll inside past that.
+   confirmations — and the "?" menu, the layers menu and the map key are
+   as tall as their content, never past the date row, and scroll inside
+   past that. The layers menu and the map key are roundel panels with no
+   detents, and × is the way out.
 
    From 640px none of this applies: Saved docks left under search
-   (side="left") and the "?" menu keeps its corner.
+   (side="left"), the "?" menu keeps its corner, and the layers menu and
+   the map key open beside their roundels.
 
    A first open rises (`data-tab-open`, set by saved_panel.js for the star
    and the app's Saved tab, and by app_tabbar.js for the "?" menu). A Saved
@@ -7357,6 +7422,8 @@ body.map-framing #map-legend {
         --map-sheet-peek: 80px;
     }
 
+    #basemap-menu,
+    #map-legend-card,
     [data-detents],
     #map-help-menu {
         left: var(--map-edge-inset-left);
@@ -7364,6 +7431,8 @@ body.map-framing #map-legend {
         bottom: var(--map-edge-inset-bottom);
     }
 
+    #basemap-menu,
+    #map-legend-card,
     [data-detents],
     #map-help-menu > .map-tour-offer-card {
         max-height: var(--map-sheet-room);
@@ -7378,8 +7447,9 @@ body.map-framing #map-legend {
     /* PEEK IS THE TITLE ROW (Hugo, 16 Nov 2026: "It just needs to say what
        it is"). --map-sheet-peek stops under every sheet's title; Saved's
        tabs and + sit on the row below it, so at peek they are not drawn,
-       rather than showing as a sliver at the card's foot. */
-    [data-detents][data-detent='peek'] :is([data-saved-tabs], [data-panel-add]) {
+       rather than showing as a sliver at the card's foot. The row holds
+       Downloads' "…" too (SNOW-1518). */
+    [data-detents][data-detent='peek'] :is([data-saved-tab-row], [data-saved-tabs], [data-panel-add]) {
         visibility: hidden;
     }
 
@@ -7392,9 +7462,9 @@ body.map-framing #map-legend {
 
     /* The "?" menu is the same card. It sits inside #map, but is fixed to
        the viewport so its insets are the sheets'; as tall as its rows,
-       never past the date row, and scrolling inside past that. Its phone
-       header (handle, "Help", ×) replaces the eyebrow and the small corner
-       ×. */
+       never past the date row, and scrolling inside past that. Its header
+       (help glyph, "Help", ×; SNOW-1523) is the one every width draws, with
+       the phone's grab handle above it. */
     #map-help-menu {
         position: fixed;
     }
@@ -7403,11 +7473,6 @@ body.map-framing #map-legend {
         width: auto;
         overflow-y: auto;
         padding-top: 4px;
-    }
-
-    #map-help-menu .map-tour-offer-eyebrow,
-    #map-help-menu .map-tour-offer-close {
-        display: none;
     }
 
     /* The handle: the compact strip the detent sheets draw (above). The
@@ -7471,14 +7536,14 @@ body.map-framing #map-legend {
      sheets (region, place, weather, route) through their own bottom and
      max-height.
    - The roundels the bar replaces go: the sun (the Today tab opens the
-     same Today card), the "yours" capsule
-     and its collapse toggle (Saved; the downloads sheet opens from the layers menu),
+     same Today card), the Saved rail (SNOW-1520; the Saved tab opens the
+     same Saved, Downloads among its tabs),
      and the "?" and (i) roundels: the Help tab opens the "?" menu, which
      gains a Map key item for the (i) card.
-   - The Today card, the four Saved sheets and the "?" menu are the phone
-     card on every phone (SNOW-1486, "One sheet design on a phone", and
-     SNOW-1507, "The Today card", above), which the bottom inset lifts
-     above the bar.
+   - The Today card, the five Saved sheets, the "?" menu and the map key
+     its Map key item opens are the phone card on every phone (SNOW-1486,
+     "One sheet design on a phone", SNOW-1507, "The Today card", above,
+     and SNOW-1517), which the bottom inset lifts above the bar.
    Nothing here applies outside the installed app on a phone. */
 @media (display-mode: standalone) and (max-width: 639.98px) {
     :root {
@@ -7490,22 +7555,16 @@ body.map-framing #map-legend {
     }
 
     #map-today-panel-toggle,
-    #map-controls-collapsible,
-    #map-controls-toggle,
+    #map-saved-rail,
     #map-help-toggle,
     #map-legend-toggle {
         display: none;
     }
 
-    /* The map key the Help tab's menu opens stands on the right, beside
-       the roundels (a surface opens beside its trigger,
-       docs/design-system.md rule 7). */
-    .map-legend > #map-legend-card {
-        left: auto;
-        right: 0;
-        transform-origin: bottom right;
+    /* No chevron was drawn here, so the column stands on the baseline. */
+    .map-controls-br {
+        bottom: var(--map-bottom-row-offset);
     }
-
 }
 
 @keyframes app-tab-panel-rise {

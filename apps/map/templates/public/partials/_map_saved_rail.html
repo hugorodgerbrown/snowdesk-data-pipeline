@@ -1,0 +1,158 @@
+{% load i18n components %}
+{% comment %}
+public/partials/_map_saved_rail.html — the Saved rail: one roundel per kind
+of thing the reader keeps, in the order of the Saved tabs (SNOW-1520).
+
+Places, Routes, Trips, Observations, Downloads, top to bottom: the same
+five, in the same order, as the tabs run left to right
+(includes/_saved_tabs.html). Both loop over the ``saved_choices`` tag
+(apps/public/templatetags/components.py), the one availability rule and
+the one order, so a reader never meets a roundel for a tab Saved does not
+offer them. Every reader is offered all five (SNOW-1518).
+
+Each roundel carries ``data-saved-choice`` and opens Saved at its own tab
+(window.pwaSavedPanel.openAt, static/js/saved_panel.js, which owns the
+click). The roundel for the tab on show has ``aria-expanded="true"`` and
+map.css inverts it (docs/decisions/an-open-panel-inverts-its-roundel.md);
+a tap on it closes Saved. Each wears the glyph its tab wears.
+
+THE IDS ARE THE ONES THE OLD ROUNDELS HAD. #favourite-add-btn (now Places,
+with the pin since SNOW-1521), #route-add-btn, #report-btn and
+#map-custom-download-control carry the configuration their modules read
+(favourites.js, routes.js, report.js, map_custom_download.js and the
+downloads sync), and the help tour and the example guide address them, so
+they moved here with their attributes. Trips is new: #trips-btn.
+
+A COLUMN, OR A STAR AND A ROW. Where the five fit, they are one glass
+capsule down the map's left side under search, the right-hand column's
+own capsule (.map-control-group) and size. On a viewport 600px high or
+less, static/js/saved_flyout.js sets ``data-saved-mode="flyout"``: the
+column folds behind one star (#map-saved-star) and the star opens the five
+as a horizontal row beside it (docs/decisions/a-short-viewport-folds-saved-into-a-flyout.md).
+Server-rendered as the rail, which is right with no script at all.
+
+Context: the favourites, routes, report and downloads URLs and eligibility
+flags apps.map.views gives the map page (the attributes below), as the
+roundels had them in public/partials/_map_embed.html.
+
+Parameters (optional, for the component library's static render; the map
+leaves both to saved_flyout.js):
+  saved_rail_mode (string) — "rail" (default) or "flyout".
+  saved_rail_open (bool)   — the flyout's row out, the star expanded.
+{% endcomment %}
+{% trans "Saved" as saved_label %}
+<div
+    id="map-saved-rail"
+    class="map-saved-rail"
+    data-saved-mode="{{ saved_rail_mode|default:'rail' }}"
+    {% if saved_rail_open %}data-saved-open{% endif %}
+    role="group"
+    aria-label="{{ saved_label }}"
+>
+    {# The star: shown in flyout mode only. Its aria-expanded is the row's #}
+    {# open state (saved_flyout.js), so it inverts while the row is out.   #}
+    <div class="map-utility-pill map-utility-pill--saved-star">
+        <button
+            id="map-saved-star"
+            type="button"
+            class="map-utility-button hover-affordance"
+            aria-label="{{ saved_label }}"
+            title="{{ saved_label }}"
+            aria-expanded="{{ saved_rail_open|yesno:'true,false' }}"
+            aria-controls="map-saved-row"
+        >
+            {% include "includes/_icon_favourite.html" with size=18 svg_class="map-saved-star" only %}
+        </button>
+    </div>
+    <div id="map-saved-row" class="map-control-group map-saved-row" data-control-group="saved">
+        {% saved_choices as choices %}
+        {% for choice in choices %}
+            {% if choice.value == "downloads" %}
+                {% include "public/partials/_map_custom_download_control.html" with choice_label=choice.label %}
+            {% else %}
+                <div class="map-utility-pill map-utility-pill--{{ choice.value }}">
+                    {% if choice.value == "places" %}
+                        <button
+                            id="favourite-add-btn"
+                            type="button"
+                            class="map-utility-button hover-affordance"
+                            data-saved-choice="places"
+                            data-favourite-create-url="{{ favourite_create_url }}"
+                            data-favourite-places-url="{{ favourite_places_url }}"
+                            data-favourite-rename-url-template="{{ favourite_rename_url_template }}"
+                            data-favourite-delete-url-template="{{ favourite_delete_url_template }}"
+                            data-favourites-eligible="{{ favourites_eligible|yesno:'true,false' }}"
+                            data-signin-url="{{ favourites_signin_url }}"
+                            aria-label="{{ choice.label }}"
+                            title="{{ choice.label }}"
+                            aria-expanded="false"
+                            aria-controls="favourite-sheet"
+                        >
+                            {% include choice.icon_template with size=18 only %}
+                        </button>
+                    {% elif choice.value == "routes" %}
+                        {# SNOW-764: two eligibility attributes — is there a   #}
+                        {# routes list for this request, and may it upload.   #}
+                        {# SNOW-687: data-overlay-shown is painted by          #}
+                        {# map_roundel_overlay_state.js, into the label only.  #}
+                        <button
+                            id="route-add-btn"
+                            type="button"
+                            class="map-utility-button hover-affordance"
+                            data-saved-choice="routes"
+                            data-route-create-url="{{ route_create_url }}"
+                            data-route-list-url="{{ route_list_url }}"
+                            data-route-rename-url-template="{{ route_rename_url_template }}"
+                            data-routes-eligible="{{ routes_eligible|yesno:'true,false' }}"
+                            data-routes-upload-eligible="{{ routes_upload_eligible|yesno:'true,false' }}"
+                            data-route-share-url-template="{{ route_share_url_template }}"
+                            data-signin-url="{{ routes_signin_url }}"
+                            aria-label="{{ choice.label }}"
+                            title="{{ choice.label }}"
+                            aria-expanded="false"
+                            aria-controls="route-sheet"
+                            data-overlay-shown="false"
+                        >
+                            {% include choice.icon_template with size=18 only %}
+                        </button>
+                    {% elif choice.value == "trips" %}
+                        <button
+                            id="trips-btn"
+                            type="button"
+                            class="map-utility-button hover-affordance"
+                            data-saved-choice="trips"
+                            aria-label="{{ choice.label }}"
+                            title="{{ choice.label }}"
+                            aria-expanded="false"
+                            aria-controls="trips-sheet"
+                        >
+                            {% include choice.icon_template with size=18 only %}
+                        </button>
+                    {% elif choice.value == "observations" %}
+                        {# SNOW-658: data-overlay-shown, as on Routes. The    #}
+                        {# binoculars also light over a direct report form,   #}
+                        {# which is their sheet though not Saved (SNOW-1516). #}
+                        <button
+                            id="report-btn"
+                            type="button"
+                            class="map-utility-button hover-affordance"
+                            data-saved-choice="observations"
+                            data-report-form-url="{{ report_form_url }}"
+                            data-report-list-url="{{ report_list_url }}"
+                            data-report-eligible="{{ report_eligible|yesno:'true,false' }}"
+                            data-report-unverified="{{ report_unverified|yesno:'true,false' }}"
+                            data-signin-url="{{ report_signin_url }}"
+                            aria-label="{{ choice.label }}"
+                            title="{{ choice.label }}"
+                            aria-expanded="false"
+                            aria-controls="report-sheet"
+                            data-overlay-shown="false"
+                        >
+                            {% include choice.icon_template with size=18 only %}
+                        </button>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+</div>

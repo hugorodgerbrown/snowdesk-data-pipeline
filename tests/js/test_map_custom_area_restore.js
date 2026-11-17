@@ -181,7 +181,7 @@ function buildFixture(eligible, signinUrl = '') {
          data-resorts-url="/api/resorts.json"
          data-default-basemap-key="openfreemap_liberty"
          data-season-end="2026-05-31"></div>
-    <button id="map-custom-download-control" type="button"
+    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
             data-downloads-eligible="${eligible ? 'true' : 'false'}"
             data-signin-url="${signinUrl}"></button>
     <div id="map-frame-overlay" hidden>

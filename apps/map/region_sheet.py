@@ -10,8 +10,10 @@ tapped ground in view. This view renders what goes inside it, one fragment
 for all three detents:
 
   - PEEK — the region's name, the day's danger level and the date, and the
-    pin and download controls (proxies for the two roundels in the ribbon
-    header, so the pin and the download each keep one owner);
+    "…" menu holding Save, Download and Share (SNOW-1524; Save and Download
+    are proxies for the two roundels in the ribbon header, so the pin and
+    the download each keep one owner, and Share hands over the region's
+    evergreen page, ``share_url``);
   - HALF and FULL — the region's bulletin for the day, which is the bulletin
     page's own body (SNOW-1164). On a phone the sheet at full height covers
     the screen, so a link on to the page gave the reader nothing more; the
@@ -171,6 +173,23 @@ def _sheet_pick(
     return selected, skipped
 
 
+def _share_url(region: MicroRegion) -> str:
+    """Return the link the region sheet's Share hands over (SNOW-1524).
+
+    The region's evergreen page (``MicroRegion.get_absolute_url`` with no
+    date), which always shows the latest bulletin, made absolute on the
+    site's own base so a pasted link opens the site rather than a path.
+
+    Args:
+        region: The region the sheet shows.
+
+    Returns:
+        The absolute URL of the region's undated bulletin page.
+
+    """
+    return f"{settings.SITE_BASE_URL.rstrip('/')}{region.get_absolute_url()}"
+
+
 @lowercase_region_id
 @require_htmx
 def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
@@ -240,6 +259,10 @@ def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
         "another_day": target_date != timezone.localdate(),
         "country_name": COUNTRY_NAMES.get(country, country),
         "covered": covered,
+        # SNOW-1524: the header menu's Share hands over the region's
+        # evergreen page, which always shows its latest bulletin (Hugo,
+        # 16 Nov 2026) — never a dated one, so the map's day cannot change it.
+        "share_url": _share_url(region),
         "provider_name": PROVIDER_BY_COUNTRY.get(country, ""),
         "resorts": list(Resort.objects.resorts().filter(region=region)),
         # SNOW-979: the "Sync with map terrain" switch and its key;

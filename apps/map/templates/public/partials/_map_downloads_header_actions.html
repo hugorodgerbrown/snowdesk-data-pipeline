@@ -1,21 +1,30 @@
 {% load i18n %}
 {% comment %}
-public/partials/_map_downloads_header_actions.html — the Downloads sheet's
-"…" menu beside its × (SNOW-1488).
+public/partials/_map_downloads_header_actions.html — Saved › Downloads'
+header actions: the + and, beside it, the "…" menu (SNOW-1488; the + since
+SNOW-1518).
 
 Rendered by includes/_sheet_header.html's ``actions_template``, reached
-through includes/_ugc_panel.html's ``header_actions_template``, the slot the
-routes panel's + menu uses. A glass roundel, as that one is: a bare glyph
-in a sheet header "is just floating" (Hugo, 8 Nov 2026).
+through includes/_ugc_panel.html's ``header_actions_template``, so both sit
+right beside the Saved tabs, on the row under the star, "Saved" and ×.
 
-It holds one item today, Copy report, and is a menu rather than a bare
-icon because a copy glyph alone does not say what it copies. The installed
-app has no address bar, so this is how a reader reaches the offline report
-at all; /offline/ itself keeps no visible link (Hugo, 10 Nov 2026).
+  * The + is includes/_saved_add_roundel.html, as every Saved tab's is
+    (Hugo, SNOW-1518): it carries ``data-panel-add``, so it starts "Download
+    a custom area" exactly as the foot's button does
+    (static/js/map_downloads_manager.js: the sign-in and connection gates,
+    then framing). Offline it is disabled with the foot's button. Its
+    accessible name is the panel's add label, ``cta_label``.
+  * The "…" holds one item today, Copy report, and is a menu rather than a
+    bare icon because a copy glyph alone does not say what it copies. The
+    installed app has no address bar, so this is how a reader reaches the
+    offline report at all; /offline/ itself keeps no visible link (Hugo,
+    10 Nov 2026). A glass roundel, as the + is: a bare glyph in a sheet
+    header "is just floating" (Hugo, 8 Nov 2026).
 
 includes/_overflow_menu.html owns the trigger, the popover and its
 dismissal (static/js/overflow_menu.js); the items are
 public/partials/_map_downloads_header_menu_items.html.
 {% endcomment %}
+{% include "includes/_saved_add_roundel.html" %}
 {% trans "More actions" as downloads_header_menu_label %}
 {% include "includes/_overflow_menu.html" with trigger_id="downloads-header-menu-trigger" menu_id="downloads-header-menu" trigger_label=downloads_header_menu_label roundel=True items_template="public/partials/_map_downloads_header_menu_items.html" %}

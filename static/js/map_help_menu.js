@@ -20,6 +20,13 @@
  *                                    which hides that roundel.
  *   Help pages                     → a link to /help/.
  *
+ * THE MENU IS THE "?"'S PANEL (SNOW-1516). `aria-expanded` on the "?" is
+ * true while this menu is open, and static/css/map.css inverts the roundel
+ * then, as it does every panel roundel. Nothing else inverts it: help
+ * mode's `aria-pressed` (map_help_mode.js) stays on while guided sheets are
+ * open, and the coachmark tour is an overlay of its own, so either would
+ * leave two roundels inverted at once.
+ *
  * HELP MODE KEEPS THE ROUNDEL'S PRESS. map_help_mode.js takes every click
  * on the "?" in the capture phase, so nothing else bound to it ever runs;
  * while help mode is off and this menu is on the page, it dispatches
@@ -28,9 +35,9 @@
  *
  * A map overlay like the welcome card it shares a corner with, so it
  * registers with window.pwaMapOverlays: opening anything else closes it.
- * Escape and its "×" close it too: the corner × from 640px
- * (`data-help-menu-close`), and on a phone the header's
- * (`data-action="help-menu-close"`, includes/_sheet_header.html).
+ * Escape and its "×" close it too: the one header's, at every width
+ * (`data-action="help-menu-close"`, includes/_sheet_header.html; SNOW-1523
+ * retired the desktop corner ×), and focus goes back to the "?".
  *
  * ON A PHONE IT IS THE SHEETS' CARD (SNOW-1486), with a grab handle in its
  * header (`data-help-menu-drag`). A drag down there closes it at the same
@@ -78,7 +85,7 @@
   menu.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
-    if (target.closest('[data-help-menu-close], [data-action="help-menu-close"]')) {
+    if (target.closest('[data-action="help-menu-close"]')) {
       close();
       toggle.focus();
       return;
@@ -156,6 +163,9 @@
     const target = event.target instanceof Element ? event.target : null;
     if (!target || !target.closest('[data-help-menu-drag]')) return;
     if (target.closest('button, a')) return;
+    // A phone's gesture only (SNOW-1486): from 640px the header is no handle,
+    // so a mouse drag there selects its text rather than pulling the card.
+    if (window.matchMedia && !window.matchMedia('(max-width: 639.98px)').matches) return;
     const el = card();
     if (!el) return;
     // Hold the pointer so a fast pull that leaves the header still ends here.

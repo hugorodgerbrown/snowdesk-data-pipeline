@@ -135,6 +135,20 @@ describe('the handle', () => {
     expect(sheet.getAttribute('data-detent')).toBe('peek');
   });
 
+  // SNOW-1524: a sheet opened from the map starts at half, so the first
+  // press goes to full, then peek, then half again.
+  it('from half, the opening detent, cycles full → peek → half', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
+    controller.open();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+    handle.click();
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+    handle.click();
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    handle.click();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
   it('a tap on a draggable header steps up too (2026-10-19)', () => {
     const { sheet, controller } = attachSheet('peek,half,full', 'peek');
     controller.open();
@@ -217,10 +231,10 @@ describe('a reserved detent (2026-10-31)', () => {
 });
 
 describe('dragging', () => {
-  it('settles a drag up at the nearest detent', () => {
+  it('settles a drag up one detent above where it began', () => {
     const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
     controller.open();
-    // From 400 px, a slow 300 px drag up ends at 700: nearest full.
+    // From half, a slow 300 px drag up: one detent up, full.
     pointer(handle, 'pointerdown', 500, 0);
     pointer(handle, 'pointermove', 350, 500);
     expect(sheet.hasAttribute('data-sheet-dragging')).toBe(true);
@@ -228,6 +242,45 @@ describe('dragging', () => {
     pointer(handle, 'pointerup', 200, 1000);
     expect(sheet.hasAttribute('data-sheet-dragging')).toBe(false);
     expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  // SNOW-1524: the next detent in the drag's direction, from the start.
+  it('steps a short slow drag up from half to full, not back to half', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
+    controller.open();
+    pointer(handle, 'pointerdown', 500, 0);
+    pointer(handle, 'pointermove', 470, 1000);
+    pointer(handle, 'pointerup', 470, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('steps a short slow drag down from half to peek', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
+    controller.open();
+    pointer(handle, 'pointerdown', 500, 0);
+    pointer(handle, 'pointermove', 530, 1000);
+    pointer(handle, 'pointerup', 530, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('steps a drag down from full one detent, not to the close', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'full');
+    controller.open();
+    pointer(handle, 'pointerdown', 100, 0);
+    pointer(handle, 'pointermove', 700, 1000);
+    pointer(handle, 'pointerup', 700, 1000);
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
+  it('closes on a drag down from peek, the lowest detent', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'peek');
+    controller.open();
+    pointer(handle, 'pointerdown', 400, 0);
+    pointer(handle, 'pointermove', 790, 1000);
+    pointer(handle, 'pointerup', 790, 1000);
+    expect(sheet.hasAttribute('hidden')).toBe(true);
   });
 
   it('closes the sheet on a drag below the lowest detent', () => {
@@ -243,11 +296,13 @@ describe('dragging', () => {
   it('does not also step the detent from the click a drag ends with', () => {
     const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
     controller.open();
+    // A short drag up steps half to full (SNOW-1524); the click it ends
+    // with would wrap full to peek, and must not.
     pointer(handle, 'pointerdown', 500, 0);
     pointer(handle, 'pointermove', 480, 500);
     pointer(handle, 'pointerup', 480, 500);
     handle.click();
-    expect(sheet.getAttribute('data-detent')).toBe('half');
+    expect(sheet.getAttribute('data-detent')).toBe('full');
   });
 
   it('leaves the handle live after a drag by a header', () => {
@@ -259,10 +314,11 @@ describe('dragging', () => {
     pointer(header, 'pointerdown', 500, 0);
     pointer(header, 'pointermove', 480, 500);
     pointer(header, 'pointerup', 480, 500);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
     pointer(handle, 'pointerdown', 300, 2000);
     pointer(handle, 'pointerup', 300, 2000);
     handle.click();
-    expect(sheet.getAttribute('data-detent')).toBe('full');
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
   });
 
   it('does not step the detent from the click a header drag ends with', () => {
@@ -275,7 +331,7 @@ describe('dragging', () => {
     pointer(header, 'pointermove', 480, 500);
     pointer(header, 'pointerup', 480, 500);
     header.click();
-    expect(sheet.getAttribute('data-detent')).toBe('half');
+    expect(sheet.getAttribute('data-detent')).toBe('full');
   });
 
   it('ignores a pointer that never moves past the slop', () => {
@@ -471,6 +527,84 @@ describe('dragging by the body (Hugo, 25 Oct 2026)', () => {
     link.click();
     expect(followed).toHaveBeenCalledTimes(1);
     expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+});
+
+describe('Saved › Downloads, a card that scrolls its own list (SNOW-1518)', () => {
+  /**
+   * The Downloads shape: the Saved header's two drag rows (the star,
+   * "Saved" and ×, then the tabs, + and "…"), over an inner
+   * `[data-panel-scroll]` list, the sheet itself not scrolling
+   * (`scroll_body`).
+   */
+  function withDownloads() {
+    const fixture = attachSheet('peek,half,full', 'half');
+    fixture.sheet.insertAdjacentHTML(
+      'beforeend',
+      `<div data-sheet-drag>
+         <div><span data-title>Saved</span><button type="button" data-action="dismiss">×</button></div>
+         <div data-sheet-drag data-saved-tab-row>
+           <fieldset data-saved-tabs><label><input type="radio" name="saved-tab" value="downloads" checked></label></fieldset>
+           <button type="button" data-panel-add>+</button>
+         </div>
+       </div>
+       <div data-panel-scroll><p data-row>Verbier</p></div>`,
+    );
+    fixture.controller.open();
+    const q = (/** @type {string} */ sel) => /** @type {HTMLElement} */ (fixture.sheet.querySelector(sel));
+    return {
+      ...fixture,
+      title: q('[data-title]'),
+      tabRow: q('[data-saved-tab-row]'),
+      plus: q('[data-panel-add]'),
+      list: q('[data-panel-scroll]'),
+      row: q('[data-row]'),
+    };
+  }
+
+  it('opens at half, the card the other Saved tabs open at', () => {
+    const { sheet } = withDownloads();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
+  it('a tap on the title row steps up; the + keeps its press', () => {
+    const { sheet, title, plus } = withDownloads();
+    plus.click();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+    title.click();
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('drags by the tab row, as by the handle', () => {
+    const { sheet, tabRow } = withDownloads();
+    pointer(tabRow, 'pointerdown', 500, 0);
+    pointer(tabRow, 'pointermove', 300, 500);
+    expect(sheet.hasAttribute('data-sheet-dragging')).toBe(true);
+    pointer(tabRow, 'pointermove', 200, 1000);
+    pointer(tabRow, 'pointerup', 200, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('at full, its list scrolled down scrolls rather than drags', () => {
+    const { sheet, list, row, handle } = withDownloads();
+    /** @type {HTMLElement} */ (handle).click();
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+    stubScroller(list, { box: 400, content: 1200, top: 200 });
+    finger(row, 'pointerdown', { y: 300, t: 0 });
+    finger(row, 'pointermove', { y: 500, t: 100 });
+    expect(sheet.hasAttribute('data-sheet-dragging')).toBe(false);
+  });
+
+  it('at full, a pull down from the top of its list takes the sheet down', () => {
+    const { sheet, list, row, handle } = withDownloads();
+    /** @type {HTMLElement} */ (handle).click();
+    stubScroller(list, { box: 400, content: 1200, top: 0 });
+    finger(row, 'pointerdown', { y: 300, t: 0 });
+    finger(row, 'pointermove', { y: 400, t: 500 });
+    expect(sheet.hasAttribute('data-sheet-dragging')).toBe(true);
+    finger(row, 'pointermove', { y: 450, t: 1000 });
+    finger(row, 'pointerup', { y: 450, t: 1000 });
+    expect(sheet.getAttribute('data-detent')).not.toBe('full');
   });
 });
 
@@ -1239,6 +1373,24 @@ describe('the card variant (SNOW-1486)', () => {
     pointer(handle, 'pointermove', 400, 500);
     pointer(handle, 'pointermove', 300, 1000);
     pointer(handle, 'pointerup', 300, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('keeps the nearest-detent rule: a short slow drag down from full stays at full (SNOW-1524 review)', () => {
+    const { sheet, handle, controller } = cardSheet();
+    sheet.style.maxHeight = '620px';
+    controller.open();
+    pointer(handle, 'pointerdown', 500, 0);
+    pointer(handle, 'pointermove', 300, 1000);
+    pointer(handle, 'pointerup', 300, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+    stubHeight(sheet, 620);
+    // 620 - 40 = 580: nearest full. Directional settling (object sheets
+    // only) would have stepped it down to half.
+    pointer(handle, 'pointerdown', 300, 0);
+    pointer(handle, 'pointermove', 320, 500);
+    pointer(handle, 'pointermove', 340, 1000);
+    pointer(handle, 'pointerup', 340, 1000);
     expect(sheet.getAttribute('data-detent')).toBe('full');
   });
 

@@ -150,10 +150,13 @@
 
   // Spared by the calendar as the object sheets are (map_overlay_exclusivity.js):
   // picking a day is how this card changes day. Replaces the entry attach made.
+  // ``roundelPanel`` (SNOW-1516): the sun's own panel, so the layers menu and
+  // legend card close it even on a wide screen — one inverted roundel at a time.
   window.pwaMapOverlays?.register(sheet.id, {
     isOpen: controller.isOpen,
     close: controller.close,
     objectSheet: true,
+    roundelPanel: true,
   });
 
   /** @returns {HTMLElement|null} The cards' container now in the card. */

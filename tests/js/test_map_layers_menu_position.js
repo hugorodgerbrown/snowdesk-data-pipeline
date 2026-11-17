@@ -63,8 +63,10 @@ function buildFixture({ stackTop = 319, bottomRow = true, topRow = null } = {}) 
       </div>
       <div id="basemap-menu" hidden>
         <div class="basemap-menu-header">
-          <p class="basemap-menu-title">Map layers</p>
-          <p class="basemap-menu-count" data-layers-count></p>
+          <div>
+            <span>Layers</span>
+            <button type="button" data-action="layers-close" aria-label="Close"></button>
+          </div>
         </div>
         <ul class="basemap-menu-list" role="menu" data-layers-page="main">
           <li role="none">
@@ -225,6 +227,63 @@ describe('the menu is not clipped by either group', () => {
     menu.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(menu.hidden).toBe(false);
+  });
+});
+
+describe('on a phone (SNOW-1517)', () => {
+  // Below 640px the menu is the sheets' bottom card, which static/css/map.css
+  // places alone: anything written inline would beat the card's insets.
+  /** Answer the phone query (static/css/map.css's own) as a phone does. */
+  function asPhone() {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: query === '(max-width: 639.98px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('writes no bottom and no max-height', async () => {
+    asPhone();
+    const menu = await openMenu();
+
+    expect(menu.style.bottom).toBe('');
+    expect(menu.style.maxHeight).toBe('');
+  });
+
+  it('clears the values a wider window wrote', async () => {
+    // Opened on a desktop width, then turned or resized down to a phone's.
+    const menu = await openMenu();
+    expect(menu.style.bottom).toBe('53px');
+
+    asPhone();
+    window.dispatchEvent(new Event('resize'));
+
+    expect(menu.style.bottom).toBe('');
+    expect(menu.style.maxHeight).toBe('');
+  });
+
+  it('clears them again after a page change inside the menu', async () => {
+    const menu = await openMenu();
+    asPhone();
+    menu.style.bottom = '53px';
+    menu.style.maxHeight = '577px';
+
+    menu.querySelector('[data-layers-open="basemap"]').click();
+
+    expect(menu.style.bottom).toBe('');
+    expect(menu.style.maxHeight).toBe('');
+  });
+
+  it('still places the menu on a desktop', async () => {
+    const menu = await openMenu();
+
+    expect(menu.style.bottom).toBe('53px');
+    expect(menu.style.maxHeight).toBe('577px');
   });
 });
 

@@ -8,7 +8,7 @@ This panel is now the map's ORIENTATION: the danger colours, selecting a
 region, search, locate, the control column, the legend and the zoom
 control (SNOW-1077). Everything a
 control opens has a panel of its own further down the page — Layers,
-Slope angle, Favourites, Field observations, Routes, Offline downloads —
+Slope angle, Places, Observations, Routes, Downloads —
 so the last three paragraphs are pointers rather than
 descriptions.
 
@@ -33,9 +33,11 @@ panel names all three, and it still does.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-controls">
         {% blocktrans trimmed %}
-            The buttons down the right-hand side are the map's controls: layers, bulletin shading strength, offline
-            downloads, your favourites, your field observations and your routes. The chevron at the foot folds them away
-            when you want a clear map, and the "?" above it replays a short tour that names every one of them.
+            The buttons down the right-hand side are the map's own: the crosshair, the layers button, which chooses what
+            the map draws and how strongly the danger colours show, and, where it is offered, a switch to a 3D view. The
+            roundels down the left open what you have saved, one each: your places, routes, trips, observations and
+            downloads; on a short screen they fold behind one star. The "?" in the bottom-left corner explains every
+            button and replays a short tour.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-legend">
@@ -55,20 +57,18 @@ panel names all three, and it still does.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-favourites">
         {% blocktrans trimmed %}
-            Your saved favourite pins can be drawn on the map alongside your saved resorts &mdash; see "Favourites"
-            below.
+            Your saved place pins can be drawn on the map alongside your saved resorts &mdash; see "Places" below.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-community">
         {% blocktrans trimmed %}
-            A community-reports overlay shows anonymised, publicly-shared field observations from other Snowdesk users
-            on the map.
+            A community-reports overlay shows anonymised, publicly-shared observations from other Snowdesk users on the
+            map.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-report">
         {% blocktrans trimmed %}
-            The field-observations button lets you submit conditions you have seen in person &mdash; see "Field
-            observations" below.
+            The observations button lets you submit conditions you have seen in person &mdash; see "Observations" below.
         {% endblocktrans %}
     </p>
 </div>

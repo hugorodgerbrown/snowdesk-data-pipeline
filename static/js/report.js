@@ -31,10 +31,17 @@
  * static/js/map_panel_overlay_switch.js owns it, and this module only
  * seeds it after each clone.
  *
- * SNOW-1481: the binoculars roundel (#report-btn) starts a report in one
- * tap, straight to the flow below; the panel of the reader's own reports is
- * Saved › Observations (static/js/saved_panel.js), which opens it through
- * window.pwaReportSheet.
+ * SNOW-1515: the binoculars roundel (#report-btn) opens Saved ›
+ * Observations (static/js/saved_panel.js), the panel of the reader's own
+ * reports, for everyone; its [data-panel-add] starts a report. (SNOW-1481
+ * had the roundel start a report in one tap; SNOW-1515 reversed that.) The
+ * direct routes to the form are the map's hold bar (reportAt) and a
+ * region's "Report what you see" (openForm).
+ *
+ * SNOW-1516: the roundel's `aria-expanded` — true while this sheet is open,
+ * as Saved › Observations or a direct form, which map.css draws as the
+ * inverted roundel — is painted by static/js/saved_panel.js with the other
+ * two Saved roundels', not here: one painter keeps them from disagreeing.
  *
  * Flow when eligible (authenticated):
  *   1. User taps the floating #report-btn, or [data-panel-add] in Saved ›
@@ -139,8 +146,8 @@
     // state this module renders now clones a template that includes the real
     // includes/_sheet_header.html.
     'verify-email':
-      'Verify your email to submit a field observation. Check your inbox for the verification link.',
-    'signin-prompt': 'Sign in to submit a field observation.',
+      'Verify your email to submit an observation. Check your inbox for the verification link.',
+    'signin-prompt': 'Sign in to submit an observation.',
     'signin-cta': 'Sign in',
     'list-failed': "Your reports couldn't be loaded — check your connection.",
     // SNOW-661: the same list, painted from the last response this device
@@ -176,7 +183,7 @@
   //
   // SNOW-658: attaching also registers this sheet with
   // window.pwaMapOverlays, so opening it closes the layers menu, the other
-  // two panels and any anchored detail popup — and each of those closes
+  // two panels and the place sheet — and each of those closes
   // this one. This surface had no exclusivity wiring of its own at all
   // before that, which is what made the old hand-wired pairs read as
   // arbitrary: it opened over whatever happened to be up.
@@ -184,6 +191,8 @@
 
   const controller = window.MapSheet.attach(sheet, {
     triggerSelector: '#report-btn',
+    // SNOW-1518: a Saved tab; every Saved roundel opens or switches it.
+    savedTab: true,
   });
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
@@ -685,8 +694,9 @@
 
   /** Open the sheet straight on the report form, no list before it.
    *
-   * SNOW-1481: what the binoculars roundel and a region's "Report what you
-   * see" do. The sheet is marked ``data-report-direct``, so
+   * SNOW-1291: what a region's "Report what you see" does (the binoculars
+   * did too under SNOW-1481, until SNOW-1515 sent them to the list). The
+   * sheet is marked ``data-report-direct``, so
    * static/js/saved_panel.js does not read it as Saved › Observations: the
    * form has no Saved tabs, and the reader's own reports are in Saved. The
    * mark goes when the list opens (openSheet) or the sheet closes.
@@ -700,25 +710,15 @@
     else paintGate(sheet);
   }
 
-  // SNOW-1481: one tap starts a report (Hugo). The roundel still TOGGLES,
-  // as SNOW-658 made it: a second tap closes whatever the sheet holds.
-  // Bound on the button, so it runs before MapSheet's own document-level
-  // click-outside handler, which then sees a closed sheet and does nothing.
-  //
-  // A visitor who cannot report gets the panel instead: Saved ›
-  // Observations, whose gate says why (sign in, or verify an email) and
-  // whose × closes it — a bare gate in the sheet would be a dead end with
-  // no way out (SNOW-474).
-  btn.addEventListener('click', function () {
-    if (controller.isOpen()) {
-      closeSheet();
-      return;
-    }
-    if (IS_ELIGIBLE) openForm();
-    else openSheet();
-  });
+  // SNOW-1515: the roundel opens Saved › Observations for everyone — the
+  // reader's own reports and the add button that starts one, or, for a
+  // visitor who cannot report, the gate that says why (sign in, or verify
+  // an email) with a × to close it (SNOW-474). SNOW-1520: it is the Saved
+  // rail's Observations and binds no click of its own; static/js/
+  // saved_panel.js owns its tap (openAt, or a close on the inverted
+  // roundel, a direct report form included), through window.pwaReportSheet.
 
-  // The mark is the binoculars' open only; a closed sheet carries none.
+  // The mark is a direct open's only; a closed sheet carries none.
   if (typeof MutationObserver === 'function') {
     new MutationObserver(function () {
       if (sheet.hidden) sheet.removeAttribute('data-report-direct');

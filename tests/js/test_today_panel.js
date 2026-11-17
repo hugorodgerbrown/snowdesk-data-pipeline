@@ -19,7 +19,8 @@
  *   - a tapped alert's ``open-today`` message opens the card;
  *   - opening marks the alerts seen (window.pwaTodaySeen), and the sun's dot
  *     shows while an alert is newer than that;
- *   - the calendar spares the card (an object sheet to pwaMapOverlays), and
+ *   - the calendar spares the card (an object sheet to pwaMapOverlays) but
+ *     the layers menu and legend card do not (a roundel's panel), and
  *     on a phone the card stands just under the date row.
  */
 
@@ -403,6 +404,16 @@ describe('beside the map', () => {
     expect(window.pwaMapOverlays.register).toHaveBeenCalledWith(
       'today-sheet',
       expect.objectContaining({ objectSheet: true }),
+    );
+  });
+
+  // SNOW-1516: the sun's own panel, so the layers menu and legend card
+  // close it even on a desktop and only one roundel shows its panel open.
+  it("registers as a roundel's panel, which 'wide' does not spare", async () => {
+    await load();
+    expect(window.pwaMapOverlays.register).toHaveBeenCalledWith(
+      'today-sheet',
+      expect.objectContaining({ roundelPanel: true }),
     );
   });
 });

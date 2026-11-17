@@ -3,13 +3,14 @@
 public/partials/_map_custom_download_control.html — offline-downloads
 roundel (SNOW-522; behaviour rewritten by SNOW-634 and SNOW-635).
 
-Takes the bottom-right utility-stack slot the per-region download control
-(_map_download_control.html) vacated when it moved back into the ribbon
-header. The glyph is unchanged from SNOW-522 (a viewfinder/frame, distinct
-from the per-region control's plain download arrow) and the roundel is
-still NOT hidden-until-focused — unlike the per-region control it has no
-dependency on a focused region, so it is always present in the
-bottom-right stack (matching every other roundel there).
+It first took the bottom-right utility-stack slot the per-region download
+control (_map_download_control.html) vacated when it moved back into the
+ribbon header; since SNOW-1520 it is the last roundel of the Saved rail
+(see below). The glyph is unchanged from SNOW-522 (a viewfinder/frame,
+since SNOW-1521 on every download control, the per-region one too) and the
+roundel is still NOT hidden-until-focused — unlike the per-region control
+it has no dependency on a focused region, so it is always present in the
+rail (matching every other roundel there).
 
 SNOW-522 through SNOW-632 had this roundel open the "Download a custom
 area" framing overlay (#map-frame-overlay, _map_embed.html) directly, with
@@ -24,10 +25,18 @@ sheet (public/partials/_map_downloads_sheet.html) — the layers-menu row
 is gone, this IS the way in — and "Download a custom area" is an action
 inside that sheet ([data-panel-add]) rather than the roundel's own
 click. Clicking is unconditional — no busy state to guard (framing hides
-#map-controls-br, this roundel's own container, for as long as it is
-open, so it can never be clicked mid-run) and no offline guard (the sheet
+#map-saved-rail, this roundel's own container since SNOW-1520, for as long
+as it is open, so it can never be clicked mid-run) and no offline guard (the sheet
 lists and deletes offline, which is exactly when storage pressure is
 felt). aria-controls points at the sheet it now opens, not the overlay.
+
+SNOW-1518: that sheet is Saved's fifth tab. SNOW-1520: this roundel is the
+last of the Saved rail (public/partials/_map_saved_rail.html), which
+includes it; it carries ``data-saved-choice="downloads"`` and
+static/js/saved_panel.js owns its click (window.pwaSavedPanel.openAt),
+opening Saved on Downloads, and a second tap closes it. Its
+`aria-expanded` is painted by saved_panel.js, true while Saved shows
+Downloads. Its name is the tab's, ``choice_label`` ("Downloads").
 
 SNOW-658: the roundel carries ONE state, `data-overlay-shown`, and it
 means here exactly what it means on the favourites and field-observation
@@ -41,8 +50,15 @@ list, per-area swatches, a budget bar — so nothing was lost by taking that
 answer off the button that opens it. The label stays server-rendered
 below; the overlay state is composed onto it, never replacing it. It
 has no visual marker: the ring SNOW-658 drew for it was dropped with the
-two-capsule column, where this button is the last of the "yours" capsule
-and takes the capsule's shared glass rather than its own.
+two-capsule column, and in the Saved rail this button takes the rail's
+shared glass (.map-saved-row) rather than its own.
+
+SNOW-1516: `aria-expanded` is the roundel's open state — true while the
+downloads sheet is open, painted by static/js/saved_panel.js since
+SNOW-1520 — and static/css/map.css inverts the roundel
+then, as it does every panel roundel. It is not `data-overlay-shown`:
+"my panel is open" and "my layer is drawn" are two facts, and only the
+first is drawn.
 
 SNOW-635: dropped the `data-area-label` attribute this element used to
 carry ("Custom area", the display name a completed download recorded onto
@@ -75,6 +91,10 @@ not data, and every endpoint behind them 403s an anonymous request on its
 own — so there is nothing to withhold, and withholding them would leave
 the signed-out sign-in path unable to say where it leads.
 
+Parameters (passed via {% include … with … %}):
+  choice_label (string, required) — the Downloads tab's label, from the
+                                    rail's ``saved_choices`` loop.
+
 Context: `downloads_eligible`, `downloads_signin_url`,
 `download_sync_url`, `download_areas_url`,
 `download_rename_url_template`, `download_forget_url_template` — all from
@@ -84,6 +104,7 @@ apps.map.views._downloads_context.
     type="button"
     id="map-custom-download-control"
     class="{% roundel_classes extra='map-custom-download-control map-download-control' %}"
+    data-saved-choice="downloads"
     data-overlay-shown="false"
     data-downloads-eligible="{{ downloads_eligible|yesno:'true,false' }}"
     data-signin-url="{{ downloads_signin_url }}"
@@ -91,15 +112,15 @@ apps.map.views._downloads_context.
     data-download-areas-url="{{ download_areas_url }}"
     data-download-rename-url-template="{{ download_rename_url_template }}"
     data-download-forget-url-template="{{ download_forget_url_template }}"
-    aria-haspopup="dialog"
+    aria-expanded="false"
     aria-controls="map-downloads-sheet"
-    aria-label='{% trans "Manage downloads" %}'
-    title='{% trans "Manage downloads" %}'
+    aria-label="{{ choice_label }}"
+    title="{{ choice_label }}"
 >
-    {# Viewfinder/frame glyph — four corner brackets — distinct from the   #}
-    {# plain download-arrow glyph the per-region control uses. Unchanged   #}
-    {# by SNOW-634: only this roundel's labels and behaviour changed, not  #}
-    {# its icon.                                                           #}
+    {# Viewfinder/frame glyph — four corner brackets — Downloads' one mark, #}
+    {# on the per-region control's idle state too since SNOW-1521.         #}
+    {# Unchanged by SNOW-634: only this roundel's labels and behaviour     #}
+    {# changed, not its icon.                                              #}
     {#                                                                     #}
     {# SNOW-658: the paths moved into includes/_icon_downloads.html. The   #}
     {# panel this roundel opens now carries the SAME mark in its header —  #}

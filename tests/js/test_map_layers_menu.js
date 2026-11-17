@@ -12,8 +12,8 @@
  *     one;
  *   - bulletins and boundaries have MASTER switches derived from the rows
  *     on their pages, which remember what they turned off;
- *   - the header counts the level-one switches that are on, and a row with
- *     options names what is on in them;
+ *   - a row with options names what is on in them, and the header, the
+ *     shared panel header since SNOW-1523, carries no count;
  *   - a row whose overlay needs an account hands an anonymous visitor to
  *     the sign-in sheet rather than ticking a box over an empty layer —
  *     favourites and routes only, never field observations, which are
@@ -22,8 +22,9 @@
  *     menu open;
  *   - with the map_modes flag, the first-level "Sync problem terrain" row
  *     dims while the bulletins are off and its switch stays live
- *     (SNOW-1421), and a header with no count (the flag's tabs replace it)
- *     is fine.
+ *     (SNOW-1421);
+ *   - the header's × (the shared header's ``data-action="layers-close"``)
+ *     closes the menu and hands focus back to the roundel.
  *
  * The picker is a classic script reading bare identifiers from the shared
  * script scope (`writeStorage`, `OVERLAY_STORAGE_KEY`, …), which under
@@ -122,10 +123,11 @@ function buildFixture({
       </div>
       <div id="basemap-menu" data-signin-url="/account/sign-in/" hidden>
         <div class="basemap-menu-header">
-          ${modes
-    ? '<button type="button" data-map-mode-tab="dated">Conditions</button>'
-    : '<p class="basemap-menu-title">Map layers</p><p class="basemap-menu-count" data-layers-count></p>'}
-          <button type="button" class="basemap-menu-close" data-layers-close></button>
+          <div data-testid="layers-header-row">
+            <span>Layers</span>
+            <button type="button" data-action="layers-close" aria-label="Close"></button>
+          </div>
+          ${modes ? '<button type="button" data-map-mode-tab="dated">Conditions</button>' : ''}
         </div>
         <ul class="basemap-menu-list" role="menu" data-layers-page="main">
           <li role="presentation" class="basemap-menu-group-label">Reference data</li>
@@ -143,8 +145,8 @@ function buildFixture({
           <li role="presentation" class="basemap-menu-group-label">Your data</li>
           ${switchRow('favourites', 'Favourites')}
           ${switchRow('routes', 'Routes')}
-          ${switchRow('community_reports', 'Field observations')}
-          ${switchRow('downloads', 'Downloaded areas')}
+          ${switchRow('community_reports', 'Observations')}
+          ${switchRow('downloads', 'Downloads')}
         </ul>
         ${page('bulletins', `
           <li role="none"><ul id="basemap-menu-group-bulletins" class="basemap-menu-group" role="group">
@@ -199,10 +201,6 @@ function master(slug) {
 
 function summary(slug) {
   return document.querySelector(`[data-page-summary="${slug}"]`).textContent;
-}
-
-function count() {
-  return document.querySelector('[data-layers-count]').textContent;
 }
 
 function rowFor(key) {
@@ -326,7 +324,7 @@ describe('pages', () => {
     await loadPicker();
     openMenu();
 
-    document.querySelector('[data-layers-close]').click();
+    document.querySelector('[data-action="layers-close"]').click();
 
     expect(document.getElementById('basemap-menu').hidden).toBe(true);
     expect(document.activeElement).toBe(document.getElementById('basemap-toggle'));
@@ -390,13 +388,6 @@ describe('the bulletins switch', () => {
     document.removeEventListener('snowdesk:bulletins-step', record);
   });
 
-  it('counts once, however many providers are on', async () => {
-    buildFixture({ step: '0.5' });
-    await loadPicker();
-    rowFor('country.fr').click();
-
-    expect(count()).toBe('1 layer on');
-  });
 });
 
 describe('the boundaries switch', () => {
@@ -452,23 +443,17 @@ describe('the boundaries switch', () => {
 });
 
 describe('the derived readout', () => {
-  it('counts the level-one switches that are on, never the basemap', async () => {
-    await loadPicker();
-    expect(count()).toBe('No layers on');
-
-    rowFor('weather').click();
-    expect(count()).toBe('1 layer on');
-
-    rowFor('routes').click();
-    expect(count()).toBe('2 layers on');
-  });
-
-  it('counts a master switch as one layer', async () => {
+  it('writes no count into the header (SNOW-1523)', async () => {
     buildFixture({ step: '0.5', tier: 'l4' });
     await loadPicker();
+    openMenu();
 
-    // Bulletins at 50% and Micro regions: two layers, whatever is inside.
-    expect(count()).toBe('2 layers on');
+    rowFor('weather').click();
+    rowFor('routes').click();
+
+    const row = document.querySelector('[data-testid="layers-header-row"]');
+    expect(row.textContent.trim()).toBe('Layers');
+    expect(document.querySelector('.basemap-menu-header').textContent).not.toMatch(/layers? on/);
   });
 
   it('says "None selected" for a page with nothing on', async () => {
@@ -546,7 +531,6 @@ describe('the four rows driven by a bridge', () => {
     );
 
     expect(rowFor('downloads').getAttribute('aria-checked')).toBe('true');
-    expect(count()).toBe('1 layer on');
   });
 
   it('follows the other three when something outside the menu moves them', async () => {
@@ -554,7 +538,7 @@ describe('the four rows driven by a bridge', () => {
     // CALLER. row_focus.js's reveal() turns a layer on when someone focuses
     // or creates a favourite, route or observation while it is off, and the
     // deep-link paths do the same. Without this the row's aria-checked went
-    // stale, so the header undercounted and the row's next click called
+    // stale, so the row read off and its next click called
     // show() on an already-shown layer — a wasted click for the user.
     await loadPicker();
     expect(rowFor('routes').getAttribute('aria-checked')).toBe('false');
@@ -565,7 +549,6 @@ describe('the four rows driven by a bridge', () => {
     );
 
     expect(rowFor('routes').getAttribute('aria-checked')).toBe('true');
-    expect(count()).toBe('1 layer on');
   });
 
   it('re-seeds every bridge-backed row, not just the one that moved', async () => {
@@ -582,7 +565,6 @@ describe('the four rows driven by a bridge', () => {
 
     expect(rowFor('favourites').getAttribute('aria-checked')).toBe('true');
     expect(rowFor('community_reports').getAttribute('aria-checked')).toBe('true');
-    expect(count()).toBe('2 layers on');
   });
 });
 
@@ -596,7 +578,7 @@ describe('the sign-in hand-off', () => {
 
     const sheet = document.getElementById('map-layer-signin-sheet');
     expect(sheet.hidden).toBe(false);
-    expect(sheet.textContent).toContain('show your favourites on the map');
+    expect(sheet.textContent).toContain('save places and show them on the map');
     // SNOW-903: with a `next` back to the page it was tapped on.
     expect(sheet.querySelector('a').getAttribute('href')).toMatch(/^\/account\/sign-in\/\?next=/);
     // Nothing was toggled and no overlay was asked for.
@@ -701,7 +683,6 @@ describe('"Sync problem terrain" on level one (SNOW-1421)', () => {
     await loadPicker();
 
     expect(syncItem().hasAttribute('data-bulletins-off')).toBe(false);
-    expect(count()).toBe('No layers on');
   });
 });
 

@@ -1048,7 +1048,7 @@ DATED_EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
     },
     {
         "caption": "No day (a page): the plain eyebrow",
-        "context": {"text": "On the ground"},
+        "context": {"text": "Observations"},
     },
 )
 
@@ -1058,6 +1058,14 @@ RESORT_TILE_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {"kind": "resort"},
     },
     {"caption": "A saved pin: the placemark", "context": {"kind": "favourite"}},
+    {
+        "caption": "A route: the route line (SNOW-1524)",
+        "context": {"kind": "route"},
+    },
+    {
+        "caption": "A wildlife rest zone: the struck-through ring (SNOW-1524)",
+        "context": {"kind": "rest_zone"},
+    },
 )
 
 EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -1541,7 +1549,7 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Favourite / report sheet shell",
         "context": {
             "id": "component-library-overlay-sheet",
-            "aria_label": "Favourite",
+            "aria_label": "Places",
             "static": True,
         },
     },
@@ -1561,7 +1569,7 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        # SNOW-1486: the phone card the four Saved sheets are (``card``):
+        # SNOW-1486: the phone card the five Saved sheets are (``card``):
         # inset, at the shared peek, half or full (up to the date row),
         # dragged from its handle and header. In the static library render
         # the card mark is left off, so the shell shows as above with its
@@ -1588,34 +1596,33 @@ OVERLAY_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
 SHEET_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Report sheet",
-        "context": {"title": "Report", "close_action": "dismiss"},
+        "context": {"title": "New observation", "close_action": "dismiss"},
     },
     {
-        "caption": "Favourite sheet",
-        "context": {"title": "Favourite", "close_action": "dismiss"},
+        "caption": "Places sheet",
+        "context": {"title": "Places", "close_action": "dismiss"},
     },
     {
         "caption": "Manage downloads sheet (title_class override)",
         "context": {
-            "title": "Your downloads",
+            "title": "Downloads",
             "close_action": "dismiss",
             "title_class": "text-lg font-bold",
         },
     },
     {
-        # SNOW-1486: a Saved sheet's header. On a phone "Saved items" and
-        # the × over the tabs with the + beside them; from `sm` (the width
-        # the library is read at) the one row of tabs, + and ×.
-        "caption": "Saved sheet (tabs and +; titled on a phone)",
+        # SNOW-1518: a Saved sheet's header, the same on every screen: the
+        # star, "Saved" and × on one row, the five tabs and the + below.
+        "caption": "Saved sheet (star, Saved and ×; tabs and + below)",
         "context": {
-            "title": "Saved items",
+            "title": "Saved",
+            "icon_template": "includes/_icon_favourite.html",
             "close_action": "dismiss",
             "title_class": "text-lg font-semibold",
             "lead_template": "includes/_saved_tabs.html",
             "actions_template": "includes/_saved_add_roundel.html",
             "saved_tab": "places",
-            "preview": True,
-            "cta_label": "Add a favourite",
+            "cta_label": "Add a place",
         },
     },
     {
@@ -1717,7 +1724,7 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
             "name": "component-library-segmented-icon-on",
             "value": "places",
             "label": "Places",
-            "icon_template": "includes/_icon_mountain.html",
+            "icon_template": "includes/_icon_pin.html",
             "checked": True,
         },
     },
@@ -1736,11 +1743,12 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
 
 # Saved tabs ------------------------------------------------------------------
 # SNOW-1479 (the Saved chips of SNOW-1476 before it): the Saved tab's Places /
-# Routes / Trips / Observations icons, the selected one named. ``preview``
-# draws the Trips option whoever is signed in.
+# Routes / Trips / Observations / Downloads icons, the selected one named.
+# Every reader sees all five since SNOW-1518.
 SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Places", "context": {"saved_tab": "places", "preview": True}},
-    {"caption": "Trips", "context": {"saved_tab": "trips", "preview": True}},
+    {"caption": "Places", "context": {"saved_tab": "places"}},
+    {"caption": "Trips", "context": {"saved_tab": "trips"}},
+    {"caption": "Downloads", "context": {"saved_tab": "downloads"}},
 )
 
 
@@ -1748,8 +1756,8 @@ SAVED_TABS_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1479: the + beside the Saved tabs, on every screen since SNOW-1481.
 SAVED_ADD_ROUNDEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Places, Routes, Observations — the panel's own add",
-        "context": {"cta_label": "Add a favourite"},
+        "caption": "Places, Routes, Observations, Downloads — the panel's own add",
+        "context": {"cta_label": "Add a place"},
     },
 )
 
@@ -2382,21 +2390,21 @@ POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 
 UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Favourites panel (no header extra)",
+        "caption": "Places panel (no header extra)",
         "context": {
-            "title": "Favourites",
-            "icon_template": "includes/_icon_favourite.html",
-            "context_line": "Favourites are private and not shared.",
+            "title": "Places",
+            "icon_template": "includes/_icon_pin.html",
+            "context_line": "Places are private and not shared.",
             "section_label": "Places",
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
-            "cta_label": "Add a favourite",
+            "cta_label": "Add a place",
             "toggle_id": "component-library-ugc-panel-toggle-favourites",
         },
     },
     {
         "caption": "Downloads panel (budget block in the header slot)",
         "context": {
-            "title": "Your downloads",
+            "title": "Downloads",
             "icon_template": "includes/_icon_downloads.html",
             "context_line": (
                 "Your areas follow your account. The map data and the budget "
@@ -2408,7 +2416,7 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
             # SNOW-1414: the second way to add, above the panel's own button.
             "foot_template": "public/partials/_map_downloads_add_region.html",
-            "cta_label": "Download a custom area",
+            "cta_label": "Download an area",
             "toggle_id": "component-library-ugc-panel-toggle-downloads",
         },
     },
@@ -2678,7 +2686,7 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
 PANEL_ADD_BUTTON_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "The panel's own add (data-panel-add)",
-        "context": {"label": "Download a custom area", "hook": "panel-add"},
+        "context": {"label": "Download an area", "hook": "panel-add"},
     },
     {
         "caption": "A second way to add, in a panel's foot (data-panel-add-region)",
@@ -3857,6 +3865,25 @@ MAP_ZOOM_CONTROL_VARIANTS: tuple[dict[str, Any], ...] = (
     _zoom_variant("At the maximum zoom (z18) — + disabled", 18),
     _zoom_variant("At the minimum zoom (z4) — − disabled", 4),
     _zoom_variant("DEBUG — with the camera zoom line", 12.47, debug=True),
+)
+
+# ── Map Saved rail (SNOW-1520) ──────────────────────────────────────────────
+# One roundel per Saved tab down the map's left side, or, on a viewport 600px
+# high or less, one star that opens them as a row. On /map/
+# static/js/saved_flyout.js sets the mode; here each variant does.
+MAP_SAVED_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Rail — the five where they fit, Places to Downloads",
+        "context": {"saved_rail_mode": "rail"},
+    },
+    {
+        "caption": "Flyout, folded — the star alone on a short viewport",
+        "context": {"saved_rail_mode": "flyout"},
+    },
+    {
+        "caption": "Flyout, open — the star inverted and the five as a row",
+        "context": {"saved_rail_mode": "flyout", "saved_rail_open": True},
+    },
 )
 
 # ── Map compass (SNOW-1449) ─────────────────────────────────────────────────

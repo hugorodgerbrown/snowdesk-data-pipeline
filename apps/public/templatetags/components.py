@@ -37,6 +37,13 @@ Registers three template abstractions that replace copy-pasted markup:
   controls are spread across five templates in three apps.  A tag keeps
   that one decision in one place; five copies of the string would drift on
   the first change to any of them.
+
+* ``saved_choices`` — simple tag returning Saved's kinds in their one
+  order (SNOW-1520): Places, Routes, Trips, Observations, Downloads, each
+  with its label and the icon partial it wears.  The Saved tabs
+  (``includes/_saved_tabs.html``) and the map's Saved rail
+  (``public/partials/_map_saved_rail.html``) both loop over it, so the two
+  can never offer a different set or a different order.
 """
 
 from __future__ import annotations
@@ -44,6 +51,7 @@ from __future__ import annotations
 from django import template
 from django.template import Context, Library, Node, TemplateSyntaxError
 from django.utils.html import format_html
+from django.utils.translation import gettext, gettext_noop
 
 register: Library = template.Library()
 
@@ -312,6 +320,37 @@ def roundel_classes(extra: str = "") -> str:
 
     """
     return f"{_ROUNDEL_BASE} {extra}" if extra else _ROUNDEL_BASE
+
+
+# Saved's kinds, in the order the tabs run left to right and the rail top to
+# bottom (SNOW-1520). Every reader is offered all five (SNOW-1518): a list a
+# visitor cannot have asks them to sign in, and Downloads lists what the
+# device holds. So the availability rule is this tuple whole; a kind that
+# one day depends on the reader would be filtered here, once, for both.
+# The labels are marked here and translated per request in the tag.
+_SAVED_CHOICES: tuple[tuple[str, str, str], ...] = (
+    ("places", gettext_noop("Places"), "includes/_icon_pin.html"),
+    ("routes", gettext_noop("Routes"), "includes/_icon_route.html"),
+    ("trips", gettext_noop("Trips"), "includes/_icon_trip.html"),
+    ("observations", gettext_noop("Observations"), "includes/_icon_observation.html"),
+    ("downloads", gettext_noop("Downloads"), "includes/_icon_downloads.html"),
+)
+
+
+@register.simple_tag
+def saved_choices() -> list[dict[str, str]]:
+    """Return Saved's kinds in their one order, for the tabs and the rail.
+
+    Returns:
+        One dict per kind: ``value`` (the choice saved_panel.js knows it
+        by), ``label`` (translated now, for the active language) and
+        ``icon_template`` (the glyph the tab and the roundel share).
+
+    """
+    return [
+        {"value": value, "label": gettext(label), "icon_template": icon}
+        for value, label, icon in _SAVED_CHOICES
+    ]
 
 
 @register.simple_tag

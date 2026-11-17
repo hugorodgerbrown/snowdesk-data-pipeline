@@ -5785,6 +5785,11 @@ class TestOnTheGround:
         content = client.get(url).content.decode()
 
         assert 'data-testid="on-the-ground"' in content
+        # SNOW-1522: headed with the map's one name for reports.
+        assert re.search(
+            r'data-testid="on-the-ground-heading"\s*>Observations<', content
+        )
+        assert "On the ground" not in content
         assert "Live today" not in content
         assert "Recent" in content
         assert content.count('data-testid="on-the-ground-row"') == 2

@@ -49,15 +49,16 @@ document.body.innerHTML = `
         <div data-route-rail-actions>
           <div data-overflow-menu>
             <ul role="menu">
-              <li><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
-              <li><button role="menuitem" data-route-rail-share>Share</button></li>
-              <li aria-hidden="true"></li>
-              <li><button role="menuitem" data-row-rename data-route-rename="">Rename</button></li>
-              <li><button role="menuitem" data-route-rail-delete>Delete</button></li>
+              <li><button role="menuitem" data-route-rail-centre>Centre on route</button></li>
+              <li data-route-rail-owner aria-hidden="true"></li>
+              <li data-route-rail-owner><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
+              <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share</button></li>
+              <li data-route-rail-owner aria-hidden="true"></li>
+              <li data-route-rail-owner><button role="menuitem" data-row-rename data-route-rename="">Rename</button></li>
+              <li data-route-rail-owner><button role="menuitem" data-route-rail-delete>Delete</button></li>
             </ul>
           </div>
         </div>
-        <button type="button" data-route-rail-centre aria-label="Centre on route"></button>
         <button type="button" data-route-rail-close aria-label="Close the route profile"></button>
         <p data-route-rail-meta></p>
         <div data-route-rail-claim hidden></div>
@@ -299,23 +300,38 @@ describe('open', () => {
     expect(window.pwaRouteRail.cursor()).toBeNull();
   });
 
-  it('hides the actions menu for a pending share, which has no uuid', () => {
+  // SNOW-1524: Centre on route is anyone's, so every route keeps the menu;
+  // only the owner items go for a route with no uuid.
+  it('keeps the menu for a pending share, with Centre on route alone', () => {
     window.pwaRouteRail.open(feature({ uuid: undefined, token: 'abc', pending: true }));
 
-    expect(rail.querySelector('[data-route-rail-actions]').hidden).toBe(true);
+    expect(rail.querySelector('[data-route-rail-actions]').hidden).toBe(false);
+    expect(visibleMenuItems()).toEqual(['Centre on route']);
+    rail.querySelectorAll('[data-route-rail-owner]').forEach((item) => {
+      expect(item.hidden).toBe(true);
+    });
   });
 
-  it('shows the menu again when an owned route replaces a pending share', () => {
+  it('keeps Centre on route alone for an SAC tour not yet saved', () => {
+    window.pwaRouteRail.open(feature({ uuid: undefined, tour: true, tour_uuid: 'abc' }));
+
+    expect(rail.querySelector('[data-route-rail-actions]').hidden).toBe(false);
+    expect(visibleMenuItems()).toEqual(['Centre on route']);
+  });
+
+  it('shows the owner items again when an owned route replaces a pending share', () => {
     window.pwaRouteRail.open(feature({ uuid: undefined, token: 'abc', pending: true }));
     window.pwaRouteRail.open(feature());
 
     expect(rail.querySelector('[data-route-rail-actions]').hidden).toBe(false);
+    expect(visibleMenuItems()).toHaveLength(5);
   });
 
-  it('offers four items for an owned route, Plan a trip first', () => {
+  it('offers Centre on route then the four owner items for an owned route', () => {
     window.pwaRouteRail.open(feature());
 
     expect(visibleMenuItems()).toEqual([
+      'Centre on route',
       'Plan a trip',
       'Share',
       'Rename',
@@ -353,7 +369,18 @@ describe('open', () => {
     expect(rail.hasAttribute('data-route-tour')).toBe(false);
   });
 
-  it('asks the map to centre on the route, passing the line, and stays open', () => {
+  it('centres a pending share from the menu too', () => {
+    const asked = vi.fn();
+    document.addEventListener('snowdesk:route-rail-centre', asked);
+    window.pwaRouteRail.open(feature({ uuid: undefined, token: 'abc', pending: true }));
+
+    rail.querySelector('[role="menuitem"][data-route-rail-centre]').click();
+
+    expect(asked).toHaveBeenCalledTimes(1);
+    document.removeEventListener('snowdesk:route-rail-centre', asked);
+  });
+
+  it('asks the map to centre on the route from the menu, passing the line, and stays open', () => {
     const asked = vi.fn();
     document.addEventListener('snowdesk:route-rail-centre', asked);
     const route = feature();

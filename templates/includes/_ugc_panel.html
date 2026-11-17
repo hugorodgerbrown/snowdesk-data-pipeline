@@ -103,18 +103,20 @@ Parameters (passed via {% include … with … %}):
                   is the only user: it is the one legitimate per-panel
                   extra, since neither of the other two costs the device
                   anything to hold.
-  saved_tab       (string, optional) — "places", "routes", "trips" or
-                  "observations": this panel's place in Saved. Renders
-                  includes/_saved_tabs.html at the start of the header
+  saved_tab       (string, optional) — "places", "routes", "trips",
+                  "observations" or "downloads": this panel's place in
+                  Saved. Renders includes/_saved_tabs.html in the header
                   (SNOW-1479; the chips under the title block before it,
                   SNOW-1476), on every screen since SNOW-1481. The tabs
                   and the header's + roundel (``header_actions_template``)
-                  head the panel, under the title "Saved items" and its ×
-                  on a phone (SNOW-1486; ``title`` and ``icon_template`` are
-                  not drawn): the context strip, the section label and the
-                  foot, when it holds only the add button, are rendered
-                  ``hidden``. The × shows on every screen. Downloads passes
-                  none: it is not a Saved list.
+                  head the panel, under the star, the title "Saved" and
+                  its × on every screen (SNOW-1518; "Saved items" on a
+                  phone and no title from ``sm`` before it; ``title`` and
+                  ``icon_template`` are not drawn): the context strip, the
+                  section label and the foot, when it holds only the add
+                  button, are rendered ``hidden``. Downloads became the
+                  fifth tab with SNOW-1518; its budget meter
+                  (``header_template``) and foot (``foot_template``) stay.
   cta_label       (string) — the add-CTA's visible, translated label.
                   Required.
   header_actions_template (string, optional) — template path rendered
@@ -156,8 +158,8 @@ state should not have to remember to bring its own.
 <div class="flex min-h-0 flex-1 flex-col gap-4.5">
     <div>
         {% if saved_tab %}
-            {% trans "Saved items" as saved_title %}
-            {% include "includes/_sheet_header.html" with title=saved_title close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template lead_template="includes/_saved_tabs.html" %}
+            {% trans "Saved" as saved_title %}
+            {% include "includes/_sheet_header.html" with title=saved_title icon_template="includes/_icon_favourite.html" close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template lead_template="includes/_saved_tabs.html" %}
         {% else %}
             {% include "includes/_sheet_header.html" with title=title icon_template=icon_template close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template %}
         {% endif %}

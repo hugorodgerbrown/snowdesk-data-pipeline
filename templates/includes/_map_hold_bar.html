@@ -20,7 +20,8 @@ The × is the shared sheet header's, ``data-action="dismiss"``, so
 static/js/overlays.js closes the sheet and map_hold.js's teardown restores
 the camera. The two buttons are the panel add button's outlined shape
 (includes/_panel_add_button.html) with the glyph of the roundel each hands
-over to: the star for Save pin, the binoculars for Report.
+over to: the Places pin for Save pin (the star until SNOW-1521), the
+binoculars for Report.
 
 No parameters: every string is this partial's own.
 {% endcomment %}
@@ -33,7 +34,7 @@ No parameters: every string is this partial's own.
             data-hold-action="save-pin"
             class='{% button_classes variant="secondary" size="compact" full_width=True %} hover-affordance inline-flex h-11.5 items-center justify-center gap-1.5'
         >
-            {% include "includes/_icon_favourite.html" with size=18 only %}
+            {% include "includes/_icon_pin.html" with size=18 only %}
             {% trans "Save pin" %}
         </button>
         <button

@@ -6,21 +6,29 @@ static/js/map_legend.js shows only while the current view draws it, and
 keeps every key and the sources on a second page, "All keys & sources",
 whose full descriptions are the help page's "Map key" topic. These tests
 pin the server-rendered half: the two pages, the keys and their order, the
-danger scale shown once, the wildlife zones behind their flag, and "Show
-map demo" moved from the card to the "?" menu.
+danger scale shown once, the wildlife zones behind their flag, "Show
+map demo" moved from the card to the "?" menu, and the card's header:
+the shared panel header with the info glyph, "Map key" and ×, at every
+width (SNOW-1517's phone-only ×, made every width by SNOW-1523).
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
+from django.conf import settings
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 from waffle.testutils import override_flag
 
 from tests.factories import UserFactory
+
+#: The map partial the card is rendered from.
+EMBED_TEMPLATE = "apps/map/templates/public/partials/_map_embed.html"
 
 TERRAIN_CLASS_URL = "https://tiles.example.test/terrain-class/{z}/{x}/{y}.png"
 
@@ -126,7 +134,6 @@ class TestTwoPages:
         assert 'data-legend-page="now"' in card
         assert re.search(r'data-legend-panel="now"\s*>', card)
         assert re.search(r'data-legend-panel="all"\s+hidden', card)
-        assert "On the map now" in _panel(_map(), "now")
 
     def test_each_page_leads_to_the_other(self) -> None:
         """The "All keys & sources" button goes on; the back button comes back."""
@@ -137,6 +144,121 @@ class TestTwoPages:
         back = _panel(content, "all")
         assert 'data-legend-go="now"' in back
         assert "aria-label='Back to on the map now'" in back
+
+
+def _phone_spans(css: str) -> list[tuple[int, int]]:
+    """Return the start and end of every phone-width block in a stylesheet.
+
+    Args:
+        css: The stylesheet.
+
+    Returns:
+        One (start, end) offset pair per ``@media (max-width: 639.98px)``.
+
+    """
+    query = "@media (max-width: 639.98px) {"
+    spans, start = [], css.find(query)
+    while start != -1:
+        depth, i = 1, start + len(query)
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[i], 0)
+            i += 1
+        spans.append((start, i))
+        start = css.find(query, i)
+    return spans
+
+
+@pytest.mark.django_db
+class TestTheHeader:
+    """SNOW-1523: the shared panel header, above both pages, every width.
+
+    SNOW-1517 gave the card a phone-only ×; this ticket makes the header
+    every roundel's panel shares: the info glyph, "Map key" and ×.
+    """
+
+    def _head(self) -> str:
+        card = _card(_map())
+        head = card[card.index('class="map-legend-card-head"') :]
+        return head[: head.index('data-legend-panel="now"')]
+
+    def test_the_card_carries_the_shared_header(self) -> None:
+        """The info glyph, then "Map key", then a × the card closes on."""
+        head = self._head()
+        icon = render_to_string("includes/_icon_info.html", {"size": 22})
+        assert icon in head
+        title = re.search(r'text-lg font-semibold text-text-1"\s*>\s*Map key\s*<', head)
+        assert title
+        assert head.index(icon) < title.start()
+        button = re.search(r"<button[^>]*data-action=\"legend-close\"[^>]*>", head)
+        assert button
+        assert 'type="button"' in button[0]
+        assert 'aria-label="Close map key"' in button[0]
+        assert title.start() < button.start()
+
+    def test_the_header_sits_outside_both_pages(self) -> None:
+        """Above "On the map now" and "All keys & sources", in neither."""
+        content = _map()
+        card = _card(content)
+        assert card.index("map-legend-card-head") < card.index(
+            'data-legend-panel="now"'
+        )
+        for page in ("now", "all"):
+            assert 'data-action="legend-close"' not in _panel(content, page)
+            assert ">Map key<" not in _panel(content, page)
+
+    def test_the_old_eyebrow_is_gone(self) -> None:
+        """No "On the map now" label on the first page."""
+        now = _panel(_map(), "now")
+        assert "On the map now" not in now
+        assert "map-legend-eyebrow" not in now
+
+    def test_the_header_shows_at_every_width(self) -> None:
+        """Nothing hides the head or its ×, and it is pinned everywhere."""
+        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        assert "map-legend-close" not in css
+        assert "basemap-menu-close" not in css
+        head = re.search(r"\n\.map-legend-card-head \{([^}]*)\}", css)
+        assert head
+        assert "position: sticky;" in head[1]
+        assert "display: none" not in head[1]
+        spans = _phone_spans(css)
+        for match in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
+            if re.search(r"\.map-legend-card-head\b", match[1]):
+                assert "display: none" not in match[2], match[1].strip()
+                if any(a < match.start() < b for a, b in spans):
+                    # A phone rule only repaints it on the opaque card.
+                    assert "position" not in match[2], match[1].strip()
+
+    def test_the_second_page_head_stops_under_it(self) -> None:
+        """The pinned "All keys & sources" head sits under the card's head."""
+        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        rule = re.search(
+            r"\n\.map-legend-all-head \{\s*position: sticky;([^}]*)\}", css
+        )
+        assert rule
+        assert "top: 54px;" in rule[1]
+
+    def test_the_closed_card_is_out_of_the_tab_order(self) -> None:
+        """Hidden once closed at every width, not only on a phone."""
+        css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        spans = _phone_spans(css)
+        closed = re.search(r"\n\.map-legend-card \{[^}]*visibility: hidden;", css)
+        assert closed
+        assert not any(a < closed.start() < b for a, b in spans)
+        opened = re.search(
+            r'\n\.map-legend\[data-state="expanded"\] \.map-legend-card \{[^}]*'
+            r"visibility: visible;",
+            css,
+        )
+        assert opened
+        assert not any(a < opened.start() < b for a, b in spans)
+
+    def test_the_title_is_translated(self) -> None:
+        """Its name is a catalogue string, not a literal in the markup."""
+        template = Path(settings.BASE_DIR, EMBED_TEMPLATE).read_text()
+        assert '{% trans "Map key" as legend_card_title %}' in template
+        catalogue = Path(settings.BASE_DIR, "locale/en/LC_MESSAGES/django.po")
+        assert 'msgid "Map key"' in catalogue.read_text()
 
 
 @pytest.mark.django_db

@@ -100,7 +100,36 @@ class TestTheRailShipsWithTheMap:
         """The identity block opens with the ``Route`` eyebrow (SNOW-1045)."""
         rail = _rail(_home(client))
 
-        assert re.search(r'id="route-rail-eyebrow"\s*>\s*Route\s*<', rail)
+        eyebrow = re.search(r'<p\b[^>]*id="route-rail-eyebrow"[^>]*>\s*Route\s*<', rail)
+        assert eyebrow is not None
+        assert 'data-testid="sheet-kind"' in eyebrow.group(0)
+
+    def test_the_header_is_every_object_sheets(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, the menu, ×."""
+        rail = _rail(_home(client))
+
+        assert 'data-testid="route-tile"' in rail
+        assert (
+            rail.index('data-testid="route-tile"')
+            < rail.index('id="route-rail-eyebrow"')
+            < rail.index("data-route-rail-name")
+            < rail.index("data-route-rail-meta")
+            < rail.index("data-overflow-menu")
+            < rail.index("data-route-rail-close")
+        )
+        title = re.search(r"<h2\b[^>]*data-route-rail-title[^>]*>", rail)
+        assert title is not None
+        assert "text-lg" in title.group(0)
+
+    def test_it_opens_at_half(self, client: Client) -> None:
+        """SNOW-1524: every object sheet opens at half; the route's did."""
+        assert 'data-detent-initial="half"' in _opening_tag(_rail(_home(client)))
+
+    def test_the_meta_line_is_not_its_own_peek(self, client: Client) -> None:
+        """SNOW-1524: the rail peeks at the shared height, like every sheet."""
+        meta = re.search(r"<p\b[^>]*data-route-rail-meta[^>]*>", _rail(_home(client)))
+        assert meta is not None
+        assert "data-sheet-peek" not in meta.group(0)
 
     def test_it_is_one_column_name_meta_then_profile(self, client: Client) -> None:
         """SNOW-1065: one layout at every width — title, subtitle, lane."""
@@ -306,6 +335,28 @@ class TestTheActionsAreAMenu:
             assert exact.search(menu.group(0))
             assert not exact.search(outside)
 
+    def test_no_bullseye_beside_the_menu(self, client: Client) -> None:
+        """SNOW-1524: the header holds one action; Centre is in the menu."""
+        rail = _rail(_home(client))
+        menu = _MENU_RE.search(rail)
+        assert menu is not None
+
+        outside = rail.replace(menu.group(0), "")
+        assert "data-route-rail-centre" not in outside
+        assert "data-route-rail-centre" in menu.group(0)
+
+    def test_centre_on_route_leads_the_menu_for_everyone(self, client: Client) -> None:
+        """Centre is anyone's: it carries no owner hook, and comes first."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+
+        items = re.findall(r"<li\b[^>]*>", menu.group(0))
+        assert "data-route-rail-owner" not in items[0]
+        assert all("data-route-rail-owner" in item for item in items[1:])
+        assert menu.group(0).index("Centre on route") < menu.group(0).index(
+            "Plan a trip"
+        )
+
     def test_the_order_is_the_routes_rows(self, client: Client) -> None:
         """Plan a trip → Share → Rename → Delete (SNOW-1095)."""
         menu = _MENU_RE.search(_rail(_home(client)))
@@ -493,26 +544,25 @@ class TestTheRouteOpenFurniture:
         assert all(":root[data-map-sheet='peek']" in sel for sel in column)
 
     def test_a_phone_keeps_locate_layers_and_routes(self) -> None:
-        """Every other button in the "yours" capsule, and the chevron, leave.
+        """Every other roundel in the Saved rail, and its star, leave.
 
-        The "map" capsule (locate and layers) is outside the collapsible
-        group, so nothing here hides it; routes is the one member of the
-        "yours" capsule kept, shown open whatever the chevron's state.
+        The "map" capsule (locate and layers) is never hidden here; Routes is
+        the one member of the Saved rail kept (SNOW-1520; of the "yours"
+        capsule before it), shown as a column whatever the rail's mode.
         """
         phone, _rest = _split_phone_blocks(_MAP_CSS.read_text(encoding="utf-8"))
         rules = _rules(phone)
         hidden = [sel for sel, body in rules if "display: none" in body]
         joined = " ".join(hidden)
-        assert ".map-controls-toggle" in joined
-        assert (
-            ".map-controls-collapsible-inner > :not(.map-utility-pill--route)" in joined
-        )
+        assert "#map-saved-row > :not(.map-utility-pill--routes)" in joined
+        assert ".map-utility-pill--saved-star" in joined
         for kept in ("#locate-toggle", "map-utility-pill--locate", "basemap-pill"):
             assert kept not in joined, kept
         assert "map-control-group-map" not in joined
-        # One button's height, plus the capsule's 1px of border.
-        opened = dict(rules)["#map[data-route-rail-open] #map-controls-collapsible"]
-        assert "calc(var(--map-control-lg) + 1px)" in opened
+        assert "map-controls-toggle" not in _MAP_CSS.read_text(encoding="utf-8")
+        shown = dict(rules)["#map[data-route-rail-open] #map-saved-row"]
+        assert "display: flex" in shown
+        assert "flex-direction: column" in shown
 
     def test_desktop_withdraws_nothing_but_the_tour_offer(self) -> None:
         """From 640 px every control returns; the tour offer is not a control.
@@ -543,7 +593,13 @@ class TestTheRouteOpenFurniture:
             "map-control-group-map",
         ):
             assert re.search(rf'id="{container}"', source), container
-        assert "map-utility-pill--route" in source
+        rail = (partials / "public" / "partials" / "_map_saved_rail.html").read_text(
+            encoding="utf-8"
+        )
+        for container in ("map-saved-rail", "map-saved-row", "map-saved-star"):
+            assert re.search(rf'id="{container}"', rail), container
+        # The Routes pill's class is built from its choice.
+        assert "map-utility-pill--{{ choice.value }}" in rail
 
     def test_the_panel_and_its_leader_stay(self) -> None:
         """What the reader is using now is never among the hidden."""

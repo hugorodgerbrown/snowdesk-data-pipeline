@@ -15,7 +15,7 @@ Covers:
   - On the map the Help tab's "?" menu carries the Map key and the legal
     line, only in the installed app (`app-only`); the layers menu's
     Downloaded areas row opens the downloads sheet; the Saved tabs
-    (four icons) and a + roundel head each of the four Saved sheets,
+    (five icons) and a + roundel head each of the five Saved sheets,
     `app-only`, and each + carries its tab's hook — Trips' + a picker of
     the reader's routes, with its strings and item template; nothing in a
     Saved sheet is `app-hidden` (SNOW-1486); the Today tab carries the
@@ -57,7 +57,10 @@ SAVED_SHEETS = {
     "routes": "route-list-template",
     "trips": "trips-sheet-template",
     "observations": "report-list-template",
+    # SNOW-1518: Downloads, the fifth Saved tab.
+    "downloads": "map-downloads-body-template",
 }
+FIVE_TABS = ["places", "routes", "trips", "observations", "downloads"]
 
 
 def _template(content: str, template_id: str) -> str:
@@ -298,7 +301,7 @@ class TestOnTheMap:
         footer = content[content.index('data-testid="site-footer"') :]
         assert f'href="{reverse("public:help")}"' in footer
 
-    def test_each_saved_sheet_carries_the_four_tabs_on_its_own(
+    def test_each_saved_sheet_carries_the_five_tabs_on_its_own(
         self, client: Client
     ) -> None:
         client.force_login(UserFactory.create())
@@ -313,7 +316,7 @@ class TestOnTheMap:
             # SNOW-1481: on every screen, not only in the app.
             assert "app-only" not in row, current
             values = re.findall(r'name="saved-tab"\s+value="(\w+)"', row)
-            assert values == ["places", "routes", "trips", "observations"]
+            assert values == FIVE_TABS
             checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', row)
             assert checked == [current]
 
@@ -337,12 +340,13 @@ class TestOnTheMap:
             options = re.findall(
                 r'<label class="group cursor-pointer">.*?</label>', row, re.S
             )
-            assert len(options) == 4, current
+            assert len(options) == 5, current
             for option in options:
                 value = re.search(r'value="(\w+)"', option)
                 assert value
                 name = re.search(
-                    r'<span class="([^"]*)">[^<]+</span>\s*</span>', option
+                    r'<span class="([^"]*)" data-segmented-label>[^<]+</span>\s*</span>',
+                    option,
                 )
                 assert name, option
                 assert name.group(1).split() == [
@@ -353,24 +357,67 @@ class TestOnTheMap:
                     value.group(1) == current
                 ), (current, value.group(1))
 
-    def test_a_signed_out_reader_gets_no_trips_tab(self, client: Client) -> None:
-        """No #trips-sheet for a visitor, so no Trips option to check."""
+    def test_a_tight_row_hides_the_checked_name_too(self) -> None:
+        """SNOW-1518: short of room, the fill alone marks the checked tab.
+
+        static/js/saved_panel.js marks the row `data-tabs-tight` (tested in
+        tests/js/test_saved_panel.js); map.css then hides the checked name
+        as `sr-only` does, so it stays the radio's accessible name, and lets
+        the options narrow so nothing overflows the row. Not under a media
+        query: the row is measured on every screen.
+        """
+        map_css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
+        hide = re.search(
+            r"^\[data-saved-tab-row\]\[data-tabs-tight\] \[data-segmented-label\] \{([^}]*)\}",
+            map_css,
+            re.M,
+        )
+        assert hide, "no tight-row rule at the top level of map.css"
+        for declaration in (
+            "position: absolute",
+            "width: 1px",
+            "height: 1px",
+            "overflow: hidden",
+            "clip-path: inset(50%)",
+            "white-space: nowrap",
+        ):
+            assert declaration in hide.group(1), declaration
+        assert re.search(
+            r"^\[data-saved-tab-row\]\[data-tabs-tight\] \[data-saved-tabs-track\] \{\s*max-width: 100%;",
+            map_css,
+            re.M,
+        )
+
+    def test_the_tabs_carry_the_hooks_the_fit_reads(self, client: Client) -> None:
+        """The track and each name carry the hooks saved_panel.js and map.css use."""
+        client.force_login(UserFactory.create())
+
+        content = client.get(reverse("public:map")).content.decode()
+
+        for current, template_id in SAVED_SHEETS.items():
+            body = _template(content, template_id)
+            [row] = re.findall(
+                r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", body, re.S
+            )
+            assert row.count("data-saved-tabs-track") == 1, current
+            assert row.count("data-segmented-label") == 5, current
+
+    def test_a_signed_out_reader_gets_all_five_tabs(self, client: Client) -> None:
+        """SNOW-1518: a visitor sees Places to Downloads, Trips included."""
         content = client.get(reverse("public:map")).content.decode()
 
         rows = re.findall(r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", content, re.S)
-        assert rows
+        assert len(rows) == len(SAVED_SHEETS)
         for row in rows:
             values = re.findall(r'name="saved-tab"\s+value="(\w+)"', row)
-            assert values == ["places", "routes", "observations"]
+            assert values == FIVE_TABS
 
-    def test_the_header_is_saved_items_over_the_tabs_and_plus(
-        self, client: Client
-    ) -> None:
-        """Context line and section label hidden; "Saved items" and × shown.
+    def test_the_header_is_saved_over_the_tabs_and_plus(self, client: Client) -> None:
+        """Context line and section label hidden; the star, "Saved" and × shown.
 
-        SNOW-1486: nothing is `app-hidden` — the × closes Saved in the app as
-        in a phone browser — and the title, "Saved items", is drawn on a
-        phone only (from sm the header is the tabs, + and × row).
+        SNOW-1518: one header on every screen and in the app, the star and
+        "Saved" beside the ×, with nothing `app-hidden` or `sm:hidden`.
+        Downloads has no section label: its group headings are its own.
         """
         client.force_login(UserFactory.create())
 
@@ -378,12 +425,15 @@ class TestOnTheMap:
 
         for current, template_id in SAVED_SHEETS.items():
             body = _template(content, template_id)
-            assert "Saved items" in body, current
+            assert "Saved items" not in body, current
+            assert re.search(r">\s*Saved\s*</span>", body), current
             close = re.search(r'<button[^>]*data-action="dismiss"[^>]*>', body, re.S)
             assert close, current
+            assert "sm:hidden" not in close.group(0), current
             assert "app-hidden" not in body, current
             assert re.search(r'<p hidden class="-mt-1.5 px-2', body), current
-            assert re.search(r'class="[^"]*hidden pb-1 font-medium', body), current
+            if current != "downloads":
+                assert re.search(r'class="[^"]*hidden pb-1 font-medium', body), current
 
     def test_each_tabs_plus_carries_its_hook(self, client: Client) -> None:
         client.force_login(UserFactory.create())
@@ -403,6 +453,8 @@ class TestOnTheMap:
         assert "data-panel-add" in plus(SAVED_SHEETS["observations"])
         # Routes without route drawing: the + uploads, as the foot's button.
         assert "data-panel-add" in plus(SAVED_SHEETS["routes"])
+        # SNOW-1518: Downloads' + frames a custom area, as its foot's does.
+        assert "data-panel-add" in plus(SAVED_SHEETS["downloads"])
 
     def test_trips_plus_is_a_picker_of_the_readers_routes(self, client: Client) -> None:
         """A + named "Plan a trip" opens "Plan a trip from", on every screen."""
@@ -478,13 +530,28 @@ class TestOnTheMap:
             assert re.search(r"\bhidden\b", foot.group(0)), template_id
             assert "app-hidden" not in foot.group(0), template_id
 
-    def test_the_trips_sheet_is_for_a_signed_in_reader(self, client: Client) -> None:
+    def test_the_trips_sheet_renders_for_every_reader(self, client: Client) -> None:
+        """SNOW-1518: signed out, Trips is a sign-in prompt and lists nothing."""
         content = client.get(reverse("public:map")).content.decode()
-        assert 'id="trips-sheet-template"' not in content
+        body = _template(content, SAVED_SHEETS["trips"])
+        rows = re.search(r"<div\s+data-trips-rows[^>]*>", body, re.S)
+        assert rows
+        assert 'data-trips-eligible="false"' in rows.group(0)
+        assert f'data-signin-url="{reverse("accounts:sign_in")}"' in rows.group(0)
+        strings = _template(content, "trips-strings-template")
+        assert 'data-string="signin-prompt">Sign in to see your trips.<' in strings
+        assert 'data-string="signin-cta">Sign in<' in strings
         client.force_login(UserFactory.create())
         content = client.get(reverse("public:map")).content.decode()
         assert 'id="trips-sheet"' in content
         assert reverse("trips:panel_list") in content
+        rows = re.search(
+            r"<div\s+data-trips-rows[^>]*>",
+            _template(content, SAVED_SHEETS["trips"]),
+            re.S,
+        )
+        assert rows
+        assert 'data-trips-eligible="true"' in rows.group(0)
 
     def test_the_script_is_in_the_map_bundle(self) -> None:
         bundle = Path(
@@ -493,7 +560,7 @@ class TestOnTheMap:
         assert "app_tabbar.js" in bundle
         assert "trips_panel.js" in bundle
         assert bundle.index("trips_panel.js") < bundle.index("app_tabbar.js")
-        # SNOW-1481: Saved after the four sheets, before the bar that calls it.
+        # SNOW-1481: Saved after the five sheets, before the bar that calls it.
         scripts = [
             line.strip()
             for line in bundle.splitlines()
@@ -505,9 +572,12 @@ class TestOnTheMap:
             "routes.js",
             "trips_panel.js",
             "report.js",
+            "map_downloads_manager.js",
         ):
             assert scripts.index(sheet_script) < saved
-        assert saved == scripts.index("app_tabbar.js") - 1
+        # SNOW-1520: the rail's flyout sits between, after the Saved it asks.
+        assert scripts.index("saved_flyout.js") == saved + 1
+        assert saved == scripts.index("app_tabbar.js") - 2
 
 
 class TestTheStateTag:
@@ -665,6 +735,74 @@ class TestTheGate:
         assert "75dvh" not in gated
         assert "50dvh" not in gated
 
+    def _phone_blocks(self) -> list[str]:
+        """Return the body of every phone-width block in map.css."""
+        query = "@media (max-width: 639.98px) {"
+        out = []
+        start = self.map_css.find(query)
+        while start != -1:
+            depth, i = 1, start + len(query)
+            while depth:
+                depth += {"{": 1, "}": -1}.get(self.map_css[i], 0)
+                i += 1
+            out.append(self.map_css[start + len(query) : i - 1])
+            start = self.map_css.find(query, i)
+        return out
+
+    def test_layers_and_the_map_key_are_the_phone_card(self) -> None:
+        """SNOW-1517: both roundel panels join the shared card on a phone.
+
+        The layers menu (#basemap-menu) and the map key (#map-legend-card)
+        take the card's insets, cap, corners and shadow from the shared
+        rule, fixed to the viewport, and set no phone height of their own.
+        """
+        block = self._phone_card_block()
+        assert re.search(
+            r"#basemap-menu,\s*#map-legend-card,\s*\[data-detents\],\s*#map-help-menu \{"
+            r"\s*left: var\(--map-edge-inset-left\);"
+            r"\s*right: var\(--map-edge-inset-right\);"
+            r"\s*bottom: var\(--map-edge-inset-bottom\);",
+            block,
+        )
+        assert re.search(
+            r"#basemap-menu,\s*#map-legend-card,\s*\[data-detents\],"
+            r"\s*#map-help-menu > \.map-tour-offer-card \{\s*max-height: var\(--map-sheet-room\);",
+            block,
+        )
+        panel = re.compile(r"[#.](?:basemap-menu|map-legend-card)(?![-\w])")
+        fixed = {"basemap-menu": False, "map-legend-card": False}
+        for css in self._phone_blocks():
+            for match in re.finditer(r"(?P<sel>[^{}]*)\{(?P<body>[^{}]*)\}", css):
+                selector = match["sel"]
+                if not panel.search(selector) or "[data-detents]" in selector:
+                    continue
+                props = [
+                    line.strip().split(":", 1)[0]
+                    for line in match["body"].splitlines()
+                    if ":" in line
+                ]
+                assert "height" not in props, selector.strip()
+                assert "max-height" not in props, selector.strip()
+                if "position: fixed;" in match["body"]:
+                    for name in fixed:
+                        if re.search(rf"[#.]{name}(?![-\w])", selector):
+                            fixed[name] = True
+        assert fixed == {"basemap-menu": True, "map-legend-card": True}
+
+    def test_layers_and_the_map_key_paint_over_the_roundels(self) -> None:
+        """SNOW-1517: each card covers the roundel column on a phone.
+
+        The layers menu states its z-index rather than relying on document
+        order. The map key cannot lift itself out of .map-legend (z-index 3,
+        under the right-hand column's 4), so the open cluster rises.
+        """
+        phone = "\n".join(self._phone_blocks())
+        assert re.search(r"[#.]basemap-menu \{[^}]*z-index: var\(--z-popup\);", phone)
+        assert re.search(
+            r'\.map-legend\[data-state="expanded"\] \{[^}]*z-index: var\(--z-popup\);',
+            phone,
+        )
+
     def test_no_sheet_is_flush_to_the_foot(self) -> None:
         """The object sheets were flush, full-width, until 15 Nov 2026."""
         assert not re.search(
@@ -678,7 +816,7 @@ class TestTheGate:
     def test_the_gate_keeps_no_sheet_rule(self) -> None:
         """SNOW-1486: no full-height Saved rule and no right-aligned "?" menu.
 
-        The four Saved sheets lost their `top: …56px` rule and the two
+        The Saved sheets (four then) lost their `top: …56px` rule and the two
         `top: auto` releases; the "?" menu its right-hand corner; the object
         sheets their own bar offset once every sheet became the inset card,
         whose bottom inset already clears the bar (15 Nov 2026).
@@ -704,13 +842,13 @@ class TestTheGate:
         )
         assert "[data-tab-open] {" not in _gated_blocks(self.map_css)
 
-    def test_the_star_is_filled_while_saved_is_open(self) -> None:
-        """Both glyphs are drawn; aria-expanded picks one (SNOW-1481)."""
+    def test_the_star_inverts_rather_than_fills_while_saved_is_open(self) -> None:
+        """SNOW-1516 dropped SNOW-1481's filled star: the open roundel inverts."""
+        assert "map-saved-star--filled" not in self.map_css
         assert re.search(
-            r"#favourite-add-btn\[aria-expanded='true'\] \.map-saved-star--filled \{\s*display: block;",
+            r":is\([^)]*#favourite-add-btn[^)]*\)\[aria-expanded=\"true\"\] \{",
             self.map_css,
         )
-        assert "#favourite-add-btn .map-saved-star--filled," in self.map_css
 
     def test_a_tab_panels_list_runs_down_to_its_foot(self) -> None:
         """No gap and blank card under a long list (SNOW-1479).
@@ -769,11 +907,15 @@ class TestTheGate:
     def test_the_map_hides_its_roundels_only_under_the_gate(self) -> None:
         gated = _gated_blocks(self.map_css)
         assert "#map-today-panel-toggle" in gated
-        assert "#map-controls-collapsible" in gated
+        # SNOW-1520: the Saved rail, which the Saved tab replaces.
+        assert "#map-saved-rail" in gated
         assert "#map-help-toggle" in gated
         assert "#map-legend-toggle" in gated
-        assert ".map-legend > #map-legend-card" in gated
         assert "--app-tabbar-h" in gated
+
+    def test_the_map_key_keeps_no_right_hand_corner_in_the_app(self) -> None:
+        """SNOW-1517: the app's map key is the phone card, as in a browser."""
+        assert "#map-legend-card" not in _gated_blocks(self.map_css)
 
     def test_the_tab_swap_is_gone(self) -> None:
         """SNOW-1486: no `data-tab-swap` rule or its keyframes remain."""

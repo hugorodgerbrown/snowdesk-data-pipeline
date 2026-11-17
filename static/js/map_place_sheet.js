@@ -1,22 +1,29 @@
 /*
  * static/js/map_place_sheet.js — the place sheet a resort or pin tap opens
- * (SNOW-1100; a resort's on every width since SNOW-1161).
+ * (SNOW-1100; a resort's on every width since SNOW-1161, a saved pin's
+ * since SNOW-1519).
  *
  * A tap on a resort pin or a saved pin opened a 320px popup anchored above
- * it (map.js's mountDetailPopup), which on a phone covered the ground around
+ * it, which on a phone covered the ground around
  * the place the reader had asked about. On a phone the tap now opens
- * #place-sheet at PEEK — the region's danger tile, the place's name, the
- * region, and the place's actions — which leaves that ground in view;
- * dragging up reveals the day's weather (HALF) and the region's problems
- * and the links onward (FULL). The detents are SNOW-1097's, bound by
+ * #place-sheet at HALF (every kind since SNOW-1524) — the header (the
+ * place's tile, kind, name, one detail line and its action), then the
+ * bulletin and the day's weather — over a map it leaves room on; dragging
+ * up reveals the region's problems and the links onward (FULL), and down
+ * leaves the header alone (PEEK). The detents are SNOW-1097's, bound by
  * `window.MapSheet.attach` because the partial declares them.
  *
  * A RESORT OPENS HERE ON A DESKTOP TOO (SNOW-1161). There the sheet is the
  * inset panel `_overlay_sheet.html` draws at `sm` and up, with no detents.
  * The resort popup map.js anchored there described a resort a third way —
  * no danger, no weather, a third Save control — and was retired; see
- * docs/decisions/the-map-opens-a-resort-in-the-sheet.md. A saved pin keeps
- * its desktop popup, so for a pin this module still answers on a phone only.
+ * docs/decisions/the-map-opens-a-resort-in-the-sheet.md.
+ *
+ * A SAVED PIN OPENS HERE ON A DESKTOP TOO (SNOW-1519). Its desktop popup
+ * showed the name, the saved time and ×, and nothing else; the sheet has
+ * the same "…" menu the phone's has. So this module answers for every kind
+ * it can load — a resort, a saved pin, the reader's location — at every
+ * width, and declines anything else.
  *
  * map.js decides which surface a tap opens and calls
  * `window.pwaPlaceSheet.open({kind, id, name, createdAt})`; this module
@@ -58,8 +65,8 @@
  * the reader and that day: the request carries the map's day (`?d=`), and
  * the service worker answers it from the copy stamped for whoever is signed
  * in ('private-partial' in basemap_cache_core.js). A day the device does not
- * hold falls back to the pin's name and saved time, the popup's own
- * content, which the map holds without a request, and says the day is not
+ * hold falls back to the pin's name and saved time, which the map holds
+ * without a request, and says the day is not
  * downloaded.
  *
  * "FULL FORECAST" OPENS THE MAP'S WEATHER SHEET (SNOW-1313), online and
@@ -109,7 +116,6 @@
   const FAVOURITE_URL = mapEl.dataset.favouriteSheetUrl || '';
   const LOCATION_URL = mapEl.dataset.locationSheetUrl || '';
   const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-  const DESKTOP_QUERY = '(min-width: 640px)';
 
   const STRINGS = self.pwaStrings.read('place-sheet-strings-template', {
     loading: 'Loading place details…',
@@ -190,9 +196,6 @@
     const scrubber = document.getElementById('season-scrubber');
     return (scrubber && scrubber.dataset.today) || dateKey;
   };
-
-  const isPhone = () =>
-    typeof window.matchMedia !== 'function' || !window.matchMedia(DESKTOP_QUERY).matches;
 
   /**
    * Replace the sheet's body with a heading and an optional line, both
@@ -387,7 +390,7 @@
       .catch((err) => {
         settled();
         if (!ask.isCurrent() || !controller.isOpen() || playback.isAbort(err)) return;
-        // Offline, a saved pin still has what its popup showed: its name
+        // Offline, a saved pin still has what the map holds for it: its name
         // and when it was saved, both on the feature the map holds.
         if (current && current.kind === 'favourite') {
           const saved = window.snowdeskMapFormat?.relativeTime?.(current.createdAt || '') || '';
@@ -412,14 +415,14 @@
   };
 
   /**
-   * Whether this sheet answers for a kind of place at the current width: a
-   * resort on every width (SNOW-1161), a saved pin on a phone only.
+   * Whether this sheet answers for a kind of place: the three kinds `load`
+   * can read, on every width (SNOW-1161, SNOW-1395, SNOW-1519).
    *
    * @param {?{kind: string}} which
    * @returns {boolean}
    */
   const takes = (which) =>
-    !!which && (which.kind === 'resort' || which.kind === 'location' || isPhone());
+    !!which && (which.kind === 'resort' || which.kind === 'location' || which.kind === 'favourite');
 
   /**
    * Open the sheet for one place.
@@ -454,11 +457,9 @@
       load();
     }
     if (!controller.isOpen()) {
-      // A resort opens at HALF — its name, the day, the bulletin and
-      // today's weather — and a saved pin at PEEK (Hugo, 27 Oct 2026).
-      // SNOW-1395: the reader's own location opens at HALF too — the ground,
-      // the bulletin and the weather are what the tap asked for.
-      sheet.setAttribute('data-detent-initial', next.kind === 'favourite' ? 'peek' : 'half');
+      // Every kind opens at HALF, the surface's `initial` (SNOW-1524; a
+      // saved pin opened at PEEK until then): a tap shows what it asked
+      // for — the bulletin and the day's weather — at once.
       controller.open({ awaiting: !playback.isPlaying() });
     }
     return true;
@@ -719,12 +720,6 @@
     if (!pendingRefresh) return;
     pendingRefresh = false;
     load();
-  });
-
-  // A saved pin's sheet is the phone's; widening past `sm` hands it back
-  // to the popup. A resort's stays open as the desktop panel.
-  window.addEventListener('resize', () => {
-    if (controller.isOpen() && !takes(place)) close();
   });
 
   window.pwaPlaceSheet = Object.freeze({

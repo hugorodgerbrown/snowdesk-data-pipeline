@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-17
 ---
 
 # Map page — functional specification
@@ -48,12 +48,12 @@ bulletin" link — is gone: a region tap opened nothing on a desktop while a
 resort or a weather tap opened the panel, which read as two maps. With
 the dropdown gone the chip was a label, so it is not drawn on any width
 now (see below) and the sheet is the surface that names what is selected. It slides up from the foot and opens
-at **peek**, one compact row in the manner of Google Maps' peek: the
-danger tile, the region's name, and under it the search row's flag and
-region code with the day's level and the area name (no date — the date
-control says that), beside the pin and download controls at 32px and the
-×. Peek keeps the selected ground in view; that was the complaint that
-removed the old popup. Under the peek row is the bulletin page's own body
+at **half** (SNOW-1524, as every object sheet does: a tap shows the day's
+bulletin at once). Its **peek** is the header every object sheet draws:
+the danger tile, the "Avalanche region" kind line, the region's name and
+under it where the region is, then one "…" menu (Save, Download, Share)
+and the ×. Share hands over the region's evergreen page, which always
+shows its latest bulletin. Under the peek row is the bulletin page's own body
 for the day (SNOW-1164, [why](decisions/the-sheet-is-the-page.md)):
 **half** shows where the region is and the top of it, **full** scrolls the
 whole of it — the day summary, the risk profile, the problems, the
@@ -62,7 +62,7 @@ desktop the same body scrolls inside the panel. There is no link on to
 the bulletin page: the sheet is the page. A
 day with no bulletin has nothing for full to reveal, so the sheet stops at
 half. While it is open it follows the selection and the
-day, and deselecting the region closes it. Its pin and download buttons
+day, and deselecting the region closes it. Its menu's Save and Download
 press the ribbon's roundels, so each keeps one owner.
 
 **The top row is search** (Hugo, 16 Oct 2026 on a phone; SNOW-1173 on a
@@ -242,10 +242,12 @@ track a specific location — a col, a slope, a hut, a chosen line — and
 return to it across sessions. It is the user's own private data.
 
 - **What it shows.** A `★` marker at the saved point, labelled with the
-  user's chosen name. On a desktop, tapping it opens a pinned popup holding
-  the name and when it was saved (SNOW-658) — nothing else; the point's
-  weather page is one tap from Saved › Places. On a phone (below
-  640px) the tap opens the **place sheet** (SNOW-1100) instead, at peek:
+  user's chosen name. Tapping it opens the **place sheet** on every width
+  (SNOW-1100 on a phone; SNOW-1519 on a desktop, which retired the small
+  popup that held only the name and when it was saved). On a desktop it is
+  the inset panel docked left under the search pill, with no detents, as
+  a resort's is; on a phone (below 640px) it opens at half (SNOW-1524),
+  under the header every object sheet draws:
   the region's danger tile, the pin's name over the region's code, level
   and name, the panel row's own "…" menu (Share → Rename → Delete, acting
   from inside the sheet) and the ×. Half adds the day's weather at the
@@ -259,20 +261,22 @@ return to it across sessions. It is the user's own private data.
   chip's region panel, and SNOW-1173 retired that panel).
 - **Who can use it.** Signed-in users — authentication is the whole gate
   since SNOW-724 retired the rollout flag. Anonymous visitors see the
-  star and Saved, get a sign-in prompt inside it, and their browsers never
+  Saved rail and Saved, get a sign-in prompt inside it, and their browsers never
   fetch the per-user endpoint.
-- **When / how.** The star roundel opens **Saved** (SNOW-1481): Places,
-  Routes, Trips and Observations, the panel the installed app's Saved tab
-  opens, on the tab last used and Places at first, with the star filled
-  while it is open. On a desktop it docks left under search; on a phone it
+- **When / how.** The Places roundel, first in the Saved rail (§3.6a),
+  opens **Saved** at Places (SNOW-1520; the star opened it on the tab last
+  used from SNOW-1481): Places, Routes, Trips, Observations and Downloads,
+  the panel the installed app's Saved tab opens, with the Places roundel
+  inverted while it is open. On a desktop it docks left under search,
+  beside the rail; on a phone it
   is the inset card at half the screen, its handle takes it to three
   quarters, and a drag down or its × closes it
   ([why](decisions/one-sheet-design-on-a-phone.md)). Places' + opens **New
   pin**, a card only as tall as its form so the map and the pin stay in
   view: placing the pin, naming it and Save creates the favourite
   (rate-limited to 10 creates per minute); the × cancels. Renaming, removing and
-  sharing live in Places' row menu, and on a phone in the place sheet's,
-  never in the desktop popup. Offline, Places says it couldn't be loaded
+  sharing live in Places' row menu and in the place sheet's, on every
+  width. Offline, Places says it couldn't be loaded
   rather than showing cached pins.
 - **Default on.** Unlike the public overlays, favourites default to
   _visible_ for eligible users and are fetched at load — it is the user's
@@ -304,7 +308,7 @@ users. They are shown as reference, not as authoritative geography.
   its sheet is open; closing the sheet or opening another place removes
   it, unless it is saved. Search finds any resort. Tapping a drawn dot
   opens the **place sheet** (SNOW-1100; on every width since SNOW-1161,
-  which retired the desktop resort popup): at peek on a phone — the danger
+  which retired the desktop resort popup): at half on a phone (SNOW-1524) — the danger
   tile (an outlined "–" on a day with no bulletin), the resort's name over
   its region, the Save star and the × — and under it the resort page's own
   body for the scrubbed day (SNOW-1164,
@@ -531,8 +535,8 @@ on the scrubbed day (SNOW-973) until SNOW-1062 removed that: the day's
 danger is a map layer (SNOW-979), drawn on the ground around the route
 rather than judged along it.
 
-The resort pin and the favourite pin keep the anchored popup on a desktop,
-and open the place sheet on a phone (SNOW-1100, §3.1). The tap priority puts a route
+The resort pin and the favourite pin open the place sheet on every width
+(SNOW-1100, SNOW-1161, SNOW-1519, §3.1). The tap priority puts a route
 *below* the point markers: where a favourite star or a report flag sits on
 top of a line, the pin wins, because a pin is a smaller and more
 deliberate target.
@@ -699,16 +703,17 @@ verdict, Switzerland only, hatched means no data.
 ## 3.6 What the layer menu lists (SNOW-904, SNOW-1266)
 
 The layer menu (the stacked-layers roundel) is the map's **one control for
-everything it draws**. It is titled "Map layers" and carries a live
-"N layers on" count of the level-one switches that are on. The basemap,
-which has no switch, is never counted.
+everything it draws**. Its header is the one every roundel's panel
+shares (SNOW-1523): the layers glyph, "Layers" and ×, at every width.
+The "N layers on" count it carried until then is gone.
 
 **On/off first, options one level down** (SNOW-1266,
 [why](decisions/the-layers-menu-is-on-off-then-options.md)). Level one has
 one row per layer, in two groups. A row's switch says whether the layer is
 drawn. A row with an arrow also opens its options, on a page of their own
 with a back arrow. Every open starts at level one. On a phone the menu is
-full width with its own ×; on a desktop it sits beside the roundels.
+the bottom card; on a desktop it sits beside the roundels. Its × closes it
+at every width.
 
 | Group | Row | Switch | Options |
 |-------|-----|--------|---------|
@@ -749,39 +754,43 @@ For what the dot on a row means — and why two rows have none — see
 
 ## 3.6a The control column, and what a first visitor gets (SNOW-664)
 
-The bottom-right column is **two glass capsules, 16px apart, and a
-toggle** (`.map-control-group`; why:
-[`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)):
+The bottom-right column is **one glass capsule**, the map
+(`.map-control-group`, `#map-control-group-map`): Locate me
+(`#locate-toggle`), Layers (`#basemap-pill`) and, for a map_3d reader, the
+3D switch. What the reader keeps is the **Saved rail** on the left
+(SNOW-1520; why:
+[`decisions/a-short-viewport-folds-saved-into-a-flyout.md`](decisions/a-short-viewport-folds-saved-into-a-flyout.md)),
+one roundel per Saved tab, top to bottom in the tabs' order:
 
-| Capsule | Control | Visible when minimised |
-|---------|---------|------------------------|
-| the map (`#map-control-group-map`) | Locate me (`#locate-toggle`) | **yes** |
-| the map | Layers (`#basemap-pill`) | **yes** |
-| yours (`#map-control-group-yours`) | Saved, the star (`#favourite-add-btn`, SNOW-1481) | no |
-| yours | Field observations (`#report-btn`) — starts a report in one tap; your reports are in Saved › Observations (SNOW-1481) | no |
-| yours | Routes (`#route-add-btn`, SNOW-686) | no |
-| yours | Downloads (`_map_custom_download_control.html` — opens the downloads sheet, SNOW-634) | no |
-| foot | Expand / collapse toggle (`#map-controls-toggle`) | **yes** |
+| Saved rail (`#map-saved-rail`) | Opens |
+|---------|---------|
+| Places (`#favourite-add-btn`, the mountain) | Saved › Places |
+| Routes (`#route-add-btn`) | Saved › Routes |
+| Trips (`#trips-btn`) | Saved › Trips |
+| Observations (`#report-btn`) | Saved › Observations, your reports, whose + starts a report (SNOW-1515) |
+| Downloads (`#map-custom-download-control`, `_map_custom_download_control.html`) | Saved › Downloads |
+| the star (`#map-saved-star`, a viewport 600px high or less only) | the five as a horizontal row |
+
+The roundel for the tab on show inverts, and a tap on it closes Saved. A
+signed-out visitor sees all five, as Saved offers all five tabs.
+SNOW-1520 removed the "yours" capsule that held the star and the
+observations, routes and downloads roundels in this column, and removed
+with it the chevron (`#map-controls-toggle`) that folded it.
 
 The map help "?" (`#map-help-toggle`) is not in this column: it sits in the
 bottom-LEFT stack (`#map-legend`), above the legend toggle and the date row
 (SNOW-794), and under the zoom control (§3.6b).
 
 The split is by what a control is about. "The map" is how the map itself is
-read — where am I, what is drawn on it — and stays out. "Yours" is the
-reader's own things — places, reports, routes, the areas saved to this
-device — and folds behind the toggle. Downloads counts as yours: an area is
-something the reader chose and keeps, listed and managed like the other
-three. With a route open on a phone the map capsule stays and the yours
-capsule keeps only the routes roundel; the toggle hides.
+read — where am I, what is drawn on it. The Saved rail is the reader's own
+things — places, routes, trips, reports, the areas saved to this device.
+With a route open on a phone the map capsule stays and the rail keeps only
+the Routes roundel.
 
 The layers menu is a child of `.map-controls-br`, **not** of the roundel
-that opens it. `#map-controls-collapsible` (the yours capsule's wrapper) is
-`overflow: hidden` for its height animation, and that clips both axes, so a
-panel extending left out of it would be silently cut off. The menu is
-positioned against the stack by its own JS on open. Its roundel lives in
-the map capsule, which never collapses, so the menu stays open when the
-yours capsule folds.
+that opens it: the capsule clips its children to its rounded outline, so a
+panel extending left out of it would be cut off. The menu is positioned
+against the stack by its own JS on open.
 
 ### What "locate" does while it is working (SNOW-682)
 
@@ -904,7 +913,7 @@ needs: how close the camera is to the next whole zoom.
 
 Downloads, Favourites (Saved, since SNOW-1481), Field observations and
 Routes each open a panel from their own roundel in the bottom-right stack
-(the binoculars start a report instead since SNOW-1481). The four share one shape — a
+(the binoculars open Saved › Observations since SNOW-1515). The four share one shape — a
 header carrying the roundel's own mark, a list of what the user has, and an
 "add" call to action — and **two layouts**, chosen by viewport width at the
 `sm` breakpoint (640px). The weather sheet is built on the same
@@ -958,8 +967,9 @@ left column under search, though its roundel is on the right: an exception
 to "beside what opened it", Hugo's call, so that Saved sits where the
 installed app's Saved sits and the selection column holds the reader's own
 lists as well as what they picked
-([why](decisions/saved-is-one-panel-on-every-screen.md)). The report the
-binoculars start opens in the same sheet.
+([why](decisions/saved-is-one-panel-on-every-screen.md)). The binoculars
+open Saved › Observations (SNOW-1515), and the report form, from its + or
+straight from the hold bar or a region sheet, opens in the same sheet.
 
 **One sheet design below `sm` (SNOW-1486).** In the app and a phone
 browser alike, every map sheet is one card (Saved, Today, Help (the "?"
@@ -1050,7 +1060,7 @@ The **downloads** panel has no such control: its rows are basemap areas,
 not places, and its own "zoom to this area" question is already answered
 by the map behind it.
 
-This does not open the item's own detail — the favourite's popup, or the
+This does not open the item's own detail — the favourite's place sheet, or the
 route's panel — which a tap on the pin or the line does. The three panels
 share one row, and only one of the three could offer a detail surface at
 all — the community-reports feed is anonymised and carries no identifier a

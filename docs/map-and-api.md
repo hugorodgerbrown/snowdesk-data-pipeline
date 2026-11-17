@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-16
 ---
 
 # Map page and JSON API
@@ -197,8 +197,9 @@ deliberately not asserted.
 
 Thirteen surfaces float over the map, and only one is ever meaningful at
 once: the layers menu (`basemap-menu`), the four UGC panels (downloads,
-favourites, field observations, and routes since SNOW-686), the anchored
-detail popup a resort pin or a favourite pin opens (`map-detail-popup`),
+favourites, field observations, and routes since SNOW-686), the place
+sheet a resort pin, a favourite pin or the locate-me dot opens
+(`place-sheet`; the anchored `map-detail-popup` went with SNOW-1519),
 the legend card (`#map-legend-card`), the help
 tour's coachmark (`#map-help-overlay`), the date picker (`map-calendar`, SNOW-792), the
 tour offer (`#map-tour-offer`, SNOW-1117), the weather sheet a
@@ -262,9 +263,9 @@ The fill flyout had a third dismiss path, an observer that closed it when
 the collapsible strip hid the roundel it was anchored to, and SNOW-664 gave
 the layers menu the same observer once `#basemap-pill` moved into that
 strip. Both are gone: the fill flyout became the layers menu's "Bulletin
-opacity" row, and `#basemap-pill` sits in the "map" capsule the chevron
-never folds, so the menu can no longer be orphaned and stays open when the
-"yours" capsule collapses (see
+opacity" row, and `#basemap-pill` sits in the "map" capsule, which nothing
+folds (the "yours" capsule and its chevron were removed by SNOW-1520), so
+the menu can no longer be orphaned (see
 [`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)). The
 coachmark closes
 without persisting `snowdesk.map.help`: being displaced is not the user
@@ -410,23 +411,18 @@ and is fetched eagerly at boot for eligible users rather than waiting for a
 toggle, since it's the user's own saved data rather than a public dataset.
 The `favourites-pin` layer is a `symbol` layer rendering a `★` glyph (no
 sprite image needed) plus a zoom-banded `favourites-label` showing each
-pin's name; tapping an *existing* pin dispatches `snowdesk:favourite-selected
-{uuid, name, created_at, container}` — map.js passes an empty
-`[data-favourite-detail]` container that `static/js/favourites.js` fills,
-then map.js anchors it in a MapLibre popup at the pin (SNOW-499: an existing
-favourite is a point fixed to the map, so its detail is a *pinned popup*, not
-the docked create/placement sheet — the sheet stays put only while the map
-pans a mobile pin under it during placement).
+pin's name; tapping an *existing* pin calls map.js's `activateFavourite`,
+which opens the place sheet (`window.pwaPlaceSheet.open({kind: 'favourite',
+…})`, `static/js/map_place_sheet.js`) on every width: at half on a phone
+(SNOW-1524; at peek until then),
+as the inset panel docked left on a desktop (SNOW-1519). The body is
+`apps/map/place_sheet.py`'s `favourite_sheet_partial`, with the panel row's
+"…" menu (Share → Rename → Delete). The desktop's anchored MapLibre popup
+(SNOW-499, the name and saved time only since SNOW-658) and the
+`snowdesk:favourite-selected` event that filled it are gone.
 
-SNOW-658: that popup holds the pin's name, the time it was saved as a muted
-relative subheader, and the close — the same shape as the observation pin's
-popup, and it shares the one `formatRelativeTime` in `map_shared.js`
-(published for non-bundle modules as `window.snowdeskMapFormat.relativeTime`).
-`created_at` rides on the feature rather than behind a per-pin fetch so the
-popup opens offline. Renaming and removing a favourite live in the favourites
-panel, so the popup no longer carries the `__UUID__`-templated rename/delete
-forms it once reconstructed client-side, nor the `snowdesk:favourite-detail-close`
-event a delete used to dispatch. `favourite_rename_url_template` /
+`created_at` rides on the feature rather than behind a per-pin fetch, so an
+offline sheet still says when the pin was saved. `favourite_rename_url_template` /
 `favourite_delete_url_template` remain in the page context — the panel's
 inline rename and the place sheet's resort star still post to them. The "Add
 favourite" flow itself (placement, drag-to-refine, the create sheet, CSRF
@@ -589,9 +585,9 @@ the shared placement pin), and `map_edit_resorts.js`'s
 `placeDraftMarker()`/`removeDraftMarker()` — the draft marker's lifetime is
 exactly the positioning phase, since Save and Cancel are enabled only while
 it exists. `enter()`/`exit()` dispatch `snowdesk:placement-focus
-{active}`; map.js listens for it and closes any open region/detail popup on
-entry (a card anchored to a region that is no longer drawn is a leftover).
-Popups are not reopened on exit. A basemap swap mid-placement re-installs
+{active}`; map.js listens for it and closes any open place sheet on entry
+(a surface describing a place that is no longer drawn is a leftover). It is
+not reopened on exit. A basemap swap mid-placement re-installs
 every overlay visible, so the module re-hides and re-snapshots on
 `snowdesk:basemap-changed`. Tests: `tests/js/test_map_placement_focus.js` (module bookkeeping against a
 fake map). The Playwright test that drove the real wiring went in

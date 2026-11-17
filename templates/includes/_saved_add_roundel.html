@@ -5,7 +5,8 @@ templates/includes/_saved_add_roundel.html — the + in a Saved tab's header
 
 includes/_sheet_header.html's ``actions_template``, reached through
 includes/_ugc_panel.html's ``header_actions_template``, right beside the
-Saved tabs (on a phone on the row under "Saved items" and its ×, SNOW-1486).
+Saved tabs, on the row under the star, "Saved" and its × (SNOW-1486; on
+every screen since SNOW-1518).
 The panel's own add button at its foot is not drawn, so this is how a tab
 adds to its list.
 
@@ -17,7 +18,9 @@ panel's own add label ("Add a favourite").
 What it adds is the tab's own flow, by hook rather than by script:
 ``data-panel-add``, the hook the panel's add button has always carried.
 Places drops a pin (favourites.js), Observations reports one (report.js),
-and Routes, while route drawing is off, uploads a GPX (routes.js). Each
+Routes, while route drawing is off, uploads a GPX (routes.js), and
+Downloads frames a custom area (map_downloads_manager.js, through
+public/partials/_map_downloads_header_actions.html). Each
 module removes every element carrying the hook for a visitor who cannot
 add. Trips has a menu instead, of the routes a trip can be planned from
 (public/partials/_trip_route_picker.html); it used to carry a "routes"

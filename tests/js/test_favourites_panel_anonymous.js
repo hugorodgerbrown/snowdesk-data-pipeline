@@ -21,7 +21,7 @@ const SIGNIN_URL = '/accounts/sign-in/';
 const PLACES_URL = '/favourites/partials/places/';
 
 document.body.innerHTML = `
-  <button id="favourite-add-btn"
+  <button id="favourite-add-btn" data-saved-choice="places"
           data-favourites-eligible="false"
           data-signin-url="${SIGNIN_URL}"
           data-favourite-places-url="${PLACES_URL}"></button>

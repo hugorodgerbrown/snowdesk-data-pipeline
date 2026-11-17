@@ -82,6 +82,6 @@ tapped, in terms of basemaps ("Replace and download"). A Sync adds the
 Swiss map and keeps the copy there, so the region control now asks
 "You already have <area>. Sync it to add the Swiss map?" instead
 (`confirmSyncInstead`, gated by `pwaBasemapDownloads.syncAddsSwissMap`).
-Its Sync button opens the Downloads sheet and syncs that row
-(`pwaDownloadsManager.sync`), so the progress shows where every other
-Sync does. The replace confirm stays for every other basemap change.
+Its Sync button opens the Downloads sheet (Saved › Downloads since
+SNOW-1518) and syncs that row (`pwaDownloadsManager.sync`), so the
+progress shows where every other Sync does. The replace confirm stays for every other basemap change.
