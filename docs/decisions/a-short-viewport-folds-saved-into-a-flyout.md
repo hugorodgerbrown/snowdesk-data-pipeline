@@ -77,6 +77,8 @@ one icon Saved already uses for the group (Hugo, 16 Nov 2026).
   panel ([the-installed-phone-app-has-a-tab-bar](the-installed-phone-app-has-a-tab-bar.md)).
 - On a phone the right-hand column keeps the height the chevron under it
   gave it, so a peeking sheet still cuts none of it.
-- The help tour rings the rail as one step and help mode has a card per
-  roundel and the star. Rewriting the tour's copy and order for this layout
-  is SNOW-1525.
+- The help tour rings Saved as one step and help mode has a card per
+  roundel and the star. On a short viewport the tour's Saved step opens the
+  star's row of five and rings it, folding it again as the step is left
+  (`show-saved` in `map_help.js`, answered by `saved_flyout.js`; SNOW-1525).
+  In the installed app the step rings the Saved tab.

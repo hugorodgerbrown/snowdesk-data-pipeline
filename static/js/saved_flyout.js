@@ -34,6 +34,15 @@
  *     coordinates, kept as the pill grows and shrinks with the name it
  *     shows. Below 640px the date row runs the width of the map, and the
  *     star stays on the shelf under the date, clear of the stack.
+ *   - THE TOUR OPENS THE ROW (SNOW-1525). The map tour's Saved step
+ *     (static/js/map_help.js, data-help-action="show-saved") dispatches
+ *     'snowdesk:map-help-show-saved' as it is reached and
+ *     'snowdesk:map-help-release-saved' as it is left. Folded, this opens
+ *     the row for it, so the step rings the five and not the star alone,
+ *     and folds it again on release. The row is the tour's while it holds
+ *     it: a tap outside (the tour card's own Next) does not fold it. As a
+ *     column, or with the rail not drawn (the installed app, whose tab bar
+ *     replaces it), both events do nothing.
  *
  * Server-rendered as the rail (`data-saved-mode="rail"`), which is right
  * with no script: a short viewport then shows the column, cut off at
@@ -50,11 +59,16 @@
   var OVERLAY_NAME = 'saved-flyout';
   var OPEN_ATTR = 'data-saved-open';
 
+  var SHOW_EVENT = 'snowdesk:map-help-show-saved';
+  var RELEASE_EVENT = 'snowdesk:map-help-release-saved';
+
   var rail = document.getElementById('map-saved-rail');
   var star = document.getElementById('map-saved-star');
   if (!rail || !star) return;
   var railEl = rail;
   var starEl = star;
+  // True while the map tour holds the row open (SNOW-1525).
+  var heldByTour = false;
 
   /** @returns {boolean} Whether the rail is folded behind the star. */
   function isFlyout() {
@@ -79,6 +93,7 @@
     }
     if (next) railEl.setAttribute(OPEN_ATTR, '');
     else railEl.removeAttribute(OPEN_ATTR);
+    if (!next) heldByTour = false;
     starEl.setAttribute('aria-expanded', next ? 'true' : 'false');
   }
 
@@ -148,7 +163,7 @@
   // listener being bound on the roundel itself. Anywhere else outside the
   // rail folds it too.
   document.addEventListener('click', function (event) {
-    if (!isOpen()) return;
+    if (!isOpen() || heldByTour) return;
     var target = event.target instanceof Element ? event.target : null;
     if (target && railEl.contains(target) && !target.closest('[data-saved-choice]')) return;
     setOpen(false);
@@ -158,5 +173,29 @@
     if (event.key !== 'Escape' || !isOpen()) return;
     setOpen(false);
     starEl.focus();
+  });
+
+  /**
+   * Whether CSS draws the rail at all: not in the installed phone app,
+   * whose tab bar replaces it (static/css/map.css).
+   *
+   * @returns {boolean}
+   */
+  function railDrawn() {
+    if (typeof railEl.checkVisibility === 'function') return railEl.checkVisibility();
+    return getComputedStyle(railEl).display !== 'none';
+  }
+
+  // The map tour's Saved step: unfold the row for it, folded only.
+  document.addEventListener(SHOW_EVENT, function () {
+    if (!isFlyout() || !railDrawn()) return;
+    setOpen(true);
+    heldByTour = isOpen();
+  });
+
+  // Leaving the step folds the row the tour unfolded, and nothing else.
+  document.addEventListener(RELEASE_EVENT, function () {
+    if (!heldByTour) return;
+    setOpen(false);
   });
 }());

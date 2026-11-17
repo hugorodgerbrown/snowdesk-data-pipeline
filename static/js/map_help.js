@@ -17,9 +17,10 @@
  *   - Steps whose target selector resolves to nothing in the DOM (the
  *     flag-gated #favourite-add-btn / #report-btn controls) are skipped
  *     automatically when the active step list is built.
- *   - SNOW-1118: seven steps in four chapters, about the map and not only
- *     its buttons. A step can point at nothing (the colours: no ring, the
- *     card at the foot of the screen), at several controls at once (a ring
+ *   - SNOW-1118: steps in four chapters, about the map and not only its
+ *     buttons (nine since SNOW-1525: Read the map, Move, Saved, Help). A
+ *     step can point at nothing (the colours: no ring, the card at the
+ *     foot of the screen), at several controls at once (a ring
  *     each), or at whichever of several alternatives is on screen
  *     ("#a | #b"). Its [data-help-extra] is cloned into the card. The
  *     progress bar draws a segment per step under its chapter's name, from
@@ -32,6 +33,13 @@
  *     so the tour ignores the registry's close while it dispatches. Leaving
  *     the step dispatches 'snowdesk:map-help-release-region' (map.js drops
  *     a selection only the tour made) and closes whatever it opened.
+ *   - SNOW-1525: the actions are a table (ACTIONS below), each a pair of
+ *     events: one dispatched on reaching the step, one on leaving it.
+ *     "show-saved" asks static/js/saved_flyout.js to open the Saved star's
+ *     row of five on a short viewport, so the step rings the row and not
+ *     the star alone; with the column drawn, or in the installed app
+ *     (where the tab bar replaces the rail), nothing answers and the
+ *     step's "a | b" target falls through to the column or the Saved tab.
  *   - The "?" roundel (#map-help-toggle) is the way back in: it opens the
  *     tour from step 1, regardless of stored state — except where the page
  *     renders help mode (#map-help-mode, SNOW-1119), whose bar carries the
@@ -103,7 +111,19 @@
   // How long an action step waits for what it opened (the region sheet's
   // slide up) before measuring it again.
   const ACTION_SETTLE_MS = 400;
-  const SHOW_REGION_ACTION = 'show-region';
+  // What each data-help-action does (SNOW-1525): the event that asks for
+  // it as the step is reached, and the one that lets it go as the step is
+  // left. map.js answers the region pair, saved_flyout.js the Saved pair.
+  const ACTIONS = Object.freeze({
+    'show-region': {
+      show: 'snowdesk:map-help-show-region',
+      release: 'snowdesk:map-help-release-region',
+    },
+    'show-saved': {
+      show: 'snowdesk:map-help-show-saved',
+      release: 'snowdesk:map-help-release-saved',
+    },
+  });
 
   // Respect prefers-reduced-motion: skip the ring pulse and the position
   // transitions, matching map_tour_offer.js's equivalent guard.
@@ -134,7 +154,9 @@
    * to height 0 rather than hiding (until SNOW-1520), and still keeps a
    * clipped target's step. Where it is missing (older browsers,
    * and jsdom, which has no layout at all) the fallback reads the element's
-   * own computed ``display``.
+   * computed ``display`` of the element and of every ancestor, since the
+   * installed app hides the Saved rail, not the row inside it (SNOW-1525,
+   * Codex review).
    *
    * @param {Element} el
    * @returns {boolean}
@@ -142,7 +164,10 @@
   const isDrawn = (el) => {
     if (el.hasAttribute('hidden')) return false;
     if (typeof el.checkVisibility === 'function') return el.checkVisibility();
-    return getComputedStyle(el).display !== 'none';
+    for (let node = /** @type {Element|null} */ (el); node; node = node.parentElement) {
+      if (node.hasAttribute('hidden') || getComputedStyle(node).display === 'none') return false;
+    }
+    return true;
   };
 
   /**
@@ -231,8 +256,10 @@
   // registry's close is the opened surface announcing itself, not another
   // overlay taking the screen.
   let acting = false;
-  // The step index whose action has run and not yet been released.
+  // The step index whose action has run and not yet been released, and
+  // that action's ACTIONS entry.
   let actedIndex = -1;
+  let actedAction = null;
   let settleTimer = null;
   // Rings beyond the first, for a step that points at several controls.
   const extraRings = [];
@@ -409,13 +436,16 @@
 
   /**
    * Let go of whatever an action step opened: the region the tour selected
-   * (map.js drops it only if the tour made it) and the surface showing it.
+   * (map.js drops it only if the tour made it) and the surface showing it,
+   * or the Saved row the tour unfolded.
    */
   const releaseAction = () => {
     if (actedIndex === -1) return;
+    const acted = actedAction;
     actedIndex = -1;
+    actedAction = null;
     clearTimeout(settleTimer);
-    document.dispatchEvent(new CustomEvent('snowdesk:map-help-release-region'));
+    if (acted) document.dispatchEvent(new CustomEvent(acted.release));
     // A region the visitor had selected themselves stays selected, but the
     // sheet the tour opened for it would cover the next steps' controls.
     if (isOpen()) {
@@ -428,21 +458,29 @@
     }
   };
 
-  /** Run the current step's action once, when the step is reached. */
+  /**
+   * Run the current step's action once, when the step is reached. An
+   * action the table does not name is ignored.
+   */
   const runAction = (step) => {
-    if (step.action !== SHOW_REGION_ACTION || actedIndex === currentIndex) return;
+    const action = Object.prototype.hasOwnProperty.call(ACTIONS, step.action)
+      ? ACTIONS[step.action]
+      : null;
+    if (!action || actedIndex === currentIndex) return;
     actedIndex = currentIndex;
+    actedAction = action;
     // The sheet takes focus as it opens; hand it back to the card, so a
     // keyboard user's next Enter is still the tour's Next.
     const focused = document.activeElement;
     acting = true;
     try {
-      document.dispatchEvent(new CustomEvent('snowdesk:map-help-show-region'));
+      document.dispatchEvent(new CustomEvent(action.show));
     } finally {
       acting = false;
     }
     if (focused && tooltip.contains(focused)) focused.focus();
-    // The sheet slides up; measure it again as it rises and once it has.
+    // What it opened moves (the sheet slides up, the row unfolds); measure
+    // it again as it does and once it has.
     clearTimeout(settleTimer);
     const settle = (delay) => {
       settleTimer = setTimeout(() => {

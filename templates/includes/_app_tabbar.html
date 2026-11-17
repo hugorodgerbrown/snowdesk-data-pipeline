@@ -21,7 +21,10 @@ and lights the tab whose panel is open. Today carries the alert dot,
 mirrored from the hidden sun roundel; opening the Today card clears it
 (static/js/today_seen.js). OFF THE MAP Map is a link to the map, and Today,
 Saved and Help links to /map/?panel=today|saved|help, which opens the map
-as it was left with that panel open.
+as it was left with that panel open. On the map the buttons carry ids
+(#app-tab-map, -today, -saved, -help), which help mode names them by
+(public/partials/_map_help_mode.html, SNOW-1525); off the map there is no
+help mode, so the links carry none.
 
 `{% app_tabbar_state %}` (apps/public/templatetags/app_tabbar.py) decides
 the tab lit on load: Today on the Today page, Help on the help and legal pages, none on account
@@ -54,6 +57,7 @@ Parameters (passed via {% include … with … %}):
     {% if tabbar.on_map %}
         <button
             type="button"
+            id="app-tab-map"
             class="app-tab"
             data-app-tab="map"
             {% if tabbar.active == "map" %}aria-current="page"{% endif %}
@@ -61,16 +65,16 @@ Parameters (passed via {% include … with … %}):
             {% include "includes/_icon_map.html" with size=24 only %}
             <span>{{ tab_map }}</span>
         </button>
-        <button type="button" class="app-tab" data-app-tab="today">
+        <button type="button" id="app-tab-today" class="app-tab" data-app-tab="today">
             {% include "includes/_icon_sun.html" with size=24 only %}
             <span class="app-tab-dot" data-app-tab-dot hidden></span>
             <span>{{ tab_today }}</span>
         </button>
-        <button type="button" class="app-tab" data-app-tab="saved">
+        <button type="button" id="app-tab-saved" class="app-tab" data-app-tab="saved">
             {% include "includes/_icon_favourite.html" with size=24 only %}
             <span>{{ tab_saved }}</span>
         </button>
-        <button type="button" class="app-tab" data-app-tab="help">
+        <button type="button" id="app-tab-help" class="app-tab" data-app-tab="help">
             {% include "includes/_icon_help.html" with size=24 only %}
             <span>{{ tab_help }}</span>
         </button>

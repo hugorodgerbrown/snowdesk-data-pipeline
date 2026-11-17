@@ -2,9 +2,10 @@
  * tests/js/test_map_help_chapters.js — Vitest unit tests for the SNOW-1118
  * tour shape in static/js/map_help.js.
  *
- * SNOW-1118 rebuilt the tour as seven steps in four chapters, about the map
- * and not only its buttons. That needed four things the step engine could
- * not do, and each is pinned here against the template's own markup shape:
+ * SNOW-1118 rebuilt the tour as steps in four chapters, about the map and
+ * not only its buttons (nine since SNOW-1525). That needed four things the
+ * step engine could not do, and each is pinned here against the template's
+ * own markup shape:
  *
  *   - a progress bar of segments grouped under chapter names;
  *   - a step with no target (the colours), and a step's [data-help-extra]
@@ -14,6 +15,12 @@
  *   - an action step: "Tap a region" asks map.js to select a region, holds
  *     the tour open while the region sheet it opens announces itself to
  *     window.pwaMapOverlays, and lets the region go again on leaving.
+ *
+ * SNOW-1525 added the rest: the actions are a table, so "show-saved" asks
+ * for the Saved star's row of five and lets it go on leaving; the Saved
+ * step's "row | star | tab" target falls through to the app's Saved tab
+ * where the rail is not drawn; the chapter is "Saved"; and on a phone the
+ * card sits clear of the region sheet open at mid height.
  *
  * test_map_help.js keeps the sequencing, persistence and keyboard cases on
  * the older plain-<li> shape, which map_help.js still reads.
@@ -274,5 +281,278 @@ describe('"Tap a region"', () => {
     window.pwaMapOverlays.opening('basemap-menu');
 
     expect(tourOpen()).toBe(false);
+  });
+});
+
+const SHOW_SAVED = 'snowdesk:map-help-show-saved';
+const RELEASE_SAVED = 'snowdesk:map-help-release-saved';
+
+/**
+ * The tour's Read and Saved steps in the template's shape: "Tap a region",
+ * then the Saved step with its three alternatives, then Help with its tab.
+ *
+ * @param {{rail?: boolean}} [opts] Draw the Saved rail. Off to model the
+ *   installed app, whose CSS hides the rail and the "?".
+ */
+function buildSavedFixture({ rail = true } = {}) {
+  // On the rail alone, as the app's CSS does: jsdom has no checkVisibility,
+  // so this holds map_help.js's fallback to its ancestor walk (Codex review).
+  const hide = rail ? '' : 'display: none';
+  document.body.innerHTML = `
+    <div id="region-sheet" hidden></div>
+    <div id="map-saved-rail" style="${hide}">
+      <button id="map-saved-star" type="button"></button>
+      <div id="map-saved-row" hidden></div>
+    </div>
+    <div data-app-tabbar>
+      <button type="button" id="app-tab-saved" data-app-tab="saved">Saved</button>
+      <button type="button" id="app-tab-help" data-app-tab="help">Help</button>
+    </div>
+    <ol id="map-help-chapters" hidden>
+      <li data-chapter="read">Read the map</li>
+      <li data-chapter="move">Move</li>
+      <li data-chapter="saved">Saved</li>
+      <li data-chapter="help">Help</li>
+    </ol>
+    <ul id="map-help-steps" hidden>
+      <li data-help-target="#region-sheet" data-help-chapter="read"
+          data-help-action="show-region" data-help-title="Tap a region">
+        <p data-help-body>Its name and danger level open here.</p>
+      </li>
+      <li data-help-target="#map-saved-row | #map-saved-star | [data-app-tab=&quot;saved&quot;]"
+          data-help-chapter="saved" data-help-action="show-saved" data-help-title="Saved">
+        <p data-help-body>Five lists of what you have saved.</p>
+      </li>
+      <li data-help-target="#map-help-toggle | [data-app-tab=&quot;help&quot;]"
+          data-help-chapter="help" data-help-title="Help is always here">
+        <p data-help-body>Open Help any time.</p>
+      </li>
+    </ul>
+    <button id="map-help-toggle" type="button" style="${hide}">?</button>
+    <div id="map-help-overlay" hidden data-overlay data-overlay-persist="snowdesk.map.help=seen" data-map-help-no-autostart>
+      <div id="map-help-ring" class="map-help-ring" aria-hidden="true"></div>
+      <div id="map-help-tooltip" tabindex="-1">
+        <button type="button" id="map-help-close" data-action="dismiss">×</button>
+        <div id="map-help-progress" aria-hidden="true" hidden></div>
+        <p id="map-help-step-count" aria-live="polite"></p>
+        <span id="map-help-step-template" hidden>Step {n} of {total}</span>
+        <h3 id="map-help-tooltip-title"></h3>
+        <p id="map-help-tooltip-body"></p>
+        <div id="map-help-tooltip-extra" hidden></div>
+        <button type="button" id="map-help-back">Back</button>
+        <button type="button" id="map-help-next" data-label-next="Next" data-label-done="Done">Next</button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Stand in for saved_flyout.js: a show unfolds the row, announcing itself
+ * to the overlay registry as the real row does (which would close the
+ * tour if it did not hold); a release folds it.
+ */
+function fakeSavedRow() {
+  const row = document.getElementById('map-saved-row');
+  const shown = vi.fn();
+  const released = vi.fn();
+  document.addEventListener(SHOW_SAVED, () => {
+    shown();
+    window.pwaMapOverlays.opening('saved-flyout');
+    row.hidden = false;
+  });
+  document.addEventListener(RELEASE_SAVED, () => {
+    released();
+    row.hidden = true;
+  });
+  return { row, shown, released };
+}
+
+/** Give an element a fixed rect, as a real layout would. */
+function setRect(el, { left, top, width, height }) {
+  el.getBoundingClientRect = () => ({
+    left, top, width, height, right: left + width, bottom: top + height, x: left, y: top,
+  });
+}
+
+/**
+ * Start the tour on its first step from the "?". Not by the
+ * 'snowdesk:map-help-requested' event: every earlier case's tour still
+ * listens for that on document, and would run its actions too.
+ */
+const startTour = () => $('map-help-toggle').click();
+
+describe('the action table', () => {
+  it('opens the Saved row on reaching the Saved step, and rings it', async () => {
+    buildSavedFixture();
+    await loadModules();
+    fakeRegionSheet();
+    const { row, shown } = fakeSavedRow();
+    setRect(row, { left: 60, top: 60, width: 200, height: 40 });
+    startTour();
+
+    next();
+
+    expect(title()).toBe('Saved');
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(row.hidden).toBe(false);
+    expect(tourOpen()).toBe(true);
+    expect($('map-help-ring').hidden).toBe(false);
+    expect($('map-help-ring').style.width).toBe('208px');
+  });
+
+  it('releases the region on leaving its step, and not the Saved row', async () => {
+    buildSavedFixture();
+    await loadModules();
+    const { released: regionReleased } = fakeRegionSheet();
+    const { released: savedReleased } = fakeSavedRow();
+    startTour();
+
+    next();
+
+    expect(regionReleased).toHaveBeenCalledTimes(1);
+    expect(savedReleased).not.toHaveBeenCalled();
+  });
+
+  it('folds the Saved row again on leaving the step, either way', async () => {
+    buildSavedFixture();
+    await loadModules();
+    fakeRegionSheet();
+    const { row, released } = fakeSavedRow();
+    startTour();
+    next();
+
+    next();
+    expect(title()).toBe('Help is always here');
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(row.hidden).toBe(true);
+
+    $('map-help-back').click();
+    expect(title()).toBe('Saved');
+    expect(row.hidden).toBe(false);
+    $('map-help-back').click();
+    expect(title()).toBe('Tap a region');
+    expect(released).toHaveBeenCalledTimes(2);
+    expect(row.hidden).toBe(true);
+  });
+
+  it('folds the Saved row when the tour is closed on that step', async () => {
+    buildSavedFixture();
+    await loadModules();
+    fakeRegionSheet();
+    const { released } = fakeSavedRow();
+    startTour();
+    next();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(tourOpen()).toBe(false);
+    expect(released).toHaveBeenCalled();
+  });
+
+  it('ignores an action it does not know, and shows the step', async () => {
+    buildSavedFixture();
+    document.querySelector('[data-help-action="show-saved"]').setAttribute('data-help-action', 'show-nothing');
+    $('map-saved-row').hidden = false;
+    await loadModules();
+    fakeRegionSheet();
+    const shown = vi.fn();
+    document.addEventListener(SHOW_SAVED, shown);
+    startTour();
+
+    next();
+
+    expect(title()).toBe('Saved');
+    expect(shown).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Saved step', () => {
+  it('rings the star where nothing opens the row', async () => {
+    buildSavedFixture();
+    await loadModules();
+    fakeRegionSheet();
+    setRect($('map-saved-star'), { left: 12, top: 60, width: 40, height: 40 });
+    startTour();
+
+    next();
+
+    expect(title()).toBe('Saved');
+    expect($('map-help-ring').style.width).toBe('48px');
+  });
+
+  it('falls through to the Saved tab where the rail is not drawn (the app)', async () => {
+    buildSavedFixture({ rail: false });
+    await loadModules();
+    fakeRegionSheet();
+    setRect($('app-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
+    startTour();
+
+    next();
+
+    expect(title()).toBe('Saved');
+    expect($('map-help-ring').style.top).toBe('696px');
+    expect($('map-help-ring').style.left).toBe('191px');
+  });
+
+  it('skips a Saved row that is unhidden inside a hidden rail (the app; Codex review)', async () => {
+    buildSavedFixture({ rail: false });
+    await loadModules();
+    fakeRegionSheet();
+    // The row's own hidden is off, as after a show; only its rail is hidden.
+    fakeSavedRow();
+    setRect($('map-saved-row'), { left: 0, top: 0, width: 0, height: 0 });
+    setRect($('app-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
+    startTour();
+
+    next();
+
+    expect($('map-saved-row').hidden).toBe(false);
+    expect($('map-help-ring').style.left).toBe('191px');
+  });
+
+  it('is followed by Help on the Help tab where the "?" is not drawn', async () => {
+    buildSavedFixture({ rail: false });
+    await loadModules();
+    fakeRegionSheet();
+    setRect($('app-tab-help'), { left: 292, top: 700, width: 97, height: 56 });
+    startTour();
+    next();
+
+    next();
+
+    expect(title()).toBe('Help is always here');
+    expect($('map-help-ring').style.left).toBe('288px');
+    expect($('map-help-next').textContent).toBe('Done');
+  });
+
+  it('sits in its own chapter, "Saved"', async () => {
+    buildSavedFixture();
+    await loadModules();
+    fakeRegionSheet();
+    fakeSavedRow();
+    startTour();
+    next();
+
+    const chapters = Array.from($('map-help-progress').querySelectorAll('.map-help-progress-chapter'));
+    expect(chapters.map((c) => c.textContent)).toEqual(['Read the map', 'Saved', 'Help']);
+    expect(chapters.map((c) => c.dataset.state)).toEqual(['other', 'current', 'other']);
+  });
+});
+
+describe('"Tap a region" on a phone', () => {
+  it('puts the card above the sheet open at mid height, clear of it', async () => {
+    buildSavedFixture();
+    await loadModules();
+    const { sheet } = fakeRegionSheet();
+    // jsdom's window is 1024 × 768: the sheet at mid fills the lower half.
+    setRect(sheet, { left: 12, top: 384, width: 1000, height: 372 });
+    const tooltip = $('map-help-tooltip');
+    setRect(tooltip, { left: 0, top: 0, width: 320, height: 220 });
+    startTour();
+
+    const top = parseFloat(tooltip.style.top);
+    expect(title()).toBe('Tap a region');
+    expect(tooltip.dataset.side).toBe('top');
+    expect(top + 220).toBeLessThanOrEqual(384);
   });
 });

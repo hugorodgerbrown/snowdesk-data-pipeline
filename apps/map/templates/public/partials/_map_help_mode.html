@@ -16,6 +16,13 @@ static/js/map_help_mode.js only reads it, positions it and wires it.
 
 Included from map.html, after the sheets it describes.
 
+SNOW-1525: it names only what is on screen. The season ribbon's region
+chip, pin and download roundels lost their entries: the ribbon is
+`display: none` at every width (static/css/map.css), and the region sheet's
+"…" menu holds Save, Download and Share now. The installed app's four tabs
+gained theirs (their ids are _app_tabbar.html's), so in the app help mode
+names the tab bar, and a tap on a tab explains it.
+
 What the JS reads:
   #map-help-controls  one <li> per control: data-control is its selector,
                       data-label the name drawn beside it, data-topic the
@@ -134,31 +141,7 @@ What the JS reads:
         data-topic="help-topic-accounts"
         data-open='{% trans "Sign in" %}'
     >
-        {% trans "Sign in to keep your pins, routes and observations." %}
-    </li>
-    <li
-        data-control="#region-readout"
-        data-label='{% trans "Region" %}'
-        data-topic="help-topic-bulletins"
-        data-open='{% trans "Open the region" %}'
-    >
-        {% trans "The region you have selected and its danger on the day shown. Tap it for the day’s avalanche problems and the link to the full bulletin." %}
-    </li>
-    <li
-        data-control="#map-region-pin-control"
-        data-label='{% trans "Pin region" %}'
-        data-topic="help-topic-favourites"
-        data-open='{% trans "Pin it" %}'
-    >
-        {% trans "Pin the selected region to follow it. Pinned regions are listed first when you search." %}
-    </li>
-    <li
-        data-control="#map-download-control"
-        data-label='{% trans "Save offline" %}'
-        data-topic="help-topic-downloads"
-        data-open='{% trans "Save it" %}'
-    >
-        {% trans "Save the selected region’s map and bulletins to this device, so it opens without a signal." %}
+        {% trans "Sign in to keep your places, routes, trips and observations." %}
     </li>
     <li
         data-control="#map-calendar-toggle"
@@ -224,7 +207,7 @@ What the JS reads:
         data-topic="help-topic-layers"
         data-open='{% trans "Open layers" %}'
     >
-        {% trans "Pick the base map, choose what is drawn over it (pins, routes, weather, slope) and set how strongly the danger colours show." %}
+        {% trans "Pick the base map, choose what is drawn over it (your places, routes, weather, slope) and set how strongly the danger colours show." %}
     </li>
     <li
         data-control="#map-view-toggle"
@@ -298,7 +281,7 @@ What the JS reads:
         data-topic="help-topic-map"
         data-open='{% trans "Open the key" %}'
     >
-        {% trans "The danger scale, what each pin means, and where the map data comes from." %}
+        {% trans "The danger scale, what each mark means, and where the map data comes from." %}
     </li>
     <li
         data-control="#map-compass"
@@ -308,8 +291,43 @@ What the JS reads:
     >
         {% trans "The needle points north. Tap it to turn the map back to north." %}
     </li>
+    {# The installed app's tab bar (SNOW-1525), drawn only there: it hides #}
+    {# the sun, the Saved rail, the "?" and the (i), and these four stand   #}
+    {# in for them. Off the app the bar is not drawn and they get no name.  #}
+    <li
+        data-control="#app-tab-map"
+        data-label='{% trans "Map" %}'
+        data-topic="help-topic-map"
+        data-open='{% trans "Show the map" %}'
+    >
+        {% trans "Back to the map, closing whatever another tab opened over it." %}
+    </li>
+    <li
+        data-control="#app-tab-today"
+        data-label='{% trans "Today" %}'
+        data-topic="help-topic-favourites"
+        data-open='{% trans "Open today" %}'
+    >
+        {% trans "The avalanche bulletin for each place you follow, on the map's day." %}
+    </li>
+    <li
+        data-control="#app-tab-saved"
+        data-label='{% trans "Saved" %}'
+        data-topic="help-topic-favourites"
+        data-open='{% trans "Open Saved" %}'
+    >
+        {% trans "Your places, routes, trips, observations and downloads." %}
+    </li>
+    <li
+        data-control="#app-tab-help"
+        data-label='{% trans "Help" %}'
+        data-topic="help-topic-map"
+        data-open='{% trans "Open Help" %}'
+    >
+        {% trans "Name every control on the map, open the map key, or read the help pages." %}
+    </li>
 </ul>
-{# ---- The sheet guides: five parts each, in reading order. ---- #}
+{# ---- The sheet guides: the parts of each sheet, in reading order. ---- #}
 <div id="map-help-guides" hidden>
     <div
         data-sheet-guide="region"
@@ -322,8 +340,8 @@ What the JS reads:
             <li data-anchor="[data-region-sheet-slot='rating']">
                 {% blocktrans trimmed %}<b>Danger level</b> for the whole region on this day{% endblocktrans %}
             </li>
-            <li data-anchor="[data-region-sheet-proxy]">
-                {% blocktrans trimmed %}<b>Pin</b> it to follow it, or <b>save it offline</b>{% endblocktrans %}
+            <li data-anchor="#region-sheet-actions">
+                {% blocktrans trimmed %}<b>Save, Download or Share</b> it, in the “…” menu{% endblocktrans %}
             </li>
             <li data-anchor="[data-testid='region-sheet-breadcrumb']">
                 {% blocktrans trimmed %}<b>Where it sits</b>: country, area and sub-area{% endblocktrans %}
@@ -351,11 +369,8 @@ What the JS reads:
                 {% blocktrans trimmed %}<b>Danger level</b> in that region on this day{% endblocktrans %}
             </li>
             <li data-anchor="[data-resort-star], #place-sheet-actions">
-                {% blocktrans trimmed %}<b>Save</b> a resort, or <b>share, rename</b> or delete a pin of
+                {% blocktrans trimmed %}<b>Save</b> a resort, or <b>share, rename</b> or delete a place of
                     yours{% endblocktrans %}
-            </li>
-            <li data-anchor="[data-testid='place-sheet-week']">
-                {% blocktrans trimmed %}<b>The week’s weather</b>: tap a day to see it{% endblocktrans %}
             </li>
             <li data-anchor="[data-testid='place-sheet-links']">
                 {% blocktrans trimmed %}<b>Onward</b>: the full forecast, the resort, the bulletin{% endblocktrans %}
@@ -413,7 +428,8 @@ What the JS reads:
                 {% blocktrans trimmed %}<b>Terrain slope</b>: how steep the ground around it is{% endblocktrans %}
             </li>
             <li data-anchor="#route-rail-menu-trigger">
-                {% blocktrans trimmed %}<b>Plan a trip, share, rename</b> or delete{% endblocktrans %}
+                {% blocktrans trimmed %}<b>Centre on route</b>, or plan a trip, share, rename or delete
+                    it{% endblocktrans %}
             </li>
         </ol>
     </div>

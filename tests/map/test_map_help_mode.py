@@ -16,11 +16,18 @@ controls. A menu or panel a control opens (the layers menu, the map key,
 the calendar, the zoom flyout, the header menus) is the control's content,
 not another control, and is skipped. Controls drawn by JavaScript after load
 are out of reach of this test.
+
+SNOW-1525 added three more: no entry names an element inside the season
+ribbon, which CSS never draws; the installed app's four tabs each have an
+entry; and each sheet guide's ``data-testid`` anchors are rendered by that
+sheet's templates, directly or through the ``testid_prefix`` an include is
+handed.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from contextlib import ExitStack
 from html.parser import HTMLParser
 from pathlib import Path
@@ -95,6 +102,7 @@ class _Controls(HTMLParser):
         self.unnamed: list[str] = []
         self.entries: list[str] = []
         self.also: list[str] = []
+        self.ancestors: dict[str, set[str]] = {}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Record a control on the surface, or a help-mode entry."""
@@ -103,6 +111,7 @@ class _Controls(HTMLParser):
         in_template = "template" in {t for t, _ in self.stack}
         if attr.get("id") and not in_template:
             self.drawn.add(attr["id"])
+            self.ancestors[attr["id"]] = ids - {""}
         if tag == "li" and "data-control" in attr:
             self.entries.append(attr["data-control"])
             self.also.extend(
@@ -224,3 +233,131 @@ def test_the_binoculars_entry_opens_the_list(client: Client) -> None:
     entry = entry[: entry.index("</li>")]
     assert "data-open='Open observations'" in entry
     assert "New observation" not in entry
+
+
+def test_no_help_entry_names_an_element_in_the_season_ribbon(
+    pages: list[_Controls],
+) -> None:
+    """SNOW-1525: the ribbon is ``display: none`` at every width (map.css).
+
+    Its region chip, pin and download roundels were named in help mode,
+    which therefore listed three controls no reader ever saw.
+    """
+    for page in pages:
+        inside = sorted(
+            i
+            for i in _named(page)
+            if "season-ribbon" in page.ancestors.get(i, set()) or i == "season-ribbon"
+        )
+        assert inside == [], f"help-mode entries inside #season-ribbon: {inside}"
+
+
+def test_each_app_tab_has_a_help_entry(pages: list[_Controls]) -> None:
+    """SNOW-1525: in the installed app help mode names the four tabs."""
+    tabs = [f"app-tab-{tab}" for tab in ("map", "today", "saved", "help")]
+    for page in pages:
+        assert set(tabs) <= _named(page)
+        assert set(tabs) <= page.drawn
+
+
+TEMPLATES = Path(settings.BASE_DIR)
+
+# Each sheet guide's sources: a template the sheet renders, and the
+# ``testid_prefix`` it is handed there (None when it writes its testids out).
+GUIDE_SOURCES: dict[str, list[tuple[str, str | None]]] = {
+    "region": [
+        ("apps/map/templates/public/partials/_region_sheet_peek.html", None),
+        ("apps/public/templates/public/_rating_block.html", None),
+    ],
+    "place": [
+        ("apps/map/templates/public/partials/_place_sheet_body.html", None),
+    ],
+    "weather": [
+        ("templates/includes/_weather_masthead.html", "weather-detail"),
+        ("templates/includes/_weather_day_summary.html", "weather-detail"),
+        ("templates/includes/_day_figures.html", "weather-detail-figures"),
+        ("templates/includes/_hourly_chart.html", "weather-detail-hourly"),
+    ],
+    "route": [("templates/includes/_route_rail.html", None)],
+}
+
+# Where each prefix above is handed down: the builder template and the
+# argument it passes, so a renamed prefix fails here rather than silently.
+PREFIX_BUILDERS = {
+    "weather-detail": (
+        "apps/map/templates/public/partials/_weather_detail.html",
+        'testid_prefix="weather-detail"',
+    ),
+    "weather-detail-figures": (
+        "apps/public/templates/public/partials/_weather_body.html",
+        'includes/_day_figures.html" with day=entry.day '
+        'testid_prefix=testid_prefix|add:"-figures"',
+    ),
+    "weather-detail-hourly": (
+        "apps/public/templates/public/partials/_weather_body.html",
+        'includes/_hourly_chart.html" with chart=entry.chart '
+        'testid_prefix=testid_prefix|add:"-hourly"',
+    ),
+}
+
+_GUIDE = re.compile(r'data-sheet-guide="(\w+)"(.*?)</ol>', re.S)
+_TESTID_ANCHOR = re.compile(r"\[data-testid(\^?)='([\w-]+)'\]")
+
+
+def _testids(path: str, prefix: str | None) -> set[str]:
+    """Return the testids a template renders, its prefix filled in.
+
+    Args:
+        path: The template, from the repository root.
+        prefix: The ``testid_prefix`` it is handed, or None.
+
+    Returns:
+        Each literal ``data-testid`` (or ``testid=`` handed to an include),
+        and each ``{{ prefix }}…`` with the prefix filled in.
+
+    """
+    source = (TEMPLATES / path).read_text()
+    found = set(re.findall(r'\btestid="([\w-]+)"', source))
+    if prefix:
+        for suffix in re.findall(
+            r'data-testid="\{\{ (?:prefix|testid_prefix) \}\}([\w-]*)"', source
+        ):
+            found.add(prefix + suffix)
+    return found
+
+
+def test_each_sheet_guide_anchors_to_testids_its_sheet_renders(
+    client: Client,
+) -> None:
+    """SNOW-1525: a guide row whose part is gone keeps a number and no badge.
+
+    The place key numbered "The week's weather" for months after SNOW-1161
+    took the week off the sheet, because nothing failed. A ``data-testid``
+    anchor must be one the sheet's templates render.
+    """
+    content = client.get(reverse("public:map")).content.decode()
+    guides = dict(_GUIDE.findall(content))
+    assert set(guides) == set(GUIDE_SOURCES)
+    for prefix, (builder, passes) in PREFIX_BUILDERS.items():
+        assert passes in (TEMPLATES / builder).read_text(), prefix
+    for key, rows in guides.items():
+        rendered = set().union(*(_testids(p, x) for p, x in GUIDE_SOURCES[key]))
+        for starts, testid in _TESTID_ANCHOR.findall(rows):
+            if starts:
+                assert any(t.startswith(testid) for t in rendered), (key, testid)
+            else:
+                assert testid in rendered, (key, testid)
+
+
+def test_the_region_key_points_at_the_menu_and_the_place_key_has_no_week(
+    client: Client,
+) -> None:
+    """SNOW-1525: each sheet's key matches its sheet."""
+    content = client.get(reverse("public:map")).content.decode()
+    guides = dict(_GUIDE.findall(content))
+
+    assert 'data-anchor="#region-sheet-actions"' in guides["region"]
+    assert "Save, Download or Share" in guides["region"]
+    assert "data-region-sheet-proxy" not in guides["region"]
+    assert "week" not in guides["place"]
+    assert "Centre on route" in guides["route"]

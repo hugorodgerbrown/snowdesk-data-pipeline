@@ -394,6 +394,10 @@
    * first parts under it. Done the way a reader does it — a press on the
    * handle steps up a detent (map_sheet.js).
    *
+   * An object sheet opens at half on its own now (`initial="half"`), so
+   * this fires only for one the reader has dragged down to peek before
+   * its guide shows, such as a sheet left at peek when help mode starts.
+   *
    * @param {Element|null} sheet
    */
   const raiseSheet = (sheet) => {

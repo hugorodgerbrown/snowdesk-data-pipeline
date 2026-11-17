@@ -238,6 +238,19 @@ class TestOnTheMap:
         assert "<a " not in bar
         assert _lit(bar) == ["map"]
 
+    def test_each_tab_button_carries_an_id_for_help_mode(self, client: Client) -> None:
+        """SNOW-1525: help mode names a control by its id, so each tab has one."""
+        bar = _bar(client.get(reverse("public:map")).content.decode())
+
+        ids = re.findall(r'<button\b[^>]*\bid="([\w-]+)"[^>]*data-app-tab="(\w+)"', bar)
+        assert ids == [(f"app-tab-{tab}", tab) for tab in TABS]
+
+    def test_off_the_map_the_links_carry_no_ids(self, client: Client) -> None:
+        """There is no help mode off the map, and nothing else reads them."""
+        bar = _bar(client.get(reverse("public:resorts")).content.decode())
+
+        assert 'id="app-tab-' not in bar
+
     @pytest.mark.parametrize("signed_in", [True, False])
     def test_the_today_card_is_on_the_map_for_every_reader(
         self, client: Client, signed_in: bool
