@@ -11,9 +11,9 @@ Covers:
   - /map/ renders the interactive map.
   - /observations/ 301s to /map/?panel=reports.
   - The manifest's start_url is /map/ while its id stays /.
-  - The daily read (SNOW-1357): under the hero on a rated day, linking the
-    biggest swing to its dated bulletin; absent off season; cached; never
-    built for a map-state 301.
+  - The daily read (SNOW-1357, SNOW-1526): under the hero on a rated day,
+    with its 14-day chart, key, chips and map button; absent off season;
+    cached; never built for a map-state 301.
   - The 3D branding, only for a reader who can open the map in 3D (map_3d,
     SNOW-1451): the nav wordmark wearing specs, and the 3D card under the
     hero (SNOW-1454) linking to the map in 3D up the Mattertal.
@@ -36,9 +36,14 @@ from django.urls import reverse
 from django.utils import timezone
 from waffle.testutils import override_flag
 
-from apps.bulletins.models import RegionDayRating
+from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.regions.models import MicroRegion
-from tests.factories import MicroRegionFactory, RegionDayRatingFactory, UserFactory
+from tests.factories import (
+    BulletinFactory,
+    MicroRegionFactory,
+    RegionDayRatingFactory,
+    UserFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -246,9 +251,12 @@ class TestDailyRead:
         )
         return place
 
-    def test_renders_under_the_hero_with_the_swing_linked(self, client: Client) -> None:
-        """The read follows the hero and links the swing to today's bulletin."""
-        place = self._swing_day()
+    def test_renders_under_the_hero_with_the_chart(self, client: Client) -> None:
+        """The read follows the hero: heading, 14-day chart, key, chips, button."""
+        self._swing_day()
+        BulletinFactory.create(
+            source=Bulletin.Source.SLF, target_date=timezone.localdate()
+        )
 
         content = client.get("/").content.decode()
 
@@ -259,8 +267,22 @@ class TestDailyRead:
         assert content.index('data-testid="home-daily-read"') < content.index(
             'data-testid="home-features"'
         )
-        assert f'href="{place.get_absolute_url(timezone.localdate())}"' in content
-        assert "Moderate → High" in content
+        card = content[content.index('data-testid="home-daily-read"') :]
+        card = card[: card.index("</section>")]
+        assert "Highest danger level today: High" in card
+        providers = card[card.index('data-testid="daily-read-providers"') :]
+        assert re.search(r"SLF · read \d\d:\d\d today", providers)
+        assert "Avalanche danger · 14 days" in card
+        assert card.count('data-testid="daily-read-day"') == 14
+        assert card.count("data-today") == 1
+        assert 'data-testid="daily-read-key"' in card
+        assert "No bulletin" in card
+        assert 'data-testid="daily-read-snow"' in card
+        assert "Every level is the provider's own." in card
+        assert 'href="/map/"' in card
+        assert "Open today's map" in card
+        assert "Biggest change" not in card
+        assert "since yesterday" not in card
 
     def test_absent_off_season(self, client: Client) -> None:
         """No rated region today: the page reads as it always has."""
@@ -295,7 +317,7 @@ class TestDailyRead:
         response = client.get("/?d=2026-01-14")
 
         assert response.status_code == 301
-        assert cache.get(f"daily-read:{timezone.localdate().isoformat()}") is None
+        assert cache.get(f"daily-read:v2:{timezone.localdate().isoformat()}") is None
 
 
 class TestLegacyMapLinksOnRoot:

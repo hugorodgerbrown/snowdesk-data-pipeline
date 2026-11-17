@@ -434,7 +434,8 @@ def home(request: HttpRequest) -> HttpResponseBase:
     A screenshot of the map, a pitch, and short sections on what Snowdesk
     gives a reader, with a link into the app at ``/map/``. It loads no map
     JavaScript. Under the hero sits the one dynamic section, the daily read
-    (SNOW-1357, ``apps/public/daily_read.py``), cached for 15 minutes and
+    (SNOW-1357; a 14-day chart since SNOW-1526, ``apps/public/daily_read.py``),
+    cached for 15 minutes and
     absent on a day no region is rated. Above it, for a reader who can open
     the map in 3D, the 3D card (SNOW-1454) links to ``map_3d_url``.
 

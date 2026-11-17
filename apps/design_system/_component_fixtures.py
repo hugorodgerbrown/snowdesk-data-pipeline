@@ -29,6 +29,13 @@ from typing import Any
 from django import forms
 
 from apps.bulletins.services.day_summary import summary_for
+from apps.public.daily_read import (
+    LEVELS,
+    CountryRead,
+    DailyRead,
+    DayColumn,
+    present_daily_read,
+)
 from apps.public.guidance import load_field_guidance
 from apps.public.templatetags.components import input_classes
 from apps.routes.models import Route
@@ -729,67 +736,119 @@ HOME_3D_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-# SNOW-1357: the homepage's daily read, as present_daily_read() hands it to
-# public/partials/_daily_read.html. Off season there is no read and the
-# homepage leaves the section out, so there is no empty variant to show.
+# SNOW-1357 / SNOW-1526: the homepage's daily read, built as present_daily_read()
+# builds it, so the variants carry the real chart geometry. Off season there is
+# no read and the homepage leaves the section out, so there is no empty variant.
+def _daily_read_variant(
+    day: datetime.date,
+    countries: list[
+        tuple[str, str, str | None, int, int, list[dict[str, int]], list[int]]
+    ],
+) -> dict[str, Any]:
+    """
+    Return one daily-read variant's ``daily_read`` context.
+
+    Args:
+        day: The read's day.
+        countries: One ``(code, peak, problem, problem_count, total, days,
+            snow)`` per country: ``days`` is 14 ``{level: regions}`` dicts,
+            oldest first, and ``snow`` the 14 new-snow counts.
+
+    Returns:
+        present_daily_read()'s dict.
+
+    """
+    reads = []
+    for code, peak, problem, problem_count, total, days, snow in countries:
+        history = tuple(
+            DayColumn(
+                date=day - datetime.timedelta(days=13 - i),
+                levels=tuple((k, levels[k]) for k in LEVELS if levels.get(k)),
+                new_snow=snow[i],
+            )
+            for i, levels in enumerate(days)
+        )
+        today = history[-1]
+        reads.append(
+            CountryRead(
+                country=code,
+                rated_count=today.rated,
+                peak_level=peak,
+                peak_count=dict(today.levels).get(peak, 0),
+                top_problem=problem,
+                top_problem_count=problem_count,
+                region_total=total,
+                history=history,
+            )
+        )
+    stored = datetime.datetime.combine(day, datetime.time(6, 12), tzinfo=datetime.UTC)
+    return present_daily_read(  # type: ignore[return-value]
+        DailyRead(day=day, countries=tuple(reads), providers=(("SLF", stored),))
+    )
+
+
+_EMPTY: dict[str, int] = {}
+_CH_EARLY_SEASON = [_EMPTY] * 8 + [
+    {"low": 33, "moderate": 61},
+    {"moderate": 94},
+    _EMPTY,
+    _EMPTY,
+    {"low": 35, "moderate": 71},
+    {"low": 10, "moderate": 73, "considerable": 26},
+]
+
+
 DAILY_READ_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Two countries — a swing in one, none in the other",
+        "caption": "Early season — four days of bulletins in fourteen",
         "solo": True,
         "context": {
             "map_url": "/map/",
-            "daily_read": {
-                "day": datetime.date(2026, 1, 14),
-                "countries": [
-                    {
-                        "country": "CH",
-                        "label": "Switzerland",
-                        "peak_level": "considerable",
-                        "sentences": [
-                            "Danger rose in 12 regions and fell in 3 since yesterday.",
-                            "Highest today: Considerable, in 8 of 40 regions.",
-                            "Named most: wind slab, in 24 of 40 regions.",
-                        ],
-                        "swing": {
-                            "region_code": "CH-4115",
-                            "region_name": "Martigny – Verbier",
-                            "url": "#",
-                            "before": "Moderate",
-                            "after": "High",
-                        },
-                    },
-                    {
-                        "country": "FR",
-                        "label": "France",
-                        "peak_level": "moderate",
-                        "sentences": [
-                            "Danger held in every region since yesterday.",
-                            "Highest today: Moderate, in 11 of 23 regions.",
-                            "Named most: persistent weak layers, in 9 of 23 regions.",
-                        ],
-                        "swing": None,
-                    },
+            "daily_read": _daily_read_variant(
+                datetime.date(2026, 11, 17),
+                [
+                    (
+                        "CH",
+                        "considerable",
+                        "persistent_weak_layers",
+                        99,
+                        149,
+                        _CH_EARLY_SEASON,
+                        [0, 0, 12, 38, 21, 0, 5, 47, 63, 18, 0, 34, 71, 58],
+                    )
                 ],
-            },
+            ),
         },
     },
     {
-        "caption": "One country, first day of the season (nothing to compare)",
+        "caption": "Mid season, two countries, a High day",
         "solo": True,
         "context": {
             "map_url": "/map/",
-            "daily_read": {
-                "day": datetime.date(2026, 11, 20),
-                "countries": [
-                    {
-                        "country": "AT",
-                        "label": "Austria",
-                        "peak_level": "low",
-                        "sentences": ["Highest today: Low, in 6 of 6 regions."],
-                        "swing": None,
-                    },
+            "daily_read": _daily_read_variant(
+                datetime.date(2027, 1, 14),
+                [
+                    (
+                        "CH",
+                        "high",
+                        "wind_slab",
+                        88,
+                        149,
+                        [{"low": 20, "moderate": 60, "considerable": 30}] * 10
+                        + [{"moderate": 40, "considerable": 60, "high": 12}] * 4,
+                        [0, 0, 0, 10, 40, 90, 80, 20, 0, 0, 60, 110, 100, 30],
+                    ),
+                    (
+                        "FR",
+                        "moderate",
+                        "wet_snow",
+                        14,
+                        35,
+                        [{"low": 15, "moderate": 20}] * 14,
+                        [0] * 14,
+                    ),
                 ],
-            },
+            ),
         },
     },
 )

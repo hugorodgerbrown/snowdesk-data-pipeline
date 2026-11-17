@@ -1,36 +1,43 @@
 """
-apps/public/daily_read.py — the homepage's daily read (SNOW-1357).
+apps/public/daily_read.py — the homepage's daily read (SNOW-1357, SNOW-1526).
 
-"Across the Alps today": what moved since yesterday, per country, assembled
-each morning from the day ratings and the stored bulletin states. Templated,
-never generated, and never advice — every sentence is a count or a name the
-providers' own bulletins already carry (Hugo, 2026-11-01).
+"Across the Alps today": for each country with a rating today, the last 14
+days of provider ratings and new snow, as a column chart, with today's
+highest level and the problem named most. The card's job is to show that
+Snowdesk reads the bulletins every day and keeps the history; the map shows
+where the danger is (Hugo, 2026-11-17). Templated, never generated, and
+never advice — every figure is a count or a name the providers' bulletins,
+or the weather we store, already carry.
 
 Two layers, so the cached part never holds a translated string:
 
 * ``build_daily_read(day)`` reads the database and returns a frozen
-  :class:`DailyRead` of keys and counts (level keys, problem types, region
-  names and urls). Three queries, however many regions: today's
-  ``RegionDayRating`` rows, yesterday's, and the distinct source bulletins'
-  render models. ``cached_daily_read(day)`` wraps it in the default cache
-  for ``CACHE_SECONDS``.
+  :class:`DailyRead` of keys and counts. A fixed number of queries, however
+  many regions: today's ``RegionDayRating`` rows, the distinct source
+  bulletins' render models, the 14 days' ratings counted by day, country
+  and level, the regions counted by country, the regions with new snow
+  counted by day and country, and the providers' latest stored bulletin.
+  ``cached_daily_read(day)`` wraps it in the default cache for
+  ``CACHE_SECONDS``.
 * ``present_daily_read(read)`` turns it into what the template renders, in
-  the active language, with ``gettext`` / ``ngettext``.
+  the active language, with the chart's geometry as percentages.
 
 The rules:
 
-* A row with ``max_rating = NO_RATING`` takes part in nothing: it is not a
-  rated region today, and a region unrated on either day has no movement.
+* A row with ``max_rating = NO_RATING`` takes part in nothing. In the chart
+  it is empty space, the same as a region with no row at all: every column
+  stands for all of a country's regions, and only the rated ones are
+  coloured.
 * A country with no rated region today is left out; with none at all (off
   season) there is no read and the homepage renders as it always has.
-* Movement compares ``max_rating`` — the compressed views' peak
-  (docs/compressed-views-rating-rule.md) — for regions rated on both days.
 * The problem named most counts REGIONS, not bulletins: one grouped
   bulletin over three regions names its problems three times. Ties go to
   the problem type's code; the stored state orders problems by type, so
   the order a bulletin listed them in is not available to break one.
-* The biggest swing is the region whose peak moved furthest; ties go to the
-  higher level today, then the region code.
+* A region "recorded new snow" on a day when the stored weather at its
+  centroid location shows at least ``NEW_SNOW_MIN_CM`` of snowfall. A past
+  day's weather row is frozen on the day (apps/weather/models.py), so the
+  count is the forecast for the day as it stood on the day.
 """
 
 from __future__ import annotations
@@ -42,12 +49,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.core.cache import cache
+from django.db.models import Count, Max
+from django.utils import dateformat
 from django.utils.translation import gettext as _, ngettext
 
 from apps.bulletins.models import Bulletin, RegionDayRating
-from apps.bulletins.services.alert_wording import problem_name
+from apps.bulletins.services.alert_wording import ALERT_TZ, problem_name
 from apps.bulletins.services.day_summary import LEVEL_WORDS
 from apps.ingest.public import DANGER_NUMBER, state_of
+from apps.regions.models import MicroRegion
+from apps.weather.models import Weather
 
 logger = logging.getLogger(__name__)
 
@@ -56,43 +67,68 @@ logger = logging.getLogger(__name__)
 # a daily read; ingest does not invalidate it.
 CACHE_SECONDS: int = 15 * 60
 
+# How many days the chart shows, ending today.
+HISTORY_DAYS: int = 14
+
+# The snowfall, in cm, at a region's centroid that counts as new snow.
+NEW_SNOW_MIN_CM: float = 1.0
+
 # The countries the read lists first, in this order; any other follows,
 # ordered by its code.
 COUNTRY_ORDER: tuple[str, ...] = ("CH", "FR", "AT", "IT")
 
+# The rated levels, lowest first: the order a column stacks them from the
+# bottom, and the order of the key.
+LEVELS: tuple[str, ...] = ("low", "moderate", "considerable", "high", "very_high")
+
+# The levels the key always names; High and Very high join it only when a
+# column shows them.
+KEY_LEVELS: tuple[str, ...] = ("low", "moderate", "considerable")
+
+# The y-axis ticks, below the total, which is always the top tick.
+AXIS_TICKS: tuple[int, ...] = (0, 50, 100)
+
 NO_RATING = RegionDayRating.Rating.NO_RATING
+
+# The providers' names as the card header gives them.
+PROVIDER_NAMES: dict[str, str] = {
+    Bulletin.Source.SLF: "SLF",
+    Bulletin.Source.ALBINA: "ALBINA",
+    Bulletin.Source.METEOFRANCE: "Météo-France",
+}
 
 
 @dataclass(frozen=True)
-class Swing:
-    """The region whose peak moved furthest since yesterday."""
+class DayColumn:
+    """One day of one country's chart: rated regions by level, and new snow."""
 
-    region_code: str
-    region_name: str
-    url: str
-    before: str
-    after: str
+    date: datetime.date
+    levels: tuple[tuple[str, int], ...]
+    new_snow: int
+
+    @property
+    def rated(self) -> int:
+        """Return how many regions had a provider rating that day."""
+        return sum(n for _key, n in self.levels)
 
 
 @dataclass(frozen=True)
 class CountryRead:
-    """One country's day: counts and keys, no translated text."""
+    """One country's read: counts and keys, no translated text."""
 
     country: str
     rated_count: int
-    rose: int
-    fell: int
-    held: int
     peak_level: str
     peak_count: int
     top_problem: str | None
     top_problem_count: int
-    swing: Swing | None
+    region_total: int
+    history: tuple[DayColumn, ...]
 
     @property
-    def compared(self) -> int:
-        """Return how many regions were rated on both days."""
-        return self.rose + self.fell + self.held
+    def new_snow_today(self) -> int:
+        """Return how many regions recorded new snow on the read's day."""
+        return self.history[-1].new_snow if self.history else 0
 
 
 @dataclass(frozen=True)
@@ -101,6 +137,7 @@ class DailyRead:
 
     day: datetime.date
     countries: tuple[CountryRead, ...]
+    providers: tuple[tuple[str, datetime.datetime], ...] = ()
 
 
 def _level(key: str) -> int:
@@ -133,6 +170,23 @@ def _country_sort_key(country: str) -> tuple[int, str]:
     return (len(COUNTRY_ORDER), country)
 
 
+def _days(day: datetime.date) -> list[datetime.date]:
+    """
+    Return the chart's days, oldest first, ending on ``day``.
+
+    Args:
+        day: The read's day.
+
+    Returns:
+        ``HISTORY_DAYS`` dates.
+
+    """
+    return [
+        day - datetime.timedelta(days=offset)
+        for offset in range(HISTORY_DAYS - 1, -1, -1)
+    ]
+
+
 def _problems_by_bulletin(bulletin_ids: set[int]) -> dict[int, tuple[str, ...]]:
     """
     Return each bulletin's problem types, read from its stored state.
@@ -153,83 +207,130 @@ def _problems_by_bulletin(bulletin_ids: set[int]) -> dict[int, tuple[str, ...]]:
     }
 
 
-def _swing(
-    today: list[RegionDayRating], yesterday: dict[int, str], day: datetime.date
-) -> Swing | None:
+def _rated_by_day(
+    days: list[datetime.date],
+) -> dict[tuple[str, datetime.date], dict[str, int]]:
     """
-    Return the region whose peak moved furthest, or None when none moved.
+    Return the rated regions per country and day, counted by level.
 
     Args:
-        today: One country's rated rows for the day.
-        yesterday: ``{region pk: max_rating}`` for the day before, rated
-            rows only.
-        day: The day, for the region's dated bulletin url.
+        days: The chart's days, oldest first.
 
     Returns:
-        The swing, or None.
+        ``{(country, date): {level key: regions}}``; one query.
 
     """
-    moved = [
-        row
-        for row in today
-        if row.region_id in yesterday
-        and _level(row.max_rating) != _level(yesterday[row.region_id])
-    ]
-    if not moved:
-        return None
-    # Furthest move, then the higher level today, then the region code.
-    best_row = min(
-        moved,
-        key=lambda row: (
-            -abs(_level(row.max_rating) - _level(yesterday[row.region_id])),
-            -_level(row.max_rating),
-            row.region.region_id,
-        ),
+    rows = (
+        RegionDayRating.objects.filter(date__range=(days[0], days[-1]))
+        .exclude(max_rating=NO_RATING)
+        .values("date", "region__subregion__major__country", "max_rating")
+        .annotate(n=Count("id"))
+        .order_by()
     )
-    region = best_row.region
-    return Swing(
-        region_code=region.region_id,
-        region_name=region.name,
-        url=region.get_absolute_url(day),
-        before=yesterday[best_row.region_id],
-        after=best_row.max_rating,
+    counts: dict[tuple[str, datetime.date], dict[str, int]] = {}
+    for row in rows:
+        key = (row["region__subregion__major__country"], row["date"])
+        counts.setdefault(key, {})[row["max_rating"]] = row["n"]
+    return counts
+
+
+def _region_totals() -> dict[str, int]:
+    """
+    Return how many regions each country has.
+
+    Returns:
+        ``{country: regions}``; one query.
+
+    """
+    rows = (
+        MicroRegion.objects.values("subregion__major__country")
+        .annotate(n=Count("id"))
+        .order_by()
+    )
+    return {row["subregion__major__country"]: row["n"] for row in rows}
+
+
+def _new_snow_by_day(
+    days: list[datetime.date],
+) -> dict[tuple[str, datetime.date], int]:
+    """
+    Return how many regions recorded new snow, per country and day.
+
+    A region counts when the weather row at its centroid location shows at
+    least ``NEW_SNOW_MIN_CM`` of snowfall that day. Two regions sharing one
+    centroid location both count; one region counts once.
+
+    Args:
+        days: The chart's days, oldest first.
+
+    Returns:
+        ``{(country, date): regions}``; one query.
+
+    """
+    rows = (
+        Weather.objects.filter(
+            observed_on__range=(days[0], days[-1]),
+            snowfall_sum__gte=NEW_SNOW_MIN_CM,
+            location__micro_regions__isnull=False,
+        )
+        .values("observed_on", "location__micro_regions__subregion__major__country")
+        .annotate(n=Count("location__micro_regions", distinct=True))
+        .order_by()
+    )
+    return {
+        (
+            row["location__micro_regions__subregion__major__country"],
+            row["observed_on"],
+        ): row["n"]
+        for row in rows
+    }
+
+
+def _providers(day: datetime.date) -> tuple[tuple[str, datetime.datetime], ...]:
+    """
+    Return each provider and when we last stored one of its bulletins for the day.
+
+    Args:
+        day: The read's day.
+
+    Returns:
+        ``((source, created_at), …)`` in ``PROVIDER_NAMES`` order; one query.
+
+    """
+    rows = (
+        Bulletin.objects.filter(target_date=day)
+        .exclude(source="")
+        .values("source")
+        .annotate(latest=Max("created_at"))
+        .order_by()
+    )
+    latest = {row["source"]: row["latest"] for row in rows}
+    return tuple(
+        (source, latest[source]) for source in PROVIDER_NAMES if source in latest
     )
 
 
 def _country_read(
     country: str,
     rows: list[RegionDayRating],
-    yesterday: dict[int, str],
     problems: dict[int, tuple[str, ...]],
-    day: datetime.date,
+    history: tuple[DayColumn, ...],
+    region_total: int,
 ) -> CountryRead:
     """
-    Build one country's read from its rated rows.
+    Build one country's read from its rated rows and its chart.
 
     Args:
         country: The country code.
         rows: The country's rated rows for the day (at least one).
-        yesterday: ``{region pk: max_rating}`` for the day before.
         problems: ``{bulletin pk: problem types}``.
-        day: The day.
+        history: The country's chart columns, oldest first.
+        region_total: How many regions the country has.
 
     Returns:
         The country's read.
 
     """
-    rose = fell = held = 0
-    for row in rows:
-        before = yesterday.get(row.region_id)
-        if before is None:
-            continue
-        delta = _level(row.max_rating) - _level(before)
-        if delta > 0:
-            rose += 1
-        elif delta < 0:
-            fell += 1
-        else:
-            held += 1
-
     peak = max(rows, key=lambda r: _level(r.max_rating)).max_rating
     peak_count = sum(1 for r in rows if r.max_rating == peak)
 
@@ -244,14 +345,14 @@ def _country_read(
     return CountryRead(
         country=country,
         rated_count=len(rows),
-        rose=rose,
-        fell=fell,
-        held=held,
         peak_level=peak,
         peak_count=peak_count,
         top_problem=top_problem,
         top_problem_count=top_count,
-        swing=_swing(rows, yesterday, day),
+        # A region count below today's rated rows would draw a column over
+        # the top; the rows are the floor.
+        region_total=max(region_total, len(rows)),
+        history=history,
     )
 
 
@@ -274,9 +375,6 @@ def build_daily_read(day: datetime.date) -> DailyRead | None:
             "region",
             "max_rating",
             "source_bulletin",
-            "region__region_id",
-            "region__name",
-            "region__slug",
             "region__subregion",
             "region__subregion__major",
             "region__subregion__major__country",
@@ -284,24 +382,38 @@ def build_daily_read(day: datetime.date) -> DailyRead | None:
     )
     if not today:
         return None
-    yesterday: dict[int, str] = dict(
-        RegionDayRating.objects.filter(date=day - datetime.timedelta(days=1))
-        .exclude(max_rating=NO_RATING)
-        .values_list("region_id", "max_rating")
-    )
     problems = _problems_by_bulletin(
         {r.source_bulletin_id for r in today if r.source_bulletin_id}
     )
+    days = _days(day)
+    rated = _rated_by_day(days)
+    snow = _new_snow_by_day(days)
+    totals = _region_totals()
 
     by_country: dict[str, list[RegionDayRating]] = {}
     for row in today:
         by_country.setdefault(row.region.subregion.major.country, []).append(row)
 
-    countries = tuple(
-        _country_read(code, by_country[code], yesterday, problems, day)
-        for code in sorted(by_country, key=_country_sort_key)
-    )
-    return DailyRead(day=day, countries=countries)
+    countries = []
+    for code in sorted(by_country, key=_country_sort_key):
+        history = tuple(
+            DayColumn(
+                date=d,
+                levels=tuple(
+                    (level, rated[(code, d)][level])
+                    for level in LEVELS
+                    if rated.get((code, d), {}).get(level)
+                ),
+                new_snow=snow.get((code, d), 0),
+            )
+            for d in days
+        )
+        countries.append(
+            _country_read(
+                code, by_country[code], problems, history, totals.get(code, 0)
+            )
+        )
+    return DailyRead(day=day, countries=tuple(countries), providers=_providers(day))
 
 
 def cached_daily_read(day: datetime.date) -> DailyRead | None:
@@ -318,7 +430,7 @@ def cached_daily_read(day: datetime.date) -> DailyRead | None:
         The read, or None.
 
     """
-    key = f"daily-read:{day.isoformat()}"
+    key = f"daily-read:v2:{day.isoformat()}"
     hit = cache.get(key)
     if hit is not None:
         return hit or None
@@ -328,7 +440,6 @@ def cached_daily_read(day: datetime.date) -> DailyRead | None:
     return read
 
 
-# The countries' names, as the read heads each group.
 def _country_label(country: str) -> str:
     """
     Return a country's name in the active language.
@@ -369,125 +480,193 @@ def level_word(key: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _movement_sentence(read: CountryRead) -> str | None:
+def _pct(part: int, whole: int) -> float:
     """
-    Return the movement sentence, or None when nothing could be compared.
+    Return ``part`` as a percentage of ``whole``, to one decimal place.
 
-    A claim about "every region" or "all N" is made only of the regions it
-    counts: when some regions rated today were unrated yesterday, the
-    sentence says "rated both days", and a mixed day names how many held
-    rather than saying "elsewhere".
+    Args:
+        part: The count.
+        whole: The total; zero gives zero.
+
+    Returns:
+        The percentage.
+
+    """
+    if whole <= 0:
+        return 0.0
+    return round(100.0 * part / whole, 1)
+
+
+def new_snow_chip(regions: int) -> str:
+    """
+    Return the new-snow chip's text for today.
+
+    Args:
+        regions: How many regions recorded new snow today.
+
+    Returns:
+        The text, in the active language.
+
+    """
+    if not regions:
+        return _("No new snow today")
+    return ngettext(
+        "New snow in %(n)d region", "New snow in %(n)d regions", regions
+    ) % {"n": regions}
+
+
+def problem_chip(read: CountryRead) -> str | None:
+    """
+    Return the problem chip's text ("Persistent weak layers · 99 of 109").
 
     Args:
         read: One country's read.
 
     Returns:
-        The sentence, in the active language, or None.
+        The text, in the active language, or None with no problem named.
 
     """
-    n = read.compared
-    if not n:
+    if not read.top_problem:
         return None
-    whole = n == read.rated_count
-    if read.rose == 0 and read.fell == 0:
-        if whole:
-            return _("Danger held in every region since yesterday.")
-        return ngettext(
-            "Danger held in the one region rated both days.",
-            "Danger held in all %(n)d regions rated both days.",
-            n,
-        ) % {"n": n}
-    if read.rose == n or read.fell == n:
-        if whole:
-            rose = ngettext(
-                "Danger rose in the one region since yesterday.",
-                "Danger rose in all %(n)d regions since yesterday.",
-                n,
-            )
-            fell = ngettext(
-                "Danger fell in the one region since yesterday.",
-                "Danger fell in all %(n)d regions since yesterday.",
-                n,
-            )
-        else:
-            rose = ngettext(
-                "Danger rose in the one region rated both days.",
-                "Danger rose in all %(n)d regions rated both days.",
-                n,
-            )
-            fell = ngettext(
-                "Danger fell in the one region rated both days.",
-                "Danger fell in all %(n)d regions rated both days.",
-                n,
-            )
-        return (rose if read.rose == n else fell) % {"n": n}
-    if read.rose and read.fell:
-        rose_part = ngettext(
-            "Danger rose in %(n)d region", "Danger rose in %(n)d regions", read.rose
-        ) % {"n": read.rose}
-        return _("%(rose)s and fell in %(fell)d since yesterday.") % {
-            "rose": rose_part,
-            "fell": read.fell,
-        }
-    if read.rose:
-        moved = ngettext(
-            "Danger rose in %(n)d region since yesterday",
-            "Danger rose in %(n)d regions since yesterday",
-            read.rose,
-        ) % {"n": read.rose}
-    else:
-        moved = ngettext(
-            "Danger fell in %(n)d region since yesterday",
-            "Danger fell in %(n)d regions since yesterday",
-            read.fell,
-        ) % {"n": read.fell}
-    return _("%(moved)s and held in %(held)d.") % {"moved": moved, "held": read.held}
+    return _("%(problem)s · %(count)d of %(total)d") % {
+        "problem": problem_name(read.top_problem, capital=True),
+        "count": read.top_problem_count,
+        "total": read.rated_count,
+    }
 
 
-def daily_read_sentences(read: CountryRead) -> list[str]:
+def _chart_label(read: CountryRead, label: str) -> str:
     """
-    Return a country's movement, peak and problem sentences.
+    Return the chart's accessible name: the range and today's counts.
 
-    The swing is not among them: it carries a link, so the template writes
-    it from :func:`present_daily_read`'s ``swing``.
+    Args:
+        read: One country's read.
+        label: The country's name.
+
+    Returns:
+        One sentence, in the active language.
+
+    """
+    today = read.history[-1]
+    parts = ", ".join(
+        _("%(n)d %(level)s") % {"n": n, "level": level_word(key)}
+        for key, n in reversed(today.levels)
+    )
+    return _(
+        "Avalanche danger in %(country)s over the last %(days)d days. "
+        "Today: %(parts)s, of %(total)d regions; new snow in %(snow)d."
+    ) % {
+        "country": label,
+        "days": HISTORY_DAYS,
+        "parts": parts,
+        "total": read.region_total,
+        "snow": today.new_snow,
+    }
+
+
+def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
+    """
+    Return the chart's columns with their geometry, oldest first.
 
     Args:
         read: One country's read.
 
     Returns:
-        Up to three sentences, in the active language.
+        ``[{date, day_label, month_label, is_today, segments, snow, snow_pct}]``.
+        ``segments`` run lowest level first, each ``{level, count, pct}`` of
+        the column's height; the rest of the column is empty.
 
     """
-    sentences: list[str] = []
-    movement = _movement_sentence(read)
-    if movement:
-        sentences.append(movement)
-    sentences.append(
-        ngettext(
-            "Highest today: %(level)s, in %(count)d of %(total)d region.",
-            "Highest today: %(level)s, in %(count)d of %(total)d regions.",
-            read.rated_count,
-        )
-        % {
-            "level": level_word(read.peak_level),
-            "count": read.peak_count,
-            "total": read.rated_count,
-        }
-    )
-    if read.top_problem:
-        sentences.append(
-            ngettext(
-                "Named most: %(problem)s, in %(count)d of %(total)d region.",
-                "Named most: %(problem)s, in %(count)d of %(total)d regions.",
-                read.rated_count,
-            )
-            % {
-                "problem": problem_name(read.top_problem),
-                "count": read.top_problem_count,
-                "total": read.rated_count,
+    columns = []
+    for index, column in enumerate(read.history):
+        first = index == 0 or column.date.day == 1
+        columns.append(
+            {
+                "date": column.date,
+                "day_label": f"{column.date.day:02d}",
+                "month_label": dateformat.format(column.date, "M") if first else "",
+                "is_today": index == len(read.history) - 1,
+                "segments": [
+                    {
+                        "level": key,
+                        "count": n,
+                        "pct": _pct(n, read.region_total),
+                    }
+                    for key, n in column.levels
+                ],
+                "snow": column.new_snow,
+                "snow_pct": _pct(column.new_snow, read.region_total),
             }
         )
-    return sentences
+    return columns
+
+
+def _present_key(read: CountryRead) -> list[dict[str, str]]:
+    """
+    Return the chart's key: Low to Considerable, and any higher level shown.
+
+    Args:
+        read: One country's read.
+
+    Returns:
+        ``[{level, word}]``, lowest first.
+
+    """
+    shown = {key for column in read.history for key, _n in column.levels}
+    return [
+        {"level": key, "word": level_word(key)}
+        for key in LEVELS
+        if key in KEY_LEVELS or key in shown
+    ]
+
+
+def _present_ticks(total: int) -> list[dict[str, Any]]:
+    """
+    Return the y-axis ticks, top first: the total, then 100, 50 and 0.
+
+    Args:
+        total: The country's regions.
+
+    Returns:
+        ``[{value, pct}]``; a tick at or above the total is left out.
+
+    """
+    ticks = [{"value": total, "pct": 100.0}]
+    ticks += [
+        {"value": v, "pct": _pct(v, total)}
+        for v in sorted(AXIS_TICKS, reverse=True)
+        if v < total
+    ]
+    return ticks
+
+
+def _provider_label(source: str, stored: datetime.datetime, day: datetime.date) -> str:
+    """
+    Return a provider's header chip ("SLF · read 06:12 today").
+
+    Args:
+        source: A ``Bulletin.Source`` value.
+        stored: When we last stored one of its bulletins for the day.
+        day: The read's day.
+
+    Returns:
+        The text, in the active language.
+
+    """
+    # The Alps' own clock, as the bulletin pages give issue times, not the
+    # server's UTC. A bulletin for the day stored the evening before says so.
+    local = stored.astimezone(ALERT_TZ)
+    name = PROVIDER_NAMES.get(source, source)
+    if local.date() == day:
+        return _("%(provider)s · read %(time)s today") % {
+            "provider": name,
+            "time": local.strftime("%H:%M"),
+        }
+    return _("%(provider)s · read %(time)s, %(date)s") % {
+        "provider": name,
+        "time": local.strftime("%H:%M"),
+        "date": dateformat.format(local, "j M"),
+    }
 
 
 def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
@@ -498,31 +677,38 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
         read: The day's read, or None.
 
     Returns:
-        ``{"day", "countries": [{country, label, peak_level, sentences,
-        swing}]}``, or None when there is no read. ``swing`` holds the
-        region's name and url and both levels as words.
+        ``{"day", "providers": [str], "countries": [{country, label,
+        peak_level, peak_word, total, ticks, columns, key, snow_chip,
+        problem_type, problem_chip, chart_label}]}``, or None when there is
+        no read.
 
     """
     if read is None:
         return None
     countries = []
     for c in read.countries:
-        swing = None
-        if c.swing is not None:
-            swing = {
-                "region_code": c.swing.region_code,
-                "region_name": c.swing.region_name,
-                "url": c.swing.url,
-                "before": level_word(c.swing.before),
-                "after": level_word(c.swing.after),
-            }
+        label = _country_label(c.country)
         countries.append(
             {
                 "country": c.country,
-                "label": _country_label(c.country),
+                "label": label,
                 "peak_level": c.peak_level,
-                "sentences": daily_read_sentences(c),
-                "swing": swing,
+                "peak_word": level_word(c.peak_level),
+                "total": c.region_total,
+                "ticks": _present_ticks(c.region_total),
+                "columns": _present_columns(c),
+                "key": _present_key(c),
+                "snow_chip": new_snow_chip(c.new_snow_today),
+                "problem_type": c.top_problem,
+                "problem_chip": problem_chip(c),
+                "chart_label": _chart_label(c, label),
             }
         )
-    return {"day": read.day, "countries": countries}
+    return {
+        "day": read.day,
+        "providers": [
+            _provider_label(source, stored, read.day)
+            for source, stored in read.providers
+        ],
+        "countries": countries,
+    }

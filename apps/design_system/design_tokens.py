@@ -1790,10 +1790,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="daily-read",
         label="Daily read",
         description=(
-            'The homepage\'s "Across the Alps today" (SNOW-1357): what moved '
-            "since yesterday, per country, every sentence a count or a name "
-            "from the providers' bulletins. Built by apps/public/daily_read.py; "
-            "absent off season."
+            'The homepage\'s "Across the Alps today" (SNOW-1357, SNOW-1526): '
+            "per country, today's highest level and a 14-day column chart of "
+            "every region by level, empty and dashed where there was no "
+            "bulletin, with the regions recording new snow under each day. "
+            "Built by apps/public/daily_read.py; absent off season."
         ),
         kind="components",
         partial="public/partials/_daily_read.html",

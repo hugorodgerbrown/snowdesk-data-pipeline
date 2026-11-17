@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-16 21:57+0000\n"
+"POT-Creation-Date: 2026-11-17 11:24+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -412,15 +412,16 @@ msgstr ""
 msgid "Send a test"
 msgstr ""
 
+msgid "Show me how"
+msgstr ""
+
 msgid "Notifications are off on this device."
 msgstr ""
 
 msgid "This device gets alerts."
 msgstr ""
 
-msgid ""
-"On iPhone and iPad, add Snowdesk to your Home Screen (Share, then Add to "
-"Home Screen), open it from there and turn notifications on."
+msgid "Alerts on iPhone need the app."
 msgstr ""
 
 msgid ""
@@ -1988,19 +1989,6 @@ msgstr ""
 msgid "Point north"
 msgstr ""
 
-msgid "Show the map"
-msgstr ""
-
-msgid "Back to the map, closing whatever another tab opened over it."
-msgstr ""
-
-msgid "Open Help"
-msgstr ""
-
-msgid ""
-"Name every control on the map, open the map key, or read the help pages."
-msgstr ""
-
 msgid "Select a region to download its basemap"
 msgstr ""
 
@@ -2470,10 +2458,10 @@ msgstr ""
 msgid "2D"
 msgstr ""
 
-msgid "Observations"
+msgid "Layers"
 msgstr ""
 
-msgid "Layers"
+msgid "Close map layers"
 msgstr ""
 
 msgid "Map mode"
@@ -2501,6 +2489,9 @@ msgid "Wildlife rest zones"
 msgstr ""
 
 msgid "User data"
+msgstr ""
+
+msgid "Observations"
 msgstr ""
 
 msgid "Routes"
@@ -2583,9 +2574,6 @@ msgid "Map key"
 msgstr ""
 
 msgid "Close map key"
-msgstr ""
-
-msgid "Close map layers"
 msgstr ""
 
 msgid "Danger level"
@@ -2821,11 +2809,6 @@ msgid "The needle points north. Tap it to turn the map back to north."
 msgstr ""
 
 msgid ""
-"Tap 3D or tilt with two fingers to see the mountains in relief. Tap 2D to "
-"lay the map flat again."
-msgstr ""
-
-msgid ""
 "Tap 3D, or tilt with two fingers, to lift the mountains into relief. Tap 2D "
 "to lay the map flat again. When 3D is greyed out, tap it to see why."
 msgstr ""
@@ -2844,13 +2827,13 @@ msgstr ""
 msgid "<b>Places</b> you keep an eye on"
 msgstr ""
 
+msgid "<b>Routes</b> GPX tracks you upload"
+msgstr ""
+
 msgid "<b>Trips</b> you plan on a route"
 msgstr ""
 
 msgid "<b>Observations</b> report what you see"
-msgstr ""
-
-msgid "<b>Routes</b> GPX tracks you upload"
 msgstr ""
 
 msgid "<b>Downloads</b> maps you keep for use offline"
@@ -3449,6 +3432,9 @@ msgstr ""
 msgid "Send feedback"
 msgstr ""
 
+msgid "Install the app"
+msgstr ""
+
 msgid "Tap anything to see what it does"
 msgstr ""
 
@@ -3541,16 +3527,21 @@ msgid ""
 "weather, slope) and set how strongly the danger colours show."
 msgstr ""
 
+msgid ""
+"Tap 3D or tilt with two fingers to see the mountains in relief. Tap 2D to "
+"lay the map flat again."
+msgstr ""
+
 msgid "Open Saved"
 msgstr ""
 
 msgid "Your places, routes, trips, observations and downloads."
 msgstr ""
 
-msgid "Open observations"
+msgid "Open places"
 msgstr ""
 
-msgid "Share what you see. Yours are in Saved."
+msgid "The places you have saved, in Saved."
 msgstr ""
 
 msgid "Open routes"
@@ -3561,24 +3552,24 @@ msgid ""
 "along it."
 msgstr ""
 
+msgid "Open trips"
+msgstr ""
+
+msgid "Trips you plan on a route, in Saved."
+msgstr ""
+
+msgid "Open observations"
+msgstr ""
+
+msgid "Share what you see. Yours are in Saved."
+msgstr ""
+
 msgid "Open downloads"
 msgstr ""
 
 msgid ""
 "The areas you have downloaded to use offline. Download an area, and see how "
 "much space they take on this device."
-msgstr ""
-
-msgid "Open places"
-msgstr ""
-
-msgid "The places you have saved, in Saved."
-msgstr ""
-
-msgid "Open trips"
-msgstr ""
-
-msgid "Trips you plan on a route, in Saved."
 msgstr ""
 
 msgid "Zoom"
@@ -3597,6 +3588,19 @@ msgstr ""
 
 msgid ""
 "The danger scale, what each mark means, and where the map data comes from."
+msgstr ""
+
+msgid "Show the map"
+msgstr ""
+
+msgid "Back to the map, closing whatever another tab opened over it."
+msgstr ""
+
+msgid "Open Help"
+msgstr ""
+
+msgid ""
+"Name every control on the map, open the map key, or read the help pages."
 msgstr ""
 
 msgid "Region sheet"
@@ -4158,9 +4162,6 @@ msgstr ""
 msgid "Could not share this pin."
 msgstr ""
 
-msgid "Could not share this region."
-msgstr ""
-
 msgid "Could not rename this pin — please try again."
 msgstr ""
 
@@ -4196,16 +4197,16 @@ msgstr ""
 msgid "Not forecast"
 msgstr ""
 
-msgid "Pin this region"
-msgstr ""
-
-msgid "Download this region"
+msgid "Region actions"
 msgstr ""
 
 msgid "Loading region details…"
 msgstr ""
 
 msgid "Region details are unavailable offline."
+msgstr ""
+
+msgid "Could not share this region."
 msgstr ""
 
 msgid "From zoom 11, Switzerland"
@@ -4513,6 +4514,9 @@ msgstr ""
 msgid "Danger ribbon"
 msgstr ""
 
+msgid "Pin this region"
+msgstr ""
+
 msgid "Unpin this region"
 msgstr ""
 
@@ -4577,6 +4581,9 @@ msgid "Your routes couldn't be loaded."
 msgstr ""
 
 msgid "Untitled route"
+msgstr ""
+
+msgid "Sign in to see your trips."
 msgstr ""
 
 #, python-format
@@ -5426,76 +5433,36 @@ msgstr ""
 msgid "Slovenia"
 msgstr ""
 
-msgid "Danger held in every region since yesterday."
+msgid "No new snow today"
 msgstr ""
 
 #, python-format
-msgid "Danger held in the one region rated both days."
-msgid_plural "Danger held in all %(n)d regions rated both days."
+msgid "New snow in %(n)d region"
+msgid_plural "New snow in %(n)d regions"
 msgstr[0] ""
 msgstr[1] ""
 
 #, python-format
-msgid "Danger rose in the one region since yesterday."
-msgid_plural "Danger rose in all %(n)d regions since yesterday."
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "Danger fell in the one region since yesterday."
-msgid_plural "Danger fell in all %(n)d regions since yesterday."
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "Danger rose in the one region rated both days."
-msgid_plural "Danger rose in all %(n)d regions rated both days."
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "Danger fell in the one region rated both days."
-msgid_plural "Danger fell in all %(n)d regions rated both days."
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "Danger rose in %(n)d region"
-msgid_plural "Danger rose in %(n)d regions"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "%(rose)s and fell in %(fell)d since yesterday."
+msgid "%(problem)s · %(count)d of %(total)d"
 msgstr ""
 
 #, python-format
-msgid "Danger rose in %(n)d region since yesterday"
-msgid_plural "Danger rose in %(n)d regions since yesterday"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "Danger fell in %(n)d region since yesterday"
-msgid_plural "Danger fell in %(n)d regions since yesterday"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "%(moved)s and held in %(held)d."
+msgid "%(n)d %(level)s"
 msgstr ""
 
 #, python-format
-msgid "Highest today: %(level)s, in %(count)d of %(total)d region."
-msgid_plural "Highest today: %(level)s, in %(count)d of %(total)d regions."
-msgstr[0] ""
-msgstr[1] ""
+msgid ""
+"Avalanche danger in %(country)s over the last %(days)d days. Today: "
+"%(parts)s, of %(total)d regions; new snow in %(snow)d."
+msgstr ""
 
 #, python-format
-msgid "Named most: %(problem)s, in %(count)d of %(total)d region."
-msgid_plural "Named most: %(problem)s, in %(count)d of %(total)d regions."
-msgstr[0] ""
-msgstr[1] ""
+msgid "%(provider)s · read %(time)s today"
+msgstr ""
+
+#, python-format
+msgid "%(provider)s · read %(time)s, %(date)s"
+msgstr ""
 
 msgid "This request couldn't be read"
 msgstr ""
@@ -6978,10 +6945,10 @@ msgstr ""
 
 msgid ""
 "Places let you pin specific spots &mdash; a trailhead, a car park, a "
-"favourite line &mdash; directly on the map. Sign in and tap Places, the "
-"mountain at the top of the roundels on the left of the map: it opens Saved "
-"on Places. Tap + to add a pin: the map moves under a fixed pin, so you place "
-"it with one hand."
+"favourite line &mdash; directly on the map. Sign in and tap Places, the pin "
+"at the top of the roundels on the left of the map: it opens Saved on Places. "
+"Tap + to add a pin: the map moves under a fixed pin, so you place it with "
+"one hand."
 msgstr ""
 
 msgid ""
@@ -8431,7 +8398,17 @@ msgstr ""
 msgid "Across the Alps today"
 msgstr ""
 
-msgid "Biggest change:"
+#, python-format
+msgid "Highest danger level today: %(level)s"
+msgstr ""
+
+msgid "Avalanche danger · 14 days"
+msgstr ""
+
+msgid "Number of regions at each level / recording new snow"
+msgstr ""
+
+msgid "Danger"
 msgstr ""
 
 msgid "Every level is the provider's own. Read the bulletin before you go."
@@ -10705,23 +10682,72 @@ msgstr ""
 msgid "Resize panel"
 msgstr ""
 
+msgid "Turn on alerts?"
+msgstr ""
+
+#, python-format
+msgid ""
+"You follow %(counter)s place. Snowdesk can tell you when its bulletin "
+"changes."
+msgid_plural ""
+"You follow %(counter)s places. Snowdesk can tell you when their bulletins "
+"change."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
+"Snowdesk can tell you when the bulletin changes for the places you save."
+msgstr ""
+
+msgid "Turn on"
+msgstr ""
+
+msgid "Skip"
+msgstr ""
+
 msgid "Install Snowdesk"
 msgstr ""
 
-msgid ""
-"Add Snowdesk to your home screen for one-tap access and a full-screen map. "
-"Downloaded areas read without a signal either way."
+msgid "The whole screen for the map, and Map, Today and Saved one tap apart."
 msgstr ""
 
 msgid "Install"
+msgstr ""
+
+msgid "Your area is ready offline"
+msgstr ""
+
+msgid ""
+"Install the app to open it with one tap and hear when its bulletin changes."
+msgstr ""
+
+msgid "Snowdesk tells you when the bulletin changes for your places."
+msgstr ""
+
+#, python-format
+msgid "%%(area)s is ready offline"
+msgstr ""
+
+msgid "Alerts on iPhone need the app"
+msgstr ""
+
+msgid "Get told when its bulletin changes."
+msgstr ""
+
+msgid "Install the app."
 msgstr ""
 
 msgid "Add Snowdesk to your Home Screen"
 msgstr ""
 
 msgid ""
-"Tap the Share icon, then choose <b>Add to Home Screen</b>. Snowdesk then "
-"opens full screen. Downloaded areas read without a signal either way."
+"Tap the Share icon, then choose <b>Add to Home Screen</b>. Open Snowdesk "
+"from there."
+msgstr ""
+
+msgid ""
+"Open your browser’s menu and choose <b>Install app</b> or <b>Add to Home "
+"screen</b>."
 msgstr ""
 
 msgid ""
@@ -10937,13 +10963,7 @@ msgstr ""
 msgid "Route actions"
 msgstr ""
 
-msgid "Region actions"
-msgstr ""
-
 msgid "Close the route profile"
-msgstr ""
-
-msgid "Centre on route"
 msgstr ""
 
 msgid "Tap or drag the profile to view terrain data"
@@ -11017,6 +11037,9 @@ msgstr ""
 msgid "%%(compass)s · %%(value)s°"
 msgstr ""
 
+msgid "Centre on route"
+msgstr ""
+
 msgid ""
 "Recent real syncs with the server on this device (cached, offline-served "
 "pages don't count). Cleared by \"Reset local data\", above."
@@ -11057,9 +11080,6 @@ msgstr ""
 
 #, python-format
 msgid "%(provider)s bulletin"
-msgstr ""
-
-msgid "Sign in to see your trips."
 msgstr ""
 
 msgid "Show on the map"

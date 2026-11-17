@@ -1299,6 +1299,57 @@ input[type="time"]::-webkit-date-and-time-value {
   font-size: var(--text-meta);
 }
 
+/* —— Daily read chart (SNOW-1526) ———————————
+   The homepage's 14-day column chart. Every
+   column is a country's whole region count;
+   the rated regions stack from the bottom in
+   their EAWS fills and the rest is empty space
+   inside a dashed box (no bulletin). Heights
+   are inline percentages from
+   present_daily_read(); Tailwind has no
+   utility for a fill keyed on data-level, and
+   the dashed border needs a token colour.
+   ————————————————————————————————————————— */
+
+.daily-chart__col {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  height: 9rem;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.daily-chart__col[data-today] {
+  outline: 2px solid var(--color-text-1);
+  outline-offset: 2px;
+}
+.daily-chart__axis { height: 9rem; }
+.daily-chart__seg { flex: none; }
+.daily-chart__seg[data-level="low"]          { background: var(--color-eaws-low); }
+.daily-chart__seg[data-level="moderate"]     { background: var(--color-eaws-moderate); }
+.daily-chart__seg[data-level="considerable"] { background: var(--color-eaws-considerable); }
+.daily-chart__seg[data-level="high"]         { background: var(--color-eaws-high); }
+.daily-chart__seg[data-level="very_high"]    { background: var(--color-eaws-very-high); }
+.daily-chart__snow-track { height: 1.75rem; }
+.daily-chart__snow {
+  background: var(--color-chart-snow);
+  border-radius: 2px;
+}
+.daily-chart__key-none {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: 3px;
+}
+.daily-chart__key-snow {
+  width: 0.875rem;
+  height: 0.375rem;
+  background: var(--color-chart-snow);
+  border-radius: 2px;
+}
+
+
 /* —— Problem tag used as <summary> —————————
    Removes the native disclosure triangle when
    a .problem-tag is also a <summary>.
