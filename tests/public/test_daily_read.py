@@ -302,6 +302,17 @@ class TestProviders:
             (Bulletin.Source.ALBINA, stamp),
         )
 
+    def test_a_blank_source_is_left_out(self) -> None:
+        """A bulletin with no source names no provider."""
+        rate(region("CH-4001"), DAY, R.LOW)
+        BulletinFactory.create(source="", target_date=DAY)
+        BulletinFactory.create(source=Bulletin.Source.SLF, target_date=DAY)
+
+        read = build_daily_read(DAY)
+
+        assert read is not None
+        assert [source for source, _ in read.providers] == [Bulletin.Source.SLF]
+
 
 class TestCountriesQueriesAndCache:
     """Order, query count and caching."""
