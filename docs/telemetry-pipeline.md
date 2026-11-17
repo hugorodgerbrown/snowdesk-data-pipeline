@@ -2,7 +2,7 @@
 name: telemetry-pipeline
 description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED off switch, pwa.*/map.* event names
 status: current
-last-reviewed: 2026-11-05
+last-reviewed: 2026-11-17
 ---
 
 # Telemetry pipeline
@@ -160,7 +160,10 @@ change the frozenset + document the property shape here.
   `pwa.forced_update.triggered`.
 - **Install funnel**: `pwa.install.prompted`, `pwa.install.accepted`,
   `pwa.install.dismissed`, `pwa.install.completed`,
-  `pwa.install.notifications_granted`.
+  `pwa.install.notifications_granted`. Since SNOW-1513 `prompted`,
+  `accepted` and `dismissed` carry `moment` (`alerts`, `download`,
+  `saved`, `visit` or `menu`) beside `platform`, so the install rate reads
+  per install moment.
 - **Push (client half)**: `pwa.push.received`, `pwa.push.shown`,
   `pwa.push.opened`, `pwa.push.subscription_lost`.
 - **Mutation queue**: `pwa.mutation.enqueued`, `pwa.mutation.drained`,
@@ -462,7 +465,7 @@ below the table.
 | `static/js/db.js::_enterResetRequired` (Reset Required overlay CTA) | Calls `resetLocalData(true)` → `pwa.reset.forced` |
 | `static/js/push_demo.js::reverifyPushSubscription` | `pwa.push.subscription_lost` |
 | `static/js/pwa_version_check.js::showBlockingModal` | `pwa.forced_update.triggered` — wired at `apps.analytics.schema` §16.2. One caller since SNOW-609 (`/api/version` answering `update_required: true`), so `properties.trigger` is always `'blocked_build'`; the previous `'min_version'` and `'escalation'` values are retired and will only appear on historic rows |
-| `static/js/pwa_install.js` | `pwa.install.prompted` (`revealBanner`) / `.accepted` (accepted `userChoice`) / `.dismissed` (`dismissBanner`) / `.completed` (`onInstalled`) / `.notifications_granted` (the iOS `Notification.permission` check inside `onInstalled`) |
+| `static/js/pwa_install.js` | `pwa.install.prompted` (`offer`, with `moment`; a `[data-pwa-install]` press not already counted) / `.accepted` (accepted `userChoice`) / `.dismissed` (`recordDismissal`) / `.completed` (`onInstalled`) / `.notifications_granted` (the iOS `Notification.permission` check inside `onInstalled`) |
 | `templates/includes/_freshness_indicator.html` (inline `<script>`) | `pwa.freshness.fresh` / `.stale` / `.unsafe` — sourced from the partial's own `state` render context (server-computed by `apps.core.freshness.freshness_state`); the partial isn't included on a live page yet (design-system component), so the hook fires wherever/whenever a future template adopts it |
 | `static/js/sw.js` (via the message bridge) | `pwa.sw.installed` (`install`) / `.activated` (`activate`) / `.activation_failed` (caught `activate` error) / `.fetch_undefined` (`_guardedRespond` — a strategy function resolving to a non-`Response`) / `.content_carried` (`_carryShellContent`, inside `activate`, SNOW-1311) / `pwa.push.received` (`push`) / `.shown` (after `showNotification()` resolves) / `.opened` (`notificationclick`) |
 | `static/js/sw_register.js` | `pwa.sw.update_available` (`revealUpdateBannerIfStuck`, once per page, and only when the stuck-worker banner was actually revealed: SNOW-1025 made a routine update silent, so this counts workers that could not update themselves, not deploys) / `.update_applied` (the `controllerchange` after either a silent activation or the banner's Reload) / `pwa.kill_switch.activated` with `properties.mechanism: 'a'` (the pre-register kill fetch — `fetchSwConfig()` returning `kill: true`) |
@@ -538,7 +541,7 @@ than telemetry.js's own logic — are covered a layer down, in Vitest:
 
 | File | Covers |
 |------|--------|
-| `tests/js/test_pwa_install.js` | the install funnel (`pwa.install.prompted` / `.accepted` / `.dismissed` / `.completed`), the eligibility gate, the 30-day cool-off |
+| `tests/js/test_pwa_install.js` | the install funnel (`pwa.install.prompted` with `moment`, `.dismissed`), the moments, mid-task and offline blocking, the 30-day cool-off, the first-launch card |
 | `tests/js/test_pwa_client_version.js` | `pwa_client_version.js`'s `X-Client-Version` header stamping (and `…_no_meta.js` for the tag-less page) |
 | `tests/js/test_pwa_version_check.js` | the blocked-build forced update, including that it emits `pwa.forced_update.triggered` exactly once |
 | `tests/js/test_pwa_reset.js`, `test_offline_page_reset.js` | `pwa.reset.user_initiated` from both reset surfaces |

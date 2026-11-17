@@ -27,6 +27,7 @@ mid-run would test the wrong side of it.
 from __future__ import annotations
 
 import datetime
+import re
 from unittest import mock
 
 import pytest
@@ -322,6 +323,40 @@ class TestTripCreatedLanding:
         assert 'id="trip-toast-success"' in html
         toast = html.split('id="trip-toast-success"')[1].split(">")[0]
         assert "hidden" not in toast
+
+    def test_carries_the_install_slot(self, client: Client) -> None:
+        """SNOW-1513: a new trip is an install moment; its slot asks on load."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        html = client.get(
+            f"{reverse('trips:list')}?created={trip.uuid}"
+        ).content.decode()
+
+        slot = re.search(
+            r'<div[^>]*data-testid="trip-created-install-slot"[^>]*>', html, re.S
+        )
+        assert slot
+        assert 'data-pwa-install-slot="saved"' in slot.group(0)
+        assert "data-pwa-install-auto" in slot.group(0)
+
+    @pytest.mark.parametrize("created", [None, "not-a-uuid", "stranger"])
+    def test_no_install_slot_without_a_valid_created(
+        self, client: Client, created: str | None
+    ) -> None:
+        """No slot on a plain visit, a junk uuid or someone else's trip."""
+        reader = UserFactory.create()
+        client.force_login(reader)
+        url = reverse("trips:list")
+        if created == "stranger":
+            url += f"?created={TripFactory.create().uuid}"
+        elif created:
+            url += f"?created={created}"
+
+        html = client.get(url).content.decode()
+
+        assert "trip-created-install-slot" not in html
+        assert 'data-pwa-install-slot="saved"' not in html
 
     def test_marks_the_row_it_made(self, client: Client) -> None:
         """So the confirmation has something to point at on a full agenda."""

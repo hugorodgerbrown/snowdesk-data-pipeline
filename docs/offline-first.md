@@ -2,7 +2,7 @@
 name: offline-first
 description: Offline-first PWA compliance — §12 non-negotiables → code; version, freshness, idempotency, X-SW-Principal, reset, install, sync log
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-17
 ---
 
 # Offline-first PWA compliance
@@ -576,27 +576,64 @@ only the precached scripts (`pwa_reset.js`, `pwa_network_mode.js` and the
 two `AUDIT_SCRIPTS`) and carries the trigger. The browser journey went with
 the Playwright lifecycle suite in SNOW-649.
 
-## Install prompt orchestration (SNOW-379)
+## Install prompt orchestration (SNOW-379, SNOW-1513)
 
-`static/js/pwa_install.js` layers a deliberate install flow on top of
-the browser's native affordance:
+Snowdesk asks a signed-in phone reader to install it at the moments
+installing helps them, with the reason that fits the platform: alerts on
+iPhone, where Web Push needs the installed app, and the app itself on
+Android. Desktop and tablet widths are never asked, and neither is a
+signed-out visitor.
 
-- **Chromium**: captures `beforeinstallprompt`, defers, reveals
-  `#pwa-install-banner` once the meaningful-action threshold is met.
-  Accept calls the deferred `prompt()`.
-- **iOS Safari** (feature-detected via `'standalone' in navigator` +
-  UA sniff): reveals `#pwa-install-ios`, a Share → Add to Home Screen
-  visual guide (inline SVG).
+- **The decision** is `static/js/pwa_install_core.js`
+  (`window.pwaInstallCore`), pure and tested in
+  `tests/js/test_pwa_install_core.js`. `eligible(env)` needs signed in
+  (`<meta name="pwa-user-id">`), a phone (`(max-width: 639.98px)`, the tab
+  bar's gate), the browser, online (forced offline mode included), not
+  mid-task, not already asked this visit, and at least the second visit.
+  `momentAllowed(moment, env)` adds the moment's own rule.
+- **Install moments**, each asked for inline by its caller through
+  `window.pwaInstall.offer(moment, opts)` (`static/js/pwa_install.js`):
+
+  | Moment | When | What shows |
+  |---|---|---|
+  | `alerts` | "Alerts for this region" switched on, iPhone in Safari | nudge in `[data-pwa-install-slot="alerts"]` |
+  | `download` | an area download finished (`map_region_download.js`, `map_custom_download.js`) | `#pwa-install-download`, naming the area |
+  | `saved` | a pin dropped (`favourites.js`) or a trip created (`?created=`) | nudge in `[data-pwa-install-slot="saved"]` |
+  | `visit` | the third visit in 14 days, no dismissal in 30 days | `#pwa-install-ios` (iPhone) or `#pwa-install-banner` (Android, with a deferred `beforeinstallprompt`) |
+  | `menu` | "Install the app" in the avatar or "?" menu | the guide or the browser prompt, even after a dismissal |
+
+- **Mid-task** is read from the page: route drawing
+  (`<html data-route-drawing>`), placing a pin (`PlacePicker.isActive()`),
+  a shown overlay sheet with no detents (a form panel) or holding a
+  `form[data-sheet-fit]`, and the "Explore Snowdesk" welcome card. It blocks
+  every moment but `menu`.
+- **Chromium**: `beforeinstallprompt` is always captured with
+  `preventDefault()`, so the browser's own mini-infobar stays off at every
+  width. A `[data-pwa-install]` press calls the deferred `prompt()`; with
+  none, the guide's generic "browser menu" line opens instead.
+- **First launch**: `templates/includes/_pwa_first_launch.html` ("Turn on
+  alerts?"), included for a signed-in reader with `bulletin_alerts` on
+  (`PWA_FIRST_LAUNCH`, `apps.public.context_processors.pwa_first_launch`),
+  shows in the installed app while `meta:app` has no
+  `pwa.install.first_launch_done` and permission is `default`, or is
+  `granted` with no `push.subscribed_before` (a registration that failed
+  after the dialog). "Turn on" is `window.pwaAlertsOptin.enable()`
+  (`static/js/alerts_optin.js`). The key is written on Skip, on success and
+  on `denied`; an unanswered dialog or a failed registration shows the card
+  again next launch. On a map page it waits for `<html
+  data-map-welcome-settled>`, which `static/js/map_tour_offer.js` sets once
+  this visit's welcome card is decided, so the two never open together.
 - **Post-install**: detects standalone launch and calls
   `navigator.storage.persist()` so IndexedDB / Cache Storage survive
   storage-pressure eviction.
 
-Threshold satisfies at the earlier of "2 distinct region_ids seen in
-the URL path" or ">30s cumulative foreground time". Dismiss cool-off
-is 30 days. State lives in `localStorage` under `pwa.install.*` keys,
-read and written through the module's own `storage` helpers; SNOW-375's
-`meta:app` store has since landed, but these keys were never migrated
-into it.
+State: `localStorage` `pwa.install.visits` (14 days of visit timestamps),
+`pwa.install.dismissed_at`, `pwa.install.installed_at`; `sessionStorage`
+`pwa.install.visit_counted` and `pwa.install.prompted_this_visit`. The
+SNOW-379 threshold's `pwa.install.regions_viewed` and
+`pwa.install.time_engaged_ms` are cleared on load. No install copy says
+downloads work better or last longer in the app: they work the same in the
+browser.
 
 ## Deferred / follow-up
 

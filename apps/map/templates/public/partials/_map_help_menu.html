@@ -30,6 +30,14 @@ run it again:
   Map key                       the (i) card (window.pwaMapLegend.open),
                                 only in the installed phone app, which
                                 hides that roundel (`app-only`)
+  Install the app               a line under the list, beneath Send
+                                feedback: the Add to Home Screen guide
+                                or the browser's install prompt
+                                (static/js/pwa_install.js's ``menu``
+                                moment; SNOW-1513), only for a signed-in
+                                reader on a phone in the browser:
+                                `pwa-install-phone-only` hides it at 640px
+                                and up, `app-hidden` in the installed app
   Help pages                    /help/
   Send feedback                 /feedback/, carrying this page as ?from=
                                 (SNOW-1503): a line under the list, not a
@@ -200,6 +208,25 @@ first item to show, and the "?" keeps going straight to help mode.
                 data-help-menu="feedback"
             >{% trans "Send feedback" %}</a>
         </p>
+        {% if user.is_authenticated %}
+            {% comment %}
+                SNOW-1513: phone browser only (see the comment above). A
+                line, not a row, for SNOW-1503's reason: a row took the
+                phone card past half the screen. The bare label keeps it to
+                one line at any phone width.
+            {% endcomment %}
+            <p class="app-hidden pwa-install-phone-only text-center text-sm text-text-2">
+                <button
+                    type="button"
+                    class="underline text-text-1 hover:text-text-2"
+                    data-help-menu="install"
+                    data-pwa-install="menu"
+                    data-testid="map-help-menu-install"
+                >
+                    {% trans "Install the app" %}
+                </button>
+            </p>
+        {% endif %}
         <div class="app-only pt-3 text-center text-xs leading-prose text-text-3" data-testid="map-help-menu-legal">
             {% include "public/_site_footer_links.html" with testid="map-help-menu" without_help=True %}
         </div>

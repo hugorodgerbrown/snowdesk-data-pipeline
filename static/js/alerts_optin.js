@@ -13,8 +13,17 @@
  *     server retires it (SNOW-1494).
  *   - available, subscribed: the status line says so, and "Send a test"
  *     posts /account/alerts/test/ so the person sees one land.
- *   - needs-home-screen / denied / unsupported: the how-to line for that
- *     case, rendered server-side in the row's strings <template>.
+ *   - needs-home-screen: "Alerts on iPhone need the app" and the "Show me
+ *     how" button ([data-alerts-optin-guide], SNOW-1513), whose
+ *     ``data-pwa-install`` click static/js/pwa_install.js answers with the
+ *     Add to Home Screen guide.
+ *   - denied / unsupported: the how-to line for that case, rendered
+ *     server-side in the row's strings <template>.
+ *
+ * ``window.pwaAlertsOptin.enable()`` (SNOW-1513) is the Turn on button's
+ * whole operation — permission, subscription, registration — for the
+ * installed app's first-launch card (includes/_pwa_first_launch.html).
+ * It resolves true once the device is registered.
  *
  * Every visible string comes from #alerts-optin-strings-template via
  * window.pwaStrings.read(), with the English as the fallback.
@@ -24,6 +33,7 @@
  *   [data-alerts-optin-status]   the status line
  *   [data-alerts-optin-enable]   the Turn on button (hidden until offered)
  *   [data-alerts-optin-test]     the Send a test button (hidden until subscribed)
+ *   [data-alerts-optin-guide]    the Show me how button (hidden until needs-home-screen)
  */
 
 (function () {
@@ -71,12 +81,12 @@
     var status = row.querySelector('[data-alerts-optin-status]');
     var enable = row.querySelector('[data-alerts-optin-enable]');
     var test = row.querySelector('[data-alerts-optin-test]');
+    var guide = row.querySelector('[data-alerts-optin-guide]');
     var S = self.pwaStrings
       ? self.pwaStrings.read('alerts-optin-strings-template', {
           available: 'Notifications are off on this device.',
           subscribed: 'This device gets alerts.',
-          'needs-home-screen':
-            'On iPhone and iPad, add Snowdesk to your Home Screen (Share, then Add to Home Screen), open it from there and turn notifications on.',
+          'needs-home-screen': 'Alerts on iPhone need the app.',
           denied:
             'Notifications are blocked for Snowdesk. Allow them in this browser’s site settings, then reload.',
           unsupported: 'This browser cannot show notifications. Alerts will come by email.',
@@ -96,6 +106,7 @@
     var support = core.pushSupport(env);
     if (support !== 'available') {
       say(support);
+      if (support === 'needs-home-screen' && guide) guide.hidden = false;
       return;
     }
 
@@ -241,6 +252,21 @@
         return '';
       });
   }
+
+  /**
+   * The Turn on button's operation, for a caller with no row: the installed
+   * app's first-launch card (SNOW-1513).
+   *
+   * @returns {Promise<boolean>} true once this device is registered.
+   */
+  function enable() {
+    core = core || self.pwaAlertsOptinCore;
+    if (!core || typeof Notification === 'undefined') return Promise.resolve(false);
+    return subscribe(readEnv());
+  }
+
+  // Declared in static/js/globals.d.ts.
+  self.pwaAlertsOptin = Object.freeze({ enable: enable });
 
   // Deferred: wait for DOMContentLoaded, which fires after every deferred
   // script — i18n_strings.js among them — has run.

@@ -2,7 +2,7 @@
 name: README
 description: Index of every doc, decision record and runbook by topic and code symbol; the router bin/docs-lint checks
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # Documentation index
@@ -142,6 +142,7 @@ Read these when working in the relevant area:
 | Why the map page ships its scripts as two bundles (static/js/bundles/*.txt, {% js_bundle %}, bin/bundle-js, JS_BUNDLES; plain concatenation, no source map; adding a map module) | [`docs/decisions/the-map-page-ships-one-script-bundle.md`](decisions/the-map-page-ships-one-script-bundle.md) |
 | Why the offline report, reset control and sync log are a public page (/offline/, offline_page, SHELL_PAGES; the cached copy stays principal-partitioned) | [`docs/decisions/what-this-device-holds-is-a-public-page.md`](decisions/what-this-device-holds-is-a-public-page.md) |
 | Offline-first PWA compliance index (spec §12 non-negotiables) | [`docs/offline-first.md`](offline-first.md) |
+| Install prompts at install moments (alerts, download, saved, visit, menu; `pwa_install_core.js`, `pwaInstallCore`, `pwaInstall.offer`, `momentAllowed`, `_pwa_install_prompt.html`, `_pwa_install_nudge.html`, `#pwa-install-download`, `[data-pwa-install]`, `[data-pwa-install-slot]`, `.pwa-install-phone-only`; first-launch "Turn on alerts?", `_pwa_first_launch.html`, `PWA_FIRST_LAUNCH`, `pwaAlertsOptin.enable`, `pwa.install.first_launch_done`) | [`docs/offline-first.md` → Install prompt orchestration](offline-first.md#install-prompt-orchestration-snow-379-snow-1513) |
 | Why a native build would be a shell around the PWA and never a companion app (DRAFT — background location is the only justification; WKAppBoundDomains risk to the offline estate) | [`docs/decisions/a-native-app-is-a-shell-not-a-companion.md`](decisions/a-native-app-is-a-shell-not-a-companion.md) |
 | Calendar and RegionDayRating | [`docs/calendar.md`](calendar.md) |
 | Internationalisation | [`docs/i18n.md`](i18n.md) |

@@ -1507,6 +1507,41 @@ OVERLAY_BANNER_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
+        # SNOW-1513: the download install moment (#pwa-install-download).
+        "caption": "Floating — install moment, download finished",
+        "context": {
+            "variant": "floating",
+            "title": "Verbier is ready offline",
+            "body": (
+                "Install the app to open it with one tap and hear when its "
+                "bulletin changes."
+            ),
+            "title_id": "component-library-banner-title-4",
+            "cta_id": "component-library-banner-cta-4",
+            "cta_label": "Install",
+            "dismissible": True,
+            "static": True,
+        },
+    },
+    {
+        # SNOW-1513: `dismiss_label` — a worded dismiss for a card that asks.
+        "caption": "Floating — worded dismiss (first-launch 'Skip')",
+        "context": {
+            "variant": "floating",
+            "title": "Turn on alerts?",
+            "body": (
+                "You follow 3 places. Snowdesk can tell you when their "
+                "bulletins change."
+            ),
+            "title_id": "component-library-banner-title-5",
+            "cta_id": "component-library-banner-cta-5",
+            "cta_label": "Turn on",
+            "dismissible": True,
+            "dismiss_label": "Skip",
+            "static": True,
+        },
+    },
+    {
         "caption": "Floating — off-map nudge (top, dismissible)",
         "context": {
             "variant": "floating",
@@ -1518,6 +1553,42 @@ OVERLAY_BANNER_VARIANTS: tuple[dict[str, Any], ...] = (
             "dismissible": True,
             "static": True,
         },
+    },
+)
+
+
+# SNOW-1513: the install nudge, one line and one text button, as offer()
+# renders it into the alerts and saved slots.
+PWA_INSTALL_NUDGE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Alerts — under 'Alerts for this region', iPhone in Safari",
+        "context": {
+            "moment": "alerts",
+            "text": "Alerts on iPhone need the app",
+            "cta_label": "Show me how",
+        },
+    },
+    {
+        "caption": "Saved — a new pin's confirmation (centred)",
+        "context": {
+            "moment": "saved",
+            "text": "Get told when its bulletin changes.",
+            "cta_label": "Install the app.",
+            "centred": True,
+        },
+    },
+)
+
+
+# SNOW-1513: the installed app's first-launch card, with and without places.
+PWA_FIRST_LAUNCH_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Three places followed",
+        "context": {"places": 3, "static": True},
+    },
+    {
+        "caption": "No places yet",
+        "context": {"places": 0, "static": True},
     },
 )
 

@@ -88,6 +88,8 @@ from apps.design_system._component_fixtures import (
     PLACE_SHEET_TODAY_ROW_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
+    PWA_FIRST_LAUNCH_VARIANTS,
+    PWA_INSTALL_NUDGE_VARIANTS,
     RATING_BLOCK_ALBINA_BAND_VARIANTS,
     RATING_BLOCK_VARIANTS,
     REGION_ALERTS_SWITCH_VARIANTS,
@@ -1471,6 +1473,35 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_overlay_banner.html",
         variants=OVERLAY_BANNER_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="pwa-install-nudge",
+        label="Install nudge",
+        description=(
+            "One line and one text button (SNOW-1513), rendered by "
+            "static/js/pwa_install.js's offer() into an install moment's "
+            "slot: under 'Alerts for this region' on an iPhone in Safari, "
+            "and in a new pin's or trip's confirmation. The button opens the "
+            "Add to Home Screen guide or the browser's install prompt."
+        ),
+        kind="components",
+        partial="includes/_pwa_install_nudge.html",
+        variants=PWA_INSTALL_NUDGE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="pwa-first-launch",
+        label="First-launch alerts card",
+        description=(
+            "'Turn on alerts?' (SNOW-1513) — the installed app's first "
+            "launch for a signed-in reader with alerts on, naming how many "
+            "places they follow. The floating overlay banner with a worded "
+            "'Skip'."
+        ),
+        kind="components",
+        partial="includes/_pwa_first_launch.html",
+        variants=PWA_FIRST_LAUNCH_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

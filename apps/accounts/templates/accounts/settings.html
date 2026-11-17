@@ -69,7 +69,9 @@ because the repository is the authority and the mock is a drawing:
 {% block extra_head %}
     <script src="{% static 'js/htmx.min.js' %}"></script>
     {# SNOW-1325: the Alerts group's push opt-in, only when the group renders. #}
-    {% if alerts %}
+    {# SNOW-1513: base.html already loads them, with the same key, for  #}
+    {# every signed-in reader with alerts on (the first-launch card).   #}
+    {% if alerts and not PWA_FIRST_LAUNCH %}
         <meta name="vapid-public-key" content="{{ vapid_public_key }}">
         <script src="{% static 'js/alerts_optin_core.js' %}" defer></script>
         <script src="{% static 'js/alerts_optin.js' %}" defer></script>

@@ -142,6 +142,9 @@ Context expected:
         <p data-favourite-pending hidden class="text-sm text-text-2">
             {% trans "Saved — will sync when you're back online." %}
         </p>
+        {# SNOW-1513: favourites.js asks pwa_install.js's offer('saved') #}
+        {# for this clone; when allowed, the install nudge renders here. #}
+        <div hidden data-pwa-install-slot="saved" data-pwa-install-centred></div>
         <button
             type="button"
             data-action="dismiss"

@@ -46,6 +46,10 @@
  *     the same wait, for QA and screenshots. It is stripped from the address
  *     bar once the card is answered, so a reload does not bring it back.
  *   - prefers-reduced-motion: the card appears without its slide-in.
+ *   - Once this visit's offer is decided (not offered, skipped because the
+ *     screen was busy, or answered), <html> gains `data-map-welcome-settled`.
+ *     The installed app's first-launch card (pwa_install.js, SNOW-1513)
+ *     waits for it, so the two never open together.
  */
 
 (function mapTourOfferInit() {
@@ -53,6 +57,11 @@
 
   const offer = document.getElementById('map-tour-offer');
   if (!offer) return;
+
+  /** Mark this visit's offer as decided: shown and answered, or not shown. */
+  const markSettled = () => {
+    document.documentElement.setAttribute('data-map-welcome-settled', '');
+  };
 
   const resortBtn = document.getElementById('map-tour-offer-resort');
   const exampleLink = document.getElementById('map-tour-offer-example');
@@ -163,6 +172,7 @@
   const answer = (choice) => {
     window.pwaTelemetry?.emit('map.welcome.chosen', { choice: choice });
     hide();
+    markSettled();
     try {
       localStorage.setItem(OFFER_KEY, OFFER_DISMISSED);
     } catch (_) {
@@ -206,13 +216,19 @@
 
   // ---- When to offer ----
 
-  if (!forced() && (alreadyOffered() || isDeepLink())) return;
+  if (!forced() && (alreadyOffered() || isDeepLink())) {
+    markSettled();
+    return;
+  }
 
   let offered = false;
   const offerNow = () => {
     if (offered) return;
     offered = true;
-    if (screenIsBusy()) return;
+    if (screenIsBusy()) {
+      markSettled();
+      return;
+    }
     show();
   };
 

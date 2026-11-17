@@ -80,6 +80,22 @@ trip's own page says what one trip is.
                     data-testid="trips-new-link"
                 >{% trans "New trip" %}</a>
             </div>
+            {% if created_trip %}
+                {# SNOW-1513: a new trip is an install moment, beside its   #}
+                {# "Trip created." toast. pwa_install.js offers 'saved' for #}
+                {# a slot marked data-pwa-install-auto on load; when it is  #}
+                {# allowed the install nudge renders here. In the page, not #}
+                {# in the toast: that one goes after six seconds, and the   #}
+                {# nudge has a button.                                      #}
+                <div
+                    data-pwa-install-slot="saved"
+                    data-pwa-install-auto
+                    data-testid="trip-created-install-slot"
+                    hidden
+                    class="-mt-2 mb-5"
+                >
+                </div>
+            {% endif %}
 
             {% if not upcoming_trips and not past_trips %}
                 {% card padding="p-6" %}

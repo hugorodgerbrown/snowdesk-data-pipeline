@@ -16,6 +16,8 @@ import waffle
 from django.conf import settings
 from django.utils.functional import SimpleLazyObject
 
+from apps.accounts.push_config import VAPID_PUBLIC_KEY
+from apps.bulletins.services.alerts import account_places
 from apps.core.sw_shell import served_cache_version
 from apps.public.banners import banners_for_request, dismiss_url_for, kind_for
 from apps.public.release import release_label
@@ -344,3 +346,53 @@ def persistent_banners(request: HttpRequest) -> dict[str, Any]:
             ]
         )
     }
+
+
+def pwa_first_launch(request: HttpRequest) -> dict[str, Any]:
+    """
+    Inject the installed app's first-launch card context (SNOW-1513).
+
+    ``base.html`` includes ``includes/_pwa_first_launch.html`` ("Turn on
+    alerts?") when ``PWA_FIRST_LAUNCH`` is truthy, and loads the alerts
+    opt-in scripts its "Turn on" calls. Truthy only for a signed-in reader
+    with the ``bulletin_alerts`` flag on, because the card offers alerts.
+    Its ``places`` is how many places the reader follows, switch on or off:
+    ``account_places(user, alerts_only=False)``, the Today page's count.
+
+    The guards ``debug_log_visible`` gives its reasons for, in its order:
+    lazy, so a response that never renders ``base.html`` pays nothing, and
+    ``is_authenticated`` first, so an anonymous request reads no flag and
+    runs no query. Whether the page is the installed app on its first
+    launch is the browser's to know, so the card ships hidden and
+    ``static/js/pwa_install.js`` decides.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        ``{"PWA_FIRST_LAUNCH": SimpleLazyObject}`` — ``{"places": int,
+        "vapid_public_key": str}`` when the card applies, else ``{}``.
+
+    """
+    return {
+        "PWA_FIRST_LAUNCH": SimpleLazyObject(lambda: _first_launch_context(request))
+    }
+
+
+def _first_launch_context(request: HttpRequest) -> dict[str, Any]:
+    """Return the first-launch card's context, or ``{}`` when it does not apply.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        ``places`` and ``vapid_public_key``, or an empty dict.
+
+    """
+    user = request.user
+    if not user.is_authenticated or not waffle.flag_is_active(
+        request, "bulletin_alerts"
+    ):
+        return {}
+    places = account_places(user, alerts_only=False)
+    return {"places": len(places), "vapid_public_key": VAPID_PUBLIC_KEY}

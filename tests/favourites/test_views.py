@@ -2825,6 +2825,20 @@ class TestFavouriteRegionAlerts:
         )
         assert Favourite.objects.for_user(user).count() == 1
 
+    def test_switch_renders_the_install_slot(self, client: Client) -> None:
+        """SNOW-1513: an empty slot under the switch, for the iPhone nudge."""
+        self._signed_in(client)
+        region = MicroRegionFactory.create()
+        content = client.get(
+            _region_alerts_url(region.region_id), **HTMX_HEADERS
+        ).content.decode()
+        slot = re.search(
+            r'<div[^>]*data-pwa-install-slot="alerts"[^>]*>\s*</div>', content
+        )
+        assert slot
+        switch = content.index('data-testid="region-alerts-switch"')
+        assert switch < slot.start()
+
     def test_switch_re_reads_itself_when_a_pin_changes(self, client: Client) -> None:
         """The outer wrapper GETs on region-pin-changed; the inner one POSTs.
 

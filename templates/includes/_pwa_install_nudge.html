@@ -1,0 +1,42 @@
+{% comment %}
+templates/includes/_pwa_install_nudge.html — the one-line install nudge
+(SNOW-1513).
+
+One sentence and one text button, rendered into a slot by
+static/js/pwa_install.js's ``offer()`` when an install moment is allowed:
+
+  alerts  under "Alerts for this region" on an iPhone in Safari
+          (``[data-pwa-install-slot="alerts"]`` in
+          public/partials/_region_alerts_switch.html): "Alerts on iPhone
+          need the app" and "Show me how".
+  saved   in a new pin's confirmation (favourites' confirmation template)
+          and under a new trip's "Trip created." (trips/trip_list.html):
+          "Get told when its bulletin changes." and "Install the app."
+
+base.html renders it once, empty, inside ``<template
+id="pwa-install-nudge-template">`` (includes/_pwa_install_prompt.html);
+the module clones it and writes the moment's line and label from that
+partial's strings template, so every word passes through makemessages.
+The button carries ``data-pwa-install``, the hook pwa_install.js's
+delegated click opens the install guide (iPhone) or the browser's install
+prompt (Android) from.
+
+Context (all optional; the clone the module fills passes none):
+  moment    — the install moment, written to ``data-pwa-install``.
+  text      — the sentence.
+  cta_label — the button's label.
+  centred   — centre the line, for a centred confirmation card.
+{% endcomment %}
+<p
+    data-pwa-install-nudge
+    class="flex flex-wrap items-baseline {% if centred %}justify-center text-center{% endif %} gap-x-1 gap-y-1 text-caption text-text-2"
+>
+    <span data-pwa-install-nudge-text>{{ text }}</span>
+    <button
+        type="button"
+        data-pwa-install="{{ moment }}"
+        class="cursor-pointer font-medium text-text-1 underline hover:text-text-2"
+    >
+        {{ cta_label }}
+    </button>
+</p>

@@ -1,0 +1,41 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_pwa_first_launch.html — "Turn on alerts?", the card the
+installed app shows on its first launch (SNOW-1513).
+
+public/base.html includes it only for a signed-in reader with the
+``bulletin_alerts`` flag on (``PWA_FIRST_LAUNCH``,
+apps.public.context_processors.pwa_first_launch). It ships hidden;
+static/js/pwa_install.js reveals it when the page runs as the installed
+app, ``Notification.permission`` is still ``default`` and pwaDb's
+``meta:app`` holds no ``pwa.install.first_launch_done``, and not over the
+"Explore Snowdesk" welcome card.
+
+"Turn on" calls ``window.pwaAlertsOptin.enable()`` (static/js/alerts_optin.js):
+permission, subscription and registration, as the settings page's own
+button does. "Skip" is the banner's dismiss control. ``first_launch_done``
+is written on Skip, on a successful enable and on a refused permission;
+a dialog closed unanswered or a failed registration writes nothing, so the
+card shows again on the next launch.
+
+Built on includes/_overlay_banner.html's floating variant, raised clear of
+the installed app's tab bar.
+
+Context:
+  places — how many places the reader follows
+           (``account_places(user, alerts_only=False)``).
+  static — optional; render it inline, for the component library.
+{% endcomment %}
+{% trans "Turn on alerts?" as first_launch_title %}
+{% if places %}
+    {% blocktrans count counter=places asvar first_launch_body trimmed %}
+        You follow {{ counter }} place. Snowdesk can tell you when its bulletin changes.
+    {% plural %}
+        You follow {{ counter }} places. Snowdesk can tell you when their bulletins change.
+    {% endblocktrans %}
+{% else %}
+    {% trans "Snowdesk can tell you when the bulletin changes for the places you save." as first_launch_body %}
+{% endif %}
+{% trans "Turn on" as first_launch_cta %}
+{% trans "Skip" as first_launch_skip %}
+{% include "includes/_overlay_banner.html" with id="pwa-first-launch" variant="floating" role="dialog" title_id="pwa-first-launch-title" title=first_launch_title body=first_launch_body cta_id="pwa-first-launch-accept" cta_label=first_launch_cta dismissible=True dismiss_label=first_launch_skip bottom_offset="calc(var(--app-tabbar-h, 0px) + 1rem)" static=static only %}
