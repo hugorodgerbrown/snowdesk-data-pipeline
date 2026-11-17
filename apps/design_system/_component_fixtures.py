@@ -656,6 +656,45 @@ CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 # Rendered via the _status_page_demo.html wrapper template.
 
 
+_CLOCKWISE = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+# The shared aspect-and-elevation component (includes/_aspect_elevation.html):
+# both layouts, and each branch of alert_wording.aspect_summary — a short
+# list, a named gap, all aspects, and a band with no aspects.
+ASPECT_ELEVATION_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Problem card row: five to seven aspects name the gap",
+        "context": {
+            "aspects": ["N", "NE", "E", "SE", "W", "NW"],
+            "elevation": "above 2,600 m",
+        },
+    },
+    {
+        "caption": "Problem card row: up to four aspects are listed",
+        "context": {
+            "aspects": ["SE", "S", "SW"],
+            "elevation": "1,800–2,400 m",
+        },
+    },
+    {
+        "caption": "Problem card row: all eight",
+        "context": {"aspects": list(_CLOCKWISE), "elevation": "above 2,200 m"},
+    },
+    {
+        "caption": "A band with no aspects draws no rose",
+        "context": {"aspects": [], "elevation": "below the treeline"},
+    },
+    {
+        "caption": "Today card row: with a title",
+        "context": {
+            "aspects": ["W", "NW", "N", "NE", "E"],
+            "elevation": "below 2,600 m",
+            "title": "Wet snow",
+        },
+    },
+)
+
+
 # SNOW-1507: one Today card, as apps.public.today_body.build_today_body hands
 # it to includes/_today_card.html — on the Today page and in the map's Today
 # card alike: a place with its bulletin, a place still waiting, a trip, and
@@ -673,7 +712,7 @@ _TODAY_CARD_ROW: dict[str, Any] = {
         {
             "name": "Wind slab",
             "aspects": ["N", "NE", "E"],
-            "where": "N–E · above 2200m",
+            "elevation": "above 2,200 m",
             "period": "",
         },
     ],
@@ -2035,7 +2074,7 @@ SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
             "heading": "Since Friday’s bulletin",
             "sentences": [
                 "Up from Moderate (2).",
-                "Wind slab added on N–E above 2,400 m.",
+                "Wind slab added on N, NE, E above 2,400 m.",
             ],
         },
     },
@@ -3376,7 +3415,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="1600",
                     upper="",
-                    display="above 1600m",
+                    display="above 1,600 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="New snow",
@@ -3399,7 +3438,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2400",
                     upper="",
-                    display="above 2400m",
+                    display="above 2,400 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Wind slab",
@@ -3421,7 +3460,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2600",
                     upper="",
-                    display="above 2600m",
+                    display="above 2,600 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Persistent weak layers",
@@ -3449,7 +3488,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2200",
                     upper="",
-                    display="above 2200m",
+                    display="above 2,200 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Cornices",
@@ -3471,7 +3510,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="",
                     upper="2200",
-                    display="below 2200m",
+                    display="below 2,200 m",
                     bound_type=_ELEVATION_UPPER,
                 ),
                 label="Wet snow",
@@ -3496,7 +3535,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="",
                     upper="1800",
-                    display="below 1800m",
+                    display="below 1,800 m",
                     bound_type=_ELEVATION_UPPER,
                 ),
                 label="Gliding snow",
@@ -3570,7 +3609,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2200",
                     upper="",
-                    display="above 2200m",
+                    display="above 2,200 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Wind slab",
@@ -3600,7 +3639,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2600",
                     upper="",
-                    display="above 2600m",
+                    display="above 2,600 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Persistent weak layers",
@@ -3627,7 +3666,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2200",
                     upper="",
-                    display="above 2200m",
+                    display="above 2,200 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Wind slab",
@@ -3654,7 +3693,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="2400",
                     upper="",
-                    display="above 2400m",
+                    display="above 2,400 m",
                     bound_type=_ELEVATION_LOWER,
                 ),
                 label="Wind slab",
@@ -3680,7 +3719,7 @@ RATING_BLOCK_VARIANTS: tuple[dict[str, Any], ...] = (
                 elevation=_ElevationBounds(
                     lower="",
                     upper="2400",
-                    display="below 2400m",
+                    display="below 2,400 m",
                     bound_type=_ELEVATION_UPPER,
                 ),
                 label="Wet snow",
@@ -4143,7 +4182,7 @@ RATING_BLOCK_ALBINA_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
                     elevation=_ElevationBounds(
                         lower="2200",
                         upper="",
-                        display="above 2200m",
+                        display="above 2,200 m",
                         bound_type=_ELEVATION_LOWER,
                     ),
                     label="Persistent weak layers",
@@ -4172,7 +4211,7 @@ RATING_BLOCK_ALBINA_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
                     elevation=_ElevationBounds(
                         lower="",
                         upper="2200",
-                        display="below 2200m",
+                        display="below 2,200 m",
                         bound_type=_ELEVATION_UPPER,
                     ),
                     label="Persistent weak layers",
@@ -4201,7 +4240,7 @@ RATING_BLOCK_ALBINA_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
                     elevation=_ElevationBounds(
                         lower="2500",
                         upper="",
-                        display="above 2500m",
+                        display="above 2,500 m",
                         bound_type=_ELEVATION_LOWER,
                     ),
                     label="Wet snow",
@@ -4242,7 +4281,7 @@ def _build_favourite_problem_variants() -> tuple[dict[str, Any], ...]:
         elevation=_ElevationBounds(
             lower="2200",
             upper="",
-            display="above 2200m",
+            display="above 2,200 m",
             bound_type=_ELEVATION_LOWER,
         ),
         label="Wind slab",

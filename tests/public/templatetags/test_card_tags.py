@@ -2,7 +2,7 @@
 tests/public/templatetags/test_card_tags.py — Tests for the card_tags
 template filters not already covered by ``test_aspect_rose.py``.
 
-Focuses on ``elevation_icon``: the falsy-input guards and the three
+Covers ``aspect_elevation_line``, and ``elevation_icon``: the falsy-input guards and the three
 ``bound_type`` branches (``LOWER``, ``UPPER``, ``BOTH``). The filter
 duck-types its argument via ``getattr(elevation, "bound_type", None)``,
 so a ``SimpleNamespace`` stub is used in lieu of the production
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from apps.public.templatetags.card_tags import elevation_icon
+from apps.public.templatetags.card_tags import aspect_elevation_line, elevation_icon
 
 
 class TestElevationIconFalsyGuards:
@@ -125,3 +125,27 @@ class TestElevationIconBothBranch:
         assert "<rect " in result
         assert 'opacity="0.18"' in result
         assert "clip-path=" in result
+
+
+class TestAspectElevationLine:
+    """``aspect_elevation_line`` joins the aspect phrase and the band."""
+
+    def test_both_halves(self) -> None:
+        """Five to seven aspects name the gap, then the band."""
+        line = aspect_elevation_line(
+            ["N", "NE", "E", "SE", "W", "NW"],
+            SimpleNamespace(display="above 2,600 m"),
+        )
+        assert line == "All but S, SW · above 2,600 m"
+
+    def test_a_string_band(self) -> None:
+        """A band already formatted as a string is used as it is."""
+        assert aspect_elevation_line(["N", "NE"], "below 2,400 m") == (
+            "N, NE · below 2,400 m"
+        )
+
+    def test_either_half_alone(self) -> None:
+        """A missing half drops its separator."""
+        assert aspect_elevation_line(["S"], "") == "S"
+        assert aspect_elevation_line([], "above treeline") == "above treeline"
+        assert aspect_elevation_line(None, None) == ""

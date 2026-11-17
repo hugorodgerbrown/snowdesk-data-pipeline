@@ -1,0 +1,46 @@
+{% load card_tags %}
+{% comment %}
+templates/includes/_aspect_elevation.html — where an avalanche problem is:
+its aspect rose and one line of words, the same on every surface.
+
+The line is ``aspect_elevation_line``: aspects named the one way
+(``alert_wording.aspect_summary``: up to four listed, five to seven as
+"All but …", eight as "All aspects"), then the band ("above 2,600 m").
+The Today card, the problem card (region sheet, Saved, place sheet,
+bulletin page) and the alert prose all read the same words
+(docs/decisions/aspects-name-the-gap.md).
+
+Two layouts of one component. With ``title`` the rose sits beside two
+lines, the title over the where-line (the Today card's problem row). With
+no title it is one row, rose then line (the problem card's band under its
+header). No rose is drawn for a problem with no aspects: an empty rose
+would read as "none", which the bulletin did not say.
+
+Context:
+  aspects   — the problem's aspect tokens (list of str).
+  elevation — an ``ElevationBounds`` or a formatted band string; optional.
+  title     — optional heading line (Today's problem name).
+  period    — optional, after the title ("Wet snow · afternoon").
+{% endcomment %}
+{% aspect_elevation_line aspects elevation as line %}
+<div class="flex items-center gap-3 min-w-0">
+    {% if aspects %}
+        {# aspect_rose returns a fixed SVG built from numeric values; safe to render unescaped. #}
+        <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
+        <span class="shrink-0 leading-none">{{ aspects|aspect_rose:32|safe }}</span>
+    {% elif title %}
+        {# Keeps a titled row's text in line with its neighbours' roses. #}
+        <span class="w-8 shrink-0" aria-hidden="true"></span>
+    {% endif %}
+    <div class="min-w-0">
+        {% if title %}<p class="text-sm text-text-1">{{ title }}{% if period %} · {{ period }}{% endif %}</p>{% endif %}
+        {% if line %}
+            <p
+                class="text-sm text-text-2"
+                data-testid="aspect-elevation-line"
+            >
+                {{ line }}
+            </p>
+        {% endif %}
+    </div>
+</div>

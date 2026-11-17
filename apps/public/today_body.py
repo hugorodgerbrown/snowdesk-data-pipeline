@@ -41,7 +41,6 @@ from apps.bulletins.models import Bulletin
 from apps.bulletins.services import alerts as alerts_service
 from apps.bulletins.services.alert_wording import (
     ALERT_TZ,
-    aspect_ranges,
     hhmm,
     level_word,
     new_snow,
@@ -262,7 +261,7 @@ def _problems(bulletin: Bulletin) -> list[dict[str, Any]]:
         bulletin: The bulletin.
 
     Returns:
-        One entry per card: name, aspects, where and period.
+        One entry per card: name, aspects, elevation and period.
 
     """
     out = []
@@ -275,9 +274,7 @@ def _problems(bulletin: Bulletin) -> list[dict[str, Any]]:
             {
                 "name": card.get("label", ""),
                 "aspects": aspects,
-                "where": " · ".join(
-                    p for p in (aspect_ranges(tuple(aspects)), display) if p
-                ),
+                "elevation": display,
                 "period": (
                     card.get("time_period_label", "")
                     if card.get("time_period") not in ("", None, "all_day")

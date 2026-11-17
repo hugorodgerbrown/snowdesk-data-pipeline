@@ -31,7 +31,7 @@ from django.http import (
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
+from django.utils.formats import date_format, number_format
 from django.utils.functional import Promise
 from django.utils.html import strip_tags
 from django.utils.translation import (
@@ -1334,14 +1334,15 @@ def _format_bound(value: Any) -> str:
     """
     Format a single CAAML elevation bound for display.
 
-    Numeric strings get an ``m`` suffix (e.g. ``"2200"`` → ``"2200m"``).
-    Non-numeric strings such as ``"treeline"`` are emitted as-is. An
-    empty / None input returns an empty string.
+    Numeric strings are grouped in the active locale and get a spaced
+    ``m`` (``"2200"`` → ``"2,200 m"``), the same height the alert prose
+    writes. Non-numeric strings such as ``"treeline"`` are emitted as-is.
+    An empty / None input returns an empty string.
     """
     if value is None or value == "":
         return ""
     text = str(value)
-    return f"{text}m" if text.isdigit() else text
+    return alert_wording.metres(int(text)) if text.isdigit() else text
 
 
 ELEVATION_LOWER = "LOWER"
@@ -1380,7 +1381,8 @@ def _elevation_display(lower_raw: Any, upper_raw: Any) -> str:
     Returns an empty string when neither bound produces a formatted value.
     """
     if _is_numeric_bound(lower_raw) and _is_numeric_bound(upper_raw):
-        return f"{lower_raw}\u2013{upper_raw}m"
+        lower_text = number_format(int(lower_raw), force_grouping=True)
+        return f"{lower_text}\u2013{alert_wording.metres(int(upper_raw))}"
 
     lower_fmt = _format_bound(lower_raw)
     upper_fmt = _format_bound(upper_raw)
@@ -1401,9 +1403,9 @@ def _format_elevation(elevation: dict[str, Any] | None) -> ElevationBounds:
     Accepts both numeric metre values and the literal ``"treeline"`` (the
     schema permits either). Examples::
 
-        {"lowerBound": "2200"}                       → "above 2200m"
-        {"upperBound": "2400"}                       → "below 2400m"
-        {"lowerBound": "1800", "upperBound": "2400"} → "1800–2400m"
+        {"lowerBound": "2200"}                       → "above 2,200 m"
+        {"upperBound": "2400"}                       → "below 2,400 m"
+        {"lowerBound": "1800", "upperBound": "2400"} → "1,800–2,400 m"
         {"lowerBound": "treeline"}                   → "above treeline"
 
     When both bounds are numeric the ``m`` suffix appears only once on
@@ -1471,7 +1473,7 @@ def _problem_summary(
 
     Prefers the SLF-authored ``customData.CH.coreZoneText`` when present.
     Falls back to a generated string such as
-    ``"Affects N, NE aspects above 2200m"``, or
+    ``"Affects N, NE aspects above 2,200 m"``, or
     ``"Affects all aspects and elevations"`` when neither is available.
     """
     if core_zone_text:

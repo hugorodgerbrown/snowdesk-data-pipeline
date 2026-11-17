@@ -43,6 +43,7 @@ from apps.design_system._component_fixtures import (
     ACCOUNT_MENU_ITEMS_VARIANTS,
     ANOTHER_DAY_STRIP_VARIANTS,
     APP_TABBAR_VARIANTS,
+    ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
     BULLETIN_HEADLINE_VARIANTS,
     BUTTON_VARIANTS,
@@ -1828,6 +1829,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_today_card.html",
         variants=TODAY_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="aspect-elevation",
+        label="Aspect and elevation",
+        description=(
+            "Where an avalanche problem is: the aspect rose and one line, "
+            'aspects then band ("All but S, SW · above 2,600 m"). Up to '
+            "four aspects are listed, five to seven name the gap, eight read "
+            "All aspects (alert_wording.aspect_summary). One component for "
+            "the Today card (with a title) and the problem card (one row); "
+            "the alert prose uses the same words."
+        ),
+        kind="components",
+        partial="includes/_aspect_elevation.html",
+        variants=ASPECT_ELEVATION_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
