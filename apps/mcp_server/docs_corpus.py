@@ -572,7 +572,11 @@ def help_topics(template_dir: Path) -> Iterator[Doc]:
         for title_var, anchor, template in _HELP_PANEL_RE.findall(page):
             if anchor in GATED_HELP_TOPICS:
                 continue
-            body = html_text(render_to_string(template, {}))
+            # SITE_BASE_URL, as the site_base_url context processor gives it, so
+            # a topic that prints an absolute address (the Claude connector)
+            # reads the same here as on the page.
+            context = {"SITE_BASE_URL": settings.SITE_BASE_URL.rstrip("/")}
+            body = html_text(render_to_string(template, context))
             title = titles.get(title_var, anchor)
             yield Doc(
                 id=f"help/{anchor}",

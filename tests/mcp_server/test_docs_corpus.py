@@ -232,6 +232,12 @@ class TestRealCorpora:
             assert "{%" not in doc.sections[0].text
             assert doc.url.startswith("/help/#help-topic-")
 
+    @override_settings(SITE_BASE_URL="https://snowdesk.example/")
+    def test_help_topics_render_with_the_site_base_url(self) -> None:
+        """The Claude topic's connector address is absolute in the corpus too."""
+        doc = docs_corpus.public_corpus().docs["help/claude"]
+        assert "https://snowdesk.example/api/mcp/" in doc.sections[0].text
+
     def test_ops_is_a_superset_without_the_dated_folders(self) -> None:
         """Ops adds the builders' docs and never the dated artefacts."""
         public = docs_corpus.public_corpus()
