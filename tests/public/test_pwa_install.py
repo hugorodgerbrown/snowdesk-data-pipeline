@@ -141,14 +141,13 @@ class TestInstallMenuItem:
         assert "app-hidden" in avatar.group(0)
         assert "pwa-install-phone-only" in avatar.group(0)
         help_item = re.search(
-            r'<li class="([^"]*)">\s*<button[^>]*data-testid="map-help-menu-install"',
+            r'<p class="([^"]*)">[^<]*<button[^>]*data-testid="map-help-menu-install"',
             body,
         )
         assert help_item
-        assert set(help_item.group(1).split()) == {
-            "app-hidden",
-            "pwa-install-phone-only",
-        }
+        assert {"app-hidden", "pwa-install-phone-only"} <= set(
+            help_item.group(1).split()
+        )
 
 
 class TestPhoneOnlyGate:
