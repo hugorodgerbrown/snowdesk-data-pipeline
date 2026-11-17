@@ -1,14 +1,15 @@
 ---
 name: competitors
-description: Competitor list — Skida (main competitor), WhiteRisk, SnowSafe, Whympr, OpenSnow — profiles and feature ideas for Snowdesk
+description: Competitor list — Skida (main competitor), WhiteRisk, SnowSafe, Whympr, OpenSnow, Outmap — profiles and feature ideas for Snowdesk
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-17
 ---
 
 # Competitor list
 
-**Last updated: 2026-11-15 (automated competitor scan complete; Skida
-named main competitor the same day — see [Skida](#skida-alpine-adventures)).** News,
+**Last updated: 2026-11-17 ([Outmap](#outmap) added from a manual review).
+Last automated competitor scan: 2026-11-15 (Skida named main competitor the
+same day — see [Skida](#skida-alpine-adventures)).** News,
 product-update and new-entrant findings from that pass are marked inline as
 "2026-11-15 scan"; the full source list is in the PR description and commit
 message for that change. Findings from the prior 2026-11-08, 2026-11-01, 2026-10-25, 2026-10-18, 2026-10-11, 2026-10-04, 2026-09-27, 2026-09-20, 2026-09-13, 2026-09-06, 2026-08-30,
@@ -68,6 +69,7 @@ Every routine scan (whoever or whatever runs it) must, in the PR it opens:
 | [OpenSnow](#opensnow) | Cloudnine Weather (US) | Snow-forecast platform | Adjacent — forecast-led, US-centric |
 | [AvalancheClarity](#avalancheclarity) | Simon Perry (FR) | AI-translated bulletins + push alerts, pan-European | Direct — cross-provider consolidation across all three of our providers |
 | [Skitourenguru & Yéti](#skitourenguru--yéti) | Schmudlach (CH) / Petzl Foundation (FR) | Daily per-tour avalanche risk rating | Direct — route↔bulletin coupling, our own backlog item, shipped |
+| [Outmap](#outmap) | Outmap Technologies Inc. (CA/US) | 3D mountain map app, positioned as the FATMAP successor | Partial — bulletins are one map layer, no interpretation; as much a possible channel as a rival |
 
 ---
 
@@ -1020,6 +1022,56 @@ the way the four originally-profiled products were; three scans
 
 ---
 
+## Outmap
+
+**Added 2026-11-17** (Hugo's call, from a manual review, not a routine
+scan). Profiled straight away rather than parked in
+[Not yet profiled](#not-yet-profiled), because it is the product most
+plainly aimed at the users [FATMAP](#not-yet-profiled) left behind, and
+it carries avalanche bulletins as a map layer.
+
+- **What it is:** a mountain mapping app for backcountry skiing and
+  hiking ("the ultimate mountain toolkit"), by Outmap Technologies Inc.
+  No founders or headquarters are named on the site. The footer says
+  "Made with love" in Canada, the US, the EU, Japan and Australia, with
+  copyright from 2021. It is a 1% for the Planet member.
+- **Checked:** 2026-11-17, by direct fetch of `outmap.pro` and
+  `outmap.pro/compare/alternative-to-fatmap` (primary-verified, both
+  reachable). Store listings were not checked.
+- **Platforms:** iOS, Android and web (`outmap.pro/maps`). Routes,
+  plans and waypoints sync between the web planner and the phone.
+- **Features:** 3D terrain with a winter mode, several high-resolution
+  satellite sources, adaptive terrain (topo ↔ satellite), custom terrain
+  layers, offline maps, GPX import and export, and shareable lists,
+  plans, routes and itineraries. Overlays for sun and shade, active
+  fires, backroad status, land ownership and heatmaps.
+- **Avalanche:** the FATMAP comparison page claims "Avalanche bulletins
+  and local area closures, with avalanche specific terrain overlays",
+  alongside slope and aspect terrain analysis. It names **no bulletin
+  providers or regions**, so whether it covers SLF, ALBINA or
+  Météo-France is unknown. The homepage does not mention avalanche
+  data at all. The site frames maps as "planning aids" to use with
+  avalanche education and judgement.
+- **Pricing:** free Basic tier (basemap, waypoints, key navigation
+  layers, 3D). **Pro** is US$4.99/month billed annually or $7.99
+  monthly, with a 7-day trial. Pro adds offline maps, GPX, multi-source
+  satellite imagery and custom terrain layers.
+- **Positioning:** markets itself directly as the FATMAP successor. It
+  cites FATMAP's shutdown on 1 October 2024, and says FATMAP features
+  never reached Strava. Skida's homepage makes the same pitch
+  ("fills the void after Fatmap"), so two products are now competing
+  for that audience.
+- **Overlap with Snowdesk:** partial. The bulletin is a layer on a
+  terrain map, with no danger trend, problem breakdown or plain-language
+  reading, which is the part Snowdesk does. It is closer to a **partner
+  or channel** than a rival: a map app with a bulletin layer and no
+  interpretation is a natural place to link to or embed a Snowdesk
+  reading.
+- **Watch for:** which bulletin providers it names, a European push (its
+  overlays such as fires, backroads and land ownership are
+  North-America-shaped), and any danger-level or trend feature, which
+  would make it a direct competitor.
+
 ## Not yet profiled
 
 Names worth a profile when someone has an hour, kept here so the list
@@ -1041,7 +1093,7 @@ Ordered by how much a profile would probably change our thinking.
 | **Bergfex** | AT | The default DACH tour-and-weather portal, with enormous reach and avalanche info attached. The incumbent our Austrian users likely already have installed. **2026-09-06 scan:** confirms an avalanche map and slope-steepness layer sit behind Bergfex PRO, alongside official LWD warnings; no dated update or feature-change news found. First scan pass recorded for this row. **2026-09-13 scan:** no material change. **2026-09-20 scan (decision made):** v4.9.0 shipped 29 May 2026 and a broader app redesign (navigation, appearance) landed in August 2026, but neither touches the avalanche/slope-steepness layer itself — general app polish, not a competitive move. Three passes (09-06, 09-13, 09-20) with no change to the avalanche surface earns the call: this **stays a one-liner** — the avalanche layer is a PRO add-on inside a much larger tour-and-weather portal, not a bulletin-first competitor. **2026-09-27 scan:** no material change — the same August 2026 redesign already recorded also added iOS Live Activities for the lock screen, a detail not previously noted, but the avalanche/slope-steepness layer itself is still unchanged and still PRO-only. |
 | **Outdooractive / alpenvereinaktiv** | DE / AT | Tour portals with alpine-club backing; alpenvereinaktiv carries institutional trust in AT/DE comparable to SLF's in CH. Licenses [Skitourenguru's](#skitourenguru--yéti) ATHM terrain-hazard methodology as a map layer. **2026-09-06 scan:** no material change beyond confirming the ATHM licensing already recorded — Outdooractive's own knowledge page describes it as showing how terrain near a point facilitates avalanche triggering, derived from slope shape, size, angle and vegetation. **2026-09-13 scan:** no material change — alpenvereinaktiv's latest release (v3.21.14, 25 Feb 2026) and the avalanche-layer description already recorded remain current. **2026-09-20 scan (decision made):** no material change found this pass — the only new detail is a slightly different date for the same DAV/ÖAV route-data licence switch already recorded under [Skitourenguru & Yéti](#skitourenguru--yéti) (14 vs. 15 October 2026, evidently a rounding/timezone difference in different sources, not two separate changes). Three passes (09-06, 09-13, 09-20) with no material change to the ATHM feature itself earns the call: this **stays a one-liner** — it's a licensee of Skitourenguru's methodology, not an independent product innovating on it, and a full profile would mostly restate the Skitourenguru & Yéti profile. **2026-09-27 scan:** no material change — v3.21.14 and the ATHM description already recorded remain current. |
 | **Camptocamp / Skitour.fr** | FR (community) | The French route corpora Whympr sources from. Relevant as data sources and as where French tourers actually plan. **2026-09-06 scan:** no material change — both sites remain active (a July 2026 third-party index still lists both), and forum chatter notes only a technical hiccup in the Camptocamp-to-Skitour feed sync, not a feature or business change. First scan pass recorded for this row. **2026-09-13 scan:** no material change. **2026-09-20 scan (decision made):** no material change found this pass either — three straight passes with the same picture earns the call: this **stays a one-liner** — both are route-corpus data sources Whympr (and potentially we) draw from, not products competing for the same user attention. **2026-09-27 scan:** no material change to either site's function — Skitour's own 2026 technology round-up piece names 3D LiDAR and "SnowAI" as promising trends for touring apps generally, editorial commentary rather than a feature either site has shipped. |
-| **FATMAP** | Strava | 3D terrain mapping, since folded into Strava. Worth a look mainly as a post-mortem: what happened to the standalone product, and what Strava kept. Confirmed shut down for good — retired 1 Oct 2024, no 2026 development. **2026-09-06 scan:** reconfirmed — still shut down; Strava's own community forum still shows users in 2026 asking why FATMAP's 3D winter map and guidebook functionality were never fully folded into Strava Premium. No change to the post-mortem above. |
+| **FATMAP** | Strava | 3D terrain mapping, since folded into Strava. Worth a look mainly as a post-mortem: what happened to the standalone product, and what Strava kept. Confirmed shut down for good — retired 1 Oct 2024, no 2026 development. **2026-09-06 scan:** reconfirmed — still shut down; Strava's own community forum still shows users in 2026 asking why FATMAP's 3D winter map and guidebook functionality were never fully folded into Strava Premium. No change to the post-mortem above. **2026-11-17:** [Outmap](#outmap), now profiled, markets itself as FATMAP's successor. |
 | **Avalanche Canada / avalanche.org** | CA / US | North American equivalents of our providers, both with their own apps. Not competitors in our geography, but the clearest available answer to "how does someone else present a normalised multi-centre bulletin?" **2026-08-30 scan:** Avalanche Canada's rebuilt mobile app is in beta, full release expected fall 2026, adding place-based search and simplified photo-first trip reports — worth a look as a peer forecast agency's own app modernisation. **2026-09-06 scan:** no material change — the beta is still targeting a fall 2026 full release with the same place-based search and photo-first trip-report features already recorded; no new date or scope announced this pass. **2026-09-13 scan:** no material change — beta still targets a fall 2026 full release (last beta update 26 Mar 2026); no new date or scope found. **2026-09-20 scan (decision made):** no material change found this pass — beta still targets fall 2026. This is the fourth pass (08-30, 09-06, 09-13, 09-20) on a settled picture, and the doc's own framing already answers the promotion question: it's kept here as a *reference*, not a candidate profile, because it isn't a competitor in our geography — that framing **stays as-is** rather than escalating to a full profile. **2026-09-27 scan:** no material change — the rebuilt app (place-based search, photo-first trip reports) is still in beta on Play/TestFlight, still targeting a fall 2026 full release. **2026-11-15 scan:** still no production release found — `avalanche.ca/news/avcan-beta-app` still describes the beta, and AppBrain lists the Android beta on Play since March 2026. A mid-November miss of "fall 2026" is worth one more look next pass. |
 | **Météo-France app** | Météo-France | The official front end for our third provider — the BRA as its author presents it. **2026-09-06 scan:** no material change found via web search — nothing surfaced beyond the standing BERA/BRA bulletin format and AvalancheClarity's translation of it (see [AvalancheClarity](#avalancheclarity)). First scan pass recorded for this row. **2026-09-13 scan:** no material change. **2026-09-20 scan (decision made):** no material change found this pass either — three straight passes with the same picture earns the call: this **stays a one-liner**, the same reasoning already applied to [avalanche.report](#not-yet-profiled) above — it's our own third provider's own front end for data we already ingest, not an independent rival. **2026-09-27 scan:** no material change found. |
 | **Windy / Meteoblue / snow-forecast.com** | various | Weather-only, no avalanche layer. They matter as the thing users check *alongside* us, which makes them integration candidates more than rivals. **2026-09-06 scan:** no material change found — no avalanche-specific layer or feature surfaced for any of the three this pass. First scan pass recorded for this row. **2026-09-13 scan:** no material change. **2026-09-20 scan (decision made):** no material change found this pass either — three straight passes with the same picture earns the call: this **stays a one-liner** — none of the three has grown an avalanche layer, so the "integration candidate, not a rival" framing holds. |
