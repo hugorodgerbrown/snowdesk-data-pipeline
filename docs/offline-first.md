@@ -614,11 +614,15 @@ signed-out visitor.
 - **First launch**: `templates/includes/_pwa_first_launch.html` ("Turn on
   alerts?"), included for a signed-in reader with `bulletin_alerts` on
   (`PWA_FIRST_LAUNCH`, `apps.public.context_processors.pwa_first_launch`),
-  shows in the installed app while `Notification.permission` is `default`
-  and `meta:app` has no `pwa.install.first_launch_done`. "Turn on" is
-  `window.pwaAlertsOptin.enable()` (`static/js/alerts_optin.js`). The key
-  is written on Skip, on success and on `denied`; an unanswered dialog or a
-  failed registration shows the card again next launch.
+  shows in the installed app while `meta:app` has no
+  `pwa.install.first_launch_done` and permission is `default`, or is
+  `granted` with no `push.subscribed_before` (a registration that failed
+  after the dialog). "Turn on" is `window.pwaAlertsOptin.enable()`
+  (`static/js/alerts_optin.js`). The key is written on Skip, on success and
+  on `denied`; an unanswered dialog or a failed registration shows the card
+  again next launch. On a map page it waits for `<html
+  data-map-welcome-settled>`, which `static/js/map_tour_offer.js` sets once
+  this visit's welcome card is decided, so the two never open together.
 - **Post-install**: detects standalone launch and calls
   `navigator.storage.persist()` so IndexedDB / Cache Storage survive
   storage-pressure eviction.

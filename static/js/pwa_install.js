@@ -64,7 +64,10 @@
  * First launch (includes/_pwa_first_launch.html)
  * ----------------------------------------------
  * The installed app's first launch for a signed-in reader with alerts on
- * shows "Turn on alerts?" while Notification.permission is ``default``.
+ * shows "Turn on alerts?" while Notification.permission is ``default``,
+ * or ``granted`` with no ``push.subscribed_before`` (a registration that
+ * failed after the dialog). On a map page it waits for <html
+ * data-map-welcome-settled> from map_tour_offer.js.
  * "Turn on" is window.pwaAlertsOptin.enable() (alerts_optin.js).
  * ``first_launch_done`` is written on Skip, on success and on ``denied``;
  * an unanswered dialog or a failed registration leaves it unwritten.
@@ -92,6 +95,8 @@
   const VISIT_COUNTED_KEY = 'pwa.install.visit_counted';
   const PROMPTED_KEY = 'pwa.install.prompted_this_visit';
   const FIRST_LAUNCH_KEY = 'pwa.install.first_launch_done';
+  // Written by alerts_optin.js once this device's push registration succeeds.
+  const SUBSCRIBED_BEFORE_KEY = 'push.subscribed_before';
   // The SNOW-379 threshold's keys, cleared once: nothing reads them now.
   const RETIRED_KEYS = ['pwa.install.regions_viewed', 'pwa.install.time_engaged_ms'];
 
@@ -597,30 +602,45 @@
   async function firstLaunch() {
     const card = document.getElementById('pwa-first-launch');
     if (!card || !isStandalone()) return;
-    if (typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+    if (typeof Notification === 'undefined' || Notification.permission === 'denied') return;
     if (!window.pwaDb) return;
     let row = null;
+    let registered = null;
     try {
       row = await window.pwaDb.get('meta:app', FIRST_LAUNCH_KEY);
+      registered = await window.pwaDb.get('meta:app', SUBSCRIBED_BEFORE_KEY);
     } catch (_err) {
       return;
     }
     if (row && row.value) return;
+    // Permission granted but the device never registered (a registration
+    // that failed after the dialog): ask again, so "Turn on" can finish.
+    // Granted and registered is answered: alerts are on.
+    if (Notification.permission === 'granted' && registered && registered.value) {
+      markFirstLaunchDone();
+      return;
+    }
     document.getElementById('pwa-first-launch-accept')?.addEventListener('click', () => {
       turnOnAlerts(card);
     });
     const show = () => card.classList.remove('hidden');
     const welcome = document.getElementById('map-tour-offer');
-    if (!isShown(welcome)) {
+    const root = document.documentElement;
+    // Never with the welcome card: on a page that has one, wait until
+    // map_tour_offer.js has settled this visit's offer (not offered,
+    // skipped, or answered). It is revealed only after load, the ratings
+    // and a settle delay, so its visibility now says nothing.
+    const ready = () => !welcome || (root.hasAttribute('data-map-welcome-settled') && !isShown(welcome));
+    if (ready()) {
       show();
       return;
     }
-    // Never over the welcome card: wait for it to close.
     const observer = new MutationObserver(() => {
-      if (isShown(welcome)) return;
+      if (!ready()) return;
       observer.disconnect();
       show();
     });
+    observer.observe(root, { attributes: true, attributeFilter: ['data-map-welcome-settled'] });
     observer.observe(welcome, { attributes: true, attributeFilter: ['hidden', 'class'] });
   }
 

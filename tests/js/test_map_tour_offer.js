@@ -60,6 +60,7 @@ beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, '', '/map/');
   document.documentElement.removeAttribute('data-map-sheet');
+  document.documentElement.removeAttribute('data-map-welcome-settled');
   buildFixture();
 });
 
@@ -326,5 +327,41 @@ describe('answering it', () => {
 
     expect(isShown()).toBe(false);
     expect(localStorage.getItem(OFFER_KEY)).toBeNull();
+  });
+});
+
+describe('the settled signal (SNOW-1513)', () => {
+  const settled = () => document.documentElement.hasAttribute('data-map-welcome-settled');
+
+  it('is not set while the offer is pending or shown', async () => {
+    await loadModules();
+    expect(settled()).toBe(false);
+    ratingsLoaded();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(isShown()).toBe(true);
+    expect(settled()).toBe(false);
+  });
+
+  it('is set once the offer is answered', async () => {
+    await loadModules();
+    ratingsLoaded();
+    vi.advanceTimersByTime(SETTLE_MS);
+    document.getElementById('map-tour-offer-later').click();
+    expect(settled()).toBe(true);
+  });
+
+  it('is set at once when the device was already offered', async () => {
+    localStorage.setItem('snowdesk.map.tour-offer', 'dismissed');
+    await loadModules();
+    expect(settled()).toBe(true);
+  });
+
+  it('is set when a busy screen skips the offer', async () => {
+    await loadModules();
+    document.documentElement.setAttribute('data-map-sheet', '');
+    ratingsLoaded();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(isShown()).toBe(false);
+    expect(settled()).toBe(true);
   });
 });
