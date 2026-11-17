@@ -13,8 +13,10 @@ slope:
   ``track.slope_samples`` writes): each segment's ``angle_deg`` and
   ``aspect_deg``, and the terrain model's ``heights`` at its two ends;
 * the rules are the day's terrain rules for the segment's region
-  (``apps.ingest.public.terrain_rules``, read with the render model by
-  ``apps.map.problem_terrain.bulletin_terrain_rules``), shaped
+  (``apps.ingest.public.terrain_rules``, stored with the render model and
+  read from its ``derived`` block as the map's feed reads them —
+  ``apps.map.problem_terrain.bulletin_terrain_rules``, which only the URL
+  modules may import), shaped
   ``{rating, aspects, lower, upper, decided}`` with octants N=0 … NW=7 and
   ``[]`` for every aspect;
 * the precedence is the classifier's: the highest-rated **decided** rule
@@ -51,8 +53,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from apps.bulletins.services.selection import is_built, select_bulletins_for_regions
-from apps.ingest.public import TerrainRule
-from apps.map.problem_terrain import bulletin_terrain_rules
+from apps.ingest.public import TerrainRule, derived_of
+from apps.public.bulletin_panels import get_render_model
 from apps.regions.models import MicroRegion
 from track.geo import OCTANTS, haversine_m, octant_for
 
@@ -420,7 +422,9 @@ def day_rules(
         return {}
     picked = select_bulletins_for_regions(regions, day)
     return {
-        region.region_id: bulletin_terrain_rules(picked[region.pk])
+        region.region_id: derived_of(get_render_model(picked[region.pk]))[
+            "terrain_rules"
+        ]
         for region in regions
         if region.pk in picked and is_built(picked[region.pk])
     }
