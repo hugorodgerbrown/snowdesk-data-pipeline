@@ -2441,6 +2441,9 @@
           _settleRun(data, 'partial');
         } else if (ok) {
           _settleRun(data, 'done');
+          // SNOW-1513: a finished download is an install moment — the app
+          // opens the area in one tap and hears when its bulletin changes.
+          window.pwaInstall?.offer('download', { area: regionName(data.regionId) });
         } else {
           _settleRun(data, 'error');
           revealBasemapDownloadError(

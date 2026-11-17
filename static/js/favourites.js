@@ -782,6 +782,13 @@
     }
 
     window.PlacePicker?.deactivate();
+
+    // SNOW-1513: a new pin is an install moment — its bulletin changes are
+    // worth hearing about. After the deactivate, which ends the placing
+    // task the offer would otherwise wait out.
+    window.pwaInstall?.offer('saved', {
+      anchor: sheet.querySelector('[data-pwa-install-slot="saved"]'),
+    });
   });
 
   // ---------------------------------------------------------------------------

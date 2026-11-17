@@ -1433,6 +1433,9 @@
           // success — see paintRun's 'done' branch for what replaces it).
           await progressFill.finish(true);
           paintRun('done', undefined, area.bytes);
+          // SNOW-1513: a finished download is an install moment. A framed
+          // area has no name until the reader gives it one.
+          window.pwaInstall?.offer('download', { area: '' });
         } else {
           await progressFill.finish(false);
           paintRun('error');
@@ -1767,6 +1770,8 @@
             await _appendCustomArea(area);
             await progressFill.finish(true);
             ok = true;
+            // SNOW-1513: "Download here" finishing is an install moment too.
+            window.pwaInstall?.offer('download', { area: name });
           } else {
             await progressFill.finish(false);
             if (!cancelled) {

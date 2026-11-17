@@ -25,7 +25,7 @@
  * covered in tests/js/test_map_sheet.js.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/map_sheet.js';
@@ -62,5 +62,92 @@ describe('a saved pin tap (SNOW-1519)', () => {
 
     expect(container.childNodes).toHaveLength(0);
     expect(deactivate).not.toHaveBeenCalled();
+  });
+});
+
+describe('a new pin is an install moment (SNOW-1513)', () => {
+  /** @type {import('vitest').Mock} */
+  let offer;
+
+  beforeEach(() => {
+    offer = vi.fn(() => true);
+    window.pwaInstall = { offer };
+    window.pwaMutationQueue = { enqueue: vi.fn(() => Promise.resolve()) };
+    window.pwaDb = { isResetRequired: () => false };
+    window.PlacePicker = { deactivate: vi.fn() };
+    if (!document.getElementById('favourite-confirmation-template')) {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<template id="favourite-confirmation-template">
+           <div><p>Pin saved!</p><div data-pwa-install-slot="saved"></div></div>
+         </template>`,
+      );
+    }
+  });
+
+  afterEach(() => {
+    delete window.pwaInstall;
+    delete window.pwaMutationQueue;
+    delete window.pwaDb;
+    delete window.pwaRowRenameCommit;
+    document.getElementById('favourite-sheet').innerHTML = '';
+  });
+
+  it('offers the saved moment in the new pin’s confirmation', () => {
+    const sheet = document.getElementById('favourite-sheet');
+    sheet.innerHTML = `
+      <form id="favourite-create-form">
+        <input type="hidden" name="lat" value="46.1">
+        <input type="hidden" name="lon" value="7.2">
+        <input type="text" name="name" value="Col des Gentianes">
+      </form>`;
+    sheet
+      .querySelector('#favourite-create-form')
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(offer).toHaveBeenCalledTimes(1);
+    expect(offer.mock.calls[0][0]).toBe('saved');
+    expect(offer.mock.calls[0][1].anchor).toBe(
+      sheet.querySelector('[data-pwa-install-slot="saved"]'),
+    );
+    // After the placing task ends, which would otherwise block it.
+    expect(window.PlacePicker.deactivate).toHaveBeenCalled();
+  });
+
+  it('a rename never offers it', () => {
+    window.pwaRowRenameCommit = {
+      handleClick: (_event, opts) => {
+        opts.onCommitted();
+        return true;
+      },
+    };
+    const sheet = document.getElementById('favourite-sheet');
+    sheet.innerHTML = '<button data-favourite-rename="f-1">Rename</button>';
+    sheet.querySelector('button').click();
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  it('a removal never offers it', async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true }));
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<button id="star" data-resort-star data-favourited="true" data-favourite-uuid="f-1"></button>',
+    );
+    document.getElementById('star').click();
+    await Promise.resolve();
+    expect(offer).not.toHaveBeenCalled();
+    document.getElementById('star').remove();
+  });
+
+  it('a queue drain never offers it', () => {
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  it('a failed replay never offers it', () => {
+    document.dispatchEvent(
+      new CustomEvent('pwa:mutation-failed-permanent', { detail: { url: '/favourites/create/' } }),
+    );
+    expect(offer).not.toHaveBeenCalled();
   });
 });
