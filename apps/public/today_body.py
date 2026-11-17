@@ -267,14 +267,13 @@ def _problems(bulletin: Bulletin) -> list[dict[str, Any]]:
     out = []
     for card in problem_cards_for_bulletin(bulletin):
         aspects = list(card.get("aspects") or [])
-        # ElevationBounds: falsy with no bound, ``display`` otherwise.
-        elevation = card.get("elevation")
-        display = str(getattr(elevation, "display", "")) if elevation else ""
         out.append(
             {
                 "name": card.get("label", ""),
                 "aspects": aspects,
-                "elevation": display,
+                # ElevationBounds: falsy with no bound; the component
+                # reads its bound_type for the icon and display for the band.
+                "elevation": card.get("elevation") or None,
                 "period": (
                     card.get("time_period_label", "")
                     if card.get("time_period") not in ("", None, "all_day")

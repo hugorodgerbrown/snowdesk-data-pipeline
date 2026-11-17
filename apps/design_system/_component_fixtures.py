@@ -48,6 +48,7 @@ from apps.weather.services.weather_display import weather_icon_filename
 # this fixture module to the large ``views`` module.
 _ELEVATION_LOWER = "LOWER"
 _ELEVATION_UPPER = "UPPER"
+_ELEVATION_BOTH = "BOTH"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -658,37 +659,57 @@ CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 
 _CLOCKWISE = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
+
 # The shared aspect-and-elevation component (includes/_aspect_elevation.html):
 # both layouts, and each branch of alert_wording.aspect_summary — a short
 # list, a named gap, all aspects, and a band with no aspects.
+def _band(display: str, bound_type: str, lower: str = "", upper: str = "") -> Any:
+    """Return an elevation-bounds stub for the aspect-elevation fixtures."""
+    return _ElevationBounds(
+        lower=lower, upper=upper, display=display, bound_type=bound_type
+    )
+
+
 ASPECT_ELEVATION_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Problem card row: five to seven aspects name the gap",
+        "caption": "Five to seven aspects name the gap; above a height",
         "context": {
             "aspects": ["N", "NE", "E", "SE", "W", "NW"],
-            "elevation": "above 2,600 m",
+            "elevation": _band("above 2,600 m", _ELEVATION_LOWER, lower="2600"),
         },
     },
     {
-        "caption": "Problem card row: up to four aspects are listed",
+        "caption": "Up to four aspects are listed; between two heights",
         "context": {
             "aspects": ["SE", "S", "SW"],
-            "elevation": "1,800–2,400 m",
+            "elevation": _band(
+                "1,800–2,400 m", _ELEVATION_BOTH, lower="1800", upper="2400"
+            ),
         },
     },
     {
-        "caption": "Problem card row: all eight",
-        "context": {"aspects": list(_CLOCKWISE), "elevation": "above 2,200 m"},
+        "caption": "All eight; below a height",
+        "context": {
+            "aspects": list(_CLOCKWISE),
+            "elevation": _band("below 2,200 m", _ELEVATION_UPPER, upper="2200"),
+        },
     },
     {
         "caption": "A band with no aspects draws no rose",
-        "context": {"aspects": [], "elevation": "below the treeline"},
+        "context": {
+            "aspects": [],
+            "elevation": _band("above treeline", _ELEVATION_LOWER, lower="treeline"),
+        },
     },
     {
-        "caption": "Today card row: with a title",
+        "caption": "Aspects with no band draw no mountain",
+        "context": {"aspects": ["N", "NE"], "elevation": None},
+    },
+    {
+        "caption": "Today card: with a title above",
         "context": {
             "aspects": ["W", "NW", "N", "NE", "E"],
-            "elevation": "below 2,600 m",
+            "elevation": _band("below 2,600 m", _ELEVATION_UPPER, upper="2600"),
             "title": "Wet snow",
         },
     },
@@ -712,7 +733,7 @@ _TODAY_CARD_ROW: dict[str, Any] = {
         {
             "name": "Wind slab",
             "aspects": ["N", "NE", "E"],
-            "elevation": "above 2,200 m",
+            "elevation": _band("above 2,200 m", _ELEVATION_LOWER, lower="2200"),
             "period": "",
         },
     ],

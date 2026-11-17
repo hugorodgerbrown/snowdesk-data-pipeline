@@ -6,9 +6,9 @@ rose highlighting active avalanche aspect directions. Each of the eight
 cardinal/intercardinal segments is drawn as a wedge; active aspects are
 filled with a warm amber, inactive ones with a muted grey.
 
-Also the ``aspect_elevation_line`` tag: the one line of words beside the
-rose in ``includes/_aspect_elevation.html`` ("All but S, SW · above
-2,600 m"), the same wording on every surface that shows a problem.
+Also the ``aspect_text`` filter: the words beside the rose in
+``includes/_aspect_elevation.html`` ("All but S, SW"), the same wording on
+every surface that shows a problem.
 
 The SVG is generated server-side as a string — no static assets required.
 """
@@ -232,25 +232,20 @@ def elevation_icon(elevation: Elevation, size: int = 24) -> str:
     )
 
 
-@register.simple_tag
-def aspect_elevation_line(aspects: list[str] | None, elevation: object = "") -> str:
+@register.filter
+def aspect_text(aspects: list[str] | None) -> str:
     """
-    Return a problem's aspects and height band as one line.
+    Return a problem's aspects as the words beside its rose.
 
     Usage::
 
-        {% aspect_elevation_line card.aspects card.elevation as line %}
+        {{ card.aspects|aspect_text }}
 
     Args:
         aspects: The problem's aspect tokens, any order.
-        elevation: An ``ElevationBounds`` (its ``display`` is read) or an
-            already-formatted band string such as "above 2,600 m".
 
     Returns:
-        "All but S, SW · above 2,600 m"; either half alone when the other
-        is missing; an empty string when both are.
+        "All but S, SW", "N, NE, E" or "All aspects"; empty for none.
 
     """
-    band = str(getattr(elevation, "display", elevation) or "")
-    parts = (aspect_summary(aspects or [], capital=True), band)
-    return " \u00b7 ".join(p for p in parts if p)
+    return aspect_summary(aspects or [], capital=True)

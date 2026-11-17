@@ -1835,12 +1835,12 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="aspect-elevation",
         label="Aspect and elevation",
         description=(
-            "Where an avalanche problem is: the aspect rose and one line, "
-            'aspects then band ("All but S, SW · above 2,600 m"). Up to '
-            "four aspects are listed, five to seven name the gap, eight read "
-            "All aspects (alert_wording.aspect_summary). One component for "
-            "the Today card (with a title) and the problem card (one row); "
-            "the alert prose uses the same words."
+            "Where an avalanche problem is: the aspect rose beside its words, "
+            'then the elevation icon beside the band ("All but S, SW" · '
+            '"above 2,600 m"). Up to four aspects are listed, five to seven '
+            "name the gap, eight read All aspects (alert_wording.aspect_summary). "
+            "One component for the Today card (with a title above) and the "
+            "problem card; a half with no data is left out."
         ),
         kind="components",
         partial="includes/_aspect_elevation.html",
