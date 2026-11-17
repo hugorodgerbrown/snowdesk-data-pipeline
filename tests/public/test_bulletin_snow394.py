@@ -187,6 +187,19 @@ class TestStructuredDataExtraFields:
         assert based_on["url"] == pdf
         assert based_on["encodingFormat"] == "application/pdf"
 
+    def test_is_based_on_white_risk_page_has_no_pdf_format(
+        self, client: Client
+    ) -> None:
+        """SNOW-1527: a White Risk link is a web page, so no PDF encodingFormat."""
+        page = "https://whiterisk.ch/en/conditions"
+        _, region = _make_bulletin_with_region(pdf_url=page)
+        response = client.get(_bulletin_url(region))
+        data = _extract_jsonld(response.content.decode())
+        assert data is not None
+        based_on = data["mainEntity"]["isBasedOn"]
+        assert based_on["url"] == page
+        assert "encodingFormat" not in based_on
+
     def test_is_based_on_absent_when_pdf_url_empty(self, client: Client) -> None:
         """No isBasedOn field when the bulletin has no pdf_url."""
         _, region = _make_bulletin_with_region(pdf_url="")

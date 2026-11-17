@@ -112,6 +112,7 @@ from apps.core.services.request_log import capture as capture_request_log
 from apps.core.sw_shell import inject_cache_version, served_cache_version
 from apps.favourites.models import Favourite
 from apps.ingest.public import (
+    SLF_BULLETIN_PAGE_BASE,
     caaml_envelope,
     source_caaml,
 )
@@ -2264,13 +2265,12 @@ def _build_structured_data(
     # SNOW-394: isBasedOn points at the upstream source document — the
     # per-bulletin ``pdf_url`` populated at ingest by SLF / ALBINA /
     # Météo-France fetchers. Stronger citation than sourceOrganization
-    # alone; only emitted when we have a concrete URL to point at.
+    # alone; only emitted when we have a concrete URL to point at. A 2026/27
+    # SLF bulletin links to a web page, not a PDF (SNOW-1527).
     if bulletin.pdf_url:
-        report["isBasedOn"] = {
-            "@type": "CreativeWork",
-            "url": bulletin.pdf_url,
-            "encodingFormat": "application/pdf",
-        }
+        report["isBasedOn"] = {"@type": "CreativeWork", "url": bulletin.pdf_url}
+        if not bulletin.pdf_url.startswith(SLF_BULLETIN_PAGE_BASE):
+            report["isBasedOn"]["encodingFormat"] = "application/pdf"
 
     payload: dict[str, Any] = {
         "@context": "https://schema.org",

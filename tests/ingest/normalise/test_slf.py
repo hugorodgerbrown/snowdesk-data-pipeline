@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from apps.ingest.normalise.slf import (
     CAAML_SHAPE_AGGREGATED,
     CAAML_SHAPE_PER_REGION,
@@ -237,6 +239,33 @@ class TestSlfPdfUrl:
         url = slf_pdf_url(raw)
         # Folder must be 2025/12, not 2026/01
         assert "/2025/12/" in url
+
+    def test_last_pdf_before_cutover_keeps_archive_url(self) -> None:
+        """A bulletin issued just before the 2026/27 cutover keeps its PDF."""
+        raw = _make_raw_bulletin(publication_time="2026-06-30T23:59:59Z", lang="en")
+        assert slf_pdf_url(raw).endswith("Bulletin_2026-06-30_17-00_en.pdf")
+
+    @pytest.mark.parametrize("lang", ["de", "fr", "it", "en"])
+    def test_2026_27_bulletin_links_white_risk(self, lang: str) -> None:
+        """SNOW-1527: from 2026/27 there is no PDF, so the link is White Risk."""
+        raw = _make_raw_bulletin(publication_time="2026-11-17T16:00:00Z", lang=lang)
+        assert slf_pdf_url(raw) == f"https://whiterisk.ch/{lang}/conditions"
+
+    def test_cutover_instant_links_white_risk(self) -> None:
+        """The cutover itself is on the White Risk side."""
+        raw = _make_raw_bulletin(publication_time="2026-07-01T00:00:00Z", lang="en")
+        assert slf_pdf_url(raw) == "https://whiterisk.ch/en/conditions"
+
+    def test_white_risk_falls_back_to_english(self) -> None:
+        """A language White Risk does not offer falls back to English."""
+        raw = _make_raw_bulletin(publication_time="2026-11-17T16:00:00Z", lang="rm")
+        assert slf_pdf_url(raw) == "https://whiterisk.ch/en/conditions"
+
+    def test_missing_lang_uses_default(self) -> None:
+        """A bulletin with no lang links to the default-language page."""
+        raw = _make_raw_bulletin(publication_time="2026-11-17T16:00:00Z")
+        raw.pop("lang", None)
+        assert slf_pdf_url(raw) == "https://whiterisk.ch/en/conditions"
 
 
 # ---------------------------------------------------------------------------
