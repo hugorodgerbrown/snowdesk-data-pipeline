@@ -6315,9 +6315,10 @@ html[data-route-drawing] #map-slopes-notice {
      #season-ribbon      names a region the custom area does not follow
      #map-date-ribbon    describes a day; a download has no date
      #map-utility-cluster search/locate — navigating away mid-frame
-     #map-controls-br    layers/favourite/report/help, incl. this very
-                         control (the sheet carries Cancel, so there is no
-                         way to get stuck with it hidden)
+     #map-controls-br    layers, map key, help, locate, 3D
+     #map-saved-rail     the Saved roundels, incl. the Downloads roundel
+                         that opened this frame (the sheet carries Cancel,
+                         so there is no way to get stuck with it hidden)
      #map-legend         a key for the choropleth, which is dimmed anyway
 
    The season scrubber needs no rule: the full-bleed CTA sheet covers it.
@@ -6326,6 +6327,7 @@ body.map-framing #season-ribbon,
 body.map-framing #map-date-ribbon,
 body.map-framing #map-utility-cluster,
 body.map-framing #map-controls-br,
+body.map-framing #map-saved-rail,
 body.map-framing #map-legend {
     display: none;
 }

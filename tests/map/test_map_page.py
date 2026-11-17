@@ -597,6 +597,27 @@ def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
     assert f"left: {clear}" in banners
 
 
+def test_framing_a_custom_area_hides_the_saved_rail() -> None:
+    """
+    SNOW-1520: the custom-area frame hides the Saved rail with the other controls.
+
+    The Downloads roundel that opens the frame now sits in the rail, so the
+    rail joins the list ``body.map-framing`` hides; left lit, its roundels
+    would sit inside the cutout looking like part of the area being chosen.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    hidden = _rule_body(
+        css,
+        "body.map-framing #season-ribbon,\n"
+        "body.map-framing #map-date-ribbon,\n"
+        "body.map-framing #map-utility-cluster,\n"
+        "body.map-framing #map-controls-br,\n"
+        "body.map-framing #map-saved-rail,\n"
+        "body.map-framing #map-legend",
+    )
+    assert "display: none" in hidden
+
+
 def test_hover_affordance_hovers_only_where_a_pointer_can() -> None:
     """
     SNOW-1131: the chip fill on ``:hover`` sits inside ``(hover: hover)``.
