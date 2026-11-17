@@ -629,6 +629,19 @@
     flex: 0 0 auto;
 }
 
+/* From 640px wide a viewport this short has no shelf to spare under
+   search: the bottom-left stack rises into it. So the star stands in the
+   top row, just beyond the search pill (saved_flyout.js measures where the
+   pill row ends into --map-saved-star-left; the fallback clears the pill at
+   its widest), and the row opens on along that line. Below 640px the date
+   row spans the map and the star keeps the shelf under it. */
+@media (min-width: 640px) {
+    .map-saved-rail[data-saved-mode='flyout'] {
+        top: calc(env(safe-area-inset-top, 0px) + 12px);
+        left: var(--map-saved-star-left, calc(var(--map-edge-inset-left) + 320px + 8px));
+    }
+}
+
 /* In a row the hairline stands between the buttons rather than over them.
    As specific as the capsule's own divider rule, and later, so it wins. */
 .map-saved-rail[data-saved-mode='flyout'] .map-saved-row > :is(.map-utility-pill, .map-glass-roundel) + :is(.map-utility-pill, .map-glass-roundel) {

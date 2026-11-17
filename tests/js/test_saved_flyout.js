@@ -12,12 +12,16 @@
  *   - the star toggles the row, its `aria-expanded` saying so;
  *   - a choice opens its Saved tab and folds the row;
  *   - a tap outside, Escape and another overlay opening fold it;
- *   - unfolding the row over an open Saved closes nothing.
+ *   - unfolding the row over an open Saved closes nothing;
+ *   - folded, the rail is told where the search pill row ends, for map.css
+ *     to stand the star beside it from 640px wide.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MARKUP = `
+  <div id="map"></div>
+  <div id="map-utility-cluster"></div>
   <div id="map-saved-rail" data-saved-mode="rail">
     <button id="map-saved-star" type="button" aria-expanded="false" aria-controls="map-saved-row"></button>
     <div id="map-saved-row">
@@ -223,5 +227,40 @@ describe('the row folds', () => {
     expect(window.pwaMapOverlays.openNames()).toContain('saved-flyout');
     window.pwaMapOverlays.opening('basemap-menu');
     expect(rowOpen()).toBe(false);
+  });
+});
+
+describe('the star beside search', () => {
+  /** Give an element a fixed rect, as a real layout would. */
+  function setRect(el, { left, right, top = 0, bottom = 40 }) {
+    el.getBoundingClientRect = () => ({
+      left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top,
+    });
+  }
+
+  beforeEach(() => {
+    setRect($('map'), { left: 0, right: 1280, top: 57, bottom: 600 });
+    setRect($('map-utility-cluster'), { left: 12, right: 270, top: 69, bottom: 109 });
+  });
+
+  it('is told where the pill row ends, plus the gap, when folded', async () => {
+    await load(560);
+    expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('278px');
+  });
+
+  it('follows the pill as it grows', async () => {
+    await load(560);
+    setRect($('map-utility-cluster'), { left: 12, right: 332 });
+    window.dispatchEvent(new Event('resize'));
+    expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('340px');
+  });
+
+  it('is told nothing as a column, and loses it on the way back', async () => {
+    await load(800);
+    expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('');
+    resizeTo(560);
+    expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('278px');
+    resizeTo(800);
+    expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('');
   });
 });

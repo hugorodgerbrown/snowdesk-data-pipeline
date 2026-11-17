@@ -25,6 +25,15 @@
  *     sheet, to switch its tab, does not close that sheet.
  *   - A RESIZE PAST THE THRESHOLD folds the row and changes the mode, so a
  *     row left open never stands as a column, or a column as a row.
+ *   - FROM 640PX WIDE THE STAR JOINS THE TOP ROW. A viewport that short is
+ *     too short for the shelf under search as well: the bottom-left stack
+ *     rises into it (a phone on its side, 375px high, put the zoom roundel
+ *     under the star). So map.css stands the star beside the search pill,
+ *     and this module tells it where the pill ends: `--map-saved-star-left`
+ *     on the rail, the pill row's right edge plus the 8px gap, in #map's
+ *     coordinates, kept as the pill grows and shrinks with the name it
+ *     shows. Below 640px the date row runs the width of the map, and the
+ *     star stays on the shelf under the date, clear of the stack.
  *
  * Server-rendered as the rail (`data-saved-mode="rail"`), which is right
  * with no script: a short viewport then shows the column, cut off at
@@ -37,6 +46,7 @@
   'use strict';
 
   var SHORT_QUERY = '(max-height: 600px)';
+  var GAP = 8;
   var OVERLAY_NAME = 'saved-flyout';
   var OPEN_ATTR = 'data-saved-open';
 
@@ -72,6 +82,25 @@
     starEl.setAttribute('aria-expanded', next ? 'true' : 'false');
   }
 
+  var cluster = document.getElementById('map-utility-cluster');
+  var mapEl = document.getElementById('map');
+
+  /**
+   * Tell map.css where the search pill row ends, so a star standing in the
+   * top row (from 640px wide) stands just beyond it. Cleared when the rail
+   * is a column, so nothing stale is left on it.
+   */
+  function placeStar() {
+    if (!isFlyout() || !cluster || !mapEl) {
+      railEl.style.removeProperty('--map-saved-star-left');
+      return;
+    }
+    var row = cluster.getBoundingClientRect();
+    if (!(row.width > 0)) return;
+    var left = Math.round(row.right - mapEl.getBoundingClientRect().left + GAP);
+    railEl.style.setProperty('--map-saved-star-left', left + 'px');
+  }
+
   /**
    * Take the mode from the viewport's height: the star and a row when it
    * is short, the column when the five fit. A change folds the row.
@@ -83,7 +112,13 @@
     if (railEl.getAttribute('data-saved-mode') === mode) return;
     railEl.setAttribute('data-saved-mode', mode);
     setOpen(false);
+    placeStar();
   }
+
+  if (cluster && typeof ResizeObserver === 'function') {
+    new ResizeObserver(placeStar).observe(cluster);
+  }
+  window.addEventListener('resize', placeStar);
 
   if (typeof window.matchMedia === 'function') {
     var query = window.matchMedia(SHORT_QUERY);

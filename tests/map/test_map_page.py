@@ -581,6 +581,10 @@ def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
         ".map-saved-rail[data-saved-mode='flyout'][data-saved-open] > .map-saved-row",
     )
     assert "flex-direction: row" in row
+    # From 640px a folded rail's star stands in the top row, beside search.
+    beside = _rule_body(css, ".map-saved-rail[data-saved-mode='flyout']")
+    assert "top: calc(env(safe-area-inset-top, 0px) + 12px)" in beside
+    assert "left: var(--map-saved-star-left," in beside
 
     clear = "calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px)"
     assert f"left: {clear}" in css.split(".route-rail {", 2)[2].split("}")[0]

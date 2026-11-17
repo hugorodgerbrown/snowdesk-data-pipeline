@@ -303,6 +303,17 @@ describe('where a Saved sheet opens on desktop (SNOW-1520)', () => {
     expect(sheet.style.left).toBe('68px');
   });
 
+  it('keeps the inset when the rail is a star in the pill row above it', async () => {
+    const sheet = buildSavedFixture();
+    // Folded on a short viewport: the star beside search, ending at y=116.
+    setRect(document.getElementById('map-saved-rail'), {
+      top: 76, bottom: 116, left: 220, right: 260,
+    });
+    await positionSheet(sheet);
+    expect(sheet.style.left).toBe('');
+    expect(sheet.style.top).toBe('124px');
+  });
+
   it('leaves its left edge to the CSS with no rail on the page', async () => {
     const sheet = await positionSheet(buildSavedFixture({ rail: false }));
     expect(sheet.style.left).toBe('');

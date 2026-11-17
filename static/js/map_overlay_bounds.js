@@ -174,19 +174,22 @@
   /**
    * Where a sheet the Saved rail opens must start, in viewport x: one gap
    * beyond the rail's right edge (SNOW-1520), or null when the sheet is not
-   * one of the rail's or the rail has no box (absent, or the installed
-   * app, which hides it). A rail roundel names its sheet in
-   * `aria-controls`, so the rail itself says which sheets are Saved's.
+   * one of the rail's, the rail has no box (absent, or the installed app,
+   * which hides it), or the rail ends above `top` — on a short viewport
+   * its star stands in the pill row, above the shelf the sheet hangs from.
+   * A rail roundel names its sheet in `aria-controls`, so the rail itself
+   * says which sheets are Saved's.
    *
    * @param {HTMLElement} el The sheet container.
+   * @param {number} top The y the sheet hangs from.
    * @returns {number|null}
    */
-  function savedRailClearance(el) {
+  function savedRailClearance(el, top) {
     var rail = document.getElementById('map-saved-rail');
     if (!rail || !el.id) return null;
     if (!rail.querySelector('[aria-controls="' + el.id + '"]')) return null;
     var box = rail.getBoundingClientRect();
-    if (!(box.width > 0)) return null;
+    if (!(box.width > 0) || box.bottom <= top) return null;
     return Math.round(box.right + SIDE_GAP);
   }
 
@@ -222,8 +225,9 @@
     // shelf the route panel sits on too; with no row to measure it takes
     // the full height a right-hand sheet would. A Saved sheet docks beside
     // the Saved rail on that shelf rather than over it (SNOW-1520): its
-    // left edge is measured off the rail, which is the star alone on a
-    // short viewport and the five-roundel column otherwise.
+    // left edge is measured off the rail's column. On a short viewport the
+    // rail is a star in the pill row, above the shelf, and the sheet keeps
+    // the partial's inset.
     if (el.dataset.sheetSide === 'left') {
       var cluster = document.getElementById('map-utility-cluster');
       var clusterBox = cluster ? cluster.getBoundingClientRect() : null;
@@ -236,7 +240,7 @@
       // height instead.
       el.style.top = Math.round(top) + 'px';
       el.style.bottom = 'auto';
-      var left = savedRailClearance(el);
+      var left = savedRailClearance(el, top);
       el.style.left = left === null ? '' : left + 'px';
       el.style.right = '';
       el.style.maxHeight = Math.max(0, Math.round(bounds.floorY - top)) + 'px';
