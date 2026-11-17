@@ -1,8 +1,8 @@
 ---
 name: one-sheet-design-on-a-phone
-description: One phone card for every map sheet and roundel panel (Layers, Map key) — shared peek, fitted half, full under the date row, × closes
+description: One phone card for every map sheet — shared peek, fitted half, full under the date row, × closes; one object-sheet header; opens at half
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # One sheet design on a phone
@@ -28,6 +28,36 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   with its tabs on the row below and the + right beside them
   (`includes/_sheet_header.html`, `lead_template`), the same from 640px.
   The × shows on every phone: nothing in Saved is `.app-hidden`.
+- **One object-sheet header** (SNOW-1524). Every sheet opened by a tap
+  on the map — region, resort, saved pin, your location, weather point,
+  rest zone and the route panel — draws the same header: a 36px tile with
+  the object's glyph (the region's danger tile, a weather point's
+  condition symbol, otherwise `includes/_resort_tile.html` with the
+  kind's glyph), the kind label above the name (`data-testid="sheet-kind"`),
+  the name as an `h2`, one line of detail, at most one action and then
+  the ×. One action is a bare icon; two or more are one "…" menu
+  (`includes/_overflow_menu.html`, design rule 5). So the region's pin and
+  download roundels became its menu's Save and Download, beside a Share
+  that hands over the region's evergreen page (`share_url`,
+  `apps/map/region_sheet.py`; Hugo, 16 Nov 2026: the page that always shows
+  the latest bulletin, whatever day the map is on), and the route's
+  "Centre on route" bullseye leads its menu, for every route. The detail
+  line is the region's breadcrumb, a place's whereabouts
+  (`place_sheet._detail_line`), a weather point's condition, a rest
+  zone's kind and canton, or a route's figures. The tile is the object
+  sheets' own size, not the 22px-in-26px glyph of a roundel panel's
+  `_sheet_header.html` (SNOW-1523): a tile says what was tapped, where a
+  panel's glyph names the roundel that opened it.
+- **Object sheets open at half** (SNOW-1524; Hugo, 16 Nov 2026: a tap
+  must show something worth having). Region, resort, saved pin, your
+  location, weather and rest zone declare `initial="half"`, as the route
+  panel already did; region, saved pin, weather and rest zone opened at
+  peek until then. Mid is set per kind by where the content marks
+  `data-sheet-half` (a weather point's under its week, a rest zone's
+  under its period and restriction, a saved pin's under its weather; a
+  region marks none, so its mid is the bulletin's top up to half the
+  screen). Peek and full are every sheet's. From half the handle steps to
+  full, then peek, then half again.
 - **One height rule** (Hugo, 15 Nov 2026: "The mechanic for displaying a
   sheet should be shared between every sheet, past, present, and future").
   Every detent sheet, card or object sheet, rests at the same heights:
@@ -128,7 +158,9 @@ row, so the day stays readable above the list. A task fits its content so the ma
   SNOW-1517 made both the card. In the installed app the map key the Help
   tab's Map key item opens is the same card, not a right-hand popover.
 - Peek says what the sheet is and nothing more (Hugo, 16 Nov 2026: "It's
-  literally there to peek"): the title row. It was 140px for a day, which
+  literally there to peek"): the title row. An object sheet's detail line
+  sits under its name, so a tall header may show only part of it at
+  peek; it is whole at half, where the sheet opens. It was 140px for a day, which
   showed a region's breadcrumb and a clipped "On the ground". Saved's tabs
   and + sit on the row below the title, so at peek they are not drawn.
 - This supersedes, for the Saved sheets, the "a roundel list declares no

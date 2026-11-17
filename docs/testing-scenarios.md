@@ -517,11 +517,11 @@ pages redirect into the map's sheets.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | While signed in (Scenario 10), tap a region on the map | The region sheet opens (the inset panel at the right on a desktop, a bottom sheet at peek on a phone). A star roundel sits in its header, outlined — the region is not pinned |
-| 2 | Click the star roundel | It fills (no page reload) |
+| 1 | While signed in (Scenario 10), tap a region on the map | The region sheet opens (the inset panel docked left on a desktop, a bottom sheet at half on a phone). Its header has one "…" menu holding Save, Download and Share (SNOW-1524); Save reads "Save" — the region is not pinned |
+| 2 | Open the "…" menu and choose Save | The region is saved (no page reload); opened again, the item reads "Remove from saved places" |
 | 3 | Open search and leave the field empty | The region is listed under "Pinned regions" before anything is typed, as a region row with its danger tile, flag and code, and a bar at its left edge while it is the selected region |
 | 4 | Open the pins sheet from its roundel | The region is NOT listed there — that sheet lists places (SNOW-814) |
-| 5 | Sign out and reload | The sheet's star roundel is still there, muted, and links to the sign-in page. An empty search lists nothing |
+| 5 | Sign out and reload | The sheet's menu still offers Save, which goes to the sign-in page. An empty search lists nothing |
 
 ### Scenario 12: Switch region from the pinned list, and unpin
 
