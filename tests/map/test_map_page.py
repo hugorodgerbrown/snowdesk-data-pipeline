@@ -1463,6 +1463,30 @@ def test_rest_zones_layer_renders_once_behind_the_flag() -> None:
 
 
 @pytest.mark.django_db
+def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
+    """SNOW-1524: a tile, the "Wildlife rest zone" kind line, the name and
+    one detail line, then the ×, as every object sheet draws them.
+    """
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    match = re.search(
+        r'<template id="rest-zone-body-template">(.*?)</template>', content, re.S
+    )
+    assert match is not None
+    body = match.group(1)
+    assert 'data-testid="rest-zone-tile"' in body
+    kind = body[body.index('data-testid="sheet-kind"') :]
+    assert "Wildlife rest zone" in kind[: kind.index("</p>")]
+    assert (
+        body.index('data-testid="rest-zone-tile"')
+        < body.index('data-testid="sheet-kind"')
+        < body.index("data-rest-zone-name")
+        < body.index('data-testid="rest-zone-detail"')
+        < body.index('data-action="dismiss"')
+    )
+
+
+@pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_layers_menu_marks_its_zoom_limited_rows() -> None:
     """SNOW-1280: each zoom-limited row carries its gate key and an empty,
