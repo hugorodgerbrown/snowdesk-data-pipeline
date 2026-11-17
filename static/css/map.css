@@ -5097,6 +5097,32 @@ html[data-route-drawing] #map-slopes-notice {
     padding-right: 28px;
 }
 
+/* SNOW-1525 — the "?" menu (#map-help-menu) wears this card in this corner,
+   beside the "?" it opens from (docs/decisions/a-panel-opens-beside-what-
+   opened-it.md), and on a desktop it grew upward with nothing to stop it:
+   at 1280×800 its "Help" title rose under the search pill, and on a short
+   window off the top of the map. From 640px its box runs from the shelf
+   under the search row (the row's top inset, its 40px and the 8px gap, as
+   the Saved rail hangs) down to its usual foot; the card keeps the
+   bottom-left corner, as tall as its rows, and scrolls inside past that.
+   Below 640px it is the phone sheet card instead (One sheet design on a
+   phone, below). :not([hidden]), or the id would beat
+   .map-tour-offer[hidden]'s display: none. */
+@media (min-width: 640px) {
+    #map-help-menu:not([hidden]) {
+        top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+    }
+
+    #map-help-menu > .map-tour-offer-card {
+        min-height: 0;
+        max-height: 100%;
+        overflow-y: auto;
+    }
+}
+
 /* —————————————————————————————————————————————————————————
    SNOW-1378 — "Now showing the bulletin's slopes" (#map-slopes-notice)
    A once-per-device card, shown the first time the map settles at z12 or
