@@ -215,6 +215,37 @@ def literal() -> Probe:
     return probe
 
 
+def height() -> Probe:
+    """Probe: an elevation bound appears as a height, grouped or not.
+
+    The problem card writes heights in the reader's locale ("2,600 m";
+    docs/decisions/aspects-name-the-gap.md), so the source "2600" never
+    appears verbatim. The digits are looked for with an optional group
+    separator, so "2,600", "2 600" and "2'600" all count; a bound that is
+    not a number ("treeline") is looked for as it is.
+    """
+
+    def probe(values: list[Any], page: RenderedPage) -> bool:
+        for value in _scalars(values):
+            text = str(value)
+            if not text.isdigit():
+                if text.casefold() not in page.text:
+                    return False
+                continue
+            head, tail = text[:-3], text[-3:]
+            sep = "[,'\u00a0\u202f ]?"
+            pattern = (
+                rf"(?<!\d){re.escape(head)}{sep}{tail}(?!\d)"
+                if head
+                else (rf"(?<!\d){tail}(?!\d)")
+            )
+            if not re.search(pattern, page.text):
+                return False
+        return True
+
+    return probe
+
+
 def snake_label() -> Probe:
     """Probe: a snake_case enum appears as its humanised label.
 
@@ -324,28 +355,42 @@ def mapped(labels: dict[Any, str]) -> Probe:
 def aspects() -> Probe:
     """Probe: a problem's aspect set reaches the aspect/elevation row.
 
-    ``_rating_block.html`` renders one of two shapes per problem: the
-    compass points comma-joined ("N, NE, E"), or the literal "All
-    aspects" when that problem carries all eight. A bare "N" would match
-    half the words on the page, so each point is looked for as a
-    comma-delimited token.
+    ``includes/_aspect_elevation.html`` writes a problem's aspects one of
+    three ways (``alert_wording.aspect_summary``): up to four comma-joined
+    ("N, NE, E"), five to seven as the gap ("All but S, SW"), or "All
+    aspects" for all eight. A bare "N" would match half the words on the
+    page, so each point is looked for as a comma-delimited token; a point
+    the page does not list is accounted for by any "all but …" gap that
+    leaves it out.
 
-    The all-aspects collapse is per problem, but ``flatten`` deliberately
-    loses which problem a value came from — the table asks whether a
-    *field* reaches a reader, not whether the third problem's copy does.
-    So a page carrying any all-aspects problem satisfies every point,
-    which is weaker than it could be. The alternative is a table keyed by
-    occurrence, which would turn every row into a per-sentinel inventory
-    and rot on the first payload change.
+    The collapse is per problem, but ``flatten`` deliberately loses which
+    problem a value came from — the table asks whether a *field* reaches a
+    reader, not whether the third problem's copy does. So a page carrying
+    any all-aspects problem satisfies every point, and any gap phrase
+    satisfies every point it does not name, which is weaker than it could
+    be. The alternative is a table keyed by occurrence, which would turn
+    every row into a per-sentinel inventory and rot on the first payload
+    change.
     """
 
     def probe(values: list[Any], page: RenderedPage) -> bool:
         if "all aspects" in page.text:
             return True
-        return all(
-            re.search(rf"(?:^|[\s,]){re.escape(point)}(?:[\s,]|$)", page.text)
-            for point in {str(v).casefold() for v in _scalars(values)}
-        )
+        gap_re = re.compile(r"all but ((?:[nsew]{1,2}(?:, )?)+)")
+        gaps = [
+            {p.strip() for p in m.group(1).split(",")}
+            for m in gap_re.finditer(page.text)
+        ]
+        # A point inside a gap phrase is out, not listed.
+        listed_text = gap_re.sub(" ", page.text)
+
+        def reached(point: str) -> bool:
+            token = rf"(?:^|[\s,]){re.escape(point)}(?:[\s,]|$)"
+            listed = re.search(token, listed_text)
+            return bool(listed) or any(point not in gap for gap in gaps)
+
+        points = {str(v).casefold() for v in _scalars(values)}
+        return all(reached(point) for point in points)
 
     return probe
 
@@ -600,10 +645,10 @@ RENDERED: dict[str, Rendered] = {
         literal(), "Problem card danger level"
     ),
     "avalancheProblems[].elevation.lowerBound": Rendered(
-        literal(), "Problem card aspect/elevation row (above N m)"
+        height(), "Problem card aspect/elevation row (above N m)"
     ),
     "avalancheProblems[].elevation.upperBound": Rendered(
-        literal(), "Problem card aspect/elevation row (below N m)"
+        height(), "Problem card aspect/elevation row (below N m)"
     ),
     "avalancheProblems[].frequency": Rendered(
         snake_label(), "EAWS frequency chip on the problem card"

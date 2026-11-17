@@ -64,7 +64,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 function fragment(day, text = `Cards for ${day}`) {
   return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}">
     <p data-card>${text}</p>
-    <a href="/map/?d=${day}#CH-4115" data-panel-open="region" data-panel-id="CH-4115">Open on the map</a>
+    <a href="/map/?d=${day}#CH-4115" data-panel-open="region" data-panel-id="CH-4115">Martigny-Verbier</a>
   </div>`;
 }
 

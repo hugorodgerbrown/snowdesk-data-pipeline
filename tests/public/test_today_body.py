@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 from typing import Any
 from unittest.mock import patch
 
@@ -257,14 +258,21 @@ class TestSheetFragment:
         ):
             on_page = client.get(page.format(**days)).content.decode()
             in_sheet = _sheet(client, sheet.format(**days)).content.decode()
-        page_cards = [c.split("</h2>")[0] for c in _cards(on_page)]
-        sheet_cards = [c.split("</h2>")[0] for c in _cards(in_sheet)]
+
+        # Over the map the header also carries the in-place opener.
+        def header(card: str) -> str:
+            """Return a card's header, without the opener, spaces collapsed."""
+            text = re.sub(r'data-panel-(?:open|id)="[^"]*"', "", card.split("</h2>")[0])
+            return " ".join(text.split())
+
+        page_cards = [header(c) for c in _cards(on_page)]
+        sheet_cards = [header(c) for c in _cards(in_sheet)]
         assert page_cards and page_cards == sheet_cards
 
-    def test_open_on_the_map_opens_in_place(
+    def test_the_header_opens_the_region_in_place(
         self, client: Client, region: Any, account: Any
     ) -> None:
-        """In the card, the map link opens the region's sheet; the page's does not."""
+        """In the card, the header opens the region's sheet; the page's does not."""
         client.force_login(account.user)
         content = _sheet(client, f"?d={_today().isoformat()}").content.decode()
         assert 'data-panel-open="region"' in content
@@ -285,5 +293,6 @@ class TestSheetFragment:
             content = _sheet(client, f"?d={_today().isoformat()}").content.decode()
         (card,) = _cards(content)
         assert f"/trips/{trip.uuid}/" in card
-        assert "Open the trip" in card
+        assert f'href="/trips/{trip.uuid}/"' in card
+        assert "Open the trip" not in card
         assert "data-panel-open" not in card

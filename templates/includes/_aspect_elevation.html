@@ -1,0 +1,54 @@
+{% load card_tags %}
+{% comment %}
+templates/includes/_aspect_elevation.html — where an avalanche problem is,
+the same on every surface: the aspect rose beside its words, then the
+elevation icon beside the band.
+
+    [rose] All but S, SW   [mountain] above 2,600 m
+
+Each icon sits next to the words it illustrates, and the row wraps onto
+two lines on a narrow card. The aspect words are ``aspect_text``
+(``alert_wording.aspect_summary``: up to four listed, five to seven as
+"All but …", eight as "All aspects"); the band is the ``ElevationBounds``
+display ("above 2,600 m"). The Today card and the problem card (region
+sheet, Saved, place sheet, bulletin page) both draw it; the alert prose
+uses the same words (docs/decisions/aspects-name-the-gap.md).
+
+With a ``title`` (the Today card's problem name, and its period) the title
+sits above the row. A half with no data is left out: no rose for a
+problem with no aspects (an empty rose would read as "none"), and no
+mountain for one with no band.
+
+Context:
+  aspects   — the problem's aspect tokens (list of str).
+  elevation — an ``ElevationBounds``; its ``bound_type`` picks the icon and
+              its ``display`` is the band. Optional.
+  title     — optional heading line (Today's problem name).
+  period    — optional, after the title ("Wet snow · afternoon").
+{% endcomment %}
+<div class="min-w-0">
+    {% if title %}
+        <p class="text-sm text-text-1 mb-1">
+            {{ title }}
+            {% if period %}· {{ period }}{% endif %}
+        </p>
+    {% endif %}
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1" data-testid="aspect-elevation">
+        {% if aspects %}
+            <span class="inline-flex items-center gap-1.5" data-testid="aspect-elevation-aspects">
+                {# aspect_rose returns a fixed SVG built from numeric values; safe to render unescaped. #}
+                <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
+                <span class="shrink-0 leading-none">{{ aspects|aspect_rose:32|safe }}</span>
+                <span class="text-sm text-text-2">{{ aspects|aspect_text }}</span>
+            </span>
+        {% endif %}
+        {% if elevation %}
+            <span class="inline-flex items-center gap-1.5" data-testid="aspect-elevation-band">
+                {# elevation_icon returns a fixed SVG built from bound_type; safe to render unescaped. #}
+                <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
+                <span class="shrink-0 leading-none">{{ elevation|elevation_icon:24|safe }}</span>
+                <span class="text-sm text-text-2">{{ elevation.display }}</span>
+            </span>
+        {% endif %}
+    </div>
+</div>

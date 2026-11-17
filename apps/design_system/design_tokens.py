@@ -43,6 +43,7 @@ from apps.design_system._component_fixtures import (
     ACCOUNT_MENU_ITEMS_VARIANTS,
     ANOTHER_DAY_STRIP_VARIANTS,
     APP_TABBAR_VARIANTS,
+    ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
     BULLETIN_HEADLINE_VARIANTS,
     BUTTON_VARIANTS,
@@ -1822,12 +1823,28 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "day, with its danger, move, problems, new snow and provider, and "
             "its link onward. The Today page and the map's Today card both "
             "draw it (public/partials/_today_body.html), built by "
-            "apps/public/today_body.py. Over the map, Open on the map opens "
+            "apps/public/today_body.py. The header is the link: over the map it opens "
             "the region in place."
         ),
         kind="components",
         partial="includes/_today_card.html",
         variants=TODAY_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="aspect-elevation",
+        label="Aspect and elevation",
+        description=(
+            "Where an avalanche problem is: the aspect rose beside its words, "
+            'then the elevation icon beside the band ("All but S, SW" · '
+            '"above 2,600 m"). Up to four aspects are listed, five to seven '
+            "name the gap, eight read All aspects (alert_wording.aspect_summary). "
+            "One component for the Today card (with a title above) and the "
+            "problem card; a half with no data is left out."
+        ),
+        kind="components",
+        partial="includes/_aspect_elevation.html",
+        variants=ASPECT_ELEVATION_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -198,7 +198,7 @@ Renders:
 
     {# ── Aspect / elevation row ──────────────────────────────────────────── #}
     {# Three-way conditional driven by card.prose_mentions_spatial:          #}
-    {#   (a) structured data → rose + elevation chip                         #}
+    {#   (a) structured data → includes/_aspect_elevation.html               #}
     {#   (b) prose mentions scope → "See description below"                  #}
     {#   (c) no scope → "All aspects · all elevations"                       #}
     {# aria-label uses SLF's coreZoneText when present (branch a only).     #}
@@ -208,38 +208,21 @@ Renders:
             data-testid="aspect-elevation-row"
             {% if card.core_zone_text %}aria-label="{{ card.core_zone_text }}"{% endif %}
         >
-            {% if card.aspects %}
-                <div class="flex items-center gap-1.5 shrink-0">
-                    {# aspect_rose returns a fixed SVG built from numeric values; safe to render unescaped. #}
-                    <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
-                    {{ card.aspects|aspect_rose:32|safe }}
-                    <span class="text-xs text-text-2">
-                        {% if card.aspects|length == 8 %}All aspects{% else %}{{ card.aspects|join:", " }}{% endif %}
-                    </span>
-                </div>
-            {% endif %}
-            {% if card.elevation %}
-                <div class="flex items-center gap-1.5 shrink-0">
-                    {# elevation_icon returns a fixed SVG built from numeric values; safe to render unescaped. #}
-                    <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
-                    {{ card.elevation|elevation_icon:20|safe }}
-                    <span class="text-xs text-text-2">{{ card.elevation.display }}</span>
-                </div>
-            {% endif %}
+            {% include "includes/_aspect_elevation.html" with aspects=card.aspects elevation=card.elevation only %}
         </div>
     {% elif card.prose_mentions_spatial %}
         <div
             class="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-card"
             data-testid="aspect-elevation-fallback"
         >
-            <span class="text-xs text-text-2">{% trans "See description below" %}</span>
+            <span class="text-sm text-text-2">{% trans "See description below" %}</span>
         </div>
     {% else %}
         <div
             class="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-card"
             data-testid="aspect-elevation-allscope"
         >
-            <span class="text-xs text-text-2">{% trans "All aspects · all elevations" %}</span>
+            <span class="text-sm text-text-2">{% trans "All aspects · all elevations" %}</span>
         </div>
     {% endif %}
 

@@ -6,6 +6,10 @@ rose highlighting active avalanche aspect directions. Each of the eight
 cardinal/intercardinal segments is drawn as a wedge; active aspects are
 filled with a warm amber, inactive ones with a muted grey.
 
+Also the ``aspect_text`` filter: the words beside the rose in
+``includes/_aspect_elevation.html`` ("All but S, SW"), the same wording on
+every surface that shows a problem.
+
 The SVG is generated server-side as a string — no static assets required.
 """
 
@@ -16,6 +20,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
 from apps.bulletins.schema import Elevation
+from apps.bulletins.services.alert_wording import aspect_summary
 
 register = template.Library()
 
@@ -225,3 +230,22 @@ def elevation_icon(elevation: Elevation, size: int = 24) -> str:
         f"{shade}{mountain}{lines}"
         f"</svg>"
     )
+
+
+@register.filter
+def aspect_text(aspects: list[str] | None) -> str:
+    """
+    Return a problem's aspects as the words beside its rose.
+
+    Usage::
+
+        {{ card.aspects|aspect_text }}
+
+    Args:
+        aspects: The problem's aspect tokens, any order.
+
+    Returns:
+        "All but S, SW", "N, NE, E" or "All aspects"; empty for none.
+
+    """
+    return aspect_summary(aspects or [], capital=True)

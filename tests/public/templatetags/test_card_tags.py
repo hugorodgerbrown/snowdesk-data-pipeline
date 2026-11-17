@@ -2,7 +2,7 @@
 tests/public/templatetags/test_card_tags.py — Tests for the card_tags
 template filters not already covered by ``test_aspect_rose.py``.
 
-Focuses on ``elevation_icon``: the falsy-input guards and the three
+Covers ``aspect_text``, and ``elevation_icon``: the falsy-input guards and the three
 ``bound_type`` branches (``LOWER``, ``UPPER``, ``BOTH``). The filter
 duck-types its argument via ``getattr(elevation, "bound_type", None)``,
 so a ``SimpleNamespace`` stub is used in lieu of the production
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from apps.public.templatetags.card_tags import elevation_icon
+from apps.public.templatetags.card_tags import aspect_text, elevation_icon
 
 
 class TestElevationIconFalsyGuards:
@@ -125,3 +125,16 @@ class TestElevationIconBothBranch:
         assert "<rect " in result
         assert 'opacity="0.18"' in result
         assert "clip-path=" in result
+
+
+class TestAspectText:
+    """``aspect_text`` writes the words beside the rose."""
+
+    def test_the_gap_is_named_and_capitalised(self) -> None:
+        """Five to seven aspects name the gap, capitalised for a label."""
+        assert aspect_text(["N", "NE", "E", "SE", "W", "NW"]) == "All but S, SW"
+
+    def test_a_short_list_and_none(self) -> None:
+        """Up to four are listed; none gives an empty label."""
+        assert aspect_text(["NE", "N"]) == "N, NE"
+        assert aspect_text(None) == ""

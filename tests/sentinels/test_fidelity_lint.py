@@ -34,6 +34,7 @@ from tests.sentinels.fidelity import (
     boolean_marker,
     danger_pattern,
     flatten,
+    height,
     literal,
     mapped,
     prose,
@@ -191,6 +192,26 @@ class TestProbes:
 
     def test_aspects_accepts_the_all_aspects_collapse(self) -> None:
         assert aspects()(["N", "NE", "E"], _page("all aspects above 2400m"))
+
+    def test_aspects_accepts_a_gap_that_leaves_the_point_out(self) -> None:
+        """A gap such as "All but S, SW" accounts for every point it leaves out."""
+        assert aspects()(["N", "NE", "W"], _page("all but s, sw · above 2,600 m"))
+
+    def test_aspects_rejects_a_point_the_gap_names(self) -> None:
+        """A point named in the gap is out, so it has not reached the page."""
+        assert not aspects()(["S"], _page("all but s, sw · above 2,600 m"))
+
+    def test_height_matches_a_grouped_figure(self) -> None:
+        assert height()(["2600"], _page("above 2,600 m"))
+        assert height()(["2600"], _page("above 2600m"))
+        assert height()(["800"], _page("below 800 m"))
+
+    def test_height_rejects_a_different_figure(self) -> None:
+        assert not height()(["2600"], _page("above 12,600 m"))
+        assert not height()(["2600"], _page("above 2,400 m"))
+
+    def test_height_reads_treeline_as_it_is(self) -> None:
+        assert height()(["treeline"], _page("above treeline"))
 
     def test_danger_pattern_expects_the_gm_form(self) -> None:
         assert danger_pattern()(["DP1"], _page("gm.1 gm.2"))

@@ -21,7 +21,7 @@ The rules:
   place the person follows with its level, problems and provider, which is
   where the detail lives.
 - **The full sentences live on the pages.** :func:`change_sentences` writes
-  every move ("Wind slab added on N–E above 2,400 m.") for the since strip,
+  every move ("Wind slab added on N, NE, E above 2,400 m.") for the since strip,
   and :func:`trend` the level's move for the landing page. Problem names and
   level words come from ``day_summary.py`` so they read as the bulletin page
   does.
@@ -179,58 +179,39 @@ def problem_name(problem_type: str, capital: bool = False) -> str:
     return text[:1].upper() + text[1:] if capital else text
 
 
-def aspect_ranges(aspects: tuple[str, ...]) -> str:
+# The most aspects a phrase lists by name; past this it names the gap.
+_MOST_LISTED = 4
+
+
+def aspect_summary(aspects: tuple[str, ...] | list[str], capital: bool = False) -> str:
     """
-    Write aspects as contiguous clockwise ranges ("NW–NE, S").
+    Name a problem's aspects the one way every surface writes them.
+
+    Up to four aspects are listed clockwise from north ("N, NE, E"). Five to
+    seven name the gap instead ("all but S, SW"), so the text never lists
+    more than three gaps or four aspects, and never hides which side is out
+    — the range form "W–NE–SE" read as three aspects and hid that N was in.
+    All eight read "all aspects". Why: docs/decisions/aspects-name-the-gap.md.
 
     Args:
-        aspects: Aspect tokens, any order.
+        aspects: Aspect tokens, any order; unknown tokens are dropped.
+        capital: True to capitalise for the start of a line.
 
     Returns:
-        "all aspects" for the full rose, ranges joined by commas otherwise,
-        and an empty string for none.
+        The phrase, or an empty string for none.
 
     """
-    known = [a for a in CLOCKWISE_ASPECTS if a in aspects]
-    if not known:
+    present = [a for a in CLOCKWISE_ASPECTS if a in aspects]
+    if not present:
         return ""
-    if len(known) == len(CLOCKWISE_ASPECTS):
-        return _("all aspects")
-    present = [a in aspects for a in CLOCKWISE_ASPECTS]
-    # Start the walk just after a gap so a run across north (NW, N, NE)
-    # reads as one range.
-    start = next(i for i in range(8) if present[i] and not present[i - 1])
-    runs: list[list[str]] = []
-    for step in range(8):
-        i = (start + step) % 8
-        if not present[i]:
-            continue
-        if runs and present[i - 1] and step:
-            runs[-1].append(CLOCKWISE_ASPECTS[i])
-        else:
-            runs.append([CLOCKWISE_ASPECTS[i]])
-    return ", ".join(_run_text(r) for r in runs)
-
-
-def _run_text(run: list[str]) -> str:
-    """
-    Write one contiguous run of aspects.
-
-    A run of five or more names its middle too ("W–N–E"), because "W–E"
-    alone reads equally as the southern half.
-
-    Args:
-        run: Adjacent aspects, clockwise.
-
-    Returns:
-        "N", "N–E" or "W–N–E".
-
-    """
-    if len(run) == 1:
-        return run[0]
-    if len(run) >= 5:
-        return f"{run[0]}–{run[len(run) // 2]}–{run[-1]}"
-    return f"{run[0]}–{run[-1]}"
+    if len(present) == len(CLOCKWISE_ASPECTS):
+        text = str(_("all aspects"))
+    elif len(present) > _MOST_LISTED:
+        missing = [a for a in CLOCKWISE_ASPECTS if a not in present]
+        text = _("all but %(aspects)s") % {"aspects": ", ".join(missing)}
+    else:
+        text = ", ".join(present)
+    return text[:1].upper() + text[1:] if capital else text
 
 
 def _names(problem_types: list[str]) -> str:
@@ -255,7 +236,7 @@ def _names(problem_types: list[str]) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _metres(value: int) -> str:
+def metres(value: int) -> str:
     """Return "2,400 m" in the active locale's grouping."""
     return _("%(height)s m") % {
         "height": formats.number_format(value, force_grouping=True)
@@ -277,12 +258,12 @@ def elevation_phrase(problem: ProblemState) -> str:
     if lower is not None and upper is not None:
         return _("between %(lower)s and %(upper)s") % {
             "lower": formats.number_format(lower, force_grouping=True),
-            "upper": _metres(upper),
+            "upper": metres(upper),
         }
     if lower is not None:
-        return _("above %(height)s") % {"height": _metres(lower)}
+        return _("above %(height)s") % {"height": metres(lower)}
     if upper is not None:
-        return _("below %(height)s") % {"height": _metres(upper)}
+        return _("below %(height)s") % {"height": metres(upper)}
     if problem.treeline == "upper":
         return _("below the treeline")
     if problem.treeline:
@@ -292,7 +273,7 @@ def elevation_phrase(problem: ProblemState) -> str:
 
 def where(problem: ProblemState) -> str:
     """
-    Write where a problem is ("on N–E above 2,400 m").
+    Write where a problem is ("on N, NE, E above 2,400 m").
 
     Args:
         problem: A problem state.
@@ -303,7 +284,7 @@ def where(problem: ProblemState) -> str:
 
     """
     parts: list[str] = []
-    aspects = aspect_ranges(problem.aspects)
+    aspects = aspect_summary(problem.aspects)
     if aspects:
         parts.append(_("on %(aspects)s") % {"aspects": aspects})
     band = elevation_phrase(problem)

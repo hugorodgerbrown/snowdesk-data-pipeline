@@ -15,7 +15,7 @@ from apps.bulletins.services.alert_wording import (
     PlaceAlert,
     Release,
     alert_message,
-    aspect_ranges,
+    aspect_summary,
     cold_copy,
     elevation_phrase,
     headline,
@@ -72,17 +72,31 @@ class TestPhrases:
     @pytest.mark.parametrize(
         ("aspects", "expected"),
         [
-            (("N", "NE", "E"), "N–E"),
-            (("NW", "N", "NE"), "NW–NE"),
+            (("N", "NE", "E"), "N, NE, E"),
+            # Listed clockwise from N, whatever order the bulletin gave.
+            (("NW", "N", "NE"), "N, NE, NW"),
             (("N", "S"), "N, S"),
+            (("E", "SE", "S", "SW"), "E, SE, S, SW"),
+            # Five to seven name the gap: the case "W–NE–SE" misread.
+            (("N", "NE", "E", "SE", "W", "NW"), "all but S, SW"),
+            (("W", "NW", "N", "NE", "E"), "all but SE, S, SW"),
+            (("N", "NE", "E", "SE", "S", "SW", "W"), "all but NW"),
             (("N", "NE", "E", "SE", "S", "SW", "W", "NW"), "all aspects"),
             ((), ""),
             (("S",), "S"),
+            (("S", "UP"), "S"),
         ],
     )
-    def test_aspect_ranges(self, aspects: tuple[str, ...], expected: str) -> None:
-        """Aspects read as clockwise ranges."""
-        assert aspect_ranges(aspects) == expected
+    def test_aspect_summary(self, aspects: tuple[str, ...], expected: str) -> None:
+        """Up to four aspects are listed, five to seven name the gap."""
+        assert aspect_summary(aspects) == expected
+
+    def test_aspect_summary_capital(self) -> None:
+        """A line's start is capitalised; a bare list is unchanged."""
+        assert aspect_summary(("N", "NE", "E", "SE", "W", "NW"), capital=True) == (
+            "All but S, SW"
+        )
+        assert aspect_summary(("N",), capital=True) == "N"
 
     def test_elevation_phrases(self) -> None:
         """Each band shape has its words."""

@@ -41,7 +41,6 @@ from apps.bulletins.models import Bulletin
 from apps.bulletins.services import alerts as alerts_service
 from apps.bulletins.services.alert_wording import (
     ALERT_TZ,
-    aspect_ranges,
     hhmm,
     level_word,
     new_snow,
@@ -262,22 +261,19 @@ def _problems(bulletin: Bulletin) -> list[dict[str, Any]]:
         bulletin: The bulletin.
 
     Returns:
-        One entry per card: name, aspects, where and period.
+        One entry per card: name, aspects, elevation and period.
 
     """
     out = []
     for card in problem_cards_for_bulletin(bulletin):
         aspects = list(card.get("aspects") or [])
-        # ElevationBounds: falsy with no bound, ``display`` otherwise.
-        elevation = card.get("elevation")
-        display = str(getattr(elevation, "display", "")) if elevation else ""
         out.append(
             {
                 "name": card.get("label", ""),
                 "aspects": aspects,
-                "where": " · ".join(
-                    p for p in (aspect_ranges(tuple(aspects)), display) if p
-                ),
+                # ElevationBounds: falsy with no bound; the component
+                # reads its bound_type for the icon and display for the band.
+                "elevation": card.get("elevation") or None,
                 "period": (
                     card.get("time_period_label", "")
                     if card.get("time_period") not in ("", None, "all_day")

@@ -2135,9 +2135,9 @@ class TestDayWindowsElevationSplit:
         assert len(rows) == 2
         # Lower band emitted first regardless of source order.
         assert rows[0]["level_key"] == "moderate"
-        assert "2200" in rows[0]["caption"]
+        assert "2,200 m" in rows[0]["caption"]
         assert rows[1]["level_key"] == "considerable"
-        assert "2200" in rows[1]["caption"]
+        assert "2,200 m" in rows[1]["caption"]
         # Captions differ — the two bands carry distinct elevation wording.
         assert rows[0]["caption"] != rows[1]["caption"]
 
@@ -2426,8 +2426,8 @@ class TestMFElevationBandSplitBulletinPage:
         ]
         rows = _day_windows_from_rm_ratings(rm_ratings)
         # Both rows should carry elevation captions.
-        assert "2400" in rows[0]["caption"]
-        assert "2400" in rows[1]["caption"]
+        assert "2,400 m" in rows[0]["caption"]
+        assert "2,400 m" in rows[1]["caption"]
         # Captions differ — "below 2400 m" vs "above 2400 m".
         assert rows[0]["caption"] != rows[1]["caption"]
 
@@ -2664,7 +2664,7 @@ class TestDayWindowsBandedRender:
         url = _url("ch-4115", region.slug, "2026-03-15")
         response = client.get(url, follow=True)
         content = response.content.decode()
-        assert "2400" in content
+        assert "2,400 m" in content
 
     def test_unbanded_bulletin_renders_chip_row_without_glyph(
         self, client: Client, region: MicroRegion

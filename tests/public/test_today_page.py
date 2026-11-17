@@ -232,7 +232,7 @@ class TestCards:
         assert content.count('data-testid="alerts-day-problem"') == 1
         assert "Wind slab" in content
         # The band as the bulletin page writes it.
-        assert "N–E · above 2200m" in content
+        assert "N, NE, E" in content and "above 2,200 m" in content
         assert "<svg" in content  # the aspect rose
         assert "SLF · released" in content
         assert 'href="https://www.slf.ch/bulletin.pdf"' in content
@@ -291,7 +291,7 @@ class TestCards:
         content = client.get(f"/today/{today.isoformat()}/").content.decode()
         assert content.count('data-testid="alerts-day-problem"') == 2
         assert "Earlier" in content and "Later" in content
-        assert "N–E · above" in content and "E, W · above" in content
+        assert "N, NE, E" in content and "E, W" in content
 
     def test_two_trips_in_one_region_open_their_own_pages(
         self, client: Client, region: Any
@@ -333,7 +333,7 @@ class TestCards:
         assert content.count('data-testid="alerts-day-row"') == 1
         assert "Mont Fort loop" in content
         assert f"/trips/{trip.uuid}/" in content
-        assert "Open the trip" in content
+        assert "Open the trip" not in content
 
     def test_a_trip_across_regions_names_each(
         self, client: Client, region: Any
