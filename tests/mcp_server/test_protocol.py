@@ -28,7 +28,8 @@ from freezegun import freeze_time
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.mcp_server import protocol
-from apps.mcp_server.tools import TOOLS
+from apps.mcp_server.tools import TOOLS, ToolSpec
+from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import (
     DANGER_MAP_URI,
     RESOURCE_MIME_TYPE,
@@ -40,6 +41,7 @@ from tests.factories import (
     RegionBulletinFactory,
     RegionDayRatingFactory,
     ResortFactory,
+    UserFactory,
 )
 
 
@@ -198,8 +200,19 @@ def test_tools_list_returns_all_registered_tools() -> None:
     response = protocol.dispatch(_request("tools/list"))
     assert response is not None
     names = {t["name"] for t in response["result"]["tools"]}
-    assert names == set(TOOLS.keys()) | {"search_docs", "read_doc", "list_docs"}
-    assert names - {"search_docs", "read_doc", "list_docs"} == {
+    assert len(response["result"]["tools"]) == 24
+    assert names == set(TOOLS) | set(TRIP_TOOLS) | {
+        "search_docs",
+        "read_doc",
+        "list_docs",
+    }
+    assert set(TRIP_TOOLS) == {
+        "find_trip_options",
+        "create_trip",
+        "update_trip",
+        "my_trips",
+    }
+    assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) == {
         "search_regions",
         "get_current_conditions",
         "get_avalanche_problems",
@@ -233,6 +246,28 @@ def test_tools_list_carries_meta_only_for_app_tools() -> None:
     }
     assert by_name["get_danger_map_geometry"]["_meta"]["ui"]["visibility"] == ["app"]
     assert "_meta" not in by_name["search_regions"]
+
+
+def test_tools_list_annotates_the_trip_writes_only() -> None:
+    """create_trip and update_trip say they write; the trip reads do not."""
+    response = protocol.dispatch(_request("tools/list"))
+    assert response is not None
+    by_name = {t["name"]: t for t in response["result"]["tools"]}
+    for name in ("create_trip", "update_trip"):
+        assert by_name[name]["annotations"]["readOnlyHint"] is False
+        assert by_name[name]["inputSchema"]["required"][-1] == "commit"
+    for name in ("find_trip_options", "my_trips"):
+        assert "annotations" not in by_name[name]
+    assert by_name["find_trip_options"]["inputSchema"]["required"] == ["date"]
+
+
+def test_tools_list_says_create_trip_is_not_idempotent() -> None:
+    """Repeating create_trip adds a trip; repeating update_trip changes nothing more."""
+    response = protocol.dispatch(_request("tools/list"))
+    assert response is not None
+    by_name = {t["name"]: t for t in response["result"]["tools"]}
+    assert by_name["create_trip"]["annotations"]["idempotentHint"] is False
+    assert by_name["update_trip"]["annotations"]["idempotentHint"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -568,3 +603,89 @@ def test_min_rating_non_string_value_is_a_tool_error() -> None:
     )
     assert result["isError"] is True
     assert "min_rating" in result["content"][0]["text"]
+
+
+# ---------------------------------------------------------------------------
+# tools/call — the actor and the token's scopes (SNOW-1512)
+# ---------------------------------------------------------------------------
+
+
+def _echo_actor(arguments: dict[str, Any], actor: Any) -> dict[str, Any]:
+    """A handler that answers with the actor it was given."""
+    return {"summary": "ok", "actor": actor.pk}
+
+
+def _server_with(spec: ToolSpec, **bound: Any) -> protocol.ToolServer:
+    """Return a one-tool server, with ``bound`` (actor, scopes) bound."""
+    return protocol.ToolServer(
+        name="test", tools={spec.name: spec}, resources={}, **bound
+    )
+
+
+def _dispatch_to(server: protocol.ToolServer, name: str) -> dict[str, Any]:
+    """Call ``name`` on ``server`` and return the CallToolResult."""
+    response = protocol.dispatch(
+        _request("tools/call", {"name": name, "arguments": {}}), server
+    )
+    assert response is not None
+    result: dict[str, Any] = response["result"]
+    return result
+
+
+_READS_ACTOR = ToolSpec(
+    name="whoami",
+    description="Reads the actor.",
+    input_schema={"type": "object"},
+    handler=_echo_actor,
+    reads_actor=True,
+)
+_NEEDS_TRIPS = ToolSpec(
+    name="book",
+    description="Writes for the actor.",
+    input_schema={"type": "object"},
+    handler=_echo_actor,
+    writes=True,
+    required_scope="trips",
+)
+
+
+@pytest.mark.django_db
+def test_call_tool_passes_the_actor_to_a_tool_that_reads_it() -> None:
+    """A ``reads_actor`` tool is called with the bound user."""
+    user = UserFactory.create()
+    result = _dispatch_to(_server_with(_READS_ACTOR, actor=user), "whoami")
+    assert result["isError"] is False
+    assert result["structuredContent"]["actor"] == user.pk
+
+
+def test_call_tool_refuses_a_tool_that_reads_the_actor_without_one() -> None:
+    """No actor bound: refused, and the handler never runs."""
+    result = _dispatch_to(_server_with(_READS_ACTOR), "whoami")
+    assert result["isError"] is True
+    assert "whoami reads your own data" in result["content"][0]["text"]
+
+
+@pytest.mark.django_db
+def test_call_tool_refuses_a_required_scope_the_token_lacks() -> None:
+    """A tool needing ``trips`` on an ``mcp``-only token names the permission."""
+    server = _server_with(
+        _NEEDS_TRIPS, actor=UserFactory.create(), scopes=frozenset({"mcp"})
+    )
+    result = _dispatch_to(server, "book")
+    assert result["isError"] is True
+    text = result["content"][0]["text"]
+    assert "'Create and change trips' permission" in text
+    assert "Reconnect Snowdesk" in text
+
+
+@pytest.mark.django_db
+def test_call_tool_runs_a_required_scope_the_token_holds() -> None:
+    """The same tool on a token holding ``trips`` runs."""
+    user = UserFactory.create()
+    server = _server_with(_NEEDS_TRIPS, actor=user, scopes=frozenset({"mcp", "trips"}))
+    assert _dispatch_to(server, "book")["structuredContent"]["actor"] == user.pk
+
+
+def test_missing_scope_message_falls_back_to_the_scope_name() -> None:
+    """An unconfigured scope is named as itself."""
+    assert "'nonesuch' permission" in protocol.missing_scope_message("nonesuch")

@@ -1711,6 +1711,12 @@ OAUTH2_PROVIDER = oauth2_settings(
 # token — so it never appears on a person's consent page in practice.
 OAUTH2_PROVIDER["SCOPES"] = OAUTH2_PROVIDER["SCOPES"] | {
     "data": "Read the production data feed (service clients only)",
+    # SNOW-1512: planning a trip through Claude writes. A client asks for it
+    # beside ``mcp``; DEFAULT_SCOPES stays ["mcp"], so a connection that does
+    # not ask is read-only, and the trip writes refuse it
+    # (apps.mcp_server.tools.ToolSpec.required_scope). Listed in the
+    # metadata's scopes_supported, which DOT derives from this dict.
+    "trips": "Create and change trips",
 }
 MCP_AUTH = {
     # A verified account, checked at consent and on every MCP call.

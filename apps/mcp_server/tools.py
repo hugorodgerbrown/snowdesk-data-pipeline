@@ -135,14 +135,29 @@ class ToolSpec:
     description: str
     input_schema: dict[str, Any]
     #: Called as ``handler(arguments)``, or ``handler(arguments, actor)``
-    #: for a tool that ``writes`` — hence the loose signature.
+    #: for a tool that ``writes`` or ``reads_actor`` — hence the loose
+    #: signature.
     handler: Callable[..., dict[str, Any]]
     #: Tool ``_meta`` — for an MCP Apps tool, ``{"ui": {"resourceUri": ...}}``.
     meta: dict[str, Any] | None = None
     #: True for a tool that changes the environment (the ops waffle
-    #: setters). It is called with the signed-in user as ``actor`` and
-    #: advertised with MCP annotations that tell the client it writes.
+    #: setters, the trip writes). It is called with the signed-in user as
+    #: ``actor`` and advertised with MCP annotations that tell the client
+    #: it writes.
     writes: bool = False
+    #: True for a tool that reads the signed-in user's own data (their
+    #: routes, their trips) and writes nothing. It is called with the
+    #: ``actor`` too, and refused without one (SNOW-1512).
+    reads_actor: bool = False
+    #: For a tool that ``writes``: whether repeating the same call leaves
+    #: the environment as one call did, advertised as MCP's
+    #: ``idempotentHint``. False for a write that adds a row each time
+    #: (``create_trip``), so a client does not retry it freely.
+    idempotent: bool = True
+    #: The OAuth scope the connection must hold beyond ``mcp``, or None.
+    #: A call on a token without it is refused before the handler runs,
+    #: so a read-only connection stays possible (SNOW-1512).
+    required_scope: str | None = None
 
 
 # ---------------------------------------------------------------------------

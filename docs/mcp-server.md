@@ -1,16 +1,19 @@
 ---
 name: mcp-server
-description: MCP JSON-RPC at POST /api/mcp/ and staff /api/ops/mcp/ — mcp-auth auth, tools, MCP Apps view, search_docs / read_doc
+description: MCP JSON-RPC /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (find_trip_options, trips scope), MCP Apps, read_doc
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-17
 ---
 
 # MCP server
 
-Snowdesk hosts a small, read-only [MCP](https://modelcontextprotocol.io)
-server so an LLM client (Claude Desktop, claude.ai's remote-MCP UI, or any
-other MCP client) can query current conditions and danger-rating history
-directly, rather than scraping rendered bulletin pages. `/llms.txt`
+Snowdesk hosts a small [MCP](https://modelcontextprotocol.io) server so an
+LLM client (Claude Desktop, claude.ai's remote-MCP UI, or any other MCP
+client) can query current conditions and danger-rating history directly,
+rather than scraping rendered bulletin pages, and, since SNOW-1512, plan a
+trip with the skier turn by turn ([Trip planning tools](#trip-planning-tools)).
+Every tool reads, except `create_trip` and `update_trip`, which write only
+on a connection granted the separate `trips` permission. `/llms.txt`
 advertises the endpoint under its own "MCP server" section.
 
 ## Endpoint and transport
@@ -40,8 +43,8 @@ sidesteps standing up an ASGI stack for this one surface.
 * **Requires a verified Snowdesk account (SNOW-1035, SNOW-1193).** Every
   request carries an OAuth access token — see [Authentication](#authentication) below.
 * **CSRF-exempt** — JSON-RPC clients cannot mint CSRF tokens, the endpoint
-  reads no session cookie (the bearer token is the only credential), and
-  every tool is read-only. Same rationale as
+  reads no session cookie (the bearer token is the only credential), so a
+  cross-site form cannot reach even the two trip writes. Same rationale as
   `apps.analytics.views.telemetry_receive` (`docs/telemetry-pipeline.md`).
 * **Rate-limited** twice: 120 requests/minute per source IP
   (`django-ratelimit`, `block=True` — an over-limit request is rejected
@@ -96,14 +99,14 @@ endpoints in `tests/mcp_server/test_views.py`.
 | `initialize` | Returns `protocolVersion`, `capabilities: {"tools": {}, "resources": {}}`, `serverInfo: {name: "snowdesk", version: <APP_VERSION>}`. |
 | `notifications/initialized` | A notification (no `id`) — accepted, no response body (`202 Accepted` — the Streamable HTTP transport requires 202; a `204` stalled Claude's connector after the handshake). |
 | `ping` | Liveness check; empty result `{}`. |
-| `tools/list` | Returns all seventeen tools below, plus the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, and `_meta` for the two MCP Apps tools. |
+| `tools/list` | Returns 24 tools: the seventeen below, the four [trip planning tools](#trip-planning-tools) and the three [docs tools](#documentation-tools), with `name`, `description`, `inputSchema`, `_meta` for the two MCP Apps tools, and write `annotations` for `create_trip` and `update_trip`. |
 | `tools/call` | `{"name": ..., "arguments": {...}}` → a `CallToolResult` (`content`, `structuredContent`, `isError`). |
 | `resources/list` | Lists the MCP Apps `ui://` views (see [MCP Apps](#mcp-apps-danger-map-view)), then one `docs://<id>` resource per doc in the server's [corpus](#documentation-tools). |
 | `resources/read` | `{"uri": "ui://…"}` → the view's HTML plus `_meta.ui.csp`; `{"uri": "docs://…"}` → the doc as `text/markdown`; an unknown URI is `-32002`. |
 
 ## Tools
 
-All seventeen are implemented in `apps/mcp_server/tools.py`, composed from
+These seventeen are implemented in `apps/mcp_server/tools.py`, composed from
 services that already exist elsewhere in the codebase — no new query
 logic.
 
@@ -490,6 +493,106 @@ wants visibility into.
   convention as `get_current_conditions`'s unknown `region_id`
   rejection.
 
+## Trip planning tools
+
+SNOW-1512. Four tools in `apps/mcp_server/trip_tools.py`, merged into the
+public catalogue by `protocol.PUBLIC_SERVER`, so a skier can ask Claude for
+"something near Verbier on Saturday", narrow it, book one and change it,
+from a phone. Every result has a short `summary` (the text a phone shows)
+and the links that matter; there is no MCP Apps view.
+
+**Who the tools act for.** `mcp_endpoint` binds the token's user as the
+server's `actor` and the token's scopes as its `scopes`
+(`PUBLIC_SERVER._replace(actor=…, scopes=frozenset(token.scope.split()))`).
+A `ToolSpec` that `writes` or `reads_actor` is called with the actor and
+refused without one; a `ToolSpec` with a `required_scope` is refused, before
+its handler runs, on a token that lacks it:
+"This needs the 'Create and change trips' permission, which this connection
+was not given. Reconnect Snowdesk to grant it." The sentence names the
+scope by its description in `OAUTH2_PROVIDER["SCOPES"]`
+(`protocol.missing_scope_message`).
+
+**The `trips` scope.** A client asks for it beside `mcp`
+([`docs/oauth.md`](oauth.md#scopes)); `DEFAULT_SCOPES` stays `["mcp"]`, so a
+connection that does not ask is read-only, and the consent page names the
+permission on its own line only when it is asked for.
+
+**Writes preview, then commit**, as the ops [resort tools](#resort-tools)
+do: `commit` is required and has no default. A preview validates the
+change and returns what it would write, writing nothing; the tool
+descriptions tell Claude to show it and commit only after the skier says
+yes.
+
+### `find_trip_options`
+
+Reads the actor. **Args:** `date` (today or later), and `place` (a resort or
+region name, through `resolvers.search_places`) or `region_id`; optional
+`max_ascent_m`, `max_hours`, `avoid_aspects` (octant names, e.g. "less
+north-facing" is `["NW", "N", "NE"]`) and `previous_date`.
+
+Lists up to eight options whose lines start within 15 km of the place
+(`SEARCH_RADIUS_KM`, a resort's pin or a region's centre): up to four of
+the skier's own routes and SAC tours (`SkiTour.objects.intersecting`) to
+fill the rest, nearest start first. A tour the skier has saved is listed
+once, as their route. Nobody else's route is read. Each option carries:
+
+* `danger` — the day's level for every region the line crosses, in route
+  order (`plan_days.trip_dangers`), "Not rated for this day" where no
+  bulletin rated it;
+* `exposure` — how many metres of its steep ground (30° and over) fall in
+  the day's problem aspects and heights, from its terrain record and each
+  segment's region's terrain rules
+  (`apps.trips.services.exposure`, the map classifier's precedence; see
+  [`decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md`](decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md)).
+  A line never sampled, or outside the terrain model (outside
+  Switzerland), has `exposure: null` and an `exposure_note` saying why;
+* `forecast` — the day from the nearest public forecast point to its start
+  (`weather.services.nearest.nearest_forecasts`, the trip pages' rule);
+* `ascent_m`, `time` (SAC's guide time, or a route's recorded time), `grade`
+  and `url` (SAC's guide, or the Plan page for a route).
+
+**Limits reorder, never filter**
+([why](decisions/location-first-information-model.md)): an option over the
+ascent or time limit, or with steep ground on an avoided aspect, moves
+down the list with `over_limits` saying why; none leaves it. `changes`
+says what this call's limits did to the unconstrained order, and, with
+`previous_date`, what the change of day did to each option's danger and
+problem terrain. `next_question` suggests what to ask next. The tool keeps
+no state: narrowing is a repeat call, and nothing is saved.
+
+### `create_trip`
+
+Writes; needs `trips`. **Args:** `option_id` (from `find_trip_options`),
+`date`, `start_time` (`HH:MM`), `commit`; optional `meeting_latitude` and
+`meeting_longitude` (both or neither), `name`, `description`.
+
+From an SAC tour the trip's route is the skier's copy of it: the one they
+already saved, or one saved now with `save_ski_tour`, which holds the
+route cap. From one of the skier's routes, that route as it is. Another
+skier's route is answered as an id that names nothing. The trip is made by
+`apps.trips.services.trips.create_trip`, exactly as the Plan page makes
+one; with no meeting point it is the route's first point. The trip cap
+(`TRIPS_MAX_PER_USER`) is checked before any route is saved. **No share
+link is minted** (`share_token` stays null): the reply carries the
+absolute `trips:detail` URL for the organiser, who invites the group from
+the trip page.
+
+### `update_trip`
+
+Writes; needs `trips`. **Args:** `trip_id`, `commit`; any of `date`,
+`start_time`, `name`, `description`, `meeting_latitude` +
+`meeting_longitude`. Only a trip the skier organises; anyone else's,
+including one they joined, is refused. The preview's `diff` is each changed
+field's old and new value; the commit goes through
+`apps.trips.services.trips.update_trip`.
+
+### `my_trips`
+
+Reads the actor; no arguments. The skier's upcoming trips, organised and
+joined (`Trip.objects.for_user(…).upcoming(today)`), soonest first, each
+with its trip page link and whether they organise it. A trip dated today
+is upcoming.
+
 ## Cost caps
 
 * `get_danger_history` is capped to one region and 366 days per call,
@@ -498,6 +601,12 @@ wants visibility into.
 * `bulk_current_conditions` caps its `region_ids[]` input at 20 entries per
   call.
 * `find_regions_near` caps its search radius at 100 km per call.
+* `find_trip_options` lists at most eight options, from lines starting
+  within 15 km of the place, in a fixed number of queries whatever the
+  number of options (one region lookup, one ratings query, one bulletins
+  query, one forecast lookup, and one forecast panel per distinct forecast
+  point, which neighbouring options share);
+  `test_the_query_count_does_not_grow_with_the_options` holds it.
 * `list_locations_in_region` and `get_location_weather` need no cap — a
   single region or a single location, a single day.
 * Most bulletin-scoped tools (`get_current_conditions`,

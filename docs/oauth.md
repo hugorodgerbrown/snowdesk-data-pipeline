@@ -1,8 +1,8 @@
 ---
 name: oauth
-description: mcp-auth OAuth — /oauth/authorize|token|register, verified_account, disconnect, mint_mcp_token, service-client credentials
+description: mcp-auth OAuth — /oauth/authorize|token|register, scopes mcp/trips/data, verified_account, disconnect, mint_mcp_token, service clients
 status: current
-last-reviewed: 2026-10-27
+last-reviewed: 2026-11-17
 ---
 
 # OAuth for the MCP server
@@ -73,6 +73,29 @@ form post. django-csp-plus builds the header in middleware with no
 per-response hook, so `MCP_AUTH["CONSENT_RETURN"] = "page"` makes mcp-auth
 render the returning page instead: a navigation, which `form-action` does
 not govern, plus a link for a browser that ignores the refresh.
+
+## Scopes
+
+`OAUTH2_PROVIDER["SCOPES"]` in `config/settings/base.py`. django-oauth-toolkit
+derives `scopes_supported` in both discovery documents from it.
+
+| Scope | Description on the consent page | Held by |
+|-------|----------------------------------|---------|
+| `mcp` | "Read avalanche bulletins, danger ratings and resorts as you" | every MCP connection; `DEFAULT_SCOPES` and the scope `@mcp_endpoint` requires |
+| `trips` | "Create and change trips" | a connection that asks for it (SNOW-1512) |
+| `offline_access` | "Stay connected" | a connection that wants a refresh token |
+| `data` | "Read the production data feed (service clients only)" | service clients' tokens only (below) |
+
+**`trips` keeps a read-only connection possible.** The public catalogue's
+`create_trip` and `update_trip` name it as their `required_scope`, and
+`mcp_endpoint` binds the token's scopes to the server, so on a token
+holding only `mcp` both refuse with a sentence asking the skier to
+reconnect and grant "Create and change trips"
+([`docs/mcp-server.md`](mcp-server.md#trip-planning-tools)). `DEFAULT_SCOPES`
+stays `["mcp"]`: a client that asks for nothing gets nothing more. The
+consent page lists the trips permission on its own line, and drops "It
+cannot change anything in your account", only when the authorize request
+asks for `trips`.
 
 ## Service clients and the client-credentials grant
 

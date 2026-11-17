@@ -4,7 +4,8 @@ apps/mcp_server/views.py — HTTP views for the hosted MCP JSON-RPC endpoints.
 Two endpoints, one shape, different tool catalogues:
 
 * ``mcp_endpoint`` at ``POST /api/mcp/`` — the public catalogue (bulletins,
-  danger ratings, resorts) for any connected account.
+  danger ratings, resorts, and trip planning, SNOW-1512) for any connected
+  account. The trip writes need the token to hold the ``trips`` scope too.
 * ``ops_mcp_endpoint`` at ``POST /api/ops/mcp/`` (SNOW-1191) — the staff ops
   catalogue (the command run register, build info, ingest and estate
   health, and the waffle setters). A connected account that is not staff
@@ -95,7 +96,14 @@ def mcp_endpoint(request: HttpRequest) -> HttpResponse:
         The JSON-RPC answer (see :func:`_answer`).
 
     """
-    return _answer(request, protocol.PUBLIC_SERVER)
+    # SNOW-1512: the actor, so the trip tools can read and write the
+    # skier's own routes and trips, and the token's scopes, so a tool
+    # needing "trips" is refused on a connection that was not granted it.
+    server = protocol.PUBLIC_SERVER._replace(
+        actor=request.user,
+        scopes=frozenset(request.mcp_token.scope.split()),  # type: ignore[attr-defined]
+    )
+    return _answer(request, server)
 
 
 @ratelimit(key="ip", rate="120/m", block=True)

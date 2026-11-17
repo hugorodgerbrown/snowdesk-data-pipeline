@@ -125,6 +125,15 @@ def test_llms_says_mcp_requires_an_account() -> None:
     assert "/.well-known/oauth-protected-resource/api/mcp/" in body
 
 
+def test_llms_mcp_section_mentions_trip_planning() -> None:
+    """SNOW-1512: the MCP entry names the trip tools and the trips scope."""
+    body = _body()
+    mcp = body[body.index("## MCP server") : body.index("## Legal")]
+    assert "Trip planning" in mcp
+    assert "`find_trip_options`" in mcp
+    assert "`trips` OAuth scope" in mcp
+
+
 def test_llms_links_are_absolute_and_host_pinned() -> None:
     """Every Markdown link uses an absolute URL built from SITE_BASE_URL.
 

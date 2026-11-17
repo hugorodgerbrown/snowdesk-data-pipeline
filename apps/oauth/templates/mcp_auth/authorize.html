@@ -20,6 +20,11 @@ POST re-runs every check. The answer is mcp_auth/returning.html, not a 302,
 because the site CSP's ``form-action 'self'`` would block the redirect
 (``MCP_AUTH["CONSENT_RETURN"] = "page"``).
 
+``scopes`` (the toolkit's list of the scopes asked for) holding ``trips``
+(SNOW-1512) adds a line of its own for the permission to create and change
+trips, and drops the body's "cannot change anything"; a connection that does
+not ask for it reads as before, read-only.
+
 ``ops_access`` (set by apps.oauth.views.authorize) means the request is for
 the staff ops server at /api/ops/mcp/, and the body says what that opens:
 the command run register, with its output and errors, and the estate's
@@ -62,6 +67,11 @@ answers with oauth/verify_first.html first.
             command run, with its output and errors, and build, release, ingest and data-health details. It cannot
             change anything.
         {% endblocktrans %}
+    {% elif "trips" in scopes %}
+        {% blocktrans trimmed with name=application.name|default:_("The app") account=account_name %}
+            {{ name }} will be able to read avalanche bulletins, danger ratings and resort information as
+            {{ account }}.
+        {% endblocktrans %}
     {% else %}
         {% blocktrans trimmed with name=application.name|default:_("The app") account=account_name %}
             {{ name }} will be able to read avalanche bulletins, danger ratings and resort information as
@@ -72,6 +82,12 @@ answers with oauth/verify_first.html first.
 
 {% block status_cta %}
     {% if not error %}
+        {% if "trips" in scopes and not ops_access %}
+            <p class="mt-4 text-sm text-text-1" data-testid="oauth-trips-permission">
+                <strong>{% trans "Create and change trips" %}</strong> —
+                {% trans "it can also create trips you organise and change their day, time and meeting point, each after you say yes. It cannot delete them or share them." %}
+            </p>
+        {% endif %}
         <p class="mt-4 text-sm text-text-2" data-testid="oauth-redirect-host">
             {% trans "You will be sent back to" %}
             <span class="font-mono text-text-1">{{ redirect_host }}</span>

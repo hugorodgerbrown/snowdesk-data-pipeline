@@ -1544,6 +1544,13 @@ def serve_llms_txt(request: HttpRequest) -> HttpResponse:
         "history, and list resorts in a region. Requires a Snowdesk account: "
         "clients connect with OAuth 2.1 (authorization code + PKCE) and send "
         "an `Authorization: Bearer` token (SNOW-1035).",
+        "- Trip planning (SNOW-1512): `find_trip_options` suggests SAC tours "
+        "and the user's own routes near a place for a day, with each one's "
+        "danger, exposure to the day's problem terrain, forecast, ascent and "
+        "time, and narrows by repeat calls; `my_trips` lists upcoming trips. "
+        "`create_trip` and `update_trip` preview, then write after the user "
+        'says yes, and need the separate `trips` OAuth scope ("Create and '
+        'change trips"); a connection holding only `mcp` stays read-only.',
         f"- [Protected-resource metadata]({base}/.well-known/"
         "oauth-protected-resource/api/mcp/): RFC 9728 discovery document "
         "naming the authorization server for the MCP endpoint.",

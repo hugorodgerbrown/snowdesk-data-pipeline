@@ -109,6 +109,40 @@ def test_the_public_consent_is_not_ops(client: Client) -> None:
     assert b"operational data" not in response.content
 
 
+def test_the_trips_permission_shows_on_its_own_line_when_asked_for(
+    client: Client,
+) -> None:
+    """SNOW-1512: ``mcp trips`` names the write permission; the body drops "cannot"."""
+    client.force_login(AccountFactory.create().user)
+    params = _params(OAuthApplicationFactory.create())
+    params["scope"] = "mcp trips offline_access"
+    response = client.get("/oauth/authorize/", params)
+    html = " ".join(response.content.decode().split())
+    assert response.status_code == 200
+    assert 'data-testid="oauth-trips-permission"' in html
+    assert "Create and change trips" in html
+    assert "It cannot change anything in your account." not in html
+
+
+def test_a_read_only_connection_shows_no_trips_line(client: Client) -> None:
+    """``mcp`` alone: no trips line, and the read-only sentence stays."""
+    client.force_login(AccountFactory.create().user)
+    response = client.get(
+        "/oauth/authorize/", _params(OAuthApplicationFactory.create())
+    )
+    html = " ".join(response.content.decode().split())
+    assert 'data-testid="oauth-trips-permission"' not in html
+    assert "It cannot change anything in your account." in html
+
+
+def test_the_server_metadata_lists_the_trips_scope(client: Client) -> None:
+    """``scopes_supported`` comes from OAUTH2_PROVIDER["SCOPES"], trips included."""
+    document = client.get("/.well-known/oauth-authorization-server").json()
+    assert {"mcp", "trips", "offline_access"} <= set(document["scopes_supported"])
+    resource = client.get("/.well-known/oauth-protected-resource/api/mcp/").json()
+    assert "trips" in resource["scopes_supported"]
+
+
 def test_a_loopback_callback_carries_the_warning(client: Client) -> None:
     """A code bound for this computer says so."""
     loopback = "http://localhost:33418/callback"
