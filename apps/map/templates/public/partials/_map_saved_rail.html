@@ -34,12 +34,18 @@ Server-rendered as the rail, which is right with no script at all.
 Context: the favourites, routes, report and downloads URLs and eligibility
 flags apps.map.views gives the map page (the attributes below), as the
 roundels had them in public/partials/_map_embed.html.
+
+Parameters (optional, for the component library's static render; the map
+leaves both to saved_flyout.js):
+  saved_rail_mode (string) — "rail" (default) or "flyout".
+  saved_rail_open (bool)   — the flyout's row out, the star expanded.
 {% endcomment %}
 {% trans "Saved" as saved_label %}
 <div
     id="map-saved-rail"
     class="map-saved-rail"
-    data-saved-mode="rail"
+    data-saved-mode="{{ saved_rail_mode|default:'rail' }}"
+    {% if saved_rail_open %}data-saved-open{% endif %}
     role="group"
     aria-label="{{ saved_label }}"
 >
@@ -52,7 +58,7 @@ roundels had them in public/partials/_map_embed.html.
             class="map-utility-button hover-affordance"
             aria-label="{{ saved_label }}"
             title="{{ saved_label }}"
-            aria-expanded="false"
+            aria-expanded="{{ saved_rail_open|yesno:'true,false' }}"
             aria-controls="map-saved-row"
         >
             {% include "includes/_icon_favourite.html" with size=18 svg_class="map-saved-star" only %}

@@ -3463,6 +3463,18 @@ html[data-route-drawing] #map-slopes-notice {
 /* The component library's stand-in for the bottom-left stack
    (_map_zoom_control_demo.html): a box whose foot is where the date row
    would be, so the flyout's two offsets land it where they do on /map/. */
+/* The component library's static Saved rail (SNOW-1520): the rail at the
+   box's top-left, in either mode, rather than on the map's shelf. */
+.map-saved-rail-demo {
+    position: relative;
+    min-height: calc(5 * var(--map-control-lg) + 8px);
+}
+
+.map-saved-rail-demo > .map-saved-rail {
+    top: 0;
+    left: 0;
+}
+
 .map-zoom-control-demo {
     position: relative;
     display: flex;

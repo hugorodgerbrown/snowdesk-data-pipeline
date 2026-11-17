@@ -3859,6 +3859,25 @@ MAP_ZOOM_CONTROL_VARIANTS: tuple[dict[str, Any], ...] = (
     _zoom_variant("DEBUG — with the camera zoom line", 12.47, debug=True),
 )
 
+# ── Map Saved rail (SNOW-1520) ──────────────────────────────────────────────
+# One roundel per Saved tab down the map's left side, or, on a viewport 600px
+# high or less, one star that opens them as a row. On /map/
+# static/js/saved_flyout.js sets the mode; here each variant does.
+MAP_SAVED_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Rail — the five where they fit, Places to Downloads",
+        "context": {"saved_rail_mode": "rail"},
+    },
+    {
+        "caption": "Flyout, folded — the star alone on a short viewport",
+        "context": {"saved_rail_mode": "flyout"},
+    },
+    {
+        "caption": "Flyout, open — the star inverted and the five as a row",
+        "context": {"saved_rail_mode": "flyout", "saved_rail_open": True},
+    },
+)
+
 # ── Map compass (SNOW-1449) ─────────────────────────────────────────────────
 # The roundel under the zoom roundel at the top of the map's bottom-left
 # stack, always shown. On /map/ static/js/map_compass.js turns the needle
