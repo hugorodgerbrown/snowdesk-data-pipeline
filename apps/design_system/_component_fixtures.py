@@ -1724,7 +1724,7 @@ SEGMENTED_OPTION_VARIANTS: tuple[dict[str, Any], ...] = (
             "name": "component-library-segmented-icon-on",
             "value": "places",
             "label": "Places",
-            "icon_template": "includes/_icon_mountain.html",
+            "icon_template": "includes/_icon_pin.html",
             "checked": True,
         },
     },
@@ -2393,7 +2393,7 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Places panel (no header extra)",
         "context": {
             "title": "Places",
-            "icon_template": "includes/_icon_favourite.html",
+            "icon_template": "includes/_icon_pin.html",
             "context_line": "Places are private and not shared.",
             "section_label": "Places",
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",

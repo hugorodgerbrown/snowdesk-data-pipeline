@@ -324,9 +324,10 @@ Optional context:
         <template id="search-region-icon-template">
             {% include "includes/_icon_map.html" with size=16 only %}
         </template>
-        {# SNOW-1264: a dropped pin's row leads with the favourites star. #}
+        {# SNOW-1264: a dropped pin's row leads with the Places glyph, the #}
+        {# placemark (the favourites star until SNOW-1521).                #}
         <template id="search-pin-icon-template">
-            {% include "includes/_icon_favourite.html" with svg_class="search-result-pin" filled=True %}
+            {% include "includes/_icon_pin.html" with svg_class="search-result-pin" %}
         </template>
     </div>
     {# SNOW-475: fixed centre pin for touch-friendly placement. Shown by     #}
@@ -1986,7 +1987,7 @@ Optional context:
             <div data-help-extra>
                 <ul class="map-help-list">
                     <li data-help-names="#favourite-add-btn">
-                        {% include "includes/_icon_mountain.html" with size=16 only %}
+                        {% include "includes/_icon_pin.html" with size=16 only %}
                         <span>{% blocktrans trimmed %}<b>Places</b> you keep an eye on{% endblocktrans %}</span>
                     </li>
                     <li data-help-names="#route-add-btn">

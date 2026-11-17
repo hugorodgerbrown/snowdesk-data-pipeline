@@ -5,7 +5,8 @@ Covers:
   - The map page renders #map-hold-bar as an overlay sheet with no detents
     (a form panel: no handle, no drag-to-close), hidden until a hold.
   - Its body, includes/_map_hold_bar.html, is in a ``<template>`` for
-    static/js/map_hold.js to clone: the line, the ×, Save pin and Report.
+    static/js/map_hold.js to clone: the line, the ×, Save pin and Report,
+    with the Places pin and the binoculars (SNOW-1521).
   - Both scripts load on the page, the core before the binding, and both
     after place_picker.js and before report.js and favourites.js.
 """
@@ -53,6 +54,20 @@ def test_the_map_renders_the_bar_and_its_body(client: Client, signed_in: bool) -
     assert "Move the map to fine-tune." in body
     assert 'data-action="dismiss"' in body
     assert re.findall(r'data-hold-action="([\w-]+)"', body) == ["save-pin", "report"]
+
+
+@pytest.mark.django_db
+def test_save_pin_wears_the_places_pin_and_report_the_binoculars(
+    client: Client,
+) -> None:
+    """SNOW-1521: each button carries its content type's one icon."""
+    body = _template(_map_page(client), "map-hold-bar-template")
+    save_pin = re.search(r'data-hold-action="save-pin".*?</button>', body, re.S)
+    report = re.search(r'data-hold-action="report".*?</button>', body, re.S)
+    assert save_pin and report
+    assert "6.5 6.5 0 1 0-13 0" in save_pin.group(0)  # includes/_icon_pin.html
+    assert "polygon" not in save_pin.group(0)  # not the Saved star
+    assert 'd="M10 11h4"' in report.group(0)  # includes/_icon_observation.html
 
 
 @pytest.mark.django_db

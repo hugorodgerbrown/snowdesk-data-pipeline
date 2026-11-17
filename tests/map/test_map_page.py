@@ -217,6 +217,18 @@ def test_bulletin_opacity_is_a_row_in_the_layers_menu() -> None:
 # The map capsule, and the Saved rail's members in render order. Ids only:
 # every one of these is what the JS binds, so they are also what must not move.
 _MAP_GROUP = ("locate-toggle", "basemap-toggle")
+# SNOW-1521: one icon per content type. A path from each glyph that no other
+# house glyph draws, so its presence names the partial.
+_PIN_PATH = "M12 21.5c4.4-5 6.5-8.5 6.5-11.5a6.5 6.5 0 1 0-13 0c0 3 2.1 6.5 6.5 11.5Z"
+_TRIP_PATH = "M2.5 20a6.5 6.5 0 0 1 13 0"
+_FRAME_PATH = "M3 7V5a2 2 0 0 1 2-2h2"
+_SLOPE_PATH = "M3 20 21 5v15z"
+_STAR_POINTS = "12 2 15.09 8.26 22 9.27"
+# The retired download arrow's baseline and the retired mountain's peaks.
+_ARROW_PATH = "M5 21h14"
+_MOUNTAIN_PATH = "m8 3 4 8 5-5 5 14H2z"
+_BINOCULARS_PATH = "M10 11h4"
+
 _SAVED_RAIL = (
     ("places", "favourite-add-btn"),
     ("routes", "route-add-btn"),
@@ -304,14 +316,17 @@ def _roundel(content: str, control: str) -> str:
 
 @pytest.mark.django_db
 def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
-    """SNOW-1520: the glyph and the name are the tab's; Places is the mountain."""
+    """SNOW-1520: the glyph and the name are the tab's.
+
+    SNOW-1521: Places is the pin and Trips the two people.
+    """
     client = Client()
     client.force_login(UserFactory.create())
     content = client.get(reverse("public:map")).content.decode()
     names = {
-        "favourite-add-btn": ("Places", "m8 3 4 8 5-5 5 14H2z", "favourite-sheet"),
+        "favourite-add-btn": ("Places", _PIN_PATH, "favourite-sheet"),
         "route-add-btn": ("Routes", None, "route-sheet"),
-        "trips-btn": ("Trips", None, "trips-sheet"),
+        "trips-btn": ("Trips", _TRIP_PATH, "trips-sheet"),
         "report-btn": ("Observations", None, "report-sheet"),
         "map-custom-download-control": (
             "Downloads",

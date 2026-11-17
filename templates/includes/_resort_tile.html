@@ -10,7 +10,9 @@ both themes without a literal colour for the hole.
 
 SNOW-1177: a resort's tile draws the gondola cabin (``_icon_resort.html``),
 the glyph its search row clones; a saved pin keeps the placemark, because a
-saved pin is any point the reader chose, not a resort.
+saved pin is any point the reader chose, not a resort. SNOW-1521: that
+placemark is the Places glyph (``_icon_pin.html``), drawn inline here until
+then.
 
 SNOW-1524: every object sheet leads with a tile of one size, so the route
 panel (``_route_rail.html``) and the rest-zone sheet
@@ -41,9 +43,6 @@ Decorative: the name beside it says what it is.
     {% elif kind == "weather" %}
         {% include "includes/_icon_cloud.html" with size=16 only %}
     {% else %}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
-            <circle cx="12" cy="10" r="2.5" />
-        </svg>
+        {% include "includes/_icon_pin.html" with size=16 only %}
     {% endif %}
 </span>

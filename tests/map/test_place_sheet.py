@@ -44,6 +44,7 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -441,12 +442,18 @@ class TestFavouritePeek:
         assert peek.count("data-overflow-menu") == 1
 
     def test_the_tile_keeps_the_placemark(self, client: Client) -> None:
-        """SNOW-1177: a saved pin is any point, not a resort — no cabin."""
+        """SNOW-1177: a saved pin is any point, not a resort — no cabin.
+
+        SNOW-1521: the placemark is the Places glyph, includes/_icon_pin.html.
+        """
         favourite = FavouriteFactory.create()
         client.force_login(favourite.user)
         peek = _peek(_get(client, _favourite_url(favourite.uuid)).content.decode())
         assert 'data-testid="resort-tile"' in peek
-        assert "a7 7 0 1 0-14 0" in peek
+        tile = peek[peek.index('data-testid="resort-tile"') :]
+        tile = tile[: tile.index("</span>")]
+        pin = render_to_string("includes/_icon_pin.html", {"size": 16}).strip()
+        assert pin.split(">", 1)[1].strip()[:80] in tile
         assert 'd="M3 6.5 21 3"' not in peek
 
     def test_unnamed_pin_is_labelled(self, client: Client) -> None:

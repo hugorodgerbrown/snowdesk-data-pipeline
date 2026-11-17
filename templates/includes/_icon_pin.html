@@ -1,0 +1,41 @@
+{% comment %}
+templates/includes/_icon_pin.html — the Places glyph: a placemark (SNOW-1521).
+
+One source for one mark, and one mark for one kind of content: a place the
+reader keeps. Saved's Places tab and the Saved rail's Places roundel (both
+through the ``saved_choices`` tag, apps/public/templatetags/components.py),
+the Places panel, a saved pin's tile (includes/_resort_tile.html), a
+dropped pin's search row (public/partials/_map_embed.html), the hold bar's
+Save pin (includes/_map_hold_bar.html) and Help's Saved step all draw it.
+The star stays the mark of Saved, the group, and of the save toggle; the
+mountain it replaces on Saved's tab is gone with Terrain mode's move to
+_icon_slope.html (docs/decisions/ui-icons-are-house-stroke-partials.md).
+
+Not includes/_place_pin.html, the filled pin that marks the spot under the
+map while a place is being chosen: that is a map marker, this a label.
+
+STYLE — a 24-grid 2px stroke, like every house glyph. The path is the one
+_icon_trip.html drew until SNOW-1521 gave a trip its own mark.
+
+Drawn for this project, so there is no third-party attribution to carry.
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 18, the
+            roundel size; the panel header passes 22.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:18 }}"
+    height="{{ size|default:18 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <path d="M12 21.5c4.4-5 6.5-8.5 6.5-11.5a6.5 6.5 0 1 0-13 0c0 3 2.1 6.5 6.5 11.5Z" />
+    <circle cx="12" cy="10" r="2.5" />
+</svg>
