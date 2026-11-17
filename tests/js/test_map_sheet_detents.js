@@ -135,6 +135,20 @@ describe('the handle', () => {
     expect(sheet.getAttribute('data-detent')).toBe('peek');
   });
 
+  // SNOW-1524: a sheet opened from the map starts at half, so the first
+  // press goes to full, then peek, then half again.
+  it('from half, the opening detent, cycles full → peek → half', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
+    controller.open();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+    handle.click();
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+    handle.click();
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    handle.click();
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
   it('a tap on a draggable header steps up too (2026-10-19)', () => {
     const { sheet, controller } = attachSheet('peek,half,full', 'peek');
     controller.open();
@@ -217,10 +231,10 @@ describe('a reserved detent (2026-10-31)', () => {
 });
 
 describe('dragging', () => {
-  it('settles a drag up at the nearest detent', () => {
+  it('settles a drag up one detent above where it began', () => {
     const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
     controller.open();
-    // From 400 px, a slow 300 px drag up ends at 700: nearest full.
+    // From half, a slow 300 px drag up: one detent up, full.
     pointer(handle, 'pointerdown', 500, 0);
     pointer(handle, 'pointermove', 350, 500);
     expect(sheet.hasAttribute('data-sheet-dragging')).toBe(true);
@@ -228,6 +242,45 @@ describe('dragging', () => {
     pointer(handle, 'pointerup', 200, 1000);
     expect(sheet.hasAttribute('data-sheet-dragging')).toBe(false);
     expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  // SNOW-1524: the next detent in the drag's direction, from the start.
+  it('steps a short slow drag up from half to full, not back to half', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
+    controller.open();
+    pointer(handle, 'pointerdown', 500, 0);
+    pointer(handle, 'pointermove', 470, 1000);
+    pointer(handle, 'pointerup', 470, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
+  it('steps a short slow drag down from half to peek', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
+    controller.open();
+    pointer(handle, 'pointerdown', 500, 0);
+    pointer(handle, 'pointermove', 530, 1000);
+    pointer(handle, 'pointerup', 530, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('steps a drag down from full one detent, not to the close', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'full');
+    controller.open();
+    pointer(handle, 'pointerdown', 100, 0);
+    pointer(handle, 'pointermove', 700, 1000);
+    pointer(handle, 'pointerup', 700, 1000);
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
+  it('closes on a drag down from peek, the lowest detent', () => {
+    const { sheet, handle, controller } = attachSheet('peek,half,full', 'peek');
+    controller.open();
+    pointer(handle, 'pointerdown', 400, 0);
+    pointer(handle, 'pointermove', 790, 1000);
+    pointer(handle, 'pointerup', 790, 1000);
+    expect(sheet.hasAttribute('hidden')).toBe(true);
   });
 
   it('closes the sheet on a drag below the lowest detent', () => {
@@ -243,11 +296,13 @@ describe('dragging', () => {
   it('does not also step the detent from the click a drag ends with', () => {
     const { sheet, handle, controller } = attachSheet('peek,half,full', 'half');
     controller.open();
+    // A short drag up steps half to full (SNOW-1524); the click it ends
+    // with would wrap full to peek, and must not.
     pointer(handle, 'pointerdown', 500, 0);
     pointer(handle, 'pointermove', 480, 500);
     pointer(handle, 'pointerup', 480, 500);
     handle.click();
-    expect(sheet.getAttribute('data-detent')).toBe('half');
+    expect(sheet.getAttribute('data-detent')).toBe('full');
   });
 
   it('leaves the handle live after a drag by a header', () => {
@@ -259,10 +314,11 @@ describe('dragging', () => {
     pointer(header, 'pointerdown', 500, 0);
     pointer(header, 'pointermove', 480, 500);
     pointer(header, 'pointerup', 480, 500);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
     pointer(handle, 'pointerdown', 300, 2000);
     pointer(handle, 'pointerup', 300, 2000);
     handle.click();
-    expect(sheet.getAttribute('data-detent')).toBe('full');
+    expect(sheet.getAttribute('data-detent')).toBe('peek');
   });
 
   it('does not step the detent from the click a header drag ends with', () => {
@@ -275,7 +331,7 @@ describe('dragging', () => {
     pointer(header, 'pointermove', 480, 500);
     pointer(header, 'pointerup', 480, 500);
     header.click();
-    expect(sheet.getAttribute('data-detent')).toBe('half');
+    expect(sheet.getAttribute('data-detent')).toBe('full');
   });
 
   it('ignores a pointer that never moves past the slop', () => {
