@@ -14,6 +14,7 @@ replays a cached 200 past the bearer check.
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import TYPE_CHECKING, Any
 from unittest import mock
@@ -34,7 +35,14 @@ from waffle.models import Switch
 from apps.core.models import IdempotencyRecord
 from apps.mcp_server import protocol
 from apps.mcp_server.ops_tools import OPS_TOOLS
-from tests.factories import AccountFactory, OAuthAccessTokenFactory
+from apps.trips.models import Trip
+from tests.factories import (
+    AccountFactory,
+    MicroRegionFactory,
+    OAuthAccessTokenFactory,
+    RouteFactory,
+    TripFactory,
+)
 
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as _Response
@@ -409,3 +417,118 @@ def test_docs_are_split_by_endpoint(client: Client) -> None:
     result = json.loads(ops.content)["result"]
     assert result["isError"] is False
     assert result["structuredContent"]["text"].startswith("# CLAUDE.md")
+
+
+# ---------------------------------------------------------------------------
+# The trip tools and the trips scope (SNOW-1512)
+# ---------------------------------------------------------------------------
+
+
+def _scoped(scope: str) -> tuple[User, str]:
+    """Return a verified account and a ``/api/mcp/`` token holding ``scope``."""
+    user = AccountFactory.create().user
+    token = OAuthAccessTokenFactory.create(user=user, scope=scope)
+    return user, token.raw_token
+
+
+def _call(client: Client, token: str, name: str, arguments: dict) -> dict:
+    """Call one tool over HTTP and return its CallToolResult."""
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    }
+    result: dict = json.loads(_post(client, body, token).content)["result"]
+    return result
+
+
+@pytest.mark.django_db
+@freeze_time("2026-03-12 09:00:00")
+def test_an_mcp_only_token_cannot_write_trips_but_reads_everything(
+    client: Client,
+) -> None:
+    """Read-only stays possible: every read answers, the trip writes refuse."""
+    user, token = _scoped("mcp offline_access")
+    route = RouteFactory.create(user=user)
+    trip = TripFactory.create(created_by=user, date=datetime.date(2026, 3, 14))
+
+    create = _call(
+        client,
+        token,
+        "create_trip",
+        {
+            "option_id": str(route.uuid),
+            "date": "2026-03-14",
+            "start_time": "07:00",
+            "commit": True,
+        },
+    )
+    update = _call(
+        client,
+        token,
+        "update_trip",
+        {"trip_id": str(trip.uuid), "start_time": "08:00", "commit": True},
+    )
+    for refused in (create, update):
+        assert refused["isError"] is True
+        assert "'Create and change trips' permission" in refused["content"][0]["text"]
+    assert Trip.objects.count() == 1
+
+    mine = _call(client, token, "my_trips", {})
+    assert mine["isError"] is False
+    assert mine["structuredContent"]["trips"][0]["trip_id"] == str(trip.uuid)
+    MicroRegionFactory.create(region_id="CH-4115", name="Martigny-Verbier")
+    found = _call(
+        client,
+        token,
+        "find_trip_options",
+        {"region_id": "CH-4115", "date": "2026-03-14"},
+    )
+    assert found["isError"] is False
+    # Every other tool reaches its handler: with no arguments some answer a
+    # tool error and two an invalid-params error, none the permission one.
+    for spec in protocol.PUBLIC_SERVER.tools.values():
+        if spec.required_scope is None:
+            body = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": spec.name, "arguments": {}},
+            }
+            answer = json.loads(_post(client, body, token).content)
+            text = json.dumps(answer.get("result") or answer["error"])
+            assert "permission" not in text, spec.name
+
+
+@pytest.mark.django_db
+@freeze_time("2026-03-12 09:00:00")
+def test_an_mcp_trips_token_creates_the_skiers_trip(client: Client) -> None:
+    """With the trips scope, a commit writes the trip as the token's user."""
+    user, token = _scoped("mcp trips offline_access")
+    route = RouteFactory.create(user=user)
+    with mock.patch("apps.trips.services.trips.enqueue_trip_slope_sampling"):
+        result = _call(
+            client,
+            token,
+            "create_trip",
+            {
+                "option_id": str(route.uuid),
+                "date": "2026-03-14",
+                "start_time": "07:00",
+                "commit": True,
+            },
+        )
+    assert result["isError"] is False
+    trip = Trip.objects.get()
+    assert trip.created_by == user
+    assert result["structuredContent"]["url"].endswith(f"/trips/{trip.uuid}/")
+
+
+@pytest.mark.django_db
+def test_tools_list_over_http_shows_the_trip_tools(client: Client, token: str) -> None:
+    """The public catalogue lists the four trip tools beside the rest."""
+    listed = _post(client, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token)
+    names = {tool["name"] for tool in json.loads(listed.content)["result"]["tools"]}
+    assert {"find_trip_options", "create_trip", "update_trip", "my_trips"} <= names
+    assert len(names) == 24

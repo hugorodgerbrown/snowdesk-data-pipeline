@@ -29,6 +29,7 @@ from django.conf import settings
 from apps.mcp_server.docs_corpus import public_corpus
 from apps.mcp_server.docs_tools import ResourceCatalogue, docs_tools
 from apps.mcp_server.tools import TOOLS, ToolError
+from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import UI_RESOURCES
 
 logger = logging.getLogger(__name__)
@@ -147,13 +148,15 @@ class ToolServer(NamedTuple):
     scopes: frozenset[str] = frozenset()
 
 
-#: The public avalanche-data server at ``/api/mcp/``, with the docs tools
-#: over the rider-facing corpus (SNOW-1393): the help topics, the bulletin
-#: guide and the explainers, each also a ``docs://`` resource.
+#: The public avalanche-data server at ``/api/mcp/``, with the trip-planning
+#: tools (SNOW-1512) and the docs tools over the rider-facing corpus
+#: (SNOW-1393): the help topics, the bulletin guide and the explainers, each
+#: also a ``docs://`` resource.
 PUBLIC_SERVER = ToolServer(
     name="snowdesk",
     tools={
         **TOOLS,
+        **TRIP_TOOLS,
         **docs_tools(
             public_corpus, "the help pages, the bulletin guide and the explainers"
         ),

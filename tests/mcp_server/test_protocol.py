@@ -29,6 +29,7 @@ from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.mcp_server import protocol
 from apps.mcp_server.tools import TOOLS, ToolSpec
+from apps.mcp_server.trip_tools import TRIP_TOOLS
 from apps.mcp_server.ui_resources import (
     DANGER_MAP_URI,
     RESOURCE_MIME_TYPE,
@@ -199,8 +200,19 @@ def test_tools_list_returns_all_registered_tools() -> None:
     response = protocol.dispatch(_request("tools/list"))
     assert response is not None
     names = {t["name"] for t in response["result"]["tools"]}
-    assert names == set(TOOLS.keys()) | {"search_docs", "read_doc", "list_docs"}
-    assert names - {"search_docs", "read_doc", "list_docs"} == {
+    assert len(response["result"]["tools"]) == 24
+    assert names == set(TOOLS) | set(TRIP_TOOLS) | {
+        "search_docs",
+        "read_doc",
+        "list_docs",
+    }
+    assert set(TRIP_TOOLS) == {
+        "find_trip_options",
+        "create_trip",
+        "update_trip",
+        "my_trips",
+    }
+    assert names - {"search_docs", "read_doc", "list_docs"} - set(TRIP_TOOLS) == {
         "search_regions",
         "get_current_conditions",
         "get_avalanche_problems",
@@ -234,6 +246,19 @@ def test_tools_list_carries_meta_only_for_app_tools() -> None:
     }
     assert by_name["get_danger_map_geometry"]["_meta"]["ui"]["visibility"] == ["app"]
     assert "_meta" not in by_name["search_regions"]
+
+
+def test_tools_list_annotates_the_trip_writes_only() -> None:
+    """create_trip and update_trip say they write; the trip reads do not."""
+    response = protocol.dispatch(_request("tools/list"))
+    assert response is not None
+    by_name = {t["name"]: t for t in response["result"]["tools"]}
+    for name in ("create_trip", "update_trip"):
+        assert by_name[name]["annotations"]["readOnlyHint"] is False
+        assert by_name[name]["inputSchema"]["required"][-1] == "commit"
+    for name in ("find_trip_options", "my_trips"):
+        assert "annotations" not in by_name[name]
+    assert by_name["find_trip_options"]["inputSchema"]["required"] == ["date"]
 
 
 # ---------------------------------------------------------------------------
