@@ -405,6 +405,8 @@
       nudge.classList.add('justify-center', 'text-center');
     }
     anchor.replaceChildren(fragment);
+    // Slots ship hidden, so an empty one takes no room.
+    anchor.removeAttribute('hidden');
     return true;
   }
 

@@ -49,7 +49,7 @@ const PAGE = `
       <button type="button" data-pwa-install=""></button>
     </p>
   </template>
-  <div id="slot" data-pwa-install-slot="saved"></div>
+  <div id="slot" data-pwa-install-slot="saved" hidden></div>
 `;
 
 /** @type {Array<[EventTarget, string, EventListener, any]>} */
@@ -143,6 +143,7 @@ describe('offer()', () => {
     expect(window.pwaInstall.offer('saved', { anchor: slot })).toBe(true);
     expect(slot.textContent).toContain('Get told when its bulletin changes.');
     expect(slot.textContent).toContain('Install the app.');
+    expect(slot.hidden).toBe(false);
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
       'pwa.install.prompted',
       expect.objectContaining({ moment: 'saved', platform: 'ios' }),

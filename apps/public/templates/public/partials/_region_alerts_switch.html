@@ -92,11 +92,10 @@ Context:
         >
             {% translate "Alerts for this region" as alerts_label %}
             {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
-            {# SNOW-1513: empty until static/js/pwa_install.js, on the swap #}
-            {# that switched it on, renders "Alerts on iPhone need the app" #}
-            {# here for an iPhone in Safari.                               #}
-            <div class="px-3 empty:hidden" data-pwa-install-slot="alerts" data-testid="region-alerts-install-slot">
-            </div>
+            {# SNOW-1513: hidden and empty until static/js/pwa_install.js, #}
+            {# on the swap that switched it on, renders "Alerts on iPhone  #}
+            {# need the app" here for an iPhone in Safari.                 #}
+            <div hidden class="px-3" data-pwa-install-slot="alerts" data-testid="region-alerts-install-slot"></div>
             {% if alert_switch.account_off %}
                 <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
                     {% url 'accounts:settings' as alert_settings_url %}
