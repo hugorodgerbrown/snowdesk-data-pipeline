@@ -18,8 +18,9 @@
  *     flag-gated #favourite-add-btn / #report-btn controls) are skipped
  *     automatically when the active step list is built.
  *   - SNOW-1118: steps in four chapters, about the map and not only its
- *     buttons (nine since SNOW-1525: Read the map, Move, Saved, Help). A step can point at nothing (the colours: no ring, the
- *     card at the foot of the screen), at several controls at once (a ring
+ *     buttons (nine since SNOW-1525: Read the map, Move, Saved, Help). A
+ *     step can point at nothing (the colours: no ring, the card at the
+ *     foot of the screen), at several controls at once (a ring
  *     each), or at whichever of several alternatives is on screen
  *     ("#a | #b"). Its [data-help-extra] is cloned into the card. The
  *     progress bar draws a segment per step under its chapter's name, from
