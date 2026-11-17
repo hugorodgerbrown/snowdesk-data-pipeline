@@ -1463,6 +1463,18 @@ def test_rest_zones_layer_renders_once_behind_the_flag() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("sheet_id", ["weather-sheet", "rest-zone-sheet"])
+def test_object_sheets_open_at_half(sheet_id: str) -> None:
+    """SNOW-1524: a weather point and a rest zone open at half on a phone."""
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    sheet = re.search(rf'<[^>]*id="{sheet_id}"[^>]*>', content)
+    assert sheet is not None
+    assert 'data-detents="peek,half,full"' in sheet.group(0)
+    assert 'data-detent-initial="half"' in sheet.group(0)
+
+
+@pytest.mark.django_db
 def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
     """SNOW-1524: a tile, the "Wildlife rest zone" kind line, the name and
     one detail line, then the ×, as every object sheet draws them.

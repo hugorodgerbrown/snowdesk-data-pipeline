@@ -6,10 +6,11 @@
  * A tap on a resort pin or a saved pin opened a 320px popup anchored above
  * it, which on a phone covered the ground around
  * the place the reader had asked about. On a phone the tap now opens
- * #place-sheet at PEEK — the region's danger tile, the place's name, the
- * region, and the place's actions — which leaves that ground in view;
- * dragging up reveals the day's weather (HALF) and the region's problems
- * and the links onward (FULL). The detents are SNOW-1097's, bound by
+ * #place-sheet at HALF (every kind since SNOW-1524) — the header (the
+ * place's tile, kind, name, one detail line and its action), then the
+ * bulletin and the day's weather — over a map it leaves room on; dragging
+ * up reveals the region's problems and the links onward (FULL), and down
+ * leaves the header alone (PEEK). The detents are SNOW-1097's, bound by
  * `window.MapSheet.attach` because the partial declares them.
  *
  * A RESORT OPENS HERE ON A DESKTOP TOO (SNOW-1161). There the sheet is the
@@ -456,11 +457,9 @@
       load();
     }
     if (!controller.isOpen()) {
-      // A resort opens at HALF — its name, the day, the bulletin and
-      // today's weather — and a saved pin at PEEK (Hugo, 27 Oct 2026).
-      // SNOW-1395: the reader's own location opens at HALF too — the ground,
-      // the bulletin and the weather are what the tap asked for.
-      sheet.setAttribute('data-detent-initial', next.kind === 'favourite' ? 'peek' : 'half');
+      // Every kind opens at HALF, the surface's `initial` (SNOW-1524; a
+      // saved pin opened at PEEK until then): a tap shows what it asked
+      // for — the bulletin and the day's weather — at once.
       controller.open({ awaiting: !playback.isPlaying() });
     }
     return true;

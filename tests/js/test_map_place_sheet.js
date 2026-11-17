@@ -51,7 +51,7 @@ document.body.innerHTML = `
        data-resort-sheet-url="/partials/place-sheet/resort/__SLUG__/"
        data-favourite-sheet-url="/partials/place-sheet/favourite/00000000-0000-0000-0000-000000000000/"></div>
   <div id="place-sheet" data-overlay hidden tabindex="-1"
-       data-detents="peek,half,full" data-detent-initial="peek">
+       data-detents="peek,half,full" data-detent-initial="half">
     <button type="button" data-sheet-handle aria-label="Resize panel"></button>
   </div>
   <template id="sheet-playback-band-template"><div role="status"><p>Playback in progress</p></div></template>
@@ -108,11 +108,21 @@ describe('opening', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/favourite/abc-123/');
   });
 
-  it('opens a saved pin at peek, after a resort opened at half', () => {
+  // SNOW-1524: every object sheet opens at half — a saved pin opened at
+  // peek until then. Your location's is test_map_place_sheet_location.js's.
+  it.each([
+    ['a resort', { kind: 'resort', id: 'verbier' }],
+    ['a saved pin', { kind: 'favourite', id: 'abc-123' }],
+  ])('opens %s at half on a phone', (_label, place) => {
+    expect(window.pwaPlaceSheet.open(place)).toBe(true);
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+  });
+
+  it('opens a saved pin at half after a resort, with nothing left over', () => {
     window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
     window.pwaPlaceSheet.close();
     window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc-123' });
-    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.getAttribute('data-detent')).toBe('half');
   });
 
   it('opens a resort on a desktop too, as the inset panel (SNOW-1161)', () => {

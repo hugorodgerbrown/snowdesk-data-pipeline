@@ -10,10 +10,12 @@ from search, a deep link. On a phone the region chip is not drawn, so the
 sheet is the one surface that names the selection; on a desktop the chip
 reopens it.
 
-It is the first sheet to declare detents (SNOW-1097): it opens at PEEK, so
-the ground the reader tapped stays in view, which is the complaint that
-took the region popup away (SNOW-895). Half and full show the rest of
-public/partials/_region_sheet_body.html.
+It is the first sheet to declare detents (SNOW-1097). It opened at PEEK, so
+the ground the reader tapped stayed in view, the complaint that took the
+region popup away (SNOW-895); since SNOW-1524 it opens at HALF, as every
+object sheet does, so a tap shows the day's bulletin at once (Hugo, 16 Nov
+2026: a tap must show something worth having). Full shows the rest of
+public/partials/_region_sheet_body.html, and peek the header alone.
 
 The peek is painted from the page at once (the empty row in
 ``region-sheet-peek-template``), and the body replaces it when it lands:
@@ -38,7 +40,7 @@ Context expected:
   data-region-sheet-url, which _map_embed.html renders.
 {% endcomment %}
 {% trans "Region" as region_sheet_aria_label %}
-{% include "includes/_overlay_sheet.html" with id="region-sheet" aria_label=region_sheet_aria_label detents="peek,half,full" initial="peek" side="left" reader=user.is_authenticated|yesno:"signed-in,signed-out" %}
+{% include "includes/_overlay_sheet.html" with id="region-sheet" aria_label=region_sheet_aria_label detents="peek,half,full" initial="half" side="left" reader=user.is_authenticated|yesno:"signed-in,signed-out" %}
 {# The module's own user-facing strings — see docs/i18n.md. #}
 <template id="region-sheet-strings-template">
     <span data-string="loading">{% trans "Loading region details…" %}</span>

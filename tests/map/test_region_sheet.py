@@ -462,7 +462,10 @@ class TestMapPage:
         content = client.get(reverse("public:map")).content.decode()
         assert 'id="region-sheet"' in content
         assert 'data-detents="peek,half,full"' in content
-        assert 'data-detent-initial="peek"' in content
+        # SNOW-1524: every object sheet opens at half.
+        sheet = re.search(r'<[^>]*id="region-sheet"[^>]*>', content)
+        assert sheet is not None
+        assert 'data-detent-initial="half"' in sheet.group(0)
         assert "js/map_region_sheet.js" in content
         assert 'data-region-sheet-url="/partials/region-sheet/XX-0000/"' in content
 

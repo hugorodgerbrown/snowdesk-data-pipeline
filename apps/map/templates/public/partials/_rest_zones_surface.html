@@ -22,7 +22,7 @@ Context expected:
 {% endcomment %}
 <div id="rest-zones-config" hidden data-geojson-url="{% url 'api:rest_zones_geojson' %}"></div>
 {% trans "Wildlife rest zone" as rest_zone_sheet_aria_label %}
-{% include "includes/_overlay_sheet.html" with id="rest-zone-sheet" aria_label=rest_zone_sheet_aria_label detents="peek,half,full" initial="peek" side="left" %}
+{% include "includes/_overlay_sheet.html" with id="rest-zone-sheet" aria_label=rest_zone_sheet_aria_label detents="peek,half,full" initial="half" side="left" %}
 <template id="rest-zone-body-template">
     <div class="space-y-4" data-testid="rest-zone-sheet-body">
         <div data-sheet-peek data-sheet-drag>

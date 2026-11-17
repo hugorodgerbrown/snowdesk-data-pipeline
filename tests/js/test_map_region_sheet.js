@@ -51,7 +51,7 @@ document.body.innerHTML = `
   <button id="map-region-pin-control" aria-pressed="false" aria-label="Pin this region"></button>
   <button id="map-download-control" aria-label="Download this region"></button>
   <div id="region-sheet" data-overlay hidden tabindex="-1"
-       data-detents="peek,half,full" data-detent-initial="peek">
+       data-detents="peek,half,full" data-detent-initial="half">
     <button type="button" data-sheet-handle aria-label="Resize panel"></button>
   </div>
   <template id="sheet-playback-band-template"><div role="status"><p>Playback in progress</p></div></template>
@@ -195,11 +195,13 @@ describe('a body fetched once', () => {
 });
 
 describe('opening', () => {
-  it('opens at peek on a tap and fetches the region', async () => {
+  // SNOW-1524: at half, as every object sheet opens (the surface's
+  // `initial`), so a tap shows the day's bulletin at once.
+  it('opens at half on a tap and fetches the region', async () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     expect(sheet.hasAttribute('hidden')).toBe(false);
-    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.getAttribute('data-detent')).toBe('half');
     expect(fetchMock).toHaveBeenCalledWith(
       '/partials/region-sheet/ch-4115/',
       expect.objectContaining({ headers: { 'HX-Request': 'true' } }),
@@ -279,7 +281,7 @@ describe('reopening (2026-10-19)', () => {
     sheet.setAttribute('hidden', '');
     expect(window.pwaRegionSheet.reopen()).toBe(true);
     expect(sheet.hasAttribute('hidden')).toBe(false);
-    expect(sheet.getAttribute('data-detent')).toBe('peek');
+    expect(sheet.getAttribute('data-detent')).toBe('half');
     expect(sheet.textContent).toContain('Martigny-Verbier');
   });
 
@@ -306,7 +308,7 @@ describe('while open', () => {
     const sheet = await boot();
     select('CH-4115', 'tap');
     await settle();
-    sheet.querySelector('[data-sheet-handle]').click();
+    // SNOW-1524: it opens at half.
     expect(sheet.getAttribute('data-detent')).toBe('half');
     select('CH-4116');
     expect(fetchMock).toHaveBeenLastCalledWith(
@@ -382,7 +384,6 @@ describe('from one region to the next (Hugo, 27 Oct 2026)', () => {
     const sheet = await boot();
     select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
     await settle();
-    sheet.querySelector('[data-sheet-handle]').click();
     select('CH-4116', 'tap', { region_name: "Val d'Hérens" });
     return { sheet, release: (r) => release(r) };
   }

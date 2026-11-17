@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import datetime
 import re
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -895,6 +896,19 @@ class TestMapPage:
         ) in content
         assert 'data-location-sheet-url="/partials/place-sheet/location/"' in content
         assert 'id="place-sheet-strings-template"' in content
+
+    def test_every_kind_opens_at_half(self, client: Client) -> None:
+        """SNOW-1524: resort, saved pin and your location share the sheet,
+        and it opens at half; no kind sets its own opening detent.
+        """
+        content = client.get(reverse("public:map")).content.decode()
+        sheet = re.search(r'<[^>]*id="place-sheet"[^>]*>', content)
+        assert sheet is not None
+        assert 'data-detent-initial="half"' in sheet.group(0)
+        script = (
+            Path(__file__).resolve().parents[2] / "static/js/map_place_sheet.js"
+        ).read_text()
+        assert "data-detent-initial" not in script
 
 
 def _today_row(content: str) -> str:

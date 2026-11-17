@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 document.body.innerHTML = `
   <div id="map" data-weather-detail-url="/api/weather/__SHORTID__/detail/"></div>
   <div id="weather-sheet" data-overlay hidden tabindex="-1"
-       data-detents="peek,half,full" data-detent-initial="peek">
+       data-detents="peek,half,full" data-detent-initial="half">
     <button type="button" data-sheet-handle aria-label="Resize panel"></button>
   </div>
   <template id="sheet-playback-band-template"><div role="status"><p>Playback in progress</p></div></template>
@@ -92,7 +92,7 @@ describe('from one point to the next (Hugo, 27 Oct 2026)', () => {
       .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
     window.pwaWeatherDetail.open('aaa');
     await settle();
-    sheet.querySelector('[data-sheet-handle]').click();
+    // SNOW-1524: it opens at half, as every object sheet does.
     expect(sheet.getAttribute('data-detent')).toBe('half');
 
     window.pwaWeatherDetail.open('bbb');
