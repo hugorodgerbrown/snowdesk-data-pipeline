@@ -96,7 +96,20 @@
   const RETIRED_KEYS = ['pwa.install.regions_viewed', 'pwa.install.time_engaged_ms'];
 
   const PHONE_QUERY = '(max-width: 639.98px)';
-  const STRINGS_TEMPLATE = 'pwa-install-strings-template';
+
+  // The English for includes/_pwa_install_prompt.html's strings template,
+  // used only when it is missing.
+  // `var`, the shape tests/test_js_strings_are_translatable.py reads.
+  var STRINGS_FALLBACKS = {
+    'pitch-alerts': 'Snowdesk tells you when the bulletin changes for your places.',
+    'pitch-app': 'The whole screen for the map, and Map, Today and Saved one tap apart.',
+    'download-title': '%(area)s is ready offline',
+    'download-title-unnamed': 'Your area is ready offline',
+    'alerts-line': 'Alerts on iPhone need the app',
+    'alerts-cta': 'Show me how',
+    'saved-line': 'Get told when its bulletin changes.',
+    'saved-cta': 'Install the app.',
+  };
 
   // The ``beforeinstallprompt`` event, deferred until a moment uses it.
   let deferredPrompt = null;
@@ -202,17 +215,9 @@
 
   /** @returns {Object<string, string>} the module's copy. */
   function strings() {
-    const fallbacks = {
-      'pitch-alerts': 'Snowdesk tells you when the bulletin changes for your places.',
-      'pitch-app': 'The whole screen for the map, and Map, Today and Saved one tap apart.',
-      'download-title': '%(area)s is ready offline',
-      'download-title-unnamed': 'Your area is ready offline',
-      'alerts-line': 'Alerts on iPhone need the app',
-      'alerts-cta': 'Show me how',
-      'saved-line': 'Get told when its bulletin changes.',
-      'saved-cta': 'Install the app.',
-    };
-    return window.pwaStrings ? window.pwaStrings.read(STRINGS_TEMPLATE, fallbacks) : fallbacks;
+    return window.pwaStrings
+      ? window.pwaStrings.read('pwa-install-strings-template', STRINGS_FALLBACKS)
+      : STRINGS_FALLBACKS;
   }
 
   /** @returns {boolean} the page was rendered for a signed-in reader. */

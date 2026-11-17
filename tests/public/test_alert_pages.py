@@ -165,7 +165,10 @@ class TestRegionAlertsSwitch:
         client.force_login(account.user)
         page = _page(client, region)
         assert "You get alerts for this region." not in page
-        assert "Turn on alerts" not in page
+        # SNOW-1325's old "Turn on alerts" link. Not the installed app's
+        # first-launch card, "Turn on alerts?" (SNOW-1513), which every page
+        # carries hidden for a signed-in reader with alerts on.
+        assert not re.search(r"Turn on alerts(?!\?)", page)
         switch = _switch(client, page)
         assert "Alerts for this region" in switch
         assert not _switch_is_on(switch)
