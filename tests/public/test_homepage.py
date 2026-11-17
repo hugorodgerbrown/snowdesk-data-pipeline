@@ -30,6 +30,7 @@ import pytest
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
+from django.template.loader import render_to_string
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -37,6 +38,12 @@ from django.utils import timezone
 from waffle.testutils import override_flag
 
 from apps.bulletins.models import Bulletin, RegionDayRating
+from apps.public.daily_read import (
+    CountryRead,
+    DailyRead,
+    DayColumn,
+    present_daily_read,
+)
 from apps.regions.models import MicroRegion
 from tests.factories import (
     BulletinFactory,
@@ -274,7 +281,7 @@ class TestDailyRead:
         assert re.search(r"SLF · read \d\d:\d\d today", providers)
         assert "Avalanche danger · 14 days" in card
         assert card.count('data-testid="daily-read-day"') == 14
-        assert card.count("data-today") == 1
+        assert card.count("data-today") == 2  # the line's pie and the column
         assert 'data-testid="daily-read-key"' in card
         assert "No bulletin" in card
         assert 'data-testid="daily-read-snow"' in card
@@ -282,7 +289,49 @@ class TestDailyRead:
         assert 'href="/map/"' in card
         assert "Open today's map" in card
         assert "Biggest change" not in card
+        assert 'data-testid="daily-read-details"' in card
+        assert "<details" in card and " open" not in card.split("<summary")[0]
+        line = card[card.index("<summary") : card.index("</summary>")]
+        assert line.count('data-testid="daily-read-pie"') == 14
+        assert line.count("data-today") == 1
+        assert "Switzerland" in line
+        assert 'data-testid="daily-read-snow-notice"' not in card
         assert "since yesterday" not in card
+
+    def test_the_new_snow_notice_on_a_snowy_day(self) -> None:
+        """With new snow today the notice sits above the slim line."""
+        read = present_daily_read(
+            DailyRead(
+                day=datetime.date(2026, 11, 17),
+                countries=(
+                    CountryRead(
+                        country="CH",
+                        rated_count=1,
+                        peak_level="low",
+                        peak_count=1,
+                        top_problem=None,
+                        top_problem_count=0,
+                        region_total=2,
+                        history=(
+                            DayColumn(
+                                date=datetime.date(2026, 11, 17),
+                                levels=(("low", 1),),
+                                new_snow=2,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        html = render_to_string(
+            "public/partials/_daily_read.html",
+            {"daily_read": read, "map_url": "/map/"},
+        )
+
+        notice = html.index('data-testid="daily-read-snow-notice"')
+        assert notice < html.index("<details")
+        assert "New snow in the Alps · 2 regions" in html
 
     def test_absent_off_season(self, client: Client) -> None:
         """No rated region today: the page reads as it always has."""

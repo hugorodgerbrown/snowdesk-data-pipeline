@@ -17,12 +17,21 @@ Every figure, and every height, comes from apps/public/daily_read.py
 percentages, as in includes/_day_strips.html; the fills are .daily-chart__*
 classes in src/css/main.css reading the --color-eaws-* tokens.
 
+By default only the slim line shows (Hugo, 2026-11-17: the chart on its own
+was too deep for the homepage): a native <details> whose <summary> is one
+row per country, a pie per day (the share of regions at each level, the
+rest empty; a dashed ring for a day with no bulletin), seven days on a
+phone and fourteen from md up, then today's level. Opening it shows the
+panel below unchanged. No JavaScript. A "New snow in the Alps" notice sits
+above the line only on a day with new snow.
+
 Rendered only when there is a read: off season home.html leaves it out and
 the page reads as it always has.
 
 Context:
   daily_read — present_daily_read()'s dict: ``day``, ``providers`` (header
-               chip strings) and ``countries``, each {country, label,
+               chip strings), ``snow_notice`` (str or None) and
+               ``countries``, each {country, label,
                peak_level, peak_word, total, ticks, columns, key, snow_chip,
                problem_type, problem_chip, chart_label}.
   map_url    — the map's url, for the closing button.
@@ -33,153 +42,241 @@ Context:
     aria-labelledby="daily-read-heading"
     data-testid="home-daily-read"
 >
-    {% card padding="p-4 md:p-6" %}
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        {% trans "Across the Alps today" as daily_read_eyebrow %}
-        <div class="flex flex-wrap items-baseline gap-x-2">
-            {% include "includes/_eyebrow.html" with text=daily_read_eyebrow tag="h2" heading_id="daily-read-heading" %}
-            <span class="text-xs font-mono uppercase tracking-widest text-text-3">·
-                {{ daily_read.day|date:"D j M" }}</span>
-        </div>
-        {% if daily_read.providers %}
-            <ul class="flex flex-wrap gap-2" data-testid="daily-read-providers">
-                {% for provider in daily_read.providers %}
-                    <li class="font-mono text-meta text-text-2 bg-tag rounded-tag px-2.5 py-1">{{ provider }}</li>
-                {% endfor %}
-            </ul>
-        {% endif %}
-    </div>
-    <ul class="divide-y divide-border">
-        {% for country in daily_read.countries %}
-            <li class="py-5" data-testid="daily-read-country" data-country="{{ country.country }}">
-                <div class="flex items-center gap-3">
+    {% trans "Across the Alps today" as daily_read_eyebrow %}
+    <h2 id="daily-read-heading" class="sr-only">{{ daily_read_eyebrow }}</h2>
+    {% if daily_read.snow_notice %}
+        <p class="mb-3 text-center" data-testid="daily-read-snow-notice">
+            <span
+                class="inline-flex items-center gap-1.5 rounded-tag bg-tag px-3 py-1 text-sm font-semibold text-accent"
+            >
+                {% include "includes/_icon_snowflake.html" with size=14 only %}
+                {{ daily_read.snow_notice }}
+            </span>
+        </p>
+    {% endif %}
+    <details class="group daily-line" data-testid="daily-read-details">
+        <summary
+            class="flex cursor-pointer list-none flex-col gap-2 rounded-card border border-border bg-card px-4 py-2.5 md:px-5"
+            data-testid="daily-read-line"
+        >
+            {% for country in daily_read.countries %}
+                <span class="flex items-center gap-3 md:gap-4" data-testid="daily-read-line-country">
                     <span
-                        class="danger-tile flex-none"
-                        data-level="{{ country.peak_level }}"
-                        aria-hidden="true"
-                    >{{ country.peak_level|danger_level_digit }}</span>
-                    <div class="min-w-0">
-                        <h3 class="text-lg font-semibold text-text-1">{{ country.label }}</h3>
-                        <p class="text-sm text-text-3">
+                        class="hidden whitespace-nowrap font-mono text-xs uppercase tracking-widest text-text-3 md:inline {% if not forloop.first %}md:invisible{% endif %}"
+                    >{% trans "Last 14 days" %}</span>
+                    <span class="flex items-center gap-1 md:gap-1.5" aria-hidden="true">
+                        {% for column in country.columns %}
+                            <span
+                                class="daily-pie {% if column.recent %}inline-block{% else %}hidden md:inline-block{% endif %}"
+                                data-testid="daily-read-pie"
+                                {% if column.is_today %}data-today{% endif %}
+                                {% if column.pie %}style="background: {{ column.pie }}"{% else %}data-empty{% endif %}
+                            ></span>
+                        {% endfor %}
+                    </span>
+                    <span class="flex items-center gap-2 whitespace-nowrap">
+                        <span
+                            class="danger-tile danger-tile--compact"
+                            data-level="{{ country.peak_level }}"
+                            aria-hidden="true"
+                        >{{ country.peak_level|danger_level_digit }}</span>
+                        <span class="text-sm font-semibold text-text-1">
+                            <span class="md:hidden">{{ country.country }}</span>
+                            <span class="hidden md:inline">{{ country.label }}</span>
+                        </span>
+                        <span class="sr-only">
                             {% blocktrans with level=country.peak_word %}Highest danger level today: {{ level }}{% endblocktrans %}
-                        </p>
-                    </div>
+                        </span>
+                    </span>
+                    <span class="flex-1"></span>
+                    {% if forloop.first %}
+                        <span class="text-text-2 transition-transform group-open:rotate-180" aria-hidden="true">
+                            <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path d="M6 9l6 6 6-6" />
+                            </svg>
+                        </span>
+                        <span class="sr-only">{% trans "Show the last 14 days" %}</span>
+                    {% endif %}
+                </span>
+            {% endfor %}
+        </summary>
+        <div class="mt-3">
+            {% card padding="p-4 md:p-6" %}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-baseline gap-x-2">
+                    {% include "includes/_eyebrow.html" with text=daily_read_eyebrow tag="p" %}
+                    <span class="text-xs font-mono uppercase tracking-widest text-text-3">·
+                        {{ daily_read.day|date:"D j M" }}</span>
                 </div>
-
-                <div class="mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-                    <div>
-                        <h4 class="text-label font-semibold text-text-1">{% trans "Avalanche danger · 14 days" %}</h4>
-                        <p class="text-sm text-text-3">
-                            {% trans "Number of regions at each level / recording new snow" %}
-                        </p>
-                    </div>
-                    <ul
-                        class="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-3"
-                        data-testid="daily-read-key"
-                    >
-                        {% for item in country.key %}
-                            <li class="flex items-center gap-1.5">
-                                <span
-                                    class="danger-tile danger-tile--compact"
-                                    data-level="{{ item.level }}"
-                                    aria-hidden="true"
-                                >{{ item.level|danger_level_digit }}</span>
-                                {{ item.word }}
+                {% if daily_read.providers %}
+                    <ul class="flex flex-wrap gap-2" data-testid="daily-read-providers">
+                        {% for provider in daily_read.providers %}
+                            <li class="font-mono text-meta text-text-2 bg-tag rounded-tag px-2.5 py-1">
+                                {{ provider }}
                             </li>
                         {% endfor %}
-                        <li class="flex items-center gap-1.5">
-                            <span class="daily-chart__key-none inline-block" aria-hidden="true"></span>
-                            {% trans "No bulletin" %}
-                        </li>
-                        <li class="flex items-center gap-1.5">
-                            <span class="daily-chart__key-snow inline-block" aria-hidden="true"></span>
-                            {% trans "New snow" %}
-                        </li>
                     </ul>
-                </div>
-
-                <div
-                    class="mt-4 flex gap-2 md:gap-3"
-                    role="img"
-                    aria-label="{{ country.chart_label }}"
-                    data-testid="daily-read-chart"
-                >
-                    <div class="flex-none w-10 md:w-16 text-meta text-text-3" aria-hidden="true">
-                        <div class="daily-chart__axis relative">
+                {% endif %}
+            </div>
+            <ul class="divide-y divide-border">
+                {% for country in daily_read.countries %}
+                    <li class="py-5" data-testid="daily-read-country" data-country="{{ country.country }}">
+                        <div class="flex items-center gap-3">
                             <span
-                                class="absolute left-0 top-1/2 -translate-y-1/2 hidden md:inline"
-                            >{% trans "Danger" %}</span>
-                            {% for tick in country.ticks %}
-                                <span
-                                    class="absolute right-0 font-mono leading-none translate-y-1/2"
-                                    style="bottom: {{ tick.pct }}%"
-                                >{{ tick.value }}</span>
-                            {% endfor %}
+                                class="danger-tile flex-none"
+                                data-level="{{ country.peak_level }}"
+                                aria-hidden="true"
+                            >{{ country.peak_level|danger_level_digit }}</span>
+                            <div class="min-w-0">
+                                <h3 class="text-lg font-semibold text-text-1">{{ country.label }}</h3>
+                                <p class="text-sm text-text-3">
+                                    {% blocktrans with level=country.peak_word %}Highest danger level today: {{ level }}{% endblocktrans %}
+                                </p>
+                            </div>
                         </div>
-                        <div class="daily-chart__snow-track mt-1.5 text-text-2 hidden md:block">
-                            {% trans "New snow" %}
+
+                        <div class="mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                            <div>
+                                <h4 class="text-label font-semibold text-text-1">
+                                    {% trans "Avalanche danger · 14 days" %}
+                                </h4>
+                                <p class="text-sm text-text-3">
+                                    {% trans "Number of regions at each level / recording new snow" %}
+                                </p>
+                            </div>
+                            <ul
+                                class="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-3"
+                                data-testid="daily-read-key"
+                            >
+                                {% for item in country.key %}
+                                    <li class="flex items-center gap-1.5">
+                                        <span
+                                            class="danger-tile danger-tile--compact"
+                                            data-level="{{ item.level }}"
+                                            aria-hidden="true"
+                                        >{{ item.level|danger_level_digit }}</span>
+                                        {{ item.word }}
+                                    </li>
+                                {% endfor %}
+                                <li class="flex items-center gap-1.5">
+                                    <span class="daily-chart__key-none inline-block" aria-hidden="true"></span>
+                                    {% trans "No bulletin" %}
+                                </li>
+                                <li class="flex items-center gap-1.5">
+                                    <span class="daily-chart__key-snow inline-block" aria-hidden="true"></span>
+                                    {% trans "New snow" %}
+                                </li>
+                            </ul>
                         </div>
-                    </div>
-                    <ol class="flex-1 min-w-0 grid grid-cols-14 gap-0.5 md:gap-1.5" aria-hidden="true">
-                        {% for column in country.columns %}
-                            <li class="min-w-0" data-testid="daily-read-day" data-date="{{ column.date|date:'Y-m-d' }}">
-                                <div class="daily-chart__col" {% if column.is_today %}data-today{% endif %}>
-                                    {% for seg in column.segments %}
-                                        <div
-                                            class="daily-chart__seg"
-                                            data-level="{{ seg.level }}"
-                                            style="height: {{ seg.pct }}%"
-                                        >
-                                        </div>
+
+                        <div
+                            class="mt-4 flex gap-2 md:gap-3"
+                            role="img"
+                            aria-label="{{ country.chart_label }}"
+                            data-testid="daily-read-chart"
+                        >
+                            <div class="flex-none w-10 md:w-16 text-meta text-text-3" aria-hidden="true">
+                                <div class="daily-chart__axis relative">
+                                    <span
+                                        class="absolute left-0 top-1/2 -translate-y-1/2 hidden md:inline"
+                                    >{% trans "Danger" %}</span>
+                                    {% for tick in country.ticks %}
+                                        <span
+                                            class="absolute right-0 font-mono leading-none translate-y-1/2"
+                                            style="bottom: {{ tick.pct }}%"
+                                        >{{ tick.value }}</span>
                                     {% endfor %}
                                 </div>
-                                <div class="daily-chart__snow-track mt-1.5">
-                                    {% if column.snow %}
-                                        <div class="daily-chart__snow" style="height: {{ column.snow_pct }}%"></div>
-                                    {% endif %}
+                                <div class="daily-chart__snow-track mt-1.5 text-text-2 hidden md:block">
+                                    {% trans "New snow" %}
                                 </div>
-                                <div class="mt-1 text-center font-mono text-meta {% if column.is_today %}font-semibold text-text-1{% else %}text-text-3{% endif %}">
-                                    {{ column.day_label }}
-                                </div>
-                                {% if column.month_label %}
-                                    <div class="text-center text-meta text-text-3">{{ column.month_label }}</div>
-                                {% endif %}
-                            </li>
-                        {% endfor %}
-                    </ol>
-                </div>
+                            </div>
+                            <ol class="flex-1 min-w-0 grid grid-cols-14 gap-0.5 md:gap-1.5" aria-hidden="true">
+                                {% for column in country.columns %}
+                                    <li
+                                        class="min-w-0"
+                                        data-testid="daily-read-day"
+                                        data-date="{{ column.date|date:'Y-m-d' }}"
+                                    >
+                                        <div class="daily-chart__col" {% if column.is_today %}data-today{% endif %}>
+                                            {% for seg in column.segments %}
+                                                <div
+                                                    class="daily-chart__seg"
+                                                    data-level="{{ seg.level }}"
+                                                    style="height: {{ seg.pct }}%"
+                                                >
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                        <div class="daily-chart__snow-track mt-1.5">
+                                            {% if column.snow %}
+                                                <div class="daily-chart__snow" style="height: {{ column.snow_pct }}%">
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="mt-1 text-center font-mono text-meta {% if column.is_today %}font-semibold text-text-1{% else %}text-text-3{% endif %}">
+                                            {{ column.day_label }}
+                                        </div>
+                                        {% if column.month_label %}
+                                            <div class="text-center text-meta text-text-3">
+                                                {{ column.month_label }}
+                                            </div>
+                                        {% endif %}
+                                    </li>
+                                {% endfor %}
+                            </ol>
+                        </div>
 
-                <div class="mt-4 flex flex-wrap gap-2">
-                    <span
-                        class="inline-flex items-center gap-1.5 rounded-tag bg-tag px-3 py-1 text-sm text-text-1"
-                        data-testid="daily-read-snow"
-                    >
-                        <span class="text-accent">{% include "includes/_icon_snowflake.html" with size=15 only %}</span>
-                        {{ country.snow_chip }}
-                    </span>
-                    {% if country.problem_chip %}
-                        <span
-                            class="inline-flex items-center gap-1.5 rounded-tag bg-tag px-3 py-1 text-sm text-text-1"
-                            data-testid="daily-read-problem"
-                        >
-                            {% with icon=country.problem_type|hazard_icon %}
-                                {% if icon %}
-                                    <img src="{% static icon %}" alt="" width="18" height="18" class="rounded-sm">
-                                {% endif %}
-                            {% endwith %}
-                            {{ country.problem_chip }}
-                        </span>
-                    {% endif %}
-                </div>
-            </li>
-        {% endfor %}
-    </ul>
-    <div class="mt-2 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <p class="text-sm text-text-3">
-            {% trans "Every level is the provider's own. Read the bulletin before you go." %}
-        </p>
-        {% trans "Open today's map" as map_label %}
-        {% include "includes/_button.html" with label=map_label href=map_url variant="primary" size="standard" full_width=False extra_classes="whitespace-nowrap text-center" %}
-    </div>
-    {% endcard %}
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            <span
+                                class="inline-flex items-center gap-1.5 rounded-tag bg-tag px-3 py-1 text-sm text-text-1"
+                                data-testid="daily-read-snow"
+                            >
+                                <span
+                                    class="text-accent"
+                                >{% include "includes/_icon_snowflake.html" with size=15 only %}</span>
+                                {{ country.snow_chip }}
+                            </span>
+                            {% if country.problem_chip %}
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-tag bg-tag px-3 py-1 text-sm text-text-1"
+                                    data-testid="daily-read-problem"
+                                >
+                                    {% with icon=country.problem_type|hazard_icon %}
+                                        {% if icon %}
+                                            <img
+                                                src="{% static icon %}"
+                                                alt=""
+                                                width="18"
+                                                height="18"
+                                                class="rounded-sm"
+                                            >
+                                        {% endif %}
+                                    {% endwith %}
+                                    {{ country.problem_chip }}
+                                </span>
+                            {% endif %}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+            <div class="mt-2 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <p class="text-sm text-text-3">
+                    {% trans "Every level is the provider's own. Read the bulletin before you go." %}
+                </p>
+                {% trans "Open today's map" as map_label %}
+                {% include "includes/_button.html" with label=map_label href=map_url variant="primary" size="standard" full_width=False extra_classes="whitespace-nowrap text-center" %}
+            </div>
+            {% endcard %}
+        </div>
+    </details>
 </section>

@@ -22,6 +22,12 @@ Two layers, so the cached part never holds a translated string:
 * ``present_daily_read(read)`` turns it into what the template renders, in
   the active language, with the chart's geometry as percentages.
 
+By default the homepage shows one slim line per country: a pie for each day
+(the share of regions at each level, the rest empty) and today's highest
+level. A tap opens the full chart (Hugo, 2026-11-17: the chart on its own
+was too deep for the homepage). A "New snow in the Alps" notice sits above
+it only on a day with new snow.
+
 The rules:
 
 * A row with ``max_rating = NO_RATING`` takes part in nothing. In the chart
@@ -69,6 +75,10 @@ CACHE_SECONDS: int = 15 * 60
 
 # How many days the chart shows, ending today.
 HISTORY_DAYS: int = 14
+
+# Days a phone's slim line shows: 14 pies are too small to read at that
+# width, 7 are not (Hugo, 2026-11-17).
+PHONE_DAYS: int = 7
 
 # The snowfall, in cm, at a region's centroid that counts as new snow.
 NEW_SNOW_MIN_CM: float = 1.0
@@ -515,6 +525,56 @@ def new_snow_chip(regions: int) -> str:
     ) % {"n": regions}
 
 
+def new_snow_notice(regions: int) -> str | None:
+    """
+    Return the notice above the line on a day with new snow, else None.
+
+    Args:
+        regions: How many regions, across every country, recorded new snow
+            today.
+
+    Returns:
+        The text, in the active language, or None with no new snow.
+
+    """
+    if not regions:
+        return None
+    return ngettext(
+        "New snow in the Alps · %(n)d region",
+        "New snow in the Alps · %(n)d regions",
+        regions,
+    ) % {"n": regions}
+
+
+def _pie(levels: tuple[tuple[str, int], ...], total: int) -> str:
+    """
+    Return a day's pie as a CSS ``conic-gradient``, clockwise from the top.
+
+    Each level is a slice the size of its share of the country's regions,
+    lowest level first, in its ``--color-eaws-*`` token; the rest is the
+    empty (unrated) part. No hex: every colour is a token.
+
+    Args:
+        levels: The day's ``(level, regions)`` pairs, lowest first.
+        total: The country's region count.
+
+    Returns:
+        The ``background`` value, or "" for a day with no rated region.
+
+    """
+    if not levels or not total:
+        return ""
+    stops = []
+    start = 0.0
+    for key, n in levels:
+        end = start + n / total * 360
+        token = key.replace("_", "-")
+        stops.append(f"var(--color-eaws-{token}) {start:.1f}deg {end:.1f}deg")
+        start = end
+    stops.append(f"var(--color-border-strong) {start:.1f}deg 360deg")
+    return f"conic-gradient({', '.join(stops)})"
+
+
 def problem_chip(read: CountryRead) -> str | None:
     """
     Return the problem chip's text ("Persistent weak layers · 99 of 109").
@@ -572,7 +632,9 @@ def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
         read: One country's read.
 
     Returns:
-        ``[{date, day_label, month_label, is_today, segments, snow, snow_pct}]``.
+        ``[{date, day_label, month_label, is_today, recent, pie, segments,
+        snow, snow_pct}]``. ``recent`` marks the last seven days, the ones a
+        phone's slim line shows; ``pie`` is the day's ``conic-gradient``.
         ``segments`` run lowest level first, each ``{level, count, pct}`` of
         the column's height; the rest of the column is empty.
 
@@ -586,6 +648,8 @@ def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
                 "day_label": f"{column.date.day:02d}",
                 "month_label": dateformat.format(column.date, "M") if first else "",
                 "is_today": index == len(read.history) - 1,
+                "recent": index >= len(read.history) - PHONE_DAYS,
+                "pie": _pie(column.levels, read.region_total),
                 "segments": [
                     {
                         "level": key,
@@ -677,7 +741,8 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
         read: The day's read, or None.
 
     Returns:
-        ``{"day", "providers": [str], "countries": [{country, label,
+        ``{"day", "providers": [str], "snow_notice": str | None,
+        "countries": [{country, label,
         peak_level, peak_word, total, ticks, columns, key, snow_chip,
         problem_type, problem_chip, chart_label}]}``, or None when there is
         no read.
@@ -710,5 +775,6 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
             _provider_label(source, stored, read.day)
             for source, stored in read.providers
         ],
+        "snow_notice": new_snow_notice(sum(c.new_snow_today for c in read.countries)),
         "countries": countries,
     }
