@@ -96,16 +96,17 @@
  * window.pwaShare and window.pwaRowRenameCommit exactly as the routes
  * panel does; Delete confirms and posts to routes:delete. Each change
  * announces `snowdesk:routes-changed`, which is what makes the map and an
- * open routes panel re-read the list. A pending share has no uuid and none
- * of the owner endpoints would answer for it, so it has no menu at all,
- * and its Save — `options.claim`, the control map.js builds — sits in the
+ * open routes panel re-read the list. Centre on route leads the menu for
+ * every route (SNOW-1524; a bullseye beside it until then). A pending share
+ * has no uuid and none of the owner endpoints would answer for it, so its
+ * menu holds Centre alone, and its Save — `options.claim`, the control map.js builds — sits in the
  * identity block (`[data-route-rail-claim]`), where the recipient lands.
  *
  * A BOTTOM SHEET ON A PHONE (SNOW-1099). Below 640px the rail is a sheet
  * with detents (window.MapSheet.bindDetents, bound on the first open), and
  * each detent reveals one more layer (2026-10-18; re-cut 2026-10-31):
- * PEEK, the minimised state, is the title and the meta line
- * (`data-sheet-peek`), in the one peek height every sheet shares; HALF, where a tap on a route opens it, adds the
+ * PEEK, the minimised state, is the header, in the one peek height every
+ * sheet shares; HALF, where a tap on a route opens it, adds the
  * claim, the profile and the hint, which a placed point swaps for the point
  * header, the sheet rising to it (`data-sheet-half` on each, SNOW-1351); and
  * FULL is the terrain data (`[data-route-terrain]`, SNOW-1146; a staff
@@ -332,12 +333,17 @@
   /**
    * Fit the menu to the open route.
    *
-   * Every item is an owner action, so the whole menu shows only for a
-   * route this visitor owns: a pending share, with no uuid, has none.
+   * The menu shows for every route: Centre on route is anyone's (SNOW-1524).
+   * The other items are owner actions (`data-route-rail-owner`), shown only
+   * for a route this visitor owns: a pending share and an SAC tour not yet
+   * saved, with no uuid, keep Centre alone.
    */
   function fillMenu() {
     var owned = !!current.uuid;
-    if (actionsEl) actionsEl.hidden = !owned;
+    if (actionsEl) actionsEl.hidden = false;
+    rail.querySelectorAll('[data-route-rail-owner]').forEach(function (item) {
+      /** @type {HTMLElement} */ (item).hidden = !owned;
+    });
     if (!owned) return;
     if (planTripEl && PLAN_TRIP_URL) {
       planTripEl.setAttribute(

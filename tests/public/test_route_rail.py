@@ -100,7 +100,32 @@ class TestTheRailShipsWithTheMap:
         """The identity block opens with the ``Route`` eyebrow (SNOW-1045)."""
         rail = _rail(_home(client))
 
-        assert re.search(r'id="route-rail-eyebrow"\s*>\s*Route\s*<', rail)
+        eyebrow = re.search(r'<p\b[^>]*id="route-rail-eyebrow"[^>]*>\s*Route\s*<', rail)
+        assert eyebrow is not None
+        assert 'data-testid="sheet-kind"' in eyebrow.group(0)
+
+    def test_the_header_is_every_object_sheets(self, client: Client) -> None:
+        """SNOW-1524: tile, kind label, name, one detail line, the menu, ×."""
+        rail = _rail(_home(client))
+
+        assert 'data-testid="route-tile"' in rail
+        assert (
+            rail.index('data-testid="route-tile"')
+            < rail.index('id="route-rail-eyebrow"')
+            < rail.index("data-route-rail-name")
+            < rail.index("data-route-rail-meta")
+            < rail.index("data-overflow-menu")
+            < rail.index("data-route-rail-close")
+        )
+        title = re.search(r"<h2\b[^>]*data-route-rail-title[^>]*>", rail)
+        assert title is not None
+        assert "text-lg" in title.group(0)
+
+    def test_the_meta_line_is_not_its_own_peek(self, client: Client) -> None:
+        """SNOW-1524: the rail peeks at the shared height, like every sheet."""
+        meta = re.search(r"<p\b[^>]*data-route-rail-meta[^>]*>", _rail(_home(client)))
+        assert meta is not None
+        assert "data-sheet-peek" not in meta.group(0)
 
     def test_it_is_one_column_name_meta_then_profile(self, client: Client) -> None:
         """SNOW-1065: one layout at every width — title, subtitle, lane."""
@@ -305,6 +330,28 @@ class TestTheActionsAreAMenu:
             exact = re.compile(rf"{hook}(?=[\s=>])")
             assert exact.search(menu.group(0))
             assert not exact.search(outside)
+
+    def test_no_bullseye_beside_the_menu(self, client: Client) -> None:
+        """SNOW-1524: the header holds one action; Centre is in the menu."""
+        rail = _rail(_home(client))
+        menu = _MENU_RE.search(rail)
+        assert menu is not None
+
+        outside = rail.replace(menu.group(0), "")
+        assert "data-route-rail-centre" not in outside
+        assert "data-route-rail-centre" in menu.group(0)
+
+    def test_centre_on_route_leads_the_menu_for_everyone(self, client: Client) -> None:
+        """Centre is anyone's: it carries no owner hook, and comes first."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+
+        items = re.findall(r"<li\b[^>]*>", menu.group(0))
+        assert "data-route-rail-owner" not in items[0]
+        assert all("data-route-rail-owner" in item for item in items[1:])
+        assert menu.group(0).index("Centre on route") < menu.group(0).index(
+            "Plan a trip"
+        )
 
     def test_the_order_is_the_routes_rows(self, client: Client) -> None:
         """Plan a trip → Share → Rename → Delete (SNOW-1095)."""
