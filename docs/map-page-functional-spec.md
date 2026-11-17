@@ -48,12 +48,12 @@ bulletin" link — is gone: a region tap opened nothing on a desktop while a
 resort or a weather tap opened the panel, which read as two maps. With
 the dropdown gone the chip was a label, so it is not drawn on any width
 now (see below) and the sheet is the surface that names what is selected. It slides up from the foot and opens
-at **peek**, one compact row in the manner of Google Maps' peek: the
-danger tile, the region's name, and under it the search row's flag and
-region code with the day's level and the area name (no date — the date
-control says that), beside the pin and download controls at 32px and the
-×. Peek keeps the selected ground in view; that was the complaint that
-removed the old popup. Under the peek row is the bulletin page's own body
+at **half** (SNOW-1524, as every object sheet does: a tap shows the day's
+bulletin at once). Its **peek** is the header every object sheet draws:
+the danger tile, the "Avalanche region" kind line, the region's name and
+under it where the region is, then one "…" menu (Save, Download, Share)
+and the ×. Share hands over the region's evergreen page, which always
+shows its latest bulletin. Under the peek row is the bulletin page's own body
 for the day (SNOW-1164, [why](decisions/the-sheet-is-the-page.md)):
 **half** shows where the region is and the top of it, **full** scrolls the
 whole of it — the day summary, the risk profile, the problems, the
@@ -62,7 +62,7 @@ desktop the same body scrolls inside the panel. There is no link on to
 the bulletin page: the sheet is the page. A
 day with no bulletin has nothing for full to reveal, so the sheet stops at
 half. While it is open it follows the selection and the
-day, and deselecting the region closes it. Its pin and download buttons
+day, and deselecting the region closes it. Its menu's Save and Download
 press the ribbon's roundels, so each keeps one owner.
 
 **The top row is search** (Hugo, 16 Oct 2026 on a phone; SNOW-1173 on a
@@ -246,7 +246,8 @@ return to it across sessions. It is the user's own private data.
   (SNOW-1100 on a phone; SNOW-1519 on a desktop, which retired the small
   popup that held only the name and when it was saved). On a desktop it is
   the inset panel docked left under the search pill, with no detents, as
-  a resort's is; on a phone (below 640px) it opens at peek:
+  a resort's is; on a phone (below 640px) it opens at half (SNOW-1524),
+  under the header every object sheet draws:
   the region's danger tile, the pin's name over the region's code, level
   and name, the panel row's own "…" menu (Share → Rename → Delete, acting
   from inside the sheet) and the ×. Half adds the day's weather at the
@@ -307,7 +308,7 @@ users. They are shown as reference, not as authoritative geography.
   its sheet is open; closing the sheet or opening another place removes
   it, unless it is saved. Search finds any resort. Tapping a drawn dot
   opens the **place sheet** (SNOW-1100; on every width since SNOW-1161,
-  which retired the desktop resort popup): at peek on a phone — the danger
+  which retired the desktop resort popup): at half on a phone (SNOW-1524) — the danger
   tile (an outlined "–" on a day with no bulletin), the resort's name over
   its region, the Save star and the × — and under it the resort page's own
   body for the scrubbed day (SNOW-1164,

@@ -1,17 +1,18 @@
 {% load i18n components snowdesk_time %}
 {% comment %}
 public/partials/_region_sheet_peek.html — the region sheet's PEEK row: the
-danger tile, the name, the pin and download proxies and
-the ×, over the region's breadcrumb (SNOW-1098; its own partial since
-2026-10-19).
+danger tile, the kind line, the name and the region's breadcrumb, then the
+"…" menu (Save, Download, Share) and the × (SNOW-1098; its own partial
+since 2026-10-19; one header with every object sheet since SNOW-1524).
 
 SNOW-1234 put the breadcrumb in the peek (Hugo, 25 Oct: "I want the peek
 to be meaningful"). At its lowest the sheet says what was tapped and where
 it is: the level, the name, and Switzerland › Valais › Lower Valais. The
-breadcrumb is one truncated line so a long sub-region name cannot grow the
-peek. The full-width "Data from <day>" row that followed it went on
-29 Oct 2026 (Hugo: "Date is everywhere on the page"); the body's dated
-section headers name the day (includes/_dated_eyebrow.html).
+breadcrumb is one truncated line under the name, the header's one detail
+line (SNOW-1524), so a long sub-region name cannot grow the peek. The
+full-width "Data from <day>" row that followed it went on 29 Oct 2026
+(Hugo: "Date is everywhere on the page"); the body's dated section headers
+name the day (includes/_dated_eyebrow.html).
 
 Rendered twice, so the row the reader first sees and the row the body
 brings are the same markup and the sheet does not change height when the
@@ -39,6 +40,8 @@ Context:
   day_rating   — RegionDayRating for the day, or None.
   covered      — Whether any provider ever rates this region (SNOW-1196).
   country_name — "Switzerland" and so on (absent when blank).
+  share_url    — the region's evergreen page, absolute, for the menu's
+                 Share (absent when blank, which renders Share disabled).
   blank        — True for the template copy. Its breadcrumb is a blank
                  line of the same height, because the page holds no
                  sub-region names to fill it from; the body brings them,
@@ -66,32 +69,35 @@ Context:
                 >
                     {{ region.name }}
                 </h2>
-                {# SNOW-1196: a region no provider rates says so in the peek, so its #}
-                {# "–" does not read as a day without a bulletin.                   #}
-                {% if not blank and covered is False %}
-                    <p class="text-sm text-text-3" data-testid="region-sheet-not-forecast">
-                        {% trans "Not forecast" %}
-                    </p>
-                {% endif %}
+                {# The one detail line (SNOW-1524): where the region is        #}
+                {# (SNOW-1234), led by "Not forecast" for a region no provider  #}
+                {# rates (SNOW-1196), so its "–" does not read as a day without #}
+                {# a bulletin. One truncated line, so a long sub-region name    #}
+                {# cannot grow the header.                                       #}
+                <p class="truncate text-sm text-text-2" data-testid="region-sheet-breadcrumb">
+                    {% if blank %}
+                        &nbsp;
+                    {% else %}
+                        {% if covered is False %}
+                            <span
+                                class="text-text-3"
+                                data-testid="region-sheet-not-forecast"
+                            >{% trans "Not forecast" %}</span>
+                            <span aria-hidden="true">·</span>
+                        {% endif %}
+                        {{ country_name }}
+                        <span aria-hidden="true">›</span>
+                        {{ region.subregion.major.name_en|default:region.subregion.major.name_native }}
+                        <span aria-hidden="true">›</span>
+                        {{ region.subregion.name_en|default:region.subregion.name_native }}
+                    {% endif %}
+                </p>
             </div>
-            <button
-                type="button"
-                data-region-sheet-proxy="map-region-pin-control"
-                aria-label="{% trans 'Pin this region' %}"
-                title="{% trans 'Pin this region' %}"
-                class="{% roundel_classes %}"
-            >
-                {% include "includes/_icon_favourite.html" with size=18 only %}
-            </button>
-            <button
-                type="button"
-                data-region-sheet-proxy="map-download-control"
-                aria-label="{% trans 'Download this region' %}"
-                title="{% trans 'Download this region' %}"
-                class="{% roundel_classes %}"
-            >
-                {% include "includes/_icon_download_arrow.html" with size=18 only %}
-            </button>
+            {# Save, Download and Share: three actions, so one "…" menu        #}
+            {# (design-system rule 5; SNOW-1524 replaced the pin and download  #}
+            {# roundels). The items are _region_sheet_menu_items.html's.       #}
+            {% trans "Region actions" as region_actions_label %}
+            {% include "includes/_overflow_menu.html" with trigger_id="region-sheet-actions" menu_id="region-sheet-actions-menu" trigger_label=region_actions_label items_template="public/partials/_region_sheet_menu_items.html" %}
             <button
                 type="button"
                 data-action="dismiss"
@@ -101,17 +107,5 @@ Context:
                 {% include "includes/_icon_close.html" only %}
             </button>
         </div>
-        {# Where the region is, inside the peek (SNOW-1234). #}
-        <p class="mt-3 truncate text-sm text-text-2" data-testid="region-sheet-breadcrumb">
-            {% if blank %}
-                &nbsp;
-            {% else %}
-                {{ country_name }}
-                <span aria-hidden="true">›</span>
-                {{ region.subregion.major.name_en|default:region.subregion.major.name_native }}
-                <span aria-hidden="true">›</span>
-                {{ region.subregion.name_en|default:region.subregion.name_native }}
-            {% endif %}
-        </p>
     </div>
 </div>

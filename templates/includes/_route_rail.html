@@ -9,10 +9,12 @@ A RAIL is the card pinned top-left while a route is open
 (docs/glossary.md). There is one: SNOW-1065 retired rail two. Top to
 bottom it reads:
 
-  the HEADER — the route's NAME as the title and its META LINE as the
-          subtitle, the routes list's own format and strings ("12.9km ·
-          337m ↑ · 1906m ↓ · 2h51m", routes/partials/_route.html), the
-          time only when the recording has one;
+  the HEADER — every object sheet's (SNOW-1524): the route tile, the
+          "Route" kind line, the route's NAME as the title and its META
+          LINE as the one detail line, the routes list's own format and
+          strings ("12.9km · 337m ↑ · 1906m ↓ · 2h51m",
+          routes/partials/_route.html), the time only when the recording
+          has one; then the "…" menu and the ×;
   the LANE — the profile, below;
   the HINT — "Tap or drag the profile to view terrain data", until a
           point is placed;
@@ -21,9 +23,10 @@ bottom it reads:
           wheel clears the point.
 
 ON A PHONE THE THREE SHEET STATES ARE THREE DEPTHS of that list
-(2026-10-18; re-cut 2026-10-31, Hugo): PEEK, the minimised state, ends
-under the meta line, so the route stays open with its title and figures
-and the map gets the rest; HALF, the state a tap on a route opens, adds
+(2026-10-18; re-cut 2026-10-31, Hugo): PEEK, the minimised state, is the
+one peek height every sheet shares (--map-sheet-peek; SNOW-1524 dropped
+the meta line's own ``data-sheet-peek``), so the route stays open with its
+title and the map gets the rest; HALF, the state a tap on a route opens, adds
 the claim, the profile and the hint, which a placed point swaps for the
 point header, the sheet rising to it (SNOW-1351; a point placed at peek
 raises the sheet to half); FULL adds
@@ -71,11 +74,14 @@ opening a route or placing a point changes only what the panel says (static/css/
 keeps a press on the rail from counting as a click outside an open map
 sheet (static/js/map_sheet.js excludes #map).
 
-THE ACTIONS ARE A MENU. Four actions in a restricted area collapse into
-the "…" menu (design-system rule 5): the routes row's own four in its
-order — includes/_route_rail_menu_items.html. All four are owner actions,
-so a pending share has no menu. A Terrain item led them and opened the
-route detail sheet until SNOW-1095 removed both.
+THE ACTIONS ARE A MENU. Five actions in a restricted area collapse into
+the "…" menu (design-system rule 5): Centre on route, then the routes
+row's own four in its order — includes/_route_rail_menu_items.html. Centre
+on route sat beside the menu as a bullseye until SNOW-1524 made the header
+every object sheet's, with one action. It is anyone's; the other four are
+owner actions, so a pending share or an SAC tour not yet saved keeps
+Centre alone. A Terrain item led them and opened the route detail sheet
+until SNOW-1095 removed both.
 
 ITS OWN CLOSE, BECAUSE ITS LIFETIME IS ITS OWN. The rail opens on a tap
 and is not a map sheet, so it cannot borrow a sheet's dismissal. The × beside the menu is the one control
@@ -110,7 +116,6 @@ Context:
 {% trans "Route" as route_rail_eyebrow %}
 {% trans "Route actions" as route_rail_menu_label %}
 {% trans "Close the route profile" as route_rail_close_label %}
-{% trans "Centre on route" as route_rail_centre_label %}
 <section
     id="route-rail"
     data-route-rail
@@ -153,60 +158,47 @@ Context:
     {# SNOW-1099: on a phone this block is the sheet's drag header — the #}
     {# profile below it never drags, so a tap there still places a point. #}
     <div data-row-renameable data-sheet-drag class="min-w-0">
-        <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-                {% include "includes/_eyebrow.html" with text=route_rail_eyebrow tag="h2" heading_id="route-rail-eyebrow" class_extra="truncate" %}
-            </div>
-            <div class="-mr-3 -mt-3 flex flex-none items-start">
-                {# Centre on route (Hugo, 2026-10-31): with no point, frames   #}
-                {# the whole route; with a point, centres it in the VISIBLE    #}
-                {# map at z14, where the line shows its slope classes, if the  #}
-                {# map is further out (map.js, snowdesk:route-rail-centre).    #}
-                {% if not static %}
-                    <button
-                        type="button"
-                        data-route-rail-centre
-                        aria-label="{{ route_rail_centre_label }}"
-                        title="{{ route_rail_centre_label }}"
-                        class="{% icon_button_classes %}"
-                    >
-                        {% include "includes/_icon_bullseye.html" only %}
-                    </button>
-                {% endif %}
-                <div data-route-rail-actions>
-                    {% include "includes/_overflow_menu.html" with trigger_id="route-rail-menu-trigger" menu_id="route-rail-menu" trigger_label=route_rail_menu_label items_template="includes/_route_rail_menu_items.html" %}
-                </div>
-                <button
-                    type="button"
-                    data-route-rail-close
-                    aria-label="{{ route_rail_close_label }}"
-                    class="{% icon_button_classes %}"
+        {# The header every object sheet draws (SNOW-1524): the route's    #}
+        {# tile, the "Route" kind line above the name, the meta line as   #}
+        {# the one detail line, then the "…" menu and the ×. Centre on    #}
+        {# route is the menu's first item, so the row holds one action.   #}
+        <div class="flex items-center gap-4">
+            {% include "includes/_resort_tile.html" with kind="route" only %}
+            <div class="min-w-0 flex-1">
+                {% include "includes/_eyebrow.html" with text=route_rail_eyebrow tag="p" heading_id="route-rail-eyebrow" data_testid="sheet-kind" only %}
+                {# The route's name, wrapping only where it must (SNOW-1354: a  #}
+                {# long SAC name). A saved SAC copy's "SAC guide ↗" pill       #}
+                {# follows the name (route_rail.js).                            #}
+                <h2 data-route-rail-title class="break-words text-lg font-semibold leading-tight text-text-1">
+                    <span data-row-label data-route-rail-name></span>
+                </h2>
+                <input
+                    type="text"
+                    data-row-rename-input
+                    hidden
+                    maxlength="{{ route_name_max_length }}"
+                    aria-label="{% trans 'Route name' %}"
+                    class="w-full rounded-tag border border-border bg-card px-2 py-1 text-sm text-text-1"
                 >
-                    {% include "includes/_icon_close.html" only %}
-                </button>
+                {# The meta line, the header's one detail line: the route's,   #}
+                {# in the routes list's format. Filled by route_rail.js.       #}
+                <p data-route-rail-meta class="truncate text-sm text-text-2"></p>
             </div>
+            {# Every route has the menu: Centre on route is anyone's, and     #}
+            {# route_rail.js hides the owner-only items for a route the       #}
+            {# visitor does not own (SNOW-1524).                              #}
+            <div data-route-rail-actions class="flex-none">
+                {% include "includes/_overflow_menu.html" with trigger_id="route-rail-menu-trigger" menu_id="route-rail-menu" trigger_label=route_rail_menu_label items_template="includes/_route_rail_menu_items.html" %}
+            </div>
+            <button
+                type="button"
+                data-route-rail-close
+                aria-label="{{ route_rail_close_label }}"
+                class="{% icon_button_classes extra='-mr-3' %}"
+            >
+                {% include "includes/_icon_close.html" only %}
+            </button>
         </div>
-        {# The route's name, the full width of the panel under the icon   #}
-        {# row, wrapping only where it must (SNOW-1354: beside the icons, #}
-        {# and balanced, a long SAC name took three lines). A saved SAC   #}
-        {# copy's "SAC guide ↗" pill follows the name (route_rail.js).    #}
-        <p data-route-rail-title class="mt-1 text-sm font-semibold text-text-1">
-            <span data-row-label data-route-rail-name></span>
-        </p>
-        <input
-            type="text"
-            data-row-rename-input
-            hidden
-            maxlength="{{ route_name_max_length }}"
-            aria-label="{% trans 'Route name' %}"
-            class="mt-1 w-full rounded-tag border border-border bg-card px-2 py-1 text-sm text-text-1"
-        >
-        {# The meta line: the route's, in the routes list's format.       #}
-        {# Filled by static/js/route_rail.js.                             #}
-        {# PEEK shows the title and the meta line (data-sheet-peek,        #}
-        {# Hugo, 2026-10-31): minimised, the panel keeps the route open    #}
-        {# with its title and figures and gives the rest to the map.       #}
-        <p data-route-rail-meta data-sheet-peek class="mt-1 font-mono text-meta text-text-2"></p>
         {# A pending share's Save — filled by static/js/route_rail.js with   #}
         {# the control map.js builds, and hidden for an owned route.         #}
         <div data-route-rail-claim hidden></div>

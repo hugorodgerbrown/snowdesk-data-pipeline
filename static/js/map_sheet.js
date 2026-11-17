@@ -64,9 +64,10 @@
  *     element or the content's end, capped at half the screen, FULL to the
  *     content's end, capped at the room under the date row;
  *   - lets the handle and any ``data-sheet-drag`` header drag it, and on
- *     release settles at the detent ``pwaSheetDetentsCore.settle`` picks
- *     from the release height and velocity — or closes it, for a drag below
- *     the lowest detent;
+ *     release settles at the detent ``pwaSheetDetentsCore.settle`` picks:
+ *     one level up or down from the detent the drag began at, in the
+ *     drag's direction (a flick's own, when it is one; SNOW-1524) — or
+ *     closes it, for a drag down from the lowest detent;
  *   - lets a finger anywhere on the body drag it too (Hugo, 25 Oct 2026),
  *     as Google and Apple Maps do: below the tallest detent an up or down
  *     drag moves the sheet, while a sideways one is left to the content;
@@ -693,7 +694,7 @@
 
     /** @type {string|null} */
     var current = null;
-    /** @type {{ id: number, startX: number, startY: number, startHeight: number, moved: boolean, body: boolean, samples: Array<{t: number, h: number}> }|null} */
+    /** @type {{ id: number, startX: number, startY: number, startHeight: number, startDetent: string|null, moved: boolean, body: boolean, samples: Array<{t: number, h: number}> }|null} */
     var drag = null;
     var suppressClick = false;
     // When a body drag ended: the click that follows it is swallowed.
@@ -1232,6 +1233,9 @@
         startX: event.clientX,
         startY: event.clientY,
         startHeight: startHeight,
+        // The detent the drag leaves, which settle() steps one level from
+        // in the drag's direction (SNOW-1524).
+        startDetent: current,
         moved: false,
         body: body,
         samples: [{ t: now, h: startHeight }],
@@ -1298,6 +1302,11 @@
         heights: heights(),
         height: last.h,
         velocity: event.type === 'pointercancel' ? 0 : velocity,
+        // Directional settling is for object sheets only (SNOW-1524's scope
+        // leaves the Saved, Today and roundel cards alone): a card passes no
+        // start, so it keeps the nearest-detent rule.
+        start: card ? undefined : finished.startDetent,
+        startHeight: card ? undefined : finished.startHeight,
       });
       if (next === 'close') {
         if (opts.onClose) opts.onClose();

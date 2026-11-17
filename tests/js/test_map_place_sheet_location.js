@@ -29,7 +29,7 @@ document.body.innerHTML = `
        data-location-sheet-url="/partials/place-sheet/location/"></div>
   <button id="favourite-add-btn" data-saved-choice="places" data-favourite-create-url="/favourites/create/"></button>
   <div id="place-sheet" data-overlay hidden tabindex="-1"
-       data-detents="peek,half,full" data-detent-initial="peek">
+       data-detents="peek,half,full" data-detent-initial="half">
     <button type="button" data-sheet-handle aria-label="Resize panel"></button>
   </div>
   <template id="sheet-playback-band-template"><div role="status"><p>Playback in progress</p></div></template>

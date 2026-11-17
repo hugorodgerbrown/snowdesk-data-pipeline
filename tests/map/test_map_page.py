@@ -1463,6 +1463,61 @@ def test_rest_zones_layer_renders_once_behind_the_flag() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("sheet_id", ["weather-sheet", "rest-zone-sheet"])
+def test_object_sheets_open_at_half(sheet_id: str) -> None:
+    """SNOW-1524: a weather point and a rest zone open at half on a phone."""
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    sheet = re.search(rf'<[^>]*id="{sheet_id}"[^>]*>', content)
+    assert sheet is not None
+    assert 'data-detents="peek,half,full"' in sheet.group(0)
+    assert 'data-detent-initial="half"' in sheet.group(0)
+
+
+@pytest.mark.django_db
+def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
+    """SNOW-1524: a tile, the "Wildlife rest zone" kind line, the name and
+    one detail line, then the ×, as every object sheet draws them.
+    """
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    match = re.search(
+        r'<template id="rest-zone-body-template">(.*?)</template>', content, re.S
+    )
+    assert match is not None
+    body = match.group(1)
+    assert 'data-testid="rest-zone-tile"' in body
+    kind = body[body.index('data-testid="sheet-kind"') :]
+    assert "Wildlife rest zone" in kind[: kind.index("</p>")]
+    assert (
+        body.index('data-testid="rest-zone-tile"')
+        < body.index('data-testid="sheet-kind"')
+        < body.index("data-rest-zone-name")
+        < body.index('data-testid="rest-zone-detail"')
+        < body.index('data-action="dismiss"')
+    )
+
+
+@pytest.mark.django_db
+def test_rest_zone_mid_ends_under_the_period_and_restriction() -> None:
+    """SNOW-1524: mid is set per kind; a rest zone's stops above its rules
+    link and credit, which full adds.
+    """
+    with override_flag("route_drawing", active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    match = re.search(
+        r'<template id="rest-zone-body-template">(.*?)</template>', content, re.S
+    )
+    assert match is not None
+    body = match.group(1)
+    marker = re.search(r"<dl\b[^>]*data-sheet-half[^>]*>", body)
+    assert marker is not None
+    assert body.count("data-sheet-half") == 1
+    assert body.index("data-rest-zone-period") < body.index("data-rest-zone-rules")
+    assert marker.start() < body.index("data-rest-zone-period")
+
+
+@pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_layers_menu_marks_its_zoom_limited_rows() -> None:
     """SNOW-1280: each zoom-limited row carries its gate key and an empty,

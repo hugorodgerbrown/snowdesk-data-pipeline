@@ -413,7 +413,8 @@ The `favourites-pin` layer is a `symbol` layer rendering a `★` glyph (no
 sprite image needed) plus a zoom-banded `favourites-label` showing each
 pin's name; tapping an *existing* pin calls map.js's `activateFavourite`,
 which opens the place sheet (`window.pwaPlaceSheet.open({kind: 'favourite',
-…})`, `static/js/map_place_sheet.js`) on every width: at peek on a phone,
+…})`, `static/js/map_place_sheet.js`) on every width: at half on a phone
+(SNOW-1524; at peek until then),
 as the inset panel docked left on a desktop (SNOW-1519). The body is
 `apps/map/place_sheet.py`'s `favourite_sheet_partial`, with the panel row's
 "…" menu (Share → Rename → Delete). The desktop's anchored MapLibre popup

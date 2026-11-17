@@ -4178,6 +4178,9 @@ msgstr ""
 msgid "Could not share this pin."
 msgstr ""
 
+msgid "Could not share this region."
+msgstr ""
+
 msgid "Could not rename this pin — please try again."
 msgstr ""
 
@@ -10952,6 +10955,9 @@ msgid "Route"
 msgstr ""
 
 msgid "Route actions"
+msgstr ""
+
+msgid "Region actions"
 msgstr ""
 
 msgid "Close the route profile"

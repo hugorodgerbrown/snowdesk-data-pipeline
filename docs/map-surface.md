@@ -79,8 +79,8 @@ map click dispatcher"). It stops at the first rule that claims the tap:
 4. **A route is open**: the tap closes the route rail. On a resort pin it
    also opens that resort, as rule 5 would; anywhere else it does nothing
    more, since it was aimed at leaving the route, not at a region.
-5. **On a resort pin**: the resort's place sheet opens — at peek on a
-   phone, as the inset panel on a desktop (SNOW-1161, which retired the
+5. **On a resort pin**: the resort's place sheet opens — at half on a
+   phone (SNOW-1524, as every object sheet does), as the inset panel on a desktop (SNOW-1161, which retired the
    resort popup). A resort reached from search, from the region sheet's
    "Resorts in this region" or from the resort page's "See on the map"
    opens the same sheet, after flying to the pin

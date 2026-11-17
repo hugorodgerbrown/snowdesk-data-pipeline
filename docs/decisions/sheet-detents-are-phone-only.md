@@ -1,8 +1,8 @@
 ---
 name: sheet-detents-are-phone-only
-description: Phone sheet detents (_overlay_sheet.html detents, data-sheet-detents, bindDetents); forms take none; sheet covers, never moves, map controls
+description: Phone sheet detents (detents, bindDetents, settle); a drag steps one detent its way; forms take none; sheet covers map controls
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # Sheet detents are phone-only, and forms take none
@@ -68,9 +68,24 @@ gesture they may have meant as a scroll. A form is a task that ends with a
 submit or a cancel, not an object that can be glanced at, so it has no
 summary to peek with either.
 
-**Why the rules are a separate core.** The settle rule (nearest detent to
-the release height projected by its velocity, close below half the lowest)
-is pure arithmetic, so it lives in `static/js/sheet_detents_core.js` under
+**Why a drag steps one detent in its direction** (SNOW-1524; Hugo,
+16 Nov 2026: "dragging moves up or down"). `settle()` takes the detent the
+drag began at and the height it began at, and moves one reachable detent
+up for a drag up and one down for a drag down, wherever the finger let
+go. A flick faster than `FLICK_VELOCITY` (0.5 px/ms) goes its own way, over
+the drag's. A release where it began, with no flick, stays put. Down from
+the lowest reachable detent closes the sheet when the release projected by
+its velocity falls below half that detent; a shorter tug snaps back.
+Reserved detents are not passed in, so a drag steps over them. Until then
+the sheet settled at the detent nearest the projected release, so a drag
+that stopped short of halfway landed back where it began and read as a
+sheet that would not move. A caller that passes no start keeps that rule:
+the "?" menu's close test, and every card (`data-sheet-card`: the Saved
+sheets and Today), whose drag SNOW-1524's scope left as it was. Directional
+settling is for object sheets, the ones opened from the map.
+
+**Why the rules are a separate core.** The settle rule (above) is pure
+arithmetic, so it lives in `static/js/sheet_detents_core.js` under
 `// @ts-check` and is tested in Vitest, and `map_sheet.js`'s `bindDetents`
 only binds it to pointer events. Without the core on the page,
 `bindDetents` returns null and the sheet behaves exactly as before.
@@ -89,8 +104,8 @@ only binds it to pointer events. Without the core on the page,
   page's body in it ([`the-sheet-is-the-page`](the-sheet-is-the-page.md))
   ([`the-map-opens-a-resort-in-the-sheet`](the-map-opens-a-resort-in-the-sheet.md)).
   A saved pin's place sheet follows since SNOW-1519, which retired its
-  desktop popup; a pin's `data-detent-initial="peek"` is read on a phone
-  only.
+  desktop popup. Its opening detent, half like every object sheet's since
+  SNOW-1524 (peek until then), is read on a phone only.
 - The region sheet opens on a desktop too since SNOW-1173, which retired
   the region chip's dropdown panel: a region tap there opened nothing while
   a resort or a weather symbol opened the inset panel. It is the same inset
@@ -142,12 +157,17 @@ only binds it to pointer events. Without the core on the page,
   a clipped header would leave the terrain slope line that opens FULL out
   of reach. The peek covers
   locate, so the whole bottom-right column is hidden under it.
+- Every object sheet opens at HALF since SNOW-1524 (the surfaces'
+  `initial`; `map_place_sheet.js` no longer opens a saved pin at PEEK), so
+  a tap shows what it asked for. PEEK is the header; the handle steps
+  half → full → peek → half.
 - The place sheet (SNOW-1100, resort and saved pins) stops HALF under the
   day's weather: the level is already on the peek row, so the weather is
   what HALF adds, and the problems wait for FULL. It drops FULL only when
   it has nothing for it (no weather, no links, no rating).
-- The weather sheet (SNOW-1101) peeks at the day's line, adds the rest
-  of the card at HALF (ending under `data-sheet-half`), and the day's
+- The weather sheet (SNOW-1101) peeks at its header (the day's
+  condition its detail line since SNOW-1524), adds the day and the week at
+  HALF (ending under `data-sheet-half`), and the day's
   meteogram at FULL. It narrows to `peek,half` for a row with no hourly
   series and to `peek` for a day with no row. Its loading and failure
   lines are `data-sheet-peek` and are painted before the sheet opens,
@@ -164,4 +184,5 @@ only binds it to pointer events. Without the core on the page,
   steps and settles only among the others, and only `set` opens the
   reserved one. The route panel reserves FULL, its terrain data, so only
   the terrain slope line reveals it. It opens at HALF and peeks at its
-  title and figures row (Hugo, 2026-10-31).
+  header at the one peek height every sheet shares (Hugo, 2026-10-31;
+  SNOW-1524 dropped the meta line's own `data-sheet-peek`).

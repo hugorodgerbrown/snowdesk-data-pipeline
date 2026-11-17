@@ -12,18 +12,34 @@ SNOW-1177: a resort's tile draws the gondola cabin (``_icon_resort.html``),
 the glyph its search row clones; a saved pin keeps the placemark, because a
 saved pin is any point the reader chose, not a resort.
 
+SNOW-1524: every object sheet leads with a tile of one size, so the route
+panel (``_route_rail.html``) and the rest-zone sheet
+(``_rest_zones_surface.html``) take this one too, with their own glyphs:
+the route line (``_icon_route.html``) and the struck-through ring
+(``_icon_rest_zone.html``); a weather point with no reading for the day,
+which has no condition symbol to lead with, the cloud (``_icon_cloud.html``).
+These are map objects as a place is, so they share the place's round shape
+rather than a region's square.
+
 Context:
-    kind : str — "resort" for the cabin; anything else (the place sheet
-           passes "favourite") keeps the placemark.
+    kind : str — "resort" for the cabin, "route" for the route line,
+           "rest_zone" for the ring, "weather" for the cloud; anything else (the place sheet passes
+           "favourite") keeps the placemark.
 Decorative: the name beside it says what it is.
 {% endcomment %}
 <span
     class="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full bg-card-hover text-text-1"
     aria-hidden="true"
-    data-testid="resort-tile"
+    data-testid="{% if kind == 'route' %}route-tile{% elif kind == 'rest_zone' %}rest-zone-tile{% elif kind == 'weather' %}weather-tile{% else %}resort-tile{% endif %}"
 >
     {% if kind == "resort" %}
         {% include "includes/_icon_resort.html" with size=16 only %}
+    {% elif kind == "route" %}
+        {% include "includes/_icon_route.html" with size=16 only %}
+    {% elif kind == "rest_zone" %}
+        {% include "includes/_icon_rest_zone.html" with size=16 only %}
+    {% elif kind == "weather" %}
+        {% include "includes/_icon_cloud.html" with size=16 only %}
     {% else %}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />

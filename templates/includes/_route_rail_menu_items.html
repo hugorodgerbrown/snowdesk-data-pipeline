@@ -1,7 +1,8 @@
 {% load i18n %}
 {% comment %}
-includes/_route_rail_menu_items.html — the open route's four actions on
-rail one, as menu items (SNOW-1018).
+includes/_route_rail_menu_items.html — the open route's actions on the
+rail, as menu items (SNOW-1018): Centre on route, then the four owner
+actions.
 
 includes/_overflow_menu.html's `items_template` slot, reached from
 includes/_route_rail.html.
@@ -13,9 +14,16 @@ offers the same four things for the same route. Destructive stays last.
 The rail's own first item, Terrain, opened the route detail sheet until
 SNOW-1095 removed both.
 
-A PENDING SHARE KEEPS NOTHING. All four are owner-only endpoints
-addressed by a uuid a recipient is never handed, so static/js/route_rail.js
-hides the whole menu for a route without one.
+CENTRE ON ROUTE LEADS, FOR EVERY ROUTE (SNOW-1524). It was a bullseye
+beside the menu, the header's second action; the header every object sheet
+draws holds one, so it is the menu's first item, above a rule. It asks
+map.js to frame the route (``snowdesk:route-rail-centre``), which needs no
+owner, so a pending share and an SAC tour not yet saved keep it.
+
+THE OWNER ITEMS. The other four are owner-only endpoints addressed by a
+uuid a recipient is never handed, so each ``<li>`` carries
+``data-route-rail-owner`` and static/js/route_rail.js hides them for a
+route without one, leaving Centre on route alone in the menu.
 
 WHAT DIFFERS FROM THE ROW, AND WHY. The row is rendered server-side for
 one known route, so its items carry that route's uuid and its Delete is
@@ -37,6 +45,18 @@ their route in an aria-label because a list holds many, and the rail
 holds one, named in the heading beside the trigger.
 {% endcomment %}
 <li role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-route-rail-centre
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_bullseye.html" with size=17 only %}
+        {% trans "Centre on route" %}
+    </button>
+</li>
+<li data-route-rail-owner aria-hidden="true" class="my-1 border-t border-border"></li>
+<li data-route-rail-owner role="none">
     <a
         role="menuitem"
         data-route-rail-plan-trip
@@ -46,7 +66,7 @@ holds one, named in the heading beside the trigger.
         {% trans "Plan a trip" %}
     </a>
 </li>
-<li role="none">
+<li data-route-rail-owner role="none">
     <button
         type="button"
         role="menuitem"
@@ -57,8 +77,8 @@ holds one, named in the heading beside the trigger.
         {% trans "Share" %}
     </button>
 </li>
-<li aria-hidden="true" class="my-1 border-t border-border"></li>
-<li role="none">
+<li data-route-rail-owner aria-hidden="true" class="my-1 border-t border-border"></li>
+<li data-route-rail-owner role="none">
     <button
         type="button"
         role="menuitem"
@@ -70,7 +90,7 @@ holds one, named in the heading beside the trigger.
         {% trans "Rename" %}
     </button>
 </li>
-<li role="none">
+<li data-route-rail-owner role="none">
     <button
         type="button"
         role="menuitem"

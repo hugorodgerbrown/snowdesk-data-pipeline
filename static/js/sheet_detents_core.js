@@ -13,14 +13,23 @@
  * Vitest (tests/js/test_sheet_detents_core.js) and map_sheet.js only binds
  * them to pointer events.
  *
- * THE RULE. The sheet settles at the declared detent nearest to where it
- * would have come to rest had the flick carried on: the release height
- * projected forward by the release velocity over `PROJECTION_MS`. A slow
- * drag therefore lands on the nearest detent, and a quick flick carries past
- * a detent it was still short of — the behaviour readers know from Apple and
- * Google Maps. A projection that falls below `CLOSE_FRACTION` of the lowest
- * declared detent closes the sheet instead, which is how a drag down
- * dismisses it.
+ * THE RULE (SNOW-1524). A drag moves the sheet ONE detent in the direction
+ * it went, from the detent it started at: up a level for a drag up, down a
+ * level for a drag down, whatever height the finger let go at (Hugo,
+ * 16 Nov 2026: dragging moves up or down). The direction is the sign of
+ * the release height less the start detent's height, unless the release
+ * is a flick — faster than `FLICK_VELOCITY` — whose own direction wins, so
+ * a quick flick back against a long drag goes the way the finger last
+ * went. A release where it began, with no flick, stays put. Down from the
+ * lowest detent closes the sheet, but only when the release, projected
+ * forward by its velocity over `PROJECTION_MS`, falls below
+ * `CLOSE_FRACTION` of that detent: a short tug down snaps back. Detents a
+ * sheet cannot reach by a drag (the caller passes only the reachable ones)
+ * are stepped over.
+ *
+ * Until SNOW-1524 the sheet settled at the detent nearest the projected
+ * release, so a drag that stopped short landed back where it began; a
+ * caller that passes no `start` still gets that rule.
  *
  * Heights are in CSS pixels measured from the bottom of the sheet, so a
  * larger number is a taller sheet. Velocity is in pixels per millisecond and
@@ -46,6 +55,13 @@
    * away, so settling back up would fight them.
    */
   var CLOSE_FRACTION = 0.5;
+
+  /**
+   * A release faster than this, in px/ms, is a flick: its own direction
+   * decides where the sheet goes, over the drag's. About a screen a
+   * second — a deliberate throw, not the tail of a slow drag.
+   */
+  var FLICK_VELOCITY = 0.5;
 
   /**
    * The detents a sheet declares, in rising order, with unknown names and
@@ -121,26 +137,70 @@
    *   heights: Record<string, number>,
    *   height: number,
    *   velocity?: number,
+   *   start?: string|null,
+   *   startHeight?: number,
    * }} release
-   *   `detents` — the declared detents, rising.
-   *   `heights` — each declared detent's height in px.
+   *   `detents` — the detents a drag may reach, rising.
+   *   `heights` — each detent's height in px (the start's too, when it is
+   *     not one of `detents`).
    *   `height` — the sheet's height at release.
    *   `velocity` — px/ms at release, positive while growing; 0 if unknown.
-   * @returns {string|null} A declared detent name, `'close'`, or null when
-   *   nothing is declared.
+   *   `start` — the detent the drag began at. Without it the sheet settles
+   *     at the detent nearest the projected release (the rule before
+   *     SNOW-1524).
+   *   `startHeight` — the sheet's height when the drag began, which the
+   *     direction is measured from; the start detent's height without it.
+   * @returns {string|null} A detent name from `detents`, `'close'`, or null
+   *   when nothing is declared.
    */
   function settle(release) {
     var detents = release.detents;
     if (!detents.length) return null;
     var velocity = Number.isFinite(release.velocity) ? Number(release.velocity) : 0;
     var projected = release.height + velocity * PROJECTION_MS;
-
     var lowest = release.heights[detents[0]];
-    if (projected < lowest * CLOSE_FRACTION) return 'close';
+    var start = release.start || '';
+    var startAt = start ? ORDER.indexOf(start) : -1;
+    var startHeight = Number.isFinite(release.startHeight)
+      ? Number(release.startHeight)
+      : start ? release.heights[start] : NaN;
+    if (startAt === -1 || !Number.isFinite(startHeight)) return nearest(release, projected, lowest);
 
-    var best = detents[0];
+    var direction = Math.sign(release.height - startHeight);
+    if (Math.abs(velocity) >= FLICK_VELOCITY) direction = Math.sign(velocity);
+    if (direction === 0) {
+      return detents.indexOf(start) !== -1 ? start : nearest(release, release.height, lowest);
+    }
+
+    var above = detents.filter(function (name) {
+      return ORDER.indexOf(name) > startAt;
+    });
+    var below = detents.filter(function (name) {
+      return ORDER.indexOf(name) < startAt;
+    });
+    if (direction > 0) {
+      if (above.length) return above[0];
+      return detents.indexOf(start) !== -1 ? start : detents[detents.length - 1];
+    }
+    if (below.length) return below[below.length - 1];
+    // Down from the lowest detent: a close, unless the sheet was only tugged.
+    return projected < lowest * CLOSE_FRACTION ? 'close' : detents[0];
+  }
+
+  /**
+   * The detent nearest a height, or `'close'` below the close threshold —
+   * the settle rule for a release with no start detent.
+   *
+   * @param {{detents: Array<string>, heights: Record<string, number>}} release
+   * @param {number} projected
+   * @param {number} lowest The lowest detent's height.
+   * @returns {string}
+   */
+  function nearest(release, projected, lowest) {
+    if (projected < lowest * CLOSE_FRACTION) return 'close';
+    var best = release.detents[0];
     var bestDistance = Infinity;
-    detents.forEach(function (name) {
+    release.detents.forEach(function (name) {
       var distance = Math.abs(release.heights[name] - projected);
       if (distance < bestDistance) {
         best = name;
@@ -154,6 +214,7 @@
     ORDER: ORDER,
     PROJECTION_MS: PROJECTION_MS,
     CLOSE_FRACTION: CLOSE_FRACTION,
+    FLICK_VELOCITY: FLICK_VELOCITY,
     parseDetents: parseDetents,
     initialDetent: initialDetent,
     nextDetent: nextDetent,

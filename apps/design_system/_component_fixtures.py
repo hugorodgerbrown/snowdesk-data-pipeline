@@ -1058,6 +1058,14 @@ RESORT_TILE_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {"kind": "resort"},
     },
     {"caption": "A saved pin: the placemark", "context": {"kind": "favourite"}},
+    {
+        "caption": "A route: the route line (SNOW-1524)",
+        "context": {"kind": "route"},
+    },
+    {
+        "caption": "A wildlife rest zone: the struck-through ring (SNOW-1524)",
+        "context": {"kind": "rest_zone"},
+    },
 )
 
 EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (

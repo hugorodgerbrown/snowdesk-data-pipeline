@@ -2066,7 +2066,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The round tile a place (a resort or a saved pin) leads with, "
             "where a region leads with its square danger tile — the search "
             "rows' two shapes, carried onto the place sheet. A resort draws "
-            "the gondola cabin, a saved pin the placemark."
+            "the gondola cabin, a saved pin the placemark; the route panel "
+            "and the rest-zone sheet take it too, with their own glyphs."
         ),
         kind="components",
         partial="includes/_resort_tile.html",

@@ -8,7 +8,8 @@ The layers menu's "Wildlife rest zones" row (_map_embed.html) switches the
 layer; static/js/rest_zones.js draws FOEN's zones from z10 for the view and
 the map's day, and a tap inside one opens this sheet. The sheet is an
 object sheet like the place and weather sheets: docked left on a desktop,
-resting at peek on a phone, one open at a time.
+opening at half on a phone (SNOW-1524), one open at a time, with the
+header they all draw — a tile, the kind line, the name and one detail line.
 
 The body is a ``<template>`` the module clones per tap and fills from the
 tapped Feature's properties (``textContent`` only): the zone's name, whether
@@ -21,15 +22,19 @@ Context expected:
 {% endcomment %}
 <div id="rest-zones-config" hidden data-geojson-url="{% url 'api:rest_zones_geojson' %}"></div>
 {% trans "Wildlife rest zone" as rest_zone_sheet_aria_label %}
-{% include "includes/_overlay_sheet.html" with id="rest-zone-sheet" aria_label=rest_zone_sheet_aria_label detents="peek,half,full" initial="peek" side="left" %}
+{% include "includes/_overlay_sheet.html" with id="rest-zone-sheet" aria_label=rest_zone_sheet_aria_label detents="peek,half,full" initial="half" side="left" %}
 <template id="rest-zone-body-template">
     <div class="space-y-4" data-testid="rest-zone-sheet-body">
         <div data-sheet-peek data-sheet-drag>
             <div class="flex items-center gap-4">
+                {# The header every object sheet draws (SNOW-1524): the zone's #}
+                {# tile, the "Wildlife rest zone" kind line, the name, and one #}
+                {# detail line (binding or recommended · canton), then the ×.  #}
+                {% include "includes/_resort_tile.html" with kind="rest_zone" only %}
                 <div class="min-w-0 flex-1">
                     {% include "includes/_eyebrow.html" with tag="p" text=rest_zone_sheet_aria_label data_testid="sheet-kind" only %}
                     <h2 data-rest-zone-name class="break-words text-lg font-semibold leading-tight text-text-1"></h2>
-                    <p class="text-sm text-text-2">
+                    <p class="truncate text-sm text-text-2" data-testid="rest-zone-detail">
                         <span data-rest-zone-kind></span>
                         <span data-rest-zone-row>· <span data-rest-zone-canton></span></span>
                     </p>
@@ -45,7 +50,10 @@ Context expected:
             </div>
             <p data-rest-zone-status class="pt-2 text-sm font-medium text-text-1"></p>
         </div>
-        <dl class="space-y-3">
+        {# MID ends under the period and the restriction (SNOW-1524: mid #}
+        {# is set per kind, to fit what the sheet shows); FULL adds the   #}
+        {# rules link and the credit.                                      #}
+        <dl class="space-y-3" data-sheet-half>
             <div>
                 {% trans "Protected period" as rest_zone_period_label %}
                 {% include "includes/_meta_cell.html" with tag="dt" text=rest_zone_period_label only %}
