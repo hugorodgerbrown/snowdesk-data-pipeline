@@ -212,10 +212,10 @@ first item to show, and the "?" keeps going straight to help mode.
             {% comment %}
                 SNOW-1513: phone browser only (see the comment above). A
                 line, not a row, for SNOW-1503's reason: a row took the
-                phone card past half the screen.
+                phone card past half the screen. The bare label keeps it to
+                one line at any phone width.
             {% endcomment %}
             <p class="app-hidden pwa-install-phone-only text-center text-sm text-text-2">
-                {% trans "Snowdesk on your home screen?" %}
                 <button
                     type="button"
                     class="underline text-text-1 hover:text-text-2"
