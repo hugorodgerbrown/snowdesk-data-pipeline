@@ -156,7 +156,7 @@ class TestHomepage3dBranding:
         )
         card = self._card(body)
         assert "New · 3D" in card
-        assert "See the mountain before you go" in card
+        assert "3D visualisations (Switzerland only)" in card
         assert (
             "Tilt the map and the relief stands up: the bowls, ridges and couloirs "
             "your line crosses, with your own routes draped over the ground."
