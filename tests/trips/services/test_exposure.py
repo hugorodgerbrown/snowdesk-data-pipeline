@@ -242,10 +242,9 @@ class TestMeasure:
         assert (
             "111 m with no terrain data" in _measured(record, [_rule(3, [])]).sentence()
         )
-        assert (
-            "111 m has no terrain data"
-            in exposure.measure(record, [None, None]).sentence()
-        )
+        unrated = exposure.measure(record, [None, None])
+        assert isinstance(unrated, exposure.TrackExposure)
+        assert "111 m has no terrain data" in unrated.sentence()
 
     def test_no_slope_samples_is_none_with_a_reason(self) -> None:
         """A line never sampled has no exposure, and says why."""
