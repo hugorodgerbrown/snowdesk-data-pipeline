@@ -674,18 +674,23 @@ def test_the_done_roundel_whitens_the_glyph_it_shows() -> None:
 @pytest.mark.django_db
 def test_help_tour_reads_the_map_in_four_chapters() -> None:
     """
-    SNOW-1118: seven steps in four chapters, about the map before its buttons.
+    SNOW-1118: steps in four chapters, about the map before its buttons.
 
     The tour it replaced walked every control in the column in DOM order —
     thirteen steps that never said what the colours mean or that a region
     opens. Now it reads the map (the colours, a region, the day), then how
-    to move about it, then what is yours, then where help lives. The three
-    ways of moving share one step, and the Saved rail (the "yours" capsule
-    until SNOW-1520) is one step that rings the whole rail. The bulletin-fill roundel's step went with the
-    roundel — the layers step names the opacity row instead.
+    to move about it, then what is saved, then where help lives. The three
+    ways of moving share one step. The bulletin-fill roundel's step went
+    with the roundel — the layers step names the opacity row instead.
+
+    SNOW-1525: nine steps with the 3D switch drawn (map_3d, the kill switch
+    on for everyone). North and 3D keep a step each; the chapter "Yours"
+    is "Saved"; Saved and Help each fall through to their tab-bar tab in
+    the installed app.
     """
     client = Client()
-    content = client.get(reverse("public:map")).content.decode()
+    with override_flag("map_3d", active=True):
+        content = client.get(reverse("public:map")).content.decode()
 
     steps = re.findall(
         r'<li\s+data-help-target="([^"]*)"\s+data-help-chapter="([a-z]+)"', content
@@ -697,13 +702,14 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
         ("#search-toggle, #locate-toggle, #map-zoom-toggle", "move"),
         # SNOW-1449: the compass, always shown.
         ("#map-compass", "move"),
+        ("#map-view-toggle", "move"),
         ("#basemap-toggle", "move"),
-        # SNOW-1520: the Saved rail, which is the star alone when short.
-        ("#map-saved-rail", "yours"),
-        ("#map-help-toggle", "help"),
+        # The column, the row the star opens on a short screen, the app's tab.
+        ("#map-saved-row | #map-saved-star | [data-app-tab='saved']", "saved"),
+        ("#map-help-toggle | [data-app-tab='help']", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
-    assert chapters == ["read", "move", "yours", "help"]
+    assert chapters == ["read", "move", "saved", "help"]
     assert "#map-fill-toggle" not in content
 
 

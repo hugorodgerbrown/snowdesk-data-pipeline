@@ -12,6 +12,10 @@ Covers:
   * Every control in the map's own control column has a topic here, and the
     map's coachmark tour has a step for each one. Routes shipped with
     neither, which is what that pair of tests exists to stop recurring.
+  * The map tour itself (SNOW-1525): nine steps in four chapters; the Saved
+    step names all five kinds, each with its icon; Saved and Help fall
+    through to their tab-bar tabs in the installed app, and Help's copy
+    names no "?"; no step targets an element CSS never draws.
   * The SNOW-744 illustrations: each illustrated topic renders one, every
     illustration is inert, the four panel illustrations carry namespaced
     switch ids, and none of them reaches the database.
@@ -34,6 +38,8 @@ banners landed, every page extending ``public/base.html`` looks them up
 from __future__ import annotations
 
 import re
+from html.parser import HTMLParser
+from typing import Any
 
 import pytest
 from django.db import connection
@@ -655,6 +661,215 @@ class TestHelpCoversTheMapControls:
         )
         named = f'data-help-names="#{control}"'.encode() in home
         assert targeted or named, control
+
+
+class _TourPage(HTMLParser):
+    """Collect the tour's steps and every id the map page renders.
+
+    Each step is the ``<li>`` under ``#map-help-steps`` with its target,
+    chapter, action, title, body text and the ``data-help-names`` of its
+    rows. Each id is kept with the ids of its ancestors, so a test can tell
+    an element CSS never draws (one inside ``#season-ribbon``) from one it
+    does.
+    """
+
+    def __init__(self) -> None:
+        """Start with an empty stack and nothing found."""
+        super().__init__()
+        self.stack: list[tuple[str, str]] = []
+        self.ancestors: dict[str, set[str]] = {}
+        self.attrs: list[dict[str, str]] = []
+        self.chapters: list[str] = []
+        self.steps: list[dict[str, Any]] = []
+        self._in_body = False
+
+    def _inside(self, element_id: str) -> bool:
+        """Whether the current tag is inside the element with this id."""
+        return element_id in {i for _, i in self.stack}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Record ids, chapters, steps and the rows of a step."""
+        attr = {k: v or "" for k, v in attrs}
+        self.attrs.append(attr)
+        if attr.get("id"):
+            self.ancestors[attr["id"]] = {i for _, i in self.stack if i}
+        parent = self.stack[-1][1] if self.stack else ""
+        if tag == "li" and parent == "map-help-chapters":
+            self.chapters.append(attr.get("data-chapter", ""))
+        if tag == "li" and parent == "map-help-steps":
+            self.steps.append(
+                {
+                    "target": attr.get("data-help-target", ""),
+                    "chapter": attr.get("data-help-chapter", ""),
+                    "action": attr.get("data-help-action", ""),
+                    "title": attr.get("data-help-title", ""),
+                    "body": "",
+                    "names": [],
+                    "icons": 0,
+                    "extra": "",
+                }
+            )
+        if self.steps and self._inside("map-help-steps"):
+            if "data-help-names" in attr:
+                self.steps[-1]["names"].append(attr["data-help-names"])
+            if tag == "svg" and any(t == "li" for t, _ in self.stack[-2:]):
+                self.steps[-1]["icons"] += 1
+        if "data-help-body" in attr:
+            self._in_body = True
+        if tag not in _VOID:
+            self.stack.append((tag, attr.get("id", "")))
+
+    def handle_endtag(self, tag: str) -> None:
+        """Pop back to the tag being closed."""
+        if tag in _VOID:
+            return
+        while self.stack:
+            popped = self.stack.pop()[0]
+            if popped == "p":
+                self._in_body = False
+            if popped == tag:
+                break
+
+    def handle_data(self, data: str) -> None:
+        """Keep a step's body text, and the text of its rows."""
+        if not self.steps or not self._inside("map-help-steps"):
+            return
+        if self._in_body:
+            self.steps[-1]["body"] += data
+        else:
+            self.steps[-1]["extra"] += data
+
+
+_VOID = frozenset({"br", "img", "input", "link", "meta", "hr", "source", "wbr"})
+
+
+def _tour(client: Client) -> _TourPage:
+    """Render /map/ with the 3D switch drawn and parse its tour.
+
+    ``map_3d`` is a kill switch on for everyone; the test database holds no
+    flag, so it is switched on here as production has it.
+
+    Args:
+        client: The client to render with.
+
+    Returns:
+        The parsed page.
+
+    """
+    with override_flag("map_3d", active=True):
+        content = client.get(reverse("public:map")).content.decode()
+    page = _TourPage()
+    page.feed(content)
+    for step in page.steps:
+        step["body"] = " ".join(step["body"].split())
+        step["extra"] = " ".join(step["extra"].split())
+    return page
+
+
+def _alternatives(target: str) -> list[str]:
+    """Every selector a step's target names, its ``,`` and ``|`` parts alike."""
+    return [s.strip() for s in re.split(r"[,|]", target) if s.strip()]
+
+
+@pytest.mark.django_db
+class TestTheMapTour:
+    """SNOW-1525: nine steps in four chapters, each pointing at something drawn."""
+
+    def test_nine_steps_in_four_chapters(self, client: Client) -> None:
+        page = _tour(client)
+        assert page.chapters == ["read", "move", "saved", "help"]
+        assert [(s["chapter"], s["title"]) for s in page.steps] == [
+            ("read", "Colour is the day’s danger"),
+            ("read", "Tap a region"),
+            ("read", "Choose the day"),
+            ("move", "Find your way"),
+            ("move", "North"),
+            ("move", "3D"),
+            ("move", "Layers"),
+            ("saved", "Saved"),
+            ("help", "Help is always here"),
+        ]
+
+    def test_the_saved_chapter_is_named_saved(self, client: Client) -> None:
+        content = client.get(reverse("public:map")).content.decode()
+        assert '<li data-chapter="saved">Saved</li>' in content
+        assert 'data-chapter="yours"' not in content
+
+    def test_the_saved_step_names_all_five_kinds_with_an_icon_each(
+        self, client: Client
+    ) -> None:
+        saved = _tour(client).steps[7]
+        assert saved["action"] == "show-saved"
+        assert saved["names"] == [
+            "#favourite-add-btn",
+            "#route-add-btn",
+            "#trips-btn",
+            "#report-btn",
+            "#map-custom-download-control",
+        ]
+        for kind in ("Places", "Routes", "Trips", "Observations", "Downloads"):
+            assert kind in saved["extra"], kind
+        assert saved["icons"] == 5
+        assert "roundel" not in saved["body"] + saved["extra"]
+
+    def test_saved_and_help_each_fall_through_to_their_tab(
+        self, client: Client
+    ) -> None:
+        page = _tour(client)
+        saved, help_step = page.steps[7], page.steps[8]
+        assert saved["target"].split(" | ") == [
+            "#map-saved-row",
+            "#map-saved-star",
+            "[data-app-tab='saved']",
+        ]
+        assert help_step["target"].split(" | ") == [
+            "#map-help-toggle",
+            "[data-app-tab='help']",
+        ]
+        tabs = {a.get("data-app-tab") for a in page.attrs if "data-app-tab" in a}
+        assert {"saved", "help"} <= tabs
+
+    def test_the_help_step_names_no_control_the_app_hides(
+        self, client: Client
+    ) -> None:
+        body = _tour(client).steps[8]["body"]
+        assert body
+        assert "?" not in body
+        assert "Tap ?" not in body
+
+    def test_the_region_step_says_where_save_download_and_share_are(
+        self, client: Client
+    ) -> None:
+        body = _tour(client).steps[1]["body"]
+        assert "Open it further" not in body
+        for verb in ("Save", "Download", "Share", "“…”"):
+            assert verb in body, verb
+
+    def test_the_3d_step_says_why_it_may_be_greyed_out(self, client: Client) -> None:
+        body = _tour(client).steps[5]["body"]
+        assert "relief" in body
+        assert "greyed out" in body
+
+    def test_no_step_targets_an_element_that_is_never_drawn(
+        self, client: Client
+    ) -> None:
+        """Every id a step names renders, and none sits in the season ribbon.
+
+        The ribbon is ``display: none`` at every width (map.css), so a
+        control inside it is never on screen.
+        """
+        page = _tour(client)
+        for step in page.steps:
+            for selector in _alternatives(step["target"]):
+                if selector.startswith("#"):
+                    element_id = selector[1:]
+                    assert element_id in page.ancestors, selector
+                    assert "season-ribbon" not in page.ancestors[element_id], selector
+                else:
+                    match = re.fullmatch(r"\[([\w-]+)='([\w-]+)'\]", selector)
+                    assert match, selector
+                    name, value = match.groups()
+                    assert any(a.get(name) == value for a in page.attrs), selector
 
 
 @pytest.mark.django_db
