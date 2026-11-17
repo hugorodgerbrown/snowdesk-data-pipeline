@@ -262,6 +262,80 @@ describe('where a selection sheet opens on desktop', () => {
   });
 });
 
+/**
+ * A Saved sheet (SNOW-1520): docked left like a selection sheet, beside the
+ * Saved rail, whose roundels name it in `aria-controls`. The rail is the
+ * five-roundel column under the pill row, 40px wide at the 12px inset.
+ */
+function buildSavedFixture({ rail = true, railWidth = 40 } = {}) {
+  buildLeftFixture();
+  // The base fixture's favourite sheet, docked left as Saved's are.
+  document.getElementById('favourite-sheet').setAttribute('data-sheet-side', 'left');
+  if (rail) {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div id="map-saved-rail">
+         <button data-saved-choice="places" aria-controls="favourite-sheet"></button>
+       </div>`,
+    );
+  }
+  if (rail) {
+    setRect(document.getElementById('map-saved-rail'), {
+      top: 124, bottom: 124 + 201, left: 12, right: 12 + railWidth,
+    });
+  }
+  return document.getElementById('favourite-sheet');
+}
+
+describe('where a Saved sheet opens on desktop (SNOW-1520)', () => {
+  it('docks beside the Saved rail, a gap beyond its right edge', async () => {
+    const sheet = await positionSheet(buildSavedFixture());
+
+    // The rail's right edge (52) + the 8px gap.
+    expect(sheet.style.left).toBe('60px');
+    // On the same shelf as the rail, under the pill row.
+    expect(sheet.style.top).toBe('124px');
+    expect(sheet.style.right).toBe('');
+  });
+
+  it('follows the rail\'s own width rather than a fixed inset', async () => {
+    const sheet = await positionSheet(buildSavedFixture({ railWidth: 48 }));
+    expect(sheet.style.left).toBe('68px');
+  });
+
+  it('keeps the inset when the rail is a star in the pill row above it', async () => {
+    const sheet = buildSavedFixture();
+    // Folded on a short viewport: the star beside search, ending at y=116.
+    setRect(document.getElementById('map-saved-rail'), {
+      top: 76, bottom: 116, left: 220, right: 260,
+    });
+    await positionSheet(sheet);
+    expect(sheet.style.left).toBe('');
+    expect(sheet.style.top).toBe('124px');
+  });
+
+  it('leaves its left edge to the CSS with no rail on the page', async () => {
+    const sheet = await positionSheet(buildSavedFixture({ rail: false }));
+    expect(sheet.style.left).toBe('');
+  });
+
+  it('leaves a sheet the rail does not open where it was', async () => {
+    buildSavedFixture();
+    const region = await positionSheet(document.getElementById('region-sheet'));
+    expect(region.style.left).toBe('');
+  });
+
+  it('clears its left edge on the way down to a phone width', async () => {
+    const sheet = await positionSheet(buildSavedFixture());
+    expect(sheet.style.left).toBe('60px');
+
+    setViewport(375, 768);
+    window.dispatchEvent(new Event('resize'));
+
+    expect(sheet.style.left).toBe('');
+  });
+});
+
 describe('the fixture itself', () => {
   it('reproduces the desktop geometry the assertions are stated in', () => {
     buildFixture();

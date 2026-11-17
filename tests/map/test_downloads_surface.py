@@ -312,15 +312,16 @@ class TestDownloadsSheetAnswersOffline:
             "map_downloads_manager.js"
         )
 
-    def test_the_roundel_is_named_manage_downloads(self, client: Client) -> None:
-        """The feature is "downloads"; the roundel says so without "offline"."""
+    def test_the_roundel_is_named_downloads(self, client: Client) -> None:
+        """The feature is "downloads"; the roundel says so without "offline".
+
+        SNOW-1520: it is the Saved rail's last roundel, named as its tab is.
+        """
         tag = _roundel(client)
 
-        assert (
-            'aria-label="Manage downloads"' in tag
-            or "aria-label='Manage downloads'" in tag
-        )
-        assert "Manage offline downloads" not in tag
+        assert 'aria-label="Downloads"' in tag
+        assert 'data-saved-choice="downloads"' in tag
+        assert "offline" not in tag.split(">")[0]
 
     def test_a_region_run_has_its_own_quota_and_budget_toasts(
         self, client: Client

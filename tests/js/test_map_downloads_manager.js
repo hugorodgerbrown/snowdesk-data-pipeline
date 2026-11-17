@@ -811,6 +811,8 @@ const SIGNIN_URL = '/accounts/sign-in/';
 function installDownloadsGate(options) {
   const el = document.createElement('button');
   el.id = 'map-custom-download-control';
+  // SNOW-1520: the Saved rail's Downloads, painted by saved_panel.js.
+  el.dataset.savedChoice = 'downloads';
   el.dataset.downloadsEligible = String(options.eligible);
   el.dataset.signinUrl = SIGNIN_URL;
   document.body.appendChild(el);

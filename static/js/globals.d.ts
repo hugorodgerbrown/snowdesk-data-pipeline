@@ -364,6 +364,7 @@ interface Window {
     isOpen(): boolean;
     toggle(): void;
     switchTo(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
+    openAt(choice: 'places' | 'routes' | 'trips' | 'observations' | 'downloads'): void;
   };
   /** static/js/signin_cta.js — the map sheets' one sign-in prompt. */
   snowdeskSigninCta?: {

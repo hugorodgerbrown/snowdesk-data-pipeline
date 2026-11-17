@@ -3,13 +3,14 @@
  * on every screen (static/js/saved_panel.js, SNOW-1481; Downloads the
  * fifth since SNOW-1518).
  *
- * The module against the star and the five sheets, with each sheet's
- * controller stubbed — the sheets' own behaviour is tested beside each one,
- * and the tab bar's use of this module in tests/js/test_app_tabbar.js.
- * Pinned here:
- *   - the star toggles Saved, and `aria-expanded` follows whichever of the
- *     five sheets is open, however it opened or closed, its × included
- *     (SNOW-1517);
+ * The module against the Saved rail's five roundels and the five sheets,
+ * with each sheet's controller stubbed — the sheets' own behaviour is
+ * tested beside each one, and the tab bar's use of this module in
+ * tests/js/test_app_tabbar.js. Pinned here:
+ *   - each rail roundel opens Saved at its own tab (`openAt`, SNOW-1520),
+ *     in place from another tab, and a tap on the inverted one closes it;
+ *     `aria-expanded` follows whichever of the five sheets is open, however
+ *     it opened or closed, its × included (SNOW-1517);
  *   - Saved opens on the tab last chosen, Places at first, signed in or
  *     out (SNOW-1518);
  *   - `switchTo('downloads')` opens Saved › Downloads from outside Saved,
@@ -19,18 +20,20 @@
  *     on a phone (SNOW-1486); a first open rises;
  *   - the report sheet holding a directly opened report form is not Saved;
  *   - the roundel for the Saved tab on show is the one `aria-expanded`, and
- *     a switch moves it: the star for Places and Trips, Routes for Routes,
- *     the binoculars for Observations and for a direct report form
- *     (SNOW-1516), the frame for Downloads (SNOW-1518).
+ *     a switch moves it: one roundel per tab (SNOW-1520), the binoculars
+ *     for a direct report form too (SNOW-1516).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MARKUP = `
-  <button id="favourite-add-btn" data-favourites-eligible="true" aria-expanded="false"></button>
-  <button id="route-add-btn" aria-expanded="false"></button>
-  <button id="report-btn" aria-expanded="false"></button>
-  <button id="map-custom-download-control" aria-expanded="false"></button>
+  <div id="map-saved-rail">
+    <button id="favourite-add-btn" data-saved-choice="places" data-favourites-eligible="true" aria-expanded="false"></button>
+    <button id="route-add-btn" data-saved-choice="routes" aria-expanded="false"></button>
+    <button id="trips-btn" data-saved-choice="trips" aria-expanded="false"></button>
+    <button id="report-btn" data-saved-choice="observations" aria-expanded="false"></button>
+    <button id="map-custom-download-control" data-saved-choice="downloads" aria-expanded="false"></button>
+  </div>
   <div id="favourite-sheet" hidden></div>
   <div id="route-sheet" hidden></div>
   <div id="trips-sheet" hidden></div>
@@ -38,7 +41,12 @@ const MARKUP = `
   <div id="map-downloads-sheet" hidden></div>`;
 
 const $ = (id) => document.getElementById(id);
+/** The Places roundel, which carries the favourites configuration. */
 const star = () => $('favourite-add-btn');
+/** The rail roundel for one Saved choice. */
+const roundel = (choice) => document.querySelector(`[data-saved-choice="${choice}"]`);
+/** Open Saved on the remembered tab, as the tab bar's Saved does. */
+const openRemembered = () => window.pwaSavedPanel.open();
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 let added = [];
@@ -104,7 +112,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the star', () => {
+describe('a rail roundel (SNOW-1520)', () => {
   it('opens Saved on Places and is expanded', async () => {
     await load();
     star().click();
@@ -158,14 +166,68 @@ describe('the star', () => {
     expect(star().getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('closes whichever Saved tab is showing', async () => {
+  it('closes whichever Saved tab is showing, from that tab\'s roundel', async () => {
     await load();
     star().click();
     choose('favourite-sheet', 'routes');
     await tick();
-    star().click();
+    roundel('routes').click();
     expect($('route-sheet').hidden).toBe(true);
     expect($('favourite-sheet').hidden).toBe(true);
+  });
+
+  it.each([
+    ['places', 'favourite-sheet'],
+    ['routes', 'route-sheet'],
+    ['trips', 'trips-sheet'],
+    ['observations', 'report-sheet'],
+    ['downloads', 'map-downloads-sheet'],
+  ])('opens Saved at %s, rising, and remembers it', async (choice, sheetId) => {
+    await load();
+    roundel(choice).click();
+    expect($(sheetId).hidden).toBe(false);
+    expect($(sheetId).hasAttribute('data-tab-open')).toBe(true);
+    expect(window.sessionStorage.getItem('snowdesk:app-tab-saved')).toBe(choice);
+    await tick();
+    expect(expanded()).toEqual([roundel(choice).id]);
+  });
+
+  it('switches in place from another tab, with no entrance', async () => {
+    await load();
+    window.MapSheet = { handOff: vi.fn() };
+    try {
+      star().click();
+      roundel('trips').click();
+      expect($('favourite-sheet').hidden).toBe(false);
+      await tick();
+      expect(window.MapSheet.handOff).toHaveBeenCalled();
+      expect($('favourite-sheet').hidden).toBe(true);
+      expect($('trips-sheet').hidden).toBe(false);
+      expect($('trips-sheet').hasAttribute('data-tab-open')).toBe(false);
+      await tick();
+      expect(expanded()).toEqual(['trips-btn']);
+    } finally {
+      delete window.MapSheet;
+    }
+  });
+
+  it('opens on its own tab whatever was remembered', async () => {
+    window.sessionStorage.setItem('snowdesk:app-tab-saved', 'downloads');
+    await load();
+    roundel('routes').click();
+    expect($('route-sheet').hidden).toBe(false);
+    expect($('map-downloads-sheet').hidden).toBe(true);
+  });
+
+  it('closes a direct report form from the lit binoculars', async () => {
+    await load();
+    $('report-sheet').setAttribute('data-report-direct', '');
+    $('report-sheet').removeAttribute('hidden');
+    await tick();
+    expect(expanded()).toEqual(['report-btn']);
+    roundel('observations').click();
+    expect($('report-sheet').hidden).toBe(true);
+    expect(window.pwaReportSheet.close).toHaveBeenCalled();
   });
 
   it('rises in on a first open', async () => {
@@ -185,11 +247,11 @@ describe('the star', () => {
 describe('the remembered tab', () => {
   it('reopens Saved on the tab last chosen', async () => {
     await load();
-    star().click();
+    openRemembered();
     choose('favourite-sheet', 'observations');
     await tick();
-    star().click();
-    star().click();
+    window.pwaSavedPanel.close();
+    openRemembered();
     expect($('report-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hidden).toBe(true);
   });
@@ -197,21 +259,21 @@ describe('the remembered tab', () => {
   it('remembers Trips', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'trips');
     await load();
-    star().click();
+    openRemembered();
     expect($('trips-sheet').hidden).toBe(false);
   });
 
   it('remembers Downloads', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'downloads');
     await load();
-    star().click();
+    openRemembered();
     expect($('map-downloads-sheet').hidden).toBe(false);
   });
 
   it('is Downloads for a signed-out visitor who left it there (SNOW-1518)', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'downloads');
     await load({ signedIn: false });
-    star().click();
+    openRemembered();
     expect($('map-downloads-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hidden).toBe(true);
   });
@@ -219,7 +281,7 @@ describe('the remembered tab', () => {
   it('is Trips for a signed-out visitor who left it there (SNOW-1518)', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'trips');
     await load({ signedIn: false });
-    star().click();
+    openRemembered();
     expect($('trips-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hidden).toBe(true);
   });
@@ -227,7 +289,7 @@ describe('the remembered tab', () => {
   it('is Places with nothing stored, or a value that is not a tab', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'nonsense');
     await load({ signedIn: false });
-    star().click();
+    openRemembered();
     expect($('favourite-sheet').hidden).toBe(false);
   });
 });
@@ -263,18 +325,18 @@ describe('Saved › Downloads (SNOW-1518)', () => {
   it('switches from Downloads to another tab', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'downloads');
     await load();
-    star().click();
+    openRemembered();
     choose('map-downloads-sheet', 'trips');
     await tick();
     expect($('map-downloads-sheet').hidden).toBe(true);
     expect($('trips-sheet').hidden).toBe(false);
   });
 
-  it('the star closes Saved over Downloads', async () => {
+  it('the frame closes Saved over Downloads', async () => {
     await load();
     window.pwaSavedPanel.switchTo('downloads');
     await tick();
-    star().click();
+    roundel('downloads').click();
     expect($('map-downloads-sheet').hidden).toBe(true);
     expect(window.pwaSavedPanel.isOpen()).toBe(false);
   });
@@ -289,14 +351,13 @@ describe('a Saved tab', () => {
     expect($('favourite-sheet').hidden).toBe(true);
     expect($('trips-sheet').hidden).toBe(false);
     expect($('trips-sheet').hasAttribute('data-tab-open')).toBe(false);
-    expect(star().getAttribute('aria-expanded')).toBe('true');
+    expect(roundel('trips').getAttribute('aria-expanded')).toBe('true');
     expect(window.sessionStorage.getItem('snowdesk:app-tab-saved')).toBe('trips');
   });
 
   it('switches from a data-saved-go control too', async () => {
-    window.sessionStorage.setItem('snowdesk:app-tab-saved', 'trips');
     await load();
-    star().click();
+    roundel('trips').click();
     const item = document.createElement('button');
     item.setAttribute('data-saved-go', 'routes');
     $('trips-sheet').append(item);
@@ -371,7 +432,7 @@ describe('a Saved tab', () => {
 });
 
 describe('a directly opened report form', () => {
-  it('is not Saved, so the star stays unlit over it', async () => {
+  it('is not Saved, so Places stays unlit over it', async () => {
     await load();
     $('report-sheet').setAttribute('data-report-direct', '');
     $('report-sheet').removeAttribute('hidden');
@@ -391,7 +452,7 @@ describe('a directly opened report form', () => {
     expect(expanded()).toEqual([]);
   });
 
-  it('gives way to Saved when the star is tapped', async () => {
+  it('gives way to Saved when Places is tapped', async () => {
     await load();
     $('report-sheet').setAttribute('data-report-direct', '');
     $('report-sheet').removeAttribute('hidden');
@@ -402,7 +463,7 @@ describe('a directly opened report form', () => {
 
 /** @returns {string[]} The ids of the Saved roundels marked expanded. */
 function expanded() {
-  return ['favourite-add-btn', 'route-add-btn', 'report-btn', 'map-custom-download-control'].filter(
+  return ['favourite-add-btn', 'route-add-btn', 'trips-btn', 'report-btn', 'map-custom-download-control'].filter(
     (id) => $(id).getAttribute('aria-expanded') === 'true',
   );
 }
@@ -413,22 +474,22 @@ describe('the roundel for the tab on show (SNOW-1516)', () => {
     expect(expanded()).toEqual([]);
   });
 
-  it('is the star for Places', async () => {
+  it('is Places for Places', async () => {
     await load();
     star().click();
     await tick();
     expect(expanded()).toEqual(['favourite-add-btn']);
   });
 
-  it('is the star for Trips', async () => {
+  it('is Trips for Trips', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'trips');
     await load();
-    star().click();
+    openRemembered();
     await tick();
-    expect(expanded()).toEqual(['favourite-add-btn']);
+    expect(expanded()).toEqual(['trips-btn']);
   });
 
-  it('moves to Routes, and on to the binoculars, as the tab switches', async () => {
+  it('moves to Routes, Trips, the binoculars and the frame as the tab switches', async () => {
     await load();
     star().click();
     choose('favourite-sheet', 'routes');
@@ -436,7 +497,12 @@ describe('the roundel for the tab on show (SNOW-1516)', () => {
     await tick();
     expect(expanded()).toEqual(['route-add-btn']);
 
-    choose('route-sheet', 'observations');
+    choose('route-sheet', 'trips');
+    await tick();
+    await tick();
+    expect(expanded()).toEqual(['trips-btn']);
+
+    choose('trips-sheet', 'observations');
     await tick();
     await tick();
     expect(expanded()).toEqual(['report-btn']);
@@ -466,10 +532,10 @@ describe('the roundel for the tab on show (SNOW-1516)', () => {
   it('goes out when Saved closes', async () => {
     window.sessionStorage.setItem('snowdesk:app-tab-saved', 'routes');
     await load();
-    star().click();
+    openRemembered();
     await tick();
     expect(expanded()).toEqual(['route-add-btn']);
-    star().click();
+    roundel('routes').click();
     await tick();
     expect(expanded()).toEqual([]);
   });

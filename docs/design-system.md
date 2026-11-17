@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 
@@ -377,7 +377,8 @@ Why, and the option declined:
 
 **Tab panel.** Only in the installed app on a phone, where the bar
 replaces the roundels that would otherwise open these lists; elsewhere the
-star opens the same Saved panel as a roundel panel (SNOW-1481). The tab stays
+Saved rail's roundels open the same Saved panel as a roundel panel
+(SNOW-1481; one roundel per tab since SNOW-1520). The tab stays
 in charge, as a roundel does: its tab closes it and another tab swaps it.
 A Saved tab switch keeps the card where it is, at the same height, and
 replaces only its content (Hugo, 8 Nov 2026; the height since SNOW-1486).
@@ -398,6 +399,20 @@ Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
 opens a menu of the reader's routes to plan a trip from, Observations
 starts a report, and Downloads frames a custom area, with a "…" (Copy
 report) beside it.
+
+**The Saved rail (SNOW-1520).** Off the app, each Saved tab has its own
+roundel in a column down the map's left (`public/partials/_map_saved_rail.html`,
+component library `map-saved-rail`): Places, Routes, Trips, Observations,
+Downloads, top to bottom in the tabs' order, from the one `saved_choices`
+list the tabs loop over, each wearing its tab's glyph. The five are one
+glass capsule, the right-hand column's own size, hairlines and tokens, and
+the roundel for the tab on show inverts. On a desktop the rail hangs under
+search and the Saved card docks beside it; on a phone it hangs under the
+date and the card covers it. On a viewport 600px high or less the five fold
+behind one star (the **Saved flyout**), which opens them as a horizontal
+row in the same order, beside search from 640px wide; a choice, the star
+or a tap outside folds it
+([why](decisions/a-short-viewport-folds-saved-into-a-flyout.md)).
 Why:
 [`docs/decisions/the-installed-phone-app-has-a-tab-bar.md`](decisions/the-installed-phone-app-has-a-tab-bar.md).
 

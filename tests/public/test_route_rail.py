@@ -493,26 +493,25 @@ class TestTheRouteOpenFurniture:
         assert all(":root[data-map-sheet='peek']" in sel for sel in column)
 
     def test_a_phone_keeps_locate_layers_and_routes(self) -> None:
-        """Every other button in the "yours" capsule, and the chevron, leave.
+        """Every other roundel in the Saved rail, and its star, leave.
 
-        The "map" capsule (locate and layers) is outside the collapsible
-        group, so nothing here hides it; routes is the one member of the
-        "yours" capsule kept, shown open whatever the chevron's state.
+        The "map" capsule (locate and layers) is never hidden here; Routes is
+        the one member of the Saved rail kept (SNOW-1520; of the "yours"
+        capsule before it), shown as a column whatever the rail's mode.
         """
         phone, _rest = _split_phone_blocks(_MAP_CSS.read_text(encoding="utf-8"))
         rules = _rules(phone)
         hidden = [sel for sel, body in rules if "display: none" in body]
         joined = " ".join(hidden)
-        assert ".map-controls-toggle" in joined
-        assert (
-            ".map-controls-collapsible-inner > :not(.map-utility-pill--route)" in joined
-        )
+        assert "#map-saved-row > :not(.map-utility-pill--routes)" in joined
+        assert ".map-utility-pill--saved-star" in joined
         for kept in ("#locate-toggle", "map-utility-pill--locate", "basemap-pill"):
             assert kept not in joined, kept
         assert "map-control-group-map" not in joined
-        # One button's height, plus the capsule's 1px of border.
-        opened = dict(rules)["#map[data-route-rail-open] #map-controls-collapsible"]
-        assert "calc(var(--map-control-lg) + 1px)" in opened
+        assert "map-controls-toggle" not in _MAP_CSS.read_text(encoding="utf-8")
+        shown = dict(rules)["#map[data-route-rail-open] #map-saved-row"]
+        assert "display: flex" in shown
+        assert "flex-direction: column" in shown
 
     def test_desktop_withdraws_nothing_but_the_tour_offer(self) -> None:
         """From 640 px every control returns; the tour offer is not a control.
@@ -543,7 +542,13 @@ class TestTheRouteOpenFurniture:
             "map-control-group-map",
         ):
             assert re.search(rf'id="{container}"', source), container
-        assert "map-utility-pill--route" in source
+        rail = (partials / "public" / "partials" / "_map_saved_rail.html").read_text(
+            encoding="utf-8"
+        )
+        for container in ("map-saved-rail", "map-saved-row", "map-saved-star"):
+            assert re.search(rf'id="{container}"', rail), container
+        # The Routes pill's class is built from its choice.
+        assert "map-utility-pill--{{ choice.value }}" in rail
 
     def test_the_panel_and_its_leader_stay(self) -> None:
         """What the reader is using now is never among the hidden."""

@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # Map page — functional specification
@@ -260,12 +260,14 @@ return to it across sessions. It is the user's own private data.
   chip's region panel, and SNOW-1173 retired that panel).
 - **Who can use it.** Signed-in users — authentication is the whole gate
   since SNOW-724 retired the rollout flag. Anonymous visitors see the
-  star and Saved, get a sign-in prompt inside it, and their browsers never
+  Saved rail and Saved, get a sign-in prompt inside it, and their browsers never
   fetch the per-user endpoint.
-- **When / how.** The star roundel opens **Saved** (SNOW-1481): Places,
-  Routes, Trips and Observations, the panel the installed app's Saved tab
-  opens, on the tab last used and Places at first, with the star filled
-  while it is open. On a desktop it docks left under search; on a phone it
+- **When / how.** The Places roundel, first in the Saved rail (§3.6a),
+  opens **Saved** at Places (SNOW-1520; the star opened it on the tab last
+  used from SNOW-1481): Places, Routes, Trips, Observations and Downloads,
+  the panel the installed app's Saved tab opens, with the Places roundel
+  inverted while it is open. On a desktop it docks left under search,
+  beside the rail; on a phone it
   is the inset card at half the screen, its handle takes it to three
   quarters, and a drag down or its × closes it
   ([why](decisions/one-sheet-design-on-a-phone.md)). Places' + opens **New
@@ -751,39 +753,43 @@ For what the dot on a row means — and why two rows have none — see
 
 ## 3.6a The control column, and what a first visitor gets (SNOW-664)
 
-The bottom-right column is **two glass capsules, 16px apart, and a
-toggle** (`.map-control-group`; why:
-[`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md)):
+The bottom-right column is **one glass capsule**, the map
+(`.map-control-group`, `#map-control-group-map`): Locate me
+(`#locate-toggle`), Layers (`#basemap-pill`) and, for a map_3d reader, the
+3D switch. What the reader keeps is the **Saved rail** on the left
+(SNOW-1520; why:
+[`decisions/a-short-viewport-folds-saved-into-a-flyout.md`](decisions/a-short-viewport-folds-saved-into-a-flyout.md)),
+one roundel per Saved tab, top to bottom in the tabs' order:
 
-| Capsule | Control | Visible when minimised |
-|---------|---------|------------------------|
-| the map (`#map-control-group-map`) | Locate me (`#locate-toggle`) | **yes** |
-| the map | Layers (`#basemap-pill`) | **yes** |
-| yours (`#map-control-group-yours`) | Saved, the star (`#favourite-add-btn`, SNOW-1481) | no |
-| yours | Field observations (`#report-btn`) — opens Saved › Observations, your reports, whose + starts a report (SNOW-1515) | no |
-| yours | Routes (`#route-add-btn`, SNOW-686) | no |
-| yours | Downloads (`_map_custom_download_control.html` — opens the downloads sheet, SNOW-634) | no |
-| foot | Expand / collapse toggle (`#map-controls-toggle`) | **yes** |
+| Saved rail (`#map-saved-rail`) | Opens |
+|---------|---------|
+| Places (`#favourite-add-btn`, the mountain) | Saved › Places |
+| Routes (`#route-add-btn`) | Saved › Routes |
+| Trips (`#trips-btn`) | Saved › Trips |
+| Observations (`#report-btn`) | Saved › Observations, your reports, whose + starts a report (SNOW-1515) |
+| Downloads (`#map-custom-download-control`, `_map_custom_download_control.html`) | Saved › Downloads |
+| the star (`#map-saved-star`, a viewport 600px high or less only) | the five as a horizontal row |
+
+The roundel for the tab on show inverts, and a tap on it closes Saved. A
+signed-out visitor sees all five, as Saved offers all five tabs.
+SNOW-1520 removed the "yours" capsule that held the star and the
+observations, routes and downloads roundels in this column, and removed
+with it the chevron (`#map-controls-toggle`) that folded it.
 
 The map help "?" (`#map-help-toggle`) is not in this column: it sits in the
 bottom-LEFT stack (`#map-legend`), above the legend toggle and the date row
 (SNOW-794), and under the zoom control (§3.6b).
 
 The split is by what a control is about. "The map" is how the map itself is
-read — where am I, what is drawn on it — and stays out. "Yours" is the
-reader's own things — places, reports, routes, the areas saved to this
-device — and folds behind the toggle. Downloads counts as yours: an area is
-something the reader chose and keeps, listed and managed like the other
-three. With a route open on a phone the map capsule stays and the yours
-capsule keeps only the routes roundel; the toggle hides.
+read — where am I, what is drawn on it. The Saved rail is the reader's own
+things — places, routes, trips, reports, the areas saved to this device.
+With a route open on a phone the map capsule stays and the rail keeps only
+the Routes roundel.
 
 The layers menu is a child of `.map-controls-br`, **not** of the roundel
-that opens it. `#map-controls-collapsible` (the yours capsule's wrapper) is
-`overflow: hidden` for its height animation, and that clips both axes, so a
-panel extending left out of it would be silently cut off. The menu is
-positioned against the stack by its own JS on open. Its roundel lives in
-the map capsule, which never collapses, so the menu stays open when the
-yours capsule folds.
+that opens it: the capsule clips its children to its rounded outline, so a
+panel extending left out of it would be cut off. The menu is positioned
+against the stack by its own JS on open.
 
 ### What "locate" does while it is working (SNOW-682)
 

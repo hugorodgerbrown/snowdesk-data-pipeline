@@ -71,6 +71,7 @@ from apps.design_system._component_fixtures import (
     MAP_HOLD_BAR_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
+    MAP_SAVED_RAIL_VARIANTS,
     MAP_ZOOM_CONTROL_VARIANTS,
     META_CELL_VARIANTS,
     NAV_VARIANTS,
@@ -1643,6 +1644,28 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
+        slug="map-saved-rail",
+        label="Map Saved rail",
+        description=(
+            "One roundel per Saved tab down the map's left side, under "
+            "search on a desktop and under the date on a phone (SNOW-1520): "
+            "Places, Routes, Trips, Observations, Downloads, top to bottom in "
+            "the order the Saved tabs run, from the same list "
+            "(the saved_choices tag). One glass capsule, the right-hand "
+            "column's own size and tokens. Each opens Saved at its tab; the "
+            "one for the tab on show is inverted, and a tap on it closes "
+            "Saved. On a viewport 600px high or less the five fold behind "
+            "one star, which opens them as a horizontal row beside it (beside "
+            "search from 640px wide); a choice, the star or a tap outside "
+            "folds the row. Driven on /map/ by static/js/saved_panel.js and "
+            "static/js/saved_flyout.js. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_saved_rail_demo.html",
+        variants=MAP_SAVED_RAIL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
         slug="map-compass",
         label="Map compass",
         description=(
@@ -2321,9 +2344,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The Saved tabs — Places, Routes, Trips, Observations, "
             "Downloads — five icons, the selected one named, in each of the "
             "five Saved sheets' headers (SNOW-1479; on every screen since "
-            "SNOW-1481, where the star opens Saved; Downloads since "
-            "SNOW-1518). A segmented control of icon options, with the + "
-            "roundel beside it, under the star, the title Saved and its × "
+            "SNOW-1481; Downloads since SNOW-1518), in the order the map's "
+            "Saved rail runs, from the same list (SNOW-1520). A segmented "
+            "control of icon options, with the + roundel beside it, under "
+            "the star, the title Saved and its × "
             "on every screen. Every reader sees all five."
         ),
         kind="components",

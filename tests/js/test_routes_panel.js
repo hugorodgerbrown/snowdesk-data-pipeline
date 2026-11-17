@@ -86,7 +86,7 @@ const LIST_URL = '/routes/partials/list/?variant=map';
 const CREATE_URL = '/routes/partials/create/';
 
 document.body.innerHTML = `
-  <button id="route-add-btn"
+  <button id="route-add-btn" data-saved-choice="routes"
           data-routes-eligible="true"
           data-routes-upload-eligible="true"
           data-route-share-url-template="/routes/__UUID__/share/"
@@ -121,6 +121,8 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/routes.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('route-add-btn');
 const sheet = document.getElementById('route-sheet');

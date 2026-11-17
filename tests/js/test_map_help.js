@@ -61,7 +61,8 @@ const STEP_DEFS = [
   { target: '#favourite-add-btn', title: 'Add a favourite', body: 'Pin a spot to your favourites for quick access later.' },
   { target: '#report-btn', title: 'Report conditions', body: 'Share a quick field observation with other visitors.' },
   { target: '#map-help-toggle', title: 'Map help', body: 'Reopen this tour whenever you need it.' },
-  { target: '#map-controls-toggle', title: 'Hide the controls', body: 'Collapse the controls to clear the map; your choice is remembered.' },
+  // SNOW-1520: the Saved rail, which the tour rings as one step.
+  { target: '#map-saved-rail', title: 'Your things', body: 'Five lists of what you have saved, each opened by its own roundel.' },
   { target: '#season-scrubber', title: 'Timeline scrubber', body: 'Step through the days.' },
   { target: '#map-legend-toggle', title: 'Map information', body: 'View attribution and EAWS danger level key.' },
   { target: '#map-date-ribbon', title: 'Map display date', body: 'The date currently shown on the map.' },

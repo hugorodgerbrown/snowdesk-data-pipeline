@@ -2,7 +2,7 @@
 name: a-panel-opens-beside-what-opened-it
 description: Desktop map panels open beside their trigger — selections left under search, roundel panels right; one object sheet; no sheet focus ring
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-17
 ---
 
 # A panel opens beside what opened it
@@ -20,11 +20,15 @@ the thing that opened it.
   filter) and the layers menu are opened from the roundel column at the
   right edge, so they inset beside that column, as they always have. Form
   panels opened from them follow them.
-- **Exception: Saved docks left (SNOW-1481, Hugo).** The star opens Saved —
-  the favourites, routes, trips and report sheets as one panel — in the
-  left column under search, though its roundel is on the right, so that
-  the reader's own lists sit where the installed app's Saved does
+- **Saved docks left, beside its rail (SNOW-1481, Hugo; SNOW-1520).**
+  Saved — the favourites, routes, trips, report and downloads sheets as one
+  panel — opens in the left column under search, so that the reader's own
+  lists sit where the installed app's Saved does
   ([`saved-is-one-panel-on-every-screen.md`](saved-is-one-panel-on-every-screen.md)).
+  It was an exception while the star that opened it was on the right; since
+  SNOW-1520 its roundels are the Saved rail down the left, and the card
+  docks beside them, so it follows the rule
+  ([`a-short-viewport-folds-saved-into-a-flyout.md`](a-short-viewport-folds-saved-into-a-flyout.md)).
 
 `includes/_overlay_sheet.html`'s `side="left"` marks a selection sheet;
 `static/js/map_overlay_bounds.js` places it and `static/css/map.css` ("The

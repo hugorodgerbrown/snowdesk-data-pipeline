@@ -575,7 +575,9 @@ class TestOnTheMap:
             "map_downloads_manager.js",
         ):
             assert scripts.index(sheet_script) < saved
-        assert saved == scripts.index("app_tabbar.js") - 1
+        # SNOW-1520: the rail's flyout sits between, after the Saved it asks.
+        assert scripts.index("saved_flyout.js") == saved + 1
+        assert saved == scripts.index("app_tabbar.js") - 2
 
 
 class TestTheStateTag:
@@ -905,7 +907,8 @@ class TestTheGate:
     def test_the_map_hides_its_roundels_only_under_the_gate(self) -> None:
         gated = _gated_blocks(self.map_css)
         assert "#map-today-panel-toggle" in gated
-        assert "#map-controls-collapsible" in gated
+        # SNOW-1520: the Saved rail, which the Saved tab replaces.
+        assert "#map-saved-rail" in gated
         assert "#map-help-toggle" in gated
         assert "#map-legend-toggle" in gated
         assert "--app-tabbar-h" in gated

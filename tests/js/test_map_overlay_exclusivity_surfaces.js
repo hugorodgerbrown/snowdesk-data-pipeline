@@ -82,13 +82,11 @@ function shownByAttribute(id) {
  * coachmark and the zoom flyout, `data-state` on the legend card's parent
  * cluster.
  *
- * The downloads sheet is driven through its bridge rather than a DOM
- * click: its roundel (#map-custom-download-control) belongs to
- * map_custom_download.js, a map-bundle module this fixture does not boot,
- * and that roundel's whole handler is `pwaDownloadsManager.toggle()` —
- * asserted in tests/js/test_map_downloads_manager.js. Since SNOW-1518 it
- * opens Saved › Downloads (window.pwaSavedPanel.switchTo), so the sheet is
- * a Saved tab here as Routes and Observations are. The other roundels are
+ * The Saved rail's roundels (SNOW-1520) are bound by saved_panel.js, so
+ * the four Saved sheets here are opened by a click on their roundel, the
+ * downloads sheet's frame included. A roundel over another Saved tab
+ * switches Saved in place: the tab it leaves closes as the other opens,
+ * which the matrix holds like any other pair. The other roundels are
  * bound by the modules loaded here, so they are clicked.
  */
 const SURFACES = {
@@ -105,7 +103,7 @@ const SURFACES = {
     isOpen: () => shownByAttribute('report-sheet'),
   },
   'map-downloads-sheet': {
-    open: () => window.pwaDownloadsManager.toggle(),
+    open: () => document.getElementById('map-custom-download-control').click(),
     isOpen: () => shownByAttribute('map-downloads-sheet'),
   },
   'route-sheet': {
@@ -133,9 +131,6 @@ const SURFACES = {
 
 const SURFACE_NAMES = Object.keys(SURFACES);
 
-/** The other Saved tabs' sheets in the matrix: the star over one closes Saved. */
-const SAVED_TABS = ['route-sheet', 'report-sheet', 'map-downloads-sheet'];
-
 /**
  * The surfaces whose own control toggles — a second tap closes what the
  * first opened.
@@ -158,7 +153,7 @@ function buildFixture() {
         <li><button class="basemap-menu-item" data-basemap-key="openfreemap_liberty"></button></li>
       </ul>
     </div>
-    <button id="favourite-add-btn"
+    <button id="favourite-add-btn" data-saved-choice="places"
             data-favourites-eligible="true"
             data-favourite-create-url="/favourites/partials/create/"
             data-favourite-places-url="/favourites/partials/places/"
@@ -175,7 +170,7 @@ function buildFixture() {
         <input type="hidden" name="lat"><input type="hidden" name="lon">
       </form>
     </template>
-    <button id="report-btn"
+    <button id="report-btn" data-saved-choice="observations"
             data-report-eligible="true"
             data-report-form-url="/partials/report/form/"
             data-report-list-url="/partials/report/list/"></button>
@@ -184,7 +179,7 @@ function buildFixture() {
       <div><div data-report-rows></div>
         <button type="button" data-panel-add></button>
     </template>
-    <button id="route-add-btn"
+    <button id="route-add-btn" data-saved-choice="routes"
             data-routes-eligible="true"
             data-route-create-url="/routes/partials/create/"
             data-route-list-url="/routes/partials/list/?variant=map"
@@ -198,7 +193,7 @@ function buildFixture() {
       <input type="hidden" name="csrfmiddlewaretoken" value="tok">
       <input type="file" id="route-upload-input" name="file">
     </form>
-    <button id="map-custom-download-control" type="button"
+    <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
             data-downloads-eligible="true" aria-expanded="false"></button>
     <div id="map-downloads-sheet" hidden tabindex="-1" data-overlay></div>
     <template id="map-downloads-body-template">
@@ -216,11 +211,7 @@ function buildFixture() {
     <template id="map-downloads-row-template">
       <li><span data-row-label></span><span data-row-meta></span></li>
     </template>
-    <div class="map-controls-br" id="map-controls-br" data-expanded="true">
-      <div id="map-controls-collapsible">
-        <div class="map-controls-collapsible-inner map-control-group"></div>
-      </div>
-    </div>
+    <div class="map-controls-br" id="map-controls-br"></div>
     <div id="map-legend" data-state="collapsed">
       <div id="map-legend-card"></div>
       <button id="map-zoom-toggle" type="button" aria-expanded="false"
@@ -281,7 +272,8 @@ async function loadSurfaces() {
   await import('../../static/js/favourites.js');
   await import('../../static/js/report.js');
   await import('../../static/js/routes.js');
-  // SNOW-1481: the star is Saved's (window.pwaSavedPanel), after the sheets.
+  // SNOW-1520: the rail's roundels are Saved's (window.pwaSavedPanel.openAt),
+  // after the sheets.
   await import('../../static/js/saved_panel.js');
   await import('../../static/js/map_downloads_manager.js');
   await import('../../static/js/map_legend.js');
@@ -382,11 +374,6 @@ describe('opening one overlay closes every other', () => {
   for (const opened of SURFACE_NAMES) {
     for (const already of SURFACE_NAMES) {
       if (opened === already) continue;
-      // SNOW-1481: the routes sheet is a Saved tab, so the star over it
-      // closes Saved rather than opening Places — the cell below. SNOW-1515:
-      // so is the report sheet the binoculars open, Saved › Observations,
-      // and SNOW-1518 the downloads sheet, Saved › Downloads.
-      if (opened === 'favourite-sheet' && SAVED_TABS.includes(already)) continue;
 
       it(`${opened} closes ${already}`, async () => {
         openSurface(already);
@@ -403,61 +390,27 @@ describe('opening one overlay closes every other', () => {
   }
 });
 
-describe('the star over the routes sheet (SNOW-1481)', () => {
-  it('closes it, the routes sheet being a Saved tab', async () => {
-    openSurface('route-sheet');
+describe('a Saved roundel over another Saved tab (SNOW-1520)', () => {
+  it.each([
+    ['favourite-sheet', 'route-sheet'],
+    ['route-sheet', 'map-downloads-sheet'],
+    ['map-downloads-sheet', 'report-sheet'],
+    ['report-sheet', 'favourite-sheet'],
+  ])('%s gives way to %s in place', async (from, to) => {
+    openSurface(from);
     await settle();
-    expect(isOpen('route-sheet')).toBe(true);
-
-    openSurface('favourite-sheet');
+    openSurface(to);
     await settle();
-
-    expect(isOpen('route-sheet')).toBe(false);
-    expect(isOpen('favourite-sheet')).toBe(false);
-  });
-});
-
-describe('the star over Saved › Downloads (SNOW-1518)', () => {
-  it('closes it, Downloads being a Saved tab', async () => {
-    openSurface('map-downloads-sheet');
-    await settle();
-    expect(isOpen('map-downloads-sheet')).toBe(true);
-    expect(expandedRoundels()).toEqual(['map-custom-download-control']);
-
-    openSurface('favourite-sheet');
     await settle();
 
-    expect(isOpen('map-downloads-sheet')).toBe(false);
-    expect(isOpen('favourite-sheet')).toBe(false);
-    expect(expandedRoundels()).toEqual([]);
-  });
-
-  it('reopens Saved on Downloads, the tab it was left on', async () => {
-    openSurface('map-downloads-sheet');
-    await settle();
-    openSurface('favourite-sheet');
-    await settle();
-
-    openSurface('favourite-sheet');
-    await settle();
-
-    expect(isOpen('map-downloads-sheet')).toBe(true);
+    expect(isOpen(from)).toBe(false);
+    expect(isOpen(to)).toBe(true);
+    expect(expandedRoundels()).toEqual([OWNING_ROUNDEL[to]]);
   });
 });
 
 describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
-  /**
-   * Bind the frame roundel as map_custom_download.js does: its whole
-   * handler is `pwaDownloadsManager.toggle()`.
-   */
-  function bindFrame() {
-    document.getElementById('map-custom-download-control').addEventListener('click', () => {
-      window.pwaDownloadsManager.toggle();
-    });
-  }
-
   it('the frame switches Places to Downloads, handing the detent off', async () => {
-    bindFrame();
     openSurface('favourite-sheet');
     await settle();
     expect(isOpen('favourite-sheet')).toBe(true);
@@ -481,30 +434,17 @@ describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
   });
 
   it.each([
-    ['routes', 'route-sheet'],
-    ['observations', 'report-sheet'],
-    ['downloads', 'map-downloads-sheet'],
-  ])('the star opens Saved on a remembered %s and it stays open', async (tab, id) => {
-    sessionStorage.setItem('snowdesk:app-tab-saved', tab);
-
+    ['route-add-btn', 'route-sheet'],
+    ['report-btn', 'report-sheet'],
+    ['map-custom-download-control', 'map-downloads-sheet'],
+  ])('%s opens its tab from Places and it stays open', async (roundel, id) => {
     openSurface('favourite-sheet');
+    await settle();
+
+    document.getElementById(roundel).click();
     await settle();
 
     expect(isOpen(id)).toBe(true);
-    expect(isOpen('favourite-sheet')).toBe(false);
-  });
-});
-
-describe('the star over the sheet the binoculars open (SNOW-1515)', () => {
-  it('closes it, Saved › Observations being a Saved tab', async () => {
-    openSurface('report-sheet');
-    await settle();
-    expect(isOpen('report-sheet')).toBe(true);
-
-    openSurface('favourite-sheet');
-    await settle();
-
-    expect(isOpen('report-sheet')).toBe(false);
     expect(isOpen('favourite-sheet')).toBe(false);
   });
 });
@@ -552,8 +492,6 @@ describe('one roundel is inverted at a time (SNOW-1516)', () => {
   for (const opened of SURFACE_NAMES) {
     for (const already of SURFACE_NAMES) {
       if (opened === already) continue;
-      // The star over a Saved tab closes Saved (the cells above).
-      if (opened === 'favourite-sheet' && SAVED_TABS.includes(already)) continue;
       const owner = OWNING_ROUNDEL[opened];
 
       it(`only ${owner || 'none'} after ${opened} opens over ${already}`, async () => {

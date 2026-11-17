@@ -44,7 +44,7 @@ const LIST_URL = '/partials/report/list/';
 const FORM_URL = '/partials/report/form/';
 
 document.body.innerHTML = `
-  <button id="report-btn"
+  <button id="report-btn" data-saved-choice="observations"
           data-report-eligible="true"
           data-report-unverified="false"
           data-signin-url="/sign-in/"
@@ -67,6 +67,8 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/report.js');
+// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('report-btn');
 const sheet = document.getElementById('report-sheet');

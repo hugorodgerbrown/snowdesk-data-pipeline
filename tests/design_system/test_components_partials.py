@@ -617,6 +617,49 @@ class TestSavedTabs:
         assert "app-only" not in html
 
 
+class TestTheSavedRailSharesTheTabs:
+    """SNOW-1520: the rail and the tabs loop over one list, in one order."""
+
+    @staticmethod
+    def _rail(context: dict[str, object]) -> str:
+        return render_to_string("public/partials/_map_saved_rail.html", context)
+
+    @pytest.mark.parametrize("favourites_eligible", [True, False])
+    def test_the_rail_offers_what_the_tabs_offer_in_their_order(
+        self, favourites_eligible: bool
+    ) -> None:
+        """Signed in or out (SNOW-1518: all five either way)."""
+        context = {"saved_tab": "places", "favourites_eligible": favourites_eligible}
+        tabs = re.findall(
+            r'name="saved-tab"\s+value="(\w+)"',
+            render_to_string("includes/_saved_tabs.html", context),
+        )
+        rail = re.findall(r'data-saved-choice="(\w+)"', self._rail(context))
+        assert (
+            rail == tabs == ["places", "routes", "trips", "observations", "downloads"]
+        )
+
+    def test_each_roundel_wears_its_tab_glyph(self) -> None:
+        """The icon partial is the tab's, so the two cannot drift."""
+        from apps.public.templatetags.components import saved_choices
+
+        html = self._rail({})
+        for choice in saved_choices():
+            glyph = render_to_string(choice["icon_template"], {"size": 18}).strip()
+            start = html.index(f'data-saved-choice="{choice["value"]}"')
+            assert glyph.split(">", 1)[1][:60] in html[start:], choice["value"]
+
+    def test_the_library_render_takes_a_mode(self) -> None:
+        folded = self._rail({"saved_rail_mode": "flyout"})
+        assert 'data-saved-mode="flyout"' in folded
+        assert "data-saved-open" not in folded
+        out = self._rail({"saved_rail_mode": "flyout", "saved_rail_open": True})
+        assert "data-saved-open" in out
+        star = out[out.index('id="map-saved-star"') :].split(">", 1)[0]
+        assert 'aria-expanded="true"' in star
+        assert 'data-saved-mode="rail"' in self._rail({})
+
+
 class TestOneSheetDesign:
     """SNOW-1518: the Saved header's one layout, the Help handle, the card."""
 
@@ -741,6 +784,7 @@ class TestSnow1479Fixtures:
         "slug",
         [
             "saved-tabs",
+            "map-saved-rail",
             "saved-add-roundel",
             "route-add-menu",
             "trip-route-picker",

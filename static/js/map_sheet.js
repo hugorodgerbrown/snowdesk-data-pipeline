@@ -1382,14 +1382,15 @@
   }
 
   /**
-   * The roundels that open a Saved tab (static/js/saved_panel.js's
-   * ROUNDELS): the star, Routes, the binoculars and the frame (SNOW-1518).
-   * Each opens or switches Saved itself, so a Saved sheet reads none of
-   * them as a tap outside it: the star opening Saved on a remembered tab,
-   * or the frame switching Places to Downloads, would otherwise see the
-   * sheet it opened, or the one it switches from, closed by that tap.
+   * The Saved rail's buttons (public/partials/_map_saved_rail.html,
+   * SNOW-1520): its five roundels, each `data-saved-choice`, and the star
+   * that opens them as a row on a short viewport. Each roundel opens or
+   * switches Saved itself (static/js/saved_panel.js), and the star only
+   * unfolds the row, so a Saved sheet reads none of them as a tap outside
+   * it: Trips switching Places to Trips, or the star showing the row over
+   * an open Saved, would otherwise see the sheet closed by that tap.
    */
-  var SAVED_ROUNDELS = '#favourite-add-btn, #route-add-btn, #report-btn, #map-custom-download-control';
+  var SAVED_ROUNDELS = '[data-saved-choice], #map-saved-star';
 
   /**
    * Wire one sheet element and return its controller.

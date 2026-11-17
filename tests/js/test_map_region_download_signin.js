@@ -183,7 +183,7 @@ function buildFixture({ eligible, surface = true }) {
     <button id="map-download-control" type="button"></button>
     ${
       surface
-        ? `<button id="map-custom-download-control" type="button"
+        ? `<button id="map-custom-download-control" data-saved-choice="downloads" type="button"
             data-downloads-eligible="${eligible}"
             data-signin-url="${SIGNIN_URL}"></button>`
         : ''

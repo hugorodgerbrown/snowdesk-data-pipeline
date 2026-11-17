@@ -2,7 +2,7 @@
 name: map-surface
 description: Map zoom bands (REGION_SELECT_MAXZOOM), tap priority, overlay kinds, pwaMapOverlays, one bottom sheet, camera padding owner
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # The map surface: zoom, taps and overlays
@@ -153,26 +153,38 @@ with `pwaMapOverlays`, so a sheet opening does not end it.
 
 ### The control column
 
-The bottom-right column is two glass capsules (`.map-control-group`), 16px
-apart:
+The bottom-right column is one glass capsule (`.map-control-group`),
+**the map** (`#map-control-group-map`): locate, layers and the 3D switch.
+Always shown.
 
-- **the map** (`#map-control-group-map`): locate and layers. Always shown.
-- **yours** (`#map-control-group-yours`): favourites, field observations,
-  routes, downloads, in that order. It is the inner of
-  `#map-controls-collapsible`, so the chevron folds this capsule only.
+### The Saved rail
+
+What the reader keeps is the **Saved rail** (`#map-saved-rail`,
+`public/partials/_map_saved_rail.html`, SNOW-1520) down the map's left: one
+roundel per Saved tab — Places, Routes, Trips, Observations, Downloads —
+in the tabs' order, from the same `saved_choices` list, as one capsule.
+Each opens Saved at its tab (`window.pwaSavedPanel.openAt`); the one for the
+tab on show inverts, and a tap on it closes Saved. On a desktop it hangs
+under search and the Saved card docks beside it; on a phone it hangs under
+the date and the Saved card rises over it. On a viewport 600px high or
+less `static/js/saved_flyout.js` folds the five behind one star that opens
+them as a horizontal row (the **Saved flyout**; beside search from 640px
+wide). The "yours" capsule and its chevron went with SNOW-1520. Why:
+[`decisions/a-short-viewport-folds-saved-into-a-flyout.md`](decisions/a-short-viewport-folds-saved-into-a-flyout.md).
 
 A roundel carries no on-map marker for "my layer is drawn": the layers menu
 is where that is read. Bulletin opacity is a row in the layers menu (the
 `role="radiogroup"` "Bulletin opacity", after ALBINA), not a roundel. Each
-of the four "yours" panels ends in a "Show on the map" switch bound to the
+of the four layer-bearing Saved panels ends in a "Show on the map" switch bound to the
 same setting as its layers-menu row (`static/js/map_panel_overlay_switch.js`).
 Why: [`decisions/map-controls-are-two-groups-without-an-on-map-marker.md`](decisions/map-controls-are-two-groups-without-an-on-map-marker.md).
 
 On a phone an object sheet steps up a detent on a press of its handle or
 a tap on its header (away from the header's buttons), and drags from
-either. While one rests at peek the bottom-right column keeps locate,
-layers and routes only; at half and full the column and the bottom-left
-stack are hidden whole (`static/css/map.css`).
+either. While one rests at peek the bottom-right column keeps locate and
+layers, standing one slot up so the peek cuts none of it, and the Saved
+rail at the top keeps all five; at half and full the column, the rail and
+the bottom-left stack are hidden whole (`static/css/map.css`).
 
 ### Who can be open together
 
