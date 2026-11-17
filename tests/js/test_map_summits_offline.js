@@ -161,6 +161,8 @@ async function boot(summits) {
   vi.resetModules();
   await import('../../static/js/basemap_download_core.js');
   await import('../../static/js/search_core.js');
+  // SNOW-1521: the result rows' tiles, which map.js reaches per row.
+  await import('../../static/js/search_result_tile_core.js');
   await import('../../static/js/choropleth_core.js');
   loadMapBundle();
   for (const handler of map.handlers.load || []) await handler();

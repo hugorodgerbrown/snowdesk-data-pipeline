@@ -122,6 +122,12 @@ const PARSE_TIME_CORES = [
   // core's absence, but a bundle booted without it would boot every
   // stored pitch tilted, which is not the page's behaviour.
   'map_view_core.js',
+  // SNOW-1521: not a parse-time read — `map.js`'s search box reaches
+  // `pwaSearchResultTileCore` once per result row. Here because the tile
+  // was map.js's own until then, so every suite that types into the search
+  // box would otherwise throw `resultTile of undefined` from inside an
+  // input handler, which names nothing a reader could act on.
+  'search_result_tile_core.js',
 ];
 
 /** map.html's script order for the map bundle. */

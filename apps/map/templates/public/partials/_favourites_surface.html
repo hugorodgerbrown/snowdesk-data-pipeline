@@ -72,7 +72,7 @@ Context expected:
     {# SNOW-1479: this sheet is Saved → Places (on every screen since      #}
     {# SNOW-1481), whose header is the Saved tabs and a + that drops a pin #}
     {# (includes/_saved_add_roundel.html, data-panel-add).                #}
-    {% include "includes/_ugc_panel.html" with title=favourite_list_title icon_template="includes/_icon_favourite.html" context_line=favourites_context_line section_label=favourites_section_label rows_template="public/partials/_favourites_panel_rows.html" cta_label=favourite_add_label toggle_id="map-favourites-overlay-toggle" saved_tab="places" header_actions_template="includes/_saved_add_roundel.html" %}
+    {% include "includes/_ugc_panel.html" with title=favourite_list_title icon_template="includes/_icon_pin.html" context_line=favourites_context_line section_label=favourites_section_label rows_template="public/partials/_favourites_panel_rows.html" cta_label=favourite_add_label toggle_id="map-favourites-overlay-toggle" saved_tab="places" header_actions_template="includes/_saved_add_roundel.html" %}
 </template>
 {# Create-form template — cloned by favourites.js once a pin has been  #}
 {# placed/dragged into position. Carries a real {% csrf_token %} — the  #}

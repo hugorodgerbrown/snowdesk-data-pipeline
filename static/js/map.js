@@ -11924,75 +11924,25 @@
     const regionIconTemplate = /** @type {HTMLTemplateElement|null} */ (
       document.getElementById('search-region-icon-template')
     );
-    // SNOW-1264: the favourites star, from the partial the roundel uses.
+    // SNOW-1264: a dropped pin's glyph — the Places placemark since
+    // SNOW-1521, from the partial the Places tab uses.
     const pinIconTemplate = /** @type {HTMLTemplateElement|null} */ (
       document.getElementById('search-pin-icon-template')
     );
 
     /**
-     * The leading tile of a result row (SNOW-1173).
+     * The leading tile of a result row (SNOW-1173). The shapes and glyphs
+     * live in static/js/search_result_tile_core.js (SNOW-1521), so a test
+     * can reach them; this passes it the embed's glyph templates.
      *
-     * A resort is a place and a region is a bulletin, so the two lead with
-     * different things: a resort a round tile with the gondola cabin
-     * (SNOW-1177), round like its marker on the map; a region a square
-     * with the map glyph, as the place sheets' region rows draw it. Until
-     * SNOW-1366 the region's square was a .danger-tile carrying the day's
-     * level; search carries no readings now, the Today panel does.
-     *
-     * @param {{type: string, regionID: string}} r The row.
+     * @param {{type: string, regionID: string, hut?: boolean}} r The row.
      * @returns {Element} The tile, decorative (aria-hidden).
      */
-    const resultTile = (r) => {
-      // SNOW-1294: a summit is a place, so round, and marked as the Summits
-      // layer marks it — a dot of ink for a peak, a ring for a hut.
-      if (r.type === 'summit') {
-        const tile = document.createElement('span');
-        tile.className = 'search-result-tile search-result-tile--summit';
-        tile.setAttribute('aria-hidden', 'true');
-        const mark = document.createElement('span');
-        mark.className = r.hut ? 'search-result-summit search-result-summit--hut' : 'search-result-summit';
-        tile.append(mark);
-        return tile;
-      }
-      // SNOW-1264: a dropped pin is a place, so it is round like a resort,
-      // and carries the star the map draws it with, in the favourites blue.
-      if (r.type === 'pin') {
-        const tile = document.createElement('span');
-        tile.className = 'search-result-tile search-result-tile--pin';
-        tile.setAttribute('aria-hidden', 'true');
-        const star = pinIconTemplate
-          ? pinIconTemplate.content.firstElementChild.cloneNode(true)
-          : null;
-        if (star) tile.append(star);
-        return tile;
-      }
-      if (r.type === 'resort') {
-        const tile = document.createElement('span');
-        tile.className = 'search-result-tile search-result-tile--resort';
-        tile.setAttribute('aria-hidden', 'true');
-        // SNOW-1177: the gondola cabin, cloned from the partial the
-        // embed renders into #search-resort-icon-template, so the row and
-        // the resort panel header draw one source. A page without the
-        // template gets the bare tile, still round, still a resort.
-        const pin = resortIconTemplate
-          ? resortIconTemplate.content.firstElementChild.cloneNode(true)
-          : null;
-        if (pin) tile.append(pin);
-        return tile;
-      }
-      // SNOW-1366: a region leads with the square the place sheets give a
-      // region (includes/_place_link_row.html), carrying the map glyph, not
-      // the day's level: search says what a place IS, and today's readings
-      // are the Today panel's (Hugo, 2 Nov 2026).
-      const tile = document.createElement('span');
-      tile.className = 'search-result-tile search-result-tile--region';
-      tile.setAttribute('aria-hidden', 'true');
-      const glyph = regionIconTemplate
-        ? regionIconTemplate.content.firstElementChild.cloneNode(true)
-        : null;
-      if (glyph) tile.append(glyph);
-      return tile;
-    };
+    const resultTile = (r) => self.pwaSearchResultTileCore.resultTile(r, {
+      resort: resortIconTemplate,
+      region: regionIconTemplate,
+      pin: pinIconTemplate,
+    });
 
     /**
      * Render the dropdown: the rows under one heading per kind.

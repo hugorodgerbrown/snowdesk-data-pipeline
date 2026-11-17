@@ -512,14 +512,8 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("danger", "Avalanche bulletin — a warning triangle", 18),
     _icon(
-        "download_arrow",
-        "Fetch this area — an arrow onto a line",
-        17,
-        why="the design's row-action glyph size",
-    ),
-    _icon(
         "downloads",
-        "Offline downloads — a viewfinder, the downloads roundel",
+        "Downloads — a frame, on the downloads roundel and every download control",
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
@@ -580,7 +574,6 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("map", "See on the map — a folded map", 18),
     _icon("minus", "Zoom out", 18),
-    _icon("mountain", "Terrain mode", 18),
     _icon(
         "observation",
         "Field observations — binoculars in outline, the observation roundel",
@@ -607,6 +600,13 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         ),
     ),
     _icon("pencil", "Rename", 17, why="the design's row-action glyph size"),
+    _icon(
+        "pin",
+        "Places — a placemark, the Places tab and roundel",
+        18,
+        why="the roundel size; the panel header passes 22",
+        variants=(_PANEL_HEADER,),
+    ),
     _icon("plus", "Zoom in", 18),
     _icon(
         "raindrops",
@@ -635,7 +635,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         variants=(_PANEL_HEADER,),
     ),
     _icon("share", "Share", 17, why="the design's row-action glyph size"),
-    _icon("slope", "Steep terrain — the slope and terrain-filter layer", 18),
+    _icon(
+        "slope",
+        "Steep terrain — the slope and terrain-filter layer, and Terrain mode",
+        18,
+    ),
     _icon(
         "snowflake",
         "New snow — labels the snowfall baseline",
@@ -657,7 +661,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         17,
         why="the design's row-action glyph size",
     ),
-    _icon("trip", "Plan a trip — a map pin", 17),
+    _icon("trip", "Trips — two people, the Trips tab and roundel", 17),
     _icon(
         "undo",
         "Back to today",

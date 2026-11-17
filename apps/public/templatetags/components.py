@@ -329,7 +329,7 @@ def roundel_classes(extra: str = "") -> str:
 # one day depends on the reader would be filtered here, once, for both.
 # The labels are marked here and translated per request in the tag.
 _SAVED_CHOICES: tuple[tuple[str, str, str], ...] = (
-    ("places", gettext_noop("Places"), "includes/_icon_mountain.html"),
+    ("places", gettext_noop("Places"), "includes/_icon_pin.html"),
     ("routes", gettext_noop("Routes"), "includes/_icon_route.html"),
     ("trips", gettext_noop("Trips"), "includes/_icon_trip.html"),
     ("observations", gettext_noop("Observations"), "includes/_icon_observation.html"),

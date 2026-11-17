@@ -324,9 +324,10 @@ Optional context:
         <template id="search-region-icon-template">
             {% include "includes/_icon_map.html" with size=16 only %}
         </template>
-        {# SNOW-1264: a dropped pin's row leads with the favourites star. #}
+        {# SNOW-1264: a dropped pin's row leads with the Places glyph, the #}
+        {# placemark (the favourites star until SNOW-1521).                #}
         <template id="search-pin-icon-template">
-            {% include "includes/_icon_favourite.html" with svg_class="search-result-pin" filled=True %}
+            {% include "includes/_icon_pin.html" with svg_class="search-result-pin" %}
         </template>
     </div>
     {# SNOW-475: fixed centre pin for touch-friendly placement. Shown by     #}
@@ -547,7 +548,7 @@ Optional context:
                             data-map-mode-tab="terrain"
                             aria-pressed="false"
                         >
-                            {% include "includes/_icon_mountain.html" with size=16 only %}
+                            {% include "includes/_icon_slope.html" with size=16 only %}
                             <span>{% trans "Terrain" %}</span>
                         </button>
                     </div>
@@ -1650,10 +1651,10 @@ Optional context:
             {% comment %}
             SNOW-1394: the Terrain half of the Dated / Terrain toggle, behind
             the map_modes flag. The date and its day steps above are the
-            Dated half: in Dated this is the mountain alone, and in Terrain
-            it reads "Terrain" while the date collapses to its calendar glyph,
-            a tap on which comes back to the dated map
-            (static/js/map_mode.js). Terrain takes the dated overlays off the
+            Dated half: in Dated this is the slope glyph alone (the mountain
+            until SNOW-1521), and in Terrain it reads "Terrain" while the date
+            collapses to its calendar glyph, a tap on which comes back to the
+            dated map (static/js/map_mode.js). Terrain takes the dated overlays off the
             map — bulletins, regions, problem-terrain sync, weather, field
             reports — and nothing else; the reader's own choices are kept.
             On a phone map_calendar.js moves it up with the date control.
@@ -1667,7 +1668,7 @@ Optional context:
                     aria-label='{% trans "Terrain: hide what changes by the day" %}'
                     data-testid="map-mode-terrain"
                 >
-                    {% include "includes/_icon_mountain.html" with size=16 only %}
+                    {% include "includes/_icon_slope.html" with size=16 only %}
                     <span class="map-mode-terrain-label">{% trans "Terrain" %}</span>
                 </button>
                 <template id="map-mode-strings-template">
@@ -1986,7 +1987,7 @@ Optional context:
             <div data-help-extra>
                 <ul class="map-help-list">
                     <li data-help-names="#favourite-add-btn">
-                        {% include "includes/_icon_mountain.html" with size=16 only %}
+                        {% include "includes/_icon_pin.html" with size=16 only %}
                         <span>{% blocktrans trimmed %}<b>Places</b> you keep an eye on{% endblocktrans %}</span>
                     </li>
                     <li data-help-names="#route-add-btn">

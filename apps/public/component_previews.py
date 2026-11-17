@@ -219,7 +219,7 @@ def synthetic_season_calendar() -> dict[str, Any]:
 _PANELS: dict[str, dict[str, Any]] = {
     "favourites": {
         "title": _("Places"),
-        "icon_template": "includes/_icon_favourite.html",
+        "icon_template": "includes/_icon_pin.html",
         "context_line": _("Places are private and not shared."),
         "section_label": _("Places"),
         "cta_label": _("Add a place"),

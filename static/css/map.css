@@ -1644,8 +1644,9 @@
     color: var(--color-text-2);
 }
 
-/* SNOW-1264: a dropped pin's tile — round, because it is a place, and
-   carrying the star in the blue the map draws the pin in. */
+/* SNOW-1264: a dropped pin's tile — round, because it is a place, in the
+   blue the map draws the pin in, carrying the Places placemark (the star
+   until SNOW-1521). Built by static/js/search_result_tile_core.js. */
 .search-result-tile--pin {
     display: inline-flex;
     align-items: center;
@@ -1680,8 +1681,9 @@
     border: 2.5px solid var(--color-text-1);
 }
 
-/* The gondola cabin inside the resort tile (SNOW-1177). `display` is explicit because the global
-   reset sets `svg { display: block }`; the tile centres it either way. */
+/* The glyph inside a round tile: the gondola cabin (SNOW-1177) or the Places
+   placemark (SNOW-1521). `display` is explicit because the global reset sets
+   `svg { display: block }`; the tile centres it either way. */
 .search-result-pin {
     display: block;
     width: 16px;
@@ -2325,11 +2327,12 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 /* SNOW-1394: the Dated / Terrain toggle. The date and its day steps are the
-   Dated segment; this mountain is the Terrain one, joined to the step's
-   right end as "Today" was. The active segment carries the label and the
-   inactive one collapses to its icon, so in Dated this is the mountain
-   alone and in Terrain it reads "Terrain" while the date shrinks to its
-   calendar glyph. <html data-map-mode> is written by map_mode.js. */
+   Dated segment; this slope glyph (the mountain until SNOW-1521) is the
+   Terrain one, joined to the step's right end as "Today" was. The active
+   segment carries the label and the inactive one collapses to its icon, so
+   in Dated this is the slope alone and in Terrain it reads "Terrain" while
+   the date shrinks to its calendar glyph. <html data-map-mode> is written by
+   map_mode.js. */
 .map-mode-terrain {
     display: inline-flex;
     flex: none;
@@ -4427,7 +4430,7 @@ html[data-route-drawing] #map-slopes-notice {
 
 /* No dark-mode colours here, and none further down since SNOW-1334: the
    map surface stays light in both themes (src/css/main.css 1c), so this
-   star and the download arrow beside it in .ribbon-header take the same
+   star and the download control beside it in .ribbon-header take the same
    light ink in dark mode too. They once drifted apart — this control
    shipped with its own --ink / --muted pair while the arrow had a dark
    override, so in dark mode the star was near-black on dark glass (Hugo's

@@ -217,6 +217,18 @@ def test_bulletin_opacity_is_a_row_in_the_layers_menu() -> None:
 # The map capsule, and the Saved rail's members in render order. Ids only:
 # every one of these is what the JS binds, so they are also what must not move.
 _MAP_GROUP = ("locate-toggle", "basemap-toggle")
+# SNOW-1521: one icon per content type. A path from each glyph that no other
+# house glyph draws, so its presence names the partial.
+_PIN_PATH = "M12 21.5c4.4-5 6.5-8.5 6.5-11.5a6.5 6.5 0 1 0-13 0c0 3 2.1 6.5 6.5 11.5Z"
+_TRIP_PATH = "M2.5 20a6.5 6.5 0 0 1 13 0"
+_FRAME_PATH = "M3 7V5a2 2 0 0 1 2-2h2"
+_SLOPE_PATH = "M3 20 21 5v15z"
+_STAR_POINTS = "12 2 15.09 8.26 22 9.27"
+# The retired download arrow's baseline and the retired mountain's peaks.
+_ARROW_PATH = "M5 21h14"
+_MOUNTAIN_PATH = "m8 3 4 8 5-5 5 14H2z"
+_BINOCULARS_PATH = "M10 11h4"
+
 _SAVED_RAIL = (
     ("places", "favourite-add-btn"),
     ("routes", "route-add-btn"),
@@ -304,14 +316,17 @@ def _roundel(content: str, control: str) -> str:
 
 @pytest.mark.django_db
 def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
-    """SNOW-1520: the glyph and the name are the tab's; Places is the mountain."""
+    """SNOW-1520: the glyph and the name are the tab's.
+
+    SNOW-1521: Places is the pin and Trips the two people.
+    """
     client = Client()
     client.force_login(UserFactory.create())
     content = client.get(reverse("public:map")).content.decode()
     names = {
-        "favourite-add-btn": ("Places", "m8 3 4 8 5-5 5 14H2z", "favourite-sheet"),
+        "favourite-add-btn": ("Places", _PIN_PATH, "favourite-sheet"),
         "route-add-btn": ("Routes", None, "route-sheet"),
-        "trips-btn": ("Trips", None, "trips-sheet"),
+        "trips-btn": ("Trips", _TRIP_PATH, "trips-sheet"),
         "report-btn": ("Observations", None, "report-sheet"),
         "map-custom-download-control": (
             "Downloads",
@@ -4312,3 +4327,129 @@ def test_the_map_uses_one_name_per_content_type() -> None:
     assert 'aria-label="Add a place"' in places_panel
     assert "Places are private and not shared." in places_panel
     assert re.search(r"</span>\s*Saved place\s*</div>", content)
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1521: one icon per content type across the map
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_the_places_panel_header_shows_the_pin_under_the_saved_star() -> None:
+    """Places is the pin; the star above it is Saved's, the group's."""
+    client = Client()
+    client.force_login(UserFactory.create())
+    places_panel = _template_body(
+        client.get(reverse("public:map")).content.decode(), "favourite-list-template"
+    )
+    checked = places_panel[places_panel.index('value="places"') :]
+    assert _PIN_PATH in checked[: checked.index("</label>")]
+    assert _STAR_POINTS in places_panel
+    assert _MOUNTAIN_PATH not in places_panel
+
+
+@pytest.mark.django_db
+def test_every_download_control_wears_the_frame() -> None:
+    """The frame is Downloads' one mark; the arrow is gone from the page.
+
+    The per-region control wears it in its idle state, while its busy,
+    refresh and error glyphs stay its own state marks. The region sheet's
+    Download and the Manage downloads row's Download here and Retry wear it
+    too.
+    """
+    content = Client().get(reverse("public:map")).content.decode()
+    # The ribbon draws the control only on a day with ratings, so the
+    # partial is rendered on its own.
+    control = render_to_string("public/partials/_map_download_control.html")
+    idle = _one(r"(<svg[^>]*map-download-control-icon--idle.*?</svg>)", control, "idle")
+    assert _FRAME_PATH in idle
+    for state in ("busy", "refresh", "error"):
+        assert f"map-download-control-icon--{state}" in control, state
+    assert _ARROW_PATH not in control
+    row = _template_body(content, "map-downloads-row-template")
+    for hook in ("data-downloads-here", "data-downloads-complete"):
+        items = re.findall(rf"<button[^>]*{hook}.*?</button>", row, re.S)
+        assert items, hook
+        for item in items:
+            assert _FRAME_PATH in item, hook
+    assert _ARROW_PATH not in content
+
+
+def test_the_region_sheet_download_item_wears_the_frame() -> None:
+    """The region sheet's "…" menu: Download is the frame, Save the star."""
+    menu = render_to_string(
+        "public/partials/_region_sheet_menu_items.html", {"blank": True}
+    )
+    download = menu[menu.index('data-region-sheet-proxy="map-download-control"') :]
+    assert _FRAME_PATH in download[: download.index("</button>")]
+    assert _ARROW_PATH not in menu
+
+
+@pytest.mark.django_db
+def test_terrain_mode_wears_the_slope() -> None:
+    """Both Terrain controls draw the slope glyph, not a borrowed mountain."""
+    content = _map_as(signed_in=True, flag=True)
+    button = _one(
+        r'(<button[^>]*id="map-mode-terrain".*?</button>)', content, "terrain"
+    )
+    assert _SLOPE_PATH in button
+    tab = _one(r'(<button[^>]*data-map-mode-tab="terrain".*?</button>)', content, "tab")
+    assert _SLOPE_PATH in tab
+    assert _MOUNTAIN_PATH not in content
+
+
+@pytest.mark.django_db
+def test_help_test_3d_shows_a_3d_text_mark() -> None:
+    """Help's "Test 3D" leads with the 3D switch's own face, not a glyph."""
+    content = _flagged_map(map_3d=True, map_modes=False)
+    option = _one(
+        r'(<button[^>]*data-help-menu="test-3d".*?</button>)', content, "test-3d"
+    )
+    mark = _one(
+        r'(<span[^>]*data-testid="help-test-3d-mark"[^>]*>[^<]*</span>)', option, "mark"
+    )
+    assert mark.endswith(">3D</span>")
+    assert 'aria-hidden="true"' in mark
+    assert "<svg" not in option
+
+
+@pytest.mark.django_db
+def test_help_lists_places_with_the_pin_and_trips_with_the_people() -> None:
+    """Help's Saved step draws each list's own glyph."""
+    content = Client().get(reverse("public:map")).content.decode()
+    places = _one(
+        r'(<li data-help-names="#favourite-add-btn">.*?</li>)', content, "places"
+    )
+    trips = _one(r'(<li data-help-names="#trips-btn">.*?</li>)', content, "trips")
+    assert _PIN_PATH in places
+    assert _TRIP_PATH in trips
+
+
+@pytest.mark.django_db
+def test_the_map_key_keeps_the_flag_marks_for_observations() -> None:
+    """The key matches the map's paint: each family's mark, no binoculars."""
+    content = Client().get(reverse("public:map")).content.decode()
+    for family in ("WARNING", "SURFACE", "TRAIL"):
+        row = _one(
+            rf'(<div[^>]*data-legend-item="report-{family}"[^>]*>.*?</div>)',
+            content,
+            family,
+        )
+        mark = render_to_string(
+            "includes/_icon_observation_family.html", {"family": family, "size": 12}
+        )
+        path = re.search(r"<(?:path|circle)[^>]*/>", mark)
+        assert path and path.group(0) in row, family
+        assert _BINOCULARS_PATH not in row, family
+
+
+@pytest.mark.django_db
+def test_a_dropped_pins_search_row_clones_the_places_pin() -> None:
+    """search_result_tile_core.js clones this template into a pin row."""
+    content = Client().get(reverse("public:map")).content.decode()
+    template = _template_body(content, "search-pin-icon-template")
+    assert _PIN_PATH in template
+    assert 'fill="none"' in template
+    assert _STAR_POINTS not in template
+    # The region row keeps its neutral map glyph.
+    assert "<svg" in _template_body(content, "search-region-icon-template")

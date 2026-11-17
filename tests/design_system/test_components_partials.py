@@ -616,6 +616,30 @@ class TestSavedTabs:
         assert ">Downloads<" in option
         assert "app-only" not in html
 
+    def test_each_tab_wears_its_content_types_one_icon(self) -> None:
+        """SNOW-1521: Places is the pin, Trips the two people.
+
+        Each option carries the partial its content type uses everywhere,
+        so the tab, the rail and the panel cannot disagree.
+        """
+        html = render_to_string("includes/_saved_tabs.html", {"saved_tab": "places"})
+        glyphs = {
+            "places": "includes/_icon_pin.html",
+            "routes": "includes/_icon_route.html",
+            "trips": "includes/_icon_trip.html",
+            "observations": "includes/_icon_observation.html",
+            "downloads": "includes/_icon_downloads.html",
+        }
+        for value, partial in glyphs.items():
+            option = html[html.index(f'value="{value}"') :]
+            option = option[: option.index("</label>")]
+            body = render_to_string(partial).split(">", 1)[1].strip()[:60]
+            assert body in option, value
+        places = html[html.index('value="places"') :]
+        assert "6.5 6.5 0 1 0-13 0" in places[: places.index("</label>")]
+        trips = html[html.index('value="trips"') :]
+        assert 'd="M2.5 20a6.5 6.5 0 0 1 13 0"' in trips[: trips.index("</label>")]
+
 
 class TestTheSavedRailSharesTheTabs:
     """SNOW-1520: the rail and the tabs loop over one list, in one order."""
