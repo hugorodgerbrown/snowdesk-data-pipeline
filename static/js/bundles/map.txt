@@ -444,12 +444,6 @@ resort_guide_core.js
 
 map_resort_guide.js
 
-# Collapsible bottom-right control group. Independent of map.js — it
-# only reads #map-controls-br's DOM — but must load before map_help.js
-# so it is listening for snowdesk:map-help-open by the time an
-# auto-starting tour fires it.
-map_controls_collapse.js
-
 # SNOW-794: shows and hides the season scrubber as the shown day moves
 # in and out of the season. Loads AFTER map_scrubber.js, which is what
 # dispatches the snowdesk:date-changed it listens for — order is not

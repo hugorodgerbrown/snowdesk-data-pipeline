@@ -291,7 +291,7 @@ class TestMakemessages:
                 "Snowdesk needs a refresh",  # sw_register.js
                 "No syncs yet.",  # sync_log.js
                 "No bulletin coverage for this location.",  # favourites_offline.js
-                "Show map controls",  # map_controls_collapse.js
+                "Five lists of what you have saved, each opened by its own roundel.",  # the Saved rail's tour step
             ):
                 assert msgid in catalogue, f"{msgid!r} did not reach the catalogue"
         finally:
