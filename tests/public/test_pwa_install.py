@@ -143,7 +143,10 @@ class TestInstallMenuItem:
             body,
         )
         assert help_item
-        assert set(help_item.group(1).split()) == {"app-hidden", "pwa-install-phone-only"}
+        assert set(help_item.group(1).split()) == {
+            "app-hidden",
+            "pwa-install-phone-only",
+        }
 
 
 class TestPhoneOnlyGate:
