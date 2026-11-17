@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # Map page and JSON API
@@ -270,14 +270,19 @@ the menu can no longer be orphaned (see
 coachmark closes
 without persisting `snowdesk.map.help`: being displaced is not the user
 saying "seen", which is what Done / Escape / "×" mean. Registering it is
-safe because every tour step targets map chrome — a roundel, the readout,
-the date control — with one exception the tour arranges itself. Its "Tap a
+safe because every tour step targets map chrome — a roundel, the date
+control, a tab of the installed app's bar — with two exceptions the tour
+arranges itself, each an entry in `map_help.js`'s `ACTIONS` (SNOW-1525). Its "Tap a
 region" step (SNOW-1118) asks map.js to select a region
 (`snowdesk:map-help-show-region`), which on a phone opens the region sheet
 the step points at; the tour ignores the registry's close while it makes
 that request, so the sheet announcing itself does not end the tour.
 Leaving the step sends `snowdesk:map-help-release-region` — map.js drops
-the selection if the tour made it — and closes the sheet.
+the selection if the tour made it — and closes the sheet. Its Saved step
+sends `snowdesk:map-help-show-saved`, which `saved_flyout.js` answers on a
+short viewport by unfolding the star's row of five (`saved-flyout` in the
+registry, under the same guard), and folds it again on
+`snowdesk:map-help-release-saved`.
 
 The map JS reads endpoint URLs from `data-*` attributes on the `#map` element
 (`data-ratings-url`, `data-regions-url`, `data-weather-url`, … — a dozen or so

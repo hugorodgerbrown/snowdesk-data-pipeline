@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-17
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -399,25 +399,30 @@ comes back to today.
 | 3 | Close the sheet, then click Resume on the pill | A pill reads "Find a resort · paused" with Resume and Exit; Resume reopens Verbier and the bar comes back on step 2 |
 | 4 | Tap the ringed region row | The region's sheet opens: "3 of 3" says how to read it (the danger level first, then each problem) with a Finish button. On a phone the bar sits along the foot of the map |
 | 5 | Pick another day in the calendar, then "Back to 10 Apr" on the pill | The pill reads "You've left the example day"; the button returns the map and the bar comes back |
-| 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Sign in to pin Verbier" (signed in: "Pin Verbier", which pins it and turns to "Verbier is pinned"), "Try the example route" (once one is set) and "Done" |
+| 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Continue with email to save Verbier" (signed in: "Save Verbier", which saves it and turns to "Verbier is saved"), "Try the example route" (once one is set) and "Done" |
 | 7 | On a day with a bulletin, repeat from step 1 | The map stays on today: no badge, no move, no toast at the end |
 
-### Scenario MS8: The tour reads the map in seven steps
+### Scenario MS8: The tour reads the map in nine steps
 
-**Goal**: Verify the tour explains the map and not only its buttons: seven
-steps in four chapters, the second of which shows a real region
-(SNOW-1118 — it replaced a walk of thirteen controls in DOM order).
+**Goal**: Verify the tour explains the map and not only its buttons: nine
+steps in four chapters (Read the map, Move, Saved, Help), the second of
+which shows a real region, and every one pointing at something on screen
+in a browser, on a short screen and in the installed app (SNOW-1118, which
+replaced a walk of thirteen controls in DOM order; SNOW-1525).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "Tour" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Move · Yours · Help, with the first segment filled |
-| 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at the foot of the screen, ringed; the card ("Tap a region") sits above it and the tour stays open |
+| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Tour" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Move · Saved · Help, with the first segment filled |
+| 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed; the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
 | 4 | Click "Next" | Search, locate and the zoom number are ringed together: "Find your way". The progress bar's current chapter is Move |
-| 5 | Click "Next", then "Next" | "Layers" rings the layers roundel; "Your things" rings the whole Saved rail (the star alone on a short viewport) and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's glyph (SNOW-1520; the "yours" capsule before it). Signed out, the copy ends "Sign in to keep them." |
-| 6 | Click "Next" | "Help is always here" rings the "?" roundel, and the button reads "Done" |
-| 7 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
-| 8 | At desktop width, repeat steps 1–3 | Step 2 rings the region's inset sheet at the right, or the search pill at the top left when no sheet is open |
+| 5 | Click "Next", then "Next" | "North" rings the compass; "3D" rings the 3D \| 2D switch and says that when it is greyed out a tap says why |
+| 6 | Click "Next", then "Next" | "Layers" rings the layers roundel. "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
+| 7 | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
+| 8 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
+| 9 | At desktop width, repeat steps 1–3 | Step 2 rings the region's sheet docked on the left under the search pill, or the search pill itself when no sheet opens |
+| 10 | In a window 600px high or less (a laptop with the browser shrunk, or a phone on its side), run the tour to "Saved" | The Saved column is folded behind its star, and the step unfolds the star's row of five and rings it. "Next" or "Back" folds the row again |
+| 11 | In the installed app on a phone, run the tour to the end | "Saved" rings the Saved tab and "Help is always here" the Help tab; no step is skipped and none rings an empty space |
 
 ### Scenario MS9: Help mode names the controls and keys each sheet
 
@@ -432,19 +437,21 @@ the "?" only replayed the tour).
 | 2 | Tap the layers roundel | The layers menu does **not** open. The roundel is ringed, the other names dim, and a card says what layers are for, with "More in Help" and "Open layers" |
 | 3 | Click "More in Help" | `/help/` opens with the Layers topic already expanded and scrolled to |
 | 4 | Go back, enter help mode again, tap the layers roundel's *name*, then "Open layers" | Help mode ends and the layers menu opens |
-| 5 | Enter help mode and tap a region on the map | The tap goes through: the region sheet opens, raised to half height, with numbered badges on its parts and a "What this shows" card keying each number. The bar steps aside |
-| 6 | Click "Got it" | The key and badges go; the bar comes back. Close the sheet and tap another region: the key comes back for the new sheet |
-| 7 | Repeat step 5 on a resort pin, a saved route, and a weather symbol | Each sheet gets its own key: the place sheet, the route rail and the weather sheet |
+| 5 | Enter help mode and tap a region on the map | The tap goes through: the region sheet opens at half height, with numbered badges on its parts and a "What this shows" card keying each number. Badge 2 is on the "…" menu, and its row says Save, Download or Share. The bar steps aside |
+| 6 | Click "Got it", drag the sheet down to its peek, close it and tap another region | The key and badges go and the bar comes back. The new region's sheet opens at half with its key back; a sheet left at peek is raised to half as its key shows |
+| 7 | Repeat step 5 on a resort pin, a saved route, and a weather symbol | Each sheet gets its own key: the place sheet (no row about the week), the route rail (its last row starts "Centre on route") and the weather sheet |
 | 8 | Press Escape three times with a card open over a keyed sheet | The card closes, then the key, then help mode |
 | 9 | Enter help mode and click "Tour" | Help mode ends and the tour opens on step 1 |
-| 10 | At desktop width, enter help mode | No two names overlap; each sits beside its control, above or below it where the side is taken |
+| 10 | At desktop width, enter help mode | No two names overlap; each sits beside its control, above or below it where the side is taken. No name is for a control you cannot see (no "Region", "Pin region" or "Save offline") |
+| 11 | At 1280×800, click the "?" roundel | The Help panel opens beside the "?", bottom-left, its "Help" title below the search pill. Shrink the window's height: the title stays below the pill and the rows scroll inside the panel |
+| 12 | In the installed app on a phone, tap the Help tab, then "What is everything on the map?" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
 
 ### Scenario MS10: Tilt the map into 3D, in Terrain and in Conditions
 
 **Goal**: Verify /map/'s 3D view (SNOW-1449, behind the `map_3d` flag; since
 SNOW-1451 it no longer needs `map_modes`): the 3D | 2D switch lifts the map into relief on the
-swisstopo winter map, the compass appears once the map turns, a sheet
-stays open in 3D, and 2D brings the reader's own basemap back. SNOW-1452:
+swisstopo winter map, the compass (always shown) turns with the map, a
+sheet stays open in 3D, and 2D brings the reader's own basemap back. SNOW-1452:
 Conditions in 3D, with the danger fill as a light wash, problem terrain on
 the slopes and the timelapse playing in 3D. SNOW-1456: the 3D test, judged
 on a real GPU by the watchdog's rule, and the staff probe on /map/.
@@ -459,7 +466,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 1 | Open http://localhost:8000/map/?mode=terrain and zoom to Zermatt (z11+) | Under the layers roundel a 3D / 2D switch with 2D raised |
 | 2 | Zoom out to z8 and tap "3D" | Nothing tilts; a line reads "Zoom in to see 3D" |
 | 3 | Zoom back to z11 and tap "3D" | The map changes to swisstopo winter, tilts into relief with shading from the north-west, and a line reads "3D uses the swisstopo winter map; yours comes back in 2D." The switch now has 3D raised; the address bar has `view=3d` |
-| 4 | Turn the map with two fingers or a right-drag | A compass appears under the zoom roundel, its needle pointing north; tapping it turns the map back to north and keeps the tilt |
+| 4 | Turn the map with two fingers or a right-drag | The compass under the zoom roundel turns with the map, its needle pointing north; tapping it turns the map back to north and keeps the tilt |
 | 5 | Open the layers menu's Basemap page | Its rows are dimmed and say 3D uses the swisstopo winter map |
 | 6 | Tap a resort pin | Its sheet opens and stays open over the relief |
 | 7 | Zoom out to z9 and keep scrolling out | The zoom stops, and one line reads "3D stops here. Switch to 2D to zoom out." |
