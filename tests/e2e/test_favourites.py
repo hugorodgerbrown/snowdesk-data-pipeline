@@ -149,7 +149,7 @@ def test_signed_in_add_flow_creates_favourite(
 
 @pytest.mark.django_db(transaction=True)
 def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
-    """Saved at ½ or less, full under the date row, stepped down and shut; Help and New pin fit."""
+    """Saved at ½ or less, full under the date row, then shut; Help and New pin fit."""
     page = favourites_page.page
     page.set_viewport_size(_PHONE)
     _navigate_home(page, favourites_page.live_server_url)
@@ -169,10 +169,7 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
     # Every sheet's full stops just under the date row (one mechanic).
     assert row["y"] + row["height"] <= at_full["y"]
     assert at_full["height"] <= full
-    # One height per drag (SNOW-1524): only a drag down from peek shuts it.
-    while page.get_attribute("#favourite-sheet", "data-detent") != "peek":
-        _drag_handle(page, "#favourite-sheet", 300)
-    _drag_handle(page, "#favourite-sheet", 300)
+    _drag_handle(page, "#favourite-sheet", 600)
     page.wait_for_selector("#favourite-sheet", state="hidden")
 
     page.click("#map-help-toggle")

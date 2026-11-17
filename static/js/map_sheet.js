@@ -1302,8 +1302,11 @@
         heights: heights(),
         height: last.h,
         velocity: event.type === 'pointercancel' ? 0 : velocity,
-        start: finished.startDetent,
-        startHeight: finished.startHeight,
+        // Directional settling is for object sheets only (SNOW-1524's scope
+        // leaves the Saved, Today and roundel cards alone): a card passes no
+        // start, so it keeps the nearest-detent rule.
+        start: card ? undefined : finished.startDetent,
+        startHeight: card ? undefined : finished.startHeight,
       });
       if (next === 'close') {
         if (opts.onClose) opts.onClose();

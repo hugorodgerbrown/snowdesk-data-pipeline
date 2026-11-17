@@ -79,8 +79,10 @@ its velocity falls below half that detent; a shorter tug snaps back.
 Reserved detents are not passed in, so a drag steps over them. Until then
 the sheet settled at the detent nearest the projected release, so a drag
 that stopped short of halfway landed back where it began and read as a
-sheet that would not move. A caller that passes no start (the "?" menu's
-close test) keeps that rule.
+sheet that would not move. A caller that passes no start keeps that rule:
+the "?" menu's close test, and every card (`data-sheet-card`: the Saved
+sheets and Today), whose drag SNOW-1524's scope left as it was. Directional
+settling is for object sheets, the ones opened from the map.
 
 **Why the rules are a separate core.** The settle rule (above) is pure
 arithmetic, so it lives in `static/js/sheet_detents_core.js` under

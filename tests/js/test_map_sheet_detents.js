@@ -1376,6 +1376,24 @@ describe('the card variant (SNOW-1486)', () => {
     expect(sheet.getAttribute('data-detent')).toBe('full');
   });
 
+  it('keeps the nearest-detent rule: a short slow drag down from full stays at full (SNOW-1524 review)', () => {
+    const { sheet, handle, controller } = cardSheet();
+    sheet.style.maxHeight = '620px';
+    controller.open();
+    pointer(handle, 'pointerdown', 500, 0);
+    pointer(handle, 'pointermove', 300, 1000);
+    pointer(handle, 'pointerup', 300, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+    stubHeight(sheet, 620);
+    // 620 - 40 = 580: nearest full. Directional settling (object sheets
+    // only) would have stepped it down to half.
+    pointer(handle, 'pointerdown', 300, 0);
+    pointer(handle, 'pointermove', 320, 500);
+    pointer(handle, 'pointermove', 340, 1000);
+    pointer(handle, 'pointerup', 340, 1000);
+    expect(sheet.getAttribute('data-detent')).toBe('full');
+  });
+
   it('holds the pointer from the handle press, so a pull up off the top edge still drags', () => {
     const { handle, controller } = cardSheet();
     controller.open();
