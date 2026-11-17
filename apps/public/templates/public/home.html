@@ -81,8 +81,8 @@ parameters never reaches this template — views.home 301s it to /map/.
         </section>
 
         {# The daily read (SNOW-1357, SNOW-1526): one slim line of day     #}
-        {# pies, opening to the 14-day chart; full grid width like the    #}
-        {# cards around it. Absent on a day no region is rated.            #}
+        {# pies, opening to the 14-day chart; narrower than the cards and  #}
+        {# centred (Hugo). Absent on a day no region is rated.             #}
         {% if daily_read %}
             {% include "public/partials/_daily_read.html" %}
         {% endif %}
@@ -126,7 +126,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                     {% trans "Current conditions" as conditions_eyebrow %}
                     {% include "includes/_eyebrow.html" with text=conditions_eyebrow tag="p" class_extra="mb-2" %}
                     <h2 id="home-conditions-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "The official bulletin, on one map" %}
+                        {% trans "Daily bulletin map" %}
                     </h2>
                     <p class="text-sm leading-prose text-text-2">
                         {% blocktrans trimmed %}
@@ -163,7 +163,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                     {% trans "Route planning" as route_eyebrow %}
                     {% include "includes/_eyebrow.html" with text=route_eyebrow tag="p" class_extra="mb-2" %}
                     <h2 id="home-route-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "See the ground your line crosses" %}
+                        {% trans "View alpine routes" %}
                     </h2>
                     <p class="text-sm leading-prose text-text-2 mb-3">
                         {% blocktrans trimmed %}
@@ -206,7 +206,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                     {% trans "Weather" as weather_eyebrow %}
                     {% include "includes/_eyebrow.html" with text=weather_eyebrow tag="p" class_extra="mb-2" %}
                     <h2 id="home-weather-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "Forecasts at the heights you’ll pass through" %}
+                        {% trans "7-day forecasts" %}
                     </h2>
                     <p class="text-sm leading-prose text-text-2">
                         {% blocktrans trimmed %}
@@ -241,7 +241,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                     {% trans "Trips" as trip_eyebrow %}
                     {% include "includes/_eyebrow.html" with text=trip_eyebrow tag="p" class_extra="mb-2" %}
                     <h2 id="home-trip-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "One link for the group" %}
+                        {% trans "Share trip plans" %}
                     </h2>
                     <p class="text-sm leading-prose text-text-2">
                         {% blocktrans trimmed %}

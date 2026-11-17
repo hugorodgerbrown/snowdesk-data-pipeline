@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-17 12:23+0000\n"
+"POT-Creation-Date: 2026-11-17 12:54+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7790,7 +7790,7 @@ msgstr ""
 msgid "Current conditions"
 msgstr ""
 
-msgid "The official bulletin, on one map"
+msgid "Daily bulletin map"
 msgstr ""
 
 msgid ""
@@ -7809,7 +7809,7 @@ msgstr ""
 msgid "Route planning"
 msgstr ""
 
-msgid "See the ground your line crosses"
+msgid "View alpine routes"
 msgstr ""
 
 msgid ""
@@ -7828,7 +7828,7 @@ msgid ""
 "hour by hour with temperature and freezing level."
 msgstr ""
 
-msgid "Forecasts at the heights you’ll pass through"
+msgid "7-day forecasts"
 msgstr ""
 
 msgid ""
@@ -7841,7 +7841,7 @@ msgid ""
 "danger level for each day you might go."
 msgstr ""
 
-msgid "One link for the group"
+msgid "Share trip plans"
 msgstr ""
 
 msgid ""
@@ -8437,7 +8437,7 @@ msgstr ""
 msgid "New · 3D"
 msgstr ""
 
-msgid "See the mountain before you go"
+msgid "3D visualisations (Switzerland only)"
 msgstr ""
 
 msgid ""
