@@ -9,7 +9,9 @@
  * NOT act, that "Open" leaves help mode and then does act, that a tap on
  * the map still goes through, and that a guide follows its sheet.
  * SNOW-1471 added data-also (a tap on a day arrow opens the Day shown
- * card) and keeps a name from being placed off the screen.
+ * card) and keeps a name from being placed off the screen. SNOW-1525
+ * added the installed app's tabs (named there, explained on a tap, never
+ * pressed) and moved the region key's second row onto the "…" menu.
  *
  * Positions are re-read every animation frame; fake timers drive the
  * frames. jsdom has no layout, so the geometry is not asserted — what is
@@ -18,7 +20,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-function buildFixture({ sheetOpen = false } = {}) {
+/**
+ * @param {{sheetOpen?: boolean, app?: boolean}} [opts] Open the region
+ *   sheet; draw the tab bar, as only the installed app on a phone does.
+ */
+function buildFixture({ sheetOpen = false, app = false } = {}) {
   document.body.innerHTML = `
     <div id="map">
       <button id="basemap-toggle" type="button">Layers</button>
@@ -28,9 +34,16 @@ function buildFixture({ sheetOpen = false } = {}) {
       <div id="map-canvas"></div>
     </div>
     <button id="map-help-toggle" type="button">?</button>
+    <div data-app-tabbar style="${app ? '' : 'display: none'}">
+      <button id="app-tab-saved" class="app-tab" data-app-tab="saved" type="button"
+              style="${app ? '' : 'display: none'}">Saved</button>
+      <button id="app-tab-help" class="app-tab" data-app-tab="help" type="button"
+              style="${app ? '' : 'display: none'}">Help</button>
+    </div>
     <div id="region-sheet" data-detents="peek,half,full" data-detent="peek" ${sheetOpen ? '' : 'hidden'}>
       <div data-sheet-handle></div>
       <span data-region-sheet-slot="rating">2</span>
+      <button id="region-sheet-actions" type="button" aria-label="Region actions">…</button>
       <p data-testid="region-sheet-breadcrumb">Switzerland › Valais</p>
     </div>
     <div id="route-rail" hidden>
@@ -70,12 +83,19 @@ function buildFixture({ sheetOpen = false } = {}) {
           data-topic="help-topic-calendar" data-open="Open the calendar">
         One day at a time.
       </li>
+      <li data-control="#app-tab-saved" data-label="Saved" data-topic="help-topic-favourites" data-open="Open Saved">
+        Your places, routes, trips, observations and downloads.
+      </li>
+      <li data-control="#app-tab-help" data-label="Help" data-topic="help-topic-map" data-open="Open Help">
+        Name every control on the map.
+      </li>
     </ul>
     <div id="map-help-guides" hidden>
       <div data-sheet-guide="region" data-sheet="#region-sheet" data-eyebrow="Region sheet"
            data-topic="help-topic-bulletins" data-more="Reading a bulletin">
         <ol>
           <li data-anchor="[data-region-sheet-slot='rating']"><b>Danger level</b> for the region</li>
+          <li data-anchor="#region-sheet-actions"><b>Save, Download or Share</b> it, in the “…” menu</li>
           <li data-anchor="[data-testid='region-sheet-breadcrumb']"><b>Where it sits</b></li>
           <li data-anchor="[data-testid='panel-title']"><b>Each problem</b></li>
         </ol>
@@ -385,12 +405,13 @@ describe('a sheet opened in help mode', () => {
     const rows = Array.from($('map-help-mode-guide-key').children);
     expect(rows.map((r) => r.textContent)).toEqual([
       '1Danger level for the region',
-      '2Where it sits',
-      '3Each problem',
+      '2Save, Download or Share it, in the “…” menu',
+      '3Where it sits',
+      '4Each problem',
     ]);
     expect($('map-help-mode-guide-more').getAttribute('href')).toBe('/help/#help-topic-bulletins');
     expect($('map-help-mode-guide-more').textContent).toBe('Reading a bulletin');
-    expect($('map-help-mode-badges').children).toHaveLength(3);
+    expect($('map-help-mode-badges').children).toHaveLength(4);
     // The bar steps aside for the guide; the names go too.
     expect($('map-help-mode-bar').hidden).toBe(true);
     expect($('map-help-mode-labels').hidden).toBe(true);
@@ -510,5 +531,79 @@ describe('a sheet opened in help mode', () => {
     frame();
 
     expect($('map-help-mode-guide').hidden).toBe(true);
+  });
+});
+
+describe('the region key\'s "…" row (SNOW-1525)', () => {
+  it('numbers the "…" menu, where Save, Download and Share are', async () => {
+    await setUp();
+    const rect = (left, top, width, height) => () => ({
+      left, top, width, height, right: left + width, bottom: top + height, x: left, y: top,
+    });
+    $('region-sheet').getBoundingClientRect = rect(12, 400, 360, 360);
+    $('region-sheet-actions').getBoundingClientRect = rect(300, 420, 40, 40);
+    $('map-help-toggle').click();
+
+    $('region-sheet').hidden = false;
+    frame();
+
+    const badge = $('map-help-mode-badges').children[1];
+    expect(badge.textContent).toBe('2');
+    expect(badge.hidden).toBe(false);
+    // A button wears its number on its top-left corner.
+    expect(badge.style.left).toBe('290px');
+    expect(badge.style.top).toBe('410px');
+  });
+});
+
+describe('the tab bar (SNOW-1525)', () => {
+  it('gets no names off the installed app, where it is not drawn', async () => {
+    await setUp();
+    $('map-help-toggle').click();
+    frame();
+
+    expect(labels().map((n) => n.textContent)).not.toContain('Saved');
+    expect(labels().map((n) => n.textContent)).not.toContain('Help');
+  });
+
+  it('names each tab in the installed app', async () => {
+    await setUp({ app: true });
+    $('map-help-toggle').click();
+    frame();
+
+    expect(labels().map((n) => n.textContent)).toEqual(['Layers', 'Day shown', 'Saved', 'Help']);
+  });
+
+  it('a tap on a tab explains it instead of opening it', async () => {
+    await setUp({ app: true });
+    const opened = vi.fn();
+    $('app-tab-saved').addEventListener('click', opened);
+    $('map-help-toggle').click();
+    frame();
+
+    $('app-tab-saved').click();
+
+    expect(opened).not.toHaveBeenCalled();
+    expect(helpModeOn()).toBe(true);
+    expect($('map-help-mode-card').hidden).toBe(false);
+    expect($('map-help-mode-card-title').textContent).toBe('Saved');
+    expect($('map-help-mode-card-body').textContent).toBe(
+      'Your places, routes, trips, observations and downloads.',
+    );
+    expect($('map-help-mode-card-open').textContent).toBe('Open Saved');
+  });
+
+  it('"Open Saved" leaves help mode and presses the tab after all', async () => {
+    await setUp({ app: true });
+    const opened = vi.fn();
+    $('app-tab-saved').addEventListener('click', opened);
+    $('map-help-toggle').click();
+    frame();
+    $('app-tab-saved').click();
+
+    $('map-help-mode-card-open').click();
+
+    expect(helpModeOn()).toBe(false);
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 });
