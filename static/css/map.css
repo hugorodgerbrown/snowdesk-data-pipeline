@@ -1644,8 +1644,9 @@
     color: var(--color-text-2);
 }
 
-/* SNOW-1264: a dropped pin's tile — round, because it is a place, and
-   carrying the star in the blue the map draws the pin in. */
+/* SNOW-1264: a dropped pin's tile — round, because it is a place, in the
+   blue the map draws the pin in, carrying the Places placemark (the star
+   until SNOW-1521). Built by static/js/search_result_tile_core.js. */
 .search-result-tile--pin {
     display: inline-flex;
     align-items: center;
@@ -1680,8 +1681,9 @@
     border: 2.5px solid var(--color-text-1);
 }
 
-/* The gondola cabin inside the resort tile (SNOW-1177). `display` is explicit because the global
-   reset sets `svg { display: block }`; the tile centres it either way. */
+/* The glyph inside a round tile: the gondola cabin (SNOW-1177) or the Places
+   placemark (SNOW-1521). `display` is explicit because the global reset sets
+   `svg { display: block }`; the tile centres it either way. */
 .search-result-pin {
     display: block;
     width: 16px;

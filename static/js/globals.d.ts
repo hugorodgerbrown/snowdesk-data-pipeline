@@ -188,6 +188,17 @@ interface Window {
   pwaScrubberCore: any;
   /** static/js/search_core.js — diacritic-insensitive region/resort match. */
   pwaSearchCore: any;
+  /** static/js/search_result_tile_core.js — a search row's leading tile (SNOW-1521). */
+  pwaSearchResultTileCore: {
+    resultTile(
+      row: { type: string; hut?: boolean },
+      templates?: {
+        resort?: HTMLTemplateElement | null;
+        region?: HTMLTemplateElement | null;
+        pin?: HTMLTemplateElement | null;
+      },
+    ): HTMLSpanElement;
+  };
   /** static/js/layer_visibility_core.js — overlay visibility derivation. */
   pwaLayerVisibilityCore: any;
   /** static/js/sheet_detents_core.js — where a phone map sheet settles (SNOW-1097). */
