@@ -376,6 +376,10 @@ TEMPLATES = [
                 # view's, the same reasoning debug_log_visible above carries.
                 # Lazy, so a page that never renders the strip costs no query.
                 "apps.public.context_processors.persistent_banners",
+                # SNOW-1513: injects PWA_FIRST_LAUNCH, the installed app's
+                # "Turn on alerts?" card context, for a signed-in reader with
+                # the bulletin_alerts flag on. Lazy, and anonymous-first.
+                "apps.public.context_processors.pwa_first_launch",
             ],
         },
     },

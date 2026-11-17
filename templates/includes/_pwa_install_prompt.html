@@ -1,34 +1,62 @@
 {% load i18n static %}
 {% comment %}
-templates/includes/_pwa_install_prompt.html — Install-nudge banners.
+templates/includes/_pwa_install_prompt.html — the install prompts
+(SNOW-379, asked at install moments since SNOW-1513).
 
-Two hidden banners rendered on every public page, revealed by
-static/js/pwa_install.js once the meaningful-action threshold is met
-(spec §9.1). Only one is ever shown per session — the JS picks
-platform-appropriate.
+Hidden markup rendered on every public page. static/js/pwa_install.js
+reveals a piece only when ``window.pwaInstall.offer(moment)`` allows it
+(static/js/pwa_install_core.js): signed in, on a phone, in the browser,
+never on a first visit, never mid-task, at most once per visit.
 
-  * #pwa-install-banner — Android / desktop Chromium. "Install"
-    triggers the deferred beforeinstallprompt. SNOW-486: markup
-    delegated to the shared banner primitive (includes/_overlay_banner.html,
-    "floating" variant) — byte-identical shape to _sw_update_banner.html
-    apart from copy/ids/CTA action.
-  * #pwa-install-ios    — iOS Safari. Shows a static Share → Add to
-    Home Screen illustration (SVG inline, no external asset). Kept
-    bespoke (not through the primitive) — the 3-icon diagram row has no
-    equivalent slot in the shared shape — but still adopts the
-    --z-banner token and the data-overlay/data-action="dismiss"
+  * #pwa-install-banner   — Android Chromium, the ``visit`` moment (the
+    third visit in 14 days). Leads with the app itself. "Install" triggers
+    the deferred beforeinstallprompt. Markup is the shared floating banner
+    (includes/_overlay_banner.html).
+  * #pwa-install-ios      — the Add to Home Screen guide. Opened by the
+    ``visit`` moment on iPhone, and by every "Show me how" / "Install the
+    app" button (``[data-pwa-install]``). Leads with alerts on iPhone,
+    which need the app there. Its ``generic`` part replaces the iPhone
+    steps on a browser with neither the iPhone flow nor a deferred
+    install prompt. Kept bespoke (not through the primitive) — the 3-icon
+    diagram row has no equivalent slot in the shared shape — but adopts
+    the --z-banner token and the data-overlay/data-action="dismiss"
     convention so static/js/overlays.js's shared handler can hide it.
+  * #pwa-install-download — the ``download`` moment: an area download
+    finished. Names the area (JS rewrites the title) and says what the
+    app adds to it.
+  * #pwa-install-nudge-template — one empty includes/_pwa_install_nudge.html,
+    cloned into the ``alerts`` and ``saved`` slots.
+  * #pwa-install-strings-template — every line the module writes, read
+    with window.pwaStrings.read() (docs/i18n.md).
 
-Both use design tokens (bg-card, text-text-1/2, border-border,
-rounded-card) and _button.html for the primary CTA.
+Copy never claims downloads work better, or last longer, in the app:
+they work the same in the browser.
 {% endcomment %}
 {% trans "Install Snowdesk" as pwa_install_title %}
-{% blocktrans asvar pwa_install_body trimmed %}
-    Add Snowdesk to your home screen for one-tap access and a full-screen map. Downloaded areas read without a signal
-    either way.
-{% endblocktrans %}
+{% trans "The whole screen for the map, and Map, Today and Saved one tap apart." as pwa_install_body %}
 {% trans "Install" as pwa_install_cta_label %}
 {% include "includes/_overlay_banner.html" with id="pwa-install-banner" variant="floating" role="dialog" title_id="pwa-install-title" title=pwa_install_title body=pwa_install_body cta_id="pwa-install-accept" cta_label=pwa_install_cta_label dismissible=True %}
+
+{% trans "Your area is ready offline" as pwa_install_download_title %}
+{% trans "Install the app to open it with one tap and hear when its bulletin changes." as pwa_install_download_body %}
+{% include "includes/_overlay_banner.html" with id="pwa-install-download" variant="floating" role="dialog" title_id="pwa-install-download-title" title=pwa_install_download_title body=pwa_install_download_body cta_id="pwa-install-download-accept" cta_label=pwa_install_cta_label dismissible=True %}
+
+<template id="pwa-install-nudge-template">
+    {% include "includes/_pwa_install_nudge.html" only %}
+</template>
+
+<template id="pwa-install-strings-template">
+    <span data-string="pitch-alerts">{% trans "Snowdesk tells you when the bulletin changes for your places." %}</span>
+    <span
+        data-string="pitch-app"
+    >{% trans "The whole screen for the map, and Map, Today and Saved one tap apart." %}</span>
+    <span data-string="download-title">{% blocktrans %}%(area)s is ready offline{% endblocktrans %}</span>
+    <span data-string="download-title-unnamed">{% trans "Your area is ready offline" %}</span>
+    <span data-string="alerts-line">{% trans "Alerts on iPhone need the app" %}</span>
+    <span data-string="alerts-cta">{% trans "Show me how" %}</span>
+    <span data-string="saved-line">{% trans "Get told when its bulletin changes." %}</span>
+    <span data-string="saved-cta">{% trans "Install the app." %}</span>
+</template>
 
 <div
     id="pwa-install-ios"
@@ -52,13 +80,20 @@ rounded-card) and _button.html for the primary CTA.
                 {% include "includes/_icon_close.html" with size=16 only %}
             </button>
         </div>
-        <p class="text-xs text-text-2 mt-1">
+        <p class="text-xs text-text-1 mt-1" data-pwa-install-pitch>
+            {% trans "Snowdesk tells you when the bulletin changes for your places." %}
+        </p>
+        <p class="text-xs text-text-2 mt-1" data-pwa-install-guide-part="ios">
             {% blocktrans trimmed %}
-                Tap the Share icon, then choose <b>Add to Home Screen</b>. Snowdesk then opens full screen. Downloaded
-                areas read without a signal either way.
+                Tap the Share icon, then choose <b>Add to Home Screen</b>. Open Snowdesk from there.
             {% endblocktrans %}
         </p>
-        <div class="mt-3 flex items-center justify-center gap-3 text-text-2">
+        <p class="text-xs text-text-2 mt-1" data-pwa-install-guide-part="generic" hidden>
+            {% blocktrans trimmed %}
+                Open your browser’s menu and choose <b>Install app</b> or <b>Add to Home screen</b>.
+            {% endblocktrans %}
+        </p>
+        <div class="mt-3 flex items-center justify-center gap-3 text-text-2" data-pwa-install-guide-part="ios">
             {# Inline SVG: minimal Share icon → arrow → home-screen tile. #}
             {# aria-hidden — the surrounding copy carries the semantics.   #}
             <svg

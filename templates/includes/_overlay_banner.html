@@ -80,6 +80,12 @@ Optional context:
                 ``dismiss_url`` below for the admin banners, which record
                 a signed-in reader's dismissal server-side and so do not
                 return.
+  dismiss_label — Optional label (floating only, and only alongside
+                ``dismissible``). Renders the dismiss control as a ghost
+                text button carrying that label ("Skip") instead of the
+                "×", for a card that asks a question (SNOW-1513's
+                first-launch "Turn on alerts?"). Same ``data-action``, so
+                the shared handler hides it and fires ``overlay:dismissed``.
   dismiss_url — Optional URL rendered as ``data-dismiss-url`` on the outer
                 element (strip only, and only alongside ``dismissible``).
                 A hook for a dismissal that must also be recorded on the
@@ -171,7 +177,9 @@ Optional context:
                 {% if cta_id and cta_label %}
                     {% include "includes/_button.html" with variant="primary" size="compact" button_type="button" button_id=cta_id extra_classes="whitespace-nowrap" label=cta_label %}
                 {% endif %}
-                {% if dismissible %}
+                {% if dismissible and dismiss_label %}
+                    {% include "includes/_button.html" with variant="ghost" size="compact" button_type="button" data_action="dismiss" extra_classes="whitespace-nowrap" label=dismiss_label only %}
+                {% elif dismissible %}
                     <button
                         type="button"
                         data-action="dismiss"

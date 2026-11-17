@@ -246,6 +246,17 @@ interface Window {
   pwaMeetingPlaceCore: any;
   /** static/js/alerts_optin_core.js — can this device take a bulletin alert (SNOW-1325). */
   pwaAlertsOptinCore: any;
+  /** SNOW-1513: static/js/alerts_optin.js — the Turn on operation, for the first-launch card. */
+  pwaAlertsOptin: { enable(): Promise<boolean> };
+  /** SNOW-1513: static/js/pwa_install_core.js — when Snowdesk may ask to be installed. */
+  pwaInstallCore: any;
+  /** SNOW-1513: static/js/pwa_install.js — ask for an install prompt at a moment. */
+  pwaInstall: {
+    offer(
+      moment: 'alerts' | 'download' | 'saved' | 'visit' | 'menu',
+      opts?: { anchor?: Element | string | null; area?: string },
+    ): boolean;
+  };
   /** static/js/route_profile.js — the route profile, on the map and the trip pages. */
   pwaRouteProfile: any;
   /** static/js/trip_form.js — the Plan form's day tiles and read-back. */

@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '../../static/js/i18n_strings.js';
 import '../../static/js/alerts_optin_core.js';
 
 /**
@@ -85,5 +86,77 @@ describe('alerts_optin registration', () => {
       'https://push.example/same',
     );
     expect(body).not.toHaveProperty('replaces');
+  });
+});
+
+describe('alerts_optin on an iPhone in Safari (SNOW-1513)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('offers the Show me how guide button instead of a Turn on', async () => {
+    document.body.innerHTML =
+      '<div data-alerts-optin><p data-alerts-optin-status></p>' +
+      '<button data-alerts-optin-enable hidden></button>' +
+      '<button data-alerts-optin-test hidden></button>' +
+      '<button data-alerts-optin-guide data-pwa-install="alerts" hidden></button></div>';
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1',
+    );
+    vi.resetModules();
+    await import('../../static/js/alerts_optin.js');
+    const guide = document.querySelector('[data-alerts-optin-guide]');
+    expect(guide.hidden).toBe(false);
+    expect(document.querySelector('[data-alerts-optin-enable]').hidden).toBe(true);
+    expect(document.querySelector('[data-alerts-optin-status]').textContent).toBe(
+      'Alerts on iPhone need the app.',
+    );
+  });
+});
+
+describe('window.pwaAlertsOptin.enable (SNOW-1513)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    delete self.pwaDb;
+  });
+
+  /** Load alerts_optin.js with no settings row, as base.html does. */
+  async function loadBare(permissionAfter) {
+    document.head.innerHTML = '<meta name="vapid-public-key" content="AQID">';
+    document.body.innerHTML = '';
+    const sub = {
+      toJSON: () => ({ endpoint: 'https://push.example/new', keys: { p256dh: 'p', auth: 'a' } }),
+    };
+    const subscribe = vi.fn(async () => sub);
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ pushManager: { subscribe } }) },
+    });
+    window.PushManager = function PushManager() {};
+    globalThis.Notification = {
+      permission: 'default',
+      requestPermission: vi.fn(async () => permissionAfter),
+    };
+    globalThis.fetch = vi.fn(async () => ({ ok: true }));
+    vi.resetModules();
+    await import('../../static/js/alerts_optin.js');
+    return { subscribe };
+  }
+
+  it('asks permission, subscribes and registers the device', async () => {
+    const { subscribe } = await loadBare('granted');
+    await expect(window.pwaAlertsOptin.enable()).resolves.toBe(true);
+    expect(Notification.requestPermission).toHaveBeenCalled();
+    expect(subscribe).toHaveBeenCalled();
+    expect(globalThis.fetch).toHaveBeenCalledWith('/account/push/register/', expect.anything());
+  });
+
+  it('resolves false, registering nothing, when permission is refused', async () => {
+    const { subscribe } = await loadBare('denied');
+    await expect(window.pwaAlertsOptin.enable()).resolves.toBe(false);
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });

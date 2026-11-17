@@ -14,8 +14,9 @@ Rows, in the order a person decides them:
      is the fallback and a default of on would email people who never
      asked.
   2. This device — the push opt-in, painted by alerts_optin.js. On an
-     iPhone in Safari it explains the Home Screen step instead of offering
-     a button that cannot work.
+     iPhone in Safari it says alerts need the app and offers "Show me how",
+     the Add to Home Screen guide (SNOW-1513), instead of a button that
+     cannot work.
   3. Email — when an alert also comes by email.
   4. Your places — every region pin and saved resort, each with its own
      switch. A dropped pin is not listed: it marks a spot, not a
@@ -114,13 +115,23 @@ govern yet.
                 >
                     {% trans "Send a test" %}
                 </button>
+                {# SNOW-1513: on an iPhone in Safari, the Add to Home Screen   #}
+                {# guide (static/js/pwa_install.js answers data-pwa-install). #}
+                <button
+                    type="button"
+                    hidden
+                    data-alerts-optin-guide
+                    data-pwa-install="alerts"
+                    data-testid="alerts-optin-guide"
+                    class="{% button_classes variant='secondary' size='compact' %} whitespace-nowrap"
+                >
+                    {% trans "Show me how" %}
+                </button>
             </div>
             <template id="alerts-optin-strings-template">
                 <span data-string="available">{% trans "Notifications are off on this device." %}</span>
                 <span data-string="subscribed">{% trans "This device gets alerts." %}</span>
-                <span
-                    data-string="needs-home-screen"
-                >{% trans "On iPhone and iPad, add Snowdesk to your Home Screen (Share, then Add to Home Screen), open it from there and turn notifications on." %}</span>
+                <span data-string="needs-home-screen">{% trans "Alerts on iPhone need the app." %}</span>
                 <span
                     data-string="denied"
                 >{% trans "Notifications are blocked for Snowdesk. Allow them in this browser’s site settings, then reload." %}</span>

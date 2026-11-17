@@ -127,6 +127,11 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# PK leaks user count and growth rate and is trivially guessable. #}
         {# Empty content for anonymous requests — db.js treats it as null. #}
         <meta name="pwa-user-id" content="{{ PWA_USER_ID }}">
+        {% if PWA_FIRST_LAUNCH %}
+            {# SNOW-1513: the key the first-launch card's "Turn on"       #}
+            {# subscribes with (alerts_optin.js reads this tag).          #}
+            <meta name="vapid-public-key" content="{{ PWA_FIRST_LAUNCH.vapid_public_key }}">
+        {% endif %}
         {# Telemetry master switch (settings.PWA_TELEMETRY_ENABLED). "0"   #}
         {# turns static/js/telemetry.js into an inert no-op — no buffering, #}
         {# no sendBeacon, no /api/telemetry POSTs. Set                      #}
@@ -251,12 +256,16 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# i.e. the server has listed this build in APP_BLOCKED_VERSIONS     #}
         {# (SNOW-609). It stays open until the user clicks "Reload now".     #}
         {% include "includes/_pwa_update_modal.html" %}
-        {# SNOW-379: install-prompt banners. Two hidden divs (Android /     #}
-        {# iOS); pwa_install.js reveals the platform-appropriate one once   #}
-        {# the meaningful-action threshold is met (2 distinct regions       #}
-        {# viewed or >30s engaged) and the 30-day dismiss cool-off has       #}
-        {# elapsed.                                                          #}
+        {# SNOW-379, SNOW-1513: the install prompts, all hidden.            #}
+        {# pwa_install.js reveals one only at an install moment its core    #}
+        {# allows: signed in, a phone, never on a first visit, never        #}
+        {# mid-task, once per visit.                                         #}
         {% include "includes/_pwa_install_prompt.html" %}
+        {# SNOW-1513: the installed app's first-launch "Turn on alerts?"   #}
+        {# card, for a signed-in reader with bulletin_alerts on only.      #}
+        {% if PWA_FIRST_LAUNCH %}
+            {% include "includes/_pwa_first_launch.html" with places=PWA_FIRST_LAUNCH.places %}
+        {% endif %}
         {# SNOW-375: terminal Reset Required overlay. Hidden by default;   #}
         {# revealed by static/js/db.js when an IndexedDB migration throws #}
         {# or the DB refuses to open. The CTA calls the SNOW-378          #}
@@ -354,9 +363,18 @@ extra_js        : scripts loaded at end of <body>. Used by
         {# same htmx:sendError convention).                                #}
         {% include "includes/_favourites_offline_strings.html" %}
         <script src="{% static 'js/favourites_offline.js' %}" defer></script>
-        {# SNOW-379: install-prompt orchestration. Captures                  #}
-        {# beforeinstallprompt on Chromium; shows an iOS Share-icon guide   #}
-        {# on iOS Safari once engagement threshold is met.                   #}
+        {# SNOW-1513: the pure install-moment decision, which             #}
+        {# pwa_install.js reads as window.pwaInstallCore. Before it.      #}
+        <script src="{% static 'js/pwa_install_core.js' %}" defer></script>
+        {% if PWA_FIRST_LAUNCH %}
+            {# SNOW-1513: the first-launch card's "Turn on" is the         #}
+            {# settings page's own subscribe (window.pwaAlertsOptin).     #}
+            {# settings.html then leaves its own copies out.              #}
+            <script src="{% static 'js/alerts_optin_core.js' %}" defer></script>
+            <script src="{% static 'js/alerts_optin.js' %}" defer></script>
+        {% endif %}
+        {# SNOW-379, SNOW-1513: install-prompt orchestration. Captures      #}
+        {# beforeinstallprompt on Chromium and owns window.pwaInstall.offer. #}
         <script src="{% static 'js/pwa_install.js' %}" defer></script>
         {% if debug_log_visible %}
             {# SNOW-812: on-device debug trace, gated by the debug_log waffle #}
