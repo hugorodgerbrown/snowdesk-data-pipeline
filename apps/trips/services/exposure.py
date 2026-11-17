@@ -161,30 +161,62 @@ class TrackExposure:
         ``"420 m of 900 m steep ground (47%) is in the day's problem
         aspects and heights (peak 3)."``
         """
+        unknown = round(self.unknown_m)
         if not self.steep_m:
-            return "No ground of 30° or more on this line."
+            return self._gentle_sentence(unknown)
         steep = round(self.steep_m)
         if self.unrated_m >= self.steep_m:
-            return (
+            line = (
                 f"{steep} m of steep ground; no bulletin rates this day yet, "
-                "so its problem terrain is not known."
+                "so its problem terrain is not known"
             )
-        described = round(self.described_m)
+            if unknown:
+                line += f"; {unknown} m has no terrain data"
+            return line + "."
         line = (
-            f"{described} m of {steep} m steep ground "
+            f"{round(self.described_m)} m of {steep} m steep ground "
             f"({round(self.described_share * 100)}%) is in the day's problem "
             "aspects and heights"
         )
         if self.peak_rating is not None:
             line += f" (peak {self.peak_rating})"
-        extras = []
-        if round(self.undecided_m):
-            extras.append(f"{round(self.undecided_m)} m the bulletin cannot place")
-        if round(self.unrated_m):
-            extras.append(f"{round(self.unrated_m)} m in a region not yet rated")
+        extras = self._unplaced_parts(unknown)
         if extras:
             line += "; " + ", ".join(extras)
         return line + "."
+
+    @staticmethod
+    def _gentle_sentence(unknown: int) -> str:
+        """Return the sentence for a line with no steep ground measured.
+
+        Gentle where measured is not gentle everywhere: with ``unknown``
+        metres unanswered, the rest of the line cannot be said either way.
+        """
+        if unknown:
+            return (
+                "No ground of 30° or more where the terrain is known; "
+                f"{unknown} m of the line has no terrain data."
+            )
+        return "No ground of 30° or more on this line."
+
+    def _unplaced_parts(self, unknown: int) -> list[str]:
+        """Return the phrases for ground the day's rules cannot place.
+
+        Args:
+            unknown: The unanswered metres, rounded.
+
+        Returns:
+            Undecided, unrated and unmeasured ground, each when present.
+
+        """
+        parts = []
+        if round(self.undecided_m):
+            parts.append(f"{round(self.undecided_m)} m the bulletin cannot place")
+        if round(self.unrated_m):
+            parts.append(f"{round(self.unrated_m)} m in a region not yet rated")
+        if unknown:
+            parts.append(f"{unknown} m with no terrain data")
+        return parts
 
     def as_dict(self) -> dict[str, Any]:
         """Return the figures as JSON-ready values, rounded to the metre."""

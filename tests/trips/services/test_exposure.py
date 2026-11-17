@@ -223,6 +223,30 @@ class TestMeasure:
         assert result.steep_m == 0
         assert result.sentence() == "No ground of 30° or more on this line."
 
+    def test_gentle_where_known_is_not_gentle_everywhere(self) -> None:
+        """No steep ground measured but some unmeasured: the sentence says so."""
+        record = _record(
+            [{"angle_deg": 20.0, "aspect_deg": 0.0}, {"unknown": "outside_coverage"}]
+        )
+        result = _measured(record, [_rule(3, [])])
+        assert result.steep_m == 0
+        assert round(result.unknown_m) == 111
+        assert result.sentence() == (
+            "No ground of 30° or more where the terrain is known; "
+            "111 m of the line has no terrain data."
+        )
+
+    def test_unmeasured_ground_is_named_beside_steep_ground(self) -> None:
+        """Steep ground and unmeasured ground: both in the sentence."""
+        record = _record([_steep(0), {"unknown": "outside_coverage"}])
+        assert (
+            "111 m with no terrain data" in _measured(record, [_rule(3, [])]).sentence()
+        )
+        assert (
+            "111 m has no terrain data"
+            in exposure.measure(record, [None, None]).sentence()
+        )
+
     def test_no_slope_samples_is_none_with_a_reason(self) -> None:
         """A line never sampled has no exposure, and says why."""
         result = exposure.measure(None, [])

@@ -798,3 +798,51 @@ def test_a_record_walked_the_other_way_is_not_the_lines() -> None:
     tour = SkiTourFactory.create(slope_samples=record)
     assert trip_tools._held_record(tour, reverse=False) is None
     assert trip_tools._held_record(tour, reverse=True) == record
+
+
+class TestExposurePhrase:
+    """An option's short exposure phrase never reads unknown as zero."""
+
+    @staticmethod
+    def _exposure(**figures: Any) -> dict[str, Any]:
+        """Return an exposure dict with every figure zero unless given."""
+        base = {
+            "steep_m": 0,
+            "described_m": 0,
+            "described_share": 0.0,
+            "undecided_m": 0,
+            "undescribed_m": 0,
+            "unrated_m": 0,
+            "unknown_m": 0,
+        }
+        return {**base, **figures}
+
+    def test_a_day_no_bulletin_rated_is_not_zero_exposure(self) -> None:
+        """All steep ground unrated: "not yet rated", never "0% … in problem terrain"."""
+        phrase = trip_tools._exposure_phrase(self._exposure(steep_m=900, unrated_m=900))
+        assert phrase == "900 m steep ground, day not yet rated"
+        assert "0%" not in phrase
+
+    def test_undecided_and_unrated_ground_are_kept(self) -> None:
+        """Partly placed: the share, then what the bulletin cannot place or rate."""
+        phrase = trip_tools._exposure_phrase(
+            self._exposure(
+                steep_m=900,
+                described_m=300,
+                described_share=0.33,
+                undecided_m=200,
+                unrated_m=100,
+            )
+        )
+        assert phrase == (
+            "33% of 900 m steep ground in problem terrain, "
+            "200 m undecided, 100 m not yet rated"
+        )
+
+    def test_unmeasured_ground_qualifies_no_steep_ground(self) -> None:
+        """Gentle where measured, unmeasured elsewhere: "found", with the gap."""
+        assert (
+            trip_tools._exposure_phrase(self._exposure(unknown_m=400))
+            == "no steep ground found, 400 m with no terrain data"
+        )
+        assert trip_tools._exposure_phrase(self._exposure()) == "no steep ground"

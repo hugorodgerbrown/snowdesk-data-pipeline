@@ -763,21 +763,49 @@ def _broken(
     return hard, aspects, avoided
 
 
+def _exposure_phrase(exposure: dict[str, Any]) -> str:
+    """Return an option's exposure as a short phrase, keeping what is unknown.
+
+    Ground no bulletin rates, ground the bulletin cannot place and ground
+    with no terrain data are never folded into a share of zero: a phone
+    reader must not read "not known" as "not exposed".
+
+    Args:
+        exposure: The option's ``TrackExposure.as_dict()``.
+
+    Returns:
+        The phrase, e.g. ``"47% of 900 m steep ground in problem terrain,
+        120 m undecided"``.
+
+    """
+    steep = exposure["steep_m"]
+    qualifiers = []
+    if not steep:
+        phrase = "no steep ground found" if exposure["unknown_m"] else "no steep ground"
+    elif exposure["unrated_m"] >= steep:
+        phrase = f"{steep} m steep ground, day not yet rated"
+    else:
+        phrase = (
+            f"{round(exposure['described_share'] * 100)}% of {steep} m steep "
+            "ground in problem terrain"
+        )
+        if exposure["undecided_m"]:
+            qualifiers.append(f"{exposure['undecided_m']} m undecided")
+        if exposure["unrated_m"]:
+            qualifiers.append(f"{exposure['unrated_m']} m not yet rated")
+    if exposure["unknown_m"]:
+        qualifiers.append(f"{exposure['unknown_m']} m with no terrain data")
+    return ", ".join([phrase, *qualifiers])
+
+
 def _option_line(option: dict[str, Any]) -> str:
     """Return one option as a line a phone can show."""
     levels = "/".join(d["level"] or "–" for d in option["danger"]) or "no region"
     parts = [f"danger {levels}"]
     exposure = option["exposure"]
-    if exposure is not None:
-        if exposure["steep_m"]:
-            parts.append(
-                f"{round(exposure['described_share'] * 100)}% of "
-                f"{exposure['steep_m']} m steep ground in problem terrain"
-            )
-        else:
-            parts.append("no steep ground")
-    else:
-        parts.append("no steep-ground data")
+    parts.append(
+        _exposure_phrase(exposure) if exposure is not None else "no steep-ground data"
+    )
     if option["ascent_m"] is not None:
         parts.append(f"↑{option['ascent_m']:,} m")
     if option["time"]:
