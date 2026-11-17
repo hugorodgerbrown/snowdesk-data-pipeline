@@ -295,13 +295,13 @@ const RELEASE_SAVED = 'snowdesk:map-help-release-saved';
  *   installed app, whose CSS hides the rail and the "?".
  */
 function buildSavedFixture({ rail = true } = {}) {
-  // On every element, not the rail alone: jsdom has no checkVisibility, so
-  // map_help.js's fallback reads an element's own display.
+  // On the rail alone, as the app's CSS does: jsdom has no checkVisibility,
+  // so this holds map_help.js's fallback to its ancestor walk (Codex review).
   const hide = rail ? '' : 'display: none';
   document.body.innerHTML = `
     <div id="region-sheet" hidden></div>
     <div id="map-saved-rail" style="${hide}">
-      <button id="map-saved-star" type="button" style="${hide}"></button>
+      <button id="map-saved-star" type="button"></button>
       <div id="map-saved-row" hidden></div>
     </div>
     <div data-app-tabbar>
@@ -491,6 +491,22 @@ describe('the Saved step', () => {
 
     expect(title()).toBe('Saved');
     expect($('map-help-ring').style.top).toBe('696px');
+    expect($('map-help-ring').style.left).toBe('191px');
+  });
+
+  it('skips a Saved row that is unhidden inside a hidden rail (the app; Codex review)', async () => {
+    buildSavedFixture({ rail: false });
+    await loadModules();
+    fakeRegionSheet();
+    // The row's own hidden is off, as after a show; only its rail is hidden.
+    fakeSavedRow();
+    setRect($('map-saved-row'), { left: 0, top: 0, width: 0, height: 0 });
+    setRect($('app-tab-saved'), { left: 195, top: 700, width: 97, height: 56 });
+    startTour();
+
+    next();
+
+    expect($('map-saved-row').hidden).toBe(false);
     expect($('map-help-ring').style.left).toBe('191px');
   });
 

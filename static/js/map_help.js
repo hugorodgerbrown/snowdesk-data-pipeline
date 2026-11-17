@@ -154,7 +154,9 @@
    * to height 0 rather than hiding (until SNOW-1520), and still keeps a
    * clipped target's step. Where it is missing (older browsers,
    * and jsdom, which has no layout at all) the fallback reads the element's
-   * own computed ``display``.
+   * computed ``display`` of the element and of every ancestor, since the
+   * installed app hides the Saved rail, not the row inside it (SNOW-1525,
+   * Codex review).
    *
    * @param {Element} el
    * @returns {boolean}
@@ -162,7 +164,10 @@
   const isDrawn = (el) => {
     if (el.hasAttribute('hidden')) return false;
     if (typeof el.checkVisibility === 'function') return el.checkVisibility();
-    return getComputedStyle(el).display !== 'none';
+    for (let node = /** @type {Element|null} */ (el); node; node = node.parentElement) {
+      if (node.hasAttribute('hidden') || getComputedStyle(node).display === 'none') return false;
+    }
+    return true;
   };
 
   /**
