@@ -710,14 +710,18 @@ class _TourPage(HTMLParser):
                 }
             )
         if self.steps and self._inside("map-help-steps"):
-            if "data-help-names" in attr:
-                self.steps[-1]["names"].append(attr["data-help-names"])
-            if tag == "svg" and any(t == "li" for t, _ in self.stack[-2:]):
-                self.steps[-1]["icons"] += 1
+            self._record_row(tag, attr)
         if "data-help-body" in attr:
             self._in_body = True
         if tag not in _VOID:
             self.stack.append((tag, attr.get("id", "")))
+
+    def _record_row(self, tag: str, attr: dict[str, str]) -> None:
+        """Keep the roundel a step's row names, and count the rows' icons."""
+        if "data-help-names" in attr:
+            self.steps[-1]["names"].append(attr["data-help-names"])
+        if tag == "svg" and any(t == "li" for t, _ in self.stack[-2:]):
+            self.steps[-1]["icons"] += 1
 
     def handle_endtag(self, tag: str) -> None:
         """Pop back to the tag being closed."""
@@ -829,9 +833,7 @@ class TestTheMapTour:
         tabs = {a.get("data-app-tab") for a in page.attrs if "data-app-tab" in a}
         assert {"saved", "help"} <= tabs
 
-    def test_the_help_step_names_no_control_the_app_hides(
-        self, client: Client
-    ) -> None:
+    def test_the_help_step_names_no_control_the_app_hides(self, client: Client) -> None:
         body = _tour(client).steps[8]["body"]
         assert body
         assert "?" not in body

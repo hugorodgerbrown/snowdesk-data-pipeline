@@ -238,9 +238,7 @@ class TestOnTheMap:
         assert "<a " not in bar
         assert _lit(bar) == ["map"]
 
-    def test_each_tab_button_carries_an_id_for_help_mode(
-        self, client: Client
-    ) -> None:
+    def test_each_tab_button_carries_an_id_for_help_mode(self, client: Client) -> None:
         """SNOW-1525: help mode names a control by its id, so each tab has one."""
         bar = _bar(client.get(reverse("public:map")).content.decode())
 

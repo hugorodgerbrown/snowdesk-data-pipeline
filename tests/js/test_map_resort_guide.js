@@ -353,7 +353,7 @@ describe('leaving', () => {
     expect(dispatched('snowdesk:search-suggestions').at(-1).detail.resorts).toEqual([]);
   });
 
-  it('Finish closes the bulletin and offers to sign in to pin the resort', async () => {
+  it('Finish closes the bulletin and offers to sign in to save the resort', async () => {
     await load();
     await walkToRegion();
     const closed = vi.fn();
@@ -366,7 +366,7 @@ describe('leaving', () => {
     expect($('map-resort-guide-finish-title').textContent).toBe('Keep Verbier one tap away');
     const link = document.querySelector('[data-resort-guide-signin]');
     expect(link.hidden).toBe(false);
-    expect(link.textContent).toBe('Continue with email to pin Verbier');
+    expect(link.textContent).toBe('Continue with email to save Verbier');
     expect(link.getAttribute('href')).toBe('/accounts/sign-in/?next=%2Fmap%2F%3Fresort%3Dverbier&intent=pin');
     expect(emitted('map.resort_guide.finished')).toHaveLength(1);
 
@@ -374,7 +374,7 @@ describe('leaving', () => {
     expect($('map-resort-guide-finish').hidden).toBe(true);
   });
 
-  it('signed in, the pin carries the resort for favourites.js and then says it is pinned', async () => {
+  it('signed in, Save carries the resort for favourites.js and then says it is saved (SNOW-1525)', async () => {
     buildFixture({ signedIn: true });
     await load();
     await walkToRegion();
@@ -382,7 +382,7 @@ describe('leaving', () => {
 
     const pin = document.querySelector('[data-resort-guide-pin]');
     expect(pin.hidden).toBe(false);
-    expect(pin.textContent).toBe('Pin Verbier');
+    expect(pin.textContent).toBe('Save Verbier');
     expect(pin.dataset.resortSlug).toBe('verbier');
     expect(pin.dataset.resortLat).toBe('46.1');
     expect(pin.dataset.favourited).toBe('false');
@@ -390,11 +390,11 @@ describe('leaving', () => {
     pin.click();
     vi.advanceTimersByTime(0);
     expect(pin.disabled).toBe(true);
-    expect(pin.textContent).toBe('Verbier is pinned');
+    expect(pin.textContent).toBe('Verbier is saved');
     expect(emitted('map.resort_guide.pinned')).toHaveLength(1);
   });
 
-  it('claims no pin on a device that cannot queue the save', async () => {
+  it('claims no save on a device that cannot queue it', async () => {
     buildFixture({ signedIn: true });
     window.MapSheet.canQueueMutations = () => false;
     await load();
@@ -406,11 +406,11 @@ describe('leaving', () => {
     vi.advanceTimersByTime(0);
 
     expect(pin.disabled).toBe(false);
-    expect(pin.textContent).toBe('Pin Verbier');
+    expect(pin.textContent).toBe('Save Verbier');
     expect(emitted('map.resort_guide.pinned')).toHaveLength(0);
   });
 
-  it('a resort already pinned offers no pin', async () => {
+  it('a resort already saved offers no Save', async () => {
     buildFixture({ signedIn: true });
     await load();
     start();
@@ -422,6 +422,6 @@ describe('leaving', () => {
     bar().querySelector('[data-resort-guide-finish]').click();
 
     expect(document.querySelector('[data-resort-guide-pin]').hidden).toBe(true);
-    expect($('map-resort-guide-finish-title').textContent).toBe('Verbier is pinned');
+    expect($('map-resort-guide-finish-title').textContent).toBe('Verbier is saved');
   });
 });
