@@ -261,6 +261,15 @@ def test_tools_list_annotates_the_trip_writes_only() -> None:
     assert by_name["find_trip_options"]["inputSchema"]["required"] == ["date"]
 
 
+def test_tools_list_says_create_trip_is_not_idempotent() -> None:
+    """Repeating create_trip adds a trip; repeating update_trip changes nothing more."""
+    response = protocol.dispatch(_request("tools/list"))
+    assert response is not None
+    by_name = {t["name"]: t for t in response["result"]["tools"]}
+    assert by_name["create_trip"]["annotations"]["idempotentHint"] is False
+    assert by_name["update_trip"]["annotations"]["idempotentHint"] is True
+
+
 # ---------------------------------------------------------------------------
 # resources/list, resources/read (MCP Apps)
 # ---------------------------------------------------------------------------

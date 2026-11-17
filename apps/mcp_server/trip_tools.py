@@ -1447,6 +1447,7 @@ TRIP_TOOLS: dict[str, ToolSpec] = {
         required_scope=_TRIPS_SCOPE,
     ),
     "my_trips": ToolSpec(
+        idempotent=False,
         name="my_trips",
         description=(
             "List the user's upcoming trips, soonest first: those they "

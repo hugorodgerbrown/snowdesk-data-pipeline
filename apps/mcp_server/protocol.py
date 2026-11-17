@@ -367,7 +367,7 @@ def _tool_listing(spec: Any) -> dict[str, Any]:
         entry["annotations"] = {
             "readOnlyHint": False,
             "destructiveHint": True,
-            "idempotentHint": True,
+            "idempotentHint": spec.idempotent,
             "openWorldHint": False,
         }
     return entry
