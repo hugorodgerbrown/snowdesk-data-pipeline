@@ -43,7 +43,7 @@ from typing import Any
 
 import pytest
 from django.db import connection
-from django.test import Client
+from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from waffle.testutils import override_flag
@@ -67,6 +67,7 @@ ALWAYS_ON_TESTIDS = [
     "help-topic-routes",
     "help-topic-downloads",
     "help-topic-accounts",
+    "help-topic-claude",
     "help-topic-install",
 ]
 
@@ -144,7 +145,8 @@ class TestHelpTopicAnchorsAndFilter:
         """Both gated states: the id equals the testid, and none repeats.
 
         SNOW-1377 took the problem-terrain topic's flag off, so it is in
-        both counts. The map key topic (3 Nov 2026) is in both as well.
+        both counts. The map key topic (3 Nov 2026) is in both as well, and
+        so is "Use Snowdesk in Claude" (17 Nov 2026).
         """
         with (
             override_flag("sync_log", active=gated_on),
@@ -152,7 +154,7 @@ class TestHelpTopicAnchorsAndFilter:
         ):
             content = client.get(reverse("public:help")).content.decode()
         panels = _panel_attrs(content)
-        assert len(panels) == (21 if gated_on else 19)
+        assert len(panels) == (22 if gated_on else 20)
         for attrs in panels:
             assert attrs.get("id") == attrs["data-testid"], attrs
         ids = re.findall(r'\bid="(help-topic-[a-z0-9-]+)"', content)
@@ -280,6 +282,17 @@ class TestHelpPage:
         """
         content = client.get(reverse("public:help")).content
         assert b"help-install-network-toggle" in content
+
+    @override_settings(SITE_BASE_URL="https://snowdesk.example/")
+    def test_claude_topic_gives_the_connector_address(self, client: Client) -> None:
+        """The address to paste into Claude is absolute, on this site's origin."""
+        content = client.get(reverse("public:help")).content.decode()
+        url = "https://snowdesk.example" + reverse("api:mcp:endpoint")
+        assert re.search(
+            rf'data-testid="help-claude-url"\s*>{re.escape(url)}</code>', content
+        )
+        assert 'data-testid="help-claude-disconnect"' in content
+        assert reverse("accounts:settings") in content
 
     def test_links_to_bulletin_guide(self, client: Client) -> None:
         response = client.get(reverse("public:help"))

@@ -238,6 +238,37 @@ class TestHomepage3dBranding:
         assert "public/home.html" in [t.name for t in response.templates]
 
 
+@pytest.mark.django_db
+class TestHomepageAskClaudeCard:
+    """The fifth feature card: Snowdesk through the MCP server, in Claude."""
+
+    def test_spans_the_grid_after_the_four_cards(self, client: Client) -> None:
+        """It is the last card in the grid and takes both columns."""
+        body = client.get("/").content.decode()
+
+        features = body[body.index('data-testid="home-features"') :]
+        assert features.index('data-testid="home-feature-trip"') < features.index(
+            'data-testid="home-feature-mcp"'
+        )
+        start = features.rindex("<section", 0, features.index("home-feature-mcp"))
+        card = features[start:]
+        card = card[: card.index("</section>")]
+        assert "md:col-span-2" in card
+        assert "Snowdesk in your AI assistant" in card
+        assert "Free with a Snowdesk account." in card
+
+    def test_links_to_the_help_topic(self, client: Client) -> None:
+        """No other public page says how to connect, so the card links there."""
+        body = client.get("/").content.decode()
+
+        assert f'href="{reverse("public:help")}#help-topic-claude"' in body
+
+    @pytest.mark.parametrize("name", ["mcp-mobile.jpg", "mcp-desktop.jpg"])
+    def test_both_captures_exist(self, name: str) -> None:
+        """The two pictures the card names are in static/img/home/."""
+        assert (Path(settings.BASE_DIR) / "static" / "img" / "home" / name).is_file()
+
+
 class TestDailyRead:
     """SNOW-1357: "Across the Alps today" under the hero."""
 
