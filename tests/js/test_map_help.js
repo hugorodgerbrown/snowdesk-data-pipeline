@@ -36,7 +36,7 @@ const STORAGE_KEY = 'snowdesk.map.help';
 const DISMISSED_VALUE = 'seen';
 
 // The tour's step list as it stood before SNOW-1118: one plain <li> per
-// control, its text the body, no chapters. The template carries seven
+// control, its text the body, no chapters. The template carries nine
 // chaptered steps now (tests/js/test_map_help_chapters.js walks that shape),
 // but map_help.js still reads this simpler one — a step without a
 // [data-help-body] uses its own text, and steps without chapters show the
@@ -62,7 +62,7 @@ const STEP_DEFS = [
   { target: '#report-btn', title: 'Report conditions', body: 'Share a quick field observation with other visitors.' },
   { target: '#map-help-toggle', title: 'Map help', body: 'Reopen this tour whenever you need it.' },
   // SNOW-1520: the Saved rail, which the tour rings as one step.
-  { target: '#map-saved-rail', title: 'Your things', body: 'Five lists of what you have saved, each opened by its own roundel.' },
+  { target: '#map-saved-rail', title: 'Saved', body: 'Five lists of what you have saved.' },
   { target: '#season-scrubber', title: 'Timeline scrubber', body: 'Step through the days.' },
   { target: '#map-legend-toggle', title: 'Map information', body: 'View attribution and EAWS danger level key.' },
   { target: '#map-date-ribbon', title: 'Map display date', body: 'The date currently shown on the map.' },

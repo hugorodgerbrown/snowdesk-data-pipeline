@@ -14,7 +14,10 @@
  *   - a tap outside, Escape and another overlay opening fold it;
  *   - unfolding the row over an open Saved closes nothing;
  *   - folded, the rail is told where the search pill row ends, for map.css
- *     to stand the star beside it from 640px wide.
+ *     to stand the star beside it from 640px wide;
+ *   - the map tour's show and release events (SNOW-1525) open and fold the
+ *     row when folded, hold it against the tour card's own taps, and do
+ *     nothing as a column or with the rail not drawn (the installed app).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -262,5 +265,56 @@ describe('the star beside search', () => {
     expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('278px');
     resizeTo(800);
     expect(rail().style.getPropertyValue('--map-saved-star-left')).toBe('');
+  });
+});
+
+describe('the map tour', () => {
+  const SHOW = 'snowdesk:map-help-show-saved';
+  const RELEASE = 'snowdesk:map-help-release-saved';
+  const show = () => document.dispatchEvent(new CustomEvent(SHOW));
+  const release = () => document.dispatchEvent(new CustomEvent(RELEASE));
+
+  it('opens the row on show, and folds it on release, when folded', async () => {
+    await load(500);
+    show();
+    expect(rowOpen()).toBe(true);
+    expect(star().getAttribute('aria-expanded')).toBe('true');
+
+    release();
+    expect(rowOpen()).toBe(false);
+    expect(star().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps the row open through a tap outside while the tour holds it', async () => {
+    await load(500);
+    show();
+    // The tour card's Next is outside the rail.
+    $('elsewhere').click();
+    expect(rowOpen()).toBe(true);
+
+    release();
+    $('elsewhere').click();
+    expect(rowOpen()).toBe(false);
+  });
+
+  it('does nothing as a column', async () => {
+    await load(800);
+    show();
+    expect(rowOpen()).toBe(false);
+    expect(rail().getAttribute('data-saved-mode')).toBe('rail');
+  });
+
+  it('does nothing where the rail is not drawn (the installed app)', async () => {
+    await load(500);
+    rail().style.display = 'none';
+    show();
+    expect(rowOpen()).toBe(false);
+  });
+
+  it('leaves a row the visitor opened alone on release', async () => {
+    await load(500);
+    star().click();
+    release();
+    expect(rowOpen()).toBe(true);
   });
 });
