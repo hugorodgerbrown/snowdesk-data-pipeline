@@ -46,7 +46,8 @@
  *
  * SNOW-1516 runs the same ordered matrix over the roundels: after each
  * open, exactly the roundel whose panel is up is `aria-expanded` (what
- * static/css/map.css inverts), and the tour and the zoom flyout light none.
+ * static/css/map.css inverts), the zoom flyout lights the zoom roundel,
+ * and the tour lights none.
  *
  * One of the eight hides itself differently, which is the point of asking
  * each surface how to read its own state rather than assuming: the five
@@ -452,8 +453,9 @@ describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
 /**
  * SNOW-1516: the roundel each surface inverts while it is open, by its
  * `aria-expanded`; null for a surface that inverts none (the tour is an
- * overlay, not the "?"'s panel, and the zoom control is not a panel
- * roundel).
+ * overlay, not the "?"'s panel). The zoom roundel inverts while its
+ * flyout is out, as every roundel that opens something does (Hugo,
+ * 17 Nov 2026).
  */
 const OWNING_ROUNDEL = {
   'basemap-menu': 'basemap-toggle',
@@ -463,14 +465,14 @@ const OWNING_ROUNDEL = {
   'route-sheet': 'route-add-btn',
   'map-legend-card': 'map-legend-toggle',
   'map-help-overlay': null,
-  'map-zoom-flyout': null,
+  'map-zoom-flyout': 'map-zoom-toggle',
 };
 
 /** The panel roundels the open-state block in map.css names. */
 const PANEL_ROUNDELS = [
   'favourite-add-btn', 'route-add-btn', 'report-btn',
   'map-custom-download-control', 'basemap-toggle', 'map-help-toggle',
-  'map-legend-toggle',
+  'map-legend-toggle', 'map-zoom-toggle',
 ];
 
 /** @returns {string[]} The panel roundels marked expanded now. */

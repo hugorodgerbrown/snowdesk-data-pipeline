@@ -519,13 +519,13 @@
    the Saved tab on show, and the binoculars for a direct report form),
    saved_flyout.js the rail's star while its row is out,
    map_basemap_picker.js Layers,
-   map_help_menu.js Help (its menu only), map_legend.js the map key and
-   today_panel.js Today. Each panel closes the others
+   map_help_menu.js Help (its menu only), map_legend.js the map key,
+   map_zoom_control.js the zoom roundel while its flyout is out (Hugo,
+   17 Nov 2026) and today_panel.js Today. Each panel closes the others
    (map_overlay_exclusivity.js), so one roundel is inverted at a time.
 
-   Named by id, not by class: the search toggle, the zoom control and the
-   sheets' overflow triggers carry aria-expanded too, and are not panel
-   roundels. Not `aria-pressed`: help mode holds it on the "?" while guided
+   Named by id, not by class: the search toggle and the sheets' overflow
+   triggers carry aria-expanded too, and are not panel roundels. Not `aria-pressed`: help mode holds it on the "?" while guided
    sheets are open, and keeps its own look (the help-mode block below).
    `data-overlay-shown` ("this layer is drawn") stays unpainted: see
    docs/decisions/an-open-panel-inverts-its-roundel.md. */
@@ -539,6 +539,7 @@
     #basemap-toggle,
     #map-help-toggle,
     #map-legend-toggle,
+    #map-zoom-toggle,
     #map-today-panel-toggle
 )[aria-expanded="true"] {
     background: var(--color-text-1);

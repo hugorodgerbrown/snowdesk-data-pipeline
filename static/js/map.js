@@ -10306,13 +10306,18 @@
     // SNOW-658: the sheet is handed created_at — the raw ISO timestamp off
     // the feature — so an offline sheet still says when the pin was saved
     // without a request.
+    //
+    // `lngLat` is the pin, for the sheet's leader line (sheet_leader.js), as
+    // a resort's is (Hugo, 17 Nov 2026).
     const activateFavourite = (feature) => {
       const props = feature.properties;
+      const coords = feature.geometry && feature.geometry.coordinates;
       window.pwaPlaceSheet?.open({
         kind: 'favourite',
         id: props.uuid,
         name: props.name || '',
         createdAt: props.created_at || '',
+        lngLat: Array.isArray(coords) ? coords.slice(0, 2) : null,
       });
     };
 
