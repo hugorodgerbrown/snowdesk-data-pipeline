@@ -11,7 +11,9 @@ keeps the HTTP and the database writes:
   parse_dt                 an ISO-8601 string → a UTC-aware datetime.
   resolve_issued_at        a bulletin's publication time, falling back to
                            ``validTime.startTime`` for pre-2024 bulletins.
-  slf_pdf_url              the archive PDF a bulletin was published as.
+  slf_pdf_url              the archive PDF a bulletin was published as, or
+                           SLF's White Risk bulletin page from 2026/27
+                           (SNOW-1527).
   is_slf_tendency          whether a bulletin is SLF's next-day tendency
                            bulletin, by its validity offset (SNOW-1436).
 
@@ -32,17 +34,52 @@ DEFAULT_LANG = "en"
 
 _SLF_PDF_BASE = "https://www.slf.ch/fileadmin/avalanche_bulletin/pdf"
 
+# SNOW-1527: from winter 2026/27 SLF no longer publishes a whole-country PDF
+# bulletin. ``aws.slf.ch/api/bulletin/document/full/{lang}`` says so, the
+# archive path above 404s for every bulletin of the season, and the only
+# per-region document (``/document/regional/{lang}/{n}``) is always the
+# current one, so it cannot stand for one bulletin. slf.ch's own bulletin page
+# sends readers to White Risk, SLF's official bulletin, so that is the link.
+# The cutover sits in the summer gap between the last 2025/26 issue and the
+# first 2026/27 one; earlier archive PDFs still resolve.
+SLF_PDF_RETIRED_FROM = datetime(2026, 7, 1, tzinfo=UTC)
+
+# The host every link ``slf_bulletin_page_url`` returns sits under, so a
+# caller can tell a page from a PDF.
+SLF_BULLETIN_PAGE_BASE = "https://whiterisk.ch/"
+
+_WHITE_RISK_LANGS = frozenset({"de", "fr", "it", "en"})
+
+
+def slf_bulletin_page_url(lang: str) -> str:
+    """
+    Return SLF's White Risk bulletin page in ``lang``.
+
+    Args:
+        lang: A bulletin's language code. One White Risk does not offer
+            falls back to ``DEFAULT_LANG``.
+
+    Returns:
+        The page URL, e.g. ``https://whiterisk.ch/en/conditions``.
+
+    """
+    if lang not in _WHITE_RISK_LANGS:
+        lang = DEFAULT_LANG
+    return f"{SLF_BULLETIN_PAGE_BASE}{lang}/conditions"
+
 
 def slf_pdf_url(raw: dict[str, Any]) -> str:
     """
-    Derive the SLF archive PDF URL from a raw bulletin dict.
+    Return the link a bulletin was published at: its archive PDF, or White Risk.
 
-    The PDF URL encodes the issue date, issue time (``08-00`` for morning
+    A bulletin issued before ``SLF_PDF_RETIRED_FROM`` has an archive PDF
+    whose URL encodes the issue date, issue time (``08-00`` for morning
     updates, ``17-00`` for afternoon issues), and language.  The hour
     boundary is based on UTC: SLF publishes the morning update at
     approximately 07:00 UTC (08:00 CET) and the afternoon issue at
     approximately 16:00 UTC (17:00 CET), so UTC hour < 12 → ``08-00``,
-    UTC hour ≥ 12 → ``17-00``.
+    UTC hour ≥ 12 → ``17-00``.  A later bulletin has no PDF, so it links
+    to SLF's White Risk bulletin page (SNOW-1527).
 
     Args:
         raw: A single bulletin dict from the SLF CAAML API.  Must contain
@@ -50,13 +87,16 @@ def slf_pdf_url(raw: dict[str, Any]) -> str:
             ``resolve_issued_at``).
 
     Returns:
-        The full public URL to the PDF, e.g.
-        ``https://www.slf.ch/fileadmin/avalanche_bulletin/pdf/2026/03/Bulletin_2026-03-15_17-00_en.pdf``.
+        The full public URL, e.g.
+        ``https://www.slf.ch/fileadmin/avalanche_bulletin/pdf/2026/03/Bulletin_2026-03-15_17-00_en.pdf``
+        or ``https://whiterisk.ch/en/conditions``.
 
     """
     issued_at = resolve_issued_at(raw)
-    issue_time = "08-00" if issued_at.hour < 12 else "17-00"
     lang = raw.get("lang", DEFAULT_LANG)
+    if issued_at >= SLF_PDF_RETIRED_FROM:
+        return slf_bulletin_page_url(lang)
+    issue_time = "08-00" if issued_at.hour < 12 else "17-00"
     issue_date = issued_at.date()
     return (
         f"{_SLF_PDF_BASE}/{issue_date:%Y}/{issue_date:%m}/"

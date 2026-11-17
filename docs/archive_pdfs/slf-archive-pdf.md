@@ -1,8 +1,8 @@
 ---
 name: slf-archive-pdf
-description: SLF archive PDF URL pattern (Bulletin_{date}_{HH-MM}_{lang}.pdf) and the TYPO3 JSON listing endpoint, 08-00/17-00 issues
+description: SLF archive PDF URL pattern (Bulletin_{date}_{HH-MM}_{lang}.pdf), retired from 2026/27 for White Risk links
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-17
 ---
 
 # SLF bulletin archive — PDF URL pattern
@@ -14,6 +14,25 @@ page. Probed on **2026-06-09**.
 Companion to [`slf-api-history.md`](../slf-api-history.md), which covers the
 machine-readable CAAML feed. This doc covers the human-readable PDF
 artefact instead.
+
+## 2026/27: no more whole-country PDFs (SNOW-1527)
+
+From winter 2026/27 SLF no longer publishes a bulletin covering every
+warning region, so the archive pattern below 404s for every bulletin of the
+season. Checked on 2026-11-17:
+
+- `https://aws.slf.ch/api/bulletin/document/full/{lang}` returns a notice
+  that the whole-country bulletin is no longer issued.
+- `https://aws.slf.ch/api/bulletin/document/regional/{lang}/{n}` (e.g.
+  `1122`) serves only the region's *current* document, so it cannot stand
+  for one stored bulletin.
+- slf.ch's bulletin page sends readers to White Risk,
+  `https://whiterisk.ch/{lang}/conditions`.
+
+`apps.ingest.normalise.slf.slf_pdf_url` therefore returns the White Risk
+page for a bulletin issued from `SLF_PDF_RETIRED_FROM` (2026-07-01 UTC), and
+the archive PDF for anything earlier. Migrations `ingest 0010` and
+`bulletins 0029` rewrote the dead URLs already stored.
 
 ## TL;DR
 

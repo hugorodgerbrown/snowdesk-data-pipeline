@@ -20,5 +20,8 @@ but the `?date=` query parameter is not honoured for archive dates — the endpo
 always returns the current day's bulletin.  No stable URL for archived SLF PDFs was
 discoverable from the public-facing API or the SLF website at time of writing.
 
+From winter 2026/27 that endpoint no longer serves a whole-country bulletin at
+all (SNOW-1527; see `docs/archive_pdfs/slf-archive-pdf.md`).
+
 `source.pdf` is absent from this sentinel directory.  Spot-check the bulletin content
 by loading `source.json` in a browser or inspecting `dangerRatings` directly.
