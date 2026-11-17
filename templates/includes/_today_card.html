@@ -10,11 +10,12 @@ aspect rose and height band (``includes/_aspect_elevation.html``), the
 forecast new snow, who released the bulletin and when, then the card's
 link onward and the provider's own bulletin.
 
-The link onward: a trip's card opens the trip ("Open the trip", in both
-containers); any other card "Open on the map". On the page that is a link
-to /map/?d=<day>#<region>. Over the map (``in_map``) the same link carries
-``data-panel-open="region"``, so static/js/map_panel_trail.js opens the
-region's sheet in place, with a back pill naming Today.
+The link onward is the card's header (danger tile, name and level, with a
+chevron; Hugo, 17 Nov 2026, in place of an "Open on the map" button): a
+trip's card opens the trip, any other card /map/?d=<day>#<region>. Over
+the map (``in_map``) the region link carries ``data-panel-open="region"``,
+so static/js/map_panel_trail.js opens the region's sheet in place, with a
+back pill naming Today.
 
 Context:
   row    — one card from apps.public.today_body.build_today_body: label,
@@ -23,9 +24,16 @@ Context:
   in_map — optional bool: the card is in the map's Today card.
 {% endcomment %}
 {% card padding="p-4" extra="mb-3" %}
-<div class="flex items-center gap-3" data-testid="alerts-day-row">
+{# The header is the card's link onward: a trip's opens the trip, any  #}
+{# other the region on the map, in place when the card is over the map. #}
+<a
+    data-testid="alerts-day-row"
+    href="{% firstof row.trip_url row.url %}"
+    class="flex items-center gap-3 -m-2 p-2 rounded-card hover:bg-card-hover"
+    {% if in_map and not row.trip_url %}data-panel-open="region" data-panel-id="{{ row.region_id }}"{% endif %}
+>
     {% include "includes/_danger_tile.html" with day_rating=row.rating decorative=True only %}
-    <div class="min-w-0">
+    <div class="min-w-0 flex-1">
         <h2 class="text-sm font-semibold text-text-1 truncate">{{ row.label }}</h2>
         {% if row.rating %}
             <p class="text-sm text-text-2" data-testid="alerts-day-level">
@@ -35,7 +43,11 @@ Context:
             <p class="text-sm text-text-3" data-testid="today-missing">{{ row.missing }}</p>
         {% endif %}
     </div>
-</div>
+    <span
+        class="shrink-0 text-text-3"
+        aria-hidden="true"
+    >{% include "includes/_icon_chevron_right.html" with size=20 %}</span>
+</a>
 {% if row.problems %}
     <ul class="mt-3 border-t border-border">
         {% for problem in row.problems %}
@@ -51,30 +63,14 @@ Context:
         {{ row.provenance }}
     </p>
 {% endif %}
-<div class="mt-2 flex items-center justify-between gap-3">
-    {% if row.trip_url %}
-        {% trans "Open the trip" as open_label %}
-        {% include "includes/_button.html" with label=open_label href=row.trip_url variant="ghost" size="compact" %}
-    {% elif in_map %}
-        {# _button.html's own classes, on a link the map opens in place. #}
-        <a
-            href="{{ row.url }}"
-            class="{% button_classes variant='ghost' size='compact' is_anchor=True %}"
-            data-panel-open="region"
-            data-panel-id="{{ row.region_id }}"
-            data-testid="today-open-on-map"
-        >{% trans "Open on the map" %}</a>
-    {% else %}
-        {% trans "Open on the map" as open_label %}
-        {% include "includes/_button.html" with label=open_label href=row.url variant="ghost" size="compact" %}
-    {% endif %}
-    {% if row.pdf_url %}
+{% if row.pdf_url %}
+    <div class="mt-2 flex justify-end">
         <a
             href="{{ row.pdf_url }}"
             target="_blank"
             rel="noopener"
             class="inline-flex items-center gap-1 text-sm text-text-2 underline"
         >{% blocktrans with provider=row.provider %}{{ provider }} bulletin{% endblocktrans %}{% include "includes/_icon_external_link.html" with size=14 %}</a>
-    {% endif %}
-</div>
+    </div>
+{% endif %}
 {% endcard %}

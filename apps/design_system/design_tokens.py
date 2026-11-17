@@ -1823,7 +1823,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "day, with its danger, move, problems, new snow and provider, and "
             "its link onward. The Today page and the map's Today card both "
             "draw it (public/partials/_today_body.html), built by "
-            "apps/public/today_body.py. Over the map, Open on the map opens "
+            "apps/public/today_body.py. The header is the link: over the map it opens "
             "the region in place."
         ),
         kind="components",

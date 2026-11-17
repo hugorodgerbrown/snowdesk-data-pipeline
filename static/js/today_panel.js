@@ -28,7 +28,7 @@
  *   - THE LAST RENDER STAYS WHILE THE NEXT LOADS. A change of day dims the
  *     cards (`aria-busy`) rather than emptying them; a failed load (offline,
  *     or a refusal) says so, never "you follow nothing".
- *   - A CARD OPENS ITS REGION IN PLACE. "Open on the map" carries
+ *   - A CARD OPENS ITS REGION IN PLACE. The card's header link carries
  *     `data-panel-open="region"`; map_panel_trail.js opens the region's
  *     sheet with a back pill naming Today, and this card steps out of the
  *     way: one panel at a time. A trip's card still opens the trip page.

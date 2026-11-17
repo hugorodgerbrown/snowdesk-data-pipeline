@@ -33,10 +33,12 @@ and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
   do; any other day as `/today/<day>/`. **Closing never moves the map**: it
   stays on the day the cards were showing. A back pill reopens the card on
   the map's day as it stands.
-- **Over the map (`in_map`) only "Open on the map" changes**: it carries
+- **Over the map (`in_map`) only the card's link changes**: it carries
   `data-panel-open="region"`, so `map_panel_trail.js` opens the region's
   sheet in place with a back pill naming Today. A trip's card still opens
-  the trip page, and the provider's link stays.
+  the trip page, and the provider's link stays. Since 17 Nov 2026 (Hugo)
+  the link is the card's header (danger tile, name, level and a chevron);
+  the "Open on the map" and "Open the trip" buttons are gone.
 - **A tab panel.** In the installed phone app Today is a tab panel beside
   Saved and Help (`app_tabbar.js`): the tabs change places in place, and
   Map, the × or a drag below its one detent close it. Off the map the Today

@@ -57,7 +57,7 @@
   'use strict';
 
   var SHEET_IDS = ['region-sheet', 'place-sheet', 'weather-sheet'];
-  // SNOW-1366: the Today card's "Open on the map" links (SNOW-1507) open a
+  // SNOW-1366: the Today card's header links (SNOW-1507) open a
   // region the same way, so a link in it is followed too. It is not one of
   // the place sheets above (it gets no back pill of its own and is not
   // scrolled), so it joins only the list a followed row may sit in; its

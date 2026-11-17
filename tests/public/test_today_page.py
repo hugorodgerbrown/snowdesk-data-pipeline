@@ -333,7 +333,7 @@ class TestCards:
         assert content.count('data-testid="alerts-day-row"') == 1
         assert "Mont Fort loop" in content
         assert f"/trips/{trip.uuid}/" in content
-        assert "Open the trip" in content
+        assert "Open the trip" not in content
 
     def test_a_trip_across_regions_names_each(
         self, client: Client, region: Any

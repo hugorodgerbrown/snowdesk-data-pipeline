@@ -719,7 +719,7 @@ ASPECT_ELEVATION_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1507: one Today card, as apps.public.today_body.build_today_body hands
 # it to includes/_today_card.html — on the Today page and in the map's Today
 # card alike: a place with its bulletin, a place still waiting, a trip, and
-# the same place over the map, whose "Open on the map" opens it in place.
+# the same place over the map, whose header opens it in place.
 _TODAY_CARD_ROW: dict[str, Any] = {
     "label": "Verbier",
     "url": "/map/?d=2026-11-16#CH-4115",
@@ -775,7 +775,7 @@ TODAY_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "Over the map: Open on the map opens the region in place",
+        "caption": "Over the map: the header opens the region in place",
         "solo": True,
         "context": {"row": _TODAY_CARD_ROW, "in_map": True},
     },
