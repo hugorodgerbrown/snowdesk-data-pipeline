@@ -476,7 +476,8 @@ def _uncommented_css(*parts: str) -> str:
 
 # SNOW-1516: the panel roundels, each of which inverts while its panel is open.
 # SNOW-1520: Trips has its own in the Saved rail, and the rail's star inverts
-# while the row it opens is out.
+# while the row it opens is out. The zoom roundel inverts while its flyout is
+# out (Hugo, 17 Nov 2026).
 PANEL_ROUNDEL_IDS = (
     "favourite-add-btn",
     "route-add-btn",
@@ -487,6 +488,7 @@ PANEL_ROUNDEL_IDS = (
     "basemap-toggle",
     "map-help-toggle",
     "map-legend-toggle",
+    "map-zoom-toggle",
     "map-today-panel-toggle",
 )
 

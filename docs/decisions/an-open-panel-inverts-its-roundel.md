@@ -51,9 +51,11 @@ and naming the panel roundels by id:
   swap is gone; the filled star stays for the place sheet's save and the
   region pin), and `_icon_observation.html` is a 24-grid stroke binoculars
   in place of the filled Font Awesome one.
-- **By id, not by class.** The search toggle, the zoom control and the
-  sheets' overflow triggers carry `aria-expanded` too and are not panel
-  roundels. Locate and 3D keep their own faces.
+- **By id, not by class.** The search toggle and the sheets' overflow
+  triggers carry `aria-expanded` too and are not panel roundels.
+- **The zoom roundel inverts too** while its flyout is out (Hugo,
+  17 Nov 2026): it opens something, so it behaves like every other
+  roundel that does. Locate and 3D keep their own faces.
 - While open, the capsule's inset focus ring takes the card colour, and
   `.hover-affordance` lays no wash over the inverted ground.
 

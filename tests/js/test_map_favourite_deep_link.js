@@ -289,6 +289,8 @@ describe('/map/?favourite=<uuid>', () => {
       id: TARGET_UUID,
       name: 'Cabane du Mont Fort',
       createdAt: '2026-02-02T08:00:00+00:00',
+      // The pin, for the sheet's leader line, as a resort's tap passes.
+      lngLat: TARGET_COORDS,
     }]);
     expect(booted.popups).toEqual([]);
   });
