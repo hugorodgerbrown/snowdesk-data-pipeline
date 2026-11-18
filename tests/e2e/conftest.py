@@ -134,6 +134,13 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+# Seeds a device that has already landed on help mode. Fixtures that build
+# their own browser context (``map_3d_page``) add it to that context too.
+_LANDED = (
+    "try { localStorage.setItem('snowdesk.map.tour-offer', 'dismissed'); } catch (_) {}"
+)
+
+
 @pytest.fixture(autouse=True)
 def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
     """Start every e2e test as a device that has already landed.
@@ -155,9 +162,7 @@ def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
     if "shows_tour_offer" in request.keywords:
         return
     page = request.getfixturevalue("page")
-    page.add_init_script(
-        "try { localStorage.setItem('snowdesk.map.tour-offer', 'dismissed'); } catch (_) {}"
-    )
+    page.add_init_script(_LANDED)
 
 
 @pytest.fixture()
@@ -609,6 +614,7 @@ def map_3d_page(
     context.route(
         re.compile(r"^https://s3\.amazonaws\.com/elevation-tiles-prod/"), elevation
     )
+    context.add_init_script(_LANDED)
     page = context.new_page()
     try:
         yield Map3dPage(page=page, live_server_url=live_server.url, account=account)
