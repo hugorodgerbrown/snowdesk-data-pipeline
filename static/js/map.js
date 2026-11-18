@@ -6423,7 +6423,11 @@
         }
       }
     }
-    return ok;
+    // SNOW-1529: the country's sub-level feed rides with its ratings, on
+    // every path that reaches here (a country load and a provider toggle),
+    // so the offline dot — which needs both — can go green. After the
+    // paint, so the colours never wait on it.
+    return ok && ensureSubdivisionsCached(code);
   };
 
   // SNOW-524: ``isBootCountry`` marks the one country the boot block has
@@ -6601,16 +6605,13 @@
         // never intercepted and never cached. Top it up only when it really is
         // absent, which costs one request on a first visit and none after.
         ratingsOk = await ensureRatingsCached(code);
+        // SNOW-1529: the sub-levels ride with the ratings; the dot needs both.
+        ratingsOk = (await ensureSubdivisionsCached(code)) && ratingsOk;
       } else if (plan.ratings === 'fetch') {
         // SNOW-891 extracted this body into `loadCountryRatings`; SNOW-898
         // replaced the `RATINGS_URL &&` guard with the plan, which is the
         // same condition named rather than re-derived at the call site.
         ratingsOk = await loadCountryRatings(code);
-      }
-      // SNOW-1529: the sub-levels ride with the ratings — the leg exists
-      // only where the ratings leg does, and the dot needs both.
-      if (plan.ratings === 'ensure-cached' || plan.ratings === 'fetch') {
-        ratingsOk = (await ensureSubdivisionsCached(code)) && ratingsOk;
       }
       // SNOW-898: green the country's own dot, or hand off to a real probe.
       // The two rules that decide it — SNOW-524's "a feed boot already
