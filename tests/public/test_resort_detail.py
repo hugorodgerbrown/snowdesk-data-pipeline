@@ -11,7 +11,7 @@ Covers ``apps.public.views.resort_detail`` (``/resorts/<slug>/``, SNOW-796):
     bulletin card and the SNOW-1126 season strip the page carried.
   - SNOW-1155: the header frame — the mono eyebrow (alternative name ·
     canton · country, each part omitted when blank, the element omitted
-    when all are), the "See on the map" link to ``/map/?resort=<slug>``,
+    when all are; "Tyrol · Austria" outside Switzerland, SNOW-1509), the "See on the map" link to ``/map/?resort=<slug>``,
     and the facts block as a definition list.
   - The pre-slug ``/resorts/<id>/<slug>/`` form 301s to the canonical URL
     whatever suffix it carries (``resort_legacy_redirect``), and does not
@@ -75,6 +75,7 @@ from tests.factories import (
     SubRegionFactory,
     UserFactory,
     WeatherFactory,
+    non_swiss_micro_region,
     weather_rows_from_days,
 )
 
@@ -1144,7 +1145,8 @@ class TestResortStructuredData:
         assert data["alternateName"] == "4 Vallées"
         assert data["url"] == f"{settings.SITE_BASE_URL.rstrip('/')}/resorts/verbier/"
         assert data["address"]["@type"] == "PostalAddress"
-        assert data["address"]["addressRegion"] == "VS"
+        # SNOW-1509: the area's name (``area_label``), not the canton code.
+        assert data["address"]["addressRegion"] == "Valais"
         assert data["address"]["addressCountry"] == (region.subregion.major.country)
         assert data["geo"] == {
             "@type": "GeoCoordinates",
@@ -1154,6 +1156,20 @@ class TestResortStructuredData:
         assert data["sameAs"] == "https://www.verbier4vallees.ch/"
         assert data["containedInPlace"]["name"] == "Martigny – Verbier"
         assert data["subjectOf"]["url"].endswith(region.get_absolute_url())
+
+    def test_an_austrian_resort_names_its_area_and_country(self) -> None:
+        """SNOW-1509: a Tyrolean resort is addressed in Tyrol, AT — no canton."""
+        resort = ResortFactory.create(
+            name="Ischgl", region=non_swiss_micro_region(), canton=""
+        )
+
+        data = _json_ld(Client().get(resort.get_absolute_url()).content.decode())
+
+        assert data["address"] == {
+            "@type": "PostalAddress",
+            "addressRegion": "Tyrol",
+            "addressCountry": "AT",
+        }
 
     def test_geo_comes_from_the_pin_location(self) -> None:
         """SNOW-1144: GeoCoordinates read the resort's Location, not the mirror."""
@@ -1223,6 +1239,16 @@ class TestResortHeader:
         assert _eyebrow_text(content) == "Les 4 Vallées · Valais · Switzerland"
         # A paragraph, not a heading: the page's one h1 is the name.
         assert re.search(r'<p\s+class="[^"]*"\s+data-testid="resort-eyebrow"', content)
+
+    def test_eyebrow_names_a_non_swiss_area_and_its_country(self) -> None:
+        """SNOW-1509: a Tyrolean resort reads "Tyrol · Austria", no canton."""
+        resort = ResortFactory.create(
+            name_alt="", region=non_swiss_micro_region(), canton=""
+        )
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert _eyebrow_text(content) == "Tyrol · Austria"
 
     def test_eyebrow_omits_a_blank_alternative_name(self) -> None:
         """No name_alt means no leading part and no dangling separator."""
