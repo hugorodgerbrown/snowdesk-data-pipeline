@@ -597,6 +597,18 @@ describe('a tab switch never shrinks the sheet (Hugo, 18 Nov 2026)', () => {
     expect(floorOf('trips-sheet')).toBe('600px');
   });
 
+  it('caps the height again when only the viewport height shrinks', async () => {
+    await load();
+    openRemembered();
+    stand('favourite-sheet', 500);
+    choose('favourite-sheet', 'trips');
+    await tick();
+    expect(floorOf('trips-sheet')).toBe('500px');
+    $('trips-sheet').style.maxHeight = '400px';
+    window.dispatchEvent(new Event('resize'));
+    expect(floorOf('trips-sheet')).toBe('400px');
+  });
+
   it('lets the height go when Saved closes', async () => {
     await load();
     openRemembered();

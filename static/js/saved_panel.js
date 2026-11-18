@@ -57,7 +57,8 @@
  *   - A TAB SWITCH NEVER SHRINKS THE SHEET (Hugo, 18 Nov 2026). The
  *     tallest height Saved has stood at since it opened is the next tab's
  *     `min-height`, so a shorter list leaves empty card below it. Closing
- *     Saved, a drag, a step of the handle or a change of width lets it go.
+ *     Saved, a drag, a step of the handle or a change of width lets it go;
+ *     a change of height alone caps it again to the sheet's max-height.
  *   - THE TITLE NAMES THE TAB (Hugo, 18 Nov 2026). The five tabs are icons
  *     alone and the sheet's title reads "Saved – Places", server-rendered
  *     in each sheet's header, so nothing here measures the row. It used to
@@ -364,13 +365,20 @@
       });
     });
   }
-  // A change of width only (a rotation, a resized window): a phone's
-  // keyboard or address bar changes the height alone, and must not undo it.
+  // A change of width (a rotation, a resized window) lets the floor go. A
+  // change of height alone (a phone's keyboard or address bar) keeps it but
+  // caps it again: the room under the date row may have shrunk, and a
+  // min-height above the max-height would win and overflow it.
   var floorWidth = window.innerWidth;
   window.addEventListener('resize', function () {
-    if (window.innerWidth === floorWidth) return;
-    floorWidth = window.innerWidth;
-    if (floor > 0) dropFloor();
+    if (floor <= 0) return;
+    if (window.innerWidth !== floorWidth) {
+      floorWidth = window.innerWidth;
+      dropFloor();
+      return;
+    }
+    var choice = current();
+    if (choice) holdFloor(document.getElementById(SAVED_SHEET_IDS[choice]));
   });
 
   /** @param {unknown} value @returns {value is SavedChoice} */
