@@ -793,6 +793,14 @@ HOME_3D_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
         },
     },
+    {
+        "caption": "Past the Swiss border (map_beyond_switzerland): the Alps",
+        "solo": True,
+        "context": {
+            "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
+            "map_beyond_switzerland": True,
+        },
+    },
 )
 
 
