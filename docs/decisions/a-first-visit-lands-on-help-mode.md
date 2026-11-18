@@ -33,15 +33,19 @@ route, Explore the map. Hugo found the first run muddled (18 Nov 2026):
    `snowdesk:map-help-mode-requested` instead of showing a card. Every
    control is named, and the bar offers the tour. `data-map-welcome-settled`
    waits for `snowdesk:map-help-mode-ended`, which `map_help_mode.js` sends
-   from `leave()`, so the installed app's first-launch card never opens
-   over it.
+   from `leave()`, and then for the coachmark tour if help mode's "Tour"
+   opened it, so the installed app's first-launch card never opens over
+   either.
 2. **One demo entry in the "?" menu.** "Show me the panels" replaces both
    "Show me around again" and "Show map demo" (Hugo chose this on 18 Nov
    2026). It opens `#map-tour-offer`, now "What the panels show": A region,
    A resort and, while an example is set, A route. The region and resort
    rows turn help mode on and then open the first popular resort
    (`apps/map/resort_guide.py`, Verbier) or its region, so help mode's
-   sheet guide numbers the panel as it opens. A route is the example
+   sheet guide numbers the panel as it opens. Out of season the map first
+   moves to the resort walkthrough's day (`resort_guide_date`, the
+   example's day with a full bulletin) and back when help mode ends. A
+   route is the example
    walkthrough, unchanged. The menu leaves the entry out when there is
    nothing to show. On a desktop help mode's key card now sits beside a
    sheet docked on the left (`map_help_mode.js` `placeGuide`), where its

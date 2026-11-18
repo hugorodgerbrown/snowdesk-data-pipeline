@@ -273,6 +273,43 @@ describe('the panels demo', () => {
     ]);
   });
 
+  it('out of season, moves to the guide\'s day first and back when help mode ends', async () => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="map-resort-guide" data-guide-date="2026-04-10" hidden></div>
+      <div id="season-scrubber" data-today="2026-11-18" data-date="2026-11-18"></div>
+    `);
+    const scrubbed = [];
+    const onScrub = (e) => scrubbed.push(e.detail.date);
+    document.addEventListener('snowdesk:scrub-to', onScrub);
+    try {
+      await openDemo();
+      document.getElementById('map-tour-offer-region').click();
+      expect(scrubbed).toEqual(['2026-04-10']);
+      expect(sent[0].type).toBe('snowdesk:map-help-mode-requested');
+
+      document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
+      expect(scrubbed).toEqual(['2026-04-10', '2026-11-18']);
+    } finally {
+      document.removeEventListener('snowdesk:scrub-to', onScrub);
+    }
+  });
+
+  it('in season, leaves the day alone', async () => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="map-resort-guide" data-guide-date="" hidden></div>
+    `);
+    const onScrub = vi.fn();
+    document.addEventListener('snowdesk:scrub-to', onScrub);
+    try {
+      await openDemo();
+      document.getElementById('map-tour-offer-resort').click();
+      document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
+      expect(onScrub).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('snowdesk:scrub-to', onScrub);
+    }
+  });
+
   it('opens nothing without a sample resort', async () => {
     buildFixture({ popular: false });
     await openDemo();
@@ -351,7 +388,25 @@ describe('the settled signal (SNOW-1513)', () => {
     vi.advanceTimersByTime(SETTLE_MS);
 
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
+    vi.advanceTimersByTime(0);
 
+    expect(settled()).toBe(true);
+  });
+
+  it('waits for the tour that help mode\'s "Tour" opens to close', async () => {
+    await loadModules();
+    ratingsLoaded();
+    vi.advanceTimersByTime(SETTLE_MS);
+    const tour = document.getElementById('map-help-overlay');
+
+    // "Tour": help mode ends, then the tour opens in the same tick.
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
+    tour.removeAttribute('hidden');
+    vi.advanceTimersByTime(0);
+    expect(settled()).toBe(false);
+
+    tour.setAttribute('hidden', '');
+    await Promise.resolve();
     expect(settled()).toBe(true);
   });
 

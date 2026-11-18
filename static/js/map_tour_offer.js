@@ -22,7 +22,9 @@
  *        "A route"   a link to routes:example, the example route and its
  *                    walkthrough (map_example_guide.js); rendered only
  *                    while an example is set.
- *      Help mode goes on first, then the panel opens: help mode's own entry
+ *      Out of season the map first moves to the walkthrough's day, which has
+ *      a full bulletin, and back when help mode ends. Help mode goes on
+ *      first, then the panel opens: help mode's own entry
  *      closes every overlay but a guided sheet, and a sheet that opens
  *      while it is on is guided as it opens. The sample resort is
  *      #map-resort-guide-popular's first row (apps/map/resort_guide.py,
@@ -50,7 +52,8 @@
  *     same wait, for QA and screenshots, and is stripped from the address
  *     bar as it lands.
  *   - Once this visit's landing is decided (not landed, skipped because the
- *     screen was busy, or help mode ended — 'snowdesk:map-help-mode-ended'),
+ *     screen was busy, or help mode ended — 'snowdesk:map-help-mode-ended' —
+ *     and the coachmark tour its "Tour" opens has closed too),
  *     <html> gains `data-map-welcome-settled`. The installed app's
  *     first-launch card (pwa_install.js, SNOW-1513) waits for it, so the two
  *     never open together.
@@ -210,13 +213,53 @@
     hide();
   };
 
+  // The day the map shows, kept as the calendar commits it, so a demo that
+  // moved the map can put it back.
+  const scrubber = document.getElementById('season-scrubber');
+  let shownDay = (scrubber && scrubber.dataset.date)
+    || (scrubber && scrubber.dataset.today) || '';
+  document.addEventListener('snowdesk:date-changed', (event) => {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    if (detail && detail.date) shownDay = detail.date;
+  });
+
+  /**
+   * Commit a day, as the calendar would.
+   *
+   * @param {string} date
+   */
+  const scrubTo = (date) => {
+    document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', {
+      detail: { date: date, source: 'panels-demo' },
+    }));
+  };
+
   /**
    * Turn help mode on, then open a panel under it so its guide numbers it.
+   *
+   * OUT OF SEASON the panel would say "No bulletin available" under a guide
+   * that numbers the problems, so the map first moves to the resort
+   * walkthrough's day (#map-resort-guide's data-guide-date: the example's
+   * day, with a full bulletin; empty in season) and goes back to the day it
+   * was on when help mode ends.
    *
    * @param {string} name The event that opens the panel.
    * @param {object} detail Its detail.
    */
   const demo = (name, detail) => {
+    const guide = document.getElementById('map-resort-guide');
+    const guideDay = (guide && guide.dataset.guideDate) || '';
+    if (guideDay && guideDay !== shownDay) {
+      const back = shownDay;
+      scrubTo(guideDay);
+      if (back) {
+        document.addEventListener(
+          'snowdesk:map-help-mode-ended',
+          () => scrubTo(back),
+          { once: true },
+        );
+      }
+    }
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-requested'));
     document.dispatchEvent(new CustomEvent(name, { detail: detail }));
   };
@@ -259,6 +302,27 @@
     return;
   }
 
+  /**
+   * Settle once help mode has ended and nothing it handed on is still up.
+   * Its "Tour" ends help mode and then opens the coachmark tour, so the
+   * check waits a tick for that, and then for the tour to close.
+   */
+  const settleAfterTour = () => {
+    setTimeout(() => {
+      const tour = document.getElementById('map-help-overlay');
+      if (!tour || tour.hasAttribute('hidden')) {
+        markSettled();
+        return;
+      }
+      const observer = new MutationObserver(() => {
+        if (!tour.hasAttribute('hidden')) return;
+        observer.disconnect();
+        markSettled();
+      });
+      observer.observe(tour, { attributes: true, attributeFilter: ['hidden'] });
+    }, 0);
+  };
+
   let landed = false;
   const landNow = () => {
     if (landed) return;
@@ -269,7 +333,7 @@
     }
     record();
     stripForceParam();
-    document.addEventListener('snowdesk:map-help-mode-ended', markSettled, { once: true });
+    document.addEventListener('snowdesk:map-help-mode-ended', settleAfterTour, { once: true });
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-requested'));
     // No help mode on the page: nothing to wait for.
     if (!document.documentElement.hasAttribute('data-map-help-mode')) markSettled();
