@@ -51,6 +51,7 @@ from typing import Any
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
@@ -60,9 +61,14 @@ from apps.mcp_server import resolvers
 from apps.mcp_server.normalise import normalise
 from apps.mcp_server.tools import ToolError, ToolSpec, _require_str
 from apps.regions.forms import RESORT_EDIT_FIELDS, ResortEditForm
+from apps.regions.cantons import area_label
 from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
-from apps.regions.services.resort_edit import canton_for_region, nearby_resorts
+from apps.regions.services.resort_edit import (
+    canton_for_region,
+    nearby_resorts,
+    validate_canton,
+)
 from apps.regions.services.resort_pin import set_resort_pin
 
 logger = logging.getLogger(__name__)
@@ -739,7 +745,9 @@ def create_resort(
     """Preview or commit a new resort at a coordinate.
 
     The region comes from the point; the canton, when not given, from the
-    region's resorts. The row is stamped ``geocode_source=IMPORT`` and
+    region's resorts. A resort outside Switzerland takes no canton
+    (``validate_canton``, SNOW-1509): its area is its major region. The row
+    is stamped ``geocode_source=IMPORT`` and
     ``needs_review=True`` — a coordinate from a book is data, not an
     operator's placement on the map, so it waits for a confirming pass.
 
@@ -747,7 +755,8 @@ def create_resort(
         name: The resort's name.
         latitude: The pin's latitude (WGS-84).
         longitude: The pin's longitude (WGS-84).
-        canton: The canton, or ``""`` to inherit the region's.
+        canton: The canton, or ``""`` to inherit the region's (and always
+            ``""`` outside Switzerland).
         fields: Further editable fields, ``{field: value}``.
         source: Where the resort comes from; recorded with it.
         commit: False to preview, True to write.
@@ -759,8 +768,9 @@ def create_resort(
         ``log_entry_id`` and ``summary``.
 
     Raises:
-        ToolError: The point is outside every region, no canton can be
-            found, a value is invalid, or the region already holds a
+        ToolError: The point is outside every region, a Swiss region has
+            no canton to inherit, a non-Swiss one was given a canton, a
+            value is invalid, or the region already holds a
             resort of that name.
 
     """
@@ -771,10 +781,15 @@ def create_resort(
             "check the coordinate."
         )
     resolved_canton = canton or canton_for_region(region)
-    if not resolved_canton:
-        raise ToolError(
-            f"{region.region_id} has no resorts to take a canton from; pass 'canton'."
+    try:
+        validate_canton(region, resolved_canton)
+    except ValidationError as exc:
+        hint = (
+            " None of its resorts has one to inherit; pass 'canton'."
+            if not resolved_canton
+            else " Omit 'canton'."
         )
+        raise ToolError(f"{exc.messages[0]}{hint}") from exc
     if len(resolved_canton) > (Resort._meta.get_field("canton").max_length or 0):
         raise ToolError(f"'canton' is too long: {resolved_canton!r}.")
 
@@ -826,13 +841,16 @@ def create_resort(
             if duplicates
             else ""
         )
+        where = (
+            f"canton {resolved_canton}" if resolved_canton else area_label(resort)
+        )
         return {
             **preview,
             "committed": False,
             "log_entry_id": None,
             "summary": (
                 f"Preview: {name} would be created in {region.name} "
-                f"({region.region_id}), canton {resolved_canton}.{warning}"
+                f"({region.region_id}), {where}.{warning}"
             ),
         }
 
@@ -1298,8 +1316,10 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
         name="create_resort",
         description=(
             "Add a resort at a coordinate on this environment. The avalanche "
-            "region comes from the point and the canton, if omitted, from "
-            "the region's other resorts. Always preview first (commit false) "
+            "region comes from the point. In Switzerland the canton, if "
+            "omitted, comes from the region's other resorts; outside "
+            "Switzerland (Austria, Italy, France) a resort has no canton, so "
+            "omit it. Always preview first (commit false) "
             "and show the operator any possible duplicates — same or similar "
             "name, or a resort within 2 km, retired ones labelled — before "
             "committing. A created "
@@ -1315,7 +1335,10 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
                 "longitude": {"type": "number"},
                 "canton": {
                     "type": "string",
-                    "description": "e.g. 'VS'; omit to inherit the region's.",
+                    "description": (
+                        "Swiss resorts only, e.g. 'VS'; omit to inherit the "
+                        "region's. Omit it outside Switzerland."
+                    ),
                 },
                 "fields": {
                     "type": "object",
