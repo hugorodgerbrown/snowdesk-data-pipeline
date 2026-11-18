@@ -15,6 +15,8 @@ holds 3:4 on a phone and 2:1 from md, so a recapture at those ratios drops in.
 
 Context:
   map_3d_url — the map URL framed on HOME_3D_CAMERA (apps/public/views.py).
+  map_beyond_switzerland — map_beyond_switzerland is on (SNOW-1460), so the
+    heading and coverage line say the Alps, as the map's own strings do.
 {% endcomment %}
 {% load i18n static components %}
 <section
@@ -42,12 +44,22 @@ Context:
         {% trans "New · 3D" as card_eyebrow %}
         {% include "includes/_eyebrow.html" with text=card_eyebrow tag="p" class_extra="mb-2" %}
         <h2 id="home-3d-heading" class="text-xl font-semibold text-text-1 mb-3">
-            {% trans "3D visualisations (Switzerland only)" %}
+            {% if map_beyond_switzerland %}
+                {% trans "3D visualisations across the Alps" %}
+            {% else %}
+                {% trans "3D visualisations (Switzerland only)" %}
+            {% endif %}
         </h2>
         <p class="text-text-2 leading-prose mb-2">
             {% trans "Tilt the map and the relief stands up: the bowls, ridges and couloirs your line crosses, with your own routes draped over the ground." %}
         </p>
-        <p class="text-sm text-text-3 mb-4">{% trans "3D covers Switzerland for now" %}</p>
+        <p class="text-sm text-text-3 mb-4">
+            {% if map_beyond_switzerland %}
+                {% trans "3D covers the Alps for now" %}
+            {% else %}
+                {% trans "3D covers Switzerland for now" %}
+            {% endif %}
+        </p>
         {% trans "Open the map in 3D" as open_3d_label %}
         {% include "includes/_button.html" with label=open_3d_label href=map_3d_url variant="primary" button_id="home-open-3d" %}
     </div>
