@@ -2493,9 +2493,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Since strip",
         description=(
             "What moved in a region's bulletin since the day before, at the "
-            "top of the region body (SNOW-1328): a quiet eyebrow and the "
-            "movements in the bulletin alert's own words, or one line when "
-            "nothing moved."
+            "top of the region body (SNOW-1328), as a ledger: the direction "
+            "and both days' danger tiles in the header, then one row per "
+            "problem that came, changed or went, with its EAWS icon and a "
+            "tag. It points at the bulletin below and never restates "
+            "aspects or elevations. One line when nothing moved."
         ),
         kind="components",
         partial="includes/_since_strip.html",
