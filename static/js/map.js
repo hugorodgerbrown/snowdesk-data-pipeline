@@ -204,6 +204,8 @@
   // scrubber IIFEs (defined further down in this file) can share one
   // full-season fetch via getSeasonRatings().
   RATINGS_URL = mapEl.dataset.ratingsUrl;
+  // SNOW-1529: the sub-levels feed, read by getSeasonSubdivisions().
+  RATING_SUBDIVISIONS_URL = mapEl.dataset.ratingSubdivisionsUrl || null;
   // SNOW-895: `REGION_SUMMARY_URL_TEMPLATE` was read here, for the region
   // popup this file no longer has. SNOW-1173 then retired the chip panel
   // that was the attribute's last reader, and the attribute with it.
@@ -1617,6 +1619,31 @@
     map.addImage(id, buildHatchImage(basemapIdentityColour(key)), { pixelRatio: 2 });
   };
 
+  /**
+   * Register the five sub-level dot images, one per EAWS level, each in that
+   * level's raw RATING_COLOURS colour (SNOW-1529). A "3-" is dotted with
+   * ``subgrade-2`` (level 2's yellow), a "3+" with ``subgrade-4``.
+   *
+   * Like the hatch, ``setStyle`` drops every image, so this runs on every
+   * install of the regions layers, before the layer that names them;
+   * ``hasImage`` makes the repeats free. The colours are hex literals, so
+   * they are split here rather than through a canvas.
+   *
+   * @returns {void}
+   */
+  const ensureSubgradeImages = () => {
+    const DOT_CORE = self.pwaDotCore;
+    if (!DOT_CORE) return;
+    for (let level = 1; level <= 5; level += 1) {
+      const id = self.pwaChoroplethCore.subgradeImageId(level);
+      if (map.hasImage(id)) continue;
+      const hex = RATING_COLOURS[INT_TO_RATING[level]];
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      // pixelRatio 2: dot_core's sizes are device pixels.
+      map.addImage(id, DOT_CORE.dotPixels(r, g, b), { pixelRatio: 2 });
+    }
+  };
+
   // SNOW-478: the text-font every overlay symbol layer we add uses. MapLibre
   // resolves glyphs against the *active basemap style's* single ``glyphs`` URL,
   // so an overlay label can only use a font that basemap's glyph server serves.
@@ -1715,6 +1742,10 @@
       }
       map.removeSource('regions');
     }
+    // SNOW-1529: the sub-level dots have their own source; a layer left on
+    // it would make removeSource throw.
+    if (map.getLayer('regions-subgrade')) map.removeLayer('regions-subgrade');
+    if (map.getSource('region-subgrades')) map.removeSource('region-subgrades');
     if (map.getSource('region-labels')) map.removeSource('region-labels');
     map.addSource('regions', { type: 'geojson', data: geojson });
 
@@ -1780,6 +1811,33 @@
       },
     });
     BASE_LAYER_FILTERS['regions-fill'] = map.getFilter('regions-fill') ?? null;
+
+    // SNOW-1529: SLF's sub-levels, directly above the fill. A region rated
+    // "-" or "+" is dotted in the neighbouring level's colour; "=" and a
+    // blank suffix stay flat. ``fill-pattern`` cannot read feature-state,
+    // so the regions concerned are copied into their own source, rebuilt
+    // by refreshRegionLabels with the labels. Opaque dots on a transparent
+    // ground, painted at the fill's own opacity expression, so the Bulletin
+    // step applies once and the dots fade by zoom (and in 3-D wash) exactly
+    // as the colour under them does.
+    ensureSubgradeImages();
+    map.addSource('region-subgrades', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    });
+    map.addLayer({
+      id: 'regions-subgrade',
+      type: 'fill',
+      source: 'region-subgrades',
+      layout: {
+        visibility: fillLayout.visibility,
+      },
+      paint: {
+        'fill-pattern': ['get', 'pattern'],
+        'fill-opacity': regionFillOpacity(fillLayout.opacity),
+      },
+    });
+    BASE_LAYER_FILTERS['regions-subgrade'] = null;
 
     // SNOW-1375: from z10, a band of the region's colour just inside its
     // edge, where the fill has faded to a trace. Same colours as the fill,
@@ -5466,10 +5524,23 @@
    * @returns {void}
    */
   const refreshRegionLabels = () => {
+    // SNOW-1529: the painted day's sub-levels, by feature id.
+    const subById = new Map();
+    for (const [regionId, suffix] of Object.entries(SUBGRADE_FRAME)) {
+      const feature = FEATURE_BY_REGION_ID[regionId];
+      if (feature) subById.set(feature.id, suffix);
+    }
+    const features = Object.values(FEATURE_BY_REGION_ID);
+    const subgrades = map.getSource('region-subgrades');
+    if (subgrades && typeof subgrades.setData === 'function') {
+      subgrades.setData(self.pwaChoroplethCore.subgradeFeatures(
+        features, REGION_RATINGS, subById, bulletinTerrainHidden,
+      ));
+    }
     const source = map.getSource('region-labels');
     if (!source || typeof source.setData !== 'function') return;
     source.setData(self.pwaChoroplethCore.regionLabelFeatures(
-      Object.values(FEATURE_BY_REGION_ID), REGION_RATINGS, bulletinTerrainHidden,
+      features, REGION_RATINGS, bulletinTerrainHidden, subById,
     ));
   };
   refreshRegionLabelsHook = refreshRegionLabels;
@@ -6087,7 +6158,10 @@
   // relabelled these rows from countries to providers without narrowing what
   // they filtered, and this is that narrowing.
   // SNOW-1375: the edge band and level label are bulletin data too.
-  const BULLETIN_DATA_LAYER_IDS = ['regions-fill', 'regions-edge', 'regions-level-label'];
+  // SNOW-1529: and so are the sub-level dots.
+  const BULLETIN_DATA_LAYER_IDS = [
+    'regions-fill', 'regions-subgrade', 'regions-edge', 'regions-level-label',
+  ];
   const BOUNDARY_LAYER_IDS = [
     'regions-line', 'regions-line-unsupported', 'regions-label',
     'sub-regions-line', 'sub-regions-label',
@@ -6124,6 +6198,7 @@
   // NOTHING_FILTER while the row is off.
   const UNSUPPORTED_REGION_LAYER_IDS = new Set([
     'regions-fill', 'regions-label', 'regions-edge', 'regions-level-label',
+    'regions-subgrade',
   ]);
   const SUPPORTED_ONLY_FILTER = ['!=', ['get', 'covered'], false];
   const NOTHING_FILTER = ['==', ['literal', 1], ['literal', 0]];
@@ -6154,7 +6229,9 @@
     // providers are switched on (docs/decisions/boundaries-follow-the-basemap.md).
     const terrain = modeSuppressed('bulletins');
     for (const layerId of BULLETIN_DATA_LAYER_IDS) {
-      const followsBoundaries = terrain && layerId !== 'regions-edge';
+      // The edge band and the dots show the day, so they keep the providers'.
+      const followsBoundaries = terrain
+        && layerId !== 'regions-edge' && layerId !== 'regions-subgrade';
       setComposed(layerId, followsBoundaries ? boundaryFilter : providerFilter);
     }
     for (const layerId of BOUNDARY_LAYER_IDS) setComposed(layerId, boundaryFilter);
@@ -7301,6 +7378,12 @@
     if (map.getLayer('regions-fill')) {
       map.setLayoutProperty('regions-fill', 'visibility', fill.visibility);
       map.setPaintProperty('regions-fill', 'fill-opacity', regionFillOpacity(fill.opacity));
+    }
+    // SNOW-1529: the sub-level dots take the fill's visibility and the very
+    // same opacity expression — the step applied once, 2-D and 3-D alike.
+    if (map.getLayer('regions-subgrade')) {
+      map.setLayoutProperty('regions-subgrade', 'visibility', fill.visibility);
+      map.setPaintProperty('regions-subgrade', 'fill-opacity', regionFillOpacity(fill.opacity));
     }
     // SNOW-1375: the band and label follow the same step, and the off step
     // hides both (the fill stays installed at 0 so borders remain tappable;
@@ -9370,7 +9453,7 @@
     // the regions fetch. The full-season payload stays lazy — the scrubber
     // does NOT reach for it to apply the default (see map_scrubber.js).
     const requestedDate = readDisplayDate();
-    const [geojson, bootRatingsPayload, resorts] =
+    const [geojson, bootRatingsPayload, resorts, bootSubdivisionsPayload] =
       await Promise.all([
         fetch(REGIONS_URL + '?country=ch').then(r => {
           if (!r.ok) throw new Error('regions fetch failed');
@@ -9393,6 +9476,14 @@
           if (!r.ok) throw new Error('resorts fetch failed');
           return r.json();
         }).catch(() => ({})),
+        // SNOW-1529: the requested day's sub-levels, guarded like the ratings
+        // leg — without them the map draws flat colours, as it did before.
+        RATING_SUBDIVISIONS_URL && requestedDate
+          ? fetch(RATING_SUBDIVISIONS_URL + '?d=' + requestedDate + '&country=ch').then(r => {
+              if (!r.ok) throw new Error('rating subdivisions fetch failed');
+              return r.json();
+            }).catch(() => ({}))
+          : Promise.resolve({}),
       ]);
     if (!geojson) {
       // No geometry to install — fail safe instead of leaving an uncaught
@@ -9406,6 +9497,9 @@
     // SNOW-660: keyed by the REQUESTED day — with none asked for the payload
     // is the empty object the skipped leg resolved to, and this is empty too.
     const bootRatings = requestedDate ? (bootRatingsPayload[requestedDate] || {}) : {};
+    const bootSubdivisions = requestedDate
+      ? ((bootSubdivisionsPayload || {})[requestedDate] || {})
+      : {};
 
     // Assign a numeric id to every feature and build the lookup.
     // MapLibre's feature-state API requires numeric ids; regionID is a string
@@ -9510,6 +9604,8 @@
         bootRatings,
         { clearMissing: false },
       );
+      // SNOW-1529: the same day's sub-levels, behind the same guard.
+      paintSubgrades(requestedDate, bootSubdivisions);
     };
     if (map.isSourceLoaded('regions')) {
       paintBootRatings();

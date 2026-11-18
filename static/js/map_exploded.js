@@ -103,7 +103,8 @@
   // which is off unless the reader switched it on — not a sheet every build
   // can demonstrate.
   groups.push(
-    [strings.bulletins, strings['avalanche-danger'], ['regions-fill', 'bulletin-groupings-line'], 'l3'],
+    // SNOW-1529: the sub-level dots are part of the danger sheet.
+    [strings.bulletins, strings['avalanche-danger'], ['regions-fill', 'regions-subgrade', 'bulletin-groupings-line'], 'l3'],
     [strings.major, strings.boundaries, ['major-regions-line', 'major-regions-label'], 'l1'],
     [strings.minor, strings.boundaries, ['sub-regions-line', 'sub-regions-label'], 'l2'],
     [strings.micro, strings.boundaries, ['regions-line', 'regions-label'], null],
@@ -393,6 +394,12 @@
     };
     remember();
     const oldFill = map.getPaintProperty('regions-fill', 'fill-opacity');
+    // SNOW-1529: the dots are painted at the fill's opacity, so they are
+    // forced and put back with it.
+    const hasSubgrade = !!map.getLayer('regions-subgrade');
+    const oldSubgrade = hasSubgrade
+      ? map.getPaintProperty('regions-subgrade', 'fill-opacity')
+      : null;
     const container = map.getContainer();
     const oldContainerStyle = container.getAttribute('style');
     // SNOW-172: the capture flies to a fixed Swiss view, but the persisted
@@ -437,6 +444,7 @@
       map.resize();
       map.fitBounds([[5.9, 45.72], [10.6, 47.85]], {padding: 45, duration: 0});
       map.setPaintProperty('regions-fill', 'fill-opacity', metadata.fillOpacity);
+      if (hasSubgrade) map.setPaintProperty('regions-subgrade', 'fill-opacity', metadata.fillOpacity);
       let lastRevealAt = 0;
       for (let index = 0; index < groups.length; index += 1) {
         const [name, , ids] = groups[index];
@@ -482,6 +490,7 @@
       // Last, so the recomposed country filters win over the snapshot above.
       restoreCountries();
       map.setPaintProperty('regions-fill', 'fill-opacity', oldFill);
+      if (hasSubgrade) map.setPaintProperty('regions-subgrade', 'fill-opacity', oldSubgrade);
       if (oldContainerStyle === null) container.removeAttribute('style');
       else container.setAttribute('style', oldContainerStyle);
       map.resize();

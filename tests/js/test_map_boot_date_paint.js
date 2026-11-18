@@ -61,6 +61,16 @@ const RATINGS = {
   [TODAY_DATE]: { 'CH-4115': 5, 'CH-4114': 2 },
 };
 
+/**
+ * SNOW-1529: SLF's sub-levels, as /api/rating-subdivisions/ sends them —
+ * the suffix as stored, a region with none left out. The deep-linked day
+ * has one of each: CH-4115 "3+", CH-4114 "4-", CH-4113 "2=".
+ */
+const SUBDIVISIONS = {
+  [DEEP_LINK_DATE]: { 'CH-4115': '+', 'CH-4114': '-', 'CH-4113': '=' },
+  [TODAY_DATE]: { 'CH-4114': '+' },
+};
+
 // The API emits the region identifier as `properties.id`; map.js normalises
 // it to `properties.regionID` on the way in (see its own comment there), so
 // the fixture has to speak the API's shape, not the normalised one.
@@ -68,7 +78,7 @@ const REGIONS_GEOJSON = {
   type: 'FeatureCollection',
   features: ['CH-4115', 'CH-4114', 'CH-4113'].map((id) => ({
     type: 'Feature',
-    properties: { id, name: id, covered: true },
+    properties: { id, name: id, covered: true, label: [7.5, 46.5] },
     geometry: { type: 'Polygon', coordinates: [[[7, 46], [7, 47], [8, 47], [7, 46]]] },
   })),
 };
@@ -78,6 +88,9 @@ function stubMapLibre() {
   const handlers = {};
   const featureState = new Map();
   const layers = new Set();
+  // SNOW-1529: the last data set on the dots' and the labels' sources.
+  const sourceData = {};
+  const recorded = (id) => ({ setData: (data) => { sourceData[id] = data; } });
   const map = {
     on: (ev, a, b) => { (handlers[ev] ||= []).push(typeof a === 'function' ? a : b); },
     once: () => {},
@@ -89,7 +102,11 @@ function stubMapLibre() {
     getLayoutProperty: () => 'visible',
     getPaintProperty: () => 1,
     isSourceLoaded: () => true,
-    getSource: (id) => (id === 'regions' ? { setData: () => {} } : null),
+    getSource: (id) => {
+      if (id === 'regions') return { setData: () => {} };
+      if (id === 'region-subgrades' || id === 'region-labels') return recorded(id);
+      return null;
+    },
     addSource: () => {},
     addLayer: (def) => { layers.add(def.id); },
     removeLayer: (id) => { layers.delete(id); },
@@ -126,6 +143,7 @@ function stubMapLibre() {
     queryRenderedFeatures: () => [],
     resize: () => {},
     handlers,
+    sourceData,
   };
   globalThis.maplibregl = {
     Map: function () { return map; },
@@ -149,6 +167,7 @@ function buildFixture(opts = {}) {
     <div id="map"
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
+         data-rating-subdivisions-url="/api/rating-subdivisions/"
          data-resorts-url="/api/resorts.json"
          data-default-basemap-key="openfreemap_liberty"
          data-season-end="${SEASON_END_DATE}"></div>
@@ -181,7 +200,7 @@ function buildFixture(opts = {}) {
  * The same pairing proves the SNOW-793 default is a real fetch for today
  * rather than a stale frame relabelled.
  */
-async function bootAt(url, fixtureOpts) {
+async function bootAt(url, fixtureOpts, { subdivisionsFail = false } = {}) {
   window.history.replaceState({}, '', url);
   buildFixture(fixtureOpts);
   const mapStub = stubMapLibre();
@@ -198,6 +217,11 @@ async function bootAt(url, fixtureOpts) {
       body = !country || country === 'ch'
         ? REGIONS_GEOJSON
         : { type: 'FeatureCollection', features: [] };
+    }
+    else if (href.includes('/api/rating-subdivisions/')) {
+      if (subdivisionsFail) return Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
+      const match = href.match(/[?&]d=(\d{4}-\d{2}-\d{2})/);
+      body = match ? { [match[1]]: SUBDIVISIONS[match[1]] || {} } : SUBDIVISIONS;
     }
     else if (href.includes('/api/ratings/')) {
       // The endpoint answers with just the requested day when `?d=` is set,
@@ -226,7 +250,18 @@ async function bootAt(url, fixtureOpts) {
   const ratingsFetches = globalThis.fetch.mock.calls
     .map((call) => String(call[0]))
     .filter((href) => href.includes('/api/ratings/'));
-  return { painted, ratingsFetches };
+  const subdivisionFetches = globalThis.fetch.mock.calls
+    .map((call) => String(call[0]))
+    .filter((href) => href.includes('/api/rating-subdivisions/'));
+  const regionOf = new Map(Object.entries(byRegion).map(([regionID, f]) => [f.id, regionID]));
+  const dots = {};
+  for (const f of (mapStub.sourceData['region-subgrades'] || { features: [] }).features) {
+    dots[regionOf.get(f.id)] = f.properties.pattern;
+  }
+  const labels = ((mapStub.sourceData['region-labels'] || { features: [] }).features)
+    .map((f) => f.properties.text)
+    .sort();
+  return { painted, ratingsFetches, subdivisionFetches, dots, labels };
 }
 
 afterAll(() => {
@@ -305,5 +340,38 @@ describe('the boot ratings paint', () => {
       'CH-4113': 'no_rating',
     });
     expect(ratingsFetches.filter((href) => href.includes('d='))).toEqual([]);
+  });
+});
+
+describe('the boot sub-level paint (SNOW-1529)', () => {
+  it('fetches the requested day\'s sub-levels and dots "-" and "+" only', async () => {
+    const { dots, labels, subdivisionFetches } = await bootAt(`/?d=${DEEP_LINK_DATE}`);
+
+    expect(subdivisionFetches).toContain(`/api/rating-subdivisions/?d=${DEEP_LINK_DATE}&country=ch`);
+    // 3+ leans to level 4, 4- to level 3; "2=" stays flat.
+    expect(dots).toEqual({ 'CH-4115': 'subgrade-4', 'CH-4114': 'subgrade-3' });
+    // The suffix as stored, "=" included.
+    expect(labels).toEqual(['2= · CH-4113', '3+ · CH-4115', '4- · CH-4114']);
+  });
+
+  it('draws today\'s sub-levels on a bare URL, and no day\'s blank as "="', async () => {
+    const { dots, labels } = await bootAt('/');
+
+    expect(dots).toEqual({ 'CH-4114': 'subgrade-3' });
+    expect(labels).toEqual(['2+ · CH-4114', '5 · CH-4115', 'CH-4113']);
+  });
+
+  it('keeps the flat colours when the sub-level feed fails', async () => {
+    const { painted, dots, labels } = await bootAt(`/?d=${DEEP_LINK_DATE}`, undefined, {
+      subdivisionsFail: true,
+    });
+
+    expect(painted).toEqual({
+      'CH-4115': 'considerable',
+      'CH-4114': 'high',
+      'CH-4113': 'moderate',
+    });
+    expect(dots).toEqual({});
+    expect(labels).toEqual(['2 · CH-4113', '3 · CH-4115', '4 · CH-4114']);
   });
 });
