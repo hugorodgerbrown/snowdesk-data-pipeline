@@ -48,24 +48,21 @@ SLF_PDF_RETIRED_FROM = datetime(2026, 7, 1, tzinfo=UTC)
 # caller can tell a page from a PDF.
 SLF_BULLETIN_PAGE_BASE = "https://whiterisk.ch/"
 
-_WHITE_RISK_LANGS = frozenset({"de", "fr", "it", "en"})
+# The one White Risk page every 2026/27 SLF bulletin links to: the bulletin
+# overview, in English whatever the bulletin's language, since Snowdesk is
+# English-only. A reader navigates to their region from there.
+SLF_BULLETIN_PAGE_URL = f"{SLF_BULLETIN_PAGE_BASE}en/conditions/bulletin"
 
 
-def slf_bulletin_page_url(lang: str) -> str:
+def slf_bulletin_page_url() -> str:
     """
-    Return SLF's White Risk bulletin page in ``lang``.
-
-    Args:
-        lang: A bulletin's language code. One White Risk does not offer
-            falls back to ``DEFAULT_LANG``.
+    Return SLF's White Risk bulletin page.
 
     Returns:
-        The page URL, e.g. ``https://whiterisk.ch/en/conditions``.
+        ``SLF_BULLETIN_PAGE_URL``.
 
     """
-    if lang not in _WHITE_RISK_LANGS:
-        lang = DEFAULT_LANG
-    return f"{SLF_BULLETIN_PAGE_BASE}{lang}/conditions"
+    return SLF_BULLETIN_PAGE_URL
 
 
 def slf_pdf_url(raw: dict[str, Any]) -> str:
@@ -89,13 +86,13 @@ def slf_pdf_url(raw: dict[str, Any]) -> str:
     Returns:
         The full public URL, e.g.
         ``https://www.slf.ch/fileadmin/avalanche_bulletin/pdf/2026/03/Bulletin_2026-03-15_17-00_en.pdf``
-        or ``https://whiterisk.ch/en/conditions``.
+        or ``https://whiterisk.ch/en/conditions/bulletin``.
 
     """
     issued_at = resolve_issued_at(raw)
     lang = raw.get("lang", DEFAULT_LANG)
     if issued_at >= SLF_PDF_RETIRED_FROM:
-        return slf_bulletin_page_url(lang)
+        return slf_bulletin_page_url()
     issue_time = "08-00" if issued_at.hour < 12 else "17-00"
     issue_date = issued_at.date()
     return (
