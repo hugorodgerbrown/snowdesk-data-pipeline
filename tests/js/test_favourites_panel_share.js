@@ -71,19 +71,20 @@ await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('favourite-add-btn');
 const sheet = document.getElementById('favourite-sheet');
-const realNavigator = window.navigator;
 
 /**
  * Replace window.navigator for one test.
  *
  * favourites.js reaches the platform through window.pwaShare, which reads
  * `window.navigator` at call time — so this is what the module under test
- * actually sees.
+ * actually sees. jsdom's `navigator` is a getter-only accessor, so it is
+ * swapped with vi.stubGlobal (undone by vi.unstubAllGlobals), never by
+ * assignment.
  *
  * @param {object} parts Navigator members to expose.
  */
 function stubNavigator(parts) {
-  window.navigator = Object.assign({ onLine: true }, parts);
+  vi.stubGlobal('navigator', Object.assign({ onLine: true }, parts));
 }
 
 /**
@@ -124,7 +125,7 @@ describe('sharing a saved pin (SNOW-887)', () => {
   });
 
   afterEach(() => {
-    window.navigator = realNavigator;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     delete window.pwaTelemetry;
     sheet.hidden = true;
