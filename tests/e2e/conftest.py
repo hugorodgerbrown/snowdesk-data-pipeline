@@ -136,13 +136,14 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
-    """Start every e2e test with the tour offer already answered.
+    """Start every e2e test as a device that has already landed.
 
-    ``#map-tour-offer`` (SNOW-1117) slides in over the bottom-left of the map
-    once it settles, which a test clicking a map control a few seconds in
-    could find under its cursor. A returning visitor has long since answered
-    it, so seeding that is both the realistic default and the one that keeps
-    these tests testing what they claim to. (Its predecessor, the
+    A first visit lands on help mode once the map settles
+    (static/js/map_tour_offer.js; until 18 Nov 2026 the ``#map-tour-offer``
+    card, SNOW-1117), which takes every tap on a control a test makes a few
+    seconds in. A returning visitor has long since landed, so seeding that is
+    both the realistic default and the one that keeps these tests testing
+    what they claim to. (Its predecessor, the
     ``#home-intro`` welcome panel, needed the same treatment.)
 
     Tests whose subject *is* the offer opt out with

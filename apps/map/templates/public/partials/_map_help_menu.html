@@ -6,17 +6,18 @@ The "?" turned on help mode (SNOW-1119). It now opens this small menu, so
 the welcome is always one press away for a returning visitor who wants to
 run it again:
 
-  Show me around again          the "Explore Snowdesk" card
-                                ('snowdesk:map-welcome-requested',
-                                map_tour_offer.js)
   What is everything on the map? help mode, as the "?" used to start it
                                 ('snowdesk:map-help-mode-requested',
-                                map_help_mode.js)
-  Show map demo                 the layer explainer, ?layers=exploded
-                                (moved here from the (i) card on 3 Nov
-                                2026 — it shows how the map works, not
-                                what is on it; map.js keeps its ?d= in
-                                step with the map's day, syncExplainerLink)
+                                map_help_mode.js); a first visit lands on
+                                it too (map_tour_offer.js)
+  Show me the panels            the panels demo: a region, a resort and a
+                                route, each opened with help mode's guide
+                                ('snowdesk:map-welcome-requested',
+                                map_tour_offer.js). On 18 Nov 2026 it took
+                                the place of "Show me around again" (the
+                                "Explore Snowdesk" card) and "Show map
+                                demo" (the exploded layers, which still
+                                open at ?layers=exploded)
   Test 3D on this device        the 3D test's panel
                                 ('snowdesk:map-3d-test-requested',
                                 map_3d_test.js; SNOW-1456), only for a
@@ -83,20 +84,6 @@ first item to show, and the "?" keeps going straight to help mode.
         </div>
         <ul class="map-tour-offer-options">
             <li>
-                <button type="button" class="map-tour-offer-option" data-help-menu="welcome">
-                    <span
-                        class="map-tour-offer-option-icon"
-                        aria-hidden="true"
-                    >{% include "includes/_icon_refresh.html" with size=20 %}</span>
-                    <span class="map-tour-offer-option-text">
-                        <span class="map-tour-offer-option-title">{% trans "Show me around again" %}</span>
-                        <span
-                            class="map-tour-offer-option-sub"
-                        >{% trans "Find a resort, or explore the example route." %}</span>
-                    </span>
-                </button>
-            </li>
-            <li>
                 <button type="button" class="map-tour-offer-option" data-help-menu="help-mode">
                     <span
                         class="map-tour-offer-option-icon"
@@ -110,6 +97,22 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
+            {% if resort_guide_popular or example_route_url %}
+                <li>
+                    <button type="button" class="map-tour-offer-option" data-help-menu="welcome">
+                        <span
+                            class="map-tour-offer-option-icon"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_layers.html" with size=20 %}</span>
+                        <span class="map-tour-offer-option-text">
+                            <span class="map-tour-offer-option-title">{% trans "Show me the panels" %}</span>
+                            <span
+                                class="map-tour-offer-option-sub"
+                            >{% trans "A region, a resort and a route, each part explained." %}</span>
+                        </span>
+                    </button>
+                </li>
+            {% endif %}
             <li class="app-only">
                 <button
                     type="button"
@@ -126,23 +129,6 @@ first item to show, and the "?" keeps going straight to help mode.
                         <span class="map-tour-offer-option-sub">{% trans "What the colours and marks mean." %}</span>
                     </span>
                 </button>
-            </li>
-            <li>
-                <a
-                    id="map-explainer-link"
-                    href="{% url 'public:map' %}?layers=exploded{% if request.GET.d %}&amp;d={{ request.GET.d|urlencode }}{% endif %}"
-                    class="map-tour-offer-option"
-                    data-help-menu="demo"
-                >
-                    <span
-                        class="map-tour-offer-option-icon"
-                        aria-hidden="true"
-                    >{% include "includes/_icon_layers.html" with size=20 %}</span>
-                    <span class="map-tour-offer-option-text">
-                        <span class="map-tour-offer-option-title">{% trans "Show map demo" %}</span>
-                        <span class="map-tour-offer-option-sub">{% trans "Pull the map apart into its layers." %}</span>
-                    </span>
-                </a>
             </li>
             {% if map_3d_view %}
                 <li>

@@ -195,6 +195,21 @@ describe('the "?" roundel', () => {
     expect($('map-help-mode').hidden).toBe(true);
   });
 
+  it('says when it has ended, once, for the first visit that landed on it', async () => {
+    await setUp();
+    const ended = vi.fn();
+    document.addEventListener('snowdesk:map-help-mode-ended', ended);
+
+    $('map-help-toggle').click();
+    expect(ended).not.toHaveBeenCalled();
+    $('map-help-toggle').click();
+    $('map-help-toggle').click();
+    $('map-help-toggle').click();
+
+    expect(ended).toHaveBeenCalledTimes(2);
+    document.removeEventListener('snowdesk:map-help-mode-ended', ended);
+  });
+
   it('asks for the "?" menu instead when the page has one (SNOW-1230)', async () => {
     await setUp();
     const menu = document.createElement('div');
@@ -415,6 +430,35 @@ describe('a sheet opened in help mode', () => {
     // The bar steps aside for the guide; the names go too.
     expect($('map-help-mode-bar').hidden).toBe(true);
     expect($('map-help-mode-labels').hidden).toBe(true);
+  });
+
+  it('sets the key beside a sheet docked on the left, and in its place on a phone', async () => {
+    await setUp();
+    const sheet = $('region-sheet');
+    const width = window.innerWidth;
+    const rect = (right) => () => ({
+      top: 80, left: 12, right, bottom: 700, width: right - 12, height: 620,
+      x: 12, y: 80, toJSON: () => ({}),
+    });
+    $('map-help-mode-guide').getBoundingClientRect = () => ({
+      top: 0, left: 0, right: 300, bottom: 200, width: 300, height: 200,
+      x: 0, y: 0, toJSON: () => ({}),
+    });
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    try {
+      sheet.getBoundingClientRect = rect(412);
+      $('map-help-toggle').click();
+      sheet.hidden = false;
+      frame();
+      expect($('map-help-mode-guide').style.left).toBe('424px');
+
+      // A phone: the sheet spans the screen, so there is no room beside it.
+      sheet.getBoundingClientRect = rect(1268);
+      frame();
+      expect($('map-help-mode-guide').style.left).toBe('');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    }
   });
 
   it('is raised off its peek, so the parts are in view', async () => {

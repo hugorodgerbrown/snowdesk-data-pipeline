@@ -790,32 +790,35 @@ def _alternatives(target: str) -> list[str]:
 
 @pytest.mark.django_db
 class TestTheMapTour:
-    """SNOW-1525: nine steps in four chapters, each pointing at something drawn."""
+    """SNOW-1525: steps in four chapters, each pointing at something drawn."""
 
-    def test_nine_steps_in_four_chapters(self, client: Client) -> None:
+    def test_ten_steps_in_the_order_the_screen_reads(self, client: Client) -> None:
+        """18 Nov 2026: one pass over the screen, "Find your way" split."""
         page = _tour(client)
-        assert page.chapters == ["read", "move", "saved", "help"]
+        assert page.chapters == ["read", "find", "move", "help"]
         assert [(s["chapter"], s["title"]) for s in page.steps] == [
             ("read", "Colour is the day’s danger"),
             ("read", "Tap a region"),
             ("read", "Choose the day"),
-            ("move", "Find your way"),
-            ("move", "North"),
-            ("move", "3D"),
+            ("find", "Search"),
+            ("find", "Saved"),
+            ("move", "Zoom and north"),
+            ("move", "Locate me"),
             ("move", "Layers"),
-            ("saved", "Saved"),
+            ("move", "3D"),
             ("help", "Help is always here"),
         ]
 
-    def test_the_saved_chapter_is_named_saved(self, client: Client) -> None:
+    def test_saved_sits_in_the_find_chapter(self, client: Client) -> None:
         content = client.get(reverse("public:map")).content.decode()
-        assert '<li data-chapter="saved">Saved</li>' in content
+        assert '<li data-chapter="find">Find</li>' in content
+        assert 'data-chapter="saved"' not in content
         assert 'data-chapter="yours"' not in content
 
     def test_the_saved_step_names_all_five_kinds_with_an_icon_each(
         self, client: Client
     ) -> None:
-        saved = _tour(client).steps[7]
+        saved = _tour(client).steps[4]
         assert saved["action"] == "show-saved"
         assert saved["names"] == [
             "#favourite-add-btn",
@@ -833,7 +836,7 @@ class TestTheMapTour:
         self, client: Client
     ) -> None:
         page = _tour(client)
-        saved, help_step = page.steps[7], page.steps[8]
+        saved, help_step = page.steps[4], page.steps[9]
         assert saved["target"].split(" | ") == [
             "#map-saved-row",
             "#map-saved-star",
@@ -847,7 +850,7 @@ class TestTheMapTour:
         assert {"saved", "help"} <= tabs
 
     def test_the_help_step_names_no_control_the_app_hides(self, client: Client) -> None:
-        body = _tour(client).steps[8]["body"]
+        body = _tour(client).steps[9]["body"]
         assert body
         assert "?" not in body
         assert "Tap ?" not in body
@@ -861,7 +864,7 @@ class TestTheMapTour:
             assert verb in body, verb
 
     def test_the_3d_step_says_why_it_may_be_greyed_out(self, client: Client) -> None:
-        body = _tour(client).steps[5]["body"]
+        body = _tour(client).steps[8]["body"]
         assert "relief" in body
         assert "greyed out" in body
 

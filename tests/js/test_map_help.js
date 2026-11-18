@@ -318,3 +318,44 @@ describe('snowdesk:map-help-requested', () => {
     expect(step).toBe(1);
   });
 });
+
+describe('the ring follows its target\'s shape (18 Nov 2026)', () => {
+  /**
+   * Give the first step's target a box and corners, then open the tour.
+   *
+   * @param {{width: number, height: number}} box
+   * @param {string} radius The target's CSS border-radius.
+   * @returns {Promise<string>} The ring's border-radius.
+   */
+  async function ringFor(box, radius) {
+    buildFixture({ noAutostart: true });
+    const target = document.getElementById('region-readout');
+    target.style.borderRadius = radius;
+    target.getBoundingClientRect = () => ({
+      top: 100, left: 20, width: box.width, height: box.height,
+      right: 20 + box.width, bottom: 100 + box.height, x: 20, y: 100,
+      toJSON: () => ({}),
+    });
+    await loadModules();
+    document.getElementById('map-help-toggle').click();
+    return document.getElementById('map-help-ring').style.borderRadius;
+  }
+
+  it('a tall panel keeps its own corners, not an oval', async () => {
+    // The region sheet: 14px corners on a box far taller than it is wide,
+    // which the ratio rule it replaced drew as a 999px oval.
+    expect(await ringFor({ width: 380, height: 800 }, '14px')).toBe('18px');
+  });
+
+  it('a roundel is ringed round', async () => {
+    expect(await ringFor({ width: 40, height: 40 }, '999px')).toBe('999px');
+  });
+
+  it('a pill is ringed as a pill', async () => {
+    expect(await ringFor({ width: 300, height: 44 }, '22px')).toBe('999px');
+  });
+
+  it('a square-cornered target gets a small radius', async () => {
+    expect(await ringFor({ width: 200, height: 60 }, '0px')).toBe('8px');
+  });
+});
