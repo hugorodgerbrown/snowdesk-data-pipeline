@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-18
 ---
 
 # Management commands
@@ -650,8 +650,11 @@ written again, so a resort re-pinned in the map editor cannot be dragged
 back to whatever the sheet said. A row carrying a coordinate but no
 `geocode_source` is stamped `IMPORT` and `needs_review` — the cautious
 default for a coordinate somebody typed in rather than placed on a map.
-A row that would need creating without `region`/`canton` is reported as an
-error rather than guessed at.
+A row that would need creating without a `region` is reported as an error
+rather than guessed at. The `canton` follows the region's country
+(`validate_canton`, SNOW-1509): a Swiss region needs one, and a region in
+Austria, Italy or France takes none — a blank canton imports there, and a
+canton given for one is an error.
 
 Read-only by default; the dry-run at `--verbosity 2` prints a field-level
 diff. Validation failures (a bad season date, a non-numeric elevation, an

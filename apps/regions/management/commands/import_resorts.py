@@ -45,10 +45,12 @@ database lacks is a record carried forward, and is not created.
 ``--mode delete`` was the old name of the third mode, which deleted rows;
 it is refused with a message naming ``retire``.
 
-Adding requires ``region`` (a MicroRegion ``region_id`` such as
-``CH-4115``) and ``canton`` columns, which the editorial export carries —
-a row that must be created without them is reported as an error rather
-than guessed at. Every other column is optional.
+Adding requires a ``region`` (a MicroRegion ``region_id`` such as
+``CH-4115``), and a ``canton`` when that region is in Switzerland; a resort
+in Austria, Italy or France has a blank canton, and a canton given for one
+is refused (``validate_canton``, SNOW-1509). The editorial export carries
+both columns — a row that must be created without what it needs is reported
+as an error rather than guessed at. Every other column is optional.
 
 ``region``, ``canton``, the ``latitude``/``longitude`` pair and the three
 provenance columns (``geocode_source``, ``geocode_confidence``,
@@ -109,6 +111,7 @@ from django.utils import timezone
 
 from apps.core.command_register import RegisteredCommand
 from apps.regions.models import MicroRegion, Pass, Resort
+from apps.regions.services.resort_edit import validate_canton
 from apps.regions.services.resort_pin import set_resort_pin
 
 logger = logging.getLogger(__name__)
@@ -504,11 +507,12 @@ def _read_sheet(path: Path, modes: set[Mode]) -> list[dict[str, str]]:
         columns = (*present, *optional)
         rows.append({column: (row.get(column) or "") for column in columns})
 
-    if Mode.ADD in modes and not {"region", "canton"}.issubset(present):
+    if Mode.ADD in modes and "region" not in present:
         # Not fatal on its own — only rows that actually need creating fail,
-        # and today's export has none. Warn through the plan instead.
+        # and today's export has none. Warn through the plan instead. A
+        # missing canton column fails only the Swiss rows (SNOW-1509).
         logger.info(
-            "import_resorts: %s has no region/canton column, so no resort can "
+            "import_resorts: %s has no region column, so no resort can "
             "be created from it",
             path,
         )
@@ -692,18 +696,28 @@ def _plan_addition(
     """Stage a new (unsaved) Resort for a sheet row the DB does not hold."""
     region_id = row["region"].strip()
     canton = row["canton"].strip()
-    if not region_id or not canton:
+    if not region_id:
         plan.errors.append(
             f"{row['name'].strip() or uuid}: cannot be created — the sheet "
-            "has no region/canton for it, and both are required. Create the "
-            "resort in the admin, then re-export the sheet."
+            "has no region for it, and one is required. Create the resort in "
+            "the admin, then re-export the sheet."
         )
         return
-    region = MicroRegion.objects.filter(region_id=region_id).first()
+    region = (
+        MicroRegion.objects.select_related("subregion__major")
+        .filter(region_id=region_id)
+        .first()
+    )
     if region is None:
         plan.errors.append(
             f"{row['name'].strip() or uuid}: region {region_id!r} does not exist."
         )
+        return
+    # SNOW-1509: a canton in Switzerland, none anywhere else.
+    try:
+        validate_canton(region, canton)
+    except ValidationError as exc:
+        plan.errors.append(f"{row['name'].strip() or uuid}: {exc.messages[0]}")
         return
 
     resort = Resort(uuid=uuid, region=region, canton=canton)
