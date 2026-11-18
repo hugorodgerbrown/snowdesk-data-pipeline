@@ -10,7 +10,9 @@
 #   * on a PR or push whose diff touches a dependency file — the run that
 #     audits a dependency change before it merges;
 #   * on a release (a diff touching VERSION), so production never ships on
-#     a skipped runtime gate.
+#     a skipped runtime gate. That is the runtime `Security audit` only: the
+#     dev + npm audit skips a release PR, because a dev-only advisory is not
+#     the release's to fix and kept turning release PRs red (SNOW-1528).
 # Any other PR or push still runs the workflow, but its audit jobs skip. A
 # job-level skip reports a (skipped) check run, which satisfies the
 # rulesets' required `Security audit` context exactly as a docs-only skip
@@ -71,7 +73,10 @@ jobs:
     outputs:
       # "true" when this run should audit: always for schedule and dispatch,
       # and for a PR or push only when its diff touches a dependency file.
+      # `deps` gates the runtime `Security audit` and counts VERSION too;
+      # `dev` gates `Dependency audit (dev + npm)` and does not (SNOW-1528).
       deps: ${{ steps.filter.outputs.deps }}
+      dev: ${{ steps.filter.outputs.dev }}
     steps:
       - name: Check out the repository
         if: github.event_name == 'push'
@@ -90,6 +95,7 @@ jobs:
           case "$EVENT" in
             schedule | workflow_dispatch)
               echo "deps=true" >> "$GITHUB_OUTPUT"
+              echo "dev=true" >> "$GITHUB_OUTPUT"
               exit 0
               ;;
             pull_request)
@@ -101,20 +107,26 @@ jobs:
               ;;
           esac
           deps=false
-          [ -n "$files" ] || deps=true
+          dev=false
+          if [ -z "$files" ]; then deps=true; dev=true; fi
           while IFS= read -r f; do
             case "$f" in
               # The lockfiles and their manifests, tox.ini (it holds the
-              # audit commands and the --ignore-vuln list), this file, and
-              # VERSION — a release PR and its merge push audit the tree
+              # audit commands and both ignore lists), this file, and the
+              # npm-audit wrapper.
+              uv.lock | pyproject.toml | package.json | package-lock.json | tox.ini | bin/npm-audit | .github/workflows/dependency-audit.yml)
+                deps=true; dev=true ;;
+              # VERSION: a release PR and its merge push audit the tree
               # being shipped, so the release ruleset's `Security audit`
-              # gate still reads a fresh result, never a skip.
-              uv.lock | pyproject.toml | package.json | package-lock.json | tox.ini | VERSION | .github/workflows/dependency-audit.yml)
+              # gate reads a fresh result, never a skip. The dev + npm
+              # audit is not a release gate, so it leaves releases alone.
+              VERSION)
                 deps=true ;;
             esac
           done <<< "$files"
-          echo "dependency-file filter -> deps=$deps"
+          echo "dependency-file filter -> deps=$deps dev=$dev"
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
+          echo "dev=$dev" >> "$GITHUB_OUTPUT"
 
   security-audit:
     name: Security audit
@@ -163,7 +175,7 @@ jobs:
     name: Dependency audit (dev + npm)
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.deps == 'true'
+    if: needs.changes.outputs.dev == 'true'
 
     steps:
       - name: Check out the repository
@@ -177,8 +189,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
 
-      # npm is needed for the `npm audit` step of the tox env. No `npm ci`:
-      # the env audits with --package-lock-only, straight from the lockfile.
+      # npm is needed for bin/npm-audit in the tox env. No `npm ci`: it
+      # audits with --package-lock-only, straight from the lockfile.
       - name: Set up Node (22)
         uses: actions/setup-node@v7
         with:

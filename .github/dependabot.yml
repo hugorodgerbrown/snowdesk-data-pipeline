@@ -11,10 +11,16 @@
 # Every tox env now installs from uv.lock (SNOW-510, see
 # docs/decisions/tox-envs-install-from-uv-lock.md), so uv.lock is the single
 # place a stale Python tool/runtime pin can hide. Dependabot's `uv`
-# ecosystem reads pyproject.toml/uv.lock and opens a PR bumping the lock —
-# the npm ecosystem is still out of scope.
+# ecosystem reads pyproject.toml/uv.lock and opens a PR bumping the lock.
 #
-# uv patch and minor bumps are collapsed into one weekly grouped PR:
+# The npm ecosystem (SNOW-1528) does the same for package.json and
+# package-lock.json, so an npm advisory with a fixed release is usually
+# patched by the weekly PR before the daily audit has to raise it. The npm
+# tree is dev-only (build, Tailwind, Vitest, Lighthouse CI). The
+# `overrides` in package.json stay hand-maintained: each carries its own
+# removal condition in package.json's `comments`.
+#
+# uv and npm patch and minor bumps are each collapsed into one weekly grouped PR:
 # dependabot-auto-merge.yml reads the group's highest semver bump, so a
 # patch/minor-only group is classified minor and auto-merges once CI is
 # green. Major bumps are excluded from the group and open one PR each, which
@@ -36,6 +42,18 @@ updates:
       # One PR a week for all patch and minor bumps; majors are left out of
       # the group (and so open individually) to stay outside auto-merge.
       python-patch-minor:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      # Same shape as the uv group: one weekly patch/minor PR that
+      # auto-merges once CI is green; majors open one PR each.
+      npm-patch-minor:
         update-types:
           - "minor"
           - "patch"
