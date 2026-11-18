@@ -146,12 +146,19 @@ Context:
 
                         <div class="mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                             <div>
+                                {# The explainer is a native title hint on the heading, the dotted #}
+                                {# underline of <abbr>, so it is there on request (Hugo).          #}
+                                {% trans "Number of regions at each level / recording new snow" as chart_hint %}
                                 <h4 class="text-label font-semibold text-text-1">
-                                    {% trans "Avalanche danger · 14 days" %}
+                                    <abbr
+                                        title="{{ chart_hint }}"
+                                        class="cursor-help"
+                                        data-testid="daily-read-hint"
+                                    >
+                                        <span class="md:hidden">{% trans "Avalanche danger · 7 days" %}</span>
+                                        <span class="hidden md:inline">{% trans "Avalanche danger · 14 days" %}</span>
+                                    </abbr>
                                 </h4>
-                                <p class="text-sm text-text-3">
-                                    {% trans "Number of regions at each level / recording new snow" %}
-                                </p>
                             </div>
                             <ul
                                 class="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-3"
@@ -188,7 +195,7 @@ Context:
                                 <div class="daily-chart__axis relative">
                                     <span
                                         class="absolute left-0 top-1/2 -translate-y-1/2 hidden md:inline"
-                                    >{% trans "Danger" %}</span>
+                                    >{% trans "Regions" %}</span>
                                     {% for tick in country.ticks %}
                                         <span
                                             class="absolute right-0 font-mono leading-none translate-y-1/2"
@@ -196,14 +203,20 @@ Context:
                                         >{{ tick.value }}</span>
                                     {% endfor %}
                                 </div>
-                                <div class="daily-chart__snow-track mt-1.5 text-text-2 hidden md:block">
+                                {# Spacer for the date row, so "New snow" sits beside its strip. #}
+                                <div class="daily-chart__dates" aria-hidden="true"></div>
+                                <div class="daily-chart__snow-track text-text-2 hidden md:block">
                                     {% trans "New snow" %}
                                 </div>
                             </div>
-                            <ol class="flex-1 min-w-0 grid grid-cols-14 gap-0.5 md:gap-1.5" aria-hidden="true">
+                            <ol
+                                class="flex-1 min-w-0 grid grid-cols-7 md:grid-cols-14 gap-1 md:gap-1.5"
+                                aria-hidden="true"
+                            >
                                 {% for column in country.columns %}
+                                    {# A phone shows the last seven days, as the slim line does. #}
                                     <li
-                                        class="min-w-0"
+                                        class="min-w-0 {% if not column.recent %}hidden md:block{% endif %}"
                                         data-testid="daily-read-day"
                                         data-date="{{ column.date|date:'Y-m-d' }}"
                                     >
@@ -217,20 +230,29 @@ Context:
                                                 </div>
                                             {% endfor %}
                                         </div>
-                                        <div class="daily-chart__snow-track mt-1.5">
+                                        {# The date axis sits between the danger bars and the new-snow #}
+                                        {# strip, which hangs down from it (Hugo, 18 Nov 2026).         #}
+                                        <div class="daily-chart__dates text-center">
+                                            <div class="font-mono text-meta {% if column.is_today %}font-semibold text-text-1{% else %}text-text-3{% endif %}">
+                                                {{ column.day_label }}
+                                            </div>
+                                            {% if column.phone_month_label %}
+                                                <div class="text-meta text-text-3 md:hidden">
+                                                    {{ column.phone_month_label }}
+                                                </div>
+                                            {% endif %}
+                                            {% if column.month_label %}
+                                                <div class="text-meta text-text-3 hidden md:block">
+                                                    {{ column.month_label }}
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="daily-chart__snow-track">
                                             {% if column.snow %}
                                                 <div class="daily-chart__snow" style="height: {{ column.snow_pct }}%">
                                                 </div>
                                             {% endif %}
                                         </div>
-                                        <div class="mt-1 text-center font-mono text-meta {% if column.is_today %}font-semibold text-text-1{% else %}text-text-3{% endif %}">
-                                            {{ column.day_label }}
-                                        </div>
-                                        {% if column.month_label %}
-                                            <div class="text-center text-meta text-text-3">
-                                                {{ column.month_label }}
-                                            </div>
-                                        {% endif %}
                                     </li>
                                 {% endfor %}
                             </ol>

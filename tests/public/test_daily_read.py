@@ -448,6 +448,13 @@ class TestPresentation:
             "Nov",
             "Dec",
         ]
+        # A phone starts at the seventh-last day (2 Dec), so its month label
+        # sits there, and a 1st inside the phone's week would get one too.
+        assert [
+            (col["day_label"], col["phone_month_label"])
+            for col in columns
+            if col["phone_month_label"]
+        ] == [("02", "Dec")]
 
     def test_the_key_adds_a_higher_level_only_when_shown(self) -> None:
         """Low to Considerable always; High once a column shows it."""
@@ -536,8 +543,8 @@ class TestPresentation:
         ) + [True] * PHONE_DAYS
 
     def test_problem_chip(self) -> None:
-        """The problem named most, capitalised, of today's rated regions."""
-        assert problem_chip(country()) == "Persistent weak layers · 24 of 40"
+        """The problem named most, capitalised, out of every region the chart counts."""
+        assert problem_chip(country()) == "Persistent weak layers · 24 of 50"
         assert problem_chip(country(top_problem=None)) is None
 
     def test_provider_chip(self) -> None:

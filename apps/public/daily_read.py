@@ -591,7 +591,9 @@ def problem_chip(read: CountryRead) -> str | None:
     return _("%(problem)s · %(count)d of %(total)d") % {
         "problem": problem_name(read.top_problem, capital=True),
         "count": read.top_problem_count,
-        "total": read.rated_count,
+        # The chart's top is every region, so the chip counts out of the same
+        # total (Hugo, 18 Nov 2026), not out of the regions rated today.
+        "total": read.region_total,
     }
 
 
@@ -632,21 +634,32 @@ def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
         read: One country's read.
 
     Returns:
-        ``[{date, day_label, month_label, is_today, recent, pie, segments,
-        snow, snow_pct}]``. ``recent`` marks the last seven days, the ones a
-        phone's slim line shows; ``pie`` is the day's ``conic-gradient``.
+        ``[{date, day_label, month_label, phone_month_label, is_today, recent,
+        pie, segments, snow, snow_pct}]``. ``recent`` marks the last seven
+        days, the ones a phone shows in both the slim line and the chart, and
+        ``phone_month_label`` is the month label a phone puts on the first of
+        them; ``pie`` is the day's ``conic-gradient``.
         ``segments`` run lowest level first, each ``{level, count, pct}`` of
         the column's height; the rest of the column is empty.
 
     """
     columns = []
+    phone_start = len(read.history) - PHONE_DAYS
     for index, column in enumerate(read.history):
         first = index == 0 or column.date.day == 1
+        # A phone shows only the last PHONE_DAYS columns, so its month label
+        # goes on the first of those rather than on the chart's first day.
+        phone_first = index == phone_start or (
+            index > phone_start and column.date.day == 1
+        )
         columns.append(
             {
                 "date": column.date,
                 "day_label": f"{column.date.day:02d}",
                 "month_label": dateformat.format(column.date, "M") if first else "",
+                "phone_month_label": (
+                    dateformat.format(column.date, "M") if phone_first else ""
+                ),
                 "is_today": index == len(read.history) - 1,
                 "recent": index >= len(read.history) - PHONE_DAYS,
                 "pie": _pie(column.levels, read.region_total),
