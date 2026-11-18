@@ -88,6 +88,12 @@ route_drawing_core.js
 # adding the layer that names it), so it must load before the bundle.
 hatch_core.js
 
+# SNOW-1529: the dot pixels SLF's sub-levels are drawn with
+# (window.pwaDotCore). Read by map.js's installRegionsLayers, which
+# registers the five dot images before adding the layer that names them,
+# so it loads before map.js alongside hatch_core.js.
+dot_core.js
+
 # SNOW-737: the stored map camera and its validation
 # (window.pwaViewportCore) — what the visitor was looking at when they
 # last closed the app. Read by map.js at parse time (the MapLibre

@@ -218,6 +218,8 @@ interface Window {
   };
   /** static/js/hatch_core.js — the downloaded-areas hatch image. */
   pwaHatchCore: any;
+  /** static/js/dot_core.js — the sub-level dot tile (SNOW-1529). */
+  pwaDotCore: any;
   /** static/js/map_viewport_core.js — stored-camera restore and clamping. */
   pwaViewportCore: any;
   /** static/js/slope_classes_core.js — the 30/35/40/45/50+ slope-class ramp. */

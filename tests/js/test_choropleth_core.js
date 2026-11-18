@@ -364,4 +364,66 @@ describe('the fill gives way to the edge by zoom (SNOW-1375)', () => {
     // No rating painted: the name alone. Slopes painted: flagged for the filter.
     expect(second.properties).toMatchObject({ text: 'Val de Bagnes', painted: true });
   });
+
+  it('leads the label with the sub-level suffix exactly as stored (SNOW-1529)', () => {
+    const at = [7.2, 46.1];
+    const features = [1, 2, 3, 4, 5].map((id) => ({
+      id, properties: { name: 'R' + id, country: 'CH', covered: true, label: at },
+    }));
+    const ratings = new Map([[1, 'considerable'], [2, 'considerable'], [3, 'considerable'], [4, 'considerable']]);
+    // 5 has a suffix but no painted level: there is nothing to refine.
+    const subs = new Map([[1, '+'], [2, '-'], [3, '='], [5, '+']]);
+    const text = core.regionLabelFeatures(features, ratings, new Set(), subs)
+      .features.map((f) => f.properties.text);
+    // "=" is kept and blank stays blank: the two say different things.
+    expect(text).toEqual(['3+ · R1', '3- · R2', '3= · R3', '3 · R4', 'R5']);
+    // Without the argument the label is the level alone, as before.
+    expect(core.regionLabelFeatures(features, ratings, new Set()).features[0].properties.text)
+      .toBe('3 · R1');
+  });
+});
+
+describe('subgradeFeatures (SNOW-1529)', () => {
+  const geometry = { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] };
+  const region = (id) => ({ id, geometry, properties: { country: 'CH', covered: true } });
+
+  it('dots a "-" in the level below and a "+" in the level above', () => {
+    const features = [region(1), region(2)];
+    const ratings = new Map([[1, 'considerable'], [2, 'considerable']]);
+    const subs = new Map([[1, '-'], [2, '+']]);
+    const out = core.subgradeFeatures(features, ratings, subs);
+    expect(out.type).toBe('FeatureCollection');
+    expect(out.features.map((f) => [f.id, f.properties.pattern])).toEqual([
+      [1, 'subgrade-2'], [2, 'subgrade-4'],
+    ]);
+    expect(out.features[0].geometry).toBe(geometry);
+    expect(out.features[0].properties).toMatchObject({ country: 'CH', covered: true });
+  });
+
+  it('draws nothing for "=", a blank suffix or no painted level', () => {
+    const features = [region(1), region(2), region(3)];
+    const ratings = new Map([[1, 'moderate'], [2, 'moderate']]);
+    const subs = new Map([[1, '='], [3, '+']]);
+    expect(core.subgradeFeatures(features, ratings, subs).features).toEqual([]);
+  });
+
+  it('draws nothing for a lean off the scale', () => {
+    const features = [region(1), region(2), region(3)];
+    const ratings = new Map([[1, 'low'], [2, 'very_high'], [3, 'very_high']]);
+    const subs = new Map([[1, '-'], [2, '+'], [3, '-']]);
+    expect(core.subgradeFeatures(features, ratings, subs).features.map((f) => f.properties.pattern))
+      .toEqual(['subgrade-4']);
+  });
+
+  it('leaves out a region whose slopes are painted, as its fill drops out', () => {
+    const features = [region(1), region(2)];
+    const ratings = new Map([[1, 'high'], [2, 'high']]);
+    const subs = new Map([[1, '-'], [2, '-']]);
+    const out = core.subgradeFeatures(features, ratings, subs, new Set([1]));
+    expect(out.features.map((f) => f.id)).toEqual([2]);
+  });
+
+  it('names one image per neighbouring level', () => {
+    expect(core.subgradeImageId(1)).toBe(core.SUBGRADE_IMAGE_PREFIX + '1');
+  });
 });
