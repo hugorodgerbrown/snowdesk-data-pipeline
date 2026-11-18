@@ -104,3 +104,11 @@ class TestAreaLabel:
         major.save()
         resort = ResortFactory.create(region=region, canton="")
         assert area_label(resort) == "Valle d'Aosta"
+
+    def test_a_swiss_resort_without_a_canton_uses_its_major_region(self) -> None:
+        """A legacy CH row with a blank canton never renders an empty area."""
+        resort = ResortFactory.create(canton="")
+        major = resort.region.subregion.major
+        assert major.country == "CH"
+        assert area_label(resort) == (major.name_en or major.name_native).strip()
+        assert area_label(resort) != ""

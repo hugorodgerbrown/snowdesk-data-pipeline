@@ -92,7 +92,9 @@ def area_label(resort: Resort) -> str:
     A Swiss resort's area is its canton, named by :func:`canton_label`. A
     resort anywhere else carries no canton, so its area is its EAWS major
     region's English name (``MajorRegion.name_en``: "Tyrol", "Vorarlberg"),
-    falling back to the native name when SLF publishes no English one.
+    falling back to the native name when SLF publishes no English one. A
+    Swiss resort with a blank canton (only reachable through legacy data)
+    falls back to the major region too, so it never renders an empty group.
 
     Args:
         resort: The resort, with ``region__subregion__major`` selected so the
@@ -103,6 +105,6 @@ def area_label(resort: Resort) -> str:
 
     """
     major = resort.region.subregion.major
-    if major.country.upper() == "CH":
+    if major.country.upper() == "CH" and resort.canton.strip():
         return canton_label(resort.canton)
     return (major.name_en or major.name_native).strip()
