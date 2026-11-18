@@ -243,6 +243,9 @@ def offline_audit_context(request: HttpRequest, *, map_3d_view: bool) -> dict[st
             # what one updated from the map does. The sheet template
             # is the one `_map_embed.html` renders onto `#map`.
             "ratings": reverse("api:ratings"),
+            # SNOW-1529: and SLF's sub-levels, the feed the map's
+            # download warms beside the ratings.
+            "rating_subdivisions": reverse("api:rating_subdivisions"),
             "region_sheet": reverse(
                 "public:region_sheet_partial", kwargs={"region_id": "XX-0000"}
             ),

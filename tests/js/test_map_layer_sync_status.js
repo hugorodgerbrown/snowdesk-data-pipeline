@@ -56,6 +56,8 @@ const SUB_REGIONS_PATH = '/api/sub-regions.geojson';
 const MICRO_REGIONS_PATH = '/api/regions.geojson';
 const RESORTS_PATH = '/api/resorts.geojson';
 const RATINGS_PATH = '/api/ratings/';
+// SNOW-1529: SLF's sub-levels, the fifth country feed.
+const SUBDIVISIONS_PATH = '/api/rating-subdivisions/';
 
 // Basemap style URLs (cross-origin, as the picker's data-basemap-url is).
 const STANDARD_STYLE = 'https://tiles.example/standard/style.json';
@@ -252,11 +254,11 @@ function fakeCaches({ hitPaths = [], hitUrls = [], hitQueries = [], throws = {} 
 }
 
 /**
- * COUNTRY_FEED_PATHS scoped to `code` — all four feeds a country load fetches.
+ * COUNTRY_FEED_PATHS scoped to `code` — all five feeds a country load fetches.
  * Switzerland is no exception: boot runs the same load for it.
  */
 function countryFeeds(code) {
-  return [MAJOR_REGIONS_PATH, SUB_REGIONS_PATH, MICRO_REGIONS_PATH, RATINGS_PATH].map(
+  return [MAJOR_REGIONS_PATH, SUB_REGIONS_PATH, MICRO_REGIONS_PATH, RATINGS_PATH, SUBDIVISIONS_PATH].map(
     (path) => `${path}?country=${code}`,
   );
 }
@@ -346,6 +348,18 @@ describe('country rows (SNOW-524)', () => {
     expect(dotState('country.at')).toBe('uncached');
   });
 
+  it('leaves a country uncached without its sub-level feed (SNOW-1529)', async () => {
+    buildFixture({ countries: CH_AT });
+    vi.stubGlobal(
+      'caches',
+      fakeCaches({ hitQueries: countryFeeds('ch').filter((q) => !q.startsWith(SUBDIVISIONS_PATH)) }),
+    );
+
+    await window.pwaLayerSyncStatus.refresh();
+
+    expect(dotState('country.ch')).toBe('uncached');
+  });
+
   it('leaves a country uncached when only some of its feeds are cached', async () => {
     buildFixture({ countries: CH_AT });
     // Geometry + ratings but neither region tier — a partial country isn't
@@ -412,7 +426,7 @@ describe('country rows (SNOW-524)', () => {
     // ignoreSearch, or CH's cached entries would have answered for AT.
     const probed = new Set(countryCalls.map((call) => new URL(call[0].url).pathname));
     expect(probed).toEqual(
-      new Set([MAJOR_REGIONS_PATH, SUB_REGIONS_PATH, MICRO_REGIONS_PATH, RATINGS_PATH]),
+      new Set([MAJOR_REGIONS_PATH, SUB_REGIONS_PATH, MICRO_REGIONS_PATH, RATINGS_PATH, SUBDIVISIONS_PATH]),
     );
     for (const call of countryCalls) expect(call[1]).toBeUndefined();
   });

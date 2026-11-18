@@ -6298,6 +6298,27 @@
     return fetch(url).then(r => r.ok).catch(() => false);
   };
 
+  // SNOW-1529: the same for a country's sub-level feed — the fifth of
+  // map_layer_sync_status.js's COUNTRY_FEED_PATHS. Only Switzerland's ever
+  // holds anything (getSeasonSubdivisions reads it), but every country's is
+  // cached, so the offline dot asks one question of every country. With no
+  // feed configured there is nothing to cache, which counts as cached.
+  //
+  // Resolves true when the feed is cached or was just fetched. Never throws.
+  const ensureSubdivisionsCached = async (code) => {
+    if (!RATING_SUBDIVISIONS_URL) return true;
+    const url = RATING_SUBDIVISIONS_URL + '?country=' + code;
+    try {
+      if ('caches' in window) {
+        const hit = await caches.match(new Request(new URL(url, location.origin)));
+        if (hit) return true;
+      }
+    } catch (_e) {
+      // Cache Storage unavailable — fall through to the network.
+    }
+    return fetch(url).then(r => r.ok).catch(() => false);
+  };
+
   // SNOW-891: fetch one country's season ratings, merge them into the shared
   // season cache, and paint the day on screen with them. Lifted out of
   // ``ensureCountryLoaded`` unchanged, because a country can now be LOADED
@@ -6585,6 +6606,11 @@
         // replaced the `RATINGS_URL &&` guard with the plan, which is the
         // same condition named rather than re-derived at the call site.
         ratingsOk = await loadCountryRatings(code);
+      }
+      // SNOW-1529: the sub-levels ride with the ratings — the leg exists
+      // only where the ratings leg does, and the dot needs both.
+      if (plan.ratings === 'ensure-cached' || plan.ratings === 'fetch') {
+        ratingsOk = (await ensureSubdivisionsCached(code)) && ratingsOk;
       }
       // SNOW-898: green the country's own dot, or hand off to a real probe.
       // The two rules that decide it — SNOW-524's "a feed boot already

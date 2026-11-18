@@ -209,6 +209,9 @@ class TestContentEndpoints:
         html = Client().get(reverse("public:offline_page")).content.decode()
 
         assert f'data-ratings-url="{reverse("api:ratings")}"' in html
+        # SNOW-1529: and SLF's sub-levels beside them.
+        subdivisions = reverse("api:rating_subdivisions")
+        assert f'data-rating-subdivisions-url="{subdivisions}"' in html
         sheet = reverse("public:region_sheet_partial", kwargs={"region_id": "XX-0000"})
         assert f'data-region-sheet-url="{sheet}"' in html
 

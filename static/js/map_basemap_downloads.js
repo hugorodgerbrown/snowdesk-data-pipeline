@@ -1059,6 +1059,8 @@ function assembleBasemapDownloadFeedURLs(renderDeps) {
       urls.push(RATINGS_URL + '?country=' + code);
     }
   }
+  // SNOW-1529: and each country's sub-levels, the ratings' twin feed.
+  addCountryFeeds(mapEl.dataset.ratingSubdivisionsUrl);
   // SNOW-844: the style document, the sprite and each vector source's
   // TileJSON, from the ONE definition the probe also reads — see
   // `activeBasemapRenderDependencyURLs` for why a second copy of these
@@ -1312,6 +1314,8 @@ async function assembleAreaContentURLs(blob, terrain) {
       regionSheetTemplate: mapEl.dataset.regionSheetUrl || '',
       resortSheetTemplate: mapEl.dataset.resortSheetUrl || '',
       ratingsUrl: mapEl.dataset.ratingsUrl || '',
+      // SNOW-1529: the dated sub-level feed the boot asks for beside it.
+      subdivisionsUrl: mapEl.dataset.ratingSubdivisionsUrl || '',
       // SNOW-1379: the problem-terrain feed per day, for an area with
       // terrain tiles.
       terrain: terrain === undefined ? !!(blob && blob.terrain) : !!terrain,
@@ -1322,6 +1326,7 @@ async function assembleAreaContentURLs(blob, terrain) {
       regionSheetUrls: [],
       resortSheetUrls: [],
       ratingsUrls: [],
+      subdivisionsUrls: [],
       problemTerrainUrls: [],
     };
   const planned = [
@@ -1329,6 +1334,7 @@ async function assembleAreaContentURLs(blob, terrain) {
     ...(plan.regionSheetUrls || []),
     ...(plan.resortSheetUrls || []),
     ...(plan.ratingsUrls || []),
+    ...(plan.subdivisionsUrls || []),
     ...(plan.problemTerrainUrls || []),
     ...plan.weatherDetailUrls,
   ];

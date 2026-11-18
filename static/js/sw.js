@@ -1248,6 +1248,11 @@ const STATIC_SHELL_EXTENSIONS = new Set([
 //   safety argument is URL-encoded date window rather than
 //   deploy-versioned geometry.
 //
+//   /api/rating-subdivisions/ (SNOW-1529) — SLF's sub-levels for the same
+//   (country, date) windows, on the same URL shape, so the same argument
+//   holds. Cached beside the ratings so an offline map dots the day it
+//   colours.
+//
 //   /api/bulletin-groupings.geojson (SNOW-526) — safe only for the subset
 //   of ``?d=`` values the server has declared settled (no future ingest
 //   run can still change that day's geometry). Unlike the two classes
@@ -1276,6 +1281,7 @@ const STATIC_SHELL_EXTENSIONS = new Set([
 // Any new entry must be similarly safe to cache across a session.
 const STATIC_PATHS = new Set([
   '/api/ratings/',
+  '/api/rating-subdivisions/',
   '/api/regions.geojson',
   '/api/major-regions.geojson',
   '/api/sub-regions.geojson',
@@ -4282,6 +4288,7 @@ function _shellPageDay(html) {
  *
  *   fetch(REGIONS_URL + '?country=ch')
  *   fetch(RATINGS_URL + '?d=' + readDisplayDate() + '&country=ch')
+ *   fetch(RATING_SUBDIVISIONS_URL + '?d=' + readDisplayDate() + '&country=ch')
  *
  * plus the undated season payload ``ensureRatingsCached`` fetches on the
  * same load, which is what the scrubber and the timelapse read — warming
@@ -4300,6 +4307,9 @@ function _shellBootFeeds(html) {
   const feeds = [
     `${self.location.origin}/api/regions.geojson?country=${BOOT_FEED_COUNTRY}`,
     `${self.location.origin}/api/ratings/?country=${BOOT_FEED_COUNTRY}`,
+    // SNOW-1529: the sub-levels' season payload, which the scrubber's
+    // repaint reads as the ratings' is.
+    `${self.location.origin}/api/rating-subdivisions/?country=${BOOT_FEED_COUNTRY}`,
   ];
   const day = _shellPageDay(html);
   // No day means the boot has none either — `readDisplayDate()` returns
@@ -4308,6 +4318,8 @@ function _shellBootFeeds(html) {
   if (day) {
     feeds.unshift(
       `${self.location.origin}/api/ratings/?d=${day}&country=${BOOT_FEED_COUNTRY}`,
+      // SNOW-1529: the boot's own sub-level leg for that day.
+      `${self.location.origin}/api/rating-subdivisions/?d=${day}&country=${BOOT_FEED_COUNTRY}`,
     );
   }
   return feeds;

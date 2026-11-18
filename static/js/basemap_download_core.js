@@ -295,7 +295,8 @@
  *     SNOW-1318: one resort's place sheet url,
  *     `/partials/place-sheet/resort/<slug>/?d=`.
  *   areaContentURLs({regions, weather, resorts, days, weatherDetailTemplate,
- *                    regionSheetTemplate, resortSheetTemplate, ratingsUrl})
+ *                    regionSheetTemplate, resortSheetTemplate, ratingsUrl,
+ *                    subdivisionsUrl})
  *     SNOW-953: the bulletin pages and weather sheets inside an area, as
  *     urls, over the answer ``/api/area-content/`` gives. It composes
  *     rather than selects — SNOW-924's rectangle test over every
@@ -3041,12 +3042,16 @@
    *   Omitted, no resort sheets.
    * @param {string} [options.ratingsUrl] SNOW-1312: the ratings feed's
    *   base url (`/api/ratings/`). Omitted, no dated ratings.
+   * @param {string} [options.subdivisionsUrl] SNOW-1529: the sub-level
+   *   feed's base url (`/api/rating-subdivisions/`), dated per day like the
+   *   ratings, which the map's boot asks for beside them. Omitted, none.
    * @param {boolean} [options.terrain] SNOW-1379: whether the area was
    *   downloaded with terrain tiles (the area record's `terrain`). Omitted
    *   or false, no problem-terrain feed.
    * @returns {{bulletinUrls: string[], weatherDetailUrls: string[],
    *   regionSheetUrls: string[], resortSheetUrls: string[],
-   *   ratingsUrls: string[], problemTerrainUrls: string[]}} Each list
+   *   ratingsUrls: string[], subdivisionsUrls: string[],
+   *   problemTerrainUrls: string[]}} Each list
    *   deduplicated and stable in the server's order, so a run's URL list
    *   is reproducible. The sheet, ratings and problem-terrain lists are
    *   empty without days.
@@ -3059,6 +3064,7 @@
       regionSheetUrls: [],
       resortSheetUrls: [],
       ratingsUrls: [],
+      subdivisionsUrls: [],
       problemTerrainUrls: [],
     };
 
@@ -3097,6 +3103,14 @@
       for (const day of days) {
         out.ratingsUrls.push(
           opts.ratingsUrl + '?d=' + encodeURIComponent(day) + '&country=' + BOOT_RATINGS_COUNTRY,
+        );
+      }
+    }
+
+    if (opts.subdivisionsUrl) {
+      for (const day of days) {
+        out.subdivisionsUrls.push(
+          opts.subdivisionsUrl + '?d=' + encodeURIComponent(day) + '&country=' + BOOT_RATINGS_COUNTRY,
         );
       }
     }

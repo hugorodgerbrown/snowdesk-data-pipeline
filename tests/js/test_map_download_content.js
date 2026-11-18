@@ -334,6 +334,7 @@ function buildFixture() {
          data-trip-page-url-template="/trips/__UUID__/"
          data-trip-route-url-template="/trips/__UUID__/route.geojson"
          data-ratings-url="/api/ratings.json"
+         data-rating-subdivisions-url="/api/rating-subdivisions/"
          data-resorts-url="/api/resorts.json"
          data-weather-url="/api/weather.geojson"
          data-weather-detail-url="/api/weather/__SHORTID__/detail/"
@@ -606,6 +607,13 @@ describe('a download takes the content inside its boundary', () => {
     // the feed on its exact url.
     expect(posted).toContain(`/api/ratings.json?d=${TODAY}&country=ch`);
     expect(posted).toContain(`/api/ratings.json?d=${TOMORROW}&country=ch`);
+  });
+
+  it('posts the dated sub-levels beside them, and each country\'s season (SNOW-1529)', () => {
+    expect(posted).toContain(`/api/rating-subdivisions/?d=${TODAY}&country=ch`);
+    expect(posted).toContain(`/api/rating-subdivisions/?d=${TOMORROW}&country=ch`);
+    const everyWarm = window.pwaWarmCache.mock.calls.flatMap((call) => call[0]);
+    expect(everyWarm).toContain('/api/rating-subdivisions/?country=ch');
   });
 
   it('posts the weather sheet for a location inside, and not one outside', () => {
