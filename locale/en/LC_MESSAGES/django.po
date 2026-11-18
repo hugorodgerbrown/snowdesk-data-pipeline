@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-18 16:09+0000\n"
+"POT-Creation-Date: 2026-11-18 16:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -8509,13 +8509,17 @@ msgstr ""
 msgid "Show the last 14 days"
 msgstr ""
 
-msgid "Number of regions at each level / recording new snow"
-msgstr ""
-
 msgid "Avalanche danger · 7 days"
 msgstr ""
 
 msgid "Avalanche danger · 14 days"
+msgstr ""
+
+#, python-format
+msgid ""
+"Each column is one day, and its height is all %(total)s regions. The colours "
+"show how many regions the provider rated at each danger level, and the blue "
+"strip under the dates how many recorded new snow."
 msgstr ""
 
 msgid "Every level is the provider's own. Read the bulletin before you go."
@@ -10920,9 +10924,7 @@ msgstr ""
 msgid "Map Viewport"
 msgstr ""
 
-msgid ""
-"The selected basemap and viewport will be restored to the default "
-"(OpenFreeMap)."
+msgid "The selected basemap and viewport will be restored to the defaults."
 msgstr ""
 
 #, python-format
