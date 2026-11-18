@@ -137,28 +137,27 @@ class TestSinceRows:
             ("wind_slab", "changed"),
             ("wet_snow", "gone"),
         ]
-        assert [str(r["tag"]) for r in rows] == ["New", "Aspect changed", "Gone"]
+        assert [str(r["tag"]) for r in rows] == ["New", "Conditions changed", "Gone"]
 
     @pytest.mark.parametrize(
-        ("after", "tag"),
+        "after",
         [
-            ({"lower": 2400}, "Elevation changed"),
-            ({"rating": "high"}, "Rating changed"),
-            ({"aspects": ("N", "E"), "lower": 2400}, "Aspect and elevation changed"),
-            (
-                {"aspects": ("N", "E"), "lower": 2400, "rating": "high"},
-                "Aspect, elevation and rating changed",
-            ),
+            {"aspects": ("N", "E")},
+            {"lower": 2400},
+            {"rating": "high"},
+            {"aspects": ("N", "E"), "lower": 2400},
+            {"aspects": ("N", "E"), "lower": 2400, "rating": "high"},
         ],
     )
-    def test_names_what_changed(self, after: dict[str, Any], tag: str) -> None:
-        """The tag says what moved, never where to."""
+    def test_one_tag_whatever_moved(self, after: dict[str, Any]) -> None:
+        """Every change carries one constant-width tag (SNOW-1530)."""
         change = summarise_change(
             _state("moderate", _problem("wind_slab")),
             _state("moderate", _problem("wind_slab", **after)),
         )
         (row,) = bulletin_panels._since_rows(change)
-        assert str(row["tag"]) == tag
+        assert row["status"] == "changed"
+        assert str(row["tag"]) == "Conditions changed"
 
     def test_nothing_moved(self) -> None:
         """A quiet day has no rows."""

@@ -2108,7 +2108,7 @@ SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
                     "problem_type": "persistent_weak_layers",
                     "name": "Persistent weak layers",
                     "status": "changed",
-                    "tag": "Aspect and elevation changed",
+                    "tag": "Conditions changed",
                 },
                 {
                     "problem_type": "wet_snow",
@@ -2150,7 +2150,7 @@ SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
                     "problem_type": "persistent_weak_layers",
                     "name": "Persistent weak layers",
                     "status": "changed",
-                    "tag": "Elevation changed",
+                    "tag": "Conditions changed",
                 },
             ],
         },
