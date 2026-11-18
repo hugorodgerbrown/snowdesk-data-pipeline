@@ -44,11 +44,21 @@ from tests.factories import (
 from tests.map.test_region_sheet import _TILES, _render_model
 
 
-def _publish(region: Any, day: datetime.date, key: str) -> None:
+def _publish(
+    region: Any,
+    day: datetime.date,
+    key: str,
+    *,
+    subdivision: str | None = None,
+    problems: list[dict[str, Any]] | None = None,
+) -> None:
     """Make a bulletin at ``key`` authoritative for (region, day), linked too."""
     start = datetime.datetime.combine(day, datetime.time.min, tzinfo=datetime.UTC)
     rm = _render_model()
     rm["danger"]["key"] = key
+    rm["danger"]["subdivision"] = subdivision
+    if problems is not None:
+        rm["traits"][0]["problems"] = problems
     bulletin = BulletinFactory.create(
         source="SLF",
         pdf_url="https://www.slf.ch/bulletin.pdf",
@@ -100,10 +110,77 @@ class TestSinceStrip:
     """The strip at the top of the region body."""
 
     def test_names_the_move(self, client: Client, region: Any) -> None:
-        """Yesterday moderate, today considerable: "Up from Moderate (2)."."""
+        """Yesterday moderate, today considerable: up, both tiles, in words too."""
         content = _sheet(client, region)
         assert 'data-testid="since-strip"' in content
-        assert "Up from Moderate (2)." in content
+        assert 'data-direction="up"' in content
+        assert "Since " in content
+        # The tiles are decorative; the move is said for a screen reader.
+        assert '<span class="sr-only">Up from Moderate (2).</span>' in content
+        assert re.search(
+            r'data-level="moderate"[^>]*data-testid="since-strip-previous"', content
+        )
+        assert re.search(
+            r'data-level="considerable"[^>]*data-testid="since-strip-current"',
+            content,
+        )
+
+    def test_held_level_still_shows_both_tiles(self, client: Client, db: Any) -> None:
+        """A held level draws both tiles and the held mark (Hugo, 2026-11-18)."""
+        held = MicroRegionFactory.create()
+        today = timezone.localdate()
+        _publish(held, today - datetime.timedelta(days=1), "considerable")
+        _publish(held, today, "considerable")
+        content = _sheet(client, held)
+        assert 'data-direction="held"' in content
+        assert 'data-testid="since-strip-previous"' in content
+        assert 'data-testid="since-strip-current"' in content
+        assert "▸◂" in content
+
+    def test_neutral_sub_rating_reads_as_the_cards_do(
+        self, client: Client, db: Any
+    ) -> None:
+        """SLF's neutral "=" shows on the tile, though it is no move."""
+        region = MicroRegionFactory.create()
+        today = timezone.localdate()
+        _publish(region, today - datetime.timedelta(days=1), "considerable")
+        _publish(region, today, "considerable", subdivision="=")
+        content = _sheet(client, region)
+        assert 'data-direction="held"' in content
+        assert re.search(r'data-testid="since-strip-current"\s*>3=<', content)
+        assert "No change to the level or the problems." in content
+
+    def test_rows_say_what_moved_not_how(self, client: Client, db: Any) -> None:
+        """A row per problem that came, changed or went; no aspects or heights."""
+        region = MicroRegionFactory.create()
+        today = timezone.localdate()
+        base = _render_model()["traits"][0]["problems"][0]
+        _publish(
+            region,
+            today - datetime.timedelta(days=1),
+            "considerable",
+            problems=[base, {**base, "problem_type": "wet_snow"}],
+        )
+        _publish(
+            region,
+            today,
+            "considerable",
+            problems=[
+                {**base, "aspects": ["N", "NE", "E", "SE"]},
+                {**base, "problem_type": "new_snow"},
+            ],
+        )
+        content = _sheet(client, region)
+        rows = re.findall(
+            r'data-testid="since-strip-row"\s*data-status="(\w+)"', content
+        )
+        assert rows == ["new", "changed", "gone"]
+        assert "New snow" in content
+        assert "Aspect changed" in content
+        assert "Wet snow" in content
+        strip = content.split('data-testid="since-strip"', 1)[1].split("</ul>", 1)[0]
+        assert "2,200" not in strip
+        assert "above" not in strip
 
     def test_quiet_day(self, client: Client, db: Any) -> None:
         """A day that moved nothing says so in one line."""

@@ -2,7 +2,7 @@
 name: alerts
 description: Bulletin alerts — send_bulletin_alerts, BulletinAlert, notify_when, trip_places, the Today page /today/, today_target, bulletin_alerts flag
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-18
 ---
 
 # Bulletin alerts
@@ -27,7 +27,7 @@ admin rather than in code. The scheduled sender is behind the
 | Log | One `BulletinAlert` row per (account, region, day, state). The previous row is the "last told" state, so the log *is* the change memory | `apps/bulletins/models.py::BulletinAlert` |
 | Email | Sent from `ALERTS_FROM_EMAIL` via a django-tasks worker, with one-click `List-Unsubscribe`; Reply-To is `ALERTS_REPLY_TO_EMAIL` when set (the feedback inbox), and the footer links `/feedback/` (SNOW-1503) | `apps/accounts/services/alert_email.py` |
 | Landing | Every alert lands on the Today page, `/today/`: a card per place, A–Z, with the detail; tomorrow once any followed place has it (SNOW-1497). `/today/<day>/` takes that day as today; `/alerts/<day>/` redirects there. The same cards open over the map as the Today card (SNOW-1507): a tapped alert with the app open on the map opens it there | `apps/public/alert_views.py` (`today`, `today_sheet_partial`, `alerts_day`), `apps/public/today_body.py`, `alerts.today_target`, `public/today.html`, `public/partials/_today_body.html`, `static/js/sw.js` (`notificationclick`) |
-| Since strip | "Since Friday" sentences at the top of the region body, same words as the alert | `templates/includes/_since_strip.html`, `public.bulletin_panels._since_strip` |
+| Since strip | A ledger at the top of the region body (Hugo, 2026-11-18): "Since Friday", the direction (▲ ▼ ▸◂) and both days' danger tiles, always both; then one row per problem that came, changed or went, tagged "New", "Aspect changed" (what moved, never how) or "Gone". It points at the bulletin below and leaves aspects, elevations and levels in words to it. The tiles read the render model, so SLF's neutral "=" shows as it does on the problem cards, while the state folds it into no sub-rating for the comparison | `templates/includes/_since_strip.html`, `public.bulletin_panels._since_strip` (`_since_rows`, `_since_direction`, `_since_tile`) |
 | Region switch | "Alerts for this region" at the foot of every region's bulletin, signed in (SNOW-1498): on when a place in the region has alerts on; on switches them on or pins the region, off switches them off and deletes nothing. Never touches `notify_when` | `favourites.services.set_region_alerts`, `region_alert_switch`; `favourites:region_alerts`; `public/partials/_region_alerts_switch.html` |
 | Settings | Mode, email, this device, and a switch per place | `apps/accounts/alert_views.py`, `_alert_settings.html`, `alerts_optin.js` |
 | Dot | The Today sun in the map's date row, and the app's Today tab, show a red dot (per device) while the newest message of the past week is one this device has not opened Today since — the Today page or the map's Today card; drawn only for an account with alerts on. The bell that listed the messages was retired by SNOW-1366 | `alerts.recent_alerts`, `accounts:alert_recent` (`/account/alerts/recent/`), `alert_views.alert_list_url`, `static/js/today_panel.js`, `static/js/today_seen.js` (`window.pwaTodaySeen`) |
@@ -108,8 +108,8 @@ admin rather than in code. The scheduled sender is behind the
   ("20 cm new snow forecast." at 5 cm or more, `alerts.forecast_new_snow`
   and `NEW_SNOW_MIN_CM`, SNOW-944), the provider with its release and
   validity times, and links to the map (or that name's own trip,
-  `AlertPlace.label_urls`) and the provider's PDF. A trip crossing several regions is a card per region. The full
-  sentences (`change_sentences`) stay for the since strip. A season start
+  `AlertPlace.label_urls`) and the provider's PDF. A trip crossing several regions is a card per region. The since
+  strip reads `change_sentences`' level sentence as its screen-reader summary. A season start
   or a restart inside the season (`had_bulletin_in_season`,
   `SEASON_GAP_DAYS`) is still decided and logged, but no longer worded.
 - **One day per place.** If today and tomorrow both fire for one place,

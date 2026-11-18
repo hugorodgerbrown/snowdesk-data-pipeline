@@ -121,7 +121,7 @@ Context:
                    absent when the day before had no bulletin.
             {% endcomment %}
             {% if since_strip %}
-                {% include "includes/_since_strip.html" with heading=since_strip.heading sentences=since_strip.sentences quiet_text=since_strip.quiet_text only %}
+                {% include "includes/_since_strip.html" with heading=since_strip.heading direction=since_strip.direction summary=since_strip.summary previous_tile=since_strip.previous_tile current_tile=since_strip.current_tile rows=since_strip.rows quiet_text=since_strip.quiet_text only %}
             {% endif %}
 
             {% comment %}

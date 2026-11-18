@@ -45,7 +45,7 @@ from apps.bulletins.models import (
 )
 from apps.bulletins.schema import ValidTimePeriod
 from apps.bulletins.services import alert_wording, alerts as alerts_service, day_summary
-from apps.bulletins.services.bulletin_change import summarise_change
+from apps.bulletins.services.bulletin_change import BulletinChange, summarise_change
 from apps.bulletins.services.render_model import (
     RENDER_MODEL_VERSION,
     DayCharacter,
@@ -738,6 +738,117 @@ def build_bulletin_body(
     }
 
 
+# What moved about a problem both days name, as its row's tag (Hugo,
+# 2026-11-18): what changed, never how. The panel points the reader at the
+# bulletin below; it does not restate it.
+_CHANGED_TAGS: dict[tuple[bool, bool, bool], Promise] = {
+    (True, False, False): _("Aspect changed"),
+    (False, True, False): _("Elevation changed"),
+    (False, False, True): _("Rating changed"),
+    (True, True, False): _("Aspect and elevation changed"),
+    (True, False, True): _("Aspect and rating changed"),
+    (False, True, True): _("Elevation and rating changed"),
+    (True, True, True): _("Aspect, elevation and rating changed"),
+}
+
+
+def _since_tile(render_model: dict[str, Any]) -> dict[str, Any] | None:
+    """
+    Return a bulletin's headline level in the shape ``_danger_tile.html`` reads.
+
+    Read off the render model, not the alert state: the state folds SLF's
+    neutral sub-rating ("=") into none so that it never counts as a move,
+    while the tile shows it as the problem cards below do ("3=").
+
+    Args:
+        render_model: A bulletin's render model.
+
+    Returns:
+        ``max_rating`` and ``max_subdivision``, or None for an unrated
+        bulletin (the tile then reads "–").
+
+    """
+    danger = render_model.get("danger") or {}
+    key = danger.get("key")
+    if not key or key == "no_rating":
+        return None
+    return {"max_rating": key, "max_subdivision": danger.get("subdivision") or ""}
+
+
+def _since_rows(change: BulletinChange) -> list[dict[str, Any]]:
+    """
+    Return one ledger row per problem that came, changed or went.
+
+    Args:
+        change: The change between the day before and the page's day.
+
+    Returns:
+        ``problem_type``, ``name``, ``status`` (``new``, ``changed`` or
+        ``gone``) and ``tag`` per row: added first, then changed, then
+        gone, each in the change's own order.
+
+    """
+    rows: list[dict[str, Any]] = [
+        {
+            "problem_type": p.problem_type,
+            "name": alert_wording.problem_name(p.problem_type, capital=True),
+            "status": "new",
+            "tag": _("New"),
+        }
+        for p in change.added
+    ]
+    for move in change.moved:
+        tag = _CHANGED_TAGS.get(
+            (move.aspects_moved, move.band_moved, move.rating_moved)
+        )
+        if tag is None:
+            # A move with nothing a reader would see (summarise_change does
+            # not report one, but the row must not render without a tag).
+            continue
+        rows.append(
+            {
+                "problem_type": move.after.problem_type,
+                "name": alert_wording.problem_name(
+                    move.after.problem_type, capital=True
+                ),
+                "status": "changed",
+                "tag": str(tag),
+            }
+        )
+    rows.extend(
+        {
+            "problem_type": p.problem_type,
+            "name": alert_wording.problem_name(p.problem_type, capital=True),
+            "status": "gone",
+            "tag": _("Gone"),
+        }
+        for p in change.removed
+    )
+    return rows
+
+
+def _since_direction(change: BulletinChange) -> str:
+    """
+    Return ``up``, ``down`` or ``held`` for the headline level's move.
+
+    A sub-rating move within a held level counts, as it does for the alert
+    (3− to 3 is up, SNOW-1495).
+
+    Args:
+        change: The change, with a previous state.
+
+    Returns:
+        The direction.
+
+    """
+    direction = change.rating_direction or change.subdivision_direction
+    if direction > 0:
+        return "up"
+    if direction < 0:
+        return "down"
+    return "held"
+
+
 def _since_strip(
     request: HttpRequest,
     region: MicroRegion,
@@ -745,12 +856,14 @@ def _since_strip(
     render_model: dict[str, Any],
 ) -> dict[str, Any] | None:
     """
-    Return the "since the day before" strip for a region body (SNOW-1328).
+    Return the "since the day before" ledger for a region body (SNOW-1328).
 
     Behind the ``bulletin_alerts`` flag while alerts roll out. Compares the
-    bulletin on the page with the one authoritative the day before, in the
-    alert's own words, so tapping an alert lands on the sentence that sent
-    it.
+    bulletin on the page with the one authoritative the day before, through
+    the alert's own change service. Since Hugo's redesign (2026-11-18) it is
+    a ledger: both days' level tiles and the direction in the header, then
+    one row per problem that came, changed or went. It highlights what to
+    read in the bulletin below and leaves aspects and elevation to it.
 
     Args:
         request: The incoming request (for the flag).
@@ -759,8 +872,10 @@ def _since_strip(
         render_model: The page bulletin's render model.
 
     Returns:
-        ``heading``, ``sentences`` and ``quiet_text``, or None when the flag
-        is off or the day before has no bulletin.
+        ``heading``, ``direction``, ``summary`` (the level move in words, for
+        screen readers), ``previous_tile``, ``current_tile``, ``rows`` and
+        ``quiet_text``, or None when the flag is off or the day before has
+        no bulletin.
 
     """
     # Anonymous first: the flag is superusers-only while alerts roll out, so
@@ -770,14 +885,26 @@ def _since_strip(
     if not waffle.flag_is_active(request, "bulletin_alerts"):
         return None
     previous_date = page_date - datetime.timedelta(days=1)
-    previous = alerts_service.day_state(region, previous_date)
-    if previous is None:
+    previous_bulletin = alerts_service.authoritative_bulletin(region, previous_date)
+    if previous_bulletin is None or not previous_bulletin.render_model:
         return None
-    change = summarise_change(previous, state_of(render_model)[0])
+    previous_model = previous_bulletin.render_model
+    change = summarise_change(state_of(previous_model)[0], state_of(render_model)[0])
+    direction = _since_direction(change)
+    sentences = alert_wording.change_sentences(change)
+    if direction == "held":
+        summary = _("Level held at %(level)s.") % {
+            "level": alert_wording.headline(change.current)
+        }
+    else:
+        summary = sentences[0]
     return {
-        "heading": _("Since %(day)s’s bulletin")
-        % {"day": date_format(previous_date, "l")},
-        "sentences": alert_wording.change_sentences(change),
+        "heading": _("Since %(day)s") % {"day": date_format(previous_date, "l")},
+        "direction": direction,
+        "summary": summary,
+        "previous_tile": _since_tile(previous_model),
+        "current_tile": _since_tile(render_model),
+        "rows": _since_rows(change),
         "quiet_text": _("No change to the level or the problems."),
     }
 

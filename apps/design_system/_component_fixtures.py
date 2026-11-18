@@ -2090,20 +2090,80 @@ TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1328: what moved in a region's bulletin since the day before.
 SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Moved",
+        "caption": "Up, problems came and went",
         "context": {
-            "heading": "Since Friday’s bulletin",
-            "sentences": [
-                "Up from Moderate (2).",
-                "Wind slab added on N, NE, E above 2,400 m.",
+            "heading": "Since Tuesday",
+            "direction": "up",
+            "summary": "Up from Considerable (3−).",
+            "previous_tile": {"max_rating": "considerable", "max_subdivision": "-"},
+            "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "rows": [
+                {
+                    "problem_type": "new_snow",
+                    "name": "New snow",
+                    "status": "new",
+                    "tag": "New",
+                },
+                {
+                    "problem_type": "persistent_weak_layers",
+                    "name": "Persistent weak layers",
+                    "status": "changed",
+                    "tag": "Aspect and elevation changed",
+                },
+                {
+                    "problem_type": "wet_snow",
+                    "name": "Wet snow",
+                    "status": "gone",
+                    "tag": "Gone",
+                },
+                {
+                    "problem_type": "wind_slab",
+                    "name": "Wind slab",
+                    "status": "gone",
+                    "tag": "Gone",
+                },
+            ],
+        },
+    },
+    {
+        "caption": "Down, level only",
+        "context": {
+            "heading": "Since Monday",
+            "direction": "down",
+            "summary": "Down from Considerable (3+).",
+            "previous_tile": {"max_rating": "considerable", "max_subdivision": "+"},
+            "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "rows": [],
+            "quiet_text": "No change to the level or the problems.",
+        },
+    },
+    {
+        "caption": "Held, one problem changed",
+        "context": {
+            "heading": "Since Wednesday",
+            "direction": "held",
+            "summary": "Level held at Considerable (3).",
+            "previous_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "rows": [
+                {
+                    "problem_type": "persistent_weak_layers",
+                    "name": "Persistent weak layers",
+                    "status": "changed",
+                    "tag": "Elevation changed",
+                },
             ],
         },
     },
     {
         "caption": "Quiet",
         "context": {
-            "heading": "Since Friday’s bulletin",
-            "sentences": [],
+            "heading": "Since Friday",
+            "direction": "held",
+            "summary": "Level held at Moderate (2).",
+            "previous_tile": {"max_rating": "moderate", "max_subdivision": "+"},
+            "current_tile": {"max_rating": "moderate", "max_subdivision": "+"},
+            "rows": [],
             "quiet_text": "No change to the level or the problems.",
         },
     },

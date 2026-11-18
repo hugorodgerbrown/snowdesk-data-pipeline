@@ -1,26 +1,100 @@
+{% load i18n static hazard_icons %}
 {% comment %}
 templates/includes/_since_strip.html — what moved since the day before
-(SNOW-1328).
+(SNOW-1328), as a ledger (Hugo, 2026-11-18).
 
-One quiet strip at the top of a region's bulletin body: "Since Friday's
-bulletin" and the movements, in the same words a bulletin alert uses
-(apps/bulletins/services/alert_wording.py::change_sentences), so a person
-who taps an alert lands on the sentence that sent it. A day that moved
-nothing says so in one line rather than rendering an empty box.
+One quiet card at the top of a region's bulletin body. The header carries
+"Since Friday", the direction of the level (▲ up, ▼ down, ▸◂ held) and
+both days' danger tiles, always both, even when they match. Below it, one
+row per problem that came, changed or went: its EAWS icon, its name and a
+tag ("New", "Aspect changed", "Gone"). It says what to look at in the
+bulletin below, not how: no aspects, no elevations, no levels in words.
+A day that moved nothing says so in one line.
+
+The tiles are decorative; ``summary`` says the level move in words for a
+screen reader ("Up from Considerable (3−).").
 
 Parameters:
-    heading    : str        — "Since Friday's bulletin".
-    sentences  : list[str]  — the movements, most important first; empty
-                              for a day that moved nothing.
-    quiet_text : str        — what to say when ``sentences`` is empty.
+    heading       : str        — "Since Friday".
+    direction     : str        — "up", "down" or "held".
+    summary       : str        — the level move as a sentence.
+    previous_tile : dict|None  — ``max_rating``/``max_subdivision`` for the
+                                 day before, or None for "–".
+    current_tile  : dict|None  — the same for the page's day.
+    rows          : list[dict] — ``problem_type``, ``name``, ``status``
+                                 (new / changed / gone) and ``tag``; empty
+                                 for a day that moved nothing.
+    quiet_text    : str        — what to say when ``rows`` is empty.
 {% endcomment %}
-<div class="mb-4 rounded-card border border-border bg-card px-4 py-3" data-testid="since-strip">
-    {% include "includes/_eyebrow.html" with text=heading tag="p" only %}
-    {% if sentences %}
-        <ul class="mt-1 text-sm text-text-1 leading-prose">
-            {% for sentence in sentences %}<li>{{ sentence }}</li>{% endfor %}
-        </ul>
-    {% else %}
-        <p class="mt-1 text-sm text-text-2">{{ quiet_text }}</p>
-    {% endif %}
+<div
+    class="mb-4 rounded-card border border-border bg-card px-4 py-3"
+    data-testid="since-strip"
+    data-direction="{{ direction }}"
+>
+    <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+            {% include "includes/_eyebrow.html" with text=heading tag="p" only %}
+            <span class="text-text-3" aria-hidden="true">•</span>
+            {% if direction == "up" %}
+                <span
+                    class="text-status-error-text text-sm leading-none"
+                    aria-hidden="true"
+                    data-testid="since-strip-direction"
+                >▲</span>
+            {% elif direction == "down" %}
+                <span
+                    class="text-status-success-text text-sm leading-none"
+                    aria-hidden="true"
+                    data-testid="since-strip-direction"
+                >▼</span>
+            {% else %}
+                <span
+                    class="text-text-3 text-sm leading-none tracking-tighter"
+                    aria-hidden="true"
+                    data-testid="since-strip-direction"
+                >▸◂</span>
+            {% endif %}
+            <span class="sr-only">{{ summary }}</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+            <span
+                class="opacity-50"
+            >{% include "includes/_danger_tile.html" with day_rating=previous_tile decorative=True testid="since-strip-previous" only %}</span>
+            <span class="text-text-3" aria-hidden="true">→</span>
+            {% include "includes/_danger_tile.html" with day_rating=current_tile decorative=True testid="since-strip-current" only %}
+        </div>
+    </div>
+    <div class="mt-3 border-t border-border pt-3">
+        {% if rows %}
+            <ul class="flex flex-col gap-2">
+                {% for row in rows %}
+                    <li
+                        class="flex items-center gap-2.5{% if row.status == 'gone' %} opacity-50{% endif %}"
+                        data-testid="since-strip-row"
+                        data-status="{{ row.status }}"
+                    >
+                        {% with icon=row.problem_type|hazard_icon %}
+                            {% if icon %}
+                                <img src="{% static icon %}" alt="" width="28" height="28" class="size-7 shrink-0">
+                            {% else %}
+                                <span class="size-7 shrink-0" aria-hidden="true"></span>
+                            {% endif %}
+                        {% endwith %}
+                        <span
+                            class="min-w-0 text-sm text-text-1{% if row.status == 'gone' %} line-through{% endif %}"
+                        >{{ row.name }}</span>
+                        <span class="ml-auto shrink-0 whitespace-nowrap">
+                            {% if row.status == "new" %}
+                                {% include "includes/_chip.html" with text=row.tag variant="strong" only %}
+                            {% else %}
+                                {% include "includes/_chip.html" with text=row.tag only %}
+                            {% endif %}
+                        </span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-sm text-text-2">{{ quiet_text }}</p>
+        {% endif %}
+    </div>
 </div>
