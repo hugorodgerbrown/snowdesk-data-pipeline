@@ -981,7 +981,13 @@ class Resort(BaseModel):
     )
     canton = models.CharField(
         max_length=5,
-        help_text="Swiss canton abbreviation, e.g. 'VS', 'GR'.",
+        blank=True,
+        help_text=(
+            "Swiss canton abbreviation, e.g. 'VS', 'GR'. Required for a resort "
+            "in Switzerland and blank everywhere else (SNOW-1509): outside "
+            "Switzerland the area is the EAWS major region's name, read from "
+            "the region, not stored here."
+        ),
     )
     notes = models.TextField(blank=True)
 
@@ -1144,6 +1150,20 @@ class Resort(BaseModel):
     def is_retired(self) -> bool:
         """Return True when the resort is retired (SNOW-1404)."""
         return self.retired_at is not None
+
+    @property
+    def country(self) -> str:
+        """Return the resort's ISO country code, read from its region (SNOW-1509).
+
+        The country is the EAWS major region's, through
+        ``region.subregion.major`` — callers that read it per row
+        ``select_related("region__subregion__major")``.
+
+        Returns:
+            The upper-cased two-letter code, e.g. ``"CH"`` or ``"AT"``.
+
+        """
+        return self.region.subregion.major.country.upper()
 
     def clean(self) -> None:
         """Refuse a retirement date without a reason, or a reason without one.

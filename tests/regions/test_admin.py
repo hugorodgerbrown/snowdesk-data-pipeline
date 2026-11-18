@@ -4,7 +4,8 @@ tests/regions/test_admin.py — ResortAdmin's pin handling (SNOW-1144).
 Covers:
   ResortAdmin.save_model — routes the edited coordinate through
                            set_resort_pin: creates, moves in place, clears.
-  ResortAdminForm.clean  — refuses half a coordinate pair.
+  ResortAdminForm.clean  — refuses half a coordinate pair, and a canton
+                           wrong for the region's country (SNOW-1509).
   change page            — renders with the pin Location read-only.
 """
 
@@ -19,7 +20,12 @@ from django.urls import reverse
 
 from apps.regions.admin import ResortAdmin, ResortAdminForm
 from apps.regions.models import Resort
-from tests.factories import MicroRegionFactory, ResortFactory, UserFactory
+from tests.factories import (
+    MicroRegionFactory,
+    ResortFactory,
+    UserFactory,
+    non_swiss_micro_region,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -94,6 +100,25 @@ class TestResortAdminForm:
         """Both halves validate."""
         form = ResortAdminForm(data=self._data(latitude="46.1", longitude="7.4"))
         assert form.is_valid(), form.errors
+
+    def test_a_swiss_resort_without_a_canton_is_refused(self) -> None:
+        """SNOW-1509: a CH region still needs a canton, shown on the field."""
+        form = ResortAdminForm(data=self._data(canton=""))
+        assert not form.is_valid()
+        assert "in Switzerland" in str(form.errors["canton"])
+
+    def test_an_austrian_resort_without_a_canton_is_accepted(self) -> None:
+        """SNOW-1509: an AT region takes no canton."""
+        region = non_swiss_micro_region()
+        form = ResortAdminForm(data=self._data(region=region.pk, canton=""))
+        assert form.is_valid(), form.errors
+
+    def test_an_austrian_resort_with_a_canton_is_refused(self) -> None:
+        """SNOW-1509: a canton on an AT resort is an error on ``canton``."""
+        region = non_swiss_micro_region()
+        form = ResortAdminForm(data=self._data(region=region.pk, canton="GR"))
+        assert not form.is_valid()
+        assert "outside Switzerland" in str(form.errors["canton"])
 
 
 def test_change_page_shows_the_pin_location() -> None:

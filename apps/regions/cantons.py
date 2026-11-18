@@ -12,6 +12,11 @@ name otherwise. ``canton_label`` is the one reader: it splits a compound code
 on ``/`` and falls back to the code itself for anything it does not know, so
 a typo in the sheet renders as the typo rather than vanishing.
 
+``area_label`` (SNOW-1509) names the area a resort sits in, wherever it is:
+its canton in Switzerland, and outside it — where ``Resort.canton`` is blank —
+the English name of its EAWS major region ("Tyrol", "Aosta", "Alpes du
+Nord").
+
 Domain reference data, so it lives in ``regions`` beside the models that
 carry the code.
 """
@@ -19,9 +24,13 @@ carry the code.
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
+
+if TYPE_CHECKING:
+    from apps.regions.models import Resort
 
 logger = logging.getLogger(__name__)
 
@@ -75,3 +84,27 @@ def canton_label(code: str) -> str:
     parts = [part.strip() for part in code.split("/") if part.strip()]
     labels = [str(CANTON_NAMES.get(part.upper(), part)) for part in parts]
     return " / ".join(labels)
+
+
+def area_label(resort: Resort) -> str:
+    """Return the name of the area a resort sits in (SNOW-1509).
+
+    A Swiss resort's area is its canton, named by :func:`canton_label`. A
+    resort anywhere else carries no canton, so its area is its EAWS major
+    region's English name (``MajorRegion.name_en``: "Tyrol", "Vorarlberg"),
+    falling back to the native name when SLF publishes no English one. A
+    Swiss resort with a blank canton (only reachable through legacy data)
+    falls back to the major region too, so it never renders an empty group.
+
+    Args:
+        resort: The resort, with ``region__subregion__major`` selected so the
+            country and the major region are read without a query.
+
+    Returns:
+        The area's display name, or ``""`` when there is nothing to name.
+
+    """
+    major = resort.region.subregion.major
+    if major.country.upper() == "CH" and resort.canton.strip():
+        return canton_label(resort.canton)
+    return (major.name_en or major.name_native).strip()

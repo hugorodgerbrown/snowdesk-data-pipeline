@@ -11,9 +11,13 @@ Covers ``apps.public.views.resorts_index`` (``/resorts/``):
     without one, and no level rows.
   - The index: every resort links to its page, cantons ordered by count,
     a compound code named in full, and touring terrain only in its own
-    section.
+    section, each with its canton or area. SNOW-1509: resorts grouped by
+    country, Switzerland first, a non-Swiss one under its EAWS major
+    region, and a non-Swiss CORE resort kept off the board and the
+    off-season list.
   - The schema.org CollectionPage JSON-LD: one ListItem per resort with
-    absolute URLs, and a ``</script>`` that cannot break out of the tag.
+    absolute URLs, a name without "Swiss", and a ``</script>`` that cannot
+    break out of the tag.
   - A query count that does not grow with the number of resorts.
   - The meta description: today's spread in season, the index wording out
     of it.
@@ -44,6 +48,7 @@ from tests.factories import (
     MicroRegionFactory,
     RegionDayRatingFactory,
     ResortFactory,
+    non_swiss_micro_region,
 )
 
 IN_SEASON = "2026-01-15T11:00:00+00:00"
@@ -157,6 +162,20 @@ class TestBoardInSeason:
         assert "No bulletin" in _section(content, "resorts-board")
 
     @freeze_time(IN_SEASON)
+    def test_a_core_resort_outside_switzerland_is_not_on_the_board(self) -> None:
+        """SNOW-1509: the board is Swiss; a Tyrolean CORE resort is indexed only."""
+        _rate(_core("Verbier"), RegionDayRating.Rating.HIGH)
+        _rate(
+            _core("Ischgl", region=non_swiss_micro_region(), canton=""),
+            RegionDayRating.Rating.HIGH,
+        )
+
+        content = _page()
+
+        assert _board_rows(content) == [("high", ["Verbier"])]
+        assert "Ischgl" in _section(content, "resorts-index")
+
+    @freeze_time(IN_SEASON)
     def test_a_standard_resort_is_indexed_but_not_on_the_board(self) -> None:
         """Only CORE resorts reach the board; every resort is in the index."""
         _rate(_core("Verbier"), RegionDayRating.Rating.MODERATE)
@@ -217,6 +236,16 @@ class TestOffSeason:
         assert "1500&ndash;3330 m" in off_season
 
     @freeze_time(OFF_SEASON)
+    def test_a_core_resort_outside_switzerland_is_not_listed(self) -> None:
+        """SNOW-1509: the off-season list is the Swiss CORE resorts only."""
+        _core("Verbier")
+        _core("Ischgl", region=non_swiss_micro_region(), canton="")
+
+        off_season = _section(_page(), "resorts-off-season")
+
+        assert [m.group(2) for m in _LINK_TEXT_RE.finditer(off_season)] == ["Verbier"]
+
+    @freeze_time(OFF_SEASON)
     def test_a_resort_without_elevations_shows_no_range(self) -> None:
         """No base or top, no range — never a half-empty one."""
         _core("Verbier")
@@ -241,7 +270,7 @@ class TestOffSeason:
 
 @pytest.mark.django_db
 class TestIndex:
-    """Every resort, by canton, then the touring areas."""
+    """Every resort, by country and area, then the touring areas."""
 
     @freeze_time(OFF_SEASON)
     def test_every_resort_links_to_its_page(self) -> None:
@@ -267,8 +296,8 @@ class TestIndex:
         ResortFactory.create(name="Meiringen", canton="BE/VS")
 
         index = _section(_page(), "resorts-index")
-        groups = index.split('data-testid="resorts-canton"')[1:]
-        headings = [re.sub(r"\s+", " ", g.split("</h3>")[0]) for g in groups]
+        groups = index.split('data-testid="resorts-area"')[1:]
+        headings = [re.sub(r"\s+", " ", g.split("</h4>")[0]) for g in groups]
         names = [[m.group(2) for m in _LINK_TEXT_RE.finditer(g)] for g in groups]
 
         assert ["Graubünden" in h for h in headings] == [True, False, False]
@@ -279,6 +308,71 @@ class TestIndex:
             ["Verbier", "Zermatt"],
             ["Meiringen"],
         ]
+
+    @freeze_time(OFF_SEASON)
+    def test_countries_switzerland_first_then_a_to_z(self) -> None:
+        """SNOW-1509: country headings, CH first; elsewhere by major region."""
+        tyrol = non_swiss_micro_region()
+        ResortFactory.create(name="Ischgl", region=tyrol, canton="")
+        ResortFactory.create(name="Sölden", region=tyrol, canton="")
+        ResortFactory.create(
+            name="Lech",
+            region=non_swiss_micro_region(major_prefix="AT-08", name_en="Vorarlberg"),
+            canton="",
+        )
+        ResortFactory.create(
+            name="Chamonix",
+            region=non_swiss_micro_region(
+                country="FR", major_prefix="FR-1", name_en="Alpes du Nord"
+            ),
+            canton="",
+        )
+        ResortFactory.create(
+            name="Cervinia",
+            region=non_swiss_micro_region(
+                country="IT", major_prefix="IT-23", name_en="Aosta"
+            ),
+            canton="",
+        )
+        ResortFactory.create(name="Verbier", canton="VS")
+
+        index = _section(_page(), "resorts-index")
+        countries = index.split('data-testid="resorts-country"')[1:]
+        codes = re.findall(r'data-testid="resorts-country" data-country="(\w+)"', index)
+        names = re.findall(r"<h3[^>]*>\s*([^<]*?)\s*</h3>", index)
+
+        assert codes == ["CH", "AT", "FR", "IT"]
+        assert names == ["Switzerland", "Austria", "France", "Italy"]
+        austria = countries[1].split('data-testid="resorts-area"')[1:]
+        assert ["Tyrol" in a.split("</h4>")[0] for a in austria] == [True, False]
+        assert "Vorarlberg" in austria[1].split("</h4>")[0]
+        assert [[m.group(2) for m in _LINK_TEXT_RE.finditer(a)] for a in austria] == [
+            ["Ischgl", "Sölden"],
+            ["Lech"],
+        ]
+        assert "Aosta" in countries[3]
+        # "FR" names Fribourg; a French resort is never under a canton.
+        assert "Fribourg" not in index
+
+    @freeze_time(OFF_SEASON)
+    def test_touring_rows_show_their_area_outside_switzerland(self) -> None:
+        """SNOW-1509: a touring area in Tyrol shows "Tyrol", one in CH its canton."""
+        ResortFactory.create(
+            name="Kühtai Touring",
+            region=non_swiss_micro_region(),
+            canton="",
+            kind=Resort.Kind.TOURING_TERRAIN,
+        )
+        ResortFactory.create(
+            name="Grimsel", canton="BE", kind=Resort.Kind.TOURING_TERRAIN
+        )
+
+        touring = _section(_page(), "resorts-touring")
+        areas = re.findall(
+            r'data-testid="resorts-touring-area">([^<]*)</span>', touring
+        )
+
+        assert areas == ["Bern", "Tyrol"]
 
     @freeze_time(OFF_SEASON)
     def test_touring_terrain_is_only_in_its_own_section(self) -> None:
@@ -311,6 +405,7 @@ class TestStructuredData:
 
         assert data["@context"] == "https://schema.org"
         assert data["@type"] == "CollectionPage"
+        assert data["name"] == "Ski resorts — avalanche conditions today"
         assert data["url"] == f"{base}/resorts/"
         items = data["mainEntity"]["itemListElement"]
         assert data["mainEntity"]["@type"] == "ItemList"
@@ -365,6 +460,15 @@ class TestQueryCount:
             ResortFactory.create(
                 name=f"Standard {n:02d}", region=MicroRegionFactory.create()
             )
+            # SNOW-1509: resorts abroad, each in its own major region, read
+            # their country and area through the same one resort query.
+            ResortFactory.create(
+                name=f"Abroad {n:02d}",
+                region=non_swiss_micro_region(
+                    major_prefix=f"AT-{n:02d}", name_en=f"Area {n:02d}"
+                ),
+                canton="",
+            )
 
         with django_assert_num_queries(len(single.captured_queries)):
             content = client.get(reverse("public:resorts")).content.decode()
@@ -387,11 +491,11 @@ class TestPageMeta:
         description = _meta_description(content)
 
         assert description == (
-            "Today&#x27;s avalanche danger at 3 Swiss ski resorts: "
-            "1 High, 2 Considerable."
+            "Today&#x27;s avalanche danger at 3 ski resorts: 1 High, 2 Considerable."
         )
         assert len(description) < 155
-        assert "Swiss ski resorts — avalanche conditions today · Snowdesk" in content
+        assert "Ski resorts — avalanche conditions today · Snowdesk" in content
+        assert "Swiss ski resorts" not in content
 
     @freeze_time(OFF_SEASON)
     def test_out_of_season_the_description_describes_the_index(self) -> None:
@@ -402,7 +506,7 @@ class TestPageMeta:
         description = _meta_description(_page())
 
         assert description == (
-            "2 Swiss ski resorts and touring areas: links to each resort&#x27;s "
+            "2 ski resorts and touring areas: links to each resort&#x27;s "
             "avalanche bulletin and mountain weather."
         )
 
@@ -444,4 +548,5 @@ class TestDiscovery:
         body = Client().get("/llms.txt").content.decode()
 
         base = settings.SITE_BASE_URL.rstrip("/")
-        assert f"[Swiss ski resorts]({base}{reverse('public:resorts')})" in body
+        assert f"[Ski resorts]({base}{reverse('public:resorts')})" in body
+        assert "Swiss ski resorts" not in body

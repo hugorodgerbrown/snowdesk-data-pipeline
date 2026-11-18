@@ -160,6 +160,43 @@ class MicroRegionFactory(factory.django.DjangoModelFactory[MicroRegion]):
     )
 
 
+# SNOW-1509: the region factories above build a Swiss chain (their prefixes
+# slice ``region_id`` into ``CH-…``), so a resort outside Switzerland needs
+# the chain built explicitly. A counter keeps each micro-region id unique.
+_NON_SWISS_REGION_SEQUENCE = iter(range(1, 1_000_000))
+
+
+def non_swiss_micro_region(
+    country: str = "AT",
+    major_prefix: str = "AT-07",
+    name_en: str = "Tyrol",
+    **kwargs: Any,
+) -> MicroRegion:
+    """Create a MicroRegion under a non-Swiss major and sub-region (SNOW-1509).
+
+    The major region is got or created on ``major_prefix`` (the factory's
+    ``django_get_or_create``), so two calls with the same prefix share it,
+    and with it the area a resort there is grouped under.
+
+    Args:
+        country: The major region's ISO country code, e.g. ``"AT"``.
+        major_prefix: Its EAWS L1 prefix, e.g. ``"AT-07"`` or ``"FR-1"``.
+        name_en: Its English name — the resort's area, e.g. ``"Tyrol"``.
+        **kwargs: Passed to ``MicroRegionFactory.create`` (``boundary`` …).
+
+    Returns:
+        The new micro-region.
+
+    """
+    major = MajorRegionFactory.create(
+        prefix=major_prefix, country=country, name_en=name_en, name_native=name_en
+    )
+    subregion = SubRegionFactory.create(prefix=f"{major_prefix}-S", major=major)
+    n = next(_NON_SWISS_REGION_SEQUENCE)
+    kwargs.setdefault("region_id", f"{major_prefix}-{n:04d}")
+    return MicroRegionFactory.create(subregion=subregion, **kwargs)
+
+
 class PassFactory(factory.django.DjangoModelFactory[Pass]):
     """
     Factory for Pass instances (SNOW-1083).

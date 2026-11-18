@@ -32,6 +32,7 @@ import logging
 import uuid
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from django.http import (
@@ -45,22 +46,30 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.locations.models import Location, LocationQuerySet, ResortLocation
 from apps.locations.services.prime import enqueue_location_prime
+from apps.public.bulletin_panels import COUNTRY_NAMES
 from apps.regions.forms import RESORT_DETAIL_FIELDS, ResortDetailsForm
 from apps.regions.models import (
     MicroRegion,
     Resort,
     SubRegion,
 )
-from apps.regions.services.resort_edit import canton_for_region
+from apps.regions.services.resort_edit import canton_for_region, validate_canton
 from apps.regions.services.resort_pin import set_resort_pin
 
 logger = logging.getLogger(__name__)
 
 # Swiss bounding box (west, south, east, north) in decimal degrees. Used
-# by ``_validate_swiss_coords`` for the SNOW-74 resort-edit endpoint;
+# by ``_validate_swiss_coords`` for the SNOW-755 location-edit endpoints;
 # the SNOW-9 offline-manifest tile generators that previously also
 # consumed this constant were retired in SNOW-79 (PWA shell rewrite).
 _SWISS_BBOX: tuple[float, float, float, float] = (5.9, 45.8, 10.5, 47.8)
+
+# SNOW-1509: the resort endpoints take a pin anywhere Snowdesk has avalanche
+# regions — Switzerland, Austria, Italy and France (Alps, Pyrenees and
+# Corsica) — the union of the EAWS major regions' bboxes, rounded outwards.
+# Only a sanity check: the create endpoint still needs a region polygon to
+# contain the pin, and the save endpoint rebinds only when one does.
+_COVERAGE_BBOX: tuple[float, float, float, float] = (-1.5, 41.5, 16.5, 48.3)
 
 
 def _require_edit_map_admin(request: HttpRequest) -> None:
@@ -78,17 +87,24 @@ def _require_edit_map_admin(request: HttpRequest) -> None:
         raise Http404("The resort editor is superuser-only.")
 
 
-def _validate_swiss_coords(lat: float, lon: float) -> str | None:
+def _validate_swiss_coords(
+    lat: float,
+    lon: float,
+    bbox: tuple[float, float, float, float] = _SWISS_BBOX,
+) -> str | None:
     """
-    Return an error message if (lat, lon) is outside ``_SWISS_BBOX``.
+    Return an error message if (lat, lon) is outside ``bbox``.
 
-    Returns ``None`` for valid coordinates. Boundary values are accepted.
+    ``bbox`` is ``_SWISS_BBOX`` unless the caller passes another — the
+    resort endpoints pass ``_COVERAGE_BBOX`` (SNOW-1509). Returns ``None``
+    for valid coordinates. Boundary values are accepted.
     """
-    west, south, east, north = _SWISS_BBOX
+    west, south, east, north = bbox
+    area = "Swiss bbox" if bbox == _SWISS_BBOX else "coverage bbox"
     if not (south <= lat <= north):
-        return f"Latitude {lat} outside Swiss bbox {south}–{north}"
+        return f"Latitude {lat} outside {area} {south}–{north}"
     if not (west <= lon <= east):
-        return f"Longitude {lon} outside Swiss bbox {west}–{east}"
+        return f"Longitude {lon} outside {area} {west}–{east}"
     return None
 
 
@@ -458,12 +474,18 @@ def _parse_edit_body(
     return None, payload
 
 
-def _parse_edit_coords(payload: dict[str, Any]) -> JsonResponse | tuple[float, float]:
-    """Validate the ``latitude``/``longitude`` pair of an edit-resorts POST.
+def _parse_edit_coords(
+    payload: dict[str, Any],
+    bbox: tuple[float, float, float, float] = _SWISS_BBOX,
+) -> JsonResponse | tuple[float, float]:
+    """Validate the ``latitude``/``longitude`` pair of an edit POST.
 
-    Both edit endpoints require a point inside the Swiss bounding box —
-    the placed pin *is* the coordinate being saved, and for the create
-    endpoint it is also what the parent region is derived from.
+    Every edit endpoint requires a point inside ``bbox`` — the placed pin
+    *is* the coordinate being saved, and for the resort create endpoint it
+    is also what the parent region is derived from. The location endpoints
+    keep the Swiss bounding box; the resort endpoints pass
+    ``_COVERAGE_BBOX`` so a resort can be placed in Austria, Italy or
+    France (SNOW-1509).
 
     Returns either the 400 response to send (missing, non-numeric, or
     out-of-bbox pair) or the parsed ``(lat, lon)``; the caller
@@ -491,7 +513,7 @@ def _parse_edit_coords(payload: dict[str, Any]) -> JsonResponse | tuple[float, f
             status=400,
         )
 
-    bbox_error = _validate_swiss_coords(lat, lon)
+    bbox_error = _validate_swiss_coords(lat, lon, bbox)
     if bbox_error:
         return JsonResponse(
             {"error": "out_of_bounds", "detail": bbox_error}, status=400
@@ -556,9 +578,11 @@ def edit_resort_save(request: HttpRequest, slug: str) -> JsonResponse:
     Errors:
         404 — request user is not a superuser, or unknown ``slug``.
         400 — invalid JSON; missing or non-float lat/lon; coordinates
-              outside the Swiss bounding box; a detail field that fails
+              outside the coverage bounding box; a detail field that fails
               model validation (``{"error": "invalid_details", "fields":
-              {…}}``, keyed by field name).
+              {…}}``, keyed by field name); a pin whose rebind would move
+              the resort into another country with a canton that does not
+              fit it (``invalid_canton``, SNOW-1509) — nothing is written.
     """
     _require_edit_map_admin(request)
 
@@ -566,13 +590,13 @@ def edit_resort_save(request: HttpRequest, slug: str) -> JsonResponse:
     if body_error is not None:
         return body_error
 
-    coords = _parse_edit_coords(payload)
+    coords = _parse_edit_coords(payload, _COVERAGE_BBOX)
     if isinstance(coords, JsonResponse):
         return coords
     lat, lon = coords
 
     resort = get_object_or_404(
-        Resort.objects.select_related("region"),
+        Resort.objects.select_related("region__subregion__major"),
         slug=slug,
     )
 
@@ -609,6 +633,9 @@ def edit_resort_save(request: HttpRequest, slug: str) -> JsonResponse:
     # change visible in the diff.
     containing = _region_for_point(lat, lon)
     if containing is not None and containing.pk != resort.region_id:
+        canton_error = _rebind_canton_error(resort, containing)
+        if canton_error is not None:
+            return canton_error
         logger.info(
             "edit_resort_save: rebinding %s from %s to %s",
             resort.name,
@@ -625,6 +652,41 @@ def edit_resort_save(request: HttpRequest, slug: str) -> JsonResponse:
         set_resort_pin(resort, lat, lon)
 
     return JsonResponse(_resort_save_payload(resort))
+
+
+def _rebind_canton_error(
+    resort: Resort, containing: MicroRegion
+) -> JsonResponse | None:
+    """Return the 400 for a rebind across a border the canton cannot follow.
+
+    ``Resort.canton`` is the Swiss canton (SNOW-1509), so a pin moved out of
+    Switzerland leaves a canton the new region refuses, and one moved in
+    leaves none. A rebind within one country keeps the canton as it is. The
+    panel cannot edit the canton, so the operator fixes it in the admin
+    first; nothing is saved meanwhile.
+
+    Args:
+        resort: The resort being saved, its current region's major selected.
+        containing: The region the saved pin falls in.
+
+    Returns:
+        The ``invalid_canton`` 400, or ``None`` when the rebind may go ahead.
+
+    """
+    new_country = containing.subregion.major.country.upper()
+    if new_country == resort.country:
+        return None
+    try:
+        validate_canton(containing, resort.canton)
+    except ValidationError:
+        country_name = COUNTRY_NAMES.get(new_country, new_country)
+        detail = (
+            f"This pin is in {country_name}; give it a canton first."
+            if new_country == "CH"
+            else f"This pin is in {country_name}; clear the canton first."
+        )
+        return JsonResponse({"error": "invalid_canton", "detail": detail}, status=400)
+    return None
 
 
 def _parse_new_resort_identity(
@@ -662,22 +724,24 @@ def _parse_new_resort_identity(
 
 
 def _resolve_canton(region: MicroRegion, canton: str) -> JsonResponse | str:
-    """Return the canton to store, or the 400 to send if there isn't one.
+    """Return the canton to store, or the 400 to send if it does not fit.
 
     An operator-supplied ``canton`` always wins; a blank one falls back to
-    ``canton_for_region``. Only a region with nothing to inherit from
-    has to ask the operator for it.
+    ``canton_for_region``. The result must pass ``validate_canton``
+    (SNOW-1509): a Swiss region with nothing to inherit from has to ask the
+    operator for one, and a region outside Switzerland takes none.
     """
     resolved = canton or canton_for_region(region)
-    if not resolved:
+    try:
+        validate_canton(region, resolved)
+    except ValidationError as exc:
+        hint = (
+            " None of its resorts has one to inherit; enter one."
+            if not resolved
+            else ""
+        )
         return JsonResponse(
-            {
-                "error": "invalid_identity",
-                "detail": (
-                    f"{region.region_id} has no resorts to take a canton from; "
-                    "enter one."
-                ),
-            },
+            {"error": "invalid_identity", "detail": f"{exc.messages[0]}{hint}"},
             status=400,
         )
     return resolved
@@ -707,8 +771,9 @@ def edit_resort_create(request: HttpRequest) -> JsonResponse:
     else. ``canton`` is optional: omitted, it is inherited from the
     resorts already in the derived region (``canton_for_region``),
     which is the right answer for all but border cases; sent, it wins,
-    so the operator can correct one. A region with no resorts to inherit
-    from is the one case that has to ask.
+    so the operator can correct one. A Swiss region with no resorts to
+    inherit from is the one case that has to ask. Outside Switzerland a
+    resort has no canton, and one sent is refused (SNOW-1509).
 
     The new row is stamped exactly as a save stamps an edited one
     (``geocode_source="MANUAL"``, ``geocode_confidence=1.0``,
@@ -724,10 +789,11 @@ def edit_resort_create(request: HttpRequest) -> JsonResponse:
 
     Errors:
         404 — request user is not a superuser.
-        400 — invalid JSON; missing/blank ``name``, or an omitted
-              ``canton`` the derived region cannot supply
-              (``invalid_identity``); missing or non-float lat/lon;
-              coordinates outside the Swiss bounding box; a pin that
+        400 — invalid JSON; missing/blank ``name``, an omitted
+              ``canton`` a Swiss region cannot supply, or a canton sent
+              for a region outside Switzerland (``invalid_identity``);
+              missing or non-float lat/lon; coordinates outside the
+              coverage bounding box; a pin that
               falls outside every region polygon (``no_region``, since
               ``Resort.region`` is not nullable); a detail field that
               fails model validation (``invalid_details``).
@@ -746,7 +812,7 @@ def edit_resort_create(request: HttpRequest) -> JsonResponse:
         return identity
     name, canton = identity
 
-    coords = _parse_edit_coords(payload)
+    coords = _parse_edit_coords(payload, _COVERAGE_BBOX)
     if isinstance(coords, JsonResponse):
         return coords
     lat, lon = coords

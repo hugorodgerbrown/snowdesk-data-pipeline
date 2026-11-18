@@ -4,8 +4,8 @@ tests/regions/management/commands/test_import_resorts.py.
 Covers ``import_resorts``: read-only by default, the three ``--mode``
 operations in isolation and combination, retirement by ``status`` and
 restore by a blank one (SNOW-1404 — nothing is deleted, and a resort the
-sheet does not list is reported and left alone), the region/canton
-values a row needs to be created at all, the creation-time-only
+sheet does not list is reported and left alone), the region a row needs
+to be created at all and the canton its country needs (SNOW-1509), the creation-time-only
 ``latitude``/``longitude`` pair, and the all-or-nothing behaviour on a
 malformed sheet.
 """
@@ -22,7 +22,12 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from apps.regions.models import Pass, Resort
-from tests.factories import MicroRegionFactory, PassFactory, ResortFactory
+from tests.factories import (
+    MicroRegionFactory,
+    PassFactory,
+    ResortFactory,
+    non_swiss_micro_region,
+)
 
 COLUMNS = [
     "uuid",
@@ -231,8 +236,64 @@ class TestImportResortsAdd:
         assert resort.canton == "VS"
         assert resort.num_lifts == 4
 
+    def test_a_non_swiss_row_with_a_blank_canton_is_created(
+        self, tmp_path: Path
+    ) -> None:
+        """SNOW-1509: a resort in Austria is created with no canton."""
+        region = non_swiss_micro_region(region_id="AT-07-14")
+        new_uuid = str(uuid_module.uuid4())
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": new_uuid,
+                    "name": "Axamer Lizum",
+                    "region": "AT-07-14",
+                    "canton": "",
+                }
+            ],
+        )
+
+        call_command(
+            "import_resorts", "--file", sheet, "--mode", "add", "--commit", verbosity=0
+        )
+
+        resort = Resort.objects.get(uuid=new_uuid)
+        assert resort.region == region
+        assert resort.canton == ""
+
+    def test_a_swiss_row_without_a_canton_is_an_error(self, tmp_path: Path) -> None:
+        """SNOW-1509: a resort in Switzerland still needs its canton."""
+        MicroRegionFactory.create(region_id="CH-4115")
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": str(uuid_module.uuid4()),
+                    "name": "Brand new resort",
+                    "region": "CH-4115",
+                    "canton": "",
+                }
+            ],
+        )
+
+        err = StringIO()
+        with pytest.raises(CommandError, match="1 sheet row"):
+            call_command(
+                "import_resorts",
+                "--file",
+                sheet,
+                "--mode",
+                "add",
+                "--commit",
+                stderr=err,
+            )
+
+        assert "in Switzerland, so the resort needs a canton" in err.getvalue()
+        assert Resort.objects.count() == 0
+
     def test_row_without_region_is_an_error(self, tmp_path: Path) -> None:
-        """A row missing region/canton is reported rather than guessed at."""
+        """A row missing its region is reported rather than guessed at."""
         sheet = _sheet(
             tmp_path,
             [{"uuid": str(uuid_module.uuid4()), "name": "Brand new resort"}],

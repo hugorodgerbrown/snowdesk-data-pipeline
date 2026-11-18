@@ -4,8 +4,9 @@ apps/public/templates/public/resorts_index.html — The resorts index (SNOW-1150
 
 ``/resorts/``, rendered by ``apps.public.views.resorts_index``. The hub every
 resort page hangs off: a crawler otherwise reaches a resort only through the
-sitemap, a bulletin page or a map pin, and a reader searching "Swiss ski
-resort avalanche conditions" needs somewhere to land. A public reference
+sitemap, a bulletin page or a map pin, and a reader searching "ski resort
+avalanche conditions" needs somewhere to land. Since SNOW-1509 it indexes
+resorts in every country Snowdesk covers; the board stays Swiss. A public reference
 index for a search term, the same for everyone — not a saved-thing list
 (docs/decisions/two-documents-and-a-map.md, SNOW-1150 amendment).
 
@@ -13,16 +14,18 @@ Sections, top to bottom:
   1. The conditions board (``[data-testid="resorts-board"]``) — in season,
      one row per danger level (``resorts-board-row``, ``data-level``),
      highest first, each a ``.danger-tile`` and the level word followed by
-     EVERY CORE resort at that level as a link; nothing is truncated. CORE
-     resorts with no bulletin today form a final "No bulletin" row.
+     EVERY Swiss CORE resort at that level as a link; nothing is truncated.
+     CORE resorts with no bulletin today form a final "No bulletin" row.
      Out of season (no CORE region rated today) the board is replaced by
-     ``resorts-off-season``: one plain statement and the CORE resorts A–Z
-     with their lift ranges. No season aggregate — a season peak was
+     ``resorts-off-season``: one plain statement and the Swiss CORE resorts
+     A–Z with their lift ranges. No season aggregate — a season peak was
      rejected as meaningless.
-  2. The index (``resorts-index``) — every ski resort, grouped by canton
-     (``resorts-canton``), most resorts first.
+  2. The index (``resorts-index``) — every ski resort, grouped by country
+     (``resorts-country``, ``data-country``), Switzerland first, then by
+     area (``resorts-area``): the canton in Switzerland, the EAWS major
+     region elsewhere, most resorts first.
   3. Touring areas (``resorts-touring``) — lift-less touring terrain A–Z,
-     each with its canton. Never listed under a canton above.
+     each with its canton or area. Never listed under an area above.
 
 No htmx: nothing on this page posts.
 
@@ -32,9 +35,10 @@ Context expected (built by ``apps.public.views.resorts_index``):
   board                — list of {"level_key": str ("" = no bulletin),
                           "resorts": list[Resort]}, highest level first.
   core_resorts         — list[Resort]: the CORE ski resorts, A–Z.
-  canton_groups        — list of {"canton_label": str,
-                          "resorts": list[Resort]}.
-  touring              — list of {"resort": Resort, "canton_label": str}.
+  country_groups       — list of {"country_code": str, "country_name": str,
+                          "areas": list of {"area_label": str,
+                          "resorts": list[Resort]}}.
+  touring              — list of {"resort": Resort, "area_label": str}.
   page_description     — str: the meta description, built in the view.
   structured_data_json — str: schema.org CollectionPage JSON-LD, already
                           escaped for a script tag.
@@ -55,13 +59,13 @@ Context expected (built by ``apps.public.views.resorts_index``):
 {# SNOW-1150: a search landing page, built to be found and shared. The   #}
 {# description names today's spread in season and the index out of it.  #}
 {% block page_meta %}
-    {% translate "Swiss ski resorts — avalanche conditions today · Snowdesk" as page_title %}
+    {% translate "Ski resorts — avalanche conditions today · Snowdesk" as page_title %}
     {% include "includes/_page_meta.html" with title=page_title description=page_description %}
 {% endblock page_meta %}
 
 {% block content %}
     <main class="{% page_shell_classes %}" data-testid="resorts-page">
-        {% translate "Swiss ski resorts" as heading_label %}
+        {% translate "Ski resorts" as heading_label %}
         {% include "includes/_page_title.html" with text=heading_label class_extra="mb-2" data_testid="resorts-heading" %}
         <p class="mb-6 text-sm text-text-2">
             {% blocktrans trimmed %}
@@ -135,24 +139,29 @@ Context expected (built by ``apps.public.views.resorts_index``):
         </section>
 
         <section class="mb-8" aria-labelledby="resorts-index-heading" data-testid="resorts-index">
-            {% translate "All ski resorts by canton" as index_heading_label %}
+            {% translate "All ski resorts by country and area" as index_heading_label %}
             {% include "includes/_eyebrow.html" with tag="h2" heading_id="resorts-index-heading" text=index_heading_label class_extra="mb-3" only %}
-            {% for group in canton_groups %}
-                <div class="mb-4" data-testid="resorts-canton">
-                    <h3 class="mb-1 text-sm font-semibold text-text-1">
-                        {{ group.canton_label }}
-                        <span class="font-normal text-text-3">({{ group.resorts|length }})</span>
-                    </h3>
-                    <ul class="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                        {% for resort in group.resorts %}
-                            <li>
-                                <a
-                                    class="hover-affordance text-text-1 underline"
-                                    href="{{ resort.get_absolute_url }}"
-                                >{{ resort.name }}</a>
-                            </li>
-                        {% endfor %}
-                    </ul>
+            {% for country in country_groups %}
+                <div class="mb-6" data-testid="resorts-country" data-country="{{ country.country_code }}">
+                    <h3 class="mb-2 font-semibold text-text-1">{{ country.country_name }}</h3>
+                    {% for group in country.areas %}
+                        <div class="mb-4" data-testid="resorts-area">
+                            <h4 class="mb-1 text-sm font-semibold text-text-1">
+                                {{ group.area_label }}
+                                <span class="font-normal text-text-3">({{ group.resorts|length }})</span>
+                            </h4>
+                            <ul class="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                                {% for resort in group.resorts %}
+                                    <li>
+                                        <a
+                                            class="hover-affordance text-text-1 underline"
+                                            href="{{ resort.get_absolute_url }}"
+                                        >{{ resort.name }}</a>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    {% endfor %}
                 </div>
             {% endfor %}
         </section>
@@ -168,7 +177,7 @@ Context expected (built by ``apps.public.views.resorts_index``):
                                 class="hover-affordance text-text-1 underline"
                                 href="{{ item.resort.get_absolute_url }}"
                             >{{ item.resort.name }}</a>
-                            <span class="text-text-3">{{ item.canton_label }}</span>
+                            <span class="text-text-3" data-testid="resorts-touring-area">{{ item.area_label }}</span>
                         </li>
                     {% endfor %}
                 </ul>
