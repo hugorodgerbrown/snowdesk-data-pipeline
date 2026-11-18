@@ -146,19 +146,33 @@ Context:
 
                         <div class="mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                             <div>
-                                {# The explainer is a native title hint on the heading, the dotted #}
-                                {# underline of <abbr>, so it is there on request (Hugo).          #}
-                                {% trans "Number of regions at each level / recording new snow" as chart_hint %}
+                                {# The explainer sits behind the title in the native popover the #}
+                                {# glossary terms use (.glossary-term/-def), so it is there when  #}
+                                {# the reader wants it (Hugo).                                    #}
                                 <h4 class="text-label font-semibold text-text-1">
-                                    <abbr
-                                        title="{{ chart_hint }}"
-                                        class="cursor-help"
-                                        data-testid="daily-read-hint"
+                                    <button
+                                        type="button"
+                                        popovertarget="daily-read-hint-{{ country.country }}"
+                                        aria-haspopup="dialog"
+                                        class="glossary-term"
+                                        data-testid="daily-read-hint-term"
                                     >
                                         <span class="md:hidden">{% trans "Avalanche danger · 7 days" %}</span>
                                         <span class="hidden md:inline">{% trans "Avalanche danger · 14 days" %}</span>
-                                    </abbr>
+                                    </button>
                                 </h4>
+                                <span
+                                    popover
+                                    id="daily-read-hint-{{ country.country }}"
+                                    class="glossary-def"
+                                    data-testid="daily-read-hint"
+                                >
+                                    {% blocktrans trimmed with total=country.total %}
+                                        Each column is one day, and its height is all {{ total }} regions. The colours
+                                        show how many regions the provider rated at each danger level, and the blue
+                                        strip under the dates how many recorded new snow.
+                                    {% endblocktrans %}
+                                </span>
                             </div>
                             <ul
                                 class="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-3"
