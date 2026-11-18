@@ -184,7 +184,8 @@ class TestSinceStrip:
         )
         assert rows == ["new", "changed", "gone"]
         assert "New snow" in content
-        assert "Aspect changed" in content
+        assert "Conditions changed" in content
+        assert "Aspect changed" not in content
         assert "Wet snow" in content
         strip = content.split('data-testid="since-strip"', 1)[1].split("</ul>", 1)[0]
         assert "2,200" not in strip

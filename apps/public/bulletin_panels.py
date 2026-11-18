@@ -738,18 +738,10 @@ def build_bulletin_body(
     }
 
 
-# What moved about a problem both days name, as its row's tag (Hugo,
-# 2026-11-18): what changed, never how. The panel points the reader at the
-# bulletin below; it does not restate it.
-_CHANGED_TAGS: dict[tuple[bool, bool, bool], Promise] = {
-    (True, False, False): _("Aspect changed"),
-    (False, True, False): _("Elevation changed"),
-    (False, False, True): _("Rating changed"),
-    (True, True, False): _("Aspect and elevation changed"),
-    (True, False, True): _("Aspect and rating changed"),
-    (False, True, True): _("Elevation and rating changed"),
-    (True, True, True): _("Aspect, elevation and rating changed"),
-}
+# One tag for every problem both days name that moved (SNOW-1530): the
+# panel points the reader at the bulletin below and does not say what
+# moved, and one label keeps every changed row's chip the same width.
+_CHANGED_TAG = _("Conditions changed")
 
 
 def _since_tile(render_model: dict[str, Any]) -> dict[str, Any] | None:
@@ -798,12 +790,9 @@ def _since_rows(change: BulletinChange) -> list[dict[str, Any]]:
         for p in change.added
     ]
     for move in change.moved:
-        tag = _CHANGED_TAGS.get(
-            (move.aspects_moved, move.band_moved, move.rating_moved)
-        )
-        if tag is None:
+        if not (move.aspects_moved or move.band_moved or move.rating_moved):
             # A move with nothing a reader would see (summarise_change does
-            # not report one, but the row must not render without a tag).
+            # not report one, but the row must not render without a cause).
             continue
         rows.append(
             {
@@ -812,7 +801,7 @@ def _since_rows(change: BulletinChange) -> list[dict[str, Any]]:
                     move.after.problem_type, capital=True
                 ),
                 "status": "changed",
-                "tag": str(tag),
+                "tag": _CHANGED_TAG,
             }
         )
     rows.extend(
