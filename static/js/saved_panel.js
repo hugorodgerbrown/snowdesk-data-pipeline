@@ -54,13 +54,16 @@
  *     opens or closes (its ×, Escape, a row handing off to the map) the
  *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
  *     (on every change, a sheet opened and shut in one task included).
- *   - THE CHECKED TAB NAMES ITSELF ONLY WITH ROOM (SNOW-1518). A
- *     ResizeObserver on each Saved sheet's tab row on show (refitted on
- *     open, on a tab switch and when a body lands) marks the row
- *     `data-tabs-tight` when the tabs, with the checked one's name shown,
- *     would be wider than the room beside the + (and Downloads' "…").
- *     map.css then hides that name as sr-only does and the accent fill
- *     alone marks the tab, so nothing overflows the row.
+ *   - A TAB SWITCH NEVER SHRINKS THE SHEET (Hugo, 18 Nov 2026). The
+ *     tallest height Saved has stood at since it opened is the next tab's
+ *     `min-height`, so a shorter list leaves empty card below it. Closing
+ *     Saved, a drag, a step of the handle or a change of width lets it go;
+ *     a change of height alone caps it again to the sheet's max-height.
+ *   - THE TITLE NAMES THE TAB (Hugo, 18 Nov 2026). The five tabs are icons
+ *     alone and the sheet's title reads "Saved – Places", server-rendered
+ *     in each sheet's header, so nothing here measures the row. It used to
+ *     hide the checked tab's name when the row was short of room
+ *     (SNOW-1518), which dropped it on two tabs only.
  *
  * Loads after the five sheet controllers and before app_tabbar.js
  * (static/js/bundles/map_surfaces.txt). Every controller is read when it
@@ -279,11 +282,104 @@
         // The sibling opens at the height this one stands at (SNOW-1486):
         // map_sheet.js hands a card's detent to the next card to open.
         if (typeof window.MapSheet?.handOff === 'function') window.MapSheet.handOff();
+        raiseFloor(document.getElementById(SAVED_SHEET_IDS[from]));
         if (previous) previous.close();
       }
       if (!showing(choice)) next.open();
+      if (from !== choice) holdFloor(document.getElementById(SAVED_SHEET_IDS[choice]));
     }, 0);
   }
+
+  // ---------------------------------------------------------------------
+  // A tab switch never shrinks the sheet (Hugo, 18 Nov 2026).
+  // ---------------------------------------------------------------------
+
+  /**
+   * The tallest height Saved has stood at since it opened, carried from
+   * tab to tab as the sheet's `min-height`: a tab with less to show leaves
+   * empty card below its content rather than the sheet dropping under the
+   * reader's thumb. 0 is no floor. It is let go when Saved closes, when
+   * the reader drags the sheet or steps it to another height (their
+   * choice of height wins), and on a resize, where the room it was capped
+   * to may have changed.
+   */
+  var floor = 0;
+
+  /**
+   * Raise the floor to the height `el`, the tab going, stands at now.
+   *
+   * @param {HTMLElement|null} el
+   */
+  function raiseFloor(el) {
+    if (!el || el.hasAttribute('hidden')) return;
+    floor = Math.max(floor, Math.round(el.getBoundingClientRect().height));
+  }
+
+  /**
+   * Hold `el`, the tab coming, at least as tall as the floor, never past
+   * its own max-height (a min-height above it would win and overflow the
+   * room under the date row).
+   *
+   * @param {HTMLElement|null} el
+   */
+  function holdFloor(el) {
+    if (!el) return;
+    if (detentWatch) detentWatch.takeRecords();
+    if (floor <= 0 || el.hasAttribute('hidden')) {
+      el.style.removeProperty('min-height');
+      return;
+    }
+    var max = parseFloat(window.getComputedStyle(el).maxHeight);
+    var height = Number.isFinite(max) && max > 0 ? Math.min(floor, max) : floor;
+    el.style.minHeight = height + 'px';
+  }
+
+  /** Let the floor go, on every Saved sheet. */
+  function dropFloor() {
+    floor = 0;
+    sheets.forEach(function (el) {
+      if (el) el.style.removeProperty('min-height');
+    });
+  }
+
+  // The reader's own height: a drag starting, or the handle stepping the
+  // detent. A switch's own detent write is taken off the queue in
+  // holdFloor, so only the reader's reach this.
+  var detentWatch = typeof MutationObserver === 'function'
+    ? new MutationObserver(function (records) {
+      var moved = records.some(function (record) {
+        var el = /** @type {Element} */ (record.target);
+        if (el.hasAttribute('hidden')) return false;
+        if (record.attributeName === 'data-sheet-dragging') return el.hasAttribute('data-sheet-dragging');
+        return record.oldValue !== el.getAttribute('data-detent');
+      });
+      if (moved && floor > 0) dropFloor();
+    })
+    : null;
+  if (detentWatch) {
+    sheets.forEach(function (el) {
+      /** @type {MutationObserver} */ (detentWatch).observe(/** @type {Node} */ (el), {
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['data-detent', 'data-sheet-dragging'],
+      });
+    });
+  }
+  // A change of width (a rotation, a resized window) lets the floor go. A
+  // change of height alone (a phone's keyboard or address bar) keeps it but
+  // caps it again: the room under the date row may have shrunk, and a
+  // min-height above the max-height would win and overflow it.
+  var floorWidth = window.innerWidth;
+  window.addEventListener('resize', function () {
+    if (floor <= 0) return;
+    if (window.innerWidth !== floorWidth) {
+      floorWidth = window.innerWidth;
+      dropFloor();
+      return;
+    }
+    var choice = current();
+    if (choice) holdFloor(document.getElementById(SAVED_SHEET_IDS[choice]));
+  });
 
   /** @param {unknown} value @returns {value is SavedChoice} */
   function isChoice(value) {
@@ -346,88 +442,19 @@
     document.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { open: openNow } }));
   }
 
-  // ---------------------------------------------------------------------
-  // The tabs fit their row (SNOW-1518).
-  // ---------------------------------------------------------------------
-
-  var TIGHT_ATTR = 'data-tabs-tight';
-
-  /**
-   * Mark `row` tight when its tabs, with the checked one's name shown,
-   * are wider than the room the fieldset has beside the + (and Downloads'
-   * "…"); clear the mark when they fit. map.css hides the checked name in
-   * a tight row, as sr-only does, and lets the options narrow.
-   *
-   * Measured with the name shown, whatever the row shows now, so hiding
-   * it cannot make the row look roomy and flip the mark back. The
-   * fieldset is as wide as the tabs where they fit and as wide as the row
-   * allows where they do not, so the tabs are too wide exactly when they
-   * overflow it. Read and written in one task: nothing is painted with the
-   * mark lifted.
-   *
-   * @param {Element} row A `[data-saved-tab-row]`.
-   */
-  function fitTabs(row) {
-    var fieldset = row.querySelector('[data-saved-tabs]');
-    var track = fieldset ? fieldset.querySelector('[data-saved-tabs-track]') : null;
-    if (!(fieldset instanceof HTMLElement) || !(track instanceof HTMLElement)) return;
-    row.removeAttribute(TIGHT_ATTR);
-    if (track.offsetWidth > fieldset.clientWidth) row.setAttribute(TIGHT_ATTR, '');
-  }
-
-  /** @type {Array<Element>} The tab rows the observer below watches. */
-  var watchedRows = [];
-  var resizer = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(function (entries) {
-      entries.forEach(function (entry) {
-        fitTabs(entry.target);
-      });
-    })
-    : null;
-
-  /**
-   * Fit the tab row of every Saved sheet on show, and watch each one for
-   * a change of width (a rotation, a resized window, a sheet docked
-   * wider). A sheet's body is re-cloned on every open, so a row is new
-   * each time: one no longer in the page is let go. Without
-   * ResizeObserver a row is fitted on open and on a tab switch only.
-   */
-  function fitVisibleTabs() {
-    watchedRows = watchedRows.filter(function (row) {
-      if (row.isConnected) return true;
-      if (resizer) resizer.unobserve(row);
-      return false;
-    });
-    sheets.forEach(function (el) {
-      if (!el || el.hasAttribute('hidden')) return;
-      el.querySelectorAll('[data-saved-tab-row]').forEach(function (row) {
-        fitTabs(row);
-        if (!resizer || watchedRows.indexOf(row) !== -1) return;
-        watchedRows.push(row);
-        resizer.observe(row);
-      });
-    });
-  }
-
   if (typeof MutationObserver === 'function') {
     var observer = new MutationObserver(function () {
+      if (!isOpen()) dropFloor();
       paint();
-      fitVisibleTabs();
     });
-    // A sheet's body lands after its open: its owner replaces the sheet's
-    // children (from a template, or the downloads list once IndexedDB has
-    // answered), so its tab row is fitted then.
-    var bodies = new MutationObserver(fitVisibleTabs);
     sheets.forEach(function (el) {
       observer.observe(/** @type {Node} */ (el), {
         attributes: true,
         attributeFilter: ['hidden', DIRECT_ATTR],
       });
-      bodies.observe(/** @type {Node} */ (el), { childList: true });
     });
   }
   paint();
-  fitVisibleTabs();
 
   window.pwaSavedPanel = Object.freeze({
     open: open,

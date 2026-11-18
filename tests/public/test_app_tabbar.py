@@ -333,76 +333,43 @@ class TestOnTheMap:
             checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', row)
             assert checked == [current]
 
-    def test_only_the_selected_tab_shows_its_name(self, client: Client) -> None:
-        """Every option carries its name `sr-only`, shown by `group-has-checked`.
+    def test_the_tabs_are_icons_and_the_title_names_the_tab(
+        self, client: Client
+    ) -> None:
+        """Every tab's name is `sr-only`; the title says which is on show.
 
-        The label is in each radio's accessible name all the same; which one
-        is drawn is CSS (`.group:has(:checked)`), so the markup is what can be
-        pinned: every option is a `group` label with one checked radio among
-        them, and each name is hidden unless its own label holds the check.
+        Hugo, 18 Nov 2026: the checked tab used to show its name and hide
+        it again on a row short of room (SNOW-1518), so Observations and
+        Downloads lost theirs. Now every tab is its icon, each name is the
+        radio's accessible name, and the sheet's title reads "Saved – Places".
         """
         client.force_login(UserFactory.create())
 
         content = client.get(reverse("public:map")).content.decode()
 
+        titles = {
+            "places": "Places",
+            "routes": "Routes",
+            "trips": "Trips",
+            "observations": "Observations",
+            "downloads": "Downloads",
+        }
         for current, template_id in SAVED_SHEETS.items():
             body = _template(content, template_id)
             [row] = re.findall(
                 r"<fieldset[^>]*data-saved-tabs.*?</fieldset>", body, re.S
             )
-            options = re.findall(
-                r'<label class="group cursor-pointer">.*?</label>', row, re.S
+            names = re.findall(
+                r'<span class="([^"]*)" data-segmented-label>[^<]+</span>', row
             )
-            assert len(options) == 5, current
-            for option in options:
-                value = re.search(r'value="(\w+)"', option)
-                assert value
-                name = re.search(
-                    r'<span class="([^"]*)" data-segmented-label>[^<]+</span>\s*</span>',
-                    option,
-                )
-                assert name, option
-                assert name.group(1).split() == [
-                    "sr-only",
-                    "group-has-checked:not-sr-only",
-                ]
-                assert ("checked" in option.split("peer sr-only")[1].split(">")[0]) == (
-                    value.group(1) == current
-                ), (current, value.group(1))
+            assert names == ["sr-only"] * 5, current
+            assert "not-sr-only" not in row, current
+            assert re.search(
+                rf">\s*Saved – {titles[current]}\s*<", body.split(row)[0]
+            ), current
 
-    def test_a_tight_row_hides_the_checked_name_too(self) -> None:
-        """SNOW-1518: short of room, the fill alone marks the checked tab.
-
-        static/js/saved_panel.js marks the row `data-tabs-tight` (tested in
-        tests/js/test_saved_panel.js); map.css then hides the checked name
-        as `sr-only` does, so it stays the radio's accessible name, and lets
-        the options narrow so nothing overflows the row. Not under a media
-        query: the row is measured on every screen.
-        """
-        map_css = Path(settings.BASE_DIR, "static/css/map.css").read_text()
-        hide = re.search(
-            r"^\[data-saved-tab-row\]\[data-tabs-tight\] \[data-segmented-label\] \{([^}]*)\}",
-            map_css,
-            re.M,
-        )
-        assert hide, "no tight-row rule at the top level of map.css"
-        for declaration in (
-            "position: absolute",
-            "width: 1px",
-            "height: 1px",
-            "overflow: hidden",
-            "clip-path: inset(50%)",
-            "white-space: nowrap",
-        ):
-            assert declaration in hide.group(1), declaration
-        assert re.search(
-            r"^\[data-saved-tab-row\]\[data-tabs-tight\] \[data-saved-tabs-track\] \{\s*max-width: 100%;",
-            map_css,
-            re.M,
-        )
-
-    def test_the_tabs_carry_the_hooks_the_fit_reads(self, client: Client) -> None:
-        """The track and each name carry the hooks saved_panel.js and map.css use."""
+    def test_every_tab_keeps_its_name_for_a_screen_reader(self, client: Client) -> None:
+        """Each of the five options carries its name, hidden but read out."""
         client.force_login(UserFactory.create())
 
         content = client.get(reverse("public:map")).content.decode()
@@ -439,7 +406,7 @@ class TestOnTheMap:
         for current, template_id in SAVED_SHEETS.items():
             body = _template(content, template_id)
             assert "Saved items" not in body, current
-            assert re.search(r">\s*Saved\s*</span>", body), current
+            assert re.search(r">\s*Saved – \w+\s*</span>", body), current
             close = re.search(r'<button[^>]*data-action="dismiss"[^>]*>', body, re.S)
             assert close, current
             assert "sm:hidden" not in close.group(0), current

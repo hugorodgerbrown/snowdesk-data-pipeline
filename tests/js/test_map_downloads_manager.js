@@ -145,8 +145,6 @@ function buildFixture() {
             ><span data-sync-all-state="running" class="hidden">Syncing…</span></button>
           <button type="button" data-downloads-sync-stop hidden>Stop</button>
           <p data-downloads-sync-foot hidden></p>
-          <button type="button" data-panel-add-region>Download a region</button>
-          <button type="button" data-panel-add>Download an area</button>
         </div>
       </div>
     </template>
@@ -320,9 +318,7 @@ function buildFixture() {
       <span data-string="forget-failed">That area couldn't be forgotten. Try again.</span>
       <span data-string="add-offline">You're offline — connect to download a new area.</span>
       <span data-string="sync-offline">Syncing needs a connection.</span>
-      <span data-string="add-disabled">Downloading needs a connection</span>
       <span data-string="add-signin">Sign in to download a new area.</span>
-      <span data-string="add-signin-disabled">Downloading needs an account</span>
       <span data-string="focus-row-label">Zoom to %(name)s</span>
       <span data-string="download-here-row-label">Download %(name)s to this device</span>
       <span data-string="download-here-failed">That download couldn't be started here. Try again.</span>
@@ -731,8 +727,6 @@ async function loadModule() {
   // SNOW-1140: the "Download all" queue's rules, loaded ahead of the
   // manager as the sheet partial loads it.
   await import('../../static/js/downloads_restore_queue_core.js');
-  // SNOW-1414: the refusal wording's rule, shared with "Download a region".
-  await import('../../static/js/map_region_pick_core.js');
   await import('../../static/js/map_downloads_manager.js');
 }
 
@@ -767,11 +761,6 @@ function seed(initial) {
   const rows = installDbStub(initial);
   installDownloadsBridge(rows, window.caches);
   return rows;
-}
-
-/** @returns {HTMLElement} The foot's labelled "Download an area" button. */
-function footAdd() {
-  return document.querySelector('#map-downloads-sheet [data-panel-foot] [data-panel-add]');
 }
 
 /** @returns {HTMLElement} The + beside the Saved tabs (SNOW-1518). */
@@ -1451,7 +1440,7 @@ describe('Saved › Downloads (SNOW-1518)', () => {
 
     expect(rowLabels()).toEqual(['Aletsch', 'Custom area 1']);
     expect(document.querySelector('[data-downloads-summary-value]').textContent).toBe('160 MB');
-    expect(footAdd().hasAttribute('disabled')).toBe(true);
+    expect(headerAdd().hasAttribute('disabled')).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
@@ -3845,7 +3834,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     });
   });
 
-  it('relabels the trigger but leaves it live for a signed-out visitor', async () => {
+  it('leaves the + live for a signed-out visitor', async () => {
     // Live, not disabled: the visitor CAN act on this — one tap to sign in
     // — so disabling it would be the same mistake as hiding it. That is
     // the difference from the offline branch, which is genuinely inert.
@@ -3855,8 +3844,8 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    const add = footAdd();
-    expect(add.textContent).toBe('Downloading needs an account');
+    const add = headerAdd();
+    expect(add.textContent).toBe('+');
     expect(add.hasAttribute('disabled')).toBe(false);
   });
 
@@ -3867,7 +3856,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.MapSheet.toast).toHaveBeenCalledWith('Sign in to download a new area.');
@@ -3900,7 +3889,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).toHaveBeenCalled();
@@ -3918,66 +3907,13 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    const add = footAdd();
-    expect(add.textContent).toBe('Download an area');
+    const add = headerAdd();
+    expect(add.textContent).toBe('+');
 
     add.click();
     await settle();
     expect(window.pwaCustomAreaDownload.openFraming).toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
-  });
-});
-
-describe('the "Download a region" trigger (SNOW-1414)', () => {
-  beforeEach(() => {
-    window.pwaRegionPick = { open: vi.fn(() => true) };
-  });
-  afterEach(() => {
-    delete window.pwaRegionPick;
-  });
-
-  it('hides the sheet and opens the pick task when online', async () => {
-    seed({});
-    await loadModule();
-    openSheet();
-    await settle();
-
-    document.querySelector('[data-panel-add-region]').click();
-    await settle();
-
-    expect(window.pwaRegionPick.open).toHaveBeenCalled();
-    expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
-    expect(window.MapSheet.toast).not.toHaveBeenCalled();
-  });
-
-  it('renders disabled, still visible and still named, when offline', async () => {
-    seed({});
-    setOnline(false);
-    await loadModule();
-    openSheet();
-    await settle();
-
-    const region = document.querySelector('[data-panel-add-region]');
-    expect(region.hasAttribute('disabled')).toBe(true);
-    expect(region.getAttribute('aria-disabled')).toBe('true');
-    expect(region.hidden).toBe(false);
-    expect(region.textContent).toBe('Download a region');
-  });
-
-  it('toasts and leaves the sheet open when the connection drops before the tap', async () => {
-    seed({});
-    await loadModule();
-    openSheet();
-    await settle();
-    setOnline(false);
-
-    document.querySelector('[data-panel-add-region]').click();
-    await settle();
-
-    expect(window.pwaRegionPick.open).not.toHaveBeenCalled();
-    expect(window.MapSheet.toast).toHaveBeenCalledWith("You're offline — connect to download a new area.");
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
   });
 });
 
@@ -4010,7 +3946,6 @@ describe('the add-trigger', () => {
     expect(headerAdd().hasAttribute('disabled')).toBe(true);
     expect(headerAdd().getAttribute('aria-disabled')).toBe('true');
     expect(headerAdd().textContent).toBe('+');
-    expect(document.querySelector('[data-panel-add-region]').hasAttribute('disabled')).toBe(true);
   });
 
   it('hides the sheet and opens framing when online', async () => {
@@ -4019,7 +3954,7 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).toHaveBeenCalled();
@@ -4036,7 +3971,7 @@ describe('the add-trigger', () => {
     await settle();
     setOnline(false);
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
@@ -4047,29 +3982,29 @@ describe('the add-trigger', () => {
   // SNOW-637: rendering while offline disables the trigger outright, so the
   // toast above is only ever reached by a connection lost mid-sheet.
 
-  it('renders the trigger disabled and relabelled when already offline', async () => {
+  it('renders the + disabled when already offline', async () => {
     seed({});
     setOnline(false);
     await loadModule();
     openSheet();
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(add.hasAttribute('disabled')).toBe(true);
     expect(add.getAttribute('aria-disabled')).toBe('true');
-    expect(add.textContent).toBe('Downloading needs a connection');
+    expect(add.textContent).toBe('+');
   });
 
-  it('renders the trigger enabled and unlabelled when online', async () => {
+  it('renders the + enabled when online', async () => {
     seed({});
     await loadModule();
     openSheet();
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(add.hasAttribute('disabled')).toBe(false);
     expect(add.hasAttribute('aria-disabled')).toBe(false);
-    expect(add.textContent).toBe('Download an area');
+    expect(add.textContent).toBe('+');
   });
 
   it('cannot reach framing while offline, even if the click lands', async () => {
@@ -4079,7 +4014,7 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
@@ -4092,7 +4027,7 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
     expect(
-      footAdd().hasAttribute('disabled'),
+      headerAdd().hasAttribute('disabled'),
     ).toBe(false);
 
     setOnline(false);
@@ -4102,7 +4037,7 @@ describe('the add-trigger', () => {
     await settle();
 
     expect(
-      footAdd().hasAttribute('disabled'),
+      headerAdd().hasAttribute('disabled'),
     ).toBe(true);
   });
 
@@ -4119,9 +4054,9 @@ describe('the add-trigger', () => {
     );
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(add.hasAttribute('disabled')).toBe(false);
-    expect(add.textContent).toBe('Download an area');
+    expect(add.textContent).toBe('+');
   });
 
   it('does not re-render a closed sheet on a connectivity change', async () => {
@@ -4159,12 +4094,12 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(window.navigator.onLine).toBe(true);
     expect(add.hasAttribute('disabled')).toBe(true);
     // Disabled and explained, never hidden — a missing control reads as a
     // bug, a disabled one reads as "not right now".
-    expect(add.textContent).toBe('Downloading needs a connection');
+    expect(add.textContent).toBe('+');
   });
 
   it('cannot reach framing under a forced offline mode, even if the click lands', async () => {
@@ -4177,7 +4112,7 @@ describe('the add-trigger', () => {
     // the click handler's own guard is what has to catch this one.
     window.pwaConnectivity = { isOnline: () => false };
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
@@ -4191,7 +4126,7 @@ describe('the add-trigger', () => {
     await settle();
     delete window.pwaCustomAreaDownload;
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     // Optional chaining swallows the missing bridge; the sheet still

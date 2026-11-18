@@ -492,17 +492,8 @@
     // SNOW-634: [data-panel-add]'s offline refusal.
     'add-offline': "You're offline — connect to download a new area.",
     'sync-offline': 'Syncing needs a connection.',
-    // SNOW-637: the same refusal as the disabled trigger's own label — the
-    // toast above is phrased as a reply to a tap, which reads wrong on a
-    // control nobody has touched yet.
-    'add-disabled': 'Downloading needs a connection',
-    // SNOW-749: the same pair again for the signed-out refusal. Two more
-    // strings rather than reusing the offline pair, because the reason is
-    // different and the remedy is different — one waits for a signal, the
-    // other is one tap away — and a control that says the wrong thing about
-    // why it will not run is worse than one that says nothing.
+    // SNOW-749: the signed-out refusal, a reply to a tap on the +.
     'add-signin': 'Sign in to download a new area.',
-    'add-signin-disabled': 'Downloading needs an account',
     // SNOW-658: the rename PROMPT's copy is gone with the prompt — the
     // inline editor's aria-label is server-rendered on the row itself.
     // Only the failure line is still written from here. The default
@@ -1272,49 +1263,22 @@
     );
     if (select) renderBudgetOptions(select, chosenMb);
 
-    // SNOW-637: offline-integrity for the add-trigger. Listing and deleting
-    // what is already stored needs no connection, but STARTING a download
-    // does, so the control is disabled and relabelled rather than left live
-    // to fail on tap — the disabled-but-visible treatment
-    // map_layer_sync_status.js already established for uncached rows
-    // offline, not a second one.
-    //
-    // Applied here rather than bound once at init because the body is
-    // re-cloned from its <template> on every render (see the module
-    // header), which discards anything bound to the previous copy. Only the
-    // offline branch needs writing for the same reason: the next render
-    // starts from a pristine clone, so coming back online restores the
-    // enabled control and its original label without an else.
-    //
-    // SNOW-749 adds the signed-out branch alongside it, and puts it FIRST:
-    // a signed-out visitor with no connection cannot download for two
-    // reasons, and the account is the one they can act on now. Unlike the
-    // offline branch this one is NOT disabled — the control stays live and
-    // its tap goes to sign-in, because a gate the visitor can pass is an
-    // affordance, not a dead end. Only the label changes.
-    //
-    // SNOW-1414: the "Download a region" trigger is disabled offline with
-    // it, and stays visible for the same reason. It keeps its own label:
-    // the custom area's relabel, directly under it, already says why, and
-    // one sentence is enough.
-    // SNOW-1518: the + beside the Saved tabs carries `data-panel-add` too.
-    // It is disabled with the foot's button and keeps its glyph: only the
-    // foot's labelled button is relabelled.
-    const addButton = sheet.querySelector('[data-panel-foot] [data-panel-add]');
+    // SNOW-637: offline-integrity for the add-trigger, the + beside the
+    // Saved tabs (SNOW-1518; the sheet's one add since Hugo took the foot's
+    // "Download a region" and "Download an area" out, 18 Nov 2026).
+    // Listing and deleting what is stored needs no connection, but STARTING
+    // a download does, so the + is disabled rather than left live to fail
+    // on tap, and keeps its glyph. Applied on every render because the body
+    // is re-cloned from its <template> each time, so coming back online
+    // starts from an enabled clone with no else. Signed out it stays live:
+    // its tap goes to sign-in (SNOW-749), a gate the visitor can pass.
     const headerAdd = sheet.querySelector('[data-saved-tab-row] [data-panel-add]');
-    const regionButton = sheet.querySelector('[data-panel-add-region]');
-    if (addButton && NEEDS_SIGNIN) {
-      addButton.textContent = STRINGS['add-signin-disabled'] || '';
-    } else if (!networkInUse()) {
-      for (const button of [addButton, headerAdd, regionButton]) {
-        if (!button) continue;
-        button.setAttribute('disabled', '');
-        // Alongside the native property, not instead of it: `disabled` is
-        // what stops the click, `aria-disabled` is what a screen reader
-        // announces before the user reaches for it.
-        button.setAttribute('aria-disabled', 'true');
-      }
-      if (addButton) addButton.textContent = STRINGS['add-disabled'] || '';
+    if (headerAdd && !NEEDS_SIGNIN && !networkInUse()) {
+      headerAdd.setAttribute('disabled', '');
+      // Alongside the native property, not instead of it: `disabled` is
+      // what stops the click, `aria-disabled` is what a screen reader
+      // announces before the user reaches for it.
+      headerAdd.setAttribute('aria-disabled', 'true');
     }
 
     paintSyncAll(rows);
@@ -3012,23 +2976,6 @@
       copyOfflineReport();
       return;
     }
-    // SNOW-1414: "Download a region" — the same two gates as the custom
-    // area below, then the pick task (static/js/map_region_pick.js).
-    if (target.closest('[data-panel-add-region]')) {
-      if (NEEDS_SIGNIN) {
-        window.MapSheet.toast(STRINGS['add-signin']);
-        goToSignIn();
-        return;
-      }
-      if (!networkInUse()) {
-        window.MapSheet.toast(STRINGS['add-offline']);
-        return;
-      }
-      if (!window.pwaRegionPick) return;
-      close();
-      window.pwaRegionPick.open();
-      return;
-    }
     const addButton = target.closest('[data-panel-add]');
     if (addButton) {
       // SNOW-749: the account gate, before the connection one. Both are
@@ -3289,12 +3236,8 @@
    * @returns {string} A key of `STRINGS`.
    */
   function _downloadHereMessage(reason) {
-    // SNOW-1414: the decision is shared with "Download a region"
-    // (pwaRegionPickCore.refusalKind); the strings stay this sheet's own.
-    const core = self.pwaRegionPickCore;
-    const kind = core ? core.refusalKind({ started: false, reason: reason }) : null;
-    if (kind === 'busy') return 'download-here-busy';
-    if (kind === 'already') return 'download-here-already';
+    if (reason === 'busy') return 'download-here-busy';
+    if (reason === 'done' || reason === 'incomplete') return 'download-here-already';
     return 'download-here-failed';
   }
 

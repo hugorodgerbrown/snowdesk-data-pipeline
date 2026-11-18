@@ -82,6 +82,11 @@ PANEL_ICONS = {
 
 PANEL_TEMPLATE_IDS = tuple(PANEL_ICONS)
 
+# Panels whose foot draws no add button: Downloads' one add is the + beside
+# the Saved tabs, since Hugo took "Download a region" and "Download an area"
+# out of its foot (18 Nov 2026).
+NO_FOOT_ADD_TEMPLATES = ("map-downloads-body-template",)
+
 # The context strip — one line under each title saying where that panel's
 # data lives. Written out here rather than derived, because the POINT is
 # the sentence: a panel that stopped saying whether its contents leave the
@@ -342,6 +347,10 @@ class TestUgcPanelSkeleton:
             if template_id in SAVED_LIST_TEMPLATES
             else skeleton_classes
         )
+        if template_id in NO_FOOT_ADD_TEMPLATES:
+            expected = expected - _class_strings(
+                render_to_string("includes/_panel_add_button.html", {"label": "Add"})
+            )
         assert expected <= present, expected - present
 
     @pytest.mark.parametrize("template_id", PANEL_TEMPLATE_IDS)
@@ -359,9 +368,14 @@ class TestUgcPanelSkeleton:
         body = _panel_body(home_html, template_id)
         header = body.index("text-lg font-semibold")
         scroll = body.index("overflow-y-auto")
-        cta = body.index("data-panel-add")
         switch = body.index("data-panel-overlay-toggle")
         line = PANEL_CONTEXT_LINES[template_id]
+        if template_id in NO_FOOT_ADD_TEMPLATES:
+            # Its one add is the + beside the tabs, which _panel_body
+            # strips with them (tests/map/test_downloads_surface.py holds it).
+            assert header < scroll < switch
+            return
+        cta = body.index("data-panel-add")
         if line is None:
             # No strip on this panel — the parts it does have still run in
             # the same order.
@@ -383,10 +397,10 @@ class TestUgcPanelSkeleton:
         """
         body = _panel_body(home_html, template_id)
         if template_id in SAVED_LIST_TEMPLATES:
-            # SNOW-1518: a Saved sheet is titled "Saved" beside the star, the
-            # Saved roundel's glyph, on every screen; its tab names the list,
-            # so it wears no other panel's glyph.
-            assert re.search(r">\s*Saved\s*<", body)
+            # SNOW-1518: a Saved sheet is titled beside the star, the Saved
+            # roundel's glyph, on every screen: "Saved – Places" since Hugo,
+            # 18 Nov 2026. It wears no other panel's glyph.
+            assert re.search(r">\s*Saved – \w+\s*<", body)
             assert "Saved items" not in body
             star = PANEL_ICONS["favourite-list-template"]
             assert star in body
@@ -509,13 +523,11 @@ class TestUgcPanelSkeleton:
         ``data-favourites-add`` / ``data-report-add``: three names for one
         control is the same divergence in attribute form. Each owning
         module delegates on its OWN sheet, so one name is unambiguous.
-
-        SNOW-1414: the Downloads sheet's second way to add, "Download a
-        region", is a different action with its own hook
-        (``data-panel-add-region``), so it is not counted as this one.
         """
         body = _panel_body(home_html, template_id)
-        assert len(re.findall(r"data-panel-add(?![-\w])", body)) == 1
+        # Downloads' one add is the + beside the tabs, stripped with them.
+        expected = 0 if template_id in NO_FOOT_ADD_TEMPLATES else 1
+        assert len(re.findall(r"data-panel-add(?![-\w])", body)) == expected
 
     @pytest.mark.parametrize("template_id", PANEL_TEMPLATE_IDS)
     def test_scroll_region_allows_the_row_labels_bleed(
@@ -719,7 +731,9 @@ class TestSavedOnEveryScreen:
         assert "sm:hidden" not in head[: head.index("</fieldset>")]
         assert "grid-template-areas" not in body
         star = head.index("12 2 15.09 8.26")
-        title = re.search(r"text-lg font-semibold text-text-1\"\s*>\s*Saved\s*<", head)
+        title = re.search(
+            r"text-lg font-semibold text-text-1\"\s*>\s*Saved – \w+\s*<", head
+        )
         assert title, template_id
         close = head.index('data-action="dismiss"')
         row = head.index("data-saved-tab-row")

@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-18
 ---
 
 # PWA shell
@@ -861,23 +861,12 @@ it contains) — read as a bug rather than a feature. The icon carries its
 own outcome (a green "available offline" circle on success) — there is no
 completion toast.
 
-**"Download a region" (SNOW-1414)** is the second way into the same
-single-region download, from the Downloads sheet's foot
-(`public/partials/_map_downloads_add_region.html`, hooked by
-`data-panel-add-region`). The sheet hides and a pick task opens
-(`static/js/map_region_pick.js`, its pure half
-`static/js/map_region_pick_core.js`): `PlacementFocus.enter()` clears the
-app's overlays, three layers of the task's own on the `regions` source draw
-plain outlines and names, and a tap names a region in a form panel
-(`public/partials/_map_region_pick.html`, on `includes/_overlay_sheet.html`
-as design rule 6 asks of a task) with its size as `pwaRegionDownload.estimate()` prices it. Download closes the
-task and calls `pwaRegionDownload.start()`, so the run, its progress and its
-record are the roundel's own. It was built when Terrain mode held the
-region sheet (docs/decisions/the-map-has-a-dated-mode-and-a-terrain-mode.md).
-Terrain draws the regions again now, but since SNOW-1422 a region is not
-chosen there (choosing one moves the map to Conditions on today), so the
-pick task stays: it is the way in from the Downloads sheet in both modes,
-and the one way to download a region without leaving Terrain.
+**"Download a region" (SNOW-1414)** was a second way in from the Downloads
+sheet's foot: a pick task over plain region outlines, built while Terrain
+mode held the region sheet. Hugo removed it, with the foot's "Download an
+area", on 18 Nov 2026: a region chosen in Terrain moves the map to
+Conditions (SNOW-1422), where its sheet's button is, and the + beside the
+Saved tabs frames a custom area.
 
 The control has moved twice. SNOW-521 rendered it into the bottom-right
 control stack (`#map-controls-br`), beside the layers pill — that menu is
@@ -2490,8 +2479,9 @@ has nothing downloaded: the row reads ON over an empty source.
    ("Your areas follow your account. The map data and the budget stay on
    this device.") is gone, and the two group headings below carry that
    split instead.
-2. **Budget block** (`_map_downloads_header.html`, the panel's
-   `header_template`). SNOW-867's layout: the running figure and the
+2. **Budget block** (`_map_downloads_budget.html`, the last row of the
+   panel's foot above "Show on the map" since 18 Nov 2026; the panel's
+   `header_template` before). SNOW-867's layout: the running figure and the
    budget `<select>` on one line — no "Using … of" words, since two
    numbers with a bar between them already say what they are and the
    `<select>` IS the cap — then the segmented bar full-width beneath (see

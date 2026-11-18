@@ -4330,7 +4330,7 @@ def test_the_map_uses_one_name_per_content_type() -> None:
     assert _aria_label(_opening_tag(content, "map-downloads-sheet")) == "Downloads"
     downloads_panel = _template_body(content, "map-downloads-body-template")
     assert re.search(r">\s*Downloads\s*<", downloads_panel)
-    assert re.search(r">\s*Download an area\s*<", downloads_panel)
+    assert 'aria-label="Download an area"' in downloads_panel
     assert _aria_label(_opening_tag(content, "map-frame-overlay")) == "Download an area"
     assert "Your downloads" not in content
     assert "Download a custom area" not in content

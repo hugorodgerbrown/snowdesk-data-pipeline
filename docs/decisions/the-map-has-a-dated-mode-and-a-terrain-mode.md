@@ -2,7 +2,7 @@
 name: the-map-has-a-dated-mode-and-a-terrain-mode
 description: Conditions / Terrain modes (ONLY_IN, SUPPRESSION.MAP_MODE) suppress, never rewrite; Today row; ?view=3d; mode colours; weekday date
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-18
 ---
 
 # The map has a Dated mode and a Terrain mode
@@ -131,15 +131,12 @@ that is always on screen replaced it.
   re-hides every held layer synchronously, so a panel switch (the reports
   panel's "Show on the map") records the reader's choice and is then held
   like any other.
-- **A region can be downloaded in Terrain two ways.** The region sheet's
-  button is back now that Terrain draws the regions. Before that, holding
-  them took away the only way in, so SNOW-1414 added the Downloads sheet's
-  "Download a region", which stays as the way in from that sheet in both
-  modes: a short pick task
-  (`static/js/map_region_pick.js`) that draws plain outlines of its own
-  over `PlacementFocus` and removes them when it closes. It releases no
-  held tier and writes no stored choice, so it is not an exception to
-  suppression, never preference.
+- **A region is downloaded from its own sheet.** Terrain draws the regions
+  again, and a region chosen there moves the map to Conditions on today
+  (SNOW-1422), where its sheet's download button is. While Terrain held the
+  regions, SNOW-1414 added the Downloads sheet's "Download a region", a
+  pick task with outlines of its own; Hugo took it out on 18 Nov 2026,
+  with "Download an area" (the + beside the Saved tabs frames an area).
 - **A region row on another panel still opens its region.** A resort
   sheet's region row is an explicit ask, so `snowdesk:region-open` is not
   refused in Terrain. Since SNOW-1422 it goes to Conditions on today first.

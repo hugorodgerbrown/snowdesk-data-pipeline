@@ -327,9 +327,8 @@ def test_saved_downloads_reads_the_device_with_no_connection(
     )
     assert sheet.locator('input[name="saved-tab"][value="downloads"]').is_checked()
 
-    # Starting a new download needs a signal; the + and the foot say so.
+    # Starting a new download needs a signal; the + says so.
     assert sheet.locator("[data-saved-tab-row] [data-panel-add]").is_disabled()
-    assert sheet.locator("[data-panel-add-region]").is_disabled()
 
     # The area's details: what this device holds for it.
     row.locator("[data-row-disclosure]").click()

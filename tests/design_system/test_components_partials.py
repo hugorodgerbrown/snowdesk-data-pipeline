@@ -565,17 +565,15 @@ class TestIconSegmentedOption:
         for checked in (False, True):
             html = self._render(checked)
             assert html.index("<label") < html.index("Routes") < html.index("</label>")
-            assert (
-                '<span class="sr-only group-has-checked:not-sr-only" data-segmented-label>'
-                in html
-            )
+            assert '<span class="sr-only" data-segmented-label>' in html
 
-    def test_the_label_is_shown_only_when_checked(self) -> None:
-        """Visually hidden until its radio is checked; the glyph always shows."""
-        html = self._render(False)
-        assert 'class="group cursor-pointer"' in html
-        assert "<svg" in html
-        assert 'aria-hidden="true"' in html
+    def test_the_glyph_alone_is_drawn_checked_or_not(self) -> None:
+        """Hugo, 18 Nov 2026: the Saved title names the tab, not the tab."""
+        for checked in (False, True):
+            html = self._render(checked)
+            assert "not-sr-only" not in html
+            assert "<svg" in html
+            assert 'aria-hidden="true"' in html
 
     def test_a_text_option_is_unchanged(self) -> None:
         html = render_to_string(
@@ -910,3 +908,19 @@ class TestIconFavourite:
         assert 'fill="currentColor"' in render_to_string(
             "includes/_icon_favourite.html", {"filled": True}
         )
+
+
+class TestSavedTitle:
+    """The ``saved_title`` tag: the Saved sheet's title names its tab."""
+
+    def test_each_tab_is_named_after_saved(self) -> None:
+        """Hugo, 18 Nov 2026: "Saved – Places", one per tab in tab order."""
+        from apps.public.templatetags.components import saved_choices, saved_title
+
+        for choice in saved_choices():
+            assert saved_title(choice["value"]) == f"Saved – {choice['label']}"
+
+    def test_an_unknown_tab_is_plain_saved(self) -> None:
+        from apps.public.templatetags.components import saved_title
+
+        assert saved_title("nope") == "Saved"
