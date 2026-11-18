@@ -255,3 +255,70 @@ class TestSelectSource:
     def test_no_sources_at_all(self) -> None:
         """An empty registry claims nothing."""
         assert select_source([], *INSIDE) is None
+
+
+# The Zillertal (Mayrhofen) projected: east of the Swiss rectangle, inside an
+# Alps-wide one.
+ZILLERTAL = (4462270.074, 2674378.452)
+
+
+def _two_source_payload() -> list[dict[str, Any]]:
+    """Return ``sources[]`` shaped as SNOW-1505's grid.json publishes it.
+
+    swissALTI3D first and unchanged, then one ``mapterhorn`` entry over an
+    Alps-wide rectangle. That entry publishes its COARSEST included national
+    model's resolution (Trentino, 5 m) so the tier rule keeps swissALTI3D's
+    2 m winning wherever both claim a point, and nests the per-survey
+    credits, which ``source_from_payload`` must ignore.
+
+    Returns:
+        The two ``sources[]`` entries.
+
+    """
+    swiss = _source_payload()
+    mapterhorn = {
+        **swiss,
+        "id": "mapterhorn",
+        "name": "Mapterhorn",
+        "provider": "Mapterhorn",
+        "native_resolution_m": 5.0,
+        "quality": "lidar",
+        "attribution": "© Mapterhorn",
+        "licence": "Per source; see credits",
+        "licence_url": "https://mapterhorn.com/attribution",
+        "source_url": "https://mapterhorn.com/",
+        "coverage": {
+            "tile_count": 1,
+            "tile_x": [3062, 3757],
+            "tile_y": [1797, 2218],
+            "bbox": [3917298, 2301339, 4809168, 2831464],
+        },
+        "credits": [
+            {"id": "at1", "name": "ALS-DGM", "producer": "BEV", "resolution_m": 1.0},
+            {"id": "ittrentino", "name": "LiDAR PAT", "resolution_m": 5.0},
+        ],
+    }
+    return [swiss, mapterhorn]
+
+
+class TestTwoSourceRegistry:
+    """swissALTI3D plus one Mapterhorn entry, as SNOW-1505 publishes them."""
+
+    def test_swissalti3d_wins_inside_the_swiss_rectangle(self) -> None:
+        """Where both claim a point, the finer Swiss survey answers."""
+        sources = [source_from_payload(entry) for entry in _two_source_payload()]
+        chosen = select_source(sources, *INSIDE)
+        assert chosen is not None
+        assert chosen.id == "swissalti3d"
+
+    def test_mapterhorn_answers_in_the_zillertal(self) -> None:
+        """Past the Swiss rectangle, the second source is the one claiming it."""
+        sources = [source_from_payload(entry) for entry in _two_source_payload()]
+        chosen = select_source(sources, *ZILLERTAL)
+        assert chosen is not None
+        assert chosen.id == "mapterhorn"
+
+    def test_a_point_outside_both_selects_nothing(self) -> None:
+        """Over the Atlantic neither source has ground to speak for."""
+        sources = [source_from_payload(entry) for entry in _two_source_payload()]
+        assert select_source(sources, *OUTSIDE) is None
