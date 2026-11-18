@@ -126,6 +126,17 @@ in addition to the shared map assets.
         {# and hidden, so the markup, tokens and ARIA roles have a single      #}
         {# owner and the "×" is handled by overlays.js like every other toast. #}
         {% include "includes/_toast.html" with id="map-sheet-toast" kind="warning" body="" %}
+        {# SNOW-1531: a map symbol sheet that won't load — the map keeps    #}
+        {# drawing and static/js/map_sprite_notice.js reveals this, with    #}
+        {# Reload online and without it offline.                            #}
+        {% translate "Reload" as sprite_reload_label %}
+        {% include "includes/_toast.html" with id="map-sprite-toast" kind="warning" body="" cta_label=sprite_reload_label cta_href="#" %}
+        <template id="map-sprite-strings-template">
+            <span data-string="online">{% translate "Some map symbols didn't load." %}</span>
+            <span
+                data-string="offline"
+            >{% translate "Some map symbols didn't load. They'll come back when you're online." %}</span>
+        </template>
         {# SNOW-333: field-report sheet + JS — shared with the map surface.  #}
         {% include "public/partials/_report_surface.html" %}
         {# SNOW-414: favourite-pin sheet + JS — shared with the map surface. #}

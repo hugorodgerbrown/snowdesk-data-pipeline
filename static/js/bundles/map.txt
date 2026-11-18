@@ -134,6 +134,12 @@ bulletin_terrain_core.js
 # which only a signed-in reader in map_3d gets (SNOW-1451).
 map_view_core.js
 
+# SNOW-1531: the map's error handler (window.pwaMapSpriteNotice): a sprite
+# file that won't load keeps the map and shows a toast. map.js's boot IIFE
+# attaches it at parse time, so it loads before the bundle's contiguous
+# run; it declares nothing at top level.
+map_sprite_notice.js
+
 # SNOW-761: the weather overlay's pure transforms
 # (window.pwaWeatherCore) — the WMO code -> weather icon mapping, the
 # temperature-and-altitude label, the date projection and the

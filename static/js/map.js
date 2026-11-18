@@ -1076,11 +1076,16 @@
   // ``sourceId``/``tile``. So checking for either first, before the
   // ``isStyleLoaded()`` guard, filters out the benign case without
   // masking a real style failure.
-  map.on('error', (e) => {
-    if (e && (e.sourceId || e.tile)) return;
-    if (map.isStyleLoaded()) return;
-    basemapFallbackActive = true;
-    map.setStyle(buildFallbackStyle());
+  //
+  // SNOW-1531: the handler itself now lives in map_sprite_notice.js, which
+  // runs the two checks above unchanged and adds a third between them: a
+  // sprite file that won't load keeps the map (its icons go missing and a
+  // toast says so) rather than swapping in the fallback.
+  window.pwaMapSpriteNotice.attach(map, {
+    installFallback: () => {
+      basemapFallbackActive = true;
+      map.setStyle(buildFallbackStyle());
+    },
   });
 
   // SNOW-483: only a real style load clears the fallback flag — a native

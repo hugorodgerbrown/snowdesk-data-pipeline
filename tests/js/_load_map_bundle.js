@@ -131,6 +131,9 @@ const PARSE_TIME_CORES = [
   // box would otherwise throw `resultTile of undefined` from inside an
   // input handler, which names nothing a reader could act on.
   'search_result_tile_core.js',
+  // SNOW-1531: `map.js`'s boot attaches the map's error handler from
+  // `pwaMapSpriteNotice` at parse time.
+  'map_sprite_notice.js',
 ];
 
 /** map.html's script order for the map bundle. */

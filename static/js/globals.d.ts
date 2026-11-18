@@ -462,6 +462,12 @@ interface Window {
   pwaSwisstopoExtent: any;
   /** static/js/map_offline_basemap_core.js — when the map shows Swisstopo offline in place of the reader's map: offlineDecision, swapGuard, covers, SWISSTOPO_KEY (SNOW-1478). */
   pwaOfflineBasemapCore: any;
+  /** static/js/map_sprite_notice.js — the map's error handler; a failed sprite keeps the map (SNOW-1531). */
+  pwaMapSpriteNotice: {
+    isSpriteLoadError(error: unknown, sprite: unknown): boolean;
+    show(online: boolean): void;
+    attach(map: any, deps: { installFallback: () => void; isOnline?: () => boolean }): void;
+  };
   /** static/js/map_offline_basemap.js — the offline switch to Swisstopo inside a downloaded area on /map/ (SNOW-1478). */
   pwaOfflineBasemap?: {
     switched: () => boolean;
