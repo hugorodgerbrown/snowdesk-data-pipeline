@@ -485,3 +485,20 @@ describe('the boot sub-level leg is off the critical path (SNOW-1529, PR #1651)'
     expect(labels).toEqual(['2+ · CH-4114', '5 · CH-4115', 'CH-4113']);
   });
 });
+
+describe('a basemap swap re-installs the sub-levels (SNOW-1529, PR #1651)', () => {
+  it('rebuilds the dots source and the suffixed labels for the day on screen', async () => {
+    const { mapStub, readDots } = await bootAt(`/?d=${DEEP_LINK_DATE}`);
+    expect(readDots()).toEqual({ 'CH-4115': 'subgrade-4', 'CH-4114': 'subgrade-3' });
+
+    // `setStyle`: the style drops every layer and source we added, and its
+    // styledata event runs the re-install.
+    mapStub.dropStyle();
+    for (const handler of mapStub.handlers.styledata || []) handler();
+    await new Promise((r) => setTimeout(r, 100));
+
+    expect(readDots()).toEqual({ 'CH-4115': 'subgrade-4', 'CH-4114': 'subgrade-3' });
+    const labels = mapStub.sourceData['region-labels'].features.map((f) => f.properties.text).sort();
+    expect(labels).toEqual(['2= · CH-4113', '3+ · CH-4115', '4- · CH-4114']);
+  });
+});
