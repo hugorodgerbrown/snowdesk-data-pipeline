@@ -123,7 +123,7 @@
     'cached-unknown': 'Size unknown',
     preferences: 'Map Viewport',
     'preferences-note':
-      'The selected basemap and viewport will be restored to the default (OpenFreeMap).',
+      'The selected basemap and viewport will be restored to the defaults.',
     // confirm-* belong to the reset dialog, not the panel. The panel has no
     // total footer; the confirmation still states a size before the user
     // commits, and still reads it from the same summary.

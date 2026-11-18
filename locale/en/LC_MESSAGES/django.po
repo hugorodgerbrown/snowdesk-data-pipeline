@@ -10921,9 +10921,7 @@ msgstr ""
 msgid "Map Viewport"
 msgstr ""
 
-msgid ""
-"The selected basemap and viewport will be restored to the default "
-"(OpenFreeMap)."
+msgid "The selected basemap and viewport will be restored to the defaults."
 msgstr ""
 
 #, python-format
