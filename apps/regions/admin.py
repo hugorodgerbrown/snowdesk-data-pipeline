@@ -11,9 +11,11 @@ from typing import Any
 
 from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest
 
 from apps.locations.admin import ResortLocationInline
+from apps.regions.services.resort_edit import validate_canton
 from apps.regions.services.resort_pin import set_resort_pin
 
 from .models import (
@@ -124,7 +126,9 @@ class ResortAdminForm(forms.ModelForm):
 
     ``set_resort_pin`` needs both halves or neither — a latitude alone is
     not a place — so the form says so on the field rather than the save
-    raising.
+    raising. It also applies ``validate_canton`` (SNOW-1509): a Swiss
+    resort needs a canton and any other resort must leave it blank, the
+    error shown on the ``canton`` field.
     """
 
     class Meta:
@@ -134,8 +138,15 @@ class ResortAdminForm(forms.ModelForm):
         fields = "__all__"
 
     def clean(self) -> dict[str, Any]:
-        """Reject a latitude without a longitude, or the reverse."""
+        """Reject half a coordinate pair, or a canton wrong for the country."""
         cleaned = super().clean() or {}
+        region = cleaned.get("region")
+        # A canton that failed its own field check is already reported.
+        if region is not None and "canton" in cleaned:
+            try:
+                validate_canton(region, cleaned["canton"] or "")
+            except ValidationError as exc:
+                self.add_error("canton", exc)
         if (cleaned.get("latitude") is None) != (cleaned.get("longitude") is None):
             raise forms.ValidationError(
                 "Set both latitude and longitude, or clear both."
