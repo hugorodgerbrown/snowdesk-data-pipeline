@@ -1,21 +1,16 @@
 {% load i18n components %}
 {% comment %}
-public/partials/_map_downloads_add_region.html — the Downloads sheet's
-"Download a region" (SNOW-1414).
+public/partials/_map_downloads_foot.html — the Downloads sheet's foot: Sync
+all, its Stop and the line under them (SNOW-1420, SNOW-1487).
 
-Rendered by includes/_ugc_panel.html's ``foot_template``, above the panel's
-own "Download a custom area" button. A region download used to start only
-from the region sheet, which Terrain mode takes off the map with the
-regions; this is the way in that works in both modes. A tap hides the sheet
-and opens the pick task (static/js/map_region_pick.js), handled by
-map_downloads_manager.js's delegated click listener, which refuses it
-offline and signed out exactly as it refuses the custom area.
-
-First because it is the cheaper of the two to use: a region is a tap, a
-custom area is a frame to pan and zoom.
+Rendered by includes/_ugc_panel.html's ``foot_template``. It held "Download
+a region" (SNOW-1414) above the panel's own "Download an area" until Hugo
+took both out (18 Nov 2026): the header's + frames an area, and a region is
+downloaded from its own sheet. The sheet passes ``foot_replaces_add``, so
+the + is the one ``data-panel-add``.
 {% endcomment %}
 {% comment %}
-SNOW-1420: Sync all, first in the foot — the Downloads sheet is the one home
+SNOW-1420: Sync all, the foot's first row — the Downloads sheet is the one home
 for offline (docs/decisions/downloads-is-the-home-for-offline.md). It syncs
 every area on this device, one at a time; each row's "…" menu keeps its own
 Sync now. Hidden by map_downloads_manager.js with nothing on this device to
@@ -48,5 +43,3 @@ records give: when the areas were last synced and how many did not finish.
     {% trans "Stop" %}
 </button>
 <p data-downloads-sync-foot data-testid="downloads-sync-foot" hidden class="text-center text-caption text-text-3"></p>
-{% trans "Download a region" as add_region_label %}
-{% include "includes/_panel_add_button.html" with label=add_region_label hook="panel-add-region" %}

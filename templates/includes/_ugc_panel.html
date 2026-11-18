@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n components %}
 {% comment %}
 templates/includes/_ugc_panel.html — the shared skeleton for the three
 map panels that manage a user's own data (SNOW-658).
@@ -124,7 +124,7 @@ Parameters (passed via {% include … with … %}):
                   and its add menu (public/partials/_route_add_menu.html).
   foot_template   (string, optional) — template path rendered in the CTA's
                   strip, ABOVE the add button. The Downloads sheet's
-                  "Download a region".
+                  Sync all (public/partials/_map_downloads_foot.html).
   foot_replaces_add (bool, optional) — the panel's ways to add are
                   rendered elsewhere, the add button's ``data-panel-add``
                   hook included, so the button is not rendered. The routes
@@ -158,8 +158,8 @@ state should not have to remember to bring its own.
 <div class="flex min-h-0 flex-1 flex-col gap-4.5">
     <div>
         {% if saved_tab %}
-            {% trans "Saved" as saved_title %}
-            {% include "includes/_sheet_header.html" with title=saved_title icon_template="includes/_icon_favourite.html" close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template lead_template="includes/_saved_tabs.html" %}
+            {% saved_title saved_tab as saved_heading %}
+            {% include "includes/_sheet_header.html" with title=saved_heading icon_template="includes/_icon_favourite.html" close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template lead_template="includes/_saved_tabs.html" %}
         {% else %}
             {% include "includes/_sheet_header.html" with title=title icon_template=icon_template close_action="dismiss" title_class="text-lg font-semibold" actions_template=header_actions_template %}
         {% endif %}
@@ -209,19 +209,20 @@ state should not have to remember to bring its own.
     {# so the sign-in prompt goes where the next action lives rather than   #}
     {# over the list. It has to be OUTSIDE the rows container, which every  #}
     {# list load replaces wholesale.                                        #}
+    {# A foot whose children are all hidden (Downloads' Sync all with      #}
+    {# nothing to sync) is not drawn, rather than a bare rule.            #}
     {# SNOW-1479: a Saved tab's + is in its header, so a foot holding      #}
     {# nothing but the add button is rendered `hidden` (on every screen    #}
     {# since SNOW-1481). Its button keeps the hook all the same.           #}
     <div
         data-panel-foot
         {% if not foot_template %}{% if foot_replaces_add or saved_tab %}hidden{% endif %}{% endif %}
-        class="flex flex-col gap-2 border-t border-border pt-3"
+        class="flex flex-col gap-2 border-t border-border pt-3 not-has-[>:not([hidden])]:hidden"
     >
         {% if foot_template %}{% include foot_template %}{% endif %}
         {% if not foot_replaces_add %}
-            {# SNOW-1414: the button is its own partial now, shared with the   #}
-            {# Downloads sheet's "Download a region" in its foot_template.    #}
-            {% include "includes/_panel_add_button.html" with label=cta_label hook="panel-add" %}
+            {# SNOW-1414: the button is its own partial (includes/_panel_add_button.html). #}
+            {% include "includes/_panel_add_button.html" with label=cta_label %}
         {% endif %}
     </div>
     {# One string for every panel that HAS this switch — see the note above  #}

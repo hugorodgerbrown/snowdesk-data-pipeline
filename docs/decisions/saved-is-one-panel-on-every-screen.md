@@ -2,7 +2,7 @@
 name: saved-is-one-panel-on-every-screen
 description: Saved panel — Places · Routes · Trips · Observations · Downloads, saved_panel.js, pwaDownloadsSheet, docked left, "Saved" header
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-18
 ---
 
 # Saved is one panel on every screen
@@ -34,9 +34,17 @@ does: Places · Routes · Trips · Observations · Downloads, with a +
   on the row below, on a desktop, in a phone browser and in the app alike.
   A Saved sheet's context line, section label and add-button foot are
   hidden on every screen; Downloads keeps its budget meter and its foot
-  (Sync all, "Download a region", "Download an area"). From SNOW-1486 until
+  (Sync all; "Download a region" and "Download an area" left it on
+  18 Nov 2026, Hugo: the + frames an area and a region downloads from its
+  own sheet). From SNOW-1486 until
   SNOW-1518 a phone titled the panel **Saved items** and a desktop drew no
   title at all.
+- **A tab switch never shrinks the sheet** (Hugo, 18 Nov 2026). The
+  tallest height Saved has stood at since it opened is the next tab's
+  `min-height` (`saved_panel.js`, capped at the sheet's own max-height),
+  so a tab with less to show leaves empty card under it, on a phone and a
+  desktop alike. Closing Saved, a drag, a step of the handle or a change
+  of width lets it go.
 - **Downloads is the fifth tab** (SNOW-1518). `#map-downloads-sheet` is a
   Saved sheet like the other four (`side="left"`, `detents="peek,half,full"`,
   `initial="half"`, `card=True`), attached through `MapSheet.attach`, and
@@ -48,13 +56,12 @@ does: Places · Routes · Trips · Observations · Downloads, with a +
   notice's "Show downloads", `?downloads=open` and `?panel=downloads` all
   open Saved › Downloads through `switchTo('downloads')`. In the installed
   app, which hides the frame roundel, the Saved tab reaches it. The + on
-  Downloads starts "Download a custom area", as the foot's button does.
+  Downloads starts "Download a custom area", the sheet's one add.
 - **Downloads needs no connection.** Its list, an area's details, Remove
   and Sync read what the device holds (IndexedDB and Cache Storage, the
   cached `regions.geojson` for names), and a switch to it makes no request,
   so the tab works from the cached map page with no signal. Only starting a
-  new download needs one: the +, "Download a region" and "Download an area"
-  are disabled offline. The other four tabs stay online-only.
+  new download needs one: the + is disabled offline. The other four tabs stay online-only.
 - **Every reader sees five tabs** (SNOW-1518). Signed out, Places, Routes,
   Trips and Observations each ask the visitor to sign in (Trips'
   `_trips_surface.html` renders for every reader and `trips_panel.js`

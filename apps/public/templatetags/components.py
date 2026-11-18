@@ -354,6 +354,27 @@ def saved_choices() -> list[dict[str, str]]:
 
 
 @register.simple_tag
+def saved_title(saved_tab: str) -> str:
+    """Return a Saved sheet's title, naming its tab: "Saved – Places".
+
+    The tabs are icons alone, so the title names the one selected (Hugo,
+    18 Nov 2026).
+
+    Args:
+        saved_tab: The tab's choice value, as ``saved_choices`` gives it.
+
+    Returns:
+        The translated title, or plain "Saved" for a value that is not a
+        tab.
+
+    """
+    for value, label, _icon in _SAVED_CHOICES:
+        if value == saved_tab:
+            return gettext("Saved – %(tab)s") % {"tab": gettext(label)}
+    return gettext("Saved")
+
+
+@register.simple_tag
 def icon_button_classes(variant: str = "default", extra: str = "") -> str:
     """Return the Tailwind class string for a 44×44 icon-only control.
 

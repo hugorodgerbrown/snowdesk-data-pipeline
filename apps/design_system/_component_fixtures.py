@@ -2664,8 +2664,6 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
             # headings of its own, rendered from its rows template.
             "header_template": "public/partials/_map_downloads_header.html",
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
-            # SNOW-1414: the second way to add, above the panel's own button.
-            "foot_template": "public/partials/_map_downloads_add_region.html",
             "cta_label": "Download an area",
             "toggle_id": "component-library-ugc-panel-toggle-downloads",
         },
@@ -2930,17 +2928,12 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
 # attribute, so a broken rotation is a broken state read.
 
 # SNOW-1414: a UGC panel's outlined "add" button, extracted from
-# includes/_ugc_panel.html so the Downloads sheet's "Download a region" is
-# the same control rather than a second copy. `hook` names the data
-# attribute the owning module binds; the library binds neither.
+# includes/_ugc_panel.html. It carries `data-panel-add`, which the owning
+# module binds; the library binds nothing.
 PANEL_ADD_BUTTON_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "The panel's own add (data-panel-add)",
-        "context": {"label": "Download an area", "hook": "panel-add"},
-    },
-    {
-        "caption": "A second way to add, in a panel's foot (data-panel-add-region)",
-        "context": {"label": "Download a region", "hook": "panel-add-region"},
+        "context": {"label": "Add a place"},
     },
 )
 

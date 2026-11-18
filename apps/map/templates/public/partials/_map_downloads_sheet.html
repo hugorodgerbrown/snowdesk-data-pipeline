@@ -143,7 +143,7 @@ the row's own label, so map.html loads that module once for both.
     {# groups there are is DATA (one per basemap this device holds —        #}
     {# SNOW-832), so it renders its own headings from its rows template     #}
     {# rather than taking one fixed heading from the shell.                 #}
-    {% include "includes/_ugc_panel.html" with title=downloads_sheet_title icon_template="includes/_icon_downloads.html" header_template="public/partials/_map_downloads_header.html" rows_template="public/partials/_map_downloads_rows.html" foot_template="public/partials/_map_downloads_add_region.html" cta_label=downloads_add_label toggle_id="map-downloads-overlay-toggle" header_actions_template="public/partials/_map_downloads_header_actions.html" saved_tab="downloads" %}
+    {% include "includes/_ugc_panel.html" with title=downloads_sheet_title icon_template="includes/_icon_downloads.html" header_template="public/partials/_map_downloads_header.html" rows_template="public/partials/_map_downloads_rows.html" foot_template="public/partials/_map_downloads_foot.html" foot_replaces_add=True cta_label=downloads_add_label toggle_id="map-downloads-overlay-toggle" header_actions_template="public/partials/_map_downloads_header_actions.html" saved_tab="downloads" %}
 </template>
 {# One basemap group (SNOW-832): the swatch, the heading label, this        #}
 {# device's total for that basemap, the identity rule, and the empty `<ul>` #}
@@ -468,19 +468,8 @@ the row's own label, so map.html loads that module once for both.
     <span data-string="report-copied">{% trans "Report copied. Paste it into a message to send it." %}</span>
     <span data-string="report-copy-failed">{% trans "The report couldn't be copied." %}</span>
     <span data-string="sync-offline">{% trans "Syncing needs a connection." %}</span>
-    {# SNOW-637: the same refusal as a BUTTON LABEL rather than a toast. The #}
-    {# toast copy above is phrased as a reply to a tap ("You're offline —"), #}
-    {# which reads wrong sitting on a control nobody has touched yet, so the #}
-    {# disabled state gets its own wording naming the missing precondition.  #}
-    <span data-string="add-disabled">{% trans "Downloading needs a connection" %}</span>
-    {# SNOW-749: the same pair again for the account gate. Two more strings  #}
-    {# rather than reuse of the offline pair: the reason differs and so does #}
-    {# the remedy — one waits for a signal, the other is one tap away — and  #}
-    {# a control that misstates why it will not run is worse than one that   #}
-    {# says nothing. Unlike the offline case the trigger stays LIVE, so this #}
-    {# label sits on a control that still does something.                    #}
+    {# SNOW-749: the account gate's reply to a tap on the +.                 #}
     <span data-string="add-signin">{% trans "Sign in to download a new area." %}</span>
-    <span data-string="add-signin-disabled">{% trans "Downloading needs an account" %}</span>
     {# SNOW-635: an unrenamed custom area's default "Custom area N" label   #}
     {# is filled in by static/js/map.js's basemapDownloadedAreas() itself, #}
     {# reading `default-custom-name` off _map_embed.html's                 #}

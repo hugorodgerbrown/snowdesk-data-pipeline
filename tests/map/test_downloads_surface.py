@@ -289,7 +289,7 @@ class TestDownloadsSheetAnswersOffline:
         ):
             assert f'<span data-string="{key}">{words}</span>' in strings
 
-    def test_the_foot_carries_sync_all_first(self, client: Client) -> None:
+    def test_the_foot_carries_sync_all(self, client: Client) -> None:
         """Hidden until the script finds an area on this device to sync."""
         html = client.get(reverse("public:map")).content.decode()
         body = self._template(html, "map-downloads-body-template")
@@ -298,9 +298,23 @@ class TestDownloadsSheetAnswersOffline:
         tag = foot.split("data-downloads-sync-all", 1)[1].split(">", 1)[0]
         assert "hidden" in tag
         assert "Sync all" in foot
-        assert foot.index("data-downloads-sync-all") < foot.index(
-            "data-panel-add-region"
-        )
+
+    def test_the_foot_offers_no_download_buttons(self, client: Client) -> None:
+        """The + frames an area; a region downloads from its own sheet.
+
+        Hugo, 18 Nov 2026: "Download a region" and "Download an area" left
+        the foot, so the + beside the Saved tabs is the sheet's one add.
+        """
+        html = client.get(reverse("public:map")).content.decode()
+        body = self._template(html, "map-downloads-body-template")
+
+        assert "Download a region" not in body
+        assert "data-panel-add-region" not in body
+        assert len(re.findall(r"data-panel-add(?![-\w])", body)) == 1
+        tab_row = body.split("data-saved-tab-row", 1)[1].split("data-panel-scroll", 1)[
+            0
+        ]
+        assert "data-panel-add" in tab_row
 
     def test_the_map_loads_the_sync_all_module_before_the_manager(
         self, client: Client

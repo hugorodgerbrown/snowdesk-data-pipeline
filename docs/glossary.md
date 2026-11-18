@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-18
 ---
 
 # Glossary — domain terms to code symbols
@@ -263,7 +263,6 @@ Which coordinate on which model is exact, approximate or derived:
 | Notify when | An account's alert mode: every new bulletin, only changes, or off (the default) | `Account.notify_when` (`Account.NotifyWhen`), `Account.alert_email`, `Favourite.alerts` |
 | Region alerts switch | "Alerts for this region" at the foot of a region's bulletin (SNOW-1498): on when a region pin or saved resort in the region has alerts on; on pins the region if nothing does; off flips alerts off and deletes nothing; never changes notify when | `set_region_alerts`, `region_alert_switch`, `region_alert_places` in `apps/favourites/services.py`; `favourite_region_alerts` (`favourites:region_alerts`); `public/partials/_region_alerts_switch.html` |
 | Account | The single public-user identity (`OneToOne` to `auth.User`, SNOW-514 collapsed the former `Subscriber` model into this). Auto-created at every public entry point (sign-in, register). `is_verified` is the sole "email proven reachable" gate, set by every email-proving link. `AUTH_USER_MODEL` is Django's built-in `auth.User`; `Account` is a domain profile, not the user model | `apps/accounts/models.py` |
-| Region pick | The Downloads sheet's "Download a region" task: plain region outlines over a cleared map, a tap to choose one, a form panel with its size, then the ordinary region download. The way to download a region in Terrain mode, where a region is not chosen (SNOW-1414; SNOW-1422) | `window.pwaRegionPick` (`static/js/map_region_pick.js`); `pwaRegionPickCore` (`static/js/map_region_pick_core.js`); `public/partials/_map_region_pick.html` |
 | Region pin | A `Favourite` whose subject is the `MicroRegion` itself — `region` set, `location`/`latitude`/`longitude`/`elevation` null, one per `(user, region)` by partial unique constraint (SNOW-802). What a `Subscription` row became — a pair meant to drive bulletin emails that never did, dropped by SNOW-805: a bookmark on a region's bulletin, made with the star roundel in the map's ribbon header and listed by the map's search before anything is typed (SNOW-1173; the region + date panel the header's chip opened from SNOW-814, and a row in the pins sheet before that), never in `favourites.geojson` | `Favourite.is_region_pin`; `FavouriteQuerySet.region_pins()` / `.placed()`; `favourites:region_toggle`; `favourites:region_list` |
 | Signed token | `TimestampSigner` tokens for account access, email verification, password reset and email change — all expiring | `apps/accounts/services/token.py` |
 | PasskeyCredential | WebAuthn platform passkey for an `auth.User` (FK to `User`, not `Account` — any authenticated user, including staff without an Account profile, can register one) | `apps/accounts/models.py` |

@@ -7388,38 +7388,24 @@ body.map-framing #map-legend {
     }
 }
 
-/* —— The Saved tabs short of room (SNOW-1518) ——————————————————————————
-   The five Saved tabs show the checked one's name only when the row has
-   room for it beside the + (and Downloads' "…"). static/js/saved_panel.js
-   measures the track with the name shown and marks the row
-   `data-tabs-tight` when it would overflow; then the name is hidden the
-   way sr-only hides it, so it is still the radio's accessible name, and
-   the accent fill alone marks the tab. The options may narrow, down to
-   the icon and a little air, so nothing overflows the row even on the
-   smallest phone with both roundels beside it
-   (docs/decisions/saved-is-one-panel-on-every-screen.md). */
-[data-saved-tab-row][data-tabs-tight] [data-segmented-label] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border-width: 0;
-}
-
-[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] {
+/* —— The Saved tabs fit their row (Hugo, 18 Nov 2026) ——————————————————
+   Five icon tabs, the title naming the one checked ("Saved – Places";
+   includes/_saved_tabs.html). Each is 42px where the row has room; beside
+   the + and Downloads' "…" on a phone narrower than about 390px the five
+   share what is left, down to the icon and a little air, so the track never
+   runs under the +. The same on every tab, so the row never changes. */
+[data-saved-tabs-track] {
+    /* Five 42px tabs, the 2px padding and the 1px border each side. */
+    width: calc(5 * 2.625rem + 6px);
     max-width: 100%;
 }
 
-[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] > label {
+[data-saved-tabs-track] > label {
     flex: 0 1 2.625rem;
     min-width: 1.75rem;
 }
 
-[data-saved-tab-row][data-tabs-tight] [data-saved-tabs-track] > label > span {
+[data-saved-tabs-track] > label > span {
     width: 100%;
     padding-inline: 0;
 }
