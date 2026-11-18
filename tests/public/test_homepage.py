@@ -316,6 +316,12 @@ class TestDailyRead:
         assert re.search(r"SLF · read \d\d:\d\d today", providers)
         assert "Avalanche danger · 14 days" in card
         assert card.count('data-testid="daily-read-day"') == 14
+        assert "Avalanche danger · 7 days" in card
+        hint = card[card.index("<abbr") : card.index("</abbr>")]
+        assert 'title="Number of regions at each level / recording new snow"' in hint
+        assert card.count("Number of regions at each level") == 1
+        # A phone shows the last seven days, as the slim line does.
+        assert card.count("min-w-0 hidden md:block") == 7
         assert card.count("data-today") == 2  # the line's pie and the column
         assert 'data-testid="daily-read-key"' in card
         assert "No bulletin" in card

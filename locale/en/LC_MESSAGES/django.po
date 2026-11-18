@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-17 13:17+0000\n"
+"POT-Creation-Date: 2026-11-18 14:06+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -773,6 +773,10 @@ msgid "Later"
 msgstr ""
 
 msgid "all aspects"
+msgstr ""
+
+#, python-format
+msgid "all but %(aspects)s"
 msgstr ""
 
 #. Translators: joins the last two items of a problem list.
@@ -4789,7 +4793,21 @@ msgstr ""
 #, python-format
 msgid ""
 "%(name)s will be able to read avalanche bulletins, danger ratings and resort "
+"information as %(account)s."
+msgstr ""
+
+#, python-format
+msgid ""
+"%(name)s will be able to read avalanche bulletins, danger ratings and resort "
 "information as %(account)s. It cannot change anything in your account."
+msgstr ""
+
+msgid "Create and change trips"
+msgstr ""
+
+msgid ""
+"it can also create trips you organise and change their day, time and meeting "
+"point, each after you say yes. It cannot delete them or share them."
 msgstr ""
 
 msgid "You will be sent back to"
@@ -4948,11 +4966,45 @@ msgstr ""
 msgid "upper end of the band"
 msgstr ""
 
+msgid "Aspect changed"
+msgstr ""
+
+msgid "Elevation changed"
+msgstr ""
+
+msgid "Rating changed"
+msgstr ""
+
+msgid "Aspect and elevation changed"
+msgstr ""
+
+msgid "Aspect and rating changed"
+msgstr ""
+
+msgid "Elevation and rating changed"
+msgstr ""
+
+msgid "Aspect, elevation and rating changed"
+msgstr ""
+
+msgid "New"
+msgstr ""
+
+msgid "Gone"
+msgstr ""
+
 #, python-format
-msgid "Since %(day)s’s bulletin"
+msgid "Level held at %(level)s."
+msgstr ""
+
+#, python-format
+msgid "Since %(day)s"
 msgstr ""
 
 msgid "No change to the level or the problems."
+msgstr ""
+
+msgid "No change to the problems."
 msgstr ""
 
 msgid "Base"
@@ -8471,13 +8523,13 @@ msgstr ""
 msgid "Show the last 14 days"
 msgstr ""
 
-msgid "Avalanche danger · 14 days"
-msgstr ""
-
 msgid "Number of regions at each level / recording new snow"
 msgstr ""
 
-msgid "Danger"
+msgid "Avalanche danger · 7 days"
+msgstr ""
+
+msgid "Avalanche danger · 14 days"
 msgstr ""
 
 msgid "Every level is the provider's own. Read the bulletin before you go."
@@ -11139,12 +11191,6 @@ msgid "Some changes couldn't be saved and won't be retried."
 msgstr ""
 
 msgid "A route drawn offline under another account was discarded."
-msgstr ""
-
-msgid "Open the trip"
-msgstr ""
-
-msgid "Open on the map"
 msgstr ""
 
 #, python-format
