@@ -1,7 +1,9 @@
 {% load i18n components %}
 {% comment %}
 public/partials/_map_downloads_foot.html — the Downloads sheet's foot: Sync
-all, its Stop and the line under them (SNOW-1420, SNOW-1487).
+all, its Stop and the line under them (SNOW-1420, SNOW-1487), then the
+budget (public/partials/_map_downloads_budget.html), last above "Show on the
+map" (Hugo, 18 Nov 2026).
 
 Rendered by includes/_ugc_panel.html's ``foot_template``. It held "Download
 a region" (SNOW-1414) above the panel's own "Download an area" until Hugo
@@ -43,3 +45,4 @@ records give: when the areas were last synced and how many did not finish.
     {% trans "Stop" %}
 </button>
 <p data-downloads-sync-foot data-testid="downloads-sync-foot" hidden class="text-center text-caption text-text-3"></p>
+{% include "public/partials/_map_downloads_budget.html" %}

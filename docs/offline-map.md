@@ -2479,8 +2479,9 @@ has nothing downloaded: the row reads ON over an empty source.
    ("Your areas follow your account. The map data and the budget stay on
    this device.") is gone, and the two group headings below carry that
    split instead.
-2. **Budget block** (`_map_downloads_header.html`, the panel's
-   `header_template`). SNOW-867's layout: the running figure and the
+2. **Budget block** (`_map_downloads_budget.html`, the last row of the
+   panel's foot above "Show on the map" since 18 Nov 2026; the panel's
+   `header_template` before). SNOW-867's layout: the running figure and the
    budget `<select>` on one line — no "Using … of" words, since two
    numbers with a bar between them already say what they are and the
    `<select>` IS the cap — then the segmented bar full-width beneath (see

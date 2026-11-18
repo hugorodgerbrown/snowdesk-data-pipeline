@@ -2652,7 +2652,7 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "Downloads panel (budget block in the header slot)",
+        "caption": "Downloads panel (budget block in the foot)",
         "context": {
             "title": "Downloads",
             "icon_template": "includes/_icon_downloads.html",
@@ -2662,7 +2662,7 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
             ),
             # No section_label: this panel groups its rows under two
             # headings of its own, rendered from its rows template.
-            "header_template": "public/partials/_map_downloads_header.html",
+            "foot_template": "public/partials/_map_downloads_budget.html",
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
             "cta_label": "Download an area",
             "toggle_id": "component-library-ugc-panel-toggle-downloads",
