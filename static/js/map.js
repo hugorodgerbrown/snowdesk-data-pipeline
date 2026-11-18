@@ -10059,7 +10059,7 @@
     // empty-map-canvas taps and on back-button navigation.
     const clearSelectionDom = () => {
       if (selectedId !== null) {
-        map.setFeatureState({ source: 'regions', id: selectedId }, { selected: false });
+        setRegionEmphasis(map, selectedId, { selected: false });
         // triggerRepaint ensures the regions-line-selected layer (which reads
         // feature-state via paint line-opacity) redraws immediately.
         map.triggerRepaint();
@@ -10185,11 +10185,11 @@
 
       // Switching to a different region: drop the old highlight first.
       if (selectedId !== null) {
-        map.setFeatureState({ source: 'regions', id: selectedId }, { selected: false });
+        setRegionEmphasis(map, selectedId, { selected: false });
       }
 
       selectedId = numericId;
-      map.setFeatureState({ source: 'regions', id: selectedId }, { selected: true });
+      setRegionEmphasis(map, selectedId, { selected: true });
       // SNOW-174: trigger an immediate repaint so the regions-line-selected
       // layer (paint line-opacity reads feature-state) activates on this frame.
       map.triggerRepaint();
@@ -11836,17 +11836,11 @@
       const nextId = regionID ? FEATURE_BY_REGION_ID[regionID]?.id : null;
       if (nextId === previewedFeatureId) return;
       if (previewedFeatureId !== null) {
-        map.setFeatureState(
-          { source: 'regions', id: previewedFeatureId },
-          { previewing: false },
-        );
+        setRegionEmphasis(map, previewedFeatureId, { previewing: false });
       }
       previewedFeatureId = nextId ?? null;
       if (previewedFeatureId !== null) {
-        map.setFeatureState(
-          { source: 'regions', id: previewedFeatureId },
-          { previewing: true },
-        );
+        setRegionEmphasis(map, previewedFeatureId, { previewing: true });
       }
       // regions-line-selected paints line-opacity from feature-state,
       // which doesn't trigger an automatic redraw — match the
@@ -12596,10 +12590,7 @@
       announceOverlayVisibility();
 
       if (selectedId !== null) {
-        map.setFeatureState(
-          { source: 'regions', id: selectedId },
-          { selected: true },
-        );
+        setRegionEmphasis(map, selectedId, { selected: true });
       }
       repaintAfterStyleSwap();
 
@@ -12624,7 +12615,7 @@
       installRegionsLayers(geojsonCache);
       applyCountryFilters();
       if (selectedId !== null) {
-        map.setFeatureState({ source: 'regions', id: selectedId }, { selected: true });
+        setRegionEmphasis(map, selectedId, { selected: true });
       }
       repaintAfterStyleSwap();
     });

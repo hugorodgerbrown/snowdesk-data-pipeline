@@ -64,6 +64,11 @@ async function loadRibbon(url) {
   globalThis.MAP = null;
   globalThis.FEATURE_BY_REGION_ID = { [REGION]: { id: 1 } };
   globalThis.INT_TO_RATING = ['no_rating', 'low', 'moderate', 'considerable', 'high', 'very_high'];
+  // SNOW-1529: map_shared.js's selection write, which also mirrors the
+  // state onto the sub-level dots; the stub map has the regions alone.
+  globalThis.setRegionEmphasis = (map, id, state) => {
+    map.setFeatureState({ source: 'regions', id }, state);
+  };
   globalThis.readBoolStorage = () => false;
   globalThis.readUrlDateParam = () => {
     const d = new URL(location.href).searchParams.get('d');

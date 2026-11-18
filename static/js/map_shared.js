@@ -397,14 +397,42 @@ const paintSubgrades = (dayIso, frame) => {
     apply(frame);
     return;
   }
-  if (changed) apply({});
-  getSeasonSubdivisions().then((season) => {
-    if (SUBGRADE_DAY !== dayIso) return;
+  const fromSeason = (season) => {
     const day = season && season[dayIso];
     // The season feed may not hold a day the boot fetch already applied
     // (a failed season fetch resolves to {}); keep what is on screen then.
     if (day || changed) apply(day || {});
+  };
+  if (SEASON_SUBDIVISIONS) {
+    fromSeason(SEASON_SUBDIVISIONS);
+    return;
+  }
+  if (changed) apply({});
+  getSeasonSubdivisions().then((season) => {
+    if (SUBGRADE_DAY !== dayIso) return;
+    fromSeason(season);
   });
+};
+
+/**
+ * Set a region's selection feature-state (``selected`` / ``previewing``) on
+ * the regions source and on its sub-level dots (SNOW-1529).
+ *
+ * ``regionFillOpacityExpr`` strengthens an emphasised region, and the dots
+ * are painted with the same expression from their own source, which shares
+ * the regions' feature ids — so the state is mirrored there, or a selected
+ * region's dots would stay at the resting strength over a stronger fill.
+ *
+ * @param {Object} map The MapLibre map.
+ * @param {number} id The region's feature id.
+ * @param {Object<string, boolean>} state e.g. ``{selected: true}``.
+ * @returns {void}
+ */
+const setRegionEmphasis = (map, id, state) => {
+  map.setFeatureState({ source: 'regions', id }, state);
+  if (typeof map.getSource === 'function' && map.getSource('region-subgrades')) {
+    map.setFeatureState({ source: 'region-subgrades', id }, state);
+  }
 };
 
 // Repaint every known region's choropleth fill for the supplied date.
