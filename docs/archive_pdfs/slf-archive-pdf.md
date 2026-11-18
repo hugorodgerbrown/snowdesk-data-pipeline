@@ -29,10 +29,14 @@ season. Checked on 2026-11-17:
 - slf.ch's bulletin page sends readers to White Risk,
   `https://whiterisk.ch/{lang}/conditions`.
 
-`apps.ingest.normalise.slf.slf_pdf_url` therefore returns the White Risk
-page for a bulletin issued from `SLF_PDF_RETIRED_FROM` (2026-07-01 UTC), and
-the archive PDF for anything earlier. Migrations `ingest 0010` and
-`bulletins 0029` rewrote the dead URLs already stored.
+`apps.ingest.normalise.slf.slf_pdf_url` therefore returns White Risk's
+English bulletin overview, `SLF_BULLETIN_PAGE_URL`
+(`https://whiterisk.ch/en/conditions/bulletin`), for every bulletin issued
+from `SLF_PDF_RETIRED_FROM` (2026-07-01 UTC), whatever its language, and the
+archive PDF for anything earlier. A reader navigates to their region from
+that page. Migrations `ingest 0010` and `bulletins 0029` rewrote the dead
+URLs already stored to per-language White Risk pages; `ingest 0011` and
+`bulletins 0030` repoint those to the one overview page.
 
 ## TL;DR
 

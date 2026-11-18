@@ -191,7 +191,7 @@ class TestStructuredDataExtraFields:
         self, client: Client
     ) -> None:
         """SNOW-1527: a White Risk link is a web page, so no PDF encodingFormat."""
-        page = "https://whiterisk.ch/en/conditions"
+        page = "https://whiterisk.ch/en/conditions/bulletin"
         _, region = _make_bulletin_with_region(pdf_url=page)
         response = client.get(_bulletin_url(region))
         data = _extract_jsonld(response.content.decode())
