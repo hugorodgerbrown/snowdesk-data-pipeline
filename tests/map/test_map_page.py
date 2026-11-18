@@ -689,6 +689,10 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     on for everyone). North and 3D keep a step each; the chapter "Yours"
     is "Saved"; Saved and Help each fall through to their tab-bar tab in
     the installed app.
+
+    18 Nov 2026: ten steps in the order the screen reads. Search and Saved
+    are "Find"; zoom shares north's step, the two stacked together; locate,
+    Layers and 3D follow the right-hand stack down.
     """
     client = Client()
     with override_flag("map_3d", active=True):
@@ -697,21 +701,23 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     steps = re.findall(
         r'<li\s+data-help-target="([^"]*)"\s+data-help-chapter="([a-z]+)"', content
     )
+    # 18 Nov 2026: the order the screen reads, "Find your way" split.
     assert steps == [
         ("", "read"),
         ("#region-sheet | #search-pill", "read"),
         ("#map-calendar-toggle", "read"),
-        ("#search-toggle, #locate-toggle, #map-zoom-toggle", "move"),
-        # SNOW-1449: the compass, always shown.
-        ("#map-compass", "move"),
-        ("#map-view-toggle", "move"),
-        ("#basemap-toggle", "move"),
+        ("#search-toggle", "find"),
         # The column, the row the star opens on a short screen, the app's tab.
-        ("#map-saved-row | #map-saved-star | [data-app-tab='saved']", "saved"),
+        ("#map-saved-row | #map-saved-star | [data-app-tab='saved']", "find"),
+        # SNOW-1449: the compass, always shown, beside the zoom number.
+        ("#map-zoom-toggle, #map-compass", "move"),
+        ("#locate-toggle", "move"),
+        ("#basemap-toggle", "move"),
+        ("#map-view-toggle", "move"),
         ("#map-help-toggle | [data-app-tab='help']", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
-    assert chapters == ["read", "move", "saved", "help"]
+    assert chapters == ["read", "find", "move", "help"]
     assert "#map-fill-toggle" not in content
 
 
@@ -3951,7 +3957,7 @@ def test_the_compass_renders_for_every_reader(signed_in: bool) -> None:
     )
     assert "hidden" not in content[compass : content.index(">", compass)]
     assert "js/map_compass.js" in content
-    assert 'data-help-target="#map-compass"' in content
+    assert 'data-help-target="#map-zoom-toggle, #map-compass"' in content
 
 
 @pytest.mark.django_db

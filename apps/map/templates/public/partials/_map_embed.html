@@ -36,10 +36,12 @@ Context expected from the including template:
 
 Optional context:
   show_tour_offer     — bool (default False): when True, renders the
-                        hidden #map-tour-offer card inside #map, which
-                        static/js/map_tour_offer.js reveals once per device
-                        after the map settles (SNOW-1117). It replaced the
-                        #home-intro welcome panel.
+                        "?" menu, the walkthroughs and the hidden
+                        #map-tour-offer card, the panels demo that menu
+                        opens. static/js/map_tour_offer.js also lands a
+                        first visit on help mode, once per device, after
+                        the map settles (18 Nov 2026; until then it showed
+                        that card, SNOW-1117).
   terrain_filter_eligible — bool: also renders the hidden
                         #map-slopes-notice card (SNOW-1378), which
                         static/js/map_slopes_notice.js shows once per device
@@ -1867,9 +1869,11 @@ Optional context:
     {# SNOW-1118: steps in four chapters, about the MAP and not only its       #}
     {# buttons. The tour it replaced walked thirteen controls one by one in    #}
     {# DOM order and never said what the colours mean or that a region opens.  #}
-    {# SNOW-1525: nine steps — Read the map (colour, a region, the day), Move   #}
-    {# (find your way, North, 3D, Layers), Saved and Help — each pointing at   #}
-    {# something on screen in a browser, on a short screen and in the app.    #}
+    {# SNOW-1525: nine steps, each pointing at something on screen in a       #}
+    {# browser, on a short screen and in the app. 18 Nov 2026: ten, in the    #}
+    {# order the screen reads — Read the map (colour, a region, the day),     #}
+    {# Find (search, Saved), Move (zoom and north, locate, Layers, 3D) and    #}
+    {# Help.                                                                  #}
     {# What each attribute does (map_help.js reads all of them):               #}
     {#   data-help-target   one selector, a comma-separated list (one ring     #}
     {#                      each, the card beside the first), "a | b" for the  #}
@@ -1893,11 +1897,19 @@ Optional context:
     {# whose target only appears once its action has run.                      #}
     <ol id="map-help-chapters" hidden>
         <li data-chapter="read">{% trans "Read the map" %}</li>
+        <li data-chapter="find">{% trans "Find" %}</li>
         <li data-chapter="move">{% trans "Move" %}</li>
-        <li data-chapter="saved">{% trans "Saved" %}</li>
         <li data-chapter="help">{% trans "Help" %}</li>
     </ol>
     <ul id="map-help-steps" hidden>
+        {# ORDER (18 Nov 2026, Hugo: the tour "jumps everywhere"). Read the    #}
+        {# map keeps the day (SNOW-1118); then the steps follow the screen:   #}
+        {# search and Saved, which stand together at the top left on a      #}
+        {# desktop and under the date row on a phone; zoom and north, the    #}
+        {# stack above "?"; the right-hand stack from the top; and last the  #}
+        {# "?" that brings the tour back. "Find your way" (search, locate    #}
+        {# and zoom in one step) drew three rings in three corners, and is   #}
+        {# split where the sweep reaches each of them.                       #}
         <li data-help-target="" data-help-chapter="read" data-help-title='{% trans "Colour is the day’s danger" %}'>
             <p data-help-body>
                 {% trans "Every region is painted with its avalanche danger level from the day’s bulletin, on the European five-step scale." %}
@@ -1941,39 +1953,8 @@ Optional context:
                 {% trans "The map shows one day at a time. Tap the date for a calendar, coloured by the selected region’s danger." %}
             </p>
         </li>
-        {# Three controls, one step: each is a way of moving the map, and a  #}
-        {# step apiece was most of what made the old tour long.              #}
-        <li
-            data-help-target="#search-toggle, #locate-toggle, #map-zoom-toggle"
-            data-help-chapter="move"
-            data-help-title='{% trans "Find your way" %}'
-        >
-            <p data-help-body>
-                {% trans "Search a region or resort by name. Locate centres the map on you. The number is your zoom: tap it to see what appears as you go closer." %}
-            </p>
-        </li>
-        {# SNOW-1449: the compass, always shown (map_compass.js), and the 3D  #}
-        {# switch, a step each because each is its own control (Hugo,        #}
-        {# 17 Nov 2026). The switch renders for a reader in map_3d, a kill    #}
-        {# switch on for everyone since 15 Nov 2026, so its step renders with #}
-        {# it; a step whose target is hidden is dropped. Where 3D cannot run  #}
-        {# (zoomed out, no WebGL) the switch is greyed out and a tap says why. #}
-        <li data-help-target="#map-compass" data-help-chapter="move" data-help-title='{% trans "North" %}'>
-            <p data-help-body>{% trans "The needle points north. Tap it to turn the map back to north." %}</p>
-        </li>
-        {% if map_3d_view %}
-            <li data-help-target="#map-view-toggle" data-help-chapter="move" data-help-title='{% trans "3D" %}'>
-                <p data-help-body>
-                    {% trans "Tap 3D, or tilt with two fingers, to lift the mountains into relief. Tap 2D to lay the map flat again. When 3D is greyed out, tap it to see why." %}
-                </p>
-            </li>
-        {% endif %}
-        {# The bulletin-opacity control lives in this menu (it had its own    #}
-        {# roundel until the two capsules), so this step names it.            #}
-        <li data-help-target="#basemap-toggle" data-help-chapter="move" data-help-title='{% trans "Layers" %}'>
-            <p data-help-body>
-                {% trans "Switch the base map, choose what is drawn over it, and set how strongly the danger colours show." %}
-            </p>
+        <li data-help-target="#search-toggle" data-help-chapter="find" data-help-title='{% trans "Search" %}'>
+            <p data-help-body>{% trans "Find a region, resort or summit by name, and the map flies there." %}</p>
         </li>
         {# Saved as ONE step (SNOW-1520, SNOW-1525; the "yours" capsule's     #}
         {# step before it, SNOW-1118): five lists of what you have saved, a   #}
@@ -1987,7 +1968,7 @@ Optional context:
         {# Saved tab.                                                          #}
         <li
             data-help-target="#map-saved-row | #map-saved-star | [data-app-tab='saved']"
-            data-help-chapter="saved"
+            data-help-chapter="find"
             data-help-action="show-saved"
             data-help-title='{% trans "Saved" %}'
         >
@@ -2023,6 +2004,39 @@ Optional context:
                 </ul>
             </div>
         </li>
+        {# SNOW-1449: the compass, always shown (map_compass.js), beside the  #}
+        {# zoom number in the stack above "?": one step for the pair.        #}
+        <li
+            data-help-target="#map-zoom-toggle, #map-compass"
+            data-help-chapter="move"
+            data-help-title='{% trans "Zoom and north" %}'
+        >
+            <p data-help-body>
+                {% trans "The number is your zoom: tap it to see what appears as you go closer. The needle points north: tap it to turn the map back to north." %}
+            </p>
+        </li>
+        <li data-help-target="#locate-toggle" data-help-chapter="move" data-help-title='{% trans "Locate me" %}'>
+            <p data-help-body>{% trans "Centre the map on where you are." %}</p>
+        </li>
+        {# The bulletin-opacity control lives in this menu (it had its own    #}
+        {# roundel until the two capsules), so this step names it.            #}
+        <li data-help-target="#basemap-toggle" data-help-chapter="move" data-help-title='{% trans "Layers" %}'>
+            <p data-help-body>
+                {% trans "Switch the base map, choose what is drawn over it, and set how strongly the danger colours show." %}
+            </p>
+        </li>
+        {# The 3D switch renders for a reader in map_3d, a kill switch on   #}
+        {# for everyone since 15 Nov 2026, so its step renders with it; a  #}
+        {# step whose target is hidden is dropped. Where 3D cannot run      #}
+        {# (zoomed out, no WebGL) the switch is greyed out and a tap says   #}
+        {# why.                                                             #}
+        {% if map_3d_view %}
+            <li data-help-target="#map-view-toggle" data-help-chapter="move" data-help-title='{% trans "3D" %}'>
+                <p data-help-body>
+                    {% trans "Tap 3D, or tilt with two fingers, to lift the mountains into relief. Tap 2D to lay the map flat again. When 3D is greyed out, tap it to see why." %}
+                </p>
+            </li>
+        {% endif %}
         {# The tour explains its own trigger, and this is where a user who has #}
         {# just been shown it learns how to get back to it: the "?", or in the #}
         {# installed app, which hides the "?", the Help tab. The copy names    #}
@@ -2127,23 +2141,17 @@ Optional context:
         </div>
     </div>
     {% if show_tour_offer %}
-        {# SNOW-1117: the one-time offer of the map tour. It replaced the      #}
-        {# "Welcome to Snowdesk" panel (#home-intro, SNOW-314/535), which      #}
-        {# opened over the map on every first paint and said what Snowdesk is: #}
-        {# the homepage says that now, and a returning visitor saw the panel   #}
-        {# flash open before the script hid it. This card is rendered HIDDEN,  #}
-        {# so no first paint ever shows it; static/js/map_tour_offer.js        #}
-        {# reveals it once the map has settled, once per device, and never on  #}
-        {# a deep link. Its strings live here so {% trans %} reaches them.     #}
-        {# role="region" rather than dialog: it is not modal and the map stays #}
-        {# usable around it, the same choice #home-intro made.                 #}
-        {#                                                                     #}
-        {# SNOW-1230 made it "Explore Snowdesk": instead of explaining the    #}
-        {# controls it asks the visitor to DO something — find a resort, or   #}
-        {# open the example route (only while one is set, example_route_url). #}
-        {# "Explore the map" is the dismiss. The coachmark tour it used to    #}
-        {# start is help mode's "Tour" now; the "?" menu reopens this card.   #}
-        {# The ids are SNOW-1117's, kept so nothing that reads them moves.    #}
+        {# The panels demo (18 Nov 2026), opened only by the "?" menu's     #}
+        {# "Show me the panels". Until then this was the "Explore Snowdesk" #}
+        {# card a first visit landed on (SNOW-1117, SNOW-1230); a first     #}
+        {# visit lands on help mode now. Each row opens one sample panel   #}
+        {# with help mode's numbered guide over it: the first popular      #}
+        {# resort's region and the resort itself (resort_guide_popular),   #}
+        {# and the example route's walkthrough while one is set            #}
+        {# (example_route_url). static/js/map_tour_offer.js runs it.       #}
+        {# Rendered HIDDEN; role="region" rather than dialog: it is not    #}
+        {# modal and the map stays usable around it. The ids are           #}
+        {# SNOW-1117's, kept so nothing that reads them moves.             #}
         <div
             id="map-tour-offer"
             class="map-tour-offer"
@@ -2173,29 +2181,39 @@ Optional context:
                         <path d="m6 6 12 12" />
                     </svg>
                 </button>
-                <h2 class="map-tour-offer-title" id="map-tour-offer-title">{% trans "Explore Snowdesk" %}</h2>
-                <p class="map-tour-offer-body">
-                    {% if example_route_url %}
-                        {% trans "Find somewhere you ski, or try an example route to see what Snowdesk can tell you." %}
-                    {% else %}
-                        {% trans "Find somewhere you ski to see what Snowdesk can tell you." %}
-                    {% endif %}
-                </p>
+                <h2 class="map-tour-offer-title" id="map-tour-offer-title">{% trans "What the panels show" %}</h2>
+                <p class="map-tour-offer-body">{% trans "Open a sample panel to see each part of it explained." %}</p>
                 <ul class="map-tour-offer-options">
-                    <li>
-                        <button id="map-tour-offer-resort" type="button" class="map-tour-offer-option">
-                            <span
-                                class="map-tour-offer-option-icon"
-                                aria-hidden="true"
-                            >{% include "includes/_icon_resort.html" with size=20 %}</span>
-                            <span class="map-tour-offer-option-text">
-                                <span class="map-tour-offer-option-title">{% trans "Find a resort" %}</span>
+                    {% if resort_guide_popular %}
+                        <li>
+                            <button id="map-tour-offer-region" type="button" class="map-tour-offer-option">
                                 <span
-                                    class="map-tour-offer-option-sub"
-                                >{% trans "See its avalanche bulletin and weather." %}</span>
-                            </span>
-                        </button>
-                    </li>
+                                    class="map-tour-offer-option-icon"
+                                    aria-hidden="true"
+                                >{% include "includes/_icon_danger.html" with size=20 %}</span>
+                                <span class="map-tour-offer-option-text">
+                                    <span class="map-tour-offer-option-title">{% trans "A region" %}</span>
+                                    <span
+                                        class="map-tour-offer-option-sub"
+                                    >{% trans "Its avalanche bulletin: the danger level and each problem." %}</span>
+                                </span>
+                            </button>
+                        </li>
+                        <li>
+                            <button id="map-tour-offer-resort" type="button" class="map-tour-offer-option">
+                                <span
+                                    class="map-tour-offer-option-icon"
+                                    aria-hidden="true"
+                                >{% include "includes/_icon_resort.html" with size=20 %}</span>
+                                <span class="map-tour-offer-option-text">
+                                    <span class="map-tour-offer-option-title">{% trans "A resort" %}</span>
+                                    <span
+                                        class="map-tour-offer-option-sub"
+                                    >{% trans "Its region's danger and the weather." %}</span>
+                                </span>
+                            </button>
+                        </li>
+                    {% endif %}
                     {% if example_route_url %}
                         <li>
                             <a id="map-tour-offer-example" href="{{ example_route_url }}" class="map-tour-offer-option">
@@ -2204,28 +2222,14 @@ Optional context:
                                     aria-hidden="true"
                                 >{% include "includes/_icon_route.html" with size=20 %}</span>
                                 <span class="map-tour-offer-option-text">
-                                    <span
-                                        class="map-tour-offer-option-title"
-                                    >{% trans "Explore an example route" %}</span>
+                                    <span class="map-tour-offer-option-title">{% trans "A route" %}</span>
                                     <span
                                         class="map-tour-offer-option-sub"
-                                    >{% trans "See terrain and conditions along a ski tour." %}</span>
+                                    >{% trans "Terrain and conditions along an example ski tour." %}</span>
                                 </span>
                             </a>
                         </li>
                     {% endif %}
-                    <li>
-                        <button id="map-tour-offer-later" type="button" class="map-tour-offer-option">
-                            <span
-                                class="map-tour-offer-option-icon"
-                                aria-hidden="true"
-                            >{% include "includes/_icon_map.html" with size=20 %}</span>
-                            <span class="map-tour-offer-option-text">
-                                <span class="map-tour-offer-option-title">{% trans "Explore the map" %}</span>
-                                <span class="map-tour-offer-option-sub">{% trans "Browse without guidance." %}</span>
-                            </span>
-                        </button>
-                    </li>
                 </ul>
             </div>
         </div>

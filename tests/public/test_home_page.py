@@ -61,6 +61,7 @@ from tests.factories import (
     MajorRegionFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
+    ResortFactory,
     RouteShareFactory,
     SubRegionFactory,
     UserFactory,
@@ -139,38 +140,48 @@ class TestHomePageBasic:
         # Google truncates around 155 characters; keep the tag readable whole.
         assert len(description) <= 160
 
-    def test_welcome_card_asks_for_a_task(self) -> None:
-        """The welcome card offers things to do, not a tour (SNOW-1230).
-
-        The welcome panel's provider paragraph and register pitch are the
-        homepage's job; the coachmark tour is help mode's "Tour". With no
-        example route set, the card offers a resort and the map and says
-        nothing about an example.
-        """
-        content = Client().get(reverse("public:map")).content.decode()
+    @staticmethod
+    def _demo(content: str) -> str:
+        """Return the panels demo card's options list."""
         offer = re.search(
             r'<div\s+id="map-tour-offer".*?<ul class="map-tour-offer-options">(.*?)</ul>',
             content,
             re.DOTALL,
         )
         assert offer is not None
-        assert "Explore Snowdesk" in content
-        assert "Take the one-minute tour" not in content
-        assert "sourced daily from SLF" not in content
-        assert 'class="home-intro-inline-link"' not in content
-        options = offer.group(1)
-        assert 'id="map-tour-offer-resort"' in options
-        assert 'id="map-tour-offer-later"' in options
-        assert 'id="map-tour-offer-example"' not in options
-        assert "example route" not in offer.group(0)
-        assert 'id="map-tour-offer-close"' in content
+        return offer.group(1)
 
-    def test_welcome_card_offers_the_example_route_once_set(self) -> None:
-        """While an example route is set, the card links to routes:example."""
+    def test_panels_demo_replaces_the_welcome_card(self) -> None:
+        """The card is the "?" menu's panels demo now, not a first-visit welcome.
+
+        A first visit lands on help mode (static/js/map_tour_offer.js); the
+        card it used to show, "Explore Snowdesk" with "Explore the map", is
+        gone. With no sample resort and no example route, it has no rows.
+        """
+        content = Client().get(reverse("public:map")).content.decode()
+        assert "What the panels show" in content
+        assert "Explore Snowdesk" not in content
+        assert 'id="map-tour-offer-later"' not in content
+        assert "Take the one-minute tour" not in content
+        assert 'id="map-tour-offer-close"' in content
+        assert self._demo(content).strip() == ""
+
+    def test_panels_demo_offers_a_region_and_a_resort_once_one_is_pinned(self) -> None:
+        """A popular resort with a pin is the sample for both rows."""
+        region = MicroRegionFactory.create(region_id="CH-4115", name="Martigny-Verbier")
+        ResortFactory.create(name="Verbier", region=region, geocoded=True)
+        content = Client().get(reverse("public:map")).content.decode()
+        options = self._demo(content)
+        assert 'id="map-tour-offer-region"' in options
+        assert 'id="map-tour-offer-resort"' in options
+        assert 'id="map-tour-offer-example"' not in options
+
+    def test_panels_demo_offers_the_example_route_once_set(self) -> None:
+        """While an example route is set, "A route" links to routes:example."""
         RouteShareFactory.create(example=True)
         content = Client().get(reverse("public:map")).content.decode()
         expected = f'id="map-tour-offer-example" href="{reverse("routes:example")}"'
-        assert expected in content
+        assert expected in self._demo(content)
 
     def test_map_help_overlay_opts_out_of_autostart(self) -> None:
         """#map-help-overlay carries the no-autostart opt-out on /map/.

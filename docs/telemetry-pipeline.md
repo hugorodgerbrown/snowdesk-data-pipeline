@@ -212,9 +212,10 @@ change the frozenset + document the property shape here.
   SNOW-1230: `map.route.created` carries `properties.after_example: true`
   when the device finished or exited the example route walkthrough first.
 - **First-run onboarding** (SNOW-1230): `map.welcome.chosen` with
-  `properties.choice` (`resort` / `example` / `map` / `close`, the
+  `properties.choice` (`region` / `resort` / `example` / `close`, the
+  panels demo card since 18 Nov 2026; `map` too before then, from the
   "Explore Snowdesk" card), `map.help_menu.chosen` with `properties.choice`
-  (`welcome` / `help-mode` / `pages`, the "?" menu), and the example route
+  (`welcome` — "Show me the panels" — / `help-mode` / `pages`, the "?" menu), and the example route
   walkthrough's `map.example.opened`, `map.example.step_completed` with
   `properties.step` (`intro` / `drag` / `zoom` / `colours`),
   `map.example.exited` with the `step` it was left on,
@@ -477,7 +478,7 @@ below the table.
 | `static/js/map.js` — `window.pwaCommunityReportsOverlay` (SNOW-419, SNOW-658) | `map.community_reports.overlay_toggled` with `properties.visible` — emitted by the bridge's own `show()`/`hide()`, whatever drives them (the layers menu's "Field observations" row since SNOW-904) |
 | `static/js/map.js` (main IIFE, SNOW-419) | `map.community_reports.marker_tapped` with `properties.observation_type` — the `community-reports-point` layer's click handler, fired before the popup opens |
 | `static/js/routes.js` (SNOW-686, SNOW-764) | `map.route.created` (a successful upload to `routes:create`) / `map.route.deleted` (a panel row's Remove form returning 2xx) / `map.route.shared` (a share link minted, not sent) / `map.route.claimed` (a recipient's Save returning 2xx; `static/js/map.js` emits the same event for the map's own claim path). No file name, size, geometry, uuid or token on any of them |
-| `static/js/map_tour_offer.js` (SNOW-1230) | `map.welcome.chosen` with `properties.choice` — every answer to the "Explore Snowdesk" card |
+| `static/js/map_tour_offer.js` (SNOW-1230) | `map.welcome.chosen` with `properties.choice` — every choice on the panels demo card (the "Explore Snowdesk" card until 18 Nov 2026) |
 | `static/js/map_help_menu.js` (SNOW-1230) | `map.help_menu.chosen` with `properties.choice` — an item in the "?" menu |
 | `static/js/map_example_guide.js` (SNOW-1230) | `map.example.opened` (the example's route opened with `?example=1`) / `.step_completed` with `properties.step` / `.exited` with `properties.step` / `.finished` |
 | `static/js/map_resort_guide.js` (SNOW-1231) | `map.resort_guide.opened` with `properties.offseason` / `.step_completed` with `properties.step` / `.exited` with `properties.step` / `.finished` / `.pinned` |

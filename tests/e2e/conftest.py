@@ -134,15 +134,23 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+# Seeds a device that has already landed on help mode. Fixtures that build
+# their own browser context (``map_3d_page``) add it to that context too.
+_LANDED = (
+    "try { localStorage.setItem('snowdesk.map.tour-offer', 'dismissed'); } catch (_) {}"
+)
+
+
 @pytest.fixture(autouse=True)
 def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
-    """Start every e2e test with the tour offer already answered.
+    """Start every e2e test as a device that has already landed.
 
-    ``#map-tour-offer`` (SNOW-1117) slides in over the bottom-left of the map
-    once it settles, which a test clicking a map control a few seconds in
-    could find under its cursor. A returning visitor has long since answered
-    it, so seeding that is both the realistic default and the one that keeps
-    these tests testing what they claim to. (Its predecessor, the
+    A first visit lands on help mode once the map settles
+    (static/js/map_tour_offer.js; until 18 Nov 2026 the ``#map-tour-offer``
+    card, SNOW-1117), which takes every tap on a control a test makes a few
+    seconds in. A returning visitor has long since landed, so seeding that is
+    both the realistic default and the one that keeps these tests testing
+    what they claim to. (Its predecessor, the
     ``#home-intro`` welcome panel, needed the same treatment.)
 
     Tests whose subject *is* the offer opt out with
@@ -154,9 +162,7 @@ def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
     if "shows_tour_offer" in request.keywords:
         return
     page = request.getfixturevalue("page")
-    page.add_init_script(
-        "try { localStorage.setItem('snowdesk.map.tour-offer', 'dismissed'); } catch (_) {}"
-    )
+    page.add_init_script(_LANDED)
 
 
 @pytest.fixture()
@@ -608,6 +614,7 @@ def map_3d_page(
     context.route(
         re.compile(r"^https://s3\.amazonaws\.com/elevation-tiles-prod/"), elevation
     )
+    context.add_init_script(_LANDED)
     page = context.new_page()
     try:
         yield Map3dPage(page=page, live_server_url=live_server.url, account=account)

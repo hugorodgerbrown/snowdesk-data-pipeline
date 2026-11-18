@@ -5236,6 +5236,12 @@ html[data-route-drawing] #map-slopes-notice {
 
 .map-example-guide-eyebrow {
     margin: 0;
+    /* One line: "Find a resort · 1 of 3" broke after "1 of" in a narrow
+       card (18 Nov 2026). Exit keeps its room; the eyebrow gives way. */
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 0.08em;
@@ -5258,6 +5264,7 @@ html[data-route-drawing] #map-slopes-notice {
 }
 
 .map-example-guide-exit {
+    flex-shrink: 0;
     color: rgba(255, 255, 255, 0.7);
 }
 
@@ -5585,6 +5592,10 @@ html[data-route-drawing] #map-slopes-notice {
 .search-resort-guide-lead .map-resort-guide-lead {
     position: static;
     box-shadow: none;
+    /* As wide as the dropdown it sits in, not the route column the
+       floating bar takes from 640px (18 Nov 2026: in a narrower dropdown
+       that width squeezed the card and wrapped its step count). */
+    width: auto;
 }
 
 .map-example-finish-btn[hidden] {
