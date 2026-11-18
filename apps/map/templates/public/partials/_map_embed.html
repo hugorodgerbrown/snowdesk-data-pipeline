@@ -80,6 +80,8 @@ Optional context:
     data-major-regions-url="{% url 'api:major_regions_geojson' %}"
     data-sub-regions-url="{% url 'api:sub_regions_geojson' %}"
     data-ratings-url="{% url 'api:ratings' %}"
+    {# SNOW-1529: SLF's sub-levels, the dots and the label suffix. #}
+    data-rating-subdivisions-url="{% url 'api:rating_subdivisions' %}"
     data-resorts-url="{% url 'api:resorts_by_region' %}"
     data-resorts-geojson-url="{% url 'api:resorts_geojson' %}"
     {# SNOW-1098: the region sheet's body, read by map_region_sheet.js.       #}

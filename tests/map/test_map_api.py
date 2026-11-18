@@ -310,6 +310,140 @@ def test_ratings_vary_no_cookie_with_analytics_enabled() -> None:
     assert "Cookie" not in vary
 
 
+# ---------------------------------------------------------------------------
+# rating subdivisions (SNOW-1529)
+# ---------------------------------------------------------------------------
+
+
+def _make_subdivisions_fixture() -> None:
+    """Create CH rows carrying "+", "-", "=" and blank, and an FR row."""
+    ch_major = MajorRegionFactory.create(prefix="CH-4", country="CH")
+    ch_sub = SubRegionFactory.create(prefix="CH-41", major=ch_major)
+    regions = [
+        MicroRegionFactory.create(
+            region_id=f"CH-411{n}", slug=f"ch-411{n}", subregion=ch_sub
+        )
+        for n in range(4)
+    ]
+    fr_major = MajorRegionFactory.create(prefix="FR-1", country="FR")
+    fr_sub = SubRegionFactory.create(prefix="FR-1A", major=fr_major)
+    region_fr = MicroRegionFactory.create(
+        region_id="FR-01", slug="fr-01", subregion=fr_sub
+    )
+    for region, suffix in zip(regions, ["+", "-", "=", ""], strict=True):
+        RegionDayRatingFactory.create(
+            region=region,
+            date=_RATINGS_DAY_ONE,
+            max_rating=RegionDayRating.Rating.CONSIDERABLE,
+            max_subdivision=suffix,
+        )
+    RegionDayRatingFactory.create(
+        region=regions[0],
+        date=_RATINGS_DAY_TWO,
+        max_rating=RegionDayRating.Rating.MODERATE,
+        max_subdivision="-",
+    )
+    RegionDayRatingFactory.create(
+        region=region_fr,
+        date=_RATINGS_DAY_ONE,
+        max_rating=RegionDayRating.Rating.LOW,
+        max_subdivision="+",
+    )
+
+
+@pytest.mark.django_db
+def test_rating_subdivisions_empty_when_no_day_ratings() -> None:
+    """No RegionDayRating rows → empty dict."""
+    response = Client().get(reverse("api:rating_subdivisions"))
+    assert response.status_code == 200
+    assert response.json() == {}
+
+
+@pytest.mark.django_db
+def test_rating_subdivisions_sends_each_suffix_verbatim_and_omits_blank() -> None:
+    """A suffix goes out as stored ("=" too); a blank suffix is left out."""
+    _make_subdivisions_fixture()
+    response = Client().get(reverse("api:rating_subdivisions"))
+    assert response.status_code == 200
+    data = response.json()
+    assert data == {
+        "2026-01-15": {
+            "CH-4110": "+",
+            "CH-4111": "-",
+            "CH-4112": "=",
+            "FR-01": "+",
+        },
+        "2026-01-16": {"CH-4110": "-"},
+    }
+
+
+@pytest.mark.django_db
+def test_rating_subdivisions_date_and_country_filter() -> None:
+    """?d= and ?country= narrow the payload as on the ratings feed."""
+    _make_subdivisions_fixture()
+    response = Client().get(
+        reverse("api:rating_subdivisions") + "?d=2026-01-15&country=CH"
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "2026-01-15": {"CH-4110": "+", "CH-4111": "-", "CH-4112": "="},
+    }
+
+
+@pytest.mark.django_db
+def test_rating_subdivisions_rejects_unknown_country() -> None:
+    """An unknown ?country= code returns 400."""
+    response = Client().get(reverse("api:rating_subdivisions") + "?country=zz")
+    assert response.status_code == 400
+    assert response.json()["error"] == "unknown country"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["not-a-date", "2026-13-99", "20260115"])
+def test_rating_subdivisions_rejects_malformed_date(bad: str) -> None:
+    """A malformed ?d= value returns 400."""
+    response = Client().get(reverse("api:rating_subdivisions") + f"?d={bad}")
+    assert response.status_code == 400
+    assert response.json()["error"] == "malformed date"
+
+
+@pytest.mark.django_db
+def test_rating_subdivisions_cache_hit_avoids_db_on_second_call() -> None:
+    """The second call for one key is served from the server-side cache."""
+    _make_subdivisions_fixture()
+    client = Client()
+    url = reverse("api:rating_subdivisions") + "?d=2026-01-15&country=ch"
+    first = client.get(url)
+    with patch("apps.map.api._build_subdivisions_payload") as mock_build:
+        second = client.get(url)
+        mock_build.assert_not_called()
+    assert second.json() == first.json()
+
+
+@pytest.mark.django_db
+def test_rating_subdivisions_headers_match_the_ratings_feed() -> None:
+    """Public 300 s cache, freshness headers, Vary without Cookie."""
+    _make_subdivisions_fixture()
+    response = Client().get(reverse("api:rating_subdivisions"))
+    cc = response.get("Cache-Control", "")
+    assert "public" in cc
+    assert "max-age=300" in cc
+    assert "X-Data-Generated-At" in response
+    assert int(response["X-Data-Unsafe-After"]) > int(response["X-Data-Max-Age"])
+    vary = response.get("Vary", "")
+    assert "Accept-Encoding" in vary
+    assert "Cookie" not in vary
+
+
+@pytest.mark.django_db
+def test_map_page_carries_the_rating_subdivisions_url() -> None:
+    """The #map element hands the feed's URL to map.js."""
+    response = Client().get(reverse("public:map"))
+    assert response.status_code == 200
+    expected = f'data-rating-subdivisions-url="{reverse("api:rating_subdivisions")}"'
+    assert expected in response.content.decode()
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "url_name",
