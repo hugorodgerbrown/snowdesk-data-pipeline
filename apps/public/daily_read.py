@@ -733,7 +733,7 @@ def _present_ticks(total: int) -> list[dict[str, Any]]:
 
 def _provider_label(source: str, stored: datetime.datetime, day: datetime.date) -> str:
     """
-    Return a provider's header chip ("SLF · read 06:12 today").
+    Return a provider's header chip ("SLF · updated 06:12 today").
 
     Args:
         source: A ``Bulletin.Source`` value.
@@ -749,11 +749,11 @@ def _provider_label(source: str, stored: datetime.datetime, day: datetime.date) 
     local = stored.astimezone(ALERT_TZ)
     name = PROVIDER_NAMES.get(source, source)
     if local.date() == day:
-        return _("%(provider)s · read %(time)s today") % {
+        return _("%(provider)s · updated %(time)s today") % {
             "provider": name,
             "time": local.strftime("%H:%M"),
         }
-    return _("%(provider)s · read %(time)s, %(date)s") % {
+    return _("%(provider)s · updated %(time)s, %(date)s") % {
         "provider": name,
         "time": local.strftime("%H:%M"),
         "date": dateformat.format(local, "j M"),

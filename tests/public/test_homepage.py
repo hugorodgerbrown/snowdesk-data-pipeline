@@ -313,7 +313,7 @@ class TestDailyRead:
         card = card[: card.index("</section>")]
         assert "Highest danger level today: High" in card
         providers = card[card.index('data-testid="daily-read-providers"') :]
-        assert re.search(r"SLF · read \d\d:\d\d today", providers)
+        assert re.search(r"SLF · updated \d\d:\d\d today", providers)
         assert "Avalanche danger · 14 days" in card
         assert card.count('data-testid="daily-read-day"') == 14
         assert "Avalanche danger · 7 days" in card
