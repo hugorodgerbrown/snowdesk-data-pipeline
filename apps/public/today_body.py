@@ -48,7 +48,7 @@ from apps.bulletins.services.alert_wording import (
     trend,
 )
 from apps.bulletins.services.bulletin_change import BulletinState, summarise_change
-from apps.public.bulletin_panels import problem_cards_for_bulletin
+from apps.public.bulletin_panels import headline_tile, problem_cards_for_bulletin
 from apps.regions.models import MicroRegion
 
 logger = logging.getLogger(__name__)
@@ -237,7 +237,7 @@ def _card(
         return card
     previous = alerts_service.day_state(region, day - datetime.timedelta(days=1))
     card.update(
-        rating=_tile(current),
+        rating=_tile(bulletin, current),
         level=level_word(current),
         trend=trend(summarise_change(previous, current)) if previous else "",
         problems=_problems(bulletin),
@@ -284,11 +284,25 @@ def _problems(bulletin: Bulletin) -> list[dict[str, Any]]:
     return out
 
 
-def _tile(state: BulletinState) -> dict[str, str]:
-    """Return what ``_danger_tile.html`` reads, from a bulletin state."""
-    return {
+def _tile(bulletin: Bulletin, state: BulletinState) -> dict[str, Any]:
+    """
+    Return what ``_danger_tile.html`` reads for a card's bulletin.
+
+    The sub-rating comes off the render model as the provider sent it, so
+    SLF's "3=" reads "3=" and a provider with none reads a bare "3". The
+    alert state is no source for it: it folds "=" into none for comparison.
+
+    Args:
+        bulletin: The card's authoritative bulletin.
+        state: Its alert state, the fallback for an unrated bulletin.
+
+    Returns:
+        ``max_rating`` and ``max_subdivision``.
+
+    """
+    return headline_tile(bulletin.render_model or {}) or {
         "max_rating": state.rating or "no_rating",
-        "max_subdivision": state.subdivision if state.subdivision in ("+", "-") else "",
+        "max_subdivision": "",
     }
 
 

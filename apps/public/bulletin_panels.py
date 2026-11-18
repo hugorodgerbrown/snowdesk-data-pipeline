@@ -744,13 +744,15 @@ def build_bulletin_body(
 _CHANGED_TAG = _("Conditions changed")
 
 
-def _since_tile(render_model: dict[str, Any]) -> dict[str, Any] | None:
+def headline_tile(render_model: dict[str, Any]) -> dict[str, Any] | None:
     """
     Return a bulletin's headline level in the shape ``_danger_tile.html`` reads.
 
     Read off the render model, not the alert state: the state folds SLF's
     neutral sub-rating ("=") into none so that it never counts as a move,
-    while the tile shows it as the problem cards below do ("3=").
+    while the tile shows it as the problem cards below do ("3="). The
+    sub-rating is shown exactly as the provider sent it, never inferred.
+    Used by the "Since" strip and by Today's cards (``today_body._tile``).
 
     Args:
         render_model: A bulletin's render model.
@@ -891,8 +893,8 @@ def _since_strip(
         "heading": _("Since %(day)s") % {"day": date_format(previous_date, "l")},
         "direction": direction,
         "summary": summary,
-        "previous_tile": _since_tile(previous_model),
-        "current_tile": _since_tile(render_model),
+        "previous_tile": headline_tile(previous_model),
+        "current_tile": headline_tile(render_model),
         "rows": _since_rows(change),
         # A level move with the same problems must not read "no change to
         # the level" under two different tiles.
