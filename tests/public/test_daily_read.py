@@ -430,7 +430,7 @@ class TestPresentation:
         assert columns[0]["segments"] == []
 
     def test_day_and_month_labels(self) -> None:
-        """Every day by its date; the month under the first and on the 1st."""
+        """Every day as dd; dd/mm on the first day, the phone's first day and a 1st."""
         c = country(
             history=tuple(
                 DayColumn(
@@ -443,18 +443,22 @@ class TestPresentation:
         )
         columns = present(c)["countries"][0]["columns"]
 
-        assert [col["day_label"] for col in columns[:3]] == ["25", "26", "27"]
-        assert [col["month_label"] for col in columns if col["month_label"]] == [
-            "Nov",
-            "Dec",
+        # dd/mm on the first day and on the 1st, so the axis is one line.
+        assert [col["day_label"] for col in columns[:3]] == ["25/11", "26", "27"]
+        assert [col["day_label"] for col in columns if "/" in col["day_label"]] == [
+            "25/11",
+            "01/12",
         ]
-        # A phone starts at the seventh-last day (2 Dec), so its month label
-        # sits there, and a 1st inside the phone's week would get one too.
-        assert [
-            (col["day_label"], col["phone_month_label"])
-            for col in columns
-            if col["phone_month_label"]
-        ] == [("02", "Dec")]
+        # A phone starts at the seventh-last day (2 Dec), so the month sits there.
+        assert [col["phone_day_label"] for col in columns[-7:]] == [
+            "02/12",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
+        ]
 
     def test_the_key_adds_a_higher_level_only_when_shown(self) -> None:
         """Low to Considerable always; High once a column shows it."""

@@ -626,6 +626,21 @@ def _chart_label(read: CountryRead, label: str) -> str:
     }
 
 
+def _date_label(day: datetime.date, with_month: bool) -> str:
+    """
+    Return a column's date label: ``dd``, or ``dd/mm`` where a month starts.
+
+    Args:
+        day: The column's date.
+        with_month: Whether this column carries the month.
+
+    Returns:
+        "04/11" or "05".
+
+    """
+    return f"{day.day:02d}/{day.month:02d}" if with_month else f"{day.day:02d}"
+
+
 def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
     """
     Return the chart's columns with their geometry, oldest first.
@@ -634,11 +649,11 @@ def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
         read: One country's read.
 
     Returns:
-        ``[{date, day_label, month_label, phone_month_label, is_today, recent,
-        pie, segments, snow, snow_pct}]``. ``recent`` marks the last seven
-        days, the ones a phone shows in both the slim line and the chart, and
-        ``phone_month_label`` is the month label a phone puts on the first of
-        them; ``pie`` is the day's ``conic-gradient``.
+        ``[{date, day_label, phone_day_label, is_today, recent, pie,
+        segments, snow, snow_pct}]``. ``recent`` marks the last seven days,
+        the ones a phone shows in both the slim line and the chart, and
+        ``phone_day_label`` is the label a phone puts on each, with the month
+        on the first of them; ``pie`` is the day's ``conic-gradient``.
         ``segments`` run lowest level first, each ``{level, count, pct}`` of
         the column's height; the rest of the column is empty.
 
@@ -655,11 +670,10 @@ def _present_columns(read: CountryRead) -> list[dict[str, Any]]:
         columns.append(
             {
                 "date": column.date,
-                "day_label": f"{column.date.day:02d}",
-                "month_label": dateformat.format(column.date, "M") if first else "",
-                "phone_month_label": (
-                    dateformat.format(column.date, "M") if phone_first else ""
-                ),
+                # dd/mm on the chart's first day and on a 1st, dd elsewhere, so
+                # the date axis stays one line (Hugo, 18 Nov 2026).
+                "day_label": _date_label(column.date, first),
+                "phone_day_label": _date_label(column.date, phone_first),
                 "is_today": index == len(read.history) - 1,
                 "recent": index >= len(read.history) - PHONE_DAYS,
                 "pie": _pie(column.levels, read.region_total),

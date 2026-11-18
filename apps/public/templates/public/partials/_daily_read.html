@@ -232,19 +232,12 @@ Context:
                                         </div>
                                         {# The date axis sits between the danger bars and the new-snow #}
                                         {# strip, which hangs down from it (Hugo, 18 Nov 2026).         #}
-                                        <div class="daily-chart__dates text-center">
-                                            <div class="font-mono text-meta {% if column.is_today %}font-semibold text-text-1{% else %}text-text-3{% endif %}">
+                                        <div class="daily-chart__dates text-center font-mono text-meta whitespace-nowrap {% if column.is_today %}font-semibold text-text-1{% else %}text-text-3{% endif %}">
+                                            {% if column.phone_day_label == column.day_label %}
                                                 {{ column.day_label }}
-                                            </div>
-                                            {% if column.phone_month_label %}
-                                                <div class="text-meta text-text-3 md:hidden">
-                                                    {{ column.phone_month_label }}
-                                                </div>
-                                            {% endif %}
-                                            {% if column.month_label %}
-                                                <div class="text-meta text-text-3 hidden md:block">
-                                                    {{ column.month_label }}
-                                                </div>
+                                            {% else %}
+                                                <span class="md:hidden">{{ column.phone_day_label }}</span>
+                                                <span class="hidden md:inline">{{ column.day_label }}</span>
                                             {% endif %}
                                         </div>
                                         <div class="daily-chart__snow-track">
