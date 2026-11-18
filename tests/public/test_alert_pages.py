@@ -125,6 +125,14 @@ class TestSinceStrip:
             content,
         )
 
+    def test_level_only_move_says_the_problems_held(
+        self, client: Client, region: Any
+    ) -> None:
+        """A level move with the same problems never claims the level held."""
+        content = _sheet(client, region)
+        assert "No change to the problems." in content
+        assert "No change to the level or the problems." not in content
+
     def test_held_level_still_shows_both_tiles(self, client: Client, db: Any) -> None:
         """A held level draws both tiles and the held mark (Hugo, 2026-11-18)."""
         held = MicroRegionFactory.create()

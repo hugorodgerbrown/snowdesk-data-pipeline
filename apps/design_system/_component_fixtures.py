@@ -2134,7 +2134,7 @@ SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
             "previous_tile": {"max_rating": "considerable", "max_subdivision": "+"},
             "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
             "rows": [],
-            "quiet_text": "No change to the level or the problems.",
+            "quiet_text": "No change to the problems.",
         },
     },
     {

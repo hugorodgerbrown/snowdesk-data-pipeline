@@ -905,7 +905,13 @@ def _since_strip(
         "previous_tile": _since_tile(previous_model),
         "current_tile": _since_tile(render_model),
         "rows": _since_rows(change),
-        "quiet_text": _("No change to the level or the problems."),
+        # A level move with the same problems must not read "no change to
+        # the level" under two different tiles.
+        "quiet_text": (
+            _("No change to the level or the problems.")
+            if direction == "held"
+            else _("No change to the problems.")
+        ),
     }
 
 

@@ -24,7 +24,10 @@ Parameters:
     rows          : list[dict] — ``problem_type``, ``name``, ``status``
                                  (new / changed / gone) and ``tag``; empty
                                  for a day that moved nothing.
-    quiet_text    : str        — what to say when ``rows`` is empty.
+    quiet_text    : str        — what to say when ``rows`` is empty: "No
+                                 change to the level or the problems.", or
+                                 "No change to the problems." when only
+                                 the level moved.
 {% endcomment %}
 <div
     class="mb-4 rounded-card border border-border bg-card px-4 py-3"
@@ -34,7 +37,6 @@ Parameters:
     <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2 min-w-0">
             {% include "includes/_eyebrow.html" with text=heading tag="p" only %}
-            <span class="text-text-3" aria-hidden="true">•</span>
             {% if direction == "up" %}
                 <span
                     class="text-status-error-text text-sm leading-none"
