@@ -81,9 +81,12 @@ admin rather than in code. The scheduled sender is behind the
   2026-10-30: the night before you go, you want the bulletin). A pin's
   quiet day logged `SKIPPED` before the trip was saved does not count as
   the trip's alert. An update
-  to a day already told sends in either mode when the level moved or a
-  problem came or went. A reissue a reader
-  could not tell apart (same fingerprint) never sends.
+  to a day already told (a morning or unscheduled reissue) sends in
+  `NEW_BULLETIN` whenever it reads differently from what was last told,
+  and in `CHANGES` only when the level moved or a problem came or went
+  (Hugo, 2026-11-16, after SLF's unscheduled morning update went untold).
+  A reissue a reader could not tell apart (same fingerprint) never sends,
+  and neither does one whose logged state can no longer be read.
 - **Cold (Hugo, 2026-11-12).** Every alert reads the same, whatever
   fired: the title "New avalanche bulletin", the body "Bulletin released
   at 17:00 by SLF." (`release_line`, the bulletins' `source` and
