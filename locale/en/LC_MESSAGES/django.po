@@ -11293,3 +11293,9 @@ msgstr ""
 
 msgid "Django admin"
 msgstr ""
+
+msgid "Some map symbols didn't load."
+msgstr ""
+
+msgid "Some map symbols didn't load. They'll come back when you're online."
+msgstr ""
