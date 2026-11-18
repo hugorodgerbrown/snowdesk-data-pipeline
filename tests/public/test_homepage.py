@@ -317,9 +317,10 @@ class TestDailyRead:
         assert "Avalanche danger · 14 days" in card
         assert card.count('data-testid="daily-read-day"') == 14
         assert "Avalanche danger · 7 days" in card
-        hint = card[card.index("<abbr") : card.index("</abbr>")]
-        assert 'title="Number of regions at each level / recording new snow"' in hint
-        assert card.count("Number of regions at each level") == 1
+        assert 'popovertarget="daily-read-hint-CH"' in card
+        hint = card[card.index('id="daily-read-hint-CH"') :]
+        assert "how many regions the provider rated at each danger level" in hint
+        assert "Number of regions at each level" not in card
         # A phone shows the last seven days, as the slim line does.
         assert card.count("min-w-0 hidden md:block") == 7
         assert card.count("data-today") == 2  # the line's pie and the column

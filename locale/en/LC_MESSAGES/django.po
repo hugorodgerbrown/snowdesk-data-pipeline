@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-18 14:18+0000\n"
+"POT-Creation-Date: 2026-11-18 15:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2759,6 +2759,9 @@ msgstr ""
 msgid "Read the map"
 msgstr ""
 
+msgid "Find"
+msgstr ""
+
 msgid "Move"
 msgstr ""
 
@@ -2798,28 +2801,10 @@ msgid ""
 "the selected region’s danger."
 msgstr ""
 
-msgid "Find your way"
+msgid "Search"
 msgstr ""
 
-msgid ""
-"Search a region or resort by name. Locate centres the map on you. The number "
-"is your zoom: tap it to see what appears as you go closer."
-msgstr ""
-
-msgid "North"
-msgstr ""
-
-msgid "The needle points north. Tap it to turn the map back to north."
-msgstr ""
-
-msgid ""
-"Tap 3D, or tilt with two fingers, to lift the mountains into relief. Tap 2D "
-"to lay the map flat again. When 3D is greyed out, tap it to see why."
-msgstr ""
-
-msgid ""
-"Switch the base map, choose what is drawn over it, and set how strongly the "
-"danger colours show."
+msgid "Find a region, resort or summit by name, and the map flies there."
 msgstr ""
 
 msgid "Five lists of what you have saved."
@@ -2841,6 +2826,27 @@ msgid "<b>Observations</b> report what you see"
 msgstr ""
 
 msgid "<b>Downloads</b> maps you keep for use offline"
+msgstr ""
+
+msgid "Zoom and north"
+msgstr ""
+
+msgid ""
+"The number is your zoom: tap it to see what appears as you go closer. The "
+"needle points north: tap it to turn the map back to north."
+msgstr ""
+
+msgid "Centre the map on where you are."
+msgstr ""
+
+msgid ""
+"Switch the base map, choose what is drawn over it, and set how strongly the "
+"danger colours show."
+msgstr ""
+
+msgid ""
+"Tap 3D, or tilt with two fingers, to lift the mountains into relief. Tap 2D "
+"to lay the map flat again. When 3D is greyed out, tap it to see why."
 msgstr ""
 
 msgid "Help is always here"
@@ -2867,33 +2873,28 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
-msgid "Explore Snowdesk"
+msgid "What the panels show"
 msgstr ""
 
-msgid ""
-"Find somewhere you ski, or try an example route to see what Snowdesk can "
-"tell you."
+msgid "Open a sample panel to see each part of it explained."
 msgstr ""
 
-msgid "Find somewhere you ski to see what Snowdesk can tell you."
+msgid "A region"
 msgstr ""
 
-msgid "Find a resort"
+msgid "Its avalanche bulletin: the danger level and each problem."
 msgstr ""
 
-msgid "See its avalanche bulletin and weather."
+msgid "A resort"
 msgstr ""
 
-msgid "Explore an example route"
+msgid "Its region's danger and the weather."
 msgstr ""
 
-msgid "See terrain and conditions along a ski tour."
+msgid "A route"
 msgstr ""
 
-msgid "Explore the map"
-msgstr ""
-
-msgid "Browse without guidance."
+msgid "Terrain and conditions along an example ski tour."
 msgstr ""
 
 msgid "3D is experimental"
@@ -3378,6 +3379,9 @@ msgstr ""
 msgid "Continue with email to upload"
 msgstr ""
 
+msgid "Find a resort"
+msgstr ""
+
 #, python-format
 msgid "Example route · %%(n)s of %%(count)s"
 msgstr ""
@@ -3390,25 +3394,19 @@ msgstr ""
 msgid "Back to today · %%(date)s"
 msgstr ""
 
-msgid "Show me around again"
-msgstr ""
-
-msgid "Find a resort, or explore the example route."
-msgstr ""
-
 msgid "What is everything on the map?"
 msgstr ""
 
 msgid "Name every control, then tap one to see what it does."
 msgstr ""
 
+msgid "Show me the panels"
+msgstr ""
+
+msgid "A region, a resort and a route, each part explained."
+msgstr ""
+
 msgid "What the colours and marks mean."
-msgstr ""
-
-msgid "Show map demo"
-msgstr ""
-
-msgid "Pull the map apart into its layers."
 msgstr ""
 
 msgid "Test 3D on this device"
@@ -3512,9 +3510,6 @@ msgstr ""
 msgid "Step through the days, or press play to watch the danger change."
 msgstr ""
 
-msgid "Search"
-msgstr ""
-
 msgid "Find a region or resort by name and go straight to it."
 msgstr ""
 
@@ -3592,6 +3587,12 @@ msgstr ""
 
 msgid ""
 "The danger scale, what each mark means, and where the map data comes from."
+msgstr ""
+
+msgid "North"
+msgstr ""
+
+msgid "The needle points north. Tap it to turn the map back to north."
 msgstr ""
 
 msgid "Show the map"
@@ -4966,25 +4967,7 @@ msgstr ""
 msgid "upper end of the band"
 msgstr ""
 
-msgid "Aspect changed"
-msgstr ""
-
-msgid "Elevation changed"
-msgstr ""
-
-msgid "Rating changed"
-msgstr ""
-
-msgid "Aspect and elevation changed"
-msgstr ""
-
-msgid "Aspect and rating changed"
-msgstr ""
-
-msgid "Elevation and rating changed"
-msgstr ""
-
-msgid "Aspect, elevation and rating changed"
+msgid "Conditions changed"
 msgstr ""
 
 msgid "New"
@@ -8523,13 +8506,17 @@ msgstr ""
 msgid "Show the last 14 days"
 msgstr ""
 
-msgid "Number of regions at each level / recording new snow"
-msgstr ""
-
 msgid "Avalanche danger · 7 days"
 msgstr ""
 
 msgid "Avalanche danger · 14 days"
+msgstr ""
+
+#, python-format
+msgid ""
+"Each column is one day, and its height is all %(total)s regions. The colours "
+"show how many regions the provider rated at each danger level, and the blue "
+"strip under the dates how many recorded new snow."
 msgstr ""
 
 msgid "Every level is the provider's own. Read the bulletin before you go."
@@ -9733,6 +9720,9 @@ msgid "Upload routes as GPX files."
 msgstr ""
 
 msgid "Routes can be recorded with smart devices from e.g. Garmin, Suunto."
+msgstr ""
+
+msgid "Explore an example route"
 msgstr ""
 
 #, python-format
