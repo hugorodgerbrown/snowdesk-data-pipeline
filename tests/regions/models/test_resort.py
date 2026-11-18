@@ -4,7 +4,8 @@ tests/regions/models/test_resort.py — Tests for the Resort model.
 Covers model creation, ordering, string representation, cascade
 deletion, natural key support on MicroRegion, importing the curated sheet,
 the SNOW-796 stored ``slug`` (minted once, never regenerated, suffixed on a
-collision) and ``get_absolute_url``.
+collision), ``get_absolute_url`` and the SNOW-1509 ``country`` property
+and blank canton.
 
 The sheet assertions read ``apps/regions/data/resorts.tsv`` directly.
 SNOW-817 made it the only file that describes a resort — ``resorts.json``
@@ -29,6 +30,7 @@ from tests.factories import (
     MicroRegionFactory,
     ResortFactory,
     ResortLocationFactory,
+    non_swiss_micro_region,
 )
 
 SHEET_PATH = Path("apps/regions/data/resorts.tsv")
@@ -165,6 +167,21 @@ class TestResortModel:
         """A blank season value passes full_clean() (SNOW-500)."""
         resort = ResortFactory.create(typical_season_open="")
         resort.full_clean()
+
+
+@pytest.mark.django_db
+class TestResortCountry:
+    """Resort.country reads the region's major region (SNOW-1509)."""
+
+    def test_a_swiss_resort_is_in_ch(self) -> None:
+        """The default factory chain is Swiss."""
+        assert ResortFactory.create().country == "CH"
+
+    def test_a_tyrolean_resort_is_in_at_with_no_canton(self) -> None:
+        """A non-Swiss resort reads its country and validates with a blank canton."""
+        resort = ResortFactory.create(region=non_swiss_micro_region(), canton="")
+        resort.full_clean(validate_unique=False, validate_constraints=False)
+        assert resort.country == "AT"
 
 
 @pytest.mark.django_db

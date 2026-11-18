@@ -8,6 +8,8 @@ Covers:
   - A compound code renders each part, joined by " / ".
   - Lower case and stray whitespace are tolerated.
   - An unknown code falls back to the code itself; an empty code is "".
+  - ``area_label`` names a Swiss resort's canton and a non-Swiss resort's
+    EAWS major region (SNOW-1509).
 """
 
 from __future__ import annotations
@@ -17,7 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from apps.regions.cantons import CANTON_NAMES, canton_label
+from apps.regions.cantons import CANTON_NAMES, area_label, canton_label
+from tests.factories import ResortFactory, non_swiss_micro_region
 
 _RESORT_SHEET = (
     Path(__file__).resolve().parent.parent.parent
@@ -74,3 +77,30 @@ def test_an_unknown_code_falls_back_to_itself() -> None:
 def test_an_empty_code_is_empty() -> None:
     """No canton, no label."""
     assert canton_label("") == ""
+
+
+@pytest.mark.django_db
+class TestAreaLabel:
+    """area_label: the canton in Switzerland, the major region elsewhere."""
+
+    def test_a_swiss_resort_is_named_by_its_canton(self) -> None:
+        """A CH resort's area is its canton's name, not its major region's."""
+        resort = ResortFactory.create(canton="VS")
+        assert area_label(resort) == "Valais"
+
+    def test_a_non_swiss_resort_is_named_by_its_major_region(self) -> None:
+        """An AT resort's area is the major region's English name."""
+        resort = ResortFactory.create(region=non_swiss_micro_region(), canton="")
+        assert area_label(resort) == "Tyrol"
+
+    def test_a_major_region_without_an_english_name_uses_its_own(self) -> None:
+        """A blank ``name_en`` falls back to the native name."""
+        region = non_swiss_micro_region(
+            country="IT", major_prefix="IT-23", name_en="Aosta"
+        )
+        major = region.subregion.major
+        major.name_en = ""
+        major.name_native = "Valle d'Aosta"
+        major.save()
+        resort = ResortFactory.create(region=region, canton="")
+        assert area_label(resort) == "Valle d'Aosta"
