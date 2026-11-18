@@ -1,8 +1,8 @@
 ---
 name: dependency-audits-run-on-a-schedule-not-on-every-pr
-description: Why pip-audit and npm audit run in dependency-audit.yml (daily, on dependency or VERSION diffs) and not on every PR
+description: Why dependency-audit.yml runs pip-audit and npm audit daily and on dependency diffs, not every PR; VERSION, bin/npm-audit ignores
 status: current
-last-reviewed: 2026-10-24
+last-reviewed: 2026-11-18
 ---
 
 # Dependency audits run on a schedule, not on every PR
@@ -11,9 +11,10 @@ last-reviewed: 2026-10-24
 pip-audit gate, and `Dependency audit (dev + npm)`) live in
 `.github/workflows/dependency-audit.yml` (SNOW-1209). They run daily at 06:00
 UTC, on manual dispatch, and on any PR or push whose diff touches `uv.lock`,
-`pyproject.toml`, `package.json`, `package-lock.json`, `tox.ini`, `VERSION`
-or the workflow itself. Any other PR runs the workflow, but its audit jobs
-skip. A failed scheduled or dispatched run opens one GitHub issue labelled
+`pyproject.toml`, `package.json`, `package-lock.json`, `tox.ini`,
+`bin/npm-audit` or the workflow itself. A diff touching `VERSION` (a release)
+runs `Security audit` only (SNOW-1528). Any other PR runs the workflow, but
+its audit jobs skip. A failed scheduled or dispatched run opens one GitHub issue labelled
 `dependency-audit` (or comments on the open one), and the next green run
 closes it. SAST and gitleaks stay per-PR in `security-audit.yml`.
 
@@ -30,7 +31,18 @@ context exactly as the docs-only skip does (SNOW-481). So `Security audit`
 stays required on both rulesets, and no ruleset edit was needed. `VERSION`
 is in the trigger list so that a release PR and its merge push audit the
 tree being shipped: the "Release branch" ruleset still reads a fresh runtime
-audit, never a skip.
+audit, never a skip. It used to start the dev + npm audit too, and so every
+dev-only npm advisory turned the next release PR red for a fix that was never
+the release's (SNOW-1528). That job is detection only, and the daily run
+already reports what it finds, so it now leaves releases alone.
+
+`npm audit` has no ignore list, so `tox -e audit-dev` runs it through
+`bin/npm-audit`, which takes `--ignore GHSA-…` and fails on any other
+advisory. An ignore is for an advisory with no fixed release to upgrade or
+override to, and carries a reason and a removal condition in `tox.ini`, as
+the pip-audit ignores do. The script fails when an ignored advisory stops
+being reported, so an ignore cannot outlive its fix. Dependabot's weekly npm
+PR keeps the rest of the tree current.
 
 The issue exists because a red scheduled run nobody reads is how the
 gitleaks cron stayed red for four weeks (SNOW-599).
@@ -38,7 +50,7 @@ gitleaks cron stayed red for four weeks (SNOW-599).
 **Consequences.**
 
 - An advisory published between releases blocks nothing until the next
-  release PR or dependency change. The daily issue is what surfaces it, so
+  release PR or dependency change, and a dev or npm one never blocks a release. The daily issue is what surfaces it, so
   treat an open `dependency-audit` issue as blocking the next release.
 - Do not rename the `Security audit` job. Its name is the ruleset's
   required context.
