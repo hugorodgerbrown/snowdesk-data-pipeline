@@ -248,6 +248,9 @@ const getSeasonRatings = () => {
 // again. The sub-levels refine the level; losing them must not lose it.
 let RATING_SUBDIVISIONS_URL = null;
 let SEASON_SUBDIVISIONS_PROMISE = null;
+// The resolved season payload, once it has landed, so a scrub or timelapse
+// frame applies its day synchronously instead of through a promise tick.
+let SEASON_SUBDIVISIONS = null;
 
 const getSeasonSubdivisions = () => {
   if (SEASON_SUBDIVISIONS_PROMISE !== null) return SEASON_SUBDIVISIONS_PROMISE;
@@ -256,6 +259,10 @@ const getSeasonSubdivisions = () => {
     .then((resp) => {
       if (!resp.ok) throw new Error('rating subdivisions fetch failed');
       return resp.json();
+    })
+    .then((season) => {
+      SEASON_SUBDIVISIONS = season || {};
+      return SEASON_SUBDIVISIONS;
     })
     .catch(() => {
       if (SEASON_SUBDIVISIONS_PROMISE === promise) SEASON_SUBDIVISIONS_PROMISE = null;
@@ -373,10 +380,11 @@ let SUBGRADE_FRAME = {};
  * Called wherever a day's ratings are painted: ``repaintRegionsForDate``
  * (scrubber, timelapse, day nav, a basemap swap) and the cold boot. With a
  * ``frame`` (the boot's single-day fetch) it applies at once; without one
- * it reads the season feed and applies when that lands, unless another day
- * has been painted meanwhile. Moving to a different day clears the old
- * day's dots straight away, so they never sit on the wrong day's colours
- * while the feed is in flight.
+ * it reads the season feed: at once when the payload is already in hand
+ * (every frame after the first), else when it lands, unless another day
+ * has been painted meanwhile. Only while the feed is still in flight does
+ * a different day clear the old day's dots first, so they never sit on
+ * the wrong day's colours.
  *
  * @param {?string} dayIso The day painted, or null for none.
  * @param {Object<string, string>} [frame] That day's region id → suffix.

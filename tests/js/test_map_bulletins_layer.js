@@ -575,3 +575,25 @@ describe('the 3D view repaints the danger fill as a wash (SNOW-1452)', () => {
     expect(mapStub.getMinZoomOf('regions-edge')).toBe(9);
   });
 });
+
+describe('the sub-level layer without its dot images (SNOW-1529 review)', () => {
+  it('is left out, rather than naming images that were never registered', async () => {
+    localStorage.clear();
+    buildFixture();
+    const stub = stubMapLibre();
+    vi.resetModules();
+    await import('../../static/js/basemap_download_core.js');
+    await import('../../static/js/search_core.js');
+    await import('../../static/js/choropleth_core.js');
+    loadMapBundle();
+    const dotCore = self.pwaDotCore;
+    delete self.pwaDotCore;
+    try {
+      for (const handler of stub.handlers.load || []) await handler();
+      expect(stub.getLayer('regions-fill')).toBeTruthy();
+      expect(stub.getLayer('regions-subgrade')).toBeNull();
+    } finally {
+      self.pwaDotCore = dotCore;
+    }
+  });
+});

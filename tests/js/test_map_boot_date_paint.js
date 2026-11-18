@@ -90,7 +90,15 @@ function stubMapLibre() {
   const layers = new Set();
   // SNOW-1529: the last data set on the dots' and the labels' sources.
   const sourceData = {};
-  const recorded = (id) => ({ setData: (data) => { sourceData[id] = data; } });
+  // Every setData, in order, and every feature-state write with its source.
+  const sourceWrites = [];
+  const stateWrites = [];
+  const recorded = (id) => ({
+    setData: (data) => {
+      sourceData[id] = data;
+      sourceWrites.push(id);
+    },
+  });
   const map = {
     on: (ev, a, b) => { (handlers[ev] ||= []).push(typeof a === 'function' ? a : b); },
     once: () => {},
@@ -115,6 +123,8 @@ function stubMapLibre() {
     setPaintProperty: () => {},
     setFilter: () => {},
     setFeatureState: (target, state) => {
+      stateWrites.push({ source: target.source, id: target.id, state });
+      if (target.source !== 'regions') return;
       featureState.set(target.id, { ...(featureState.get(target.id) || {}), ...state });
     },
     getFeatureState: (target) => featureState.get(target.id) || {},
@@ -144,6 +154,8 @@ function stubMapLibre() {
     resize: () => {},
     handlers,
     sourceData,
+    sourceWrites,
+    stateWrites,
   };
   globalThis.maplibregl = {
     Map: function () { return map; },
@@ -258,11 +270,28 @@ async function bootAt(url, fixtureOpts, { subdivisionsFail = false } = {}) {
   for (const f of (mapStub.sourceData['region-subgrades'] || { features: [] }).features) {
     dots[regionOf.get(f.id)] = f.properties.pattern;
   }
+  const readDots = () => {
+    const out = {};
+    for (const f of (mapStub.sourceData['region-subgrades'] || { features: [] }).features) {
+      out[regionOf.get(f.id)] = f.properties.pattern;
+    }
+    return out;
+  };
   const labels = ((mapStub.sourceData['region-labels'] || { features: [] }).features)
     .map((f) => f.properties.text)
     .sort();
-  return { painted, ratingsFetches, subdivisionFetches, dots, labels };
+  return { painted, ratingsFetches, subdivisionFetches, dots, labels, mapStub, readDots, byRegion };
 }
+
+/** Commit a day the way the calendar does, and let the repaint settle. */
+async function scrubTo(date) {
+  document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', { detail: { date } }));
+  await new Promise((r) => setTimeout(r, 50));
+}
+
+/** How many times the dots' source was given data since `from`. */
+const dotWrites = (mapStub, from) => mapStub.sourceWrites.slice(from)
+  .filter((id) => id === 'region-subgrades').length;
 
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -373,5 +402,41 @@ describe('the boot sub-level paint (SNOW-1529)', () => {
     });
     expect(dots).toEqual({});
     expect(labels).toEqual(['2 · CH-4113', '3 · CH-4115', '4 · CH-4114']);
+  });
+});
+
+describe('the sub-level dots on a day change (SNOW-1529 review)', () => {
+  it('writes a frame once when the season is in hand, and nothing when the set is unchanged', async () => {
+    const { mapStub, readDots } = await bootAt(`/?d=${DEEP_LINK_DATE}`);
+    // The first scrub fetches the season; after that every frame has it.
+    await scrubTo(TODAY_DATE);
+    expect(readDots()).toEqual({ 'CH-4114': 'subgrade-3' });
+
+    let from = mapStub.sourceWrites.length;
+    await scrubTo(DEEP_LINK_DATE);
+    // One write — never a clear followed by the frame.
+    expect(dotWrites(mapStub, from)).toBe(1);
+    expect(readDots()).toEqual({ 'CH-4115': 'subgrade-4', 'CH-4114': 'subgrade-3' });
+
+    // The same day again repaints every rating, and the dotted set has not
+    // moved, so the geometry is not sent again.
+    from = mapStub.sourceWrites.length;
+    await scrubTo(TODAY_DATE);
+    await scrubTo(TODAY_DATE);
+    expect(dotWrites(mapStub, from)).toBe(1);
+  });
+
+  it('mirrors a selection onto the dots, so they take the fill\'s emphasis', async () => {
+    const { mapStub, byRegion } = await bootAt(`/?d=${DEEP_LINK_DATE}`);
+    const id = byRegion['CH-4115'].id;
+
+    document.dispatchEvent(new CustomEvent('snowdesk:region-open', {
+      detail: { region_id: 'CH-4115' },
+    }));
+    await new Promise((r) => setTimeout(r, 50));
+
+    const writes = mapStub.stateWrites.filter((w) => w.id === id && 'selected' in w.state);
+    expect(writes).toContainEqual({ source: 'regions', id, state: { selected: true } });
+    expect(writes).toContainEqual({ source: 'region-subgrades', id, state: { selected: true } });
   });
 });

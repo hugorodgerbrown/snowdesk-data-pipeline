@@ -1633,7 +1633,7 @@
    */
   const ensureSubgradeImages = () => {
     const DOT_CORE = self.pwaDotCore;
-    if (!DOT_CORE) return;
+    if (!DOT_CORE) return false;
     for (let level = 1; level <= 5; level += 1) {
       const id = self.pwaChoroplethCore.subgradeImageId(level);
       if (map.hasImage(id)) continue;
@@ -1642,7 +1642,13 @@
       // pixelRatio 2: dot_core's sizes are device pixels.
       map.addImage(id, DOT_CORE.dotPixels(r, g, b), { pixelRatio: 2 });
     }
+    return true;
   };
+
+  // The (feature id, pattern) pairs region-subgrades was last given, so
+  // refreshRegionLabels re-sends the geometry only when the dotted set
+  // changes. Reset to null whenever the source is (re)created.
+  let lastSubgradeKey = null;
 
   // SNOW-478: the text-font every overlay symbol layer we add uses. MapLibre
   // resolves glyphs against the *active basemap style's* single ``glyphs`` URL,
@@ -1820,24 +1826,28 @@
     // ground, painted at the fill's own opacity expression, so the Bulletin
     // step applies once and the dots fade by zoom (and in 3-D wash) exactly
     // as the colour under them does.
-    ensureSubgradeImages();
-    map.addSource('region-subgrades', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
-    });
-    map.addLayer({
-      id: 'regions-subgrade',
-      type: 'fill',
-      source: 'region-subgrades',
-      layout: {
-        visibility: fillLayout.visibility,
-      },
-      paint: {
-        'fill-pattern': ['get', 'pattern'],
-        'fill-opacity': regionFillOpacity(fillLayout.opacity),
-      },
-    });
-    BASE_LAYER_FILTERS['regions-subgrade'] = null;
+    // Without dot_core.js there are no images to name, and a fill-pattern
+    // layer over missing images draws nothing but warnings: leave it out.
+    lastSubgradeKey = null;
+    if (ensureSubgradeImages()) {
+      map.addSource('region-subgrades', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'regions-subgrade',
+        type: 'fill',
+        source: 'region-subgrades',
+        layout: {
+          visibility: fillLayout.visibility,
+        },
+        paint: {
+          'fill-pattern': ['get', 'pattern'],
+          'fill-opacity': regionFillOpacity(fillLayout.opacity),
+        },
+      });
+      BASE_LAYER_FILTERS['regions-subgrade'] = null;
+    }
 
     // SNOW-1375: from z10, a band of the region's colour just inside its
     // edge, where the fill has faded to a trace. Same colours as the fill,
@@ -5533,9 +5543,16 @@
     const features = Object.values(FEATURE_BY_REGION_ID);
     const subgrades = map.getSource('region-subgrades');
     if (subgrades && typeof subgrades.setData === 'function') {
-      subgrades.setData(self.pwaChoroplethCore.subgradeFeatures(
+      const dotted = self.pwaChoroplethCore.subgradeFeatures(
         features, REGION_RATINGS, subById, bulletinTerrainHidden,
-      ));
+      );
+      // Every rating paint lands here, a frame at a time in playback; the
+      // geometry is only re-sent when the dotted set actually changed.
+      const key = dotted.features.map((f) => f.id + ':' + f.properties.pattern).join('|');
+      if (key !== lastSubgradeKey) {
+        lastSubgradeKey = key;
+        subgrades.setData(dotted);
+      }
     }
     const source = map.getSource('region-labels');
     if (!source || typeof source.setData !== 'function') return;
