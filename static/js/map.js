@@ -9497,7 +9497,18 @@
     // the regions fetch. The full-season payload stays lazy — the scrubber
     // does NOT reach for it to apply the default (see map_scrubber.js).
     const requestedDate = readDisplayDate();
-    const [geojson, bootRatingsPayload, resorts, bootSubdivisionsPayload] =
+    // SNOW-1529: the requested day's sub-levels, started with the legs below
+    // but deliberately NOT one of them: the dots refine the colours, so a
+    // slow or stalled sub-level feed must never hold up the regions or the
+    // ratings. paintBootRatings applies it when it lands. Guarded like the
+    // ratings leg — a failure resolves to {}, and the map draws flat colours.
+    const bootSubdivisionsPromise = RATING_SUBDIVISIONS_URL && requestedDate
+      ? fetch(RATING_SUBDIVISIONS_URL + '?d=' + requestedDate + '&country=ch').then(r => {
+          if (!r.ok) throw new Error('rating subdivisions fetch failed');
+          return r.json();
+        }).catch(() => ({}))
+      : Promise.resolve({});
+    const [geojson, bootRatingsPayload, resorts] =
       await Promise.all([
         fetch(REGIONS_URL + '?country=ch').then(r => {
           if (!r.ok) throw new Error('regions fetch failed');
@@ -9520,14 +9531,6 @@
           if (!r.ok) throw new Error('resorts fetch failed');
           return r.json();
         }).catch(() => ({})),
-        // SNOW-1529: the requested day's sub-levels, guarded like the ratings
-        // leg — without them the map draws flat colours, as it did before.
-        RATING_SUBDIVISIONS_URL && requestedDate
-          ? fetch(RATING_SUBDIVISIONS_URL + '?d=' + requestedDate + '&country=ch').then(r => {
-              if (!r.ok) throw new Error('rating subdivisions fetch failed');
-              return r.json();
-            }).catch(() => ({}))
-          : Promise.resolve({}),
       ]);
     if (!geojson) {
       // No geometry to install — fail safe instead of leaving an uncaught
@@ -9541,9 +9544,6 @@
     // SNOW-660: keyed by the REQUESTED day — with none asked for the payload
     // is the empty object the skipped leg resolved to, and this is empty too.
     const bootRatings = requestedDate ? (bootRatingsPayload[requestedDate] || {}) : {};
-    const bootSubdivisions = requestedDate
-      ? ((bootSubdivisionsPayload || {})[requestedDate] || {})
-      : {};
 
     // Assign a numeric id to every feature and build the lookup.
     // MapLibre's feature-state API requires numeric ids; regionID is a string
@@ -9648,8 +9648,17 @@
         bootRatings,
         { clearMissing: false },
       );
-      // SNOW-1529: the same day's sub-levels, behind the same guard.
-      paintSubgrades(requestedDate, bootSubdivisions);
+      // SNOW-1529: the same day's sub-levels, whenever they land. This runs
+      // once the regions source is installed and loaded, so a response that
+      // arrived first has been held by the promise until now. Behind the
+      // same guard, checked again on arrival: a response for a day the
+      // visitor has since left — committed, or painted by the scrubber or
+      // the timelapse — is dropped.
+      bootSubdivisionsPromise.then((payload) => {
+        if (currentDisplayedDate && currentDisplayedDate !== requestedDate) return;
+        if (SUBGRADE_DAY && SUBGRADE_DAY !== requestedDate) return;
+        paintSubgrades(requestedDate, (payload || {})[requestedDate] || {});
+      });
     };
     if (map.isSourceLoaded('regions')) {
       paintBootRatings();

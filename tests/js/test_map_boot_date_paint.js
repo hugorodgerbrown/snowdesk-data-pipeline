@@ -88,6 +88,7 @@ function stubMapLibre() {
   const handlers = {};
   const featureState = new Map();
   const layers = new Set();
+  const sources = new Set();
   // SNOW-1529: the last data set on the dots' and the labels' sources.
   const sourceData = {};
   // Every setData, in order, and every feature-state write with its source.
@@ -112,13 +113,16 @@ function stubMapLibre() {
     isSourceLoaded: () => true,
     getSource: (id) => {
       if (id === 'regions') return { setData: () => {} };
-      if (id === 'region-subgrades' || id === 'region-labels') return recorded(id);
+      // Only once installed, as MapLibre answers: a style swap drops them.
+      if ((id === 'region-subgrades' || id === 'region-labels') && sources.has(id)) {
+        return recorded(id);
+      }
       return null;
     },
-    addSource: () => {},
+    addSource: (id) => { sources.add(id); },
     addLayer: (def) => { layers.add(def.id); },
     removeLayer: (id) => { layers.delete(id); },
-    removeSource: () => {},
+    removeSource: (id) => { sources.delete(id); },
     setLayoutProperty: () => {},
     setPaintProperty: () => {},
     setFilter: () => {},
@@ -156,6 +160,12 @@ function stubMapLibre() {
     sourceData,
     sourceWrites,
     stateWrites,
+    /** What `setStyle` does to our overlay: every layer and source gone. */
+    dropStyle: () => {
+      layers.clear();
+      sources.clear();
+      for (const id of Object.keys(sourceData)) delete sourceData[id];
+    },
   };
   globalThis.maplibregl = {
     Map: function () { return map; },
@@ -212,7 +222,7 @@ function buildFixture(opts = {}) {
  * The same pairing proves the SNOW-793 default is a real fetch for today
  * rather than a stale frame relabelled.
  */
-async function bootAt(url, fixtureOpts, { subdivisionsFail = false } = {}) {
+async function bootAt(url, fixtureOpts, { subdivisionsFail = false, datedSubdivisions = null } = {}) {
   window.history.replaceState({}, '', url);
   buildFixture(fixtureOpts);
   const mapStub = stubMapLibre();
@@ -233,6 +243,8 @@ async function bootAt(url, fixtureOpts, { subdivisionsFail = false } = {}) {
     else if (href.includes('/api/rating-subdivisions/')) {
       if (subdivisionsFail) return Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
       const match = href.match(/[?&]d=(\d{4}-\d{2}-\d{2})/);
+      // The boot's own single-day leg, held back where a test says so.
+      if (match && datedSubdivisions) return datedSubdivisions(match[1]);
       body = match ? { [match[1]]: SUBDIVISIONS[match[1]] || {} } : SUBDIVISIONS;
     }
     else if (href.includes('/api/ratings/')) {
@@ -438,5 +450,38 @@ describe('the sub-level dots on a day change (SNOW-1529 review)', () => {
     const writes = mapStub.stateWrites.filter((w) => w.id === id && 'selected' in w.state);
     expect(writes).toContainEqual({ source: 'regions', id, state: { selected: true } });
     expect(writes).toContainEqual({ source: 'region-subgrades', id, state: { selected: true } });
+  });
+});
+
+describe('the boot sub-level leg is off the critical path (SNOW-1529, PR #1651)', () => {
+  it('paints the ratings when the sub-level feed never answers', async () => {
+    const { painted, labels } = await bootAt(`/?d=${DEEP_LINK_DATE}`, undefined, {
+      datedSubdivisions: () => new Promise(() => {}),
+    });
+
+    expect(painted).toEqual({
+      'CH-4115': 'considerable',
+      'CH-4114': 'high',
+      'CH-4113': 'moderate',
+    });
+    // The level labels are built off the painted ratings, so they are up too.
+    expect(labels.map((text) => text[0])).toEqual(['2', '3', '4']);
+  });
+
+  it('drops a late boot response for a day the visitor has left', async () => {
+    let land;
+    const { readDots, mapStub } = await bootAt(`/?d=${DEEP_LINK_DATE}`, undefined, {
+      datedSubdivisions: () => new Promise((resolve) => { land = resolve; }),
+    });
+    await scrubTo(TODAY_DATE);
+    expect(readDots()).toEqual({ 'CH-4114': 'subgrade-3' });
+
+    // The deep-linked day's answer arrives only now.
+    land({ ok: true, json: () => Promise.resolve({ [DEEP_LINK_DATE]: SUBDIVISIONS[DEEP_LINK_DATE] }) });
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(readDots()).toEqual({ 'CH-4114': 'subgrade-3' });
+    const labels = mapStub.sourceData['region-labels'].features.map((f) => f.properties.text).sort();
+    expect(labels).toEqual(['2+ · CH-4114', '5 · CH-4115', 'CH-4113']);
   });
 });
