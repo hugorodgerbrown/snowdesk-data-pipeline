@@ -133,6 +133,35 @@ describe('the error handler', () => {
     expect(toast().classList.contains('hidden')).toBe(false);
   });
 
+  it('shows again for a new sprite swapped in by a diffed setStyle', () => {
+    const { map } = setup();
+    map.fire('error', fetchError(SPRITE + '@2x.json'));
+    toast().classList.add('hidden'); // the reader dismissed it
+    // A diffed setStyle calls Style.setSprite and fires no styledataloading.
+    map.style.stylesheet = { sprite: NEW_SPRITE };
+    map.fire('error', fetchError(NEW_SPRITE + '@2x.json'));
+    expect(toast().classList.contains('hidden')).toBe(false);
+  });
+
+  it('keeps the map for a sprite failure with no URL while the sprite is pending', () => {
+    const { map, installFallback } = setup();
+    // The document is parsed; _loadSprite has the image manager waiting.
+    map.style._loaded = true;
+    map.style.imageManager = { isLoaded: () => false };
+    map.fire('error', { error: new TypeError('Failed to fetch') });
+    expect(installFallback).not.toHaveBeenCalled();
+    expect(toast().classList.contains('hidden')).toBe(false);
+  });
+
+  it('installs the fallback for a URL-less error before the document is parsed', () => {
+    const { map, installFallback } = setup();
+    map.style._loaded = false;
+    map.style.imageManager = { isLoaded: () => false };
+    map.fire('error', { error: new TypeError('Failed to fetch') });
+    expect(installFallback).toHaveBeenCalledTimes(1);
+    expect(toast().classList.contains('hidden')).toBe(true);
+  });
+
   it('reads the sprite at error time, not from attach', () => {
     const { map, installFallback } = setup();
     map.style.stylesheet = { sprite: NEW_SPRITE };

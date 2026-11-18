@@ -24,9 +24,20 @@
  * the images loaded either way) and the map toast `#map-sprite-toast`
  * says so — with Reload online, since a reload fetches the style the
  * service worker has meanwhile revalidated, and without it offline.
- * Once per style load: the flag resets on `styledataloading`, which fires
- * on every `setStyle`, the basemap picker's included. Every other
- * style-level failure installs the fallback exactly as before.
+ * Once per sprite: the notice shows again only for a different sprite,
+ * or after `styledataloading` (a full `setStyle`). A diffed `setStyle`
+ * (the basemap picker's default) swaps the sprite through
+ * `Style.setSprite` without firing `styledataloading`, so the sprite
+ * itself is the key. Every other style-level failure installs the
+ * fallback exactly as before.
+ *
+ * Two signals mark a sprite failure. Its error's `url` is one of the
+ * sprite's files (an HTTP failure's AJAXError). Or, for a failure that
+ * carries no URL (a network-level fetch rejection, an undecodable JSON or
+ * PNG), the error arrives while the style document has been parsed
+ * (`style._loaded`) and the image manager is still waiting on the sprite:
+ * `_loadSprite` fires its ErrorEvent before its `finally` marks the
+ * images loaded. A style document that fails never reaches `_loaded`.
  *
  * The sprite is read from the live stylesheet at error time, never kept
  * from boot, because a `setStyle` replaces it.
@@ -149,6 +160,37 @@
   }
 
   /**
+   * Whether the style document has loaded and its sprite is still pending.
+   *
+   * MapLibre 4.7.1 internals: `Style._loaded` is set once the document is
+   * parsed; `_loadSprite` marks the image manager unloaded until its
+   * `finally`. An unsourced error in that window is the sprite's.
+   *
+   * @param {any} map
+   * @returns {boolean}
+   */
+  function spritePending(map) {
+    const style = map && map.style;
+    if (!style || style._loaded !== true || !style.stylesheet || !style.stylesheet.sprite) return false;
+    const images = style.imageManager;
+    return !!images && typeof images.isLoaded === 'function' && images.isLoaded() === false;
+  }
+
+  /**
+   * A stable key for a style's `sprite`, so a new sprite is told apart.
+   *
+   * @param {unknown} sprite
+   * @returns {string}
+   */
+  function spriteKey(sprite) {
+    try {
+      return JSON.stringify(sprite) || '';
+    } catch (_err) {
+      return String(sprite);
+    }
+  }
+
+  /**
    * Register the map's `error` handler.
    *
    * @param {any} map The MapLibre map.
@@ -167,17 +209,20 @@
             }
             return navigator.onLine !== false;
           };
-    let shown = false;
+    /** @type {?string} The sprite the notice last showed for. */
+    let shownFor = null;
     map.on('styledataloading', () => {
-      shown = false;
+      shownFor = null;
     });
     map.on('error', (/** @type {any} */ e) => {
       // SNOW-492: a source or tile error is benign; MapLibre retries.
       if (e && (e.sourceId || e.tile)) return;
       // SNOW-1531: a sprite that won't load costs the icons, not the map.
-      if (e && isSpriteLoadError(e.error, activeSprite(map))) {
-        if (!shown) {
-          shown = true;
+      const sprite = activeSprite(map);
+      if (e && (isSpriteLoadError(e.error, sprite) || spritePending(map))) {
+        const key = spriteKey(sprite);
+        if (shownFor !== key) {
+          shownFor = key;
           show(isOnline());
         }
         return;
