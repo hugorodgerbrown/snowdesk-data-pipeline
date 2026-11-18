@@ -560,10 +560,13 @@ class TestPresentation:
             providers=((Bulletin.Source.SLF, today), (Bulletin.Source.ALBINA, before)),
         )["providers"]
 
-        assert providers == ["SLF · read 06:12 today", "ALBINA · read 17:05, 13 Jan"]
+        assert providers == [
+            "SLF · updated 06:12 today",
+            "ALBINA · updated 17:05, 13 Jan",
+        ]
         utc = datetime.datetime(2026, 1, 13, 23, 30, tzinfo=datetime.UTC)
         late = present(country(), providers=((Bulletin.Source.SLF, utc),))
-        assert late["providers"] == ["SLF · read 00:30 today"]
+        assert late["providers"] == ["SLF · updated 00:30 today"]
 
     def test_ticks_between_fifty_and_a_hundred(self) -> None:
         """A total of 80: 80, 50 and 0, nothing above the total."""
