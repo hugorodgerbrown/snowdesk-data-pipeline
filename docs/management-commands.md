@@ -610,12 +610,21 @@ in [`self-hosted-tiles`](runbooks/self-hosted-tiles.md#3-d-elevation-demversion)
 - The GeoJSON never goes to stdout, which carries the `iterate_rows`
   countdown and a summary instead (the `--output` case of the stdout
   exemption above).
+- By default the area also takes in the **extra outlines** (SNOW-1505): the
+  current EAWS `DE-BY` regions, vendored as
+  `reference_data/eaws/micro-regions/DE-BY_micro-regions.geojson.json`. They
+  cover the Bavarian Alps, where we publish no bulletins but want terrain.
+  They get the same z12-plus-ring treatment as a region. `--no-extra` leaves
+  them out.
 - A region with no boundary is skipped and tallied as `regions_skipped`. If no
-  region has a boundary, it writes nothing and exits non-zero.
-- Tallies: `regions_read`, `regions_skipped`, `tiles`.
+  region has a boundary, it writes nothing and exits non-zero, even though the
+  extra outlines alone would make an area. That way an empty database cannot
+  write a Germany-only file.
+- Tallies: `regions_read`, `regions_skipped`, `extra_polygons`, `tiles`.
 
 ```bash
 uv run python manage.py export_supported_area
+uv run python manage.py export_supported_area --no-extra
 uv run python manage.py export_supported_area --output /tmp/area.geojson
 ```
 

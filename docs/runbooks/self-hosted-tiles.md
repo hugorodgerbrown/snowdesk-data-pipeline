@@ -2,7 +2,7 @@
 name: self-hosted-tiles
 description: tiles.snowdesk-data.info — OPENFREEMAP_STYLE_URL cutover, z14 zoom-range trap, 3-D elevation copy /dem/<version>/ refresh and rollback
 status: current
-last-reviewed: 2026-11-06
+last-reviewed: 2026-11-18
 ---
 
 # Runbook — self-hosted basemap origin (tiles.snowdesk-data.info)
@@ -109,7 +109,10 @@ SNOW-1444. The 3-D map's elevation tiles are our own copy of
 Mapterhorn asks users to copy its archives rather than hotlink
 `tiles.mapterhorn.com` ([research](../research/mapterhorn/README.md)). The
 copy covers the **supported area** only: every z12 tile that touches a
-`MicroRegion.boundary`, plus a ring of one tile round each. With the 461
+`MicroRegion.boundary` or one of the command's extra outlines, plus a ring
+of one tile round each. Since SNOW-1505 the extra outlines are the EAWS
+Bavarian regions, so a copy built from a refreshed area takes in the German
+Alps; `export_supported_area --no-extra` leaves them out. Before that, with the 461
 regions loaded that is about 4,900 z12 tiles, in four separate parts (the
 Alps and the Pyrenees among them).
 
