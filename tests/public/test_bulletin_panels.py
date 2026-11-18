@@ -146,6 +146,8 @@ class TestSinceRows:
             {"lower": 2400},
             {"rating": "high"},
             {"aspects": ("N", "E"), "lower": 2400},
+            {"aspects": ("N", "E"), "rating": "high"},
+            {"lower": 2400, "rating": "high"},
             {"aspects": ("N", "E"), "lower": 2400, "rating": "high"},
         ],
     )
