@@ -291,6 +291,24 @@ class TestFirstTier:
         assert "map-legend-swatch--terrain-very_high" not in problem
         assert "Same colours, on the slopes" in problem
 
+    def test_the_danger_key_carries_the_sub_levels(self) -> None:
+        """SNOW-1529: 3-, 3= and 3+ under the scale, view-tested on page one.
+
+        Spelled as stored, "=" included, with the dotted swatches the map
+        draws; page two shows the same rows unconditionally.
+        """
+        now = _panel(_map(), "now")
+        danger = _section(now, 'data-legend-key="danger"')
+        assert 'data-legend-item="danger-sublevels"' in danger
+        assert "map-legend-swatch--leans-down" in danger
+        assert "map-legend-swatch--leans-up" in danger
+        for label in ("3-", "3=", "3+"):
+            assert label in danger, label
+        assert "SLF sub-levels" in danger
+        everything = _panel(_map(), "all")
+        assert "map-legend-swatch--leans-up" in everything
+        assert "3=" in everything
+
     def test_the_rows_inside_a_key_are_view_tested(self) -> None:
         """Field-report families and states, and the pins, each name a row."""
         now = _panel(_map(), "now")

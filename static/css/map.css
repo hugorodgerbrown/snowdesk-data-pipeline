@@ -2875,6 +2875,13 @@ html[data-route-drawing] #map-slopes-notice {
     color: var(--color-text-2);
 }
 
+/* SNOW-1529: the sub-level note sits on its own line under the danger
+   strip's three sub-level swatches, and wraps rather than widening the card. */
+.map-legend-items > .map-legend-row--sublevels {
+    flex: 1 0 100%;
+    white-space: normal;
+}
+
 /* The danger scale as one strip of numbered chips — the colours are the
    scale's own swatch classes, so a chip and a swatch never drift. */
 .map-legend-strip {
@@ -3518,6 +3525,22 @@ html[data-route-drawing] #map-slopes-notice {
 .map-legend-swatch--considerable { background: var(--color-eaws-considerable); }
 .map-legend-swatch--high         { background: var(--color-eaws-high); }
 .map-legend-swatch--very-high    { background: var(--color-eaws-very-high); }
+
+/* SNOW-1529: SLF's sub-levels, drawn as the map draws them — the level's
+   colour, dotted in the neighbouring level's: a "3-" in level 2's, a "3+"
+   in level 4's (static/js/dot_core.js, the regions-subgrade layer). The
+   dots are a gradient at swatch size rather than the tile's pixels, which
+   read as noise in 10px; the colour pairing is what carries the meaning. */
+.map-legend-swatch--leans-down {
+    background:
+        radial-gradient(circle, var(--color-eaws-moderate) 0 1px, transparent 1.4px) 0 0 / 4px 4px,
+        var(--color-eaws-considerable);
+}
+.map-legend-swatch--leans-up {
+    background:
+        radial-gradient(circle, var(--color-eaws-high) 0 1px, transparent 1.4px) 0 0 / 4px 4px,
+        var(--color-eaws-considerable);
+}
 
 /* SNOW-691: the swisstopo slope-angle raster's five painted classes, in the
    same swatch shape as the danger scale above. The tokens are in

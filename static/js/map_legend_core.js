@@ -56,6 +56,8 @@
    */
   const LAYERS = Object.freeze({
     danger: Object.freeze(['regions-fill', 'regions-edge', 'regions-level-label']),
+    // SNOW-1529: the regions dotted for an SLF sub-level ("-" or "+").
+    danger_sublevels: Object.freeze(['regions-subgrade']),
     community_reports: Object.freeze(['community-reports-point', 'community-reports-clusters']),
     weather: Object.freeze(['weather-point']),
     ski_tours: Object.freeze(['ski-tours-line', 'ski-tours-line-down']),
@@ -191,6 +193,10 @@
     items['route-transition'] = rendered(v, 'route_transitions').length > 0;
     items['route-ends'] = rendered(v, 'route_ends').length > 0;
     const routeParts = ['route-climb', 'route-descent', 'route-flat', 'route-slope'];
+
+    // SNOW-1529: the sub-level row shows while a dotted region is in view
+    // and the bulletins are drawn — ALBINA and Météo-France send none.
+    items['danger-sublevels'] = !!v.bulletins && rendered(v, 'danger_sublevels').length > 0;
 
     let boundaries = false;
     for (const tier of BOUNDARIES) {

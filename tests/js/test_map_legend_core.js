@@ -37,6 +37,8 @@ describe('KEYS and LAYERS', () => {
 
   it('reads the danger key from the edge band and labels as well as the fill', () => {
     expect(core.LAYERS.danger).toEqual(['regions-fill', 'regions-edge', 'regions-level-label']);
+    // SNOW-1529: the sub-level row reads the dotted regions.
+    expect(core.LAYERS.danger_sublevels).toEqual(['regions-subgrade']);
   });
 });
 
@@ -51,6 +53,15 @@ describe('legendState', () => {
     expect(core.legendState({ bulletins: false, rendered }).keys.danger).toBe(false);
     expect(core.legendState({ bulletins: true, rendered }).keys.danger).toBe(true);
     expect(core.legendState({ bulletins: true, rendered: {} }).keys.danger).toBe(false);
+  });
+
+  it('shows the sub-level row only while a dotted region is in view (SNOW-1529)', () => {
+    const dotted = { danger: [feature({})], danger_sublevels: [feature({ pattern: 'subgrade-4' })] };
+    expect(core.legendState({ bulletins: true, rendered: dotted }).items['danger-sublevels']).toBe(true);
+    // Only flat regions in view — an ALBINA day, or every SLF region "=".
+    expect(core.legendState({ bulletins: true, rendered: { danger: [feature({})] } })
+      .items['danger-sublevels']).toBe(false);
+    expect(core.legendState({ bulletins: false, rendered: dotted }).items['danger-sublevels']).toBe(false);
   });
 
   it('marks a layer on in the second tier even with nothing of it in view', () => {
