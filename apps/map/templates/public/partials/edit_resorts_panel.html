@@ -23,7 +23,9 @@
     no region picker here by design. Name is the only required input;
     a blank canton is inherited from the derived region's existing
     resorts server-side (``apps.regions.services.resort_edit.canton_for_region``), and the
-    input is there to override that for a border case.
+    input is there to override that for a border case. Outside
+    Switzerland (Austria, Italy, France) a resort has no canton: leave the
+    input blank, and the server refuses one (``validate_canton``, SNOW-1509).
 
     The "Resort details" section edits the hand-curated metadata fields
     added by SNOW-500 (lifts, runs, piste length, elevations, season
@@ -139,7 +141,7 @@
                         autocomplete="off"
                         spellcheck="false"
                         placeholder='{% trans "auto" %}'
-                        title='{% trans "Left blank, the canton is taken from the other resorts in the region the pin lands in." %}'
+                        title='{% trans "Swiss resorts only. Left blank, the canton is taken from the other resorts in the region the pin lands in. Leave it blank outside Switzerland." %}'
                         {# uppercase is for the typed value; normal-case keeps the #}
                         {# placeholder from shouting "AUTO" as if it were one.      #}
                         class="mt-0.5 w-full rounded-sm border border-border px-2 py-1 text-sm uppercase text-text-1 placeholder:normal-case focus:border-text-2 focus:outline-none"

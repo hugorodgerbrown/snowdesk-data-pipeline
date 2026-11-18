@@ -18,6 +18,12 @@ audience the flag shipped (``superusers=True``), expressed without a DB
 row. So each gate is asserted twice, on an anonymous visitor and on an
 authenticated non-superuser, and every positive path runs through
 ``_superuser_client()``. The ``resorts_geojson`` endpoint is not gated.
+
+SNOW-1509: both resort write endpoints take a pin anywhere Snowdesk covers
+(Austria, Italy, France as well as Switzerland). A resort outside
+Switzerland is created with no canton and refused one; a save whose pin
+rebinds the resort across a border its canton cannot follow is a 400 that
+writes nothing.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ from tests.factories import (
     SubRegionFactory,
     UserFactory,
     WeatherFactory,
+    non_swiss_micro_region,
 )
 
 
@@ -456,19 +463,19 @@ class TestEditResortSave:
         assert resp.status_code == 400
         assert resp.json()["error"] == "invalid_coords"
 
-    def test_lat_out_of_swiss_bbox_returns_400_out_of_bounds(self) -> None:
-        """Coordinates north of Switzerland are rejected."""
+    def test_lat_out_of_coverage_bbox_returns_400_out_of_bounds(self) -> None:
+        """Coordinates north of every covered country are rejected."""
         resort = ResortFactory.create(name="A")
         client = _superuser_client()
         resp = _post_save(client, resort.slug, latitude=50.0, longitude=7.0)
         assert resp.status_code == 400
         assert resp.json()["error"] == "out_of_bounds"
 
-    def test_lon_out_of_swiss_bbox_returns_400_out_of_bounds(self) -> None:
-        """Coordinates east of Switzerland are rejected."""
+    def test_lon_out_of_coverage_bbox_returns_400_out_of_bounds(self) -> None:
+        """Coordinates east of every covered country are rejected."""
         resort = ResortFactory.create(name="A")
         client = _superuser_client()
-        resp = _post_save(client, resort.slug, latitude=46.0, longitude=12.0)
+        resp = _post_save(client, resort.slug, latitude=46.0, longitude=20.0)
         assert resp.status_code == 400
         assert resp.json()["error"] == "out_of_bounds"
 
@@ -530,6 +537,58 @@ class TestEditResortSave:
         # DB row was updated.
         resort.refresh_from_db()
         assert resort.region_id == correct_region.pk
+
+    def test_a_pin_moved_into_france_with_a_canton_is_refused(self) -> None:
+        """SNOW-1509: a rebind CH → FR keeping "VS" is a 400; nothing changes."""
+        swiss = _region_with_square_boundary()
+        _french_region_with_square_boundary()
+        resort = ResortFactory.create(name="Edge", region=swiss, canton="VS")
+        client = _superuser_client()
+        resp = _post_save(client, resort.slug, latitude=45.75, longitude=6.75)
+        assert resp.status_code == 400
+        body = resp.json()
+        assert body["error"] == "invalid_canton"
+        assert body["detail"] == "This pin is in France; clear the canton first."
+        resort.refresh_from_db()
+        assert resort.region_id == swiss.pk
+        assert resort.latitude is None
+        assert resort.location is None
+
+    def test_a_pin_moved_into_switzerland_without_a_canton_is_refused(self) -> None:
+        """SNOW-1509: a rebind FR → CH with no canton asks for one."""
+        _region_with_square_boundary()
+        french = _french_region_with_square_boundary()
+        resort = ResortFactory.create(name="Edge", region=french, canton="")
+        client = _superuser_client()
+        resp = _post_save(client, resort.slug, latitude=46.25, longitude=7.25)
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == (
+            "This pin is in Switzerland; give it a canton first."
+        )
+        resort.refresh_from_db()
+        assert resort.region_id == french.pk
+
+    def test_a_rebind_within_france_saves(self) -> None:
+        """SNOW-1509: a same-country rebind still saves, outside Switzerland too."""
+        french = _french_region_with_square_boundary()
+        other = non_swiss_micro_region(
+            country="FR",
+            major_prefix="FR-1",
+            name_en="Alpes du Nord",
+            boundary={
+                "type": "Polygon",
+                "coordinates": [
+                    [[6.0, 45.5], [6.5, 45.5], [6.5, 46.0], [6.0, 46.0], [6.0, 45.5]],
+                ],
+            },
+        )
+        resort = ResortFactory.create(name="Edge", region=french, canton="")
+        client = _superuser_client()
+        resp = _post_save(client, resort.slug, latitude=45.75, longitude=6.25)
+        assert resp.status_code == 200, resp.content
+        resort.refresh_from_db()
+        assert resort.region_id == other.pk
+        assert resort.canton == ""
 
     def test_save_keeps_region_when_pin_in_same_polygon(self) -> None:
         """
@@ -867,6 +926,25 @@ def _region_with_square_boundary(region_id: str = "CH-4115") -> Any:
     )
 
 
+def _french_region_with_square_boundary() -> Any:
+    """Create a French region whose polygon covers (45.5–46.0 N, 6.5–7.0 E).
+
+    It borders ``_region_with_square_boundary``'s Swiss square to the
+    south-west, so a pin can be moved from one country into the other.
+    """
+    return non_swiss_micro_region(
+        country="FR",
+        major_prefix="FR-1",
+        name_en="Alpes du Nord",
+        boundary={
+            "type": "Polygon",
+            "coordinates": [
+                [[6.5, 45.5], [7.0, 45.5], [7.0, 46.0], [6.5, 46.0], [6.5, 45.5]],
+            ],
+        },
+    )
+
+
 @pytest.mark.django_db
 class TestEditResortCreate:
     """Tests for ``POST /api/edit/resorts/create/`` (superuser-only)."""
@@ -1041,6 +1119,51 @@ class TestEditResortCreate:
         # which of the two identity failures they hit.
         assert "CH-4115" in body["detail"]
 
+    def test_a_french_resort_is_created_without_a_canton(self) -> None:
+        """SNOW-1509: a pin in France creates a resort with no canton."""
+        region = _french_region_with_square_boundary()
+        client = _superuser_client()
+        resp = _post_create(client, name="Chamonix", latitude=45.75, longitude=6.75)
+        assert resp.status_code == 201, resp.content
+        resort = Resort.objects.get(name="Chamonix")
+        assert resort.region == region
+        assert resort.canton == ""
+        assert resp.json()["canton"] == ""
+
+    def test_an_austrian_pin_east_of_switzerland_is_accepted(self) -> None:
+        """SNOW-1509: the coverage bbox reaches Tyrol, past the Swiss one."""
+        region = non_swiss_micro_region(
+            boundary={
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [11.0, 47.0],
+                        [11.5, 47.0],
+                        [11.5, 47.5],
+                        [11.0, 47.5],
+                        [11.0, 47.0],
+                    ],
+                ],
+            },
+        )
+        client = _superuser_client()
+        resp = _post_create(client, name="Axamer Lizum", latitude=47.2, longitude=11.3)
+        assert resp.status_code == 201, resp.content
+        assert Resort.objects.get(name="Axamer Lizum").region == region
+
+    def test_a_canton_sent_for_a_french_resort_is_refused(self) -> None:
+        """SNOW-1509: "FR" is Fribourg, so a canton in France is a 400."""
+        _french_region_with_square_boundary()
+        client = _superuser_client()
+        resp = _post_create(
+            client, name="Chamonix", canton="FR", latitude=45.75, longitude=6.75
+        )
+        assert resp.status_code == 400
+        body = resp.json()
+        assert body["error"] == "invalid_identity"
+        assert "outside Switzerland" in body["detail"]
+        assert not Resort.objects.filter(name="Chamonix").exists()
+
     def test_missing_name_is_rejected_before_the_region_lookup(self) -> None:
         """Name is the one value nothing else can supply."""
         client = _superuser_client()
@@ -1063,7 +1186,7 @@ class TestEditResortCreate:
         assert resp.json()["error"] == "invalid_identity"
 
     def test_out_of_bbox_returns_400(self) -> None:
-        """Coordinates outside Switzerland are rejected before any lookup."""
+        """Coordinates outside every covered country are rejected before any lookup."""
         _region_with_square_boundary()
         client = _superuser_client()
         resp = _post_create(

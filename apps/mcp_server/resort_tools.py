@@ -60,8 +60,8 @@ from rapidfuzz import fuzz
 from apps.mcp_server import resolvers
 from apps.mcp_server.normalise import normalise
 from apps.mcp_server.tools import ToolError, ToolSpec, _require_str
-from apps.regions.forms import RESORT_EDIT_FIELDS, ResortEditForm
 from apps.regions.cantons import area_label
+from apps.regions.forms import RESORT_EDIT_FIELDS, ResortEditForm
 from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
 from apps.regions.services.resort_edit import (
@@ -841,9 +841,7 @@ def create_resort(
             if duplicates
             else ""
         )
-        where = (
-            f"canton {resolved_canton}" if resolved_canton else area_label(resort)
-        )
+        where = f"canton {resolved_canton}" if resolved_canton else area_label(resort)
         return {
             **preview,
             "committed": False,
