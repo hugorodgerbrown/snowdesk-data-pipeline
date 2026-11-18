@@ -113,11 +113,15 @@ function stubMapLibre() {
   return map;
 }
 
-function buildFixture() {
+function buildFixture({ subdivisions = false } = {}) {
+  const subdivisionsAttr = subdivisions
+    ? 'data-rating-subdivisions-url="/api/rating-subdivisions/"'
+    : '';
   document.body.innerHTML = `
     <div id="map"
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
+         ${subdivisionsAttr}
          data-resorts-url="/api/resorts.json"
          data-default-basemap-key="openfreemap_liberty"
          data-season-end="2026-04-30"></div>
@@ -129,9 +133,9 @@ function buildFixture() {
 }
 
 /** Boot the bundle at a bare `/` and run the map's load handlers. */
-async function bootBare() {
+async function bootBare(fixtureOpts) {
   window.history.replaceState({}, '', '/');
-  buildFixture();
+  buildFixture(fixtureOpts);
   const mapStub = stubMapLibre();
   vi.stubGlobal('fetch', vi.fn((input) => {
     const href = String(input);
@@ -215,5 +219,17 @@ describe('a country switched on with no day chosen', () => {
     await toggleFranceOn();
 
     expect(paintedRating(mapStub, FR_REGION)).toBe('no_rating');
+  });
+});
+
+describe('a country switched on caches its sub-level feed (SNOW-1529)', () => {
+  it('asks for the country\'s /api/rating-subdivisions/ beside its ratings', async () => {
+    await bootBare({ subdivisions: true });
+
+    await toggleFranceOn();
+
+    const fetched = globalThis.fetch.mock.calls.map((call) => String(call[0]));
+    expect(fetched).toContain('/api/ratings/?country=fr');
+    expect(fetched).toContain('/api/rating-subdivisions/?country=fr');
   });
 });

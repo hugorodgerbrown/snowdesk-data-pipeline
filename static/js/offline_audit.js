@@ -1768,6 +1768,15 @@
           return data.ratingsUrl + '?country=' + encodeURIComponent(code);
         })
       : [];
+    // SNOW-1529: and each country's sub-levels, as the map's download warms
+    // them beside the ratings.
+    if (data.ratingSubdivisionsUrl) {
+      seasonRatingsUrls = seasonRatingsUrls.concat(
+        countries.map(function (code) {
+          return data.ratingSubdivisionsUrl + '?country=' + encodeURIComponent(code);
+        }),
+      );
+    }
     // SNOW-965: the reader's own trips and pins, asked alongside. Signed
     // out, the page renders no endpoint — nothing to ask, not a shortfall.
     var itemsUrl = data.areaItemsUrl || '';
@@ -1810,6 +1819,8 @@
       regionSheetTemplate: data.regionSheetUrl || '',
       resortSheetTemplate: data.resortSheetUrl || '',
       ratingsUrl: data.ratingsUrl || '',
+      // SNOW-1529: the dated sub-level feed per day, as the map's download.
+      subdivisionsUrl: data.ratingSubdivisionsUrl || '',
       // SNOW-1379: the problem-terrain feed per day, for an area the map
       // downloaded with terrain tiles — the record's own opt-in.
       terrain: !!record.terrain,
@@ -1818,6 +1829,7 @@
       .concat(plan.regionSheetUrls || [])
       .concat(plan.resortSheetUrls || [])
       .concat(plan.ratingsUrls || [])
+      .concat(plan.subdivisionsUrls || [])
       .concat(plan.problemTerrainUrls || [])
       .concat(plan.weatherDetailUrls);
     // SNOW-965: each trip's page and route, and the sheet each pin

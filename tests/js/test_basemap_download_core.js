@@ -1877,6 +1877,7 @@ describe('areaContentURLs', () => {
       regionSheetUrls: [],
       resortSheetUrls: [],
       ratingsUrls: [],
+      subdivisionsUrls: [],
       problemTerrainUrls: [],
     });
   });
@@ -1940,6 +1941,20 @@ describe('areaContentURLs — region sheets and dated ratings (SNOW-1312)', () =
     ]);
     expect(core.areaContentURLs({ days: [], ratingsUrl: '/api/ratings/' }).ratingsUrls)
       .toEqual([]);
+  });
+
+  it('takes the dated sub-level feed per day beside the ratings (SNOW-1529)', () => {
+    const plan = core.areaContentURLs({
+      days: DAYS,
+      ratingsUrl: '/api/ratings/',
+      subdivisionsUrl: '/api/rating-subdivisions/',
+    });
+
+    expect(plan.subdivisionsUrls).toEqual([
+      '/api/rating-subdivisions/?d=2026-01-06&country=ch',
+      '/api/rating-subdivisions/?d=2026-01-07&country=ch',
+    ]);
+    expect(core.areaContentURLs({ days: DAYS }).subdivisionsUrls).toEqual([]);
   });
 
   it('dedupes a repeated day', () => {

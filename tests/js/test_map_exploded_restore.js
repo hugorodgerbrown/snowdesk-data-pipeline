@@ -247,6 +247,32 @@ describe('map_exploded.js hands the map back as it found it', () => {
   });
 });
 
+describe('map_exploded.js carries the sub-level dots with the fill (SNOW-1529)', () => {
+  it('photographs the dots on the danger sheet and puts their opacity back', async () => {
+    mount();
+    map.install({ id: 'regions-subgrade', type: 'fill', source: 'region-subgrades' });
+    const resting = { 'regions-fill': ['interpolate', 'fill'], 'regions-subgrade': ['interpolate', 'dots'] };
+    const paint = { ...resting };
+    map.getPaintProperty = (id) => paint[id];
+    map.setPaintProperty = (id, property, value) => {
+      if (property === 'fill-opacity') paint[id] = value;
+    };
+    const writes = [];
+    const set = map.setPaintProperty;
+    map.setPaintProperty = (id, property, value) => {
+      writes.push([id, value]);
+      set(id, property, value);
+    };
+    await runDemo();
+
+    expect([...map.frames[1]].sort()).toEqual(['bulletin-groupings-line', 'regions-fill', 'regions-subgrade']);
+    // Forced to the capture's opacity with the fill, then handed back.
+    expect(writes).toContainEqual(['regions-subgrade', 0.5]);
+    expect(paint).toEqual(resting);
+    expect(visibilityOf('regions-subgrade')).toBe('visible');
+  });
+});
+
 describe('map_exploded.js has no slope sheet (SNOW-1073)', () => {
   it('builds every layer without one when the terrain filter is installed', async () => {
     // swisstopo's slope raster is gone; the slope layer is the terrain

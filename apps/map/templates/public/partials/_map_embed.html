@@ -80,6 +80,8 @@ Optional context:
     data-major-regions-url="{% url 'api:major_regions_geojson' %}"
     data-sub-regions-url="{% url 'api:sub_regions_geojson' %}"
     data-ratings-url="{% url 'api:ratings' %}"
+    {# SNOW-1529: SLF's sub-levels, the dots and the label suffix. #}
+    data-rating-subdivisions-url="{% url 'api:rating_subdivisions' %}"
     data-resorts-url="{% url 'api:resorts_by_region' %}"
     data-resorts-geojson-url="{% url 'api:resorts_geojson' %}"
     {# SNOW-1098: the region sheet's body, read by map_region_sheet.js.       #}
@@ -1044,6 +1046,8 @@ Optional context:
                         <span class="sr-only">
                             {% trans "1 Low, 2 Moderate, 3 Considerable, 4 High, 5 Very high; grey: no rating." %}
                         </span>
+                        {# SNOW-1529: while a region dotted for a sub-level is in view. #}
+                        {% include "public/partials/_map_legend_key.html" with key="danger_sublevels" now=True %}
                     </div>
                 </section>
                 {% if terrain_filter_eligible %}
@@ -1288,6 +1292,7 @@ Optional context:
                                 aria-hidden="true"
                             ></span>{% trans "No rating" %}
                         </div>
+                        {% include "public/partials/_map_legend_key.html" with key="danger_sublevels" now=False %}
                     </div>
                 </section>
                 {% if terrain_filter_eligible %}

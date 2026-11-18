@@ -74,6 +74,9 @@ function stubMapLibre() {
     },
     setLayerZoomRange: (id, minzoom) => { minZooms.set(id, minzoom); },
     getMinZoomOf: (id) => minZooms.get(id),
+    // SNOW-1529: install order, which is the stacking order here (no
+    // layer in this path passes a beforeId).
+    layerOrder: () => [...layers.keys()],
     removeLayer: (id) => {
       layers.delete(id);
       layouts.delete(id);
@@ -327,6 +330,40 @@ describe('the step control paints regions-fill', () => {
   });
 });
 
+describe('the sub-level dots follow the fill (SNOW-1529)', () => {
+  const subgrade = () => ({
+    visibility: mapStub.getLayoutProperty('regions-subgrade', 'visibility'),
+    opacity: mapStub.getPaintProperty('regions-subgrade', 'fill-opacity'),
+  });
+  const fill = () => ({
+    visibility: mapStub.getLayoutProperty('regions-fill', 'visibility'),
+    opacity: mapStub.getPaintProperty('regions-fill', 'fill-opacity'),
+  });
+
+  it('is installed directly above regions-fill, dotted by each feature\'s pattern', () => {
+    const order = mapStub.layerOrder();
+    expect(order[order.indexOf('regions-fill') + 1]).toBe('regions-subgrade');
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-pattern')).toEqual(['get', 'pattern']);
+  });
+
+  it('takes the fill\'s very opacity expression and visibility at every step', () => {
+    for (const step of [1, 0.75, 0.5, 0.25, 0]) {
+      clickStep(step);
+      expect(subgrade()).toEqual(fill());
+    }
+    // Off step and Micro regions off: dropped with the fill.
+    setMicroRegions(false);
+    expect(subgrade()).toEqual({ visibility: 'none', opacity: 0 });
+  });
+
+  it('fades by zoom with the fill, on the same stops', () => {
+    clickStep(0.5);
+    const expr = subgrade().opacity;
+    expect(expr[0]).toBe('interpolate');
+    expect(expr).toEqual(fill().opacity);
+  });
+});
+
 describe('coexistence with "Display on the map"', () => {
   // These two were mutually exclusive under SNOW-656, when both were flat
   // translucent fills over the same polygons. The squares are a hatch now
@@ -517,11 +554,46 @@ describe('the 3D view repaints the danger fill as a wash (SNOW-1452)', () => {
     expect(mapStub.getMinZoomOf('regions-edge')).toBe(10);
   });
 
+  it('gives the sub-level dots the fill\'s 3D wash, with no zoom fade (SNOW-1529)', async () => {
+    liveView = 'flat';
+    await reboot();
+    changeView('3d');
+    const dots = mapStub.getPaintProperty('regions-subgrade', 'fill-opacity');
+    expect(dots).toEqual(mapStub.getPaintProperty('regions-fill', 'fill-opacity'));
+    expect(dots[0]).toBe('case');
+    changeView('flat');
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-opacity')[0]).toBe('interpolate');
+  });
+
   it('installs the region layers with the 3D values while in 3D', async () => {
     liveView = '3d';
     await reboot();
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-opacity'))
+      .toEqual(mapStub.getPaintProperty('regions-fill', 'fill-opacity'));
     expect(mapStub.getPaintProperty('regions-fill', 'fill-opacity').at(-1)).toBeCloseTo(0.15);
     expect(edgeOpacity()).toBeCloseTo(0.8);
     expect(mapStub.getMinZoomOf('regions-edge')).toBe(9);
+  });
+});
+
+describe('the sub-level layer without its dot images (SNOW-1529 review)', () => {
+  it('is left out, rather than naming images that were never registered', async () => {
+    localStorage.clear();
+    buildFixture();
+    const stub = stubMapLibre();
+    vi.resetModules();
+    await import('../../static/js/basemap_download_core.js');
+    await import('../../static/js/search_core.js');
+    await import('../../static/js/choropleth_core.js');
+    loadMapBundle();
+    const dotCore = self.pwaDotCore;
+    delete self.pwaDotCore;
+    try {
+      for (const handler of stub.handlers.load || []) await handler();
+      expect(stub.getLayer('regions-fill')).toBeTruthy();
+      expect(stub.getLayer('regions-subgrade')).toBeNull();
+    } finally {
+      self.pwaDotCore = dotCore;
+    }
   });
 });

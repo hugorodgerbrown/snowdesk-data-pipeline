@@ -10,9 +10,9 @@
  * What lives here: the rating wire-format table, the date-key regex, the
  * `?d=` reader/writer pair and the `readDisplayDate` default-to-today read
  * on top of it (SNOW-793), the try/catch localStorage trio, the popup date and
- * relative-time formatters, the memoised season-ratings and
- * bulletin-groupings fetches, and `repaintRegionsForDate` — the one
- * choropleth repaint every date-changing surface calls.
+ * relative-time formatters, the memoised season-ratings, sub-level
+ * (SNOW-1529) and bulletin-groupings fetches, and `repaintRegionsForDate` —
+ * the one choropleth repaint every date-changing surface calls.
  *
  * LOAD ORDER: a classic script, so its top-level `let`/`const` are
  * readable as bare identifiers from every file loaded after it. It must
@@ -237,6 +237,41 @@ const getSeasonRatings = () => {
   return SEASON_RATINGS_PROMISE;
 };
 
+// SNOW-1529: SLF's sub-levels, from /api/rating-subdivisions/?country=ch.
+// Shape: { date_iso: { region_id: suffix } }, the suffix exactly as stored
+// ("+", "-", "="); a region missing from a day has none. CH alone, like the
+// season ratings above: ALBINA and Météo-France send no suffix. Written by
+// map.js's main IIFE from data-rating-subdivisions-url.
+//
+// Never rejects: a failed fetch resolves to {} and is not memoised, so the
+// map draws flat colours (as before this feed) and a later day change asks
+// again. The sub-levels refine the level; losing them must not lose it.
+let RATING_SUBDIVISIONS_URL = null;
+let SEASON_SUBDIVISIONS_PROMISE = null;
+// The resolved season payload, once it has landed, so a scrub or timelapse
+// frame applies its day synchronously instead of through a promise tick.
+let SEASON_SUBDIVISIONS = null;
+
+const getSeasonSubdivisions = () => {
+  if (SEASON_SUBDIVISIONS_PROMISE !== null) return SEASON_SUBDIVISIONS_PROMISE;
+  if (!RATING_SUBDIVISIONS_URL) return Promise.resolve({});
+  const promise = fetch(RATING_SUBDIVISIONS_URL + '?country=ch')
+    .then((resp) => {
+      if (!resp.ok) throw new Error('rating subdivisions fetch failed');
+      return resp.json();
+    })
+    .then((season) => {
+      SEASON_SUBDIVISIONS = season || {};
+      return SEASON_SUBDIVISIONS;
+    })
+    .catch(() => {
+      if (SEASON_SUBDIVISIONS_PROMISE === promise) SEASON_SUBDIVISIONS_PROMISE = null;
+      return {};
+    });
+  SEASON_SUBDIVISIONS_PROMISE = promise;
+  return promise;
+};
+
 // SNOW-323: Per-date bulletin-groupings fetch from /api/bulletin-groupings.geojson.
 // The endpoint is single-date (?d=YYYY-MM-DD) and returns one day's
 // FeatureCollection — { type: "FeatureCollection", features: [...] }. Each
@@ -314,6 +349,16 @@ let regionLabelsQueued = false;
  */
 const recordRegionRating = (featureId, rating) => {
   REGION_RATINGS.set(featureId, rating);
+  queueRegionLabels();
+};
+
+/**
+ * Queue one rebuild of the level labels and the sub-level dots, coalescing
+ * every call made in the same synchronous run.
+ *
+ * @returns {void}
+ */
+const queueRegionLabels = () => {
   if (regionLabelsQueued) return;
   regionLabelsQueued = true;
   const run = () => {
@@ -321,6 +366,81 @@ const recordRegionRating = (featureId, rating) => {
     if (refreshRegionLabelsHook) refreshRegionLabelsHook();
   };
   queueMicrotask(run);
+};
+
+// SNOW-1529: the painted day and its sub-levels, by region id. Read by
+// map.js's refreshRegionLabels, which rebuilds the labels ("3+ · Martigny")
+// and the dot source from them alongside REGION_RATINGS.
+let SUBGRADE_DAY = null;
+let SUBGRADE_FRAME = {};
+
+/**
+ * Show the sub-levels for the day just painted.
+ *
+ * Called wherever a day's ratings are painted: ``repaintRegionsForDate``
+ * (scrubber, timelapse, day nav, a basemap swap) and the cold boot. With a
+ * ``frame`` (the boot's single-day fetch) it applies at once; without one
+ * it reads the season feed: at once when the payload is already in hand
+ * (every frame after the first), else when it lands, unless another day
+ * has been painted meanwhile. Only while the feed is still in flight does
+ * a different day clear the old day's dots first, so they never sit on
+ * the wrong day's colours.
+ *
+ * @param {?string} dayIso The day painted, or null for none.
+ * @param {Object<string, string>} [frame] That day's region id → suffix.
+ * @returns {void}
+ */
+const paintSubgrades = (dayIso, frame) => {
+  const apply = (next) => {
+    SUBGRADE_FRAME = next || {};
+    queueRegionLabels();
+  };
+  const changed = dayIso !== SUBGRADE_DAY;
+  SUBGRADE_DAY = dayIso;
+  if (!dayIso) {
+    apply({});
+    return;
+  }
+  if (frame) {
+    apply(frame);
+    return;
+  }
+  const fromSeason = (season) => {
+    const day = season && season[dayIso];
+    // The season feed may not hold a day the boot fetch already applied
+    // (a failed season fetch resolves to {}); keep what is on screen then.
+    if (day || changed) apply(day || {});
+  };
+  if (SEASON_SUBDIVISIONS) {
+    fromSeason(SEASON_SUBDIVISIONS);
+    return;
+  }
+  if (changed) apply({});
+  getSeasonSubdivisions().then((season) => {
+    if (SUBGRADE_DAY !== dayIso) return;
+    fromSeason(season);
+  });
+};
+
+/**
+ * Set a region's selection feature-state (``selected`` / ``previewing``) on
+ * the regions source and on its sub-level dots (SNOW-1529).
+ *
+ * ``regionFillOpacityExpr`` strengthens an emphasised region, and the dots
+ * are painted with the same expression from their own source, which shares
+ * the regions' feature ids — so the state is mirrored there, or a selected
+ * region's dots would stay at the resting strength over a stronger fill.
+ *
+ * @param {Object} map The MapLibre map.
+ * @param {number} id The region's feature id.
+ * @param {Object<string, boolean>} state e.g. ``{selected: true}``.
+ * @returns {void}
+ */
+const setRegionEmphasis = (map, id, state) => {
+  map.setFeatureState({ source: 'regions', id }, state);
+  if (typeof map.getSource === 'function' && map.getSource('region-subgrades')) {
+    map.setFeatureState({ source: 'region-subgrades', id }, state);
+  }
 };
 
 // Repaint every known region's choropleth fill for the supplied date.
@@ -333,4 +453,6 @@ const repaintRegionsForDate = (dateKey, cache) => {
     (cache && cache[dateKey]) || {},
     { clearMissing: true },
   );
+  // SNOW-1529: the same day's sub-levels.
+  paintSubgrades(dateKey);
 };

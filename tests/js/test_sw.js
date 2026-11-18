@@ -3523,6 +3523,9 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
   const DATED_RATINGS = `${ORIGIN}/api/ratings/?d=${PAGE_DAY}&country=ch`;
   const SEASON_RATINGS = `${ORIGIN}/api/ratings/?country=ch`;
   const REGIONS = `${ORIGIN}/api/regions.geojson?country=ch`;
+  // SNOW-1529: the sub-levels' twins of the two ratings feeds.
+  const DATED_SUBDIVISIONS = `${ORIGIN}/api/rating-subdivisions/?d=${PAGE_DAY}&country=ch`;
+  const SEASON_SUBDIVISIONS = `${ORIGIN}/api/rating-subdivisions/?country=ch`;
 
   /** A same-origin response of a chosen type, which `_warmCache` requires. */
   function typed(body, contentType) {
@@ -3673,6 +3676,10 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
     expect(await cache.match(DATED_RATINGS)).toBeTruthy();
     expect(await cache.match(SEASON_RATINGS)).toBeTruthy();
     expect(await cache.match(REGIONS)).toBeTruthy();
+    // SNOW-1529: and the sub-levels the same boot asks for, so an offline
+    // open dots the day it colours.
+    expect(await cache.match(DATED_SUBDIVISIONS)).toBeTruthy();
+    expect(await cache.match(SEASON_SUBDIVISIONS)).toBeTruthy();
   });
 
   it('asks for the day the PAGE names, not the day it is warmed on', async () => {
@@ -3682,6 +3689,7 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
     const sw = loadSw();
 
     expect(sw._shellBootFeeds(MAP_HTML)).toContain(DATED_RATINGS);
+    expect(sw._shellBootFeeds(MAP_HTML)).toContain(DATED_SUBDIVISIONS);
   });
 
   it('skips the dated feed for a page that names no day', async () => {
@@ -3690,7 +3698,7 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
     const sw = loadSw();
     const feeds = sw._shellBootFeeds('<html><body>no scrubber</body></html>');
 
-    expect(feeds).toEqual([REGIONS, SEASON_RATINGS]);
+    expect(feeds).toEqual([REGIONS, SEASON_RATINGS, SEASON_SUBDIVISIONS]);
   });
 
   it('agrees with the audit core about which day a page opens on', async () => {

@@ -7,7 +7,7 @@ The map sheets, favourites and the MCP server import these names, so each
 must be importable from the new module, and ``views.py`` must not define a
 second copy. Behaviour is covered where it always was, in the bulletin page,
 detail, sheet and favourites tests, except the since strip's ledger
-helpers (``_since_rows``, ``_since_direction``, ``_since_tile``), which are
+helpers (``_since_rows``, ``_since_direction``, ``headline_tile``), which are
 unit-tested at the foot of this file.
 """
 
@@ -194,21 +194,21 @@ class TestSinceDirection:
 
 
 class TestSinceTile:
-    """``_since_tile``: the render model's level, in the danger tile's shape."""
+    """``headline_tile``: the render model's level, in the danger tile's shape."""
 
     def test_keeps_the_neutral_sub_rating(self) -> None:
         """SLF's "=" reaches the tile, as on the problem cards."""
-        tile = bulletin_panels._since_tile(
+        tile = bulletin_panels.headline_tile(
             {"danger": {"key": "considerable", "subdivision": "="}}
         )
         assert tile == {"max_rating": "considerable", "max_subdivision": "="}
 
     def test_no_sub_rating(self) -> None:
         """No sub-rating reads as the bare digit."""
-        tile = bulletin_panels._since_tile({"danger": {"key": "low"}})
+        tile = bulletin_panels.headline_tile({"danger": {"key": "low"}})
         assert tile == {"max_rating": "low", "max_subdivision": ""}
 
     @pytest.mark.parametrize("danger", [{}, {"key": "no_rating"}])
     def test_unrated(self, danger: dict[str, Any]) -> None:
         """An unrated bulletin draws the "–" tile."""
-        assert bulletin_panels._since_tile({"danger": danger}) is None
+        assert bulletin_panels.headline_tile({"danger": danger}) is None

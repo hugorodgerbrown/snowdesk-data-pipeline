@@ -5,6 +5,8 @@ Plain Django ``JsonResponse`` views (no DRF) consumed by ``static/js/map*.js``:
 
 * ``/api/ratings/``                        — ``{date_iso: {region_id: rating_int}}``
   filtered by optional ``?d=YYYY-MM-DD`` and ``?country=ch|fr|at|it`` query params.
+* ``/api/rating-subdivisions/``            — SNOW-1529: ``{date_iso: {region_id:
+  suffix}}``, SLF's sub-levels, with the same filters.
 * ``/api/resorts-by-region/``              — ``{region_id: [resort_name, ...]}``.
 * ``/api/resorts.geojson``                 — FeatureCollection of geocoded resorts.
 * ``/api/regions.geojson``                 — FeatureCollection of L4 region polygons,
@@ -440,6 +442,45 @@ def _build_ratings_payload(
     return payload, newest
 
 
+def _parse_ratings_params(
+    request: HttpRequest,
+) -> tuple[date | None, str] | JsonResponse:
+    """
+    Validate the ``?d=`` and ``?country=`` filters the two ratings feeds share.
+
+    ``ratings`` and ``rating_subdivisions`` (SNOW-1529) accept the same two
+    optional filters with the same errors, so the client can build both URLs
+    the same way and the offline download can list them side by side.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        ``(parsed_date, country_param)`` — the date or ``None`` and the
+        upper-case ISO-2 code or ``""`` — or a 400 ``JsonResponse`` naming
+        what was wrong.
+
+    """
+    date_param = request.GET.get("d")
+    country_param = (request.GET.get("country") or "").upper()
+
+    if country_param and country_param not in _VALID_GEOJSON_COUNTRIES:
+        return JsonResponse({"error": "unknown country"}, status=400)
+
+    parsed_date: date | None = None
+    if date_param:
+        # Enforce the strict YYYY-MM-DD wire format. Python 3.11+
+        # accepts "YYYYMMDD" (no separators) via date.fromisoformat(),
+        # but we only accept hyphenated ISO dates from callers.
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_param):
+            return JsonResponse({"error": "malformed date"}, status=400)
+        try:
+            parsed_date = date.fromisoformat(date_param)
+        except ValueError:
+            return JsonResponse({"error": "malformed date"}, status=400)
+    return parsed_date, country_param
+
+
 @cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
 @vary_on_headers("Accept-Encoding")
 def ratings(request: HttpRequest) -> JsonResponse:
@@ -477,23 +518,10 @@ def ratings(request: HttpRequest) -> JsonResponse:
         A JsonResponse mapping ISO date → {region_id: rating_int}.
 
     """
-    date_param = request.GET.get("d")
-    country_param = (request.GET.get("country") or "").upper()
-
-    if country_param and country_param not in _VALID_GEOJSON_COUNTRIES:
-        return JsonResponse({"error": "unknown country"}, status=400)
-
-    parsed_date: date | None = None
-    if date_param:
-        # Enforce the strict YYYY-MM-DD wire format. Python 3.11+
-        # accepts "YYYYMMDD" (no separators) via date.fromisoformat(),
-        # but we only accept hyphenated ISO dates from callers.
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_param):
-            return JsonResponse({"error": "malformed date"}, status=400)
-        try:
-            parsed_date = date.fromisoformat(date_param)
-        except ValueError:
-            return JsonResponse({"error": "malformed date"}, status=400)
+    params = _parse_ratings_params(request)
+    if isinstance(params, JsonResponse):
+        return params
+    parsed_date, country_param = params
 
     # Version prefix bumped for SNOW-370: the cached value is now a
     # ``(payload, generated_at)`` tuple rather than a bare dict, so a
@@ -524,6 +552,103 @@ def ratings(request: HttpRequest) -> JsonResponse:
     # a rare edge case in production (empty country/date window). Fall
     # back to "now" so the client still sees a valid timestamp; the
     # empty body itself communicates the no-data state.
+    apply_freshness_headers(
+        response,
+        generated_at=generated_at or timezone.now(),
+    )
+    return response
+
+
+def _build_subdivisions_payload(
+    parsed_date: date | None,
+    country_param: str,
+) -> tuple[dict[str, dict[str, str]], datetime | None]:
+    """
+    Build the ``{date_iso: {region_id: suffix}}`` sub-level payload (SNOW-1529).
+
+    The twin of ``_build_ratings_payload``, read from the same rows with the
+    same filters. Each value is ``RegionDayRating.max_subdivision`` exactly as
+    stored — ``"+"``, ``"-"`` or ``"="`` — and a row with a blank suffix is
+    left out: blank means the provider gave no sub-level (ALBINA,
+    Météo-France), which is not the same as SLF's ``"="``, and the client
+    reads a missing key as blank.
+
+    Args:
+        parsed_date: If set, restrict to rows for this date only.
+        country_param: Uppercase ISO-2 country code, e.g. ``"CH"``. Pass
+            an empty string to include all countries.
+
+    Returns:
+        ``(payload, generated_at)`` — the mapping and the newest
+        ``updated_at`` across the returned rows, or ``None`` for empty.
+
+    """
+    qs = RegionDayRating.objects.exclude(max_subdivision="").values_list(
+        "date", "region__region_id", "max_subdivision", "updated_at"
+    )
+    if parsed_date:
+        qs = qs.filter(date=parsed_date)
+    if country_param:
+        qs = qs.filter(region__subregion__major__country=country_param)
+    qs = qs.order_by("date", "region__region_id")
+    payload: dict[str, dict[str, str]] = {}
+    newest: datetime | None = None
+    for row_date, region_id, suffix, updated_at in qs:
+        payload.setdefault(row_date.isoformat(), {})[region_id] = suffix
+        if newest is None or updated_at > newest:
+            newest = updated_at
+    return payload, newest
+
+
+@cache_control(public=True, max_age=_DYNAMIC_CACHE_MAX_AGE)
+@vary_on_headers("Accept-Encoding")
+def rating_subdivisions(request: HttpRequest) -> JsonResponse:
+    """
+    Return SLF's sub-levels as ``{date_iso: {region_id: suffix}}`` (SNOW-1529).
+
+    The danger map draws a region rated "3-" or "3+" with dots in the
+    neighbouring level's colour and labels it with the suffix. The suffix
+    is its own feed rather than a change to ``/api/ratings/`` because that
+    feed's int-per-region shape is read by the scrubber, the calendar, the
+    season ribbon, the day nav and the offline cache: widening it would
+    change every one of them for a mark only the map draws.
+
+    Same ``?d=`` and ``?country=`` filters, errors, cache TTLs and
+    freshness headers as ``ratings``. A region missing from a day has no
+    sub-level; ``"="`` is sent as ``"="``.
+
+    Errors:
+        400 — unknown country code.
+        400 — malformed ``?d=`` date string.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        A JsonResponse mapping ISO date → {region_id: suffix}.
+
+    """
+    params = _parse_ratings_params(request)
+    if isinstance(params, JsonResponse):
+        return params
+    parsed_date, country_param = params
+
+    cache_key = (
+        f"rating-subdivisions:v1:{country_param.lower() or 'all'}:"
+        f"{parsed_date.isoformat() if parsed_date else 'season'}"
+    )
+    # The ratings feed's TTLs, so the two answers for a day age together.
+    ttl = 300 if parsed_date else 3600
+    cached = cast(
+        "tuple[dict[str, dict[str, str]], datetime | None]",
+        cache.get_or_set(
+            cache_key,
+            lambda: _build_subdivisions_payload(parsed_date, country_param),
+            timeout=ttl,
+        ),
+    )
+    payload, generated_at = cached
+    response = JsonResponse(payload)
     apply_freshness_headers(
         response,
         generated_at=generated_at or timezone.now(),
