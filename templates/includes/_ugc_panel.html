@@ -124,7 +124,7 @@ Parameters (passed via {% include … with … %}):
                   and its add menu (public/partials/_route_add_menu.html).
   foot_template   (string, optional) — template path rendered in the CTA's
                   strip, ABOVE the add button. The Downloads sheet's
-                  Sync all (public/partials/_map_downloads_foot.html).
+                  budget (public/partials/_map_downloads_foot.html).
   foot_replaces_add (bool, optional) — the panel's ways to add are
                   rendered elsewhere, the add button's ``data-panel-add``
                   hook included, so the button is not rendered. The routes
@@ -209,8 +209,8 @@ state should not have to remember to bring its own.
     {# so the sign-in prompt goes where the next action lives rather than   #}
     {# over the list. It has to be OUTSIDE the rows container, which every  #}
     {# list load replaces wholesale.                                        #}
-    {# A foot whose children are all hidden (Downloads' Sync all with      #}
-    {# nothing to sync) is not drawn, rather than a bare rule.            #}
+    {# A foot whose children are all hidden is not drawn, rather than a    #}
+    {# bare rule.                                                          #}
     {# SNOW-1479: a Saved tab's + is in its header, so a foot holding      #}
     {# nothing but the add button is rendered `hidden` (on every screen    #}
     {# since SNOW-1481). Its button keeps the hook all the same.           #}

@@ -4605,7 +4605,7 @@ function pinnedDownloadBusy() {
 /*
  * SNOW-1416: one content sync at a time.
  *
- * A user's Sync all or Sync now claims the run as 'user'; the background
+ * A user's Sync now claims the run as 'user'; the background
  * sync claims it as 'auto'. The background run never starts under a user
  * claim or a pinned download, and gives way between areas when a user
  * asks (`take`), so a press waits at most for the one area in flight.

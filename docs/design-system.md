@@ -393,8 +393,8 @@ Downloads; only the selected one shows its name) and a + roundel
 phone's **Saved items** and the desktop's untitled row). Every reader sees
 all five tabs; a list a visitor cannot have asks them to sign in. The
 sheet's subtitle and section label are hidden, as is the foot's add button
-the + replaces (Downloads keeps its foot: Sync all and its two ways to
-add); the × shows on every screen. Each tab's + does that list's add:
+the + replaces (Downloads keeps its foot: the budget meter since 19 Nov
+2026, when Sync all left it); the × shows on every screen. Each tab's + does that list's add:
 Places drops a pin, Routes opens the Find / Create / Upload menu, Trips
 opens a menu of the reader's routes to plan a trip from, Observations
 starts a report, and Downloads frames a custom area, with a "…" (Copy

@@ -419,7 +419,9 @@ def test_the_five_saved_sheets_are_left_docked_cards(signed_in: bool) -> None:
     """SNOW-1518: every Saved sheet, Downloads and Trips included, for everyone.
 
     Each is docked left under search on a desktop and is the phone card at
-    half or full, so a tab switch only changes what the box holds.
+    half or full, so a tab switch only changes what the box holds. Each
+    opens at half but Downloads, which opens at full, fitted to its content
+    (Hugo, 19 Nov 2026).
     """
     client = Client()
     if signed_in:
@@ -430,7 +432,8 @@ def test_the_five_saved_sheets_are_left_docked_cards(signed_in: bool) -> None:
         tag = _sheet_tag(content, sheet_id)
         assert 'data-sheet-side="left"' in tag, sheet_id
         assert 'data-detents="peek,half,full"' in tag, sheet_id
-        assert 'data-detent-initial="half"' in tag, sheet_id
+        initial = "full" if sheet_id == "map-downloads-sheet" else "half"
+        assert f'data-detent-initial="{initial}"' in tag, sheet_id
         assert "data-sheet-card" in tag, sheet_id
 
 

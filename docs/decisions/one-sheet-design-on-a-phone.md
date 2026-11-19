@@ -2,7 +2,7 @@
 name: one-sheet-design-on-a-phone
 description: One phone card for every map sheet — shared peek, fitted half, full under the date row, × closes; one object-sheet header; opens at half
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-19
 ---
 
 # One sheet design on a phone
@@ -71,7 +71,10 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   `static/js/map_sheet.js` measures the content (`heights()`,
   `reachable()`) and the date row's foot into `--map-sheet-top` (on load,
   on a resize and as a sheet opens). Saved opens at half and the Today
-  card at full. Content marked `data-sheet-fit` (New pin, the report form,
+  card at full. Saved › Downloads opens at full too, from a tab switch as
+  well (`initial_wins`, `data-detent-initial-wins`; Hugo, 19 Nov 2026: at
+  half its rows sat scrolled under the foot), so it stands as tall as its
+  content, up to the room under the date row. Content marked `data-sheet-fit` (New pin, the report form,
   the saved confirmations), the "?" menu, the layers menu and the map key
   are as tall as their content, never past the date row.
 - **× closes every roundel panel** (SNOW-1517). Saved, Help, Layers, Map

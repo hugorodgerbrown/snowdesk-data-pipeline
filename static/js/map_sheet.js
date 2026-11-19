@@ -934,7 +934,12 @@
       // can ask for a different first detent per kind (the place sheet
       // opens a resort at HALF, a saved pin at PEEK; Hugo, 27 Oct 2026).
       initial = core.initialDetent(detents, el.getAttribute('data-detent-initial'));
-      var detent = carried && detents.indexOf(carried.detent) !== -1 ? carried.detent : null;
+      // A sheet marked `data-detent-initial-wins` opens at its own first
+      // detent even from a switch: Downloads opens at FULL, which fits its
+      // content (Hugo, 19 Nov 2026). The handed height is still held until
+      // its body lands, so the switch swaps in place before it grows.
+      var keepsOwn = el.hasAttribute('data-detent-initial-wins');
+      var detent = carried && !keepsOwn && detents.indexOf(carried.detent) !== -1 ? carried.detent : null;
       // A card's first detent lands at once, not by a height transition:
       // the browser holds the height the card stood at before it (the
       // 50dvh cap, or its bare loading line) as the start, and animating

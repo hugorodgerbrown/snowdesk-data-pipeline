@@ -1,9 +1,9 @@
 {% load i18n %}
 {% comment %}
 templates/includes/_network_mode_strings.html — copy for the Offline mode
-switch's lock-out warning (SNOW-922). The network menu's Sync and its
-sentences moved to the map's Downloads sheet with SNOW-1420
-(``_map_downloads_sheet.html``'s ``downloads-sync-all-strings-template``).
+switch's lock-out warning (SNOW-922). The network menu's Sync moved to the
+map's Downloads sheet with SNOW-1420, as Sync all, which Hugo took out on
+19 Nov 2026; each Downloads row keeps its own Sync now.
 
 ``static/js/pwa_offline.js`` puts this in a ``window.confirm`` before it
 lets the network menu's "Offline mode" switch enter ``'offline-forced'`` on a

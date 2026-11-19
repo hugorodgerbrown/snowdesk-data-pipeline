@@ -34,9 +34,9 @@ does: Places · Routes · Trips · Observations · Downloads, with a +
   on the row below, on a desktop, in a phone browser and in the app alike.
   A Saved sheet's context line, section label and add-button foot are
   hidden on every screen; Downloads keeps its budget meter and its foot
-  (Sync all; "Download a region" and "Download an area" left it on
-  18 Nov 2026, Hugo: the + frames an area and a region downloads from its
-  own sheet). From SNOW-1486 until
+  ("Download a region" and "Download an area" left it on 18 Nov 2026,
+  Hugo: the + frames an area and a region downloads from its own sheet;
+  Sync all left it on 19 Nov 2026, so the budget is all it holds). From SNOW-1486 until
   SNOW-1518 a phone titled the panel **Saved items** and a desktop drew no
   title at all.
 - **A tab switch never shrinks the sheet** (Hugo, 18 Nov 2026). The
