@@ -23,6 +23,9 @@ Context expected from the including template:
                       — float: settings.MAP_DEFAULT_OPACITY_STEP. The
                         choropleth's opening strength. Rendered with
                         localisation off — see the attribute's own comment.
+  map_sublevel_dot_fraction / map_sublevel_dot_radius
+                      — float: settings.MAP_SUBLEVEL_DOT_*. How the
+                        sub-level dots are drawn (SNOW-1529).
   season_start        — datetime.date: first day of the scrubber's track,
                         the latest bulletin run's first rated day (or
                         today with no rated row; SNOW-1431).
@@ -111,6 +114,12 @@ Optional context:
     {# Number() returns NaN and the configured default silently reverts —     #}
     {# with no error anywhere to say so.                                      #}
     {% localize off %}data-default-opacity-step="{{ map_default_opacity_step }}"{% endlocalize %}
+    {# SNOW-1529: the sub-level dots' strength (a share of the fill's) and  #}
+    {# radius in CSS px. Floats, so localisation is off for the same reason. #}
+    {% localize off %}
+        data-sublevel-dot-fraction="{{ map_sublevel_dot_fraction }}"
+        data-sublevel-dot-radius="{{ map_sublevel_dot_radius }}"
+    {% endlocalize %}
     {% if favourites_eligible %}data-favourites-url="{{ favourites_geojson_url }}"{% endif %}
     {% if favourites_eligible %}data-resort-create-url="{% url 'favourites:resort_create' %}"{% endif %}
     data-favourites-eligible="{{ favourites_eligible|yesno:'true,false' }}"
