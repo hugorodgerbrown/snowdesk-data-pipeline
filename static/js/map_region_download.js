@@ -2524,7 +2524,7 @@
   // Pick up the homepage's server-rendered default focus once its
   // geojson feature (and download data) has loaded. The initial CH
   // load populates FEATURE_BY_REGION_ID directly in the main IIFE's
-  // map.on('load') handler WITHOUT dispatching snowdesk:regions-loaded
+  // boot handler (onFirstStyleLoad) WITHOUT dispatching snowdesk:regions-loaded
   // (that event is SNOW-172-lazy-country-load-only) — MAP_READY_PROMISE
   // resolves right after that handler's install step, by which point
   // FEATURE_BY_REGION_ID is populated, so it's the reliable signal for
