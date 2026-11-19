@@ -12,7 +12,8 @@
  *     higher ground on the same side;
  *   - the interval: a z11 tile carries the 100 m lines only, z12 and z13
  *     every 20 m line;
- *   - two adjacent tiles' lines cross their shared edge at the same points;
+ *   - two adjacent tiles' lines cross their shared edge at the same points,
+ *     traced and after thinning;
  *   - contour_line features carry a whole-metre `ele` and class "land";
  *   - contour_line_pt points sit only on 100 m lines, LABEL_SPACING apart,
  *     none on a short line, with `ele`, class "land" and an upright
@@ -281,6 +282,42 @@ describe('a tile\'s layers', () => {
     const eastLines = core.layers(block(east, size, rolling), size, east).contour_line.features;
     expect(westLines.some((f) => f.geometry[0].some(([x]) => x === 4096 + unitHalf))).toBe(true);
     expect(eastLines.some((f) => f.geometry[0].some(([x]) => x === -unitHalf))).toBe(true);
+  });
+
+  it('keeps the thinned lines meeting at the shared edge (Codex, PR #1657)', () => {
+    // Two adjacent z14 tiles on 256-cell grids: thinned on its own, each
+    // tile moved the 1420 m line's crossing differently (y 211.2 against 232).
+    const size = 256;
+    const west = { z: 14, x: 8640, y: 5760 };
+    const east = { z: 14, x: 8641, y: 5760 };
+    /** Where each line passes x = edge, by ele: on a vertex or between two. */
+    const crossings = (features, edge) => {
+      const out = new Map();
+      for (const f of features) {
+        const pts = f.geometry[0];
+        const ys = [];
+        pts.forEach(([x, y], i) => {
+          if (x === edge) ys.push(y);
+          if (i > 0) {
+            const [ax, ay] = pts[i - 1];
+            if ((ax - edge) * (x - edge) < 0) ys.push(ay + ((y - ay) * (edge - ax)) / (x - ax));
+          }
+        });
+        if (!out.has(f.tags.ele)) out.set(f.tags.ele, []);
+        out.get(f.tags.ele).push(...ys);
+      }
+      for (const ys of out.values()) ys.sort((a, b) => a - b);
+      return out;
+    };
+    const fromWest = crossings(core.layers(block(west, size, rolling), size, west).contour_line.features, 4096);
+    const fromEast = crossings(core.layers(block(east, size, rolling), size, east).contour_line.features, 0);
+    expect(fromWest.get(1420).length).toBeGreaterThan(0);
+    expect([...fromEast.keys()].sort()).toEqual([...fromWest.keys()].sort());
+    for (const [ele, ys] of fromWest) {
+      const other = fromEast.get(ele);
+      expect(other).toHaveLength(ys.length);
+      ys.forEach((y, i) => expect(Math.abs(other[i] - y)).toBeLessThanOrEqual(1));
+    }
   });
 
   it('still traces the centre with a neighbour missing, stopping at its last cell', () => {

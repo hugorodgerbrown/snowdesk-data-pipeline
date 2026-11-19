@@ -33,7 +33,10 @@
  * ground on the same side, which joins segments end to start into
  * polylines without search. A saddle cell is split by its centre's average.
  * Lines are thinned (Douglas–Peucker, SIMPLIFY_TOLERANCE) and rounded to
- * whole tile units after the trace.
+ * whole tile units after the trace. Where a line crosses a tile edge the
+ * exact crossing is put in first and held fixed (pinEdges), and each piece
+ * between is thinned on its own, so adjacent tiles' lines still meet: each
+ * tile alone would otherwise move the crossing its own way.
  *
  * Pure: no canvas and no fetch, so Vitest pins it and the worker imports it
  * through `importScripts`.
@@ -453,6 +456,66 @@
   }
 
   /**
+   * A line with the exact point put in wherever it crosses a tile edge
+   * (x or y at 0 or `extent`), and the indices of those points.
+   *
+   * @param {Pair[]} line Tile units.
+   * @param {number} extent
+   * @returns {{line: Pair[], fixed: number[]}}
+   */
+  function pinEdges(line, extent) {
+    /** @type {Pair[]} */
+    const out = [];
+    /** @type {number[]} */
+    const fixed = [];
+    for (let i = 0; i < line.length; i += 1) {
+      if (i > 0) {
+        const [ax, ay] = line[i - 1];
+        const [bx, by] = line[i];
+        /** @type {number[]} */
+        const cuts = [];
+        for (const edge of [0, extent]) {
+          if ((ax - edge) * (bx - edge) < 0) cuts.push((edge - ax) / (bx - ax));
+          if ((ay - edge) * (by - edge) < 0) cuts.push((edge - ay) / (by - ay));
+        }
+        cuts.sort((p, q) => p - q);
+        for (const t of cuts) {
+          fixed.push(out.length);
+          out.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+        }
+      }
+      // A vertex lying on an edge is a crossing too.
+      const [x, y] = line[i];
+      if (i > 0 && i < line.length - 1 && (x === 0 || x === extent || y === 0 || y === extent)) fixed.push(out.length);
+      out.push(line[i]);
+    }
+    return { line: out, fixed };
+  }
+
+  /**
+   * Douglas–Peucker on each piece between a line's tile-edge crossings, so
+   * the crossings stay where they are.
+   *
+   * @param {Pair[]} line Tile units.
+   * @param {number} tolerance
+   * @param {number} extent
+   * @returns {Pair[]}
+   */
+  function simplifyPinned(line, tolerance, extent) {
+    const pinned = pinEdges(line, extent);
+    /** @type {Pair[]} */
+    const out = [];
+    let start = 0;
+    for (const end of [...pinned.fixed, pinned.line.length - 1]) {
+      if (end <= start) continue;
+      const piece = simplify(pinned.line.slice(start, end + 1), tolerance);
+      out.push(...(out.length ? piece.slice(1) : piece));
+      start = end;
+    }
+    return out.length ? out : pinned.line;
+  }
+
+  /**
    * Round to whole tile units and drop repeated points.
    *
    * @param {Pair[]} line
@@ -543,7 +606,7 @@
       for (const path of paths) {
         /** @type {Pair[]} */
         const units = path.map(([c, r]) => [(c - 0.5) * unit - offsetX, (r - 0.5) * unit - offsetY]);
-        const line = round(simplify(units, SIMPLIFY_TOLERANCE));
+        const line = round(simplifyPinned(units, SIMPLIFY_TOLERANCE, EXTENT));
         if (line.length < 2) continue;
         lines.push({ type: 2, geometry: [line], tags: { ele, class: LAND } });
         if (ele % INDEX_INTERVAL === 0) points.push(...labels(line, ele));
