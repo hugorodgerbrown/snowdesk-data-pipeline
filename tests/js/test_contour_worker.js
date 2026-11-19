@@ -12,7 +12,9 @@
  * a tile wholly inside the swisstopo extent, or outside the Alpine gate, is
  * answered empty without a fetch; a border tile is clipped to outside the
  * extent; a centre tile our copy does not have (204, 404, a network
- * failure) is answered empty, never fetched from anywhere else; a missing
+ * failure) is answered empty, never fetched from anywhere else, and any
+ * other non-OK centre status replies with an error; a bitmap is decoded
+ * with no premultiplying or colour management; a missing
  * neighbour still yields the centre's lines; a cancel aborts the fetches
  * and gets no reply; an off-origin import is refused.
  */
@@ -107,13 +109,16 @@ const fetchMock = vi.fn((target, init) => {
   return Promise.resolve(new Response(key));
 });
 
+/** A bitmap carrying its tile's key, recording how it was asked for. */
+const bitmapMock = vi.fn(async (blob) => ({ width: SIZE, key: await blob.text(), close: () => {} }));
+
 const send = (data) => window.dispatchEvent(new MessageEvent('message', { data }));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const fetchedUrls = () => fetchMock.mock.calls.map(([target]) => target);
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', fetchMock);
-  vi.stubGlobal('createImageBitmap', async (blob) => ({ width: SIZE, key: await blob.text(), close: () => {} }));
+  vi.stubGlobal('createImageBitmap', bitmapMock);
   vi.stubGlobal('OffscreenCanvas', FakeCanvas);
   self.importScripts = vi.fn();
   self.postMessage = (message) => replies.push(message);
@@ -210,6 +215,33 @@ describe('the dem-contours worker', () => {
     expect(replies[0].error).toBeUndefined();
     expect(replies[0].data.byteLength).toBe(0);
     expect(fetchedUrls().every((u) => u.startsWith(`${ORIGIN}/`))).toBe(true);
+  });
+
+  it('replies with an error on any other non-OK status for the centre, so MapLibre retries', async () => {
+    const centre = `12/${OUTSIDE.x}/${OUTSIDE.y}`;
+    demResponse = (key) => (key === centre ? Promise.resolve(new Response('', { status: 500 })) : null);
+    send({ id: 8, url: url(OUTSIDE) });
+    await settle();
+    expect(replies).toEqual([{ id: 8, error: 'dem 500' }]);
+  });
+
+  it('keeps a neighbour that answers 500 as an edge', async () => {
+    const east = `12/${OUTSIDE.x + 1}/${OUTSIDE.y}`;
+    demResponse = (key) => (key === east ? Promise.resolve(new Response('', { status: 500 })) : null);
+    send({ id: 9, url: url(OUTSIDE) });
+    await settle();
+    expect(replies[0].error).toBeUndefined();
+    expect(decode(replies[0].data).contour_line.length).toBeGreaterThan(0);
+  });
+
+  it('decodes the heights with no premultiplying or colour management', async () => {
+    bitmapMock.mockClear();
+    send({ id: 10, url: url(OUTSIDE) });
+    await settle();
+    expect(bitmapMock).toHaveBeenCalled();
+    for (const [, options] of bitmapMock.mock.calls) {
+      expect(options).toEqual({ premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    }
   });
 
   it('still traces the centre with a neighbour missing', async () => {

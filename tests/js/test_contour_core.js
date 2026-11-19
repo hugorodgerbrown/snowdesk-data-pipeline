@@ -179,6 +179,30 @@ describe('marching squares', () => {
     expect(core.isolines(flat, [40, 50, 60]).size).toBe(0);
   });
 
+  it('splits a saddle by its centre\'s average, the high corners joined when it is high', () => {
+    // Corners tl, tr / bl, br: 10, 0 / 0, 10. The centre (5) is on the
+    // level, so counts as high: the two low corners are cut off.
+    const falling = core.isolines({ values: Float32Array.from([10, 0, 0, 10]), width: 2, height: 2 }, [5]);
+    expect(falling.get(5)).toEqual([
+      [[1, 0.5], [0.5, 0]],
+      [[0, 0.5], [0.5, 1]],
+    ]);
+    // The mirror: 0, 10 / 10, 0.
+    const rising = core.isolines({ values: Float32Array.from([0, 10, 10, 0]), width: 2, height: 2 }, [5]);
+    expect(rising.get(5)).toEqual([
+      [[0.5, 0], [0, 0.5]],
+      [[0.5, 1], [1, 0.5]],
+    ]);
+  });
+
+  it('cuts off the high corners of a saddle whose centre is low', () => {
+    const low = core.isolines({ values: Float32Array.from([10, 0, 0, 10]), width: 2, height: 2 }, [6]);
+    expect(low.get(6)).toEqual([
+      [[0, 0.4], [0.4, 0]],
+      [[1, 0.6], [0.6, 1]],
+    ]);
+  });
+
   it('crosses no cell with a missing corner', () => {
     const g = grid(6, 3, (c) => (c >= 4 ? NaN : c * 10));
     const [path] = core.isolines(g, [25]).get(25);
