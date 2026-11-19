@@ -7,22 +7,24 @@
  * (public/map.html), after the map bundle and the 3-D view, and after the
  * four files it reads at parse time: swisstopo_extent.js,
  * beyond_switzerland_core.js, osm_clip_core.js and alpine_relief_core.js.
+ * contour_core.js is not one of them: only the contour worker imports it,
+ * and the protocol's name comes from beyond_switzerland_core.
  * It does nothing unless `#map` carries data-map-beyond-switzerland. What
  * it owns:
  *
- *   - THE PROTOCOLS. `osmclip://` and `alpinerelief://`, registered once
- *     per MapLibre namespace (the map_3d_terrain.registerDemProtocol
- *     pattern). Each handler posts {id, url} to its worker
- *     (osm_clip_worker.js, alpine_relief_worker.js) and resolves with the
- *     bytes of the matching reply. An abort posts {type: 'cancel', id} and
+ *   - THE PROTOCOLS. `osmclip://`, `alpinerelief://` and `dem-contours://`
+ *     (SNOW-1533), registered once per MapLibre namespace (the
+ *     map_3d_terrain.registerDemProtocol pattern). Each handler posts
+ *     {id, url} to its worker (osm_clip_worker.js, alpine_relief_worker.js,
+ *     contour_worker.js) and resolves with the bytes of the matching reply. An abort posts {type: 'cancel', id} and
  *     rejects with an AbortError; a worker's error reply, or the worker
  *     failing, rejects. The workers start on the first tile request, each
  *     sent an `init` with the scripts it imports and the polygons it needs.
  *   - THE SPLICE. On every style.load, and on styledata (MapLibre 4.x does
  *     not always fire style.load after a setStyle; map.js reinstalls its
  *     own layers on styledata for the same reason), the winter style gets
- *     beyond_switzerland_core's plan: the OSM and relief sources and
- *     layers. At boot, after a basemap swap and after the 3-D view's swap.
+ *     beyond_switzerland_core's plan: the OSM, relief and contour sources
+ *     and layers. At boot, after a basemap swap and after the 3-D view's swap.
  *     The plan is idempotent, and a style already holding the OSM source is
  *     skipped before the style is read, so the repeated events cost
  *     nothing. If the style has loaded already when this runs, it splices
@@ -152,6 +154,15 @@
     relief: extent.DETAILED_RELIEF,
     tuning,
   }));
+  const contours = workerChannel(data.contourWorkerUrl || '', () => ({
+    type: 'init',
+    kitUrl: data.vectorTileKitUrl || '',
+    clipCoreUrl: data.osmClipCoreUrl || '',
+    coreUrl: data.contourCoreUrl || '',
+    demTileUrl: data.demTileUrl || '',
+    extent: extent.EXTENT,
+    gate: core.ALPINE_GATE,
+  }));
 
   /**
    * The relief source's tiles with the current tuning's key.
@@ -188,7 +199,7 @@
   const registered = new WeakSet();
 
   /**
-   * Register both protocols on a MapLibre namespace, once.
+   * Register the three protocols on a MapLibre namespace, once.
    *
    * @param {any} maplibre
    * @returns {boolean} Whether this call registered them.
@@ -205,6 +216,11 @@
       reliefCore.PROTOCOL,
       (/** @type {{url: string}} */ params, /** @type {AbortController} */ abortController) =>
         relief.request(params.url, abortController).then((bytes) => ({ data: bytes })),
+    );
+    maplibre.addProtocol(
+      core.CONTOUR_PROTOCOL,
+      (/** @type {{url: string}} */ params, /** @type {AbortController} */ abortController) =>
+        contours.request(params.url, abortController).then((bytes) => ({ data: bytes })),
     );
     return true;
   }

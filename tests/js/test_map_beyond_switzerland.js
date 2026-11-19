@@ -8,7 +8,10 @@
  * them (the test_map_terrain_filter_protocol.js pattern).
  *
  * What is pinned:
- *   - both protocols are registered once, and only on the flagged path;
+ *   - the three protocols (osmclip, alpinerelief and SNOW-1533's
+ *     dem-contours) are registered once per namespace, and only on the
+ *     flagged path;
+ *   - the contour worker starts on the first contour tile, with its init;
  *   - the splice adds the OSM and relief sources and layers once, re-runs
  *     after a second style.load (a basemap swap), and adds nothing twice
  *     however many styledata events follow;
@@ -106,9 +109,11 @@ function mapElement(flagged = true, tuning = false) {
     ? `data-map-beyond-switzerland="true"
        data-osm-clip-worker-url="/static/js/osm_clip_worker.js"
        data-alpine-relief-worker-url="/static/js/alpine_relief_worker.js"
+       data-contour-worker-url="/static/js/contour_worker.js"
        data-vector-tile-kit-url="/static/js/vector_tile_kit.min.js"
        data-osm-clip-core-url="/static/js/osm_clip_core.js"
        data-alpine-relief-core-url="/static/js/alpine_relief_core.js"
+       data-contour-core-url="/static/js/contour_core.js"
        data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"
        data-dem-tile-url="https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
        ${tuning ? 'data-relief-tuning' : ''}`
@@ -195,10 +200,10 @@ afterEach(() => {
 });
 
 describe('the protocols', () => {
-  it('registers osmclip:// and alpinerelief:// once on the flagged path', async () => {
+  it('registers osmclip://, alpinerelief:// and dem-contours:// once on the flagged path', async () => {
     const { maplibre } = await boot();
     const names = maplibre.addProtocol.mock.calls.map(([name]) => name);
-    expect(names).toEqual(['osmclip', 'alpinerelief']);
+    expect(names).toEqual(['osmclip', 'alpinerelief', 'dem-contours']);
   });
 
   it('registers nothing, and splices nothing, off the flag', async () => {
@@ -215,6 +220,7 @@ describe('the splice', () => {
     const { map } = await boot();
     expect(map.getSource(core.OSM_SOURCE_ID).tiles).toEqual(['osmclip://{z}/{x}/{y}']);
     expect(map.getSource(core.RELIEF_SOURCE_ID)).toBeTruthy();
+    expect(map.getSource(core.CONTOUR_SOURCE_ID).tiles).toEqual(['dem-contours://{z}/{x}/{y}']);
     const ids = map.layerIds();
     expect(ids.indexOf(core.RELIEF_LAYER_ID)).toBe(ids.indexOf('hillshade_grey') + 1);
     expect(ids).toContain(`${core.LAYER_PREFIX}road_fill`);
@@ -327,6 +333,30 @@ describe('a protocol handler', () => {
       demTileUrl: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
       relief: window.pwaSwisstopoExtent.DETAILED_RELIEF,
     });
+    expect(workers[0].requests()).toHaveLength(2);
+  });
+
+  it('starts the contour worker on the first contour tile, with its init', async () => {
+    const { maplibre } = await boot();
+    const contours = handlerFor(maplibre, 'dem-contours');
+    expect(workers).toHaveLength(0);
+    const pending = contours({ url: 'dem-contours://12/2165/1435' }, new AbortController());
+    contours({ url: 'dem-contours://12/2166/1435' }, new AbortController());
+    expect(workers.map((w) => w.url)).toEqual(['/static/js/contour_worker.js']);
+    expect(workers[0].posted[0]).toEqual({
+      type: 'init',
+      kitUrl: '/static/js/vector_tile_kit.min.js',
+      clipCoreUrl: '/static/js/osm_clip_core.js',
+      coreUrl: '/static/js/contour_core.js',
+      demTileUrl: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
+      extent: window.pwaSwisstopoExtent.EXTENT,
+      gate: core.ALPINE_GATE,
+    });
+    const [request] = workers[0].requests();
+    expect(request).toEqual({ id: expect.any(Number), url: 'dem-contours://12/2165/1435' });
+    const bytes = new ArrayBuffer(4);
+    workers[0].reply({ id: request.id, data: bytes });
+    await expect(pending).resolves.toEqual({ data: bytes });
     expect(workers[0].requests()).toHaveLength(2);
   });
 

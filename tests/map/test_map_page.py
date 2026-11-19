@@ -4098,7 +4098,7 @@ def _map_div(content: str) -> str:
 
 @pytest.mark.django_db
 def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None:
-    """``#map`` names both workers, the kit and cores they import, the
+    """``#map`` names the three workers, the kit and cores they import, the
     TileJSON and the DEM tiles.
     """
     tag = _map_div(_beyond_map(beyond=True))
@@ -4107,6 +4107,8 @@ def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None
     assert re.search(
         r'data-alpine-relief-worker-url="[^"]*/js/alpine_relief_worker\.js"', tag
     )
+    assert re.search(r'data-contour-worker-url="[^"]*/js/contour_worker\.js"', tag)
+    assert re.search(r'data-contour-core-url="[^"]*/js/contour_core\.js"', tag)
     assert re.search(
         r'data-vector-tile-kit-url="[^"]*/js/vector_tile_kit\.min\.js"', tag
     )
@@ -4130,6 +4132,8 @@ def test_map_beyond_switzerland_off_renders_none_of_it() -> None:
         "data-vector-tile-kit-url",
         "data-osm-clip-core-url",
         "data-alpine-relief-core-url",
+        "data-contour-worker-url",
+        "data-contour-core-url",
         "data-osm-style-url",
     ):
         assert attribute not in tag, attribute
@@ -4160,7 +4164,12 @@ def test_map_beyond_switzerland_is_not_in_any_bundle() -> None:
         text = manifest.read_text(encoding="utf-8")
         for script in _BEYOND_SCRIPTS:
             assert script.removeprefix("js/") not in text, (manifest.name, script)
-        for worker in ("osm_clip_worker.js", "alpine_relief_worker.js"):
+        for worker in (
+            "osm_clip_worker.js",
+            "alpine_relief_worker.js",
+            "contour_worker.js",
+            "contour_core.js",
+        ):
             assert worker not in text, (manifest.name, worker)
         assert "vector_tile_kit.min.js" not in text, manifest.name
 

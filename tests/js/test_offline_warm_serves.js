@@ -483,6 +483,17 @@ const MAP_DATA_URLS = {
     sample: '/static/js/alpine_relief_core.js',
     swClass: 'static',
   },
+  // SNOW-1533: the contour worker and the core it imports.
+  'data-contour-worker-url': {
+    kind: 'worker-cache',
+    sample: '/static/js/contour_worker.js',
+    swClass: 'static',
+  },
+  'data-contour-core-url': {
+    kind: 'worker-cache',
+    sample: '/static/js/contour_core.js',
+    swClass: 'static',
+  },
   'data-osm-style-url': {
     // Cross-origin: the OpenFreeMap style, which the osmclip:// worker
     // fetches to resolve its tile template, then the tiles. The

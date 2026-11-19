@@ -3239,6 +3239,17 @@ describe('a basemap from its documents (SNOW-1478)', () => {
     ]);
   });
 
+  it('leaves out the contour source too, so a download pins no contour tile (SNOW-1533)', () => {
+    const withContours = {
+      ...style,
+      sources: { ...style.sources, 'beyond-contours': { type: 'vector', tiles: ['dem-contours://{z}/{x}/{y}'], minzoom: 11, maxzoom: 14 } },
+    };
+    expect(core.tileSourcesFromStyleDocuments(withContours, tileJsons)).toEqual(
+      core.tileSourcesFromStyleDocuments(style, tileJsons),
+    );
+    expect(core.isFetchableTileTemplate('dem-contours://{z}/{x}/{y}')).toBe(false);
+  });
+
   it('calls only http(s) and page-relative templates fetchable', () => {
     expect(core.isFetchableTileTemplate('https://vt0.example.invalid/{z}/{x}/{y}.pbf')).toBe(true);
     expect(core.isFetchableTileTemplate('HTTP://vt0.example.invalid/{z}/{x}/{y}.pbf')).toBe(true);
