@@ -696,8 +696,9 @@ class TestSavedOnEveryScreen:
         """Under search on a desktop; on a phone the card at peek, half or full.
 
         SNOW-1486: every sheet's peek, half and full (Hugo, 15 Nov 2026),
-        opening at half, the card variant, and the
-        handle rendered as the sheet's first child (phone-only).
+        opening at half (Downloads at full, fitted to its content: Hugo,
+        19 Nov 2026), the card variant, and the handle rendered as the
+        sheet's first child (phone-only).
         """
         match = re.search(
             rf'<div[^>]*\bid="{sheet_id}"[^>]*>', signed_in_home_html, re.S
@@ -706,7 +707,8 @@ class TestSavedOnEveryScreen:
         tag = match.group(0)
         assert 'data-sheet-side="left"' in tag
         assert 'data-detents="peek,half,full"' in tag
-        assert 'data-detent-initial="half"' in tag
+        initial = "full" if sheet_id == "map-downloads-sheet" else "half"
+        assert f'data-detent-initial="{initial}"' in tag
         assert "data-sheet-card" in tag
         after = signed_in_home_html[match.end() : match.end() + 400]
         handle = re.search(r"<button[^>]*data-sheet-handle[^>]*>", after, re.S)

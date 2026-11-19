@@ -18,7 +18,8 @@ cron stays and keeps walking the fuzzed space on `main`.
 `tests/offline/test_martigny_verbier_downloads.py` runs every time on a fixed
 subject: Martigny-Verbier on the Swisstopo map, with every map rollout flag
 on. It downloads a region from a fresh worker and again after a worker
-update, frames a custom area, and runs Sync all.
+update, frames a custom area, and runs a row's Sync now (Sync all until
+Hugo removed it on 19 Nov 2026).
 
 **Why.** The suite was weekly and blocked nothing, so that someone else's
 tile server would not pay for every push. On Monday 9 November 2026 it went

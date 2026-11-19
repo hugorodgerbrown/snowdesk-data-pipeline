@@ -1,7 +1,5 @@
-{% load i18n components %}
 {% comment %}
-public/partials/_map_downloads_foot.html — the Downloads sheet's foot: Sync
-all, its Stop and the line under them (SNOW-1420, SNOW-1487), then the
+public/partials/_map_downloads_foot.html — the Downloads sheet's foot: the
 budget (public/partials/_map_downloads_budget.html), last above "Show on the
 map" (Hugo, 18 Nov 2026).
 
@@ -10,39 +8,10 @@ a region" (SNOW-1414) above the panel's own "Download an area" until Hugo
 took both out (18 Nov 2026): the header's + frames an area, and a region is
 downloaded from its own sheet. The sheet passes ``foot_replaces_add``, so
 the + is the one ``data-panel-add``.
+
+It held Sync all (SNOW-1420), its Stop and the "Last synced" line under
+them (SNOW-1487) until Hugo took those out too (19 Nov 2026): they took the
+room the list needed. Each row's "…" menu keeps its own Sync now, the one
+way to sync from this sheet.
 {% endcomment %}
-{% comment %}
-SNOW-1420: Sync all, the foot's first row — the Downloads sheet is the one home
-for offline (docs/decisions/downloads-is-the-home-for-offline.md). It syncs
-every area on this device, one at a time; each row's "…" menu keeps its own
-Sync now. Hidden by map_downloads_manager.js with nothing on this device to
-sync, disabled while a run is going or the app is not using the network.
-Drawn with the shared button chrome rather than includes/_button.html
-because it carries two labels, idle and running, toggled by the script.
-{% endcomment %}
-<button
-    type="button"
-    data-downloads-sync-all
-    data-testid="downloads-sync-all"
-    hidden
-    class="{% button_classes variant='primary' size='compact' full_width=True %} hover-affordance h-11.5 disabled:opacity-50"
->
-    <span data-sync-all-state="idle">{% trans "Sync all" %}</span>
-    <span data-sync-all-state="running" class="hidden">{% trans "Syncing…" %}</span>
-</button>
-{% comment %}
-SNOW-1487: Stop, shown while Sync all runs. The area it is on stops where
-it is, and the ones after it are left as they were. Below it, the line the
-records give: when the areas were last synced and how many did not finish.
-{% endcomment %}
-<button
-    type="button"
-    data-downloads-sync-stop
-    data-testid="downloads-sync-stop"
-    hidden
-    class="hover-affordance self-center text-caption font-medium text-text-2 underline"
->
-    {% trans "Stop" %}
-</button>
-<p data-downloads-sync-foot data-testid="downloads-sync-foot" hidden class="text-center text-caption text-text-3"></p>
 {% include "public/partials/_map_downloads_budget.html" %}

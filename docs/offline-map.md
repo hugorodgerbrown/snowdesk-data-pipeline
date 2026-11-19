@@ -2390,33 +2390,23 @@ caveat; a shell cached before SNOW-1420, with no verdict module, paints no
 dot and keeps the clause. The verdict is
 `window.pwaDownloadsSyncAll.verdict` (`static/js/map_downloads_sync_all.js`),
 read from the stored record and its `verified` stamp through
-`offline_journey_core.js`, so it matches /offline/'s panels. The foot's
-**Sync all** runs `offline_ready_core.run` over every row on the device, in
-the sheet's order; the button carries the progress and is disabled while it
-runs or offline. The run's state lives in the module, not the DOM, because
-`render()` re-clones every row.
+`offline_journey_core.js`, so it matches /offline/'s panels. The foot
+carried a **Sync all** over every row, with a Stop and a "Last synced" line
+(SNOW-1420, SNOW-1487), until Hugo took them out on 19 Nov 2026: they took
+the room the list needed. Each row's Sync now is the one sync on the sheet,
+and the sheet opens at full, fitted to its content.
 
-**A sync says what it is doing (SNOW-1487).** The button reads "Syncing 2
-of 5 areas" (`pwaDownloadsSyncAll.state()`'s `index` and `count`), with a
-**Stop** under it (`stop()`; the page going out of sight stops it too). The
-row it is on shows its step ("Saving the map", "Saving terrain", "Saving
+**A sync says what it is doing (SNOW-1487).** The row a sync is on shows its step ("Saving the map", "Saving terrain", "Saving
 bulletins"…), "212 of 528" and a bar, cloned from
 `map-downloads-row-progress-template`; a move of the counts alone repaints
-that row in place (`onChange({progress: true})`). Rows still to come say
-"Waiting". The counts come from `syncArea(areaId, onStage, signal)`, whose
+that row in place. The counts come from `syncArea(areaId, onStage, signal)`, whose
 `onStage(step, {done, total})` the runner's repair paint feeds
 (`paint('busy', pct, bytes, {done, total})`), through
-`offline_ready_core.run`, which repeats a stage when its counts move. The
-run ends in one toast naming every area with its outcome ("Verbier: up to
-date. Zermatt: didn't finish"), and a line under Sync all, read from the
-records, says when the areas were last synced and how many did not finish
-(the newest `verified.at`; the count with a non-empty `verified.steps`), so
-it is there after a reload. A row whose last sync could not add the Swiss
+the manager's `rowSteps`. A row whose last sync could not add the Swiss
 map or the terrain data keeps its dot and gains an amber notice with its
 remedy — Try again, Carry on, Change limit, or nothing for a full phone
 ([`decisions/a-failed-addition-never-hides-a-working-map.md`](decisions/a-failed-addition-never-hides-a-working-map.md)).
-A row's own Sync now paints the same step and counts, and toasts the area's
-name when it does not finish.
+A row's Sync now toasts the area's name when it does not finish.
 
 **The inventory's sizes are measured (SNOW-1487).** Opening a row measures
 its bucket by URL class (`pwaBasemapDownloads.measureAreaInventory`): an

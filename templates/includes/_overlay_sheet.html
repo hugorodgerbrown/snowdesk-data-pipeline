@@ -93,6 +93,12 @@ Optional context:
                 it; every other sheet renders byte-identical to before.
   initial     — The detent the sheet opens at; default the lowest declared.
                 Ignored without ``detents``.
+  initial_wins — Bool; default False. The sheet opens at ``initial`` even
+                when a card switch hands it another detent (the handed
+                height is still held until its body lands). Renders
+                ``data-detent-initial-wins``. Only Downloads passes it, with
+                ``initial="full"``, so it opens fitted to its content, at
+                most the room under the date row (Hugo, 19 Nov 2026).
   card        — Bool; default False (SNOW-1486). The phone sheet is the
                 inset card every sheet on a phone shares
                 (docs/decisions/one-sheet-design-on-a-phone.md), with the
@@ -194,7 +200,11 @@ bug in a subtler form.
     {% if side == 'left' and not static %}data-sheet-side="left"{% endif %}
     {% if reader %}data-reader="{{ reader }}"{% endif %}
     aria-label="{{ aria_label }}"
-    {% if detents %}data-detents="{{ detents }}" data-detent-initial="{{ initial|default:'' }}"{% endif %}
+    {% if detents %}
+        data-detents="{{ detents }}"
+        data-detent-initial="{{ initial|default:'' }}"
+        {% if initial_wins %}data-detent-initial-wins{% endif %}
+    {% endif %}
     {% if card and not static %}data-sheet-card{% endif %}
 >
     {% if detents or card %}

@@ -1,8 +1,8 @@
 ---
 name: downloads-is-the-home-for-offline
-description: Downloads (Saved › Downloads tab) is the home for offline — row verdict dot, inventory reveal (inventoryFor), Sync all, /offline/ unlinked
+description: Downloads (Saved › Downloads tab) is the home for offline — row verdict dot, inventory (inventoryFor), per-row Sync now, /offline/ unlinked
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-19
 ---
 
 # The Downloads sheet is the one home for offline
@@ -15,6 +15,13 @@ SNOW-1420. Supersedes
 > docked left with the other Saved lists and the phone card at half or
 > full. What it holds and does is unchanged, and it still works with no
 > connection: the tab reads only the device.
+>
+> 19 Nov 2026 (Hugo): the foot's **Sync all**, its Stop and its "Last
+> synced" line are gone. They took the room the list needed, and the sheet
+> stood at half with its rows scrolled away. Each row's Sync now is the one
+> way to sync here, and the sheet opens at full, which fits its content up
+> to the room under the date row (`initial_wins` on
+> `includes/_overlay_sheet.html`).
 
 **Decision.** A download is everything you need to go offline, so the map's
 Downloads sheet (`public/partials/_map_downloads_sheet.html`) is where a user
@@ -31,7 +38,7 @@ asks "will this work offline?" and does something about it:
   saved 3 Nov", "Bulletins not saved"), so the row states one caveat, not
   two (Hugo, 4 Nov 2026);
 - each row's "…" menu keeps its own Sync now, first, with Remove last;
-- the sheet's foot carries one **Sync all**, which drains the mutation queue
+- (until 19 Nov 2026) the sheet's foot carried one **Sync all**, which drained the mutation queue
   and syncs every area on the device in the sheet's order
   (`offline_ready_core.run` over `pwaBasemapDownloads.syncArea`). It is
   refused offline, shows its progress as its label, marks the row it is on
@@ -42,7 +49,8 @@ asks "will this work offline?" and does something about it:
   ([a-failed-addition-never-hides-a-working-map.md](a-failed-addition-never-hides-a-working-map.md)).
 
 `static/js/map_downloads_sync_all.js` (`window.pwaDownloadsSyncAll`) owns the
-verdict and the run; `map_downloads_manager.js` paints them on every render.
+verdict (and owned the run until Sync all went); `map_downloads_manager.js`
+paints it on every render.
 The verdict is the same reading SNOW-1415 gave the connection panel —
 `stagesFromRecord` and `verdictFor` over the stored record and its
 `verified` stamp — so /offline/'s own panels and the sheet cannot disagree

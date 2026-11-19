@@ -156,6 +156,21 @@ class TestDetents:
         )
         assert 'data-detents="peek,half,full"' in html
         assert 'data-detent-initial="half"' in html
+        assert "data-detent-initial-wins" not in html
+
+    def test_initial_wins_reaches_the_sheet(self) -> None:
+        """Downloads opens at its own detent, even from a card switch."""
+        html = render(
+            {
+                "id": "map-downloads-sheet",
+                "aria_label": "Downloads",
+                "detents": "peek,half,full",
+                "initial": "full",
+                "initial_wins": True,
+            }
+        )
+        assert 'data-detent-initial="full"' in html
+        assert "data-detent-initial-wins" in html
 
     def test_handle_is_hidden_from_sm_up(self) -> None:
         """Phones only: the inset desktop panel takes no handle."""

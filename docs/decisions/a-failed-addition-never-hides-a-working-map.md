@@ -79,9 +79,8 @@ phone.
   toast reads the steps (`pwaDownloadsSyncAll.outcomeOf`) and names the area
   as "didn't finish".
 - The foot line under Sync all ("Last synced 14:02 · 1 area didn't finish")
-  is derived from the records — the newest `verified.at`, which only a
-  finished reading moves, and the count with non-empty `verified.steps` —
-  so it says the same after a reload.
+  was derived from the records. It went with Sync all on 19 Nov 2026
+  (Hugo); `verified.at` and `verified.steps` still carry the same facts.
 - The copied offline report lists each area's `verified.steps`
   (`offline_audit_core.reportText`), the only place the `budget` and `quota`
   words and the MB pair appear.

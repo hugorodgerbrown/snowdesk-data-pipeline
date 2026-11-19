@@ -144,34 +144,17 @@ interface Window {
     progressText(step: any, strings: Record<string, string>): string;
     STAGES: string[];
   };
-  /** static/js/map_downloads_sync_all.js — each Downloads row's offline answer and the sheet's Sync all (SNOW-1420). */
+  /** static/js/map_downloads_sync_all.js — each Downloads row's offline answer (SNOW-1420; Sync all removed 19 Nov 2026). */
   pwaDownloadsSyncAll: {
     records(): Promise<Map<string, Object>>;
     verdict(
       record: Object | undefined,
       now?: Date,
     ): { verdict: 'ready' | 'refresh' | 'open-map' | 'unknown'; reason: '' | 'conditions' | 'things' | 'terrain' };
-    /** SNOW-1487: `onChange({progress: true})` when only a stage's counts moved. */
-    press(areaIds: string[], onChange: (change?: { progress: boolean }) => void): Promise<Object | null>;
-    /** SNOW-1487: the area of how many it is on, its step and counts, and the areas still to come. */
-    state(): {
-      running: boolean;
-      current: string;
-      label: string;
-      index: number;
-      count: number;
-      step: { name: string; done: number | null; total: number | null } | null;
-      pending: string[];
-    };
-    /** SNOW-1487: stops the run in flight; the areas after it are skipped. */
-    stop(): void;
-    /** SNOW-1487: one `syncArea` answer in the closing toast's terms. */
+    /** SNOW-1416: the area a background sync is on, '' when none is. */
+    state(): { current: string };
+    /** SNOW-1487: one `syncArea` answer in the terms of the toast a row's Sync now ends on. */
     outcomeOf(answer: any): 'ready' | 'unfinished' | 'stopped' | 'absent';
-    /** SNOW-1487: every area a run was pressed over, with its outcome, and the queue line. */
-    closing(
-      result: Object | null,
-      areaIds: string[],
-    ): { areas: Array<{ id: string; outcome: string }>; queue: string };
   };
   /** static/js/downloads_restore_queue_core.js — the "Download all" queue's order and stop rules (SNOW-1140). */
   pwaDownloadsRestoreQueueCore: {
