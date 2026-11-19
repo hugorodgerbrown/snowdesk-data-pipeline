@@ -15,8 +15,11 @@
  * failure) is answered empty, never fetched from anywhere else, and any
  * other non-OK centre status replies with an error; a bitmap is decoded
  * with no premultiplying or colour management; a missing
- * neighbour still yields the centre's lines; a cancel aborts the fetches
- * and gets no reply; an off-origin import is refused.
+ * neighbour still yields the centre's lines; a cancelled tile gets no
+ * reply; an off-origin import is refused. The cache: a second tile sharing
+ * a neighbour does not fetch it again, concurrent tiles share one fetch,
+ * and one tile's cancel does not fail another waiting on the same fill.
+ * Each test starts from a fresh init, which empties the cache.
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +115,16 @@ const fetchMock = vi.fn((target, init) => {
 /** A bitmap carrying its tile's key, recording how it was asked for. */
 const bitmapMock = vi.fn(async (blob) => ({ width: SIZE, key: await blob.text(), close: () => {} }));
 
+const INIT = {
+  type: 'init',
+  kitUrl: '/static/js/vector_tile_kit.min.js',
+  clipCoreUrl: '/static/js/osm_clip_core.js',
+  coreUrl: '/static/js/contour_core.js',
+  demTileUrl: TEMPLATE,
+  extent: EXTENT,
+  gate: GATE,
+};
+
 const send = (data) => window.dispatchEvent(new MessageEvent('message', { data }));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const fetchedUrls = () => fetchMock.mock.calls.map(([target]) => target);
@@ -123,15 +136,7 @@ beforeAll(async () => {
   self.importScripts = vi.fn();
   self.postMessage = (message) => replies.push(message);
   await import('../../static/js/contour_worker.js');
-  send({
-    type: 'init',
-    kitUrl: '/static/js/vector_tile_kit.min.js',
-    clipCoreUrl: '/static/js/osm_clip_core.js',
-    coreUrl: '/static/js/contour_core.js',
-    demTileUrl: TEMPLATE,
-    extent: EXTENT,
-    gate: GATE,
-  });
+  send(INIT);
 });
 
 afterAll(() => {
@@ -139,6 +144,8 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  // A fresh init empties the elevation cache.
+  send(INIT);
   replies.length = 0;
   fetchMock.mockClear();
   demResponse = () => null;
@@ -256,20 +263,64 @@ describe('the dem-contours worker', () => {
     expect(Math.max(...xs)).toBe(4096 - 4096 / SIZE / 2);
   });
 
-  it('drops a cancelled id and aborts its fetches', async () => {
-    const signals = [];
-    demResponse = (_key, init) => {
-      signals.push(init.signal);
-      return new Promise((_resolve, reject) => {
-        init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-      });
-    };
+  it('drops a cancelled id, and lets its fills run on into the cache', async () => {
+    /** Responses held until released. */
+    const held = [];
+    demResponse = (key) => new Promise((resolve) => held.push(() => resolve(new Response(key))));
     send({ id: 7, url: url(OUTSIDE) });
     await settle();
     send({ type: 'cancel', id: 7 });
     await settle();
-    expect(signals).toHaveLength(9);
-    expect(signals.every((s) => s.aborted)).toBe(true);
     expect(replies).toEqual([]);
+    for (const release of held) release();
+    await settle();
+    expect(replies).toEqual([]);
+    // The fills landed in the cache: the same tile asks for nothing again.
+    fetchMock.mockClear();
+    demResponse = () => null;
+    send({ id: 11, url: url(OUTSIDE) });
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(decode(replies[0].data).contour_line.length).toBeGreaterThan(0);
+  });
+
+  it('fetches a shared neighbour once for a second tile', async () => {
+    send({ id: 12, url: url(OUTSIDE) });
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    const east = { ...OUTSIDE, x: OUTSIDE.x + 1 };
+    send({ id: 13, url: url(east) });
+    await settle();
+    // The east tile's block shares six tiles with the first: three are new.
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(new Set(fetchedUrls()).size).toBe(12);
+    expect(replies.map((r) => r.id).sort()).toEqual([12, 13]);
+  });
+
+  it('shares one fetch between concurrent tiles', async () => {
+    const east = { ...OUTSIDE, x: OUTSIDE.x + 1 };
+    send({ id: 14, url: url(OUTSIDE) });
+    send({ id: 15, url: url(east) });
+    await settle();
+    expect(new Set(fetchedUrls()).size).toBe(fetchMock.mock.calls.length);
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(replies.map((r) => r.id).sort()).toEqual([14, 15]);
+    expect(replies.every((r) => r.data.byteLength > 0)).toBe(true);
+  });
+
+  it('answers a tile whose shared fills another tile cancelled', async () => {
+    const held = [];
+    demResponse = (key) => new Promise((resolve) => held.push(() => resolve(new Response(key))));
+    const east = { ...OUTSIDE, x: OUTSIDE.x + 1 };
+    send({ id: 16, url: url(OUTSIDE) });
+    send({ id: 17, url: url(east) });
+    await settle();
+    send({ type: 'cancel', id: 16 });
+    await settle();
+    for (const release of held) release();
+    await settle();
+    expect(replies.map((r) => r.id)).toEqual([17]);
+    expect(replies[0].error).toBeUndefined();
+    expect(decode(replies[0].data).contour_line.length).toBeGreaterThan(0);
   });
 });

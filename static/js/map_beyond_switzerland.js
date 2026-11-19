@@ -16,7 +16,10 @@
  *     (SNOW-1533), registered once per MapLibre namespace (the
  *     map_3d_terrain.registerDemProtocol pattern). Each handler posts
  *     {id, url} to its worker (osm_clip_worker.js, alpine_relief_worker.js,
- *     contour_worker.js) and resolves with the bytes of the matching reply. An abort posts {type: 'cancel', id} and
+ *     contour_worker.js) and resolves with the bytes of the matching reply.
+ *     Contour tiles go to a pool of two contour workers in turn, each with
+ *     its own elevation cache: tracing is the slow part, and one worker
+ *     traces serially. An abort posts {type: 'cancel', id} and
  *     rejects with an AbortError; a worker's error reply, or the worker
  *     failing, rejects. The workers start on the first tile request, each
  *     sent an `init` with the scripts it imports and the polygons it needs.
@@ -154,7 +157,13 @@
     relief: extent.DETAILED_RELIEF,
     tuning,
   }));
-  const contours = workerChannel(data.contourWorkerUrl || '', () => ({
+  /**
+   * The contour workers: CONTOUR_WORKERS channels, each started on its first
+   * request with its own init (and so its own elevation cache), taken in
+   * turn, since one worker traces its tiles one after another.
+   */
+  const CONTOUR_WORKERS = 2;
+  const contourPool = Array.from({ length: CONTOUR_WORKERS }, () => workerChannel(data.contourWorkerUrl || '', () => ({
     type: 'init',
     kitUrl: data.vectorTileKitUrl || '',
     clipCoreUrl: data.osmClipCoreUrl || '',
@@ -162,7 +171,19 @@
     demTileUrl: data.demTileUrl || '',
     extent: extent.EXTENT,
     gate: core.ALPINE_GATE,
-  }));
+  })));
+  let nextContour = 0;
+
+  /**
+   * The next contour worker, round-robin.
+   *
+   * @returns {ReturnType<typeof workerChannel>}
+   */
+  function contourChannel() {
+    const channel = contourPool[nextContour];
+    nextContour = (nextContour + 1) % contourPool.length;
+    return channel;
+  }
 
   /**
    * The relief source's tiles with the current tuning's key.
@@ -220,7 +241,7 @@
     maplibre.addProtocol(
       core.CONTOUR_PROTOCOL,
       (/** @type {{url: string}} */ params, /** @type {AbortController} */ abortController) =>
-        contours.request(params.url, abortController).then((bytes) => ({ data: bytes })),
+        contourChannel().request(params.url, abortController).then((bytes) => ({ data: bytes })),
     );
     return true;
   }

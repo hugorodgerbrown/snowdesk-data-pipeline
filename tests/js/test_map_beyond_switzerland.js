@@ -11,7 +11,8 @@
  *   - the three protocols (osmclip, alpinerelief and SNOW-1533's
  *     dem-contours) are registered once per namespace, and only on the
  *     flagged path;
- *   - the contour worker starts on the first contour tile, with its init;
+ *   - a contour worker starts on the first contour tile, with its init, and
+ *     contour tiles alternate between a pool of two workers;
  *   - the splice adds the OSM and relief sources and layers once, re-runs
  *     after a second style.load (a basemap swap), and adds nothing twice
  *     however many styledata events follow;
@@ -341,7 +342,6 @@ describe('a protocol handler', () => {
     const contours = handlerFor(maplibre, 'dem-contours');
     expect(workers).toHaveLength(0);
     const pending = contours({ url: 'dem-contours://12/2165/1435' }, new AbortController());
-    contours({ url: 'dem-contours://12/2166/1435' }, new AbortController());
     expect(workers.map((w) => w.url)).toEqual(['/static/js/contour_worker.js']);
     expect(workers[0].posted[0]).toEqual({
       type: 'init',
@@ -357,7 +357,25 @@ describe('a protocol handler', () => {
     const bytes = new ArrayBuffer(4);
     workers[0].reply({ id: request.id, data: bytes });
     await expect(pending).resolves.toEqual({ data: bytes });
-    expect(workers[0].requests()).toHaveLength(2);
+  });
+
+  it('alternates contour tiles between a pool of two workers, each with its own init', async () => {
+    const { maplibre } = await boot();
+    const contours = handlerFor(maplibre, 'dem-contours');
+    const tiles = [2165, 2166, 2167, 2168, 2169].map((x) => `dem-contours://12/${x}/1435`);
+    for (const tile of tiles) contours({ url: tile }, new AbortController());
+    expect(workers.map((w) => w.url)).toEqual(['/static/js/contour_worker.js', '/static/js/contour_worker.js']);
+    for (const worker of workers) {
+      expect(worker.posted.filter((m) => m.type === 'init')).toHaveLength(1);
+    }
+    expect(workers[0].requests().map((r) => r.url)).toEqual([tiles[0], tiles[2], tiles[4]]);
+    expect(workers[1].requests().map((r) => r.url)).toEqual([tiles[1], tiles[3]]);
+    // Each answers its own: a reply on the second resolves its tile.
+    const pending = contours({ url: 'dem-contours://12/2170/1435' }, new AbortController());
+    const [request] = workers[1].requests().slice(-1);
+    const bytes = new ArrayBuffer(2);
+    workers[1].reply({ id: request.id, data: bytes });
+    await expect(pending).resolves.toEqual({ data: bytes });
   });
 
   it('rejects on an error reply', async () => {
