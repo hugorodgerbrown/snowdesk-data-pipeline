@@ -6046,7 +6046,7 @@ function coalesceRenders(render) {
  * Needed because `activeBasemapTileSources` is gated on
  * `map.isStyleLoaded()`, which is false for the whole of the boot sequence
  * that first paints these icons: the region/overlay sources are added
- * inside `map.on('load')` itself, leaving the style dirty when
+ * inside the boot handler itself, leaving the style dirty when
  * MAP_READY_PROMISE resolves. The first done-probe therefore couldn't see
  * the pinned cache at all, and a reload of an already-downloaded area
  * always painted 'idle' until the user reselected it.

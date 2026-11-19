@@ -845,7 +845,7 @@
   // Basemap style JSON URL is resolved above from settings.BASEMAP_STYLES
   // × localStorage × the env-resolved default. The picker (SNOW-58) lets
   // the user pick at runtime via MAP.setStyle(); the style.load handler
-  // registered inside map.on('load') re-installs our source + layers
+  // registered inside the boot handler (onFirstStyleLoad) re-installs our source + layers
   // when the new style finishes loading.
   //
   // Initial view is framed via `bounds` around Switzerland rather than a
@@ -1032,8 +1032,8 @@
 
   // SNOW-483: degrade gracefully when the basemap style JSON can't be
   // fetched — offline, the SW treats the third-party style URL as
-  // network-only, so the fetch fails, MapLibre never fires ``load``, and
-  // every overlay installed inside ``map.on('load')`` below is skipped,
+  // network-only, so the fetch fails, MapLibre never fires ``style.load``, and
+  // every overlay installed inside the boot handler (``onFirstStyleLoad``) below is skipped,
   // leaving a blank canvas even though the regions GeoJSON and ratings are
   // both SW-cached and fetch fine offline. MapLibre emits ``error`` for many
   // benign reasons too (tile/glyph 404s, SNOW-478), so the gate is
@@ -1094,7 +1094,7 @@
   // including a failed one that never becomes "loaded") plus the sentinel
   // ``name`` check is what tells a real basemap apart from a retry that's
   // still degraded. Coexists with the SNOW-473 ``styledata`` listener
-  // registered inside ``map.on('load')`` below — multiple listeners are fine.
+  // registered inside the boot handler (``onFirstStyleLoad``) below — multiple listeners are fine.
   map.on('styledata', () => {
     if (!basemapFallbackActive) return;
     if (!map.isStyleLoaded()) return;
@@ -4135,7 +4135,7 @@
    * Declared here beside ``installTripRouteLayers`` rather than up with
    * the other deep links, because unlike them it reaches no popup
    * machinery — but INVOKED from the same place they are, inside
-   * ``map.on('load')``, where the style is ready to take the source it
+   * the boot handler (``onFirstStyleLoad``), where the style is ready to take the source it
    * adds.
    *
    * @returns {Promise<void>}
@@ -6092,7 +6092,7 @@
   };
 
   // Cached at IIFE scope so the style.load handler (registered inside
-  // map.on('load') below) can re-install layers without a refetch when
+  // the boot handler below) can re-install layers without a refetch when
   // the user picks a new basemap.
   let geojsonCache = null;
   let majorGeojsonCache = null;
@@ -6435,7 +6435,7 @@
       //
       // ``currentDisplayedDate`` is declared at this IIFE's top level,
       // below this function but above every call site (a country toggle
-      // click and the map's 'load' handler), so it is initialised by the
+      // click and the map's boot handler), so it is initialised by the
       // time this runs.
       //
       // Null still means nothing has been chosen: the paint is skipped
@@ -8427,7 +8427,7 @@
     }, SLOPE_REFETCH_DELAY_MS);
   };
 
-  // SNOW-752: these two bound inside ``map.on('load')`` for their whole life,
+  // SNOW-752: these two bound inside the boot handler for their whole life,
   // which is a bind point that does not always come — ``load`` waits on the
   // first complete render, so a basemap style that fails to load (offline
   // with nothing cached, or an unreachable tile origin) means it never fires
@@ -8525,7 +8525,7 @@
     }
   });
 
-  // Bound at IIFE level rather than inside ``map.on('load')`` — a style that
+  // Bound at IIFE level rather than inside the boot handler — a style that
   // never loads must not cost the map its ability to notice a write, and
   // every identifier these two touch is declared above.
   document.addEventListener('snowdesk:routes-changed', (event) => {
@@ -9484,7 +9484,46 @@
     blankGroupings();
   });
 
-  map.on('load', async () => {
+  /**
+   * Run ``boot`` once, as soon as the first style document has loaded.
+   *
+   * The boot used to wait for MapLibre's ``load``, which fires only once
+   * every basemap tile in view has loaded and the first complete frame has
+   * drawn — swisstopo's vector tiles, the OSM ground past the border and the
+   * contours traced on the device beyond it (SNOW-1533) included. Only then
+   * did the regions source go on the map, so the choropleth was always the
+   * last thing to appear: the basemap finished, and a moment later the
+   * danger colours popped in over it.
+   *
+   * ``style.load`` fires when the style document is parsed and its layers
+   * exist, which is all ``addSource`` / ``addLayer`` need. The regions
+   * GeoJSON and the day's ratings are preloaded from the page head, so by
+   * then they have usually landed, and the choropleth tiles alongside the
+   * basemap instead of after it. Nothing in the boot needs the basemap's
+   * tiles: an ESRI basemap has always booted on an empty placeholder style
+   * whose ``load`` fires at once, before its real style arrives.
+   *
+   * ``load`` stays as a second trigger, in case a style ever reports loaded
+   * before this listener is bound; whichever comes first wins, once.
+   *
+   * @param {() => Promise<void>} boot The boot handler.
+   */
+  const onFirstStyleLoad = (boot) => {
+    let started = false;
+    // Returns the boot's promise, so a caller that fires the event by hand
+    // (the Vitest map stubs) can await the whole boot; MapLibre ignores it.
+    const start = () => {
+      if (started) return undefined;
+      started = true;
+      map.off('style.load', start);
+      map.off('load', start);
+      return boot();
+    };
+    map.on('style.load', start);
+    map.on('load', start);
+  };
+
+  onFirstStyleLoad(async () => {
     // SNOW-235: Fetch only the choropleth-critical payloads at boot.
     // L1/L2 overlay fetches have been removed from this Promise.all —
     // they are off by default and loaded lazily on first toggle via
@@ -9563,11 +9602,12 @@
           return r.json();
         }).catch(() => ({})),
       ]);
-    if (!geojson) {
+    if (!geojson || !Array.isArray(geojson.features)) {
       // No geometry to install — fail safe instead of leaving an uncaught
       // rejection. The sync dot probes this same URL, so a failure here
       // means it is not showing green either: the two agree, which is the
-      // whole point of the ticket.
+      // whole point of the ticket. A body with no feature list (a proxy's
+      // error page parsed as JSON, a stub) is no geometry either.
       return;
     }
     Object.assign(RESORTS_BY_REGION, resorts);
