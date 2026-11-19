@@ -53,6 +53,10 @@ The splice, which is idempotent and touches only the winter style, is
    from rock. Tiles are clipped to outside the swisstopo extent like the OSM
    ones, and a tile wholly inside it, or outside the Alpine gate, is answered
    empty without a fetch.
+   Tracing costs pan and zoom time on a phone, so the contours sit behind
+   their own kill switch, `map_beyond_switzerland_contours` (on for
+   everyone): off, the page names no contour worker and the plan leaves the
+   source and layers out, and the rest of the map past the border stays.
 
 **The join is cut in the tiles, not filtered in the style.** `osmclip://` is
 answered by a worker, `static/js/osm_clip_worker.js`, which uses

@@ -291,6 +291,13 @@ describe('the contours', () => {
     expect(byId(plan, 'beyond-contour_line_pt').beforeId).toBe('place_city');
   });
 
+  it('are left out, source and layers, when the kill switch is off', () => {
+    const off = core.plan(winterStyle(), { contours: false });
+    expect(Object.keys(off.sources)).toEqual([core.OSM_SOURCE_ID, core.RELIEF_SOURCE_ID]);
+    expect(off.layers.filter(({ layer }) => layer.source === core.CONTOUR_SOURCE_ID)).toEqual([]);
+    expect(ids(off)).toEqual(ids(plan).filter((id) => !id.startsWith('beyond-contour_line')));
+  });
+
   it('leave contour_line_blue uncopied, so every line past the border is brown', () => {
     expect(byId(plan, 'beyond-contour_line_blue')).toBeUndefined();
     expect(plan.layers.filter(({ layer }) => layer.source === core.CONTOUR_SOURCE_ID)).toHaveLength(2);

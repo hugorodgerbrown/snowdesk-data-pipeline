@@ -4079,12 +4079,13 @@ _BEYOND_SCRIPTS = (
 )
 
 
-def _beyond_map(*, beyond: bool, map_3d: bool = False) -> str:
+def _beyond_map(*, beyond: bool, map_3d: bool = False, contours: bool = True) -> str:
     """Return /map/'s HTML for a signed-in reader with the flags as given."""
     client = Client()
     client.force_login(UserFactory.create())
     with (
         override_flag("map_beyond_switzerland", active=beyond),
+        override_flag("map_beyond_switzerland_contours", active=contours),
         override_flag("map_3d", active=map_3d),
     ):
         return client.get(reverse("public:map")).content.decode()
@@ -4118,6 +4119,18 @@ def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None
     )
     assert f'data-osm-style-url="{settings.OPENFREEMAP_STYLE_URL}"' in tag
     assert f'data-dem-tile-url="{settings.MAP_3D_DEM_TILE_URL}"' in tag
+
+
+@pytest.mark.django_db
+def test_map_beyond_switzerland_contours_off_names_no_contour_worker() -> None:
+    """SNOW-1533's kill switch: the rest of the map past the border stays,
+    the contour worker and core are not named, so no contours are drawn.
+    """
+    tag = _map_div(_beyond_map(beyond=True, contours=False))
+    assert 'data-map-beyond-switzerland="true"' in tag
+    assert "data-osm-clip-worker-url" in tag
+    assert "data-contour-worker-url" not in tag
+    assert "data-contour-core-url" not in tag
 
 
 @pytest.mark.django_db

@@ -105,16 +105,19 @@ class StubWorker {
 }
 
 /** The #map element map_beyond_switzerland.js reads its URLs from. */
-function mapElement(flagged = true, tuning = false) {
+function mapElement(flagged = true, tuning = false, contours = true) {
+  const contourAttrs = contours
+    ? `data-contour-worker-url="/static/js/contour_worker.js"
+       data-contour-core-url="/static/js/contour_core.js"`
+    : '';
   const attrs = flagged
     ? `data-map-beyond-switzerland="true"
        data-osm-clip-worker-url="/static/js/osm_clip_worker.js"
        data-alpine-relief-worker-url="/static/js/alpine_relief_worker.js"
-       data-contour-worker-url="/static/js/contour_worker.js"
+       ${contourAttrs}
        data-vector-tile-kit-url="/static/js/vector_tile_kit.min.js"
        data-osm-clip-core-url="/static/js/osm_clip_core.js"
        data-alpine-relief-core-url="/static/js/alpine_relief_core.js"
-       data-contour-core-url="/static/js/contour_core.js"
        data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"
        data-dem-tile-url="https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
        ${tuning ? 'data-relief-tuning' : ''}`
@@ -170,8 +173,8 @@ function stubMap() {
  * @param {{flagged?: boolean, tuning?: boolean}} [options]
  * @returns {Promise<{map: object, maplibre: object, setCoverage: Function}>}
  */
-async function boot({ flagged = true, tuning = false } = {}) {
-  document.body.innerHTML = mapElement(flagged, tuning);
+async function boot({ flagged = true, tuning = false, contours = true } = {}) {
+  document.body.innerHTML = mapElement(flagged, tuning, contours);
   const map = stubMap();
   const maplibre = { addProtocol: vi.fn() };
   const setCoverage = vi.fn();
@@ -205,6 +208,15 @@ describe('the protocols', () => {
     const { maplibre } = await boot();
     const names = maplibre.addProtocol.mock.calls.map(([name]) => name);
     expect(names).toEqual(['osmclip', 'alpinerelief', 'dem-contours']);
+  });
+
+  it('leaves dem-contours:// and the contours out with the kill switch off', async () => {
+    const { map, maplibre } = await boot({ contours: false });
+    const names = maplibre.addProtocol.mock.calls.map(([name]) => name);
+    expect(names).toEqual(['osmclip', 'alpinerelief']);
+    expect(map.getSource(core.OSM_SOURCE_ID)).toBeTruthy();
+    expect(map.getSource(core.CONTOUR_SOURCE_ID)).toBeFalsy();
+    expect(map.layerIds().filter((id) => id.startsWith(`${core.LAYER_PREFIX}contour`))).toEqual([]);
   });
 
   it('registers nothing, and splices nothing, off the flag', async () => {
