@@ -8,7 +8,11 @@
  * them (the test_map_terrain_filter_protocol.js pattern).
  *
  * What is pinned:
- *   - both protocols are registered once, and only on the flagged path;
+ *   - the three protocols (osmclip, alpinerelief and SNOW-1533's
+ *     dem-contours) are registered once per namespace, and only on the
+ *     flagged path;
+ *   - a contour worker starts on the first contour tile, with its init, and
+ *     contour tiles alternate between a pool of two workers;
  *   - the splice adds the OSM and relief sources and layers once, re-runs
  *     after a second style.load (a basemap swap), and adds nothing twice
  *     however many styledata events follow;
@@ -101,11 +105,16 @@ class StubWorker {
 }
 
 /** The #map element map_beyond_switzerland.js reads its URLs from. */
-function mapElement(flagged = true, tuning = false) {
+function mapElement(flagged = true, tuning = false, contours = true) {
+  const contourAttrs = contours
+    ? `data-contour-worker-url="/static/js/contour_worker.js"
+       data-contour-core-url="/static/js/contour_core.js"`
+    : '';
   const attrs = flagged
     ? `data-map-beyond-switzerland="true"
        data-osm-clip-worker-url="/static/js/osm_clip_worker.js"
        data-alpine-relief-worker-url="/static/js/alpine_relief_worker.js"
+       ${contourAttrs}
        data-vector-tile-kit-url="/static/js/vector_tile_kit.min.js"
        data-osm-clip-core-url="/static/js/osm_clip_core.js"
        data-alpine-relief-core-url="/static/js/alpine_relief_core.js"
@@ -164,8 +173,8 @@ function stubMap() {
  * @param {{flagged?: boolean, tuning?: boolean}} [options]
  * @returns {Promise<{map: object, maplibre: object, setCoverage: Function}>}
  */
-async function boot({ flagged = true, tuning = false } = {}) {
-  document.body.innerHTML = mapElement(flagged, tuning);
+async function boot({ flagged = true, tuning = false, contours = true } = {}) {
+  document.body.innerHTML = mapElement(flagged, tuning, contours);
   const map = stubMap();
   const maplibre = { addProtocol: vi.fn() };
   const setCoverage = vi.fn();
@@ -195,10 +204,19 @@ afterEach(() => {
 });
 
 describe('the protocols', () => {
-  it('registers osmclip:// and alpinerelief:// once on the flagged path', async () => {
+  it('registers osmclip://, alpinerelief:// and dem-contours:// once on the flagged path', async () => {
     const { maplibre } = await boot();
     const names = maplibre.addProtocol.mock.calls.map(([name]) => name);
+    expect(names).toEqual(['osmclip', 'alpinerelief', 'dem-contours']);
+  });
+
+  it('leaves dem-contours:// and the contours out with the kill switch off', async () => {
+    const { map, maplibre } = await boot({ contours: false });
+    const names = maplibre.addProtocol.mock.calls.map(([name]) => name);
     expect(names).toEqual(['osmclip', 'alpinerelief']);
+    expect(map.getSource(core.OSM_SOURCE_ID)).toBeTruthy();
+    expect(map.getSource(core.CONTOUR_SOURCE_ID)).toBeFalsy();
+    expect(map.layerIds().filter((id) => id.startsWith(`${core.LAYER_PREFIX}contour`))).toEqual([]);
   });
 
   it('registers nothing, and splices nothing, off the flag', async () => {
@@ -215,6 +233,7 @@ describe('the splice', () => {
     const { map } = await boot();
     expect(map.getSource(core.OSM_SOURCE_ID).tiles).toEqual(['osmclip://{z}/{x}/{y}']);
     expect(map.getSource(core.RELIEF_SOURCE_ID)).toBeTruthy();
+    expect(map.getSource(core.CONTOUR_SOURCE_ID).tiles).toEqual(['dem-contours://{z}/{x}/{y}']);
     const ids = map.layerIds();
     expect(ids.indexOf(core.RELIEF_LAYER_ID)).toBe(ids.indexOf('hillshade_grey') + 1);
     expect(ids).toContain(`${core.LAYER_PREFIX}road_fill`);
@@ -328,6 +347,47 @@ describe('a protocol handler', () => {
       relief: window.pwaSwisstopoExtent.DETAILED_RELIEF,
     });
     expect(workers[0].requests()).toHaveLength(2);
+  });
+
+  it('starts the contour worker on the first contour tile, with its init', async () => {
+    const { maplibre } = await boot();
+    const contours = handlerFor(maplibre, 'dem-contours');
+    expect(workers).toHaveLength(0);
+    const pending = contours({ url: 'dem-contours://12/2165/1435' }, new AbortController());
+    expect(workers.map((w) => w.url)).toEqual(['/static/js/contour_worker.js']);
+    expect(workers[0].posted[0]).toEqual({
+      type: 'init',
+      kitUrl: '/static/js/vector_tile_kit.min.js',
+      clipCoreUrl: '/static/js/osm_clip_core.js',
+      coreUrl: '/static/js/contour_core.js',
+      demTileUrl: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
+      extent: window.pwaSwisstopoExtent.EXTENT,
+      gate: core.ALPINE_GATE,
+    });
+    const [request] = workers[0].requests();
+    expect(request).toEqual({ id: expect.any(Number), url: 'dem-contours://12/2165/1435' });
+    const bytes = new ArrayBuffer(4);
+    workers[0].reply({ id: request.id, data: bytes });
+    await expect(pending).resolves.toEqual({ data: bytes });
+  });
+
+  it('alternates contour tiles between a pool of two workers, each with its own init', async () => {
+    const { maplibre } = await boot();
+    const contours = handlerFor(maplibre, 'dem-contours');
+    const tiles = [2165, 2166, 2167, 2168, 2169].map((x) => `dem-contours://12/${x}/1435`);
+    for (const tile of tiles) contours({ url: tile }, new AbortController());
+    expect(workers.map((w) => w.url)).toEqual(['/static/js/contour_worker.js', '/static/js/contour_worker.js']);
+    for (const worker of workers) {
+      expect(worker.posted.filter((m) => m.type === 'init')).toHaveLength(1);
+    }
+    expect(workers[0].requests().map((r) => r.url)).toEqual([tiles[0], tiles[2], tiles[4]]);
+    expect(workers[1].requests().map((r) => r.url)).toEqual([tiles[1], tiles[3]]);
+    // Each answers its own: a reply on the second resolves its tile.
+    const pending = contours({ url: 'dem-contours://12/2170/1435' }, new AbortController());
+    const [request] = workers[1].requests().slice(-1);
+    const bytes = new ArrayBuffer(2);
+    workers[1].reply({ id: request.id, data: bytes });
+    await expect(pending).resolves.toEqual({ data: bytes });
   });
 
   it('rejects on an error reply', async () => {

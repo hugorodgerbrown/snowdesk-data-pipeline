@@ -6,7 +6,7 @@
  * swisstopo's winter style draws only Switzerland and Liechtenstein: its
  * base.vt carries no features past the border (a z12 tile over St Anton is
  * 209 bytes, against 166 KB over Valais). Past it the style is extended
- * with three things, all from this file's plan, which
+ * with four things, all from this file's plan, which
  * static/js/map_beyond_switzerland.js adds to the map on every style.load:
  *
  *   - OPENSTREETMAP, RESTYLED. OpenFreeMap's OpenMapTiles vector tiles,
@@ -33,6 +33,14 @@
  *     shading (the hillshade layers) and below everything else.
  *   - SCREE. OpenMapTiles' `rock` landcover that is not `bare_rock` gets
  *     swisstopo's own scree dot pattern, from the winter sprite.
+ *   - CONTOUR LINES (SNOW-1533), traced from the elevation tiles through
+ *     `dem-contours://` (static/js/contour_worker.js). The winter style's
+ *     `contour_line` and `contour_line_pt` layers are copied with their
+ *     paint, layout and filter as they are, the source swapped, each just
+ *     above its original. `contour_line_blue` (contours on glaciers and
+ *     lakes) is not: past the border every line is brown. Left out
+ *     entirely when plan() is told `contours: false`, the kill switch
+ *     map_beyond_switzerland_contours.
  *
  * And the 3D gate: with the map_3d flag too, 3D opens over the Alps,
  * ALPINE_GATE, which leaves out the Pyrenees and Corsica.
@@ -40,13 +48,14 @@
  * Exports (frozen `self.pwaBeyondSwitzerlandCore`):
  *
  *   BASEMAP_KEY / OSM_SOURCE_ID / RELIEF_SOURCE_ID / RELIEF_LAYER_ID
+ *   CONTOUR_SOURCE_ID / CONTOUR_PROTOCOL / CONTOUR_LAYERS
  *   LAYER_PREFIX / OSM_ATTRIBUTION / RELIEF_ATTRIBUTION / OMT_LAYERS
  *   ALPINE_GATE
  *   isWinterStyle(style)
  *   isSpliced(style)
- *   osmSource() / reliefSource()
- *   fixLayer(layer)
- *   plan(style)
+ *   osmSource() / reliefSource() / contourSource()
+ *   fixLayer(layer) / contourLayer(layer)
+ *   plan(style, options)
  */
 (function () {
   'use strict';
@@ -58,6 +67,13 @@
   const OSM_SOURCE_ID = 'beyond-osm';
   const RELIEF_SOURCE_ID = 'beyond-relief';
   const RELIEF_LAYER_ID = 'beyond-relief';
+  const CONTOUR_SOURCE_ID = 'beyond-contours';
+
+  /** The MapLibre protocol the contour tiles come through (contour_core.PROTOCOL). */
+  const CONTOUR_PROTOCOL = 'dem-contours';
+
+  /** The winter layers copied onto the contours, by id. */
+  const CONTOUR_LAYERS = Object.freeze(['contour_line', 'contour_line_pt']);
 
   /** Every added layer's id starts with this. */
   const LAYER_PREFIX = 'beyond-';
@@ -91,6 +107,13 @@
   const RELIEF_MIN_ZOOM = 6;
   const RELIEF_MAX_ZOOM = 14;
   const RELIEF_TILE_SIZE = 512;
+
+  /**
+   * The contour tiles' zoom range: the winter style draws contours from
+   * z11, and MapLibre overzooms the z14 tile past it.
+   */
+  const CONTOUR_MIN_ZOOM = 11;
+  const CONTOUR_MAX_ZOOM = 14;
 
   /**
    * Where 3D opens with this flag and map_3d: the Alps, about 5.0–16.6°E
@@ -199,6 +222,17 @@
     };
   }
 
+  /** The contour vector source, through the contour protocol. */
+  function contourSource() {
+    return {
+      type: 'vector',
+      tiles: [`${CONTOUR_PROTOCOL}://{z}/{x}/{y}`],
+      minzoom: CONTOUR_MIN_ZOOM,
+      maxzoom: CONTOUR_MAX_ZOOM,
+      attribution: RELIEF_ATTRIBUTION,
+    };
+  }
+
   /**
    * Swap every `["get", name]` (and `["has", name]`) in an expression.
    *
@@ -296,6 +330,22 @@
   }
 
   /**
+   * A winter contour layer's copy on our contours: a fresh id and the
+   * contour source; paint, layout and filter as they are, since
+   * contour_core.js writes the source-layers and properties base.vt has.
+   *
+   * @param {any} layer A winter layer on base.vt's contours.
+   * @returns {any}
+   */
+  function contourLayer(layer) {
+    const copy = clone(layer);
+    copy.id = LAYER_PREFIX + layer.id;
+    copy.source = CONTOUR_SOURCE_ID;
+    copy.metadata = { ...(copy.metadata || {}), 'snowdesk:beyond': layer.id };
+    return copy;
+  }
+
+  /**
    * The fills OpenMapTiles' landcover needs that the winter style does not
    * give it: woods its filter misses, glaciers past z14, bare rock.
    *
@@ -385,9 +435,12 @@
    * other style, or one already spliced, so a second call adds nothing.
    *
    * @param {any} style A style as `map.getStyle()` gives it.
+   * @param {{contours?: boolean}} [options] `contours: false` leaves the
+   *   contour source and layers out (SNOW-1533's kill switch).
    * @returns {?Plan}
    */
-  function plan(style) {
+  function plan(style, options = {}) {
+    const contours = options.contours !== false;
     if (!isWinterStyle(style) || isSpliced(style)) return null;
     const base = sourceFor(style, 'ch.swisstopo.base.vt');
     const relief = sourceFor(style, 'ch.swisstopo.relief.vt');
@@ -415,6 +468,10 @@
         added.push({ layer: screeLayer(layer), beforeId });
         return;
       }
+      if (layer.source === base && CONTOUR_LAYERS.includes(layer.id)) {
+        if (contours) added.push({ layer: contourLayer(layer), beforeId });
+        return;
+      }
       if (layer.source !== base || !omt.has(layer['source-layer'])) return;
       added.push({ layer: fixLayer(layer), beforeId });
       if (layer.id === 'landcover') {
@@ -429,10 +486,13 @@
         beforeId: layers[1] ? layers[1].id : null,
       });
     }
-    return {
-      sources: { [OSM_SOURCE_ID]: osmSource(), [RELIEF_SOURCE_ID]: reliefSource() },
-      layers: added,
+    /** @type {Record<string, any>} */
+    const sources = {
+      [OSM_SOURCE_ID]: osmSource(),
+      [RELIEF_SOURCE_ID]: reliefSource(),
     };
+    if (contours) sources[CONTOUR_SOURCE_ID] = contourSource();
+    return { sources, layers: added };
   }
 
   self.pwaBeyondSwitzerlandCore = Object.freeze({
@@ -440,6 +500,9 @@
     OSM_SOURCE_ID,
     RELIEF_SOURCE_ID,
     RELIEF_LAYER_ID,
+    CONTOUR_SOURCE_ID,
+    CONTOUR_PROTOCOL,
+    CONTOUR_LAYERS,
     LAYER_PREFIX,
     OSM_ATTRIBUTION,
     RELIEF_ATTRIBUTION,
@@ -449,7 +512,9 @@
     isSpliced,
     osmSource,
     reliefSource,
+    contourSource,
     fixLayer,
+    contourLayer,
     plan,
   });
 })();

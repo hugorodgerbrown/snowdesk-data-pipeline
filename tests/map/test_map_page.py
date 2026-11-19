@@ -4079,12 +4079,13 @@ _BEYOND_SCRIPTS = (
 )
 
 
-def _beyond_map(*, beyond: bool, map_3d: bool = False) -> str:
+def _beyond_map(*, beyond: bool, map_3d: bool = False, contours: bool = True) -> str:
     """Return /map/'s HTML for a signed-in reader with the flags as given."""
     client = Client()
     client.force_login(UserFactory.create())
     with (
         override_flag("map_beyond_switzerland", active=beyond),
+        override_flag("map_beyond_switzerland_contours", active=contours),
         override_flag("map_3d", active=map_3d),
     ):
         return client.get(reverse("public:map")).content.decode()
@@ -4098,7 +4099,7 @@ def _map_div(content: str) -> str:
 
 @pytest.mark.django_db
 def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None:
-    """``#map`` names both workers, the kit and cores they import, the
+    """``#map`` names the three workers, the kit and cores they import, the
     TileJSON and the DEM tiles.
     """
     tag = _map_div(_beyond_map(beyond=True))
@@ -4107,6 +4108,8 @@ def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None
     assert re.search(
         r'data-alpine-relief-worker-url="[^"]*/js/alpine_relief_worker\.js"', tag
     )
+    assert re.search(r'data-contour-worker-url="[^"]*/js/contour_worker\.js"', tag)
+    assert re.search(r'data-contour-core-url="[^"]*/js/contour_core\.js"', tag)
     assert re.search(
         r'data-vector-tile-kit-url="[^"]*/js/vector_tile_kit\.min\.js"', tag
     )
@@ -4116,6 +4119,18 @@ def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None
     )
     assert f'data-osm-style-url="{settings.OPENFREEMAP_STYLE_URL}"' in tag
     assert f'data-dem-tile-url="{settings.MAP_3D_DEM_TILE_URL}"' in tag
+
+
+@pytest.mark.django_db
+def test_map_beyond_switzerland_contours_off_names_no_contour_worker() -> None:
+    """SNOW-1533's kill switch: the rest of the map past the border stays,
+    the contour worker and core are not named, so no contours are drawn.
+    """
+    tag = _map_div(_beyond_map(beyond=True, contours=False))
+    assert 'data-map-beyond-switzerland="true"' in tag
+    assert "data-osm-clip-worker-url" in tag
+    assert "data-contour-worker-url" not in tag
+    assert "data-contour-core-url" not in tag
 
 
 @pytest.mark.django_db
@@ -4130,6 +4145,8 @@ def test_map_beyond_switzerland_off_renders_none_of_it() -> None:
         "data-vector-tile-kit-url",
         "data-osm-clip-core-url",
         "data-alpine-relief-core-url",
+        "data-contour-worker-url",
+        "data-contour-core-url",
         "data-osm-style-url",
     ):
         assert attribute not in tag, attribute
@@ -4160,7 +4177,12 @@ def test_map_beyond_switzerland_is_not_in_any_bundle() -> None:
         text = manifest.read_text(encoding="utf-8")
         for script in _BEYOND_SCRIPTS:
             assert script.removeprefix("js/") not in text, (manifest.name, script)
-        for worker in ("osm_clip_worker.js", "alpine_relief_worker.js"):
+        for worker in (
+            "osm_clip_worker.js",
+            "alpine_relief_worker.js",
+            "contour_worker.js",
+            "contour_core.js",
+        ):
             assert worker not in text, (manifest.name, worker)
         assert "vector_tile_kit.min.js" not in text, manifest.name
 

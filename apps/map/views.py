@@ -46,6 +46,7 @@ from apps.map.problem_terrain import problem_terrain_key
 from apps.observations.models import FieldObservation
 from apps.public.map_shared import (
     map_3d_view_enabled,
+    map_beyond_switzerland_contours_enabled,
     map_beyond_switzerland_enabled,
     map_modes_enabled,
     offline_audit_context,
@@ -288,6 +289,10 @@ def map_page(request: HttpRequest) -> HttpResponse:
     modes_enabled = map_modes_enabled(request)
     map_3d_view = map_3d_view_enabled(request)
     beyond_switzerland = map_beyond_switzerland_enabled(request)
+    # SNOW-1533: the contour lines past the border, a kill switch inside it.
+    beyond_contours = beyond_switzerland and map_beyond_switzerland_contours_enabled(
+        request
+    )
 
     return render(
         request,
@@ -347,6 +352,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
             # SNOW-1460: the winter map past the Swiss border, in 2D and 3D,
             # behind its own flag; with the 3D view, 3D opens across the Alps.
             "map_beyond_switzerland": beyond_switzerland,
+            "map_beyond_switzerland_contours": beyond_contours,
             # Staff may tune the relief past the border on their own device
             # ("?" menu → Tune the relief); every other reader gets the
             # defaults (alpine_relief_core.TUNING_DEFAULTS).

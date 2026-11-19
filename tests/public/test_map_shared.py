@@ -23,6 +23,7 @@ from waffle.testutils import override_flag
 
 from apps.public.map_shared import (
     map_3d_view_enabled,
+    map_beyond_switzerland_contours_enabled,
     map_beyond_switzerland_enabled,
     map_modes_enabled,
 )
@@ -155,3 +156,15 @@ def test_beyond_switzerland_follows_the_flag_when_signed_out(
     request = _request(rf, signed_in=False)
     with override_flag("map_beyond_switzerland", active=flag):
         assert map_beyond_switzerland_enabled(request) is flag
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+@pytest.mark.parametrize("flag", [True, False])
+def test_beyond_switzerland_contours_follow_their_flag(
+    rf: RequestFactory, flag: bool, signed_in: bool
+) -> None:
+    """SNOW-1533: the contours' kill switch is the flag's answer for anyone."""
+    request = _request(rf, signed_in=signed_in)
+    with override_flag("map_beyond_switzerland_contours", active=flag):
+        assert map_beyond_switzerland_contours_enabled(request) is flag
