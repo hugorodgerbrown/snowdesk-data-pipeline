@@ -263,25 +263,40 @@ describe('the dem-contours worker', () => {
     expect(Math.max(...xs)).toBe(4096 - 4096 / SIZE / 2);
   });
 
-  it('drops a cancelled id, and lets its fills run on into the cache', async () => {
+  it('drops a cancelled id, aborts the fetches nobody else waits for, and caches none of them', async () => {
     /** Responses held until released. */
     const held = [];
     demResponse = (key) => new Promise((resolve) => held.push(() => resolve(new Response(key))));
     send({ id: 7, url: url(OUTSIDE) });
     await settle();
+    const signals = fetchMock.mock.calls.map(([, init]) => init.signal);
+    expect(signals).toHaveLength(9);
+    expect(signals.some((s) => s.aborted)).toBe(false);
     send({ type: 'cancel', id: 7 });
     await settle();
     expect(replies).toEqual([]);
+    // A hung fetch would hold the service worker answering it, and a new
+    // service worker cannot activate over it.
+    expect(signals.every((s) => s.aborted)).toBe(true);
     for (const release of held) release();
     await settle();
     expect(replies).toEqual([]);
-    // The fills landed in the cache: the same tile asks for nothing again.
+    // Nothing was cached: the same tile asks again.
     fetchMock.mockClear();
     demResponse = () => null;
     send({ id: 11, url: url(OUTSIDE) });
     await settle();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(9);
     expect(decode(replies[0].data).contour_line.length).toBeGreaterThan(0);
+  });
+
+  it('gives every elevation fetch a deadline', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    send({ id: 8, url: url(OUTSIDE) });
+    await settle();
+    expect(timeout).toHaveBeenCalledWith(20000);
+    expect(timeout).toHaveBeenCalledTimes(9);
+    timeout.mockRestore();
   });
 
   it('fetches a shared neighbour once for a second tile', async () => {

@@ -23,8 +23,9 @@
  *                    transferred.
  *   {type: 'cancel', id}
  *                    MapLibre aborted the tile: it stops waiting and no
- *                    reply is sent for it. Its elevation fetches run on into
- *                    the cache, since other tiles may share them.
+ *                    reply is sent for it. An elevation fetch it shares with
+ *                    another tile runs on; one nobody waits for any more is
+ *                    aborted, as the relief worker's are.
  *
  * The elevation tiles come from MAP_3D_DEM_TILE_URL only, never a third
  * party: where our copy has no centre tile (204 outside its supported area,
@@ -38,7 +39,10 @@
  * the decoded heights of the last CACHE_SIZE elevation tiles are kept, by
  * z/x/y, least recently used dropped first. A tile being filled is in the
  * cache too, so concurrent contour tiles share one fetch and one decode; a
- * missing tile (204, 404) is kept as null; a failed fill is dropped. The
+ * missing tile (204, 404) is kept as null; a failed fill is dropped, and so
+ * is one every waiting tile cancelled (its fetch aborted). Every fetch gives
+ * up after FETCH_TIMEOUT_MS: one left hanging holds the service worker that
+ * answers it, and a new service worker cannot activate over it. The
  * page runs two of these workers (map_beyond_switzerland.js), each with its
  * own cache.
  *
@@ -77,68 +81,117 @@
   /** How many decoded elevation grids a worker keeps (~256 KB each). */
   const CACHE_SIZE = 48;
 
-  /**
-   * Decoded elevation grids by `z/x/y`, least recently used first: each a
-   * promise of the grid, or of null where our copy has no tile (204, 404).
-   * A tile in flight is in here too, so concurrent contour tiles share one
-   * fetch and decode. A fill that fails is dropped, so the next asks again.
-   *
-   * @type {Map<string, Promise<any>>}
-   */
-  const grids = new Map();
-
   /** A fetch that never reached our copy: no tile, but not to be cached. */
   class Unreachable extends Error {}
 
   /**
+   * How long one elevation fetch may take before it is given up. A fetch
+   * that never settles holds the service worker that answers it, and a
+   * waiting worker cannot activate over one with work in flight.
+   */
+  const FETCH_TIMEOUT_MS = 20000;
+
+  /**
    * One elevation tile from our copy, decoded, or null where it has none:
-   * 204 outside its supported area, or 404. A network failure rejects with
-   * Unreachable; any other non-OK status with `dem <status>`.
-   *
-   * A fill is never aborted: other contour tiles may be waiting on it, and
-   * a cancelled tile only stops waiting (`until`).
+   * 204 outside its supported area, or 404. A network failure, an abort or
+   * the timeout rejects with Unreachable; any other non-OK status with
+   * `dem <status>`.
    *
    * @param {{z: number, x: number, y: number}} tile
+   * @param {AbortSignal} signal Fired when no contour tile waits any more.
    * @returns {Promise<any>}
    */
-  async function fill(tile) {
+  async function fill(tile, signal) {
     if (!demTemplate) return null;
+    // AbortSignal.any is Safari 17.4+: older engines keep the cancel alone.
+    const timed = typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)])
+      : signal;
     let response;
     try {
       response = await fetch(clip.tileUrl(demTemplate, tile), {
         credentials: /** @type {RequestCredentials} */ ('omit'),
+        signal: timed,
       });
     } catch (err) {
       throw new Unreachable(String((err && /** @type {any} */ (err).message) || err));
     }
     if (response.status === 204 || response.status === 404) return null;
     if (!response.ok) throw new Error(`dem ${response.status}`);
-    return decode(await response.blob());
+    let blob;
+    try {
+      blob = await response.blob();
+    } catch (err) {
+      throw new Unreachable(String((err && /** @type {any} */ (err).message) || err));
+    }
+    return decode(blob);
   }
 
   /**
-   * An elevation tile's grid, from the cache or filled into it.
+   * @typedef {Object} Fill
+   * @property {Promise<any>} promise The grid, or null.
+   * @property {AbortController} controller Aborts the fetch.
+   * @property {number} waiters Contour tiles still waiting on it.
+   * @property {boolean} settled Whether the fill has finished.
+   */
+
+  /**
+   * Decoded elevation grids by `z/x/y`, least recently used first. A tile
+   * in flight is in here too, so concurrent contour tiles share one fetch
+   * and decode. A fill that fails is dropped, so the next asks again, and
+   * so is one every waiter has cancelled: its fetch is aborted then, as the
+   * relief worker's is, rather than left running behind a panned map.
+   *
+   * @type {Map<string, Fill>}
+   */
+  const grids = new Map();
+
+  /**
+   * An elevation tile's grid, from the cache or filled into it, for one
+   * contour tile that stops waiting when `signal` fires.
    *
    * @param {{z: number, x: number, y: number}} tile
+   * @param {AbortSignal} signal
    * @returns {Promise<any>}
    */
-  function heightGrid(tile) {
+  function heightGrid(tile, signal) {
     const key = `${tile.z}/${tile.x}/${tile.y}`;
-    let promise = grids.get(key);
-    if (promise) {
+    let entry = grids.get(key);
+    if (entry) {
       // Most recently used goes last.
       grids.delete(key);
-      grids.set(key, promise);
-      return promise;
+      grids.set(key, entry);
+    } else {
+      const controller = new AbortController();
+      const promise = fill(tile, controller.signal);
+      const made = /** @type {Fill} */ ({ promise, controller, waiters: 0, settled: false });
+      entry = made;
+      grids.set(key, made);
+      promise.then(
+        () => { made.settled = true; },
+        () => {
+          made.settled = true;
+          if (grids.get(key) === made) grids.delete(key);
+        },
+      );
+      while (grids.size > CACHE_SIZE) grids.delete(/** @type {string} */ (grids.keys().next().value));
     }
-    promise = fill(tile);
-    grids.set(key, promise);
-    const filled = promise;
-    filled.catch(() => {
-      if (grids.get(key) === filled) grids.delete(key);
-    });
-    while (grids.size > CACHE_SIZE) grids.delete(/** @type {string} */ (grids.keys().next().value));
-    return promise;
+    const held = entry;
+    if (!held.settled) {
+      held.waiters += 1;
+      const release = () => {
+        held.waiters -= 1;
+        if (held.waiters > 0 || held.settled) return;
+        if (grids.get(key) === held) grids.delete(key);
+        held.controller.abort();
+      };
+      signal.addEventListener('abort', release, { once: true });
+      held.promise.then(
+        () => signal.removeEventListener('abort', release),
+        () => signal.removeEventListener('abort', release),
+      );
+    }
+    return until(held.promise, signal);
   }
 
   /**
@@ -240,15 +293,19 @@
     const status = clip.classifyTile(extent, tile, core.EXTENT, kit.polygonClipping);
     if (status === clip.INSIDE) return new ArrayBuffer(0);
     const block = core.neighbours(core.demTile(tile).tile);
-    const centre = until(heightGrid(/** @type {any} */ (block[4])).catch((err) => {
+    const centre = heightGrid(/** @type {any} */ (block[4]), signal).catch((err) => {
+      if (signal.aborted) throw err;
       // Our copy unreachable: no tile, as for a 204 or 404.
       if (err instanceof Unreachable) return null;
       throw err;
-    }), signal);
+    });
     // A neighbour that is missing, fails or does not decode is an edge.
     const around = block.map((t, i) => (i === 4 || !t
       ? Promise.resolve(null)
-      : until(heightGrid(t).catch(() => null), signal)));
+      : heightGrid(t, signal).catch((err) => {
+        if (signal.aborted) throw err;
+        return null;
+      })));
     const block3 = await Promise.all([...around.slice(0, 4), centre, ...around.slice(5)]);
     signal.throwIfAborted();
     const grid = block3[4];
