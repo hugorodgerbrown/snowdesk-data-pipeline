@@ -86,6 +86,47 @@ describe('dotPixels', () => {
   });
 });
 
+describe('the configured radius (MAP_SUBLEVEL_DOT_RADIUS)', () => {
+  /** How many pixels of the tile are dot. */
+  const opaqueCount = (image) => {
+    let n = 0;
+    for (let i = 3; i < image.data.length; i += 4) if (image.data[i] === 255) n += 1;
+    return n;
+  };
+
+  it('defaults to 1.25 CSS px, which is 2.5 device px', () => {
+    expect(core.RADIUS).toBe(2.5);
+    expect(core.dotPixels(0, 0, 0).data).toEqual(core.dotPixels(0, 0, 0, 2.5).data);
+  });
+
+  it('draws bigger dots for a bigger radius', () => {
+    expect(opaqueCount(core.dotPixels(0, 0, 0, 4))).toBeGreaterThan(opaqueCount(core.dotPixels(0, 0, 0, 2)));
+  });
+
+  it('never draws past a quarter period, so the repeat stays seamless', () => {
+    expect(core.dotPixels(0, 0, 0, 9).data).toEqual(core.dotPixels(0, 0, 0, core.MAX_RADIUS).data);
+  });
+});
+
+describe('readSettings', () => {
+  it('reads both attributes, the radius doubled to device pixels', () => {
+    expect(core.readSettings({ sublevelDotFraction: '0.5', sublevelDotRadius: '2' }))
+      .toEqual({ fraction: 0.5, radius: 4 });
+  });
+
+  it('falls back to 0.25 and 1.25 CSS px with no attributes, or with junk', () => {
+    const defaults = { fraction: 0.25, radius: 2.5 };
+    expect(core.readSettings(undefined)).toEqual(defaults);
+    expect(core.readSettings({})).toEqual(defaults);
+    expect(core.readSettings({ sublevelDotFraction: '', sublevelDotRadius: 'big' })).toEqual(defaults);
+  });
+
+  it('holds a hand-edited value to the range the tile can draw', () => {
+    expect(core.readSettings({ sublevelDotFraction: '3', sublevelDotRadius: '9' }))
+      .toEqual({ fraction: 1, radius: core.MAX_RADIUS });
+  });
+});
+
 describe('tilesSeamlessly', () => {
   it('holds for the shipped constants', () => {
     expect(core.tilesSeamlessly(core.SIZE, core.PERIOD)).toBe(true);

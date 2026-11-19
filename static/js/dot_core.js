@@ -24,10 +24,17 @@
  * in from opposite corners, so the pattern is a diagonal lattice; a dot of
  * `RADIUS` under a quarter period never reaches the cell's edge.
  *
+ * HOW THEY ARE DRAWN is server-configured (Hugo, 19 Nov 2026): the radius
+ * and the dots' strength as a share of the fill's come from
+ * MAP_SUBLEVEL_DOT_RADIUS / _FRACTION, rendered onto `#map` and read with
+ * `readSettings`. The defaults are 1.25 CSS px and 0.25.
+ *
  * Exports (frozen `self.pwaDotCore`):
  *
- *   SIZE / PERIOD / RADIUS
- *   dotPixels(r, g, b)   — a MapLibre StyleImage: {width, height, data}
+ *   SIZE / PERIOD / RADIUS / MAX_RADIUS
+ *   DEFAULT_FRACTION / DEFAULT_RADIUS_CSS
+ *   dotPixels(r, g, b, radius?) — a MapLibre StyleImage: {width, height, data}
+ *   readSettings(dataset)       — {fraction, radius} from `#map`'s dataset
  *   tilesSeamlessly(size, period)
  */
 
@@ -45,8 +52,20 @@
   /** Device pixels from one cell of two dots to the next. Must divide `SIZE`. */
   const PERIOD = 16;
 
-  /** Dot radius in device pixels: 1.5 CSS pixels at `pixelRatio: 2`. */
-  const RADIUS = 3;
+  /** Default dot radius in device pixels: 1.25 CSS pixels at `pixelRatio: 2`. */
+  const RADIUS = 2.5;
+
+  /**
+   * The largest radius, in device pixels, that keeps the invariant: a
+   * quarter period, so a dot never reaches its cell's edge.
+   */
+  const MAX_RADIUS = PERIOD / 4;
+
+  /** The dots' default strength, as a share of the fill's. */
+  const DEFAULT_FRACTION = 0.25;
+
+  /** The default radius in CSS pixels, as MAP_SUBLEVEL_DOT_RADIUS gives it. */
+  const DEFAULT_RADIUS_CSS = RADIUS / 2;
 
   /**
    * Whether an image of `size` tiles seamlessly at `period`.
@@ -67,14 +86,15 @@
    *
    * @param {number} x Column, 0-based.
    * @param {number} y Row, 0-based.
+   * @param {number} radius Dot radius in device pixels.
    * @returns {boolean}
    */
-  function inDot(x, y) {
+  function inDot(x, y, radius) {
     const cx = (x % PERIOD) + 0.5;
     const cy = (y % PERIOD) + 0.5;
     const near = PERIOD / 4;
     const far = (3 * PERIOD) / 4;
-    const r2 = RADIUS * RADIUS;
+    const r2 = radius * radius;
     return (
       (cx - near) ** 2 + (cy - near) ** 2 < r2
       || (cx - far) ** 2 + (cy - far) ** 2 < r2
@@ -93,10 +113,13 @@
    * @param {number} r Red, 0–255.
    * @param {number} g Green, 0–255.
    * @param {number} b Blue, 0–255.
+   * @param {number} [radius] Dot radius in device pixels; `RADIUS` when
+   *   left out, and held at or below `MAX_RADIUS` so the tile stays seamless.
    * @returns {{width: number, height: number, data: Uint8ClampedArray}}
    *   A MapLibre StyleImage.
    */
-  function dotPixels(r, g, b) {
+  function dotPixels(r, g, b, radius) {
+    const size = Math.min(MAX_RADIUS, radius === undefined ? RADIUS : radius);
     const data = new Uint8ClampedArray(SIZE * SIZE * 4);
     for (let y = 0; y < SIZE; y += 1) {
       for (let x = 0; x < SIZE; x += 1) {
@@ -104,17 +127,52 @@
         data[i] = r;
         data[i + 1] = g;
         data[i + 2] = b;
-        data[i + 3] = inDot(x, y) ? 255 : 0;
+        data[i + 3] = inDot(x, y, size) ? 255 : 0;
       }
     }
     return { width: SIZE, height: SIZE, data: data };
+  }
+
+  /**
+   * Read one number off a dataset value, held to a range, or fall back.
+   * @param {string|undefined} value The attribute's text.
+   * @param {number} fallback Used when the value is absent or not a number.
+   * @param {number} min Lowest value kept.
+   * @param {number} max Highest value kept.
+   * @returns {number}
+   */
+  function numberIn(value, fallback, min, max) {
+    const n = value === undefined || value === '' ? NaN : Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  /**
+   * How the dots are drawn, from `#map`'s data attributes. Every attribute
+   * is optional: a test fixture or another map root has none, and gets the
+   * defaults. The server validates the values; this clamps them again so a
+   * hand-edited attribute cannot break the tile.
+   * @param {{sublevelDotFraction?: string, sublevelDotRadius?: string}|undefined} dataset
+   * @returns {{fraction: number, radius: number}} `fraction` 0–1, `radius`
+   *   in device pixels (CSS pixels × 2, for `pixelRatio: 2`).
+   */
+  function readSettings(dataset) {
+    const ds = dataset || {};
+    return {
+      fraction: numberIn(ds.sublevelDotFraction, DEFAULT_FRACTION, 0, 1),
+      radius: 2 * numberIn(ds.sublevelDotRadius, DEFAULT_RADIUS_CSS, 0.25, MAX_RADIUS / 2),
+    };
   }
 
   self.pwaDotCore = Object.freeze({
     SIZE: SIZE,
     PERIOD: PERIOD,
     RADIUS: RADIUS,
+    MAX_RADIUS: MAX_RADIUS,
+    DEFAULT_FRACTION: DEFAULT_FRACTION,
+    DEFAULT_RADIUS_CSS: DEFAULT_RADIUS_CSS,
     dotPixels: dotPixels,
+    readSettings: readSettings,
     tilesSeamlessly: tilesSeamlessly,
   });
 })();

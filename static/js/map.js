@@ -1481,6 +1481,31 @@
   );
 
   /**
+   * How the sub-level dots are drawn (SNOW-1529): their strength as a share
+   * of the fill's and their radius, from MAP_SUBLEVEL_DOT_* on `#map`.
+   * Read once. Without dot_core.js there is no dot layer, so the fallback
+   * only has to be harmless.
+   *
+   * @type {{fraction: number, radius: (number|undefined)}}
+   */
+  const SUBLEVEL_DOTS = self.pwaDotCore
+    ? self.pwaDotCore.readSettings(mapEl.dataset)
+    : { fraction: 0.25, radius: undefined };
+
+  /**
+   * ``fill-opacity`` for the sub-level dots: the fill's own expression at
+   * ``SUBLEVEL_DOTS.fraction`` of its resting strength, so the dots fade,
+   * wash and emphasise as the fill does without turning solid at the 0.75
+   * and 1 steps, where a 3+ in level 4's full red read as a 4.
+   *
+   * @param {number} resting The effective resting opacity, 0–1.
+   * @returns {Array|number}
+   */
+  const subgradeOpacity = (resting) => regionFillOpacity(
+    +(resting * SUBLEVEL_DOTS.fraction).toFixed(4),
+  );
+
+  /**
    * The zoom regions-edge was last installed or set to start at; null until
    * it is installed.
    *
@@ -1645,7 +1670,7 @@
       const hex = RATING_COLOURS[INT_TO_RATING[level]];
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
       // pixelRatio 2: dot_core's sizes are device pixels.
-      map.addImage(id, DOT_CORE.dotPixels(r, g, b), { pixelRatio: 2 });
+      map.addImage(id, DOT_CORE.dotPixels(r, g, b, SUBLEVEL_DOTS.radius), { pixelRatio: 2 });
     }
     return true;
   };
@@ -1848,7 +1873,7 @@
         },
         paint: {
           'fill-pattern': ['get', 'pattern'],
-          'fill-opacity': regionFillOpacity(fillLayout.opacity),
+          'fill-opacity': subgradeOpacity(fillLayout.opacity),
         },
       });
       BASE_LAYER_FILTERS['regions-subgrade'] = null;
@@ -7428,11 +7453,12 @@
       map.setLayoutProperty('regions-fill', 'visibility', fill.visibility);
       map.setPaintProperty('regions-fill', 'fill-opacity', regionFillOpacity(fill.opacity));
     }
-    // SNOW-1529: the sub-level dots take the fill's visibility and the very
-    // same opacity expression — the step applied once, 2-D and 3-D alike.
+    // SNOW-1529: the sub-level dots take the fill's visibility and its
+    // opacity expression at SUBLEVEL_DOTS.fraction of the step — 2-D and
+    // 3-D alike.
     if (map.getLayer('regions-subgrade')) {
       map.setLayoutProperty('regions-subgrade', 'visibility', fill.visibility);
-      map.setPaintProperty('regions-subgrade', 'fill-opacity', regionFillOpacity(fill.opacity));
+      map.setPaintProperty('regions-subgrade', 'fill-opacity', subgradeOpacity(fill.opacity));
     }
     // SNOW-1375: the band and label follow the same step, and the off step
     // hides both (the fill stays installed at 0 so borders remain tappable;
