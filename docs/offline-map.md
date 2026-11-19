@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-11-19
 ---
 
 # PWA shell
@@ -2060,6 +2060,11 @@ the render check all read every entry.
 
 Sync adds Swisstopo to a Swiss area saved before this, fetching only what
 its bucket lacks (`_addMissingBasemaps`).
+
+The contour lines past the border (SNOW-1533, `dem-contours://`) are never
+pinned themselves: they are traced from the elevation tiles, so Alpine area
+downloads (SNOW-1473) get them by pinning those, z14 included for z14
+contours ([why](decisions/the-winter-map-beyond-switzerland-is-restyled-osm.md)).
 
 Offline inside an area that holds Swisstopo, a reader on another map sees
 Swisstopo, and `#offline-basemap-banner` says so

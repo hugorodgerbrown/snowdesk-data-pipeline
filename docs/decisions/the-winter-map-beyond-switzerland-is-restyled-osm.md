@@ -1,8 +1,8 @@
 ---
 name: the-winter-map-beyond-switzerland-is-restyled-osm
-description: Winter map past the Swiss border is restyled OSM (map_beyond_switzerland, osmclip://, alpinerelief://), not raster or national basemaps
+description: Winter map past the Swiss border is restyled OSM plus DEM relief and contours (map_beyond_switzerland), not raster or national maps
 status: current
-last-reviewed: 2026-11-08
+last-reviewed: 2026-11-19
 ---
 
 # Past the Swiss border, the winter map is OpenStreetMap in its own style
@@ -19,7 +19,7 @@ Pyrenees and Corsica.
 The splice, which is idempotent and touches only the winter style, is
 `plan(style)` in `static/js/beyond_switzerland_core.js`.
 `static/js/map_beyond_switzerland.js` applies it on every `style.load` and
-`styledata`. It adds three things:
+`styledata`. It adds four things:
 
 1. **OpenStreetMap, restyled.** Every `base.vt` layer on an OpenMapTiles
    source-layer is copied onto the `beyond-osm` source, just above its
@@ -38,6 +38,21 @@ The splice, which is idempotent and touches only the winter style, is
    are never covered. The layer sits above swisstopo's flat edge shading.
 3. **Scree.** OpenStreetMap's `rock` landcover (not `bare_rock`) gets
    swisstopo's own scree pattern.
+4. **Contour lines** (SNOW-1533, Hugo, 19 Nov 2026). OpenMapTiles has none,
+   so `dem-contours://` traces them from the same Terrarium tiles as the
+   relief, in `static/js/contour_worker.js` with `static/js/contour_core.js`
+   (marching squares on the tile and one cell of each of its eight
+   neighbours, so lines meet across tile edges). Each tile carries the
+   source-layers `base.vt` has, `contour_line` and `contour_line_pt`, with
+   `ele`, `class: "land"` and a label's `direction`. A z11 tile holds the
+   100 m lines; from z12 every 20 m line. The winter style's `contour_line`
+   and `contour_line_pt` layers are copied onto the `beyond-contours` source
+   with paint, layout and filter verbatim (`contourLayer`), so the lines and
+   labels look exactly like swisstopo's. `contour_line_blue` is not copied:
+   past the border glaciers get brown lines, because the DEM cannot tell ice
+   from rock. Tiles are clipped to outside the swisstopo extent like the OSM
+   ones, and a tile wholly inside it, or outside the Alpine gate, is answered
+   empty without a fetch.
 
 **The join is cut in the tiles, not filtered in the style.** `osmclip://` is
 answered by a worker, `static/js/osm_clip_worker.js`, which uses
@@ -56,6 +71,13 @@ border rather than cutting it, so forests and lakes would stop short of the
 line or draw twice. The winter style's own layers are left unfiltered:
 `base.vt` carries no features past the border (a z12 tile over St Anton is
 209 bytes, against 166 KB over Valais), so they already stop there.
+
+**No third-party elevation for contours.** The relief falls back to AWS's
+Terrarium tiles where our copy has none; the contours never do. Where
+`MAP_3D_DEM_TILE_URL` answers 204, 404 or fails, the contour tile is empty,
+and a missing neighbour is an edge the lines stop at. A contour line is read
+as a measurement, so one traced from a different elevation model beside ours
+would put two lines for the same height side by side at the seam.
 
 **Why.**
 
@@ -107,6 +129,12 @@ line or draw twice. The winter style's own layers are left unfiltered:
   the winter map as CH, so with the flag on, the outlines past the border are
   still drawn only on OpenFreeMap
   ([boundaries-follow-the-basemap](boundaries-follow-the-basemap.md)).
+- **Contours offline (SNOW-1473).** The contour source names only its
+  protocol, so a download pins no contour tile. The worker traces from the
+  elevation tiles, so an area whose download pins them can draw contours
+  offline. Today's `ELEVATION_BAND` pins z10–13, which covers z11–13
+  contours; z14 contours, and the overzoomed z15, need z14 elevation tiles
+  pinned too.
 - **Cost on a border tile.** Clipping a dense border tile takes about 230 ms
   on the worker, off the main thread. A tile wholly outside the extent is
   passed on undecoded, and one wholly inside is never fetched, so a reader
