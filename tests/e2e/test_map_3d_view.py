@@ -106,7 +106,16 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
                 " c._tiles ? Object.values(c._tiles).map((t) => t.state).join(',') : ''])})"
             )
             print("DIAG3D state", state)
-            print("DIAG3D errs", page.evaluate("() => (window.__errs || []).slice(0, 40)"))
+            print("DIAG3D errs", page.evaluate("() => (window.__errs || []).slice(-10)"))
+            print("DIAG3D pageerrors", [x for x in logs if x.startswith("pageerror")][:10])
+            print("DIAG3D churn", page.evaluate(
+                "() => new Promise((res) => { const seen = {}; const on = (e) => {"
+                " const k = e.type + ':' + (e.sourceId || '') + ':' + (e.dataType || '') + ':' + (e.sourceDataType || '');"
+                " seen[k] = (seen[k] || 0) + 1; };"
+                " ['data', 'styledata', 'sourcedata', 'render', 'idle'].forEach((t) => MAP.on(t, on));"
+                " setTimeout(() => res({ seen, styleDirty: MAP._styleDirty, sourcesDirty: MAP._sourcesDirty,"
+                " repaint: MAP._repaint, frame: !!MAP._frameRequest }), 2000); })"
+            ))
             print("DIAG3D logs", "\n".join(logs[-60:]))
             raise
         assert page.evaluate("typeof window.pwaMapMode") == "undefined"
