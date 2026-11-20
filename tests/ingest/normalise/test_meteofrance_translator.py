@@ -15,6 +15,8 @@ Covers:
   - format_comment_as_html: empty input, paragraphs, headings, bullets, escaping.
   - End-to-end HTML output via parse_dpbra_xml against sample XML files.
   - Bleach allowlist sanity: formatter output survives snowdesk_html unchanged.
+  - The 2026-11-20 samples from the moved endpoint (SNOW-1534) translate,
+    with danger levels exactly as the XML gives them.
 
 All tests are pure (no database, no network): XML bytes are either
 constructed inline or loaded from the committed sample data directory.
@@ -854,3 +856,85 @@ class TestBleachAllowlistSanity:
         html_output = format_comment_as_html(raw)
         sanitised = snowdesk_html(html_output)
         assert str(sanitised) == html_output
+
+
+# ---------------------------------------------------------------------------
+# Samples from the moved endpoint (SNOW-1534)
+# ---------------------------------------------------------------------------
+
+_SAMPLE_DIR_2026_11 = _SAMPLE_DIR.parent / "bulletins-2026-11-20"
+
+
+class TestMovedEndpointSamples:
+    """The XML the query-string endpoint serves translates as before.
+
+    Fetched 2026-11-20 from ``/massif/BRA?id-massif={id}&format=xml``. The
+    shape matches the 2026-05-18 samples except for a new ``RR24``
+    attribute on ``NEIGE24H``, which the translator does not read.
+    """
+
+    @pytest.mark.parametrize(
+        ("filename", "bulletin_id", "ratings", "problems"),
+        [
+            (
+                "massif-001.xml",
+                "FR-01-2026-11-20-20261119150400",
+                [
+                    ("moderate", {"upperBound": "2000"}),
+                    ("considerable", {"lowerBound": "2000"}),
+                ],
+                ["new_snow"],
+            ),
+            (
+                "massif-003.xml",
+                "FR-03-2026-11-20-20261119150500",
+                [
+                    ("moderate", {"upperBound": "2000"}),
+                    ("considerable", {"lowerBound": "2000"}),
+                ],
+                ["new_snow"],
+            ),
+            (
+                "massif-007.xml",
+                "FR-07-2026-11-20-20261119142700",
+                [("low", None)],
+                ["no_distinct_avalanche_problem"],
+            ),
+            (
+                "massif-012.xml",
+                "FR-12-2026-11-20-20261119142700",
+                [
+                    ("moderate", {"upperBound": "2600"}),
+                    ("considerable", {"lowerBound": "2600"}),
+                ],
+                ["new_snow", "wind_slab"],
+            ),
+            (
+                "massif-040.xml",
+                "FR-40-2026-11-20-20261119150500",
+                [("low", None)],
+                ["no_distinct_avalanche_problem"],
+            ),
+        ],
+    )
+    def test_sample_translates(
+        self,
+        filename: str,
+        bulletin_id: str,
+        ratings: list[tuple[str, dict[str, str] | None]],
+        problems: list[str],
+    ) -> None:
+        """bulletinID, danger levels and problems come straight from the XML.
+
+        Météo-France sends no sub-level, so none appears (project rule:
+        sub-levels follow the raw provider data).
+        """
+        result = parse_dpbra_xml((_SAMPLE_DIR_2026_11 / filename).read_bytes())
+        assert result["bulletinID"] == bulletin_id
+        assert [
+            (rating["mainValue"], rating.get("elevation"))
+            for rating in result["dangerRatings"]
+        ] == ratings
+        assert all("customData" not in rating for rating in result["dangerRatings"])
+        assert [p["problemType"] for p in result["avalancheProblems"]] == problems
+        assert result["validTime"]["endTime"] == "2026-11-20T17:00:00Z"
