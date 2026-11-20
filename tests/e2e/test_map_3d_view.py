@@ -88,7 +88,13 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
                 " maxPitch: MAP.getMaxPitch(), moving: MAP.isMoving(),"
                 " tiles: MAP.areTilesLoaded(), style: MAP.getStyle().name,"
                 " dem: !!MAP.getSource('map-3d-dem'),"
-                " html: document.documentElement.dataset.mapView})"
+                " html: document.documentElement.dataset.mapView,"
+                " styleLoadedFlag: MAP.style && MAP.style._loaded,"
+                " images: MAP.style && MAP.style.imageManager && MAP.style.imageManager.isLoaded(),"
+                " glyphs: MAP.style && MAP.style.glyphManager && Object.keys(MAP.style.glyphManager.entries || {}),"
+                " sources: Object.entries((MAP.style && (MAP.style.sourceCaches || MAP.style.tileManagers)) || {})"
+                ".map(([k, c]) => [k, c.loaded(), c.getSource && c.getSource().type,"
+                " c._tiles ? Object.values(c._tiles).map((t) => t.state).join(',') : ''])})"
             )
             print("DIAG3D state", state)
             print("DIAG3D logs", "\n".join(logs[-60:]))
