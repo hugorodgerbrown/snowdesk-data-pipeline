@@ -571,7 +571,10 @@ def map_3d_page(
     swap, so the test could not tell 2-D's basemap from 3-D's.
 
     Routes are matched last-registered first, so the catch-all refusal is
-    registered before the three fixtures it stands behind. The context
+    registered before the fixtures it stands behind. Glyph ranges are
+    answered with an empty PBF, as a real glyph server would answer a range
+    with no characters in it: a refused glyph fetch errors the danger-map
+    label tiles, and the map then never reports itself loaded. The context
     blocks service workers, whose own fetches ``page.route`` cannot see.
 
     Args:
@@ -613,6 +616,10 @@ def map_3d_page(
     context.route(re.compile(rf"^{re.escape(dem)}\d+/\d+/\d+"), elevation)
     context.route(
         re.compile(r"^https://s3\.amazonaws\.com/elevation-tiles-prod/"), elevation
+    )
+    context.route(
+        re.compile(r"^https://glyphs\.invalid/"),
+        lambda route: route.fulfill(body=b"", content_type="application/x-protobuf"),
     )
     context.add_init_script(_LANDED)
     page = context.new_page()
