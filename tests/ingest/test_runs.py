@@ -220,7 +220,7 @@ class TestMeteofranceWalk:
     def test_every_way_a_massif_can_end(
         self, fetch: MagicMock, parse: MagicMock
     ) -> None:
-        """Failed fetch, 404, delegated, untranslatable, and a bulletin."""
+        """Failed fetch, mirror miss, delegated, untranslatable, and a bulletin."""
         fetch.side_effect = [requests.HTTPError("500"), None, b"x", b"x", b"x"]
         parse.side_effect = [
             MeteoFranceDelegatedRegionError("Andorre"),
@@ -247,6 +247,28 @@ class TestMeteofranceWalk:
         assert record.bulletin_id == "FR-01"
         # No customData.MF.massif, so no archive lookup and no URL.
         assert record.pdf_url() == ""
+
+    def test_a_404_fails_its_massif(self) -> None:
+        """A 404 from the API is a failure, not a skip (SNOW-1534).
+
+        The old endpoint 404'd for every massif and each run passed as a
+        success; a failed massif fails the run and reaches Sentry.
+        """
+        response = requests.Response()
+        response.status_code = 404
+        response.url = "https://mf.example/massif/BRA?id-massif=1&format=xml"
+        with patch("apps.ingest.sources.meteofrance.dpbra_session") as build:
+            build.return_value.get.return_value = response
+            items = list(
+                fetch_bulletins(
+                    "METEOFRANCE",
+                    DAY,
+                    DAY,
+                    massif_ids=(1,),
+                    base_url="https://mf.example",
+                )
+            )
+        assert items == [FetchOutcome(OUTCOME_FAILED)]
 
     @patch("apps.ingest.sources.meteofrance.fetch_meteofrance_bulletin")
     def test_one_dpbra_session_serves_every_massif(self, fetch: MagicMock) -> None:

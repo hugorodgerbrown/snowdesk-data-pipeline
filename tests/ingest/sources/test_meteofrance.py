@@ -3,7 +3,7 @@ tests/ingest/sources/test_meteofrance.py — Tests for apps.ingest.sources.meteo
 
 Moved from tests/bulletins/services/test_meteofrance_fetcher.py with the HTTP
 code (SNOW-1249):
-  - fetch_meteofrance_bulletin: HTTP success, 404 → None, HTTP error, live URL
+  - fetch_meteofrance_bulletin: HTTP success, 404 raises, HTTP error, live URL
     construction, missing API key error, file:// local mirror path, the
     session it is given (SNOW-1380).
   - dpbra_session: the key header, a connect-only retry, a refused connect
@@ -70,11 +70,8 @@ def _mock_ok(content: bytes) -> MagicMock:
 
 
 def _mock_404() -> MagicMock:
-    """Build a mock requests.Response with status 404."""
-    mock = MagicMock()
-    mock.status_code = 404
-    mock.raise_for_status.return_value = None
-    return mock
+    """Build a mock requests.Response with status 404 that raises, as requests does."""
+    return _mock_http_error(404)
 
 
 def _mock_http_error(status: int = 500) -> MagicMock:
@@ -103,11 +100,11 @@ class TestFetchMeteofrance:
         assert result == b"<xml/>"
 
     @patch("apps.ingest.sources.meteofrance.requests.Session.get")
-    def test_returns_none_on_404(self, mock_get: MagicMock) -> None:
-        """A 404 response returns None (no bulletin today)."""
+    def test_raises_on_404(self, mock_get: MagicMock) -> None:
+        """A 404 raises: it is never read as "no bulletin today" (SNOW-1534)."""
         mock_get.return_value = _mock_404()
-        result = fetch_meteofrance_bulletin(1, "https://api.example.com", "key123")
-        assert result is None
+        with pytest.raises(requests.HTTPError, match="404"):
+            fetch_meteofrance_bulletin(1, "https://api.example.com", "key123")
 
     @patch("apps.ingest.sources.meteofrance.requests.Session.get")
     def test_raises_on_http_error(self, mock_get: MagicMock) -> None:
@@ -118,11 +115,31 @@ class TestFetchMeteofrance:
 
     @patch("apps.ingest.sources.meteofrance.requests.Session.get")
     def test_url_uses_massif_id(self, mock_get: MagicMock) -> None:
-        """The request URL includes the massif ID at the correct path."""
+        """The massif goes in the query string of /massif/BRA (SNOW-1534)."""
         mock_get.return_value = _mock_ok(b"<xml/>")
-        fetch_meteofrance_bulletin(7, "https://api.example.com", "key")
-        call_url = mock_get.call_args[0][0]
-        assert "/massif/7/BRA" in call_url
+        fetch_meteofrance_bulletin(7, "https://api.example.com/", "key")
+        assert mock_get.call_args[0][0] == "https://api.example.com/massif/BRA"
+        assert mock_get.call_args.kwargs["params"] == {
+            "id-massif": 7,
+            "format": "xml",
+        }
+
+    def test_the_live_url_matches_the_endpoint_meteo_france_serves(self) -> None:
+        """The prepared URL is the one Météo-France documents (SNOW-1534)."""
+        session = MagicMock()
+        session.get.return_value = _mock_ok(b"<xml/>")
+        fetch_meteofrance_bulletin(
+            1,
+            "https://public-api.meteofrance.fr/public/DPBRA/v1",
+            "k",
+            session=session,
+        )
+        args, kwargs = session.get.call_args
+        prepared = requests.Request("GET", args[0], params=kwargs["params"]).prepare()
+        assert prepared.url == (
+            "https://public-api.meteofrance.fr/public/DPBRA/v1"
+            "/massif/BRA?id-massif=1&format=xml"
+        )
 
     def test_uses_the_session_it_is_given(self) -> None:
         """A passed session makes the request; no other session is built."""
@@ -135,12 +152,12 @@ class TestFetchMeteofrance:
         assert result == b"<xml/>"
         build.assert_not_called()
         session.get.assert_called_once()
-        assert "/massif/3/BRA" in session.get.call_args[0][0]
+        assert session.get.call_args.kwargs["params"]["id-massif"] == 3
 
     def test_builds_a_dpbra_session_when_none_given(self) -> None:
         """A lone call goes through a keyed dpbra_session and closes it."""
         with patch("apps.ingest.sources.meteofrance.dpbra_session") as build:
-            build.return_value.get.return_value = _mock_404()
+            build.return_value.get.return_value = _mock_ok(b"<xml/>")
             fetch_meteofrance_bulletin(1, "https://api.example.com", "my-key")
         build.assert_called_once_with("my-key")
         build.return_value.close.assert_called_once_with()
@@ -156,7 +173,7 @@ class TestFetchMeteofrance:
     def test_a_given_session_is_left_open(self) -> None:
         """A session the caller passes is the caller's to close."""
         session = MagicMock()
-        session.get.return_value = _mock_404()
+        session.get.return_value = _mock_ok(b"<xml/>")
         fetch_meteofrance_bulletin(1, "https://api.example.com", "k", session=session)
         session.close.assert_not_called()
 
@@ -218,7 +235,7 @@ class TestDpbraSession:
     @patch("apps.ingest.sources.meteofrance.requests.Session.get")
     def test_one_session_serves_many_fetches(self, mock_get: MagicMock) -> None:
         """Successive fetches reuse the session's connection pool."""
-        mock_get.return_value = _mock_404()
+        mock_get.return_value = _mock_ok(b"<xml/>")
         session = dpbra_session("k")
         for massif_id in (1, 2, 3):
             fetch_meteofrance_bulletin(
@@ -244,7 +261,7 @@ class TestReadLocalMirror:
             assert result == b"<test/>"
 
     def test_returns_none_when_file_absent(self) -> None:
-        """Missing file for a massif returns None (mirrors HTTP 404 semantics)."""
+        """Missing file for a massif returns None: a mirror need not hold every massif."""
         with tempfile.TemporaryDirectory() as tmp:
             result = _read_local_mirror(99, f"file://{tmp}")
             assert result is None

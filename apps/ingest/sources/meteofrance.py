@@ -255,13 +255,14 @@ def fetch_meteofrance_bulletin(
             when ``None``, so a lone call still gets the connect retry.
 
     Returns:
-        The raw XML bytes, or ``None`` when the API returns 404 (no
-        bulletin for this massif today).
+        The raw XML bytes, or ``None`` when a ``file://`` mirror holds no
+        file for this massif. The live API never returns ``None``.
 
     Raises:
         RuntimeError: ``base_url`` is a live HTTP(S) URL and ``api_key``
             is empty.
-        requests.HTTPError: The API returns a non-2xx, non-404 status code.
+        requests.HTTPError: The API returns any non-2xx status, 404
+            included (SNOW-1534).
         requests.ConnectionError: Every connect attempt failed.
 
     """
@@ -273,11 +274,16 @@ def fetch_meteofrance_bulletin(
             "METEOFRANCE_API_KEY must be set when base_url is not a file:// mirror."
         )
 
-    url = f"{base_url.rstrip('/')}/massif/{massif_id}/BRA"
+    # SNOW-1534: Météo-France moved the bulletin from ``/massif/{id}/BRA``
+    # to a query string over the summer of 2026; the old path 404s for
+    # every massif.
+    url = f"{base_url.rstrip('/')}/massif/BRA"
+    params = {"id-massif": massif_id, "format": "xml"}
     logger.debug(
-        "Fetching MeteoFrance bulletin: massif=%d url=%s",
+        "Fetching MeteoFrance bulletin: massif=%d url=%s params=%s",
         massif_id,
         url,
+        params,
     )
 
     if session is None:
@@ -285,16 +291,16 @@ def fetch_meteofrance_bulletin(
         # walk passes its own and closes that when the walk ends.
         own = dpbra_session(api_key)
         try:
-            response = own.get(url, timeout=REQUEST_TIMEOUT)
+            response = own.get(url, params=params, timeout=REQUEST_TIMEOUT)
         finally:
             own.close()
     else:
-        response = session.get(url, timeout=REQUEST_TIMEOUT)
+        response = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
 
-    if response.status_code == 404:
-        logger.debug("No bulletin for massif %d today (404)", massif_id)
-        return None
-
+    # SNOW-1534: a 404 is an error, never "no bulletin today". The old path
+    # 404'd for every massif for a whole summer and each run passed as a
+    # success; raising makes the walk count the massif as failed, which
+    # fails the run and reaches Sentry.
     response.raise_for_status()
     return response.content
 
