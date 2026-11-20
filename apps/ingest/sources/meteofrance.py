@@ -278,7 +278,7 @@ def fetch_meteofrance_bulletin(
     # to a query string over the summer of 2026; the old path 404s for
     # every massif.
     url = f"{base_url.rstrip('/')}/massif/BRA"
-    params = {"id-massif": massif_id, "format": "xml"}
+    params: dict[str, str | int] = {"id-massif": massif_id, "format": "xml"}
     logger.debug(
         "Fetching MeteoFrance bulletin: massif=%d url=%s params=%s",
         massif_id,
