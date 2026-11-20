@@ -248,14 +248,26 @@ class TestMeteofranceWalk:
         # No customData.MF.massif, so no archive lookup and no URL.
         assert record.pdf_url() == ""
 
-    def test_a_404_fails_its_massif(self) -> None:
-        """A 404 from the API is a failure, not a skip (SNOW-1534).
+    @pytest.mark.parametrize(
+        "body",
+        [
+            # The API's answer for a massif with no bulletin (2026-11-20).
+            b'{"detail":"no matching blob"}',
+            # The gateway's answer for the retired /massif/{id}/BRA path.
+            b'{"code":"404","type":"Status report","message":"Runtime Error",'
+            b'"description":"No matching resource found for given API Request"}',
+        ],
+    )
+    def test_a_404_fails_its_massif(self, body: bytes) -> None:
+        """Every 404 from the API is a failure, not a skip (SNOW-1534).
 
         The old endpoint 404'd for every massif and each run passed as a
-        success; a failed massif fails the run and reaches Sentry.
+        success; a failed massif fails the run and reaches Sentry. Out of
+        season the Météo-France ingest is switched off, not tolerated.
         """
         response = requests.Response()
         response.status_code = 404
+        response._content = body
         response.url = "https://mf.example/massif/BRA?id-massif=1&format=xml"
         with patch("apps.ingest.sources.meteofrance.dpbra_session") as build:
             build.return_value.get.return_value = response
