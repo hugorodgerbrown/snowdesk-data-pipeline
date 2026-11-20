@@ -71,11 +71,28 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
     page = map_3d_page.page
     page.add_init_script(f"localStorage.setItem('snowdesk.map.viewport', '{_VERBIER}')")
     with override_flag("map_3d", active=True), override_flag("map_modes", active=False):
+        logs: list[str] = []
+        page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
+        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
         page.goto(f"{map_3d_page.live_server_url}/map/?view=3d")
-        page.wait_for_function(
-            "() => window.pwaMapView && MAP && MAP.loaded()"
-            " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30"
-        )
+        try:
+            page.wait_for_function(
+                "() => window.pwaMapView && MAP && MAP.loaded()"
+                " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30"
+            )
+        except Exception:
+            state = page.evaluate(
+                "() => ({view: window.pwaMapView && window.pwaMapView.get(),"
+                " loaded: MAP.loaded(), styleLoaded: MAP.isStyleLoaded(),"
+                " terrain: MAP.getTerrain(), pitch: MAP.getPitch(), zoom: MAP.getZoom(),"
+                " maxPitch: MAP.getMaxPitch(), moving: MAP.isMoving(),"
+                " tiles: MAP.areTilesLoaded(), style: MAP.getStyle().name,"
+                " dem: !!MAP.getSource('map-3d-dem'),"
+                " html: document.documentElement.dataset.mapView})"
+            )
+            print("DIAG3D state", state)
+            print("DIAG3D logs", "\n".join(logs[-60:]))
+            raise
         assert page.evaluate("typeof window.pwaMapMode") == "undefined"
         expect(page.locator("#map-view-toggle")).to_be_visible()
         # The wash: one per-feature case, no zoom fade, drawn over the relief.
