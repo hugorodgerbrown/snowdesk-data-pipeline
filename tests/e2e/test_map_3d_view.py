@@ -71,53 +71,14 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
     page = map_3d_page.page
     page.add_init_script(f"localStorage.setItem('snowdesk.map.viewport', '{_VERBIER}')")
     with override_flag("map_3d", active=True), override_flag("map_modes", active=False):
-        page.add_init_script(
-            "(() => { window.__errs = []; let lib; Object.defineProperty(window, 'maplibregl', {"
-            " configurable: true, get: () => lib, set: (v) => { lib = v; try {"
-            " const P = v.Map.prototype; const f = P.fire; P.fire = function (e, d) {"
-            " const t = typeof e === 'string' ? e : e && e.type;"
-            " if (t === 'error') { const err = (e && e.error) || (d && d.error) || e;"
-            " window.__errs.push(String(err && (err.message || err)) + ' src=' + (e && e.sourceId) + ' tile=' + (e && e.tile && e.tile.tileID && e.tile.tileID.key)); }"
-            " return f.apply(this, arguments); }; } catch (x) { window.__errs.push('hookfail ' + x); } } }); })()"
-        )
-        logs: list[str] = []
-        page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
-        page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
         page.goto(f"{map_3d_page.live_server_url}/map/?view=3d")
-        try:
-            page.wait_for_function(
-                "() => window.pwaMapView && MAP && MAP.loaded()"
-                " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30"
-            )
-        except Exception:
-            state = page.evaluate(
-                "() => ({view: window.pwaMapView && window.pwaMapView.get(),"
-                " loaded: MAP.loaded(), styleLoaded: MAP.isStyleLoaded(),"
-                " terrain: MAP.getTerrain(), pitch: MAP.getPitch(), zoom: MAP.getZoom(),"
-                " maxPitch: MAP.getMaxPitch(), moving: MAP.isMoving(),"
-                " tiles: MAP.areTilesLoaded(), style: MAP.getStyle().name,"
-                " dem: !!MAP.getSource('map-3d-dem'),"
-                " html: document.documentElement.dataset.mapView,"
-                " styleLoadedFlag: MAP.style && MAP.style._loaded,"
-                " images: MAP.style && MAP.style.imageManager && MAP.style.imageManager.isLoaded(),"
-                " glyphs: MAP.style && MAP.style.glyphManager && Object.keys(MAP.style.glyphManager.entries || {}),"
-                " sources: Object.entries((MAP.style && (MAP.style.sourceCaches || MAP.style.tileManagers)) || {})"
-                ".map(([k, c]) => [k, c.loaded(), c.getSource && c.getSource().type,"
-                " c._tiles ? Object.values(c._tiles).map((t) => t.state).join(',') : ''])})"
-            )
-            print("DIAG3D state", state)
-            print("DIAG3D errs", page.evaluate("() => (window.__errs || []).slice(-10)"))
-            print("DIAG3D pageerrors", [x for x in logs if x.startswith("pageerror")][:10])
-            print("DIAG3D churn", page.evaluate(
-                "() => new Promise((res) => { const seen = {}; const on = (e) => {"
-                " const k = e.type + ':' + (e.sourceId || '') + ':' + (e.dataType || '') + ':' + (e.sourceDataType || '');"
-                " seen[k] = (seen[k] || 0) + 1; };"
-                " ['data', 'styledata', 'sourcedata', 'render', 'idle'].forEach((t) => MAP.on(t, on));"
-                " setTimeout(() => res({ seen, styleDirty: MAP._styleDirty, sourcesDirty: MAP._sourcesDirty,"
-                " repaint: MAP._repaint, frame: !!MAP._frameRequest }), 2000); })"
-            ))
-            print("DIAG3D logs", "\n".join(logs[-60:]))
-            raise
+        # Settling the tilted relief and the danger map together on CI's
+        # software renderer can take longer than Playwright's 30 s default.
+        page.wait_for_function(
+            "() => window.pwaMapView && MAP && MAP.loaded()"
+            " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30",
+            timeout=60_000,
+        )
         assert page.evaluate("typeof window.pwaMapMode") == "undefined"
         expect(page.locator("#map-view-toggle")).to_be_visible()
         # The wash: one per-feature case, no zoom fade, drawn over the relief.
