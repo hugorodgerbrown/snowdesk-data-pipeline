@@ -71,6 +71,15 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
     page = map_3d_page.page
     page.add_init_script(f"localStorage.setItem('snowdesk.map.viewport', '{_VERBIER}')")
     with override_flag("map_3d", active=True), override_flag("map_modes", active=False):
+        page.add_init_script(
+            "(() => { window.__errs = []; let lib; Object.defineProperty(window, 'maplibregl', {"
+            " configurable: true, get: () => lib, set: (v) => { lib = v; try {"
+            " const P = v.Map.prototype; const f = P.fire; P.fire = function (e, d) {"
+            " const t = typeof e === 'string' ? e : e && e.type;"
+            " if (t === 'error') { const err = (e && e.error) || (d && d.error) || e;"
+            " window.__errs.push(String(err && (err.message || err)) + ' src=' + (e && e.sourceId) + ' tile=' + (e && e.tile && e.tile.tileID && e.tile.tileID.key)); }"
+            " return f.apply(this, arguments); }; } catch (x) { window.__errs.push('hookfail ' + x); } } }); })()"
+        )
         logs: list[str] = []
         page.on("console", lambda m: logs.append(f"{m.type}: {m.text}"))
         page.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
@@ -97,6 +106,7 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
                 " c._tiles ? Object.values(c._tiles).map((t) => t.state).join(',') : ''])})"
             )
             print("DIAG3D state", state)
+            print("DIAG3D errs", page.evaluate("() => (window.__errs || []).slice(0, 40)"))
             print("DIAG3D logs", "\n".join(logs[-60:]))
             raise
         assert page.evaluate("typeof window.pwaMapMode") == "undefined"
