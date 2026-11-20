@@ -72,9 +72,12 @@ def test_conditions_drapes_in_3d_and_a_tilted_tap_picks_the_region(
     page.add_init_script(f"localStorage.setItem('snowdesk.map.viewport', '{_VERBIER}')")
     with override_flag("map_3d", active=True), override_flag("map_modes", active=False):
         page.goto(f"{map_3d_page.live_server_url}/map/?view=3d")
+        # Settling the tilted relief and the danger map together on CI's
+        # software renderer can take longer than Playwright's 30 s default.
         page.wait_for_function(
             "() => window.pwaMapView && MAP && MAP.loaded()"
-            " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30"
+            " && (MAP.getTerrain() || {}).source === 'map-3d-dem' && MAP.getPitch() > 30",
+            timeout=60_000,
         )
         assert page.evaluate("typeof window.pwaMapMode") == "undefined"
         expect(page.locator("#map-view-toggle")).to_be_visible()

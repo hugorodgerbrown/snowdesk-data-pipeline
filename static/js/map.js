@@ -1679,6 +1679,12 @@
   // refreshRegionLabels re-sends the geometry only when the dotted set
   // changes. Reset to null whenever the source is (re)created.
   let lastSubgradeKey = null;
+  // The same for region-labels: every rating paint lands in
+  // refreshRegionLabels, and a geojson source handed new data while its
+  // tiles are still parsing can leave them reloading for good, so the map
+  // never reports itself loaded. Reset to null whenever the source is
+  // (re)created.
+  let lastRegionLabelKey = null;
 
   // SNOW-478: the text-font every overlay symbol layer we add uses. MapLibre
   // resolves glyphs against the *active basemap style's* single ``glyphs`` URL,
@@ -2142,6 +2148,7 @@
     // point source because text-field cannot read feature-state, where the
     // rating lives; refreshRegionLabels rebuilds it when a day is painted
     // and when the painted-slopes set changes.
+    lastRegionLabelKey = null;
     map.addSource('region-labels', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] },
@@ -5586,9 +5593,13 @@
     }
     const source = map.getSource('region-labels');
     if (!source || typeof source.setData !== 'function') return;
-    source.setData(self.pwaChoroplethCore.regionLabelFeatures(
+    const labels = self.pwaChoroplethCore.regionLabelFeatures(
       features, REGION_RATINGS, bulletinTerrainHidden, subById,
-    ));
+    );
+    const labelKey = JSON.stringify(labels.features);
+    if (labelKey === lastRegionLabelKey) return;
+    lastRegionLabelKey = labelKey;
+    source.setData(labels);
   };
   refreshRegionLabelsHook = refreshRegionLabels;
   let bulletinTerrainAtZoom = false;
