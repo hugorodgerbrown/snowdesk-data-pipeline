@@ -2,7 +2,7 @@
 name: meteofrance-live-ingest
 description: Météo-France DPBRA ingest operations — fetch_bulletins --source meteofrance, METEOFRANCE_API_KEY on Render, --local-mirror
 status: current
-last-reviewed: 2026-11-02
+last-reviewed: 2026-11-20
 ---
 
 # Météo-France live ingest — operations guide
@@ -66,10 +66,14 @@ Météo-France publishes one BRA per massif per day at approximately
 massif; there is no date-range parameter. For historical data, see the
 [archive ingest path](../scripts/meteofrance-archive/README.md).
 
-Off-season (roughly late spring to mid-December) every massif answers
-404, which the walk logs as "No bulletin for MeteoFrance massif N today"
-and counts as skipped. That is not a fault: a run with 35 skips and no
-failures is the expected shape between seasons.
+Every 404 is a failure (SNOW-1534). Météo-France answers a massif with
+no bulletin with a 404 and the body `{"detail":"no matching blob"}`, and a
+retired route with the gateway's own 404, "No matching resource found for
+given API Request". The walk once counted any 404 as "no bulletin today".
+When the endpoint moved in the summer of 2026, every run went on passing
+with nothing fetched until November. A 404 now raises, counts as
+`meteofrance_failed`, fails the run and reaches Sentry. Out of season the
+Météo-France ingest is switched off rather than left to fail.
 
 ### Connection refused (SNOW-1380)
 
@@ -105,9 +109,12 @@ fails the run once, before any request, instead of once per massif.
 The DPBRA APIM requires an `apikey` header on every request:
 
 ```
-GET https://public-api.meteofrance.fr/public/DPBRA/v1/massif/{id}/BRA
+GET https://public-api.meteofrance.fr/public/DPBRA/v1/massif/BRA?id-massif={id}&format=xml
 apikey: <METEOFRANCE_API_KEY>
 ```
+
+The path was `/massif/{id}/BRA` until the summer of 2026, and it now
+404s. Without `format=xml` the new endpoint 404s as well (SNOW-1534).
 
 Without a valid key, `fetch_meteofrance_bulletin` raises `RuntimeError`
 immediately and the massif is counted as a failure.
@@ -188,8 +195,9 @@ Staging and production have no default.
 
 An override must be an absolute `file://` path. The fetcher reads
 `massif-{NN:03d}.xml` (zero-padded to three digits) from the directory.
-A missing file is treated as a 404 (no bulletin today) — same as the
-live path.
+A missing file counts as skipped: a mirror need not hold every massif.
+That is the one place a missing bulletin is not a failure; the live path
+raises on a 404 (SNOW-1534).
 
 ---
 

@@ -565,7 +565,7 @@ ALBINA_REGIONS: tuple[str, ...] = ("AT-07", "IT-32-BZ", "IT-32-TN")
 
 # MeteoFrance / DPBRA bulletin API.
 # Live endpoint:
-#   GET {METEOFRANCE_API_BASE_URL}/massif/{id}/BRA
+#   GET {METEOFRANCE_API_BASE_URL}/massif/BRA?id-massif={id}&format=xml
 #   apikey: {METEOFRANCE_API_KEY}
 # For local-mirror / integration testing set METEOFRANCE_API_LOCAL_MIRROR_URL
 # to a ``file://`` directory URI; the fetcher then reads
