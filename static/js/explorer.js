@@ -109,10 +109,13 @@
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     form.addEventListener('htmx:beforeRequest', function () { step('request'); });
-    form.addEventListener('htmx:afterRequest', function () {
+    form.addEventListener('htmx:afterRequest', function (event) {
       step('settle');
-      // The same file chosen again must still post.
-      input.value = '';
+      // SNOW-1542: a drawn result's "Open this route in Snowdesk" submits
+      // this form, so a drawn result keeps the file. After a failure the
+      // same file chosen again must still post, so it is cleared.
+      var detail = /** @type {CustomEvent} */ (event).detail || {};
+      if (!core.keepsFile(detail.xhr && detail.xhr.status)) input.value = '';
     });
   }
 

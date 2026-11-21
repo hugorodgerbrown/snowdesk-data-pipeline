@@ -25,6 +25,9 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("", views.landing, name="landing"),
     path("partials/upload/", views.upload, name="upload"),
     path("go/map/", views.go_to_snowdesk, name="go_to_snowdesk"),
+    # SNOW-1542: the result's "Open this route in Snowdesk", a plain form
+    # POST (not a fragment), so not under partials/.
+    path("open-in-snowdesk/", views.open_in_snowdesk, name="open_in_snowdesk"),
     # django-csp-plus reverses ``csp:report_uri`` for every response's
     # header, so its report endpoint has to exist under this URL conf too,
     # at the path it has on the main site.

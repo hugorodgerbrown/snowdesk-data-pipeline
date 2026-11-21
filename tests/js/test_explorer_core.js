@@ -131,6 +131,13 @@ describe('the drop zone', () => {
   it('lets the upload\'s error statuses swap', () => {
     expect(core.SWAPPED_ERROR_STATUSES).toEqual([400, 413, 429]);
   });
+
+  it('keeps the file after a drawn result, for the CTA to post (SNOW-1542)', () => {
+    expect(core.keepsFile(200)).toBe(true);
+    for (const status of [400, 413, 429, 500, 0, null, undefined]) {
+      expect(core.keepsFile(status)).toBe(false);
+    }
+  });
 });
 
 describe('the route, as the drawing reads it', () => {
