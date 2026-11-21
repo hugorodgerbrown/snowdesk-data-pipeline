@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from apps.routes.models import Route
-from apps.routes.services.edits import edit_route
+from apps.routes.services.edits import edit_route, restore_route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from tests.factories import DRIFTING_TRACK, RouteFactory, drifting_track_record
@@ -256,6 +256,23 @@ class TestBuildGpxForAnEditedRoute:
 
         assert "start and finish times are left out" in document
         assert "Per-point timestamps are not stored" in document
+
+    def test_a_route_restored_to_the_whole_line_is_described_as_its_upload(
+        self,
+    ) -> None:
+        """original is kept after a Restore, but nothing is trimmed."""
+        route = RouteFactory.create(source_point_count=3)
+        with patch("apps.routes.services.edits.enqueue_route_slope_sampling"):
+            edit_route(route.user, route.uuid, side="end", cut_m=1000.0)
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        assert route.original is not None
+
+        document = build_gpx(route)
+
+        assert "Edited in Snowdesk" not in document
+        assert "removed its start or its end" not in document
+        assert "3 points, the source file's own count — not simplified" in document
 
     def test_an_edited_drawn_route_says_so(self) -> None:
         """The drawn description carries the edit too."""

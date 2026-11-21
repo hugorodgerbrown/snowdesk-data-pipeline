@@ -15,8 +15,18 @@ and slope record — with `"v": 1` and a `"kept"` window of
 `[from_m, to_m]` in metres along the original's stored points. Every later
 edit is a cut of that original, never of the route as it now is
 (`track.trim.cut_line`). A window that covers the whole original is a
-restore, and clears `original` to null; so is Restore original in the
-route panel's "…" menu (`restore_route`).
+restore; so is Restore original in the route panel's "…" menu
+(`restore_route`, which is `edit_route` with the whole window). A restore
+rewrites the live fields from the original and sets `kept` to the whole
+line.
+
+**`original` is written once and never cleared** (Hugo: "chuck the
+original into that field… keep it there forever"). A restored route is
+still `edited`, so Restore original stays in the menu; a second Restore
+rewrites the same fields; and the route can be cut again from the same
+original. Whether a route is trimmed now is `kept` against the original's
+length (`edits.is_trimmed`), which is what the GPX export's description
+reads: a route restored to the whole line is described as its upload.
 
 **Why a snapshot and not the uploaded file.** The file is not kept
 ([why](gpx-uploads-are-parsed-not-stored.md)), so the stored points are

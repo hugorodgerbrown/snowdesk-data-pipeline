@@ -108,13 +108,17 @@ class RouteAdmin(admin.ModelAdmin):
 
     @admin.display(description="Edited", boolean=True)
     def is_edited(self, obj: Route) -> bool:
-        """Return whether the owner has removed the route's start or end.
+        """Return whether the owner has ever removed the route's start or end.
+
+        True for a route since restored too: ``original`` is never cleared
+        (SNOW-1536), and the owner can still Restore original or edit it
+        again from it.
 
         Args:
             obj: The route being listed.
 
         Returns:
-            True when ``original`` holds the pre-edit route (SNOW-1536).
+            True when ``original`` holds the pre-edit route.
 
         """
         return obj.original is not None

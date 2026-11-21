@@ -79,9 +79,13 @@ class TestRouteEdit:
         response = _post(client, "edit", route.uuid, {"kept": first["previous_kept"]})
 
         assert response.status_code == 200
-        assert response.json()["properties"]["edited"] is False
+        # Never cleared: Restore original stays in the menu.
+        assert response.json()["properties"]["edited"] is True
         route.refresh_from_db()
-        assert route.original is None
+        assert route.original is not None
+        assert route.points == [
+            [7.0, 46.0 + index * 0.001, 1000.0 + index * 10] for index in range(11)
+        ]
 
     def test_a_timed_route_answers_three_ordinates(self, client: Client) -> None:
         """SNOW-751: t stays on the row; the wire, edit and Restore, never has it."""
@@ -161,7 +165,7 @@ class TestRouteRestore:
     """routes:restore — the original back."""
 
     def test_the_owner_gets_the_original_feature(self, client: Client) -> None:
-        """The original's Feature, edited false, and the window it was."""
+        """The original's Feature, still edited, and the window it was."""
         route = RouteFactory.create(edited=True)
         kept = route.original["kept"]  # type: ignore[index]
         client.force_login(route.user)
@@ -170,10 +174,21 @@ class TestRouteRestore:
 
         assert response.status_code == 200
         body = response.json()
-        assert body["properties"]["edited"] is False
+        assert body["properties"]["edited"] is True
         assert body["previous_kept"] == kept
         route.refresh_from_db()
         assert route.point_count == 4
+
+    def test_a_second_restore_is_not_refused(self, client: Client) -> None:
+        """It rewrites the same fields: 200, never 400."""
+        route = RouteFactory.create(edited=True)
+        client.force_login(route.user)
+        _post(client, "restore", route.uuid)
+
+        response = _post(client, "restore", route.uuid)
+
+        assert response.status_code == 200
+        assert response.json()["properties"]["edited"] is True
 
     def test_a_route_never_edited_is_refused(self, client: Client) -> None:
         """Nothing to restore: 400."""

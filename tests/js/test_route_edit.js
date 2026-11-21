@@ -437,8 +437,25 @@ describe('restore original', () => {
     expect(rail.querySelector('[data-route-rail-edited]').hidden).toBe(false);
   });
 
+  it('keeps Restore original in the menu after a Restore', async () => {
+    answer({ ...feature({ edited: true }), previous_kept: [100, 900] });
+    let announced = null;
+    const listener = (event) => { announced = event.detail.feature; };
+    document.addEventListener('snowdesk:route-edited', listener);
+    window.pwaRouteRail.open(feature({ edited: true }));
+
+    rail.querySelector('[data-route-rail-restore]').click();
+    await settle();
+    document.removeEventListener('snowdesk:route-edited', listener);
+    // map.js reopens the panel on the answered route.
+    window.pwaRouteRail.open(announced);
+
+    expect(rail.querySelector('[data-route-rail-edited]').hidden).toBe(false);
+  });
+
   it('posts the restore and toasts with an Undo', async () => {
-    const fetchMock = answer({ ...feature(), previous_kept: [100, 900] });
+    // The server keeps the original after a Restore, so the route stays edited.
+    const fetchMock = answer({ ...feature({ edited: true }), previous_kept: [100, 900] });
     window.pwaRouteRail.open(feature({ edited: true }));
 
     rail.querySelector('[data-route-rail-restore]').click();

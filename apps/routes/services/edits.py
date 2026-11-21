@@ -10,7 +10,8 @@ entry points, both owner-scoped, both used by ``apps/routes/views.py``:
   ``cut_m=4600``: what the edit panel sends), or as the KEPT window
   itself in metres along the original (``kept=[from_m, to_m]``: what Undo
   sends back, from the ``previous_kept`` the last edit answered).
-* ``restore_route`` — put the original back.
+* ``restore_route`` — put the original back: ``edit_route`` with the
+  whole original as the kept window.
 
 ## Every edit is a cut of the original
 
@@ -20,7 +21,12 @@ were walked with — and every edit after is a cut of THAT, never of the
 last cut. So an edit is one window, ``original["kept"]``, in metres along
 the original's points; Undo is a second edit back to the window before;
 an edit back to the whole original is a Restore; and nothing is lost
-however many times the owner changes their mind. It is the stored,
+however many times the owner changes their mind. ``original`` is written
+once, on the first edit, and NEVER cleared (Hugo: keep it there forever):
+a Restore rewrites the live fields from it and sets ``kept`` to the whole
+line, so a restored route can be cut again from the same original, and a
+second Restore rewrites the same fields. ``is_trimmed`` says whether the
+route is now less than its original. It is the stored,
 simplified track, never the uploaded file, which is parsed and discarded
 (docs/decisions/gpx-uploads-are-parsed-not-stored.md). Why the original
 is kept at all: docs/decisions/an-edited-route-keeps-its-original.md.
@@ -206,6 +212,26 @@ def kept_window(route: Route) -> list[float]:
     if route.original is not None:
         return [float(value) for value in route.original["kept"]]
     return [0.0, line_length_m(route.points)]
+
+
+def is_trimmed(route: Route) -> bool:
+    """Return whether a route is now less than its original.
+
+    An edited route restored to the whole line keeps its ``original``
+    but is not trimmed.
+
+    Args:
+        route: Any route.
+
+    Returns:
+        True when ``original`` is set and ``kept`` stops short of either
+        end of it, by more than a metre.
+
+    """
+    original = route.original
+    if original is None:
+        return False
+    return not _is_whole(kept_window(route), float(original["length_m"]))
 
 
 def _finite(value: Any) -> float:
@@ -396,7 +422,8 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
         original: The route's original.
 
     Returns:
-        Field name to value, ``original`` cleared.
+        Field name to value, ``original`` kept with ``kept`` set to the
+        whole line.
 
     """
     return {
@@ -418,7 +445,7 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
             ascent_m=original["ascent_m"],
             descent_m=original["descent_m"],
         ),
-        "original": None,
+        "original": {**original, "kept": [0.0, float(original["length_m"])]},
     }
 
 
@@ -454,7 +481,8 @@ def edit_route(
 
     Returns:
         The ``EditResult``. A window that is the whole original restores
-        it: ``original`` is cleared, as Restore clears it.
+        it, as Restore does: the live fields come back from ``original``,
+        which is kept, with ``kept`` set to the whole line.
 
     Raises:
         Route.DoesNotExist: When the uuid is not this user's route.
@@ -494,6 +522,9 @@ def edit_route(
 def restore_route(user: "User", uuid: UUID) -> EditResult:
     """Put one of the user's edited routes back as it was first stored.
 
+    ``edit_route`` with the whole original as the kept window, so a
+    Restore keeps ``original`` and a second one rewrites the same fields.
+
     Args:
         user: The route's owner.
         uuid: The route's uuid.
@@ -506,14 +537,12 @@ def restore_route(user: "User", uuid: UUID) -> EditResult:
         RouteEditError: When the route was never edited.
 
     """
-    with transaction.atomic():
-        route = Route.objects.for_user(user).select_for_update().get(uuid=uuid)
-        if route.original is None:
-            raise RouteEditError("the route has not been edited")
-        previous = kept_window(route)
-        _write(route, _restored_fields(route.original))
-
-    logger.info("Route restored: user=%s uuid=%s", user.pk, route.uuid)
-    if _needs_walk(route):
-        enqueue_route_slope_sampling(route)
-    return EditResult(route=route, previous_kept=previous)
+    original = (
+        Route.objects.for_user(user)
+        .filter(uuid=uuid)
+        .values_list("original", flat=True)
+        .get()
+    )
+    if original is None:
+        raise RouteEditError("the route has not been edited")
+    return edit_route(user, uuid, kept=[0.0, float(original["length_m"])])

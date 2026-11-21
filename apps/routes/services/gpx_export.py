@@ -166,8 +166,13 @@ def _describe(route: "Route") -> str:
         The description text, unescaped.
 
     """
-    # SNOW-1536: the owner removed its start or its end in the app.
-    original = route.original
+    # SNOW-1536: the owner removed its start or its end in the app. A route
+    # restored to the whole line keeps its ``original`` but is the upload
+    # again, so it is described as one. Imported here, as terrain_points is
+    # below: the edit service imports the models this module sits beside.
+    from apps.routes.services.edits import is_trimmed  # noqa: PLC0415
+
+    original = route.original if is_trimmed(route) else None
     edited = original is not None
     edited_note = " Its owner has since removed its start or its end." if edited else ""
     if route.source == "SKI_TOUR":

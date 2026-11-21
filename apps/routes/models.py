@@ -185,8 +185,9 @@ class Route(BaseModel):
     its start or its end in the app. An edit rewrites ``points`` and the
     figures from it; ``original`` keeps what they were, so every later
     edit is a cut of the original rather than of the last cut, Undo is
-    one more cut, and Restore original puts it back. Null means the route
-    was never edited — the ``edited`` the map reads. It is the stored,
+    one more cut, and Restore original puts it back. Written once and
+    never cleared: a Restore sets its ``kept`` to the whole line. Null
+    means the route was never edited — the ``edited`` the map reads. It is the stored,
     simplified track, never the uploaded file: see
     ``apps.routes.services.edits`` and
     docs/decisions/an-edited-route-keeps-its-original.md.
@@ -373,7 +374,8 @@ class Route(BaseModel):
             "or its end (SNOW-1536): the stored points and the figures "
             "they carried, plus 'kept', the stretch of them the route now "
             "is, in metres along those points, which each edit moves. "
-            "Written on the first edit; cleared by Restore original. Null "
+            "Written on the first edit and never cleared: Restore original "
+            "rewrites the route from it and sets kept to the whole. Null "
             "means never edited. Not the uploaded file, which is never "
             "stored."
         ),
