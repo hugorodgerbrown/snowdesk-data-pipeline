@@ -9,6 +9,7 @@ for the archive tests in `tests/ingest/sources/test_meteofrance.py` and
 | `Vanoise_20261112160200.xml` | Vanoise (massif 10), the afternoon issue of 12 Nov 2026, covering 13 Nov |
 | `Vanoise_20261112192300.xml` | Vanoise, the evening issue of the same day, covering 13 Nov |
 | `Aravis_20261112155500.xml` | Aravis (massif 2), the afternoon issue of 12 Nov 2026, covering 13 Nov |
+| `Champsaur_20261107084400.xml` | Champsaur (massif 19), the 08:44 morning refresh of 7 Nov 2026, covering 7 Nov itself, so filed under its own covered day |
 | `listing-2026-11-12.xml` | The bucket's ListObjectsV2 answer for `data/BULLETIN/BRA/2026/11/12/`, trimmed to Aravis, Aspe Ossau and Vanoise |
 | `listing-2026-11-12-page-1.xml`, `-page-2.xml` | The same twelve keys split over two pages with a continuation token, for the pagination test |
 

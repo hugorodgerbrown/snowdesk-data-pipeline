@@ -434,11 +434,14 @@ class TestMeteofranceArchiveWalk:
     def test_a_past_day_is_read_from_the_issue_day_before(
         self, listing: MagicMock, files: MagicMock
     ) -> None:
-        """The 13th is listed at the 12th, and each issue is a bulletin."""
+        """The 13th is listed at the 12th and the 13th; each issue is a bulletin."""
         stats = FetchStats()
         seen: list[dict[str, Any]] = []
         items = self._walk(_COVERED, _COVERED, stats=stats, on_item=seen.append)
-        assert [call.args[0] for call in listing.call_args_list] == [date(2026, 11, 12)]
+        assert [call.args[0] for call in listing.call_args_list] == [
+            date(2026, 11, 12),
+            date(2026, 11, 13),
+        ]
         assert [item.bulletin_id for item in items] == [
             _VANOISE_AFTERNOON,
             _VANOISE_EVENING,
@@ -446,21 +449,21 @@ class TestMeteofranceArchiveWalk:
         ]
         assert all(item.provider == PROVIDER_METEOFRANCE for item in items)
         assert [raw["bulletinID"] for raw in seen] == [i.bulletin_id for i in items]
-        # One listing and three files; the PDFs are never fetched.
+        # Two listings and three files; the PDFs are never fetched.
         assert files.call_count == 3
-        assert stats.requests == 4
+        assert stats.requests == 5
 
     def test_the_pdf_link_reuses_the_days_listing(
         self, listing: MagicMock, files: MagicMock
     ) -> None:
-        """Each issue's own PDF, with no second listing of the day."""
+        """Each issue's own PDF, with no listing beyond the walk's own two."""
         items = self._walk(_COVERED, _COVERED)
         assert [item.pdf_url() for item in items] == [
             "https://files.example/BRA/2026/11/12/pdf/VANOISE_20261112150258.pdf",
             "https://files.example/BRA/2026/11/12/pdf/VANOISE_20261112182721.pdf",
             "https://files.example/BRA/2026/11/12/pdf/ARAVIS_20261112145539.pdf",
         ]
-        listing.assert_called_once()
+        assert listing.call_count == 2
 
     def test_only_the_configured_massifs_are_kept(
         self, listing: MagicMock, files: MagicMock
@@ -555,22 +558,27 @@ class TestMeteofranceArchiveWalk:
     def test_each_day_of_the_window_is_listed(
         self, listing: MagicMock, files: MagicMock
     ) -> None:
-        """A three-day window lists three issue days, each the day before."""
+        """A three-day window lists four issue days, each once."""
         items = self._walk(date(2026, 11, 13), date(2026, 11, 15))
         assert [call.args[0] for call in listing.call_args_list] == [
             date(2026, 11, 12),
             date(2026, 11, 13),
             date(2026, 11, 14),
+            date(2026, 11, 15),
         ]
         assert len(items) == 3
 
     def test_a_failed_listing_fails_its_day_only(self, files: MagicMock) -> None:
-        """One failure for the day; the next day is still walked."""
-        with patch("apps.ingest.sources.meteofrance.list_archive_day") as listing:
-            listing.side_effect = [
-                requests.HTTPError("503"),
-                [*_ARCHIVE_XML],
-            ]
+        """One failure for the issue day; the rest of the window is still walked."""
+
+        def answer(day: date, session: Any) -> list[str]:
+            if day == date(2026, 11, 11):
+                raise requests.HTTPError("503")
+            return [*_ARCHIVE_XML] if day == date(2026, 11, 12) else []
+
+        with patch(
+            "apps.ingest.sources.meteofrance.list_archive_day", side_effect=answer
+        ):
             items = self._walk(date(2026, 11, 12), date(2026, 11, 13))
         assert items[0] == FetchOutcome(OUTCOME_FAILED)
         assert len(items) == 4
@@ -583,7 +591,8 @@ class TestMeteofranceArchiveWalk:
             "apps.ingest.sources.meteofrance.list_archive_day",
             side_effect=ArchiveListingError("not a listing"),
         ):
-            assert self._walk(_COVERED, _COVERED) == [FetchOutcome(OUTCOME_FAILED)]
+            # One failure per issue day, each reported once.
+            assert self._walk(_COVERED, _COVERED) == [FetchOutcome(OUTCOME_FAILED)] * 2
 
     @patch("apps.ingest.runs.parse_dpbra_xml")
     def test_every_way_a_file_can_end(
@@ -627,7 +636,10 @@ class TestMeteofranceArchiveWalk:
                     base_url="https://mf.example",
                 )
             )
-        assert [call.args[0] for call in listing.call_args_list] == [date(2026, 11, 12)]
+        assert [call.args[0] for call in listing.call_args_list] == [
+            date(2026, 11, 12),
+            date(2026, 11, 13),
+        ]
         assert [getattr(i, "bulletin_id", None) for i in items[:3]] == [
             _VANOISE_AFTERNOON,
             _VANOISE_EVENING,
@@ -659,7 +671,10 @@ class TestMeteofranceArchiveWalk:
                     base_url="https://mf.example",
                 )
             )
-        assert [call.args[0] for call in listing.call_args_list] == [date(2026, 11, 12)]
+        assert [call.args[0] for call in listing.call_args_list] == [
+            date(2026, 11, 12),
+            date(2026, 11, 13),
+        ]
         assert len(items) == 5
         assert [call.args[0] for call in live.call_args_list] == [2, 10]
 
@@ -740,12 +755,94 @@ _ARCHIVE_NAMES = (
 
 def test_every_archive_massif_name_resolves(settings: Any) -> None:
     """Each of the archive's names gives a code, all 35 distinct and configured."""
-    from apps.ingest.runs import _archive_candidate
+    from apps.ingest.runs import _archive_name
 
-    codes = {
-        _archive_candidate(f"{_PREFIX}xml/{name}_20261112160300.xml", _COVERED)[0]
+    names = [
+        _archive_name(f"{_PREFIX}xml/{name}_20261112160300.xml")
         for name in _ARCHIVE_NAMES
-    }
+    ]
+    codes = {name[0] if name is not None else None for name in names}
     assert None not in codes
     assert len(codes) == 35
     assert codes == set(settings.METEOFRANCE_MASSIF_IDS)
+
+
+_MORNING_KEY = "data/BULLETIN/BRA/2026/11/07/xml/Champsaur_20261107084400.xml"
+_MORNING_AFTERNOON_KEY = "data/BULLETIN/BRA/2026/11/07/xml/Champsaur_20261107155700.xml"
+# Champsaur (19), the 08:44 Paris refresh (07:44Z) of 7 November, covering
+# the 7th itself: filed under issue day 7 November, not the 6th.
+_MORNING_ID = "FR-19-2026-11-07-20261107074400"
+
+
+class TestMeteofranceMorningRefresh:
+    """A same-day morning refresh is read from the covered day's own listing."""
+
+    @pytest.fixture(autouse=True)
+    def _no_key(self, settings: Any) -> None:
+        """A past window needs no key."""
+        settings.METEOFRANCE_API_KEY = ""
+
+    def _walk(self, **kwargs: Any) -> tuple[list[Any], MagicMock, MagicMock]:
+        """Walk 7 November with the morning issue and an afternoon one listed."""
+        body = (_ARCHIVE_DIR / "Champsaur_20261107084400.xml").read_bytes()
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                side_effect=lambda day, session: (
+                    [_MORNING_KEY, _MORNING_AFTERNOON_KEY]
+                    if day == date(2026, 11, 7)
+                    else []
+                ),
+            ) as listing,
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_archive_file",
+                return_value=body,
+            ) as fetch,
+        ):
+            items = list(
+                fetch_bulletins(
+                    "METEOFRANCE",
+                    date(2026, 11, 7),
+                    date(2026, 11, 7),
+                    massif_ids=(19,),
+                    **kwargs,
+                )
+            )
+        return items, listing, fetch
+
+    def test_the_morning_issue_covers_its_own_day(self) -> None:
+        """Listed at the 6th and the 7th; the 7th's morning file is the bulletin."""
+        items, listing, fetch = self._walk()
+        assert [call.args[0] for call in listing.call_args_list] == [
+            date(2026, 11, 6),
+            date(2026, 11, 7),
+        ]
+        assert [getattr(i, "bulletin_id", None) for i in items] == [_MORNING_ID]
+        # The afternoon issue covers the 8th: left to that day's walk.
+        assert [call.args[0] for call in fetch.call_args_list] == [_MORNING_KEY]
+
+    def test_a_held_morning_issue_is_skipped_by_its_own_id(self) -> None:
+        """The candidate id carries the covered day the stamp gives: the 7th."""
+        held = MagicMock(return_value={_MORNING_ID})
+        items, _, fetch = self._walk(held_with_pdf=held)
+        held.assert_called_once_with({_MORNING_ID})
+        assert items == [FetchOutcome(OUTCOME_SKIPPED)]
+        fetch.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("stamp", "covers"),
+    [
+        ("20261107084400", date(2026, 11, 7)),
+        ("20261107115900", date(2026, 11, 7)),
+        ("20261107120000", date(2026, 11, 8)),
+        ("20261107194200", date(2026, 11, 8)),
+    ],
+)
+def test_the_stamp_gives_the_covered_day(stamp: str, covers: date) -> None:
+    """Before noon Paris covers its own day; noon or later covers the next."""
+    from apps.ingest.runs import _archive_name
+
+    name = _archive_name(f"data/BULLETIN/BRA/2026/11/07/xml/Champsaur_{stamp}.xml")
+    assert name is not None
+    assert name[1] == covers

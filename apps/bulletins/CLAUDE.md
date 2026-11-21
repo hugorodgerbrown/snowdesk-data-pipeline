@@ -29,7 +29,8 @@ via the `fetch_bulletins` command.
   (mapping spec: [`docs/meteofrance-mapping.md`](docs/meteofrance-mapping.md)).
   The live API serves only today's issue; a past day in the window comes from
   the open-data BRA archive on data.gouv.fr, no key (SNOW-1538): the S3
-  listing of the issue day before (`METEOFRANCE_ARCHIVE_LIST_URL`) and its
+  listings of the issue day before and the day itself (a morning refresh
+  covers its own day; `METEOFRANCE_ARCHIVE_LIST_URL`) and their
   XML files (`METEOFRANCE_ARCHIVE_FILE_URL`), same translator, same ids. The
   PDF link comes from the same listing and lands a day late; the default
   start is capped at yesterday so each run re-reads it.

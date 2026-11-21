@@ -1816,8 +1816,9 @@ regardless, and re-resolves the PDF link.
 **Météo-France walks the window too** (SNOW-1538). DPBRA's live API serves
 only today's issue, so each day of the window before today (Paris) is read
 from Météo-France's open-data BRA archive on data.gouv.fr: the issue day
-before it is listed (`METEOFRANCE_ARCHIVE_LIST_URL`, an S3 ListObjectsV2
-endpoint), every XML there is fetched (`METEOFRANCE_ARCHIVE_FILE_URL`) and
+before it and the day itself are listed (`METEOFRANCE_ARCHIVE_LIST_URL`, an
+S3 ListObjectsV2 endpoint) — an afternoon issue covers the next day, a
+morning refresh its own — every XML whose name says it covers the day is fetched (`METEOFRANCE_ARCHIVE_FILE_URL`) and
 translated, and the bulletins that cover the day for a configured massif are
 stored under the same ids the live API gives them. A failed listing fails its
 day; a failed file fails that file. When the window reaches today the live

@@ -112,26 +112,6 @@ def source_bulletin_exists(bulletin_id: str) -> bool:
     return SourceBulletin.objects.filter(bulletin_id=bulletin_id).exists()
 
 
-def source_bulletins_with_pdf(bulletin_ids: set[str]) -> set[str]:
-    """Return which of ``bulletin_ids`` ingest holds with a PDF link.
-
-    One query. The Météo-France archive walk asks it once per day, so an
-    issue already stored with its link is not fetched again (SNOW-1538).
-
-    Args:
-        bulletin_ids: Candidate bulletin ids.
-
-    Returns:
-        The ids held with a non-blank ``pdf_url``.
-
-    """
-    return set(
-        SourceBulletin.objects.filter(bulletin_id__in=bulletin_ids)
-        .exclude(pdf_url="")
-        .values_list("bulletin_id", flat=True)
-    )
-
-
 def render_model_for(caaml: dict[str, Any]) -> tuple[dict[str, Any], int]:
     """Build a bulletin's render model, or the error sentinel when it fails.
 

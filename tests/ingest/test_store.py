@@ -28,7 +28,6 @@ from apps.ingest.store import (
     REBUILT,
     rebuild_render_model,
     source_bulletin_exists,
-    source_bulletins_with_pdf,
     store_bulletin,
 )
 from tests.factories import SourceBulletinFactory
@@ -161,13 +160,6 @@ def test_source_bulletin_exists_reads_without_writing() -> None:
     assert source_bulletin_exists("held") is True
     assert source_bulletin_exists("absent") is False
     assert SourceBulletin.objects.count() == 1
-
-
-def test_source_bulletins_with_pdf_leaves_out_a_blank_link() -> None:
-    """Only ids held with a link need no archive fetch (SNOW-1538)."""
-    SourceBulletinFactory.create(bulletin_id="linked", pdf_url="https://x/a.pdf")
-    SourceBulletinFactory.create(bulletin_id="blank", pdf_url="")
-    assert source_bulletins_with_pdf({"linked", "blank", "absent"}) == {"linked"}
 
 
 # ---------------------------------------------------------------------------

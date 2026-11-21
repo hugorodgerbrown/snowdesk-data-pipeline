@@ -315,6 +315,37 @@ class ArchiveListings:
     session: requests.Session
     _keys: dict[date, list[str]] = field(default_factory=dict)
     _errors: dict[date, Exception] = field(default_factory=dict)
+    _reported: set[date] = field(default_factory=set)
+
+    def has(self, issue_date: date) -> bool:
+        """Say whether ``issue_date`` has been listed (or failed) this run.
+
+        Args:
+            issue_date: The Paris day the bulletins were published.
+
+        Returns:
+            True when asking for it again makes no request.
+
+        """
+        return issue_date in self._keys or issue_date in self._errors
+
+    def first_failure(self, issue_date: date) -> bool:
+        """Say whether this is the first report of ``issue_date``'s failure.
+
+        Two walks can ask for one issue day; its failure is one failed
+        record, so only the first report counts.
+
+        Args:
+            issue_date: The Paris day whose listing failed.
+
+        Returns:
+            True the first time it is asked for a day, False after.
+
+        """
+        if issue_date in self._reported:
+            return False
+        self._reported.add(issue_date)
+        return True
 
     def keys(self, issue_date: date) -> list[str]:
         """Return the keys of one issue day, listing it on first ask.

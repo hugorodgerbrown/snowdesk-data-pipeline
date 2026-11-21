@@ -86,8 +86,8 @@ _PARIS = ZoneInfo("Europe/Paris")
 
 OnItem = Callable[[dict[str, Any]], None]
 
-# Given candidate bulletin ids, return those already stored with a PDF link:
-# the caller's question, so the walk itself never touches a database.
+# Given candidate bulletin ids, return those needing no fetch (stored, linked
+# and applied): the caller's question, so the walk never touches a database.
 HeldWithPdf = Callable[[set[str]], set[str]]
 
 # An archive XML key: ``…/xml/{Massif name}_{YYYYMMDDHHMMSS}.xml``, the stamp
@@ -613,20 +613,23 @@ def _iter_meteofrance_archive_day(
 ) -> Iterator[Item]:
     """Walk the BRA archive for the bulletins covering one past day.
 
-    A bulletin is issued the afternoon before the day it covers, so the
-    archive is listed at issue day ``target - 1``, and every ``xml/`` key
-    there is fetched and translated. Only bulletins that cover ``target``
-    and whose massif is in ``massif_ids`` are yielded; the rest are dropped
-    without a count. The ids are those the live walk gives, since both read
-    @DATEDIFFUSION, so a bulletin the live walk already stored is found
-    again unchanged.
+    An afternoon or evening issue covers the next day; a morning refresh
+    (before noon, Paris) covers its own day. So the archive is listed at
+    issue days ``target - 1`` and ``target`` (each day listed once per run,
+    however many walks ask), and each ``xml/`` key whose name says it
+    covers ``target`` is fetched and translated. Only bulletins that
+    actually cover ``target`` and whose massif is in ``massif_ids`` are
+    yielded; the rest are dropped without a count. The ids are those the
+    live walk gives, since both read @DATEDIFFUSION, so a bulletin the live
+    walk already stored is found again unchanged.
 
     Each run re-reads yesterday, so a file is not fetched when its name
-    already settles it: a massif outside ``massif_ids`` is dropped, and an
-    issue ``held_with_pdf`` reports stored with its PDF link is skipped —
-    one question per day. A blank link is fetched again, so a late PDF is
-    still picked up; a name with an unknown massif slug is fetched as
-    before.
+    already settles it: one that covers another day, by its stamp, is
+    left to that day's walk; a massif outside ``massif_ids`` is dropped;
+    and an issue ``held_with_pdf`` reports fully held is skipped — one
+    question per day. A blank link is fetched again, so a late PDF is still
+    picked up; a name that does not parse is fetched, and a name with an
+    unknown massif slug is fetched as before.
 
     Args:
         target: The Paris day the bulletins must cover.
@@ -634,37 +637,24 @@ def _iter_meteofrance_archive_day(
         massif_ids: The massifs to keep.
         delay: Seconds to sleep between files.
         on_item: Called with each kept bulletin.
-        stats: Counts the listing and each file requested.
+        stats: Counts each listing made and each file requested.
         held_with_pdf: See ``iter_meteofrance``.
 
     Yields:
         ``NormalisedBulletin`` per kept bulletin; ``FetchOutcome`` for a
-        failed listing (one for the day), a failed file or translation (one
-        per file), a delegated massif, and an issue already held
+        failed listing (one per issue day), a failed file or translation
+        (one per file), a delegated massif, and an issue already held
         (skipped).
 
     """
-    issue_day = target - _ONE_DAY
-    try:
-        keys = listings.keys(issue_day)
-    except (
-        requests.RequestException,
-        meteofrance_source.ArchiveListingError,
-    ) as exc:
-        logger.exception(
-            "Error listing the MeteoFrance archive for %s: %s", issue_day, exc
-        )
-        stats.requests += 1
-        yield FetchOutcome(OUTCOME_FAILED)
-        return
-    stats.requests += 1
-    xml_keys = [key for key in keys if "/xml/" in key and key.lower().endswith(".xml")]
     candidates: dict[str, str | None] = {}
-    for key in xml_keys:
-        code, candidate = _archive_candidate(key, target)
-        if code is not None and code not in massif_ids:
-            continue  # settled by its name: no fetch
-        candidates[key] = candidate
+    for issue_day in (target - _ONE_DAY, target):
+        keys = _list_issue_day(issue_day, listings, stats)
+        if keys is None:
+            if listings.first_failure(issue_day):
+                yield FetchOutcome(OUTCOME_FAILED)
+            continue
+        candidates.update(_select_keys(keys, target, massif_ids))
     wanted = {c for c in candidates.values() if c is not None}
     held = held_with_pdf(wanted) if held_with_pdf is not None and wanted else set()
     fetched = 0
@@ -682,33 +672,102 @@ def _iter_meteofrance_archive_day(
             yield item
 
 
-def _archive_candidate(key: str, target: date) -> tuple[int | None, str | None]:
-    """Read an archive XML key's massif and likely bulletin id from its name.
+def _list_issue_day(
+    issue_day: date,
+    listings: meteofrance_source.ArchiveListings,
+    stats: FetchStats,
+) -> list[str] | None:
+    """List one issue day, counting the request only the first time.
+
+    Args:
+        issue_day: The Paris day to list.
+        listings: The run's archive listings.
+        stats: Counts the listing when one is made.
+
+    Returns:
+        The day's keys, or ``None`` when the listing failed.
+
+    """
+    if not listings.has(issue_day):
+        stats.requests += 1
+    try:
+        return listings.keys(issue_day)
+    except (
+        requests.RequestException,
+        meteofrance_source.ArchiveListingError,
+    ) as exc:
+        logger.exception(
+            "Error listing the MeteoFrance archive for %s: %s", issue_day, exc
+        )
+        return None
+
+
+def _select_keys(
+    keys: list[str], target: date, massif_ids: frozenset[int]
+) -> dict[str, str | None]:
+    """Pick the ``xml/`` keys a walk for ``target`` must consider.
+
+    Args:
+        keys: One issue day's keys.
+        target: The Paris day the walk is for.
+        massif_ids: The massifs to keep.
+
+    Returns:
+        Each key to consider, with the bulletin id its name gives (``None``
+        when the name does not parse or its massif slug is unknown).
+
+    """
+    selected: dict[str, str | None] = {}
+    for key in keys:
+        if "/xml/" not in key or not key.lower().endswith(".xml"):
+            continue
+        name = _archive_name(key)
+        if name is None:
+            selected[key] = None
+            continue
+        code, covers, candidate = name
+        if covers != target:
+            continue  # another day's issue: that day's walk reads it
+        if code is not None and code not in massif_ids:
+            continue  # settled by its name: no fetch
+        selected[key] = candidate
+    return selected
+
+
+# A morning refresh is published before noon Paris and covers its own day;
+# every other issue covers the next. True of all 611 files checked
+# (8 to 9 h for the morning, 14 to 19 h for the rest).
+_MORNING_BEFORE_HOUR = 12
+
+
+def _archive_name(key: str) -> tuple[int | None, date, str | None] | None:
+    """Read an archive XML key's massif, covered day and bulletin id from its name.
 
     Args:
         key: An ``xml/`` key.
-        target: The Paris day the walk is for.
 
     Returns:
-        ``(massif code, bulletin id)`` — the id the issue would get if it
-        covers ``target`` — or ``(None, None)`` when the name does not
-        parse or its massif slug is unknown.
+        ``(massif code, covered day, bulletin id)``, the code and id
+        ``None`` when the massif slug is unknown; or ``None`` when the name
+        does not parse.
 
     """
     match = _XML_KEY_RE.search(key)
     if match is None:
-        return None, None
+        return None
+    local = datetime.strptime(match["stamp"], "%Y%m%d%H%M%S").replace(tzinfo=_PARIS)
+    covers = local.date()
+    if local.hour >= _MORNING_BEFORE_HOUR:
+        covers += _ONE_DAY
     slug = normalise_slug(match["name"])
     # The whole catalogue first; SLUG_TO_CODE adds the known misspellings.
     code = CATALOGUE_SLUG_TO_CODE.get(slug) or SLUG_TO_CODE.get(slug)
     if code is None:
-        return None, None
-    published = (
-        datetime.strptime(match["stamp"], "%Y%m%d%H%M%S")
-        .replace(tzinfo=_PARIS)
-        .astimezone(UTC)
+        return None, covers, None
+    bulletin_id = build_bulletin_id(
+        f"FR-{code:02d}", covers.isoformat(), local.astimezone(UTC)
     )
-    return code, build_bulletin_id(f"FR-{code:02d}", target.isoformat(), published)
+    return code, covers, bulletin_id
 
 
 def _meteofrance_archive_item(

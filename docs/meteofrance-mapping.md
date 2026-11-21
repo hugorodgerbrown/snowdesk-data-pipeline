@@ -465,7 +465,8 @@ maintain a static "delegated regions" set seeded from the catalogue.
   document DPBRA serves — and PDF, filed under
   `data/BULLETIN/BRA/YYYY/MM/DD/{xml,pdf}/` by the Paris day it was
   published. `fetch_bulletins --source meteofrance` reads a past day from
-  it (SNOW-1538): the issue day before is listed through the bucket's S3
+  it (SNOW-1538): the issue day before (afternoon issues) and the day itself
+  (morning refreshes) are listed through the bucket's S3
   ListObjectsV2 endpoint and each XML runs through this translator, so an
   archive bulletin gets the id the live API would have given it. Each
   bulletin's PDF link is resolved from the same listing: the massif's

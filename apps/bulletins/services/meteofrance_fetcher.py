@@ -43,9 +43,9 @@ from apps.ingest.public import (
     FetchOutcome,
     FetchStats,
     NormalisedBulletin,
+    SourceBulletin,
     fetch_bulletins,
     source_bulletin_exists,
-    source_bulletins_with_pdf,
     write_ndjson_archive,
 )
 
@@ -71,7 +71,8 @@ def run_meteofrance_pipeline(
 
     DPBRA's live API serves only the current issue per massif. Each day of
     the window before today (Paris) is read from the BRA archive on
-    data.gouv.fr instead — every issue published the day before it — and
+    data.gouv.fr instead — the issues published the afternoon before it
+    and its own morning refresh — and
     a window reaching today fetches the live issue as well (SNOW-1538). A
     ``file://`` mirror has no archive: it is read alone, whatever the
     window.
@@ -134,7 +135,7 @@ def run_meteofrance_pipeline(
             stats=stats,
             # An archive issue already stored with its PDF is not fetched
             # again; --force fetches every one (SNOW-1538).
-            held_with_pdf=None if force else source_bulletins_with_pdf,
+            held_with_pdf=None if force else held_and_applied,
         ):
             if isinstance(item, FetchOutcome):
                 count_outcome(item, run, counts)
@@ -218,6 +219,41 @@ def _process_bulletin(
         return OUTCOME_FAILED
 
     return OUTCOME_SKIPPED if outcome == OUTCOME_UNCHANGED else outcome
+
+
+def held_and_applied(bulletin_ids: set[str]) -> set[str]:
+    """Return which archive issues need no fetch: stored and applied in full.
+
+    An id counts only when ingest holds it with a PDF link and ``Bulletin``
+    holds the same content hash and link — what ``apply_feed_item`` would
+    call unchanged. A stored bulletin whose apply failed, or whose link has
+    not reached ``Bulletin``, is fetched again, so ``apply_bulletin``
+    retries it (SNOW-1538). Two queries per archive day.
+
+    Args:
+        bulletin_ids: Candidate ids the archive walk read from file names.
+
+    Returns:
+        The ids to skip.
+
+    """
+    stored = {
+        bulletin_id: (digest, pdf_url)
+        for bulletin_id, digest, pdf_url in SourceBulletin.objects.filter(
+            bulletin_id__in=bulletin_ids
+        )
+        .exclude(pdf_url="")
+        .values_list("bulletin_id", "content_hash", "pdf_url")
+    }
+    if not stored:
+        return set()
+    applied = {
+        bulletin_id: (digest, pdf_url)
+        for bulletin_id, digest, pdf_url in Bulletin.objects.filter(
+            bulletin_id__in=stored
+        ).values_list("bulletin_id", "content_hash", "pdf_url")
+    }
+    return {bid for bid, state in stored.items() if applied.get(bid) == state}
 
 
 # ---------------------------------------------------------------------------

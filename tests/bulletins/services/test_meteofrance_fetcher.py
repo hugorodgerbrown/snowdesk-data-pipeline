@@ -861,22 +861,44 @@ class TestArchiveFetchIsSkippedWhenHeld:
             )
         return fetch
 
-    def _store(self, pdf_url: str) -> None:
-        """Hold the Vanoise issue in ingest with ``pdf_url``."""
-        SourceBulletinFactory.create(
+    def _store(self, pdf_url: str, *, applied: bool = True) -> None:
+        """Hold the Vanoise issue in ingest with ``pdf_url``, and here too."""
+        row = SourceBulletinFactory.create(
             bulletin_id=_ARCHIVE_ID,
             provider=SourceBulletin.Provider.METEOFRANCE,
             pdf_url=pdf_url,
         )
+        if applied:
+            BulletinFactory.create(
+                bulletin_id=_ARCHIVE_ID,
+                content_hash=row.content_hash,
+                pdf_url=pdf_url,
+            )
 
-    def test_a_held_issue_with_a_link_is_not_fetched(self) -> None:
-        """Its name gives its id, and the stored row has its link."""
+    def test_a_held_and_applied_issue_with_a_link_is_not_fetched(self) -> None:
+        """Its name gives its id; ingest and Bulletin both hold it, linked."""
         self._store("https://files.example/a.pdf")
         self._run().assert_not_called()
 
     def test_a_held_issue_with_a_blank_link_is_fetched(self) -> None:
         """A blank link is fetched again, so a late PDF is picked up."""
         self._store("")
+        self._run().assert_called_once()
+
+    def test_a_held_issue_missing_here_is_fetched_and_applied(self) -> None:
+        """A failed apply is retried: ingest holds it, Bulletin does not."""
+        from apps.bulletins.models import Bulletin
+
+        self._store("https://files.example/a.pdf", applied=False)
+        self._run().assert_called_once()
+        assert Bulletin.objects.filter(bulletin_id=_ARCHIVE_ID).exists()
+
+    def test_a_link_not_yet_applied_is_fetched(self) -> None:
+        """Ingest has the link but Bulletin does not: the apply carries it."""
+        from apps.bulletins.models import Bulletin
+
+        self._store("https://files.example/a.pdf")
+        Bulletin.objects.filter(bulletin_id=_ARCHIVE_ID).update(pdf_url="")
         self._run().assert_called_once()
 
     def test_force_fetches_a_held_issue(self) -> None:
