@@ -6,7 +6,9 @@ real Verbier day (parsed here from its fixture) and on small records built
 by hand: lifts left out of moving time when the record has them and not
 when it does not, a pause and a ride that overlap counted once, an
 untimed route with no summary, and a stop's metres the same along the
-render geometry once vertices are added to it.
+render geometry once vertices are added to it — on the Verbier day too,
+with terrain-like vertices and the rides' stations inserted, each mark's
+share of the densified line landing within a metre of its stop.
 """
 
 from __future__ import annotations
@@ -17,9 +19,11 @@ import pytest
 
 from apps.routes.services.canonical import recording_documents
 from apps.routes.services.gpx import parse_gpx
+from track.geo import haversine_m
 from track.lift_wire import with_ride_stations
+from track.lifts import ride_ranges_m
 from track.slope_samples import cumulative_distances
-from track.timing import strip_time
+from track.timing import stops, strip_time
 from track.timing_summary import timing_summary
 
 
@@ -73,6 +77,69 @@ class TestVerbierDay:
         summary = timing_summary(verbier.points, timing)
         assert summary is not None
         assert summary["moving_s"] == 27_726 - verbier.timing["paused_s"]
+
+
+def _true_metres(stored: list[list[Any]], dense: list[list[Any]], t: float) -> float:
+    """Return where time ``t`` falls, in metres along the densified geometry.
+
+    Found independently of ``metres_at``: the point is placed on its stored
+    segment by time, then measured along the dense line's own vertices up
+    to it.
+    """
+    after = next(i for i, point in enumerate(stored) if point[3] > t)
+    before = stored[after - 1]
+    share = (t - before[3]) / (stored[after][3] - before[3])
+    lon = before[0] + (stored[after][0] - before[0]) * share
+    lat = before[1] + (stored[after][1] - before[1]) * share
+    # The stored vertex behind it, found in the dense line, then every
+    # inserted vertex on the same segment that still lies behind it.
+    first = next(i for i, point in enumerate(dense) if point[:2] == before[:2])
+    span_lon = stored[after][0] - before[0]
+    span_lat = stored[after][1] - before[1]
+    use_lon = abs(span_lon) >= abs(span_lat)
+
+    def param(point: list[Any]) -> float:
+        """Return how far along the stored segment a dense vertex lies."""
+        if use_lon:
+            return (point[0] - before[0]) / span_lon
+        return (point[1] - before[1]) / span_lat
+
+    last = first
+    while dense[last + 1][:2] != stored[after][:2] and param(dense[last + 1]) <= share:
+        last += 1
+    cumulative = cumulative_distances(dense)
+    return cumulative[last] + haversine_m(dense[last][1], dense[last][0], lat, lon)
+
+
+class TestVerbierRenderGeometry:
+    """A stop's metres hold on the geometry the profile is drawn from."""
+
+    def test_each_mark_sits_on_its_stop_within_a_metre(self, verbier: Any) -> None:
+        """Terrain-like vertices every 37 m and the rides' stations added."""
+        summary = timing_summary(verbier.points, verbier.timing)
+        assert summary is not None
+        stored = strip_time(verbier.points)
+        length = cumulative_distances(stored)[-1]
+        # Vertices on the stored segments, as the terrain walk adds them
+        # (boundaries a fixed stride apart), then the lift stations.
+        boundaries = [
+            {"from_m": float(d), "to_m": float(d) + 18.5}
+            for d in range(10, int(length) - 20, 37)
+        ]
+        dense = with_ride_stations(stored, boundaries)
+        dense = with_ride_stations(
+            dense, ride_ranges_m(verbier.points, verbier.timing["lifts"])
+        )
+        assert len(dense) > len(stored) * 2
+        dense_length = cumulative_distances(dense)[-1]
+        assert dense_length == pytest.approx(length, abs=1.0)
+
+        for stop, pause in zip(summary["stops"], stops(verbier.timing), strict=True):
+            true_m = _true_metres(verbier.points, dense, float(pause[0]))
+            # The profile places the mark at along_m's share of its own
+            # length, drawn from this geometry: within a metre of the stop.
+            fraction = stop["along_m"] / dense_length
+            assert fraction * dense_length == pytest.approx(true_m, abs=1.0)
 
 
 class TestMovingTime:

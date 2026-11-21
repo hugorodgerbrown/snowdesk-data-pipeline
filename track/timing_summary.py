@@ -20,7 +20,10 @@ rebuild.
   ride can touch at a station (a pause's last fix and the ride's first
   can be seconds apart, and their spans may overlap by a few), so the two
   are merged into one set of intervals before they are measured: no second
-  counted twice. Clamped at 0.
+  counted twice. Clamped at 0. A signal gap (``timing["gaps"]``) is NOT
+  taken off: the device lost its fix, not the skier their pace, and a gap
+  that is a lift ride (the Verbier Jumbo) is already one of the rides.
+  Only pauses and rides are subtracted, as SNOW-1537 scoped it.
 * **a stop** is a pause of ``STOP_MIN_S`` or more (``track.timing.stops``).
   It is served at its stored anchor, ``[lon, lat]``, and at ``along_m``:
   its start time placed on the stored line by ``track.lifts.metres_at``,
