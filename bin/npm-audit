@@ -2,9 +2,10 @@
 # bin/npm-audit — `npm audit` with a named ignore list (SNOW-1528).
 #
 # `npm audit` has no way to ignore one advisory. When an advisory has no
-# fixed release anywhere (GHSA-fc5q-39xc-vjpf covers every picomatch up to
-# the latest, 4.0.7), the bare command stays red on every run until upstream
-# ships one, and a check that is always red stops being read (SNOW-599).
+# fixed release anywhere (GHSA-fc5q-39xc-vjpf covered every picomatch up to
+# 4.0.7 until npm stopped reporting it on 2026-11-19), the bare command stays
+# red on every run until upstream ships one, and a check that is always red
+# stops being read (SNOW-599).
 #
 # This runs `npm audit --package-lock-only --json` and fails on any advisory
 # whose GHSA id is not passed with `--ignore`. It also fails when an ignored
