@@ -37,6 +37,7 @@ import logging
 from typing import Any
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 from django_tasks import task
 
@@ -129,11 +130,20 @@ def _worker_sample_route_slopes(route_pk: int) -> None:
 def _walk_and_store(route: Route) -> str:
     """Walk one route's terrain and store it; both workers' shared body.
 
+    SNOW-1536: THE LINE MAY HAVE MOVED DURING THE WALK. An owner can
+    remove a route's start or its end (``apps.routes.services.edits``),
+    and a walk takes seconds to minutes, so an edit, an Undo or a Restore
+    can land while one is under way. Its record would then describe a
+    line the row no longer holds. So the row is locked and its points
+    read again before the write, and a walk of points that are no longer
+    the row's is dropped: the edit enqueued a walk of its own line.
+
     Args:
         route: The route, loaded.
 
     Returns:
-        ``"sampled"``, or ``"unanswered"`` when the walk learned nothing.
+        ``"sampled"``, ``"unanswered"`` when the walk learned nothing, or
+        ``"stale"`` when the route's line changed while it was walked.
 
     """
     samples = build_slope_samples(route.points, f"route pk={route.pk}")
@@ -146,7 +156,23 @@ def _walk_and_store(route: Route) -> str:
     # here: the render's builders import this module's stride walk.
     from apps.routes.services.track_render import store_terrain  # noqa: PLC0415
 
-    store_terrain(route, samples)
+    with transaction.atomic():
+        stored = (
+            Route.objects.select_for_update()
+            .filter(pk=route.pk)
+            .values_list("points", flat=True)
+            .first()
+        )
+        if stored != route.points:
+            # SNOW-751: compare with ``track.timing.same_geometry`` once it
+            # exists, so a re-timed line that did not move keeps its walk.
+            logger.info(
+                "route pk=%s changed or went while its terrain was walked; "
+                "the walk is dropped",
+                route.pk,
+            )
+            return "stale"
+        store_terrain(route, samples)
     logger.info(
         "route slopes sampled: pk=%s uuid=%s segments=%d unknown=%d",
         route.pk,
@@ -171,7 +197,8 @@ def backfill_route_slopes_task(route_pk: int, delay_s: float = 0.0) -> str | Non
         delay_s: Seconds between one walk's start and the next.
 
     Returns:
-        ``"sampled"`` or ``"unanswered"``, kept on the task result, or None
+        ``"sampled"``, ``"unanswered"`` or ``"stale"``, kept on the task
+        result, or None
         when the route no longer needed a walk or the tile origin's
         breaker is open.
 

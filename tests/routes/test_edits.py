@@ -1,0 +1,376 @@
+"""
+tests/routes/test_edits.py — removing a route's start or its end (SNOW-1536).
+
+apps/routes/services/edits.py:
+
+edit_route:
+  a first edit snapshots the route into ``original`` and cuts the points,
+    with the figures re-derived from the kept part: the distance scaled,
+    the climb summed, the bounds and count measured, the times cleared on
+    an untimed track, the terrain cleared and the walk enqueued after the
+    commit;
+  removing the end keeps the front;
+  a second edit is a cut of the ORIGINAL, never of the last cut;
+  a kept window (Undo) cuts the original directly, and one that is the
+    whole original restores it;
+  a timed track (SNOW-751's fourth ordinate) moves started_at and
+    finished_at on by the kept points' own times;
+  the interim drawing is the pre-edit terrain cut to the kept part — the
+    route's own when it covers the window, the original's otherwise — and
+    the kept points as they are with no terrain at all;
+  every malformed request is refused, and another user's route is not
+    found.
+
+restore_route:
+  puts the original's fields back and clears it; the original's terrain
+    is restored with it, so no walk is enqueued when it carries heights;
+  a route never edited is refused.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+
+from apps.routes.models import Route
+from apps.routes.services.canonical import CANONICAL_DIR
+from apps.routes.services.edits import (
+    MIN_KEPT_M,
+    RouteEditError,
+    edit_route,
+    kept_window,
+    restore_route,
+)
+from apps.routes.services.gpx import parse_gpx
+from tests.factories import RouteFactory, UserFactory
+from track.render import is_current
+from track.terrain_heights import terrain_points
+from track.trim import cut_line, cut_profile, line_length_m
+
+pytestmark = pytest.mark.django_db
+
+_ENQUEUE = "apps.routes.services.edits.enqueue_route_slope_sampling"
+_RECORDS = Path(__file__).parent / "fixtures" / "slope_records"
+
+
+def _meridian(count: int = 11, timed: bool = False) -> list[list[Any]]:
+    """Return ``count`` points 0.001° of latitude apart, about 111 m each.
+
+    The track climbs 10 m a point; a timed one adds 60 s a point.
+    """
+    points: list[list[Any]] = []
+    for index in range(count):
+        point: list[Any] = [7.0, 46.0 + index * 0.001, 1000.0 + index * 10]
+        if timed:
+            point.append(index * 60)
+        points.append(point)
+    return points
+
+
+def _route(**fields: Any) -> Route:
+    """Return a stored meridian route, untimed unless points say otherwise."""
+    points = fields.pop("points", _meridian())
+    return RouteFactory.create(
+        points=points,
+        point_count=len(points),
+        distance_m=1200.0,
+        ascent_m=100.0,
+        descent_m=0.0,
+        **fields,
+    )
+
+
+def _canonical_route() -> Route:
+    """Return a canonical track stored with its recorded terrain."""
+    stem = "mont-fort-backside"
+    parsed = parse_gpx((CANONICAL_DIR / f"{stem}.gpx").read_bytes())
+    record = json.loads((_RECORDS / f"{stem}.json").read_text())
+    return RouteFactory.create(
+        points=parsed.points,
+        point_count=parsed.point_count,
+        distance_m=parsed.distance_m,
+        ascent_m=parsed.ascent_m,
+        descent_m=parsed.descent_m,
+        bounds=parsed.bounds,
+        slope_samples=record,
+    )
+
+
+class TestFirstEdit:
+    """A first edit: the snapshot, the cut and the figures."""
+
+    def test_remove_the_start(self) -> None:
+        """The front goes; the original keeps everything it was."""
+        route = _route(crossed_regions=["CH-1111"])
+        before = list(route.points)
+        length = line_length_m(before)
+
+        with patch(_ENQUEUE) as enqueue:
+            result = edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+
+        route.refresh_from_db()
+        assert result.previous_kept == [0.0, pytest.approx(length)]
+        assert route.original is not None
+        assert route.original["points"] == before
+        assert route.original["kept"] == [pytest.approx(300.0), pytest.approx(length)]
+        assert route.original["distance_m"] == 1200.0
+        assert route.original["started_at"] == "2026-03-13T09:00:00+00:00"
+        assert route.original["crossed_regions"] == ["CH-1111"]
+        assert route.points == cut_line(before, 300.0, length).points
+        assert route.point_count == len(route.points)
+        assert route.bounds[1] == pytest.approx(route.points[0][1])
+        assert route.distance_m == pytest.approx(1200.0 * (length - 300.0) / length)
+        assert route.ascent_m == pytest.approx(1100.0 - route.points[0][2], abs=0.1)
+        assert route.descent_m == 0.0
+        assert route.started_at is None
+        assert route.finished_at is None
+        assert route.slope_samples is None
+        assert route.crossed_regions == []
+        assert is_current(route.track_render)
+        assert "slope" not in route.track_render
+        enqueue.assert_called_once()
+
+    def test_remove_the_end(self) -> None:
+        """The back goes; the window starts where the route did."""
+        route = _route()
+        before = list(route.points)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="end", cut_m=500.0)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["kept"] == [0.0, pytest.approx(500.0)]
+        assert route.points[0] == before[0]
+        assert line_length_m(route.points) == pytest.approx(500.0, abs=0.1)
+
+    def test_timed_track_moves_its_times(self) -> None:
+        """Kept times move started_at on, and the track starts at t = 0."""
+        route = _route(points=_meridian(timed=True))
+        leg = line_length_m(route.points[:2])
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 2)
+
+        route.refresh_from_db()
+        start = datetime(2026, 3, 13, 9, 0, tzinfo=UTC)
+        assert route.points[0][3] == 0
+        assert route.started_at == start + timedelta(seconds=120)
+        assert route.finished_at == start + timedelta(seconds=600)
+
+
+class TestLaterEdits:
+    """Every edit after the first is a cut of the original."""
+
+    def test_second_edit_cuts_the_original(self) -> None:
+        """The window moves; the original's points never do."""
+        route = _route()
+        original_points = list(route.points)
+        length = line_length_m(original_points)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+            result = edit_route(route.user, route.uuid, side="end", cut_m=400.0)
+
+        route.refresh_from_db()
+        assert result.previous_kept == [
+            pytest.approx(200.0),
+            pytest.approx(length),
+        ]
+        assert route.original is not None
+        assert route.original["points"] == original_points
+        assert kept_window(route) == [pytest.approx(200.0), pytest.approx(600.0)]
+        assert route.points == cut_line(original_points, 200.0, 600.0).points
+
+    def test_kept_window_undoes_an_edit(self) -> None:
+        """Undo sends the window back; it is cut from the original."""
+        route = _route()
+        length = line_length_m(route.points)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+            first = edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+            edit_route(route.user, route.uuid, kept=first.previous_kept)
+
+        route.refresh_from_db()
+        assert kept_window(route) == [pytest.approx(200.0), pytest.approx(length)]
+
+    def test_whole_window_restores(self) -> None:
+        """Undo of a first edit is the original back, not an edit of nothing."""
+        route = _route()
+        before = list(route.points)
+
+        with patch(_ENQUEUE):
+            result = edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+            edit_route(route.user, route.uuid, kept=result.previous_kept)
+
+        route.refresh_from_db()
+        assert route.original is None
+        assert route.points == before
+        assert route.distance_m == 1200.0
+        assert route.started_at == datetime(2026, 3, 13, 9, 0, tzinfo=UTC)
+
+
+class TestInterimRender:
+    """What an edited route draws until its new walk lands."""
+
+    def test_first_edit_draws_the_pre_edit_terrain(self) -> None:
+        """The terrain geometry, cut, with its own climb."""
+        route = _canonical_route()
+        geometry = terrain_points(route.points, route.slope_samples)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=1000.0)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        scale = line_length_m(geometry) / route.original["length_m"]
+        expected = cut_profile(geometry, 1000.0 * scale, line_length_m(geometry))
+        assert route.track_render is not None
+        assert route.track_render["geometry"] == expected.geometry
+        assert route.track_render["ascent_m"] == expected.ascent_m
+        assert route.track_render["descent_m"] == expected.descent_m
+        assert route.climb.ascent_m == expected.ascent_m
+
+    def test_second_edit_inside_the_first_reads_the_current_render(self) -> None:
+        """A walked cut is cut again from its own terrain."""
+        route = _canonical_route()
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=1000.0)
+        route.refresh_from_db()
+        # The walk of the cut line landing, stood in for by the original's
+        # record: any record with heights for these points will do.
+        route.slope_samples = route.original["slope_samples"]
+        route.save(update_fields=["slope_samples"])
+        current = dict(route.track_render)
+        current["marker"] = True
+
+        with (
+            patch(_ENQUEUE),
+            patch("apps.routes.services.edits.has_terrain_heights", return_value=True),
+            patch("apps.routes.services.edits.interim_render") as interim,
+        ):
+            interim.return_value = current
+            edit_route(route.user, route.uuid, side="end", cut_m=500.0)
+
+        geometry, from_m, to_m = interim.call_args.args
+        assert geometry == route.track_render["geometry"]
+        assert from_m == 0.0
+        assert to_m == pytest.approx(500.0, rel=1e-3)
+
+    def test_no_terrain_draws_the_kept_points(self) -> None:
+        """Without any terrain the kept points are the drawing."""
+        route = _route()
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+
+        route.refresh_from_db()
+        assert route.track_render is not None
+        assert route.track_render["geometry"] == route.points
+
+
+class TestRefused:
+    """Requests an edit cannot honour."""
+
+    @pytest.mark.parametrize(
+        "request_",
+        [
+            {},
+            {"side": "middle", "cut_m": 100.0},
+            {"side": "start", "cut_m": 0.0},
+            {"side": "start", "cut_m": 5000.0},
+            {"side": "start", "cut_m": float("nan")},
+            {"side": "start", "cut_m": True},
+            {"side": "start", "cut_m": "100"},
+            {"side": "end", "cut_m": MIN_KEPT_M - 1},
+            {"kept": [0.0, 100.0], "side": "start"},
+            {"kept": [0.0]},
+            {"kept": [-50.0, 500.0]},
+            {"kept": [0.0, 99_999.0]},
+            {"kept": [400.0, 410.0]},
+            {"kept": [0.0, 1111.0]},
+        ],
+    )
+    def test_bad_request(self, request_: dict[str, Any]) -> None:
+        """Each is a RouteEditError, and the route is untouched."""
+        route = _route()
+        before = list(route.points)
+
+        with patch(_ENQUEUE) as enqueue, pytest.raises(RouteEditError):
+            edit_route(route.user, route.uuid, **request_)
+
+        route.refresh_from_db()
+        assert route.points == before
+        assert route.original is None
+        enqueue.assert_not_called()
+
+    def test_another_users_route_is_not_found(self) -> None:
+        """Owner-scoped: a stranger's uuid does not exist."""
+        route = _route()
+
+        with pytest.raises(Route.DoesNotExist):
+            edit_route(UserFactory.create(), route.uuid, side="start", cut_m=100.0)
+
+
+class TestRestore:
+    """restore_route — the original back."""
+
+    def test_puts_the_original_back(self) -> None:
+        """Every field the edit rewrote is the original's again."""
+        route = _route()
+        before = list(route.points)
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="end", cut_m=400.0)
+
+        with patch(_ENQUEUE) as enqueue:
+            result = restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert result.previous_kept == [0.0, pytest.approx(400.0)]
+        assert route.original is None
+        assert route.points == before
+        assert route.distance_m == 1200.0
+        assert route.ascent_m == 100.0
+        assert route.finished_at == datetime(2026, 3, 13, 11, 0, tzinfo=UTC)
+        # Never walked before the edit, so it is walked now.
+        enqueue.assert_called_once()
+
+    def test_original_terrain_comes_back_without_a_walk(self) -> None:
+        """A sampled original is drawn from its own record at once."""
+        route = _canonical_route()
+        record = route.slope_samples
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=1000.0)
+
+        with patch(_ENQUEUE) as enqueue:
+            restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.slope_samples == record
+        assert route.track_render is not None
+        assert "slope" in route.track_render
+        enqueue.assert_not_called()
+
+    def test_factory_edited_route_restores(self) -> None:
+        """The factory's trait is an original restore can read."""
+        route = RouteFactory.create(edited=True)
+
+        with patch(_ENQUEUE):
+            restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.point_count == 4
+        assert route.started_at == datetime(2026, 3, 13, 8, 30, tzinfo=UTC)
+
+    def test_not_edited_refused(self) -> None:
+        """There is no original to restore."""
+        route = _route()
+
+        with pytest.raises(RouteEditError):
+            restore_route(route.user, route.uuid)

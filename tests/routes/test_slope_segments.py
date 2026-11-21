@@ -14,8 +14,9 @@ Covers ``apps.routes.services.slope_segments``:
     nothing, and an outage ENDING the walk rather than being waited out;
     and the SNOW-1043 ``heights`` list — one model height per boundary, a
     null where the model has no ground, no key at all over an outage;
-  - ``_worker_sample_route_slopes``: the write, the one-column save, and a
-    route deleted between the enqueue and the run being an expected race;
+  - ``_worker_sample_route_slopes``: the write, the one-column save, a
+    route deleted between the enqueue and the run being an expected race,
+    and (SNOW-1536) a walk of a line edited since it began being dropped;
   - ``create_route``: the enqueue happens exactly once, and OUTSIDE the
     transaction;
   - ``save_trip_route``: the same two placement rules, plus the end-to-end
@@ -46,6 +47,7 @@ from django.db import connection
 from apps.routes.models import Route
 from apps.routes.services.routes import create_route
 from apps.routes.services.slope_segments import (
+    _walk_and_store,
     _worker_sample_route_slopes,
     build_slope_samples,
 )
@@ -821,6 +823,30 @@ class TestSampleRouteSlopesWorker:
         with patch("track.slope_samples.sample_slope") as sampler:
             _worker_sample_route_slopes.call(999_999)
         sampler.assert_not_called()
+
+    def test_a_walk_of_a_line_since_edited_is_dropped(self) -> None:
+        """SNOW-1536: an edit during the walk wins; the walk is not stored."""
+        route = RouteFactory.create(points=MERIDIAN_TRACK)
+        render = route.track_render
+        edited = [[7.0, 46.01, None], [7.0, 46.03, None]]
+        Route.objects.filter(pk=route.pk).update(points=edited)
+        with (
+            patch(
+                "apps.routes.services.slope_segments.load_grid", return_value=_grid()
+            ),
+            patch(
+                "track.slope_samples.sample_slope",
+                return_value=_known(34.0),
+            ),
+        ):
+            # ``route`` still holds the line as it was when the walk began.
+            outcome = _walk_and_store(route)
+
+        route.refresh_from_db()
+        assert outcome == "stale"
+        assert route.points == edited
+        assert route.slope_samples is None
+        assert route.track_render == render
 
 
 @pytest.mark.django_db

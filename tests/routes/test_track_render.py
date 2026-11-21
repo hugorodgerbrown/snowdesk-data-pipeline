@@ -27,6 +27,7 @@ from apps.routes.services.shares import write_route_copy
 from apps.routes.services.track_render import (
     cleared_terrain,
     current_render,
+    interim_render,
     render_of,
     stamped_fields,
     store_terrain,
@@ -46,7 +47,7 @@ from track.render import (
 from track.slope_summary import summarise_record
 from track.slope_wire import compact_slope
 from track.terrain_detail import terrain_detail
-from track.terrain_heights import climb_figures, terrain_points
+from track.terrain_heights import climb_figures, climb_totals, terrain_points
 
 pytestmark = pytest.mark.django_db
 
@@ -379,3 +380,21 @@ class TestTimeFree:
         )
         assert copy.points == timed.points
         assert copy.track_render == render_of(untimed)
+
+
+class TestInterimRender:
+    """SNOW-1536: what an edited route draws until its new walk lands."""
+
+    def test_cut_terrain_geometry_without_a_slope(self) -> None:
+        """The kept geometry, its own climb, and no slope key."""
+        parsed, record = _canonical(_STEMS[0])
+        geometry = terrain_points(parsed.points, record)
+
+        render = interim_render(geometry, 500.0, 2500.0)
+
+        assert is_current(render)
+        assert "slope" not in render
+        assert render["geometry"][0] != geometry[0]
+        ascent, descent = climb_totals(render["geometry"])
+        assert render["ascent_m"] == ascent
+        assert render["descent_m"] == descent
