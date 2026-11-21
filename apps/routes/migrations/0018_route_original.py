@@ -1,11 +1,10 @@
 """
-apps/routes/migrations/0017_route_original.py — Route.original (SNOW-1536).
+apps/routes/migrations/0018_route_original.py — Route.original (SNOW-1536).
 
 The route as it was before its owner first removed its start or its end.
 Nullable: null means never edited, which is every existing row, so there
-is nothing to backfill. A single AddField on purpose, so the migration can
-be renumbered behind SNOW-751's ``0017_route_timing`` without touching
-anything but its name and dependency.
+is nothing to backfill. A single AddField, behind SNOW-751's
+``0017_route_timing``.
 """
 
 from django.db import migrations, models
@@ -15,7 +14,7 @@ class Migration(migrations.Migration):
     """Add Route.original."""
 
     dependencies = [
-        ("routes", "0016_rest_zone"),
+        ("routes", "0017_route_timing"),
     ]
 
     operations = [
