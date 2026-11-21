@@ -54,9 +54,11 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.test import RequestFactory
-from django.urls import reverse
+from django.urls import reverse, set_urlconf
+from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.explorer.middleware import EXPLORER_URLCONF
 from tests.factories import UserFactory
 
 
@@ -1050,3 +1052,140 @@ class TestNav3dWordmark:
             html = _render_nav_for(rf, regular_user)
         assert "Labs" not in html
         assert reverse("public:map_3d") not in html
+
+
+_SITE = "https://snowdesk.example"
+
+
+def _render_explorer_nav_for(rf: RequestFactory, user: User | AnonymousUser) -> str:
+    """Render nav.html in its explorer mode, under the explorer's URL conf.
+
+    The thread's URL conf is the explorer's while it renders, as it is on
+    gpx.snowdesk.info, so a ``{% url %}`` naming a main-site route would
+    raise ``NoReverseMatch`` here exactly as it would there.
+
+    Args:
+        rf: The RequestFactory building the request.
+        user: The viewer to render for.
+
+    Returns:
+        The rendered nav HTML.
+
+    """
+    request = rf.get("/")
+    request.user = user
+    SessionMiddleware(lambda _req: HttpResponse()).process_request(request)
+    set_urlconf(EXPLORER_URLCONF)
+    try:
+        return render_to_string(
+            "includes/nav.html",
+            {"explorer": True, "explorer_href": "/"},
+            request=request,
+        )
+    finally:
+        set_urlconf(None)
+
+
+def _account_menu(html: str) -> str:
+    """Return the account menu's markup, from its opening tag to its </div>."""
+    match = re.search(
+        r'<div\s+id="subscriber-menu".*?</form>\s*</div>', html, re.DOTALL
+    )
+    assert match is not None, "no account menu"
+    return match.group(0)
+
+
+@pytest.mark.django_db
+class TestNavExplorerAccountArea:
+    """SNOW-1541: the explorer's header carries the account menu or Sign in.
+
+    The session cookie is shared across snowdesk.info, so a reader signed in
+    there is signed in on gpx.snowdesk.info and sees the same avatar. Every
+    link goes back to snowdesk.info, since the explorer has none of those
+    pages, and Sign out posts there.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _site(self, settings: Settings) -> None:
+        """Point SITE_BASE_URL at a test origin, with a trailing slash."""
+        settings.SITE_BASE_URL = f"{_SITE}/"
+
+    def test_signed_in_sees_the_avatar(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """The same avatar disclosure as the main site's, lettered by email."""
+        html = _render_explorer_nav_for(rf, regular_user)
+
+        assert 'id="subscriber-menu-toggle"' in html
+        assert "data-subscriber-menu" in html
+        assert regular_user.email[0].upper() in html
+        assert 'id="nav-sign-in"' not in html
+
+    def test_every_menu_link_is_on_snowdesk(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """Every href and the form's action start with SITE_BASE_URL."""
+        menu = _account_menu(_render_explorer_nav_for(rf, regular_user))
+        targets = re.findall(r'(?:href|action)="([^"]*)"', menu)
+
+        assert len(targets) == 6
+        for target in targets:
+            assert target.startswith(f"{_SITE}/"), target
+        for url_name in (
+            "public:today",
+            "trips:list",
+            "feedback:feedback",
+            "accounts:settings",
+        ):
+            assert f'href="{_SITE}{reverse(url_name)}"' in menu, url_name
+        assert f'href="{_SITE}{reverse("public:map")}?downloads=open"' in menu
+
+    def test_sign_out_posts_to_snowdesk(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """Sign out is a POST to snowdesk.info carrying a CSRF token."""
+        menu = _account_menu(_render_explorer_nav_for(rf, regular_user))
+        form = re.search(r"<form\b[^>]*>(.*?)</form>", menu, re.DOTALL)
+
+        assert form is not None
+        assert 'method="post"' in form.group(0)
+        assert f'action="{_SITE}{reverse("accounts:sign_out")}"' in form.group(0)
+        assert 'name="csrfmiddlewaretoken"' in form.group(1)
+        assert "Sign out" in form.group(1)
+
+    def test_no_install_row(self, rf: RequestFactory, regular_user: User) -> None:
+        """The explorer is not the app, so the menu offers no install."""
+        html = _render_explorer_nav_for(rf, regular_user)
+
+        assert 'data-testid="account-menu-install"' not in html
+        assert "Install the app" not in html
+
+    def test_staff_see_no_admin_menu(
+        self, rf: RequestFactory, staff_user: User
+    ) -> None:
+        """The admin menu stays on the main site."""
+        html = _render_explorer_nav_for(rf, staff_user)
+
+        assert 'id="subscriber-menu-toggle"' in html
+        assert "data-admin-menu>" not in html
+
+    def test_signed_out_sees_sign_in_on_snowdesk(self, rf: RequestFactory) -> None:
+        """Sign in goes to snowdesk.info's sign-in page, with no ?next=."""
+        html = _render_explorer_nav_for(rf, AnonymousUser())
+        button = _opening_tag_around(html, 'id="nav-sign-in"')
+
+        assert f'href="{_SITE}{reverse("accounts:sign_in")}"' in button
+        assert "Sign in" in html
+        assert 'id="subscriber-menu-toggle"' not in html
+
+    def test_the_main_sites_menu_is_unchanged(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """Outside the explorer the links stay paths and Install stays in."""
+        menu = _account_menu(_render_nav_for(rf, regular_user))
+
+        assert _SITE not in menu
+        assert f'href="{reverse("public:today")}"' in menu
+        assert f'action="{reverse("accounts:sign_out")}"' in menu
+        assert 'href="/feedback/?from=%2F"' in menu
+        assert 'data-testid="account-menu-install"' in menu

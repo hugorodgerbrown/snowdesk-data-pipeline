@@ -83,7 +83,13 @@ globalThis.htmx = {
 };
 
 globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false }));
-document.cookie = 'csrftoken=tok';
+// SNOW-1541: the cookie the page names, as both shells' meta tag does; a
+// leftover Django-named cookie beside it is not the one read.
+document.head.insertAdjacentHTML(
+  'beforeend', '<meta name="csrf-cookie-name" content="snowdesk_csrftoken">',
+);
+document.cookie = 'csrftoken=stale';
+document.cookie = 'snowdesk_csrftoken=tok';
 window.MapSheet = { toast: vi.fn() };
 
 // The boot load fails: the first describe below is the retry it needs.

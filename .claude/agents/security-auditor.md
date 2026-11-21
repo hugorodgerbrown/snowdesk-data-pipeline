@@ -355,15 +355,14 @@ Targeted review of high-value paths:
   policy (`AUTH_PASSWORD_VALIDATORS`)? 2FA? (Currently none — flag
   as "Low / informational" unless the admin is exposed publicly.)
 
-- **File uploads** — two exist, neither stores the file: `route_create`
-  in `apps/routes/views.py` parses an uploaded `.gpx` and discards it
-  (no `FileField`; the `Route` row holds the thinned geometry), and the
-  staff-only `upload_meteofrance_archive_view` in
-  `apps/bulletins/admin.py` ingests an archive NDJSON. Check both for a
-  size cap, a content-type / XML-parser hardening step (entity
-  expansion, external entities) and an error path that doesn't echo
-  file content. Grep `request.FILES`, `FileField`, `ImageField` for any
-  third.
+- **File uploads** — one exists, and it does not store the file:
+  `route_create` in `apps/routes/views.py` parses an uploaded `.gpx` and
+  discards it (no `FileField`; the `Route` row holds the thinned
+  geometry). Check it for a size cap, a content-type / XML-parser
+  hardening step (entity expansion, external entities) and an error path
+  that doesn't echo file content. Grep `request.FILES`, `FileField`,
+  `ImageField` for any other. (The staff-only Météo-France archive
+  upload in `apps/bulletins/admin.py` was retired by SNOW-1539.)
 
 ### Phase 8 — Infra & deploy
 

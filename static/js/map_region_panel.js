@@ -64,18 +64,12 @@
   let currentRegionId = null;
 
   /**
-   * Read Django's CSRF cookie.
-   *
-   * A local copy rather than a shared helper because this is the only
-   * write this module makes; static/js/favourites.js keeps its own for the
-   * same reason.
+   * Read Django's CSRF cookie, through the shared reader
+   * (static/js/csrf_cookie.js) since SNOW-1541 renamed it.
    *
    * @returns {string} The token, or '' when the cookie is absent.
    */
-  const readCsrfToken = () => {
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : '';
-  };
+  const readCsrfToken = () => self.pwaCsrf.token();
 
   // Server-translated strings. `makemessages` does not scan JavaScript, so a
   // literal here would ship as English to every locale — the i18n-lint rule.

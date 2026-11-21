@@ -1277,6 +1277,33 @@ ROUTE_PROFILE_VARIANTS: tuple[dict[str, Any], ...] = (
     # SNOW-994: the key under a route that rode a lift; the teal band
     # itself is drawn by route_profile.js over the lane.
     {"caption": "With the Lift key (a lift ride drawn)", "context": {"lift_key": True}},
+    # SNOW-1537: a recorded route's stops, a pause mark each on the outline;
+    # route_profile.js places them by the stop's metres along the line.
+    {
+        "caption": "With pause marks (a recorded route's stops)",
+        "context": {
+            "pause_marks": [{"left": 28, "top": 40}, {"left": 71, "top": 62}],
+        },
+    },
+)
+
+# Route time line (SNOW-1537) ---------------------------------------------------
+# The route panel's one line of time under the profile: a recorded route's
+# total and moving time, a planned route's estimate, and nothing (hidden) on
+# a route with no times. route_rail.js writes the same text on the map.
+ROUTE_TIME_LINE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Recorded — total and moving (pauses and lifts left out)",
+        "context": {"total": "4h25m", "moving": "2h11m"},
+    },
+    {
+        "caption": "Planned — the drawing tools' estimate, no rate",
+        "context": {"estimate": "5h30m"},
+    },
+    {
+        "caption": "No times — the line is hidden (nothing renders here)",
+        "context": {},
+    },
 )
 
 ROUTE_META_LINE_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -2354,16 +2381,40 @@ OVERFLOW_MENU_VARIANTS: tuple[dict[str, Any], ...] = (
 # normal flow rather than hidden and docked over a map that is not here.
 # The URL templates are placeholders; nothing here posts.
 
+_ROUTE_RAIL_SHELL: dict[str, Any] = {
+    "route_rename_url_template": "/routes/partials/__UUID__/rename/",
+    "route_share_url_template": "/routes/__UUID__/share/",
+    "route_delete_url_template": "/routes/partials/__UUID__/delete/",
+    "route_name_max_length": Route._meta.get_field("name").max_length,
+    "static": True,
+}
+
 ROUTE_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Empty shell — filled by route_rail.js when a route opens",
-        "context": {
-            "route_rename_url_template": "/routes/partials/__UUID__/rename/",
-            "route_share_url_template": "/routes/__UUID__/share/",
-            "route_delete_url_template": "/routes/partials/__UUID__/delete/",
-            "route_name_max_length": Route._meta.get_field("name").max_length,
-            "static": True,
-        },
+        "context": _ROUTE_RAIL_SHELL,
+    },
+    # SNOW-1537: the kind line, by where the route came from — route_rail_core.js
+    # ``eyebrow`` writes these on the map from the feature's provenance.
+    {
+        "caption": "Eyebrow — a recorded track naming its device",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Recorded · Suunto"},
+    },
+    {
+        "caption": "Eyebrow — a recorded track naming none (or uploaded before)",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Recorded"},
+    },
+    {
+        "caption": "Eyebrow — an uploaded GPX route (<rte>)",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Uploaded · Planned"},
+    },
+    {
+        "caption": "Eyebrow — a copy of an SAC tour",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "SAC route · Planned"},
+    },
+    {
+        "caption": "Eyebrow — a route drawn on the map",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Drawn · Planned"},
     },
 )
 
@@ -2693,6 +2744,20 @@ LIFT_POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "state_json": json.dumps(_UNLIT_POINT_STATE),
             "lift_title": "Lift",
             "lift_detail": "2,270 m → 2,914 m · 0h07m",
+        },
+    },
+)
+
+# SNOW-1537: a stop selected by its pause mark on the profile shows the stop
+# card in the same slot, over the invisible terrain parts: "Stop" and how
+# long it lasted, in the shared duration rule.
+STOP_POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A stop selected on the profile",
+        "context": {
+            "static": True,
+            "state_json": json.dumps(_UNLIT_POINT_STATE),
+            "stop_detail": "0h20m",
         },
     },
 )
@@ -3361,9 +3426,10 @@ NAV_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     # SNOW-1540: the GPX Explorer's header — the same row, the prefixed
-    # wordmark, and no right-hand area.
+    # wordmark. SNOW-1541 gave it the account area alone: Sign in, or the
+    # avatar menu below, linking back to snowdesk.info.
     {
-        "caption": "GPX Explorer — no right-hand area",
+        "caption": "GPX Explorer — signed out, Sign in only",
         "context": {
             "explorer": True,
             "explorer_href": "/",
@@ -3372,6 +3438,21 @@ NAV_VARIANTS: tuple[dict[str, Any], ...] = (
                     is_authenticated=False,
                     is_staff=False,
                     email="",
+                ),
+                csp_nonce="",
+            ),
+        },
+    },
+    {
+        "caption": "GPX Explorer — signed in, the account menu alone",
+        "context": {
+            "explorer": True,
+            "explorer_href": "/",
+            "request": SimpleNamespace(
+                user=SimpleNamespace(
+                    is_authenticated=True,
+                    is_staff=True,
+                    email="alice@example.com",
                 ),
                 csp_nonce="",
             ),
@@ -3488,6 +3569,9 @@ APP_TABBAR_VARIANTS: tuple[dict[str, Any], ...] = (
 # The avatar dropdown's entries: Trips, Settings, Sign out.
 ACCOUNT_MENU_ITEMS_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Dropdown", "context": {}},
+    # SNOW-1541: on gpx.snowdesk.info — every link absolute on
+    # SITE_BASE_URL, and no Install the app.
+    {"caption": "GPX Explorer — absolute links", "context": {"explorer": True}},
 )
 
 

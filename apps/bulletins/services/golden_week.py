@@ -41,9 +41,14 @@ shifts a whole provider by a day:
   ``customData.ALBINA.mainDate``. Its ``validTime.startTime`` is 16:00 on the
   *previous* day, so filtering on that would silently shift the provider back
   by one.
-* **Météo-France** — carries ``customData.MF.date``, and its records are
-  GeoJSON Feature envelopes rather than bare CAAML. It publishes one bulletin
-  per massif with no ``bulletinID`` and no ``publicationTime``.
+* **Météo-France** — a bulletin covers the Paris day its
+  ``validTime.endTime`` (@DATEVALIDITE) falls on, the day the translator
+  writes into its ``bulletinID`` and the day the archive walk keeps it for
+  (``_covered_day`` in ``apps/ingest/runs.py``). An afternoon issue starts
+  the day before, so ``validTime.startTime`` would shift it back by one. The
+  archive holds bare CAAML translated from the BRA archive's XML (SNOW-1539),
+  one line per issue, so a massif's evening issue and its morning refresh
+  are two records with two ids.
 
 The chosen week
 ---------------
@@ -63,18 +68,21 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 
 from apps.bulletins.models import Bulletin
 from apps.bulletins.services.day_rating import target_day_for_valid_from
-from apps.bulletins.services.meteofrance_archive_loader import fixup_envelope
 from apps.ingest.public import read_slf_archive
 
 if TYPE_CHECKING:
     from apps.bulletins.models import PipelineRun
 
 logger = logging.getLogger(__name__)
+
+# Météo-France's days are Paris days.
+_PARIS = ZoneInfo("Europe/Paris")
 
 # The golden week: seven consecutive days, Monday to Sunday. See the module
 # docstring for how it was chosen. Changing these changes what every caller of
@@ -191,7 +199,7 @@ def _custom_data_date(
     Return a date read from a ``customData`` sub-key, or ``None`` if absent.
 
     Args:
-        raw: A CAAML record (bare, or the ``properties`` of an envelope).
+        raw: A bare CAAML record.
         namespace: The ``customData`` namespace, e.g. ``"ALBINA"``.
         key: The date field within that namespace, e.g. ``"mainDate"``.
 
@@ -211,15 +219,37 @@ def _custom_data_date(
         return None
 
 
+def _meteofrance_target_day(raw: dict[str, Any]) -> datetime.date | None:
+    """
+    Return the Paris day a Météo-France record covers, or ``None``.
+
+    The day its ``validTime.endTime`` falls on in Paris, as
+    ``_covered_day`` in ``apps/ingest/runs.py`` reads it.
+
+    Args:
+        raw: A bare CAAML record from the Météo-France archive.
+
+    Returns:
+        The covered day, or ``None`` when the end time is absent or
+        unparseable.
+
+    """
+    end = (raw.get("validTime") or {}).get("endTime")
+    if not end:
+        return None
+    try:
+        return _parse_iso_datetime(end).astimezone(_PARIS).date()
+    except ValueError:
+        logger.warning("Golden week: unparseable MF validTime.endTime %r", end)
+        return None
+
+
 def _iter_source_records(source: str) -> Iterator[dict[str, Any]]:
     """
     Yield the CAAML payloads for one provider's archive.
 
-    Météo-France stores GeoJSON Feature envelopes, so its records are unwrapped
-    to their ``properties`` and passed through ``fixup_envelope`` — which
-    translates ``FR-{SLUG}`` region IDs to the canonical ``FR-{NN}`` form and
-    synthesises the ``bulletinID`` that ``upsert_bulletin`` requires. Records
-    whose massif slug is unknown are skipped, matching the archive loader.
+    All three archives hold one bare CAAML bulletin per line, with its
+    ``bulletinID``, as ``upsert_bulletin`` takes it.
 
     Args:
         source: One of the ``SOURCE_*`` constants.
@@ -228,18 +258,7 @@ def _iter_source_records(source: str) -> Iterator[dict[str, Any]]:
         CAAML payload dicts ready for ``upsert_bulletin``.
 
     """
-    for record in read_slf_archive(archive_path(source)):
-        if source != SOURCE_METEOFRANCE:
-            yield record
-            continue
-        properties = record.get("properties")
-        if not isinstance(properties, dict):
-            logger.warning("Golden week: Météo-France record missing 'properties'")
-            continue
-        if fixup_envelope(properties) is None:
-            # fixup_envelope has already logged the specific reason.
-            continue
-        yield properties
+    yield from read_slf_archive(archive_path(source))
 
 
 def iter_archive_records(source: str) -> Iterator[dict[str, Any]]:
@@ -253,7 +272,7 @@ def iter_archive_records(source: str) -> Iterator[dict[str, Any]]:
         source: One of the ``SOURCE_*`` constants.
 
     Yields:
-        CAAML payload dicts, Météo-France already unwrapped.
+        CAAML payload dicts.
 
     """
     yield from _iter_source_records(source)
@@ -265,7 +284,7 @@ def target_day(source: str, raw: dict[str, Any]) -> datetime.date | None:
 
     Args:
         source: One of the ``SOURCE_*`` constants.
-        raw: The provider's CAAML payload (Météo-France already unwrapped).
+        raw: The provider's CAAML payload.
 
     Returns:
         The forecast date, or ``None`` when it cannot be determined.
@@ -279,91 +298,8 @@ def target_day(source: str, raw: dict[str, Any]) -> datetime.date | None:
     if source == SOURCE_ALBINA:
         return _custom_data_date(raw, "ALBINA", "mainDate")
     if source == SOURCE_METEOFRANCE:
-        return _custom_data_date(raw, "MF", "date")
+        return _meteofrance_target_day(raw)
     raise ValueError(f"Unknown bulletin source: {source!r}")
-
-
-def _meteofrance_publication_date(raw: dict[str, Any]) -> str:
-    """
-    Return the publication date encoded in a Météo-France record's source file.
-
-    ``customData.MF.source_file`` looks like ``BRA.ARAVIS.2026-02-12.pdf``,
-    where the date is the day the BRA was *published* (not the day it covers).
-    Returned as the raw ``YYYY-MM-DD`` substring so it sorts lexicographically,
-    with ``""`` for anything unparseable — which sorts first and so loses to any
-    dated sibling.
-
-    Args:
-        raw: A Météo-France CAAML payload.
-
-    Returns:
-        The publication date as ``YYYY-MM-DD``, or ``""`` when unavailable.
-
-    """
-    source_file = ((raw.get("customData") or {}).get("MF") or {}).get("source_file")
-    if not isinstance(source_file, str):
-        return ""
-    parts = source_file.split(".")
-    for part in parts:
-        try:
-            datetime.date.fromisoformat(part)
-        except ValueError:
-            continue
-        return part
-    return ""
-
-
-def _dedupe_meteofrance(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """
-    Collapse Météo-France records that share a synthesised ``bulletinID``.
-
-    Météo-France publishes two BRAs for a given massif and day — a
-    previous-evening issue and a morning one — but ``fixup_envelope``
-    synthesises the ``bulletinID`` as ``FR-{NN}-{date}`` from the *covered*
-    day alone, so both issues collide on one ID. Left alone, ``upsert_bulletin``
-    would write one then overwrite it with the other, and which one survived
-    would depend on the order of lines in the archive file.
-
-    That is unacceptable for a fixture whose purpose is testing behaviour
-    across issues, so the choice is made explicit here: keep the record with
-    the latest publication date, i.e. the morning issue. This matches the
-    morning-wins rule ``day_rating.target_day_for_valid_from`` applies to every
-    other provider, so the golden week is consistent about which issue
-    represents a day.
-
-    The underlying ID-synthesis defect is tracked as SNOW-559 and not fixed
-    here — narrowing the ID would change the identity of Météo-France bulletins
-    already ingested by ``load_meteofrance_archive``, which is a migration, not
-    a fixture change. Remove this function when SNOW-559 lands.
-
-    Args:
-        records: Météo-France payloads already filtered to the golden week.
-
-    Returns:
-        One record per ``bulletinID``, in first-seen order.
-
-    """
-    chosen: dict[str, dict[str, Any]] = {}
-    dropped = 0
-    for raw in records:
-        bulletin_id = raw.get("bulletinID", "")
-        incumbent = chosen.get(bulletin_id)
-        if incumbent is None:
-            chosen[bulletin_id] = raw
-            continue
-        dropped += 1
-        if _meteofrance_publication_date(raw) > _meteofrance_publication_date(
-            incumbent
-        ):
-            chosen[bulletin_id] = raw
-
-    if dropped:
-        logger.info(
-            "Golden week: collapsed %d superseded Météo-France issue(s) sharing a "
-            "synthesised bulletinID; kept the latest-published issue for each.",
-            dropped,
-        )
-    return list(chosen.values())
 
 
 def select_records(source: str) -> list[dict[str, Any]]:
@@ -374,16 +310,13 @@ def select_records(source: str) -> list[dict[str, Any]]:
         source: One of the ``SOURCE_*`` constants.
 
     Returns:
-        The matching CAAML payloads, in archive order. Météo-France records are
-        additionally deduplicated by ``bulletinID`` (see ``_dedupe_meteofrance``).
+        The matching CAAML payloads, in archive order.
 
     """
     week = set(golden_week_dates())
     selected = [
         raw for raw in _iter_source_records(source) if target_day(source, raw) in week
     ]
-    if source == SOURCE_METEOFRANCE:
-        selected = _dedupe_meteofrance(selected)
     logger.debug("Golden week: selected %d %s record(s)", len(selected), source)
     return selected
 

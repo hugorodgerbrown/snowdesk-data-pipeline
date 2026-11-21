@@ -72,6 +72,9 @@ class RouteAdmin(admin.ModelAdmin):
         "user",
         "name",
         "source_filename",
+        # SNOW-1537: read off a file that is not kept, like timing.
+        "gpx_element",
+        "gpx_creator",
         "points",
         "crossed_regions",
         "distance_m",

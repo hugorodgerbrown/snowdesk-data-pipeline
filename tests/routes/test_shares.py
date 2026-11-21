@@ -209,6 +209,20 @@ class TestClaimRouteShare:
         assert copy.point_count == route.point_count
         assert copy.bounds == route.bounds
 
+    def test_a_copy_keeps_the_file_s_provenance(self) -> None:
+        """SNOW-1537: a claimed recording still reads "Recorded · Garmin"."""
+        owner = UserFactory.create()
+        route = RouteFactory.create(
+            user=owner, gpx_element=Route.GpxElement.RTE, gpx_creator="Garmin"
+        )
+        share = RouteShareFactory.create(route=route, created_by=owner)
+
+        copy = claim_route_share(UserFactory.create(), share.token)
+        copy.refresh_from_db()
+
+        assert copy.gpx_element == "RTE"
+        assert copy.gpx_creator == "Garmin"
+
     def test_a_timed_route_s_copy_keeps_its_times_and_pauses(self) -> None:
         """SNOW-751 (Hugo, 2026-11-20): ``t`` and ``timing`` travel with it.
 

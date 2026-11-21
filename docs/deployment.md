@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-21
 ---
 
 # Deployment / path-to-live
@@ -244,6 +244,32 @@ passkey holders re-authenticate in one tap. But treat any deploy that moves
 `AUTHENTICATION_BACKENDS` entries as a **forced re-login event**: announce it if
 the timing matters, and don't ship it alongside a change whose rollout you want
 to measure by session continuity.
+
+## One sign-in across snowdesk.info and gpx.snowdesk.info
+
+Production shares the session and CSRF cookies with every host under
+snowdesk.info (SNOW-1541,
+[why](decisions/the-session-cookie-is-shared-across-snowdesk-info.md)). The
+code reads it from the **Production** env group, which needs, before the
+release that ships it:
+
+- `SESSION_COOKIE_DOMAIN=.snowdesk.info`
+- `CSRF_COOKIE_DOMAIN=.snowdesk.info`
+- `https://gpx.snowdesk.info` added to `CSRF_TRUSTED_ORIGINS`, beside
+  `https://snowdesk.info` and `https://www.snowdesk.info`. The explorer's
+  account menu posts Sign out from gpx to snowdesk.info, and without it
+  that post is refused with a 403.
+
+`SESSION_COOKIE_NAME` and `CSRF_COOKIE_NAME` need no value: they default to
+`snowdesk_sessionid` and `snowdesk_csrftoken`. The **Staging** env group
+needs nothing: `config/settings/staging.py` sets a host-only domain and its
+own names whatever the env says, so production's shared cookie is never read
+as a staging session.
+
+The new names mean **every reader is signed out once** when the release goes
+live: the browser's old `sessionid` is no longer read. Like
+[renaming an authentication backend](#renaming-or-moving-an-authentication-backend-logs-everyone-out),
+it is a forced re-login event; the release PR that carries SNOW-1541 says so.
 
 ## Cutting a release
 

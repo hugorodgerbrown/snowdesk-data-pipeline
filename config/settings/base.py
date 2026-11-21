@@ -34,6 +34,31 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 SECRET_KEY = config("SECRET_KEY")
 
 # ---------------------------------------------------------------------------
+# Session and CSRF cookies (SNOW-1541)
+# ---------------------------------------------------------------------------
+# Production shares both cookies with every host under snowdesk.info, so a
+# reader signed in on snowdesk.info is signed in on gpx.snowdesk.info too:
+# Render sets SESSION_COOKIE_DOMAIN and CSRF_COOKIE_DOMAIN to
+# ``.snowdesk.info``. Empty — the default, and every dev and test run — is
+# Django's host-only cookie. See
+# docs/decisions/the-session-cookie-is-shared-across-snowdesk-info.md.
+#
+# The names are Snowdesk's own rather than Django's ``sessionid`` and
+# ``csrftoken``. A browser holding the old host-only cookie would otherwise
+# send two cookies of one name once the shared one is set, and Django reads
+# whichever comes first. A new name leaves the old one unread: everyone is
+# signed out once, on the release that ships this. staging.py sets its own
+# names, so production's shared cookie never reaches staging's session.
+SESSION_COOKIE_DOMAIN = config(
+    "SESSION_COOKIE_DOMAIN", default=None, cast=lambda v: v or None
+)
+CSRF_COOKIE_DOMAIN = config(
+    "CSRF_COOKIE_DOMAIN", default=None, cast=lambda v: v or None
+)
+SESSION_COOKIE_NAME = config("SESSION_COOKIE_NAME", default="snowdesk_sessionid")
+CSRF_COOKIE_NAME = config("CSRF_COOKIE_NAME", default="snowdesk_csrftoken")
+
+# ---------------------------------------------------------------------------
 # Release identifier
 # ---------------------------------------------------------------------------
 # Baked into ETags on cacheable pages so every deploy invalidates stale
@@ -350,6 +375,10 @@ TEMPLATES = [
                 # SNOW-791: injects WEATHER_ICON_DIR so the weather partials and
                 # the map layer resolve icon paths against the active set.
                 "apps.public.context_processors.site_base_url",
+                # SNOW-1541: injects csrf_cookie_name, the CSRF cookie's
+                # name, which both shells render as a <meta> tag for
+                # static/js/csrf_cookie.js.
+                "apps.public.context_processors.csrf_cookie_name",
                 # Injects APP_VERSION into every template so base.html can
                 # bake it into a <meta> tag for the client-side version
                 # check (SNOW-374; SNOW-609 removed APP_MIN_VERSION).
@@ -900,6 +929,7 @@ def csp_defaults(
     terrain_class_origin: str | None = None,
     dem_origin: str = "https://tiles.mapterhorn.com",
     analytics_origin: str | None = None,
+    site_origin: str | None = None,
 ) -> dict[str, list[str]]:
     """Return the baseline CSP directives, allowlisting ``tile_origin``.
 
@@ -929,6 +959,11 @@ def csp_defaults(
         analytics_origin: the fivebar origin (SNOW-1180), appended to
             ``script-src`` for its tag and ``connect-src`` for what the tag
             sends, or None — no FIVEBAR_DOMAIN — to leave it out.
+        site_origin: Snowdesk's own origin (SNOW-1541), from
+            ``SITE_BASE_URL``, appended to ``form-action``. The GPX
+            Explorer's account menu posts its sign-out form from
+            gpx.snowdesk.info to Snowdesk's origin, which ``'self'`` does not
+            cover there. None leaves ``form-action`` at ``'self'`` alone.
 
     Returns:
         The CSP directive name → source-list mapping.
@@ -937,7 +972,7 @@ def csp_defaults(
     return {
         "default-src": ["'none'"],
         "base-uri": ["'self'"],
-        "form-action": ["'self'"],
+        "form-action": ["'self'", *([site_origin] if site_origin else [])],
         "frame-ancestors": ["'none'"],
         "script-src": [
             "'self'",
@@ -1097,6 +1132,11 @@ MAP_3D_DEM_TILE_URL = config(
 )
 MAP_3D_DEM_TILE_ORIGIN = basemap_origin(MAP_3D_DEM_TILE_URL)
 
+# Base URL used when building absolute links in emails sent outside a request
+# context (e.g. from management commands or background tasks), and the
+# origin the GPX Explorer's sign-out form posts to (SNOW-1541).
+SITE_BASE_URL = config("SITE_BASE_URL", default="http://localhost:8000")
+
 CSP_DEFAULTS = csp_defaults(
     OPENFREEMAP_ORIGIN,
     terrain_class_origin=TERRAIN_CLASS_TILE_ORIGIN,
@@ -1104,6 +1144,7 @@ CSP_DEFAULTS = csp_defaults(
     analytics_origin=(
         FIVEBAR_ORIGIN if FIVEBAR_DOMAIN or EXPLORER_FIVEBAR_DOMAIN else None
     ),
+    site_origin=basemap_origin(SITE_BASE_URL),
 )
 
 
@@ -1307,9 +1348,8 @@ FIELD_OBSERVATION_RADIUS_KM = config(
     "FIELD_OBSERVATION_RADIUS_KM", default=10.0, cast=float
 )
 
-# Base URL used when building absolute links in emails sent outside a request
-# context (e.g. from management commands or background tasks).
-SITE_BASE_URL = config("SITE_BASE_URL", default="http://localhost:8000")
+# SITE_BASE_URL is defined above the CSP block (SNOW-1541), because the
+# policy's form-action names its origin.
 
 # Human-readable site name — used in structured data (JSON-LD), email
 # subjects, and any other context that needs the brand string.

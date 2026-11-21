@@ -3000,6 +3000,17 @@
   // segment's middle in [lon, lat] — or null. Read by the tap, which
   // converts a pointer on the line into a sample index.
   let routeCursorTarget = null;
+
+  /**
+   * Let go of a stop the route profile's pause mark selected (SNOW-1537),
+   * before the map places an ordinary point: the cursor tells nobody when
+   * the point lands on the stop's own segment, so the point header would
+   * keep the stop card.
+   */
+  const releaseRouteStop = () => {
+    const card = window.pwaRoutePointCard;
+    if (card && typeof card.selectStop === 'function') card.selectStop(null);
+  };
   // SNOW-1019: what the cursor's source holds — the cursor dot — as a
   // FeatureCollection. Module state because a basemap re-install rebuilds
   // the source from scratch and has to repaint the current index under an
@@ -11357,6 +11368,9 @@
         window.pwaRouteEdit.moveCutToIndex(index);
         return true;
       }
+      // SNOW-1537: an ordinary point, so a stop selected on the profile
+      // gives way to it, even on the stop's own segment.
+      releaseRouteStop();
       mapWritesRouteIndex = true;
       try {
         routeCursorTarget.cursor.setIndex(index);
@@ -11495,6 +11509,7 @@
       // too, wherever it sits. False with no open route or no such point.
       showPoint: (index, zoom) => {
         if (!routeCursorTarget) return false;
+        releaseRouteStop();
         mapWritesRouteIndex = true;
         try {
           routeCursorTarget.cursor.setIndex(index);

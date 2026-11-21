@@ -926,6 +926,19 @@ class TestUploadRouteTiming:
         assert all(len(point) == 4 for point in route.points)
         assert route.points[0][3] == 0
 
+    def test_an_upload_stores_its_provenance(self) -> None:
+        """SNOW-1537: the element and the creator reach the row."""
+        route, _ = upload_route(UserFactory.create(), _fixture("timed_track.gpx"))
+        route.refresh_from_db()
+        assert route.gpx_element == "TRK"
+        assert route.gpx_creator == "Suunto app"
+
+    def test_a_route_upload_stores_rte(self) -> None:
+        """SNOW-1537: a planning tool's <rte> is kept as one."""
+        route, _ = upload_route(UserFactory.create(), _fixture("route_only.gpx"))
+        route.refresh_from_db()
+        assert route.gpx_element == "RTE"
+
     def test_an_untimed_upload_stores_no_timing(self) -> None:
         """Untimed rows cost nothing."""
         route, _ = upload_route(UserFactory.create(), _fixture("single_track.gpx"))

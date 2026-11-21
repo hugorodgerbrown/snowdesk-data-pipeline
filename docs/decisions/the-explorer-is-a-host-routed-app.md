@@ -39,11 +39,13 @@ reads `request.urlconf`).
 
 - **A template rendered on the explorer must not reverse a main-site URL
   name.** They do not exist in `apps.explorer.urls`. `includes/nav.html`
-  has an `explorer=True` mode that leaves out the right-hand area (the sync
-  badge, the network menu, the account and admin menus), which reverse
-  them. The two links back to snowdesk.info — the map and the privacy
-  policy — are reversed in the view against `ROOT_URLCONF` and joined to
-  `SITE_BASE_URL`.
+  has an `explorer=True` mode that leaves out the sync badge, the network
+  menu and the admin menu. The two links back to snowdesk.info — the map
+  and the privacy policy — are reversed in the view against `ROOT_URLCONF`
+  and joined to `SITE_BASE_URL`. SNOW-1541 brought the account menu back,
+  its links reversed the same way through `{% site_url %}`, once the
+  session cookie was shared
+  ([`the-session-cookie-is-shared-across-snowdesk-info.md`](the-session-cookie-is-shared-across-snowdesk-info.md)).
 - **Anything a middleware reverses must exist in both URL confs.**
   django-csp-plus reverses `csp:report_uri` on every response, so
   `apps.explorer.urls` includes `csp.urls` at the same path. The error

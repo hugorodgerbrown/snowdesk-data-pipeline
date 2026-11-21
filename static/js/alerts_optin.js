@@ -45,10 +45,9 @@
   // The meta:app key the last registered endpoint is kept under (SNOW-1494).
   var PUSH_ENDPOINT_KEY = 'push.endpoint';
 
-  /** @returns {string} the csrftoken cookie Django set. */
+  /** @returns {string} the CSRF cookie Django set (static/js/csrf_cookie.js). */
   function csrfToken() {
-    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    return match ? match[1] : '';
+    return self.pwaCsrf.token();
   }
 
   /** @returns {Object} the environment pushSupport() reads. */

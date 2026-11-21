@@ -118,6 +118,9 @@ SECURE_REDIRECT_EXEMPT = [rf"^{path.lstrip('/')}$" for path in HEALTH_CHECK_PATH
 
 # Trusted origins for CSRF — must match the production hostname(s).
 # Comma-separated, e.g. "https://snowdesk.info,https://www.snowdesk.info".
+# SNOW-1541: production's also lists https://gpx.snowdesk.info. The explorer's
+# account menu posts Sign out from there to snowdesk.info, and Django's Origin
+# check refuses another host's form unless its origin is listed here.
 CSRF_TRUSTED_ORIGINS = config(
     "CSRF_TRUSTED_ORIGINS",
     cast=lambda v: [s.strip() for s in v.split(",") if s.strip()],

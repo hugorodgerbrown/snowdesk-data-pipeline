@@ -2,12 +2,14 @@
 # committed Météo-France archive.
 #
 # apps/bulletins/local_mirrors/meteofrance_archive.ndjson is a generated
-# artefact, 4,671 records and ~25 MB, so it is not reviewed by its diff. These
-# tests are the review: they assert the properties a rebuild must preserve, so a
-# regression in the offline extractor is caught here rather than by noticing
-# months later that bulletins look thin or are dated in the future (SNOW-559).
+# artefact, about 7,000 bulletins translated from the BRA archive's XML on
+# data.gouv.fr by scripts/fetch_meteofrance_archive.py (SNOW-1539), so it is
+# not reviewed by its diff. These tests are the review: the properties a
+# regenerated file must keep. They replaced the PDF-scrape checks (prose
+# clipping, synthetic midnights, future-dated records), which the XML cannot
+# fail.
 #
-# Rebuild procedure: docs/runbooks/rebuild-meteofrance-archive.md
+# Regeneration: docs/runbooks/reload-meteofrance-from-xml.md
 """Invariants for the committed Météo-France archive NDJSON."""
 
 from __future__ import annotations
@@ -17,10 +19,20 @@ import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
+from django.conf import settings
+from django.core.management import call_command
 
-from apps.ingest.public import compact_publication_stamp
+from apps.bulletins.models import Bulletin
+from apps.bulletins.services.apply import apply_bulletin
+from apps.bulletins.services.meteofrance_xml_reload import (
+    RELOAD_FIRST_DAY,
+    RELOAD_LAST_DAY,
+)
+from apps.ingest.public import BULLETIN_ID_RE, NormalisedBulletin
+from tests.factories import PipelineRunFactory
 
 ARCHIVE = (
     Path(__file__).resolve().parents[2]
@@ -30,275 +42,193 @@ ARCHIVE = (
     / "meteofrance_archive.ndjson"
 )
 
-# The archive is a closed backfill of the 2025-26 season.
-FIRST_COVERED = datetime.date(2025, 11, 3)
-LAST_COVERED = datetime.date(2026, 5, 22)
+_PARIS = ZoneInfo("Europe/Paris")
 
-# A BRA covers the day it was written or the day after.
-MAX_COVER_LAG_DAYS = 2
+# A bulletin covers the day it was published (a morning refresh) or the
+# day after (every other issue).
+MAX_COVER_LAG_DAYS = 1
+
+
+def _instant(value: str) -> datetime.datetime:
+    """Parse a CAAML timestamp, UTC when it carries no offset."""
+    parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)
+
+
+def covered_day(record: dict[str, Any]) -> datetime.date:
+    """Return the Paris day a bulletin covers: its ``validTime.endTime``'s.
+
+    The rule the archive walk keeps a bulletin by (``_covered_day`` in
+    ``apps/ingest/runs.py``).
+    """
+    return _instant(record["validTime"]["endTime"]).astimezone(_PARIS).date()
 
 
 @pytest.fixture(scope="module")
 def records() -> list[dict[str, Any]]:
-    """Return every record's ``properties`` dict, parsed once per module.
-
-    Returns:
-        The parsed ``properties`` sub-dict of each archive line.
-
-    """
-    # The archive is git-tracked, so absence is a real failure — not a reason to
-    # skip. Skipping here would turn every assertion below into a silent no-op,
-    # which is exactly the class of hole these tests exist to close.
+    """Return every archive line, parsed once per module."""
+    # The archive is git-tracked, so absence is a real failure, not a reason
+    # to skip: a skip would turn every assertion below into a silent no-op.
     assert ARCHIVE.exists(), f"Archive not present: {ARCHIVE}"
-    out: list[dict[str, Any]] = []
     with ARCHIVE.open(encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if line:
-                out.append(json.loads(line)["properties"])
-    return out
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+class TestShape:
+    """Each line is a bare CAAML bulletin, as the other two archives hold."""
+
+    def test_lines_are_bare_caaml_not_envelopes(
+        self, records: list[dict[str, Any]]
+    ) -> None:
+        """No GeoJSON Feature envelope, as the PDF scrape wrote."""
+        wrapped = [r for r in records if "properties" in r or r.get("type")]
+        assert not wrapped, f"{len(wrapped)} enveloped line(s)"
+
+    def test_no_line_came_from_a_pdf(self, records: list[dict[str, Any]]) -> None:
+        """Nothing carries ``customData.MF.source_file``.
+
+        A line that did would load as a PDF-derived row, which
+        ``purge_pdf_meteofrance_bulletins`` deletes.
+        """
+        scraped = [
+            r["bulletinID"]
+            for r in records
+            if "source_file" in ((r.get("customData") or {}).get("MF") or {})
+        ]
+        assert not scraped, f"PDF-derived line(s): {scraped[:5]}"
+
+    def test_lines_are_sorted_by_start_time(
+        self, records: list[dict[str, Any]]
+    ) -> None:
+        """Ascending ``validTime.startTime``, so regeneration diffs read."""
+        starts = [r["validTime"]["startTime"] for r in records]
+        assert starts == sorted(starts)
 
 
 class TestIdentity:
-    """Every record must be individually identifiable."""
+    """Every bulletin is individually identifiable, as the pipeline names it."""
 
-    def test_every_record_has_a_publication_time(
+    def test_every_id_is_publication_stamped(
         self, records: list[dict[str, Any]]
     ) -> None:
-        """A record without one cannot be told apart from the day's other issue.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        missing = [
-            r["customData"]["MF"].get("source_file")
-            for r in records
-            if not r.get("publicationTime")
-        ]
-
-        assert not missing, (
-            f"{len(missing)} record(s) lack publicationTime: {missing[:5]}"
-        )
-
-    def test_publication_times_are_parseable(
-        self, records: list[dict[str, Any]]
-    ) -> None:
-        """Every timestamp must yield a compact stamp for the id.
-
-        Args:
-            records: Parsed archive records.
-
-        """
+        """``FR-{NN}-{covered day}-{publication stamp}``, the live grammar."""
         bad = [
-            r["customData"]["MF"].get("source_file")
+            r.get("bulletinID")
             for r in records
-            if compact_publication_stamp(r.get("publicationTime")) is None
+            if not BULLETIN_ID_RE.match(r.get("bulletinID") or "")
         ]
+        assert not bad, f"{len(bad)} malformed id(s): {bad[:5]}"
 
-        assert not bad, f"{len(bad)} unparseable publicationTime: {bad[:5]}"
+    def test_ids_are_unique(self, records: list[dict[str, Any]]) -> None:
+        """One line per bulletin."""
+        counts = Counter(r["bulletinID"] for r in records)
+        repeated = [bid for bid, n in counts.items() if n > 1]
+        assert not repeated, f"repeated id(s): {repeated[:5]}"
 
-    def test_no_two_distinct_bulletins_share_an_identity(
+    def test_the_id_names_the_region_and_covered_day(
         self, records: list[dict[str, Any]]
     ) -> None:
-        """Records that coalesce onto one id must forecast the same thing.
-
-        32 pairs in the archive are one bulletin downloaded twice, and they
-        correctly coalesce. Two records with *different* forecast content on one
-        id is the failure this identity scheme exists to prevent.
-
-        ``source_file`` is excluded from the comparison for the same reason the
-        loader excludes it: it is the only field that differs between those 32
-        pairs, being the name of the file each was read from, and it says nothing
-        about the forecast.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        by_id: dict[str, set[str]] = {}
-        for record in records:
-            mf = record["customData"]["MF"]
-            key = (
-                f"{mf['massif']}-{mf['date']}-"
-                f"{compact_publication_stamp(record.get('publicationTime'))}"
-            )
-            comparable = {k: v for k, v in record.items() if k != "bulletinID"}
-            comparable["customData"] = {
-                **record["customData"],
-                "MF": {k: v for k, v in mf.items() if k != "source_file"},
-            }
-            by_id.setdefault(key, set()).add(
-                json.dumps(comparable, sort_keys=True, ensure_ascii=False)
-            )
-
-        clashes = {key: len(v) for key, v in by_id.items() if len(v) > 1}
-
-        assert not clashes, f"ids covering >1 distinct payload: {list(clashes)[:5]}"
-
-
-class TestDates:
-    """Covered dates must be plausible relative to publication."""
-
-    def test_no_record_is_dated_beyond_the_archive_window(
-        self, records: list[dict[str, Any]]
-    ) -> None:
-        """No bulletin may claim to cover a day outside the backfilled season.
-
-        The original extractor guessed the year from ``date.today()`` and dated
-        267 records a year ahead, which read as forecasts for a season that had
-        not happened.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        out_of_range = [
-            (r["customData"]["MF"]["source_file"], r["customData"]["MF"]["date"])
+        """The id's region and day are the bulletin's own."""
+        wrong = [
+            r["bulletinID"]
             for r in records
-            if not (
-                FIRST_COVERED
-                <= datetime.date.fromisoformat(r["customData"]["MF"]["date"])
-                <= LAST_COVERED
+            if not r["bulletinID"].startswith(
+                f"{r['regions'][0]['regionID']}-{covered_day(r).isoformat()}-"
             )
         ]
-
-        assert not out_of_range, (
-            f"{len(out_of_range)} record(s) dated outside "
-            f"{FIRST_COVERED}..{LAST_COVERED}: {out_of_range[:5]}"
-        )
-
-    def test_covered_date_follows_publication(
-        self, records: list[dict[str, Any]]
-    ) -> None:
-        """A bulletin covers the day it was published or the day after.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        implausible = []
-        for record in records:
-            mf = record["customData"]["MF"]
-            covered = datetime.date.fromisoformat(mf["date"])
-            published = datetime.datetime.fromisoformat(
-                str(record["publicationTime"]).replace("Z", "+00:00")
-            ).date()
-            lag = (covered - published).days
-            if not 0 <= lag <= MAX_COVER_LAG_DAYS:
-                implausible.append((mf["source_file"], mf["date"], lag))
-
-        assert not implausible, (
-            f"{len(implausible)} record(s) with an implausible publication lag: "
-            f"{implausible[:5]}"
-        )
-
-    def test_valid_from_is_not_synthetic_midnight(
-        self, records: list[dict[str, Any]]
-    ) -> None:
-        """``validTime.startTime`` must be the real issue time.
-
-        A midnight start means every issue of a day sorts equally, which left
-        ``recompute_region_day`` unable to order them.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        midnights = sum(
-            1 for r in records if str(r["validTime"]["startTime"])[11:16] == "00:00"
-        )
-
-        # A genuine 00:00 issue is possible but should be vanishingly rare.
-        assert midnights < len(records) * 0.01, (
-            f"{midnights} of {len(records)} records start at midnight — "
-            "validTime.startTime looks synthetic again"
-        )
-
-
-class TestProse:
-    """The stability narrative must not be clipped."""
-
-    def test_prose_is_not_column_clipped(self, records: list[dict[str, Any]]) -> None:
-        """Most records must carry a line longer than the old ~80-char clip.
-
-        The old `crop_left` bound cut every line at roughly 80 characters, so an
-        archive where no record exceeds it has regressed. Soft wrapping means a
-        line ending without punctuation is normal, which is why this measures
-        width rather than looking for mid-word endings.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        wide = 0
-        for record in records:
-            comment = str((record.get("snowpackStructure") or {}).get("comment", ""))
-            # Tags stand in for line breaks in the stored HTML.
-            longest = max(
-                (len(part) for part in comment.replace("<", "\n<").split("\n")),
-                default=0,
-            )
-            if longest > 90:
-                wide += 1
-
-        assert wide > len(records) * 0.5, (
-            f"only {wide} of {len(records)} records have a prose line over 90 "
-            "chars — the column crop has regressed"
-        )
-
-    def test_most_records_have_an_activity_comment(
-        self, records: list[dict[str, Any]]
-    ) -> None:
-        """The activity split must recognise both heading wordings.
-
-        Handling only "Déclenchements provoqués" left 143 records (3.1%) with an
-        empty comment.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        empty = sum(
-            1
-            for r in records
-            if not str((r.get("avalancheActivity") or {}).get("comment", "")).strip()
-        )
-
-        assert empty < len(records) * 0.01, (
-            f"{empty} of {len(records)} records have no avalancheActivity comment"
-        )
+        assert not wrong, f"{len(wrong)} id(s) disagree: {wrong[:5]}"
 
 
 class TestCoverage:
-    """Sanity checks on the archive as a whole."""
+    """The archive is the configured massifs over the reload window."""
 
-    def test_source_files_are_unique(self, records: list[dict[str, Any]]) -> None:
-        """One record per source PDF.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        counts = Counter(r["customData"]["MF"]["source_file"] for r in records)
-        repeated = {name: n for name, n in counts.items() if n > 1}
-
-        assert not repeated, f"source_file appears more than once: {list(repeated)[:5]}"
-
-    def test_every_record_names_a_massif_and_date(
+    def test_every_bulletin_covers_a_day_in_the_window(
         self, records: list[dict[str, Any]]
     ) -> None:
-        """The two fields the id is built from must always be present.
-
-        Args:
-            records: Parsed archive records.
-
-        """
-        incomplete = [
-            r["customData"]["MF"].get("source_file")
+        """Nothing outside the 2025/26 season the reload covers."""
+        outside = [
+            r["bulletinID"]
             for r in records
-            if not r["customData"]["MF"].get("massif")
-            or not r["customData"]["MF"].get("date")
+            if not RELOAD_FIRST_DAY <= covered_day(r) <= RELOAD_LAST_DAY
         ]
+        assert not outside, f"{len(outside)} outside the window: {outside[:5]}"
 
-        assert not incomplete, f"{len(incomplete)} record(s) incomplete"
+    def test_every_massif_is_configured(self, records: list[dict[str, Any]]) -> None:
+        """Only ``METEOFRANCE_MASSIF_IDS``, as the pipeline fetches."""
+        massifs = {r["customData"]["MF"]["mfInternalId"] for r in records}
+        assert massifs <= set(settings.METEOFRANCE_MASSIF_IDS)
+
+    def test_every_day_of_the_window_is_held(
+        self, records: list[dict[str, Any]]
+    ) -> None:
+        """No day of the season is missing outright."""
+        held = {covered_day(r) for r in records}
+        span = (RELOAD_LAST_DAY - RELOAD_FIRST_DAY).days + 1
+        missing = [
+            RELOAD_FIRST_DAY + datetime.timedelta(days=offset)
+            for offset in range(span)
+            if RELOAD_FIRST_DAY + datetime.timedelta(days=offset) not in held
+        ]
+        assert not missing, f"{len(missing)} day(s) missing: {missing[:5]}"
+
+    def test_covered_day_follows_publication(
+        self, records: list[dict[str, Any]]
+    ) -> None:
+        """A bulletin covers the Paris day it was published or the next."""
+        implausible = []
+        for record in records:
+            published = _instant(record["publicationTime"]).astimezone(_PARIS).date()
+            lag = (covered_day(record) - published).days
+            if not 0 <= lag <= MAX_COVER_LAG_DAYS:
+                implausible.append((record["bulletinID"], lag))
+        assert not implausible, f"implausible lag(s): {implausible[:5]}"
+
+
+def _first(records: list[dict[str, Any]], *, morning: bool) -> dict[str, Any]:
+    """Return the first bulletin published on its covered day, or the day before.
+
+    Args:
+        records: The archive.
+        morning: A morning refresh (published on the day it covers) when
+            True; else an afternoon issue for the next day.
+
+    """
+    for record in records:
+        published = _instant(record["publicationTime"]).astimezone(_PARIS).date()
+        if (published == covered_day(record)) is morning:
+            return record
+    pytest.skip("the archive holds no such issue")
+
+
+@pytest.mark.django_db
+class TestTargetDateMatchesArchiveDate:
+    """target_date, derived uniformly from valid_from, agrees with the archive.
+
+    Since SNOW-560 every provider's ``target_date`` is
+    ``target_day_for_valid_from(valid_from)``. For a Météo-France bulletin
+    that must be the day the archive walk keeps it for, its
+    ``validTime.endTime`` in Paris — the day its id names. Pinned for an
+    afternoon issue, which starts the day before it covers, and for a
+    morning refresh, which starts on it. Moved here from the retired PDF
+    loader's tests (SNOW-1539).
+    """
+
+    @pytest.fixture(autouse=True)
+    def _fr_regions(self, db: object) -> None:
+        """Load the French micro-regions the bulletins resolve to."""
+        call_command("loaddata", "eaws_FR", verbosity=0)
+
+    @pytest.mark.parametrize("morning", [False, True], ids=["afternoon", "morning"])
+    def test_target_date_is_the_covered_day(
+        self, records: list[dict[str, Any]], morning: bool
+    ) -> None:
+        """The stored bulletin's target_date is its covered day."""
+        record = _first(records, morning=morning)
+        run = PipelineRunFactory.create()
+        apply_bulletin(
+            NormalisedBulletin(record["bulletinID"], "METEOFRANCE", record, lambda: ""),
+            run,
+        )
+
+        bulletin = Bulletin.objects.get(bulletin_id=record["bulletinID"])
+        assert bulletin.target_date == covered_day(record)

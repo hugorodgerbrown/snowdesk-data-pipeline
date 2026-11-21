@@ -18,8 +18,8 @@ destroys one of them fails loudly here:
   - Loading produces RegionDayRating rows across all seven dates with more than
     one distinct rating value — i.e. the corpus actually shows danger spread
     and change, which the factory dataset cannot.
-  - Météo-France's colliding synthesised bulletinIDs are collapsed
-    deterministically rather than by archive line order.
+  - Météo-France's records, translated from the BRA XML (SNOW-1539), each
+    carry their own ``bulletinID``, so no two selected records share one.
 
 Selection tests read the committed archives directly and need no database.
 """
@@ -42,9 +42,6 @@ from apps.bulletins.services.golden_week import (
     SOURCE_METEOFRANCE,
     SOURCE_SLF,
     SOURCES,
-    _dedupe_meteofrance,
-    _iter_source_records,
-    _meteofrance_publication_date,
     golden_week_dates,
     select_records,
     target_day,
@@ -144,15 +141,32 @@ class TestTargetDayResolution:
                 main_date
             )
 
-    def test_meteofrance_uses_its_own_date_key(
+    def test_meteofrance_covers_its_end_time_day_in_paris(
         self, selected: dict[str, list[dict]]
     ) -> None:
-        """Météo-France's target day comes from customData.MF.date."""
+        """Météo-France's target day is validTime.endTime's day in Paris.
+
+        It is also the day the translator writes into the bulletinID.
+        """
         for raw in selected[SOURCE_METEOFRANCE]:
-            mf_date = raw["customData"]["MF"]["date"]
-            assert target_day(SOURCE_METEOFRANCE, raw) == datetime.date.fromisoformat(
-                mf_date
+            day = target_day(SOURCE_METEOFRANCE, raw)
+            assert day is not None
+            assert raw["bulletinID"].startswith(
+                f"{raw['regions'][0]['regionID']}-{day}"
             )
+
+    def test_meteofrance_end_time_is_read_in_paris(self) -> None:
+        """A late-evening UTC end time is the next day in Paris."""
+        raw = {"validTime": {"endTime": "2026-02-09T23:30:00Z"}}
+        assert target_day(SOURCE_METEOFRANCE, raw) == datetime.date(2026, 2, 10)
+
+    def test_meteofrance_without_an_end_time_has_no_day(self) -> None:
+        """A missing or malformed end time is undeterminable, not a crash."""
+        assert target_day(SOURCE_METEOFRANCE, {}) is None
+        assert (
+            target_day(SOURCE_METEOFRANCE, {"validTime": {"endTime": "nonsense"}})
+            is None
+        )
 
     def test_unknown_source_is_rejected(self) -> None:
         """A source outside the known providers raises rather than returning None."""
@@ -160,56 +174,19 @@ class TestTargetDayResolution:
             target_day("NOT_A_PROVIDER", {})
 
 
-class TestMeteoFranceDeduplication:
-    """Colliding synthesised bulletinIDs are collapsed deterministically."""
+class TestMeteoFranceIdentity:
+    """Each selected Météo-France record is its own bulletin."""
 
     def test_selected_meteofrance_ids_are_unique(
         self, selected: dict[str, list[dict]]
     ) -> None:
         """No two selected MF records share a bulletinID.
 
-        Without the dedupe, ``upsert_bulletin`` would write one record then
-        overwrite it with the other, and the survivor would depend on the order
-        of lines in the archive file.
+        Two that did would make ``upsert_bulletin`` write one then overwrite
+        it with the other, the survivor decided by line order in the file.
         """
         ids = [raw["bulletinID"] for raw in selected[SOURCE_METEOFRANCE]]
         assert len(ids) == len(set(ids))
-
-    def test_dedupe_keeps_the_latest_published_issue(self) -> None:
-        """Where MF published twice for one day, the morning issue survives.
-
-        The archive holds a previous-evening BRA and a morning BRA for the same
-        massif and covered day. Keeping the later-published one matches the
-        morning-wins rule applied to every other provider.
-        """
-        week = set(golden_week_dates())
-        raw_records = [
-            raw
-            for raw in _iter_source_records(SOURCE_METEOFRANCE)
-            if target_day(SOURCE_METEOFRANCE, raw) in week
-        ]
-        by_id: dict[str, list[dict]] = collections.defaultdict(list)
-        for raw in raw_records:
-            by_id[raw["bulletinID"]].append(raw)
-        collided = {k: v for k, v in by_id.items() if len(v) > 1}
-        assert collided, "expected the week to exercise the MF ID collision"
-
-        kept = {raw["bulletinID"]: raw for raw in _dedupe_meteofrance(raw_records)}
-        for bulletin_id, group in collided.items():
-            latest = max(group, key=_meteofrance_publication_date)
-            assert _meteofrance_publication_date(
-                kept[bulletin_id]
-            ) == _meteofrance_publication_date(latest)
-
-    def test_publication_date_of_unparseable_source_file_is_empty(self) -> None:
-        """A missing or dateless source_file sorts first rather than raising."""
-        assert _meteofrance_publication_date({}) == ""
-        assert (
-            _meteofrance_publication_date(
-                {"customData": {"MF": {"source_file": "BRA.ARAVIS.pdf"}}}
-            )
-            == ""
-        )
 
 
 class TestRenderModelRoundTrip:
@@ -249,9 +226,7 @@ class TestRegionPartition:
                 collections.Counter
             )
             for raw in selected[source]:
-                issue = raw.get("publicationTime") or raw.get("customData", {}).get(
-                    "MF", {}
-                ).get("source_file", "")
+                issue = raw.get("publicationTime") or ""
                 key = (target_day(source, raw), issue)
                 for region in raw.get("regions", []):
                     claims[key][region["regionID"]] += 1

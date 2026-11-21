@@ -41,25 +41,39 @@ only: `pwa-install-phone-only` hides it at 640px and up and `app-hidden` in
 the installed app. A press is static/js/pwa_install.js's ``menu`` moment —
 the Add to Home Screen guide on iPhone, the browser's own install prompt on
 Android — and works after a dismissed install banner.
+
+On the GPX Explorer (SNOW-1541) the same menu is rendered by nav.html's
+explorer mode with ``explorer=True``. The explorer's URL conf has none of
+these names, so every link is reversed against the main site's through
+``{% site_url %}``, absolute on SITE_BASE_URL there and a bare path here,
+as ``{% url %}`` gave. Sign out posts to snowdesk.info, which signs the
+reader out of both, since the session cookie is shared. Send feedback
+carries no ``?from=``: the explorer's page is not a path on snowdesk.info.
+Install the app is left out: the explorer is not the app.
+
+Parameters
+----------
+explorer : bool, optional
+    Render for gpx.snowdesk.info: absolute links, no Install the app.
 {% endcomment %}
-{% load i18n feedback_tags %}
+{% load i18n feedback_tags site_urls %}
 <a
     role="menuitem"
-    href="{% url 'public:today' %}"
+    href="{% site_url 'public:today' absolute=explorer %}"
     class="app-hidden block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
     {% trans "Today" %}
 </a>
 <a
     role="menuitem"
-    href="{% url 'trips:list' %}"
+    href="{% site_url 'trips:list' absolute=explorer %}"
     class="app-hidden block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
     {% trans "Trips" %}
 </a>
 <a
     role="menuitem"
-    href="{% url 'public:map' %}?downloads=open"
+    href="{% site_url 'public:map' absolute=explorer %}?downloads=open"
     data-downloads-open
     class="block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
@@ -67,32 +81,34 @@ Android — and works after a dismissed install banner.
 </a>
 <a
     role="menuitem"
-    href="{% feedback_url %}"
+    href="{% if explorer %}{% site_url 'feedback:feedback' absolute=True %}{% else %}{% feedback_url %}{% endif %}"
     data-testid="account-menu-feedback"
     class="block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
     {% trans "Send feedback" %}
 </a>
-{# SNOW-1513: phone browser only — `pwa-install-phone-only` hides it at #}
-{# 640px and up, `app-hidden` inside the installed app.                #}
-<button
-    type="button"
-    role="menuitem"
-    data-pwa-install="menu"
-    data-testid="account-menu-install"
-    class="app-hidden pwa-install-phone-only w-full cursor-pointer text-left block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
->
-    {% trans "Install the app" %}
-</button>
+{% if not explorer %}
+    {# SNOW-1513: phone browser only — `pwa-install-phone-only` hides it at #}
+    {# 640px and up, `app-hidden` inside the installed app.                #}
+    <button
+        type="button"
+        role="menuitem"
+        data-pwa-install="menu"
+        data-testid="account-menu-install"
+        class="app-hidden pwa-install-phone-only w-full cursor-pointer text-left block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
+    >
+        {% trans "Install the app" %}
+    </button>
+{% endif %}
 <a
     role="menuitem"
-    href="{% url 'accounts:settings' %}"
+    href="{% site_url 'accounts:settings' absolute=explorer %}"
     class="block px-3 py-1.5 text-sm text-text-2 hover:bg-tag hover:text-text-1"
 >
     {% trans "Settings" %}
 </a>
 <div class="my-1 border-t border-border" aria-hidden="true"></div>
-<form method="post" action="{% url 'accounts:sign_out' %}" class="contents">
+<form method="post" action="{% site_url 'accounts:sign_out' absolute=explorer %}" class="contents">
     {% csrf_token %}
     <button
         type="submit"

@@ -1126,6 +1126,10 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
 
     The ``edited`` trait (SNOW-1536) gives the row an ``original``: the
     same track with a stretch ahead of it that its owner removed.
+
+    ``gpx_element`` and ``gpx_creator`` (SNOW-1537) default to a recorded
+    ``<trk>`` from "Suunto" on a GPX row and to blank on a drawn or SAC
+    one, as the upload and the drawing services write them.
     """
 
     class Meta:
@@ -1163,8 +1167,17 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
         edited = factory.Trait(original=factory.LazyAttribute(_edited_original))
 
     user = factory.SubFactory(UserFactory)
+    source = Route.Source.GPX
     name = factory.Sequence(lambda n: f"Route {n}")
     source_filename = "track.gpx"
+    # SNOW-1537: an upload's provenance — a recorded <trk> from a watch;
+    # blank on a drawn or SAC row, as the services write them.
+    gpx_element = factory.LazyAttribute(
+        lambda o: Route.GpxElement.TRK if o.source == Route.Source.GPX else ""
+    )
+    gpx_creator = factory.LazyAttribute(
+        lambda o: "Suunto" if o.source == Route.Source.GPX else ""
+    )
     # [lon, lat, ele] — GeoJSON axis order, as stored.
     points = factory.LazyFunction(
         lambda: [

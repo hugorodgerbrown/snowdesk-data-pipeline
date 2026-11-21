@@ -2,8 +2,8 @@
  * tests/js/test_route_rail.js — the route rail's DOM half
  * (static/js/route_rail.js, SNOW-1018; one rail since SNOW-1065).
  *
- * The subtitle is the routes list's meta line, with the time only when
- * the recording has one (SNOW-1065). Points only (2026-10-02): a tap on
+ * The subtitle is the routes list's meta line (SNOW-1065), with no time
+ * since SNOW-1537 (tests/js/test_route_rail_stops.js has the Time line). Points only (2026-10-02): a tap on
  * the profile's top line — loosely — places the point, a tap down in the
  * fill does not, and nothing hovers or presses a leg. A sideways drag
  * from anywhere on the profile scrubs the point (2026-10-19). A placed
@@ -224,13 +224,14 @@ describe('open', () => {
     }
   });
 
-  it('writes the name and the routes list’s meta line', () => {
+  it('writes the name and the routes list’s meta line, with no time', () => {
+    // SNOW-1537: the time is the Time line's, under the profile.
     window.pwaRouteRail.open(
       feature({ ascent_m: 337, descent_m: 1906, distance_m: 12900, duration_s: 10260 }),
     );
 
     expect(rail.querySelector('[data-route-rail-name]').textContent).toBe('Mont Fort');
-    expect(meta.textContent).toBe('12.9km · 337m ↑ · 1906m ↓ · 2h51m');
+    expect(meta.textContent).toBe('12.9km · 337m ↑ · 1906m ↓');
   });
 
   it('leaves the time off a recording with none', () => {
@@ -394,14 +395,18 @@ describe('open', () => {
     document.removeEventListener('snowdesk:route-rail-centre', asked);
   });
 
-  it('ends an SAC tour’s figures with its guide time and grade', () => {
+  it('ends an SAC tour’s figures with its grade, and no guide time (SNOW-1537)', () => {
     window.pwaRouteRail.open(
       feature({ uuid: undefined, tour: true, tour_uuid: 'abc', sac_time_s: 5400, grade: 'F' }),
     );
-    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · 1h30m SAC · F');
+    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · F');
 
     window.pwaRouteRail.open(feature({ sac: { sac_time_s: 12600, grade: 'AD' } }));
-    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · 3h30m SAC · AD');
+    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · AD');
+
+    // A guide time with no seconds is SAC's text, and is left out too.
+    window.pwaRouteRail.open(feature({ sac: { sac_time: '2-3 h', grade: '' } }));
+    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓');
 
     window.pwaRouteRail.open(feature());
     expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓');

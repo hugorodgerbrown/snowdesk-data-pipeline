@@ -50,6 +50,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
+from pytest_django.fixtures import Settings
 
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.slf_fetcher import BulletinSource
@@ -3326,12 +3327,21 @@ class TestMap3dTestReceive:
         assert "reader@example.com" not in json.dumps(row, default=str)
         assert not {"user_id", "created_by_id", "session_key", "ip"} & set(row)
 
-    def test_csrf_is_enforced(self) -> None:
-        """No token gets a 403 and writes nothing; a valid token gets a 204."""
+    def test_csrf_is_enforced(self, settings: Settings) -> None:
+        """No token gets a 403 and writes nothing; a valid token gets a 204.
+
+        The token rides in the cookie ``CSRF_COOKIE_NAME`` names, which is
+        Snowdesk's own since SNOW-1541; Django's ``csrftoken`` is not read.
+        """
         client = Client(enforce_csrf_checks=True)
         assert _post_result(client, _test_result()).status_code == 403
         assert not Map3dDeviceTest.objects.exists()
+        assert settings.CSRF_COOKIE_NAME == "snowdesk_csrftoken"
         client.cookies["csrftoken"] = _CSRF_SECRET
+        response = _post_result(client, _test_result(), HTTP_X_CSRFTOKEN=_CSRF_SECRET)
+        assert response.status_code == 403
+        del client.cookies["csrftoken"]
+        client.cookies[settings.CSRF_COOKIE_NAME] = _CSRF_SECRET
         response = _post_result(client, _test_result(), HTTP_X_CSRFTOKEN=_CSRF_SECRET)
         assert response.status_code == 204
         assert Map3dDeviceTest.objects.count() == 1

@@ -169,6 +169,7 @@ from apps.routes.services.ski_tours import (
 )
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
+from track.timing_summary import timing_summary
 
 logger = logging.getLogger(__name__)
 
@@ -393,6 +394,32 @@ def _with_sac(
     return feature
 
 
+def _provenance(route: Route) -> dict[str, str]:
+    """Return where a route came from, for the route panel's label (SNOW-1537).
+
+    ``kind`` is one of four: ``recorded`` (an uploaded ``<trk>``, or an
+    upload from before the element was kept), ``uploaded`` (an uploaded
+    ``<rte>``, a planned route), ``sac`` (a copy of an SAC tour, or the
+    tour itself) and ``drawn``. ``creator`` is the file's device or app,
+    for a recorded route only; blank otherwise. static/js/route_rail_core.js
+    turns the pair into the panel's eyebrow.
+
+    Args:
+        route: The route to describe.
+
+    Returns:
+        ``{"kind": str, "creator": str}``.
+
+    """
+    if route.source == Route.Source.SKI_TOUR:
+        return {"kind": "sac", "creator": ""}
+    if route.source == Route.Source.DRAWN:
+        return {"kind": "drawn", "creator": ""}
+    if route.gpx_element == Route.GpxElement.RTE:
+        return {"kind": "uploaded", "creator": ""}
+    return {"kind": "recorded", "creator": route.gpx_creator}
+
+
 def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
     """Build one GeoJSON LineString Feature for a route.
 
@@ -454,6 +481,9 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
             # which has no recording to time — the planning estimate. Never
             # in ``duration_s``: an estimate must not read as a record.
             "source": route.source,
+            # SNOW-1537: the panel's eyebrow, "Recorded · Suunto" and the
+            # rest (``_provenance``).
+            "provenance": _provenance(route),
             **(
                 {
                     "estimate_s": estimate_duration_s(
@@ -493,6 +523,16 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
                 for key in ("slope", "legs", "lift_ranges", "terrain")
                 if key in render
             },
+            # SNOW-1537: a recorded route's total and moving time and its
+            # stops, for the Time line and the profile's pause marks. Worked
+            # out on read from the stored points and timing record, never
+            # stored in the render, so the stop threshold can change without
+            # a rebuild. Omitted for an untimed route, like the keys above.
+            **(
+                {"timing_summary": summary}
+                if (summary := timing_summary(route.points, route.timing)) is not None
+                else {}
+            ),
             # SNOW-994: rides whose kind the map is still being asked for;
             # the map refetches until it is gone, as it does for ``slope``.
             **({"lifts_pending": True} if needs_lift_kinds(route.timing) else {}),
