@@ -43,7 +43,7 @@ from apps.routes.models import Route
 from apps.routes.services.drawn import draft_route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
-from apps.routes.services.track_render import stamp_render
+from apps.routes.services.track_render import lift_ranges_of, stamp_render
 from track.render import build_track_render
 from track.timing import strip_time
 
@@ -227,6 +227,8 @@ def upload_route(
                 None,
                 ascent_m=parsed.ascent_m,
                 descent_m=parsed.descent_m,
+                # SNOW-994: the rides, placed on the timed points.
+                lifts=lift_ranges_of(parsed.points, parsed.timing),
             ),
         )
 

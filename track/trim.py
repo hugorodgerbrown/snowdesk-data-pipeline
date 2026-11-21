@@ -313,7 +313,12 @@ def rebase_timing(
     return rebased
 
 
-def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutProfile:
+def cut_profile(
+    geometry: list[list[Any]],
+    from_m: float,
+    to_m: float,
+    lifts: list[dict[str, Any]] | None = None,
+) -> CutProfile:
     """Return a render's geometry cut to a window, with its climb and drop.
 
     The geometry is a stored track render's (``track.render``): the
@@ -325,6 +330,8 @@ def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutPro
         geometry: The render's ``geometry``.
         from_m: Where the kept stretch starts, metres along it.
         to_m: Where it ends.
+        lifts: Lift rides (SNOW-994) in metres along the KEPT stretch,
+            whose climb is left out of ``ascent_m``; or None.
 
     Returns:
         The ``CutProfile``.
@@ -334,5 +341,5 @@ def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutPro
 
     """
     cut = cut_line(geometry, from_m, to_m)
-    ascent_m, descent_m = climb_totals(cut.points)
+    ascent_m, descent_m = climb_totals(cut.points, lifts)
     return CutProfile(geometry=cut.points, ascent_m=ascent_m, descent_m=descent_m)

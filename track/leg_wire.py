@@ -117,7 +117,7 @@ def _segment_boundaries(
     return [total_m * index / segment_count for index in range(segment_count + 1)]
 
 
-def _nearest_boundary(boundaries: list[float], distance_m: float) -> int:
+def nearest_boundary(boundaries: list[float], distance_m: float) -> int:
     """Return the index of the segment boundary nearest ``distance_m``.
 
     Nearest rather than the enclosing segment's start, so a transition
@@ -140,6 +140,30 @@ def _nearest_boundary(boundaries: list[float], distance_m: float) -> int:
     before = distance_m - boundaries[position - 1]
     after = boundaries[position] - distance_m
     return position - 1 if before <= after else position
+
+
+def wire_boundaries(total_m: float, samples: dict[str, Any] | None) -> list[float]:
+    """Return the segment boundaries a wire range is indexed against.
+
+    The record's own segments when it has any, placed by
+    ``_segment_boundaries``; otherwise the stride walk the sampler WILL
+    take at ``SAMPLE_STRIDE_M``, so an unsampled route is indexed as its
+    record will be. Public because ``track.lift_wire`` (SNOW-994) indexes
+    its lift ranges on the same boundaries the legs use.
+
+    Args:
+        total_m: The track's length in metres.
+        samples: The row's ``slope_samples``, or None if never sampled.
+
+    Returns:
+        Ascending distances from 0.0 to ``total_m``; one entry (no
+        segment) for a track too short to hold one.
+
+    """
+    segment_count = len((samples or {}).get("segments") or [])
+    if segment_count:
+        return _segment_boundaries(total_m, samples or {}, segment_count)
+    return stride_distances(total_m, SAMPLE_STRIDE_M)
 
 
 def wire_legs(
@@ -172,20 +196,14 @@ def wire_legs(
         return None
 
     cumulative = cumulative_distances(points)
-    segment_count = len((samples or {}).get("segments") or [])
-    if segment_count:
-        boundaries = _segment_boundaries(cumulative[-1], samples or {}, segment_count)
-    else:
-        boundaries = stride_distances(cumulative[-1], SAMPLE_STRIDE_M)
-        segment_count = len(boundaries) - 1
-        if segment_count == 0:
-            return None
+    boundaries = wire_boundaries(cumulative[-1], samples)
+    segment_count = len(boundaries) - 1
+    if segment_count == 0:
+        return None
 
     # One cut per leg start: leg k covers segments cuts[k] .. cuts[k+1] - 1.
     cuts = [0]
-    cuts.extend(
-        _nearest_boundary(boundaries, cumulative[leg.start]) for leg in legs[1:]
-    )
+    cuts.extend(nearest_boundary(boundaries, cumulative[leg.start]) for leg in legs[1:])
     cuts.append(segment_count)
 
     # [first segment, last segment, climbing, first point, last point].

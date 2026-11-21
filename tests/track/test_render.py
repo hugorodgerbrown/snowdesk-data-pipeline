@@ -56,3 +56,28 @@ def test_same_render_compares_fingerprints() -> None:
     assert not same_render(None, built)
     assert not same_render({k: v for k, v in built.items() if k != "fp"}, built)
     assert not same_render({**built, "fp": "0" * 64}, built)
+
+
+LIFT = [{"from_m": 0.0, "to_m": 1000.0, "kind": "gondola", "duration_s": 420}]
+
+
+def test_lifts_add_their_ranges_and_move_the_fingerprint() -> None:
+    """SNOW-994: a ride is wired and hashed."""
+    render = build_track_render(POINTS, None, ascent_m=100.0, descent_m=0.0, lifts=LIFT)
+    plain = build_track_render(POINTS, None, ascent_m=100.0, descent_m=0.0)
+
+    assert render["lift_ranges"][0]["kind"] == "gondola"
+    assert render["lift_ranges"][0]["duration_s"] == 420
+    assert render["fp"] != plain["fp"]
+
+
+def test_no_lifts_render_as_before() -> None:
+    """None and an empty list both omit the key and leave the hash alone."""
+    plain = build_track_render(POINTS, None, ascent_m=100.0, descent_m=0.0)
+    empty = build_track_render(POINTS, None, ascent_m=100.0, descent_m=0.0, lifts=[])
+
+    assert "lift_ranges" not in plain
+    assert empty == plain
+    assert plain["fp"] == render_fingerprint(
+        POINTS, None, ascent_m=100.0, descent_m=0.0, lifts=None
+    )

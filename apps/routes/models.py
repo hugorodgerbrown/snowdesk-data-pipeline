@@ -462,8 +462,17 @@ class Route(BaseModel):
             return ClimbFigures(
                 self.track_render["ascent_m"], self.track_render["descent_m"]
             )
+        from apps.routes.services.track_render import (  # noqa: PLC0415
+            lift_ranges_of,
+        )
+
+        # SNOW-994: the climb ridden on a lift is left out, as the render's is.
         return climb_figures(
-            self.points, self.slope_samples, self.ascent_m, self.descent_m
+            self.points,
+            self.slope_samples,
+            self.ascent_m,
+            self.descent_m,
+            lift_ranges_of(self.points, self.timing),
         )
 
     def to_string(self) -> str:
