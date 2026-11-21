@@ -42,7 +42,11 @@ from apps.ingest import conf
 from apps.ingest.normalise.albina import albina_pdf_url
 from apps.ingest.normalise.fetcher_common import OUTCOME_FAILED, OUTCOME_SKIPPED
 from apps.ingest.normalise.meteofrance.identity import build_bulletin_id
-from apps.ingest.normalise.meteofrance.massifs import SLUG_TO_CODE, normalise_slug
+from apps.ingest.normalise.meteofrance.massifs import (
+    CATALOGUE_SLUG_TO_CODE,
+    SLUG_TO_CODE,
+    normalise_slug,
+)
 from apps.ingest.normalise.meteofrance.translator import (
     MeteoFranceDelegatedRegionError,
     MeteoFranceTranslationError,
@@ -683,7 +687,9 @@ def _archive_candidate(key: str, target: date) -> tuple[int | None, str | None]:
     match = _XML_KEY_RE.search(key)
     if match is None:
         return None, None
-    code = SLUG_TO_CODE.get(normalise_slug(match["name"]))
+    slug = normalise_slug(match["name"])
+    # The whole catalogue first; SLUG_TO_CODE adds the known misspellings.
+    code = CATALOGUE_SLUG_TO_CODE.get(slug) or SLUG_TO_CODE.get(slug)
     if code is None:
         return None, None
     published = (

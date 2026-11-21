@@ -499,8 +499,8 @@ class TestMeteofranceArchiveWalk:
         assert files.call_count == 2
 
     def test_an_unknown_slug_is_fetched(self, files: MagicMock) -> None:
-        """A name whose massif slug is not known is fetched, never guessed."""
-        unknown = f"{_PREFIX}xml/Aspe Ossau_20261112160300.xml"
+        """A name whose massif slug is not catalogued is fetched, never guessed."""
+        unknown = f"{_PREFIX}xml/Nowhere Massif_20261112160300.xml"
         held = MagicMock(return_value=set())
         with (
             patch(
@@ -516,6 +516,34 @@ class TestMeteofranceArchiveWalk:
         assert fetch.call_args.args[0] == unknown
         assert items == [FetchOutcome(OUTCOME_FAILED)]
         held.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("name", "candidate"),
+        [
+            # Pyrenees and Corsica: outside SLUG_TO_CODE, inside the catalogue.
+            ("Aspe Ossau", "FR-65-2026-11-13-20261112150300"),
+            ("Cinto Rotondo", "FR-40-2026-11-13-20261112150300"),
+        ],
+    )
+    def test_a_pyrenean_or_corsican_issue_held_is_not_fetched(
+        self, name: str, candidate: str
+    ) -> None:
+        """Every catalogued massif resolves, so a held one is skipped."""
+        key = f"{_PREFIX}xml/{name}_20261112160300.xml"
+        held = MagicMock(return_value={candidate})
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                return_value=[key],
+            ),
+            patch("apps.ingest.sources.meteofrance.fetch_archive_file") as fetch,
+        ):
+            items = self._walk(
+                _COVERED, _COVERED, massif_ids=(40, 65), held_with_pdf=held
+            )
+        held.assert_called_once_with({candidate})
+        assert items == [FetchOutcome(OUTCOME_SKIPPED)]
+        fetch.assert_not_called()
 
     def test_a_bulletin_covering_another_day_is_dropped(
         self, listing: MagicMock, files: MagicMock
@@ -668,3 +696,29 @@ def test_the_archive_walk_pauses_between_files(sleep: MagicMock) -> None:
         )
     assert len(items) == 3
     assert sleep.call_count == 2
+
+
+# The 35 massif names the BRA archive filed XML under on 19 November 2026.
+_ARCHIVE_NAMES = (
+    "Aravis", "Aspe Ossau", "Aure Louron", "Bauges", "Beaufortain",
+    "Belledonne", "Capcir Puymorens", "Cerdagne Canigou", "Chablais",
+    "Champsaur", "Chartreuse", "Cinto Rotondo", "Couserans", "Devoluy",
+    "Embrunais Parpaillon", "Grandes-Rousses", "Haut-Var Haut-Verdon",
+    "Haute-Ariege", "Haute-Bigorre", "Haute-Maurienne", "Haute-Tarentaise",
+    "Luchonnais", "Maurienne", "Mercantour", "Mont-Blanc", "Oisans",
+    "Orlu St-Barthelemy", "Pays-Basque", "Pelvoux", "Queyras",
+    "Renoso Incudine", "Thabor", "Ubaye", "Vanoise", "Vercors",
+)  # fmt: skip
+
+
+def test_every_archive_massif_name_resolves(settings: Any) -> None:
+    """Each of the archive's names gives a code, all 35 distinct and configured."""
+    from apps.ingest.runs import _archive_candidate
+
+    codes = {
+        _archive_candidate(f"{_PREFIX}xml/{name}_20261112160300.xml", _COVERED)[0]
+        for name in _ARCHIVE_NAMES
+    }
+    assert None not in codes
+    assert len(codes) == 35
+    assert codes == set(settings.METEOFRANCE_MASSIF_IDS)
