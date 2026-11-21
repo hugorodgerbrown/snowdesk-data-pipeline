@@ -130,6 +130,25 @@ class TestRouteAscentNullability:
 
 
 @pytest.mark.django_db
+class TestRouteTiming:
+    """``timing`` is null unless a timed upload wrote one (SNOW-751)."""
+
+    def test_timing_defaults_to_null(self) -> None:
+        """A route nothing timed holds no record."""
+        route = RouteFactory.create()
+        route.refresh_from_db()
+        assert route.timing is None
+
+    def test_a_timed_route_keeps_its_record_and_offsets(self) -> None:
+        """The record and the fourth ordinate survive the write."""
+        route = RouteFactory.create(timed=True)
+        route.refresh_from_db()
+        assert route.timing is not None
+        assert route.timing["pauses"] == [[3000, 4200, 7.41, 46.11]]
+        assert [point[3] for point in route.points] == [0, 3600, 7200]
+
+
+@pytest.mark.django_db
 class TestRouteDuration:
     """duration is the elapsed span, and null when the file was untimed."""
 
@@ -150,7 +169,7 @@ class TestRouteDuration:
         """Half a fact is no duration.
 
         The parser will not produce this pairing (``_track_span`` returns
-        both or neither), but the columns are independently nullable and a
+        both ends or none), but the columns are independently nullable and a
         row can be written by hand, so the property does not assume it.
         """
         started_only = RouteFactory.create(
@@ -166,7 +185,7 @@ class TestRouteDuration:
         assert finished_only.duration is None
 
     def test_the_span_includes_the_stops(self) -> None:
-        """Elapsed, not moving: a pause counts (SNOW-751 is moving time)."""
+        """Elapsed, not moving: a pause counts; moving time is not stored."""
         route = RouteFactory.create(
             started_at=datetime.datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
             finished_at=datetime.datetime(2026, 3, 14, 16, 0, tzinfo=UTC),

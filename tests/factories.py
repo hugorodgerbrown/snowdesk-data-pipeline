@@ -80,6 +80,7 @@ from apps.trips.models import Trip, TripParticipant
 from apps.weather.models import Weather
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
+from track.timing import strip_time
 
 # A small representative Alpine bbox (roughly Valais) used as
 # MicroRegionFactory's ``basemap_download`` default — SNOW-521's rework
@@ -1037,10 +1038,10 @@ def _stored_render(o: Any) -> dict[str, Any]:
 
     Built from the row's own points and terrain, so a test that passes a
     ``slope_samples`` gets a route or trip whose stored drawing matches it,
-    as every real write path guarantees.
+    as every real write path guarantees. Time-free, as theirs is (SNOW-751).
     """
     return build_track_render(
-        o.points,
+        strip_time(o.points),
         getattr(o, "slope_samples", None),
         ascent_m=o.ascent_m,
         descent_m=o.descent_m,
@@ -1080,12 +1081,45 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
     background sampling landing. A test that needs a sampled route passes
     a record of the shape
     ``apps.routes.services.slope_segments.build_slope_samples`` returns.
+
+    The ``timed`` trait (SNOW-751) gives each point its ``t`` across the
+    two-hour span, and a timing record holding one 20-minute stop, the
+    shape a timed upload has. The default row keeps three-ordinate points
+    and a null ``timing``: the started/finished pair alone is what every
+    route uploaded between SNOW-750 and SNOW-751 holds.
     """
 
     class Meta:
         """Factory metadata."""
 
         model = Route
+
+    class Params:
+        """Traits for common variations."""
+
+        timed = factory.Trait(
+            points=factory.LazyFunction(
+                lambda: [
+                    [7.4, 46.1, 1500.0, 0],
+                    [7.41, 46.11, 1550.0, 3600],
+                    [7.42, 46.12, 1600.0, 7200],
+                ]
+            ),
+            timing=factory.LazyFunction(
+                lambda: {
+                    "v": 1,
+                    "grain": {
+                        "radius_m": 30,
+                        "pause_s": 120,
+                        "join_s": 120,
+                        "gap_s": 60,
+                    },
+                    "paused_s": 1200,
+                    "pauses": [[3000, 4200, 7.41, 46.11]],
+                    "gaps": [],
+                }
+            ),
+        )
 
     user = factory.SubFactory(UserFactory)
     name = factory.Sequence(lambda n: f"Route {n}")

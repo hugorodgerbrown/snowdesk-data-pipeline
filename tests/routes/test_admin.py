@@ -65,6 +65,22 @@ class TestRouteAdminRegistration:
         assert "bounds" in registered.readonly_fields
         # SNOW-1309: built by the one writer, never typed.
         assert "track_render" in registered.readonly_fields
+        # SNOW-751: worked out from a file that is not kept.
+        assert "timing" in registered.readonly_fields
+
+    @pytest.mark.django_db
+    def test_a_timed_route_renders_its_timing_read_only(
+        self, admin_client: Any
+    ) -> None:
+        """The change page shows the record as text, not an input."""
+        route = RouteFactory.create(timed=True)
+        response = admin_client.get(
+            reverse("admin:routes_route_change", args=[route.pk])
+        )
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert 'name="timing"' not in body
+        assert "paused_s" in body
 
     def test_search_fields_includes_user_email(self) -> None:
         """search_fields includes user__email for lookup by email."""
