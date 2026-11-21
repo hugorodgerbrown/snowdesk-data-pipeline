@@ -293,6 +293,8 @@ interface Window {
   pwaRoutesOverlay: any;
   /** static/js/route_rail_core.js — rail one's ticks, figures and leg fills. */
   pwaRouteRailCore: any;
+  /** static/js/route_edit_core.js — the route edit's cut, snap and figures (SNOW-1536). */
+  pwaRouteEditCore: any;
   /** static/js/aspect_wheel_core.js — the aspect wheel's state and SVG. */
   pwaAspectWheelCore: any;
   /** static/js/route_point_card_core.js — the point card's words and gradient. */
@@ -387,6 +389,14 @@ interface Window {
   pwaRouteRail: any;
   /** static/js/route_point_card.js — the point card on the map; attach/detach. */
   pwaRoutePointCard: any;
+  /** static/js/route_edit.js — remove a route's start or its end (SNOW-1536). */
+  pwaRouteEdit: {
+    start(context: { feature: any; index?: number | null }): boolean;
+    cancel(): void;
+    active(): boolean;
+    moveCutToIndex(index: number): void;
+    restore(uuid: string): void;
+  };
   /** static/js/route_leader.js — the leader line from the map to the rails. */
   pwaRouteLeader: any;
   /** static/js/map.js — the route cursor's screen point on the map. */

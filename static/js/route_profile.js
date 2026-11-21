@@ -37,6 +37,14 @@
  *                  — the sample under a viewport x on the lane, clamped
  *                    to the route; null before a draw with legs, or while
  *                    the lane has no width
+ *     view.edit(state)
+ *                  — draw an edit over the lane (SNOW-1536), or clear it
+ *                    with null: `{side, boundary, snapped, changeovers}`,
+ *                    the part `side` removes hatched in the cut's red
+ *                    with its outline red, the cut line and its handle at
+ *                    `boundary` (filled while `snapped`), and a dot on
+ *                    the outline at each changeover. route_edit.js is the
+ *                    caller; draw() clears it, so it draws again after
  *     view.lane    — the lane's <svg>, for the caller's pointer handlers
  *
  *   read(feature) → {profile, legs, slope, sampleCount, spanM}
@@ -58,6 +66,8 @@
   var SVG_NS = 'http://www.w3.org/2000/svg';
   /** The space between the cursor line and its figures, px: clear of the dot. */
   var READOUT_GAP_PX = 9;
+  /** Lanes mounted so far, which numbers each one's hatch pattern. */
+  var mountCount = 0;
 
   /**
    * Create one SVG element with attributes.
@@ -155,6 +165,8 @@
     var sampleCount = 0;
     /** The route's length a point's distance is a share of. */
     var spanM = 0;
+    /** This lane's own hatch pattern id: two lanes may share a page. */
+    var hatchId = 'route-edit-hatch-' + (mountCount += 1);
 
     /**
      * Draw the lane: the leg fills, the outline, the tick marks, and the
@@ -174,6 +186,8 @@
       spanM = nextSpanM;
       lane.replaceChildren();
       ticksEl.replaceChildren();
+      editMarks.forEach(function (el) { el.remove(); });
+      editMarks = [];
       lane.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
       lane.setAttribute('aria-label', interpolate(strings['lane-label'], { name: name }));
 
@@ -337,7 +351,122 @@
       return Math.min(sampleCount - 1, Math.max(0, at));
     }
 
-    return Object.freeze({ draw: draw, cursor: cursor, indexAt: indexAt, lane: lane });
+    /** The edit's HTML marks over the lane: the handle and the dots. */
+    var editMarks = [];
+
+    /**
+     * Draw an edit over the lane (SNOW-1536), or clear it.
+     *
+     * The removed part is the profile's own fill and outline between the
+     * cut and the end it removes, hatched and stroked in the cut's red
+     * (static/css/map.css). The handle and the changeover dots are HTML
+     * over the lane, for the readout's reason: the lane is stretched.
+     *
+     * @param {?{side: string, boundary: number, snapped: ?Object,
+     *   changeovers: Array<{boundary: number}>}} state
+     */
+    function edit(state) {
+      lane.querySelectorAll('[data-route-edit-mark]').forEach(function (el) { el.remove(); });
+      editMarks.forEach(function (el) { el.remove(); });
+      editMarks = [];
+      if (!state || !(sampleCount > 0) || !profile || !profile.hasElevation) return;
+      var core = self.pwaRouteRailCore;
+      var box = core.BOX;
+      var from = state.side === 'start' ? 0 : state.boundary;
+      var to = state.side === 'start' ? state.boundary : sampleCount;
+      var startD = (from / sampleCount) * profile.distanceM;
+      var endD = (to / sampleCount) * profile.distanceM;
+
+      if (!lane.querySelector('[data-route-edit-hatch]')) {
+        var defs = svgEl('defs', { 'data-route-edit-hatch': '' });
+        var pattern = svgEl('pattern', {
+          id: hatchId,
+          patternUnits: 'userSpaceOnUse',
+          width: '8',
+          height: '8',
+          patternTransform: 'rotate(45)',
+        });
+        pattern.appendChild(svgEl('line', {
+          x1: '0', y1: '0', x2: '0', y2: '8', class: 'route-edit-hatch-line',
+        }));
+        defs.appendChild(pattern);
+        lane.insertBefore(defs, lane.firstChild);
+      }
+
+      var removed = core.legPaths(
+        profile,
+        [{ i: 0, from: from, to: to - 1, climbing: false }],
+        sampleCount,
+        box,
+      );
+      if (removed.legs.length) {
+        lane.appendChild(svgEl('path', {
+          d: removed.legs[0].d,
+          'data-route-edit-mark': '',
+          class: 'route-edit-removed',
+          fill: 'url(#' + hatchId + ')',
+          'pointer-events': 'none',
+        }));
+      }
+      /** @param {number} d */
+      var x = function (d) { return ((d / profile.distanceM) * box.width).toFixed(2); };
+      profile.runs.forEach(function (run) {
+        var piece = core.clipRun(run, startD, endD);
+        if (piece.length < 2) return;
+        var d = piece.map(function (p, i) {
+          return (i === 0 ? 'M' : 'L') + x(p.d) + ' ' + core.profileY(profile, p.d, box).toFixed(2);
+        }).join(' ');
+        lane.appendChild(svgEl('path', {
+          d: d,
+          'data-route-edit-mark': '',
+          class: 'route-edit-removed-line',
+          fill: 'none',
+          'vector-effect': 'non-scaling-stroke',
+          'pointer-events': 'none',
+        }));
+      });
+      var cutX = ((state.boundary / sampleCount) * box.width).toFixed(2);
+      lane.appendChild(svgEl('line', {
+        'data-route-edit-mark': '',
+        class: 'route-edit-cut-line',
+        x1: cutX,
+        x2: cutX,
+        y1: '0',
+        y2: String(box.height),
+        'vector-effect': 'non-scaling-stroke',
+        'pointer-events': 'none',
+      }));
+
+      var holder = lane.parentElement;
+      if (!holder) return;
+      (state.changeovers || []).forEach(function (point) {
+        var share = point.boundary / sampleCount;
+        var y = core.profileY(profile, share * profile.distanceM, box);
+        if (y === null) return;
+        var dot = document.createElement('span');
+        dot.className = 'route-edit-changeover';
+        dot.setAttribute('data-route-edit-changeover', '');
+        dot.style.left = (share * 100).toFixed(3) + '%';
+        dot.style.top = ((y / box.height) * 100).toFixed(3) + '%';
+        holder.appendChild(dot);
+        editMarks.push(dot);
+      });
+      var handle = document.createElement('span');
+      handle.className = 'route-edit-handle';
+      handle.setAttribute('data-route-edit-handle', '');
+      handle.toggleAttribute('data-snapped', !!state.snapped);
+      handle.style.left = ((state.boundary / sampleCount) * 100).toFixed(3) + '%';
+      holder.appendChild(handle);
+      editMarks.push(handle);
+    }
+
+    return Object.freeze({
+      draw: draw,
+      cursor: cursor,
+      indexAt: indexAt,
+      edit: edit,
+      lane: lane,
+    });
   }
 
   self.pwaRouteProfile = Object.freeze({

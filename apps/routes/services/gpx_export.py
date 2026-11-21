@@ -43,6 +43,13 @@ neighbouring value would invent terrain. This mirrors what
 ``elevation_profile_core.js`` does on the same nulls — break the line
 rather than bridge it.
 
+**An edited route says so** (SNOW-1536). Once its owner has removed its
+start or its end, the stored points are a cut of what was stored at
+upload, so the "simplified from N in the source file" claim would compare
+the kept part with the whole file. The ``<desc>`` says it was edited, how
+many of the points stored at upload were kept, and states the source
+count against those, not against the cut.
+
 Everything here is pure: it takes a ``Route`` and returns a string. Nothing
 writes to disk, and the admin action that calls it streams the result.
 """
@@ -51,7 +58,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 # ``escape`` is a pure string function — it replaces &, < and > and parses
 # nothing. The defusedxml rule fires on any ``xml.*`` import because the
@@ -113,6 +120,37 @@ def _is_timed(route: "Route") -> bool:
     )
 
 
+def _edited_parts(
+    route: "Route", original: dict[str, Any], *, timed: bool
+) -> list[str]:
+    """Return the ``<desc>`` sentences an upload its owner cut adds (SNOW-1536).
+
+    Args:
+        route: The edited route.
+        original: Its ``Route.original``.
+        timed: Whether its kept points carry their own time (SNOW-751).
+
+    Returns:
+        How much of the stored track was kept, then what its times are.
+
+    """
+    parts = [
+        f"Edited in Snowdesk: its owner removed its start or its end, "
+        f"keeping {route.point_count} of the {int(original['point_count'])} "
+        "points stored at upload."
+    ]
+    if timed:
+        # SNOW-751: the kept points were re-based, so started_at is the
+        # first kept point's own time and every <time> is still true.
+        parts.append("Its times start at the first point kept.")
+    elif original.get("started_at"):
+        parts.append(
+            "The recording's start and finish times are left out: they "
+            "are not known for the part kept."
+        )
+    return parts
+
+
 def _describe(route: "Route") -> str:
     """Return the ``<desc>`` text that keeps the file from passing as the upload.
 
@@ -128,13 +166,22 @@ def _describe(route: "Route") -> str:
         The description text, unescaped.
 
     """
+    # SNOW-1536: the owner removed its start or its end in the app. A route
+    # restored to the whole line keeps its ``original`` but is the upload
+    # again, so it is described as one. Imported here, as terrain_points is
+    # below: the edit service imports the models this module sits beside.
+    from apps.routes.services.edits import is_trimmed  # noqa: PLC0415
+
+    original = route.original if is_trimmed(route) else None
+    edited = original is not None
+    edited_note = " Its owner has since removed its start or its end." if edited else ""
     if route.source == "SKI_TOUR":
         # SNOW-1278: a copy of an SAC tour's line, credited to its source.
         return (
             f"Copied in Snowdesk (route {route.uuid}) from SAC ski tour "
             f"{route.ski_tour_uuid}, as swisstopo publishes it (© swisstopo). "
             "Heights are the terrain model's wherever it covers the route; "
-            "there are no recorded heights or timestamps."
+            f"there are no recorded heights or timestamps.{edited_note}"
         )
     if route.source == "DRAWN":
         # SNOW-1255: there was never a file, so the upload's three claims do
@@ -144,27 +191,37 @@ def _describe(route: "Route") -> str:
             f"Drawn on the map in Snowdesk (route {route.uuid}): "
             f"{route.point_count} waypoints joined by straight lines. Heights "
             "are the terrain model's wherever it covers the route; there are "
-            "no recorded heights or timestamps."
+            f"no recorded heights or timestamps.{edited_note}"
         )
     parts = [
         f"Reconstituted from Snowdesk stored points (route {route.uuid}).",
         "The uploaded file was parsed and discarded at ingest; this is not it.",
     ]
-    if route.source_point_count is None:
+    stored_count = route.point_count
+    timed = _is_timed(route)
+    source_count = route.source_point_count
+    if original is not None:
+        # The source count describes the points stored at upload, which the
+        # original holds (a cut clears the row's own, SNOW-1536); the kept
+        # part is said to be a part of them.
+        stored_count = int(original["point_count"])
+        source_count = original.get("source_point_count")
+        parts += _edited_parts(route, original, timed=timed)
+    if source_count is None:
         parts.append(
-            f"{route.point_count} points stored; the source count was not "
+            f"{stored_count} points stored; the source count was not "
             "recorded for this route."
         )
-    elif route.source_point_count > route.point_count:
+    elif source_count > stored_count:
         parts.append(
-            f"{route.point_count} points stored, simplified from "
-            f"{route.source_point_count} in the source file."
+            f"{stored_count} points stored, simplified from "
+            f"{source_count} in the source file."
         )
     else:
         parts.append(
-            f"{route.point_count} points, the source file's own count — not simplified."
+            f"{stored_count} points, the source file's own count — not simplified."
         )
-    if not _is_timed(route):
+    if not timed:
         parts.append("Per-point timestamps are not stored and are absent here.")
     return " ".join(parts)
 

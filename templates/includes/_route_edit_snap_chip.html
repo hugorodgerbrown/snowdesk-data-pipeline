@@ -1,0 +1,40 @@
+{% comment %}
+includes/_route_edit_snap_chip.html — where an edit's cut has snapped to
+(SNOW-1536).
+
+The route edit panel's cut moves freely along the profile until it comes
+within 150 m of a changeover — the top of a climb, the bottom of a
+descent — and then locks onto it (static/js/route_edit_core.js `snap`).
+This chip says so, in the cut's own red, under the profile, with a tick:
+"Snapped to the top of the climb". While the cut is free the panel's hint
+stands in its place (includes/_route_edit_panel.html), so the line under
+the profile never changes height.
+
+Rendered once, hidden, and filled by static/js/route_edit.js, which writes
+the text into `[data-route-edit-snap-text]` and shows the chip.
+
+Context:
+    text   : str, optional — the copy, for the component library; the
+             map writes its own.
+    static : bool, optional — render it shown, for the component library.
+{% endcomment %}
+<span
+    data-route-edit-snap
+    {% if not static %}hidden{% endif %}
+    class="inline-flex items-center gap-1.5 rounded-pill bg-route-cut-bg py-0.5 pr-2.5 pl-2 text-xs font-semibold text-route-cut"
+>
+    <svg
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+    >
+        <path d="M5 12l5 5 9-10" />
+    </svg>
+    <span data-route-edit-snap-text>{{ text|default:"" }}</span>
+</span>

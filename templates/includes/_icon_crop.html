@@ -1,0 +1,30 @@
+{% comment %}
+templates/includes/_icon_crop.html — the trim glyph: two crop corners
+(SNOW-1536).
+
+The route panel's "Edit route" item (includes/_route_rail_menu_items.html):
+an edit that keeps part of the route and drops its ends, as a crop keeps
+part of a picture.
+
+Stroke width 2, the house idiom for every glyph (see _icon_pencil.html).
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 17, the
+            design's row-action glyph size.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:17 }}"
+    height="{{ size|default:17 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <path d="M6 3v12a3 3 0 0 0 3 3h12" />
+    <path d="M18 21V9a3 3 0 0 0-3-3H3" />
+</svg>

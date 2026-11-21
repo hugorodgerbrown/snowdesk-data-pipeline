@@ -81,6 +81,7 @@ from apps.weather.models import Weather
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
 from track.timing import strip_time
+from track.trim import line_length_m
 
 # A small representative Alpine bbox (roughly Valais) used as
 # MicroRegionFactory's ``basemap_download`` default — SNOW-521's rework
@@ -1048,6 +1049,35 @@ def _stored_render(o: Any) -> dict[str, Any]:
     )
 
 
+def _edited_original(o: Any) -> dict[str, Any]:
+    """The ``Route.original`` of a factory row whose start was removed.
+
+    SNOW-1536. The row's own points with one more ahead of them, about
+    1.3 km down the valley: the stretch the owner cut off. ``kept`` is the
+    row's own points along that original, as ``edits.snapshot`` and a cut
+    would have written them.
+    """
+    points = [[7.39, 46.09, 1450.0], *o.points]
+    length_m = line_length_m(points)
+    return {
+        "v": 1,
+        "points": points,
+        "length_m": length_m,
+        "distance_m": o.distance_m + 1300.0,
+        "ascent_m": (o.ascent_m or 0.0) + 50.0,
+        "descent_m": o.descent_m,
+        "started_at": "2026-03-13T08:30:00+00:00",
+        "finished_at": "2026-03-13T11:00:00+00:00",
+        "point_count": len(points),
+        "source_point_count": o.source_point_count,
+        "bounds": [7.39, 46.09, 7.42, 46.12],
+        "crossed_regions": None,
+        "slope_samples": None,
+        "timing": None,
+        "kept": [length_m - line_length_m(o.points), length_m],
+    }
+
+
 class RouteFactory(factory.django.DjangoModelFactory[Route]):
     """Factory for Route instances (SNOW-685).
 
@@ -1087,6 +1117,9 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
     shape a timed upload has. The default row keeps three-ordinate points
     and a null ``timing``: the started/finished pair alone is what every
     route uploaded between SNOW-750 and SNOW-751 holds.
+
+    The ``edited`` trait (SNOW-1536) gives the row an ``original``: the
+    same track with a stretch ahead of it that its owner removed.
     """
 
     class Meta:
@@ -1120,6 +1153,8 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
                 }
             ),
         )
+
+        edited = factory.Trait(original=factory.LazyAttribute(_edited_original))
 
     user = factory.SubFactory(UserFactory)
     name = factory.Sequence(lambda n: f"Route {n}")

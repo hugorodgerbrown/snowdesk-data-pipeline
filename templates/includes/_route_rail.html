@@ -83,6 +83,14 @@ owner actions, so a pending share or an SAC tour not yet saved keeps
 Centre alone. A Terrain item led them and opened the route detail sheet
 until SNOW-1095 removed both.
 
+EDITING (SNOW-1536). The menu's Edit route swaps the panel's header,
+profile, hint, point header and terrain data for the EDIT PANEL
+(includes/_route_edit_panel.html, below them): static/js/route_rail.js
+marks the panel `data-route-rail-editing` and static/js/route_edit.js
+fills the edit panel; static/css/map.css hides the rest while the mark
+holds. Removing, Cancel, the edit panel's × and Escape all end it and
+bring the panel back, redrawn for the route as it now is.
+
 ITS OWN CLOSE, BECAUSE ITS LIFETIME IS ITS OWN. The rail opens on a tap
 and is not a map sheet, so it cannot borrow a sheet's dismissal. The × beside the menu is the one control
 for it, the sheet header's × drawn the same way, and it always closes the
@@ -285,7 +293,10 @@ Context:
             </div>
         </dl>
     {% endif %}
-    {# The CSRF token the rail's Share, Rename and Delete posts carry.   #}
+    {# SNOW-1536: removing the route's start or its end. Hidden until the #}
+    {# menu's Edit route; static/js/route_edit.js fills it.               #}
+    {% include "includes/_route_edit_panel.html" only %}
+    {# The CSRF token the rail's Share, Rename, Delete and edit posts carry. #}
     <form data-route-rail-csrf hidden>
         {% csrf_token %}
     </form>

@@ -108,6 +108,25 @@ class TestRouteOrdering:
 
 
 @pytest.mark.django_db
+class TestRouteOriginal:
+    """SNOW-1536: ``original`` is null until the owner's first edit."""
+
+    def test_a_new_route_has_no_original(self) -> None:
+        """Never edited: null, which is the map's ``edited`` false."""
+        route = RouteFactory.create()
+        route.refresh_from_db()
+        assert route.original is None
+
+    def test_the_edited_trait_stores_the_pre_edit_route(self) -> None:
+        """The original holds more than the route, and where it is in it."""
+        route = RouteFactory.create(edited=True)
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["points"][1:] == route.points
+        assert route.original["kept"][0] > 0
+
+
+@pytest.mark.django_db
 class TestRouteAscentNullability:
     """ascent_m distinguishes "no elevation data" from "flat"."""
 

@@ -321,3 +321,25 @@ class TestDataAttributes:
         """data-kind equals the kind parameter."""
         html = render({"kind": kind, "body": "Test."})
         assert f'data-kind="{kind}"' in html
+
+
+# ---------------------------------------------------------------------------
+# Action slot (SNOW-1536)
+# ---------------------------------------------------------------------------
+
+
+class TestActionSlot:
+    """``action_slot`` emits the hidden button map_sheet.js labels."""
+
+    def test_action_slot_emits_a_hidden_action_button(self) -> None:
+        """One unlabelled, hidden ``[data-toast-action]`` button."""
+        html = render({"kind": "warning", "message": "", "action_slot": True})
+        button = re.search(r"<button[^>]*data-toast-action[^>]*>", html)
+
+        assert button is not None
+        assert "hidden" in button.group(0)
+        assert 'type="button"' in button.group(0)
+
+    def test_no_action_slot_by_default(self) -> None:
+        """Every other toast is unchanged."""
+        assert "data-toast-action" not in render({"kind": "warning", "message": "x"})

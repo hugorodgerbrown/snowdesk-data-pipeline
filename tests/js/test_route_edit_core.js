@@ -1,0 +1,211 @@
+/*
+ * tests/js/test_route_edit_core.js — the route edit panel's pure half
+ * (static/js/route_edit_core.js, SNOW-1536).
+ *
+ * Which end the panel opens on, where the cut opens, the changeovers read
+ * off the legs, the clamp that always removes and keeps something, the
+ * 150 m snap and what it refuses, the cut's metres for the server, the
+ * Removing / Keeping figures (climb and descent summed, never netted, an
+ * unknown for a stretch with no height), and the removed part of the line
+ * the map draws dashed.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import '../../static/js/elevation_profile_core.js';
+import '../../static/js/route_edit_core.js';
+
+const core = self.pwaRouteEditCore;
+const { readProfile } = self.pwaElevationProfileCore;
+
+/** Legs of a 40-segment route: climb 0–9, descend 10–29, climb 30–39. */
+const LEGS = [
+  { i: 1, from: 0, to: 9, climbing: true },
+  { i: 2, from: 10, to: 29, climbing: false },
+  { i: 3, from: 30, to: 39, climbing: true },
+];
+
+/**
+ * A meridian track of `count` points 0.001° apart (~111 m), its heights
+ * from `heights`.
+ *
+ * @param {Array<?number>} heights
+ * @returns {Array<Array<?number>>}
+ */
+function meridian(heights) {
+  return heights.map((e, i) => [7, 46 + i * 0.001, e]);
+}
+
+describe('initialSide', () => {
+  it('offers the end nearer the point', () => {
+    expect(core.initialSide(5, 40)).toBe('start');
+    expect(core.initialSide(30, 40)).toBe('end');
+  });
+
+  it('offers the start with no point', () => {
+    expect(core.initialSide(null, 40)).toBe('start');
+  });
+});
+
+describe('initialBoundary', () => {
+  it('opens at the placed point', () => {
+    expect(core.initialBoundary(12, 40)).toBe(12);
+  });
+
+  it('opens 15% along with no point', () => {
+    expect(core.initialBoundary(null, 40)).toBe(6);
+  });
+});
+
+describe('changeovers', () => {
+  it('names the top of each climb and the bottom of each descent', () => {
+    expect(core.changeovers(LEGS)).toEqual([
+      { boundary: 10, kind: 'top' },
+      { boundary: 30, kind: 'bottom' },
+    ]);
+  });
+
+  it('has none for one leg or none', () => {
+    expect(core.changeovers([LEGS[0]])).toEqual([]);
+    expect(core.changeovers([])).toEqual([]);
+  });
+});
+
+describe('clampBoundary', () => {
+  it('always removes a segment and keeps 100 m, a metre to spare', () => {
+    // 40 segments over 1000 m: keeping 101 m means a cut at 875 m or less
+    // from the start, or at 125 m or more from the end.
+    expect(core.clampBoundary(0, 40, 'start', 1000)).toBe(1);
+    expect(core.clampBoundary(40, 40, 'start', 1000)).toBe(35);
+    expect(core.clampBoundary(0, 40, 'end', 1000)).toBe(5);
+    expect(core.clampBoundary(40, 40, 'end', 1000)).toBe(39);
+  });
+
+  it('rounds a fractional boundary', () => {
+    expect(core.clampBoundary(12.4, 40, 'start', 1000)).toBe(12);
+  });
+
+  it('measures the real length, not the segments, for a short last one', () => {
+    // 1,017 m is 41 segments, the last 17 m. Four segments from boundary
+    // 37 would keep only 92 m; the clamp stops at 36, which keeps 117 m.
+    expect(core.clampBoundary(40, 41, 'start', 1017)).toBe(36);
+    expect(1017 - core.cutMetres(36, 1017)).toBeGreaterThanOrEqual(core.MIN_KEPT_M);
+    expect(core.clampBoundary(0, 41, 'end', 1017)).toBe(5);
+    expect(core.cutMetres(5, 1017)).toBeGreaterThanOrEqual(core.MIN_KEPT_M);
+    expect(core.clampBoundary(41, 41, 'end', 1017)).toBe(40);
+  });
+
+  it('has no cut for a route too short to keep 100 m', () => {
+    expect(core.clampBoundary(2, 5, 'start', 110)).toBeNull();
+    expect(core.canEdit(5, 110)).toBe(false);
+    expect(core.canEdit(6, 130)).toBe(true);
+  });
+});
+
+describe('snap', () => {
+  // 40 segments over 1000 m: 25 m a boundary, so 150 m is six of them.
+  const points = core.changeovers(LEGS);
+
+  it('locks onto a changeover within 150 m', () => {
+    expect(core.snap(15, points, 40, 1000, 'start', 1000)).toEqual({
+      boundary: 10,
+      snapped: { boundary: 10, kind: 'top' },
+    });
+  });
+
+  it('moves freely beyond 150 m', () => {
+    expect(core.snap(20, points, 40, 1000, 'start', 1000)).toEqual({ boundary: 20, snapped: null });
+  });
+
+  it('takes the nearer of two', () => {
+    expect(core.snap(26, points, 40, 1000, 'end', 1000).snapped).toEqual({
+      boundary: 30,
+      kind: 'bottom',
+    });
+  });
+
+  it('never snaps to a changeover that would keep less than 100 m', () => {
+    // A top at boundary 37 of the 1,017 m route keeps 92 m from the start.
+    const top = [{ boundary: 37, kind: 'top' }];
+    expect(core.snap(36, top, 41, 1017, 'start', 1017)).toEqual({ boundary: 36, snapped: null });
+    // From the end it keeps 925 m, and the snap takes it.
+    expect(core.snap(36, top, 41, 1017, 'end', 1017).snapped).toEqual(top[0]);
+  });
+
+  it('refuses a changeover the side cannot cut at', () => {
+    const edge = [{ boundary: 39, kind: 'top' }];
+    expect(core.snap(37, edge, 40, 1000, 'start', 1000).snapped).toBeNull();
+  });
+});
+
+describe('boundaryAt and cutMetres', () => {
+  it('reads the nearest boundary off a share of the lane', () => {
+    expect(core.boundaryAt(0.26, 40)).toBe(10);
+    expect(core.boundaryAt(-1, 40)).toBe(0);
+    expect(core.boundaryAt(2, 40)).toBe(40);
+  });
+
+  it('places a boundary at the walk stride, inside the line', () => {
+    expect(core.cutMetres(10, 1000)).toBe(250);
+    expect(core.cutMetres(50, 1000)).toBe(1000);
+  });
+});
+
+describe('climbBetween', () => {
+  const profile = readProfile(meridian([1000, 1100, 1050, 1200]));
+  const leg = profile.runs[0][1].d;
+
+  it('sums every rise and every drop, never netted', () => {
+    const climb = core.climbBetween(profile, 0, profile.distanceM);
+    expect(climb.ascentM).toBeCloseTo(250);
+    expect(climb.descentM).toBeCloseTo(50);
+  });
+
+  it('interpolates both ends', () => {
+    const climb = core.climbBetween(profile, leg / 2, leg * 1.5);
+    expect(climb.ascentM).toBeCloseTo(50);
+    expect(climb.descentM).toBeCloseTo(25);
+  });
+
+  it('is unknown, not flat, where there is no height', () => {
+    const flat = readProfile(meridian([null, null, null]));
+    expect(core.climbBetween(flat, 0, flat.distanceM)).toEqual({ ascentM: null, descentM: null });
+  });
+});
+
+describe('split', () => {
+  const profile = readProfile(meridian([1000, 1100, 1050, 1200, 1150]));
+
+  it('removes the front when removing the start', () => {
+    const { removing, keeping } = core.split(profile, 2, 4, 2000, 'start');
+    expect(removing.distanceM).toBeCloseTo(1000);
+    expect(keeping.distanceM).toBeCloseTo(1000);
+    expect(removing.ascentM).toBeCloseTo(100);
+    expect(removing.descentM).toBeCloseTo(50);
+    expect(keeping.ascentM).toBeCloseTo(150);
+    expect(keeping.descentM).toBeCloseTo(50);
+  });
+
+  it('removes the back when removing the end', () => {
+    const { removing, keeping } = core.split(profile, 1, 4, 2000, 'end');
+    expect(removing.distanceM).toBeCloseTo(1500);
+    expect(keeping.distanceM).toBeCloseTo(500);
+  });
+});
+
+describe('sliceLine', () => {
+  const line = meridian([0, 0, 0, 0]);
+  const leg = readProfile(line).runs[0][1].d;
+
+  it('cuts between two distances, ends interpolated', () => {
+    const part = core.sliceLine(line, leg / 2, leg * 2);
+    expect(part).toHaveLength(3);
+    expect(part[0][1]).toBeCloseTo(46.0005, 6);
+    expect(part[2][1]).toBeCloseTo(46.002, 6);
+  });
+
+  it('answers nothing for an empty window or a short line', () => {
+    expect(core.sliceLine(line, 50, 50)).toEqual([]);
+    expect(core.sliceLine([[7, 46]], 0, 10)).toEqual([]);
+  });
+});

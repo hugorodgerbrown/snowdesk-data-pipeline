@@ -303,6 +303,49 @@ describe('attach — click-outside', () => {
   });
 });
 
+describe('a toast with an action (SNOW-1536)', () => {
+  const ACTION_HTML = TOAST_HTML.replace(
+    '<span data-toast-body></span>',
+    '<span data-toast-body></span><button type="button" data-toast-action hidden></button>',
+  );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('labels and shows the button, and a press hides the toast and runs it once', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = ACTION_HTML;
+    const toast = document.getElementById('map-sheet-toast');
+    const button = toast.querySelector('[data-toast-action]');
+    const onPress = vi.fn();
+
+    window.MapSheet.toast('Start removed', { action: { label: 'Undo', onPress } });
+
+    expect(button.hidden).toBe(false);
+    expect(button.textContent).toBe('Undo');
+    button.click();
+    button.click();
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(toast.classList.contains('hidden')).toBe(true);
+  });
+
+  it('hides the button again for the next message without one', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = ACTION_HTML;
+    const toast = document.getElementById('map-sheet-toast');
+    const onPress = vi.fn();
+
+    window.MapSheet.toast('Start removed', { action: { label: 'Undo', onPress } });
+    window.MapSheet.toast('Could not save this pin on this device.');
+
+    const button = toast.querySelector('[data-toast-action]');
+    expect(button.hidden).toBe(true);
+    button.click();
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
 describe('toast', () => {
   it('reveals the shared toast with the message and hides it after 6s', () => {
     vi.useFakeTimers();

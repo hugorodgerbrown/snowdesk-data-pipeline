@@ -11,6 +11,15 @@ THE ROUTES ROW'S ORDER. Plan a trip → Share → rule → Rename → Delete,
 exactly routes/partials/_route_row_menu_items.html's: design-system rule
 4 puts an action where the user already learned it is, and the rail
 offers the same four things for the same route. Destructive stays last.
+
+EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536) sit between Share and Rename,
+the two that change the route itself beside the one that renames it. Edit
+route opens the edit panel (includes/_route_edit_panel.html) to remove the
+route's start or its end; Restore original shows only once the route has
+been edited (the feature's ``edited``) and puts the route back as it was
+first stored. Both are the rail's alone: the routes row does not edit a
+route, it has no profile to cut it on. Both need the network, so
+static/js/route_rail.js disables them offline.
 The rail's own first item, Terrain, opened the route detail sheet until
 SNOW-1095 removed both.
 
@@ -78,6 +87,28 @@ holds one, named in the heading beside the trigger.
     </button>
 </li>
 <li data-route-rail-owner aria-hidden="true" class="my-1 border-t border-border"></li>
+<li data-route-rail-owner role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-route-rail-edit
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+        {% include "includes/_icon_crop.html" only %}
+        {% trans "Edit route" %}
+    </button>
+</li>
+<li data-route-rail-owner data-route-rail-edited role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-route-rail-restore
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+        {% include "includes/_icon_undo.html" with size=17 only %}
+        {% trans "Restore original" %}
+    </button>
+</li>
 <li data-route-rail-owner role="none">
     <button
         type="button"

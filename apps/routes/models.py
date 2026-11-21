@@ -180,6 +180,17 @@ class Route(BaseModel):
     per segment even though the map collapses them to one treatment,
     because the module's contract is that a reason is never reduced to a
     null and SNOW-911 and SNOW-839 read the same record.
+
+    ``original`` (SNOW-1536) is the route before its owner first removed
+    its start or its end in the app. An edit rewrites ``points`` and the
+    figures from it; ``original`` keeps what they were, so every later
+    edit is a cut of the original rather than of the last cut, Undo is
+    one more cut, and Restore original puts it back. Written once and
+    never cleared: a Restore sets its ``kept`` to the whole line. Null
+    means the route was never edited — the ``edited`` the map reads. It is the stored,
+    simplified track, never the uploaded file: see
+    ``apps.routes.services.edits`` and
+    docs/decisions/an-edited-route-keeps-its-original.md.
     """
 
     class Source(models.TextChoices):
@@ -353,6 +364,20 @@ class Route(BaseModel):
             "slope_samples is written, and only read after (SNOW-1309). "
             "Null or an old 'v' means not built yet: readers build it in "
             "memory until rebuild_track_renders --commit runs."
+        ),
+    )
+    original = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The route as it was before its owner first removed its start "
+            "or its end (SNOW-1536): the stored points and the figures "
+            "they carried, plus 'kept', the stretch of them the route now "
+            "is, in metres along those points, which each edit moves. "
+            "Written on the first edit and never cleared: Restore original "
+            "rewrites the route from it and sets kept to the whole. Null "
+            "means never edited. Not the uploaded file, which is never "
+            "stored."
         ),
     )
 

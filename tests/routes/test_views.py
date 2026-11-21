@@ -1319,6 +1319,8 @@ class TestRoutesGeojsonShape:
             "descent_m": route.descent_m,
             "duration_s": 7200,
             "bounds": route.bounds,
+            # SNOW-1536: never edited, so the menu offers no Restore.
+            "edited": False,
             # SNOW-1255: how the route arrived. An upload carries no
             # ``estimate_s`` — only a drawn route is estimated.
             "source": "GPX",

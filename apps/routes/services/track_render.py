@@ -35,6 +35,16 @@ its no-terrain state is a NULL render (``cleared_terrain``), read by the
 tours layer as SAC's own stored line, because the order its line runs in
 is a guess from the summits until the terrain is walked (SNOW-1306).
 
+## The interim drawing (SNOW-1536)
+
+An edit that removes a route's start or its end clears its terrain, which
+must be walked again for the kept line, and the walk is queued. Until it
+lands the route is drawn by ``interim_render``: the pre-edit terrain
+geometry cut to the kept part, so the profile and the climb stay the
+terrain model's rather than falling back to the altimeter for a minute.
+``store_terrain`` replaces it when the walk is stored, as it replaces any
+render.
+
 ## Readers
 
 ``current_render`` answers the stored record when it is current. A missing
@@ -59,6 +69,7 @@ from track.render import (
     same_render,
 )
 from track.timing import strip_time
+from track.trim import cut_profile
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +211,39 @@ def store_terrain(
         slope_samples=record,
         track_render=obj.track_render,  # type: ignore[attr-defined]
         updated_at=timezone.now(),
+    )
+
+
+def interim_render(
+    geometry: list[list[float | None]], from_m: float, to_m: float
+) -> dict[str, Any]:
+    """Return the drawing an edited route shows until its walk lands.
+
+    Built from a terrain geometry cut to the kept window, with no slope
+    record: the line draws uncoloured and its legs and climb read the
+    model's heights the geometry carries. The ``slope`` key is absent, so
+    the map knows the route's terrain is still to come.
+
+    Args:
+        geometry: A render's ``geometry``, drawn from terrain.
+        from_m: Where the kept part starts, metres along it.
+        to_m: Where it ends.
+
+    Returns:
+        The record.
+
+    Raises:
+        track.trim.TrimError: When the window keeps nothing.
+
+    """
+    # A render's geometry is three-ordinate already; stripped all the same,
+    # so no ``t`` reaches the drawing or its fingerprint (SNOW-751).
+    profile = cut_profile(strip_time(geometry), from_m, to_m)
+    return build_track_render(
+        profile.geometry,
+        None,
+        ascent_m=profile.ascent_m,
+        descent_m=profile.descent_m,
     )
 
 

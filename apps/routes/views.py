@@ -34,6 +34,11 @@ plus one JSON endpoint the owner's Share button calls:
 - ``route_share_create`` (POST) — SNOW-764: mints a share link for one of
   the requesting user's own routes and returns its absolute URL.
 
+SNOW-1536 adds two JSON endpoints for the route panel's edit, owner-scoped
+like the rest: ``route_edit`` (POST) removes a route's start or its end,
+and ``route_restore`` (POST) puts the original back. Each answers the
+route's Feature, so the panel redraws from what the map will draw.
+
 SNOW-1255 adds the drawing half, behind the ``route_drawing`` waffle flag
 (404 for anyone the flag does not cover — the flag sits on every endpoint
 that MAKES a drawn route, and none of the surfaces that read one):
@@ -124,6 +129,12 @@ from apps.routes.services.drawn import (
     clean_name,
     clean_waypoints,
     draft_route,
+)
+from apps.routes.services.edits import (
+    EditResult,
+    RouteEditError,
+    edit_route,
+    restore_route,
 )
 from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.example import example_share
@@ -233,6 +244,15 @@ _MAPLIBRE_TILE_PX = 512.0
 # is auth-only, matching ``route_create``'s own limiter. Each call mints a
 # row, so the cap is what stops a scripted client filling the table.
 _SHARE_CREATE_RATE = "20/m"
+
+# SNOW-1536: an edit's budget, keyed on ``user`` as every owner write here
+# is. Each call rewrites one row and enqueues one terrain walk; a person
+# trying cuts, undoing and restoring makes a handful a minute.
+_EDIT_RATE = "30/m"
+
+# The fixed reply for an edit that cannot be made. The reason is logged,
+# never returned — the same rule ``route_create`` keeps for a parse error.
+_EDIT_REJECTED_MESSAGE = "That edit could not be made to this route."
 
 # The claim's budget. Keyed on ``user`` for the same reason the two above
 # are keyed the way they are — this endpoint is auth-only, so the account
@@ -426,6 +446,9 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
                 else None
             ),
             "bounds": route.bounds,
+            # SNOW-1536: whether the owner has removed its start or its end,
+            # which is what offers Restore original in the rail's menu.
+            "edited": route.original is not None,
             # SNOW-1255/1258: how the route arrived, and — for a drawn one,
             # which has no recording to time — the planning estimate. Never
             # in ``duration_s``: an estimate must not read as a record.
@@ -1418,6 +1441,143 @@ def route_share_claim(request: HttpRequest, token: str) -> HttpResponse:
 # ---------------------------------------------------------------------------
 # Full-page views
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Editing a route (SNOW-1536)
+# ---------------------------------------------------------------------------
+
+
+def _edited_response(result: EditResult) -> JsonResponse:
+    """Return an edit's or a Restore's answer: the route's Feature, re-read.
+
+    The Feature ``routes_geojson`` builds for the route as it now is, so
+    the rail redraws from exactly what the map will draw on its next
+    fetch, plus ``previous_kept`` — the window the route was before,
+    which Undo posts back as ``kept``. A foreign member of the Feature
+    (RFC 7946 §6.1), not a property, because it is about the request and
+    not the route.
+
+    Args:
+        result: The service's ``EditResult``.
+
+    Returns:
+        The JsonResponse.
+
+    """
+    route = result.route
+    feature = _with_sac(
+        _route_feature(route, {"uuid": str(route.uuid)}),
+        route,
+        _sac_tours_for([route]),
+    )
+    return JsonResponse({**feature, "previous_kept": result.previous_kept})
+
+
+@require_POST
+@ratelimit(key="user", rate=_EDIT_RATE, block=False)
+def route_edit(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Remove the start or the end of one of the user's routes (SNOW-1536).
+
+    JSON in, JSON out, and not under ``partials/``: the caller is the
+    route panel's ``fetch``, which redraws the rail from the Feature it
+    gets back. NOT ``@require_htmx`` — nothing is swapped into the page,
+    the same reason ``route_share_create`` gives.
+
+    Body, one of::
+
+        {"side": "start" | "end", "cut_m": 4600.0}
+        {"kept": [from_m, to_m]}
+
+    ``cut_m`` is metres along the route as it is now; ``kept`` is metres
+    along its original, as the last answer's ``previous_kept`` gave it —
+    what Undo sends. A ``kept`` that is the whole original restores it.
+    See ``apps.routes.services.edits``.
+
+    Response (200): the route's Feature, as ``routes_geojson`` draws it,
+    with ``previous_kept``.
+
+    Errors:
+        400 — the body is not JSON, or not an edit this route can take.
+        403 — anonymous request.
+        404 — the uuid is not this user's route.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The Route's uuid, from the URL.
+
+    Returns:
+        A JsonResponse.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+
+    try:
+        body = json.loads(request.body or b"null")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
+
+    try:
+        result = edit_route(
+            request.user,
+            uuid,
+            side=body.get("side"),
+            cut_m=body.get("cut_m"),
+            kept=body.get("kept"),
+        )
+    except Route.DoesNotExist:
+        return JsonResponse({"error": "not_found"}, status=404)
+    except RouteEditError as exc:
+        logger.info("Route edit rejected: user=%s %s", request.user.pk, exc)
+        return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
+
+    return _edited_response(result)
+
+
+@require_POST
+@ratelimit(key="user", rate=_EDIT_RATE, block=False)
+def route_restore(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Put one of the user's edited routes back as it was (SNOW-1536).
+
+    The rail's Restore original. Same shape as ``route_edit``: the
+    route's Feature, with ``previous_kept`` for the toast's Undo.
+
+    Errors:
+        400 — the route has not been edited.
+        403 — anonymous request.
+        404 — the uuid is not this user's route.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The Route's uuid, from the URL.
+
+    Returns:
+        A JsonResponse.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+
+    try:
+        result = restore_route(request.user, uuid)
+    except Route.DoesNotExist:
+        return JsonResponse({"error": "not_found"}, status=404)
+    except RouteEditError as exc:
+        logger.info("Route restore rejected: user=%s %s", request.user.pk, exc)
+        return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
+
+    return _edited_response(result)
 
 
 # ---------------------------------------------------------------------------

@@ -669,3 +669,103 @@ class TestTheComponentLibraryVariant:
 
         assert not re.search(r"\shidden\s", tag)
         assert 'class="grid' in tag
+
+
+# The edit panel's own markup, inside the rail.
+_EDIT_RE = re.compile(r"<div\s+data-route-edit\b.*?</template>", re.S)
+
+
+@pytest.mark.django_db
+class TestEditRoute:
+    """SNOW-1536: Edit route in the menu, and the panel it opens."""
+
+    def test_edit_route_sits_between_share_and_rename(self, client: Client) -> None:
+        """Share → Edit route → Restore original → Rename, all owner items."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+        html = menu.group(0)
+
+        positions = [
+            html.index(label)
+            for label in ("Share", "Edit route", "Restore original", "Rename")
+        ]
+        assert positions == sorted(positions)
+        for hook in ("data-route-rail-edit", "data-route-rail-restore"):
+            item = re.search(rf"<li\b[^>]*>(?:(?!</li>).)*{hook}(?=[\s=>])", html, re.S)
+            assert item is not None, hook
+            assert "data-route-rail-owner" in item.group(0)
+
+    def test_restore_is_marked_for_an_edited_route_only(self, client: Client) -> None:
+        """route_rail.js shows its row only when the route is edited."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+
+        row = re.search(r"<li\b[^>]*data-route-rail-edited[^>]*>", menu.group(0))
+        assert row is not None
+
+    def test_the_panel_ships_hidden_inside_the_rail(self, client: Client) -> None:
+        """Rendered once and empty; route_edit.js fills it."""
+        rail = _rail(_home(client))
+        panel = _EDIT_RE.search(rail)
+        assert panel is not None
+        tag = panel.group(0)[: panel.group(0).index(">") + 1]
+
+        assert re.search(r"\shidden\s", tag)
+        assert 'data-sheet-half="fit"' in tag
+
+    def test_its_endpoints_are_templated_on_the_uuid(self, client: Client) -> None:
+        """The nil uuid stands in for the open route's."""
+        nil = "00000000-0000-0000-0000-000000000000"
+        rail = _rail(_home(client))
+
+        assert (
+            f'data-route-edit-url-template="{reverse("routes:edit", args=[nil])}"'
+            in rail
+        )
+        assert (
+            f'data-route-restore-url-template="{reverse("routes:restore", args=[nil])}"'
+            in rail
+        )
+
+    def test_it_offers_both_ends_and_no_time_column(self, client: Client) -> None:
+        """The toggle, the table's three figures, and the two actions."""
+        panel = _EDIT_RE.search(_rail(_home(client)))
+        assert panel is not None
+        html = panel.group(0)
+
+        assert 'value="start"' in html
+        assert 'value="end"' in html
+        assert "Remove the start" in html
+        assert "Remove the end" in html
+        figures = re.findall(r'data-route-edit-figure="(\w+)"', html)
+        assert sorted(set(figures)) == ["ascent", "descent", "distance"]
+        assert 'data-action="route-edit-cancel"' in html
+        assert 'data-action="route-edit-apply"' in html
+
+    def test_its_strings_are_rendered_for_the_script(self, client: Client) -> None:
+        """Every user-facing word route_edit.js writes comes from here."""
+        body = _home(client)
+        strings = re.search(
+            r'<template\s+id="route-edit-strings-template".*?</template>', body, re.S
+        )
+        assert strings is not None
+        for text in (
+            "Start removed",
+            "End removed",
+            "Undo",
+            "Snapped to the top of the climb",
+            "Snapped to the bottom of the descent",
+        ):
+            assert text in strings.group(0)
+
+    def test_the_static_variant_shows_the_panel_and_chip(self) -> None:
+        """No JS runs in the component library to reveal either."""
+        panel = render_to_string("includes/_route_edit_panel.html", {"static": True})
+        chip = render_to_string(
+            "includes/_route_edit_snap_chip.html",
+            {"static": True, "text": "Snapped to the top of the climb"},
+        )
+
+        assert not re.search(r"<div\s+data-route-edit\s+hidden", panel)
+        assert "hidden" not in chip[: chip.index(">")]
+        assert "Snapped to the top of the climb" in chip

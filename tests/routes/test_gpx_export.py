@@ -5,20 +5,26 @@ Covers ``build_gpx`` and ``gpx_filename``: what the document says about
 itself, the three ways it differs from the upload, and that what comes out
 can be read straight back in by the project's own parser. A timed route
 (SNOW-751) writes each point's own time and round-trips to the same
-offsets; an untimed one's export is pinned byte for byte.
+offsets; an untimed one's export is pinned byte for byte. Since SNOW-1536
+an edited route says it was edited and states its source count against
+the points stored at upload rather than the kept part.
 """
 
 from __future__ import annotations
 
 import datetime
+import re
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 
 from apps.routes.models import Route
+from apps.routes.services.edits import edit_route, restore_route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from tests.factories import DRIFTING_TRACK, RouteFactory, drifting_track_record
+from track.trim import line_length_m
 
 pytestmark = pytest.mark.django_db
 
@@ -197,6 +203,82 @@ class TestGpxFilename:
         route = RouteFactory.create(name="🏔️🏔️", source_filename="")
 
         assert gpx_filename(route) == f"route-{route.uuid}.gpx"
+
+
+class TestBuildGpxForAnEditedRoute:
+    """SNOW-1536: a route its owner cut says so."""
+
+    def test_says_it_was_edited_and_how_much_was_kept(self) -> None:
+        """The kept count against the stored count, the source against that."""
+        route = RouteFactory.create(edited=True, source_point_count=4)
+
+        document = build_gpx(route)
+
+        assert "removed its start or its end, keeping 3 of the 4 points" in document
+        assert "4 points, the source file's own count — not simplified" in document
+
+    def test_a_cut_is_not_reported_as_a_simplification(self) -> None:
+        """Fewer points than the file is the cut, not a thinning."""
+        route = RouteFactory.create(edited=True, source_point_count=4)
+
+        assert "simplified from" not in build_gpx(route)
+
+    def test_an_edited_timed_route_writes_its_rebased_times(self) -> None:
+        """SNOW-751: every <time> runs from the new started_at, t re-based."""
+        route = RouteFactory.create(timed=True)
+        start = route.started_at
+        assert start is not None
+        with patch("apps.routes.services.edits.enqueue_route_slope_sampling"):
+            # Half way along the first leg: t = 1800 there, before the re-base.
+            leg = line_length_m(route.points[:2])
+            edit_route(route.user, route.uuid, side="start", cut_m=leg / 2)
+        route.refresh_from_db()
+        assert route.started_at == start + datetime.timedelta(seconds=1800)
+
+        document = build_gpx(route)
+        track = document.split("</metadata>")[1]
+        times = re.findall(r"<time>([^<]+)</time>", track)
+
+        assert times == [
+            "2026-03-13T09:30:00Z",
+            "2026-03-13T10:00:00Z",
+            "2026-03-13T11:00:00Z",
+        ]
+        assert "Its times start at the first point kept." in document
+        parsed = parse_gpx(document.encode("utf-8"))
+        assert [point[3] for point in parsed.points] == [0, 1800, 5400]
+
+    def test_an_edited_untimed_route_says_its_times_are_left_out(self) -> None:
+        """Its original had two ends, but the kept part has none of its own."""
+        route = RouteFactory.create(edited=True, started_at=None, finished_at=None)
+
+        document = build_gpx(route)
+
+        assert "start and finish times are left out" in document
+        assert "Per-point timestamps are not stored" in document
+
+    def test_a_route_restored_to_the_whole_line_is_described_as_its_upload(
+        self,
+    ) -> None:
+        """original is kept after a Restore, but nothing is trimmed."""
+        route = RouteFactory.create(source_point_count=3)
+        with patch("apps.routes.services.edits.enqueue_route_slope_sampling"):
+            edit_route(route.user, route.uuid, side="end", cut_m=1000.0)
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        assert route.original is not None
+
+        document = build_gpx(route)
+
+        assert "Edited in Snowdesk" not in document
+        assert "removed its start or its end" not in document
+        assert "3 points, the source file's own count — not simplified" in document
+
+    def test_an_edited_drawn_route_says_so(self) -> None:
+        """The drawn description carries the edit too."""
+        route = RouteFactory.create(source=Route.Source.DRAWN, edited=True)
+
+        assert "has since removed its start or its end" in build_gpx(route)
 
 
 class TestBuildGpxForADrawnRoute:

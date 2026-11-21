@@ -95,3 +95,8 @@ the smaller the exposure. Simplification (see `MAX_POINTS` in
     model's angle and aspect, not from `points`. A pitch that must be
     trusted should be taken the same way, geometrically from the terrain,
     until originals are retained.
+
+**Edited routes (SNOW-1536).** Edit route does not bring the file back.
+What it keeps, in `Route.original`, is the stored points and figures as
+they were before the first edit
+([why](an-edited-route-keeps-its-original.md)).

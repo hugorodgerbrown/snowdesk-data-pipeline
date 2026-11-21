@@ -115,7 +115,10 @@
  * pwaMapOverlays covers for it; and its detent hands off only to another
  * card (a Saved tab switch keeps the height). Content that marks
  * ``data-sheet-fit`` (a form, a confirmation) turns the drag and the
- * handle's press off: map.css sizes the sheet to that content.
+ * handle's press off: map.css sizes the sheet to that content. An object
+ * sheet does the same while a SHOWN child marks ``data-sheet-fit`` (the
+ * route panel's edit, SNOW-1536): a task there is a form panel, with no
+ * drag and no drag-to-close, and the detents come back once it hides.
  *
  * At ``sm`` and up the binding does nothing visible: every height rule is
  * inside a phone media query in static/css/map.css, and the padding and the
@@ -139,6 +142,12 @@
  * message while the toast is already up changes only its text, so no
  * observer fires and the first message's timer would still be the one
  * running.
+ *
+ * ``options.action`` (SNOW-1536) puts one button in the toast beside the
+ * message, for a change that can be taken back: the route edit's
+ * "Start removed · Undo". It needs the partial's ``action_slot``; a press
+ * hides the toast and runs the action once, and the next message without
+ * one hides the button again.
  */
 
 (function () {
@@ -152,6 +161,10 @@
   /** @type {number|undefined} */
   var toastTimer;
 
+  /** The shown toast's action, run once by a press on its button. */
+  /** @type {?function(): void} */
+  var toastAction = null;
+
   /**
    * Reveal the shared toast with ``message``.
    *
@@ -164,8 +177,10 @@
    * choice, or the next message replaces it. Any timer still running for
    * an earlier message is dropped either way.
    *
+   * ``options.action`` adds a button: ``{label, onPress}`` (see above).
+   *
    * @param {string} message
-   * @param {{sticky?: boolean}} [options]
+   * @param {{sticky?: boolean, action?: {label: string, onPress: function(): void}}} [options]
    */
   function toast(message, options) {
     var el = document.getElementById(TOAST_ID);
@@ -173,6 +188,25 @@
 
     var body = el.querySelector('[data-toast-body]');
     if (body) body.textContent = message;
+
+    var actionEl = /** @type {HTMLButtonElement|null} */ (el.querySelector('[data-toast-action]'));
+    var action = options && options.action ? options.action : null;
+    toastAction = action ? action.onPress : null;
+    if (actionEl) {
+      actionEl.textContent = action ? action.label : '';
+      actionEl.hidden = !action;
+      if (!actionEl.hasAttribute('data-toast-action-bound')) {
+        actionEl.setAttribute('data-toast-action-bound', '');
+        actionEl.addEventListener('click', function () {
+          var run = toastAction;
+          toastAction = null;
+          el.classList.add('hidden');
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = undefined;
+          if (run) run();
+        });
+      }
+    }
 
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = undefined;
@@ -708,10 +742,17 @@
      * or a confirmation, which map.css sizes to its content. The drag and
      * the handle's press are off then, so a typed name is never lost.
      *
+     * An object sheet turns into a form panel the same way while a task
+     * shows inside it (SNOW-1536: the route panel's Edit route): no drag,
+     * no drag-to-close, no detent step, until the task is hidden again and
+     * the sheet's own detents come back. Only a SHOWN task counts, because
+     * the route panel carries its edit panel hidden the rest of the time.
+     *
      * @returns {boolean}
      */
     function fitted() {
-      return card && !!el.querySelector('[data-sheet-fit]');
+      if (card) return !!el.querySelector('[data-sheet-fit]');
+      return !!el.querySelector('[data-sheet-fit]:not([hidden])');
     }
 
     function isOpen() {

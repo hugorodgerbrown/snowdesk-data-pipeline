@@ -589,6 +589,14 @@
      and SAC_DESCENT_COLOUR in static/js/route_legs_core.js. */
   --color-sac-climb:          #1d4ed8;   /* blue-700                     */
   --color-sac-descent:        #38bdf8;   /* sky-400                      */
+  /* A route being edited (SNOW-1536): the part an edit removes, hatched
+     on the profile and dashed on the map, its cut handle, the snap chip
+     and the edit panel's tile. One red, apart from the route's fuchsia
+     and from every slope class, so "this goes" never reads as a
+     steepness. Mirrored as CUT_COLOUR in static/js/route_edit.js, for
+     the map's dashed line. */
+  --color-route-cut:          #b42318;
+  --color-route-cut-bg:       #fde8e6;
 
   /* Muted tint backgrounds for danger band strips */
   --color-eaws-low-tint:          #e8ffb8;

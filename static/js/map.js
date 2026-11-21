@@ -8553,7 +8553,9 @@
     // inherits null and ``claim_route_share`` samples it, exactly as an
     // upload is sampled. Same race, same cure.
     const detail = (event && event.detail) || {};
-    const mayGainSlope = !!(detail.uploaded || detail.claimed);
+    // SNOW-1536: an edit clears the route's terrain and queues a new walk,
+    // so it may gain a slope record too.
+    const mayGainSlope = !!(detail.uploaded || detail.claimed || detail.edited);
     const refreshed = refreshPanelOverlay('routes');
     if (mayGainSlope) {
       routeWriteSeq += 1;
@@ -11324,6 +11326,12 @@
       // it however long the segments are at this zoom: no distance cap.
       const index = routeSampleAt(point);
       if (index === null) return true;
+      // SNOW-1536: while the route is being edited a tap on its line moves
+      // the cut, not the point (static/js/route_edit.js).
+      if (window.pwaRouteEdit && window.pwaRouteEdit.active()) {
+        window.pwaRouteEdit.moveCutToIndex(index);
+        return true;
+      }
       mapWritesRouteIndex = true;
       try {
         routeCursorTarget.cursor.setIndex(index);
@@ -11332,6 +11340,25 @@
       }
       return true;
     };
+
+    // SNOW-1536: an edit or a Restore answered the route as it now is. It
+    // replaces the cached copy, so the cursor binds to the new line, and
+    // the panel reopens on it where the reader already is. The refetch the
+    // edit also announces (snowdesk:routes-changed) redraws the layers.
+    document.addEventListener('snowdesk:route-edited', (event) => {
+      const feature = event.detail && event.detail.feature;
+      const uuid = feature && feature.properties && feature.properties.uuid;
+      if (!uuid) return;
+      if (routesGeojsonCache && Array.isArray(routesGeojsonCache.features)) {
+        routesGeojsonCache = {
+          ...routesGeojsonCache,
+          features: routesGeojsonCache.features.map(
+            (f) => (f && f.properties && f.properties.uuid === uuid ? feature : f),
+          ),
+        };
+      }
+      activateRoute(feature, { frame: false });
+    });
 
     // SNOW-1019: a reader dragging the map is not to be fought by a pan
     // that keeps the cursor in view (keepRouteCursorInView).
