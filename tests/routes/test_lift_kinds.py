@@ -29,6 +29,7 @@ from apps.routes.services.lift_kinds import (
     LIFT_TILE_ZOOM,
     LIFT_TILES,
     LiftTileError,
+    _clipped,
     _kind_of,
     _Lookup,
     _pieces,
@@ -199,6 +200,33 @@ class TestDecode:
         assert lift_kinds._distance(start, BOTTOM) < 1.0
         assert lift_kinds._distance(end, _north(BOTTOM, 300)) < 1.0
 
+    def test_a_lift_across_a_tile_edge_is_cut_there_and_joined(self) -> None:
+        """Each tile keeps its own side of the edge; the two halves name it."""
+        x, y = _tile_of(*BOTTOM)
+        edge_lat = math.degrees(
+            math.atan(math.sinh(math.pi * (1 - 2 * y / 2**LIFT_TILE_ZOOM)))
+        )
+        bottom, top = (BOTTOM[0], edge_lat - 0.003), (BOTTOM[0], edge_lat + 0.003)
+        lines = [_swisstopo("gondola", [bottom, top])]
+
+        below = _pieces(_tile(lines, x, y), x, y)
+        above = _pieces(_tile(lines, x, y - 1), x, y - 1)
+
+        assert len(below) == len(above) == 1
+        assert lift_kinds._distance(below[0][2], (BOTTOM[0], edge_lat)) < 1.0
+        assert lift_kinds._distance(above[0][1], (BOTTOM[0], edge_lat)) < 1.0
+        assert match_kind(below + above, bottom, top) == "gondola"
+        assert match_kind(below, bottom, top) is None
+
+    def test_a_line_wholly_outside_the_tile_holds_nothing(self) -> None:
+        """Drawn only in the buffer: not this tile's lift."""
+        assert _clipped([[-50, 10], [-10, 40]], 4096) == []
+
+    def test_a_line_leaving_and_re_entering_is_two_runs(self) -> None:
+        """Out across one edge and back in: two pieces, not one."""
+        runs = _clipped([[100, 100], [100, -100], [200, -100], [200, 100]], 4096)
+        assert runs == [[(100.0, 100.0), (100.0, 0.0)], [(200.0, 0.0), (200.0, 100.0)]]
+
     def test_a_tile_without_the_layer_holds_nothing(self) -> None:
         """No ``transportation`` layer, no lift."""
         raw = bytes(mapbox_vector_tile.encode([{"name": "water", "features": []}]))
@@ -236,6 +264,20 @@ class TestMatch:
         middle = _north(BOTTOM, 500)
         pieces = [("gondola", BOTTOM, middle), ("gondola", middle, TOP)]
         assert match_kind(pieces, BOTTOM, TOP) == "gondola"
+
+    def test_two_lifts_of_one_kind_do_not_join(self) -> None:
+        """Codex's case: two separate gondolas never name a ride between them."""
+        pieces = [
+            ("gondola", (7.30, 46.000), (7.30, 46.002)),
+            ("gondola", (7.30, 46.008), (7.30, 46.010)),
+        ]
+        assert match_kind(pieces, (7.30, 46.000), (7.30, 46.010)) is None
+
+    def test_a_joined_line_matches_only_its_free_ends(self) -> None:
+        """The seam between two pieces is no station."""
+        middle = _north(BOTTOM, 500)
+        pieces = [("gondola", BOTTOM, middle), ("gondola", middle, TOP)]
+        assert match_kind(pieces, BOTTOM, middle) is None
 
     def test_pieces_of_two_kinds_do_not_join(self) -> None:
         """A chair at the bottom and a drag at the top are not one lift."""

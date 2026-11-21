@@ -15,9 +15,11 @@ stations and names the lift whose line ends at both.
 A station is where the stored track was at the ride's start and end
 (``track.lifts.position_at``). A lift line matches when one of its ends
 lies within ``STATION_MATCH_M`` of each station, in either order (a lift
-ridden down is the same lift). A tile clips a long lift at its edge, so
-the two ends may sit on two pieces in two tiles; both pieces must then be
-the same kind. Of every match, the one whose two ends are nearest the
+ridden down is the same lift). A tile draws a long lift past its edge,
+so each tile's piece is cut at the edge (``_clipped``) and pieces of one
+kind are joined only where their ends meet (``_lines``): both stations
+must sit at the two free ends of ONE connected line, never at the ends of
+two lifts that share a kind. Of every match, the one whose two ends are nearest the
 stations in sum wins. Inside Switzerland swisstopo is asked first and
 OpenFreeMap only when it names nothing; beyond it, OpenFreeMap alone.
 
@@ -43,6 +45,7 @@ a Restore does not bring back a ride still waiting for its kind.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 from collections.abc import Callable
@@ -71,6 +74,11 @@ LIFT_TILE_ZOOM = 14
 
 # How near a lift line's end a station must be, metres.
 STATION_MATCH_M = 50.0
+
+# How near two pieces' ends must lie to be one lift line split by a tile
+# edge, metres. Both are cut at the same edge (``_clipped``), so their ends
+# meet to the tile's quantisation, well under a metre at z14.
+JOIN_M = 5.0
 
 # How many tiles one ride may ask for: a lift is a few km long, so its
 # stations' tiles and those between hold at most a few. More is not a lift.
@@ -164,6 +172,73 @@ def _kind_of(properties: dict[str, Any]) -> str | None:
     return KINDS.get(str(value)) if value else None
 
 
+def _clipped(line: list[Any], extent: int) -> list[list[tuple[float, float]]]:
+    """Return the runs of a tile-local line that lie inside the tile.
+
+    A vector tile draws a line some way past its own edge (the buffer),
+    so the same lift's pieces in two neighbouring tiles overlap rather
+    than meet. Cut at the edge, each ends where the other begins, and the
+    two join end to end (``match_kind``).
+
+    Args:
+        line: ``[[cx, cy], …]`` in the tile's own units.
+        extent: The layer's extent.
+
+    Returns:
+        Each inside run, two or more points, in order.
+
+    """
+    runs: list[list[tuple[float, float]]] = []
+    run: list[tuple[float, float]] = []
+    for start, end in itertools.pairwise(line):
+        inside = _clip_segment(start, end, extent)
+        if inside is None or (run and run[-1] != inside[0]):
+            runs.append(run)
+            run = []
+        if inside is None:
+            continue
+        first, last, leaves = inside
+        run = run or [first]
+        run.append(last)
+        if leaves:
+            runs.append(run)
+            run = []
+    runs.append(run)
+    return [run for run in runs if len(run) >= 2]  # noqa: PLR2004 — a line has two points
+
+
+def _clip_segment(
+    start: Any, end: Any, extent: int
+) -> tuple[tuple[float, float], tuple[float, float], bool] | None:
+    """Return the part of one segment inside the tile (Liang–Barsky).
+
+    Args:
+        start: ``[cx, cy]``, tile units.
+        end: The same.
+        extent: The layer's extent.
+
+    Returns:
+        ``(first, last, leaves)`` — ``leaves`` when it exits the tile
+        before ``end`` — or None when no part of it is inside.
+
+    """
+    x0, y0 = float(start[0]), float(start[1])
+    dx, dy = float(end[0]) - x0, float(end[1]) - y0
+    low, high = 0.0, 1.0
+    for p, q in ((-dx, x0), (dx, extent - x0), (-dy, y0), (dy, extent - y0)):
+        if p == 0:
+            if q < 0:
+                return None
+            continue
+        if p < 0:
+            low = max(low, q / p)
+        else:
+            high = min(high, q / p)
+    if low > high:
+        return None
+    return (x0 + dx * low, y0 + dy * low), (x0 + dx * high, y0 + dy * high), high < 1.0
+
+
 def _pieces(raw: bytes, x: int, y: int) -> list[Piece]:
     """Return every lift line piece in one decoded tile.
 
@@ -195,9 +270,9 @@ def _pieces(raw: bytes, x: int, y: int) -> list[Piece]:
         else:
             continue
         pieces.extend(
-            (kind, _lon_lat(x, y, extent, line[0]), _lon_lat(x, y, extent, line[-1]))
+            (kind, _lon_lat(x, y, extent, run[0]), _lon_lat(x, y, extent, run[-1]))
             for line in lines
-            if len(line) >= 2
+            for run in _clipped(line, extent)
         )
     return pieces
 
@@ -229,10 +304,55 @@ def _distance(first: tuple[float, float], second: tuple[float, float]) -> float:
     return haversine_m(first[1], first[0], second[1], second[0])
 
 
+def _lines(pieces: list[Piece]) -> list[tuple[str, list[tuple[float, float]]]]:
+    """Return each connected lift line and its free ends.
+
+    Pieces of one kind join only where an end of one meets an end of the
+    other (within ``JOIN_M``): a lift split across tile edges is put back
+    together, and two lifts of one kind that merely lie near each other
+    stay two. A free end is one no other piece of its line meets.
+
+    Args:
+        pieces: Every lift line piece around a ride.
+
+    Returns:
+        ``(kind, free ends)`` per connected line.
+
+    """
+    parent = list(range(len(pieces)))
+
+    def root(index: int) -> int:
+        """Return the representative of a piece's line."""
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    met: set[tuple[int, int]] = set()
+    for (a, (kind_a, *ends_a)), (b, (kind_b, *ends_b)) in itertools.combinations(
+        enumerate(pieces), 2
+    ):
+        if kind_a != kind_b:
+            continue
+        for end_a, end_b in itertools.product(range(2), range(2)):
+            if _distance(ends_a[end_a], ends_b[end_b]) <= JOIN_M:
+                met.update({(a, end_a), (b, end_b)})
+                parent[root(a)] = root(b)
+    lines: dict[int, tuple[str, list[tuple[float, float]]]] = {}
+    for index, (kind, *ends) in enumerate(pieces):
+        line = lines.setdefault(root(index), (kind, []))
+        line[1].extend(end for side, end in enumerate(ends) if (index, side) not in met)
+    return list(lines.values())
+
+
 def match_kind(
     pieces: list[Piece], bottom: tuple[float, float], top: tuple[float, float]
 ) -> str | None:
-    """Return the kind of the lift whose line ends at both stations.
+    """Return the kind of the lift line whose two ends are the two stations.
+
+    Both stations must lie within ``STATION_MATCH_M`` of two different
+    free ends of ONE connected line (``_lines``): the ends of two lifts
+    that happen to share a kind never name a ride between them.
 
     Args:
         pieces: Every lift line piece around the ride.
@@ -244,15 +364,11 @@ def match_kind(
 
     """
     best: tuple[float, str] | None = None
-    for kind, *ends_a in pieces:
-        near_bottom = min(_distance(end, bottom) for end in ends_a)
-        if near_bottom > STATION_MATCH_M:
-            continue
-        for other_kind, *ends_b in pieces:
-            if other_kind != kind:
-                continue
-            near_top = min(_distance(end, top) for end in ends_b)
-            if near_top > STATION_MATCH_M:
+    for kind, ends in _lines(pieces):
+        for first, second in itertools.permutations(ends, 2):
+            near_bottom = _distance(first, bottom)
+            near_top = _distance(second, top)
+            if near_bottom > STATION_MATCH_M or near_top > STATION_MATCH_M:
                 continue
             score = near_bottom + near_top
             if best is None or score < best[0]:
