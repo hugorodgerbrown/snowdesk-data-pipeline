@@ -166,7 +166,6 @@ class TestTheRailShipsWithTheMap:
             "meta-ascent",
             "meta-descent",
             "meta-hm",
-            "meta-m",
             "meta-duration",
         } <= keys
         assert keys.isdisjoint(

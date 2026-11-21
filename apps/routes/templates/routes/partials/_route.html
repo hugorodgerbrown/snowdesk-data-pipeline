@@ -168,8 +168,9 @@ Context:
         {# both. Same pattern the "Shared · {{ meta }}" prefix below               #}
         {# already uses, for the same reason.                                    #}
         {#                                                                       #}
-        {# The duration phrase itself renders to the msgids                      #}
-        {# `%(hours)sh%(minutes)sm` and `%(minutes)sm` — byte-identical to the    #}
+        {# The duration phrase itself renders to the msgid                       #}
+        {# `%(hours)sh%(minutes)sm`, always with an hours figure ("0h41m") so it #}
+        {# never reads as metres — byte-identical to the                         #}
         {# map popup's own two strings (public/partials/_map_embed.html), so the #}
         {# catalogue gains no duplicate and one route reads the same figure in    #}
         {# both places. Route.duration_hm owns the split and the padding.        #}
@@ -180,15 +181,9 @@ Context:
         {# rather than rendered as a zero. Same unknown-is-not-a-measurement     #}
         {# rule the ascent branches above follow.                                #}
         {% if route.duration_hm %}
-            {% if route.duration_hm.hours %}
-                {% blocktrans trimmed with hours=route.duration_hm.hours minutes=route.duration_hm.minutes asvar row_duration %}
-                    {{ hours }}h{{ minutes }}m
-                {% endblocktrans %}
-            {% else %}
-                {% blocktrans trimmed with minutes=route.duration_hm.minutes asvar row_duration %}
-                    {{ minutes }}m
-                {% endblocktrans %}
-            {% endif %}
+            {% blocktrans trimmed with hours=route.duration_hm.hours minutes=route.duration_hm.minutes asvar row_duration %}
+                {{ hours }}h{{ minutes }}m
+            {% endblocktrans %}
             {% blocktrans trimmed with figures=row_meta duration=row_duration asvar row_meta %}
                 {{ figures }} · {{ duration }}
             {% endblocktrans %}

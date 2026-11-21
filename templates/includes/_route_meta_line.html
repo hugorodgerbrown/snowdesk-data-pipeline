@@ -41,15 +41,9 @@ Context:
             {% blocktrans trimmed with km=km asvar meta_line %}{{ km }}km{% endblocktrans %}
         {% endif %}
         {% if duration_hm %}
-            {% if duration_hm.hours %}
-                {% blocktrans trimmed with hours=duration_hm.hours minutes=duration_hm.minutes asvar meta_duration %}
-                    {{ hours }}h{{ minutes }}m
-                {% endblocktrans %}
-            {% else %}
-                {% blocktrans trimmed with minutes=duration_hm.minutes asvar meta_duration %}
-                    {{ minutes }}m
-                {% endblocktrans %}
-            {% endif %}
+            {% blocktrans trimmed with hours=duration_hm.hours minutes=duration_hm.minutes asvar meta_duration %}
+                {{ hours }}h{{ minutes }}m
+            {% endblocktrans %}
             {% blocktrans trimmed with figures=meta_line duration=meta_duration %}
                 {{ figures }} · {{ duration }}
             {% endblocktrans %}

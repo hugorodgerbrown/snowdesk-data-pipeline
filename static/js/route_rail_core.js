@@ -151,7 +151,6 @@
     'meta-ascent': '%(km)skm · %(ascent)sm ↑',
     'meta-descent': '%(km)skm · %(descent)sm ↓',
     'meta-hm': '%(hours)sh%(minutes)sm',
-    'meta-m': '%(minutes)sm',
     'meta-duration': '%(figures)s · %(duration)s',
     'meta-sac-time': '%(figures)s · %(time)s SAC',
     'meta-sac-grade': '%(figures)s · %(grade)s',
@@ -279,8 +278,8 @@
 
   /**
    * A recording's elapsed time, split for the meta line: whole minutes
-   * rounded half up; an empty hours figure under an hour, with the minutes
-   * unpadded, and padded minutes above it ("4h05m").
+   * rounded half up; always an hours figure and padded minutes ("4h05m",
+   * "0h41m"), so a duration beside metres never reads as metres.
    *
    * The rule is `split_hours_minutes` in apps/core/durations.py, which the
    * routes panel renders from; `Math.round` already rounds a .5 up, the
@@ -294,7 +293,6 @@
     var total = Math.round(seconds / 60);
     var hours = Math.floor(total / 60);
     var minutes = total % 60;
-    if (!hours) return { hours: '', minutes: String(minutes) };
     return { hours: String(hours), minutes: String(minutes).padStart(2, '0') };
   }
 
@@ -355,14 +353,14 @@
   }
 
   /**
-   * A duration as the meta line writes it: "2h51m", or "45m" under an hour.
+   * A duration as the meta line writes it: "2h51m", or "0h45m" under an hour.
    *
    * @param {{hours: string, minutes: string}} duration From `formatDuration`.
    * @param {Object<string, string>} t The meta line's templates.
    * @returns {string}
    */
   function spell(duration, t) {
-    return duration.hours ? interpolate(t['meta-hm'], duration) : interpolate(t['meta-m'], duration);
+    return interpolate(t['meta-hm'], duration);
   }
 
   /**

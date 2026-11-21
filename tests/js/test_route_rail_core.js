@@ -123,7 +123,8 @@ describe('formatDuration', () => {
   it.each([
     [10260, { hours: '2', minutes: '51' }],
     [14700, { hours: '4', minutes: '05' }],
-    [2460, { hours: '', minutes: '41' }],
+    [2460, { hours: '0', minutes: '41' }],
+    [372, { hours: '0', minutes: '06' }],
     // 59.6 minutes rounds to the hour rather than reading as 59.
     [3576, { hours: '1', minutes: '00' }],
     // An exact half-minute rounds UP, as split_hours_minutes does.
@@ -149,14 +150,14 @@ describe('formatMetaLine', () => {
       '12.9km · 337m ↑ · 1906m ↓ · 2h51m',
     );
     expect(core.formatMetaLine({ ...figures, duration_s: 2460 })).toBe(
-      '12.9km · 337m ↑ · 1906m ↓ · 41m',
+      '12.9km · 337m ↑ · 1906m ↓ · 0h41m',
     );
   });
 
   it('omits an unknown side rather than showing zero', () => {
     expect(core.formatMetaLine({ ...figures, ascent_m: null })).toBe('12.9km · 1906m ↓');
     expect(core.formatMetaLine({ ...figures, descent_m: null })).toBe('12.9km · 337m ↑');
-    expect(core.formatMetaLine({ distance_m: 12900, duration_s: 600 })).toBe('12.9km · 10m');
+    expect(core.formatMetaLine({ distance_m: 12900, duration_s: 600 })).toBe('12.9km · 0h10m');
   });
 
   it('keeps a genuine zero', () => {
@@ -171,7 +172,7 @@ describe('formatMetaLine', () => {
       core.formatMetaLine({ ...tour, sac: { sac_time_s: 5400, sac_time: '1 h 30', grade: 'F' } }),
     ).toBe('2.3km · 351m ↑ · 49m ↓ · 1h30m SAC · F');
     expect(core.formatMetaLine({ ...tour, sac: { sac_time_s: 2700, grade: '' } })).toBe(
-      '2.3km · 351m ↑ · 49m ↓ · 45m SAC',
+      '2.3km · 351m ↑ · 49m ↓ · 0h45m SAC',
     );
   });
 
@@ -194,7 +195,7 @@ describe('formatMetaLine', () => {
         { ...figures, duration_s: 600 },
         { 'meta-both': '%(km)s km, +%(ascent)s/-%(descent)s', 'meta-duration': '%(figures)s (%(duration)s)' },
       ),
-    ).toBe('12.9 km, +337/-1906 (10m)');
+    ).toBe('12.9 km, +337/-1906 (0h10m)');
   });
 });
 

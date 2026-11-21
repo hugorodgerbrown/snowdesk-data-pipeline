@@ -1147,14 +1147,14 @@ class TestRouteListFigures:
 
         assert "4h15m" in body
 
-    def test_an_under_the_hour_route_states_no_hours_figure(
+    def test_an_under_the_hour_route_states_an_hours_figure(
         self, client: Client
     ) -> None:
-        """Under an hour there is no hours figure: "0h41m" states one.
+        """Under an hour the row still says "0h41m", never a bare "41m".
 
-        And the minutes are not padded in that form: an hour count is not
-        a leading zero on a minute count. Both rules are
-        Route.duration_hm's; this asserts the row renders what it returns.
+        The row sits beside metres ("337m ↑"), where "41m" reads as forty-one
+        metres. The rule is Route.duration_hm's; this asserts the row renders
+        what it returns.
         """
         user = UserFactory.create()
         client.force_login(user)
@@ -1166,8 +1166,8 @@ class TestRouteListFigures:
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
-        assert "41m" in body
-        assert "0h41m" not in body
+        assert "0h41m" in body
+        assert "· 41m" not in body
 
     def test_an_untimed_route_omits_the_segment_entirely(self, client: Client) -> None:
         """The twin of test_a_null_ascent_is_omitted, for the timing.

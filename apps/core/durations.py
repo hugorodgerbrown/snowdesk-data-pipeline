@@ -39,17 +39,18 @@ def split_hours_minutes(elapsed: timedelta | None) -> dict[str, str] | None:
     contrived (4h30m30s is one), and on those the popup and the panel row
     would have disagreed by a minute about the same route.
 
-    ``hours`` is the empty string under an hour, and the minutes are NOT
-    zero-padded in that case: "0h41m" states an hours figure the recording
-    does not have, and an hour count is not a leading zero on a minute
-    count. Above an hour the minutes ARE padded, so "4h05m" cannot be
-    misread as "4h5m".
+    ALWAYS AN HOURS FIGURE, MINUTES PADDED. Under an hour the span reads
+    "0h41m", not "41m": every surface that shows a duration shows it beside
+    metres ("337m ↑ · 41m"), and a bare "41m" reads as forty-one metres
+    (Hugo, 2026-11-21, reversing the earlier "no hours figure" rule). The
+    minutes are padded so "4h05m" cannot be misread as "4h5m", and "0h06m"
+    has the same shape as every other duration.
 
     Args:
         elapsed: The span to split, or ``None`` when it is not known.
 
     Returns:
-        ``{"hours": "4", "minutes": "05"}``, ``{"hours": "", "minutes":
+        ``{"hours": "4", "minutes": "05"}``, ``{"hours": "0", "minutes":
         "41"}``, or ``None`` when the span is unknown — in which case the
         caller omits the figure rather than rendering a zero, the same
         contract ``ascent_m``'s null carries. A non-positive span is
@@ -61,6 +62,4 @@ def split_hours_minutes(elapsed: timedelta | None) -> dict[str, str] | None:
         return None
     total_minutes = math.floor(elapsed.total_seconds() / 60 + 0.5)
     hours, minutes = divmod(total_minutes, 60)
-    if hours == 0:
-        return {"hours": "", "minutes": str(minutes)}
     return {"hours": str(hours), "minutes": f"{minutes:02d}"}
