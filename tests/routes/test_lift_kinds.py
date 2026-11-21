@@ -285,6 +285,22 @@ class TestLookup:
         assert lookup.kind(BOTTOM, TOP) is None
         assert len(calls) == 1
 
+    def test_a_held_lookup_answers_only_from_what_it_holds(self) -> None:
+        """Once held, a tile already read still answers; an unread one is not fetched."""
+        tiles = _Tiles(
+            swisstopo=[_swisstopo("gondola", [BOTTOM, TOP])],
+            openfreemap=[_openmaptiles("gondola", [BOTTOM_FR, TOP_FR])],
+        )
+        lookup = tiles.lookup()
+        assert lookup.kind(BOTTOM, TOP) == "gondola"
+        asked = list(tiles.urls)
+
+        lookup.hold()
+
+        assert lookup.kind(BOTTOM, TOP) == "gondola"
+        assert lookup.kind(BOTTOM_FR, TOP_FR) is None
+        assert tiles.urls == asked
+
     def test_a_ride_spanning_too_many_tiles_is_not_looked_up(self) -> None:
         """Tens of km is no lift: nothing is fetched."""
         tiles = _Tiles()
@@ -387,6 +403,57 @@ class TestStoredWrite:
         assert route.track_render is not None
         assert route.track_render["marker"] is True
         assert route.track_render["lift_ranges"][0]["kind"] == "drag_lift"
+
+    def test_an_interim_render_with_another_ride_count_keeps_its_kinds(self) -> None:
+        """Rides cannot be paired by position, so none is named in the interim."""
+        route = self._route(slope_samples=None)
+        render = render_of(route)
+        extra = {**render["lift_ranges"][0], "i": 2}
+        render = {**render, "lift_ranges": [*render["lift_ranges"], extra]}
+        route.original = {"points": _timed_line(), "timing": None, "kept": [0, 1]}
+        route.track_render = render
+        route.save(update_fields=["original", "track_render"])
+        tiles = _Tiles(swisstopo=[_swisstopo("drag_lift", [BOTTOM, TOP])])
+
+        name_route_lifts(route.pk, tiles.lookup())
+
+        route.refresh_from_db()
+        assert route.timing is not None
+        assert route.timing["lifts"] == [[0, 300, "drag_lift"]]
+        assert route.track_render is not None
+        assert [entry["kind"] for entry in route.track_render["lift_ranges"]] == [
+            None,
+            None,
+        ]
+
+    def test_a_row_edited_before_the_lock_fetches_nothing_under_it(self) -> None:
+        """A ride the prefetch never saw is left unknown, and checked."""
+        route = self._route()
+        french = [[*BOTTOM_FR, 1800.0, 0], [*TOP_FR, 2500.0, 300]]
+        tiles = _Tiles(
+            swisstopo=[_swisstopo("gondola", [BOTTOM, TOP])],
+            openfreemap=[_openmaptiles("gondola", [BOTTOM_FR, TOP_FR])],
+        )
+        asked: list[str] = []
+
+        def fetch(url: str) -> bytes | None:
+            """Answer the prefetch, then move the ride to France on the row."""
+            asked.append(url)
+            Route.objects.filter(pk=route.pk).update(points=french)
+            return tiles.fetch(url)
+
+        def fetch_json(url: str) -> Any:
+            """Record a TileJSON read, which must not happen."""
+            asked.append(url)
+            return tiles.fetch_json(url)
+
+        assert name_route_lifts(route.pk, _Lookup(fetch, fetch_json)) == "named"
+
+        assert all("/ch/" in url for url in asked)
+        route.refresh_from_db()
+        assert route.timing is not None
+        assert route.timing["lifts"] == [[0, 300, None]]
+        assert route.timing["lifts_checked"] is True
 
     def test_nothing_waiting_writes_nothing(self) -> None:
         """A checked route is left as it is."""

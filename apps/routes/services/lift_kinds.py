@@ -319,7 +319,9 @@ class _Lookup:
     """One task run's tiles, fetched at most once each.
 
     A source that fails once is not asked again in the same run: an
-    outage costs one refused request, not one per tile.
+    outage costs one refused request, not one per tile. Once ``hold`` is
+    called it fetches nothing more and answers only from what it holds, so
+    a caller under a row lock never waits on a tile host.
     """
 
     def __init__(self, fetch: Fetch, fetch_json: Callable[[str], Any]) -> None:
@@ -336,10 +338,17 @@ class _Lookup:
         self._templates: dict[str, str | None] = {
             "swisstopo": str(settings.LIFT_TILES_SWISSTOPO_URL)
         }
+        self._held = False
+
+    def hold(self) -> None:
+        """Fetch nothing from here on: an unheld tile holds no lift."""
+        self._held = True
 
     def _template(self, source: str) -> str | None:
         """Return a source's tile template, reading OpenFreeMap's once."""
         if source not in self._templates:
+            if self._held:
+                return None
             self._templates[source] = _openfreemap_template(self._fetch_json)
         return self._templates[source]
 
@@ -361,6 +370,8 @@ class _Lookup:
         for x, y in tiles:
             key = (source, x, y)
             if key not in self._tiles:
+                if self._held:
+                    continue
                 template = self._template(source)
                 if template is None:
                     return found
@@ -462,6 +473,11 @@ def _render_for(route: Route) -> dict[str, Any] | None:
         return render_of(route)
     ranges = lift_ranges_of(route.points, route.timing)
     wired = [dict(entry) for entry in render["lift_ranges"]]  # type: ignore[index]
+    # The interim render's rides were cut from the edited line, the named
+    # ones from the timed points; the two counts can differ (a ride shorter
+    # than a sample on the cut line wires to nothing). Pairing them by
+    # position would then name the wrong ride, so on a mismatch the interim
+    # keeps its kinds unknown until the terrain walk's render replaces it.
     if len(wired) == len(ranges):
         for entry, ride in zip(wired, ranges, strict=True):
             entry["kind"] = ride["kind"]
@@ -483,10 +499,14 @@ def name_route_lifts(route_pk: int, lookup: _Lookup) -> str:
     if route is None:
         return "gone"
     # The tiles are read outside the lock, from the row as it is now; the
-    # write re-reads it, and names again from the tiles already held.
+    # write re-reads it, and names again from the tiles already held. The
+    # lookup is HELD first: a row edited in between may need a tile not yet
+    # fetched, and that ride is left unknown (and checked) rather than
+    # fetched while the lock is held.
     named_timing(route.points, route.timing, lookup)
     if route.original:
         named_timing(route.original.get("points"), route.original.get("timing"), lookup)
+    lookup.hold()
     with transaction.atomic():
         route = Route.objects.select_for_update().filter(pk=route_pk).first()
         if route is None:
