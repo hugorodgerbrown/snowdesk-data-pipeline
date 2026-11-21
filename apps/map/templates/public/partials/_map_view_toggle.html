@@ -1,0 +1,39 @@
+{% load i18n %}
+{% comment %}
+public/partials/_map_view_toggle.html — the 3D | 2D switch (SNOW-1449,
+extracted for SNOW-1543).
+
+Included by _map_embed.html in /map/'s right-hand capsule for a reader in
+map_3d, by the GPX Explorer's result (explorer/partials/_result.html) for
+everyone, and by the component library at /_components/?slug=map-view-toggle.
+
+A 3D | 2D segmented switch two cells tall: both views always show and the
+raised one is current (aria-pressed picks it), so it never names the view
+you are not in. Unavailable, it is aria-disabled and a tap says why. It is
+hidden until a script sets :root[data-map-view]
+(static/css/map_view_controls.css): map_view_3d.js on /map/,
+explorer_3d.js on the explorer. Either script drives it and warms the
+elevation tiles when a pointer, a finger or focus reaches it.
+
+Context:
+* dem_tile_url  — the elevation tiles' XYZ template
+                  (settings.MAP_3D_DEM_TILE_URL), read by the script.
+* view_pressed  — optional bool; the component library's 3D face. Unset,
+                  the switch renders flat, as every map boots.
+* view_disabled — optional bool; the component library's unavailable
+                  state.
+{% endcomment %}
+<div class="map-utility-pill map-utility-pill--view">
+    <button
+        id="map-view-toggle"
+        type="button"
+        data-dem-tile-url="{{ dem_tile_url }}"
+        class="map-view-switch text-chip font-semibold"
+        aria-pressed="{% if view_pressed %}true{% else %}false{% endif %}"
+        {% if view_disabled %}aria-disabled="true"{% endif %}
+        aria-label='{% trans "3D view" %}'
+    >
+        <span class="map-view-face" data-view-face="3d" aria-hidden="true">{% trans "3D" %}</span>
+        <span class="map-view-face" data-view-face="flat" aria-hidden="true">{% trans "2D" %}</span>
+    </button>
+</div>

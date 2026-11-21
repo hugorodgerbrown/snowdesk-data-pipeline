@@ -1,0 +1,16 @@
+{% comment %}
+public/partials/_map_view_toggle_demo.html — component-library wrapper for
+the map's 3D | 2D switch (SNOW-1449, SNOW-1543),
+/_components/?slug=map-view-toggle.
+
+Renders the same partial /map/ and the GPX Explorer include, in the glass
+capsule it sits in on both. On a map the switch shows once a script sets
+:root[data-map-view]; .map-view-toggle-demo shows it here instead
+(static/css/map_view_controls.css). No JS is wired on this page; each
+variant's context sets the face and the state.
+{% endcomment %}
+<div class="map-view-toggle-demo">
+    <div class="map-control-group">
+        {% include "public/partials/_map_view_toggle.html" with dem_tile_url="" %}
+    </div>
+</div>

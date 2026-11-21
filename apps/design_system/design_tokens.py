@@ -74,6 +74,7 @@ from apps.design_system._component_fixtures import (
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
     MAP_SAVED_RAIL_VARIANTS,
+    MAP_VIEW_TOGGLE_VARIANTS,
     MAP_ZOOM_CONTROL_VARIANTS,
     META_CELL_VARIANTS,
     NAV_VARIANTS,
@@ -1739,6 +1740,25 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_map_compass_demo.html",
         variants=MAP_COMPASS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-view-toggle",
+        label="Map 3D switch",
+        description=(
+            "The 3D | 2D segmented switch (SNOW-1449; its own partial since "
+            "SNOW-1543), two cells tall in a glass capsule: both views always "
+            "show and the raised one is current, so it never names the view "
+            "you are not in. Its accessible name is '3D view' and "
+            "aria-pressed says whether it is on. Unavailable, it is "
+            "aria-disabled and dimmed, and a tap says why. In /map/'s "
+            "right-hand capsule for a reader in map_3d, driven by "
+            "static/js/map_view_3d.js; on the GPX Explorer's map for "
+            "everyone, driven by static/js/explorer_3d.js. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_view_toggle_demo.html",
+        variants=MAP_VIEW_TOGGLE_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

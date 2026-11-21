@@ -461,20 +461,10 @@ Optional context:
             {# picks it), so it never names the view you are not in. Unavailable,  #}
             {# it is aria-disabled and a tap says why. map_view_3d.js drives it and warms #}
             {# the elevation tiles when a pointer, a finger or focus reaches it.    #}
+            {# SNOW-1543: the switch is its own partial, shared with the GPX      #}
+            {# Explorer.                                                           #}
             {% if map_3d_view %}
-                <div class="map-utility-pill map-utility-pill--view">
-                    <button
-                        id="map-view-toggle"
-                        type="button"
-                        data-dem-tile-url="{{ map_3d_dem_tile_url }}"
-                        class="map-view-switch text-chip font-semibold"
-                        aria-pressed="false"
-                        aria-label='{% trans "3D view" %}'
-                    >
-                        <span class="map-view-face" data-view-face="3d" aria-hidden="true">{% trans "3D" %}</span>
-                        <span class="map-view-face" data-view-face="flat" aria-hidden="true">{% trans "2D" %}</span>
-                    </button>
-                </div>
+                {% include "public/partials/_map_view_toggle.html" with dem_tile_url=map_3d_dem_tile_url only %}
             {% endif %}
         </div>
         {# SNOW-664: the layers menu is a child of .map-controls-br, NOT of the #}

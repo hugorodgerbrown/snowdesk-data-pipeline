@@ -4287,6 +4287,19 @@ MAP_COMPASS_VARIANTS: tuple[dict[str, Any], ...] = (
     _compass_variant("Turned 90° west", -90),
 )
 
+# ── Map 3D switch (SNOW-1449, SNOW-1543) ────────────────────────────────────
+# The 3D | 2D switch in its glass capsule. On a map a script drives
+# aria-pressed and aria-disabled; here each variant sets them.
+
+MAP_VIEW_TOGGLE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Flat — 2D raised, as every map boots", "context": {}},
+    {"caption": "In 3D — 3D raised", "context": {"view_pressed": True}},
+    {
+        "caption": "Unavailable — dimmed; a tap says why",
+        "context": {"view_disabled": True},
+    },
+)
+
 # ── Bulletin headline (SNOW-249) ────────────────────────────────────────────
 # Four representative cells from the variant matrix — enough to review the
 # copy and verify the data-testid attribute is present without wiring all 12.
