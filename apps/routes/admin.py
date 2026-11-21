@@ -56,6 +56,7 @@ class RouteAdmin(admin.ModelAdmin):
         "started_at",
         "point_count",
         "source_point_count",
+        "is_edited",
         "created_at",
     ]
     list_filter = ["created_at"]
@@ -95,12 +96,28 @@ class RouteAdmin(admin.ModelAdmin):
         # SNOW-1309: built from the two above, by the one writer; an edit
         # here would draw a line its terrain does not describe.
         "track_render",
+        # SNOW-1536: the route before its owner's first edit. Read-only on
+        # the rule every field here keeps; Restore original is the owner's.
+        "original",
         "terrain_detail_link",
         "created_at",
         "updated_at",
     ]
     date_hierarchy = "created_at"
     actions = ["download_as_gpx"]
+
+    @admin.display(description="Edited", boolean=True)
+    def is_edited(self, obj: Route) -> bool:
+        """Return whether the owner has removed the route's start or end.
+
+        Args:
+            obj: The route being listed.
+
+        Returns:
+            True when ``original`` holds the pre-edit route (SNOW-1536).
+
+        """
+        return obj.original is not None
 
     @admin.display(description="Terrain per segment")
     def terrain_detail_link(self, obj: Route) -> str:
