@@ -36,6 +36,10 @@ from apps.analytics import fivebar
 from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.explorer.services.analyse import analyse_gpx
+from apps.public.map_shared import (
+    map_beyond_switzerland_contours_enabled,
+    map_beyond_switzerland_enabled,
+)
 from apps.routes.services.gpx import GPXParseError
 
 logger = logging.getLogger(__name__)
@@ -118,6 +122,34 @@ def _page_context(request: HttpRequest) -> dict[str, Any]:
     }
 
 
+def _beyond_switzerland_context(request: HttpRequest) -> dict[str, Any]:
+    """Return what the map needs to draw the winter style past the border.
+
+    The same flags and URLs as /map/ (``apps.map.views``, SNOW-1460 and
+    SNOW-1533), rendered on ``[data-explorer]`` for
+    ``map_beyond_switzerland.js``. Without them a track outside
+    Switzerland sits on a blank map. No relief tuning: that panel is
+    /map/'s, for staff.
+
+    Args:
+        request: The current request.
+
+    Returns:
+        The two flags, the OpenFreeMap style URL and the DEM tile URL;
+        the URLs are empty off the flag.
+
+    """
+    enabled = map_beyond_switzerland_enabled(request)
+    return {
+        "map_beyond_switzerland": enabled,
+        "map_beyond_switzerland_contours": (
+            enabled and map_beyond_switzerland_contours_enabled(request)
+        ),
+        "osm_style_url": settings.OPENFREEMAP_STYLE_URL if enabled else "",
+        "map_3d_dem_tile_url": settings.MAP_3D_DEM_TILE_URL if enabled else "",
+    }
+
+
 def _upload_rate_limit_key(group: str, request: HttpRequest) -> str:
     """Return the rate-limit bucket for an upload: the client IP.
 
@@ -163,6 +195,7 @@ def landing(request: HttpRequest) -> HttpResponse:
         "explorer/landing.html",
         {
             **_page_context(request),
+            **_beyond_switzerland_context(request),
             "basemaps": dict(settings.BASEMAP_STYLES),
             "default_basemap_key": settings.BASEMAP,
         },

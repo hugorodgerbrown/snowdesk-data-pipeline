@@ -23,6 +23,7 @@ from django.http import HttpResponse
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
 from pytest_django.fixtures import Settings
+from waffle.testutils import override_flag
 
 from apps.explorer.middleware import EXPLORER_URLCONF
 from apps.routes.models import Route
@@ -148,6 +149,58 @@ class TestLanding:
         html = explorer.get("/").content.decode()
 
         assert 'data-domain="gpx.snowdesk.info"' in html
+
+    @override_flag("map_beyond_switzerland", active=True)
+    @override_flag("map_beyond_switzerland_contours", active=True)
+    def test_the_map_is_drawn_past_the_swiss_border(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The page carries /map/'s URLs for the splice, and loads it."""
+        settings.OPENFREEMAP_STYLE_URL = "https://tiles.example/styles/liberty"
+        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
+        html = explorer.get("/").content.decode()
+
+        main = re.search(r"<main[^>]*data-explorer[^>]*>", html)
+        assert main is not None
+        tag = main.group(0)
+        assert 'data-map-beyond-switzerland="true"' in tag
+        assert "js/osm_clip_worker.js" in tag
+        assert "js/alpine_relief_worker.js" in tag
+        assert "js/contour_worker.js" in tag
+        assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in tag
+        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in tag
+        assert "data-relief-tuning" not in tag
+        for script in (
+            "swisstopo_extent.js",
+            "beyond_switzerland_core.js",
+            "osm_clip_core.js",
+            "alpine_relief_core.js",
+            "map_beyond_switzerland.js",
+        ):
+            assert f"js/{script}" in html
+        assert html.index("js/map_beyond_switzerland.js") < html.index("js/explorer.js")
+
+    @override_flag("map_beyond_switzerland", active=True)
+    @override_flag("map_beyond_switzerland_contours", active=False)
+    def test_the_contour_kill_switch_leaves_the_contours_out(
+        self, explorer: Client
+    ) -> None:
+        """With the contours' kill switch off, no contour worker is named."""
+        html = explorer.get("/").content.decode()
+
+        assert 'data-map-beyond-switzerland="true"' in html
+        assert "js/contour_worker.js" not in html
+
+    @override_flag("map_beyond_switzerland", active=False)
+    def test_off_the_flag_the_map_is_the_winter_style_alone(
+        self, explorer: Client
+    ) -> None:
+        """Off the flag nothing for the splice is rendered or loaded."""
+        html = explorer.get("/").content.decode()
+
+        assert "data-map-beyond-switzerland" not in html
+        assert "js/map_beyond_switzerland.js" not in html
+        assert "js/osm_clip_core.js" not in html
 
     def test_unknown_path_is_a_404(self, explorer: Client) -> None:
         """A path the explorer does not have is not found, not an error."""

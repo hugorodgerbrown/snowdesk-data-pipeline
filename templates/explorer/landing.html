@@ -23,6 +23,9 @@ it is coupled to map.js.
 Context:
     basemaps            : {key: url} catalogue (settings.BASEMAP_STYLES).
     default_basemap_key : settings.BASEMAP.
+    map_beyond_switzerland, map_beyond_switzerland_contours, osm_style_url,
+    map_3d_dem_tile_url : the winter style past the Swiss border, as on
+                          /map/ (public/partials/_map_embed.html).
     max_upload_mb       : EXPLORER_UPLOAD_MAX_BYTES in MB, for the hint.
     (and base.html's)
 {% endcomment %}
@@ -40,6 +43,23 @@ Context:
         class="flex-1 w-full px-4 py-4 md:py-6"
         data-explorer
         data-default-basemap-key="{{ default_basemap_key }}"
+        {# The winter style past the Swiss border (SNOW-1460), with the same #}
+        {# data-* URLs as /map/'s #map (public/partials/_map_embed.html);    #}
+        {# explorer.js hands this element to map_beyond_switzerland.js.      #}
+        {% if map_beyond_switzerland %}
+            data-map-beyond-switzerland="true"
+            data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
+            data-alpine-relief-worker-url="{% static 'js/alpine_relief_worker.js' %}"
+            {% if map_beyond_switzerland_contours %}
+                data-contour-worker-url="{% static 'js/contour_worker.js' %}"
+                data-contour-core-url="{% static 'js/contour_core.js' %}"
+            {% endif %}
+            data-vector-tile-kit-url="{% static 'js/vector_tile_kit.min.js' %}"
+            data-osm-clip-core-url="{% static 'js/osm_clip_core.js' %}"
+            data-alpine-relief-core-url="{% static 'js/alpine_relief_core.js' %}"
+            data-osm-style-url="{{ osm_style_url }}"
+            data-dem-tile-url="{{ map_3d_dem_tile_url }}"
+        {% endif %}
     >
         <h1 class="sr-only">{% trans "GPX Explorer by Snowdesk" %}</h1>
         <div id="explorer-result" data-explorer-result aria-live="polite"></div>
@@ -107,6 +127,13 @@ Context:
     <script defer src="{% static 'js/route_profile.js' %}"></script>
     <script defer src="{% static 'js/route_cursor_core.js' %}"></script>
     <script defer src="{% static 'js/route_cursor_map_core.js' %}"></script>
+    {% if map_beyond_switzerland %}
+        <script defer src="{% static 'js/swisstopo_extent.js' %}"></script>
+        <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
+        <script defer src="{% static 'js/osm_clip_core.js' %}"></script>
+        <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
+        <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
+    {% endif %}
     <script defer src="{% static 'js/explorer_core.js' %}"></script>
     <script defer src="{% static 'js/explorer.js' %}"></script>
 {% endblock extra_js %}
