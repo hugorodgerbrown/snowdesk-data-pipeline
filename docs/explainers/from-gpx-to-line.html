@@ -252,7 +252,7 @@ footer p + p { margin-top: 6px; }
       <div class="ln keep"><i class="bar"></i><div class="src">    &lt;trkseg&gt;</div><div class="note">One stretch of recording. Several are joined end to end.</div></div>
       <div class="ln keep"><i class="bar"></i><div class="src">      &lt;trkpt lat="46.0942" lon="7.2931"&gt;</div><div class="note"><b>A place, in order.</b> Required, range-checked, stored.</div></div>
       <div class="ln keep"><i class="bar"></i><div class="src">        &lt;ele&gt;2415.3&lt;/ele&gt;</div><div class="note">Height in metres. Optional — any point may lack it.</div></div>
-      <div class="ln once"><i class="bar"></i><div class="src">        &lt;time&gt;2026-04-28T07:12:04Z&lt;/time&gt;</div><div class="note">Recordings only — a planned export has none. Today the <b>two ends</b>; soon the whole series.</div></div>
+      <div class="ln once"><i class="bar"></i><div class="src">        &lt;time&gt;2026-04-28T07:12:04Z&lt;/time&gt;</div><div class="note">Recordings only — a planned export has none. Every point keeps its own, when every point has one.</div></div>
       <div class="ln drop"><i class="bar"></i><div class="src">        &lt;extensions&gt;&lt;hr&gt;118&lt;/hr&gt;…</div><div class="note">Heart rate, cadence, temperature, power. Dropped.</div></div>
       <div class="ln drop"><i class="bar"></i><div class="src">  &lt;rte&gt;  (a planned route)</div><div class="note">Read only when the file has no <code>trk</code> at all.</div></div>
     </div>
@@ -354,10 +354,11 @@ footer p + p { margin-top: 6px; }
           <p><b>Distance</b> is the sum of the gaps between consecutive places, each measured across the curve of the earth rather than on a flat drawing. It follows the track as recorded, wiggles included.</p>
           <p><b>Climb and drop</b> are read off the heights, in one walk. Every step up is added to one total and every step down to the other, and both come out positive. They are never subtracted from one another: a loop that goes up 800 m and comes back down carries 800 m of each, not nothing. That pairing is the whole point — a there-and-back and a one-way traverse can have the same length and the same climb, and only the drop tells them apart.</p>
           <p>Where the heights break off, the walk <b>steps over the gap</b> rather than measuring across it. Two points either side of a missing stretch are not a cliff. And if no point in the file has a height at all, both figures come back unknown.</p>
-          <p><b>Duration</b> is the last time minus the first. That is <em>elapsed</em> time, and it counts lunch, the transition and the hour spent digging a pit. Both ends must be present, and the finish must not precede the start; a file timed at one end only, or one whose two ends run backwards, yields no duration rather than half a fact. Only those two stamps are read, so a clock glitch in the middle of a recording passes unnoticed. A file with no times — a planned course, which is the common case — gets no duration at all.</p>
+          <p><b>Duration</b> is the last time minus the first. That is <em>elapsed</em> time, and it counts lunch, the transition and the hour spent digging a pit. Every point must carry a time, and the series must never run backwards; a file timed at one end only, with one stamp missing in the middle, or with a clock glitch that steps back, is treated as untimed rather than half a fact. A file with no times — a planned course, which is the common case — gets no duration at all.</p>
+          <p><b>Each point keeps its own time.</b> A timed file's stored points gain a fourth number, their offset in whole seconds from the start, so a downloaded copy carries its times again. A stored point's time is that point's own and nothing more: the thinned line keeps points up to 17 minutes apart on a lift-served day, so pace is never read off two neighbours. What only the full recording shows is worked out at upload, before it is thrown away: every <b>pause</b> — at least 2 minutes spent within 30 m, with pauses under 2 minutes apart joined into one — and every <b>signal gap</b>, two fixes more than a minute apart. A <b>stop</b> is a pause of 10 minutes or more, decided when the route is read, so that threshold can change later for every timed route.</p>
           <div class="next">
             <span class="tag">Landing next</span>
-            <b>Moving time.</b> Elapsed is all the app can offer while only the two ends are stored. The next change keeps the whole series: each stored point gains a fourth number, its offset in whole seconds from the start, and a <em>moving</em> duration is summed at upload from the full-resolution track. A stretch counts as stopped when the pace drops below <b>0.5 m/s</b> and stays there for at least <b>60 seconds</b> — both conditions, because the 1–5 m of wander a receiver shows at a real stop looks like slow movement on its own, and a genuinely slow climb looks like a stop on the other. An untimed file is unaffected: three numbers per point and no moving time, exactly as now.
+            <b>Moving time.</b> The pauses are stored, but nothing on screen shows them yet. Moving time is elapsed minus the lifts minus every pause, as a watch reports it, and it arrives with the lifts and stops work, in the time strip under the profile. An untimed file is unaffected: three numbers per point and no moving time, exactly as now.
           </div>
         </div>
         <div class="side">
@@ -506,7 +507,7 @@ footer p + p { margin-top: 6px; }
           <h3>Gone at upload</h3>
           <ul class="rules">
             <li><span class="label">The file</span><span>Never kept. No copy you could ask us for.</span></li>
-            <li><span class="label">Per-point times</span><span>Only the two ends survive — for now.</span></li>
+            <li><span class="label">Fine timing</span><span>Each kept point’s own time survives, and the pauses and signal gaps; pace between the full recording’s fixes does not.</span></li>
             <li><span class="label">Heart rate &amp;c.</span><span>Never read in the first place.</span></li>
             <li><span class="label">Other tracks</span><span>Every track but the one imported — counted, named in the upload’s reply, and dropped.</span></li>
             <li><span class="label">Full precision</span><span>Reduced to at most 2,000 points — though now we record how many there were.</span></li>
@@ -518,10 +519,11 @@ footer p + p { margin-top: 6px; }
         <table>
           <thead><tr><th>What is kept</th><th>What it is</th><th>Where it came from</th></tr></thead>
           <tbody>
-            <tr><td>The track</td><td>The thinned line: longitude, latitude and height, one set per point</td><td>Every <code>&lt;trkpt&gt;</code>, after thinning</td></tr>
+            <tr><td>The track</td><td>The thinned line: longitude, latitude and height, one set per point, and its own time on a timed file</td><td>Every <code>&lt;trkpt&gt;</code>, after thinning</td></tr>
             <tr><td>Distance</td><td>Length in metres</td><td>Measured on the chosen track, at full resolution</td></tr>
             <tr><td>Climb and drop</td><td>Both positive, or both unknown — never one without the other</td><td>Measured on the chosen track's heights, at full resolution</td></tr>
-            <tr><td>Start and finish times</td><td>The two ends of the recording, or both unknown</td><td>First and last <code>&lt;time&gt;</code></td></tr>
+            <tr><td>Start and finish times</td><td>The two ends of the recording, or both unknown</td><td>First and last <code>&lt;time&gt;</code>, when every point has one</td></tr>
+            <tr><td>Pauses and signal gaps</td><td>Every pause of 2 minutes or more within 30 m, and every gap of over a minute, or unknown on an untimed file</td><td>Every <code>&lt;time&gt;</code>, at full resolution</td></tr>
             <tr><td>The bounding rectangle</td><td>What the map frames itself to when you tap the route</td><td>Worked out from the stored track</td></tr>
             <tr><td>Points stored</td><td>How many coordinates the line is drawn from</td><td>Counted after thinning</td></tr>
             <tr><td>Points in the file</td><td>How many it started with. Unknown on routes older than this figure</td><td>Counted before thinning</td></tr>
@@ -535,11 +537,12 @@ footer p + p { margin-top: 6px; }
         <div>
           <h3>And back out again</h3>
           <p>A stored route <em>can</em> be written back out as a <code>.gpx</code>. It is an internal tool today — one route at a time, not something you can reach from the app — and it exists because a stored route is otherwise a database row, and getting one into anything that understands tracks meant writing a converter by hand.</p>
-          <p>What comes out is a <b>reconstitution, never the original</b>, and the file says so in its own description field rather than leaving a reader to find out. Three things differ, each for a reason already established above: no point carries a time, because only the two ends are stored and inventing a pace the recording never had is not on; the geometry may be the thinned line, with both point counts named in the description so a reader can tell a 894-point recording from a 894-point remnant of 30,000; and the totals are left out of the file entirely, because they were measured on the full track and a reader who recomputed them from what is there should get that track's own figures rather than a mixture.</p>
+          <p>What comes out is a <b>reconstitution, never the original</b>, and the file says so in its own description field rather than leaving a reader to find out. Up to three things differ, each for a reason already established above: on a route uploaded before per-point times were kept, no point carries a time, because only the two ends are stored and inventing a pace the recording never had is not on (a timed route writes every point’s own time, so its file uploads again as a timed route); the geometry may be the thinned line, with both point counts named in the description so a reader can tell a 894-point recording from a 894-point remnant of 30,000; and the totals are left out of the file entirely, because they were measured on the full track and a reader who recomputed them from what is there should get that track's own figures rather than a mixture.</p>
         </div>
         <div class="side">
           <h3>What the file says about itself</h3>
-          <p style="font-family:var(--mono); font-size:12.5px; line-height:1.65; color:var(--ink-2); background:var(--surface); padding:14px 16px; border-radius:5px; box-shadow:0 1px 0 var(--rule)">Reconstituted from Snowdesk stored points (route …). The uploaded file was parsed and discarded at ingest; this is not it. 894 points stored, simplified from 30,412 in the source file. Per-point timestamps are not stored and are absent here.</p>
+          <p style="font-family:var(--mono); font-size:12.5px; line-height:1.65; color:var(--ink-2); background:var(--surface); padding:14px 16px; border-radius:5px; box-shadow:0 1px 0 var(--rule)">Reconstituted from Snowdesk stored points (route …). The uploaded file was parsed and discarded at ingest; this is not it. 894 points stored, simplified from 30,412 in the source file.</p>
+          <p class="caveat"><b>Untimed routes add one sentence.</b> A route with no per-point times ends its description with “Per-point timestamps are not stored and are absent here.” A timed route’s file carries a time on every point, so it does not.</p>
           <p class="caveat"><b>Heights are left out, not defaulted.</b> A point whose height was never recorded is written without one. A zero would put the track at sea level; the neighbouring value would invent terrain. The same refusal the profile chart makes when it breaks the line instead of bridging it.</p>
         </div>
       </div>
@@ -671,7 +674,7 @@ footer p + p { margin-top: 6px; }
         <tr><td>Over 5 MB</td><td><span class="pill no">refused</span></td><td>Rejected on its reported size, before the parser sees a byte.</td></tr>
         <tr><td>One unreadable <code>&lt;ele&gt;</code> among thousands</td><td><span class="pill ok">accepted</span></td><td>A gap in the heights, not a broken file. The point keeps its place.</td></tr>
         <tr><td>No <code>&lt;ele&gt;</code> anywhere</td><td><span class="pill ok">accepted</span></td><td>Stored with no climb or drop figure — not with zero.</td></tr>
-        <tr><td>No <code>&lt;time&gt;</code>, or a finish earlier than the start</td><td><span class="pill ok">accepted</span></td><td>Stored with no duration. Only the two ends are checked, so a stamp out of order in the middle is not noticed. A planned route has no times by nature.</td></tr>
+        <tr><td>No <code>&lt;time&gt;</code>, or a finish earlier than the start</td><td><span class="pill ok">accepted</span></td><td>Stored with no duration and no per-point times. So is a file with one time missing, or one stamp out of order anywhere. A planned route has no times by nature.</td></tr>
         <tr><td>Several tracks</td><td><span class="pill part">first one</span></td><td>The rest are dropped, and the uploaded route says so: “Imported the first of 3 tracks”.</td></tr>
         <tr><td>A track cut into many segments</td><td><span class="pill ok">accepted</span></td><td>Joined in order — a signal gap is not a new journey.</td></tr>
         <tr><td>A planned <code>&lt;rte&gt;</code> rather than a recording</td><td><span class="pill ok">accepted</span></td><td>An ordered list of places either way.</td></tr>

@@ -90,9 +90,10 @@ class Route(BaseModel):
     ``apps.routes.services.gpx.parse_gpx`` for the point bound and why it
     exists. A timed upload's points carry a fourth ordinate (SNOW-751),
     ``[lon, lat, ele, t]``: the point's own recorded time as whole seconds
-    since ``started_at``, so ``t`` of the first point is 0. Only the
-    render, the map download and the GPX export read the line, and the
-    first two read it through ``track.timing.strip_time``.
+    since ``started_at``, so ``t`` of the first point is 0. The render,
+    region resolution, slope sampling and a trip's snapshot read the line
+    through ``track.timing.strip_time``, so the map and its download stay
+    three-ordinate; the GPX export writes ``t`` back out as ``<time>``.
 
     ``timing`` (SNOW-751) is the timing record worked out at upload from
     the full-resolution series: every pause of 2 minutes or more within
