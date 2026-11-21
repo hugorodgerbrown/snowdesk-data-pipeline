@@ -58,20 +58,20 @@ def fr_regions(db: object) -> None:
     call_command("loaddata", "eaws_FR", verbosity=0)
 
 
-def _xml_caaml() -> dict[str, Any]:
+def xml_caaml() -> dict[str, Any]:
     """Return the sentinel's CAAML, as the XML walk stores it."""
     data = json.loads(SENTINEL.read_text(encoding="utf-8"))
     return data.get("properties", data)
 
 
-def _pdf_caaml(*, minutes_later: int = 5) -> dict[str, Any]:
+def pdf_caaml(*, minutes_later: int = 5) -> dict[str, Any]:
     """Return a PDF-scraped twin of the sentinel.
 
     Args:
         minutes_later: How long after the XML's its publication time is.
 
     """
-    caaml = copy.deepcopy(_xml_caaml())
+    caaml = copy.deepcopy(xml_caaml())
     published = dt.datetime.fromisoformat(
         caaml["publicationTime"].replace("Z", "+00:00")
     ) + dt.timedelta(minutes=minutes_later)
@@ -83,7 +83,7 @@ def _pdf_caaml(*, minutes_later: int = 5) -> dict[str, Any]:
     return caaml
 
 
-def _store(caaml: dict[str, Any]) -> SourceBulletin:
+def store(caaml: dict[str, Any]) -> SourceBulletin:
     """Store and apply one bulletin, as the pipeline does.
 
     Args:
@@ -105,8 +105,8 @@ class TestPurge:
 
     def test_deletes_the_pdf_row_and_keeps_the_xml(self) -> None:
         """Both of the PDF bulletin's rows go; the XML's stay."""
-        xml = _store(_xml_caaml())
-        pdf = _store(_pdf_caaml())
+        xml = store(xml_caaml())
+        pdf = store(pdf_caaml())
 
         assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.PURGED
 
@@ -117,8 +117,8 @@ class TestPurge:
 
     def test_recomputes_both_day_ratings_onto_the_xml(self) -> None:
         """The instance and service ratings now come from the XML bulletin."""
-        xml = _store(_xml_caaml())
-        pdf = _store(_pdf_caaml())
+        xml = store(xml_caaml())
+        pdf = store(pdf_caaml())
         region = MicroRegion.objects.get(region_id="FR-08")
         # The PDF row is published later, so it governs the day until purged.
         assert RegionDayRating.objects.get(
@@ -136,24 +136,24 @@ class TestPurge:
 
     def test_keeps_a_row_whose_sibling_is_too_far_apart(self) -> None:
         """A sibling published more than 15 minutes away is not a pair."""
-        _store(_xml_caaml())
-        pdf = _store(_pdf_caaml(minutes_later=16))
+        store(xml_caaml())
+        pdf = store(pdf_caaml(minutes_later=16))
 
         assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
         assert SourceBulletin.objects.filter(pk=pdf.pk).exists()
 
     def test_keeps_a_row_whose_sibling_is_not_applied(self) -> None:
         """A sibling held in ingest but missing from Bulletin does not count."""
-        xml = _store(_xml_caaml())
-        pdf = _store(_pdf_caaml())
+        xml = store(xml_caaml())
+        pdf = store(pdf_caaml())
         Bulletin.objects.filter(bulletin_id=xml.bulletin_id).delete()
 
         assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
 
     def test_keeps_a_shared_bulletin(self) -> None:
         """A share link holds the bulletin unless orphaning is allowed."""
-        _store(_xml_caaml())
-        pdf = _store(_pdf_caaml())
+        store(xml_caaml())
+        pdf = store(pdf_caaml())
         BulletinShareFactory.create(bulletin=Bulletin.objects.get(bulletin_id=PDF_ID))
 
         assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.SHARED
@@ -161,8 +161,8 @@ class TestPurge:
 
     def test_orphans_a_share_when_allowed(self) -> None:
         """With the flag the bulletin goes and the share keeps its row."""
-        _store(_xml_caaml())
-        pdf = _store(_pdf_caaml())
+        store(xml_caaml())
+        pdf = store(pdf_caaml())
         share = BulletinShareFactory.create(
             bulletin=Bulletin.objects.get(bulletin_id=PDF_ID)
         )
@@ -174,7 +174,7 @@ class TestPurge:
 
     def test_skips_a_row_that_is_not_a_candidate(self) -> None:
         """A gone row, or one from the XML, is left alone."""
-        xml = _store(_xml_caaml())
+        xml = store(xml_caaml())
 
         assert reload.purge_one_pdf_bulletin(xml.pk) is None
         assert reload.purge_one_pdf_bulletin(999_999) is None
@@ -182,8 +182,8 @@ class TestPurge:
 
     def test_the_task_returns_the_outcome(self) -> None:
         """The task wrapper runs the body inline under ImmediateBackend."""
-        _store(_xml_caaml())
-        pdf = _store(_pdf_caaml())
+        store(xml_caaml())
+        pdf = store(pdf_caaml())
 
         result = reload.purge_pdf_bulletin_task.enqueue(pdf.pk, False)
 
