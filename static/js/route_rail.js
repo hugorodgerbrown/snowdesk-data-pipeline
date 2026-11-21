@@ -495,6 +495,20 @@
   }
 
   /**
+   * An SAC tour's facts for the subtitle, its guide time left out
+   * (SNOW-1537: the panel's subtitle shows no time on any route).
+   * `formatMetaLine` itself still writes a guide time when handed one.
+   *
+   * @param {?Object} sac A tour's properties or a copy's `sac`, or null.
+   * @returns {?{grade: string}} Null with no SAC facts.
+   */
+  function sacGradeOnly(sac) {
+    var facts = self.pwaRouteProfile.readJson(sac);
+    if (!facts || typeof facts !== 'object') return null;
+    return { grade: facts.grade ? String(facts.grade) : '' };
+  }
+
+  /**
    * Write the Time line (SNOW-1537), or hide it for a route with no time.
    *
    * @param {string} text The line's value, '' for none.
@@ -561,10 +575,10 @@
         distance_m: props.distance_m,
         ascent_m: props.ascent_m,
         descent_m: props.descent_m,
-        // SNOW-1537: no elapsed time here; the Time line has it.
-        // SAC's guide time and grade: a tour's own properties, or a saved
-        // copy's `sac` (SNOW-1303).
-        sac: props.tour ? props : props.sac || null,
+        // SNOW-1537: no time of any kind here — neither the elapsed time
+        // (the Time line has it) nor SAC's guide time. SAC's grade stays:
+        // a tour's own, or a saved copy's `sac` (SNOW-1303).
+        sac: sacGradeOnly(props.tour ? props : props.sac || null),
       },
       STRINGS,
     );

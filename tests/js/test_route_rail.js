@@ -395,14 +395,18 @@ describe('open', () => {
     document.removeEventListener('snowdesk:route-rail-centre', asked);
   });
 
-  it('ends an SAC tour’s figures with its guide time and grade', () => {
+  it('ends an SAC tour’s figures with its grade, and no guide time (SNOW-1537)', () => {
     window.pwaRouteRail.open(
       feature({ uuid: undefined, tour: true, tour_uuid: 'abc', sac_time_s: 5400, grade: 'F' }),
     );
-    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · 1h30m SAC · F');
+    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · F');
 
     window.pwaRouteRail.open(feature({ sac: { sac_time_s: 12600, grade: 'AD' } }));
-    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · 3h30m SAC · AD');
+    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓ · AD');
+
+    // A guide time with no seconds is SAC's text, and is left out too.
+    window.pwaRouteRail.open(feature({ sac: { sac_time: '2-3 h', grade: '' } }));
+    expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓');
 
     window.pwaRouteRail.open(feature());
     expect(meta.textContent).toBe('0.6km · 200m ↑ · 200m ↓');
