@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -409,7 +410,7 @@ class TestResultLayout:
         assert "md:grid-cols-[minmax(0,1fr)_20rem]" in html
 
 
-def _csp_sources(response: HttpResponse, directive: str) -> set[str]:
+def _csp_sources(response: Any, directive: str) -> set[str]:
     """Return one directive's sources from the response's CSP headers."""
     sources: set[str] = set()
     for header in ("Content-Security-Policy", "Content-Security-Policy-Report-Only"):
