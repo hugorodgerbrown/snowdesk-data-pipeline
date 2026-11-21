@@ -231,13 +231,15 @@ class TestHeader:
 
         assert explorer_nav == map_nav
 
-    def test_the_right_hand_area_is_left_out(self, explorer: Client) -> None:
-        """No sync badge, network menu, sign-in or account menu."""
+    def test_the_main_sites_controls_are_left_out(self, explorer: Client) -> None:
+        """No sync badge, network menu or admin menu; SNOW-1541 keeps Sign in."""
         html = explorer.get("/").content.decode()
 
         assert 'id="nav-controls"' not in html
-        assert "data-network-panel" not in html
-        assert 'id="nav-sign-in"' not in html
+        assert "data-sync-badge" not in html
+        assert "<details class=\"relative\" data-network-panel>" not in html
+        assert "data-admin-menu>" not in html
+        assert 'id="nav-sign-in"' in html
 
     def test_no_main_site_url_name_resolves_here(self) -> None:
         """The explorer's URL conf has none of the main site's names."""
