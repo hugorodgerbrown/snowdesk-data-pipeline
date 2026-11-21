@@ -140,6 +140,7 @@ from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.example import example_share
 from apps.routes.services.gpx import GPXParseError
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
+from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.map_3d_grant import seat_map_3d_grant
 from apps.routes.services.routes import (
     RouteLimitReached,
@@ -483,11 +484,18 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
             # SEPARATE key from ``slope``: that one answers "is this line
             # already coloured", this one "what does the ground under it
             # amount to".
+            #
+            # ``lift_ranges`` (SNOW-994): a recorded route's lift rides, in
+            # the legs' two index spaces (track/lift_wire.py), for the map's
+            # teal line, the profile's band and the point card.
             **{
                 key: render[key]
-                for key in ("slope", "legs", "terrain")
+                for key in ("slope", "legs", "lift_ranges", "terrain")
                 if key in render
             },
+            # SNOW-994: rides whose kind the map is still being asked for;
+            # the map refetches until it is gone, as it does for ``slope``.
+            **({"lifts_pending": True} if needs_lift_kinds(route.timing) else {}),
         },
     }
 
