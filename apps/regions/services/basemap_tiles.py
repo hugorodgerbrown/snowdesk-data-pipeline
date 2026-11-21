@@ -69,6 +69,9 @@ Public API:
                                       a region, clipped to its real
                                       boundary (used by
                                       ``compute_basemap_download``).
+    SUPPORTED_AREA_BOUNDS          — the map's supported area as a flat
+                                      ``[w, s, e, n]`` bbox, equal to
+                                      ``MAX_BOUNDS`` in ``static/js/map.js``.
     blob_summary(blob)             — the small "count/mb/over_ceiling/
                                       centre_tile" projection served inline
                                       on the geojson endpoints (no ``z``
@@ -589,6 +592,20 @@ def blob_summary(blob: dict[str, Any]) -> dict[str, Any]:
 
     """
     return {key: blob[key] for key in _SUMMARY_KEYS}
+
+
+# SNOW-1540: the map's supported area, the frame it never pans or zooms out
+# beyond: ``MAX_BOUNDS`` in ``static/js/map.js``, flattened to a GeoJSON
+# bbox, ``(min_lon, min_lat, max_lon, max_lat)``. The GPX Explorer frames
+# its map with it and flags a track that leaves it. map.js keeps its own
+# literal; ``tests/regions/services/test_basemap_tiles.py`` reads it back
+# out of the file and fails when the two disagree.
+SUPPORTED_AREA_BOUNDS: tuple[float, float, float, float] = (
+    0.9482,
+    41.9952,
+    19.6674,
+    49.9983,
+)
 
 
 # SNOW-1444: the zoom whose tiles measure the 3-D map's supported area —

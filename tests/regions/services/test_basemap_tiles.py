@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,7 @@ from apps.regions.services.basemap_tiles import (
     DOWNLOAD_CEILING_MB,
     DOWNLOAD_DOCUMENTS_MB,
     MICRO_BAND,
+    SUPPORTED_AREA_BOUNDS,
     WORST_CASE_BYTES_PER_TILE,
     _tile_bounds,
     bbox_from_boundary,
@@ -488,3 +490,31 @@ def test_no_tiles_have_no_geometry() -> None:
     """An empty tile set raises rather than writing an empty area."""
     with pytest.raises(ValueError, match="empty"):
         tiles_to_geometry(set(), _Z)
+
+
+# ---------------------------------------------------------------------------
+# SUPPORTED_AREA_BOUNDS (SNOW-1540)
+# ---------------------------------------------------------------------------
+
+_MAP_JS = Path(__file__).resolve().parents[3] / "static" / "js" / "map.js"
+
+_MAX_BOUNDS_RE = re.compile(
+    r"const MAX_BOUNDS = \[\[\s*([-\d.]+),\s*([-\d.]+)\s*\],\s*"
+    r"\[\s*([-\d.]+),\s*([-\d.]+)\s*\]\];"
+)
+
+
+def test_supported_area_bounds_match_map_js_max_bounds() -> None:
+    """The server's supported area is the map's ``MAX_BOUNDS``, flattened."""
+    match = _MAX_BOUNDS_RE.search(_MAP_JS.read_text())
+
+    assert match is not None, "MAX_BOUNDS not found in static/js/map.js"
+    assert tuple(float(value) for value in match.groups()) == SUPPORTED_AREA_BOUNDS
+
+
+def test_supported_area_bounds_are_west_south_east_north() -> None:
+    """The bbox is ordered ``[w, s, e, n]``, west of east and south of north."""
+    west, south, east, north = SUPPORTED_AREA_BOUNDS
+
+    assert west < east
+    assert south < north
