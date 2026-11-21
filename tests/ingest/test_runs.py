@@ -576,3 +576,50 @@ class TestMeteofranceArchiveWalk:
         items = self._walk(_COVERED, _COVERED, base_url=f"file://{tmp_path}")
         assert items == [FetchOutcome(OUTCOME_SKIPPED)] * 2
         listing.assert_not_called()
+
+
+class TestCoveredDay:
+    """_covered_day reads the Paris day of a bulletin's validTime end."""
+
+    @pytest.mark.parametrize(
+        ("valid_time", "expected"),
+        [
+            # 18:00 Paris on the 13th, in UTC.
+            ({"endTime": "2026-11-13T17:00:00Z"}, date(2026, 11, 13)),
+            # 23:30Z on the 13th is already the 14th in Paris.
+            ({"endTime": "2026-11-13T23:30:00Z"}, date(2026, 11, 14)),
+            # A naive time is read as UTC.
+            ({"endTime": "2026-11-13T17:00:00"}, date(2026, 11, 13)),
+            ({"endTime": "not a time"}, None),
+            ({}, None),
+        ],
+    )
+    def test_reads_the_paris_day(
+        self, valid_time: dict[str, str], expected: date | None
+    ) -> None:
+        """The day a bulletin covers, or None when it cannot be read."""
+        from apps.ingest.runs import _covered_day
+
+        assert _covered_day({"validTime": valid_time}) == expected
+
+
+@patch("apps.ingest.runs.time.sleep")
+def test_the_archive_walk_pauses_between_files(sleep: MagicMock) -> None:
+    """--delay paces the archive's file fetches, not the first one."""
+    with (
+        patch(
+            "apps.ingest.sources.meteofrance.list_archive_day",
+            return_value=[*_ARCHIVE_XML],
+        ),
+        patch(
+            "apps.ingest.sources.meteofrance.fetch_archive_file",
+            side_effect=_archive_file,
+        ),
+    ):
+        items = list(
+            fetch_bulletins(
+                "METEOFRANCE", _COVERED, _COVERED, massif_ids=(2, 10), delay=0.5
+            )
+        )
+    assert len(items) == 3
+    assert sleep.call_count == 2
