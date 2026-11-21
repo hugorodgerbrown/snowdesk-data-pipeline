@@ -1,0 +1,307 @@
+"""
+track/trim.py — a track cut to the stretch its owner keeps (SNOW-1536).
+
+An owner can remove a route's start or its end in the app: the boot-room
+walk to the lift, the stroll from the last run to the bar. This module is
+the arithmetic of that cut, pure of Django like the rest of ``track/``:
+``apps.routes.services.edits`` reads a row, asks here, and writes.
+
+Three functions, one per thing a cut changes:
+
+* ``cut_line`` — the stored points between two along-track distances.
+  The ends are INTERPOLATED onto the cut rather than snapped to the
+  nearest vertex, so a cut placed between two points of a sparse track
+  lands where the owner put it. Every ordinate past ``lon, lat`` is
+  carried: the elevation, and the per-point time SNOW-751 adds as a
+  fourth (``[lon, lat, ele, t]``, ``t`` whole seconds since the start).
+  A numeric ordinate is interpolated at a cut; a null one stays null, and
+  so does a cut between a null and a number — an invented height is the
+  failure ``Route.points``' null exists to prevent. A timed track is
+  re-based so its first kept point is at ``t = 0``.
+* ``rebase_timing`` — SNOW-751's ``Route.timing`` record cut to the same
+  window: pauses and gaps outside it dropped, those crossing it clipped,
+  every time moved so the window starts at 0, and ``paused_s`` summed
+  again from what is left.
+* ``cut_profile`` — a stored track render's geometry cut to the window,
+  with the climb and the drop summed over what is left: the INTERIM
+  drawing a route shows between an edit and its new terrain walk.
+
+Distances are measured with ``track.slope_samples.cumulative_distances``,
+the sampler's own walk, so a cut in metres means the same ground here as
+on the profile the owner placed it on.
+"""
+
+from __future__ import annotations
+
+import bisect
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from track.slope_samples import cumulative_distances
+from track.terrain_heights import climb_totals
+
+logger = logging.getLogger(__name__)
+
+# The ordinate a timed point carries its time in (SNOW-751): lon, lat, ele, t.
+_T_INDEX = 3
+
+# How close, in metres, a cut may fall to a stored point and be taken as
+# that point rather than interpolated beside it. Stored coordinates hold six
+# decimals (about 0.1 m), so anything closer is the same place.
+_ON_VERTEX_M = 0.05
+
+
+class TrimError(ValueError):
+    """Raised when a cut does not leave a line: an empty or inverted window."""
+
+
+@dataclass(frozen=True)
+class Cut:
+    """One track cut to a window.
+
+    Attributes:
+        points: The kept points, ends interpolated, a timed track re-based
+            so its first point is at ``t = 0``.
+        t_from: The ORIGINAL time of the first kept point, before the
+            re-base — what the route's ``started_at`` moves on by, and the
+            window ``rebase_timing`` cuts from. None for an untimed track.
+        t_to: The original time of the last kept point, or None.
+
+    """
+
+    points: list[list[Any]]
+    t_from: int | None
+    t_to: int | None
+
+
+@dataclass(frozen=True)
+class CutProfile:
+    """A render's geometry cut to a window, with its totals.
+
+    Attributes:
+        geometry: The kept geometry, ``[[lon, lat, ele], …]``.
+        ascent_m: The climb over it, or None with no elevation at all.
+        descent_m: The drop over it, as a positive magnitude, or None.
+
+    """
+
+    geometry: list[list[Any]]
+    ascent_m: float | None
+    descent_m: float | None
+
+
+def line_length_m(points: list[list[Any]]) -> float:
+    """Return a track's length along its stored points, in metres.
+
+    Args:
+        points: The track, ``[[lon, lat, …], …]``.
+
+    Returns:
+        The summed leg length; 0.0 for fewer than two points.
+
+    """
+    cumulative = cumulative_distances(points)
+    return cumulative[-1] if cumulative else 0.0
+
+
+def _is_number(value: Any) -> bool:
+    """Return whether an ordinate is a usable number (never a bool).
+
+    Args:
+        value: One ordinate.
+
+    Returns:
+        True for an int or a float that is not a bool.
+
+    """
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _between(first: list[Any], second: list[Any], fraction: float) -> list[Any]:
+    """Return the point ``fraction`` of the way from ``first`` to ``second``.
+
+    Linear in every ordinate, as the sampler's own ``_interpolate_along``
+    is in longitude and latitude. An ordinate either end lacks is null; a
+    time (two ints) stays a whole second.
+
+    Args:
+        first: The point before the cut.
+        second: The point after it.
+        fraction: How far along the leg, 0 to 1.
+
+    Returns:
+        A new point with as many ordinates as ``first``.
+
+    """
+    point: list[Any] = []
+    for index, start in enumerate(first):
+        end = second[index] if index < len(second) else None
+        if not _is_number(start) or not _is_number(end):
+            point.append(None)
+            continue
+        value = start + (end - start) * fraction
+        if isinstance(start, int) and isinstance(end, int):
+            value = round(value)
+        point.append(value)
+    return point
+
+
+def _is_timed(points: list[list[Any]]) -> bool:
+    """Return whether a track carries per-point times (SNOW-751).
+
+    Args:
+        points: The track.
+
+    Returns:
+        True when its first point has a numeric fourth ordinate.
+
+    """
+    return bool(points) and len(points[0]) > _T_INDEX and _is_number(
+        points[0][_T_INDEX]
+    )
+
+
+def _point_at(
+    points: list[list[Any]], cumulative: list[float], distance_m: float
+) -> tuple[list[Any], int, int]:
+    """Return the point at one along-track distance, and where it sits.
+
+    Args:
+        points: The track.
+        cumulative: Its cumulative distances.
+        distance_m: Where to cut, already inside ``[0, length]``.
+
+    Returns:
+        ``(point, before, after)``: the point itself (a stored one when the
+        cut falls on it), the index of the last stored point strictly
+        before it, and of the first strictly after it.
+
+    """
+    at = bisect.bisect_left(cumulative, distance_m)
+    # On a stored point (or within a hair of one): that point, unchanged.
+    for index in (at - 1, at):
+        if 0 <= index < len(points) and abs(cumulative[index] - distance_m) <= (
+            _ON_VERTEX_M
+        ):
+            return list(points[index]), index - 1, index + 1
+    before, after = at - 1, at
+    span = cumulative[after] - cumulative[before]
+    fraction = 0.0 if span <= 0 else (distance_m - cumulative[before]) / span
+    return _between(points[before], points[after], fraction), before, after
+
+
+def cut_line(points: list[list[Any]], from_m: float, to_m: float) -> Cut:
+    """Return the stretch of a track between two along-track distances.
+
+    Args:
+        points: The track, ``[[lon, lat, ele], …]`` or, timed,
+            ``[[lon, lat, ele, t], …]``.
+        from_m: Where the kept stretch starts, metres from the start.
+            Clamped to the track.
+        to_m: Where it ends. Clamped to the track.
+
+    Returns:
+        The ``Cut``.
+
+    Raises:
+        TrimError: When the track has no length, or the window is empty or
+            inverted once clamped.
+
+    """
+    cumulative = cumulative_distances(points)
+    if not cumulative or cumulative[-1] <= 0:
+        raise TrimError("the track has no length to cut")
+    total = cumulative[-1]
+    start_m = min(max(from_m, 0.0), total)
+    end_m = min(max(to_m, 0.0), total)
+    if end_m - start_m <= _ON_VERTEX_M:
+        raise TrimError("the kept stretch is empty")
+
+    first, _, first_after = _point_at(points, cumulative, start_m)
+    last, last_before, _ = _point_at(points, cumulative, end_m)
+    kept = [first, *(list(point) for point in points[first_after : last_before + 1])]
+    kept.append(last)
+
+    t_from: int | None = None
+    t_to: int | None = None
+    if _is_timed(points) and _is_number(first[_T_INDEX]):
+        t_from = int(first[_T_INDEX])
+        last_t = last[_T_INDEX] if len(last) > _T_INDEX else None
+        t_to = int(last_t) if _is_number(last_t) else None
+        for point in kept:
+            if len(point) > _T_INDEX and _is_number(point[_T_INDEX]):
+                point[_T_INDEX] = int(point[_T_INDEX]) - t_from
+    return Cut(points=kept, t_from=t_from, t_to=t_to)
+
+
+def rebase_timing(
+    timing: dict[str, Any] | None, t_from: int, t_to: int
+) -> dict[str, Any] | None:
+    """Return SNOW-751's timing record cut to the window ``[t_from, t_to]``.
+
+    Every entry is a span ``[t_from, t_to, …]`` in seconds since the
+    track's start; a pause carries its place after the two times. An
+    entry wholly outside the window is dropped, one crossing an edge is
+    clipped to it (a span clipped to nothing is dropped), and every time
+    left is moved back by ``t_from`` so the window starts at 0. ``paused_s``
+    is summed again from the pauses that are left. Everything else —
+    ``v``, ``grain`` — is carried as it is.
+
+    Args:
+        timing: The record, or None for an untimed route.
+        t_from: The window's start, in the record's own seconds.
+        t_to: Its end.
+
+    Returns:
+        A new record, or None when ``timing`` is None.
+
+    """
+    if timing is None:
+        return None
+
+    def clipped(spans: Any) -> list[list[Any]]:
+        """Return the spans inside the window, clipped and re-based."""
+        kept: list[list[Any]] = []
+        for span in spans or []:
+            start, end = max(int(span[0]), t_from), min(int(span[1]), t_to)
+            if end <= start:
+                continue
+            kept.append([start - t_from, end - t_from, *span[2:]])
+        return kept
+
+    pauses = clipped(timing.get("pauses"))
+    gaps = clipped(timing.get("gaps"))
+    return {
+        **timing,
+        "pauses": pauses,
+        "gaps": gaps,
+        "paused_s": sum(end - start for start, end, *_ in pauses),
+    }
+
+
+def cut_profile(
+    geometry: list[list[Any]], from_m: float, to_m: float
+) -> CutProfile:
+    """Return a render's geometry cut to a window, with its climb and drop.
+
+    The geometry is a stored track render's (``track.render``): the
+    stored points merged with the terrain walk's boundaries, each on the
+    model's height. Its boundary points lie on the stored line, so a
+    distance along it is the same distance along the stored points.
+
+    Args:
+        geometry: The render's ``geometry``.
+        from_m: Where the kept stretch starts, metres along it.
+        to_m: Where it ends.
+
+    Returns:
+        The ``CutProfile``.
+
+    Raises:
+        TrimError: As ``cut_line``.
+
+    """
+    cut = cut_line(geometry, from_m, to_m)
+    ascent_m, descent_m = climb_totals(cut.points)
+    return CutProfile(geometry=cut.points, ascent_m=ascent_m, descent_m=descent_m)
