@@ -27,6 +27,7 @@ from apps.ingest.store import (
     REBUILD_FAILED,
     REBUILT,
     rebuild_render_model,
+    source_bulletin_exists,
     store_bulletin,
 )
 from tests.factories import SourceBulletinFactory
@@ -110,6 +111,14 @@ def test_force_rewrites_a_moved_pdf_link_only() -> None:
     _, outcome = store_bulletin(_rec({"bulletinID": "a"}, "https://x/new"), force=True)
     assert outcome == OUTCOME_UPDATED
     assert SourceBulletin.objects.get().pdf_url == "https://x/new"
+
+
+def test_source_bulletin_exists_reads_without_writing() -> None:
+    """A dry run's question: held or not, and nothing is written (SNOW-1538)."""
+    SourceBulletinFactory.create(bulletin_id="held")
+    assert source_bulletin_exists("held") is True
+    assert source_bulletin_exists("absent") is False
+    assert SourceBulletin.objects.count() == 1
 
 
 # ---------------------------------------------------------------------------

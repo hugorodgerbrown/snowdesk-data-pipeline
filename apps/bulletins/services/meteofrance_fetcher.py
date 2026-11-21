@@ -41,6 +41,7 @@ from apps.ingest.public import (
     FetchStats,
     NormalisedBulletin,
     fetch_bulletins,
+    source_bulletin_exists,
     write_ndjson_archive,
 )
 
@@ -149,6 +150,9 @@ def run_meteofrance_pipeline(
 
     if dry_run:
         run.mark_finished(0, 0)
+        # Not stored: what the dry run would have done, for the command's
+        # report (SNOW-1538).
+        run.dry_run_counts = dict(counts)
     else:
         run.mark_finished(counts[OUTCOME_CREATED], counts[OUTCOME_UPDATED])
 
@@ -171,7 +175,8 @@ def _process_bulletin(
     Args:
         record: The bulletin.
         run: The active ``PipelineRun`` (updated on failure).
-        dry_run: When ``True``, log and count without writing.
+        dry_run: When ``True``, count without writing: ``"skipped"`` for a
+            bulletin ingest already holds, else ``"created"`` (SNOW-1538).
         force: When ``True``, upsert even if the bulletin already exists.
 
     Returns:
@@ -180,6 +185,9 @@ def _process_bulletin(
     """
     bulletin_id = record.bulletin_id
     if dry_run:
+        if source_bulletin_exists(bulletin_id):
+            logger.info("[dry-run] MeteoFrance %s is already stored", bulletin_id)
+            return OUTCOME_SKIPPED
         logger.info("[dry-run] Would store MeteoFrance %s", bulletin_id)
         return OUTCOME_CREATED
 

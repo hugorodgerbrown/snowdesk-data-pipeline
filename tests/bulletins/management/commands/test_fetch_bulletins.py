@@ -33,6 +33,9 @@ from django.core.management.base import CommandError
 from django.test import RequestFactory, override_settings
 
 from apps.bulletins.dev_views import slf_mirror
+from apps.bulletins.management.commands.fetch_bulletins import (
+    Command as FetchBulletinsCommand,
+)
 from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.core.command_errors import ReportedCommandError
 from apps.ingest.models import SourceBulletin
@@ -522,6 +525,37 @@ class TestFetchBulletinsCommitForce:
         assert kwargs["dry_run"] is True
         out = capsys.readouterr().out
         assert "Read-only run complete" in out
+
+    @patch(PATCH_METEOFRANCE)
+    def test_a_dry_run_reports_what_it_would_create(
+        self, mock_run: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A pipeline's dry-run counts are printed and tallied (SNOW-1538)."""
+        run = _make_successful_run(records_created=0)
+        run.dry_run_counts = {"created": 2, "skipped": 5, "failed": 0}
+        mock_run.return_value = run
+        command = FetchBulletinsCommand()
+        call_command(command, "--source", "meteofrance", "--date", "2026-03-15")
+
+        out = capsys.readouterr().out
+        assert "Would create 2; 5 already stored." in out
+        assert command.counts["would_create"] == 2
+        assert command.counts["meteofrance_would_create"] == 2
+        assert command.counts["skipped"] == 5
+        assert command.counts["meteofrance_skipped"] == 5
+        assert command.counts["created"] == 0
+
+    @patch(PATCH_SLF)
+    def test_a_dry_run_without_counts_reports_none(
+        self, mock_run: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A pipeline that does not count its dry run prints no figures."""
+        mock_run.return_value = _make_successful_run()
+        command = FetchBulletinsCommand()
+        call_command(command, "--source", "slf", "--date", "2026-03-15")
+
+        assert "Would create" not in capsys.readouterr().out
+        assert "would_create" not in command.counts
 
     @patch(PATCH_SLF)
     def test_commit_disables_dry_run(

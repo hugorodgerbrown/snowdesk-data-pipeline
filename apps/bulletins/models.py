@@ -116,6 +116,11 @@ class PipelineRun(BaseModel):
 
     objects = PipelineRunQuerySet.as_manager()
 
+    # Not a column (SNOW-1538): a dry run's counts by outcome — what it would
+    # have created, and what it skipped as already stored — set in memory by
+    # a pipeline that counts them and read by ``fetch_bulletins``'s report.
+    dry_run_counts: dict[str, int] | None = None
+
     class Meta(BaseModel.Meta):
         """Model metadata."""
 

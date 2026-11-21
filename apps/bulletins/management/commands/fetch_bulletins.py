@@ -580,11 +580,18 @@ class Command(RegisteredCommand):
             commit: Whether writes were enabled.
 
         """
+        would = run.dry_run_counts if not commit else None
         if not commit:
+            tail = ""
+            if would is not None:
+                tail = (
+                    f" Would create {would.get('created', 0)}; "
+                    f"{would.get('skipped', 0)} already stored."
+                )
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"[{source.name}] Read-only run complete — no data written. "
-                    f"Pass --commit to persist."
+                    f"[{source.name}] Read-only run complete — no data written."
+                    f"{tail} Pass --commit to persist."
                 )
             )
         else:
@@ -608,6 +615,15 @@ class Command(RegisteredCommand):
         ):
             self.tally(key, n)
             self.tally(f"{prefix}_{key}", n)
+        if would is not None:
+            # What a dry run would change, for a pipeline that counts it
+            # (Météo-France, SNOW-1538).
+            for key, n in (
+                ("would_create", would.get("created", 0)),
+                ("skipped", would.get("skipped", 0)),
+            ):
+                self.tally(key, n)
+                self.tally(f"{prefix}_{key}", n)
 
         logger.info(
             "fetch_bulletins finished: source=%s run=%s status=%s "

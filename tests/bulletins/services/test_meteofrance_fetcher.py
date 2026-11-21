@@ -35,8 +35,9 @@ from apps.bulletins.services.meteofrance_fetcher import (
     meteofrance_stash_writer,
     run_meteofrance_pipeline,
 )
+from apps.ingest.models import SourceBulletin
 from apps.ingest.runs import paris_today
-from tests.factories import MicroRegionFactory
+from tests.factories import MicroRegionFactory, SourceBulletinFactory
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -132,6 +133,48 @@ class TestRunMeteofrance:
 
         assert Bulletin.objects.count() == 0
         assert run.records_created == 0
+        assert run.dry_run_counts is not None
+        assert run.dry_run_counts["created"] == 1
+        assert run.dry_run_counts["skipped"] == 0
+
+    @pytest.mark.django_db
+    def test_dry_run_counts_a_stored_bulletin_as_skipped(self) -> None:
+        """A bulletin ingest already holds is skipped, not would-create (SNOW-1538)."""
+        SourceBulletinFactory.create(
+            bulletin_id=_LIVE_ID, provider=SourceBulletin.Provider.METEOFRANCE
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "massif-001.xml").write_bytes(_sample("massif-001.xml"))
+            (Path(tmp) / "massif-064.xml").write_bytes(_sample("massif-064.xml"))
+            run = run_meteofrance_pipeline(
+                date(2026, 5, 18),
+                date(2026, 5, 18),
+                triggered_by="test",
+                dry_run=True,
+                massif_ids=(1, 64),
+                base_url=f"file://{tmp}",
+            )
+
+        assert run.dry_run_counts is not None
+        assert run.dry_run_counts["created"] == 1
+        assert run.dry_run_counts["skipped"] == 1
+        assert SourceBulletin.objects.count() == 1
+
+    @pytest.mark.django_db
+    def test_a_committed_run_carries_no_dry_run_counts(self) -> None:
+        """Only a dry run sets the in-memory counts."""
+        MicroRegionFactory.create(region_id="FR-01", name="Chablais")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "massif-001.xml").write_bytes(_sample("massif-001.xml"))
+            run = run_meteofrance_pipeline(
+                date(2026, 5, 18),
+                date(2026, 5, 18),
+                triggered_by="test",
+                dry_run=False,
+                massif_ids=(1,),
+                base_url=f"file://{tmp}",
+            )
+        assert run.dry_run_counts is None
 
     @pytest.mark.django_db
     def test_delegated_massif_is_skipped_silently(self) -> None:

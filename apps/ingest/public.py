@@ -44,7 +44,9 @@ The names are grouped by what they are for:
       ``SourceBulletin``, ingest's own table, and ``store_bulletin``, which
       writes a fetched bulletin only when its content hash changes
       (SNOW-1250), building its render model as it does (SNOW-1270);
-      ``rebuild_render_model`` rebuilds one stored row's model.
+      ``rebuild_render_model`` rebuilds one stored row's model, and
+      ``source_bulletin_exists`` says, without writing, whether a row is
+      held — what a dry run counts (SNOW-1538).
       ``lock_source_day_ratings`` locks the day ratings a task recomputes
       (SNOW-1346).
   The weather service
@@ -343,6 +345,7 @@ from apps.ingest.store import (
     REBUILT,
     caaml_envelope,
     rebuild_render_model,
+    source_bulletin_exists,
     source_caaml,
     store_bulletin,
 )
@@ -526,6 +529,7 @@ __all__ = [
     "rate_render_model",
     "read_slf_archive",
     "rebuild_render_model",
+    "source_bulletin_exists",
     "source_caaml",
     "caaml_envelope",
     "content_hash",

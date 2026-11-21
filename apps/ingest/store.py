@@ -94,6 +94,22 @@ def source_caaml(bulletin_id: str) -> dict[str, Any] | None:
     )
 
 
+def source_bulletin_exists(bulletin_id: str) -> bool:
+    """Say whether ingest already holds ``bulletin_id``, without writing.
+
+    What a dry run reads to tell a bulletin it would create from one it
+    would skip (SNOW-1538).
+
+    Args:
+        bulletin_id: The provider's bulletin id.
+
+    Returns:
+        True when a ``SourceBulletin`` row has that id.
+
+    """
+    return SourceBulletin.objects.filter(bulletin_id=bulletin_id).exists()
+
+
 def render_model_for(caaml: dict[str, Any]) -> tuple[dict[str, Any], int]:
     """Build a bulletin's render model, or the error sentinel when it fails.
 
