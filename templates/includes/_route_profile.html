@@ -19,8 +19,9 @@ the map only, for now; the Plan page draws no point.
 
 PAUSE MARKS (SNOW-1537). A recorded route's stops — pauses of ten minutes
 or more — each draw a pause mark on the outline where the stop happened:
-a small card-coloured disc with two bars. route_profile.js clones the one
-in `[data-route-profile-stop-template]` per stop and places it by
+a small card-coloured disc with two bars (_route_pause_mark.html).
+route_profile.js clones the one in `[data-route-profile-stop-template]`
+per stop and places it by
 percentage, as it places the dot; the route panel selects a stop on a tap
 within 10 px of its mark (route_rail.js). The marks take no pointer
 events, so the tap reaches the lane. A route with no times draws none.
@@ -63,28 +64,13 @@ Context:
             <span data-route-rail-distance class="absolute bottom-0.5 whitespace-nowrap leading-none"></span>
         </div>
         {% for mark in pause_marks %}
-            <span
-                data-route-profile-stop
-                aria-hidden="true"
-                style="left: {{ mark.left }}%; top: {{ mark.top }}%"
-                class="route-profile-stop pointer-events-none absolute flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-0.5 rounded-pill border border-text-1 bg-card"
-            >
-                <span class="block h-2 w-0.5 rounded-sm bg-text-1"></span>
-                <span class="block h-2 w-0.5 rounded-sm bg-text-1"></span>
-            </span>
+            {% include "includes/_route_pause_mark.html" with left=mark.left top=mark.top only %}
         {% endfor %}
     </div>
-    {# SNOW-1537: the pause mark route_profile.js clones per stop; the same #}
-    {# markup as the library's marks above.                                #}
+    {# SNOW-1537: the pause mark route_profile.js clones per stop — the #}
+    {# same partial as the library's marks above.                       #}
     <template data-route-profile-stop-template>
-        <span
-            data-route-profile-stop
-            aria-hidden="true"
-            class="route-profile-stop pointer-events-none absolute flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-0.5 rounded-pill border border-text-1 bg-card"
-        >
-            <span class="block h-2 w-0.5 rounded-sm bg-text-1"></span>
-            <span class="block h-2 w-0.5 rounded-sm bg-text-1"></span>
-        </span>
+        {% include "includes/_route_pause_mark.html" only %}
     </template>
     <div data-route-rail-ticks aria-hidden="true" class="relative h-4 font-mono text-meta text-text-3"></div>
     {# SNOW-994: the key for a lift ride's teal band, shown by             #}

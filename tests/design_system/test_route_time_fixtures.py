@@ -119,6 +119,22 @@ class TestEachStateRenders:
         assert "left: 28%; top: 40%" in holder
         assert "data-route-profile-stop-template" in html
 
+    def test_the_clone_template_and_the_library_share_one_mark(self) -> None:
+        """One partial: the same markup, the library's placed, the clone not."""
+        (variant,) = [
+            v for v in ROUTE_PROFILE_VARIANTS if "pause_marks" in v["context"]
+        ]
+        html = render_to_string("includes/_route_profile.html", variant["context"])
+        placed = re.search(r"<span\s+data-route-profile-stop\b[^>]*>", html)
+        clone = re.search(
+            r"<template data-route-profile-stop-template>\s*(<span[^>]*>)", html
+        )
+        assert placed is not None
+        assert clone is not None
+        unplaced = re.sub(r'\s*style="[^"]*"', "", placed.group(0))
+        assert unplaced.split() == clone.group(1).split()
+        assert "style=" not in clone.group(1)
+
     def test_no_pause_marks_by_default(self) -> None:
         """The profile draws none until a route with stops is drawn."""
         html = render_to_string("includes/_route_profile.html", {})
