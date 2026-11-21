@@ -54,8 +54,8 @@ times along it, in the sampler's own along-track metres
 same ground the profile, the terrain walk and a trim measure in.
 ``within_ride`` is the ingest's test for a climb pair inside a ride, and
 ``position_at`` where a ride's stations are, for the kind lookup.
-``metres_at`` is the one time-to-metres rule, which
-``track.timing_summary`` places a stop with too (SNOW-1537).
+``metres_at`` is the one time-to-metres rule; ``track.timing_summary``
+falls back to it for a stop no stored segment's time overlaps (SNOW-1537).
 
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
@@ -440,8 +440,8 @@ def metres_at(times: list[float], cumulative: list[float], t: float) -> float:
     """Return the along-track distance a track had reached at time ``t``.
 
     Linear between the two stored points either side; clamped to the
-    track's ends. Public because ``track.timing_summary`` places a stop
-    with it too (SNOW-1537), so a stop and a ride land on the same metres.
+    track's ends. Public because ``track.timing_summary`` falls back to it
+    for a stop it cannot place by its anchor (SNOW-1537).
 
     Args:
         times: Each stored point's ``t``, never decreasing.

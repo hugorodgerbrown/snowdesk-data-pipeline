@@ -25,13 +25,22 @@ rebuild.
   that is a lift ride (the Verbier Jumbo) is already one of the rides.
   Only pauses and rides are subtracted, as SNOW-1537 scoped it.
 * **a stop** is a pause of ``STOP_MIN_S`` or more (``track.timing.stops``).
-  It is served at its stored anchor, ``[lon, lat]``, and at ``along_m``:
-  its start time placed on the stored line by ``track.lifts.metres_at``,
-  the same rule a ride's metres come from, in the sampler's own metres
-  (``track.slope_samples.cumulative_distances``). The render geometry adds
-  vertices only on stored segments (terrain boundaries, a ride's stations),
-  so ``along_m`` is the same distance along it, and the profile, drawn
-  from that geometry, places the mark there.
+  It is served at its stored anchor, ``[lon, lat]`` (the pause's first
+  fix), and at ``along_m``: the anchor projected onto the stored line, in
+  the sampler's own metres (``track.slope_samples.cumulative_distances``).
+  The projection is held to the stored segments whose time span overlaps
+  the pause's, so an out-and-back route that passes the same spot twice
+  places the stop on the leg it was made on. It is not placed by time:
+  stored points are thinned, and interpolating a time between two
+  survivors assumes a constant speed the stop itself breaks (a line
+  reaching its midpoint at 1,000 s, stopped until 2,200 s and finished at
+  3,200 s, thinned to its two ends, would put the stop at 31% rather than
+  50%). Only a pause no stored segment overlaps — which a trim leaves
+  none of — falls back to ``track.lifts.metres_at`` on its start. The
+  render geometry adds vertices only on stored segments (terrain
+  boundaries, a ride's stations), so ``along_m`` is the same distance
+  along it, and the profile, drawn from that geometry, places the mark
+  there.
 
 An untimed route, or one with no timing record, has no summary: None.
 
@@ -41,6 +50,7 @@ Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -104,6 +114,74 @@ def _merged_s(spans: list[tuple[float, float]], start: float, end: float) -> flo
     return covered
 
 
+def _foot(
+    anchor: tuple[float, float], first: Point, second: Point
+) -> tuple[float, float]:
+    """Return where ``anchor`` falls on one stored segment, and how far off.
+
+    Measured on a local plane at the segment's latitude (longitude scaled
+    by its cosine), which over a stored segment's length is exact to well
+    under a metre.
+
+    Args:
+        anchor: ``(lon, lat)``.
+        first: The segment's start, ``[lon, lat, …]``.
+        second: Its end.
+
+    Returns:
+        ``(share, distance²)``: the foot's share of the segment, clamped to
+        0..1, and the squared plane distance to it, for comparing segments.
+
+    """
+    scale = math.cos(math.radians(float(first[1])))
+    ax, ay = float(first[0]) * scale, float(first[1])
+    bx, by = float(second[0]) * scale, float(second[1])
+    px, py = anchor[0] * scale, anchor[1]
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    share = 0.0 if length2 <= 0 else ((px - ax) * dx + (py - ay) * dy) / length2
+    share = min(max(share, 0.0), 1.0)
+    fx, fy = ax + share * dx, ay + share * dy
+    return share, (px - fx) ** 2 + (py - fy) ** 2
+
+
+def _stop_metres(
+    points: Sequence[Point],
+    times: list[float],
+    cumulative: list[float],
+    stop: Sequence[Any],
+) -> float:
+    """Return a stop's metres along the stored line, placed by its anchor.
+
+    The anchor is projected onto the nearest stored segment among those
+    whose time span overlaps the stop's; with none, its start time is
+    interpolated (``metres_at``).
+
+    Args:
+        points: The stored track.
+        times: Each point's ``t``.
+        cumulative: Each point's along-track distance.
+        stop: ``[t_from, t_to, lon, lat]``.
+
+    Returns:
+        Metres along the line.
+
+    """
+    t_from, t_to = float(stop[0]), float(stop[1])
+    anchor = (float(stop[2]), float(stop[3]))
+    best: tuple[float, float] | None = None
+    for index in range(len(points) - 1):
+        if times[index] > t_to or times[index + 1] < t_from:
+            continue
+        share, off = _foot(anchor, points[index], points[index + 1])
+        if best is None or off < best[1]:
+            span = cumulative[index + 1] - cumulative[index]
+            best = (cumulative[index] + share * span, off)
+    if best is None:
+        return metres_at(times, cumulative, t_from)
+    return best[0]
+
+
 def timing_summary(
     points: Sequence[Point], timing: dict[str, Any] | None
 ) -> dict[str, Any] | None:
@@ -139,7 +217,7 @@ def timing_summary(
                 "lon": float(stop[2]),
                 "lat": float(stop[3]),
                 "along_m": round(
-                    metres_at(times, cumulative, float(stop[0])), _METRE_PRECISION
+                    _stop_metres(points, times, cumulative, stop), _METRE_PRECISION
                 ),
                 "duration_s": int(stop[1]) - int(stop[0]),
             }

@@ -13,6 +13,7 @@ share of the densified line landing within a metre of its stop.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import pytest
@@ -79,43 +80,50 @@ class TestVerbierDay:
         assert summary["moving_s"] == 27_726 - verbier.timing["paused_s"]
 
 
-def _true_metres(stored: list[list[Any]], dense: list[list[Any]], t: float) -> float:
-    """Return where time ``t`` falls, in metres along the densified geometry.
+def _true_metres(
+    stored: list[list[Any]], dense: list[list[Any]], pause: list[Any]
+) -> float:
+    """Return where a pause's anchor lies, in metres along the dense geometry.
 
-    Found independently of ``metres_at``: the point is placed on its stored
-    segment by time, then measured along the dense line's own vertices up
-    to it.
+    Found by brute force, independently of ``timing_summary``: every dense
+    sub-segment on a stored segment whose time span overlaps the pause is
+    sampled finely, and the sample nearest the anchor (great-circle) wins.
     """
-    after = next(i for i, point in enumerate(stored) if point[3] > t)
-    before = stored[after - 1]
-    share = (t - before[3]) / (stored[after][3] - before[3])
-    lon = before[0] + (stored[after][0] - before[0]) * share
-    lat = before[1] + (stored[after][1] - before[1]) * share
-    # The stored vertex behind it, found in the dense line, then every
-    # inserted vertex on the same segment that still lies behind it.
-    first = next(i for i, point in enumerate(dense) if point[:2] == before[:2])
-    span_lon = stored[after][0] - before[0]
-    span_lat = stored[after][1] - before[1]
-    use_lon = abs(span_lon) >= abs(span_lat)
-
-    def param(point: list[Any]) -> float:
-        """Return how far along the stored segment a dense vertex lies."""
-        if use_lon:
-            return float((point[0] - before[0]) / span_lon)
-        return float((point[1] - before[1]) / span_lat)
-
-    last = first
-    while dense[last + 1][:2] != stored[after][:2] and param(dense[last + 1]) <= share:
-        last += 1
+    t_from, t_to, lon, lat = (float(value) for value in pause[:4])
+    overlapping = {
+        index
+        for index in range(len(stored) - 1)
+        if stored[index][3] <= t_to and stored[index + 1][3] >= t_from
+    }
     cumulative = cumulative_distances(dense)
-    return cumulative[last] + haversine_m(dense[last][1], dense[last][0], lat, lon)
+    best_m, best_off = 0.0, math.inf
+    segment = -1
+    for index in range(len(dense) - 1):
+        if segment + 1 < len(stored) and dense[index][:2] == stored[segment + 1][:2]:
+            segment += 1
+        if segment not in overlapping:
+            continue
+        first, second = dense[index], dense[index + 1]
+        piece = cumulative[index + 1] - cumulative[index]
+        for step in range(201):
+            share = step / 200
+            point_lon = first[0] + (second[0] - first[0]) * share
+            point_lat = first[1] + (second[1] - first[1]) * share
+            off = haversine_m(lat, lon, point_lat, point_lon)
+            if off < best_off:
+                best_off, best_m = off, cumulative[index] + piece * share
+    return best_m
 
 
 class TestVerbierRenderGeometry:
     """A stop's metres hold on the geometry the profile is drawn from."""
 
     def test_each_mark_sits_on_its_stop_within_a_metre(self, verbier: Any) -> None:
-        """Terrain-like vertices every 37 m and the rides' stations added."""
+        """Terrain-like vertices every 37 m and the rides' stations added.
+
+        The truth is the anchor's nearest place on the dense line within the
+        stop's time window, found by sampling it.
+        """
         summary = timing_summary(verbier.points, verbier.timing)
         assert summary is not None
         stored = strip_time(verbier.points)
@@ -135,7 +143,7 @@ class TestVerbierRenderGeometry:
         assert dense_length == pytest.approx(length, abs=1.0)
 
         for stop, pause in zip(summary["stops"], stops(verbier.timing), strict=True):
-            true_m = _true_metres(verbier.points, dense, float(pause[0]))
+            true_m = _true_metres(verbier.points, dense, pause)
             # The profile places the mark at along_m's share of its own
             # length, drawn from this geometry: within a metre of the stop.
             fraction = stop["along_m"] / dense_length
@@ -196,6 +204,45 @@ class TestStops:
         assert stop["duration_s"] == 600
         halfway = cumulative_distances(strip_time(_POINTS))[-1] / 2
         assert stop["along_m"] == pytest.approx(halfway, abs=0.1)
+
+    def test_a_stop_is_placed_by_its_anchor_not_its_time(self) -> None:
+        """Codex's case: thinned to its ends, the stop still sits halfway.
+
+        A straight line reaches its midpoint at 1,000 s, stops there until
+        2,200 s and finishes at 3,200 s. Interpolating 1,000 s between the
+        two surviving ends would put the stop at 31.25% of the line.
+        """
+        points = [[7.0, 46.0, 1500.0, 0], [7.0, 46.02, 1700.0, 3200]]
+        summary = timing_summary(points, _record([[1000, 2200, 7.0, 46.01]], None))
+        assert summary is not None
+        length = cumulative_distances(strip_time(points))[-1]
+        assert summary["stops"][0]["along_m"] == pytest.approx(length / 2, abs=1.0)
+
+    def test_an_out_and_back_stop_lands_on_the_leg_it_was_made_on(self) -> None:
+        """The anchor is near both legs; the time window picks the return."""
+        points = [
+            [7.0, 46.0, 1500.0, 0],
+            [7.0, 46.02, 1700.0, 1000],
+            [7.0, 46.0, 1500.0, 2000],
+        ]
+        out_and_back = cumulative_distances(strip_time(points))
+        leg = out_and_back[1]
+        # Halfway back down, stopped for ten minutes.
+        summary = timing_summary(points, _record([[1500, 2100, 7.0, 46.01]], None))
+        assert summary is not None
+        assert summary["stops"][0]["along_m"] == pytest.approx(leg * 1.5, abs=1.0)
+        # The same spot on the way up lands on the way up.
+        summary = timing_summary(points, _record([[300, 900, 7.0, 46.01]], None))
+        assert summary is not None
+        assert summary["stops"][0]["along_m"] == pytest.approx(leg * 0.5, abs=1.0)
+
+    def test_a_stop_off_every_segment_s_time_falls_back_to_its_time(self) -> None:
+        """No overlapping segment: the start time is placed on the line."""
+        summary = timing_summary(_POINTS, _record([[4000, 4800, 7.0, 46.0]], None))
+        assert summary is not None
+        assert summary["stops"][0]["along_m"] == pytest.approx(
+            cumulative_distances(strip_time(_POINTS))[-1], abs=0.1
+        )
 
     def test_along_m_holds_on_the_render_geometry(self) -> None:
         """Vertices added on stored segments leave the stop's metres alone."""

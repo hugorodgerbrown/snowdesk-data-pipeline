@@ -1,6 +1,6 @@
 ---
 name: a-route-s-time-is-summarised-on-read
-description: Time line, moving time and stops from timing_summary on read, not in track_render; Route.gpx_element / gpx_creator eyebrow
+description: Time line, moving time and stops (by anchor) from timing_summary on read, not in track_render; Route.gpx_element / gpx_creator eyebrow
 status: current
 last-reviewed: 2026-11-21
 ---
@@ -29,14 +29,22 @@ day the two overlap by 8 s. The spans are merged before they are
 subtracted, and the result is clamped at 0. A record from before SNOW-994,
 with no `lifts` key, subtracts the pauses alone.
 
-**A stop is placed by time, in the sampler's metres.** Its `along_m` is
-its start time interpolated along the timed stored points by
-`track/lifts.py::metres_at` — the rule a lift ride's metres come from,
-made public for this second caller — over
-`track.slope_samples.cumulative_distances`. The render geometry only adds
-vertices on stored segments (terrain boundaries, ride stations), so the
-same metres hold along it, and the profile, drawn from that geometry,
-places the pause mark there. Its `[lon, lat]` is the pause's stored anchor.
+**A stop is placed by its anchor, within its time window, in the
+sampler's metres.** Its `along_m` is the pause's stored anchor — its first
+fix, `[lon, lat]` — projected onto the stored line, over
+`track.slope_samples.cumulative_distances`. Only the stored segments whose
+time span overlaps the pause's `[t_from, t_to]` are candidates, so an
+out-and-back route that passes the same spot twice puts the stop on the
+leg it was made on. It is not placed by interpolating its time between
+stored points: they are thinned, and a time interpolated between two
+survivors assumes a constant speed that the stop itself breaks (Codex,
+PR #1673: a line reaching its midpoint at 1,000 s, stopped there until
+2,200 s and finished at 3,200 s, thinned to its two ends, puts the stop at
+31.25% by time and at 50% by its anchor). A pause no stored segment
+overlaps falls back to its start time through `track/lifts.py::metres_at`.
+The render geometry only adds vertices on stored segments (terrain
+boundaries, ride stations), so the same metres hold along it, and the
+profile, drawn from that geometry, places the pause mark there.
 
 **Provenance is two columns set at upload.** `Route.gpx_element` (`trk` /
 `rte`) and `Route.gpx_creator` (the root's `creator`, stripped and cut to
