@@ -63,6 +63,10 @@ reads `request.urlconf`).
   (`explorer.uploaded`, `explorer.cta_clicked`, through
   `apps.analytics.fivebar.send(..., domain=…)`). There is no browser
   telemetry on the explorer.
+- **Its map is drawn in 3D as /map/'s is** (SNOW-1543), from /map/'s own
+  switch and compass partials and the shared 3D cores, through
+  `explorer_3d.js` rather than `map_view_3d.js`, which needs /map/'s page.
+  See [`a-3d-map-is-maplibre-terrain.md`](a-3d-map-is-maplibre-terrain.md).
 - **Deploying it** takes no code: DNS and the Render custom domain
   (`render.yaml`), `gpx.snowdesk.info` in `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS`, `EXPLORER_HOST` and `EXPLORER_FIVEBAR_DOMAIN`, the

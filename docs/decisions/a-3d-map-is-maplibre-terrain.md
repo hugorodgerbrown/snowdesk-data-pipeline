@@ -1,8 +1,8 @@
 ---
 name: a-3d-map-is-maplibre-terrain
-description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline elevation, Alpine gate
+description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline DEM, Alpine gate, GPX Explorer
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-21
 ---
 
 # A 3-D map is MapLibre's own terrain
@@ -587,3 +587,34 @@ about 5.0–16.6°E by 43.7–48.3°N, which leaves out the Pyrenees and Corsica
 - **What stays Swiss.** The terrain class tiles, and so Terrain mode's slope
   layer (SNOW-1459). Offline 3D is still only inside a downloaded area, and
   Alpine area downloads are not part of SNOW-1460.
+
+## The GPX Explorer (SNOW-1543, 21 Nov 2026)
+
+The explorer's map (gpx.snowdesk.info,
+[`the-explorer-is-a-host-routed-app.md`](the-explorer-is-a-host-routed-app.md))
+tilts into the same relief, from the same 3D | 2D switch and with the same
+compass, for every visitor and with no flag.
+
+- **Open to everyone.** The explorer has no accounts, and its map is one
+  route on one page, a smaller load than /map/'s overlays.
+- **A slim entry, not map_view_3d.js.** `map_view_3d.js` runs at parse time
+  on `window.snowdeskMapState` and speaks through `MapSheet`, neither of which
+  the explorer has. `static/js/explorer_3d.js` (`pwaExplorer3d.attach(map,
+  options)`, returning its detach) applies the same shared cores unchanged:
+  `map_view_core.js` (the z9 floor, `availability`, `deviceGate`),
+  `map_3d_core.js` (the specs, `MAX_PITCH`, `pixelRatioFor`,
+  `createFrameWatch`) and `map_3d_terrain.js` (the protocol and the
+  idempotent install). Its lines go to a toast of its own. `map_compass.js`
+  publishes `pwaMapCompass.attach(map, button)` for it; /map/ still attaches
+  at parse time.
+- **No style swap.** The relief goes on whatever basemap the explorer drew;
+  nothing calls `setStyle`, and a `styledata` puts back what it wiped. So
+  the sunlight cannot sit over the route, it is moved under the first
+  `explorer-route*` layer after every install.
+- **The coverage is the map's maxBounds.** The explorer's map is already held
+  to them, so 3D is never refused for where the map is. Offline is not a
+  reason: the explorer has no downloaded areas.
+- **The look is shared.** The switch is its own partial,
+  `public/partials/_map_view_toggle.html`, and its rules, with the capsule,
+  pill and roundel they stand on, moved verbatim from `map.css` to
+  `static/css/map_view_controls.css`, which /map/ loads before `map.css`.
