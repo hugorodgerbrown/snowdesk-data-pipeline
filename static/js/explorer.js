@@ -33,6 +33,14 @@
  * (`map_beyond_switzerland.js`'s attach, with the page's
  * `[data-explorer]` carrying the same data-* URLs as /map/'s #map).
  *
+ * ## 3D and the compass (SNOW-1543)
+ *
+ * The result renders /map/'s 3D | 2D switch and compass hidden; each map
+ * takes them as a control under its +/− (`attachControls`), and
+ * `pwaExplorer3d.attach` (explorer_3d.js) and `pwaMapCompass.attach`
+ * (map_compass.js) bind them to it. Both detaches go on `teardown`, so the
+ * next upload starts clean.
+ *
  * ## The profile
  *
  * `route_profile.js` draws the lane; a press or a drag on it moves one
@@ -203,6 +211,7 @@
       self.pwaBeyondSwitzerlandAttach(map, /** @type {HTMLElement} */ (root));
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    attachControls(map);
     map.on('style.load', function () {
       core.installRoute(map, feature);
       if (map.getSource(core.CURSOR_SOURCE)) return;
@@ -230,6 +239,37 @@
     };
     document.addEventListener(core.CURSOR_EVENT, onCursor);
     teardown.push(function () { document.removeEventListener(core.CURSOR_EVENT, onCursor); });
+  }
+
+  /**
+   * Hand the result's 3D switch and compass to the map, under its +/−, and
+   * bind them to it. Either is skipped when its script is absent.
+   *
+   * @param {Object} map The MapLibre map.
+   */
+  function attachControls(map) {
+    var controls = /** @type {HTMLElement|null} */ (document.querySelector('[data-explorer-map-controls]'));
+    if (!controls) return;
+    map.addControl({
+      onAdd: function () {
+        controls.hidden = false;
+        return controls;
+      },
+      onRemove: function () {
+        controls.remove();
+      },
+    }, 'top-right');
+    var toggle = /** @type {HTMLElement|null} */ (controls.querySelector('#map-view-toggle'));
+    var compass = /** @type {HTMLElement|null} */ (controls.querySelector('#map-compass'));
+    if (toggle && self.pwaExplorer3d) {
+      teardown.push(self.pwaExplorer3d.attach(map, {
+        toggle: toggle,
+        toast: document.getElementById('explorer-3d-toast'),
+        maplibre: maplibregl,
+        routePrefix: core.ROUTE_PREFIX,
+      }));
+    }
+    if (compass && self.pwaMapCompass) teardown.push(self.pwaMapCompass.attach(map, compass));
   }
 
   /** Draw whatever the last swap put in the result area. */

@@ -2,8 +2,9 @@
 apps/explorer/views.py — the GPX Explorer's three views (SNOW-1540).
 
 * ``landing`` — the page at gpx.snowdesk.info, with its drop zone.
-* ``upload`` — the HTMX fragment a dropped file is posted to: the map, the
-  profile and the panel, or one clear message and nothing else.
+* ``upload`` — the HTMX fragment a dropped file is posted to: the map (with
+  its 3D switch, SNOW-1543), the profile and the panel, or one clear
+  message and nothing else.
 * ``go_to_snowdesk`` — the card's link on to Snowdesk's map, counted as a
   fivebar goal on the explorer's own site and redirected.
 
@@ -261,7 +262,12 @@ def upload(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "explorer/partials/_result.html",
-        {"analysis": analysis, "payload": analysis.payload},
+        {
+            "analysis": analysis,
+            "payload": analysis.payload,
+            # SNOW-1543: the 3D switch's elevation tiles, for everyone.
+            "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+        },
     )
 
 
