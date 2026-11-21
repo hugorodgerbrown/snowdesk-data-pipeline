@@ -57,6 +57,9 @@
  *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts, stops}
  *                  — what `draw` takes, read off a route Feature whose
  *                    nested properties may arrive JSON-encoded
+ *   readJson(value) → a feature property, parsed when it arrived
+ *                    JSON-encoded (null when it will not parse); the rail
+ *                    reads its own properties through it (SNOW-1537)
  *   sampleCountOf(slope, legs) → N
  *                  — `slope.angles`' length when the route has one, else
  *                    the last leg's `to` plus one: legs ride on an
@@ -577,6 +580,7 @@
   self.pwaRouteProfile = Object.freeze({
     mount: mount,
     read: read,
+    readJson: readJson,
     sampleCountOf: sampleCountOf,
   });
 })();

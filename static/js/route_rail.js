@@ -495,22 +495,6 @@
   }
 
   /**
-   * Read a feature property that may arrive JSON-encoded (a feature
-   * MapLibre handed back stringifies nested properties).
-   *
-   * @param {*} value
-   * @returns {*}
-   */
-  function readJsonProperty(value) {
-    if (typeof value !== 'string') return value;
-    try {
-      return JSON.parse(value);
-    } catch (_err) {
-      return null;
-    }
-  }
-
-  /**
    * Write the Time line (SNOW-1537), or hide it for a route with no time.
    *
    * @param {string} text The line's value, '' for none.
@@ -585,9 +569,12 @@
       STRINGS,
     );
     if (metaEl) metaEl.textContent = routeMeta;
-    if (eyebrowEl) eyebrowEl.textContent = railCore.eyebrow(readJsonProperty(props.provenance), STRINGS);
+    // Nested properties may arrive JSON-encoded (a feature MapLibre handed
+    // back); route_profile.js's one reader parses them.
+    var readJson = self.pwaRouteProfile.readJson;
+    if (eyebrowEl) eyebrowEl.textContent = railCore.eyebrow(readJson(props.provenance), STRINGS);
     fillTimeLine(railCore.formatTimeLine(
-      { timing_summary: readJsonProperty(props.timing_summary), estimate_s: props.estimate_s },
+      { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
       STRINGS,
     ));
     currentProfile = profile;
