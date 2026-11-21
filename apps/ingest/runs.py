@@ -3,7 +3,9 @@ apps/ingest/runs.py — Walk a provider and yield what it published (SNOW-1249).
 
 The fetch half of fetch → normalise → apply. Each provider has its own walk:
 SLF pages backwards through a list API, ALBINA visits every (date, region)
-slot on a CDN, and Météo-France fetches one XML document per massif. Each
+slot on a CDN, and Météo-France fetches one XML document per massif — today's
+from the DPBRA API, a past day's from the BRA archive on data.gouv.fr
+(SNOW-1538). Each
 walk is a generator, and ``fetch_bulletins`` picks one by provider. A walk
 yields two kinds of item:
 
@@ -31,6 +33,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -69,6 +72,10 @@ OUTCOME_DELEGATED = "delegated"
 OUTCOME_SKIPPED_TENDENCY = "skipped_tendency"
 
 _ONE_DAY = timedelta(days=1)
+
+# Météo-France's days — the issue day an archive file is filed under, the
+# day a bulletin covers, and "today" — are Paris days.
+_PARIS = ZoneInfo("Europe/Paris")
 
 OnItem = Callable[[dict[str, Any]], None]
 
@@ -445,7 +452,14 @@ def _albina_item(
     )
 
 
+def paris_today() -> date:
+    """Return today's date in Paris, the day Météo-France's live API serves."""
+    return datetime.now(_PARIS).date()
+
+
 def iter_meteofrance(
+    start: date | None = None,
+    end: date | None = None,
     *,
     massif_ids: tuple[int, ...] | None = None,
     base_url: str | None = None,
@@ -453,24 +467,35 @@ def iter_meteofrance(
     on_item: OnItem | None = None,
     stats: FetchStats | None = None,
 ) -> Iterator[Item]:
-    """Fetch and translate today's DPBRA bulletin for each massif.
+    """Walk Météo-France over ``[start, end]``: the archive, then today.
 
-    DPBRA is one issue per massif per day with no date-range API, so there
-    is no window: the walk takes whatever each massif publishes now.
+    DPBRA's live API serves only the current issue per massif, with no
+    date-range API. A past day comes from the BRA archive on data.gouv.fr
+    instead (SNOW-1538): each day in the window before today (Paris) is
+    walked by ``_iter_meteofrance_archive_day``, and when the window
+    reaches today the live walk runs after it, exactly as before.
+
+    A ``file://`` mirror stands in for the live API and has no archive, so
+    with one the window is ignored and only the mirror is read, as before.
+    With no window at all (``start`` and ``end`` both ``None``) the walk is
+    the live one alone.
 
     Args:
+        start: First day the bulletins must cover, inclusive.
+        end: Last day, inclusive.
         massif_ids: Massifs to fetch; ``METEOFRANCE_MASSIF_IDS`` when
             ``None``.
         base_url: Override for the API base URL; a ``file://`` URL reads a
             local mirror.
-        delay: Seconds to sleep between massifs.
+        delay: Seconds to sleep between massifs and between archive files.
         on_item: Called with each translated bulletin.
-        stats: Counts the massifs requested.
+        stats: Counts the massifs, listings and archive files requested.
 
     Yields:
         ``NormalisedBulletin`` per translated bulletin; ``FetchOutcome``
-        for a failed fetch (a 404 included) or translation, a massif the
-        local mirror has no file for (skipped) and a delegated massif.
+        for a failed fetch (a 404 included), listing or translation, a
+        massif the local mirror has no file for (skipped) and a delegated
+        massif.
 
     """
     resolved_ids: tuple[int, ...] = (
@@ -478,20 +503,209 @@ def iter_meteofrance(
     )
     resolved_base_url = meteofrance_source.resolve_base_url(base_url)
     api_key = conf.text("METEOFRANCE_API_KEY")
+    mirror = resolved_base_url.startswith("file://")
+    today = paris_today()
+    archive_days: list[date] = []
+    live = True
+    if not mirror and start is not None and end is not None:
+        day = start
+        while day <= end and day < today:
+            archive_days.append(day)
+            day += _ONE_DAY
+        live = end >= today
     # SNOW-1380: a live run without a key fails once, before any request,
     # rather than once per massif. A ``file://`` mirror needs no key and
-    # makes no HTTP request, so it gets no DPBRA session either.
+    # makes no HTTP request, so it gets no DPBRA session either, and an
+    # archive-only window needs neither.
+    if live and not mirror and not api_key:
+        raise RuntimeError(
+            "METEOFRANCE_API_KEY must be set when base_url is not a file:// mirror."
+        )
+    stats = stats if stats is not None else FetchStats()
+    # One shared archive session for listings, files and PDF lookups, and
+    # one listing per issue day for the run (SNOW-1538).
+    listings = meteofrance_source.ArchiveListings(meteofrance_source.pdf_session())
+    for day in archive_days:
+        yield from _iter_meteofrance_archive_day(
+            day,
+            listings,
+            massif_ids=frozenset(resolved_ids),
+            delay=delay,
+            on_item=on_item,
+            stats=stats,
+        )
+    if not live:
+        return
+    yield from _iter_meteofrance_live(
+        resolved_ids,
+        resolved_base_url,
+        api_key,
+        listings,
+        delay=delay,
+        on_item=on_item,
+        stats=stats,
+    )
+
+
+def _covered_day(raw: dict[str, Any]) -> date | None:
+    """Return the Paris day a translated bulletin covers, or ``None``.
+
+    The day its ``validTime.endTime`` (@DATEVALIDITE) falls on in Paris —
+    the same day the translator writes into the ``bulletinID``.
+
+    Args:
+        raw: A CAAML v6 bulletin translated from DPBRA XML.
+
+    Returns:
+        The day, or ``None`` when the end time is missing or unparseable.
+
+    """
+    end_time = (raw.get("validTime") or {}).get("endTime") or ""
+    try:
+        parsed = datetime.fromisoformat(end_time.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(_PARIS).date()
+
+
+def _iter_meteofrance_archive_day(
+    target: date,
+    listings: meteofrance_source.ArchiveListings,
+    *,
+    massif_ids: frozenset[int],
+    delay: float,
+    on_item: OnItem | None,
+    stats: FetchStats,
+) -> Iterator[Item]:
+    """Walk the BRA archive for the bulletins covering one past day.
+
+    A bulletin is issued the afternoon before the day it covers, so the
+    archive is listed at issue day ``target - 1``, and every ``xml/`` key
+    there is fetched and translated. Only bulletins that cover ``target``
+    and whose massif is in ``massif_ids`` are yielded; the rest are dropped
+    without a count. The ids are those the live walk gives, since both read
+    @DATEDIFFUSION, so a bulletin the live walk already stored is found
+    again unchanged.
+
+    Args:
+        target: The Paris day the bulletins must cover.
+        listings: The run's archive listings.
+        massif_ids: The massifs to keep.
+        delay: Seconds to sleep between files.
+        on_item: Called with each kept bulletin.
+        stats: Counts the listing and each file requested.
+
+    Yields:
+        ``NormalisedBulletin`` per kept bulletin; ``FetchOutcome`` for a
+        failed listing (one for the day), a failed file or translation (one
+        per file) and a delegated massif.
+
+    """
+    issue_day = target - _ONE_DAY
+    try:
+        keys = listings.keys(issue_day)
+    except (
+        requests.RequestException,
+        meteofrance_source.ArchiveListingError,
+    ) as exc:
+        logger.exception(
+            "Error listing the MeteoFrance archive for %s: %s", issue_day, exc
+        )
+        stats.requests += 1
+        yield FetchOutcome(OUTCOME_FAILED)
+        return
+    stats.requests += 1
+    xml_keys = [key for key in keys if "/xml/" in key and key.lower().endswith(".xml")]
+    for i, key in enumerate(xml_keys):
+        if delay > 0 and i > 0:
+            time.sleep(delay)
+        stats.requests += 1
+        item = _meteofrance_archive_item(key, target, listings, massif_ids, on_item)
+        if item is not None:
+            yield item
+
+
+def _meteofrance_archive_item(
+    key: str,
+    target: date,
+    listings: meteofrance_source.ArchiveListings,
+    massif_ids: frozenset[int],
+    on_item: OnItem | None,
+) -> Item | None:
+    """Fetch and translate one archive XML, and decide whether to keep it.
+
+    Args:
+        key: The file's archive key.
+        target: The Paris day a kept bulletin must cover.
+        listings: The run's archive listings, for the PDF lookup.
+        massif_ids: The massifs to keep.
+        on_item: The walk's per-bulletin callback.
+
+    Returns:
+        The bulletin, the outcome that stands in for it, or ``None`` for a
+        bulletin dropped as outside the day or the massif set.
+
+    """
+    try:
+        xml_bytes = meteofrance_source.fetch_archive_file(key, listings.session)
+    except requests.RequestException as exc:
+        logger.exception("Error fetching MeteoFrance archive file %s: %s", key, exc)
+        return FetchOutcome(OUTCOME_FAILED)
+    try:
+        raw = parse_dpbra_xml(xml_bytes)
+    except MeteoFranceDelegatedRegionError as exc:
+        logger.info("MeteoFrance archive file %s is delegated — skipping: %s", key, exc)
+        return FetchOutcome(OUTCOME_DELEGATED)
+    except MeteoFranceTranslationError as exc:
+        logger.exception(
+            "Translation error for MeteoFrance archive file %s: %s", key, exc
+        )
+        return FetchOutcome(OUTCOME_FAILED)
+    massif_id = (raw.get("customData") or {}).get("MF", {}).get("mfInternalId")
+    if massif_id not in massif_ids or _covered_day(raw) != target:
+        logger.debug("MeteoFrance archive file %s is outside the walk — dropped", key)
+        return None
+    if on_item is not None:
+        on_item(raw)
+    return NormalisedBulletin(
+        raw.get("bulletinID", ""),
+        PROVIDER_METEOFRANCE,
+        raw,
+        lambda: meteofrance_source.bulletin_pdf_url(raw, listings),
+    )
+
+
+def _iter_meteofrance_live(
+    resolved_ids: tuple[int, ...],
+    resolved_base_url: str,
+    api_key: str,
+    listings: meteofrance_source.ArchiveListings,
+    *,
+    delay: float,
+    on_item: OnItem | None,
+    stats: FetchStats,
+) -> Iterator[Item]:
+    """Fetch and translate today's DPBRA bulletin for each massif.
+
+    Args:
+        resolved_ids: Massifs to fetch.
+        resolved_base_url: The API base URL, or a ``file://`` mirror.
+        api_key: The APIM key; checked by the caller.
+        listings: The run's archive listings, for the PDF lookup.
+        delay: Seconds to sleep between massifs.
+        on_item: Called with each translated bulletin.
+        stats: Counts the massifs requested.
+
+    Yields:
+        What ``_meteofrance_item`` makes of each massif.
+
+    """
     dpbra: requests.Session | None = None
     if not resolved_base_url.startswith("file://"):
-        if not api_key:
-            raise RuntimeError(
-                "METEOFRANCE_API_KEY must be set when base_url is not a file:// mirror."
-            )
         # One keep-alive connection for the whole walk (SNOW-1380).
         dpbra = meteofrance_source.dpbra_session(api_key)
-    stats = stats if stats is not None else FetchStats()
-    # One shared session for PDF index lookups — connection reuse across massifs.
-    session = meteofrance_source.pdf_session()
     try:
         for i, massif_id in enumerate(resolved_ids):
             if delay > 0 and i > 0:
@@ -500,7 +714,7 @@ def iter_meteofrance(
                 massif_id,
                 resolved_base_url,
                 api_key,
-                session,
+                listings,
                 dpbra=dpbra,
                 on_item=on_item,
             )
@@ -517,7 +731,7 @@ def _meteofrance_item(
     massif_id: int,
     base_url: str,
     api_key: str,
-    session: requests.Session,
+    listings: meteofrance_source.ArchiveListings,
     *,
     dpbra: requests.Session | None,
     on_item: OnItem | None,
@@ -532,7 +746,7 @@ def _meteofrance_item(
         massif_id: The Météo-France massif id.
         base_url: The resolved API or mirror base URL.
         api_key: The APIM key.
-        session: The run's archive session, for the PDF lookup.
+        listings: The run's archive listings, for the PDF lookup.
         dpbra: The run's DPBRA session; ``None`` for a ``file://`` mirror.
         on_item: The walk's per-bulletin callback.
 
@@ -568,7 +782,7 @@ def _meteofrance_item(
         raw.get("bulletinID", ""),
         PROVIDER_METEOFRANCE,
         raw,
-        lambda: meteofrance_source.bulletin_pdf_url(raw, session),
+        lambda: meteofrance_source.bulletin_pdf_url(raw, listings),
     )
 
 
@@ -588,7 +802,8 @@ def fetch_bulletins(
 
     Args:
         provider: ``"SLF"``, ``"ALBINA"`` or ``"METEOFRANCE"``.
-        start: First date to include. Météo-France ignores the window.
+        start: First date to include. For Météo-France, the first day the
+            bulletins cover: a past day is read from the BRA archive.
         end: Last date to include.
         base_url: Override for the provider's base URL.
         delay: Seconds to sleep between requests.
@@ -616,5 +831,5 @@ def fetch_bulletins(
     if provider == PROVIDER_ALBINA:
         return iter_albina(start, end, regions=regions, **common)
     if provider == PROVIDER_METEOFRANCE:
-        return iter_meteofrance(massif_ids=massif_ids, **common)
+        return iter_meteofrance(start, end, massif_ids=massif_ids, **common)
     raise ValueError(f"Unknown provider {provider!r}")
