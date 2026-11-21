@@ -11,14 +11,18 @@ the week this was written.
 **A RECONSTITUTION, NEVER THE ORIGINAL.** The uploaded ``.gpx`` is parsed
 and discarded at ingest and no copy survives
 (``docs/decisions/gpx-uploads-are-parsed-not-stored.md``), so what comes
-back out is built from what was kept. Three things differ from the file
-that went in, and the document says so in its own ``<desc>`` rather than
-leaving a reader to discover them:
+back out is built from what was kept. Up to three things differ from the
+file that went in, and the document says so in its own ``<desc>`` rather
+than leaving a reader to discover them:
 
-* **No per-point ``<time>``.** Only the recording's two ends are stored
-  (``started_at`` / ``finished_at``), so they go in ``<metadata>`` and no
-  track point carries a stamp. Interpolating a time per point from the span
-  would be inventing a pace the recording never had — the same refusal
+* **Per-point ``<time>`` only for a timed route** (SNOW-751). A route
+  uploaded since SNOW-751 from a fully timed file stores each point's own
+  time as ``t``, seconds since ``started_at``, and every ``<trkpt>`` gets
+  ``started_at + t`` back — so the export uploads again as a timed route.
+  An older route stores only the recording's two ends (``started_at`` /
+  ``finished_at``), so they go in ``<metadata>`` and no track point
+  carries a stamp. Interpolating a time per point from the span would be
+  inventing a pace the recording never had — the same refusal
   ``Route.duration``'s docstring makes about moving time.
 * **The geometry may be the SIMPLIFIED track.** Above
   ``gpx.MAX_POINTS`` the stored line has been thinned, and
@@ -46,6 +50,7 @@ writes to disk, and the admin action that calls it streams the result.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 # ``escape`` is a pure string function — it replaces &, < and > and parses
@@ -93,12 +98,28 @@ def _timestamp(value: "datetime | None") -> str:
     return value.strftime(_TIME_FORMAT)
 
 
+def _is_timed(route: "Route") -> bool:
+    """Return whether every stored point carries its own time (SNOW-751).
+
+    Args:
+        route: The route being exported.
+
+    Returns:
+        True when ``started_at`` is known and every point has a ``t``.
+
+    """
+    return route.started_at is not None and all(
+        len(point) > 3 and point[3] is not None for point in route.points
+    )
+
+
 def _describe(route: "Route") -> str:
     """Return the ``<desc>`` text that keeps the file from passing as the upload.
 
     Three claims, each of which a reader would otherwise have to know from
     the codebase: where it came from, that the original is gone, and how
-    many coordinates were thinned to reach the stored track.
+    many coordinates were thinned to reach the stored track. An untimed
+    route adds a fourth: that its points carry no time.
 
     Args:
         route: The route being exported.
@@ -143,7 +164,8 @@ def _describe(route: "Route") -> str:
         parts.append(
             f"{route.point_count} points, the source file's own count — not simplified."
         )
-    parts.append("Per-point timestamps are not stored and are absent here.")
+    if not _is_timed(route):
+        parts.append("Per-point timestamps are not stored and are absent here.")
     return " ".join(parts)
 
 
@@ -219,14 +241,17 @@ def build_gpx(route: "Route") -> str:
         "    <trkseg>",
     ]
 
+    # SNOW-751: a timed route's points carry their own time back out.
+    started_at = route.started_at if _is_timed(route) else None
     for point in _export_points(route):
         lon, lat = point[0], point[1]
         ele = point[2] if len(point) > 2 else None
         head = f'      <trkpt lat="{lat:.{_COORD_DP}f}" lon="{lon:.{_COORD_DP}f}">'
-        if ele is None:
-            lines.append(f"{head}</trkpt>")
-        else:
-            lines.append(f"{head}<ele>{ele:.{_ELE_DP}f}</ele></trkpt>")
+        body = "" if ele is None else f"<ele>{ele:.{_ELE_DP}f}</ele>"
+        if started_at is not None:
+            moment = started_at + timedelta(seconds=float(point[3]))  # type: ignore[arg-type]
+            body += f"<time>{_timestamp(moment)}</time>"
+        lines.append(f"{head}{body}</trkpt>")
 
     lines += [
         "    </trkseg>",
