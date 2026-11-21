@@ -5,7 +5,9 @@ Covers ``build_gpx`` and ``gpx_filename``: what the document says about
 itself, the three ways it differs from the upload, and that what comes out
 can be read straight back in by the project's own parser. A timed route
 (SNOW-751) writes each point's own time and round-trips to the same
-offsets; an untimed one's export is pinned byte for byte.
+offsets; an untimed one's export is pinned byte for byte. Since SNOW-1536
+an edited route says it was edited and states its source count against
+the points stored at upload rather than the kept part.
 """
 
 from __future__ import annotations
@@ -197,6 +199,31 @@ class TestGpxFilename:
         route = RouteFactory.create(name="🏔️🏔️", source_filename="")
 
         assert gpx_filename(route) == f"route-{route.uuid}.gpx"
+
+
+class TestBuildGpxForAnEditedRoute:
+    """SNOW-1536: a route its owner cut says so."""
+
+    def test_says_it_was_edited_and_how_much_was_kept(self) -> None:
+        """The kept count against the stored count, the source against that."""
+        route = RouteFactory.create(edited=True, source_point_count=4)
+
+        document = build_gpx(route)
+
+        assert "removed its start or its end, keeping 3 of the 4 points" in document
+        assert "4 points, the source file's own count — not simplified" in document
+
+    def test_a_cut_is_not_reported_as_a_simplification(self) -> None:
+        """Fewer points than the file is the cut, not a thinning."""
+        route = RouteFactory.create(edited=True, source_point_count=4)
+
+        assert "simplified from" not in build_gpx(route)
+
+    def test_an_edited_drawn_route_says_so(self) -> None:
+        """The drawn description carries the edit too."""
+        route = RouteFactory.create(source=Route.Source.DRAWN, edited=True)
+
+        assert "has since removed its start or its end" in build_gpx(route)
 
 
 class TestBuildGpxForADrawnRoute:
