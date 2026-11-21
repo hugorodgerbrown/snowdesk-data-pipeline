@@ -3,7 +3,10 @@ tests/bulletins/services/test_meteofrance_xml_reload.py — The XML reload's two
 
 SNOW-1539: ``load_meteofrance_day_task`` reloads one day from the BRA XML
 archive through ``run_meteofrance_pipeline``, failing on a failed run or a
-failed record; ``purge_pdf_bulletin_task`` deletes one PDF-scraped French
+failed record — both with the pipeline stubbed and, in
+``TestLoadDayFromTheArchive``, against the real archive fixtures of 12
+November 2026 with only the archive's listing and file fetches stubbed;
+``purge_pdf_bulletin_task`` deletes one PDF-scraped French
 bulletin once its XML sibling is held, and recomputes the day ratings it
 governed.
 
@@ -23,6 +26,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+import requests
 from django.core.management import call_command
 
 from apps.bulletins.models import Bulletin, BulletinShare, PipelineRun, RegionDayRating
@@ -317,6 +321,108 @@ class TestLoadDay:
 
         assert result.return_value is None
         pipeline.assert_not_called()
+
+
+_ARCHIVE_DIR = (
+    Path(__file__).resolve().parents[2] / "fixtures" / "meteofrance" / "archive"
+)
+_ISSUE_DAY = dt.date(2026, 11, 12)
+_COVERED = dt.date(2026, 11, 13)
+_PREFIX = "data/BULLETIN/BRA/2026/11/12/"
+# The three real issues of 12 November 2026, all covering the 13th, and the
+# PDFs the same listing names for them.
+_ARCHIVE_XML = {
+    f"{_PREFIX}xml/Vanoise_20261112160200.xml": "Vanoise_20261112160200.xml",
+    f"{_PREFIX}xml/Vanoise_20261112192300.xml": "Vanoise_20261112192300.xml",
+    f"{_PREFIX}xml/Aravis_20261112155500.xml": "Aravis_20261112155500.xml",
+}
+_ARCHIVE_PDF = [
+    f"{_PREFIX}pdf/VANOISE_20261112150258.pdf",
+    f"{_PREFIX}pdf/VANOISE_20261112182721.pdf",
+    f"{_PREFIX}pdf/ARAVIS_20261112145539.pdf",
+]
+_ARCHIVE_IDS = {
+    "FR-10-2026-11-13-20261112150200",
+    "FR-10-2026-11-13-20261112182300",
+    "FR-02-2026-11-13-20261112145500",
+}
+
+
+def _listing(day: dt.date, session: Any) -> list[str]:
+    """Answer list_archive_day: 12 November holds the fixtures, any other day none."""
+    return [*_ARCHIVE_XML, *_ARCHIVE_PDF] if day == _ISSUE_DAY else []
+
+
+def _archive_file(key: str, session: Any) -> bytes:
+    """Answer fetch_archive_file from the fixtures."""
+    return (_ARCHIVE_DIR / _ARCHIVE_XML[key]).read_bytes()
+
+
+@pytest.mark.usefixtures("fr_regions")
+class TestLoadDayFromTheArchive:
+    """The load task end to end, with only the archive's HTTP calls stubbed."""
+
+    @pytest.fixture(autouse=True)
+    def _archive(self, settings: Any) -> Any:
+        """Point the PDF links at a test host; skip the task's pacing wait."""
+        settings.METEOFRANCE_API_KEY = ""
+        settings.METEOFRANCE_ARCHIVE_FILE_URL = "https://files.example/BRA"
+        with patch.object(reload, "wait_for_slot"):
+            yield
+
+    def test_a_day_is_stored_from_the_archive_with_its_pdf_links(self) -> None:
+        """Each XML issue is held and applied, linked to its PDF, under one run."""
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                side_effect=_listing,
+            ),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_archive_file",
+                side_effect=_archive_file,
+            ),
+        ):
+            result = reload.load_meteofrance_day_task.enqueue(_COVERED.isoformat())
+
+        assert result.status == "SUCCESSFUL"
+        run = PipelineRun.objects.get(triggered_by=reload.TRIGGERED_BY)
+        assert result.return_value == run.pk
+        assert run.status == PipelineRun.Status.SUCCESS
+        assert run.records_failed == 0
+        assert run.records_created == len(_ARCHIVE_IDS)
+        rows = SourceBulletin.objects.filter(target_date=_COVERED)
+        assert set(rows.values_list("bulletin_id", flat=True)) == _ARCHIVE_IDS
+        for row in rows:
+            assert "source_file" not in row.caaml.get("customData", {}).get("MF", {})
+        aravis = "FR-02-2026-11-13-20261112145500"
+        url = "https://files.example/BRA/2026/11/12/pdf/ARAVIS_20261112145539.pdf"
+        assert SourceBulletin.objects.get(bulletin_id=aravis).pdf_url == url
+        assert Bulletin.objects.get(bulletin_id=aravis).pdf_url == url
+        applied = Bulletin.objects.filter(target_date=_COVERED)
+        assert set(applied.values_list("bulletin_id", flat=True)) == _ARCHIVE_IDS
+
+    def test_a_failed_listing_fails_the_run_and_the_task(self) -> None:
+        """An unanswered listing is a failed record on the day's run; the task fails.
+
+        The walk counts each issue day's listing that fails and goes on, so
+        the run finishes PARTIAL rather than FAILED, and nothing is stored.
+        """
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                side_effect=requests.HTTPError("503"),
+            ),
+            patch("apps.ingest.sources.meteofrance.fetch_archive_file") as fetch,
+        ):
+            result = reload.load_meteofrance_day_task.enqueue(_COVERED.isoformat())
+
+        assert result.status == "FAILED"
+        run = PipelineRun.objects.get(triggered_by=reload.TRIGGERED_BY)
+        assert run.status == PipelineRun.Status.PARTIAL
+        # One for each issue day the covered day is read from.
+        assert run.records_failed == 2
+        fetch.assert_not_called()
+        assert not SourceBulletin.objects.filter(target_date=_COVERED).exists()
 
 
 def test_reload_days_walk_the_season_newest_first() -> None:
