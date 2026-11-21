@@ -139,6 +139,12 @@
  * message while the toast is already up changes only its text, so no
  * observer fires and the first message's timer would still be the one
  * running.
+ *
+ * ``options.action`` (SNOW-1536) puts one button in the toast beside the
+ * message, for a change that can be taken back: the route edit's
+ * "Start removed · Undo". It needs the partial's ``action_slot``; a press
+ * hides the toast and runs the action once, and the next message without
+ * one hides the button again.
  */
 
 (function () {
@@ -152,6 +158,10 @@
   /** @type {number|undefined} */
   var toastTimer;
 
+  /** The shown toast's action, run once by a press on its button. */
+  /** @type {?function(): void} */
+  var toastAction = null;
+
   /**
    * Reveal the shared toast with ``message``.
    *
@@ -164,8 +174,10 @@
    * choice, or the next message replaces it. Any timer still running for
    * an earlier message is dropped either way.
    *
+   * ``options.action`` adds a button: ``{label, onPress}`` (see above).
+   *
    * @param {string} message
-   * @param {{sticky?: boolean}} [options]
+   * @param {{sticky?: boolean, action?: {label: string, onPress: function(): void}}} [options]
    */
   function toast(message, options) {
     var el = document.getElementById(TOAST_ID);
@@ -173,6 +185,25 @@
 
     var body = el.querySelector('[data-toast-body]');
     if (body) body.textContent = message;
+
+    var actionEl = /** @type {HTMLButtonElement|null} */ (el.querySelector('[data-toast-action]'));
+    var action = options && options.action ? options.action : null;
+    toastAction = action ? action.onPress : null;
+    if (actionEl) {
+      actionEl.textContent = action ? action.label : '';
+      actionEl.hidden = !action;
+      if (!actionEl.hasAttribute('data-toast-action-bound')) {
+        actionEl.setAttribute('data-toast-action-bound', '');
+        actionEl.addEventListener('click', function () {
+          var run = toastAction;
+          toastAction = null;
+          el.classList.add('hidden');
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = undefined;
+          if (run) run();
+        });
+      }
+    }
 
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = undefined;
