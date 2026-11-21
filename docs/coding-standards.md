@@ -42,7 +42,7 @@ apps/            Parent package for the seventeen Django apps (SNOW-557 — move
                  PipelineRun, RegionDayRating, BulletinGrouping, the
                  ingestion services (slf_fetcher / albina_fetcher /
                  meteofrance_fetcher / meteofrance_translator /
-                 meteofrance_archive_loader / meteofrance_massifs /
+                 meteofrance_xml_reload / meteofrance_massifs /
                  render_model / day_rating / day_summary / grouping /
                  slf_archive / geoip, among others under services/), the
                  dev-only SLF mirror endpoints, and the bulletin

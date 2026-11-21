@@ -1,11 +1,18 @@
 ---
 name: meteofrance-extraction-is-deterministic
 description: BRA PDF extraction reads every value off the page — never the wall clock, never fixed geometry where the page states the bound
-status: current
-last-reviewed: 2026-10-01
+status: historical
+last-reviewed: 2026-11-21
 ---
 
 # BRA extraction reads the page, not the clock or a constant
+
+> **Historical.** SNOW-1539 retired the PDF extractor in
+> `scripts/meteofrance-archive/`, its tests and its runbook: the 2025/26
+> season is now read from the BRA archive's XML on data.gouv.fr
+> (`scripts/fetch_meteofrance_archive.py`, `reload_meteofrance_from_xml`),
+> which states every value outright. The record is kept for why the scraped
+> archive once carried those defects.
 
 **Decision.** `scripts/meteofrance-archive/` must derive every value from the
 PDF itself. Two specific prohibitions:
@@ -66,5 +73,5 @@ announced itself, which is what made them expensive.
   bounds, so a reintroduced fixed band or column crop fails there rather than
   quietly shortening every bulletin in the next rebuild.
 - Rebuilding the archive is expected to be reproducible. Any diff in a rebuild
-  that is not explained by a code change is a bug — see
-  [`the rebuild runbook`](../runbooks/rebuild-meteofrance-archive.md).
+  that is not explained by a code change is a bug — see the rebuild
+  runbook, retired with the extractor by SNOW-1539 and in git history.

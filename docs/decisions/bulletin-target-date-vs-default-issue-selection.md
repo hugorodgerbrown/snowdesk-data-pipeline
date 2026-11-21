@@ -2,7 +2,7 @@
 name: bulletin-target-date-vs-default-issue-selection
 description: HISTORICAL — target_date vs select_default_issue's 10:00 pivot (SNOW-1207 superseded); why provider day fields were rejected
 status: historical
-last-reviewed: 2026-10-23
+last-reviewed: 2026-11-21
 ---
 
 # `Bulletin.target_date` and `select_default_issue` answer different questions
@@ -61,9 +61,10 @@ rather than deriving uniformly from `valid_from`. This was dropped:
 - Météo-France's field is not implementable for live ingest regardless:
   `meteofrance_translator._parse_custom_data_mf` does not emit a `date` key
   on live-fetched bulletins (verified against all three MF sentinels in
-  `tests/sentinels/meteofrance/`) — it exists only in the PDF-scraped
-  `meteofrance_archive.ndjson`, written by `fixup_envelope`. An ingest-time
-  rule reading it would return `None` on every live bulletin.
+  `tests/sentinels/meteofrance/`) — it existed only in the PDF-scraped
+  `meteofrance_archive.ndjson`, which SNOW-1539 replaced with one translated
+  from the BRA archive's XML. An ingest-time rule reading it would return
+  `None` on every live bulletin.
 
 **Consequences.**
 
@@ -71,16 +72,20 @@ rather than deriving uniformly from `valid_from`. This was dropped:
   one rule (`target_day_for_valid_from`), one code path
   (`slf_fetcher.upsert_bulletin`), for all three providers and all five
   callers that route through it (`slf_fetcher`, `albina_fetcher`,
-  `meteofrance_fetcher`, `meteofrance_archive_loader`, `golden_week`).
+  `meteofrance_fetcher`, `golden_week`, and the PDF archive loader SNOW-1539
+  retired).
 - SNOW-559 has since changed Météo-France's archive `valid_from` to the
   real issue time (the "Rédigé le … à 16h" line) rather than the old
   midnight placeholder. The feared shift did not materialise: a
   previous-evening issue written at 16:00 still targets the next day,
   which is the day the archive's `customData.MF.date` names, so the
   agreement re-measured on 2026-10-01 is still 4,671/4,671.
-  `tests/bulletins/services/test_meteofrance_archive_loader.py::TestTargetDateMatchesArchiveDate`
-  keeps pinning it so any future drift surfaces as a red test rather
-  than silently.
+  SNOW-1539 replaced the PDF archive with the XML one, where the covered
+  day is `validTime.endTime`'s day in Paris (the day the walk keeps a
+  bulletin for, and the day its `bulletinID` names);
+  `tests/bulletins/test_meteofrance_archive_integrity.py::TestTargetDateMatchesArchiveDate`
+  now pins that `target_day_for_valid_from` agrees with it, so any future
+  drift surfaces as a red test rather than silently.
 - `_select_default_issue` continues to take a `target_date` as an input
   (computed the same way it already was) and is unaffected by this change —
   it reads bulletins already known to target a given day; it does not

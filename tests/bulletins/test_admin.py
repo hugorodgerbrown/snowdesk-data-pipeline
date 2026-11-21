@@ -5,7 +5,8 @@ Verifies that the backfill button triggers a pipeline run, shows
 appropriate success/error messages, and rejects non-POST requests.
 Also covers the SNOW-22 XSS-escaping helpers on the detail view, and
 (SNOW-113) the empty-list / edge-case branches of the BulletinAdmin
-display methods that XSS tests skip.
+display methods that XSS tests skip, and (SNOW-1539) the PipelineRun
+changelist once the Météo-France archive upload was retired.
 """
 
 from datetime import date
@@ -14,7 +15,7 @@ from unittest.mock import patch
 import pytest
 from django.contrib.admin import site
 from django.test import Client
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 
 from apps.bulletins.admin import BulletinAdmin
 from apps.bulletins.models import Bulletin, PipelineRun
@@ -31,6 +32,32 @@ def admin_client() -> Client:
 
 
 BACKFILL_URL = reverse("admin:bulletins_bulletin_backfill")
+
+
+@pytest.mark.django_db
+class TestPipelineRunChangelist:
+    """The PipelineRun changelist, with the PDF archive upload retired (SNOW-1539)."""
+
+    def test_changelist_renders(self, admin_client: Client) -> None:
+        """The stock changelist lists runs and offers no upload form."""
+        PipelineRunFactory.create(triggered_by="reload_meteofrance_from_xml")
+
+        response = admin_client.get(reverse("admin:bulletins_pipelinerun_changelist"))
+
+        assert response.status_code == 200
+        assert b"reload_meteofrance_from_xml" in response.content
+        assert b"upload-meteofrance-archive" not in response.content
+
+    def test_upload_route_is_gone(self, admin_client: Client) -> None:
+        """The upload URL name no longer resolves and its path is not served."""
+        with pytest.raises(NoReverseMatch):
+            reverse("admin:bulletins_pipelinerun_upload_meteofrance_archive")
+
+        changelist = reverse("admin:bulletins_pipelinerun_changelist")
+        response = admin_client.post(f"{changelist}upload-meteofrance-archive/")
+
+        assert response.status_code in {302, 404}
+        assert not PipelineRun.objects.filter(triggered_by="admin upload").exists()
 
 
 @pytest.mark.django_db

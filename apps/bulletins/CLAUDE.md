@@ -56,8 +56,11 @@ sentinel before reasoning about any provider's payload shape; don't trust
 prose descriptions of the schema.
 
 A full 2025/26 season for all three providers is committed under
-`apps/bulletins/local_mirrors/*.ndjson` (~41 MB, git-tracked) — written by
-`fetch_bulletins --stash` and replayed by the dev-mirror views. For testing
+`apps/bulletins/local_mirrors/*.ndjson` (git-tracked, one bare CAAML
+bulletin per line) — written by `fetch_bulletins --stash` and the
+`scripts/fetch_*_archive.py` season fetchers (Météo-France's from the BRA
+archive's XML since SNOW-1539, no longer scraped from PDFs), and replayed by
+the dev-mirror views. For testing
 behaviour **across** days, load the *golden week* from it with
 `seed_test_week --commit`: seven consecutive real days, all three providers,
 morning and evening issues, a real danger swing
