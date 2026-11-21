@@ -512,6 +512,12 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Followed-but-unclaimed shares one session may hold",
     ),
     SettingSpec(
+        "ROUTE_UPLOAD_PENDING_MAX_AGE_S",
+        validator=positive_int,
+        note="How long a route carried over from the GPX Explorer waits for "
+        "its Save (seconds)",
+    ),
+    SettingSpec(
         "FIELD_OBSERVATION_RADIUS_KM",
         validator=positive_number,
         note="Observation match radius",

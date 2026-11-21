@@ -94,6 +94,13 @@ Context:
     row_target    : str — CSS selector for the row this Delete empties (or
                     the Save replaces), supplied by _route.html as
                     ``#<the row's id>``.
+    pending_upload : bool, optional — SNOW-1542: this row is the session's
+                    route carried over from the GPX Explorer. It takes the
+                    pending branch, posting to routes:upload_claim (which
+                    reads the session, so the URL carries nothing), and its
+                    signed-out link comes back to the map with the route
+                    framed (``pending_upload_signin_url``).
+    pending_upload_signin_url : str — routes:list's, for that link.
 {% endcomment %}
 {% if pending_share.is_example %}
     {% comment %}
@@ -102,7 +109,7 @@ Context:
         control routes:share_claim would refuse. Closing it from the map
         dismisses it from the session.
     {% endcomment %}
-{% elif pending_share %}
+{% elif pending_share or pending_upload %}
     {% comment %}
         The pending row's one control. A plain HTMX form, exactly the shape
         Delete already uses below — routes:share_claim answers with the
@@ -125,9 +132,14 @@ Context:
     {% endcomment %}
     {% if request.user.is_authenticated %}
         {% trans "Save route" as claim_label %}
+        {% if pending_upload %}
+            {% url 'routes:upload_claim' as claim_url %}
+        {% else %}
+            {% url 'routes:share_claim' pending_share.token as claim_url %}
+        {% endif %}
         <form
             data-row-claimed
-            hx-post="{% url 'routes:share_claim' pending_share.token %}"
+            hx-post="{{ claim_url }}"
             hx-target="{{ row_target }}"
             hx-swap="outerHTML"
         >
@@ -156,8 +168,13 @@ Context:
             sent them.
         {% endcomment %}
         {% trans "Sign in to save this route" as claim_signin_label %}
-        {% url 'accounts:sign_in' as claim_signin_url %}
-        {% include "includes/_button.html" with label=claim_signin_label href=claim_signin_url variant="primary" size="compact" %}
+        {% if pending_upload %}
+            {# SNOW-1542: back to the map with the route framed, its Save in view. #}
+            {% include "includes/_button.html" with label=claim_signin_label href=pending_upload_signin_url variant="primary" size="compact" %}
+        {% else %}
+            {% url 'accounts:sign_in' as claim_signin_url %}
+            {% include "includes/_button.html" with label=claim_signin_label href=claim_signin_url variant="primary" size="compact" %}
+        {% endif %}
     {% endif %}
 {% else %}
     {% blocktrans trimmed with name=label asvar row_actions_aria_label %}Actions for {{ name }}{% endblocktrans %}

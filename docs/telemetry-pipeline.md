@@ -321,9 +321,12 @@ settings.EXPLORER_FIVEBAR_DOMAIN)`; `send`'s `domain` defaults to
 
 * `explorer.uploaded` — from `apps.explorer.views.upload`, when a file
   parsed and drew;
-* `explorer.cta_clicked` — from `apps.explorer.views.go_to_snowdesk`
-  (`/go/map/` on the explorer's host), before its 302 to Snowdesk's map. A
-  prefetch is not counted.
+* `explorer.cta_clicked` — from `apps.explorer.views.open_in_snowdesk`
+  (SNOW-1542: the result's "Open this route in Snowdesk", a POST to
+  `/open-in-snowdesk/`), once the route is held in the session and before
+  its 302 to Snowdesk's map; and from `go_to_snowdesk` (`/go/map/`), which
+  the result no longer links to, before its own 302. A prefetch of
+  `/go/map/` is not counted.
 
 The explorer has no browser telemetry: no `/api/telemetry` route under its
 URL conf, no `ALLOWED_EVENTS` entry, and no `db.js` → `telemetry.js` chain

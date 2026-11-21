@@ -58,6 +58,10 @@ from apps.public.season_calendar import (
 )
 from apps.regions.models import MicroRegion
 from apps.routes.models import Route, RouteShare
+from apps.routes.services.pending_uploads import (
+    pending_upload,
+    signin_url as upload_signin_url,
+)
 from apps.routes.services.shares import pending_tokens
 
 logger = logging.getLogger(__name__)
@@ -750,6 +754,9 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
     (tests/js/test_routes_panel_anonymous.js covers that branch), and the
     panel itself is now in the DOM for every visitor.
 
+    SNOW-1542 adds a third: a session holding a route carried over from
+    the GPX Explorer (``apps.routes.services.pending_uploads``).
+
     SNOW-764 ADDS A SECOND WAY TO BE ELIGIBLE: an anonymous visitor whose
     SESSION holds a pending share token. They were sent a route and have
     followed the link, so the panel and the map layer both have something
@@ -790,7 +797,8 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         Dict with ``routes_eligible``, ``routes_upload_eligible``,
         ``route_create_url``, ``route_list_url``,
         ``route_rename_url_template``, ``route_share_url_template``,
-        ``route_claim_url_template``, ``route_delete_url_template``,
+        ``route_claim_url_template``, ``route_upload_claim_url``,
+        ``route_upload_signin_url``, ``route_delete_url_template``,
         ``route_name_max_length``, ``routes_geojson_url``,
         ``routes_signin_url``, ``example_upload_signin_url`` and
         ``route_share_dismiss_url_template``.
@@ -801,8 +809,13 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
     # actually being renamed.
     dummy_uuid = uuid.UUID(int=0)
     return {
+        # SNOW-1542: a route carried over from the GPX Explorer is a third
+        # way in, on the same terms as a pending share: a session lookup,
+        # no query.
         "routes_eligible": (
-            request.user.is_authenticated or bool(pending_tokens(request.session))
+            request.user.is_authenticated
+            or bool(pending_tokens(request.session))
+            or pending_upload(request.session) is not None
         ),
         # SNOW-764: the question ``routes_eligible`` used to answer on its
         # own. Uploading needs an account; reading a route somebody sent
@@ -833,6 +846,11 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
             "routes:share_create", args=[dummy_uuid]
         ).replace(str(dummy_uuid), "__UUID__"),
         "route_claim_url_template": reverse("routes:share_claim", args=["__TOKEN__"]),
+        # SNOW-1542: the pending upload's Save, which names nothing (the
+        # claim reads the session), and its signed-out link, which comes
+        # back to /map/?route_upload=1 so the route is framed again.
+        "route_upload_claim_url": reverse("routes:upload_claim"),
+        "route_upload_signin_url": upload_signin_url(),
         # SNOW-1018: rail one's Delete. The routes ROW needs no delete
         # template (its Remove is a server-rendered HTMX form, as the
         # docstring says), but the rail below the map is filled by JS for

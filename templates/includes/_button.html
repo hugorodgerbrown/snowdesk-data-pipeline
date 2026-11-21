@@ -25,6 +25,11 @@ Context:
                            ``<button>``, the hook a JS module delegates a
                            click on (e.g. ``"open-report"``, SNOW-1291). A
                            value on a fixed attribute, never a name.
+    form_id       : str  — optional ``form`` attribute for a ``<button>``:
+                           the id of a form it submits from outside it
+                           (SNOW-1542, the GPX Explorer's result).
+    form_action   : str  — optional ``formaction`` for a ``<button>``: where
+                           that submit goes instead of the form's own action.
 {% endcomment %}
 {% if href %}
     <a
@@ -38,6 +43,8 @@ Context:
         class="{% button_classes variant=variant size=size full_width=full_width %}{% if extra_classes %} {{ extra_classes }}{% endif %}"
         {% if button_id %}id="{{ button_id }}"{% endif %}
         {% if data_action %}data-action="{{ data_action }}"{% endif %}
+        {% if form_id %}form="{{ form_id }}"{% endif %}
+        {% if form_action %}formaction="{{ form_action }}"{% endif %}
     >
         {{ label }}
     </button>

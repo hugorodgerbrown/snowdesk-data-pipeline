@@ -15,6 +15,9 @@ the sharing half of SNOW-764:
   the map sheet's routes panel.
 - ``route_share_claim`` (POST) — SNOW-764: takes a COPY of a shared route
   onto the requesting user's account and returns the new row.
+- ``route_upload_claim`` (POST) — SNOW-1542: saves a route carried over
+  from the GPX Explorer (the session's pending upload) and returns the new
+  row.
 
 plus three navigation/JSON endpoints outside the ``partials/`` prefix:
 
@@ -90,6 +93,11 @@ Three properties keep that widening honest:
 * both short-circuit on an empty session list before any query, so a
   visitor who never followed a share link pays nothing — which is what
   keeps the homepage's query count where it was.
+
+SNOW-1542 widens both the same way for a PENDING UPLOAD: a route carried
+over from the GPX Explorer, held in the session
+(``apps.routes.services.pending_uploads``). It too is keyed on the session
+alone, carries a fixed token and no uuid, and costs no query to look for.
 """
 
 from __future__ import annotations
@@ -142,6 +150,14 @@ from apps.routes.services.gpx import GPXParseError
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.map_3d_grant import seat_map_3d_grant
+from apps.routes.services.pending_uploads import (
+    PENDING_UPLOAD_TOKEN,
+    NoPendingUpload,
+    claim_pending_upload,
+    draft_pending_route,
+    pending_upload,
+    signin_url as pending_upload_signin_url,
+)
 from apps.routes.services.routes import (
     RouteLimitReached,
     create_drawn_route,
@@ -266,6 +282,19 @@ _EDIT_REJECTED_MESSAGE = "That edit could not be made to this route."
 # message should not be told to wait.
 _SHARE_CLAIM_RATE = "20/m"
 
+# SNOW-1542: the pending upload's Save. The share claim's budget and its
+# reasoning: auth-only, so the account is the bucket, and each success
+# writes a Route the per-user cap already bounds.
+_UPLOAD_CLAIM_RATE = _SHARE_CLAIM_RATE
+
+# SNOW-1542: what a pending upload's map feature never carries. It is drawn
+# flat until it is saved (the user scope: slope colours, terrain detail and
+# 3D only once saved), so none of the saved-route terrain keys ride on it —
+# ``legs`` among them, whose PRESENCE moves a route off the flat line — and
+# no ``lifts_pending``, which would have the map re-read the layer for a
+# lift-kind task that never runs for an unsaved route.
+_UPLOAD_UNSAVED_KEYS = ("slope", "legs", "lift_ranges", "terrain", "lifts_pending")
+
 # SNOW-1255: the drawing flag. Read on the endpoints that MAKE a drawn route
 # (the preview and the save) and on the download — never on a surface that
 # READS one, because a drawn route that is shared or opened on a trip must
@@ -349,6 +378,48 @@ def _pending_shares_for(request: HttpRequest) -> list[RouteShare]:
     if not pending_tokens(request.session):
         return []
     return pending_shares(request.session)
+
+
+def _pending_upload_for(request: HttpRequest) -> Route | None:
+    """Return this request's pending upload as an unsaved Route (SNOW-1542).
+
+    The upload twin of ``_pending_shares_for``: a session lookup and no
+    query, so a visitor who never carried a route over from the GPX
+    Explorer pays nothing.
+
+    Args:
+        request: The current HTTP request.
+
+    Returns:
+        The draft Route, or None when the session holds no live upload.
+
+    """
+    upload = pending_upload(request.session)
+    return draft_pending_route(upload) if upload is not None else None
+
+
+def _upload_feature(draft: Route) -> dict[str, Any]:
+    """Build the map feature for a pending upload, drawn flat (SNOW-1542).
+
+    Built by ``_route_feature`` from the unsaved Route, so it reads like
+    every other route; identified as a pending share is — ``token`` and
+    ``pending`` — plus ``upload``, which tells the map which Save endpoint
+    to call, and never a ``uuid``, since there is no row yet. The terrain
+    keys are then taken off (``_UPLOAD_UNSAVED_KEYS``).
+
+    Args:
+        draft: The pending upload, from ``_pending_upload_for``.
+
+    Returns:
+        A GeoJSON Feature dict.
+
+    """
+    feature = _route_feature(
+        draft, {"token": PENDING_UPLOAD_TOKEN, "pending": True, "upload": True}
+    )
+    for key in _UPLOAD_UNSAVED_KEYS:
+        feature["properties"].pop(key, None)
+    return feature
 
 
 def _sac_tours_for(routes: list[Route]) -> dict[Any, SkiTour]:
@@ -736,9 +807,13 @@ def route_list(request: HttpRequest) -> HttpResponse:
     the user has not yet taken, and a share claimed into a list of
     twenty-four would otherwise arrive below the fold.
 
+    SNOW-1542 adds a pending UPLOAD — a route carried over from the GPX
+    Explorer — on the same terms: it widens the anonymous branch, and its
+    row leads the pending block.
+
     Errors:
         400 — non-HTMX request.
-        403 — anonymous request holding no pending share.
+        403 — anonymous request holding no pending share or upload.
 
     Args:
         request: The incoming HTMX GET request.
@@ -748,8 +823,9 @@ def route_list(request: HttpRequest) -> HttpResponse:
 
     """
     pending = _pending_shares_for(request)
+    upload = _pending_upload_for(request)
 
-    if not request.user.is_authenticated and not pending:
+    if not request.user.is_authenticated and not pending and upload is None:
         return HttpResponse("Authentication required.", status=403)
 
     routes = (
@@ -765,11 +841,19 @@ def route_list(request: HttpRequest) -> HttpResponse:
         {
             "routes": routes,
             "pending_shares": pending,
+            # SNOW-1542: a route carried over from the GPX Explorer, first
+            # of the pending rows, and where its signed-out Save sends the
+            # visitor: back to the map with the route framed.
+            "pending_upload_route": upload,
+            "pending_upload_signin_url": pending_upload_signin_url(),
             # SNOW-1230: the empty clause offers the example route. Only
             # asked when the clause will render, so a list with rows pays
             # no query for it.
             "example_available": (
-                not routes and not pending and example_share() is not None
+                not routes
+                and not pending
+                and upload is None
+                and example_share() is not None
             ),
             # SNOW-764: whether an owned row draws its Share control. It was
             # a per-surface condition while /account/routes/ rendered the
@@ -870,6 +954,12 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
     never be handed one. ``static/js/map.js`` keys the pending line off
     ``token`` for exactly that reason.
 
+    SNOW-1542 ADDS A PENDING UPLOAD the same way: a route carried over
+    from the GPX Explorer, drawn for whoever holds the session, keyed on
+    the fixed ``token`` ``"upload"`` with ``pending`` and ``upload`` set and
+    no ``uuid``, and drawn flat — none of the terrain keys (see
+    ``_upload_feature``).
+
     ``private, no-store`` was already required because the payload varied
     per user; it now varies per SESSION as well, which needs the same
     header and no additional one.
@@ -882,8 +972,9 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
 
     """
     pending = _pending_shares_for(request)
+    upload = _pending_upload_for(request)
 
-    if not request.user.is_authenticated and not pending:
+    if not request.user.is_authenticated and not pending and upload is None:
         return JsonResponse({"error": "authentication_required"}, status=403)
 
     routes = (
@@ -919,6 +1010,9 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
                 share.example_date.isoformat() if share.example_date else None
             )
         features.append(_with_sac(_route_feature(shared, identity), shared, tours))
+
+    if upload is not None:
+        features.append(_upload_feature(upload))
 
     response = JsonResponse(
         {
@@ -1479,6 +1573,66 @@ def route_share_claim(request: HttpRequest, token: str) -> HttpResponse:
     # surface that posts here is the map panel (static/js/routes.js), and
     # the row swapped in is an ordinary owned row on the surface whose Share
     # control is wired — the same value ``route_list`` passes.
+    return render(
+        request,
+        "routes/partials/_route.html",
+        {"route": route, "sharing_enabled": True},
+    )
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate=_UPLOAD_CLAIM_RATE, block=False)
+def route_upload_claim(request: HttpRequest) -> HttpResponse:
+    """Save the session's pending upload to the requesting user's account.
+
+    SNOW-1542: the Save on a route carried over from the GPX Explorer. The
+    upload twin of ``route_share_claim``, and answered the same way: the
+    new row, rendered by ``routes/partials/_route.html``, which the panel's
+    form swaps in for the pending row; the same 409 and
+    ``_route_limit.html`` at the cap. The write is
+    ``apps.routes.services.pending_uploads.claim_pending_upload``, which is
+    ``save_parsed_route`` — the one write an upload makes — and drops the
+    session entry once the row exists.
+
+    Not addressed by anything in the URL: the session holds one upload at
+    most, and the claim reads it from there, so nothing a caller types can
+    reach another visitor's.
+
+    Errors:
+        400 — non-HTMX request.
+        403 — anonymous request.
+        404 — the session holds no live pending upload.
+        409 — the user is at ``settings.ROUTES_MAX_PER_USER``.
+        429 — rate limit exceeded (> 20 saves/min per user).
+
+    Args:
+        request: The incoming HTMX POST request.
+
+    Returns:
+        The rendered route-row partial for the saved route, or an error
+        response.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before saving another route.",
+            status=429,
+        )
+
+    try:
+        route = claim_pending_upload(request.user, request.session)
+    except NoPendingUpload:
+        return HttpResponse("Route not found.", status=404)
+    except RouteLimitReached:
+        logger.info("Upload claim blocked: user=%s hit the cap", request.user.pk)
+        return render(request, "routes/partials/_route_limit.html", {}, status=409)
+
+    # ``sharing_enabled`` for the reason ``route_share_claim`` gives: the
+    # map panel is the only surface that posts here.
     return render(
         request,
         "routes/partials/_route.html",

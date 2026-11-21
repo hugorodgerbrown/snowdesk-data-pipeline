@@ -574,6 +574,20 @@ const MAP_DATA_URLS = {
     swClass: 'network',
     reason: 'a POST that copies a shared route onto the account; the server must do it',
   },
+  // SNOW-1542: the pending upload's Save and its signed-out link.
+  'data-route-upload-claim-url': {
+    kind: 'network-by-design',
+    sample: '/routes/partials/upload/claim/',
+    swClass: 'network',
+    reason: 'a POST that saves a route carried over from the GPX Explorer; the server must do it',
+  },
+  'data-route-upload-signin-url': {
+    kind: 'network-by-design',
+    sample: '/account/sign-in/?next=%2Fmap%2F%3Froute_upload%3D1',
+    swClass: 'navigate',
+    request: 'navigate',
+    reason: 'signing in needs the server',
+  },
   'data-route-share-dismiss-url-template': {
     kind: 'network-by-design',
     sample: '/routes/s/__TOKEN__/dismiss/',

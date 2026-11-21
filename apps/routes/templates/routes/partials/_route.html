@@ -127,11 +127,20 @@ splitting one of them into a right-aligned mono column would make the
 column mean "size" on one panel and "distance" on another. Same reasoning
 as the favourite row's own note.
 
+A PENDING UPLOAD RENDERS THROUGH IT TOO (SNOW-1542). Passing
+``pending_upload`` — with ``route`` the UNSAVED Route of a track carried
+over from the GPX Explorer — makes the row ``route-upload-pending``, not
+renameable, with the single Save of a pending share
+(_route_row_actions.html). The unsaved route has no uuid worth rendering
+and none is.
+
 Context:
     route         : Route — the saved route to render.
     pending_share : RouteShare, optional — set when this row is a followed
                     but unclaimed share. See above for the three things it
                     changes.
+    pending_upload : bool, optional — set when ``route`` is the session's
+                    pending upload (SNOW-1542). See above.
     map_focus     : bool, optional — render the name as a control that
                     frames this route on the map. Passed by
                     _route_list_map.html; see above.
@@ -241,7 +250,9 @@ Context:
         the template, so a locale can put the qualifier wherever its own
         grammar wants it — including after the figures.
         {% endcomment %}
-        {% if pending_share %}
+        {% if pending_upload %}
+            {% include "includes/_ugc_panel_row.html" with row_id="route-upload-pending" row_target="#route-upload-pending" label=row_label label_testid="route-list-row-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
+        {% elif pending_share %}
             {% if pending_share.is_example %}
                 {# SNOW-1230: the example route is nobody's share to the visitor. #}
                 {% blocktrans trimmed with meta=row_meta asvar shared_meta %}Example route ·

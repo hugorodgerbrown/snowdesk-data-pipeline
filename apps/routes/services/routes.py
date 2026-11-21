@@ -2,7 +2,9 @@
 apps/routes/services/routes.py — Business logic for creating and deleting Routes.
 
 Provides ``create_route`` (and ``upload_route``, which also says which
-track of a multi-track file it took — SNOW-996), ``create_drawn_route``
+track of a multi-track file it took — SNOW-996), ``save_parsed_route``
+(the write half of an upload, shared with a route carried over from the
+GPX Explorer — SNOW-1542), ``create_drawn_route``
 (SNOW-1255) and ``delete_route`` — the mutating entry points used by
 ``apps/routes/views.py``. Parsing itself lives next door in
 ``gpx.py``; this module owns the per-user cap and the database write.
@@ -41,7 +43,7 @@ from django.utils.translation import gettext
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
 from apps.routes.services.drawn import draft_route
-from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.routes.services.lift_kinds import enqueue_lift_kinds
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import lift_ranges_of, stamp_render
@@ -200,6 +202,44 @@ def upload_route(
     # CPU-bound and potentially slow on a large track — kept outside the
     # transaction so parsing never holds a row lock.
     parsed = parse_gpx(raw)
+    route = save_parsed_route(user, parsed, source_filename=source_filename)
+    return route, TrackImport(count=parsed.track_count, position=parsed.track_position)
+
+
+def save_parsed_route(
+    user: "User", parsed: ParsedRoute, source_filename: str = ""
+) -> Route:
+    """Store an already-parsed GPX track as a Route for the given user.
+
+    The write half of ``upload_route``, extracted by SNOW-1542 with no
+    behaviour change: a route carried over from the GPX Explorer arrives
+    parsed (``apps.routes.services.pending_uploads``), and two copies of
+    this sequence would be two places for a later change to reach one and
+    not the other. Both callers run the cheap unlocked ``_assert_under_cap``
+    first, before their expensive step; this function holds the
+    enforcement — the locked re-check inside the transaction — and
+    everything after it.
+
+    Terrain sampling is enqueued once the transaction has committed, so
+    the returned route's ``slope_samples`` may still be null when the
+    caller reads it — under the DatabaseBackend it certainly is. Callers
+    must treat that as "not yet", which is the same null the field's
+    help_text describes.
+
+    Args:
+        user: The authenticated user the route belongs to.
+        parsed: The parsed file (``parse_gpx``).
+        source_filename: The uploaded file's name, kept as a label.
+            Defaults to "".
+
+    Returns:
+        The newly created Route.
+
+    Raises:
+        RouteLimitReached: When the user already holds
+            ``settings.ROUTES_MAX_PER_USER`` routes.
+
+    """
     # SNOW-945: the regions the track crosses, resolved outside the
     # transaction for the same reason the parse is.
     crossed = resolve_track_regions(strip_time(parsed.points))
@@ -263,7 +303,7 @@ def upload_route(
     # SNOW-994: a route that rode a lift has the map name each ride's kind,
     # after the walk so the render it rebuilds already has its terrain.
     enqueue_lift_kinds(route)
-    return route, TrackImport(count=parsed.track_count, position=parsed.track_position)
+    return route
 
 
 def create_drawn_route(

@@ -269,6 +269,11 @@ sheet_leader.js
 # parse time, so it sits with the other call-site cores.
 trip_deeplink_core.js
 
+# SNOW-1542: the ?route_upload=1 arrival's pure half and the pending
+# upload's Save URLs (window.pwaRouteUploadCore). map.js reads it inside
+# its load handler and on a tap, so it sits with the call-site cores.
+route_upload_core.js
+
 # SNOW-898: the two pure decisions inside a country load
 # (window.pwaCountryLoadCore) — which of a country's four feeds must
 # be fetched, and what its layers-menu sync dot should do given which

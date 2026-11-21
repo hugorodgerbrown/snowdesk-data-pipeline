@@ -227,6 +227,10 @@ Optional context:
         {% if relief_tuning %}data-relief-tuning{% endif %}
     {% endif %}
     data-route-claim-url-template="{{ route_claim_url_template }}"
+    {# SNOW-1542: a route carried over from the GPX Explorer saves here,    #}
+    {# and its signed-out link comes back to /map/?route_upload=1.         #}
+    data-route-upload-claim-url="{{ route_upload_claim_url }}"
+    data-route-upload-signin-url="{{ route_upload_signin_url }}"
     data-routes-upload-eligible="{{ routes_upload_eligible|yesno:'true,false' }}"
     data-routes-signin-url="{{ routes_signin_url }}"
     {# SNOW-1230: the example walkthrough's exit drops the example from the  #}

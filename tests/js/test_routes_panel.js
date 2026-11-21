@@ -1080,6 +1080,21 @@ describe('a claim the server refused', () => {
     expect(beforeSwap(elsewhere, 409).shouldSwap).toBe(false);
   });
 
+  it('swaps the same bodies for a pending upload\'s row (SNOW-1542)', () => {
+    // A route carried over from the GPX Explorer: one fixed row id, its
+    // Save posting to routes:upload_claim, which answers the same 409.
+    btn.click();
+    const rows = sheet.querySelector('[data-routes-rows]');
+    rows.innerHTML = `<ul><li id="route-upload-pending">
+      <form data-row-claimed hx-post="/routes/partials/upload/claim/"
+            hx-target="#route-upload-pending" hx-swap="outerHTML"></form>
+    </li></ul>`;
+    const row = rows.querySelector('#route-upload-pending');
+
+    expect(beforeSwap(row, 409).shouldSwap).toBe(true);
+    expect(beforeSwap(row, 500).shouldSwap).toBe(false);
+  });
+
   it('keeps isError true, so the failure does not re-read the list', () => {
     // htmx derives detail.successful from it, and window.pwaRowRemoved's
     // claim watcher fires on a successful request — clearing it would

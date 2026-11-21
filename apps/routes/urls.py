@@ -12,6 +12,9 @@ URL structure:
   routes/partials/list/              GET  — owner's routes list (SNOW-686)
   routes/partials/share/<token>/claim/
                                      POST — claim a copy (SNOW-764)
+  routes/partials/upload/claim/      POST — save the route carried over
+                                            from the GPX Explorer
+                                            (SNOW-1542)
   routes/routes.geojson              GET  — owner's routes as GeoJSON (SNOW-687)
   routes/<uuid>/share/               POST — mint a share link (SNOW-764)
   routes/<uuid>/terrain.json         GET  — owner's terrain rows (SNOW-1146)
@@ -92,6 +95,11 @@ urlpatterns = [
         "partials/share/<str:token>/claim/",
         views.route_share_claim,
         name="share_claim",
+    ),
+    path(
+        "partials/upload/claim/",
+        views.route_upload_claim,
+        name="upload_claim",
     ),
     # SNOW-1255: drawing a route. JSON endpoints called by fetch, so not
     # under partials/ — see apps.routes.views.route_create_drawn.

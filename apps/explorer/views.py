@@ -1,11 +1,19 @@
 """
-apps/explorer/views.py — the GPX Explorer's three views (SNOW-1540).
+apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
 
 * ``landing`` — the page at gpx.snowdesk.info, with its drop zone.
 * ``upload`` — the HTMX fragment a dropped file is posted to: the map, the
   profile and the panel, or one clear message and nothing else.
+* ``open_in_snowdesk`` — SNOW-1542: the result's "Open this route in
+  Snowdesk". The same file, posted again by a plain form submit, parsed
+  and held in the session the two hosts share
+  (``apps.routes.services.pending_uploads``), then a redirect to Snowdesk's
+  map, where the route is drawn and can be saved. Counted as the
+  ``explorer.cta_clicked`` goal.
 * ``go_to_snowdesk`` — the card's link on to Snowdesk's map, counted as a
-  fivebar goal on the explorer's own site and redirected.
+  fivebar goal on the explorer's own site and redirected. The result no
+  longer links to it (SNOW-1542's button replaced the link); kept so an
+  address already handed out still lands.
 
 Served only under the explorer's URL conf (``apps.explorer.urls``), so the
 main site's URL names do not reverse here. The two absolute links back to
@@ -13,9 +21,11 @@ snowdesk.info — the map and the privacy policy — are reversed against
 ``ROOT_URLCONF`` and joined to ``SITE_BASE_URL``, so staging links to
 staging.
 
-Nothing is saved (``apps.explorer.services.analyse``). The upload is
-public, so it is bounded like ``route_draw_preview``: an IP-keyed rate
-limit and a size cap checked before the parser sees a byte.
+Nothing is saved by analysing a file (``apps.explorer.services.analyse``).
+Only the button carries the parsed track over, and only into the session,
+for at most ``ROUTE_UPLOAD_PENDING_MAX_AGE_S``. Both posts are public, so
+both are bounded like ``route_draw_preview``: an IP-keyed rate limit and a
+size cap checked before the parser sees a byte.
 """
 
 from __future__ import annotations
@@ -40,7 +50,11 @@ from apps.public.map_shared import (
     map_beyond_switzerland_contours_enabled,
     map_beyond_switzerland_enabled,
 )
-from apps.routes.services.gpx import GPXParseError
+from apps.routes.services.gpx import GPXParseError, parse_gpx
+from apps.routes.services.pending_uploads import (
+    DEEP_LINK_PARAM,
+    stash_pending_upload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -179,12 +193,16 @@ def _error(request: HttpRequest, message: str, status: int) -> HttpResponse:
     return render(request, _ERROR_TEMPLATE, {"message": message}, status=status)
 
 
-@require_safe
-def landing(request: HttpRequest) -> HttpResponse:
-    """Render the explorer's landing page, with its drop zone.
+def _landing(
+    request: HttpRequest, error_message: str = "", status: int = 200
+) -> HttpResponse:
+    """Render the landing page, with an error in its result area if given.
 
     Args:
-        request: The incoming request.
+        request: The current request.
+        error_message: The one sentence an open-in-Snowdesk failure shows,
+            or "" for none.
+        status: The HTTP status.
 
     Returns:
         The full page.
@@ -198,8 +216,24 @@ def landing(request: HttpRequest) -> HttpResponse:
             **_beyond_switzerland_context(request),
             "basemaps": dict(settings.BASEMAP_STYLES),
             "default_basemap_key": settings.BASEMAP,
+            "error_message": error_message,
         },
+        status=status,
     )
+
+
+@require_safe
+def landing(request: HttpRequest) -> HttpResponse:
+    """Render the explorer's landing page, with its drop zone.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        The full page.
+
+    """
+    return _landing(request)
 
 
 @require_htmx
@@ -263,6 +297,75 @@ def upload(request: HttpRequest) -> HttpResponse:
         "explorer/partials/_result.html",
         {"analysis": analysis, "payload": analysis.payload},
     )
+
+
+@require_POST
+@ratelimit(key=_upload_rate_limit_key, rate=UPLOAD_RATE, block=False)
+def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
+    """Carry the analysed file over to Snowdesk's map (SNOW-1542).
+
+    The result's "Open this route in Snowdesk" is a submit button on the
+    drop zone's own form, so the browser still holds the file and posts it
+    here as a plain multipart form. Validated as ``upload`` is, cheapest
+    first — rate, presence, size, then parse — and parsed by the same
+    bounded ``parse_gpx`` ``analyse_gpx`` runs. No terrain walk: the route
+    is drawn flat until it is saved.
+
+    The parsed track, never the file, is held in the session
+    (``stash_pending_upload``, replacing any earlier one), which SNOW-1541's
+    shared cookie makes Snowdesk's session too, and the visitor is sent to
+    ``{SITE_BASE_URL}/map/?route_upload=1``. Nothing is written to an
+    account here: that takes a Save on the map.
+
+    A failure renders the landing page with the one message in its result
+    area, at the failure's status: this is a page navigation, not a
+    fragment swap.
+
+    Errors:
+        400 — no file; not a GPX file we can read.
+        413 — the file exceeds ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
+        429 — rate limit exceeded (> 10 a minute per IP).
+
+    Args:
+        request: The incoming multipart POST.
+
+    Returns:
+        A 302 to Snowdesk's map, or the landing page with an error.
+
+    """
+    if getattr(request, "limited", False):
+        return _landing(
+            request, _("Too many files at once. Wait a minute, then try again."), 429
+        )
+
+    upload_file = request.FILES.get(UPLOAD_FIELD)
+    if upload_file is None:
+        return _landing(request, _("Choose a GPX file to see it on the map."), 400)
+
+    limit = settings.EXPLORER_UPLOAD_MAX_BYTES
+    if upload_file.size is not None and upload_file.size > limit:
+        logger.info("Explorer hand-off rejected: size=%s > %s", upload_file.size, limit)
+        return _landing(
+            request,
+            _("That file is larger than %(mb)s MB. Try a shorter recording.")
+            % {"mb": limit // (1024 * 1024)},
+            413,
+        )
+
+    try:
+        parsed = parse_gpx(upload_file.read())
+    except GPXParseError as exc:
+        # Logged, never shown — the same rule ``upload`` keeps.
+        logger.info("Explorer hand-off rejected: %s", exc)
+        return _landing(
+            request,
+            _("That file isn't a GPX track we can read. Choose another file."),
+            400,
+        )
+
+    stash_pending_upload(request.session, parsed, upload_file.name or "")
+    _send_goal(request, "explorer.cta_clicked")
+    return HttpResponseRedirect(f"{_site_url('public:map')}?{DEEP_LINK_PARAM}=1")
 
 
 @require_safe

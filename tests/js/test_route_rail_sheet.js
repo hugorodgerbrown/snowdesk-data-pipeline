@@ -410,6 +410,18 @@ describe('the terrain slope line reveals the data', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/routes/s/abc/terrain.json');
   });
 
+  it('offers no terrain for an unsaved upload from the explorer (SNOW-1542)', () => {
+    const upload = feature();
+    delete upload.properties.uuid;
+    upload.properties.token = 'upload';
+    upload.properties.pending = true;
+    upload.properties.upload = true;
+    window.pwaRouteRail.open(upload);
+    expect(rail.hasAttribute('data-route-terrain-unavailable')).toBe(true);
+    expect(toggle().disabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('offers nothing for a route with neither a uuid nor a token', () => {
     const pending = feature();
     delete pending.properties.uuid;
