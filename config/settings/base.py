@@ -255,6 +255,8 @@ INSTALLED_APPS = [
     "apps.feedback",
     "apps.mcp_server",
     "apps.data_feed",
+    # SNOW-1540: the GPX Explorer, served on its own host (EXPLORER_HOST).
+    "apps.explorer",
     # SNOW-1193: OAuth 2.1 for the MCP endpoints is mcp-auth, on
     # django-oauth-toolkit. apps.oauth is Snowdesk's glue — the connect
     # rule, the consent page's look, the settings-page disconnect — and sits
@@ -267,6 +269,10 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # SNOW-1540: swaps in apps.explorer.urls on EXPLORER_HOST. Before
+    # CommonMiddleware, the first middleware whose work depends on the URL
+    # conf (its APPEND_SLASH check reads request.urlconf).
+    "apps.explorer.middleware.ExplorerHostMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -457,6 +463,12 @@ AUTHENTICATION_BACKENDS = [
 FIVEBAR_DOMAIN = config("FIVEBAR_DOMAIN", default="")
 FIVEBAR_TOKEN = config("FIVEBAR_TOKEN", default="")
 FIVEBAR_ORIGIN = "https://fiveb.ar"
+# SNOW-1540: the GPX Explorer's own fivebar site (``gpx.snowdesk.info``),
+# kept apart from FIVEBAR_DOMAIN's so its visits and goals do not blend
+# into Snowdesk's. It renders the explorer's tag and is the site its two
+# server-side goals are sent to (apps.analytics.fivebar.send's ``domain``).
+# Empty renders no tag and sends nothing.
+EXPLORER_FIVEBAR_DOMAIN = config("EXPLORER_FIVEBAR_DOMAIN", default="")
 
 # ---------------------------------------------------------------------------
 # PWA telemetry master switch
@@ -1089,7 +1101,9 @@ CSP_DEFAULTS = csp_defaults(
     OPENFREEMAP_ORIGIN,
     terrain_class_origin=TERRAIN_CLASS_TILE_ORIGIN,
     dem_origin=MAP_3D_DEM_TILE_ORIGIN,
-    analytics_origin=FIVEBAR_ORIGIN if FIVEBAR_DOMAIN else None,
+    analytics_origin=(
+        FIVEBAR_ORIGIN if FIVEBAR_DOMAIN or EXPLORER_FIVEBAR_DOMAIN else None
+    ),
 )
 
 
@@ -1198,6 +1212,26 @@ ROUTE_UPLOAD_MAX_BYTES = config(
 # March cannot still be claimed the following winter.
 
 ROUTE_SHARE_MAX_AGE_DAYS = config("ROUTE_SHARE_MAX_AGE_DAYS", default=30, cast=int)
+
+# ---------------------------------------------------------------------------
+# GPX Explorer (SNOW-1540)
+# ---------------------------------------------------------------------------
+# EXPLORER_HOST is the host the explorer answers on (``gpx.snowdesk.info``);
+# apps.explorer.middleware serves apps.explorer.urls to a request for it.
+# Empty — the default, and every dev/test run — routes nothing, so the site
+# behaves as it did. The host must also be in ALLOWED_HOSTS and, for the
+# upload's POST, its origin in CSRF_TRUSTED_ORIGINS.
+EXPLORER_HOST = config("EXPLORER_HOST", default="")
+
+# Largest .gpx the explorer will analyse, in bytes; larger gets a 413. The
+# same 5 MB as ROUTE_UPLOAD_MAX_BYTES, for the same reason, but its own
+# setting so the public, signed-out page can be tuned on its own.
+EXPLORER_UPLOAD_MAX_BYTES = config(
+    "EXPLORER_UPLOAD_MAX_BYTES", default=5 * 1024 * 1024, cast=int
+)
+
+# EXPLORER_FIVEBAR_DOMAIN, the explorer's fivebar site, is with FIVEBAR_DOMAIN
+# above: the CSP admits fivebar for either.
 
 # How many pending (followed-but-unclaimed) share tokens one session may
 # hold. The list lives in request.session, which is a signed cookie, so it

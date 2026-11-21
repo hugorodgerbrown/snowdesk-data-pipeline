@@ -1,8 +1,8 @@
 ---
 name: architecture
-description: Architecture diagrams and repo map — Render services, Postgres, snowdesk-tiles origin, the nineteen apps, track/, boundaries
+description: Architecture diagrams and repo map — Render services, Postgres, snowdesk-tiles origin, the twenty-one apps, track/, boundaries
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-21
 ---
 
 # Architecture
@@ -20,6 +20,9 @@ owns. The rules that bind them are in [`AGENTS.md`](../AGENTS.md).
   timetable in [`schedule.py`](../schedule.py)) and
   `snowdesk-background-tasks` (`db_worker`, which runs every task queued in
   the database — [`async-operations.md`](async-operations.md)).
+  `snowdesk-website` also answers on gpx.snowdesk.info, the GPX Explorer,
+  which gets its own URL conf by host (SNOW-1540,
+  [`decisions/the-explorer-is-a-host-routed-app.md`](decisions/the-explorer-is-a-host-routed-app.md)).
 - **Staging** is one web service on `main` plus a 07:20 UTC cron job that
   pulls production's data feed (`pull_reference_data`). It has no scheduler
   and no worker, so its tasks run inline. Its database, `snowdesk_staging`,
@@ -50,7 +53,7 @@ schedule or a boundary changes.
 ```
 config/          Django project settings (base + development/staging/
                  production/perf overlays — see "Conventions → Code")
-apps/            Parent package for the nineteen Django apps (SNOW-557 — moved
+apps/            Parent package for the twenty-one Django apps (SNOW-557 — moved
                  here without changing any app label; see
                  docs/decisions/ for the why)
   core/          Shared abstractions (BaseModel), HTTP-layer middleware, the
@@ -222,6 +225,15 @@ apps/            Parent package for the nineteen Django apps (SNOW-557 — moved
                  ``{% feedback_url %}`` tag every entry point uses, and the
                  task that emails each message to FEEDBACK_NOTIFY_EMAIL with
                  Reply-To set to the sender. The admin changelist is the inbox
+  explorer/      The GPX Explorer at gpx.snowdesk.info (SNOW-1540) — no
+                 models. ExplorerHostMiddleware gives a request to
+                 EXPLORER_HOST its own URL conf (apps.explorer.urls), so the
+                 page is served by the same web service on its own host;
+                 services/analyse.py parses an upload with parse_gpx, walks
+                 the terrain and builds the track render, all in memory, and
+                 stores nothing. Its fivebar goals go to its own site,
+                 EXPLORER_FIVEBAR_DOMAIN
+                 (docs/decisions/the-explorer-is-a-host-routed-app.md)
   analytics/     fivebar goals and the /api/telemetry receiver (see
                  docs/telemetry-pipeline.md). NOTE: signals.py here means
                  *telemetry* signals, not django.db.models.signals — it does

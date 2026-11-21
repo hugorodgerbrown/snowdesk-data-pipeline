@@ -1150,6 +1150,11 @@ NAV_WORDMARK_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Wearing 3D specs, beside a back link",
         "context": {"wears_specs": True, "back_url": "/"},
     },
+    # SNOW-1540: the GPX Explorer's wordmark, "GPX by Snowdesk".
+    {
+        "caption": "GPX Explorer — GPX by Snowdesk",
+        "context": {"brand_prefix": "GPX by", "brand_href": "/"},
+    },
 )
 
 WORDMARK_3D_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -3345,6 +3350,23 @@ NAV_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Bare — logo only, unauthenticated",
         "context": {
+            "request": SimpleNamespace(
+                user=SimpleNamespace(
+                    is_authenticated=False,
+                    is_staff=False,
+                    email="",
+                ),
+                csp_nonce="",
+            ),
+        },
+    },
+    # SNOW-1540: the GPX Explorer's header — the same row, the prefixed
+    # wordmark, and no right-hand area.
+    {
+        "caption": "GPX Explorer — no right-hand area",
+        "context": {
+            "explorer": True,
+            "explorer_href": "/",
             "request": SimpleNamespace(
                 user=SimpleNamespace(
                     is_authenticated=False,

@@ -92,6 +92,9 @@ projects:
             domains:
               - www.snowdesk.info
               - snowdesk.info
+              # SNOW-1540: the GPX Explorer, routed by host to
+              # apps.explorer.urls (EXPLORER_HOST).
+              - gpx.snowdesk.info
             autoDeployTrigger: checksPass
             envVars:
               - key: CSP_REPORT_ONLY

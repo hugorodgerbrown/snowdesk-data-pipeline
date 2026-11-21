@@ -1,0 +1,69 @@
+---
+name: the-explorer-is-a-host-routed-app
+description: GPX Explorer (gpx.snowdesk.info) is apps/explorer on the same web service, routed by host — EXPLORER_HOST, request.urlconf, no models
+status: current
+last-reviewed: 2026-11-21
+---
+
+# The GPX Explorer is a host-routed app (SNOW-1540)
+
+**Decision.** gpx.snowdesk.info is `apps/explorer`, an app with no models,
+served by the same Render web service as snowdesk.info. A request whose
+host is `settings.EXPLORER_HOST` is given
+`request.urlconf = "apps.explorer.urls"` by
+`apps.explorer.middleware.ExplorerHostMiddleware`; every other host
+resolves against `ROOT_URLCONF` as before. `EXPLORER_HOST` defaults to
+empty, which turns the routing off, so development and the test suite
+behave as they did unless a test sets it.
+
+The middleware sits immediately before `CommonMiddleware`, the first
+middleware whose work depends on the URL conf (its `APPEND_SLASH` check
+reads `request.urlconf`).
+
+**Why.**
+
+- **The smallest addition.** There was no host routing in the project: no
+  `django-hosts`, no `request.urlconf` anywhere. One middleware and one
+  setting do the whole job, and Django's own handler honours
+  `request.urlconf` from resolution through `reverse()`.
+- **One service, one deploy.** The explorer reuses the GPX parser
+  (`apps.routes.services.gpx.parse_gpx`), the terrain walk
+  (`build_slope_samples`), the track builder (`track.render`) and the map
+  modules unchanged. A second service would deploy and scale a copy of the
+  same code for one page.
+- **The main site's routes are unreachable from it.** A separate URL conf,
+  not a prefix under the main one, means `/map/` or `/accounts/` on
+  gpx.snowdesk.info is a 404, not Snowdesk under another name.
+
+**Consequences.**
+
+- **A template rendered on the explorer must not reverse a main-site URL
+  name.** They do not exist in `apps.explorer.urls`. `includes/nav.html`
+  has an `explorer=True` mode that leaves out the right-hand area (the sync
+  badge, the network menu, the account and admin menus), which reverse
+  them. The two links back to snowdesk.info — the map and the privacy
+  policy — are reversed in the view against `ROOT_URLCONF` and joined to
+  `SITE_BASE_URL`.
+- **Anything a middleware reverses must exist in both URL confs.**
+  django-csp-plus reverses `csp:report_uri` on every response, so
+  `apps.explorer.urls` includes `csp.urls` at the same path. The error
+  handlers are the main site's (`apps.public.errors`); their full-site
+  pages render the main nav, fail to reverse it, and fall back to the
+  context-free standalone page, which is what the explorer shows.
+- **The explorer has its own shell**, `templates/explorer/base.html`, not
+  `public/base.html`: no service worker, no telemetry chain, no install
+  prompt, no tab bar. It keeps the theme, the stylesheet and the header at
+  the same height.
+- **Nothing is stored.** An upload is analysed in memory
+  (`apps.explorer.services.analyse`) and dropped, the rule of
+  [`gpx-uploads-are-parsed-not-stored.md`](gpx-uploads-are-parsed-not-stored.md)
+  taken one step further: not even a `Route` row.
+- **Its numbers are its own.** fivebar counts the explorer on a site of its
+  own, `EXPLORER_FIVEBAR_DOMAIN`: the head tag and the two server-side goals
+  (`explorer.uploaded`, `explorer.cta_clicked`, through
+  `apps.analytics.fivebar.send(..., domain=…)`). There is no browser
+  telemetry on the explorer.
+- **Deploying it** takes no code: DNS and the Render custom domain
+  (`render.yaml`), `gpx.snowdesk.info` in `ALLOWED_HOSTS` and
+  `CSRF_TRUSTED_ORIGINS`, `EXPLORER_HOST` and `EXPLORER_FIVEBAR_DOMAIN`, the
+  tile Worker's CORS allowlist, a new fivebar site, and a CSP check.

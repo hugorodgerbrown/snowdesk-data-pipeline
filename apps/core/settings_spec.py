@@ -393,6 +393,18 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
     # not a URL, so ``absolute_url`` would reject a correct value.
     SettingSpec("FIVEBAR_DOMAIN", note="fivebar site domain (renders the tag)"),
     SettingSpec("FIVEBAR_TOKEN", secret=True, note="fivebar send-only events token"),
+    # SNOW-1540: the GPX Explorer's own fivebar site, a bare host like
+    # FIVEBAR_DOMAIN and for the same reason not ``absolute_url``.
+    SettingSpec(
+        "EXPLORER_FIVEBAR_DOMAIN",
+        note="GPX Explorer's fivebar site domain (empty: no tag, no goals)",
+    ),
+    # SNOW-1540: a bare host (``gpx.snowdesk.info``), compared against
+    # ``request.get_host()``; empty turns the explorer's routing off.
+    SettingSpec(
+        "EXPLORER_HOST",
+        note="Host served the GPX Explorer's URL conf (empty: off)",
+    ),
     # SNOW-1181: a DSN is an https URL with the public key as its userinfo,
     # so ``absolute_url`` checks its shape; empty means Sentry is off.
     SettingSpec(
@@ -478,6 +490,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "ROUTE_UPLOAD_MAX_BYTES",
         validator=positive_int,
         note="Largest accepted .gpx upload (bytes)",
+    ),
+    SettingSpec(
+        "EXPLORER_UPLOAD_MAX_BYTES",
+        validator=positive_int,
+        note="Largest .gpx the GPX Explorer analyses (bytes)",
     ),
     SettingSpec(
         "TRIP_SHARE_MAX_AGE_DAYS",

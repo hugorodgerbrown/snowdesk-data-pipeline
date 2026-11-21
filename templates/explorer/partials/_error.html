@@ -1,0 +1,17 @@
+{% load i18n %}
+{% comment %}
+templates/explorer/partials/_error.html — an upload that drew nothing (SNOW-1540).
+
+Every failure of apps.explorer.views.upload — not a GPX file, an XXE
+payload, no file, too large, too many at once — renders this, at its own
+status (400, 413 or 429), swapped into #explorer-result by htmx (explorer.js
+lets those statuses swap). One clear message and nothing else: no map, no
+profile and no json_script payload, so nothing of a previous file is left
+drawn beside the message either.
+
+Context:
+    message : str — the one sentence the visitor reads, from the view.
+{% endcomment %}
+<div class="mx-auto max-w-narrow" data-testid="explorer-error" role="alert">
+    {% include "includes/_callout.html" with kind="error" heading=message %}
+</div>

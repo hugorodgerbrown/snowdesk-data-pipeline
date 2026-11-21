@@ -37,6 +37,7 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
 from apps.routes.models import Route
@@ -58,6 +59,10 @@ _HX_ATTRIBUTE_RE = re.compile(r"\shx-[a-z-]+=")
 # How every page in this project loads htmx. A path fragment rather than the
 # full {% static %} output, which carries a hash in production settings.
 _HTMX_SCRIPT = "js/htmx"
+
+# SNOW-1540: the GPX Explorer answers only on its own host, so its page is
+# fetched with a client on that host (see the ``_explorer_host`` fixture).
+_EXPLORER_HOST = "gpx.example.test"
 
 
 def _htmx_pages() -> dict[str, tuple[Client, str]]:
@@ -120,6 +125,8 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
         # SNOW-1423: the staff ingest report polls its panel every minute.
         "ingest_report": (staff_client, reverse("public:ingest_report")),
         "region_bulletin": (alerts_client, region.get_absolute_url()),
+        # SNOW-1540: the GPX Explorer's drop zone posts the file by htmx.
+        "explorer_landing": (Client(HTTP_HOST=_EXPLORER_HOST), "/"),
     }
 
 
@@ -132,6 +139,12 @@ class TestHtmxIsLoadedWhereItIsUsed:
         """Turn bulletin_alerts on, so the region page draws its switch."""
         with override_flag("bulletin_alerts", active=True):
             yield
+
+    @pytest.fixture(autouse=True)
+    def _explorer_host(self, settings: Settings) -> None:
+        """Serve the GPX Explorer on a test host (SNOW-1540)."""
+        settings.EXPLORER_HOST = _EXPLORER_HOST
+        settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, _EXPLORER_HOST]
 
     def test_every_page_with_hx_attributes_loads_htmx(self) -> None:
         """A page that renders an hx-* attribute also loads the library."""
@@ -152,6 +165,7 @@ class TestHtmxIsLoadedWhereItIsUsed:
             "trip_share_page",
             "ingest_report",
             "region_bulletin",
+            "explorer_landing",
         ],
     )
     def test_the_trips_pages_still_render_the_attributes(self, label: str) -> None:
