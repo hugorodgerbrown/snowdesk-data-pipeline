@@ -45,6 +45,7 @@ from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import stamp_render
 from track.render import build_track_render
+from track.timing import strip_time
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -200,7 +201,7 @@ def upload_route(
     parsed = parse_gpx(raw)
     # SNOW-945: the regions the track crosses, resolved outside the
     # transaction for the same reason the parse is.
-    crossed = resolve_track_regions(parsed.points)
+    crossed = resolve_track_regions(strip_time(parsed.points))
 
     with transaction.atomic():
         _locked_cap_recheck(user)
@@ -215,12 +216,14 @@ def upload_route(
             descent_m=parsed.descent_m,
             started_at=parsed.started_at,
             finished_at=parsed.finished_at,
+            # SNOW-751: the pauses and gaps of a file that is not kept.
+            timing=parsed.timing,
             point_count=parsed.point_count,
             source_point_count=parsed.source_point_count,
             bounds=parsed.bounds,
             # SNOW-1309: drawn flat until its terrain is sampled.
             track_render=build_track_render(
-                parsed.points,
+                strip_time(parsed.points),
                 None,
                 ascent_m=parsed.ascent_m,
                 descent_m=parsed.descent_m,

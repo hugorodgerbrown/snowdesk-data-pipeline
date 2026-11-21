@@ -209,6 +209,24 @@ class TestClaimRouteShare:
         assert copy.point_count == route.point_count
         assert copy.bounds == route.bounds
 
+    def test_a_timed_route_s_copy_keeps_its_times_and_pauses(self) -> None:
+        """SNOW-751 (Hugo, 2026-11-20): ``t`` and ``timing`` travel with it.
+
+        Its drawing stays three-ordinate, built from the copy's own track.
+        """
+        owner = UserFactory.create()
+        route = RouteFactory.create(user=owner, timed=True)
+        share = RouteShareFactory.create(route=route, created_by=owner)
+
+        copy = claim_route_share(UserFactory.create(), share.token)
+        copy.refresh_from_db()
+
+        assert copy.points == route.points
+        assert [point[3] for point in copy.points] == [0, 3600, 7200]
+        assert copy.timing == route.timing
+        assert copy.track_render is not None
+        assert all(len(point) == 3 for point in copy.track_render["geometry"])
+
     def test_an_sac_route_keeps_the_tour_it_came_from(self) -> None:
         """A claimed SAC route is still SKI_TOUR and still names its tour."""
         owner = UserFactory.create()

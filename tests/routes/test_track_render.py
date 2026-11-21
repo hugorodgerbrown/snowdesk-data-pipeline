@@ -27,6 +27,7 @@ from apps.routes.services.shares import write_route_copy
 from apps.routes.services.track_render import (
     cleared_terrain,
     current_render,
+    render_of,
     stamped_fields,
     store_terrain,
 )
@@ -299,3 +300,82 @@ class TestLegLines:
     def test_a_stale_or_missing_record_has_no_lines(self) -> None:
         assert leg_lines(None) == []
         assert leg_lines({"v": 0, "legs": [{"climbing": True}]}) == []
+
+
+def _timed(points: list[list[float | None]]) -> list[list[float | None]]:
+    """Return ``points`` with a ``t`` on each, ten seconds apart."""
+    return [[*point, index * 10] for index, point in enumerate(points)]
+
+
+class TestTimeFree:
+    """A timed route draws and fingerprints as its untimed twin (SNOW-751)."""
+
+    def _twins(self, *, sampled: bool) -> tuple[Route, Route]:
+        """Return a timed canonical route and its untimed twin."""
+        parsed, record = _canonical(_STEMS[0])
+        samples = record if sampled else None
+        untimed = RouteFactory.create(points=parsed.points, slope_samples=samples)
+        timed = RouteFactory.create(points=_timed(parsed.points), slope_samples=samples)
+        return timed, untimed
+
+    @pytest.mark.parametrize("sampled", [True, False])
+    def test_render_of_ignores_time(self, sampled: bool) -> None:
+        """Equal records, equal fingerprints, three-ordinate geometry."""
+        timed, untimed = self._twins(sampled=sampled)
+        render = render_of(timed)
+        assert render == render_of(untimed)
+        assert render["fp"] == render_of(untimed)["fp"]
+        assert all(len(point) == 3 for point in render["geometry"])
+
+    def test_stamped_fields_ignores_time(self) -> None:
+        """A copy path builds the same record from timed points."""
+        parsed, record = _canonical(_STEMS[0])
+        fields = {
+            "points": parsed.points,
+            "slope_samples": record,
+            "ascent_m": parsed.ascent_m,
+            "descent_m": parsed.descent_m,
+        }
+        timed = stamped_fields({**fields, "points": _timed(parsed.points)})
+        assert timed["track_render"] == stamped_fields(fields)["track_render"]
+        assert timed["points"] == _timed(parsed.points)
+        assert all(len(point) == 3 for point in timed["track_render"]["geometry"])
+
+    def test_the_stale_render_fallback_ignores_time(self) -> None:
+        """A route never slope-sampled, with no stored render, builds time-free."""
+        timed, untimed = self._twins(sampled=False)
+        Route.objects.filter(pk__in=[timed.pk, untimed.pk]).update(track_render=None)
+        timed.refresh_from_db()
+        untimed.refresh_from_db()
+        render = current_render(timed)
+        assert render == current_render(untimed)
+        assert all(len(point) == 3 for point in render["geometry"])
+
+    def test_storing_terrain_on_a_timed_route_ignores_time(self) -> None:
+        """The slope task's re-render is time-free too."""
+        timed, untimed = self._twins(sampled=False)
+        _, record = _canonical(_STEMS[0])
+        store_terrain(timed, record)
+        store_terrain(untimed, record)
+        timed.refresh_from_db()
+        untimed.refresh_from_db()
+        assert timed.track_render == untimed.track_render
+
+    def test_a_claimed_copy_of_a_timed_route_renders_time_free(self) -> None:
+        """The share path's copy keeps ``t`` but not in its drawing."""
+        timed, untimed = self._twins(sampled=True)
+        copy = write_route_copy(
+            UserFactory.create(),
+            {
+                "name": "Copy",
+                "points": timed.points,
+                "distance_m": timed.distance_m,
+                "ascent_m": timed.ascent_m,
+                "descent_m": timed.descent_m,
+                "point_count": timed.point_count,
+                "bounds": timed.bounds,
+                "slope_samples": timed.slope_samples,
+            },
+        )
+        assert copy.points == timed.points
+        assert copy.track_render == render_of(untimed)

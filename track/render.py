@@ -148,8 +148,13 @@ def render_fingerprint(
     the same in every process. A ``Decimal`` from a model column is
     written as its float, as the builder reads it.
 
+    It hashes three-ordinate geometry, ``[lon, lat, ele]``: a timed
+    route's ``t`` is stripped by the caller
+    (``apps.routes.services.track_render``, SNOW-751), so time never moves
+    the fingerprint and a timed route renders as its untimed twin does.
+
     Args:
-        points: The track.
+        points: The track, ``[[lon, lat, ele], …]``.
         slope_samples: Its slope record, or None.
         ascent_m: The stored ascent, or None.
         descent_m: The stored descent, or None.

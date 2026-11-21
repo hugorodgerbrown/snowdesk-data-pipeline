@@ -87,9 +87,10 @@ class TestTimedFile:
         assert parsed.finished_at is not None
         assert all(len(point) == 4 for point in parsed.points)
         assert parsed.points[0][3] == 0
-        assert parsed.points[-1][3] == (
-            parsed.finished_at - parsed.started_at
-        ).total_seconds()
+        assert (
+            parsed.points[-1][3]
+            == (parsed.finished_at - parsed.started_at).total_seconds()
+        )
 
     def test_a_fully_timed_route_is_timed_too(self) -> None:
         """A file is untimed for its times, never for its element type."""

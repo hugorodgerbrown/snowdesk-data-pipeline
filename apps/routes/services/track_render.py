@@ -16,6 +16,15 @@ The row's own stored columns (``distance_m``, ``bounds``, ``duration``)
 are not copied in: they are already stored, and a second copy is a
 second place for them to disagree.
 
+## Time-free (SNOW-751)
+
+A timed route's points are ``[lon, lat, ele, t]``. ``render_of`` and
+``stamped_fields`` hand ``track.timing.strip_time`` of them to the
+builder, so ``t`` never reaches ``geometry`` or the fingerprint: a timed
+route and its untimed twin draw and fingerprint alike, and every render
+path (upload, the stale-render fallback, a share's copy, the slope task's
+re-render) goes through one of the two.
+
 ## The one writer
 
 ``store_terrain`` is the only path that writes ``slope_samples``, and it
@@ -49,6 +58,7 @@ from track.render import (
     is_current,
     same_render,
 )
+from track.timing import strip_time
 
 logger = logging.getLogger(__name__)
 
@@ -81,10 +91,10 @@ def render_of(
     """
     if points is not None:
         return build_track_render(
-            points, obj.slope_samples, ascent_m=None, descent_m=None
+            strip_time(points), obj.slope_samples, ascent_m=None, descent_m=None
         )
     return build_track_render(
-        obj.points,
+        strip_time(obj.points),
         obj.slope_samples,
         ascent_m=obj.ascent_m,
         descent_m=obj.descent_m,
@@ -152,7 +162,7 @@ def stamped_fields(fields: dict[str, Any]) -> dict[str, Any]:
     return {
         **fields,
         "track_render": build_track_render(
-            fields["points"],
+            strip_time(fields["points"]),
             fields.get("slope_samples"),
             ascent_m=fields.get("ascent_m"),
             descent_m=fields.get("descent_m"),

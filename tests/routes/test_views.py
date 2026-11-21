@@ -1291,6 +1291,18 @@ class TestRoutesGeojsonShape:
         assert feature["geometry"]["coordinates"][0][0] == pytest.approx(7.4)
         assert feature["geometry"]["coordinates"][0][1] == pytest.approx(46.1)
 
+    def test_a_timed_route_is_sent_three_ordinate(self, client: Client) -> None:
+        """SNOW-751: ``t`` stays on the row; the wire shape is unchanged."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user, timed=True)
+
+        feature = client.get(GEOJSON_URL).json()["features"][0]
+
+        coordinates = feature["geometry"]["coordinates"]
+        assert coordinates == [point[:3] for point in route.points]
+        assert all(len(point) == 3 for point in coordinates)
+
     def test_every_property_the_client_reads_is_present(self, client: Client) -> None:
         """uuid, name, the figures, duration_s, bounds, legs — popup, fitBounds, rail."""
         user = UserFactory.create()
