@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
+from apps.routes.services.drawn import MAX_DRAWN_DISTANCE_M
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.routes.services.slope_segments import build_slope_samples
 from track.render import build_track_render
@@ -118,6 +119,30 @@ def _route_feature(parsed: ParsedRoute, render: dict[str, Any]) -> dict[str, Any
     }
 
 
+def should_sample(parsed: ParsedRoute, *, outside: bool) -> bool:
+    """Return whether the terrain sampler may run on this track.
+
+    The sampler allocates a boundary every 25 m of track before it looks
+    at terrain coverage, so its cost follows the track's length, not its
+    point count. ``parse_gpx`` bounds only the points, and a small file
+    whose points leap across the Alps would allocate tens of millions of
+    boundaries on this anonymous request path. A track longer than the
+    drawn-route budget (``MAX_DRAWN_DISTANCE_M``, the same bound
+    ``route_draw_preview`` keeps), or wholly outside the supported area
+    where there is no terrain model, is drawn from the device's own
+    heights instead.
+
+    Args:
+        parsed: The parsed file.
+        outside: Whether the track lies wholly outside the supported area.
+
+    Returns:
+        True when sampling is bounded and can find terrain.
+
+    """
+    return not outside and parsed.distance_m <= MAX_DRAWN_DISTANCE_M
+
+
 def analyse_gpx(raw: bytes) -> Analysis:
     """Analyse one uploaded GPX file, writing nothing.
 
@@ -133,14 +158,18 @@ def analyse_gpx(raw: bytes) -> Analysis:
 
     """
     parsed = parse_gpx(raw)
-    slope_samples = build_slope_samples(parsed.points, "explorer upload")
+    outside = outside_supported_area(parsed.bounds)
+    slope_samples = (
+        build_slope_samples(parsed.points, "explorer upload")
+        if should_sample(parsed, outside=outside)
+        else None
+    )
     render = build_track_render(
         strip_time(parsed.points),
         slope_samples,
         ascent_m=parsed.ascent_m,
         descent_m=parsed.descent_m,
     )
-    outside = outside_supported_area(parsed.bounds)
     logger.info(
         "Explorer analysed a track: points=%s sampled=%s outside=%s",
         parsed.point_count,

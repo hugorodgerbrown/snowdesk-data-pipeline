@@ -98,6 +98,40 @@ class TestAnalyseGpx:
         assert analysis.payload["outside_supported_area"] is True
         assert analysis.payload["route"]["geometry"]["coordinates"]
 
+    def test_a_track_beyond_the_distance_budget_is_not_sampled(self) -> None:
+        """A small file whose points leap across the Alps skips the sampler."""
+        hops = "\n".join(
+            f'<trkpt lat="{45.0 if i % 2 else 47.5}" lon="{6.0 if i % 2 else 14.0}">'
+            "<ele>1000</ele></trkpt>"
+            for i in range(100)
+        )
+        raw = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<gpx version="1.1" creator="tests" '
+            'xmlns="http://www.topografix.com/GPX/1/1">'
+            f"<trk><name>Hops</name><trkseg>{hops}</trkseg></trk></gpx>"
+        ).encode()
+        with patch(_SAMPLES) as sampler:
+            analysis = analyse_gpx(raw)
+
+        sampler.assert_not_called()
+        assert analysis.distance_m > 100_000
+        assert analysis.payload["route"]["geometry"]["coordinates"]
+
+    def test_a_track_outside_the_area_is_not_sampled(self) -> None:
+        """No terrain model covers Norway, so the sampler is not run."""
+        with patch(_SAMPLES) as sampler:
+            analyse_gpx(_outside_gpx())
+
+        sampler.assert_not_called()
+
+    def test_a_track_inside_the_budget_is_sampled(self) -> None:
+        """An ordinary day in the Alps goes through the sampler."""
+        with patch(_SAMPLES, return_value=None) as sampler:
+            analyse_gpx(_gpx("single_track.gpx"))
+
+        sampler.assert_called_once()
+
     @pytest.mark.parametrize("name", ["malformed.gpx", "xxe.gpx", "waypoints_only.gpx"])
     def test_a_bad_file_raises_the_parse_error(self, name: str) -> None:
         """Malformed XML, an XXE payload and a file with no track all raise."""
