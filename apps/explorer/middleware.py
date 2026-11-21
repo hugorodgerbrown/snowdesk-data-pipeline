@@ -73,5 +73,5 @@ class ExplorerHostMiddleware:
 
         """
         if is_explorer_host(request):
-            request.urlconf = EXPLORER_URLCONF  # type: ignore[attr-defined]
+            request.urlconf = EXPLORER_URLCONF
         return self.get_response(request)
