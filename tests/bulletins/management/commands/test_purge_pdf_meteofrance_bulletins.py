@@ -96,6 +96,22 @@ def test_an_unpaired_row_is_counted_and_kept() -> None:
     assert _counts()["enqueued"] == 0
 
 
+def test_a_sibling_with_an_outdated_render_model_is_unpaired() -> None:
+    """The walk counts a row whose XML sibling the ratings skip as unpaired."""
+    xml = store(xml_caaml())
+    store(pdf_caaml())
+    Bulletin.objects.filter(bulletin_id=xml.bulletin_id).update(
+        render_model_version=0
+    )
+
+    out = _run("--commit")
+
+    assert "1 PDF row(s) have no XML sibling" in out
+    assert SourceBulletin.objects.filter(bulletin_id=PDF_ID).exists()
+    assert _counts()["unpaired"] == 1
+    assert _counts()["enqueued"] == 0
+
+
 def test_a_shared_bulletin_blocks_commit() -> None:
     """A share on a paired bulletin refuses --commit; the preview reports it."""
     store(xml_caaml())

@@ -20,7 +20,8 @@ by a command through ``apps.core.command_tasks.enqueue_each``:
       ``purge_pdf_meteofrance_bulletins``: one PDF-scraped ``SourceBulletin``.
       Re-read it through ``pdf_derived``; find its XML sibling (same region
       code and target day, no ``source_file``, published within
-      ``PAIRING_TOLERANCE``, held and applied); then, in one transaction,
+      ``PAIRING_TOLERANCE``, held and applied, both rows at the current
+      ``RENDER_MODEL_VERSION``, so the day ratings can be read from it); then, in one transaction,
       lock the day ratings it touches, delete it and its ``Bulletin``, and
       recompute the instance's ``RegionDayRating`` and the service's
       ``SourceDayRating`` for each (region, day) it governed. A row with no
@@ -64,6 +65,7 @@ from apps.core.command_tasks import (
     wait_for_slot,
 )
 from apps.ingest.public import (
+    RENDER_MODEL_VERSION,
     SourceBulletin,
     day_pairs,
     lock_source_day_ratings,
@@ -237,6 +239,25 @@ def _published(caaml: dict[str, Any]) -> datetime | None:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
+def current_bulletins(bulletin_id: str) -> Any:
+    """Return the ``Bulletin`` ``bulletin_id`` when its render model is current.
+
+    The predicate ``recompute_region_day`` qualifies a candidate by: a
+    bulletin whose render-model build failed (version 0) or is outdated is
+    not rated from, so a sibling like that cannot stand in for a purged row.
+
+    Args:
+        bulletin_id: The bulletin's provider id.
+
+    Returns:
+        A queryset of at most one ``Bulletin``.
+
+    """
+    return Bulletin.objects.filter(
+        bulletin_id=bulletin_id, render_model_version__gte=RENDER_MODEL_VERSION
+    )
+
+
 def xml_sibling(row: SourceBulletin) -> str | None:
     """Return the ``bulletin_id`` of the XML bulletin that replaces ``row``.
 
@@ -244,7 +265,10 @@ def xml_sibling(row: SourceBulletin) -> str | None:
     same region code, with no ``customData.MF.source_file`` (it came from
     the XML), published within ``PAIRING_TOLERANCE`` of ``row``, and
     applied as a ``Bulletin`` — so deleting ``row`` leaves the instance
-    holding the replacement.
+    holding the replacement. Both its ``SourceBulletin`` and its
+    ``Bulletin`` must carry a current render model, the predicate
+    ``refresh_source_day_ratings`` and ``recompute_region_day`` rate by;
+    otherwise the purge would leave the day unrated.
 
     Args:
         row: A PDF-scraped row, with ``caaml``, ``target_date`` and
@@ -262,6 +286,7 @@ def xml_sibling(row: SourceBulletin) -> str | None:
         SourceBulletin.objects.filter(
             provider=SourceBulletin.Provider.METEOFRANCE,
             target_date=row.target_date,
+            render_model_version__gte=RENDER_MODEL_VERSION,
         )
         .exclude(pk=row.pk)
         .exclude(caaml__customData__MF__has_key="source_file")
@@ -278,7 +303,7 @@ def xml_sibling(row: SourceBulletin) -> str | None:
         if gap <= PAIRING_TOLERANCE:
             matched.append((gap, bulletin_id))
     for _gap, bulletin_id in sorted(matched):
-        if Bulletin.objects.filter(bulletin_id=bulletin_id).exists():
+        if current_bulletins(bulletin_id).exists():
             return bulletin_id
     return None
 
@@ -337,10 +362,9 @@ def purge_one_pdf_bulletin(
             logger.warning("Météo-France purge: %s is shared, kept", row)
             return SHARED
         # Hold the sibling's Bulletin until commit, so it cannot go while the
-        # row it replaces is deleted; gone since the check means unpaired.
-        if not (
-            Bulletin.objects.select_for_update().filter(bulletin_id=sibling).exists()
-        ):
+        # row it replaces is deleted; gone, or its render model outdated,
+        # since the check means unpaired.
+        if not current_bulletins(sibling).select_for_update().exists():
             logger.warning("Météo-France purge: %s lost its XML sibling, kept", row)
             return UNPAIRED
         bulletin = (

@@ -151,6 +151,50 @@ class TestPurge:
 
         assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
 
+    @pytest.mark.parametrize("version", [0, reload.RENDER_MODEL_VERSION - 1])
+    def test_keeps_a_row_whose_sibling_bulletin_has_an_outdated_model(
+        self, version: int
+    ) -> None:
+        """A sibling Bulletin the day ratings would not rate from does not count.
+
+        Version 0 is a failed render-model build; one below the current
+        version is outdated. Either way recompute_region_day skips it.
+        """
+        xml = store(xml_caaml())
+        pdf = store(pdf_caaml())
+        Bulletin.objects.filter(bulletin_id=xml.bulletin_id).update(
+            render_model_version=version
+        )
+
+        assert reload.xml_sibling(pdf) is None
+        assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
+        assert SourceBulletin.objects.filter(pk=pdf.pk).exists()
+        assert Bulletin.objects.filter(bulletin_id=PDF_ID).exists()
+
+    def test_keeps_a_row_whose_sibling_source_has_an_outdated_model(self) -> None:
+        """A sibling SourceBulletin the service rating skips does not count."""
+        xml = store(xml_caaml())
+        pdf = store(pdf_caaml())
+        SourceBulletin.objects.filter(pk=xml.pk).update(render_model_version=0)
+
+        assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
+        assert SourceBulletin.objects.filter(pk=pdf.pk).exists()
+
+    def test_keeps_a_row_whose_sibling_model_goes_stale_before_it_is_locked(
+        self,
+    ) -> None:
+        """The locked re-check applies the render-model predicate too."""
+        xml = store(xml_caaml())
+        pdf = store(pdf_caaml())
+        Bulletin.objects.filter(bulletin_id=xml.bulletin_id).update(
+            render_model_version=0
+        )
+
+        with patch.object(reload, "xml_sibling", return_value=xml.bulletin_id):
+            assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
+        assert SourceBulletin.objects.filter(pk=pdf.pk).exists()
+        assert Bulletin.objects.filter(bulletin_id=PDF_ID).exists()
+
     def test_keeps_a_row_whose_sibling_goes_before_it_is_locked(self) -> None:
         """A sibling deleted between the pairing check and its lock unpairs the row."""
         store(xml_caaml())
