@@ -636,6 +636,33 @@ class TestMeteofranceArchiveWalk:
         assert items[3:] == [FetchOutcome(OUTCOME_SKIPPED)] * 2
         assert [call.args[0] for call in live.call_args_list] == [2, 10]
 
+    def test_a_utc_today_end_still_walks_the_live_api(
+        self, listing: MagicMock, files: MagicMock, settings: Any
+    ) -> None:
+        """At 01:00 Paris the UTC end is Paris yesterday; the live walk still runs."""
+        settings.METEOFRANCE_API_KEY = "test-key"
+        with (
+            patch("apps.ingest.runs.paris_today", return_value=date(2026, 11, 14)),
+            patch("apps.ingest.runs._utc_today", return_value=_COVERED),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_meteofrance_bulletin",
+                return_value=None,
+            ) as live,
+            patch("apps.ingest.sources.meteofrance.dpbra_session"),
+        ):
+            items = list(
+                fetch_bulletins(
+                    "METEOFRANCE",
+                    _COVERED,
+                    _COVERED,
+                    massif_ids=(2, 10),
+                    base_url="https://mf.example",
+                )
+            )
+        assert [call.args[0] for call in listing.call_args_list] == [date(2026, 11, 12)]
+        assert len(items) == 5
+        assert [call.args[0] for call in live.call_args_list] == [2, 10]
+
     def test_a_past_window_with_a_missing_key_needs_none(
         self, listing: MagicMock, files: MagicMock
     ) -> None:

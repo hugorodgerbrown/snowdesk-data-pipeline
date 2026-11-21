@@ -189,7 +189,8 @@ def _parse_listing(content: bytes) -> tuple[list[str], str | None]:
         and names the next one.
 
     Raises:
-        ArchiveListingError: The body is not XML, or not a ListBucketResult.
+        ArchiveListingError: The body is not XML, or not a ListBucketResult,
+            or is truncated with no token to the next page.
 
     """
     try:
@@ -213,7 +214,13 @@ def _parse_listing(content: bytes) -> tuple[list[str], str | None]:
     keys = [key for key in found["Key"] if key]
     truncated = found["IsTruncated"][:1] == ["true"]
     token = next(iter(found["NextContinuationToken"]), None) or None
-    return keys, token if truncated else None
+    if not truncated:
+        return keys, None
+    if token is None:
+        raise ArchiveListingError(
+            "Truncated archive listing with no continuation token"
+        )
+    return keys, token
 
 
 def list_archive_day(issue_date: date, session: requests.Session) -> list[str]:
@@ -232,13 +239,15 @@ def list_archive_day(issue_date: date, session: requests.Session) -> list[str]:
 
     Raises:
         requests.RequestException: A request failed or answered non-2xx.
-        ArchiveListingError: A page could not be read as a listing.
+        ArchiveListingError: A page could not be read as a listing, or the
+            listing repeated a continuation token.
 
     """
     url = conf.text("METEOFRANCE_ARCHIVE_LIST_URL")
     prefix = archive_day_prefix(issue_date)
     keys: list[str] = []
     token: str | None = None
+    seen: set[str] = set()
     while True:
         params: dict[str, str] = {"list-type": "2", "prefix": prefix}
         if token is not None:
@@ -249,6 +258,10 @@ def list_archive_day(issue_date: date, session: requests.Session) -> list[str]:
         keys.extend(page)
         if token is None:
             return keys
+        if token in seen:
+            # A token the bucket already gave would page forever.
+            raise ArchiveListingError(f"Archive listing repeated token {token!r}")
+        seen.add(token)
 
 
 def archive_file_url(key: str) -> str:

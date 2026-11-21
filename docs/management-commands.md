@@ -1821,7 +1821,8 @@ endpoint), every XML there is fetched (`METEOFRANCE_ARCHIVE_FILE_URL`) and
 translated, and the bulletins that cover the day for a configured massif are
 stored under the same ids the live API gives them. A failed listing fails its
 day; a failed file fails that file. When the window reaches today the live
-API is fetched after. The archive needs no key, so a past-only window runs
+API is fetched after; the command's end, today in UTC, counts as reaching
+today in Paris, so a run just after midnight Paris still fetches it. The archive needs no key, so a past-only window runs
 without `METEOFRANCE_API_KEY`. The default start for Météo-France is capped
 at yesterday, so each hourly run re-reads yesterday: an issue the live API
 replaced before a run saw it is picked up, and so is a PDF link, which the

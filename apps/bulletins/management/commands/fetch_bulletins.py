@@ -591,6 +591,7 @@ class Command(RegisteredCommand):
             commit: Whether writes were enabled.
 
         """
+        # Only the Météo-France pipeline fills dry_run_counts (SNOW-1538).
         would = run.dry_run_counts if not commit else None
         if not commit:
             tail = ""

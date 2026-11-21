@@ -472,6 +472,11 @@ def paris_today() -> date:
     return datetime.now(_PARIS).date()
 
 
+def _utc_today() -> date:
+    """Return today's date in UTC, the command's window end."""
+    return datetime.now(UTC).date()
+
+
 def iter_meteofrance(
     start: date | None = None,
     end: date | None = None,
@@ -489,7 +494,8 @@ def iter_meteofrance(
     date-range API. A past day comes from the BRA archive on data.gouv.fr
     instead (SNOW-1538): each day in the window before today (Paris) is
     walked by ``_iter_meteofrance_archive_day``, and when the window
-    reaches today the live walk runs after it, exactly as before.
+    reaches today the live walk runs after it, exactly as before. An end
+    of today in UTC (the command's) counts as reaching today in Paris.
 
     A ``file://`` mirror stands in for the live API and has no archive, so
     with one the window is ignored and only the mirror is read, as before.
@@ -527,6 +533,11 @@ def iter_meteofrance(
     archive_days: list[date] = []
     live = True
     if not mirror and start is not None and end is not None:
+        # The command's end is today in UTC, which until about 02:00 Paris
+        # is still yesterday there; an end of today in either zone reaches
+        # Paris today, so the live walk runs as it always did.
+        if end >= _utc_today():
+            end = max(end, today)
         day = start
         while day <= end and day < today:
             archive_days.append(day)

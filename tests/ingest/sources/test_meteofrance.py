@@ -443,6 +443,22 @@ class TestListArchiveDay:
         )
         assert list_archive_day(date(2026, 7, 1), _session(_mock_ok(body))) == []
 
+    def test_a_truncated_page_with_no_token_raises(self) -> None:
+        """Truncated but no next token: the listing cannot be completed."""
+        body = _archive("listing-2026-11-12-page-1.xml").replace(
+            b"<NextContinuationToken>cGFnZS0y</NextContinuationToken>", b""
+        )
+        with pytest.raises(ArchiveListingError, match="no continuation token"):
+            list_archive_day(_ISSUE_DAY, _session(_mock_ok(body)))
+
+    def test_a_repeated_token_raises(self) -> None:
+        """A bucket handing back the same token would page forever."""
+        page = _archive("listing-2026-11-12-page-1.xml")
+        session = _session(_mock_ok(page), _mock_ok(page))
+        with pytest.raises(ArchiveListingError, match="repeated token"):
+            list_archive_day(_ISSUE_DAY, session)
+        assert session.get.call_count == 2
+
     @pytest.mark.parametrize("status", [403, 404, 500, 503])
     def test_a_non_2xx_raises(self, status: int) -> None:
         """Any error status surfaces; the walk counts the day as failed."""
