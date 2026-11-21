@@ -57,6 +57,7 @@ from waffle.testutils import override_flag
 from apps.core.freshness import DEFAULT_MAX_AGE_SECONDS
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
+from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.gpx import parse_gpx
 from tests.factories import (
     DRIFTING_TRACK,
@@ -1324,8 +1325,81 @@ class TestRoutesGeojsonShape:
             # SNOW-1255: how the route arrived. An upload carries no
             # ``estimate_s`` — only a drawn route is estimated.
             "source": "GPX",
+            # SNOW-1537: the factory's upload is a Suunto <trk>. An untimed
+            # route carries no ``timing_summary``.
+            "provenance": {"kind": "recorded", "creator": "Suunto"},
             "legs": wire_legs(route.points, None),
         }
+
+    @pytest.mark.parametrize(
+        ("source", "element", "creator", "expected"),
+        [
+            ("GPX", "trk", "Suunto", {"kind": "recorded", "creator": "Suunto"}),
+            ("GPX", "trk", "", {"kind": "recorded", "creator": ""}),
+            # Uploaded before the element was kept: labelled Recorded.
+            ("GPX", "", "Garmin", {"kind": "recorded", "creator": "Garmin"}),
+            ("GPX", "rte", "Komoot", {"kind": "uploaded", "creator": ""}),
+            ("DRAWN", "", "", {"kind": "drawn", "creator": ""}),
+            ("SKI_TOUR", "", "", {"kind": "sac", "creator": ""}),
+        ],
+    )
+    def test_provenance_names_where_the_route_came_from(
+        self,
+        client: Client,
+        source: str,
+        element: str,
+        creator: str,
+        expected: dict[str, str],
+    ) -> None:
+        """SNOW-1537: one kind per source and element, the creator if recorded."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(
+            user=user, source=source, gpx_element=element, gpx_creator=creator
+        )
+
+        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        assert properties["provenance"] == expected
+
+    def test_a_timed_route_carries_its_timing_summary(self, client: Client) -> None:
+        """SNOW-1537: total and moving time and the stops, from the record."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user, timed=True)
+
+        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        summary = properties["timing_summary"]
+        assert summary["total_s"] == 7200
+        # The factory's one 20-minute pause is the stop.
+        assert summary["moving_s"] == 7200 - 1200
+        (stop,) = summary["stops"]
+        assert (stop["lon"], stop["lat"], stop["duration_s"]) == (7.41, 46.11, 1200)
+        assert 0 < stop["along_m"] < route.distance_m
+        assert "estimate_s" not in properties
+
+    def test_an_untimed_or_drawn_route_has_no_timing_summary(
+        self, client: Client
+    ) -> None:
+        """SNOW-1537: no times, no Time line; a drawn route keeps its estimate."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+        drawn = RouteFactory.create(user=user, source="DRAWN")
+
+        features = client.get(GEOJSON_URL).json()["features"]
+
+        assert all("timing_summary" not in f["properties"] for f in features)
+        (drawn_feature,) = [
+            f for f in features if f["properties"]["uuid"] == str(drawn.uuid)
+        ]
+        drawn_properties = drawn_feature["properties"]
+        assert drawn_properties["estimate_s"] == estimate_duration_s(
+            drawn.distance_m,
+            drawn_properties["ascent_m"],
+            drawn_properties["descent_m"],
+        )
 
     def test_duration_is_derived_seconds_not_two_timestamps(
         self, client: Client
