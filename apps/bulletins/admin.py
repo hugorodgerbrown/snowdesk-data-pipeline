@@ -9,15 +9,11 @@ Includes the SNOW-22 safe rendering helpers (danger_ratings,
 avalanche_problems, aggregation, weather_forecast, etc.) and the
 backfill action that triggers a full season re-ingest from the admin UI.
 
-Also includes the PipelineRunAdmin with an upload UI for the Météo-France
-BRA NDJSON archive (SNOW-227) — operators can drop a ``bulletins.ndjson``
-file produced by the offline script pipeline directly into the production
-database without needing SSH access.
-
-
+The PipelineRunAdmin's upload of the PDF-scraped Météo-France NDJSON
+archive (SNOW-227) was retired by SNOW-1539: the French season reloads
+from the BRA archive's XML (``reload_meteofrance_from_xml``).
 """
 
-import io
 import json
 import logging
 from datetime import date
@@ -40,7 +36,6 @@ from apps.bulletins.models import (
     RegionBulletin,
     RegionDayRating,
 )
-from apps.bulletins.services.meteofrance_archive_loader import load_meteofrance_archive
 from apps.bulletins.services.slf_fetcher import run_slf_pipeline
 from apps.core.utils import html_to_markdown
 from apps.ingest.public import caaml_envelope, source_caaml
@@ -50,15 +45,7 @@ logger = logging.getLogger(__name__)
 
 @admin.register(PipelineRun)
 class PipelineRunAdmin(admin.ModelAdmin):
-    """Admin view for PipelineRun.
-
-    Extends the standard changelist with an "Upload Météo-France archive"
-    button that lets operators load a ``bulletins.ndjson`` file (produced by
-    the offline Météo-France BRA pipeline) into the production database
-    without needing SSH access (SNOW-227).
-    """
-
-    change_list_template = "admin/bulletins/pipelinerun/change_list.html"
+    """Admin view for PipelineRun."""
 
     list_display = [
         "id",
@@ -79,83 +66,6 @@ class PipelineRunAdmin(admin.ModelAdmin):
         "error_message",
     ]
     ordering = ["-started_at"]
-
-    def get_urls(self) -> list[URLPattern]:
-        """Add a custom URL for the Météo-France archive upload endpoint."""
-        custom_urls = [
-            path(
-                "upload-meteofrance-archive/",
-                self.admin_site.admin_view(self.upload_meteofrance_archive_view),
-                name="bulletins_pipelinerun_upload_meteofrance_archive",
-            ),
-        ]
-        return custom_urls + super().get_urls()
-
-    def upload_meteofrance_archive_view(
-        self, request: HttpRequest
-    ) -> HttpResponseRedirect:
-        """Handle the "Upload Météo-France archive" form POST.
-
-        Reads the uploaded ``archive`` file, passes it to
-        ``load_meteofrance_archive`` with ``commit=True``, and redirects back to
-        the PipelineRun changelist with an informative admin message.
-
-        Message levels:
-        - ``SUCCESS`` — all rows processed cleanly.
-        - ``WARNING`` — at least one row failed or had an unknown slug.
-        - ``ERROR`` — no file was provided, or an unexpected exception
-          occurred during processing.
-
-        A GET request is simply redirected to the changelist without
-        calling the loader.
-        """
-        changelist_url = reverse("admin:bulletins_pipelinerun_changelist")
-
-        if request.method != "POST":
-            return HttpResponseRedirect(changelist_url)
-
-        upload = request.FILES.get("archive")
-        if upload is None:
-            self.message_user(
-                request,
-                "No archive file was provided. Please select a .ndjson file to upload.",
-                messages.ERROR,
-            )
-            return HttpResponseRedirect(changelist_url)
-
-        logger.info(
-            "Admin Météo-France archive upload: %s (%d bytes), triggered by %s",
-            upload.name,
-            upload.size,
-            request.user,
-        )
-
-        text_file = io.TextIOWrapper(upload, encoding="utf-8")
-        try:
-            result = load_meteofrance_archive(
-                text_file,
-                commit=True,
-                triggered_by="admin upload",
-            )
-        except Exception:
-            logger.exception("Admin Météo-France archive upload failed")
-            self.message_user(
-                request,
-                "Archive upload failed — check the server logs for details.",
-                messages.ERROR,
-            )
-            return HttpResponseRedirect(changelist_url)
-        finally:
-            text_file.detach()
-
-        summary = result.as_summary()
-        level = (
-            messages.WARNING
-            if result.failed > 0 or result.unknown_slug > 0
-            else messages.SUCCESS
-        )
-        self.message_user(request, summary, level)
-        return HttpResponseRedirect(changelist_url)
 
 
 class RegionBulletinInline(admin.TabularInline):

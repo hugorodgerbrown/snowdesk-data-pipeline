@@ -3,15 +3,14 @@
 #
 # Usage: import ALPINE_MASSIFS for the canonical list; call slugify() to
 # produce the massif identifier used in Météo-France archive URLs.  Import
-# SLUG_TO_CODE for the slug→integer mapping used by the archive loader, or
+# SLUG_TO_CODE for the slug→integer mapping used by the archive walk, or
 # call slug_to_region_id() to produce the canonical FR-{NN} region identifier.
 #
 # NOTE: BEAUFORTAIN is deliberately spelled without an accent — that is the
 # canonical spelling used in the Météo-France API and URLs.
 #
-# This module is pure-Python (no Django imports at module load) so that the
-# offline scripts in ``scripts/meteofrance-archive/`` can import it without
-# bootstrapping Django.
+# This module is pure-Python (no Django imports at module load), so a script
+# can import it without bootstrapping Django.
 """Canonical Alpine massif names, URL-slug helpers, and slug→code lookups."""
 
 from __future__ import annotations
