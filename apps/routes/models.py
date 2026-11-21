@@ -128,8 +128,8 @@ class Route(BaseModel):
     ``started_at`` and ``finished_at`` are the first and last track
     point's own ``<time>``, and their span is the tour's **elapsed**
     time — a track paused for lunch or overnight counts the pause.
-    Moving time is worked out from ``timing`` and the lifts, by the lifts
-    and stops work, not stored here.
+    Moving time is worked out on read from ``timing`` and its lifts
+    (``track.timing_summary``, SNOW-1537), not stored here.
     They are null on the same rule as ``ascent_m``: a planned ``<rte>``, a
     planning tool's export, and an unparseable series all mean "we don't
     know", never "instantaneous". The pair is read and validated
