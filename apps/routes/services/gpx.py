@@ -15,6 +15,11 @@ What the parser accepts, and why:
 * **Multiple ``<trkseg>`` are concatenated in document order.** A segment
   break marks a GPS signal gap, not a separate journey; joining them
   yields the one polyline the user recorded.
+* **The chosen element and the file's ``creator`` are kept** (SNOW-1537),
+  as ``element`` (``"trk"`` or ``"rte"``) and ``creator``, the root's
+  ``creator`` attribute stripped and cut to ``CREATOR_MAX_LENGTH``. They
+  are the route panel's label: a ``<trk>`` is recorded ("Recorded ·
+  Suunto"), a ``<rte>`` planned. The figures treat the two alike.
 * **``<wpt>`` is ignored.** A waypoint is a standalone marker, not part of
   any path — a file holding only waypoints has no route in it and is
   rejected.
@@ -93,6 +98,11 @@ MAX_POINTS = 2_000
 _INITIAL_TOLERANCE_DEG = 1e-5
 _MAX_SIMPLIFY_ITERATIONS = 24
 
+# The longest ``creator`` kept (SNOW-1537): ``Route.gpx_creator``'s
+# max_length. A device name runs to a few dozen characters; anything longer
+# is cut rather than refused, since the label is all it feeds.
+CREATOR_MAX_LENGTH = 64
+
 # A polyline needs two ends. A one-point "track" has no length, no bounds
 # worth fitting to and nothing to draw.
 _MIN_POINTS = 2
@@ -142,6 +152,10 @@ class ParsedRoute:
             simplification, so a caller can report what was thinned.
         timing: The timing record (``track.timing.detect_pauses``) of the
             full-resolution series, or ``None`` for an untimed file.
+        element: ``"trk"`` or ``"rte"``, the element the points were read
+            from (SNOW-1537).
+        creator: The root's ``creator`` attribute, stripped and cut to
+            ``CREATOR_MAX_LENGTH``, or "" when the file names none.
 
     """
 
@@ -158,6 +172,8 @@ class ParsedRoute:
     source_point_count: int
     track_position: int = 1
     timing: dict[str, Any] | None = None
+    element: str = "trk"
+    creator: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -359,7 +375,9 @@ def _first_usable(candidates: list["Element"], point_tag: str) -> int | None:
     return None
 
 
-def _select_track(root: "Element") -> tuple[list["Element"], int, int, str]:
+def _select_track(
+    root: "Element",
+) -> tuple[list["Element"], int, int, str, str]:
     """Choose the element list to read points from, preferring ``<trk>``.
 
     The first ``<trk>`` with at least two points wins; a ``<rte>`` is read
@@ -371,10 +389,11 @@ def _select_track(root: "Element") -> tuple[list["Element"], int, int, str]:
         root: The parsed ``<gpx>`` root element.
 
     Returns:
-        A ``(point_elements, track_count, track_position, name)`` tuple —
-        the chosen track's points in document order, how many elements of
-        the chosen type the file held, the chosen one's 1-based position
-        among them, and its own ``<name>`` (or "").
+        A ``(point_elements, track_count, track_position, name, element)``
+        tuple — the chosen track's points in document order, how many
+        elements of the chosen type the file held, the chosen one's 1-based
+        position among them, its own ``<name>`` (or ""), and which element
+        type it is, ``"trk"`` or ``"rte"`` (SNOW-1537).
 
     Raises:
         GPXParseError: When the file holds neither a ``<trk>`` nor a
@@ -383,14 +402,23 @@ def _select_track(root: "Element") -> tuple[list["Element"], int, int, str]:
     """
     tracks = _find_all(root, "trk")
     routes = _find_all(root, "rte")
-    for candidates, point_tag in ((tracks, "trkpt"), (routes, "rtept")):
+    for candidates, point_tag, element in (
+        (tracks, "trkpt", "trk"),
+        (routes, "rtept", "rte"),
+    ):
         index = _first_usable(candidates, point_tag)
         if index is not None:
             chosen = candidates[index]
             # Every point under the element, across all its <trkseg>
             # children, in document order — concatenating the segments.
             points = _find_all(chosen, point_tag)
-            return points, len(candidates), index + 1, _child_text(chosen, "name")
+            return (
+                points,
+                len(candidates),
+                index + 1,
+                _child_text(chosen, "name"),
+                element,
+            )
 
     # Nothing usable: hand back the preferred type's first element so the
     # caller's point-count check names what it found, as it always has.
@@ -400,6 +428,7 @@ def _select_track(root: "Element") -> tuple[list["Element"], int, int, str]:
             len(tracks),
             1,
             _child_text(tracks[0], "name"),
+            "trk",
         )
     if routes:
         return (
@@ -407,6 +436,7 @@ def _select_track(root: "Element") -> tuple[list["Element"], int, int, str]:
             len(routes),
             1,
             _child_text(routes[0], "name"),
+            "rte",
         )
 
     raise GPXParseError(
@@ -649,6 +679,24 @@ def _simplify[P: tuple[Any, ...]](points: list[P]) -> list[P]:
     return simplified
 
 
+def _creator(root: "Element") -> str:
+    """Return the root's ``creator`` attribute, stripped and capped, or "".
+
+    GPX 1.1 requires the attribute and names the device or app in it
+    ("Suunto", "Garmin Connect"); GPX 1.0 makes it optional, and some
+    exporters leave it empty. Either way the label then reads "Recorded"
+    alone (SNOW-1537).
+
+    Args:
+        root: The parsed ``<gpx>`` root element.
+
+    Returns:
+        At most ``CREATOR_MAX_LENGTH`` characters, or "".
+
+    """
+    return (root.get("creator") or "").strip()[:CREATOR_MAX_LENGTH].strip()
+
+
 def _child_text_in_metadata(root: "Element") -> str:
     """Return the file-level ``<metadata><name>`` text, or "".
 
@@ -706,7 +754,9 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
     if _local(root.tag) != "gpx":
         raise GPXParseError(f"Root element is <{_local(root.tag)}>, not <gpx>.")
 
-    point_elements, track_count, track_position, track_name = _select_track(root)
+    point_elements, track_count, track_position, track_name, element = (
+        _select_track(root)
+    )
     source_points = [_point_from_element(element) for element in point_elements]
     if len(source_points) < _MIN_POINTS:
         raise GPXParseError(
@@ -757,4 +807,6 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
         source_point_count=len(source_points),
         track_position=track_position,
         timing=timing,
+        element=element,
+        creator=_creator(root),
     )

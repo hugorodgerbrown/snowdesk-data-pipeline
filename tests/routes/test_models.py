@@ -149,6 +149,31 @@ class TestRouteAscentNullability:
 
 
 @pytest.mark.django_db
+class TestRouteProvenance:
+    """``gpx_element`` and ``gpx_creator`` (SNOW-1537)."""
+
+    def test_the_columns_default_to_blank(self) -> None:
+        """A row written without them — a drawn route, an old upload — is blank."""
+        route = RouteFactory.create(source=Route.Source.DRAWN)
+        route.refresh_from_db()
+        assert route.gpx_element == ""
+        assert route.gpx_creator == ""
+        assert Route._meta.get_field("gpx_element").default == ""
+        assert Route._meta.get_field("gpx_creator").default == ""
+
+    def test_the_factory_gives_an_upload_a_recorded_track(self) -> None:
+        """A GPX row reads as a Suunto <trk>; an SAC row stays blank."""
+        assert RouteFactory.create().gpx_element == Route.GpxElement.TRK
+        assert RouteFactory.create().gpx_creator == "Suunto"
+        sac = RouteFactory.create(source=Route.Source.SKI_TOUR)
+        assert (sac.gpx_element, sac.gpx_creator) == ("", "")
+
+    def test_the_element_choices_are_trk_and_rte(self) -> None:
+        """The two GPX elements a route can come from."""
+        assert Route.GpxElement.values == ["trk", "rte"]
+
+
+@pytest.mark.django_db
 class TestRouteTiming:
     """``timing`` is null unless a timed upload wrote one (SNOW-751)."""
 

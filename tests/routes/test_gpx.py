@@ -23,7 +23,13 @@ import pytest
 from shapely.geometry import LineString
 
 from apps.routes.services.canonical import recording_documents
-from apps.routes.services.gpx import MAX_POINTS, _simplify, parse_gpx
+from apps.routes.models import Route
+from apps.routes.services.gpx import (
+    CREATOR_MAX_LENGTH,
+    MAX_POINTS,
+    _simplify,
+    parse_gpx,
+)
 from track.timing import stops
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -300,3 +306,59 @@ class TestLiftRides:
         """No time, no timing record, no rides: the climb is all counted."""
         parsed = parse_gpx(_fixture("single_track.gpx"))
         assert parsed.timing is None
+
+
+def _with_creator(creator: str | None, *, element: str = "trk") -> bytes:
+    """Return a two-point file whose root carries ``creator`` (or none)."""
+    attribute = "" if creator is None else f' creator="{creator}"'
+    return _gpx([0, 60], element=element).replace(
+        b'<gpx version="1.1"', f'<gpx version="1.1"{attribute}'.encode(), 1
+    )
+
+
+class TestProvenance:
+    """SNOW-1537: which element the points came from, and who wrote the file."""
+
+    def test_a_track_is_trk(self) -> None:
+        """Points read from a ``<trk>`` say so."""
+        assert parse_gpx(_gpx([0, 60])).element == "trk"
+
+    def test_a_route_is_rte(self) -> None:
+        """Points read from a ``<rte>`` say so."""
+        assert parse_gpx(_gpx([0, 60], element="rte")).element == "rte"
+
+    def test_a_trk_wins_over_a_rte(self) -> None:
+        """A file holding both is read, and labelled, from its track."""
+        route = _gpx([0, 60], element="rte")
+        track = _gpx([0, 60]).split(b"<trk>", 1)[1].split(b"</trk>", 1)[0]
+        both = route.replace(b"</gpx>", b"<trk>" + track + b"</trk></gpx>")
+        assert parse_gpx(both).element == "trk"
+
+    def test_a_planning_export_is_rte(self) -> None:
+        """A route-only fixture reads as planned."""
+        assert parse_gpx(_fixture("route_only.gpx")).element == "rte"
+
+    def test_the_creator_is_read(self) -> None:
+        """The real Suunto export names its app."""
+        assert parse_gpx(_fixture("timed_track.gpx")).creator == "Suunto app"
+
+    def test_the_creator_is_stripped(self) -> None:
+        """Whitespace around the name is dropped."""
+        assert parse_gpx(_with_creator("  Garmin Connect  ")).creator == (
+            "Garmin Connect"
+        )
+
+    def test_the_creator_is_cut_to_64_characters(self) -> None:
+        """A long device name is cut, not refused."""
+        parsed = parse_gpx(_with_creator("x" * 80))
+        assert parsed.creator == "x" * CREATOR_MAX_LENGTH
+        assert CREATOR_MAX_LENGTH == 64
+        assert Route._meta.get_field("gpx_creator").max_length == 64
+
+    def test_no_creator_is_blank(self) -> None:
+        """A file naming no device reads blank."""
+        assert parse_gpx(_with_creator(None)).creator == ""
+
+    def test_an_empty_creator_is_blank(self) -> None:
+        """An empty or blank attribute reads blank too."""
+        assert parse_gpx(_with_creator("   ")).creator == ""

@@ -219,6 +219,9 @@ def upload_route(
             finished_at=parsed.finished_at,
             # SNOW-751: the pauses and gaps of a file that is not kept.
             timing=parsed.timing,
+            # SNOW-1537: the file's provenance, for the panel's label.
+            gpx_element=parsed.element,
+            gpx_creator=parsed.creator,
             point_count=parsed.point_count,
             source_point_count=parsed.source_point_count,
             bounds=parsed.bounds,

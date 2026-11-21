@@ -69,6 +69,22 @@ class TestRouteAdminRegistration:
         assert "timing" in registered.readonly_fields
         # SNOW-1536: the owner's to restore, never staff's to edit.
         assert "original" in registered.readonly_fields
+        # SNOW-1537: read off a file that is not kept.
+        assert "gpx_element" in registered.readonly_fields
+        assert "gpx_creator" in registered.readonly_fields
+
+    @pytest.mark.django_db
+    def test_the_provenance_renders_read_only(self, admin_client: Any) -> None:
+        """SNOW-1537: the element and the creator are text, not inputs."""
+        route = RouteFactory.create(gpx_creator="Garmin Connect")
+        response = admin_client.get(
+            reverse("admin:routes_route_change", args=[route.pk])
+        )
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert 'name="gpx_element"' not in body
+        assert 'name="gpx_creator"' not in body
+        assert "Garmin Connect" in body
 
     @pytest.mark.django_db
     def test_a_timed_route_renders_its_timing_read_only(
