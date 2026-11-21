@@ -116,6 +116,7 @@ def test_a_route_timed_before_lifts_rebuilds_with_no_lift_ranges() -> None:
     route = RouteFactory.create(timed=True, ascent_m=100.0, descent_m=0.0)
     route.track_render = {"v": TRACK_RENDER_VERSION - 1}
     route.save(update_fields=["track_render"])
+    assert route.timing is not None
     assert "lifts" not in route.timing
 
     _run("--commit")
@@ -124,4 +125,5 @@ def test_a_route_timed_before_lifts_rebuilds_with_no_lift_ranges() -> None:
     assert is_current(route.track_render)
     assert "lift_ranges" not in route.track_render
     assert route.track_render["ascent_m"] == 100.0
+    assert route.timing is not None
     assert "lifts" not in route.timing
