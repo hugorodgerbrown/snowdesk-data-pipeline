@@ -2,7 +2,7 @@
 name: golden-week-derived-not-committed
 description: The golden-week bulletin corpus is derived from the committed local_mirrors archives at seed time, not committed as its own fixture
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-21
 ---
 
 # The golden week is derived at seed time, not committed as a fixture
@@ -45,18 +45,16 @@ producing rows that no longer resemble what the pipeline would write today.
   disagree: SLF has none and must be derived from `validTime.startTime` via
   `day_rating.target_day_for_valid_from`, ALBINA carries
   `customData.ALBINA.mainDate` (its `validTime.startTime` is 16:00 the previous
-  day), and Météo-France carries `customData.MF.date`. Reading the wrong field
-  shifts a whole provider by a day.
-- Météo-France's `bulletinID` is synthesised as `FR-{NN}-{date}` from the
-  *covered* day, so its previous-evening and morning issues for one massif
-  collide on a single ID. `golden_week` collapses them deterministically,
-  keeping the later-published issue. The underlying synthesis is not narrowed
-  here — that would change the identity of Météo-France bulletins already
-  ingested by `load_meteofrance_archive`, which is a migration, not a fixture
-  change. SNOW-559 has since landed — the identifier now carries the
-  publication timestamp
-  ([`meteofrance-bulletin-identity`](meteofrance-bulletin-identity.md)) — and
-  `_dedupe_meteofrance` was deleted with it.
+  day), and a Météo-France bulletin covers the Paris day its
+  `validTime.endTime` falls on (the archive walk's `_covered_day`). Reading the
+  wrong field shifts a whole provider by a day.
+- Météo-France's archive was scraped from BRA PDFs until SNOW-1539, as GeoJSON
+  envelopes with no `bulletinID`; `golden_week` synthesised one, and once
+  collapsed a massif's evening and morning issues that collided on it. Since
+  SNOW-1539 the archive is bare CAAML translated from the BRA archive's XML
+  (`scripts/fetch_meteofrance_archive.py`), each issue under its own id
+  ([`meteofrance-bulletin-identity`](meteofrance-bulletin-identity.md)), so the
+  envelope unwrap, the id synthesis and the dedupe are all gone.
 - The corpus is kept strictly separate from `tests/sentinels/`. Those are one
   graded payload per structural case, enforced by a round-trip test; this is a
   realistic corpus. Merging them would leave the sentinels no longer minimal and

@@ -2,7 +2,7 @@
 name: meteofrance-archive-replace-not-merge
 description: Load-then-purge-with-guard ordering for replacing the old-grammar Météo-France archive rows; why delete-first and re-keying were rejected
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-21
 ---
 
 # Replace the legacy Météo-France archive rows, don't merge them
@@ -72,7 +72,11 @@ run against production without first proving the load was complete.
   back `bulletin.regions.all()` cascade away with the row) and recomputes each
   afterwards, and refuses to orphan a live `BulletinShare` unless
   `--allow-orphaned-shares` is passed explicitly.
-- The runbook ([`rebuild-meteofrance-archive`](../runbooks/rebuild-meteofrance-archive.md))
-  sequences load → assert counts → purge dry-run → purge `--commit`, replacing
-  the old "run `rekey_meteofrance_bulletins --commit` first" step, which cannot
-  exit 0 against this population.
+- The runbook sequenced load → assert counts → purge dry-run → purge
+  `--commit`, replacing the old "run `rekey_meteofrance_bulletins --commit`
+  first" step, which cannot exit 0 against this population.
+- SNOW-1539 replaced the PDF-scraped season itself with one reloaded from the
+  BRA archive's XML, the same way: `reload_meteofrance_from_xml` loads first,
+  and `purge_pdf_meteofrance_bulletins` deletes a PDF row only once its XML
+  sibling is held, with the same day-rating recompute and share guard
+  ([runbook](../runbooks/reload-meteofrance-from-xml.md)).

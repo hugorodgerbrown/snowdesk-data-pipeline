@@ -477,8 +477,9 @@ production `upsert_bulletin`, so the corpus gets its `RegionBulletin` links,
 `RegionDayRating` rows and `BulletinGrouping` boundaries from the same services
 the live ingest path uses.
 
-Loads roughly 356 bulletins: SLF 144 (morning **and** evening issues on all
-seven days), ALBINA 51 (AT + IT), Météo-France 161. The week was picked for
+Loads roughly 472 bulletins: SLF 144 (morning **and** evening issues on all
+seven days), ALBINA 51 (AT + IT), Météo-France 277 (all 35 massifs, from the
+BRA archive's XML since SNOW-1539). The week was picked for
 structural interest — all five danger levels, and a real mid-week swing
 (considerable → high → very_high on the Thursday and Friday → back down).
 
@@ -1681,6 +1682,23 @@ incident that invalidates derived state:
   work is done, and whose ongoing case the write path now covers. One-off
   commands are deleted once spent rather than kept. Their last versions are
   in git history.
+- `reload_meteofrance_from_xml --commit` and then
+  `purge_pdf_meteofrance_bulletins --commit` — once per environment, to
+  replace the 2025/26 French season scraped from BRA PDFs with the same
+  season read from the BRA archive's XML on data.gouv.fr (SNOW-1539). The
+  reload enqueues one `load_meteofrance_day_task` per day, 4 November 2025
+  to 22 May 2026, each running the Météo-France pipeline for that day; its
+  read-only run counts the days and the French rows held in the window,
+  from PDFs (`SourceBulletin.objects.pdf_derived`) and from XML. The purge
+  walks the PDF rows, pairs each with its XML sibling (same region code and
+  day, no `customData.MF.source_file`, published within 15 minutes, applied
+  as a `Bulletin`) and enqueues one `purge_pdf_bulletin_task` per pair,
+  which deletes both of the PDF bulletin's rows and recomputes the day
+  ratings it governed. A PDF row with no sibling is counted and kept.
+  `--commit` refuses while a paired bulletin is shared unless
+  `--allow-orphaned-shares`. Both are `mcp_runnable`. Order, counts and
+  where to run each: [the runbook](runbooks/reload-meteofrance-from-xml.md).
+  Retire both once production has run them (SNOW-1396's rule).
 - `recompute_day_ratings --commit` — after a `DAY_RATING_VERSION` bump
   (`--all` after a policy change made without one). Enqueues a recompute
   of each stale `RegionDayRating`.

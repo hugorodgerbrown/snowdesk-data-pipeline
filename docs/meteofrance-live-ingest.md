@@ -2,7 +2,7 @@
 name: meteofrance-live-ingest
 description: Météo-France DPBRA ingest operations — fetch_bulletins --source meteofrance, METEOFRANCE_API_KEY on Render, --local-mirror
 status: current
-last-reviewed: 2026-11-20
+last-reviewed: 2026-11-21
 ---
 
 # Météo-France live ingest — operations guide
@@ -63,8 +63,10 @@ for future delegations.
 
 Météo-France publishes one BRA per massif per day at approximately
 16:00 Europe/Paris. The DPBRA API serves only today's live bulletin per
-massif; there is no date-range parameter. For historical data, see the
-[archive ingest path](../scripts/meteofrance-archive/README.md).
+massif; there is no date-range parameter. A past day is read from the BRA
+archive's XML on data.gouv.fr (SNOW-1538); the 2025/26 season is reloaded
+from it by the
+[XML reload runbook](runbooks/reload-meteofrance-from-xml.md) (SNOW-1539).
 
 Every 404 is a failure (SNOW-1534). Météo-France answers a massif with
 no bulletin with a 404 and the body `{"detail":"no matching blob"}`, and a

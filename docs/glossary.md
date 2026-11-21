@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-21
 ---
 
 # Glossary — domain terms to code symbols
@@ -33,6 +33,8 @@ a code symbol.
 | Fidelity | The rule that every field the provider published reaches a rendered surface, and anything excluded carries a written reason. One row per dotted CAAML path across the eleven sentinels | `tests/sentinels/fidelity.py` (`Rendered` / `Excluded`), checked by `bin/fidelity-lint` and `tests/sentinels/test_fidelity.py` |
 | GeoJSON Feature envelope | Raw bulletins are stored wrapped as `{type: "Feature", geometry: null, properties: <raw CAAML>}` | `upsert_bulletin()` in `apps/bulletins/services/slf_fetcher.py` (shared by all fetchers) |
 | EAWS | European Avalanche Warning Services — defines the region hierarchy and the 1–5 danger scale | `apps/regions/fixtures/eaws_{CH,AT,FR,IT}.json` |
+| BRA archive | Météo-France's open-data archive of every BRA issue on data.gouv.fr, XML and PDF filed by issue day; the source of every past French day (SNOW-1538) and of the committed `meteofrance_archive.ndjson` | `list_archive_day`, `fetch_archive_file` in `apps/ingest/sources/meteofrance.py`; `scripts/fetch_meteofrance_archive.py` |
+| PDF-derived bulletin | A 2025/26 French bulletin scraped from a BRA PDF before the XML archive walk existed, marked by `customData.MF.source_file`; replaced by its XML sibling and purged (SNOW-1539) | `SourceBulletinQuerySet.pdf_derived`; `reload_meteofrance_from_xml`, `purge_pdf_meteofrance_bulletins`, `apps/bulletins/services/meteofrance_xml_reload.py` |
 | Massif | Météo-France's mountain-region unit (e.g. `CHABLAIS`); slug → `FR-NN` region id | `apps/ingest/normalise/meteofrance/massifs.py` (`SLUG_TO_CODE`, `slug_to_region_id()`) |
 
 ## Regions
