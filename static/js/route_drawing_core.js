@@ -628,7 +628,9 @@
     if (map.getSource(sources.route)) return sources;
     ensureMarkerImages(map);
     const data = sourceData(collection);
-    for (const key of /** @type {Array<keyof SourceIds>} */ (Object.keys(sources))) {
+    // The five sources `sourceIds` names; `lifts` is optional and added by
+    // map.js's own install, never here (SNOW-994).
+    for (const key of /** @type {Array<Exclude<keyof SourceIds, 'lifts'>>} */ (Object.keys(sources))) {
       map.addSource(sources[key], { type: 'geojson', data: data[key] });
     }
     const layerOptions = {
