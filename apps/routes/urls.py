@@ -15,6 +15,9 @@ URL structure:
   routes/routes.geojson              GET  — owner's routes as GeoJSON (SNOW-687)
   routes/<uuid>/share/               POST — mint a share link (SNOW-764)
   routes/<uuid>/terrain.json         GET  — owner's terrain rows (SNOW-1146)
+  routes/<uuid>/edit/                POST — remove the start or the end
+                                            (SNOW-1536)
+  routes/<uuid>/restore/             POST — restore the original (SNOW-1536)
   routes/s/<token>/                  GET  — follow a share link (SNOW-764)
   routes/s/<token>/3d/               GET  — follow a share link into the
                                             3-D map
@@ -138,6 +141,17 @@ urlpatterns = [
         "<uuid:uuid>/terrain.json",
         views.route_terrain,
         name="terrain",
+    ),
+    # SNOW-1536: plain JSON for the route panel's fetch, as share_create is.
+    path(
+        "<uuid:uuid>/edit/",
+        views.route_edit,
+        name="edit",
+    ),
+    path(
+        "<uuid:uuid>/restore/",
+        views.route_restore,
+        name="restore",
     ),
     path(
         "s/<str:token>/",
