@@ -1893,7 +1893,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "SNOW-921 traffic arrows, offline-mode switch, debug-log entry). "
             "Variants cover the bare logo-only state, back link, season trigger, "
             "an authenticated user, and the GPX Explorer's explorer mode (the "
-            "prefixed wordmark and no right-hand area)."
+            "prefixed wordmark, and of the right-hand area only Sign in or the "
+            "account menu, linking back to snowdesk.info; SNOW-1541)."
         ),
         kind="components",
         partial="includes/nav.html",
@@ -1924,7 +1925,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "The avatar dropdown's account destinations — Trips, Settings, "
             "Sign out — shared by the dropdown and the account pages "
-            "(SNOW-1476)."
+            "(SNOW-1476). With explorer=True (SNOW-1541) every link is "
+            "absolute on snowdesk.info and Install the app is left out."
         ),
         kind="components",
         partial="includes/_account_menu_items.html",

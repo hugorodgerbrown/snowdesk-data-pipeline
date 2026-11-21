@@ -597,8 +597,8 @@
 
   /** @returns {string} The page's CSRF token. */
   const csrfToken = () => {
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    if (match) return decodeURIComponent(match[1]);
+    const cookie = self.pwaCsrf.token();
+    if (cookie) return cookie;
     const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
     return input instanceof HTMLInputElement ? input.value : '';
   };

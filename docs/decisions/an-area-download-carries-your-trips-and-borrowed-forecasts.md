@@ -128,7 +128,7 @@ and the borrowed forecast is reached from it.
    click still opens the page.
 
 The kept body holds the delete form's CSRF token, which goes stale when the
-session's token rotates. The sheet posts with the `csrftoken` cookie first,
+session's token rotates. The sheet posts with the CSRF cookie first,
 the body's token only as a fallback. Offline edits remain out of scope.
 The resort place sheet is not kept: its Save star is rendered per reader,
 and a stamped copy would have to move it client-side first.

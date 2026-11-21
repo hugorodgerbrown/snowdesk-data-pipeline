@@ -33,6 +33,12 @@ Context:
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        {# SNOW-1541: the CSRF cookie's name, which differs from Django's and   #}
+        {# between production and staging. static/js/csrf_cookie.js reads it  #}
+        {# when a script asks for the token, so it is the first script on the #}
+        {# page: deferred, it still runs ahead of every one that posts.       #}
+        <meta name="csrf-cookie-name" content="{{ csrf_cookie_name }}">
+        <script src="{% static 'js/csrf_cookie.js' %}" defer></script>
         <link rel="icon" type="image/svg+xml" href="{% static SITE_FAVICON %}">
         {% block page_meta %}{% endblock page_meta %}
         <meta property="og:site_name" content="{% trans 'GPX Explorer by Snowdesk' %}">

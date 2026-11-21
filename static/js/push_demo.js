@@ -11,8 +11,8 @@
  * fed to PushManager.subscribe as a Uint8Array.
  *
  * Every fetch to /account/push/* carries the CSRF token read from the
- * csrftoken cookie (Django's default CSRF middleware accepts it via the
- * X-CSRFToken header) and credentials: 'same-origin' so the session cookie
+ * CSRF cookie by window.pwaCsrf (static/js/csrf_cookie.js; Django's CSRF
+ * middleware accepts it via the X-CSRFToken header) and credentials: 'same-origin' so the session cookie
  * is included for the staff_member_required check.
  *
  * SNOW-380 additions:
@@ -41,10 +41,9 @@
     out.textContent = `[${stamp}] ${msg}\n` + out.textContent;
   };
 
-  /** Read the csrftoken cookie value set by Django's CsrfViewMiddleware. */
+  /** Read the CSRF cookie Django's CsrfViewMiddleware set (csrf_cookie.js). */
   function getCsrfToken() {
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    return match ? match[1] : '';
+    return self.pwaCsrf.token();
   }
 
   function urlBase64ToUint8Array(b64) {

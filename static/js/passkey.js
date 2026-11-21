@@ -24,8 +24,8 @@
  *       passkey:unsupported — browser does not support WebAuthn
  *       passkey:error       — {message}
  *
- * CSRF: all POST requests include the X-CSRFToken header, read from the
- * standard Django csrftoken cookie.
+ * CSRF: all POST requests include the X-CSRFToken header, read from
+ * Django's CSRF cookie by window.pwaCsrf (static/js/csrf_cookie.js).
  *
  * Signal API: if the server returns 404 for an auth response, and the browser
  * supports signalUnknownCredential, this script notifies the passkey provider
@@ -387,13 +387,12 @@
   }
 
   /**
-   * Read the Django CSRF token from the csrftoken cookie.
+   * Read the Django CSRF token from its cookie (static/js/csrf_cookie.js).
    *
    * @returns {string}
    */
   function _getCsrfToken() {
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    return match ? match[1] : '';
+    return self.pwaCsrf.token();
   }
 
   /**

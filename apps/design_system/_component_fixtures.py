@@ -3426,9 +3426,10 @@ NAV_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     # SNOW-1540: the GPX Explorer's header — the same row, the prefixed
-    # wordmark, and no right-hand area.
+    # wordmark. SNOW-1541 gave it the account area alone: Sign in, or the
+    # avatar menu below, linking back to snowdesk.info.
     {
-        "caption": "GPX Explorer — no right-hand area",
+        "caption": "GPX Explorer — signed out, Sign in only",
         "context": {
             "explorer": True,
             "explorer_href": "/",
@@ -3437,6 +3438,21 @@ NAV_VARIANTS: tuple[dict[str, Any], ...] = (
                     is_authenticated=False,
                     is_staff=False,
                     email="",
+                ),
+                csp_nonce="",
+            ),
+        },
+    },
+    {
+        "caption": "GPX Explorer — signed in, the account menu alone",
+        "context": {
+            "explorer": True,
+            "explorer_href": "/",
+            "request": SimpleNamespace(
+                user=SimpleNamespace(
+                    is_authenticated=True,
+                    is_staff=True,
+                    email="alice@example.com",
                 ),
                 csp_nonce="",
             ),
@@ -3553,6 +3569,9 @@ APP_TABBAR_VARIANTS: tuple[dict[str, Any], ...] = (
 # The avatar dropdown's entries: Trips, Settings, Sign out.
 ACCOUNT_MENU_ITEMS_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Dropdown", "context": {}},
+    # SNOW-1541: on gpx.snowdesk.info — every link absolute on
+    # SITE_BASE_URL, and no Install the app.
+    {"caption": "GPX Explorer — absolute links", "context": {"explorer": True}},
 )
 
 

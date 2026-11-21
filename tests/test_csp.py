@@ -489,3 +489,49 @@ def test_csp_defaults_omit_the_analytics_origin_when_unset() -> None:
     policy = csp_defaults("https://tiles.example.test")
     assert policy["script-src"] == ["'self'", "{nonce}"]
     assert all("fiveb.ar" not in src for src in policy["connect-src"])
+
+
+def test_csp_defaults_admit_the_site_origin_to_form_action() -> None:
+    """SNOW-1541: the explorer's sign-out form posts to Snowdesk's origin."""
+    policy = csp_defaults(
+        "https://tiles.example.test", site_origin="https://snowdesk.info"
+    )
+    assert policy["form-action"] == ["'self'", "https://snowdesk.info"]
+
+
+def test_csp_defaults_keep_form_action_to_self_without_a_site_origin() -> None:
+    """No site origin leaves form-action at 'self' alone."""
+    policy = csp_defaults("https://tiles.example.test")
+    assert policy["form-action"] == ["'self'"]
+
+
+def test_the_settings_policy_names_site_base_urls_origin_in_form_action() -> None:
+    """The live policy's form-action follows SITE_BASE_URL."""
+    origin = basemap_origin(settings.SITE_BASE_URL)
+    assert origin in settings.CSP_DEFAULTS["form-action"]
+
+
+@pytest.mark.django_db
+def test_the_explorer_hosts_policy_lets_its_sign_out_form_post_to_snowdesk() -> None:
+    """SNOW-1541: on gpx.snowdesk.info, form-action admits snowdesk.info.
+
+    'self' there is the explorer's own origin, so without the site origin a
+    browser enforcing the policy would block the account menu's sign-out
+    POST to Snowdesk.
+    """
+    host = "gpx.example.test"
+    with override_settings(
+        EXPLORER_HOST=host,
+        ALLOWED_HOSTS=[host, "testserver"],
+        SITE_BASE_URL="https://snowdesk.example.test",
+        CSP_DEFAULTS=csp_defaults(
+            settings.OPENFREEMAP_ORIGIN,
+            site_origin="https://snowdesk.example.test",
+        ),
+    ):
+        clear_cache()
+        try:
+            policy = _csp(Client(HTTP_HOST=host).get("/"))
+        finally:
+            clear_cache()
+    assert "https://snowdesk.example.test" in _sources(policy, "form-action")

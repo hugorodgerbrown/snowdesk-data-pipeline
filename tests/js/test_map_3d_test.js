@@ -163,7 +163,13 @@ async function load({
   search = '', can = { ok: true, reason: null }, fetchImpl, loaded = true, mode, realSheet = false,
 } = {}) {
   document.body.innerHTML = MARKUP;
-  document.cookie = 'csrftoken=tok-123';
+  // SNOW-1541: the cookie the page names, as both shells' meta tag does.
+  if (!document.querySelector('meta[name="csrf-cookie-name"]')) {
+    document.head.insertAdjacentHTML(
+      'beforeend', '<meta name="csrf-cookie-name" content="snowdesk_csrftoken">',
+    );
+  }
+  document.cookie = 'snowdesk_csrftoken=tok-123';
   window.history.replaceState(null, '', `/map/${search}`);
   rafQueue.clear();
   window.requestAnimationFrame = vi.fn((fn) => {
