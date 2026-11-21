@@ -76,6 +76,7 @@ from apps.routes.services.canonical import canonical_paths
 from apps.trips.models import Trip
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
+from track.timing import strip_time
 
 User = get_user_model()
 
@@ -720,7 +721,8 @@ class TestTripSeeding:
 
         trip = Trip.objects.get()
         route = Route.objects.get(source_filename="seed-route.gpx")
-        assert trip.points == route.points
+        # SNOW-751: the seed route is timed; a trip's snapshot is time-free.
+        assert trip.points == strip_time(route.points)
         assert trip.meeting_point is not None
         assert trip.participants.filter(user=trip.created_by).exists()
 
