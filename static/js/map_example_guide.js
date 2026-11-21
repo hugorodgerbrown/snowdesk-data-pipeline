@@ -351,8 +351,7 @@
   const csrfToken = () => {
     const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
     if (input instanceof HTMLInputElement && input.value) return input.value;
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : '';
+    return self.pwaCsrf.token();
   };
 
   /**

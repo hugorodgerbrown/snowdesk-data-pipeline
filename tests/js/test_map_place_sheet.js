@@ -427,7 +427,12 @@ describe('while open', () => {
 
   it('posts with the session\'s cookie token over a kept body\'s stale one (SNOW-1313)', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true));
-    document.cookie = 'csrftoken=fresh';
+    // SNOW-1541: the cookie the page names, not Django's old csrftoken.
+    document.head.insertAdjacentHTML(
+      'beforeend', '<meta name="csrf-cookie-name" content="snowdesk_csrftoken">',
+    );
+    document.cookie = 'csrftoken=stale';
+    document.cookie = 'snowdesk_csrftoken=fresh';
     window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc' });
     await settle();
     const form = /** @type {HTMLFormElement} */ (sheet.querySelector('form[data-row-remove]'));
@@ -436,6 +441,8 @@ describe('while open', () => {
       headers: { 'HX-Request': 'true', 'X-CSRFToken': 'fresh' },
     }));
     document.cookie = 'csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = 'snowdesk_csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.querySelector('meta[name="csrf-cookie-name"]').remove();
     await settle();
   });
 

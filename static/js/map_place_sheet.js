@@ -504,8 +504,8 @@
    * @returns {string}
    */
   const csrfToken = () => {
-    const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-    if (match) return decodeURIComponent(match[1]);
+    const cookie = self.pwaCsrf.token();
+    if (cookie) return cookie;
     const input = sheet.querySelector('input[name="csrfmiddlewaretoken"]');
     return input ? /** @type {HTMLInputElement} */ (input).value : '';
   };

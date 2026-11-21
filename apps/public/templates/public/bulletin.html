@@ -282,7 +282,7 @@ reachable via the SNOW-81 deep-link in the masthead.
                 btn.addEventListener('click', function () {
                     var regionId = btn.dataset.regionId;
                     var date = btn.dataset.date;
-                    var csrfToken = document.cookie.replace(/(?:(?:^|.*;\s*)csrftoken\s*=\s*([^;]*).*$)|^.*$/, '$1');
+                    var csrfToken = window.pwaCsrf.token();
                     fetch('/api/bulletins/share/', {
                         method: 'POST',
                         headers: {

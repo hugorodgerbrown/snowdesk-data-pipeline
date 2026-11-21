@@ -39,7 +39,8 @@ keep the spike's reach over every row. ``push_test`` and
 account's own test is ``accounts:alert_test``.
 
 The POSTs but the receipt rely on Django's default CSRF middleware; the JS
-clients send the ``X-CSRFToken`` header read from the ``csrftoken`` cookie.
+clients send the ``X-CSRFToken`` header read from the CSRF cookie
+(``CSRF_COOKIE_NAME``, through ``static/js/csrf_cookie.js`` since SNOW-1541).
 """
 
 from __future__ import annotations
