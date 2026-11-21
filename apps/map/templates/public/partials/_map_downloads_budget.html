@@ -1,15 +1,16 @@
 {% load i18n %}
 {% comment %}
-public/partials/_map_downloads_header.html — the "Manage downloads"
-panel's header extra: the budget control, the running total and its
-segmented bar, plus the over-budget warning (SNOW-645 review; lifted out
-of _map_downloads_sheet.html verbatim by SNOW-658).
+public/partials/_map_downloads_budget.html — the Downloads panel's
+budget: the budget control, the running total and its bar, plus the
+over-budget warning (SNOW-645 review; lifted out of
+_map_downloads_sheet.html verbatim by SNOW-658).
 
-includes/_ugc_panel.html's `header_template` slot — it renders inside
-that partial's title block, under the context strip, so the pair reads as
-one unit. This is the one legitimate per-panel extra: neither favourites
-nor field observations cost the device anything to hold, so neither has a
-budget to state.
+The last row of the panel's foot (public/partials/_map_downloads_foot.html),
+just above "Show on the map", since Hugo, 18 Nov 2026: the list starts
+right under the Saved tabs on Downloads as on the other four tabs. It was
+the panel's `header_template`, under the title, until then. This is the
+one legitimate per-panel extra: neither favourites nor field observations
+cost the device anything to hold, so neither has a budget to state.
 
 SNOW-658 (Hugo's design): the where-your-data-lives sentence is no longer
 this file's paragraph. Every panel states that in one line directly under
@@ -39,7 +40,7 @@ tall on a `bg-chip` track and the <select> is mono on `bg-tag` at
 `pb-3` is gone with SNOW-658 — this block hangs off the context strip
 now, not the header, at that strip's own 16px.
 {% endcomment %}
-<div class="mt-4 flex flex-col gap-2.5">
+<div class="flex flex-col gap-2.5">
     {# SNOW-867 lays this block out after the design handoff: the figure  #}
     {# and its cap on one line, the bar full-width beneath, and nothing    #}
     {# else. The words that used to wrap the numbers ("Using", "of") are   #}
@@ -92,7 +93,7 @@ now, not the header, at that strip's own 16px.
     <p
         data-downloads-over
         hidden
-        class="mt-4.5 rounded-tag bg-status-warning-bg px-3 py-2 text-xs text-status-warning-text"
+        class="mt-1 rounded-tag bg-status-warning-bg px-3 py-2 text-xs text-status-warning-text"
     >
         {% trans "You're over your budget. Your next download will remove the oldest areas to make room — or remove some yourself below." %}
     </p>

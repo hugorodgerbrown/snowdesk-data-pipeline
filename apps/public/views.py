@@ -118,7 +118,7 @@ from apps.ingest.public import (
 )
 from apps.locations.models import Location
 from apps.public.errors import error_response
-from apps.regions.cantons import canton_label
+from apps.regions.cantons import area_label
 from apps.regions.models import MicroRegion, Resort
 
 from . import competitor_matrix
@@ -140,6 +140,7 @@ from .daily_read import cached_daily_read, present_daily_read
 from .decorators import lowercase_region_id
 from .map_shared import (
     map_3d_view_enabled,
+    map_beyond_switzerland_enabled,
     map_modes_enabled,
     offline_audit_context,
 )
@@ -469,6 +470,10 @@ def home(request: HttpRequest) -> HttpResponseBase:
             "daily_read": daily_read,
             "show_3d": show_3d,
             "map_3d_url": _home_3d_url() if show_3d else "",
+            # SNOW-1460: past the border, 3D covers the Alps, so the card's
+            # coverage follows the same flag as the map's own strings.
+            "map_beyond_switzerland": show_3d
+            and map_beyond_switzerland_enabled(request),
         },
     )
 
@@ -1487,9 +1492,10 @@ def serve_llms_txt(request: HttpRequest) -> HttpResponse:
         "covers; the site entry point.",
         f"- [Avalanche map]({link('public:map')}): interactive choropleth of "
         "current danger ratings by region.",
-        f"- [Swiss ski resorts]({link('public:resorts')}): today's avalanche "
+        f"- [Ski resorts]({link('public:resorts')}): today's avalanche "
         "danger at the main Swiss resorts, and an index of every resort and "
-        "touring area by canton, each linking to its own page.",
+        "touring area by country and canton or area, each linking to its own "
+        "page.",
         f"- [How to read a bulletin]({link('public:how_to_read_bulletin')}): "
         "reference guide to the EAWS danger scale, avalanche problems, and "
         "the aspect/elevation rose.",
@@ -2333,9 +2339,10 @@ def _build_resort_structured_data(resort: Resort, canonical_url: str) -> str:
     ``TOURING_TERRAIN`` row is typed ``Place`` instead — it has no lifts. Every
     optional property is omitted rather than emitted empty: ``geo`` needs
     both coordinates, ``alternateName`` and ``sameAs`` need a curated value,
-    and ``address`` needs a canton. The region's evergreen bulletin is
-    ``subjectOf`` — the resort is what that bulletin is about, and the
-    bulletin stays the full document.
+    and ``address`` needs an area — the canton's name in Switzerland, the
+    EAWS major region's elsewhere (``area_label``, SNOW-1509). The region's
+    evergreen bulletin is ``subjectOf`` — the resort is what that bulletin
+    is about, and the bulletin stays the full document.
 
     Args:
         resort: The resort, with ``region__subregion__major`` and
@@ -2374,10 +2381,11 @@ def _build_resort_structured_data(resort: Resort, canonical_url: str) -> str:
             "latitude": pin[0],
             "longitude": pin[1],
         }
-    if resort.canton:
+    area = area_label(resort)
+    if area:
         address: dict[str, Any] = {
             "@type": "PostalAddress",
-            "addressRegion": resort.canton,
+            "addressRegion": area,
         }
         major = region.subregion.major if region.subregion else None
         if major is not None and major.country:
@@ -3033,34 +3041,55 @@ def _resort_board(core: list[Resort], ratings: dict[int, str]) -> list[dict[str,
 
 
 def _resort_index(resorts: list[Resort]) -> list[dict[str, Any]]:
-    """Group ski resorts by canton for the full index.
+    """Group ski resorts by country, then by area, for the full index.
 
-    Cantons are ordered by how many resorts they hold, most first, ties by
-    name; a compound code (``"BE/VS"``) is its own group, labelled with both
-    names. Resorts keep the order they arrive in (A–Z) within a canton.
+    Switzerland comes first, then the other countries A–Z by English name
+    (``COUNTRY_NAMES``; an unknown code is shown as itself). Within a
+    country the areas — the canton in Switzerland, the EAWS major region
+    elsewhere (``area_label``, SNOW-1509) — are ordered by how many resorts
+    they hold, most first, ties by name; a compound canton code
+    (``"BE/VS"``) is its own group, labelled with both names. Resorts keep
+    the order they arrive in (A–Z) within an area.
 
     Args:
-        resorts: The ``RESORT``-kind rows, A–Z.
+        resorts: The ``RESORT``-kind rows, A–Z, with
+            ``region__subregion__major`` selected.
 
     Returns:
-        Ordered ``[{"canton_label": str, "resorts": list[Resort]}]``.
+        Ordered ``[{"country_code": str, "country_name": str, "areas":
+        [{"area_label": str, "resorts": list[Resort]}]}]``.
 
     """
-    by_canton: dict[str, list[Resort]] = {}
+    by_country: dict[str, dict[str, list[Resort]]] = {}
     for resort in resorts:
-        by_canton.setdefault(canton_label(resort.canton), []).append(resort)
-    ordered = sorted(
-        by_canton.items(),
-        key=lambda item: (-len(item[1]), _alphabetical_key(item[0])),
-    )
-    return [{"canton_label": label, "resorts": group} for label, group in ordered]
+        areas = by_country.setdefault(resort.country, {})
+        areas.setdefault(area_label(resort), []).append(resort)
+
+    def country_key(code: str) -> tuple[bool, str]:
+        """Sort Switzerland first, then by English country name."""
+        return (code != "CH", _alphabetical_key(COUNTRY_NAMES.get(code, code)))
+
+    return [
+        {
+            "country_code": code,
+            "country_name": COUNTRY_NAMES.get(code, code),
+            "areas": [
+                {"area_label": label, "resorts": group}
+                for label, group in sorted(
+                    by_country[code].items(),
+                    key=lambda item: (-len(item[1]), _alphabetical_key(item[0])),
+                )
+            ],
+        }
+        for code in sorted(by_country, key=country_key)
+    ]
 
 
 def _resorts_index_description(board: list[dict[str, Any]], total: int) -> str:
     """Build the ``/resorts/`` meta description from today's board.
 
     In season it names today's spread — "Today's avalanche danger at 46
-    Swiss ski resorts: 2 High, 11 Considerable, …" — reading the same rows
+    ski resorts: 2 High, 11 Considerable, …" — reading the same rows
     the board renders, so the two cannot disagree. Out of season (no rated
     row) it describes the index instead. Both stay under the ~155-character
     snippet budget ``_page_meta.html`` works to.
@@ -3076,9 +3105,9 @@ def _resorts_index_description(board: list[dict[str, Any]], total: int) -> str:
     rated = [row for row in board if row["level_key"]]
     if not rated:
         return ngettext(
-            "%(count)d Swiss ski resort or touring area: a link to its "
+            "%(count)d ski resort or touring area: a link to its "
             "avalanche bulletin and mountain weather.",
-            "%(count)d Swiss ski resorts and touring areas: links to each "
+            "%(count)d ski resorts and touring areas: links to each "
             "resort's avalanche bulletin and mountain weather.",
             total,
         ) % {"count": total}
@@ -3089,8 +3118,8 @@ def _resorts_index_description(board: list[dict[str, Any]], total: int) -> str:
         for row in rated
     )
     return ngettext(
-        "Today's avalanche danger at %(count)d Swiss ski resort: %(spread)s.",
-        "Today's avalanche danger at %(count)d Swiss ski resorts: %(spread)s.",
+        "Today's avalanche danger at %(count)d ski resort: %(spread)s.",
+        "Today's avalanche danger at %(count)d ski resorts: %(spread)s.",
         rated_count,
     ) % {"count": rated_count, "spread": spread}
 
@@ -3118,7 +3147,7 @@ def _build_resorts_index_structured_data(
         "@type": "CollectionPage",
         "@id": canonical_url,
         "url": canonical_url,
-        "name": gettext("Swiss ski resorts — avalanche conditions today"),
+        "name": gettext("Ski resorts — avalanche conditions today"),
         "inLanguage": get_language() or "en-gb",
         "mainEntity": {
             "@type": "ItemList",
@@ -3148,7 +3177,7 @@ def resorts_index(request: HttpRequest) -> HttpResponse:
 
     Three parts:
 
-    * **The board** — the CORE ski resorts grouped by today's
+    * **The board** — the Swiss CORE ski resorts grouped by today's
       ``RegionDayRating.max_rating``, highest level first, with any CORE
       resort whose region has no bulletin today in a final "No bulletin"
       row. Read in ONE query, with the groupings endpoint's
@@ -3158,11 +3187,14 @@ def resorts_index(request: HttpRequest) -> HttpResponse:
       the two can briefly disagree, exactly as the map and the resort page
       can.
     * **Out of season** — when no CORE region has a rated row today, the
-      board is replaced by a plain statement and the CORE resorts A–Z with
-      their elevation ranges. The state is decided by the data, not the
-      calendar, and no season aggregate is shown.
-    * **The index** — every ski resort grouped by canton, then the touring
-      areas in their own section.
+      board is replaced by a plain statement and the Swiss CORE resorts A–Z
+      with their elevation ranges. The state is decided by the data, not
+      the calendar, and no season aggregate is shown. Both read only Swiss
+      resorts (SNOW-1509): the board is the Swiss conditions board, whatever
+      else is indexed.
+    * **The index** — every ski resort grouped by country, Switzerland
+      first, then by canton or area (``_resort_index``), then the touring
+      areas in their own section, each with its canton or area.
 
     Two queries whatever the number of resorts: the resorts, then today's
     ratings for the CORE regions.
@@ -3176,12 +3208,14 @@ def resorts_index(request: HttpRequest) -> HttpResponse:
     """
     today = timezone.localdate()
     resorts = sorted(
-        Resort.objects.select_related("region").order_by("name"),
+        Resort.objects.select_related("region__subregion__major").order_by("name"),
         key=lambda resort: _alphabetical_key(resort.name),
     )
     ski_resorts = [r for r in resorts if r.kind == Resort.Kind.RESORT]
     touring = [r for r in resorts if r.kind == Resort.Kind.TOURING_TERRAIN]
-    core = [r for r in ski_resorts if r.tier == Resort.Tier.CORE]
+    # SNOW-1509: the board stays the Swiss one — a CORE resort elsewhere is
+    # indexed under its country but never on the board.
+    core = [r for r in ski_resorts if r.tier == Resort.Tier.CORE and r.country == "CH"]
 
     ratings: dict[int, str] = dict(
         RegionDayRating.objects.filter(
@@ -3199,10 +3233,9 @@ def resorts_index(request: HttpRequest) -> HttpResponse:
         "in_season": in_season,
         "board": board,
         "core_resorts": core,
-        "canton_groups": _resort_index(ski_resorts),
+        "country_groups": _resort_index(ski_resorts),
         "touring": [
-            {"resort": resort, "canton_label": canton_label(resort.canton)}
-            for resort in touring
+            {"resort": resort, "area_label": area_label(resort)} for resort in touring
         ],
         "page_description": _resorts_index_description(board, len(resorts)),
         "structured_data_json": _build_resorts_index_structured_data(

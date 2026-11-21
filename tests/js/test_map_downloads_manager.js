@@ -139,15 +139,7 @@ function buildFixture() {
           <div data-downloads-groups></div>
           <p data-downloads-empty hidden>No areas downloaded yet.</p>
         </div>
-        <div data-panel-foot>
-          <button type="button" data-downloads-sync-all hidden
-            ><span data-sync-all-state="idle">Sync all</span
-            ><span data-sync-all-state="running" class="hidden">Syncing…</span></button>
-          <button type="button" data-downloads-sync-stop hidden>Stop</button>
-          <p data-downloads-sync-foot hidden></p>
-          <button type="button" data-panel-add-region>Download a region</button>
-          <button type="button" data-panel-add>Download an area</button>
-        </div>
+        <div data-panel-foot></div>
       </div>
     </template>
     <template id="map-downloads-group-template">
@@ -272,16 +264,12 @@ function buildFixture() {
       <span data-string="sync-done-unfinished">%(name)s: didn't finish</span>
       <span data-string="sync-done-stopped">%(name)s: stopped</span>
       <span data-string="sync-done-absent">%(name)s: download it again</span>
-      <span data-string="sync-foot">Last synced %(when)s</span>
-      <span data-string="sync-foot-unfinished-one">Last synced %(when)s · 1 area didn't finish</span>
-      <span data-string="sync-foot-unfinished">Last synced %(when)s · %(count)s areas didn't finish</span>
       <span data-string="row-step-map">Saving the map</span>
       <span data-string="row-step-terrain">Saving terrain</span>
       <span data-string="row-step-bulletins">Saving bulletins</span>
       <span data-string="row-step-weather">Saving weather</span>
       <span data-string="row-step-things">Saving your trips and pins</span>
       <span data-string="row-step-counts">%(done)s of %(total)s</span>
-      <span data-string="row-waiting">Waiting</span>
       <span data-string="step-part-basemap">The Swiss map</span>
       <span data-string="step-part-terrain">Terrain</span>
       <span data-string="step-notice-network">%(part)s didn't finish: the connection dropped.</span>
@@ -320,9 +308,7 @@ function buildFixture() {
       <span data-string="forget-failed">That area couldn't be forgotten. Try again.</span>
       <span data-string="add-offline">You're offline — connect to download a new area.</span>
       <span data-string="sync-offline">Syncing needs a connection.</span>
-      <span data-string="add-disabled">Downloading needs a connection</span>
       <span data-string="add-signin">Sign in to download a new area.</span>
-      <span data-string="add-signin-disabled">Downloading needs an account</span>
       <span data-string="focus-row-label">Zoom to %(name)s</span>
       <span data-string="download-here-row-label">Download %(name)s to this device</span>
       <span data-string="download-here-failed">That download couldn't be started here. Try again.</span>
@@ -731,8 +717,6 @@ async function loadModule() {
   // SNOW-1140: the "Download all" queue's rules, loaded ahead of the
   // manager as the sheet partial loads it.
   await import('../../static/js/downloads_restore_queue_core.js');
-  // SNOW-1414: the refusal wording's rule, shared with "Download a region".
-  await import('../../static/js/map_region_pick_core.js');
   await import('../../static/js/map_downloads_manager.js');
 }
 
@@ -767,11 +751,6 @@ function seed(initial) {
   const rows = installDbStub(initial);
   installDownloadsBridge(rows, window.caches);
   return rows;
-}
-
-/** @returns {HTMLElement} The foot's labelled "Download an area" button. */
-function footAdd() {
-  return document.querySelector('#map-downloads-sheet [data-panel-foot] [data-panel-add]');
 }
 
 /** @returns {HTMLElement} The + beside the Saved tabs (SNOW-1518). */
@@ -1451,7 +1430,7 @@ describe('Saved › Downloads (SNOW-1518)', () => {
 
     expect(rowLabels()).toEqual(['Aletsch', 'Custom area 1']);
     expect(document.querySelector('[data-downloads-summary-value]').textContent).toBe('160 MB');
-    expect(footAdd().hasAttribute('disabled')).toBe(true);
+    expect(headerAdd().hasAttribute('disabled')).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
@@ -3845,7 +3824,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     });
   });
 
-  it('relabels the trigger but leaves it live for a signed-out visitor', async () => {
+  it('leaves the + live for a signed-out visitor', async () => {
     // Live, not disabled: the visitor CAN act on this — one tap to sign in
     // — so disabling it would be the same mistake as hiding it. That is
     // the difference from the offline branch, which is genuinely inert.
@@ -3855,8 +3834,8 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    const add = footAdd();
-    expect(add.textContent).toBe('Downloading needs an account');
+    const add = headerAdd();
+    expect(add.textContent).toBe('+');
     expect(add.hasAttribute('disabled')).toBe(false);
   });
 
@@ -3867,7 +3846,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.MapSheet.toast).toHaveBeenCalledWith('Sign in to download a new area.');
@@ -3900,7 +3879,7 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).toHaveBeenCalled();
@@ -3918,66 +3897,13 @@ describe('the sign-in gate (SNOW-749)', () => {
     openSheet();
     await settle();
 
-    const add = footAdd();
-    expect(add.textContent).toBe('Download an area');
+    const add = headerAdd();
+    expect(add.textContent).toBe('+');
 
     add.click();
     await settle();
     expect(window.pwaCustomAreaDownload.openFraming).toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
-  });
-});
-
-describe('the "Download a region" trigger (SNOW-1414)', () => {
-  beforeEach(() => {
-    window.pwaRegionPick = { open: vi.fn(() => true) };
-  });
-  afterEach(() => {
-    delete window.pwaRegionPick;
-  });
-
-  it('hides the sheet and opens the pick task when online', async () => {
-    seed({});
-    await loadModule();
-    openSheet();
-    await settle();
-
-    document.querySelector('[data-panel-add-region]').click();
-    await settle();
-
-    expect(window.pwaRegionPick.open).toHaveBeenCalled();
-    expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
-    expect(window.MapSheet.toast).not.toHaveBeenCalled();
-  });
-
-  it('renders disabled, still visible and still named, when offline', async () => {
-    seed({});
-    setOnline(false);
-    await loadModule();
-    openSheet();
-    await settle();
-
-    const region = document.querySelector('[data-panel-add-region]');
-    expect(region.hasAttribute('disabled')).toBe(true);
-    expect(region.getAttribute('aria-disabled')).toBe('true');
-    expect(region.hidden).toBe(false);
-    expect(region.textContent).toBe('Download a region');
-  });
-
-  it('toasts and leaves the sheet open when the connection drops before the tap', async () => {
-    seed({});
-    await loadModule();
-    openSheet();
-    await settle();
-    setOnline(false);
-
-    document.querySelector('[data-panel-add-region]').click();
-    await settle();
-
-    expect(window.pwaRegionPick.open).not.toHaveBeenCalled();
-    expect(window.MapSheet.toast).toHaveBeenCalledWith("You're offline — connect to download a new area.");
-    expect(document.getElementById('map-downloads-sheet').hidden).toBe(false);
   });
 });
 
@@ -4010,7 +3936,6 @@ describe('the add-trigger', () => {
     expect(headerAdd().hasAttribute('disabled')).toBe(true);
     expect(headerAdd().getAttribute('aria-disabled')).toBe('true');
     expect(headerAdd().textContent).toBe('+');
-    expect(document.querySelector('[data-panel-add-region]').hasAttribute('disabled')).toBe(true);
   });
 
   it('hides the sheet and opens framing when online', async () => {
@@ -4019,7 +3944,7 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).toHaveBeenCalled();
@@ -4036,7 +3961,7 @@ describe('the add-trigger', () => {
     await settle();
     setOnline(false);
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
@@ -4047,29 +3972,29 @@ describe('the add-trigger', () => {
   // SNOW-637: rendering while offline disables the trigger outright, so the
   // toast above is only ever reached by a connection lost mid-sheet.
 
-  it('renders the trigger disabled and relabelled when already offline', async () => {
+  it('renders the + disabled when already offline', async () => {
     seed({});
     setOnline(false);
     await loadModule();
     openSheet();
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(add.hasAttribute('disabled')).toBe(true);
     expect(add.getAttribute('aria-disabled')).toBe('true');
-    expect(add.textContent).toBe('Downloading needs a connection');
+    expect(add.textContent).toBe('+');
   });
 
-  it('renders the trigger enabled and unlabelled when online', async () => {
+  it('renders the + enabled when online', async () => {
     seed({});
     await loadModule();
     openSheet();
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(add.hasAttribute('disabled')).toBe(false);
     expect(add.hasAttribute('aria-disabled')).toBe(false);
-    expect(add.textContent).toBe('Download an area');
+    expect(add.textContent).toBe('+');
   });
 
   it('cannot reach framing while offline, even if the click lands', async () => {
@@ -4079,7 +4004,7 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
@@ -4092,7 +4017,7 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
     expect(
-      footAdd().hasAttribute('disabled'),
+      headerAdd().hasAttribute('disabled'),
     ).toBe(false);
 
     setOnline(false);
@@ -4102,7 +4027,7 @@ describe('the add-trigger', () => {
     await settle();
 
     expect(
-      footAdd().hasAttribute('disabled'),
+      headerAdd().hasAttribute('disabled'),
     ).toBe(true);
   });
 
@@ -4119,9 +4044,9 @@ describe('the add-trigger', () => {
     );
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(add.hasAttribute('disabled')).toBe(false);
-    expect(add.textContent).toBe('Download an area');
+    expect(add.textContent).toBe('+');
   });
 
   it('does not re-render a closed sheet on a connectivity change', async () => {
@@ -4159,12 +4084,12 @@ describe('the add-trigger', () => {
     openSheet();
     await settle();
 
-    const add = footAdd();
+    const add = headerAdd();
     expect(window.navigator.onLine).toBe(true);
     expect(add.hasAttribute('disabled')).toBe(true);
     // Disabled and explained, never hidden — a missing control reads as a
     // bug, a disabled one reads as "not right now".
-    expect(add.textContent).toBe('Downloading needs a connection');
+    expect(add.textContent).toBe('+');
   });
 
   it('cannot reach framing under a forced offline mode, even if the click lands', async () => {
@@ -4177,7 +4102,7 @@ describe('the add-trigger', () => {
     // the click handler's own guard is what has to catch this one.
     window.pwaConnectivity = { isOnline: () => false };
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     expect(window.pwaCustomAreaDownload.openFraming).not.toHaveBeenCalled();
@@ -4191,7 +4116,7 @@ describe('the add-trigger', () => {
     await settle();
     delete window.pwaCustomAreaDownload;
 
-    footAdd().click();
+    headerAdd().click();
     await settle();
 
     // Optional chaining swallows the missing bridge; the sheet still
@@ -5125,22 +5050,23 @@ describe('the restore notice (SNOW-1140)', () => {
 // ---------------------------------------------------------------------------
 //
 // Each row this device holds carries its verdict as a traffic-light dot and,
-// when it is not a yes, one reason line; the foot carries one Sync all. The
-// verdict and the run are map_downloads_sync_all.js's (covered in its own
-// file), so a stub stands in for it here and these tests cover the painting.
+// when it is not a yes, one reason line. The verdict is
+// map_downloads_sync_all.js's (covered in its own file), so a stub stands in
+// for it here and these tests cover the painting. The foot's Sync all went
+// on 19 Nov 2026 (Hugo); each row's own Sync now is the one sync here.
 
-describe('the offline answer on each row, and Sync all (SNOW-1420)', () => {
+describe('the offline answer on each row (SNOW-1420)', () => {
   const REGION_ID = 'region-CH-2101';
 
   /**
    * A stand-in for window.pwaDownloadsSyncAll: a fixed verdict per bucket
-   * id, a run state the test sets, and a press it can settle.
+   * id, and the area a background sync is on, which the test sets.
    */
   function installSyncAll(verdicts, options) {
     const opts = options || {};
     const records = opts.records || {};
     const stub = {
-      runState: { running: false, current: '', label: '', index: 0, count: 0, step: null, pending: [] },
+      runState: { current: '' },
       records: vi.fn(
         async () =>
           new Map(
@@ -5152,17 +5078,7 @@ describe('the offline answer on each row, and Sync all (SNOW-1420)', () => {
       ),
       verdict: vi.fn((record) => (record && verdicts[record.id]) || { verdict: 'unknown', reason: '' }),
       state: vi.fn(() => stub.runState),
-      press: vi.fn(async (ids, onChange) => {
-        stub.pressedWith = ids;
-        onChange();
-        return opts.result || { total: ids.length, ready: ids.length, waiting: 0, outcomes: [] };
-      }),
-      stop: vi.fn(),
       outcomeOf: vi.fn(() => 'ready'),
-      closing: vi.fn((_result, ids) => ({
-        areas: ids.map((id) => ({ id, outcome: (opts.outcomes || {})[id] || 'ready' })),
-        queue: opts.queue || '',
-      })),
     };
     window.pwaDownloadsSyncAll = stub;
     return stub;
@@ -5174,10 +5090,6 @@ describe('the offline answer on each row, and Sync all (SNOW-1420)', () => {
 
   function rowNotice() {
     return firstRowElement().querySelector('[data-row-notice]');
-  }
-
-  function syncAllButton() {
-    return document.querySelector('#map-downloads-sheet [data-downloads-sync-all]');
   }
 
   afterEach(() => {
@@ -5241,10 +5153,10 @@ describe('the offline answer on each row, and Sync all (SNOW-1420)', () => {
     expect(byVerdict).toEqual({ 'open-map': 'Map data missing', unknown: 'Not checked yet' });
   });
 
-  it('shows the row a Sync all is on as syncing', async () => {
+  it('shows the row a background sync is on as syncing', async () => {
     seed({ 'basemap.regions': REGIONS });
     const stub = installSyncAll({ [REGION_ID]: { verdict: 'ready', reason: '' } });
-    stub.runState = { running: true, current: REGION_ID, label: 'Syncing… (1 of 1)' };
+    stub.runState = { current: REGION_ID };
     await loadModule();
     openSheet();
     await settle();
@@ -5304,8 +5216,6 @@ describe('the offline answer on each row, and Sync all (SNOW-1420)', () => {
     const row = firstRowElement();
     expect(row.querySelector('[data-row-status]')).toBeNull();
     expect(row.querySelector('[data-row-notice]')).toBeNull();
-    // And Sync all has nothing to run over.
-    expect(syncAllButton().hidden).toBe(true);
   });
 
   it('gives an orphan an amber dot and no reason line (Hugo, 12 Nov 2026)', async () => {
@@ -5325,118 +5235,12 @@ describe('the offline answer on each row, and Sync all (SNOW-1420)', () => {
     const notice = row.querySelector('[data-row-notice]');
     expect(notice.textContent).toBe('');
     expect(notice.classList.contains('hidden')).toBe(true);
-    // An orphan is not synced, so Sync all still has nothing to run over.
-    expect(syncAllButton().hidden).toBe(true);
   });
 
-  it('shows Sync all once there is something on this device to sync', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({});
-    await loadModule();
-    openSheet();
-    await settle();
-
-    expect(syncAllButton().hidden).toBe(false);
-    expect(syncAllButton().disabled).toBe(false);
-  });
-
-  it('hides Sync all on a device with no downloads', async () => {
-    seed({});
-    installSyncAll({});
-    await loadModule();
-    openSheet();
-    await settle();
-
-    expect(syncAllButton().hidden).toBe(true);
-  });
-
-  it('disables Sync all, with the progress as its label, while it runs', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    const stub = installSyncAll({});
-    stub.runState = { running: true, current: REGION_ID, label: 'Syncing… (1 of 1)' };
-    await loadModule();
-    openSheet();
-    await settle();
-
-    expect(syncAllButton().disabled).toBe(true);
-    const running = syncAllButton().querySelector('[data-sync-all-state="running"]');
-    expect(running.classList.contains('hidden')).toBe(false);
-    expect(running.textContent).toBe('Syncing… (1 of 1)');
-    expect(
-      syncAllButton().querySelector('[data-sync-all-state="idle"]').classList.contains('hidden'),
-    ).toBe(true);
-  });
-
-  it('runs over every area on this device, in the sheet order', async () => {
-    seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
-    const stub = installSyncAll({});
-    await loadModule();
-    openSheet();
-    await settle();
-
-    syncAllButton().click();
-    await settle();
-
-    const listed = Array.from(
-      document.querySelectorAll('#map-downloads-sheet [data-group-rows] > li [data-row-label]'),
-    ).length;
-    expect(stub.press).toHaveBeenCalledTimes(1);
-    expect(stub.pressedWith).toHaveLength(listed);
-    expect(stub.pressedWith).toEqual(expect.arrayContaining([REGION_ID, 'custom-a1']));
-    expect(window.pwaLayerSyncStatus.refresh).toHaveBeenCalled();
-  });
-
-  it('refuses while offline, with the toast Sync now gives', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    const stub = installSyncAll({});
-    await loadModule();
-    openSheet();
-    await settle();
-    setOnline(false);
-
-    syncAllButton().click();
-    await settle();
-
-    expect(stub.press).not.toHaveBeenCalled();
-    expect(window.MapSheet.toast).toHaveBeenCalledWith('Syncing needs a connection.');
-  });
-
-  // SNOW-1487: the toast a run ends on names every area with its outcome.
-  it('names every area with how it went once the run settles', async () => {
-    seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
-    installSyncAll(
-      {},
-      { outcomes: { 'custom-a1': 'unfinished' }, queue: '1 change still waiting to send' },
-    );
-    await loadModule();
-    openSheet();
-    await settle();
-
-    syncAllButton().click();
-    await settle();
-
-    const text = window.MapSheet.toast.mock.calls.at(-1)[0];
-    expect(text).toContain('Aletsch: up to date');
-    expect(text).toContain("Custom area 1: didn't finish");
-    expect(text).toContain('1 change still waiting to send');
-  });
-
-  it('names each area even when every one came up to date', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({});
-    await loadModule();
-    openSheet();
-    await settle();
-
-    syncAllButton().click();
-    await settle();
-
-    expect(window.MapSheet.toast).toHaveBeenCalledWith('Aletsch: up to date');
-  });
 });
 
-// SNOW-1487: Sync all says what it is doing, and a failed addition has a
-// notice of its own under the row, which never changes the row's dot.
+// SNOW-1487: a row's Sync now says what it is doing, and a failed addition
+// has a notice of its own under the row, which never changes the row's dot.
 describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
   const REGION_ID = 'region-CH-2101';
   const STEP = { done: 0, total: 40, neededMb: 12, freeMb: null };
@@ -5445,18 +5249,10 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
     const opts = options || {};
     const records = opts.records || {};
     const stub = {
-      runState: { running: false, current: '', label: '', index: 0, count: 0, step: null, pending: [] },
       records: vi.fn(async () => new Map(Object.entries(records).map(([id, record]) => [id, { id, ...record }]))),
       verdict: vi.fn((record) => (record && verdicts[record.id]) || { verdict: 'ready', reason: '' }),
-      state: vi.fn(() => stub.runState),
-      press: vi.fn(async (_ids, onChange) => {
-        if (opts.during) await opts.during(stub, onChange);
-        onChange();
-        return { total: 1, ready: 1, waiting: 0, outcomes: [] };
-      }),
-      stop: vi.fn(),
+      state: vi.fn(() => ({ current: '' })),
       outcomeOf: vi.fn(() => 'ready'),
-      closing: vi.fn((_result, ids) => ({ areas: ids.map((id) => ({ id, outcome: 'ready' })), queue: '' })),
     };
     window.pwaDownloadsSyncAll = stub;
     return stub;
@@ -5551,20 +5347,21 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
     expect(window.pwaBasemapDownloads.syncArea).not.toHaveBeenCalled();
   });
 
-  it('paints the row a run is on with its step, its counts and a bar, and the rest as waiting', async () => {
+  it("paints the row its own Sync now is on with its step, its counts and a bar", async () => {
     seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
-    const stub = installSyncAll({});
-    stub.runState = {
-      running: true,
-      current: REGION_ID,
-      label: 'Syncing 1 of 2 areas',
-      index: 1,
-      count: 2,
-      step: { name: 'map', done: 212, total: 528 },
-      pending: ['custom-a1'],
-    };
+    installSyncAll({});
     await loadModule();
     openSheet();
+    await settle();
+    let finish;
+    window.pwaBasemapDownloads.syncArea.mockImplementationOnce((_id, onStage) => {
+      onStage('map', { done: 212, total: 528 });
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+
+    rowsById()[REGION_ID].querySelector('[data-downloads-sync]').click();
     await settle();
 
     const rows = rowsById();
@@ -5574,99 +5371,30 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
     expect(progress.querySelector('[data-row-progress-bar]').style.width).toBe('40%');
     expect(progress.querySelector('[data-row-progress-track]').getAttribute('aria-valuenow')).toBe('40');
     expect(rows['custom-a1'].querySelector('[data-row-progress]')).toBeNull();
-    expect(rows['custom-a1'].querySelector('[data-row-notice]').textContent).toBe('Waiting');
-    expect(
-      document.querySelector('#map-downloads-sheet [data-sync-all-state="running"]').textContent,
-    ).toBe('Syncing 1 of 2 areas');
+    finish({ tiles: 'ok', content: true });
+    await settle();
   });
 
   it('moves the counts in place as they change', async () => {
     seed({ 'basemap.regions': REGIONS });
-    const stub = installSyncAll({}, {
-      during: async (self, onChange) => {
-        self.runState = {
-          running: true,
-          current: REGION_ID,
-          label: 'Syncing 1 of 1 areas',
-          index: 1,
-          count: 1,
-          step: { name: 'terrain', done: 1, total: 4 },
-          pending: [],
-        };
-        onChange();
-        await settle();
-        self.runState = { ...self.runState, step: { name: 'terrain', done: 3, total: 4 } };
-        onChange({ progress: true });
-        self.seen = firstRowElement().querySelector('[data-row-progress-counts]').textContent;
-        self.runState = { running: false, current: '', label: '', index: 0, count: 0, step: null, pending: [] };
-      },
-    });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    document.querySelector('#map-downloads-sheet [data-downloads-sync-all]').click();
-    await settle();
-    await settle();
-
-    expect(stub.seen).toBe('3 of 4');
-  });
-
-  it('offers Stop while a run goes, and stops it', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    const stub = installSyncAll({});
-    stub.runState = { running: true, current: REGION_ID, label: 'Syncing 1 of 1 areas', index: 1, count: 1, step: null, pending: [] };
-    await loadModule();
-    openSheet();
-    await settle();
-
-    const stop = document.querySelector('#map-downloads-sheet [data-downloads-sync-stop]');
-    expect(stop.hidden).toBe(false);
-    stop.click();
-    expect(stub.stop).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides Stop with no run going', async () => {
-    seed({ 'basemap.regions': REGIONS });
     installSyncAll({});
     await loadModule();
     openSheet();
     await settle();
-
-    expect(document.querySelector('#map-downloads-sheet [data-downloads-sync-stop]').hidden).toBe(true);
-  });
-
-  it('says when the areas were last synced and how many did not finish, read from the records', async () => {
-    seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
-    const earlier = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const newest = new Date().toISOString();
-    // A fresh page over what the last sync stamped: nothing in memory.
-    installSyncAll({}, {
-      records: {
-        [REGION_ID]: withSteps([{ step: 'basemap', reason: 'network', ...STEP }], earlier),
-        'custom-a1': withSteps([], newest),
-      },
+    let seen = '';
+    window.pwaBasemapDownloads.syncArea.mockImplementationOnce(async (_id, onStage) => {
+      onStage('terrain', { done: 1, total: 4 });
+      await settle();
+      onStage('terrain', { done: 3, total: 4 });
+      seen = firstRowElement().querySelector('[data-row-progress-counts]').textContent;
+      return { tiles: 'ok', content: true };
     });
-    await import('../../static/js/cached_stamp_core.js');
-    await loadModule();
-    openSheet();
+
+    firstRowElement().querySelector('[data-downloads-sync]').click();
+    await settle();
     await settle();
 
-    const foot = document.querySelector('#map-downloads-sheet [data-downloads-sync-foot]');
-    expect(foot.hidden).toBe(false);
-    const when = window.pwaCachedStampCore.formatStamp(newest);
-    expect(foot.textContent).toBe(`Last synced ${when} · 1 area didn't finish`);
-  });
-
-  it('says nothing under Sync all for areas never synced', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({});
-    await import('../../static/js/cached_stamp_core.js');
-    await loadModule();
-    openSheet();
-    await settle();
-
-    expect(document.querySelector('#map-downloads-sheet [data-downloads-sync-foot]').hidden).toBe(true);
+    expect(seen).toBe('3 of 4');
   });
 });
 
@@ -5699,8 +5427,7 @@ describe('the inventory under a row (SNOW-1418)', () => {
     window.pwaDownloadsSyncAll = {
       records: vi.fn(async () => new Map(Object.entries(records))),
       verdict: vi.fn(() => ({ verdict: 'ready', reason: '' })),
-      state: vi.fn(() => ({ running: false, current: '', label: '' })),
-      press: vi.fn(),
+      state: vi.fn(() => ({ current: '' })),
       shortfall: vi.fn(() => ''),
     };
     window.pwaMapOverlayCache = {

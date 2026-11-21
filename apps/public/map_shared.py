@@ -13,6 +13,8 @@ The answers the map and an apps/public page must give identically:
 - ``map_beyond_switzerland_enabled`` — whether a request gets the winter
   map past the Swiss border (SNOW-1460): restyled OpenStreetMap, our relief
   and, with the 3D view, a 3D gate across the Alps.
+- ``map_beyond_switzerland_contours_enabled`` — whether that map also
+  traces contour lines past the border on the device (SNOW-1533).
 - ``trip_url_templates`` — the ``__UUID__`` / ``__TOKEN__`` URL templates a
   trip's geometry and page are composed from. The map renders them onto
   ``#map``, and the /offline/ page's Update composes an area's trips from
@@ -124,6 +126,24 @@ def map_beyond_switzerland_enabled(request: HttpRequest) -> bool:
 
     """
     return bool(waffle.flag_is_active(request, "map_beyond_switzerland"))
+
+
+def map_beyond_switzerland_contours_enabled(request: HttpRequest) -> bool:
+    """Whether the map past the border draws its contour lines (SNOW-1533).
+
+    Behind the ``map_beyond_switzerland_contours`` waffle flag, on for
+    everyone: a kill switch for the on-device contour tracing should it make
+    panning and zooming too slow in practice. The caller asks only inside
+    ``map_beyond_switzerland``, so the flag costs no lookup outside it.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        True when the map should load the contour workers and layers.
+
+    """
+    return bool(waffle.flag_is_active(request, "map_beyond_switzerland_contours"))
 
 
 def trip_url_templates() -> dict[str, Any]:
@@ -243,6 +263,9 @@ def offline_audit_context(request: HttpRequest, *, map_3d_view: bool) -> dict[st
             # what one updated from the map does. The sheet template
             # is the one `_map_embed.html` renders onto `#map`.
             "ratings": reverse("api:ratings"),
+            # SNOW-1529: and SLF's sub-levels, the feed the map's
+            # download warms beside the ratings.
+            "rating_subdivisions": reverse("api:rating_subdivisions"),
             "region_sheet": reverse(
                 "public:region_sheet_partial", kwargs={"region_id": "XX-0000"}
             ),

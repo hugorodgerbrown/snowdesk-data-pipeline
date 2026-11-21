@@ -1,0 +1,17 @@
+{% comment %}
+public/partials/_map_downloads_foot.html — the Downloads sheet's foot: the
+budget (public/partials/_map_downloads_budget.html), last above "Show on the
+map" (Hugo, 18 Nov 2026).
+
+Rendered by includes/_ugc_panel.html's ``foot_template``. It held "Download
+a region" (SNOW-1414) above the panel's own "Download an area" until Hugo
+took both out (18 Nov 2026): the header's + frames an area, and a region is
+downloaded from its own sheet. The sheet passes ``foot_replaces_add``, so
+the + is the one ``data-panel-add``.
+
+It held Sync all (SNOW-1420), its Stop and the "Last synced" line under
+them (SNOW-1487) until Hugo took those out too (19 Nov 2026): they took the
+room the list needed. Each row's "…" menu keeps its own Sync now, the one
+way to sync from this sheet.
+{% endcomment %}
+{% include "public/partials/_map_downloads_budget.html" %}

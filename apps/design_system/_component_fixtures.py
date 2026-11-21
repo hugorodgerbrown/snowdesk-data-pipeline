@@ -793,6 +793,14 @@ HOME_3D_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
         },
     },
+    {
+        "caption": "Past the Swiss border (map_beyond_switzerland): the Alps",
+        "solo": True,
+        "context": {
+            "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
+            "map_beyond_switzerland": True,
+        },
+    },
 )
 
 
@@ -2090,20 +2098,80 @@ TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
 # SNOW-1328: what moved in a region's bulletin since the day before.
 SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Moved",
+        "caption": "Up, problems came and went",
         "context": {
-            "heading": "Since Friday’s bulletin",
-            "sentences": [
-                "Up from Moderate (2).",
-                "Wind slab added on N, NE, E above 2,400 m.",
+            "heading": "Since Tuesday",
+            "direction": "up",
+            "summary": "Up from Considerable (3−).",
+            "previous_tile": {"max_rating": "considerable", "max_subdivision": "-"},
+            "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "rows": [
+                {
+                    "problem_type": "new_snow",
+                    "name": "New snow",
+                    "status": "new",
+                    "tag": "New",
+                },
+                {
+                    "problem_type": "persistent_weak_layers",
+                    "name": "Persistent weak layers",
+                    "status": "changed",
+                    "tag": "Conditions changed",
+                },
+                {
+                    "problem_type": "wet_snow",
+                    "name": "Wet snow",
+                    "status": "gone",
+                    "tag": "Gone",
+                },
+                {
+                    "problem_type": "wind_slab",
+                    "name": "Wind slab",
+                    "status": "gone",
+                    "tag": "Gone",
+                },
+            ],
+        },
+    },
+    {
+        "caption": "Down, level only",
+        "context": {
+            "heading": "Since Monday",
+            "direction": "down",
+            "summary": "Down from Considerable (3+).",
+            "previous_tile": {"max_rating": "considerable", "max_subdivision": "+"},
+            "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "rows": [],
+            "quiet_text": "No change to the problems.",
+        },
+    },
+    {
+        "caption": "Held, one problem changed",
+        "context": {
+            "heading": "Since Wednesday",
+            "direction": "held",
+            "summary": "Level held at Considerable (3).",
+            "previous_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "current_tile": {"max_rating": "considerable", "max_subdivision": "="},
+            "rows": [
+                {
+                    "problem_type": "persistent_weak_layers",
+                    "name": "Persistent weak layers",
+                    "status": "changed",
+                    "tag": "Conditions changed",
+                },
             ],
         },
     },
     {
         "caption": "Quiet",
         "context": {
-            "heading": "Since Friday’s bulletin",
-            "sentences": [],
+            "heading": "Since Friday",
+            "direction": "held",
+            "summary": "Level held at Moderate (2).",
+            "previous_tile": {"max_rating": "moderate", "max_subdivision": "+"},
+            "current_tile": {"max_rating": "moderate", "max_subdivision": "+"},
+            "rows": [],
             "quiet_text": "No change to the level or the problems.",
         },
     },
@@ -2592,7 +2660,7 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "Downloads panel (budget block in the header slot)",
+        "caption": "Downloads panel (budget block in the foot)",
         "context": {
             "title": "Downloads",
             "icon_template": "includes/_icon_downloads.html",
@@ -2602,10 +2670,8 @@ UGC_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
             ),
             # No section_label: this panel groups its rows under two
             # headings of its own, rendered from its rows template.
-            "header_template": "public/partials/_map_downloads_header.html",
+            "foot_template": "public/partials/_map_downloads_budget.html",
             "rows_template": "public/partials/_ugc_panel_demo_rows.html",
-            # SNOW-1414: the second way to add, above the panel's own button.
-            "foot_template": "public/partials/_map_downloads_add_region.html",
             "cta_label": "Download an area",
             "toggle_id": "component-library-ugc-panel-toggle-downloads",
         },
@@ -2870,17 +2936,12 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
 # attribute, so a broken rotation is a broken state read.
 
 # SNOW-1414: a UGC panel's outlined "add" button, extracted from
-# includes/_ugc_panel.html so the Downloads sheet's "Download a region" is
-# the same control rather than a second copy. `hook` names the data
-# attribute the owning module binds; the library binds neither.
+# includes/_ugc_panel.html. It carries `data-panel-add`, which the owning
+# module binds; the library binds nothing.
 PANEL_ADD_BUTTON_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "The panel's own add (data-panel-add)",
-        "context": {"label": "Download an area", "hook": "panel-add"},
-    },
-    {
-        "caption": "A second way to add, in a panel's foot (data-panel-add-region)",
-        "context": {"label": "Download a region", "hook": "panel-add-region"},
+        "context": {"label": "Add a place"},
     },
 )
 

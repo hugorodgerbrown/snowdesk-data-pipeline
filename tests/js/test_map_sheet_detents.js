@@ -1072,6 +1072,21 @@ describe('handing the height over to the next panel (Hugo, 25 Oct 2026)', () => 
     t.cb.open();
     expect(t.b.getAttribute('data-detent')).toBe('peek');
   });
+
+  // Hugo, 19 Nov 2026: Downloads opens fitted to its content, from a
+  // Saved tab switch too.
+  it('keeps its own initial detent when it marks `data-detent-initial-wins`', () => {
+    const t = twoPanels();
+    t.b.setAttribute('data-detent-initial', 'full');
+    t.b.setAttribute('data-detent-initial-wins', '');
+    // The reader had the first panel at HALF: a press past FULL wraps to PEEK.
+    t.a.querySelector('[data-sheet-handle]').click();
+    t.a.querySelector('[data-sheet-handle]').click();
+    expect(t.a.getAttribute('data-detent')).toBe('half');
+    window.MapSheet.handOff();
+    t.cb.open();
+    expect(t.b.getAttribute('data-detent')).toBe('full');
+  });
 });
 
 describe('one panel, new content (Hugo, 27 Oct 2026)', () => {

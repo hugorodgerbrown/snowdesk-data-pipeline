@@ -10,6 +10,12 @@ the same two answers, so they are stated once here:
   none is given, voted on by the resorts already there.
 * ``nearby_resorts`` — the resorts whose pin is within a radius of a point,
   nearest first, which the MCP create preview lists as likely duplicates.
+
+``validate_canton`` (SNOW-1509) is the one rule every path that creates or
+reclassifies a resort applies: the two above, ``import_resorts``, the admin
+form and the editor's pin-move rebind. ``Resort.canton`` is the Swiss canton,
+so a resort in Switzerland needs one and a resort anywhere else carries none
+— "FR" is Fribourg, never France.
 """
 
 from __future__ import annotations
@@ -17,6 +23,8 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass
+
+from django.core.exceptions import ValidationError
 
 from apps.regions.models import MicroRegion, Resort
 from track.geo import haversine_km
@@ -73,6 +81,38 @@ def canton_for_region(region: MicroRegion) -> str:
     # ``most_common`` keeps insertion order on ties; sorting first makes
     # the tie-break alphabetical and therefore reproducible.
     return Counter(sorted(cantons)).most_common(1)[0][0]
+
+
+def validate_canton(region: MicroRegion, canton: str) -> None:
+    """Refuse a canton that does not fit the country of the resort's region.
+
+    ``Resort.canton`` holds a Swiss canton code. A resort in Switzerland
+    needs one (the ``/resorts/`` index groups by it); a resort in Austria,
+    Italy or France must leave it blank, because any code it carried would
+    name a Swiss canton — "FR" is Fribourg — and its area is read from the
+    EAWS major region instead (``apps.regions.cantons.area_label``).
+
+    Args:
+        region: The region the resort is, or is about to be, in; its
+            ``subregion.major`` is read for the country.
+        canton: The canton the resort would store, possibly ``""``.
+
+    Raises:
+        ValidationError: A Swiss region with a blank canton, or a non-Swiss
+            region with any canton.
+
+    """
+    country = region.subregion.major.country.upper()
+    has_canton = bool(canton.strip())
+    if country == "CH" and not has_canton:
+        raise ValidationError(
+            f"{region.region_id} is in Switzerland, so the resort needs a canton."
+        )
+    if country != "CH" and has_canton:
+        raise ValidationError(
+            f"{region.region_id} is outside Switzerland, so the resort takes no "
+            f"canton (got {canton.strip()!r}); clear it."
+        )
 
 
 def nearby_resorts(

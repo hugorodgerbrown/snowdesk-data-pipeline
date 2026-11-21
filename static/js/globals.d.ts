@@ -144,34 +144,17 @@ interface Window {
     progressText(step: any, strings: Record<string, string>): string;
     STAGES: string[];
   };
-  /** static/js/map_downloads_sync_all.js — each Downloads row's offline answer and the sheet's Sync all (SNOW-1420). */
+  /** static/js/map_downloads_sync_all.js — each Downloads row's offline answer (SNOW-1420; Sync all removed 19 Nov 2026). */
   pwaDownloadsSyncAll: {
     records(): Promise<Map<string, Object>>;
     verdict(
       record: Object | undefined,
       now?: Date,
     ): { verdict: 'ready' | 'refresh' | 'open-map' | 'unknown'; reason: '' | 'conditions' | 'things' | 'terrain' };
-    /** SNOW-1487: `onChange({progress: true})` when only a stage's counts moved. */
-    press(areaIds: string[], onChange: (change?: { progress: boolean }) => void): Promise<Object | null>;
-    /** SNOW-1487: the area of how many it is on, its step and counts, and the areas still to come. */
-    state(): {
-      running: boolean;
-      current: string;
-      label: string;
-      index: number;
-      count: number;
-      step: { name: string; done: number | null; total: number | null } | null;
-      pending: string[];
-    };
-    /** SNOW-1487: stops the run in flight; the areas after it are skipped. */
-    stop(): void;
-    /** SNOW-1487: one `syncArea` answer in the closing toast's terms. */
+    /** SNOW-1416: the area a background sync is on, '' when none is. */
+    state(): { current: string };
+    /** SNOW-1487: one `syncArea` answer in the terms of the toast a row's Sync now ends on. */
     outcomeOf(answer: any): 'ready' | 'unfinished' | 'stopped' | 'absent';
-    /** SNOW-1487: every area a run was pressed over, with its outcome, and the queue line. */
-    closing(
-      result: Object | null,
-      areaIds: string[],
-    ): { areas: Array<{ id: string; outcome: string }>; queue: string };
   };
   /** static/js/downloads_restore_queue_core.js — the "Download all" queue's order and stop rules (SNOW-1140). */
   pwaDownloadsRestoreQueueCore: {
@@ -218,6 +201,8 @@ interface Window {
   };
   /** static/js/hatch_core.js — the downloaded-areas hatch image. */
   pwaHatchCore: any;
+  /** static/js/dot_core.js — the sub-level dot tile (SNOW-1529). */
+  pwaDotCore: any;
   /** static/js/map_viewport_core.js — stored-camera restore and clamping. */
   pwaViewportCore: any;
   /** static/js/slope_classes_core.js — the 30/35/40/45/50+ slope-class ramp. */
@@ -460,6 +445,12 @@ interface Window {
   pwaSwisstopoExtent: any;
   /** static/js/map_offline_basemap_core.js — when the map shows Swisstopo offline in place of the reader's map: offlineDecision, swapGuard, covers, SWISSTOPO_KEY (SNOW-1478). */
   pwaOfflineBasemapCore: any;
+  /** static/js/map_sprite_notice.js — the map's error handler; a failed sprite keeps the map (SNOW-1531). */
+  pwaMapSpriteNotice: {
+    isSpriteLoadError(error: unknown, sprite: unknown): boolean;
+    show(online: boolean): void;
+    attach(map: any, deps: { installFallback: () => void; isOnline?: () => boolean }): void;
+  };
   /** static/js/map_offline_basemap.js — the offline switch to Swisstopo inside a downloaded area on /map/ (SNOW-1478). */
   pwaOfflineBasemap?: {
     switched: () => boolean;
@@ -472,6 +463,8 @@ interface Window {
   pwaOsmClipCore: any;
   /** static/js/alpine_relief_core.js — our relief from the DEM tiles: terrarium, slopeAspect, hillshadePixel, rockPixel, eraseMask, paint, TUNING_DEFAULTS, normaliseTuning, tuningKey (SNOW-1460). */
   pwaAlpineReliefCore: any;
+  /** static/js/contour_core.js — contour lines traced from the DEM tiles past the border: parseUrl, demTile, interval, heights, stitch, isolines, labels, layers (SNOW-1533). Imported by contour_worker.js only. */
+  pwaContourCore: any;
   /** static/js/map_beyond_switzerland.js — the winter map past the border on /map/: splice(), and the relief's tune(values) / tuning() for the staff tuning panel (SNOW-1460). Absent off the flag. */
   pwaBeyondSwitzerland?: {
     splice: () => boolean;
@@ -499,10 +492,6 @@ interface Window {
   pwaBulletinsLayer: any;
   /** static/js/map_region_download.js — the region download bridge: start(regionId, options), estimate(regionId), refreshState(). */
   pwaRegionDownload: any;
-  /** static/js/map_region_pick_core.js — "Download a region"'s pure rules: STATES, barState, formatMb, refusalKind (SNOW-1414). */
-  pwaRegionPickCore: any;
-  /** static/js/map_region_pick.js — the "Download a region" task: open() / close() / isActive() (SNOW-1414). */
-  pwaRegionPick: any;
   /** static/js/share.js — mint a share link and hand it to the platform (SNOW-887). */
   pwaShare: {
     shareOrCopy(value: string, title?: string, kind?: string): Promise<string>;

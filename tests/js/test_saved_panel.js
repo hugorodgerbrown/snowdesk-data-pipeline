@@ -21,7 +21,10 @@
  *   - the report sheet holding a directly opened report form is not Saved;
  *   - the roundel for the Saved tab on show is the one `aria-expanded`, and
  *     a switch moves it: one roundel per tab (SNOW-1520), the binoculars
- *     for a direct report form too (SNOW-1516).
+ *     for a direct report form too (SNOW-1516);
+ *   - a tab switch never shrinks the sheet: the tallest height reached is
+ *     the next tab's min-height until Saved closes or the reader moves it
+ *     (Hugo, 18 Nov 2026).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -555,141 +558,99 @@ describe('the change event', () => {
   });
 });
 
-describe('the tabs fit their row (SNOW-1518)', () => {
-  /** The ResizeObserver stand-in, with what it was asked to watch. */
-  class FakeResizeObserver {
-    static last = null;
-
-    constructor(callback) {
-      this.callback = callback;
-      this.targets = [];
-      FakeResizeObserver.last = this;
-    }
-
-    observe(el) {
-      this.targets.push(el);
-    }
-
-    unobserve(el) {
-      this.targets = this.targets.filter((t) => t !== el);
-    }
-
-    /** Report a change of size on every watched row. */
-    fire() {
-      this.callback(this.targets.map((target) => ({ target })));
-    }
+describe('a tab switch never shrinks the sheet (Hugo, 18 Nov 2026)', () => {
+  /** Give a sheet a standing height, as layout would. */
+  function stand(id, height) {
+    vi.spyOn($(id), 'getBoundingClientRect').mockReturnValue({ height });
   }
+  const floorOf = (id) => $(id).style.minHeight;
 
-  /**
-   * Put a tab row in `sheetId`, the tabs `track` wide with the checked
-   * name shown and the fieldset `room` wide; jsdom lays nothing out.
-   * `seen` records, per measurement, whether the name was hidden then.
-   */
-  function tabRow(sheetId, { track, room }) {
-    $(sheetId).insertAdjacentHTML(
-      'beforeend',
-      `<div data-saved-tab-row>
-         <fieldset data-saved-tabs><div data-saved-tabs-track></div></fieldset>
-         <button data-panel-add></button>
-       </div>`,
-    );
-    const row = $(sheetId).querySelector('[data-saved-tab-row]');
-    const sizes = { track, room, seen: [] };
-    Object.defineProperty(row.querySelector('[data-saved-tabs-track]'), 'offsetWidth', {
-      configurable: true,
-      get: () => {
-        sizes.seen.push(row.hasAttribute('data-tabs-tight'));
-        return sizes.track;
-      },
-    });
-    Object.defineProperty(row.querySelector('[data-saved-tabs]'), 'clientWidth', {
-      configurable: true,
-      get: () => sizes.room,
-    });
-    return { row, sizes };
-  }
-
-  beforeEach(() => {
-    FakeResizeObserver.last = null;
-    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('marks the row tight when the tabs, named, are wider than its room', async () => {
-    // iPhone SE, Downloads: 291px of tabs in 154px beside the + and "…".
+  it('holds the next tab at the height the last one stood at', async () => {
     await load();
-    const { row } = tabRow('favourite-sheet', { track: 291, room: 154 });
-    star().click();
+    openRemembered();
+    stand('favourite-sheet', 420);
+    choose('favourite-sheet', 'trips');
     await tick();
-    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+    expect($('trips-sheet').hidden).toBe(false);
+    expect(floorOf('trips-sheet')).toBe('420px');
   });
 
-  it('leaves the name shown when the row has room', async () => {
+  it('keeps the tallest height reached across several switches', async () => {
     await load();
-    const { row } = tabRow('favourite-sheet', { track: 214, room: 214 });
-    star().click();
-    await tick();
-    expect(row.hasAttribute('data-tabs-tight')).toBe(false);
-  });
-
-  it('follows the row as its width changes, measured with the name shown', async () => {
-    await load();
-    const { row, sizes } = tabRow('favourite-sheet', { track: 260, room: 300 });
-    star().click();
-    await tick();
-    expect(FakeResizeObserver.last.targets).toEqual([row]);
-    expect(row.hasAttribute('data-tabs-tight')).toBe(false);
-
-    sizes.room = 224;
-    FakeResizeObserver.last.fire();
-    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
-
-    // Measured with the name shown again, so it does not flip back.
-    sizes.seen = [];
-    FakeResizeObserver.last.fire();
-    expect(sizes.seen).toEqual([false]);
-    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
-
-    sizes.room = 320;
-    FakeResizeObserver.last.fire();
-    expect(row.hasAttribute('data-tabs-tight')).toBe(false);
-  });
-
-  it('fits the row of the tab switched to, and lets the old one go', async () => {
-    await load();
-    const places = tabRow('favourite-sheet', { track: 200, room: 250 });
-    star().click();
-    await tick();
-    window.pwaRoutesSheet.open.mockImplementation(() => {
-      $('route-sheet').removeAttribute('hidden');
-    });
-    const routes = tabRow('route-sheet', { track: 291, room: 224 });
+    openRemembered();
+    stand('favourite-sheet', 420);
     choose('favourite-sheet', 'routes');
     await tick();
+    stand('route-sheet', 300);
+    choose('route-sheet', 'trips');
     await tick();
-    expect(routes.row.hasAttribute('data-tabs-tight')).toBe(true);
-    expect(FakeResizeObserver.last.targets).toEqual([routes.row]);
-    expect(places.row.isConnected).toBe(false);
+    expect(floorOf('trips-sheet')).toBe('420px');
   });
 
-  it('fits a row whose body lands after the sheet opened', async () => {
+  it('never holds a tab past its own max-height', async () => {
     await load();
-    star().click();
+    openRemembered();
+    stand('favourite-sheet', 900);
+    $('trips-sheet').style.maxHeight = '600px';
+    choose('favourite-sheet', 'trips');
     await tick();
-    const { row } = tabRow('favourite-sheet', { track: 291, room: 224 });
-    await tick();
-    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+    expect(floorOf('trips-sheet')).toBe('600px');
   });
 
-  it('still fits on open where there is no ResizeObserver', async () => {
-    vi.stubGlobal('ResizeObserver', undefined);
+  it('caps the height again when only the viewport height shrinks', async () => {
     await load();
-    const { row } = tabRow('favourite-sheet', { track: 291, room: 224 });
-    star().click();
+    openRemembered();
+    stand('favourite-sheet', 500);
+    choose('favourite-sheet', 'trips');
     await tick();
-    expect(row.hasAttribute('data-tabs-tight')).toBe(true);
+    expect(floorOf('trips-sheet')).toBe('500px');
+    $('trips-sheet').style.maxHeight = '400px';
+    window.dispatchEvent(new Event('resize'));
+    expect(floorOf('trips-sheet')).toBe('400px');
+  });
+
+  it('lets the height go when Saved closes', async () => {
+    await load();
+    openRemembered();
+    stand('favourite-sheet', 420);
+    choose('favourite-sheet', 'trips');
+    await tick();
+    window.pwaSavedPanel.close();
+    await tick();
+    expect(floorOf('trips-sheet')).toBe('');
+    window.pwaSavedPanel.openAt('routes');
+    await tick();
+    expect(floorOf('route-sheet')).toBe('');
+  });
+
+  it('lets the height go when the reader drags the sheet', async () => {
+    await load();
+    openRemembered();
+    stand('favourite-sheet', 420);
+    choose('favourite-sheet', 'trips');
+    await tick();
+    $('trips-sheet').setAttribute('data-sheet-dragging', '');
+    await tick();
+    expect(floorOf('trips-sheet')).toBe('');
+  });
+
+  it('lets the height go when the handle steps the detent', async () => {
+    await load();
+    // As map_sheet.js does: the detent is written inside the open.
+    const opening = window.pwaTripsSheet.open;
+    window.pwaTripsSheet.open = vi.fn(() => {
+      opening();
+      $('trips-sheet').setAttribute('data-detent', 'half');
+    });
+    openRemembered();
+    $('favourite-sheet').setAttribute('data-detent', 'half');
+    stand('favourite-sheet', 420);
+    choose('favourite-sheet', 'trips');
+    await tick();
+    await tick();
+    expect(floorOf('trips-sheet')).toBe('420px');
+    $('trips-sheet').setAttribute('data-detent', 'peek');
+    await tick();
+    expect(floorOf('trips-sheet')).toBe('');
   });
 });

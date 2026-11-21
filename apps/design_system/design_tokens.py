@@ -2493,9 +2493,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Since strip",
         description=(
             "What moved in a region's bulletin since the day before, at the "
-            "top of the region body (SNOW-1328): a quiet eyebrow and the "
-            "movements in the bulletin alert's own words, or one line when "
-            "nothing moved."
+            "top of the region body (SNOW-1328), as a ledger: the direction "
+            "and both days' danger tiles in the header, then one row per "
+            "problem that came, changed or went, with its EAWS icon and a "
+            "tag. It points at the bulletin below and never restates "
+            "aspects or elevations. One line when nothing moved."
         ),
         kind="components",
         partial="includes/_since_strip.html",
@@ -2678,13 +2680,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "A UGC panel's full-width outlined add button (SNOW-658), its "
             "own partial since SNOW-1414. includes/_ugc_panel.html renders "
-            "one at every panel's foot, hooked by data-panel-add; the "
-            "Downloads sheet renders a second above it through the panel's "
-            "foot_template, 'Download a region', hooked by "
-            "data-panel-add-region, so the two ways to add are one control "
-            "with two hooks rather than two copies of its classes and "
-            "glyph. Disabled styling is built in: the Downloads sheet "
-            "disables both offline."
+            "one at the foot of a panel outside Saved, hooked by "
+            "data-panel-add; a Saved tab's add is the + beside its tabs. "
+            "Disabled styling is built in."
         ),
         kind="components",
         partial="includes/_panel_add_button.html",

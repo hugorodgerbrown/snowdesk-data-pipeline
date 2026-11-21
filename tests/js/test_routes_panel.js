@@ -1122,8 +1122,9 @@ describe('sharing a row (SNOW-764)', () => {
   // same property every window.pwa* bridge has). The platform APIs
   // underneath it are stubbed instead, which has the better property of
   // exercising the real helper — the branch that must NOT copy after a
-  // cancelled sheet is the one worth testing end to end.
-  const realNavigator = window.navigator;
+  // cancelled sheet is the one worth testing end to end. jsdom's
+  // `navigator` is a getter-only accessor, so it is swapped with
+  // vi.stubGlobal (undone by vi.unstubAllGlobals), never by assignment.
 
   /** Install a navigator with the given share/clipboard behaviour.
    *
@@ -1131,11 +1132,11 @@ describe('sharing a row (SNOW-764)', () => {
    * @returns {void}
    */
   function stubNavigator(parts) {
-    window.navigator = Object.assign({ onLine: true }, parts);
+    vi.stubGlobal('navigator', Object.assign({ onLine: true }, parts));
   }
 
   afterEach(() => {
-    window.navigator = realNavigator;
+    vi.unstubAllGlobals();
   });
 
   /** Put one owned row, carrying a Share control, into the open panel.

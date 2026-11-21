@@ -308,34 +308,6 @@ def test_network_menu_holds_no_areas_and_no_sync() -> None:
 
 
 @pytest.mark.django_db
-def test_sync_sentences_are_in_the_strings_template() -> None:
-    """The sentences that carry a number are worded whole, server-side.
-
-    SNOW-1420 moved them, with Sync all, to the map's Downloads sheet.
-    """
-    body = Client().get("/map/").content.decode("utf-8")
-    strings = body.split('id="downloads-sync-all-strings-template"', 1)[1].split(
-        "</template>", 1
-    )[0]
-    for key in (
-        "ready-running",
-        "ready-progress",
-        "ready-all",
-        "ready-all-one",
-        "ready-some",
-        "queue-waiting",
-        "queue-waiting-one",
-        "sync-stage-map",
-        "sync-stage-bulletins",
-        "sync-stage-weather",
-        "sync-stage-things",
-    ):
-        assert f'data-string="{key}"' in strings
-    assert "Syncing… (%(n)s of %(total)s)" in strings
-    assert "area-bulletins-from" not in strings
-
-
-@pytest.mark.django_db
 def test_the_journey_core_loads_before_the_network_menu_script() -> None:
     """The per-area verdict's core is loaded on every page.
 

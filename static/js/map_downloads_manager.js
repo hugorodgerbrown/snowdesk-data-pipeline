@@ -360,26 +360,20 @@
     // action: a row cloned from a <template> has no name until buildRow
     // fills it.
     'sync-row-label': 'Sync %(name)s now',
-    // SNOW-1487: the toast a sync ends on, one clause per area, in place
+    // SNOW-1487: the toast a row's sync ends on, naming the area, in place
     // of SNOW-951's one "couldn't be brought up to date" — see
     // `syncOutcomeToast`.
     'sync-done-ready': '%(name)s: up to date',
     'sync-done-unfinished': "%(name)s: didn't finish",
     'sync-done-stopped': '%(name)s: stopped',
     'sync-done-absent': '%(name)s: download it again',
-    // SNOW-1487: the line under Sync all — see `paintSyncFoot`.
-    'sync-foot': 'Last synced %(when)s',
-    'sync-foot-unfinished-one': "Last synced %(when)s · 1 area didn't finish",
-    'sync-foot-unfinished': "Last synced %(when)s · %(count)s areas didn't finish",
-    // SNOW-1487: the row a sync is on, and the rows still to come — see
-    // `paintRowProgress`.
+    // SNOW-1487: the row a sync is on — see `paintRowProgress`.
     'row-step-map': 'Saving the map',
     'row-step-terrain': 'Saving terrain',
     'row-step-bulletins': 'Saving bulletins',
     'row-step-weather': 'Saving weather',
     'row-step-things': 'Saving your trips and pins',
     'row-step-counts': '%(done)s of %(total)s',
-    'row-waiting': 'Waiting',
     // SNOW-1487: the notice under a row whose last sync could not add the
     // Swiss map or the terrain data — see `paintStepNotices`.
     'step-part-basemap': 'The Swiss map',
@@ -492,17 +486,8 @@
     // SNOW-634: [data-panel-add]'s offline refusal.
     'add-offline': "You're offline — connect to download a new area.",
     'sync-offline': 'Syncing needs a connection.',
-    // SNOW-637: the same refusal as the disabled trigger's own label — the
-    // toast above is phrased as a reply to a tap, which reads wrong on a
-    // control nobody has touched yet.
-    'add-disabled': 'Downloading needs a connection',
-    // SNOW-749: the same pair again for the signed-out refusal. Two more
-    // strings rather than reusing the offline pair, because the reason is
-    // different and the remedy is different — one waits for a signal, the
-    // other is one tap away — and a control that says the wrong thing about
-    // why it will not run is worse than one that says nothing.
+    // SNOW-749: the signed-out refusal, a reply to a tap on the +.
     'add-signin': 'Sign in to download a new area.',
-    'add-signin-disabled': 'Downloading needs an account',
     // SNOW-658: the rename PROMPT's copy is gone with the prompt — the
     // inline editor's aria-label is server-rendered on the row itself.
     // Only the failure line is still written from here. The default
@@ -1272,123 +1257,23 @@
     );
     if (select) renderBudgetOptions(select, chosenMb);
 
-    // SNOW-637: offline-integrity for the add-trigger. Listing and deleting
-    // what is already stored needs no connection, but STARTING a download
-    // does, so the control is disabled and relabelled rather than left live
-    // to fail on tap — the disabled-but-visible treatment
-    // map_layer_sync_status.js already established for uncached rows
-    // offline, not a second one.
-    //
-    // Applied here rather than bound once at init because the body is
-    // re-cloned from its <template> on every render (see the module
-    // header), which discards anything bound to the previous copy. Only the
-    // offline branch needs writing for the same reason: the next render
-    // starts from a pristine clone, so coming back online restores the
-    // enabled control and its original label without an else.
-    //
-    // SNOW-749 adds the signed-out branch alongside it, and puts it FIRST:
-    // a signed-out visitor with no connection cannot download for two
-    // reasons, and the account is the one they can act on now. Unlike the
-    // offline branch this one is NOT disabled — the control stays live and
-    // its tap goes to sign-in, because a gate the visitor can pass is an
-    // affordance, not a dead end. Only the label changes.
-    //
-    // SNOW-1414: the "Download a region" trigger is disabled offline with
-    // it, and stays visible for the same reason. It keeps its own label:
-    // the custom area's relabel, directly under it, already says why, and
-    // one sentence is enough.
-    // SNOW-1518: the + beside the Saved tabs carries `data-panel-add` too.
-    // It is disabled with the foot's button and keeps its glyph: only the
-    // foot's labelled button is relabelled.
-    const addButton = sheet.querySelector('[data-panel-foot] [data-panel-add]');
+    // SNOW-637: offline-integrity for the add-trigger, the + beside the
+    // Saved tabs (SNOW-1518; the sheet's one add since Hugo took the foot's
+    // "Download a region" and "Download an area" out, 18 Nov 2026).
+    // Listing and deleting what is stored needs no connection, but STARTING
+    // a download does, so the + is disabled rather than left live to fail
+    // on tap, and keeps its glyph. Applied on every render because the body
+    // is re-cloned from its <template> each time, so coming back online
+    // starts from an enabled clone with no else. Signed out it stays live:
+    // its tap goes to sign-in (SNOW-749), a gate the visitor can pass.
     const headerAdd = sheet.querySelector('[data-saved-tab-row] [data-panel-add]');
-    const regionButton = sheet.querySelector('[data-panel-add-region]');
-    if (addButton && NEEDS_SIGNIN) {
-      addButton.textContent = STRINGS['add-signin-disabled'] || '';
-    } else if (!networkInUse()) {
-      for (const button of [addButton, headerAdd, regionButton]) {
-        if (!button) continue;
-        button.setAttribute('disabled', '');
-        // Alongside the native property, not instead of it: `disabled` is
-        // what stops the click, `aria-disabled` is what a screen reader
-        // announces before the user reaches for it.
-        button.setAttribute('aria-disabled', 'true');
-      }
-      if (addButton) addButton.textContent = STRINGS['add-disabled'] || '';
+    if (headerAdd && !NEEDS_SIGNIN && !networkInUse()) {
+      headerAdd.setAttribute('disabled', '');
+      // Alongside the native property, not instead of it: `disabled` is
+      // what stops the click, `aria-disabled` is what a screen reader
+      // announces before the user reaches for it.
+      headerAdd.setAttribute('aria-disabled', 'true');
     }
-
-    paintSyncAll(rows);
-  }
-
-  /**
-   * SNOW-1420: the foot's Sync all — every area on this device, one at a
-   * time (`map_downloads_sync_all.js`).
-   *
-   * Hidden with nothing on this device to sync. Disabled while a run is
-   * going and while the app is not using the network — disabled rather
-   * than hidden, because a control that vanishes offline reads as a bug —
-   * with the run's progress as its label while it runs.
-   *
-   * @param {Array<{id: string, onDevice?: boolean, orphaned?: boolean}>} rows
-   * @returns {void}
-   */
-  function paintSyncAll(rows) {
-    const button = /** @type {HTMLButtonElement|null} */ (
-      sheet.querySelector('[data-downloads-sync-all]')
-    );
-    if (!button) return;
-    const syncAll = window.pwaDownloadsSyncAll;
-    const ids = syncableIds(rows);
-    button.hidden = !syncAll || ids.length === 0;
-    const state = syncAll ? syncAll.state() : { running: false, label: '' };
-    button.disabled = state.running || !networkInUse();
-    const idle = button.querySelector('[data-sync-all-state="idle"]');
-    const running = button.querySelector('[data-sync-all-state="running"]');
-    if (idle) idle.classList.toggle('hidden', state.running);
-    if (running) {
-      running.classList.toggle('hidden', !state.running);
-      if (state.running && state.label) running.textContent = state.label;
-    }
-    // SNOW-1487: Stop, while it runs.
-    const stop = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-downloads-sync-stop]'));
-    if (stop) stop.hidden = button.hidden || !state.running;
-    paintSyncFoot(rows, button.hidden || state.running);
-  }
-
-  /**
-   * SNOW-1487: the line under Sync all — when the areas on this device
-   * were last synced (the newest `verified.at`) and how many of them did
-   * not finish (a non-empty `verified.steps`). Read from the records, so
-   * it says the same after a reload; hidden while a run is going, and
-   * with nothing synced yet.
-   *
-   * @param {Array<{id: string, onDevice?: boolean, orphaned?: boolean}>} rows
-   * @param {boolean} hide
-   * @returns {void}
-   */
-  function paintSyncFoot(rows, hide) {
-    const foot = /** @type {HTMLElement|null} */ (sheet.querySelector('[data-downloads-sync-foot]'));
-    if (!foot) return;
-    const stamp = window.pwaCachedStampCore;
-    let newest = '';
-    let unfinished = 0;
-    for (const id of syncableIds(rows)) {
-      const record = /** @type {any} */ (areaRecords.get(id));
-      const verified = record && record.verified;
-      if (!verified || typeof verified.at !== 'string') continue;
-      if (Date.parse(verified.at) > (Date.parse(newest) || 0)) newest = verified.at;
-      if (Array.isArray(verified.steps) && verified.steps.length > 0) unfinished += 1;
-    }
-    const when = newest && stamp ? stamp.formatStamp(newest) : '';
-    foot.hidden = hide || !when;
-    if (foot.hidden) {
-      foot.textContent = '';
-      return;
-    }
-    let key = 'sync-foot';
-    if (unfinished === 1) key = 'sync-foot-unfinished-one';
-    else if (unfinished > 1) key = 'sync-foot-unfinished';
-    foot.textContent = interpolate(STRINGS[key], { when: when, count: unfinished });
   }
 
   /**
@@ -1417,89 +1302,22 @@
   }
 
   /**
-   * SNOW-1487: the toast a sync ends on — each area by name, with how it
-   * went ("Verbier: up to date. Zermatt: didn't finish"), then the queue
-   * line when edits are still waiting.
+   * SNOW-1487: the toast a row's sync ends on — the area by name, with how
+   * it went ("Zermatt: didn't finish").
    *
-   * @param {Array<{id: string, outcome: string}>} areas
-   * @param {string} [queue]
+   * @param {string} id
+   * @param {string} outcome
    * @returns {string}
    */
-  function syncOutcomeToast(areas, queue) {
-    const parts = areas
-      .map((area) => interpolate(STRINGS['sync-done-' + area.outcome] || '', { name: listedLabel(area.id) }))
-      .filter(Boolean);
-    if (queue) parts.push(queue);
-    return parts.join('. ');
+  function syncOutcomeToast(id, outcome) {
+    return interpolate(STRINGS['sync-done-' + outcome] || '', { name: listedLabel(id) });
   }
 
-  /**
-   * SNOW-1420: the bucket ids Sync all runs over — every row on this
-   * device with a record to sync, in the sheet's order.
-   *
-   * @param {Array<{id: string, onDevice?: boolean, orphaned?: boolean}>} rows
-   * @returns {Array<string>}
-   */
-  function syncableIds(rows) {
-    return rows.filter((row) => row.onDevice !== false && !row.orphaned).map((row) => row.id);
-  }
-
-  // SNOW-1420: the rows the last render listed, for Sync all's press —
-  // the delegated click handler sees a cloned button, not the rows.
+  // SNOW-1420: the rows the last render listed, for the name a sync's
+  // toast gives an area — the delegated click handler sees a cloned
+  // button, not the rows.
   /** @type {Array<Object>} */
   var listedRows = [];
-
-  /**
-   * SNOW-1420: Sync all pressed.
-   *
-   * Refused offline with the same toast every other fetching control on
-   * this sheet gives. The sheet repaints after every step, so the row
-   * being synced shows it; a run that left any area short says so once,
-   * in a toast, when it ends.
-   *
-   * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was Sync all.
-   */
-  function _handleSyncAllClick(event) {
-    const target = /** @type {HTMLElement} */ (event.target);
-    if (!target || !target.closest || !target.closest('[data-downloads-sync-all]')) return false;
-    const syncAll = window.pwaDownloadsSyncAll;
-    if (!syncAll) return true;
-    if (!networkInUse()) {
-      window.MapSheet?.toast(STRINGS['sync-offline']);
-      return true;
-    }
-    const ids = syncableIds(listedRows);
-    if (ids.length === 0) return true;
-    // SNOW-1487: a move of the counts alone repaints the row it is on.
-    const onChange = (/** @type {any} */ change) => {
-      if (change && change.progress) repaintRowProgress();
-      else render();
-    };
-    syncAll.press(ids, onChange).then((result) => {
-      if (result && typeof syncAll.closing === 'function') {
-        const closing = syncAll.closing(result, ids);
-        const text = syncOutcomeToast(closing.areas, closing.queue);
-        if (text) window.MapSheet?.toast(text);
-      }
-      window.pwaLayerSyncStatus?.refresh();
-      window.pwaRegionDownload?.refreshState();
-    });
-    return true;
-  }
-
-  /**
-   * SNOW-1487: Stop, under Sync all while it runs.
-   *
-   * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was Stop.
-   */
-  function _handleSyncStopClick(event) {
-    const target = /** @type {HTMLElement} */ (event.target);
-    if (!target || !target.closest || !target.closest('[data-downloads-sync-stop]')) return false;
-    window.pwaDownloadsSyncAll?.stop?.();
-    return true;
-  }
 
   /**
    * SNOW-1487: the remedy on a row's step notice — Try again or Carry on
@@ -1771,8 +1589,6 @@
     'open-map': 'bg-sync-blocked',
     unknown: 'bg-sync-off',
     running: 'bg-accent animate-pulse',
-    // SNOW-1487: a row Sync all has still to reach.
-    waiting: 'bg-sync-off',
     // 12 Nov 2026: a download that did not finish. Amber and no reason
     // line: "Incomplete" on the meta line says it (Hugo).
     incomplete: 'bg-sync-partial',
@@ -1802,19 +1618,14 @@
     // A shell cached before SNOW-1420 has no verdict module: no answer,
     // rather than a "Not checked yet" nothing on that page can change.
     if (!syncAll) return null;
-    const state = syncAll.state();
-    if (syncing.has(row.id) || state.current === row.id) {
+    // Its own Sync now, or the background sync (SNOW-1416), is on it.
+    if (syncing.has(row.id) || syncAll.state().current === row.id) {
       return { verdict: 'running', reason: '' };
-    }
-    // SNOW-1487: a row Sync all has still to reach says so.
-    if (state.running && Array.isArray(state.pending) && state.pending.indexOf(row.id) >= 0) {
-      return { verdict: 'waiting', reason: '' };
     }
     return syncAll.verdict(areaRecords.get(row.id));
   }
 
-  // SNOW-1487: the stage and counts a single row's own Sync now is on, by
-  // area id. Sync all keeps its own (`pwaDownloadsSyncAll.state().step`).
+  // SNOW-1487: the stage and counts a row's own Sync now is on, by area id.
   /** @type {Map<string, {name: string, done: (number|null), total: (number|null)}>} */
   var rowSteps = new Map();
 
@@ -1826,9 +1637,6 @@
    * @returns {{name: string, done: (number|null), total: (number|null)}|null}
    */
   function rowStep(id) {
-    const syncAll = window.pwaDownloadsSyncAll;
-    const state = syncAll ? syncAll.state() : null;
-    if (state && state.running && state.current === id && state.step) return state.step;
     return rowSteps.get(id) || null;
   }
 
@@ -1921,7 +1729,7 @@
     );
     const notice = fragment.querySelector('[data-row-notice]');
     if (!template || !notice || !answer) return;
-    if (answer.verdict === 'running' || answer.verdict === 'waiting') return;
+    if (answer.verdict === 'running') return;
     const record = /** @type {any} */ (areaRecords.get(row.id));
     const steps = record && record.verified && Array.isArray(record.verified.steps) ? record.verified.steps : [];
     let after = notice;
@@ -1981,7 +1789,6 @@
     if (!notice) return;
     let key =
       answer.verdict === 'refresh' ? `area-reason-${answer.reason}` : `area-status-${answer.verdict}`;
-    if (answer.verdict === 'waiting') key = 'row-waiting';
     notice.textContent = answer.verdict === 'incomplete' ? '' : STRINGS[key] || '';
     notice.classList.toggle('hidden', !notice.textContent);
     // A yes has no visible line; a screen reader still hears it.
@@ -3012,23 +2819,6 @@
       copyOfflineReport();
       return;
     }
-    // SNOW-1414: "Download a region" — the same two gates as the custom
-    // area below, then the pick task (static/js/map_region_pick.js).
-    if (target.closest('[data-panel-add-region]')) {
-      if (NEEDS_SIGNIN) {
-        window.MapSheet.toast(STRINGS['add-signin']);
-        goToSignIn();
-        return;
-      }
-      if (!networkInUse()) {
-        window.MapSheet.toast(STRINGS['add-offline']);
-        return;
-      }
-      if (!window.pwaRegionPick) return;
-      close();
-      window.pwaRegionPick.open();
-      return;
-    }
     const addButton = target.closest('[data-panel-add]');
     if (addButton) {
       // SNOW-749: the account gate, before the connection one. Both are
@@ -3073,8 +2863,6 @@
       return;
     }
     if (_handleDownloadAllClick(event)) return;
-    if (_handleSyncAllClick(event)) return;
-    if (_handleSyncStopClick(event)) return;
     if (_handleStepRemedyClick(event)) return;
     if (_handleSyncClick(event)) return;
     if (_handleDownloadHereClick(event)) return;
@@ -3197,7 +2985,7 @@
       // established", and reporting either as a success is the false
       // all-clear the whole control exists to avoid (SNOW-951 review).
       const outcome = syncOutcome(result || null);
-      if (outcome !== 'ready') window.MapSheet?.toast(syncOutcomeToast([{ id: areaId, outcome: outcome }]));
+      if (outcome !== 'ready') window.MapSheet?.toast(syncOutcomeToast(areaId, outcome));
       // Re-render either way, from real cache state and the record as it
       // stands now — a run that half landed has still changed what is on
       // disk, and the row must say what is true now rather than what it
@@ -3289,12 +3077,8 @@
    * @returns {string} A key of `STRINGS`.
    */
   function _downloadHereMessage(reason) {
-    // SNOW-1414: the decision is shared with "Download a region"
-    // (pwaRegionPickCore.refusalKind); the strings stay this sheet's own.
-    const core = self.pwaRegionPickCore;
-    const kind = core ? core.refusalKind({ started: false, reason: reason }) : null;
-    if (kind === 'busy') return 'download-here-busy';
-    if (kind === 'already') return 'download-here-already';
+    if (reason === 'busy') return 'download-here-busy';
+    if (reason === 'done' || reason === 'incomplete') return 'download-here-already';
     return 'download-here-failed';
   }
 

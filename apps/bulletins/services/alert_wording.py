@@ -21,8 +21,9 @@ The rules:
   place the person follows with its level, problems and provider, which is
   where the detail lives.
 - **The full sentences live on the pages.** :func:`change_sentences` writes
-  every move ("Wind slab added on N, NE, E above 2,400 m.") for the since strip,
-  and :func:`trend` the level's move for the landing page. Problem names and
+  every move ("Wind slab added on N, NE, E above 2,400 m."); the since strip
+  reads its level sentence as the screen-reader summary of its tiles, and
+  :func:`trend` writes the level's move for the landing page. Problem names and
   level words come from ``day_summary.py`` so they read as the bulletin page
   does.
 

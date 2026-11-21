@@ -158,6 +158,23 @@ class TestDefaultsReachThePage:
         assert _attribute(html, "data-default-boundary") == "l1"
         assert _attribute(html, "data-default-opacity-step") == "0.25"
 
+    def test_sublevel_dot_settings_render(self, client: Client) -> None:
+        """SNOW-1529: the dots' share of the fill and radius, 0.25 and 1.25."""
+        html = _page(client)
+
+        assert _attribute(html, "data-sublevel-dot-fraction") == "0.25"
+        assert _attribute(html, "data-sublevel-dot-radius") == "1.25"
+
+    @override_settings(
+        MAP_SUBLEVEL_DOT_FRACTION=0.5, MAP_SUBLEVEL_DOT_RADIUS=2.0, LANGUAGE_CODE="de"
+    )
+    def test_configured_sublevel_dots_render_unlocalised(self, client: Client) -> None:
+        """A configured value reaches the page with a point, under any locale."""
+        html = _page(client)
+
+        assert _attribute(html, "data-sublevel-dot-fraction") == "0.5"
+        assert _attribute(html, "data-sublevel-dot-radius") == "2.0"
+
     @override_settings(MAP_DEFAULT_OVERLAYS=[], MAP_DEFAULT_BOUNDARY="")
     def test_empty_configuration_renders_empty(self, client: Client) -> None:
         """Empty is a configuration — no provider on, no boundary drawn.
@@ -317,6 +334,18 @@ class TestValidation:
         """``l3`` has no row and no storage key — it is not a tier to open on."""
         with pytest.raises(ImproperlyConfigured, match="MAP_DEFAULT_BOUNDARY"):
             self._reload_settings(MAP_DEFAULT_BOUNDARY="l3")
+
+    @pytest.mark.parametrize("value", ["0", "1.5", "-0.25"])
+    def test_a_dot_fraction_outside_zero_to_one_raises(self, value: str) -> None:
+        """The sub-level dots' share of the fill is above 0 and at most 1."""
+        with pytest.raises(ImproperlyConfigured, match="MAP_SUBLEVEL_DOT_FRACTION"):
+            self._reload_settings(MAP_SUBLEVEL_DOT_FRACTION=value)
+
+    @pytest.mark.parametrize("value", ["0.25", "2.5"])
+    def test_a_dot_radius_outside_half_to_two_raises(self, value: str) -> None:
+        """Smaller than 0.5px vanishes; larger than 2px runs into the next dot."""
+        with pytest.raises(ImproperlyConfigured, match="MAP_SUBLEVEL_DOT_RADIUS"):
+            self._reload_settings(MAP_SUBLEVEL_DOT_RADIUS=value)
 
     def test_an_off_scale_opacity_step_raises(self) -> None:
         """0.37 is not a step, and snapping it silently is worse than failing."""

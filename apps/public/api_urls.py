@@ -45,6 +45,13 @@ urlpatterns = [
     # SNOW-239: unified ratings endpoint. Replaces today-summaries + season-ratings.
     # Accepts optional ?d=YYYY-MM-DD and ?country=ch|fr|at|it filters.
     path("ratings/", map_api.ratings, name="ratings"),
+    # SNOW-1529: SLF's sub-levels (3-, 3=, 3+) for the danger map, the same
+    # filters as ratings/. Its own feed so ratings/'s int shape stays put.
+    path(
+        "rating-subdivisions/",
+        map_api.rating_subdivisions,
+        name="rating_subdivisions",
+    ),
     # SNOW-1456: a 3D test result a reader chose to send. POST only, CSRF
     # protected, rate limited per IP, stored with no user, session or IP.
     path("map-3d-test/", map_api.map_3d_test_receive, name="map_3d_test"),

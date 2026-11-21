@@ -25,6 +25,7 @@ from tests.factories import (
     ResortFactory,
     SubRegionFactory,
     UserFactory,
+    non_swiss_micro_region,
 )
 
 OPS = protocol.ToolServer(name="snowdesk-ops", tools=ops_tools.OPS_TOOLS, resources={})
@@ -80,6 +81,21 @@ def _region_with_square_boundary(region_id: str = "CH-4115") -> Any:
             "type": "Polygon",
             "coordinates": [
                 [[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]],
+            ],
+        },
+    )
+
+
+def _french_region_with_square_boundary() -> Any:
+    """Create a French region whose polygon covers (45.5–46.0 N, 6.5–7.0 E)."""
+    return non_swiss_micro_region(
+        country="FR",
+        major_prefix="FR-1",
+        name_en="Alpes du Nord",
+        boundary={
+            "type": "Polygon",
+            "coordinates": [
+                [[6.5, 45.5], [7.0, 45.5], [7.0, 46.0], [6.5, 46.0], [6.5, 45.5]],
             ],
         },
     )
@@ -560,6 +576,37 @@ class TestCreateResort:
         assert "pass 'canton'" in _error(
             _call("create_resort", self._arguments(), staff)
         )
+
+    def test_a_french_resort_previews_and_commits_without_a_canton(
+        self, staff: Any
+    ) -> None:
+        """SNOW-1509: a resort in France needs no canton, and stores none."""
+        region = _french_region_with_square_boundary()
+        arguments = self._arguments(name="Chamonix", latitude=45.92, longitude=6.87)
+        preview = _ok(_call("create_resort", arguments, staff))
+        assert preview["committed"] is False
+        assert preview["canton"] == ""
+        assert "Alpes du Nord" in preview["summary"]
+        _ok(_call("create_resort", {**arguments, "commit": True}, staff))
+        resort = Resort.objects.get()
+        assert resort.region == region
+        assert resort.canton == ""
+        assert resort.country == "FR"
+
+    def test_a_canton_on_a_french_resort_is_refused(self, staff: Any) -> None:
+        """SNOW-1509: "FR" is Fribourg, so a canton outside Switzerland is refused."""
+        _french_region_with_square_boundary()
+        text = _error(
+            _call(
+                "create_resort",
+                self._arguments(
+                    latitude=45.92, longitude=6.87, canton="FR", commit=True
+                ),
+                staff,
+            )
+        )
+        assert "outside Switzerland" in text
+        assert not Resort.objects.exists()
 
     def test_point_outside_every_region(self, staff: Any) -> None:
         """A coordinate no region contains is refused."""

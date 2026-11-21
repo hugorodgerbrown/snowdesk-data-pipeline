@@ -74,6 +74,9 @@ function stubMapLibre() {
     },
     setLayerZoomRange: (id, minzoom) => { minZooms.set(id, minzoom); },
     getMinZoomOf: (id) => minZooms.get(id),
+    // SNOW-1529: install order, which is the stacking order here (no
+    // layer in this path passes a beforeId).
+    layerOrder: () => [...layers.keys()],
     removeLayer: (id) => {
       layers.delete(id);
       layouts.delete(id);
@@ -133,9 +136,9 @@ function stubMapLibre() {
  * The DOM map.js's boot reads, plus the two menu rows this ticket splits the
  * old `l4` row into — the Bulletins one is what the mirroring writes to.
  */
-function buildFixture() {
+function buildFixture(mapAttrs = '') {
   document.body.innerHTML = `
-    <div id="map"
+    <div id="map" ${mapAttrs}
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
@@ -327,6 +330,49 @@ describe('the step control paints regions-fill', () => {
   });
 });
 
+describe('the sub-level dots follow the fill, at a share of it (SNOW-1529)', () => {
+  const subgrade = () => ({
+    visibility: mapStub.getLayoutProperty('regions-subgrade', 'visibility'),
+    opacity: mapStub.getPaintProperty('regions-subgrade', 'fill-opacity'),
+  });
+  const fill = () => ({
+    visibility: mapStub.getLayoutProperty('regions-fill', 'visibility'),
+    opacity: mapStub.getPaintProperty('regions-fill', 'fill-opacity'),
+  });
+  /** The fill's 2D expression at a resting strength, as map.js builds it. */
+  const fillExpr = (resting) => globalThis.pwaChoroplethCore
+    .regionFillOpacityExpr(resting, 0.85 / 0.55, { threeD: false });
+
+  it('is installed directly above regions-fill, dotted by each feature\'s pattern', () => {
+    const order = mapStub.layerOrder();
+    expect(order[order.indexOf('regions-fill') + 1]).toBe('regions-subgrade');
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-pattern')).toEqual(['get', 'pattern']);
+  });
+
+  it('takes the fill\'s visibility, and its expression at a quarter of the step by default', () => {
+    for (const step of [1, 0.75, 0.5, 0.25]) {
+      clickStep(step);
+      expect(fill().opacity).toEqual(fillExpr(step));
+      expect(subgrade().opacity).toEqual(fillExpr(step * 0.25));
+      expect(subgrade().visibility).toBe(fill().visibility);
+    }
+    clickStep(0);
+    expect(subgrade().opacity).toBe(0);
+    // Off step and Micro regions off: dropped with the fill.
+    setMicroRegions(false);
+    expect(subgrade()).toEqual({ visibility: 'none', opacity: 0 });
+  });
+
+  it('fades by zoom with the fill, on the same stops', () => {
+    clickStep(0.5);
+    const dots = subgrade().opacity;
+    expect(dots[0]).toBe('interpolate');
+    expect(dots.slice(0, 3)).toEqual(fill().opacity.slice(0, 3));
+    expect(dots[3]).toBe(fill().opacity[3]);
+    expect(dots[5]).toBe(fill().opacity[5]);
+  });
+});
+
 describe('coexistence with "Display on the map"', () => {
   // These two were mutually exclusive under SNOW-656, when both were flat
   // translucent fills over the same polygons. The squares are a hatch now
@@ -471,10 +517,11 @@ describe('the 3D view repaints the danger fill as a wash (SNOW-1452)', () => {
   };
 
   /** Boot the bundle afresh, as a styledata reinstall would install. */
-  const reboot = async () => {
+  const reboot = async (mapAttrs = '', beforeLoad = () => {}) => {
     localStorage.clear();
-    buildFixture();
+    buildFixture(mapAttrs);
     mapStub = stubMapLibre();
+    beforeLoad(mapStub);
     vi.resetModules();
     await import('../../static/js/basemap_download_core.js');
     await import('../../static/js/search_core.js');
@@ -517,11 +564,73 @@ describe('the 3D view repaints the danger fill as a wash (SNOW-1452)', () => {
     expect(mapStub.getMinZoomOf('regions-edge')).toBe(10);
   });
 
+  it('gives the sub-level dots the fill\'s 3D wash, with no zoom fade (SNOW-1529)', async () => {
+    liveView = 'flat';
+    await reboot();
+    changeView('3d');
+    const dots = mapStub.getPaintProperty('regions-subgrade', 'fill-opacity');
+    const wash = mapStub.getPaintProperty('regions-fill', 'fill-opacity');
+    expect(dots[0]).toBe('case');
+    expect(dots.at(-1)).toBeCloseTo(wash.at(-1) * 0.25);
+    changeView('flat');
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-opacity')[0]).toBe('interpolate');
+  });
+
   it('installs the region layers with the 3D values while in 3D', async () => {
     liveView = '3d';
     await reboot();
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-opacity').at(-1))
+      .toBeCloseTo(0.15 * 0.25);
     expect(mapStub.getPaintProperty('regions-fill', 'fill-opacity').at(-1)).toBeCloseTo(0.15);
     expect(edgeOpacity()).toBeCloseTo(0.8);
     expect(mapStub.getMinZoomOf('regions-edge')).toBe(9);
+  });
+});
+
+describe('the sub-level dots as MAP_SUBLEVEL_DOT_* configures them (SNOW-1529)', () => {
+  it('paints the dots at the configured share and registers them at the configured radius', async () => {
+    const added = [];
+    localStorage.clear();
+    buildFixture('data-sublevel-dot-fraction="0.5" data-sublevel-dot-radius="2"');
+    mapStub = stubMapLibre();
+    mapStub.hasImage = (id) => !id.startsWith('subgrade-');
+    mapStub.addImage = (id, image) => added.push({ id, image });
+    vi.resetModules();
+    await import('../../static/js/basemap_download_core.js');
+    await import('../../static/js/search_core.js');
+    await import('../../static/js/choropleth_core.js');
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+
+    clickStep(1);
+    expect(mapStub.getPaintProperty('regions-subgrade', 'fill-opacity')).toEqual(
+      globalThis.pwaChoroplethCore.regionFillOpacityExpr(0.5, 0.85 / 0.55, { threeD: false }),
+    );
+    const dots = added.filter((a) => a.id.startsWith('subgrade-'));
+    expect(dots).toHaveLength(5);
+    // 2 CSS px is 4 device px: the same tile dot_core draws at that radius.
+    expect(dots[0].image.data).toEqual(globalThis.pwaDotCore.dotPixels(0xcc, 0xff, 0x66, 4).data);
+  });
+});
+
+describe('the sub-level layer without its dot images (SNOW-1529 review)', () => {
+  it('is left out, rather than naming images that were never registered', async () => {
+    localStorage.clear();
+    buildFixture();
+    const stub = stubMapLibre();
+    vi.resetModules();
+    await import('../../static/js/basemap_download_core.js');
+    await import('../../static/js/search_core.js');
+    await import('../../static/js/choropleth_core.js');
+    loadMapBundle();
+    const dotCore = self.pwaDotCore;
+    delete self.pwaDotCore;
+    try {
+      for (const handler of stub.handlers.load || []) await handler();
+      expect(stub.getLayer('regions-fill')).toBeTruthy();
+      expect(stub.getLayer('regions-subgrade')).toBeNull();
+    } finally {
+      self.pwaDotCore = dotCore;
+    }
   });
 });

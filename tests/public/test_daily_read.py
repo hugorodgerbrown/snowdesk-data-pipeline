@@ -430,7 +430,7 @@ class TestPresentation:
         assert columns[0]["segments"] == []
 
     def test_day_and_month_labels(self) -> None:
-        """Every day by its date; the month under the first and on the 1st."""
+        """Every day as dd; dd/mm on the first day, the phone's first day and a 1st."""
         c = country(
             history=tuple(
                 DayColumn(
@@ -443,10 +443,21 @@ class TestPresentation:
         )
         columns = present(c)["countries"][0]["columns"]
 
-        assert [col["day_label"] for col in columns[:3]] == ["25", "26", "27"]
-        assert [col["month_label"] for col in columns if col["month_label"]] == [
-            "Nov",
-            "Dec",
+        # dd/mm on the first day and on the 1st, so the axis is one line.
+        assert [col["day_label"] for col in columns[:3]] == ["25/11", "26", "27"]
+        assert [col["day_label"] for col in columns if "/" in col["day_label"]] == [
+            "25/11",
+            "01/12",
+        ]
+        # A phone starts at the seventh-last day (2 Dec), so the month sits there.
+        assert [col["phone_day_label"] for col in columns[-7:]] == [
+            "02/12",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
         ]
 
     def test_the_key_adds_a_higher_level_only_when_shown(self) -> None:
@@ -536,8 +547,8 @@ class TestPresentation:
         ) + [True] * PHONE_DAYS
 
     def test_problem_chip(self) -> None:
-        """The problem named most, capitalised, of today's rated regions."""
-        assert problem_chip(country()) == "Persistent weak layers · 24 of 40"
+        """The problem named most, capitalised, out of every region the chart counts."""
+        assert problem_chip(country()) == "Persistent weak layers · 24 of 50"
         assert problem_chip(country(top_problem=None)) is None
 
     def test_provider_chip(self) -> None:
@@ -549,10 +560,13 @@ class TestPresentation:
             providers=((Bulletin.Source.SLF, today), (Bulletin.Source.ALBINA, before)),
         )["providers"]
 
-        assert providers == ["SLF · read 06:12 today", "ALBINA · read 17:05, 13 Jan"]
+        assert providers == [
+            "SLF · updated 06:12 today",
+            "ALBINA · updated 17:05, 13 Jan",
+        ]
         utc = datetime.datetime(2026, 1, 13, 23, 30, tzinfo=datetime.UTC)
         late = present(country(), providers=((Bulletin.Source.SLF, utc),))
-        assert late["providers"] == ["SLF · read 00:30 today"]
+        assert late["providers"] == ["SLF · updated 00:30 today"]
 
     def test_ticks_between_fifty_and_a_hundred(self) -> None:
         """A total of 80: 80, 50 and 0, nothing above the total."""

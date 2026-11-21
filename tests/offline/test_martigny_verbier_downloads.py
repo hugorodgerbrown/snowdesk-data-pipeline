@@ -18,7 +18,8 @@ production in two ways no test saw:
 
 So this file fixes the subject, switches every flag on, and runs each entry
 point Hugo uses: a region download from a fresh worker, the same after a
-worker update, a framed custom area, and Sync all over a downloaded region.
+worker update, a framed custom area, and a row's Sync now over a downloaded
+region (the sheet's Sync all went on 19 Nov 2026).
 Each asserts the download finished and that no request the worker cannot
 make was attempted.
 
@@ -183,29 +184,50 @@ def test_a_custom_area_downloads(
     _assert_clean(offline_map_page)
 
 
-def test_sync_all_finishes_over_a_downloaded_region(
+# When a region's record was last stamped by a sync, '' before any.
+_VERIFIED_AT_JS = """async (regionId) => {
+    const row = await window.pwaDb.get('meta:app', 'basemap.regions');
+    const entry = ((row && row.value) || []).find((e) => e.region_id === regionId);
+    return (entry && entry.verified && entry.verified.at) || '';
+}"""
+
+
+def test_sync_now_finishes_over_a_downloaded_region(
     every_flag_on: None, offline_map_page: OfflineMapPage
 ) -> None:
-    """Sync all over a fresh download leaves the region ready, with no fault."""
+    """The row's own Sync now over a fresh download leaves it ready, no fault.
+
+    Hugo, 19 Nov 2026: the sheet's Sync all went, so the row's "…" menu is
+    the one way to sync from Saved › Downloads, and the one this covers.
+    """
     page = offline_map_page.page
+    subject = offline_map_page.subject
     offline_map_page.choose_basemap("swisstopo_winter")
-    offline_map_page.select_region(offline_map_page.subject.region_name)
+    offline_map_page.select_region(subject.region_name)
     offline_map_page.download_selected_region()
 
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
-    sync_all = page.locator('[data-testid="downloads-sync-all"]')
-    sync_all.wait_for(state="visible", timeout=20_000)
-    page.wait_for_function(
-        "() => !document.querySelector('[data-testid=\"downloads-sync-all\"]').disabled",
-        timeout=20_000,
+    row = page.locator(
+        f'#map-downloads-sheet li[data-row-area="region-{subject.region_id}"]'
     )
-    sync_all.click()
-    page.wait_for_function(
-        "() => window.pwaDownloadsSyncAll.state().running", timeout=10_000
+    row.wait_for(state="visible", timeout=20_000)
+    expect(row.locator("[data-row-label]")).to_have_text(
+        subject.region_name, timeout=20_000
     )
+    assert page.locator('[data-testid="downloads-sync-all"]').count() == 0
+
+    before = page.evaluate(_VERIFIED_AT_JS, subject.region_id)
+    row.locator('[data-overflow-menu] [aria-haspopup="menu"]').click()
+    sync = row.locator("[data-downloads-sync]")
+    sync.wait_for(state="visible", timeout=5_000)
+    sync.click()
+    # Settled once the sync has stamped the area's record anew.
     page.wait_for_function(
-        "() => !window.pwaDownloadsSyncAll.state().running", timeout=240_000
+        f"async ([regionId, before]) => ({_VERIFIED_AT_JS})(regionId)"
+        " .then((at) => !!at && at !== before)",
+        arg=[subject.region_id, before],
+        timeout=240_000,
     )
     verdict = page.evaluate(
         """async (regionId) => {
@@ -213,10 +235,10 @@ def test_sync_all_finishes_over_a_downloaded_region(
             const key = [...records.keys()].find((id) => id.includes(regionId));
             return key ? window.pwaDownloadsSyncAll.verdict(records.get(key)) : null;
         }""",
-        offline_map_page.subject.region_id,
+        subject.region_id,
     )
     assert verdict and verdict["verdict"] == "ready", (
-        f"After Sync all, {offline_map_page.subject.region_name} reads {verdict!r}, "
+        f"After Sync now, {subject.region_name} reads {verdict!r}, "
         "not ready.\n  " + offline_map_page.diagnostics()
     )
     _assert_clean(offline_map_page)
@@ -327,9 +349,8 @@ def test_saved_downloads_reads_the_device_with_no_connection(
     )
     assert sheet.locator('input[name="saved-tab"][value="downloads"]').is_checked()
 
-    # Starting a new download needs a signal; the + and the foot say so.
+    # Starting a new download needs a signal; the + says so.
     assert sheet.locator("[data-saved-tab-row] [data-panel-add]").is_disabled()
-    assert sheet.locator("[data-panel-add-region]").is_disabled()
 
     # The area's details: what this device holds for it.
     row.locator("[data-row-disclosure]").click()

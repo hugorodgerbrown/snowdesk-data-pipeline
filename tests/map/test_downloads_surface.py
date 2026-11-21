@@ -206,8 +206,8 @@ class TestDownloadsSheetAnswersOffline:
     """SNOW-1420: the Downloads sheet is the one home for offline.
 
     Each row carries a verdict dot and one reason line, painted by
-    ``map_downloads_manager.js`` from ``map_downloads_sync_all.js``; the
-    foot carries Sync all. Every word is rendered here (docs/i18n.md).
+    ``map_downloads_manager.js`` from ``map_downloads_sync_all.js``. Every
+    word is rendered here (docs/i18n.md).
     """
 
     def _template(self, html: str, template_id: str) -> str:
@@ -289,18 +289,47 @@ class TestDownloadsSheetAnswersOffline:
         ):
             assert f'<span data-string="{key}">{words}</span>' in strings
 
-    def test_the_foot_carries_sync_all_first(self, client: Client) -> None:
-        """Hidden until the script finds an area on this device to sync."""
+    def test_the_foot_carries_no_sync_all(self, client: Client) -> None:
+        """Hugo, 19 Nov 2026: Sync all took the room the list needed.
+
+        Its Stop and the "Last synced" line under it went with it, and so
+        did their words; each row's "…" menu keeps its own Sync now.
+        """
         html = client.get(reverse("public:map")).content.decode()
         body = self._template(html, "map-downloads-body-template")
-        foot = body.split("data-panel-foot", 1)[1]
+        strings = self._template(html, "map-downloads-strings-template")
+        row = self._template(html, "map-downloads-row-template")
 
-        tag = foot.split("data-downloads-sync-all", 1)[1].split(">", 1)[0]
-        assert "hidden" in tag
-        assert "Sync all" in foot
-        assert foot.index("data-downloads-sync-all") < foot.index(
-            "data-panel-add-region"
-        )
+        foot = body.split("data-panel-foot", 1)[1]
+        for hook in (
+            "data-downloads-sync-all",
+            "data-downloads-sync-stop",
+            "data-downloads-sync-foot",
+        ):
+            assert hook not in foot
+        assert "Sync all" not in html
+        assert "Last synced" not in strings
+        assert 'id="downloads-sync-all-strings-template"' not in html
+        # The budget is the foot now.
+        assert "data-downloads-budget" in foot
+        assert "data-downloads-sync" in row
+
+    def test_the_foot_offers_no_download_buttons(self, client: Client) -> None:
+        """The + frames an area; a region downloads from its own sheet.
+
+        Hugo, 18 Nov 2026: "Download a region" and "Download an area" left
+        the foot, so the + beside the Saved tabs is the sheet's one add.
+        """
+        html = client.get(reverse("public:map")).content.decode()
+        body = self._template(html, "map-downloads-body-template")
+
+        assert "Download a region" not in body
+        assert "data-panel-add-region" not in body
+        assert len(re.findall(r"data-panel-add(?![-\w])", body)) == 1
+        tab_row = body.split("data-saved-tab-row", 1)[1].split("data-panel-scroll", 1)[
+            0
+        ]
+        assert "data-panel-add" in tab_row
 
     def test_the_map_loads_the_sync_all_module_before_the_manager(
         self, client: Client
@@ -418,13 +447,11 @@ class TestDownloadsSheetCopyReport:
 
 @pytest.mark.django_db
 class TestDownloadsSheetSaysWhatSyncIsDoing:
-    """SNOW-1487: Sync all says what it is doing, and a failed step says why.
+    """SNOW-1487: a sync says what it is doing, and a failed step says why.
 
-    The row a sync is on gets its step, its counts and a bar; the rows
-    still to come say they are waiting; a row whose last sync could not add
-    the Swiss map or the terrain data gets a notice with its remedy; the
-    foot gains Stop and the line saying when the areas were last synced.
-    Every word is rendered here (docs/i18n.md).
+    The row a sync is on gets its step, its counts and a bar; a row whose
+    last sync could not add the Swiss map or the terrain data gets a notice
+    with its remedy. Every word is rendered here (docs/i18n.md).
     """
 
     def _template(self, html: str, template_id: str) -> str:
@@ -445,7 +472,7 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
         return response.content.decode()
 
     def test_every_new_word_is_in_the_strings_template(self, client: Client) -> None:
-        """The toast, the foot line, the row's step and each notice."""
+        """The toast, the row's step and each notice."""
         strings = self._template(self._page(client), "map-downloads-strings-template")
 
         for key, words in (
@@ -453,19 +480,12 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
             ("sync-done-unfinished", "%(name)s: didn't finish"),
             ("sync-done-stopped", "%(name)s: stopped"),
             ("sync-done-absent", "%(name)s: download it again"),
-            ("sync-foot", "Last synced %(when)s"),
-            ("sync-foot-unfinished-one", "Last synced %(when)s · 1 area didn't finish"),
-            (
-                "sync-foot-unfinished",
-                "Last synced %(when)s · %(count)s areas didn't finish",
-            ),
             ("row-step-map", "Saving the map"),
             ("row-step-terrain", "Saving terrain"),
             ("row-step-bulletins", "Saving bulletins"),
             ("row-step-weather", "Saving weather"),
             ("row-step-things", "Saving your trips and pins"),
             ("row-step-counts", "%(done)s of %(total)s"),
-            ("row-waiting", "Waiting"),
             ("step-part-basemap", "The Swiss map"),
             ("step-part-terrain", "Terrain"),
             (
@@ -498,21 +518,6 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
             for key in ("step-notice-budget", "step-notice-quota"):
                 assert internal not in self._words(strings, key)
 
-    def test_sync_all_says_how_many_areas_and_names_the_terrain_stage(
-        self, client: Client
-    ) -> None:
-        """The button's "Syncing 2 of 5 areas", and the terrain stage."""
-        strings = self._template(
-            self._page(client), "downloads-sync-all-strings-template"
-        )
-
-        assert self._words(strings, "sync-all-progress") == (
-            "Syncing %(n)s of %(total)s areas"
-        )
-        assert self._words(strings, "sync-stage-terrain") == (
-            "Saving terrain… (%(n)s of %(total)s)"
-        )
-
     def test_the_row_progress_and_step_notice_templates_render(
         self, client: Client
     ) -> None:
@@ -539,25 +544,6 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
         assert "bg-status-warning-bg" in notice
         assert "text-status-warning-text" in notice
 
-    def test_the_foot_carries_stop_and_the_last_synced_line(
-        self, client: Client
-    ) -> None:
-        """Both hidden until the script has something to say."""
-        body = self._template(self._page(client), "map-downloads-body-template")
-        foot = body.split("data-panel-foot", 1)[1]
-
-        stop = foot.split("data-downloads-sync-stop", 1)[1].split(">", 1)[0]
-        assert "hidden" in stop
-        assert (
-            "Stop"
-            in foot.split("data-downloads-sync-stop", 1)[1].split("</button>", 1)[0]
-        )
-        line = foot.split("data-downloads-sync-foot", 1)[1].split(">", 1)[0]
-        assert "hidden" in line
-        assert foot.index("data-downloads-sync-all") < foot.index(
-            "data-downloads-sync-stop"
-        )
-
 
 @pytest.mark.django_db
 class TestDownloadsIsASavedTab:
@@ -579,14 +565,19 @@ class TestDownloadsIsASavedTab:
     def test_the_sheet_is_a_left_docked_card_with_detents(
         self, client: Client, signed_in: bool
     ) -> None:
-        """Docked left under search, the phone card at half, for anyone."""
+        """Docked left under search, the phone card at full, for anyone.
+
+        Hugo, 19 Nov 2026: it opens at full, which fits its content up to
+        the room under the date row, and from a Saved tab switch too.
+        """
         if signed_in:
             client.force_login(UserFactory.create())
         tag = self._sheet(client.get(reverse("public:map")).content.decode())
 
         assert 'data-sheet-side="left"' in tag
         assert 'data-detents="peek,half,full"' in tag
-        assert 'data-detent-initial="half"' in tag
+        assert 'data-detent-initial="full"' in tag
+        assert "data-detent-initial-wins" in tag
         assert "data-sheet-card" in tag
         # The body still scrolls between a pinned header and foot.
         assert "flex flex-col overflow-hidden" in tag

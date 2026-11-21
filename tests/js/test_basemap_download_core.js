@@ -1877,6 +1877,7 @@ describe('areaContentURLs', () => {
       regionSheetUrls: [],
       resortSheetUrls: [],
       ratingsUrls: [],
+      subdivisionsUrls: [],
       problemTerrainUrls: [],
     });
   });
@@ -1940,6 +1941,20 @@ describe('areaContentURLs — region sheets and dated ratings (SNOW-1312)', () =
     ]);
     expect(core.areaContentURLs({ days: [], ratingsUrl: '/api/ratings/' }).ratingsUrls)
       .toEqual([]);
+  });
+
+  it('takes the dated sub-level feed per day beside the ratings (SNOW-1529)', () => {
+    const plan = core.areaContentURLs({
+      days: DAYS,
+      ratingsUrl: '/api/ratings/',
+      subdivisionsUrl: '/api/rating-subdivisions/',
+    });
+
+    expect(plan.subdivisionsUrls).toEqual([
+      '/api/rating-subdivisions/?d=2026-01-06&country=ch',
+      '/api/rating-subdivisions/?d=2026-01-07&country=ch',
+    ]);
+    expect(core.areaContentURLs({ days: DAYS }).subdivisionsUrls).toEqual([]);
   });
 
   it('dedupes a repeated day', () => {
@@ -3222,6 +3237,17 @@ describe('a basemap from its documents (SNOW-1478)', () => {
       tileJsons.relief.tiles,
       tileJsons.base.tiles,
     ]);
+  });
+
+  it('leaves out the contour source too, so a download pins no contour tile (SNOW-1533)', () => {
+    const withContours = {
+      ...style,
+      sources: { ...style.sources, 'beyond-contours': { type: 'vector', tiles: ['dem-contours://{z}/{x}/{y}'], minzoom: 11, maxzoom: 14 } },
+    };
+    expect(core.tileSourcesFromStyleDocuments(withContours, tileJsons)).toEqual(
+      core.tileSourcesFromStyleDocuments(style, tileJsons),
+    );
+    expect(core.isFetchableTileTemplate('dem-contours://{z}/{x}/{y}')).toBe(false);
   });
 
   it('calls only http(s) and page-relative templates fetchable', () => {

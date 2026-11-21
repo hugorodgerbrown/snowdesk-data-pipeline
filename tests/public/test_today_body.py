@@ -5,8 +5,8 @@ Covers ``apps.public.today_body.build_today_body``, which the Today page and
 the map's Today card both render:
   - the shown-day rule: as_of until any followed place has the next day's
     bulletin, then the next day; ``"today"`` and ``"next"`` pick one;
-  - the cards: one per followed place A–Z, with level, move, problems and
-    provenance; a waiting card; a trip card linking to its trip; today's
+  - the cards: one per followed place A–Z, with level (sub-level as the
+    provider sent it), move, problems and provenance; a waiting card; a trip card linking to its trip; today's
     trip kept, labelled, on tomorrow;
   - signed out: no cards, the signed-out body.
 And the map's fragment, ``public:today_sheet_partial``: HTMX only, the
@@ -120,6 +120,23 @@ class TestCards:
         assert card["region_id"] == region.region_id
         assert card["url"] == f"/map/?d={_today().isoformat()}#{region.region_id}"
         assert card["trip_url"] == ""
+
+    @pytest.mark.parametrize(
+        ("subdivision", "shown"), [("=", "="), ("+", "+"), ("-", "-"), (None, "")]
+    )
+    def test_the_tile_shows_the_sub_level_as_sent(
+        self, db: Any, subdivision: str | None, shown: str
+    ) -> None:
+        """SLF's "=" reads "3=", never folded into a bare "3" (Hugo, 2026-11-18)."""
+        region = MicroRegionFactory.create(name="Arolla")
+        _publish(region, _today(), "considerable", subdivision=subdivision)
+        account = AccountFactory.create()
+        FavouriteFactory.create(user=account.user, region=region, region_pin=True)
+        (card,) = build_today_body(account.user, _today(), "today").rows
+        assert card["rating"] == {
+            "max_rating": "considerable",
+            "max_subdivision": shown,
+        }
 
     def test_a_place_still_waiting(self, account: Any) -> None:
         """Tomorrow with no bulletin: the card waits for it."""

@@ -73,6 +73,11 @@ async function loadRibbon() {
   };
   globalThis.FEATURE_BY_REGION_ID = { [DEFAULT_REGION]: { id: 1 } };
   globalThis.INT_TO_RATING = ['no_rating', 'low', 'moderate', 'considerable', 'high', 'very_high'];
+  // SNOW-1529: map_shared.js's selection write, which also mirrors the
+  // state onto the sub-level dots; the stub map has the regions alone.
+  globalThis.setRegionEmphasis = (map, id, state) => {
+    map.setFeatureState({ source: 'regions', id }, state);
+  };
   globalThis.readBoolStorage = () => false;
   globalThis.getSeasonRatings = () =>
     Promise.resolve({ '2026-04-30': { [DEFAULT_REGION]: 1 } });

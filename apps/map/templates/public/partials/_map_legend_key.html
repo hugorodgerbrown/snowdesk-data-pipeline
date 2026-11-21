@@ -6,7 +6,9 @@ marks the map draws (3 Nov 2026).
 Both pages of the map legend include it, so a key is drawn once:
 
   key  — which layer (map_legend_core.js KEYS, less the danger scale,
-         which each page draws its own way)
+         which each page draws its own way), or ``danger_sublevels``:
+         SLF's sub-levels, drawn under the danger scale on both pages
+         (SNOW-1529)
   now  — True on the first page, "On the map now": each row carries the
          data-legend-item map_legend.js shows and hides it by, and the
          rows keep their test ids. False on the second page, which shows
@@ -21,7 +23,32 @@ in static/css/map.css, each beside the comment naming the layer paint it
 mirrors. MapLibre paint cannot read a CSS custom property, so where a layer
 paints a literal the class restates it.
 {% endcomment %}
-{% if key == "problem_terrain" %}
+{% if key == "danger_sublevels" %}
+    {# SNOW-1529: SLF's sub-levels. A "-" or "+" region is dotted in the     #}
+    {# neighbouring level's colour; "=" stays flat. Shown as stored, so the  #}
+    {# key spells 3-, 3= and 3+ as the map's labels do.                       #}
+    <div class="map-legend-row" {% if now %}data-legend-item="danger-sublevels"{% endif %}>
+        <span
+            class="map-legend-swatch map-legend-swatch--considerable map-legend-swatch--leans-down"
+            aria-hidden="true"
+        ></span>3-
+    </div>
+    <div class="map-legend-row" {% if now %}data-legend-item="danger-sublevels"{% endif %}>
+        <span class="map-legend-swatch map-legend-swatch--considerable" aria-hidden="true"></span>3=
+    </div>
+    <div class="map-legend-row" {% if now %}data-legend-item="danger-sublevels"{% endif %}>
+        <span
+            class="map-legend-swatch map-legend-swatch--considerable map-legend-swatch--leans-up"
+            aria-hidden="true"
+        ></span>3+
+    </div>
+    <div
+        class="map-legend-row map-legend-row--note map-legend-row--sublevels"
+        {% if now %}data-testid="map-legend-sublevels" data-legend-item="danger-sublevels"{% endif %}
+    >
+        {% trans "SLF sub-levels: dots lean to the level below or above" %}
+    </div>
+{% elif key == "problem_terrain" %}
     {# Painted in the danger colours, so the scale is not repeated. #}
     <div class="map-legend-row map-legend-row--note">{% trans "Same colours, on the slopes" %}</div>
     {% if bulletin_terrain_key.undecided %}

@@ -6,14 +6,21 @@ Covers the two rules the resort write paths share (SNOW-1401):
                       an empty region has no answer.
   nearby_resorts    — pinned resorts within the radius, nearest first;
                       unpinned and distant ones left out.
+  validate_canton   — a Swiss region needs a canton, any other region
+                      refuses one (SNOW-1509).
 """
 
 from __future__ import annotations
 
 import pytest
+from django.core.exceptions import ValidationError
 
-from apps.regions.services.resort_edit import canton_for_region, nearby_resorts
-from tests.factories import MicroRegionFactory, ResortFactory
+from apps.regions.services.resort_edit import (
+    canton_for_region,
+    nearby_resorts,
+    validate_canton,
+)
+from tests.factories import MicroRegionFactory, ResortFactory, non_swiss_micro_region
 
 
 @pytest.mark.django_db
@@ -57,3 +64,30 @@ class TestNearbyResorts:
         """A smaller radius leaves out a resort the default would include."""
         ResortFactory.create(latitude=46.21, longitude=7.2)
         assert nearby_resorts(46.2, 7.2, radius_km=0.5) == []
+
+
+@pytest.mark.django_db
+class TestValidateCanton:
+    """validate_canton: a canton in Switzerland, none anywhere else."""
+
+    def test_swiss_region_with_canton_passes(self) -> None:
+        """A Swiss resort with a canton is valid."""
+        validate_canton(MicroRegionFactory.create(), "VS")
+
+    def test_swiss_region_without_canton_is_refused(self) -> None:
+        """A Swiss resort must name its canton; whitespace is not one."""
+        region = MicroRegionFactory.create()
+        with pytest.raises(ValidationError, match="in Switzerland"):
+            validate_canton(region, " ")
+
+    def test_non_swiss_region_without_canton_passes(self) -> None:
+        """A resort in Austria carries no canton."""
+        validate_canton(non_swiss_micro_region(), "")
+
+    def test_non_swiss_region_with_canton_is_refused(self) -> None:
+        """A French resort with "FR" would read as Fribourg, so it is refused."""
+        region = non_swiss_micro_region(
+            country="FR", major_prefix="FR-1", name_en="Alpes du Nord"
+        )
+        with pytest.raises(ValidationError, match="outside Switzerland"):
+            validate_canton(region, "FR")

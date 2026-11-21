@@ -198,12 +198,10 @@
     const feature = regionId ? FEATURE_BY_REGION_ID[regionId] : null;
     const fid = feature ? feature.id : null;
     if (highlightedFeatureId != null && highlightedFeatureId !== fid) {
-      MAP.setFeatureState(
-        { source: 'regions', id: highlightedFeatureId }, { selected: false },
-      );
+      setRegionEmphasis(MAP, highlightedFeatureId, { selected: false });
     }
     if (fid != null) {
-      MAP.setFeatureState({ source: 'regions', id: fid }, { selected: true });
+      setRegionEmphasis(MAP, fid, { selected: true });
     }
     highlightedFeatureId = fid;
     if (MAP.triggerRepaint) MAP.triggerRepaint();

@@ -48,7 +48,7 @@ SNOW-314 until the marketing page took the root — see
 | 1a | SNOW-1454: sign in as `admin@snowdesk.dev` (in `map_3d`) and reload | A full-width card sits between the daily read and the feature cards: a picture of the 3D map, "New · 3D", "3D visualisations (Switzerland only)", one line, "3D covers Switzerland for now" and an "Open the map in 3D" button. Pressing it opens /map/ tilted up the Mattertal, looking past Zermatt to the Matterhorn, with `view=3d` in the address bar |
 | 2 | Look at the page chrome | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
 | 3 | Clear `localStorage` for the site, then click "Open the map" | http://localhost:8000/map/ loads: the full-frame map, with no card or panel over it |
-| 4 | Wait for the danger colours to paint, then a moment more | The welcome card (`#map-tour-offer`) slides in at the bottom left (full width at the bottom on a phone): "Explore Snowdesk", with three rows — "Find a resort", "Explore an example route" (only once `set_example_route --commit` has run) and "Explore the map" — and a "×" (Scenario MS7) |
+| 4 | Wait for the danger colours to paint, then a moment more | Help mode comes on: every control has its name beside it, and the bar at the top reads "Tap anything to see what it does", with "Tour" and "Done" (Scenario MS7) |
 | 5 | Note the pre-selected region | CH-4115 (Martigny/Verbier) is already selected, so the readout chip and breadcrumb are populated on first paint (SNOW-342) |
 | 6 | Navigate to http://localhost:8000/?d=2026-04-08 | A 301 to `http://localhost:8000/map/?d=2026-04-08` — map state on `/` is forwarded with its query string |
 
@@ -301,30 +301,33 @@ follow the scrubbed date.
 | 1 | Click into the search input and clear any existing text | Dropdown is hidden |
 | 2 | Type `xyznonexistent` | Dropdown does not open (no results, no error message shown) |
 
-### Scenario MS7: The welcome is offered once, after the map
+### Scenario MS7: A first visit lands on help mode, after the map
 
-**Goal**: Verify the map opens clean, that the "Explore Snowdesk" welcome is
-offered once the map has settled and only once per device, that each of its
-three tasks does what it says, and that it stays away from a visit that
-came for something in particular (SNOW-1117; made task-led by SNOW-1230).
+**Goal**: Verify the map opens clean, that a first visit lands on help mode
+(every control named) once the map has settled and only once per device,
+that it stays away from a visit that came for something in particular, and
+that the "?" menu's "Show me the panels" opens the panels demo (SNOW-1117,
+SNOW-1230; the landing moved from the "Explore Snowdesk" card to help mode on
+18 Nov 2026).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, the welcome card slides in at the bottom left |
-| 2 | Click "Find a resort" | The card closes and search opens with the resort walkthrough over it (Scenario MS7b) |
-| 3 | Inspect `localStorage` | `snowdesk.map.tour-offer` is `dismissed` |
-| 4 | Reload the page | The map loads and the card does not come back |
-| 5 | Clear `localStorage`, reload, and click "Explore the map" (or the "×", or press Escape) when the card appears | The card closes and records the same answer; nothing else opens |
-| 6 | Clear `localStorage` and open http://localhost:8000/map/?resort=verbier | The resort opens and the card never appears: a deep link came for that |
-| 7 | Clear `localStorage`, reload, and tap a region before the card appears | The region sheet opens and the card does not appear over it this visit; `snowdesk.map.tour-offer` is still unset |
-| 8 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Show me around again", "What is everything on the map?", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |
-| 9 | Click "Show me around again" | The welcome card opens again, whatever was recorded |
-| 10 | Click "?", then "What is everything on the map?", then "Tour" on the bar | Help mode names the controls; "Tour" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
+| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, help mode comes on: each control's name beside it, and "Tap anything to see what it does" with "Tour" and "Done" |
+| 2 | Inspect `localStorage` | `snowdesk.map.tour-offer` is `dismissed` |
+| 3 | Click "Done", then reload the page | Help mode ends; after the reload the map loads and help mode does not come back |
+| 4 | Clear `localStorage` and open http://localhost:8000/map/?resort=verbier | The resort opens and help mode never comes on: a deep link came for that |
+| 5 | Clear `localStorage`, reload, and tap a region before help mode comes on | The region sheet opens and help mode does not come on over it this visit; `snowdesk.map.tour-offer` is still unset |
+| 6 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "What is everything on the map?", "Show me the panels", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14). No "Show map demo", no "Show me around again" |
+| 7 | Click "Show me the panels" | "What the panels show" opens at the bottom left (full width at the bottom on a phone): "A region", "A resort" and "A route" (only once `set_example_route --commit` has run), and a "×" |
+| 8 | Click "A region" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
+| 9 | Click "Done", then "?", "Show me the panels", "A resort" | Help mode comes on and Verbier's sheet opens, numbered |
+| 10 | Click "Done", then "?", "Show me the panels", "A route" | The example route opens with its walkthrough (Scenario MS7a) |
+| 11 | Click "?", then "What is everything on the map?", then "Tour" on the bar | Help mode names the controls; "Tour" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
 
-To see the card again without clearing `localStorage`, load
-`http://localhost:8000/map/?tour-offer=1` — it shows the card whatever was
-recorded, after the same wait, and is stripped from the address bar once the
-card is answered. It is the handle to use in QA, screenshots and bug reports.
+To land again without clearing `localStorage`, load
+`http://localhost:8000/map/?tour-offer=1` — it turns help mode on whatever
+was recorded, after the same wait, and is stripped from the address bar as
+it does. It is the handle to use in QA, screenshots and bug reports.
 
 ### Scenario MS7a: Explore the example route
 
@@ -402,23 +405,26 @@ comes back to today.
 | 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Continue with email to save Verbier" (signed in: "Save Verbier", which saves it and turns to "Verbier is saved"), "Try the example route" (once one is set) and "Done" |
 | 7 | On a day with a bulletin, repeat from step 1 | The map stays on today: no badge, no move, no toast at the end |
 
-### Scenario MS8: The tour reads the map in nine steps
+### Scenario MS8: The tour reads the map in ten steps, in screen order
 
-**Goal**: Verify the tour explains the map and not only its buttons: nine
-steps in four chapters (Read the map, Move, Saved, Help), the second of
-which shows a real region, and every one pointing at something on screen
-in a browser, on a short screen and in the installed app (SNOW-1118, which
-replaced a walk of thirteen controls in DOM order; SNOW-1525).
+**Goal**: Verify the tour explains the map and not only its buttons: ten
+steps in four chapters (Read the map, Find, Move, Help), the second of
+which shows a real region, each ringed to its target's shape, following
+the screen rather than jumping across it, and every one pointing at
+something on screen in a browser, on a short screen and in the installed
+app (SNOW-1118, which replaced a walk of thirteen controls in DOM order;
+SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Tour" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Move · Saved · Help, with the first segment filled |
-| 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed; the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
+| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Tour" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
+| 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed with the sheet's own rounded corners (no oval past its sides); the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
-| 4 | Click "Next" | Search, locate and the zoom number are ringed together: "Find your way". The progress bar's current chapter is Move |
-| 5 | Click "Next", then "Next" | "North" rings the compass; "3D" rings the 3D \| 2D switch and says that when it is greyed out a tap says why |
-| 6 | Click "Next", then "Next" | "Layers" rings the layers roundel. "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
-| 7 | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
+| 4 | Click "Next" | "Search" rings the search control alone. The progress bar's current chapter is Find |
+| 5 | Click "Next" | "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
+| 6 | Click "Next" | "Zoom and north" rings the zoom number and the compass, stacked together. The current chapter is Move |
+| 7 | Click "Next" three times | "Locate me", "Layers" and "3D" ring the right-hand stack from the top down; "3D" says that when it is greyed out a tap says why |
+| 7a | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
 | 8 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
 | 9 | At desktop width, repeat steps 1–3 | Step 2 rings the region's sheet docked on the left under the search pill, or the search pill itself when no sheet opens |
 | 10 | In a window 600px high or less (a laptop with the browser shrunk, or a phone on its side), run the tour to "Saved" | The Saved column is folded behind its star, and the step unfolds the star's row of five and rings it. "Next" or "Back" folds the row again |

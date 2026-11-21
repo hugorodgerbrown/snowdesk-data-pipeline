@@ -469,8 +469,8 @@ def iter_meteofrance(
 
     Yields:
         ``NormalisedBulletin`` per translated bulletin; ``FetchOutcome``
-        for a failed fetch or translation, a 404 (skipped) and a delegated
-        massif.
+        for a failed fetch (a 404 included) or translation, a massif the
+        local mirror has no file for (skipped) and a delegated massif.
 
     """
     resolved_ids: tuple[int, ...] = (
@@ -548,7 +548,9 @@ def _meteofrance_item(
         logger.exception("Error fetching MeteoFrance massif %d: %s", massif_id, exc)
         return FetchOutcome(OUTCOME_FAILED)
     if xml_bytes is None:
-        logger.info("No bulletin for MeteoFrance massif %d today (404)", massif_id)
+        # Only a ``file://`` mirror with no file for this massif; the live
+        # API raises on a 404 (SNOW-1534).
+        logger.info("No mirror file for MeteoFrance massif %d", massif_id)
         return FetchOutcome(OUTCOME_SKIPPED)
     try:
         raw = parse_dpbra_xml(xml_bytes)

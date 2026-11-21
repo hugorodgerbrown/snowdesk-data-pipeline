@@ -275,11 +275,17 @@
   // default-country special case. The first page load is just "toggle CH on
   // from blank", so boot runs the same country load and ends in the same
   // four-feeds-cached state as any country the user switches on later.
+  //
+  // SNOW-1529: and a fifth, SLF's sub-levels, ``?country=<code>``-scoped and
+  // in STATIC_PATHS like the ratings. The country load tops it up beside the
+  // ratings (``ensureSubdivisionsCached`` in map.js), so a country offline
+  // without it would draw its colours with no dots — not ready.
   const COUNTRY_FEED_PATHS = Object.freeze([
     '/api/major-regions.geojson',
     '/api/sub-regions.geojson',
     '/api/regions.geojson',
     '/api/ratings/',
+    '/api/rating-subdivisions/',
   ]);
 
   const COUNTRY_KEY_PREFIX = 'country.';

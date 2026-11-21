@@ -565,7 +565,7 @@ ALBINA_REGIONS: tuple[str, ...] = ("AT-07", "IT-32-BZ", "IT-32-TN")
 
 # MeteoFrance / DPBRA bulletin API.
 # Live endpoint:
-#   GET {METEOFRANCE_API_BASE_URL}/massif/{id}/BRA
+#   GET {METEOFRANCE_API_BASE_URL}/massif/BRA?id-massif={id}&format=xml
 #   apikey: {METEOFRANCE_API_KEY}
 # For local-mirror / integration testing set METEOFRANCE_API_LOCAL_MIRROR_URL
 # to a ``file://`` directory URI; the fetcher then reads
@@ -1577,6 +1577,29 @@ if MAP_DEFAULT_OPACITY_STEP not in MAP_OPACITY_STEPS:
     raise ImproperlyConfigured(
         f"MAP_DEFAULT_OPACITY_STEP={MAP_DEFAULT_OPACITY_STEP!r} is not one of "
         f"the map's opacity steps. Valid values: {list(MAP_OPACITY_STEPS)}"
+    )
+
+# SNOW-1529: how SLF's sub-level dots (3-, 3+) are drawn over the danger
+# fill. The dots are the neighbouring level's full EAWS colour, so they are
+# painted at a FRACTION of the fill's strength: 0.25 means a quarter of the
+# Bulletin opacity step (Hugo, 19 Nov 2026; at the fill's own strength a 3+
+# read as a 4). The RADIUS is in CSS pixels; the dots sit on an 8px lattice,
+# two to a cell, and a radius over 2 would run each dot into its neighbour.
+# See docs/decisions/sub-levels-are-dots-on-the-map.md.
+MAP_SUBLEVEL_DOT_FRACTION = config(
+    "MAP_SUBLEVEL_DOT_FRACTION", default=0.25, cast=float
+)
+MAP_SUBLEVEL_DOT_RADIUS = config("MAP_SUBLEVEL_DOT_RADIUS", default=1.25, cast=float)
+
+if not 0 < MAP_SUBLEVEL_DOT_FRACTION <= 1:
+    raise ImproperlyConfigured(
+        f"MAP_SUBLEVEL_DOT_FRACTION={MAP_SUBLEVEL_DOT_FRACTION!r} must be above 0 "
+        "and at most 1: a share of the fill's strength."
+    )
+if not 0.5 <= MAP_SUBLEVEL_DOT_RADIUS <= 2:
+    raise ImproperlyConfigured(
+        f"MAP_SUBLEVEL_DOT_RADIUS={MAP_SUBLEVEL_DOT_RADIUS!r} must be from 0.5 to 2 "
+        "CSS pixels: smaller vanishes, larger runs into the next dot."
     )
 
 # ---------------------------------------------------------------------------

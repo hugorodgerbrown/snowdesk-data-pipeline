@@ -128,6 +128,7 @@ const TEMPLATES = {
   resortSheet: '/partials/place-sheet/resort/__SLUG__/',
   weatherDetail: '/api/weather/__SHORTID__/detail/',
   ratings: '/api/ratings/',
+  ratingSubdivisions: '/api/rating-subdivisions/',
   tripPage: '/trips/__UUID__/',
   tripRoute: '/trips/__UUID__/route.geojson',
   favouriteSheet: `/partials/place-sheet/favourite/${NIL_UUID}/`,
@@ -148,6 +149,8 @@ const CONTENT_INPUT = {
   regionSheetTemplate: TEMPLATES.regionSheet,
   resortSheetTemplate: TEMPLATES.resortSheet,
   ratingsUrl: TEMPLATES.ratings,
+  // SNOW-1529: the dated sub-level feed beside the ratings.
+  subdivisionsUrl: TEMPLATES.ratingSubdivisions,
   // SNOW-1379: an area with terrain tiles, so the problem-terrain feed is
   // in the plan (CH-4115 is in a terrain country).
   terrain: true,
@@ -240,6 +243,13 @@ const FAMILIES = [
     principal: 'independent',
   },
   {
+    name: 'dated sub-levels',
+    producer: 'areaContentURLs.subdivisionsUrls',
+    match: new RegExp(`^/api/rating-subdivisions/\\?d=${DAY}&country=[a-z]{2}$`),
+    swClass: 'static',
+    principal: 'independent',
+  },
+  {
     name: 'problem terrain',
     producer: 'areaContentURLs.problemTerrainUrls',
     match: new RegExp(`^/api/problem-terrain/\\?d=${DAY}$`),
@@ -305,7 +315,7 @@ const FAMILIES = [
   {
     name: 'boot feed',
     producer: '_shellBootFeeds',
-    match: /^\/api\/(?:regions\.geojson|ratings\/)\?/,
+    match: /^\/api\/(?:regions\.geojson|ratings\/|rating-subdivisions\/)\?/,
     swClass: 'static',
     principal: 'independent',
   },
@@ -367,6 +377,12 @@ const MAP_DATA_URLS = {
   'data-ratings-url': {
     kind: 'worker-cache',
     sample: `/api/ratings/?d=${TODAY}&country=ch`,
+    swClass: 'static',
+  },
+  // SNOW-1529: SLF's sub-levels, the ratings' twin.
+  'data-rating-subdivisions-url': {
+    kind: 'worker-cache',
+    sample: `/api/rating-subdivisions/?d=${TODAY}&country=ch`,
     swClass: 'static',
   },
   'data-resorts-url': {
@@ -465,6 +481,17 @@ const MAP_DATA_URLS = {
   'data-alpine-relief-core-url': {
     kind: 'worker-cache',
     sample: '/static/js/alpine_relief_core.js',
+    swClass: 'static',
+  },
+  // SNOW-1533: the contour worker and the core it imports.
+  'data-contour-worker-url': {
+    kind: 'worker-cache',
+    sample: '/static/js/contour_worker.js',
+    swClass: 'static',
+  },
+  'data-contour-core-url': {
+    kind: 'worker-cache',
+    sample: '/static/js/contour_core.js',
     swClass: 'static',
   },
   'data-osm-style-url': {

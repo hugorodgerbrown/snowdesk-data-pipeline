@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-11-16
+last-reviewed: 2026-11-19
 ---
 
 # PWA shell
@@ -861,23 +861,12 @@ it contains) — read as a bug rather than a feature. The icon carries its
 own outcome (a green "available offline" circle on success) — there is no
 completion toast.
 
-**"Download a region" (SNOW-1414)** is the second way into the same
-single-region download, from the Downloads sheet's foot
-(`public/partials/_map_downloads_add_region.html`, hooked by
-`data-panel-add-region`). The sheet hides and a pick task opens
-(`static/js/map_region_pick.js`, its pure half
-`static/js/map_region_pick_core.js`): `PlacementFocus.enter()` clears the
-app's overlays, three layers of the task's own on the `regions` source draw
-plain outlines and names, and a tap names a region in a form panel
-(`public/partials/_map_region_pick.html`, on `includes/_overlay_sheet.html`
-as design rule 6 asks of a task) with its size as `pwaRegionDownload.estimate()` prices it. Download closes the
-task and calls `pwaRegionDownload.start()`, so the run, its progress and its
-record are the roundel's own. It was built when Terrain mode held the
-region sheet (docs/decisions/the-map-has-a-dated-mode-and-a-terrain-mode.md).
-Terrain draws the regions again now, but since SNOW-1422 a region is not
-chosen there (choosing one moves the map to Conditions on today), so the
-pick task stays: it is the way in from the Downloads sheet in both modes,
-and the one way to download a region without leaving Terrain.
+**"Download a region" (SNOW-1414)** was a second way in from the Downloads
+sheet's foot: a pick task over plain region outlines, built while Terrain
+mode held the region sheet. Hugo removed it, with the foot's "Download an
+area", on 18 Nov 2026: a region chosen in Terrain moves the map to
+Conditions (SNOW-1422), where its sheet's button is, and the + beside the
+Saved tabs frames a custom area.
 
 The control has moved twice. SNOW-521 rendered it into the bottom-right
 control stack (`#map-controls-br`), beside the layers pill — that menu is
@@ -2072,6 +2061,11 @@ the render check all read every entry.
 Sync adds Swisstopo to a Swiss area saved before this, fetching only what
 its bucket lacks (`_addMissingBasemaps`).
 
+The contour lines past the border (SNOW-1533, `dem-contours://`) are never
+pinned themselves: they are traced from the elevation tiles, so Alpine area
+downloads (SNOW-1473) get them by pinning those, z14 included for z14
+contours ([why](decisions/the-winter-map-beyond-switzerland-is-restyled-osm.md)).
+
 Offline inside an area that holds Swisstopo, a reader on another map sees
 Swisstopo, and `#offline-basemap-banner` says so
 (`map_offline_basemap.js`, `window.pwaOfflineBasemap`). Their own choice is
@@ -2396,33 +2390,23 @@ caveat; a shell cached before SNOW-1420, with no verdict module, paints no
 dot and keeps the clause. The verdict is
 `window.pwaDownloadsSyncAll.verdict` (`static/js/map_downloads_sync_all.js`),
 read from the stored record and its `verified` stamp through
-`offline_journey_core.js`, so it matches /offline/'s panels. The foot's
-**Sync all** runs `offline_ready_core.run` over every row on the device, in
-the sheet's order; the button carries the progress and is disabled while it
-runs or offline. The run's state lives in the module, not the DOM, because
-`render()` re-clones every row.
+`offline_journey_core.js`, so it matches /offline/'s panels. The foot
+carried a **Sync all** over every row, with a Stop and a "Last synced" line
+(SNOW-1420, SNOW-1487), until Hugo took them out on 19 Nov 2026: they took
+the room the list needed. Each row's Sync now is the one sync on the sheet,
+and the sheet opens at full, fitted to its content.
 
-**A sync says what it is doing (SNOW-1487).** The button reads "Syncing 2
-of 5 areas" (`pwaDownloadsSyncAll.state()`'s `index` and `count`), with a
-**Stop** under it (`stop()`; the page going out of sight stops it too). The
-row it is on shows its step ("Saving the map", "Saving terrain", "Saving
+**A sync says what it is doing (SNOW-1487).** The row a sync is on shows its step ("Saving the map", "Saving terrain", "Saving
 bulletins"…), "212 of 528" and a bar, cloned from
 `map-downloads-row-progress-template`; a move of the counts alone repaints
-that row in place (`onChange({progress: true})`). Rows still to come say
-"Waiting". The counts come from `syncArea(areaId, onStage, signal)`, whose
+that row in place. The counts come from `syncArea(areaId, onStage, signal)`, whose
 `onStage(step, {done, total})` the runner's repair paint feeds
 (`paint('busy', pct, bytes, {done, total})`), through
-`offline_ready_core.run`, which repeats a stage when its counts move. The
-run ends in one toast naming every area with its outcome ("Verbier: up to
-date. Zermatt: didn't finish"), and a line under Sync all, read from the
-records, says when the areas were last synced and how many did not finish
-(the newest `verified.at`; the count with a non-empty `verified.steps`), so
-it is there after a reload. A row whose last sync could not add the Swiss
+the manager's `rowSteps`. A row whose last sync could not add the Swiss
 map or the terrain data keeps its dot and gains an amber notice with its
 remedy — Try again, Carry on, Change limit, or nothing for a full phone
 ([`decisions/a-failed-addition-never-hides-a-working-map.md`](decisions/a-failed-addition-never-hides-a-working-map.md)).
-A row's own Sync now paints the same step and counts, and toasts the area's
-name when it does not finish.
+A row's Sync now toasts the area's name when it does not finish.
 
 **The inventory's sizes are measured (SNOW-1487).** Opening a row measures
 its bucket by URL class (`pwaBasemapDownloads.measureAreaInventory`): an
@@ -2490,8 +2474,9 @@ has nothing downloaded: the row reads ON over an empty source.
    ("Your areas follow your account. The map data and the budget stay on
    this device.") is gone, and the two group headings below carry that
    split instead.
-2. **Budget block** (`_map_downloads_header.html`, the panel's
-   `header_template`). SNOW-867's layout: the running figure and the
+2. **Budget block** (`_map_downloads_budget.html`, the last row of the
+   panel's foot above "Show on the map" since 18 Nov 2026; the panel's
+   `header_template` before). SNOW-867's layout: the running figure and the
    budget `<select>` on one line — no "Using … of" words, since two
    numbers with a bar between them already say what they are and the
    `<select>` IS the cap — then the segmented bar full-width beneath (see

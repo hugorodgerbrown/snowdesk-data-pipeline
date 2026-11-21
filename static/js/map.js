@@ -204,6 +204,8 @@
   // scrubber IIFEs (defined further down in this file) can share one
   // full-season fetch via getSeasonRatings().
   RATINGS_URL = mapEl.dataset.ratingsUrl;
+  // SNOW-1529: the sub-levels feed, read by getSeasonSubdivisions().
+  RATING_SUBDIVISIONS_URL = mapEl.dataset.ratingSubdivisionsUrl || null;
   // SNOW-895: `REGION_SUMMARY_URL_TEMPLATE` was read here, for the region
   // popup this file no longer has. SNOW-1173 then retired the chip panel
   // that was the attribute's last reader, and the attribute with it.
@@ -843,7 +845,7 @@
   // Basemap style JSON URL is resolved above from settings.BASEMAP_STYLES
   // × localStorage × the env-resolved default. The picker (SNOW-58) lets
   // the user pick at runtime via MAP.setStyle(); the style.load handler
-  // registered inside map.on('load') re-installs our source + layers
+  // registered inside the boot handler (onFirstStyleLoad) re-installs our source + layers
   // when the new style finishes loading.
   //
   // Initial view is framed via `bounds` around Switzerland rather than a
@@ -1030,8 +1032,8 @@
 
   // SNOW-483: degrade gracefully when the basemap style JSON can't be
   // fetched — offline, the SW treats the third-party style URL as
-  // network-only, so the fetch fails, MapLibre never fires ``load``, and
-  // every overlay installed inside ``map.on('load')`` below is skipped,
+  // network-only, so the fetch fails, MapLibre never fires ``style.load``, and
+  // every overlay installed inside the boot handler (``onFirstStyleLoad``) below is skipped,
   // leaving a blank canvas even though the regions GeoJSON and ratings are
   // both SW-cached and fetch fine offline. MapLibre emits ``error`` for many
   // benign reasons too (tile/glyph 404s, SNOW-478), so the gate is
@@ -1074,11 +1076,16 @@
   // ``sourceId``/``tile``. So checking for either first, before the
   // ``isStyleLoaded()`` guard, filters out the benign case without
   // masking a real style failure.
-  map.on('error', (e) => {
-    if (e && (e.sourceId || e.tile)) return;
-    if (map.isStyleLoaded()) return;
-    basemapFallbackActive = true;
-    map.setStyle(buildFallbackStyle());
+  //
+  // SNOW-1531: the handler itself now lives in map_sprite_notice.js, which
+  // runs the two checks above unchanged and adds a third between them: a
+  // sprite file that won't load keeps the map (its icons go missing and a
+  // toast says so) rather than swapping in the fallback.
+  window.pwaMapSpriteNotice.attach(map, {
+    installFallback: () => {
+      basemapFallbackActive = true;
+      map.setStyle(buildFallbackStyle());
+    },
   });
 
   // SNOW-483: only a real style load clears the fallback flag — a native
@@ -1087,7 +1094,7 @@
   // including a failed one that never becomes "loaded") plus the sentinel
   // ``name`` check is what tells a real basemap apart from a retry that's
   // still degraded. Coexists with the SNOW-473 ``styledata`` listener
-  // registered inside ``map.on('load')`` below — multiple listeners are fine.
+  // registered inside the boot handler (``onFirstStyleLoad``) below — multiple listeners are fine.
   map.on('styledata', () => {
     if (!basemapFallbackActive) return;
     if (!map.isStyleLoaded()) return;
@@ -1474,6 +1481,31 @@
   );
 
   /**
+   * How the sub-level dots are drawn (SNOW-1529): their strength as a share
+   * of the fill's and their radius, from MAP_SUBLEVEL_DOT_* on `#map`.
+   * Read once. Without dot_core.js there is no dot layer, so the fallback
+   * only has to be harmless.
+   *
+   * @type {{fraction: number, radius: (number|undefined)}}
+   */
+  const SUBLEVEL_DOTS = self.pwaDotCore
+    ? self.pwaDotCore.readSettings(mapEl.dataset)
+    : { fraction: 0.25, radius: undefined };
+
+  /**
+   * ``fill-opacity`` for the sub-level dots: the fill's own expression at
+   * ``SUBLEVEL_DOTS.fraction`` of its resting strength, so the dots fade,
+   * wash and emphasise as the fill does without turning solid at the 0.75
+   * and 1 steps, where a 3+ in level 4's full red read as a 4.
+   *
+   * @param {number} resting The effective resting opacity, 0–1.
+   * @returns {Array|number}
+   */
+  const subgradeOpacity = (resting) => regionFillOpacity(
+    +(resting * SUBLEVEL_DOTS.fraction).toFixed(4),
+  );
+
+  /**
    * The zoom regions-edge was last installed or set to start at; null until
    * it is installed.
    *
@@ -1617,6 +1649,43 @@
     map.addImage(id, buildHatchImage(basemapIdentityColour(key)), { pixelRatio: 2 });
   };
 
+  /**
+   * Register the five sub-level dot images, one per EAWS level, each in that
+   * level's raw RATING_COLOURS colour (SNOW-1529). A "3-" is dotted with
+   * ``subgrade-2`` (level 2's yellow), a "3+" with ``subgrade-4``.
+   *
+   * Like the hatch, ``setStyle`` drops every image, so this runs on every
+   * install of the regions layers, before the layer that names them;
+   * ``hasImage`` makes the repeats free. The colours are hex literals, so
+   * they are split here rather than through a canvas.
+   *
+   * @returns {void}
+   */
+  const ensureSubgradeImages = () => {
+    const DOT_CORE = self.pwaDotCore;
+    if (!DOT_CORE) return false;
+    for (let level = 1; level <= 5; level += 1) {
+      const id = self.pwaChoroplethCore.subgradeImageId(level);
+      if (map.hasImage(id)) continue;
+      const hex = RATING_COLOURS[INT_TO_RATING[level]];
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      // pixelRatio 2: dot_core's sizes are device pixels.
+      map.addImage(id, DOT_CORE.dotPixels(r, g, b, SUBLEVEL_DOTS.radius), { pixelRatio: 2 });
+    }
+    return true;
+  };
+
+  // The (feature id, pattern) pairs region-subgrades was last given, so
+  // refreshRegionLabels re-sends the geometry only when the dotted set
+  // changes. Reset to null whenever the source is (re)created.
+  let lastSubgradeKey = null;
+  // The same for region-labels: every rating paint lands in
+  // refreshRegionLabels, and a geojson source handed new data while its
+  // tiles are still parsing can leave them reloading for good, so the map
+  // never reports itself loaded. Reset to null whenever the source is
+  // (re)created.
+  let lastRegionLabelKey = null;
+
   // SNOW-478: the text-font every overlay symbol layer we add uses. MapLibre
   // resolves glyphs against the *active basemap style's* single ``glyphs`` URL,
   // so an overlay label can only use a font that basemap's glyph server serves.
@@ -1715,6 +1784,10 @@
       }
       map.removeSource('regions');
     }
+    // SNOW-1529: the sub-level dots have their own source; a layer left on
+    // it would make removeSource throw.
+    if (map.getLayer('regions-subgrade')) map.removeLayer('regions-subgrade');
+    if (map.getSource('region-subgrades')) map.removeSource('region-subgrades');
     if (map.getSource('region-labels')) map.removeSource('region-labels');
     map.addSource('regions', { type: 'geojson', data: geojson });
 
@@ -1780,6 +1853,37 @@
       },
     });
     BASE_LAYER_FILTERS['regions-fill'] = map.getFilter('regions-fill') ?? null;
+
+    // SNOW-1529: SLF's sub-levels, directly above the fill. A region rated
+    // "-" or "+" is dotted in the neighbouring level's colour; "=" and a
+    // blank suffix stay flat. ``fill-pattern`` cannot read feature-state,
+    // so the regions concerned are copied into their own source, rebuilt
+    // by refreshRegionLabels with the labels. Opaque dots on a transparent
+    // ground, painted at the fill's own opacity expression, so the Bulletin
+    // step applies once and the dots fade by zoom (and in 3-D wash) exactly
+    // as the colour under them does.
+    // Without dot_core.js there are no images to name, and a fill-pattern
+    // layer over missing images draws nothing but warnings: leave it out.
+    lastSubgradeKey = null;
+    if (ensureSubgradeImages()) {
+      map.addSource('region-subgrades', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+      map.addLayer({
+        id: 'regions-subgrade',
+        type: 'fill',
+        source: 'region-subgrades',
+        layout: {
+          visibility: fillLayout.visibility,
+        },
+        paint: {
+          'fill-pattern': ['get', 'pattern'],
+          'fill-opacity': subgradeOpacity(fillLayout.opacity),
+        },
+      });
+      BASE_LAYER_FILTERS['regions-subgrade'] = null;
+    }
 
     // SNOW-1375: from z10, a band of the region's colour just inside its
     // edge, where the fill has faded to a trace. Same colours as the fill,
@@ -2044,6 +2148,7 @@
     // point source because text-field cannot read feature-state, where the
     // rating lives; refreshRegionLabels rebuilds it when a day is painted
     // and when the painted-slopes set changes.
+    lastRegionLabelKey = null;
     map.addSource('region-labels', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] },
@@ -4037,7 +4142,7 @@
    * Declared here beside ``installTripRouteLayers`` rather than up with
    * the other deep links, because unlike them it reaches no popup
    * machinery — but INVOKED from the same place they are, inside
-   * ``map.on('load')``, where the style is ready to take the source it
+   * the boot handler (``onFirstStyleLoad``), where the style is ready to take the source it
    * adds.
    *
    * @returns {Promise<void>}
@@ -5466,11 +5571,35 @@
    * @returns {void}
    */
   const refreshRegionLabels = () => {
+    // SNOW-1529: the painted day's sub-levels, by feature id.
+    const subById = new Map();
+    for (const [regionId, suffix] of Object.entries(SUBGRADE_FRAME)) {
+      const feature = FEATURE_BY_REGION_ID[regionId];
+      if (feature) subById.set(feature.id, suffix);
+    }
+    const features = Object.values(FEATURE_BY_REGION_ID);
+    const subgrades = map.getSource('region-subgrades');
+    if (subgrades && typeof subgrades.setData === 'function') {
+      const dotted = self.pwaChoroplethCore.subgradeFeatures(
+        features, REGION_RATINGS, subById, bulletinTerrainHidden,
+      );
+      // Every rating paint lands here, a frame at a time in playback; the
+      // geometry is only re-sent when the dotted set actually changed.
+      const key = dotted.features.map((f) => f.id + ':' + f.properties.pattern).join('|');
+      if (key !== lastSubgradeKey) {
+        lastSubgradeKey = key;
+        subgrades.setData(dotted);
+      }
+    }
     const source = map.getSource('region-labels');
     if (!source || typeof source.setData !== 'function') return;
-    source.setData(self.pwaChoroplethCore.regionLabelFeatures(
-      Object.values(FEATURE_BY_REGION_ID), REGION_RATINGS, bulletinTerrainHidden,
-    ));
+    const labels = self.pwaChoroplethCore.regionLabelFeatures(
+      features, REGION_RATINGS, bulletinTerrainHidden, subById,
+    );
+    const labelKey = JSON.stringify(labels.features);
+    if (labelKey === lastRegionLabelKey) return;
+    lastRegionLabelKey = labelKey;
+    source.setData(labels);
   };
   refreshRegionLabelsHook = refreshRegionLabels;
   let bulletinTerrainAtZoom = false;
@@ -5974,7 +6103,7 @@
   };
 
   // Cached at IIFE scope so the style.load handler (registered inside
-  // map.on('load') below) can re-install layers without a refetch when
+  // the boot handler below) can re-install layers without a refetch when
   // the user picks a new basemap.
   let geojsonCache = null;
   let majorGeojsonCache = null;
@@ -6087,7 +6216,10 @@
   // relabelled these rows from countries to providers without narrowing what
   // they filtered, and this is that narrowing.
   // SNOW-1375: the edge band and level label are bulletin data too.
-  const BULLETIN_DATA_LAYER_IDS = ['regions-fill', 'regions-edge', 'regions-level-label'];
+  // SNOW-1529: and so are the sub-level dots.
+  const BULLETIN_DATA_LAYER_IDS = [
+    'regions-fill', 'regions-subgrade', 'regions-edge', 'regions-level-label',
+  ];
   const BOUNDARY_LAYER_IDS = [
     'regions-line', 'regions-line-unsupported', 'regions-label',
     'sub-regions-line', 'sub-regions-label',
@@ -6124,6 +6256,7 @@
   // NOTHING_FILTER while the row is off.
   const UNSUPPORTED_REGION_LAYER_IDS = new Set([
     'regions-fill', 'regions-label', 'regions-edge', 'regions-level-label',
+    'regions-subgrade',
   ]);
   const SUPPORTED_ONLY_FILTER = ['!=', ['get', 'covered'], false];
   const NOTHING_FILTER = ['==', ['literal', 1], ['literal', 0]];
@@ -6154,7 +6287,9 @@
     // providers are switched on (docs/decisions/boundaries-follow-the-basemap.md).
     const terrain = modeSuppressed('bulletins');
     for (const layerId of BULLETIN_DATA_LAYER_IDS) {
-      const followsBoundaries = terrain && layerId !== 'regions-edge';
+      // The edge band and the dots show the day, so they keep the providers'.
+      const followsBoundaries = terrain
+        && layerId !== 'regions-edge' && layerId !== 'regions-subgrade';
       setComposed(layerId, followsBoundaries ? boundaryFilter : providerFilter);
     }
     for (const layerId of BOUNDARY_LAYER_IDS) setComposed(layerId, boundaryFilter);
@@ -6210,6 +6345,27 @@
   // i.e. when the country's dot may honestly go green. Never throws.
   const ensureRatingsCached = async (code) => {
     const url = RATINGS_URL + '?country=' + code;
+    try {
+      if ('caches' in window) {
+        const hit = await caches.match(new Request(new URL(url, location.origin)));
+        if (hit) return true;
+      }
+    } catch (_e) {
+      // Cache Storage unavailable — fall through to the network.
+    }
+    return fetch(url).then(r => r.ok).catch(() => false);
+  };
+
+  // SNOW-1529: the same for a country's sub-level feed — the fifth of
+  // map_layer_sync_status.js's COUNTRY_FEED_PATHS. Only Switzerland's ever
+  // holds anything (getSeasonSubdivisions reads it), but every country's is
+  // cached, so the offline dot asks one question of every country. With no
+  // feed configured there is nothing to cache, which counts as cached.
+  //
+  // Resolves true when the feed is cached or was just fetched. Never throws.
+  const ensureSubdivisionsCached = async (code) => {
+    if (!RATING_SUBDIVISIONS_URL) return true;
+    const url = RATING_SUBDIVISIONS_URL + '?country=' + code;
     try {
       if ('caches' in window) {
         const hit = await caches.match(new Request(new URL(url, location.origin)));
@@ -6290,7 +6446,7 @@
       //
       // ``currentDisplayedDate`` is declared at this IIFE's top level,
       // below this function but above every call site (a country toggle
-      // click and the map's 'load' handler), so it is initialised by the
+      // click and the map's boot handler), so it is initialised by the
       // time this runs.
       //
       // Null still means nothing has been chosen: the paint is skipped
@@ -6325,7 +6481,11 @@
         }
       }
     }
-    return ok;
+    // SNOW-1529: the country's sub-level feed rides with its ratings, on
+    // every path that reaches here (a country load and a provider toggle),
+    // so the offline dot — which needs both — can go green. After the
+    // paint, so the colours never wait on it.
+    return ok && ensureSubdivisionsCached(code);
   };
 
   // SNOW-524: ``isBootCountry`` marks the one country the boot block has
@@ -6503,6 +6663,8 @@
         // never intercepted and never cached. Top it up only when it really is
         // absent, which costs one request on a first visit and none after.
         ratingsOk = await ensureRatingsCached(code);
+        // SNOW-1529: the sub-levels ride with the ratings; the dot needs both.
+        ratingsOk = (await ensureSubdivisionsCached(code)) && ratingsOk;
       } else if (plan.ratings === 'fetch') {
         // SNOW-891 extracted this body into `loadCountryRatings`; SNOW-898
         // replaced the `RATINGS_URL &&` guard with the plan, which is the
@@ -7301,6 +7463,13 @@
     if (map.getLayer('regions-fill')) {
       map.setLayoutProperty('regions-fill', 'visibility', fill.visibility);
       map.setPaintProperty('regions-fill', 'fill-opacity', regionFillOpacity(fill.opacity));
+    }
+    // SNOW-1529: the sub-level dots take the fill's visibility and its
+    // opacity expression at SUBLEVEL_DOTS.fraction of the step — 2-D and
+    // 3-D alike.
+    if (map.getLayer('regions-subgrade')) {
+      map.setLayoutProperty('regions-subgrade', 'visibility', fill.visibility);
+      map.setPaintProperty('regions-subgrade', 'fill-opacity', subgradeOpacity(fill.opacity));
     }
     // SNOW-1375: the band and label follow the same step, and the off step
     // hides both (the fill stays installed at 0 so borders remain tappable;
@@ -8269,7 +8438,7 @@
     }, SLOPE_REFETCH_DELAY_MS);
   };
 
-  // SNOW-752: these two bound inside ``map.on('load')`` for their whole life,
+  // SNOW-752: these two bound inside the boot handler for their whole life,
   // which is a bind point that does not always come — ``load`` waits on the
   // first complete render, so a basemap style that fails to load (offline
   // with nothing cached, or an unreachable tile origin) means it never fires
@@ -8367,7 +8536,7 @@
     }
   });
 
-  // Bound at IIFE level rather than inside ``map.on('load')`` — a style that
+  // Bound at IIFE level rather than inside the boot handler — a style that
   // never loads must not cost the map its ability to notice a write, and
   // every identifier these two touch is declared above.
   document.addEventListener('snowdesk:routes-changed', (event) => {
@@ -9326,7 +9495,46 @@
     blankGroupings();
   });
 
-  map.on('load', async () => {
+  /**
+   * Run ``boot`` once, as soon as the first style document has loaded.
+   *
+   * The boot used to wait for MapLibre's ``load``, which fires only once
+   * every basemap tile in view has loaded and the first complete frame has
+   * drawn — swisstopo's vector tiles, the OSM ground past the border and the
+   * contours traced on the device beyond it (SNOW-1533) included. Only then
+   * did the regions source go on the map, so the choropleth was always the
+   * last thing to appear: the basemap finished, and a moment later the
+   * danger colours popped in over it.
+   *
+   * ``style.load`` fires when the style document is parsed and its layers
+   * exist, which is all ``addSource`` / ``addLayer`` need. The regions
+   * GeoJSON and the day's ratings are preloaded from the page head, so by
+   * then they have usually landed, and the choropleth tiles alongside the
+   * basemap instead of after it. Nothing in the boot needs the basemap's
+   * tiles: an ESRI basemap has always booted on an empty placeholder style
+   * whose ``load`` fires at once, before its real style arrives.
+   *
+   * ``load`` stays as a second trigger, in case a style ever reports loaded
+   * before this listener is bound; whichever comes first wins, once.
+   *
+   * @param {() => Promise<void>} boot The boot handler.
+   */
+  const onFirstStyleLoad = (boot) => {
+    let started = false;
+    // Returns the boot's promise, so a caller that fires the event by hand
+    // (the Vitest map stubs) can await the whole boot; MapLibre ignores it.
+    const start = () => {
+      if (started) return undefined;
+      started = true;
+      map.off('style.load', start);
+      map.off('load', start);
+      return boot();
+    };
+    map.on('style.load', start);
+    map.on('load', start);
+  };
+
+  onFirstStyleLoad(async () => {
     // SNOW-235: Fetch only the choropleth-critical payloads at boot.
     // L1/L2 overlay fetches have been removed from this Promise.all —
     // they are off by default and loaded lazily on first toggle via
@@ -9370,6 +9578,17 @@
     // the regions fetch. The full-season payload stays lazy — the scrubber
     // does NOT reach for it to apply the default (see map_scrubber.js).
     const requestedDate = readDisplayDate();
+    // SNOW-1529: the requested day's sub-levels, started with the legs below
+    // but deliberately NOT one of them: the dots refine the colours, so a
+    // slow or stalled sub-level feed must never hold up the regions or the
+    // ratings. paintBootRatings applies it when it lands. Guarded like the
+    // ratings leg — a failure resolves to {}, and the map draws flat colours.
+    const bootSubdivisionsPromise = RATING_SUBDIVISIONS_URL && requestedDate
+      ? fetch(RATING_SUBDIVISIONS_URL + '?d=' + requestedDate + '&country=ch').then(r => {
+          if (!r.ok) throw new Error('rating subdivisions fetch failed');
+          return r.json();
+        }).catch(() => ({}))
+      : Promise.resolve({});
     const [geojson, bootRatingsPayload, resorts] =
       await Promise.all([
         fetch(REGIONS_URL + '?country=ch').then(r => {
@@ -9394,11 +9613,12 @@
           return r.json();
         }).catch(() => ({})),
       ]);
-    if (!geojson) {
+    if (!geojson || !Array.isArray(geojson.features)) {
       // No geometry to install — fail safe instead of leaving an uncaught
       // rejection. The sync dot probes this same URL, so a failure here
       // means it is not showing green either: the two agree, which is the
-      // whole point of the ticket.
+      // whole point of the ticket. A body with no feature list (a proxy's
+      // error page parsed as JSON, a stub) is no geometry either.
       return;
     }
     Object.assign(RESORTS_BY_REGION, resorts);
@@ -9510,6 +9730,17 @@
         bootRatings,
         { clearMissing: false },
       );
+      // SNOW-1529: the same day's sub-levels, whenever they land. This runs
+      // once the regions source is installed and loaded, so a response that
+      // arrived first has been held by the promise until now. Behind the
+      // same guard, checked again on arrival: a response for a day the
+      // visitor has since left — committed, or painted by the scrubber or
+      // the timelapse — is dropped.
+      bootSubdivisionsPromise.then((payload) => {
+        if (currentDisplayedDate && currentDisplayedDate !== requestedDate) return;
+        if (SUBGRADE_DAY && SUBGRADE_DAY !== requestedDate) return;
+        paintSubgrades(requestedDate, (payload || {})[requestedDate] || {});
+      });
     };
     if (map.isSourceLoaded('regions')) {
       paintBootRatings();
@@ -9936,7 +10167,7 @@
     // empty-map-canvas taps and on back-button navigation.
     const clearSelectionDom = () => {
       if (selectedId !== null) {
-        map.setFeatureState({ source: 'regions', id: selectedId }, { selected: false });
+        setRegionEmphasis(map, selectedId, { selected: false });
         // triggerRepaint ensures the regions-line-selected layer (which reads
         // feature-state via paint line-opacity) redraws immediately.
         map.triggerRepaint();
@@ -10062,11 +10293,11 @@
 
       // Switching to a different region: drop the old highlight first.
       if (selectedId !== null) {
-        map.setFeatureState({ source: 'regions', id: selectedId }, { selected: false });
+        setRegionEmphasis(map, selectedId, { selected: false });
       }
 
       selectedId = numericId;
-      map.setFeatureState({ source: 'regions', id: selectedId }, { selected: true });
+      setRegionEmphasis(map, selectedId, { selected: true });
       // SNOW-174: trigger an immediate repaint so the regions-line-selected
       // layer (paint line-opacity reads feature-state) activates on this frame.
       map.triggerRepaint();
@@ -11270,9 +11501,6 @@
       // waypoint and nothing else — route_draw.js owns it. Without this a
       // click would also open the region under it.
       if (window.pwaRouteDraw && window.pwaRouteDraw.isActive()) return;
-      // SNOW-1414: while "Download a region" is open, a tap chooses a
-      // region for it and nothing else — map_region_pick.js owns it.
-      if (window.pwaRegionPick && window.pwaRegionPick.isActive()) return;
       // SNOW-314: clicks that originate on an overlaid UI control (the
       // scrubber/timeline, legend, search/basemap cluster, intro card, help
       // coachmark) are not map-area taps — they must never select or deselect
@@ -11713,17 +11941,11 @@
       const nextId = regionID ? FEATURE_BY_REGION_ID[regionID]?.id : null;
       if (nextId === previewedFeatureId) return;
       if (previewedFeatureId !== null) {
-        map.setFeatureState(
-          { source: 'regions', id: previewedFeatureId },
-          { previewing: false },
-        );
+        setRegionEmphasis(map, previewedFeatureId, { previewing: false });
       }
       previewedFeatureId = nextId ?? null;
       if (previewedFeatureId !== null) {
-        map.setFeatureState(
-          { source: 'regions', id: previewedFeatureId },
-          { previewing: true },
-        );
+        setRegionEmphasis(map, previewedFeatureId, { previewing: true });
       }
       // regions-line-selected paints line-opacity from feature-state,
       // which doesn't trigger an automatic redraw — match the
@@ -12473,10 +12695,7 @@
       announceOverlayVisibility();
 
       if (selectedId !== null) {
-        map.setFeatureState(
-          { source: 'regions', id: selectedId },
-          { selected: true },
-        );
+        setRegionEmphasis(map, selectedId, { selected: true });
       }
       repaintAfterStyleSwap();
 
@@ -12501,7 +12720,7 @@
       installRegionsLayers(geojsonCache);
       applyCountryFilters();
       if (selectedId !== null) {
-        map.setFeatureState({ source: 'regions', id: selectedId }, { selected: true });
+        setRegionEmphasis(map, selectedId, { selected: true });
       }
       repaintAfterStyleSwap();
     });

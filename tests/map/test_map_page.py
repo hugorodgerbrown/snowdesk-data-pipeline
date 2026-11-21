@@ -419,7 +419,9 @@ def test_the_five_saved_sheets_are_left_docked_cards(signed_in: bool) -> None:
     """SNOW-1518: every Saved sheet, Downloads and Trips included, for everyone.
 
     Each is docked left under search on a desktop and is the phone card at
-    half or full, so a tab switch only changes what the box holds.
+    half or full, so a tab switch only changes what the box holds. Each
+    opens at half but Downloads, which opens at full, fitted to its content
+    (Hugo, 19 Nov 2026).
     """
     client = Client()
     if signed_in:
@@ -430,7 +432,8 @@ def test_the_five_saved_sheets_are_left_docked_cards(signed_in: bool) -> None:
         tag = _sheet_tag(content, sheet_id)
         assert 'data-sheet-side="left"' in tag, sheet_id
         assert 'data-detents="peek,half,full"' in tag, sheet_id
-        assert 'data-detent-initial="half"' in tag, sheet_id
+        initial = "full" if sheet_id == "map-downloads-sheet" else "half"
+        assert f'data-detent-initial="{initial}"' in tag, sheet_id
         assert "data-sheet-card" in tag, sheet_id
 
 
@@ -689,6 +692,10 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     on for everyone). North and 3D keep a step each; the chapter "Yours"
     is "Saved"; Saved and Help each fall through to their tab-bar tab in
     the installed app.
+
+    18 Nov 2026: ten steps in the order the screen reads. Search and Saved
+    are "Find"; zoom shares north's step, the two stacked together; locate,
+    Layers and 3D follow the right-hand stack down.
     """
     client = Client()
     with override_flag("map_3d", active=True):
@@ -697,21 +704,23 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
     steps = re.findall(
         r'<li\s+data-help-target="([^"]*)"\s+data-help-chapter="([a-z]+)"', content
     )
+    # 18 Nov 2026: the order the screen reads, "Find your way" split.
     assert steps == [
         ("", "read"),
         ("#region-sheet | #search-pill", "read"),
         ("#map-calendar-toggle", "read"),
-        ("#search-toggle, #locate-toggle, #map-zoom-toggle", "move"),
-        # SNOW-1449: the compass, always shown.
-        ("#map-compass", "move"),
-        ("#map-view-toggle", "move"),
-        ("#basemap-toggle", "move"),
+        ("#search-toggle", "find"),
         # The column, the row the star opens on a short screen, the app's tab.
-        ("#map-saved-row | #map-saved-star | [data-app-tab='saved']", "saved"),
+        ("#map-saved-row | #map-saved-star | [data-app-tab='saved']", "find"),
+        # SNOW-1449: the compass, always shown, beside the zoom number.
+        ("#map-zoom-toggle, #map-compass", "move"),
+        ("#locate-toggle", "move"),
+        ("#basemap-toggle", "move"),
+        ("#map-view-toggle", "move"),
         ("#map-help-toggle | [data-app-tab='help']", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
-    assert chapters == ["read", "move", "saved", "help"]
+    assert chapters == ["read", "find", "move", "help"]
     assert "#map-fill-toggle" not in content
 
 
@@ -3951,7 +3960,7 @@ def test_the_compass_renders_for_every_reader(signed_in: bool) -> None:
     )
     assert "hidden" not in content[compass : content.index(">", compass)]
     assert "js/map_compass.js" in content
-    assert 'data-help-target="#map-compass"' in content
+    assert 'data-help-target="#map-zoom-toggle, #map-compass"' in content
 
 
 @pytest.mark.django_db
@@ -4073,12 +4082,13 @@ _BEYOND_SCRIPTS = (
 )
 
 
-def _beyond_map(*, beyond: bool, map_3d: bool = False) -> str:
+def _beyond_map(*, beyond: bool, map_3d: bool = False, contours: bool = True) -> str:
     """Return /map/'s HTML for a signed-in reader with the flags as given."""
     client = Client()
     client.force_login(UserFactory.create())
     with (
         override_flag("map_beyond_switzerland", active=beyond),
+        override_flag("map_beyond_switzerland_contours", active=contours),
         override_flag("map_3d", active=map_3d),
     ):
         return client.get(reverse("public:map")).content.decode()
@@ -4092,7 +4102,7 @@ def _map_div(content: str) -> str:
 
 @pytest.mark.django_db
 def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None:
-    """``#map`` names both workers, the kit and cores they import, the
+    """``#map`` names the three workers, the kit and cores they import, the
     TileJSON and the DEM tiles.
     """
     tag = _map_div(_beyond_map(beyond=True))
@@ -4101,6 +4111,8 @@ def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None
     assert re.search(
         r'data-alpine-relief-worker-url="[^"]*/js/alpine_relief_worker\.js"', tag
     )
+    assert re.search(r'data-contour-worker-url="[^"]*/js/contour_worker\.js"', tag)
+    assert re.search(r'data-contour-core-url="[^"]*/js/contour_core\.js"', tag)
     assert re.search(
         r'data-vector-tile-kit-url="[^"]*/js/vector_tile_kit\.min\.js"', tag
     )
@@ -4110,6 +4122,18 @@ def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None
     )
     assert f'data-osm-style-url="{settings.OPENFREEMAP_STYLE_URL}"' in tag
     assert f'data-dem-tile-url="{settings.MAP_3D_DEM_TILE_URL}"' in tag
+
+
+@pytest.mark.django_db
+def test_map_beyond_switzerland_contours_off_names_no_contour_worker() -> None:
+    """SNOW-1533's kill switch: the rest of the map past the border stays,
+    the contour worker and core are not named, so no contours are drawn.
+    """
+    tag = _map_div(_beyond_map(beyond=True, contours=False))
+    assert 'data-map-beyond-switzerland="true"' in tag
+    assert "data-osm-clip-worker-url" in tag
+    assert "data-contour-worker-url" not in tag
+    assert "data-contour-core-url" not in tag
 
 
 @pytest.mark.django_db
@@ -4124,6 +4148,8 @@ def test_map_beyond_switzerland_off_renders_none_of_it() -> None:
         "data-vector-tile-kit-url",
         "data-osm-clip-core-url",
         "data-alpine-relief-core-url",
+        "data-contour-worker-url",
+        "data-contour-core-url",
         "data-osm-style-url",
     ):
         assert attribute not in tag, attribute
@@ -4154,7 +4180,12 @@ def test_map_beyond_switzerland_is_not_in_any_bundle() -> None:
         text = manifest.read_text(encoding="utf-8")
         for script in _BEYOND_SCRIPTS:
             assert script.removeprefix("js/") not in text, (manifest.name, script)
-        for worker in ("osm_clip_worker.js", "alpine_relief_worker.js"):
+        for worker in (
+            "osm_clip_worker.js",
+            "alpine_relief_worker.js",
+            "contour_worker.js",
+            "contour_core.js",
+        ):
             assert worker not in text, (manifest.name, worker)
         assert "vector_tile_kit.min.js" not in text, manifest.name
 
@@ -4324,7 +4355,7 @@ def test_the_map_uses_one_name_per_content_type() -> None:
     assert _aria_label(_opening_tag(content, "map-downloads-sheet")) == "Downloads"
     downloads_panel = _template_body(content, "map-downloads-body-template")
     assert re.search(r">\s*Downloads\s*<", downloads_panel)
-    assert re.search(r">\s*Download an area\s*<", downloads_panel)
+    assert 'aria-label="Download an area"' in downloads_panel
     assert _aria_label(_opening_tag(content, "map-frame-overlay")) == "Download an area"
     assert "Your downloads" not in content
     assert "Download a custom area" not in content

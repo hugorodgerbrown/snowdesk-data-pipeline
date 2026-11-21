@@ -88,6 +88,12 @@ route_drawing_core.js
 # adding the layer that names it), so it must load before the bundle.
 hatch_core.js
 
+# SNOW-1529: the dot pixels SLF's sub-levels are drawn with
+# (window.pwaDotCore). Read by map.js's installRegionsLayers, which
+# registers the five dot images before adding the layer that names them,
+# so it loads before map.js alongside hatch_core.js.
+dot_core.js
+
 # SNOW-737: the stored map camera and its validation
 # (window.pwaViewportCore) — what the visitor was looking at when they
 # last closed the app. Read by map.js at parse time (the MapLibre
@@ -127,6 +133,12 @@ bulletin_terrain_core.js
 # comes after it. It does nothing until #map carries data-map-view-enabled,
 # which only a signed-in reader in map_3d gets (SNOW-1451).
 map_view_core.js
+
+# SNOW-1531: the map's error handler (window.pwaMapSpriteNotice): a sprite
+# file that won't load keeps the map and shows a toast. map.js's boot IIFE
+# attaches it at parse time, so it loads before the bundle's contiguous
+# run; it declares nothing at top level.
+map_sprite_notice.js
 
 # SNOW-761: the weather overlay's pure transforms
 # (window.pwaWeatherCore) — the WMO code -> weather icon mapping, the
@@ -393,15 +405,6 @@ terrain_filter_sheet.js
 # map_geolocate.js, whose listener answers the locate request it
 # dispatches.
 map_drop_zone.js
-
-# SNOW-1414: "Download a region" — the Downloads sheet's pick task. Its
-# pure half first. Outside the map bundle's contiguous run (no bundle
-# module reads it), after map.js and map_region_download.js: it reads
-# snowdeskMapState.map when it opens and calls pwaRegionDownload. The
-# Downloads sheet's manager reads the core only at click time.
-map_region_pick_core.js
-
-map_region_pick.js
 
 # SNOW-1077: the zoom control at the top of the bottom-left stack.
 # Reads MAP and window.pwaZoomGates, both from map.js at parse time —

@@ -25,7 +25,7 @@ from django.test import Client
 from django.urls import reverse
 from waffle.testutils import override_flag
 
-from tests.factories import UserFactory
+from tests.factories import RouteShareFactory, UserFactory
 
 #: The map partial the card is rendered from.
 EMBED_TEMPLATE = "apps/map/templates/public/partials/_map_embed.html"
@@ -291,6 +291,24 @@ class TestFirstTier:
         assert "map-legend-swatch--terrain-very_high" not in problem
         assert "Same colours, on the slopes" in problem
 
+    def test_the_danger_key_carries_the_sub_levels(self) -> None:
+        """SNOW-1529: 3-, 3= and 3+ under the scale, view-tested on page one.
+
+        Spelled as stored, "=" included, with the dotted swatches the map
+        draws; page two shows the same rows unconditionally.
+        """
+        now = _panel(_map(), "now")
+        danger = _section(now, 'data-legend-key="danger"')
+        assert 'data-legend-item="danger-sublevels"' in danger
+        assert "map-legend-swatch--leans-down" in danger
+        assert "map-legend-swatch--leans-up" in danger
+        for label in ("3-", "3=", "3+"):
+            assert label in danger, label
+        assert "SLF sub-levels" in danger
+        everything = _panel(_map(), "all")
+        assert "map-legend-swatch--leans-up" in everything
+        assert "3=" in everything
+
     def test_the_rows_inside_a_key_are_view_tested(self) -> None:
         """Field-report families and states, and the pins, each name a row."""
         now = _panel(_map(), "now")
@@ -445,18 +463,36 @@ class TestSecondTier:
 
 
 @pytest.mark.django_db
-class TestMapDemoMoved:
-    """Show map demo is help, not information: it is in the "?" menu."""
+class TestHelpMenuPanelsDemo:
+    """The "?" menu's demo is the panels demo, not the exploded layers (18 Nov 2026)."""
 
-    def test_the_demo_is_in_the_help_menu_not_the_card(self) -> None:
-        """The link keeps its id (map.js keeps its ?d= in step)."""
-        content = _map()
-        assert "Show map demo" not in _card(content)
+    @staticmethod
+    def _menu(content: str) -> str:
+        """Return the "?" menu's list."""
         menu = content[content.index('id="map-help-menu"') :]
-        menu = menu[: menu.index("</ul>")]
-        assert 'id="map-explainer-link"' in menu
-        assert 'data-help-menu="demo"' in menu
-        assert "Show map demo" in menu
+        return menu[: menu.index("</ul>")]
+
+    def test_the_exploded_layers_link_is_gone_from_the_menu_and_the_card(self) -> None:
+        """Show map demo and Show me around again are both gone."""
+        content = _map()
+        assert "Show map demo" not in content
+        assert 'id="map-explainer-link"' not in content
+        assert "Show me around again" not in self._menu(content)
+
+    def test_show_me_the_panels_follows_help_mode_once_there_is_a_panel_to_show(
+        self,
+    ) -> None:
+        """It asks for the demo card, second, once an example route is set."""
+        RouteShareFactory.create(example=True)
+        menu = self._menu(_map())
+        assert "Show me the panels" in menu
+        assert menu.index('data-help-menu="help-mode"') < menu.index(
+            'data-help-menu="welcome"'
+        )
+
+    def test_show_me_the_panels_is_left_out_with_nothing_to_show(self) -> None:
+        """No sample resort and no example route: the card would be empty."""
+        assert "Show me the panels" not in self._menu(_map())
 
 
 @pytest.mark.django_db

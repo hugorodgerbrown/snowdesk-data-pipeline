@@ -13,11 +13,13 @@ opens its sibling in the same box, so only the content changes. Switching
 to Downloads needs no request: its list is read from this device, so the
 tab works offline.
 
-FIVE ICONS, THE SELECTED ONE NAMED. Each option is
+FIVE ICONS, THE TITLE NAMES THE TAB (Hugo, 18 Nov 2026). Each option is
 includes/_segmented_option.html with an ``icon_template``: the glyph of the
 thing the list holds (the design system's own icons; Downloads is the
-frame roundel's viewfinder), and the label shown only beside the checked
-one. The label is in every radio's accessible name all the same. With the +
+frame roundel's viewfinder), drawn alone, and the sheet's title names the
+one checked: "Saved – Places" (the ``saved_title`` tag, through
+includes/_ugc_panel.html). Each label is the radio's accessible name,
+``sr-only``. With the +
 roundel beside them, the tabs head the sheet, under the star, "Saved" and
 its × on every screen (SNOW-1518): the sheet's context line and section
 label are not drawn.
@@ -48,14 +50,11 @@ Parameters (passed via {% include … with … %}):
 SIZE. The row is 40px, the + roundel's size, on the row under the title
 (Hugo, 9 Nov 2026; includes/_sheet_header.html since SNOW-1486).
 
-SHORT OF ROOM (SNOW-1518). With the checked label shown the five can be
-wider than the room the + (and Downloads' "…") leave them, on a phone
-above all. static/js/saved_panel.js measures the track
-(``data-saved-tabs-track``) against the fieldset with the label shown and
-marks the row ``data-tabs-tight`` when it would overflow; map.css then
-hides the checked label as sr-only does, so the accent fill alone marks the
-tab and its name is still read out, and lets the options narrow so the row
-never overflows.
+THE SAME ROW ON EVERY TAB. The checked tab used to show its name beside its
+glyph and hide it again where the row was short of room (SNOW-1518), so
+Observations and Downloads lost their name on a phone and the row changed
+width from tab to tab. Five icons fit beside the + and Downloads' "…" on
+the narrowest phone, so nothing measures the row any more.
 {% endcomment %}
 <fieldset class="min-w-0 flex-1" data-saved-tabs>
     <legend class="sr-only">{% trans "Saved" %}</legend>

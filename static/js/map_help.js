@@ -267,10 +267,35 @@
   const isOpen = () => !overlay.hasAttribute('hidden');
 
   /**
-   * Position the highlight ring over the target element's bounding rect.
-   * Wide/short targets (the season ribbon, the scrubber) get a rounded-
-   * rectangle ring; roughly-square controls (the 40×40 icon pills) get a
-   * stadium/circle ring so it reads as "this button", not "this area".
+   * The ring's corner radius for a target: the target's own corners, grown
+   * by the padding the ring stands off it, so the ring follows the shape it
+   * surrounds. A target round at the ends (a roundel, the search pill) gets
+   * a pill. Until 18 Nov 2026 any target less than three times as wide as it
+   * was tall got a pill, which drew a tall panel (the region sheet) as an
+   * oval that cut across its corners and spilled off its sides.
+   *
+   * @param {Element} targetEl
+   * @param {number} width The ring's width.
+   * @param {number} height The ring's height.
+   * @returns {string}
+   */
+  const ringRadius = (targetEl, width, height) => {
+    const style = window.getComputedStyle(targetEl);
+    // The longhand where the browser resolves it; jsdom leaves it '0' and
+    // keeps only the shorthand.
+    const own = Math.max(
+      parseFloat(style.borderTopLeftRadius) || 0,
+      parseFloat(style.borderRadius) || 0,
+    );
+    const rect = targetEl.getBoundingClientRect();
+    if (own > 0 && own * 2 >= Math.min(rect.width, rect.height) - 1) return '999px';
+    const radius = own > 0 ? own + RING_PADDING : 8;
+    return `${Math.min(radius, Math.min(width, height) / 2)}px`;
+  };
+
+  /**
+   * Position the highlight ring over the target element's bounding rect,
+   * with the target's own corners (ringRadius).
    *
    * @param {Element} targetEl
    */
@@ -288,7 +313,7 @@
     ringEl.style.left = `${left}px`;
     ringEl.style.width = `${width}px`;
     ringEl.style.height = `${height}px`;
-    ringEl.style.borderRadius = width / height <= 3 ? '999px' : '14px';
+    ringEl.style.borderRadius = ringRadius(targetEl, width, height);
   };
 
   /**

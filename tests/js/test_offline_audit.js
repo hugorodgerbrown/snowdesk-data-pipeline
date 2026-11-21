@@ -1688,6 +1688,7 @@ describe('Sync now, on the area panels (SNOW-925/951, SNOW-1308)', () => {
          data-trip-page-url-template="/trips/__UUID__/"
          data-trip-route-url-template="/trips/__UUID__/route.geojson"
          data-ratings-url="/api/ratings/"
+         data-rating-subdivisions-url="/api/rating-subdivisions/"
          data-region-sheet-url="/partials/region-sheet/XX-0000/"
          data-resort-sheet-url="/partials/place-sheet/resort/__SLUG__/"
          data-favourite-sheet-url="/partials/place-sheet/favourite/00000000-0000-0000-0000-000000000000/"
@@ -2215,6 +2216,20 @@ describe('Sync now, on the area panels (SNOW-925/951, SNOW-1308)', () => {
     expect(urls).toContain('/api/ratings/?country=ch');
     expect(urls).toContain('/api/ratings/?country=fr');
     expect(urls.some((url) => url.includes('?d=' + dayFrom(-1)))).toBe(false);
+  });
+
+  it('takes the sub-levels beside the ratings, as the map\'s download (SNOW-1529)', async () => {
+    const row = await runPanelWithArea({ contentAt: '2026-09-01T10:00:00.000Z' });
+
+    row.querySelector('[data-journey-sync]').click();
+    await vi.waitUntil(() => warmed.length > 0, { timeout: 5000 });
+
+    const urls = warmed.flat();
+    for (const delta of [0, 1]) {
+      expect(urls).toContain('/api/rating-subdivisions/?d=' + dayFrom(delta) + '&country=ch');
+    }
+    expect(urls).toContain('/api/rating-subdivisions/?country=ch');
+    expect(urls).toContain('/api/rating-subdivisions/?country=fr');
   });
 
   it('takes no problem-terrain feed for an area without terrain tiles (SNOW-1379)', async () => {

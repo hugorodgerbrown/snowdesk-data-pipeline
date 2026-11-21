@@ -51,6 +51,14 @@ def test_llms_lists_core_pages() -> None:
     assert "How to read a bulletin" in body
 
 
+def test_llms_names_the_resorts_index_without_swiss() -> None:
+    """SNOW-1509: the index lists resorts beyond Switzerland, so the line says so."""
+    body = _body()
+    assert "- [Ski resorts](" in body
+    assert "Swiss ski resorts" not in body
+    assert "by country and canton or area" in body
+
+
 def test_llms_blockquote_names_all_three_providers() -> None:
     """SNOW-392: blockquote must name SLF, ALBINA, and Météo-France.
 

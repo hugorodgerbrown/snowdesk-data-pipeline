@@ -505,6 +505,14 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "MAP_DEFAULT_OPACITY_STEP",
         note="Danger choropleth's opening opacity step",
     ),
+    SettingSpec(
+        "MAP_SUBLEVEL_DOT_FRACTION",
+        note="Sub-level dots' strength as a share of the danger fill's",
+    ),
+    SettingSpec(
+        "MAP_SUBLEVEL_DOT_RADIUS",
+        note="Sub-level dots' radius in CSS pixels (0.5 to 2)",
+    ),
     SettingSpec("WEATHER_ICON_SET", note="Which weather icon set to serve"),
     # --- Host allowlists (lists built by decouple's Csv cast) -------------
     SettingSpec("ALLOWED_HOSTS", note="Django host allowlist"),

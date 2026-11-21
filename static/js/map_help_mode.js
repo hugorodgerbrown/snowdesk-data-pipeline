@@ -494,6 +494,26 @@
     return { x: r.left - BADGE_SIZE / 2, y: r.top - BADGE_SIZE / 2 };
   };
 
+  /**
+   * Set the key card beside the sheet it keys when there is room: a sheet
+   * docks on the left on a desktop, where the card's own place at the top
+   * left would cover the very parts it numbers (18 Nov 2026). On a phone
+   * the sheet rises from the bottom, and the card keeps its place.
+   *
+   * @param {Guide} g
+   */
+  const placeGuide = (g) => {
+    const sheetEl = document.querySelector(g.sheet);
+    const r = sheetEl ? sheetEl.getBoundingClientRect() : null;
+    const width = guide.getBoundingClientRect().width;
+    if (r && r.width && r.right + MARGIN + width + MARGIN <= window.innerWidth
+      && r.left < window.innerWidth / 2) {
+      guide.style.left = `${r.right + MARGIN}px`;
+    } else {
+      guide.style.removeProperty('left');
+    }
+  };
+
   // ---- Every frame ----
 
   /** Re-read every position, and follow sheets opening and closing. */
@@ -513,7 +533,10 @@
     const open = guides.find((g) => guideIsOpen(g) && !putAway.has(g.key)) || null;
     if (open && open !== guided) showGuide(open);
     if (guided && guided !== open) hideGuide();
-    if (guided) placeBadges(guided);
+    if (guided) {
+      placeBadges(guided);
+      placeGuide(guided);
+    }
 
     labelsEl.hidden = !!guided;
     if (!guided) placeBar(mapTop, placeLabels());
@@ -572,6 +595,9 @@
     if (lastFocused instanceof HTMLElement && document.contains(lastFocused)) {
       lastFocused.focus();
     }
+    // A first visit lands here (map_tour_offer.js), and waits for this to
+    // call its welcome settled.
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
   };
 
   // ---- Wiring ----

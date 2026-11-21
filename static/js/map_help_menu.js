@@ -5,10 +5,11 @@
  * #map-help-menu now (public/partials/_map_help_menu.html), so the welcome
  * a first visit offers is always one press away:
  *
- *   Show me around again           → 'snowdesk:map-welcome-requested',
- *                                    which map_tour_offer.js answers.
  *   What is everything on the map?  → 'snowdesk:map-help-mode-requested',
  *                                    which map_help_mode.js answers.
+ *   Show me the panels             → 'snowdesk:map-welcome-requested',
+ *                                    which map_tour_offer.js answers with
+ *                                    the panels demo.
  *   Test 3D on this device         → 'snowdesk:map-3d-test-requested',
  *                                    which map_3d_test.js answers
  *                                    (SNOW-1456; only with the 3D view).
@@ -94,8 +95,8 @@
     if (!item) return;
     const choice = item.getAttribute('data-help-menu');
     window.pwaTelemetry?.emit('map.help_menu.chosen', { choice: choice });
-    // The demo, help pages and feedback items are links: they close as the
-    // page goes.
+    // The help pages and feedback items are links: they close as the page
+    // goes.
     close();
     if (choice === 'welcome') {
       document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));

@@ -202,10 +202,12 @@ describe('painting the four categories', () => {
     await renderPanel();
     // The row carries no right-hand value at all: a handful of web-storage
     // keys is not a size, and "Back to defaults" in the figure column said
-    // less than naming the basemap and viewport does.
+    // less than naming the basemap and viewport does. The note names no
+    // basemap: the default is settings.BASEMAP, chosen per deploy.
     expect(category('preferences').label).toBe('Map Viewport');
     expect(category('preferences').value).toBe('');
-    expect(category('preferences').note).toContain('OpenFreeMap');
+    expect(category('preferences').note).toContain('basemap and viewport');
+    expect(category('preferences').note).not.toContain('OpenFreeMap');
   });
 
   it('totals the lot for the line pwa_reset.js quotes', async () => {

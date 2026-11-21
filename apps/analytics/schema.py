@@ -155,11 +155,13 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # into a third-party system.
         "map.route.shared",
         "map.route.claimed",
-        # SNOW-1230: first-run onboarding. `welcome.chosen` is the map's
-        # "Explore Snowdesk" card answered (static/js/map_tour_offer.js),
-        # with `choice` one of resort / example / map / close;
+        # SNOW-1230: first-run onboarding. `welcome.chosen` is a choice on
+        # the panels demo card (static/js/map_tour_offer.js; the "Explore
+        # Snowdesk" card until 18 Nov 2026), `choice` one of region /
+        # resort / example / close (and, before then, map);
         # `help_menu.chosen` is the "?" menu's item (map_help_menu.js),
-        # `choice` one of welcome / help-mode / test-3d / demo / pages. The
+        # `choice` one of welcome / help-mode / test-3d / pages (and demo
+        # until 18 Nov 2026). The
         # `example.*` four are the example route walkthrough
         # (map_example_guide.js): opened,
         # each step done (`step`: intro / drag / zoom / colours), left by

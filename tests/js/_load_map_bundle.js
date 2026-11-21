@@ -78,6 +78,9 @@ const STATIC_JS = path.resolve(
 const PARSE_TIME_CORES = [
   'layer_visibility_core.js',
   'hatch_core.js',
+  // SNOW-1529: the same reason as hatch_core.js — installRegionsLayers
+  // registers the sub-level dot images before the layer that names them.
+  'dot_core.js',
   // SNOW-860: not a parse-time read — `map_basemap_downloads.js` reaches
   // `window.pwaBasemapAreas` from inside its own functions, never at load.
   // It is here for the other reason this list exists: it is a property of
@@ -128,6 +131,9 @@ const PARSE_TIME_CORES = [
   // box would otherwise throw `resultTile of undefined` from inside an
   // input handler, which names nothing a reader could act on.
   'search_result_tile_core.js',
+  // SNOW-1531: `map.js`'s boot attaches the map's error handler from
+  // `pwaMapSpriteNotice` at parse time.
+  'map_sprite_notice.js',
 ];
 
 /** map.html's script order for the map bundle. */

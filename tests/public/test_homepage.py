@@ -167,6 +167,17 @@ class TestHomepage3dBranding:
         assert "3-D" not in card
 
     @override_flag("map_3d", active=True)
+    @override_flag("map_beyond_switzerland", active=True)
+    def test_beyond_switzerland_the_card_says_the_alps(self, client: Client) -> None:
+        """SNOW-1460: with the map past the border, 3D covers the Alps, not Switzerland."""
+        client.force_login(UserFactory.create())
+        card = self._card(client.get("/").content.decode())
+
+        assert "3D visualisations across the Alps" in card
+        assert "3D covers the Alps for now" in card
+        assert "Switzerland" not in card
+
+    @override_flag("map_3d", active=True)
     def test_the_picture_is_eager_with_both_captures(self, client: Client) -> None:
         """A <picture> naming both captures, sized and described, not lazy."""
         client.force_login(UserFactory.create())
@@ -313,9 +324,16 @@ class TestDailyRead:
         card = card[: card.index("</section>")]
         assert "Highest danger level today: High" in card
         providers = card[card.index('data-testid="daily-read-providers"') :]
-        assert re.search(r"SLF · read \d\d:\d\d today", providers)
+        assert re.search(r"SLF · updated \d\d:\d\d today", providers)
         assert "Avalanche danger · 14 days" in card
         assert card.count('data-testid="daily-read-day"') == 14
+        assert "Avalanche danger · 7 days" in card
+        assert 'popovertarget="daily-read-hint-CH"' in card
+        hint = card[card.index('id="daily-read-hint-CH"') :]
+        assert "how many regions the provider rated at each danger level" in hint
+        assert "Number of regions at each level" not in card
+        # A phone shows the last seven days, as the slim line does.
+        assert card.count("min-w-0 hidden md:block") == 7
         assert card.count("data-today") == 2  # the line's pie and the column
         assert 'data-testid="daily-read-key"' in card
         assert "No bulletin" in card

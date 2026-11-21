@@ -7,22 +7,29 @@
  * (public/map.html), after the map bundle and the 3-D view, and after the
  * four files it reads at parse time: swisstopo_extent.js,
  * beyond_switzerland_core.js, osm_clip_core.js and alpine_relief_core.js.
+ * contour_core.js is not one of them: only the contour worker imports it,
+ * and the protocol's name comes from beyond_switzerland_core.
  * It does nothing unless `#map` carries data-map-beyond-switzerland. What
  * it owns:
  *
- *   - THE PROTOCOLS. `osmclip://` and `alpinerelief://`, registered once
- *     per MapLibre namespace (the map_3d_terrain.registerDemProtocol
- *     pattern). Each handler posts {id, url} to its worker
- *     (osm_clip_worker.js, alpine_relief_worker.js) and resolves with the
- *     bytes of the matching reply. An abort posts {type: 'cancel', id} and
+ *   - THE PROTOCOLS. `osmclip://`, `alpinerelief://` and `dem-contours://`
+ *     (SNOW-1533), registered once per MapLibre namespace (the
+ *     map_3d_terrain.registerDemProtocol pattern). Each handler posts
+ *     {id, url} to its worker (osm_clip_worker.js, alpine_relief_worker.js,
+ *     contour_worker.js) and resolves with the bytes of the matching reply.
+ *     Contour tiles go to a pool of two contour workers in turn, each with
+ *     its own elevation cache: tracing is the slow part, and one worker
+ *     traces serially. With no `data-contour-worker-url` (the kill switch
+ *     map_beyond_switzerland_contours is off) `dem-contours://` is not
+ *     registered and the plan leaves the contours out. An abort posts {type: 'cancel', id} and
  *     rejects with an AbortError; a worker's error reply, or the worker
  *     failing, rejects. The workers start on the first tile request, each
  *     sent an `init` with the scripts it imports and the polygons it needs.
  *   - THE SPLICE. On every style.load, and on styledata (MapLibre 4.x does
  *     not always fire style.load after a setStyle; map.js reinstalls its
  *     own layers on styledata for the same reason), the winter style gets
- *     beyond_switzerland_core's plan: the OSM and relief sources and
- *     layers. At boot, after a basemap swap and after the 3-D view's swap.
+ *     beyond_switzerland_core's plan: the OSM, relief and contour sources
+ *     and layers. At boot, after a basemap swap and after the 3-D view's swap.
  *     The plan is idempotent, and a style already holding the OSM source is
  *     skipped before the style is read, so the repeated events cost
  *     nothing. If the style has loaded already when this runs, it splices
@@ -152,6 +159,38 @@
     relief: extent.DETAILED_RELIEF,
     tuning,
   }));
+  /**
+   * The contour workers: CONTOUR_WORKERS channels, each started on its first
+   * request with its own init (and so its own elevation cache), taken in
+   * turn, since one worker traces its tiles one after another.
+   */
+  const CONTOUR_WORKERS = 2;
+  /**
+   * SNOW-1533's kill switch: with map_beyond_switzerland_contours off the
+   * page names no contour worker, and no contours are planned or fetched.
+   */
+  const contours = Boolean(data.contourWorkerUrl);
+  const contourPool = Array.from({ length: CONTOUR_WORKERS }, () => workerChannel(data.contourWorkerUrl || '', () => ({
+    type: 'init',
+    kitUrl: data.vectorTileKitUrl || '',
+    clipCoreUrl: data.osmClipCoreUrl || '',
+    coreUrl: data.contourCoreUrl || '',
+    demTileUrl: data.demTileUrl || '',
+    extent: extent.EXTENT,
+    gate: core.ALPINE_GATE,
+  })));
+  let nextContour = 0;
+
+  /**
+   * The next contour worker, round-robin.
+   *
+   * @returns {ReturnType<typeof workerChannel>}
+   */
+  function contourChannel() {
+    const channel = contourPool[nextContour];
+    nextContour = (nextContour + 1) % contourPool.length;
+    return channel;
+  }
 
   /**
    * The relief source's tiles with the current tuning's key.
@@ -188,7 +227,8 @@
   const registered = new WeakSet();
 
   /**
-   * Register both protocols on a MapLibre namespace, once.
+   * Register the protocols on a MapLibre namespace, once: the contours'
+   * only while the kill switch is on.
    *
    * @param {any} maplibre
    * @returns {boolean} Whether this call registered them.
@@ -205,6 +245,11 @@
       reliefCore.PROTOCOL,
       (/** @type {{url: string}} */ params, /** @type {AbortController} */ abortController) =>
         relief.request(params.url, abortController).then((bytes) => ({ data: bytes })),
+    );
+    if (contours) maplibre.addProtocol(
+      core.CONTOUR_PROTOCOL,
+      (/** @type {{url: string}} */ params, /** @type {AbortController} */ abortController) =>
+        contourChannel().request(params.url, abortController).then((bytes) => ({ data: bytes })),
     );
     return true;
   }
@@ -231,7 +276,7 @@
     // planned as if the source were absent; the adds below skip what exists.
     const sources = Object.assign({}, style && style.sources);
     delete sources[core.OSM_SOURCE_ID];
-    const plan = core.plan(Object.assign({}, style, { sources }));
+    const plan = core.plan(Object.assign({}, style, { sources }), { contours });
     if (!plan) return false;
     // A tuned relief keeps its key across a basemap swap.
     const reliefDef = plan.sources[core.RELIEF_SOURCE_ID];

@@ -1059,6 +1059,8 @@ function assembleBasemapDownloadFeedURLs(renderDeps) {
       urls.push(RATINGS_URL + '?country=' + code);
     }
   }
+  // SNOW-1529: and each country's sub-levels, the ratings' twin feed.
+  addCountryFeeds(mapEl.dataset.ratingSubdivisionsUrl);
   // SNOW-844: the style document, the sprite and each vector source's
   // TileJSON, from the ONE definition the probe also reads — see
   // `activeBasemapRenderDependencyURLs` for why a second copy of these
@@ -1312,6 +1314,8 @@ async function assembleAreaContentURLs(blob, terrain) {
       regionSheetTemplate: mapEl.dataset.regionSheetUrl || '',
       resortSheetTemplate: mapEl.dataset.resortSheetUrl || '',
       ratingsUrl: mapEl.dataset.ratingsUrl || '',
+      // SNOW-1529: the dated sub-level feed the boot asks for beside it.
+      subdivisionsUrl: mapEl.dataset.ratingSubdivisionsUrl || '',
       // SNOW-1379: the problem-terrain feed per day, for an area with
       // terrain tiles.
       terrain: terrain === undefined ? !!(blob && blob.terrain) : !!terrain,
@@ -1322,6 +1326,7 @@ async function assembleAreaContentURLs(blob, terrain) {
       regionSheetUrls: [],
       resortSheetUrls: [],
       ratingsUrls: [],
+      subdivisionsUrls: [],
       problemTerrainUrls: [],
     };
   const planned = [
@@ -1329,6 +1334,7 @@ async function assembleAreaContentURLs(blob, terrain) {
     ...(plan.regionSheetUrls || []),
     ...(plan.resortSheetUrls || []),
     ...(plan.ratingsUrls || []),
+    ...(plan.subdivisionsUrls || []),
     ...(plan.problemTerrainUrls || []),
     ...plan.weatherDetailUrls,
   ];
@@ -4599,7 +4605,7 @@ function pinnedDownloadBusy() {
 /*
  * SNOW-1416: one content sync at a time.
  *
- * A user's Sync all or Sync now claims the run as 'user'; the background
+ * A user's Sync now claims the run as 'user'; the background
  * sync claims it as 'auto'. The background run never starts under a user
  * claim or a pinned download, and gives way between areas when a user
  * asks (`take`), so a press waits at most for the one area in flight.
@@ -6040,7 +6046,7 @@ function coalesceRenders(render) {
  * Needed because `activeBasemapTileSources` is gated on
  * `map.isStyleLoaded()`, which is false for the whole of the boot sequence
  * that first paints these icons: the region/overlay sources are added
- * inside `map.on('load')` itself, leaving the style dirty when
+ * inside the boot handler itself, leaving the style dirty when
  * MAP_READY_PROMISE resolves. The first done-probe therefore couldn't see
  * the pinned cache at all, and a reload of an already-downloaded area
  * always painted 'idle' until the user reselected it.

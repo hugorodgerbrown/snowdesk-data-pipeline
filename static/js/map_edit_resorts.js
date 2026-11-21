@@ -362,7 +362,7 @@
     const draftCoords = draftCoordsText();
     targetEl.innerHTML = `
       <p class="font-semibold text-text-1">${escapeHtml(t.name)}</p>
-      <p class="text-xs text-text-2">${escapeHtml(t.region_name)} (${escapeHtml(t.region_id)}) · ${escapeHtml(t.canton)}</p>
+      <p class="text-xs text-text-2">${escapeHtml(t.region_name)} (${escapeHtml(t.region_id)})${t.canton ? ` · ${escapeHtml(t.canton)}` : ''}</p>
       <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
         <dt class="text-text-2">Current</dt>
         <dd class="font-mono text-text-2">${escapeHtml(currentCoords)}</dd>

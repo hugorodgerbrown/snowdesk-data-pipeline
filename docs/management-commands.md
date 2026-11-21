@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-18
 ---
 
 # Management commands
@@ -610,12 +610,21 @@ in [`self-hosted-tiles`](runbooks/self-hosted-tiles.md#3-d-elevation-demversion)
 - The GeoJSON never goes to stdout, which carries the `iterate_rows`
   countdown and a summary instead (the `--output` case of the stdout
   exemption above).
+- By default the area also takes in the **extra outlines** (SNOW-1505): the
+  current EAWS `DE-BY` regions, vendored as
+  `reference_data/eaws/micro-regions/DE-BY_micro-regions.geojson.json`. They
+  cover the Bavarian Alps, where we publish no bulletins but want terrain.
+  They get the same z12-plus-ring treatment as a region. `--no-extra` leaves
+  them out.
 - A region with no boundary is skipped and tallied as `regions_skipped`. If no
-  region has a boundary, it writes nothing and exits non-zero.
-- Tallies: `regions_read`, `regions_skipped`, `tiles`.
+  region has a boundary, it writes nothing and exits non-zero, even though the
+  extra outlines alone would make an area. That way an empty database cannot
+  write a Germany-only file.
+- Tallies: `regions_read`, `regions_skipped`, `extra_polygons`, `tiles`.
 
 ```bash
 uv run python manage.py export_supported_area
+uv run python manage.py export_supported_area --no-extra
 uv run python manage.py export_supported_area --output /tmp/area.geojson
 ```
 
@@ -650,8 +659,11 @@ written again, so a resort re-pinned in the map editor cannot be dragged
 back to whatever the sheet said. A row carrying a coordinate but no
 `geocode_source` is stamped `IMPORT` and `needs_review` — the cautious
 default for a coordinate somebody typed in rather than placed on a map.
-A row that would need creating without `region`/`canton` is reported as an
-error rather than guessed at.
+A row that would need creating without a `region` is reported as an error
+rather than guessed at. The `canton` follows the region's country
+(`validate_canton`, SNOW-1509): a Swiss region needs one, and a region in
+Austria, Italy or France takes none — a blank canton imports there, and a
+canton given for one is an error.
 
 Read-only by default; the dry-run at `--verbosity 2` prints a field-level
 diff. Validation failures (a bad season date, a non-numeric elevation, an

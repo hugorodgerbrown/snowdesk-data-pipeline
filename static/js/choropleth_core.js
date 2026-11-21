@@ -40,7 +40,9 @@
  *   regionFillOpacityExpr(resting, emphasisRatio, options)
  *   regionEdgeOpacityExpr(resting, options)
  *   regionEdgeMinZoom(options)
- *   regionLabelFeatures(features, ratingById, paintedIds)
+ *   regionLabelFeatures(features, ratingById, paintedIds, subById)
+ *   SUBGRADE_IMAGE_PREFIX / subgradeImageId(level)
+ *   subgradeFeatures(features, ratingById, subById, paintedIds)
  *
  * SNOW-1375 (Hugo, 2 Nov 2026): the region colour gives way by zoom. The
  * fill fades from its resting strength at z8.5 to a faint trace at z10, and
@@ -48,6 +50,14 @@
  * label giving its level and name. A region whose slopes the problem-terrain
  * layer paints (feature-state ``terrain``) draws none of the three. See
  * docs/decisions/the-region-colour-gives-way-by-zoom.md.
+ *
+ * SNOW-1529: SLF's sub-levels. A region rated "3-" or "3+" also carries
+ * dots in the neighbouring level's colour (the `regions-subgrade` layer,
+ * fed by `subgradeFeatures`), and its label leads with the suffix exactly
+ * as stored: "3+ · Martigny", "3= · Martigny", and "3 · Martigny" when the
+ * provider gave none. "=" and blank are different statements, so neither
+ * is ever turned into the other. See
+ * docs/decisions/sub-levels-are-dots-on-the-map.md.
  */
 
 // @ts-check
@@ -386,30 +396,98 @@
    * level comes in as data and the source is rebuilt when a day's ratings
    * are painted. ``name`` is the label alone, which Terrain mode draws.
    *
+   * SNOW-1529: the level is followed by the region's sub-level suffix,
+   * verbatim — "+", "-" and "=" alike — and by nothing when it has none.
+   * A suffix with no painted level is dropped with it: there is no level
+   * for it to refine.
+   *
    * @param {Array<{id: number, properties: Object<string, *>}>} features
    *   The loaded region features (``FEATURE_BY_REGION_ID``'s values).
    * @param {Map<number, string>} ratingById Each feature id's painted rating.
    * @param {Set<number>} paintedIds Feature ids whose slopes are painted.
+   * @param {Map<number, string>} [subById] Each feature id's sub-level
+   *   suffix for the painted day, as the feed sends it.
    * @returns {{type: string, features: Array<Object>}}
    */
-  function regionLabelFeatures(features, ratingById, paintedIds) {
+  function regionLabelFeatures(features, ratingById, paintedIds, subById) {
     const out = [];
     for (const f of features) {
       const props = (f && f.properties) || {};
       const at = props.label;
       if (!Array.isArray(at) || at.length !== 2) continue;
       const digit = LEVEL_DIGIT[ratingById.get(f.id) || ''] || '';
+      const suffix = digit && subById ? String(subById.get(f.id) || '') : '';
       out.push({
         type: 'Feature',
         id: f.id,
         geometry: { type: 'Point', coordinates: [at[0], at[1]] },
         properties: {
-          text: digit ? digit + ' · ' + props.name : String(props.name || ''),
+          text: digit ? digit + suffix + ' · ' + props.name : String(props.name || ''),
           // The bare name, for Terrain mode, where no level is drawn.
           name: String(props.name || ''),
           country: props.country,
           covered: props.covered,
           painted: paintedIds.has(f.id),
+        },
+      });
+    }
+    return { type: 'FeatureCollection', features: out };
+  }
+
+  /** The prefix of the five dot images ``map.js`` registers (SNOW-1529). */
+  const SUBGRADE_IMAGE_PREFIX = 'subgrade-';
+
+  /**
+   * The image a sub-level leaning towards ``level`` is dotted with: the dots
+   * are that level's colour.
+   *
+   * @param {number} level The neighbouring EAWS level, 1–5.
+   * @returns {string} e.g. ``subgrade-4`` for a "3+".
+   */
+  function subgradeImageId(level) {
+    return SUBGRADE_IMAGE_PREFIX + level;
+  }
+
+  /**
+   * The ``region-subgrades`` source's features: a copy of each region whose
+   * painted level carries "-" or "+", naming the dot image of the level it
+   * leans towards (SNOW-1529).
+   *
+   * ``fill-pattern`` cannot read feature-state either, so this is a source
+   * of its own, rebuilt with the labels. "=" and a blank suffix give no
+   * feature — the region stays its flat colour. A lean off the scale (a
+   * "1-" or a "5+") has no neighbour to draw, so it gives none too. A
+   * region whose slopes are painted is left out, as its fill is.
+   *
+   * @param {Array<{id: number, geometry: *, properties: Object<string, *>}>} features
+   *   The loaded region features (``FEATURE_BY_REGION_ID``'s values).
+   * @param {Map<number, string>} ratingById Each feature id's painted rating.
+   * @param {Map<number, string>} subById Each feature id's sub-level suffix.
+   * @param {Set<number>} [paintedIds] Feature ids whose slopes are painted.
+   * @returns {{type: string, features: Array<Object>}}
+   */
+  function subgradeFeatures(features, ratingById, subById, paintedIds) {
+    const out = [];
+    for (const f of features) {
+      if (!f || !f.geometry) continue;
+      if (paintedIds && paintedIds.has(f.id)) continue;
+      const level = Number(LEVEL_DIGIT[ratingById.get(f.id) || ''] || 0);
+      if (!level) continue;
+      const suffix = subById.get(f.id);
+      let towards = 0;
+      if (suffix === '-') towards = level - 1;
+      else if (suffix === '+') towards = level + 1;
+      if (towards < 1 || towards > 5) continue;
+      const props = f.properties || {};
+      out.push({
+        type: 'Feature',
+        id: f.id,
+        geometry: f.geometry,
+        properties: {
+          pattern: subgradeImageId(towards),
+          // The provider and coverage filters read these, as on the fill.
+          country: props.country,
+          covered: props.covered,
         },
       });
     }
@@ -436,5 +514,8 @@
     regionEdgeOpacityExpr: regionEdgeOpacityExpr,
     regionEdgeMinZoom: regionEdgeMinZoom,
     regionLabelFeatures: regionLabelFeatures,
+    SUBGRADE_IMAGE_PREFIX: SUBGRADE_IMAGE_PREFIX,
+    subgradeImageId: subgradeImageId,
+    subgradeFeatures: subgradeFeatures,
   });
 })();
