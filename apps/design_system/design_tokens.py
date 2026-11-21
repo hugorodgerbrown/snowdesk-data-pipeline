@@ -100,10 +100,10 @@ from apps.design_system._component_fixtures import (
     RESORT_TILE_VARIANTS,
     RESORT_WHY_IT_MATTERS_VARIANTS,
     ROUTE_ADD_MENU_VARIANTS,
-    ROUTE_META_LINE_VARIANTS,
-    ROUTE_PROFILE_VARIANTS,
     ROUTE_EDIT_PANEL_VARIANTS,
     ROUTE_EDIT_SNAP_CHIP_VARIANTS,
+    ROUTE_META_LINE_VARIANTS,
+    ROUTE_PROFILE_VARIANTS,
     ROUTE_RAIL_VARIANTS,
     ROW_DISCLOSURE_VARIANTS,
     RUN_STRIP_VARIANTS,
@@ -1063,9 +1063,7 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             Token("--color-sac-descent", "SAC tour — way down", "#38bdf8", None),
             # SNOW-1536: what an edit removes, on the profile and the map.
             Token("--color-route-cut", "Route edit — removed part", "#b42318", None),
-            Token(
-                "--color-route-cut-bg", "Route edit — removed tint", "#fde8e6", None
-            ),
+            Token("--color-route-cut-bg", "Route edit — removed tint", "#fde8e6", None),
         ),
     ),
     FoundationCategory(
@@ -2813,7 +2811,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "closes the route. The '…' menu (Terrain, "
             "then the routes row's four in its order, with Edit route "
             "after Share and, once a route is edited, Restore original "
-            "under it; SNOW-1536) and × at the top right. Rendered once, empty and hidden, and filled by "
+            "under it; SNOW-1536) and × at the top right. Rendered once, "
+            "empty and hidden, and filled by "
             "static/js/route_rail.js, so this page shows the shell alone."
         ),
         kind="components",

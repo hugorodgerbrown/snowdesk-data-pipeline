@@ -243,11 +243,14 @@ class TestInterimRender:
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=1000.0)
         route.refresh_from_db()
+        assert route.original is not None
+        assert route.track_render is not None
         # The walk of the cut line landing, stood in for by the original's
         # record: any record with heights for these points will do.
         route.slope_samples = route.original["slope_samples"]
         route.save(update_fields=["slope_samples"])
-        current = dict(route.track_render)
+        render = route.track_render
+        current = dict(render)
         current["marker"] = True
 
         with (
@@ -259,7 +262,7 @@ class TestInterimRender:
             edit_route(route.user, route.uuid, side="end", cut_m=500.0)
 
         geometry, from_m, to_m = interim.call_args.args
-        assert geometry == route.track_render["geometry"]
+        assert geometry == render["geometry"]
         assert from_m == 0.0
         assert to_m == pytest.approx(500.0, rel=1e-3)
 
