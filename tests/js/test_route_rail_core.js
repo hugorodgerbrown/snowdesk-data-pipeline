@@ -199,6 +199,31 @@ describe('formatMetaLine', () => {
   });
 });
 
+describe('liftPaths (SNOW-994)', () => {
+  const profile = readProfile(track(81));
+
+  it('draws a fill and an outline over each ride', () => {
+    const rides = core.liftPaths(profile, [{ from: 4, to: 9 }, { from: 15, to: 18 }], 24);
+    expect(rides).toHaveLength(2);
+    for (const ride of rides) {
+      expect(ride.d.endsWith('Z')).toBe(true);
+      expect(ride.outline.startsWith('M')).toBe(true);
+      expect(ride.outline.includes('Z')).toBe(false);
+    }
+  });
+
+  it('places a ride as a leg over the same segments would be', () => {
+    const [ride] = core.liftPaths(profile, [{ from: 4, to: 9 }], 24);
+    const [leg] = core.legPaths(profile, [{ i: 1, from: 4, to: 9, climbing: true }], 24).legs;
+    expect(ride.d).toBe(leg.d);
+  });
+
+  it('draws nothing with no ride or no samples', () => {
+    expect(core.liftPaths(profile, [], 24)).toEqual([]);
+    expect(core.liftPaths(profile, [{ from: 0, to: 3 }], 0)).toEqual([]);
+  });
+});
+
 describe('legPaths', () => {
   const profile = readProfile(track(81));
   const legs = [

@@ -25,11 +25,13 @@
  * Publishes (frozen `window.pwaRouteProfile`):
  *
  *   mount(root, strings) → view, or null when `root` holds no lane
- *     view.draw(profile, legs, sampleCount, spanM, name)
+ *     view.draw(profile, legs, sampleCount, spanM, name, lifts?)
  *                  — draw the lane for one route: a `readProfile` result,
  *                    its wire legs, N (the segments the legs index; 0 for
  *                    the outline alone), the route's length for the
- *                    ticks, and its name for the lane's label
+ *                    ticks, its name for the lane's label, and its lift
+ *                    rides (SNOW-994), a teal band each, with the
+ *                    partial's "Lift" key shown only when there is one
  *     view.cursor(index)
  *                  — draw the cursor line and readout at a sample index,
  *                    or clear them with null
@@ -47,7 +49,7 @@
  *                    caller; draw() clears it, so it draws again after
  *     view.lane    — the lane's <svg>, for the caller's pointer handlers
  *
- *   read(feature) → {profile, legs, slope, sampleCount, spanM}
+ *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts}
  *                  — what `draw` takes, read off a route Feature whose
  *                    nested properties may arrive JSON-encoded
  *   sampleCountOf(slope, legs) → N
@@ -124,7 +126,8 @@
    * N = 0 and no legs: the outline alone, with no point to place.
    *
    * @param {{geometry?: {coordinates?: Array}, properties?: object}} feature
-   * @returns {{profile: object, legs: Array, slope: *, sampleCount: number, spanM: number}}
+   * @returns {{profile: object, legs: Array, slope: *, sampleCount: number,
+   *   spanM: number, lifts: Array}}
    */
   function read(feature) {
     var props = (feature && feature.properties) || {};
@@ -133,12 +136,24 @@
     var legs = Array.isArray(wireLegs) ? wireLegs : [];
     var sampleCount = sampleCountOf(slope, legs);
     if (!(sampleCount > 0)) legs = [];
+    // SNOW-994: the lift rides, in the legs' sample indices.
+    var liftsCore = self.pwaRouteLiftsCore;
+    var lifts = liftsCore && sampleCount > 0
+      ? liftsCore.ranges({ lift_ranges: readJson(props.lift_ranges) })
+      : [];
     var coordinates = feature && feature.geometry && feature.geometry.coordinates;
     var profile = self.pwaElevationProfileCore.readProfile(
       Array.isArray(coordinates) ? coordinates : [],
     );
     var spanM = typeof props.distance_m === 'number' ? props.distance_m : profile.distanceM;
-    return { profile: profile, legs: legs, slope: slope, sampleCount: sampleCount, spanM: spanM };
+    return {
+      profile: profile,
+      legs: legs,
+      slope: slope,
+      sampleCount: sampleCount,
+      spanM: spanM,
+      lifts: lifts,
+    };
   }
 
   /**
@@ -153,6 +168,8 @@
     var ticksEl = root && root.querySelector('[data-route-rail-ticks]');
     if (!lane || !ticksEl) return null;
     var readoutEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-readout]'));
+    // SNOW-994: the "Lift" key, shown only while a ride is drawn.
+    var liftKeyEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-profile-lift-key]'));
     var dotEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-dot]'));
     var elevationEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-elevation]'));
     var distanceEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-distance]'));
@@ -177,8 +194,10 @@
      * @param {number} nextSampleCount N; 0 when the route has no legs.
      * @param {number} nextSpanM The route's length for the tick labels.
      * @param {string} name The route's name, for the lane's label.
+     * @param {Array} [lifts] The route's lift rides (SNOW-994), drawn in
+     *   teal over the leg fills; none when omitted.
      */
-    function draw(nextProfile, legs, nextSampleCount, nextSpanM, name) {
+    function draw(nextProfile, legs, nextSampleCount, nextSpanM, name, lifts) {
       var core = self.pwaRouteRailCore;
       var box = core.BOX;
       profile = nextProfile;
@@ -212,6 +231,26 @@
           'pointer-events': 'none',
         }));
       }
+
+      // SNOW-994: each lift ride, its fill and its stretch of outline in
+      // the lift's teal, over the legs and the route's own outline.
+      var rides = core.liftPaths
+        ? core.liftPaths(profile, lifts || [], sampleCount, box)
+        : [];
+      rides.forEach(function (ride) {
+        lane.appendChild(svgEl('path', { d: ride.d, class: 'route-rail-lift', 'pointer-events': 'none' }));
+        if (!ride.outline) return;
+        lane.appendChild(svgEl('path', {
+          d: ride.outline,
+          fill: 'none',
+          class: 'route-rail-lift-outline',
+          'stroke-width': '2',
+          'stroke-linejoin': 'round',
+          'vector-effect': 'non-scaling-stroke',
+          'pointer-events': 'none',
+        }));
+      });
+      if (liftKeyEl) liftKeyEl.hidden = rides.length === 0;
 
       if (!(spanM > 0)) return;
       core.ticks(spanM, units).forEach(function (tick) {

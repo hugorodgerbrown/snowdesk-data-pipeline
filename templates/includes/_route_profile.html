@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}
 includes/_route_profile.html — a route's elevation profile: the lane the
 map's route panel draws (SNOW-1215).
@@ -26,6 +27,8 @@ them, and _route_profile_strings.html carries them for a page.
 Context:
     height_class : str, optional — the lane's height. Defaults to "h-20",
                    the panel's.
+    lift_key : bool, optional — render the "Lift" key visible, for the
+               component library, which runs no JS (SNOW-994).
 {% endcomment %}
 <div class="min-w-0">
     <div class="relative">
@@ -50,4 +53,16 @@ Context:
         </div>
     </div>
     <div data-route-rail-ticks aria-hidden="true" class="relative h-4 font-mono text-meta text-text-3"></div>
+    {# SNOW-994: the key for a lift ride's teal band, shown by             #}
+    {# route_profile.js only when the route drawn rode a lift.             #}
+    <p
+        data-route-profile-lift-key
+        {% if not lift_key %}hidden{% endif %}
+        class="mt-1 flex items-center gap-1.5 text-meta text-text-3"
+    >
+        <span
+            class="h-2 w-3 rounded-sm bg-route-lift"
+            aria-hidden="true"
+        ></span>{% trans "Lift" context "a ski lift ridden on a route" %}
+    </p>
 </div>

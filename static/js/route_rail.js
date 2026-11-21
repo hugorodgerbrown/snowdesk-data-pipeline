@@ -535,7 +535,9 @@
     );
     if (metaEl) metaEl.textContent = routeMeta;
     currentProfile = profile;
-    profileView.draw(profile, legs, sampleCount, read.spanM, current.name);
+    // SNOW-994: no cursor, no index space for the rides either.
+    var lifts = sampleCount > 0 ? read.lifts || [] : [];
+    profileView.draw(profile, legs, sampleCount, read.spanM, current.name, lifts);
     // SNOW-1064: the point header follows the rail's cursor.
     if (window.pwaRoutePointCard) {
       if (cursor) {
@@ -545,6 +547,7 @@
           coordinates: coordinates,
           profile: profile,
           sampleCount: sampleCount,
+          lifts: lifts,
         });
       } else {
         window.pwaRoutePointCard.detach();
