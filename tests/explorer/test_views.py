@@ -1,0 +1,385 @@
+"""
+tests/explorer/test_views.py — the GPX Explorer's pages (SNOW-1540).
+
+Covers ``apps/explorer/views.py`` through the test client, on the explorer's
+host: the landing page and its metadata, the upload fragment and every way
+it fails, the link on to Snowdesk and its fivebar goal, and the header the
+explorer shares with the main site. The terrain walk answers None here
+(the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
+terrain model's coverage.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import NoReverseMatch, reverse
+from pytest_django.fixtures import Settings
+
+from apps.explorer.middleware import EXPLORER_URLCONF
+from apps.routes.models import Route
+from apps.trips.models import Trip
+
+_HOST = "gpx.example.test"
+_FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
+_SEND = "apps.explorer.views.fivebar.send"
+
+UPLOAD_URL = "/partials/upload/"
+
+_BAD_FILE = "That file isn't a GPX track we can read. Choose another file."
+_NO_FILE = "Choose a GPX file to see it on the map."
+
+# What only a drawn result carries: the map, the profile, the payload.
+_RESULT_MARKERS = ("data-explorer-map", "data-route-rail-lane", 'id="explorer-payload"')
+
+
+@pytest.fixture(autouse=True)
+def _explorer_host(settings: Settings) -> Iterator[None]:
+    """Serve the explorer on a test host, with its fivebar site set."""
+    settings.EXPLORER_HOST = _HOST
+    settings.ALLOWED_HOSTS = [_HOST, "testserver"]
+    settings.EXPLORER_FIVEBAR_DOMAIN = "gpx.snowdesk.info"
+    settings.SITE_BASE_URL = "https://snowdesk.info"
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def explorer() -> Client:
+    """Return a client on the explorer's host."""
+    return Client(HTTP_HOST=_HOST)
+
+
+def _file(name: str = "single_track.gpx") -> SimpleUploadedFile:
+    """Return one of the routes app's GPX fixtures as an upload."""
+    return SimpleUploadedFile(name, (_FIXTURES / name).read_bytes())
+
+
+def _outside_file() -> SimpleUploadedFile:
+    """Return a GPX track in Norway, outside the supported area."""
+    return SimpleUploadedFile(
+        "lyngen.gpx",
+        b"""<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="tests" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><trkseg>
+    <trkpt lat="69.60" lon="20.10"><ele>100</ele></trkpt>
+    <trkpt lat="69.61" lon="20.10"><ele>400</ele></trkpt>
+  </trkseg></trk>
+</gpx>""",
+    )
+
+
+def _post(client: Client, data: dict[str, object] | None = None) -> HttpResponse:
+    """POST to the upload fragment as htmx does."""
+    return client.post(UPLOAD_URL, data or {}, HTTP_HX_REQUEST="true")  # type: ignore[return-value]
+
+
+def _assert_nothing_drawn(html: str) -> None:
+    """Assert a response carries no map, no profile and no payload."""
+    for marker in _RESULT_MARKERS:
+        assert marker not in html
+
+
+def _nav_row_classes(html: str) -> tuple[str, str]:
+    """Return the classes of the header's <nav> and of its row."""
+    match = re.search(
+        r'<nav class="([^"]*)">\s*(?:\{#.*?#\}\s*)*<div class="([^"]*)"', html
+    )
+    assert match is not None, "no nav row"
+    return match.group(1), match.group(2)
+
+
+@pytest.mark.django_db
+class TestLanding:
+    """The page at gpx.snowdesk.info."""
+
+    def test_renders_the_drop_zone(self, explorer: Client) -> None:
+        """The landing page answers 200 with its drop zone."""
+        response = explorer.get("/")
+
+        assert response.status_code == 200
+        assert 'data-testid="explorer-drop-zone"' in response.content.decode()
+
+    def test_title_and_share_card(self, explorer: Client) -> None:
+        """The title and the share card read "GPX Explorer by Snowdesk"."""
+        html = explorer.get("/").content.decode()
+
+        assert "<title>GPX Explorer by Snowdesk" in html
+        assert '<meta property="og:title" content="GPX Explorer by Snowdesk">' in html
+        assert '<meta name="twitter:title" content="GPX Explorer by Snowdesk">' in html
+        assert '<meta name="description" content="Drop a GPX file' in html
+        assert f'<meta property="og:url" content="http://{_HOST}/">' in html
+
+    def test_footer_links_to_the_privacy_policy(self, explorer: Client) -> None:
+        """The footer links to the policy's GPX Explorer section on snowdesk.info."""
+        html = explorer.get("/").content.decode()
+
+        assert 'href="https://snowdesk.info/privacy/#gpx-explorer"' in html
+
+    def test_renders_the_strings(self, explorer: Client) -> None:
+        """The strings explorer.js writes, and the profile's, are on the page."""
+        html = explorer.get("/").content.decode()
+
+        assert 'id="explorer-strings-template"' in html
+        assert 'data-string="drop-over"' in html
+        assert 'id="route-profile-strings-template"' in html
+
+    def test_loads_htmx_and_the_explorer_modules(self, explorer: Client) -> None:
+        """htmx and the map modules load; the app's telemetry chain does not."""
+        html = explorer.get("/").content.decode()
+
+        assert "js/htmx" in html
+        assert "js/explorer.js" in html
+        assert "js/route_drawing_core.js" in html
+        assert "js/route_rail.js" not in html
+        assert "js/telemetry.js" not in html
+
+    def test_renders_the_explorer_fivebar_tag(self, explorer: Client) -> None:
+        """The tag reports to the explorer's own fivebar site."""
+        html = explorer.get("/").content.decode()
+
+        assert 'data-domain="gpx.snowdesk.info"' in html
+
+    def test_unknown_path_is_a_404(self, explorer: Client) -> None:
+        """A path the explorer does not have is not found, not an error."""
+        assert explorer.get("/map/").status_code == 404
+
+
+@pytest.mark.django_db
+class TestHeader:
+    """The explorer wears Snowdesk's header, at the same height."""
+
+    def test_the_wordmark_reads_gpx_by_snowdesk(self, explorer: Client) -> None:
+        """The wordmark carries the prefix and links to the landing page."""
+        html = explorer.get("/").content.decode()
+
+        wordmark = re.search(
+            r'<a\s+href="([^"]*)"[^>]*data-testid="nav-wordmark-prefixed"[^>]*>(.*?)</a>',
+            html,
+            re.DOTALL,
+        )
+        assert wordmark is not None
+        assert wordmark.group(1) == "/"
+        assert '<span class="text-text-2">GPX by</span> Snowdesk' in wordmark.group(2)
+
+    def test_the_nav_row_matches_the_map_pages(self, explorer: Client) -> None:
+        """The <nav> and its row carry the same classes as /map/'s."""
+        explorer_nav = _nav_row_classes(explorer.get("/").content.decode())
+        map_nav = _nav_row_classes(Client().get(reverse("public:map")).content.decode())
+
+        assert explorer_nav == map_nav
+
+    def test_the_right_hand_area_is_left_out(self, explorer: Client) -> None:
+        """No sync badge, network menu, sign-in or account menu."""
+        html = explorer.get("/").content.decode()
+
+        assert 'id="nav-controls"' not in html
+        assert "data-network-panel" not in html
+        assert 'id="nav-sign-in"' not in html
+
+    def test_no_main_site_url_name_resolves_here(self) -> None:
+        """The explorer's URL conf has none of the main site's names."""
+        with pytest.raises(NoReverseMatch):
+            reverse("public:map", urlconf=EXPLORER_URLCONF)
+        assert reverse("landing", urlconf=EXPLORER_URLCONF) == "/"
+
+    def test_the_main_sites_nav_is_unchanged(self, client: Client) -> None:
+        """Without the explorer mode the wordmark is plain and links to the map."""
+        html = client.get(reverse("public:map")).content.decode()
+
+        assert "nav-wordmark-prefixed" not in html
+        assert "GPX by" not in html
+        assert 'id="nav-controls"' in html
+
+
+@pytest.mark.django_db
+class TestUpload:
+    """The fragment a dropped file is posted to."""
+
+    def test_a_good_file_renders_the_map_profile_and_payload(
+        self, explorer: Client
+    ) -> None:
+        """The map container, the profile and the json_script payload render."""
+        response = _post(explorer, {"gpx": _file()})
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        for marker in _RESULT_MARKERS:
+            assert marker in html
+        assert "Col de Balme" in html
+        assert "outside the supported area" not in html
+
+    def test_a_file_outside_the_area_is_flagged(self, explorer: Client) -> None:
+        """A track in Norway is drawn, and flagged."""
+        response = _post(explorer, {"gpx": _outside_file()})
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "outside the supported area" in html
+        assert '"outside_supported_area": true' in html
+        assert 'id="explorer-payload"' in html
+
+    @pytest.mark.parametrize("name", ["malformed.gpx", "xxe.gpx"])
+    def test_a_bad_file_is_a_400_with_nothing_drawn(
+        self, explorer: Client, name: str
+    ) -> None:
+        """A malformed file and an XXE payload each get the clear message."""
+        response = _post(explorer, {"gpx": _file(name)})
+
+        assert response.status_code == 400
+        html = response.content.decode()
+        assert _BAD_FILE.replace("'", "&#x27;") in html
+        assert 'data-testid="explorer-error"' in html
+        _assert_nothing_drawn(html)
+
+    def test_an_oversized_file_is_a_413_with_nothing_drawn(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """A file over EXPLORER_UPLOAD_MAX_BYTES gets its message, unparsed."""
+        settings.EXPLORER_UPLOAD_MAX_BYTES = 1024 * 1024
+        big = SimpleUploadedFile("big.gpx", b"x" * (1024 * 1024 + 1))
+        with patch("apps.explorer.views.analyse_gpx") as analyse:
+            response = _post(explorer, {"gpx": big})
+
+        assert response.status_code == 413
+        html = response.content.decode()
+        assert "That file is larger than 1 MB." in html
+        _assert_nothing_drawn(html)
+        analyse.assert_not_called()
+
+    def test_no_file_is_a_400_with_nothing_drawn(self, explorer: Client) -> None:
+        """A POST with no file gets its message."""
+        response = _post(explorer)
+
+        assert response.status_code == 400
+        html = response.content.decode()
+        assert _NO_FILE in html
+        _assert_nothing_drawn(html)
+
+    def test_the_ip_rate_limit_is_a_429(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The eleventh upload in a minute from one IP is refused.
+
+        The development settings turn django-ratelimit off for the suite,
+        so it is turned back on here.
+        """
+        settings.RATELIMIT_ENABLE = True
+        for _ in range(10):
+            assert _post(explorer).status_code == 400
+
+        response = _post(explorer)
+
+        assert response.status_code == 429
+        html = response.content.decode()
+        assert "Too many files at once." in html
+        _assert_nothing_drawn(html)
+
+    def test_a_plain_request_is_a_400(self, explorer: Client) -> None:
+        """The partial answers htmx only."""
+        response = explorer.post(UPLOAD_URL, {"gpx": _file()})
+
+        assert response.status_code == 400
+        _assert_nothing_drawn(response.content.decode())
+
+    def test_no_rows_are_written(self, explorer: Client) -> None:
+        """An upload writes no Route and no Trip."""
+        _post(explorer, {"gpx": _file()})
+
+        assert Route.objects.count() == 0
+        assert Trip.objects.count() == 0
+
+    def test_a_good_upload_sends_the_uploaded_goal(self, explorer: Client) -> None:
+        """``explorer.uploaded`` goes to the explorer's fivebar site."""
+        with patch(_SEND) as send:
+            _post(explorer, {"gpx": _file()})
+
+        send.assert_called_once()
+        assert send.call_args.args[0] == "explorer.uploaded"
+        assert send.call_args.kwargs["domain"] == "gpx.snowdesk.info"
+
+    def test_a_failed_upload_sends_no_goal(self, explorer: Client) -> None:
+        """Only a file that drew counts as uploaded."""
+        with patch(_SEND) as send:
+            _post(explorer, {"gpx": _file("malformed.gpx")})
+
+        send.assert_not_called()
+
+
+@pytest.mark.django_db
+class TestResultLayout:
+    """The result's CTA and its phone and desktop layouts."""
+
+    def _html(self, explorer: Client) -> str:
+        """Return a drawn result's markup."""
+        return _post(explorer, {"gpx": _file()}).content.decode()
+
+    def test_the_cta_links_to_go_map(self, explorer: Client) -> None:
+        """The CTA is a button through /go/map/."""
+        html = self._html(explorer)
+
+        cta = re.search(r'data-testid="explorer-cta"\s*>(.*?)</div>', html, re.DOTALL)
+        assert cta is not None
+        assert 'href="/go/map/"' in cta.group(1)
+        assert "Open Snowdesk's map" in cta.group(1)
+
+    def test_the_cta_stays_in_view_on_a_phone(self, explorer: Client) -> None:
+        """Below md the CTA is fixed to the viewport's foot; from md, in flow."""
+        html = self._html(explorer)
+
+        cta = re.search(r'class="([^"]*)"\s+data-explorer-cta', html)
+        assert cta is not None
+        classes = cta.group(1).split()
+        assert {"fixed", "bottom-0", "md:static"} <= set(classes)
+
+    def test_the_map_comes_first_in_source_order(self, explorer: Client) -> None:
+        """On a phone the map is at the top, the panel below it."""
+        html = self._html(explorer)
+
+        assert html.index("data-explorer-map") < html.index("data-explorer-panel")
+        assert html.index("data-explorer-map") < html.index("data-explorer-cta")
+
+    def test_the_desktop_grid_has_two_columns(self, explorer: Client) -> None:
+        """From md the map and profile take the left column, the panel the right."""
+        html = self._html(explorer)
+
+        assert "md:grid-cols-[minmax(0,1fr)_20rem]" in html
+
+
+@pytest.mark.django_db
+class TestGoToSnowdesk:
+    """``/go/map/`` counts the click and goes on to Snowdesk's map."""
+
+    def test_redirects_to_snowdesks_map(self, explorer: Client) -> None:
+        """A 302 to https://snowdesk.info/map/."""
+        response = explorer.get("/go/map/")
+
+        assert response.status_code == 302
+        assert response["Location"] == "https://snowdesk.info/map/"
+
+    def test_sends_the_cta_goal_to_the_explorer_site(self, explorer: Client) -> None:
+        """``explorer.cta_clicked`` goes to EXPLORER_FIVEBAR_DOMAIN."""
+        with patch(_SEND) as send:
+            explorer.get("/go/map/")
+
+        send.assert_called_once()
+        assert send.call_args.args[0] == "explorer.cta_clicked"
+        assert send.call_args.kwargs["domain"] == "gpx.snowdesk.info"
+
+    def test_a_prefetch_is_not_counted(self, explorer: Client) -> None:
+        """A speculative request is redirected without a goal."""
+        send: MagicMock
+        with patch(_SEND) as send:
+            response = explorer.get("/go/map/", HTTP_SEC_PURPOSE="prefetch")
+
+        assert response.status_code == 302
+        send.assert_not_called()

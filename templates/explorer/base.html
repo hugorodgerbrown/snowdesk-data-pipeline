@@ -1,0 +1,70 @@
+{% comment %}
+templates/explorer/base.html — the GPX Explorer's slim shell (SNOW-1540).
+
+gpx.snowdesk.info is not the Snowdesk app, so it does not extend
+public/base.html: no service worker, no telemetry chain (db.js →
+telemetry.js), no mutation queue, no install prompt and no tab bar. What it
+keeps is what a visitor moving between the two sites should not notice
+changing: the theme, the stylesheet and Snowdesk's header, at the same
+height (includes/nav.html in its explorer mode, which resolves none of the
+main site's URL names — the explorer's URL conf has none).
+
+The page's metadata goes through includes/_page_meta.html like every
+public page's, with an explicit ``url``: its default is SITE_BASE_URL, which
+is snowdesk.info's, not this host's. The explorer's own fivebar site is
+EXPLORER_FIVEBAR_DOMAIN, kept apart from Snowdesk's numbers.
+
+Blocks
+------
+page_meta : the page's <title>, description and share card.
+extra_head: page-specific <head> content (MapLibre's stylesheet).
+content   : the page body.
+extra_js  : scripts loaded at the end of <body>.
+
+Context:
+    canonical_url           : this page's absolute URL, for og:url.
+    privacy_url             : the privacy policy's GPX Explorer section on
+                              snowdesk.info (absolute).
+    explorer_fivebar_domain : the explorer's fivebar site, or "".
+{% endcomment %}
+{% load i18n static %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="icon" type="image/svg+xml" href="{% static SITE_FAVICON %}">
+        {% block page_meta %}{% endblock page_meta %}
+        <meta property="og:site_name" content="{% trans 'GPX Explorer by Snowdesk' %}">
+        <meta property="og:image" content="{{ SITE_BASE_URL }}{% static 'social/og-default.png' %}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="{{ SITE_BASE_URL }}{% static 'social/og-default.png' %}">
+        <meta name="theme-color" content="{{ PWA_THEME_COLOR }}">
+        {% include "includes/_fivebar_tag.html" with domain=explorer_fivebar_domain %}
+        {% include "includes/theme_head.html" %}
+        <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'fonts/dm-sans-latin.woff2' %}">
+        <link rel="stylesheet" href="{% static 'css/output.css' %}">
+        <script src="{% static 'js/i18n_strings.js' %}" defer></script>
+        {% block extra_head %}{% endblock %}
+    </head>
+    <body class="bg-bg text-text-1 font-sans min-h-screen flex flex-col">
+        {% url "landing" as explorer_landing_url %}
+        {% include "includes/nav.html" with explorer=True explorer_href=explorer_landing_url %}
+        {% block content %}{% endblock %}
+        <footer
+            class="border-t border-border text-xs text-text-3 px-4 py-3 text-center"
+            data-testid="explorer-footer"
+        >
+            {% trans "Your file is analysed and thrown away. Nothing from it is stored." %}
+            <span class="px-1" aria-hidden="true">·</span>
+            <a
+                href="{{ privacy_url }}"
+                class="underline underline-offset-2 hover:text-text-1"
+                data-testid="explorer-privacy-link"
+            >{% trans "Privacy policy" %}</a>
+        </footer>
+        {% block extra_js %}{% endblock %}
+    </body>
+</html>

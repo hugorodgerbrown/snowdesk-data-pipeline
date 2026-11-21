@@ -5,7 +5,8 @@ Not included from ``config/urls.py``: it is the ROOT URL conf of a request
 to ``EXPLORER_HOST``, swapped in by ``apps.explorer.middleware``. So the
 main site's URL names do not exist here, and a template rendered on the
 explorer must not resolve one — ``includes/nav.html`` has an explorer mode
-for exactly that.
+for exactly that. The one main-site route repeated here is django-csp-plus's
+report endpoint, which its header middleware reverses on every response.
 
 The error handlers are the main site's. Their full-site 403 and 404 pages
 render the main nav, which does not reverse here, and they fall back to
@@ -13,11 +14,22 @@ the context-free standalone page when a render fails (apps/public/errors.py),
 which is what the explorer then shows.
 """
 
-from django.urls import URLPattern
+from django.urls import URLPattern, URLResolver, include, path
 
-app_name = "explorer"
+from apps.explorer import views
 
-urlpatterns: list[URLPattern] = []
+# No app_name: this is a ROOT URL conf, never include()d, so its names are
+# reversed bare (`{% url "landing" %}`), not as `explorer:landing`.
+
+urlpatterns: list[URLPattern | URLResolver] = [
+    path("", views.landing, name="landing"),
+    path("partials/upload/", views.upload, name="upload"),
+    path("go/map/", views.go_to_snowdesk, name="go_to_snowdesk"),
+    # django-csp-plus reverses ``csp:report_uri`` for every response's
+    # header, so its report endpoint has to exist under this URL conf too,
+    # at the path it has on the main site.
+    path("csp/", include("csp.urls")),
+]
 
 handler400 = "apps.public.errors.bad_request"
 handler403 = "apps.public.errors.permission_denied"

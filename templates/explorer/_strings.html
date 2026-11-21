@@ -1,0 +1,23 @@
+{% load i18n %}
+{% comment %}
+templates/explorer/_strings.html — every string static/js/explorer.js writes
+(SNOW-1540).
+
+makemessages never scans static/js, so a literal there would ship as English
+to every locale (`tox -e i18n-lint`). explorer.js reads these back through
+self.pwaStrings.read('explorer-strings-template', …), keeping the English as
+its fallback. The profile's own three strings are
+includes/_route_profile_strings.html's, included beside this.
+
+Keys:
+    drop-idle   : the drop zone at rest.
+    drop-over   : while a file is dragged over it.
+    drop-busy   : while the file is being read.
+    map-failed  : MapLibre could not load; the profile is still drawn.
+{% endcomment %}
+<template id="explorer-strings-template">
+    <span data-string="drop-idle">{% trans "Drop a GPX file here, or choose one" %}</span>
+    <span data-string="drop-over">{% trans "Drop it to see it on the map" %}</span>
+    <span data-string="drop-busy">{% trans "Reading your file…" %}</span>
+    <span data-string="map-failed">{% trans "The map couldn't be loaded. The profile below is unaffected." %}</span>
+</template>
