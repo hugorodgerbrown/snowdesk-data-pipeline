@@ -291,6 +291,38 @@ describe('moving the cut', () => {
     delete navigator.vibrate;
   });
 
+  it('follows every move of a long drag, not just the first', () => {
+    openEdit();
+
+    pointer(holder, 'pointerdown', 500);
+    // Every stop is a boundary (2.5% apart) over 150 m from a changeover
+    // (25% and 75%), so none snaps.
+    for (const x of [525, 575, 475, 450]) {
+      pointer(document, 'pointermove', x);
+      expect(handleAt()).toBeCloseTo(x / 10);
+    }
+    pointer(document, 'pointerup', 450);
+
+    expect(handleAt()).toBeCloseTo(45);
+  });
+
+  it('ticks once while it stays snapped, and again on the next snap', () => {
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+    openEdit(20);
+
+    pointer(holder, 'pointerdown', 700);
+    for (const x of [725, 730, 735, 720]) pointer(document, 'pointermove', x);
+    expect(vibrate).toHaveBeenCalledTimes(1);
+
+    pointer(document, 'pointermove', 500);
+    pointer(document, 'pointermove', 725);
+    pointer(document, 'pointerup', 725);
+
+    expect(vibrate).toHaveBeenCalledTimes(2);
+    delete navigator.vibrate;
+  });
+
   it('moves freely away from a changeover, with the hint back', () => {
     openEdit();
 
