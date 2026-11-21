@@ -416,6 +416,16 @@ describe('the lift rides (SNOW-994)', () => {
     expect(ids.indexOf('routes-lift-stations')).toBeGreaterThan(ids.indexOf('routes-lift'));
     expect(ids.indexOf('routes-lift')).toBeGreaterThan(ids.indexOf('routes-leg-descent'));
   });
+
+  it('are reached by the routes overlay switch, so hiding routes hides them', () => {
+    const routeLayers = window.snowdeskMapState.overlayLayers.routes;
+
+    for (const id of ['routes-lift', 'routes-lift-stations']) {
+      expect(layers.has(id)).toBe(true);
+      expect(routeLayers).toContain(id);
+    }
+    expect(routeLayers[0]).toBe('routes-line');
+  });
 });
 
 describe('routes-line and its casing', () => {
