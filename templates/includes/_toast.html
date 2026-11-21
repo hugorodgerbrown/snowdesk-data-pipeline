@@ -112,7 +112,8 @@
             data-toast-action
             hidden
             class="rounded-full bg-status-{{ kind }}-text text-status-{{ kind }}-bg px-3 py-1 text-xs font-medium hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-{{ kind }}-text"
-        ></button>
+        >
+        </button>
     {% endif %}
     {% if dismissible|default_if_none:True %}
         <button
