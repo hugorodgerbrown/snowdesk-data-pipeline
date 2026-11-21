@@ -237,7 +237,7 @@ class TestHeader:
 
         assert 'id="nav-controls"' not in html
         assert "data-sync-badge" not in html
-        assert "<details class=\"relative\" data-network-panel>" not in html
+        assert '<details class="relative" data-network-panel>' not in html
         assert "data-admin-menu>" not in html
         assert 'id="nav-sign-in"' in html
 

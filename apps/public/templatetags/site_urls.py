@@ -1,5 +1,5 @@
 """
-apps/public/templatetags/site_urls.py — main-site URLs that resolve on any host (SNOW-1541).
+apps/public/templatetags/site_urls.py — main-site URLs on any host (SNOW-1541).
 
 ``{% url %}`` reverses against the request's URL conf, and on the GPX
 Explorer's host that is ``apps.explorer.urls``, which has none of the main
