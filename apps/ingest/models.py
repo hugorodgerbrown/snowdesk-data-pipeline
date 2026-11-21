@@ -50,6 +50,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from datetime import date
 from typing import Any
 
 from django.db import models
@@ -106,6 +107,31 @@ class SourceBulletinQuerySet(models.QuerySet["SourceBulletin"]):
         return self.filter(
             models.Q(render_model_version__lt=version)
             | models.Q(target_date__isnull=True)
+        )
+
+    def pdf_derived(self, first_day: date, last_day: date) -> SourceBulletinQuerySet:
+        """Return the Météo-France bulletins scraped from PDFs over a window.
+
+        The 2025/26 French season was loaded from BRA PDFs before the XML
+        archive walk existed (SNOW-1538); a PDF-scraped row is the only kind
+        carrying ``customData.MF.source_file``, the name of the PDF it came
+        from. ``purge_pdf_meteofrance_bulletins`` deletes them once the XML
+        reload has landed (SNOW-1539).
+
+        Args:
+            first_day: The first target day, inclusive.
+            last_day: The last target day, inclusive.
+
+        Returns:
+            The French rows targeting a day in the window whose CAAML names
+            a source PDF.
+
+        """
+        return self.filter(
+            provider=SourceBulletin.Provider.METEOFRANCE,
+            target_date__gte=first_day,
+            target_date__lte=last_day,
+            caaml__customData__MF__has_key="source_file",
         )
 
 

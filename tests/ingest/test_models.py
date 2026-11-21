@@ -85,6 +85,59 @@ class TestSourceBulletin:
         assert row.content_hash == content_hash(row.caaml)
 
 
+def _french_row(
+    day: dt.date, *, source_file: bool = True, provider: str = "METEOFRANCE"
+) -> SourceBulletin:
+    """Create a SourceBulletin targeting ``day``, PDF-scraped or from XML.
+
+    Args:
+        day: The row's target day.
+        source_file: Whether its CAAML names a source PDF.
+        provider: The row's provider.
+
+    Returns:
+        The created row.
+
+    """
+    mf: dict[str, Any] = {"massif": "ARAVIS"}
+    if source_file:
+        mf["source_file"] = f"BRA.ARAVIS.{day.isoformat()}.pdf"
+    return SourceBulletinFactory.create(
+        provider=provider, target_date=day, caaml={"customData": {"MF": mf}}
+    )
+
+
+@pytest.mark.django_db
+class TestPdfDerived:
+    """``pdf_derived`` keeps the PDF-scraped French rows in a window (SNOW-1539)."""
+
+    first = dt.date(2025, 11, 4)
+    last = dt.date(2026, 5, 22)
+
+    def test_keeps_both_ends_of_the_window(self) -> None:
+        """The first and last days are inside it."""
+        first = _french_row(self.first)
+        last = _french_row(self.last)
+        rows = SourceBulletin.objects.pdf_derived(self.first, self.last)
+        assert set(rows) == {first, last}
+
+    def test_drops_the_days_either_side(self) -> None:
+        """A day before or after the window is not a candidate."""
+        _french_row(self.first - dt.timedelta(days=1))
+        _french_row(self.last + dt.timedelta(days=1))
+        assert not SourceBulletin.objects.pdf_derived(self.first, self.last).exists()
+
+    def test_drops_a_row_from_xml(self) -> None:
+        """A French row with no source_file came from the XML and stays."""
+        _french_row(self.first, source_file=False)
+        assert not SourceBulletin.objects.pdf_derived(self.first, self.last).exists()
+
+    def test_drops_another_provider_carrying_source_file(self) -> None:
+        """Only Météo-France rows are candidates, whatever their CAAML says."""
+        _french_row(self.first, provider="SLF")
+        assert not SourceBulletin.objects.pdf_derived(self.first, self.last).exists()
+
+
 @pytest.mark.django_db
 class TestSourceLocation:
     """The model kit for the weather service's reference places (SNOW-1253)."""
