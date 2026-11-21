@@ -31,7 +31,7 @@ below.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from django.conf import settings
@@ -45,6 +45,7 @@ from apps.routes.models import Route
 from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.slope import enqueue_trip_slope_sampling
+from track.timing import strip_time
 
 if TYPE_CHECKING:
     import datetime
@@ -64,7 +65,9 @@ _NAME_MAX_LENGTH = 100
 # absent because it lands on ``Trip.route_name`` rather than ``Trip.name``;
 # ``source_filename`` and the ``started_at``/``finished_at`` pair are absent
 # because a trip is a PLAN and never a recording — see SNOW-824's copy for
-# the other end of the same refusal.
+# the other end of the same refusal. On the same refusal ``points`` is
+# copied without a timed route's ``t`` (SNOW-751, ``_snapshot_of``), and
+# ``timing`` is not carried at all.
 _SNAPSHOT_FIELDS = (
     "points",
     "bounds",
@@ -89,6 +92,24 @@ _SNAPSHOT_FIELDS = (
     # untimed, which is the common case.
     "duration",
 )
+
+
+def _snapshot_of(route: Route) -> dict[str, Any]:
+    """Return the ``_SNAPSHOT_FIELDS`` values a trip copies from ``route``.
+
+    ``points`` is time-free (SNOW-751): a trip is a plan, so a timed
+    route's recorded ``t`` stays on the route, as its start and finish do.
+
+    Args:
+        route: The trip's source route.
+
+    Returns:
+        One value per ``_SNAPSHOT_FIELDS`` name.
+
+    """
+    fields = {field: getattr(route, field) for field in _SNAPSHOT_FIELDS}
+    fields["points"] = strip_time(route.points)
+    return fields
 
 
 class TripLimitReached(Exception):
@@ -296,9 +317,7 @@ def create_trip(
             crossed_regions=crossed,
             # SNOW-1309: with the snapshot's render, built from the
             # snapshot itself.
-            **stamped_fields(
-                {field: getattr(route, field) for field in _SNAPSHOT_FIELDS}
-            ),
+            **stamped_fields(_snapshot_of(route)),
         )
         # The organiser is ON the trip, from the first moment it exists.
         # See TripParticipant's docstring for why this is a row rather than

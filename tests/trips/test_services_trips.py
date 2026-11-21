@@ -75,6 +75,19 @@ class TestCreateTripSnapshot:
         assert trip.duration == route.duration
         assert trip.route_name == "Rosablanche"
 
+    def test_a_timed_route_s_snapshot_has_no_time_but_keeps_its_duration(
+        self,
+    ) -> None:
+        """SNOW-751: a trip is a plan, so ``t`` stays on the route."""
+        route = RouteFactory.create(timed=True)
+        trip = create_trip(
+            route.user, route_uuid=route.uuid, date=_DATE, start_time=_TIME
+        )
+        trip.refresh_from_db()
+        assert trip.points == [point[:3] for point in route.points]
+        assert trip.duration == route.duration == datetime.timedelta(hours=2)
+        assert trip.track_render == route.track_render
+
     def test_a_null_ascent_is_copied_as_null_never_zero(self) -> None:
         """Unknown and flat are different facts, and only one is zero."""
         route = RouteFactory.create(

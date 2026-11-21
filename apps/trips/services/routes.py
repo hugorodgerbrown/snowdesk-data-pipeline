@@ -72,6 +72,7 @@ from apps.routes.models import Route
 from apps.routes.services.shares import write_route_copy
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.trips.models import Trip
+from track.timing import same_geometry
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser, AnonymousUser, User
@@ -182,7 +183,9 @@ def already_saved(user: "AbstractBaseUser | AnonymousUser", trip: Trip) -> bool:
         point_count=trip.point_count,
         distance_m=trip.distance_m,
     )
-    return any(route.points == trip.points for route in candidates)
+    # SNOW-751: through ``same_geometry``, so a timed route still matches
+    # the time-free snapshot its own trip took of it.
+    return any(same_geometry(route.points, trip.points) for route in candidates)
 
 
 def save_trip_route(user: "User", trip: Trip) -> Route:
