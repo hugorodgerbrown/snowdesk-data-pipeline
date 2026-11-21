@@ -22,6 +22,7 @@ from track.lifts import (
     SPEED_MIN_MS,
     _one_per_second,
     detect_lifts,
+    position_at,
     ride_ranges_m,
     within_ride,
 )
@@ -276,3 +277,24 @@ class TestRideRangesM:
     def test_no_lifts_no_range(self) -> None:
         """A record without rides answers nothing."""
         assert ride_ranges_m(self._line(), None) == []
+
+
+class TestPositionAt:
+    """Where a stored timed track was at a time."""
+
+    def test_between_two_points(self) -> None:
+        """Half way in time is half way along."""
+        line = [[7.0, 46.0, 1000.0, 0], [7.2, 46.2, 1000.0, 100]]
+        lon, lat = position_at(line, 50) or (0.0, 0.0)
+        assert (round(lon, 6), round(lat, 6)) == (7.1, 46.1)
+
+    def test_clamped_to_the_ends(self) -> None:
+        """Before the start is the start; after the end is the end."""
+        line = [[7.0, 46.0, 1000.0, 10], [7.2, 46.2, 1000.0, 100]]
+        assert position_at(line, 0) == (7.0, 46.0)
+        assert position_at(line, 500) == (7.2, 46.2)
+
+    def test_an_untimed_track_has_no_position(self) -> None:
+        """No clock to read."""
+        assert position_at([[7.0, 46.0, 1000.0]], 0) is None
+        assert position_at([], 0) is None

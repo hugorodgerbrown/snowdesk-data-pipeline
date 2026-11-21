@@ -18,6 +18,9 @@ Email tests no longer need a sync-force fixture — the test settings module
 inherits ``ImmediateBackend`` from ``development.py``, which runs tasks inline
 and populates ``mail.outbox`` synchronously.
 
+The ``_no_live_lift_tiles`` autouse fixture (SNOW-994) does the same for
+the vector tiles a lift ride's kind is read from.
+
 The ``_fresh_latest_run`` autouse fixture (SNOW-1431) drops the map's
 cached ``latest_run`` before each test, so a test that writes ratings never
 reads the track a previous test cached.
@@ -202,6 +205,21 @@ def _no_live_terrain_origin(settings: Settings) -> None:
     # SNOW-1316: track.terrain_grid memoises a loaded grid in-process; one
     # test's mocked grid must not answer the next.
     clear_grid_cache()
+
+
+@pytest.fixture(autouse=True)
+def _no_live_lift_tiles(settings: Settings) -> None:
+    """Guarantee no test run reaches the lift-kind tile hosts (SNOW-994).
+
+    ``_no_live_terrain_origin``'s sibling: a timed upload that rode a lift
+    enqueues ``resolve_lift_kinds``, which the inline task backend runs at
+    once, so a plain upload test would fetch swisstopo's and OpenFreeMap's
+    tiles. Pointed at the same closed port, so the task meets a refused
+    connection, which it answers by leaving every kind unknown. Tests of
+    the lookup stub the fetch itself.
+    """
+    settings.LIFT_TILES_SWISSTOPO_URL = "http://127.0.0.1:9/ch/{z}/{x}/{y}.pbf"
+    settings.LIFT_TILES_OPENFREEMAP_TILEJSON = "http://127.0.0.1:9/planet"
 
 
 @pytest.fixture(autouse=True)

@@ -42,6 +42,7 @@ from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
 from apps.routes.services.drawn import draft_route
 from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.lift_kinds import enqueue_lift_kinds
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import lift_ranges_of, stamp_render
 from track.render import build_track_render
@@ -255,6 +256,9 @@ def upload_route(
     # sampling lands, and a first paint is worth more than a coloured one
     # twenty seconds later.
     enqueue_route_slope_sampling(route)
+    # SNOW-994: a route that rode a lift has the map name each ride's kind,
+    # after the walk so the render it rebuilds already has its terrain.
+    enqueue_lift_kinds(route)
     return route, TrackImport(count=parsed.track_count, position=parsed.track_position)
 
 

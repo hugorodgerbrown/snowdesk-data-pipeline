@@ -52,7 +52,8 @@ rides, and the midday climb on foot (0.1 m/s vertical) is not one.
 times along it, in the sampler's own along-track metres
 (``track.slope_samples.cumulative_distances``), so a ride lands on the
 same ground the profile, the terrain walk and a trim measure in.
-``within_ride`` is the ingest's test for a climb pair inside a ride.
+``within_ride`` is the ingest's test for a climb pair inside a ride, and
+``position_at`` where a ride's stations are, for the kind lookup.
 
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
@@ -496,3 +497,38 @@ def ride_ranges_m(
             }
         )
     return ranges
+
+
+def position_at(points: Sequence[Point], t: float) -> tuple[float, float] | None:
+    """Return where a stored timed track was at time ``t``, as ``(lon, lat)``.
+
+    Linear between the two stored points either side, as ``ride_ranges_m``
+    places a time; clamped to the track's ends. What the lift-kind lookup
+    reads a ride's two stations from.
+
+    Args:
+        points: The stored track, ``[lon, lat, ele, t]``.
+        t: The time, seconds since its start.
+
+    Returns:
+        ``(lon, lat)``, or None for an untimed or empty track.
+
+    """
+    if not points or not all(
+        len(point) > 3 and _is_number(point[3]) for point in points
+    ):
+        return None
+    times = [float(point[3]) for point in points]
+    after = bisect.bisect_right(times, t)
+    if after <= 0:
+        return float(points[0][0]), float(points[0][1])
+    if after >= len(points):
+        return float(points[-1][0]), float(points[-1][1])
+    before = after - 1
+    span = times[after] - times[before]
+    fraction = 0.0 if span <= 0 else (t - times[before]) / span
+    first, second = points[before], points[after]
+    return (
+        float(first[0]) + (float(second[0]) - float(first[0])) * fraction,
+        float(first[1]) + (float(second[1]) - float(first[1])) * fraction,
+    )
