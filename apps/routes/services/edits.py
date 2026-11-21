@@ -98,9 +98,10 @@ logger = logging.getLogger(__name__)
 # The two ends an edit can remove.
 SIDES = ("start", "end")
 
-# The shortest stretch an edit may keep, in metres. Two terrain segments: a
-# route shorter than this has no profile worth drawing.
-MIN_KEPT_M = 50.0
+# The shortest stretch an edit may keep, in metres, as the agreed scope sets
+# it. Four terrain segments: a route shorter than this has no profile worth
+# drawing.
+MIN_KEPT_M = 100.0
 
 # How near the original's ends, in metres, a window may stop and still be
 # the whole original — and so a Restore rather than an edit of nothing.

@@ -77,10 +77,10 @@
   var STRIDE_M = 25;
 
   /**
-   * The fewest segments an edit keeps: two, 50 m, the server's MIN_KEPT_M
+   * The fewest segments an edit keeps: four, 100 m, the server's MIN_KEPT_M
    * (apps/routes/services/edits.py). A route shorter than that keeps all.
    */
-  var MIN_KEPT_SEGMENTS = 2;
+  var MIN_KEPT_SEGMENTS = 4;
 
   /** Earth's mean radius, metres — track/geo.py EARTH_RADIUS_M. */
   var EARTH_RADIUS_M = 6371008.8;

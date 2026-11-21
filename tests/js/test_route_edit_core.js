@@ -72,10 +72,10 @@ describe('changeovers', () => {
 });
 
 describe('clampBoundary', () => {
-  it('always removes one segment and keeps two', () => {
+  it('always removes one segment and keeps four (100 m)', () => {
     expect(core.clampBoundary(0, 40, 'start')).toBe(1);
-    expect(core.clampBoundary(40, 40, 'start')).toBe(38);
-    expect(core.clampBoundary(0, 40, 'end')).toBe(2);
+    expect(core.clampBoundary(40, 40, 'start')).toBe(36);
+    expect(core.clampBoundary(0, 40, 'end')).toBe(4);
     expect(core.clampBoundary(40, 40, 'end')).toBe(39);
   });
 
