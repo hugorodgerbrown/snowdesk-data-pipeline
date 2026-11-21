@@ -1,14 +1,46 @@
 ---
 name: meteofrance-archive-pdf
-description: Météo-France BRA archive PDF URLs — bra.YYYYMMDD.json daily index and BRA.{MASSIF}.{HEURES}.pdf on donneespubliques
+description: Météo-France BRA archive PDF URLs — data.gouv.fr S3 listing, bulletin_pdf_url; the retired bra.YYYYMMDD.json index
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-21
 ---
 
 # Météo-France BRA archive — PDF URL scheme
 
 How to derive the public PDF URL for a historical Météo-France BRA
 (Bulletin de Risque d'Avalanche) given a date and a massif.
+
+## Current scheme — the data.gouv.fr BRA archive (SNOW-1538)
+
+Météo-France's open-data BRA archive files every issue's XML and PDF by the
+Paris day it was published:
+
+```
+data/BULLETIN/BRA/YYYY/MM/DD/xml/{Massif name}_{YYYYMMDDHHMMSS}.xml   # stamp: @DATEDIFFUSION, Paris time
+data/BULLETIN/BRA/YYYY/MM/DD/pdf/{MASSIF-SLUG}_{YYYYMMDDHHMMSS}.pdf   # stamp: the PDF's creation, UTC
+```
+
+- **Listing:** the bucket's S3 ListObjectsV2 endpoint,
+  `METEOFRANCE_ARCHIVE_LIST_URL` (default
+  `https://meteofrance.s3.sbg.io.cloud.ovh.net/`) with
+  `?list-type=2&prefix=data/BULLETIN/BRA/YYYY/MM/DD/`, paged by
+  `continuation-token`. No key.
+- **Files:** `METEOFRANCE_ARCHIVE_FILE_URL` (default
+  `https://files.data.gouv.fr/meteofrance/data/BULLETIN/BRA`) plus the key
+  without `data/BULLETIN/BRA/`, URL-quoted (XML names carry spaces).
+- **Picking a bulletin's PDF** (`apps/ingest/sources/meteofrance.py`,
+  `bulletin_pdf_url`): list the Paris day of the bulletin's
+  `publicationTime`, keep the `pdf/` keys whose slug matches
+  `customData.MF.massif` under `normalise_slug`, and take the one whose stamp
+  is nearest the publication instant — a massif has an afternoon and an
+  evening issue most days.
+- **Lag:** a day's files are uploaded the following afternoon, so a fresh
+  bulletin has no PDF yet; `store_bulletin` fills the link in on a later run.
+
+The rest of this page describes the scheme the code used until the daily
+index ended on 3 November 2026. It is kept for the 2025/26 backfill scripts.
+
+## Retired scheme — the donneespubliques daily index
 
 > **Decommissioning warning.** The
 > [`donneespubliques.meteofrance.fr`](https://donneespubliques.meteofrance.fr/)
@@ -21,7 +53,7 @@ How to derive the public PDF URL for a historical Météo-France BRA
 
 ---
 
-## URL shape
+### URL shape
 
 There are two endpoints. You always need both — the per-bulletin URL
 embeds a publication timestamp that is **not** derivable from the date

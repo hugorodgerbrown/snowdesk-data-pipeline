@@ -20,7 +20,7 @@ import json
 import logging
 import tempfile
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -35,7 +35,13 @@ from apps.bulletins.services.meteofrance_fetcher import (
     meteofrance_stash_writer,
     run_meteofrance_pipeline,
 )
-from tests.factories import MicroRegionFactory
+from apps.ingest.models import SourceBulletin
+from apps.ingest.runs import paris_today
+from tests.factories import (
+    BulletinFactory,
+    MicroRegionFactory,
+    SourceBulletinFactory,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -94,16 +100,17 @@ def _mock_http_error(status: int = 500) -> MagicMock:
 
 @pytest.fixture()
 def _no_pdf_index() -> Iterator[MagicMock]:
-    """Stub the archive-PDF index lookup the pipeline makes per bulletin.
+    """Stub the BRA archive listing the pipeline makes for each bulletin's PDF.
 
     ``run_meteofrance_pipeline`` opens its own ``requests.Session`` to resolve
     each bulletin's archive PDF URL. With only the XML fetch mocked, that
-    lookup went to donneespubliques.meteofrance.fr for real and passed only
-    because it fails open. ``None`` is the function's own "no index" answer.
+    lookup would go to the archive on data.gouv.fr for real and pass only
+    because it fails open. An empty day is the archive's own "no PDF yet"
+    answer (SNOW-1538).
     """
     with patch(
-        "apps.ingest.sources.meteofrance.fetch_mf_index",
-        return_value=None,
+        "apps.ingest.sources.meteofrance.list_archive_day",
+        return_value=[],
     ) as stub:
         yield stub
 
@@ -130,6 +137,48 @@ class TestRunMeteofrance:
 
         assert Bulletin.objects.count() == 0
         assert run.records_created == 0
+        assert run.dry_run_counts is not None
+        assert run.dry_run_counts["created"] == 1
+        assert run.dry_run_counts["skipped"] == 0
+
+    @pytest.mark.django_db
+    def test_dry_run_counts_a_stored_bulletin_as_skipped(self) -> None:
+        """A bulletin ingest already holds is skipped, not would-create (SNOW-1538)."""
+        SourceBulletinFactory.create(
+            bulletin_id=_LIVE_ID, provider=SourceBulletin.Provider.METEOFRANCE
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "massif-001.xml").write_bytes(_sample("massif-001.xml"))
+            (Path(tmp) / "massif-064.xml").write_bytes(_sample("massif-064.xml"))
+            run = run_meteofrance_pipeline(
+                date(2026, 5, 18),
+                date(2026, 5, 18),
+                triggered_by="test",
+                dry_run=True,
+                massif_ids=(1, 64),
+                base_url=f"file://{tmp}",
+            )
+
+        assert run.dry_run_counts is not None
+        assert run.dry_run_counts["created"] == 1
+        assert run.dry_run_counts["skipped"] == 1
+        assert SourceBulletin.objects.count() == 1
+
+    @pytest.mark.django_db
+    def test_a_committed_run_carries_no_dry_run_counts(self) -> None:
+        """Only a dry run sets the in-memory counts."""
+        MicroRegionFactory.create(region_id="FR-01", name="Chablais")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "massif-001.xml").write_bytes(_sample("massif-001.xml"))
+            run = run_meteofrance_pipeline(
+                date(2026, 5, 18),
+                date(2026, 5, 18),
+                triggered_by="test",
+                dry_run=False,
+                massif_ids=(1,),
+                base_url=f"file://{tmp}",
+            )
+        assert run.dry_run_counts is None
 
     @pytest.mark.django_db
     def test_delegated_massif_is_skipped_silently(self) -> None:
@@ -171,9 +220,10 @@ class TestRunMeteofrance:
             "apps.ingest.sources.meteofrance.fetch_meteofrance_bulletin"
         ) as mock_fetch:
             mock_fetch.side_effect = requests.HTTPError("500 Server Error")
+            # Today, so the live API is asked; a past day reads the archive.
             run = run_meteofrance_pipeline(
-                date(2026, 5, 18),
-                date(2026, 5, 18),
+                paris_today(),
+                paris_today(),
                 triggered_by="test",
                 dry_run=True,
                 massif_ids=(1,),
@@ -496,6 +546,17 @@ class TestLatestMeteofrancoDate:
         # = 2026-05-17T14:00:00Z, so .date() == 2026-05-17
         assert result == date(2026, 5, 17)
 
+    def test_is_never_later_than_yesterday(self) -> None:
+        """Today's bulletin resumes from yesterday, so the archive is re-read (SNOW-1538)."""
+        from apps.bulletins.models import Bulletin
+
+        today = paris_today()
+        BulletinFactory.create(
+            source=Bulletin.Source.METEOFRANCE,
+            valid_from=datetime(today.year, today.month, today.day, 15, tzinfo=UTC),
+        )
+        assert latest_meteofrance_date() == today - timedelta(days=1)
+
     def test_ignores_non_meteofrance_bulletins(self) -> None:
         """Bulletins whose render_model.source != "meteofrance" are not counted."""
         from apps.bulletins.models import Bulletin, PipelineRun
@@ -616,7 +677,10 @@ class TestMeteofranceStashWriter:
 
 
 # ---------------------------------------------------------------------------
-# _meteofrance_pdf_url
+# Re-issues
+# ---------------------------------------------------------------------------
+
+
 @pytest.mark.django_db
 @pytest.mark.usefixtures("_no_pdf_index")
 class TestReissuedBulletin:
@@ -721,3 +785,123 @@ class TestReissuedBulletin:
         assert last.records_created == 0
         assert last.records_updated == 0
         assert Bulletin.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_a_late_archive_pdf_reaches_the_bulletin(settings: Any) -> None:
+    """A link the archive had not yet uploaded is filled on the next run (SNOW-1538).
+
+    The first run stores the bulletin with no PDF; the second fetches the
+    same issue unchanged, finds the PDF now listed, and both ingest's row and
+    the ``Bulletin`` carry it.
+    """
+    from apps.bulletins.models import Bulletin
+
+    settings.METEOFRANCE_ARCHIVE_FILE_URL = "https://files.example/BRA"
+    MicroRegionFactory.create(region_id="FR-01", name="Chablais")
+    key = "data/BULLETIN/BRA/2026/05/17/pdf/CHABLAIS_20260517140300.pdf"
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "massif-001.xml").write_bytes(_sample("massif-001.xml"))
+        for listed in ([], [key]):
+            with patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                return_value=listed,
+            ):
+                run_meteofrance_pipeline(
+                    date(2026, 5, 18),
+                    date(2026, 5, 18),
+                    triggered_by="test",
+                    dry_run=False,
+                    massif_ids=(1,),
+                    base_url=f"file://{tmp}",
+                )
+            if not listed:
+                assert Bulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == ""
+
+    url = "https://files.example/BRA/2026/05/17/pdf/CHABLAIS_20260517140300.pdf"
+    assert SourceBulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == url
+    assert Bulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == url
+
+
+_ARCHIVE_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "fixtures"
+    / "meteofrance"
+    / "archive"
+)
+_ARCHIVE_KEY = "data/BULLETIN/BRA/2026/11/12/xml/Vanoise_20261112160200.xml"
+_ARCHIVE_ID = "FR-10-2026-11-13-20261112150200"
+
+
+@pytest.mark.django_db
+class TestArchiveFetchIsSkippedWhenHeld:
+    """An archive issue stored with its PDF is not fetched again (SNOW-1538)."""
+
+    def _run(self, *, force: bool = False) -> MagicMock:
+        """Run a past-day pipeline over one Vanoise key; return the fetch mock."""
+        MicroRegionFactory.create(region_id="FR-10", name="Vanoise")
+        body = (_ARCHIVE_DIR / "Vanoise_20261112160200.xml").read_bytes()
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                return_value=[_ARCHIVE_KEY],
+            ),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_archive_file",
+                return_value=body,
+            ) as fetch,
+        ):
+            run_meteofrance_pipeline(
+                date(2026, 11, 13),
+                date(2026, 11, 13),
+                triggered_by="test",
+                dry_run=False,
+                force=force,
+                massif_ids=(10,),
+            )
+        return fetch
+
+    def _store(self, pdf_url: str, *, applied: bool = True) -> None:
+        """Hold the Vanoise issue in ingest with ``pdf_url``, and here too."""
+        row = SourceBulletinFactory.create(
+            bulletin_id=_ARCHIVE_ID,
+            provider=SourceBulletin.Provider.METEOFRANCE,
+            pdf_url=pdf_url,
+        )
+        if applied:
+            BulletinFactory.create(
+                bulletin_id=_ARCHIVE_ID,
+                content_hash=row.content_hash,
+                pdf_url=pdf_url,
+            )
+
+    def test_a_held_and_applied_issue_with_a_link_is_not_fetched(self) -> None:
+        """Its name gives its id; ingest and Bulletin both hold it, linked."""
+        self._store("https://files.example/a.pdf")
+        self._run().assert_not_called()
+
+    def test_a_held_issue_with_a_blank_link_is_fetched(self) -> None:
+        """A blank link is fetched again, so a late PDF is picked up."""
+        self._store("")
+        self._run().assert_called_once()
+
+    def test_a_held_issue_missing_here_is_fetched_and_applied(self) -> None:
+        """A failed apply is retried: ingest holds it, Bulletin does not."""
+        from apps.bulletins.models import Bulletin
+
+        self._store("https://files.example/a.pdf", applied=False)
+        self._run().assert_called_once()
+        assert Bulletin.objects.filter(bulletin_id=_ARCHIVE_ID).exists()
+
+    def test_a_link_not_yet_applied_is_fetched(self) -> None:
+        """Ingest has the link but Bulletin does not: the apply carries it."""
+        from apps.bulletins.models import Bulletin
+
+        self._store("https://files.example/a.pdf")
+        Bulletin.objects.filter(bulletin_id=_ARCHIVE_ID).update(pdf_url="")
+        self._run().assert_called_once()
+
+    def test_force_fetches_a_held_issue(self) -> None:
+        """--force fetches every file."""
+        self._store("https://files.example/a.pdf")
+        self._run(force=True).assert_called_once()

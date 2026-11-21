@@ -303,6 +303,16 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Dev mirror; empty disables",
     ),
     SettingSpec("METEOFRANCE_API_KEY", secret=True, note="DPBRA apikey header"),
+    SettingSpec(
+        "METEOFRANCE_ARCHIVE_LIST_URL",
+        validator=absolute_url,
+        note="BRA archive S3 listing",
+    ),
+    SettingSpec(
+        "METEOFRANCE_ARCHIVE_FILE_URL",
+        validator=absolute_url,
+        note="BRA archive file host",
+    ),
     # --- Open-Meteo (the SNOW-580 incident) -------------------------------
     SettingSpec(
         "OPEN_METEO_API_BASE_URL",

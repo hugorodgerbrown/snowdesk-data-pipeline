@@ -33,6 +33,9 @@ from django.core.management.base import CommandError
 from django.test import RequestFactory, override_settings
 
 from apps.bulletins.dev_views import slf_mirror
+from apps.bulletins.management.commands.fetch_bulletins import (
+    Command as FetchBulletinsCommand,
+)
 from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.core.command_errors import ReportedCommandError
 from apps.ingest.models import SourceBulletin
@@ -522,6 +525,37 @@ class TestFetchBulletinsCommitForce:
         assert kwargs["dry_run"] is True
         out = capsys.readouterr().out
         assert "Read-only run complete" in out
+
+    @patch(PATCH_METEOFRANCE)
+    def test_a_dry_run_reports_what_it_would_create(
+        self, mock_run: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A pipeline's dry-run counts are printed and tallied (SNOW-1538)."""
+        run = _make_successful_run(records_created=0)
+        run.dry_run_counts = {"created": 2, "skipped": 5, "failed": 0}
+        mock_run.return_value = run
+        command = FetchBulletinsCommand()
+        call_command(command, "--source", "meteofrance", "--date", "2026-03-15")
+
+        out = capsys.readouterr().out
+        assert "Would create 2; 5 already stored." in out
+        assert command.counts["would_create"] == 2
+        assert command.counts["meteofrance_would_create"] == 2
+        assert command.counts["skipped"] == 5
+        assert command.counts["meteofrance_skipped"] == 5
+        assert command.counts["created"] == 0
+
+    @patch(PATCH_SLF)
+    def test_a_dry_run_without_counts_reports_none(
+        self, mock_run: MagicMock, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A pipeline that does not count its dry run prints no figures."""
+        mock_run.return_value = _make_successful_run()
+        command = FetchBulletinsCommand()
+        call_command(command, "--source", "slf", "--date", "2026-03-15")
+
+        assert "Would create" not in capsys.readouterr().out
+        assert "would_create" not in command.counts
 
     @patch(PATCH_SLF)
     def test_commit_disables_dry_run(
@@ -1546,3 +1580,122 @@ class TestFetchBulletinsReportsEachFailureOnce:
         assert "slf down" in message
         assert "ALBINA: " in message
         assert "albina down" in message
+
+
+_MF_ARCHIVE = (
+    Path(__file__).resolve().parents[3] / "fixtures" / "meteofrance" / "archive"
+)
+_MF_PREFIX = "data/BULLETIN/BRA/2026/11/12/"
+_MF_KEYS = {
+    f"{_MF_PREFIX}xml/Vanoise_20261112160200.xml": "Vanoise_20261112160200.xml",
+    f"{_MF_PREFIX}xml/Vanoise_20261112192300.xml": "Vanoise_20261112192300.xml",
+}
+_MF_PDFS = [
+    f"{_MF_PREFIX}pdf/VANOISE_20261112150258.pdf",
+    f"{_MF_PREFIX}pdf/VANOISE_20261112182721.pdf",
+]
+
+
+@pytest.mark.django_db
+class TestFetchBulletinsMeteofranceArchive:
+    """fetch_bulletins reads a past Météo-France day from the BRA archive (SNOW-1538).
+
+    Only the archive's two source calls are stubbed; the pipeline, the
+    walk, ingest's store and the apply all run.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _settings(self, settings: Any) -> None:
+        """One massif, a key for the live walk, and an archive file host."""
+        settings.METEOFRANCE_API_KEY = "test-key"
+        settings.METEOFRANCE_API_BASE_URL = "https://mf.example"
+        settings.METEOFRANCE_MASSIF_IDS = (10,)
+        settings.METEOFRANCE_ARCHIVE_FILE_URL = "https://files.example/BRA"
+        MicroRegionFactory.create(region_id="FR-10", name="Vanoise")
+
+    @staticmethod
+    def _file(key: str, session: Any) -> bytes:
+        """Answer a file fetch from the fixtures."""
+        return (_MF_ARCHIVE / _MF_KEYS[key]).read_bytes()
+
+    def test_a_start_date_reaches_the_archive_and_stores(self) -> None:
+        """Both 12 November issues are stored for the 13th, each with its PDF."""
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                side_effect=lambda day, session: (
+                    [*_MF_KEYS, *_MF_PDFS] if day == date(2026, 11, 12) else []
+                ),
+            ),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_archive_file",
+                side_effect=self._file,
+            ),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_meteofrance_bulletin",
+                return_value=None,
+            ),
+        ):
+            call_command(
+                "fetch_bulletins",
+                "--source",
+                "meteofrance",
+                "--start-date",
+                "2026-11-13",
+                "--commit",
+                stdout=StringIO(),
+            )
+
+        stored = dict(
+            Bulletin.objects.filter(source=Bulletin.Source.METEOFRANCE).values_list(
+                "bulletin_id", "pdf_url"
+            )
+        )
+        assert stored == {
+            "FR-10-2026-11-13-20261112150200": (
+                "https://files.example/BRA/2026/11/12/pdf/VANOISE_20261112150258.pdf"
+            ),
+            "FR-10-2026-11-13-20261112182300": (
+                "https://files.example/BRA/2026/11/12/pdf/VANOISE_20261112182721.pdf"
+            ),
+        }
+        assert SourceBulletin.objects.count() == 2
+
+    def test_a_failed_listing_day_exits_non_zero(self) -> None:
+        """A listing the archive refuses is a failed record, and the run fails."""
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                side_effect=requests.HTTPError("503"),
+            ),
+            patch("apps.ingest.sources.meteofrance.fetch_archive_file") as fetch,
+            pytest.raises(CommandError, match="failed record"),
+        ):
+            call_command(
+                "fetch_bulletins",
+                "--source",
+                "meteofrance",
+                "--date",
+                "2026-11-13",
+                "--commit",
+                stdout=StringIO(),
+            )
+        fetch.assert_not_called()
+        assert PipelineRun.objects.get().status == PipelineRun.Status.PARTIAL
+
+    def test_an_empty_archive_day_exits_zero(self) -> None:
+        """Nothing published yet is not a failure."""
+        with patch("apps.ingest.sources.meteofrance.list_archive_day", return_value=[]):
+            call_command(
+                "fetch_bulletins",
+                "--source",
+                "meteofrance",
+                "--date",
+                "2026-11-13",
+                "--commit",
+                stdout=StringIO(),
+            )
+        run = PipelineRun.objects.get()
+        assert run.status == PipelineRun.Status.SUCCESS
+        assert run.records_failed == 0
+        assert not Bulletin.objects.exists()

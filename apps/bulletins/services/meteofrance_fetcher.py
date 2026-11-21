@@ -5,7 +5,9 @@ Since SNOW-1249 the walk — one DPBRA XML document per configured massif from
 the Météo-France APIM, translated to CAAML v6, with a 404 or a delegated
 massif (e.g. Andorre / massif 71) a clean skip, and a ``file://`` base URL
 read from a local mirror so a keyless session can run it — is
-``apps.ingest.public.fetch_bulletins("METEOFRANCE", …)``. This module
+``apps.ingest.public.fetch_bulletins("METEOFRANCE", …)``. A past day in the
+window is read from the BRA archive on data.gouv.fr instead (SNOW-1538). This
+module
 decides what to do with each bulletin it yields and records the run.
 
 ``run_meteofrance_pipeline``, ``latest_meteofrance_date``, and
@@ -17,9 +19,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 
@@ -40,11 +43,16 @@ from apps.ingest.public import (
     FetchOutcome,
     FetchStats,
     NormalisedBulletin,
+    SourceBulletin,
     fetch_bulletins,
+    source_bulletin_exists,
     write_ndjson_archive,
 )
 
 logger = logging.getLogger(__name__)
+
+# Météo-France's days are Paris days.
+_PARIS = ZoneInfo("Europe/Paris")
 
 
 def run_meteofrance_pipeline(
@@ -59,19 +67,19 @@ def run_meteofrance_pipeline(
     massif_ids: tuple[int, ...] | None = None,
 ) -> PipelineRun:
     """
-    Orchestrate a full MeteoFrance bulletin ingest for one calendar day.
+    Orchestrate a MeteoFrance bulletin ingest over ``[start, end]``.
 
-    Note: DPBRA is a one-issue-per-day product with no date-range API. The
-    ``start`` and ``end`` arguments are accepted to match the
-    ``BulletinSource.pipeline_fn`` signature, but only today's live bulletin
-    is fetched for each massif regardless of the range. For historical
-    backfill, a separate approach (e.g. the multi-coop CSV archive) is
-    needed.
+    DPBRA's live API serves only the current issue per massif. Each day of
+    the window before today (Paris) is read from the BRA archive on
+    data.gouv.fr instead — the issues published the afternoon before it
+    and its own morning refresh — and
+    a window reaching today fetches the live issue as well (SNOW-1538). A
+    ``file://`` mirror has no archive: it is read alone, whatever the
+    window.
 
     Args:
-        start: First date to include (inclusive). Passed through for
-            signature compatibility; the live API only serves today.
-        end: Last date to include (inclusive). Same caveat as ``start``.
+        start: First day the bulletins cover (inclusive).
+        end: Last day the bulletins cover (inclusive).
         triggered_by: Human-readable label for who/what triggered the run.
         dry_run: If ``True``, fetch and translate but do not write to the DB.
         force: If ``True``, upsert bulletins that already exist in the DB.
@@ -125,6 +133,9 @@ def run_meteofrance_pipeline(
             delay=delay,
             on_item=on_fetched,
             stats=stats,
+            # An archive issue already stored with its PDF is not fetched
+            # again; --force fetches every one (SNOW-1538).
+            held_with_pdf=None if force else held_and_applied,
         ):
             if isinstance(item, FetchOutcome):
                 count_outcome(item, run, counts)
@@ -149,6 +160,9 @@ def run_meteofrance_pipeline(
 
     if dry_run:
         run.mark_finished(0, 0)
+        # Not stored: what the dry run would have done, for the command's
+        # report (SNOW-1538).
+        run.dry_run_counts = dict(counts)
     else:
         run.mark_finished(counts[OUTCOME_CREATED], counts[OUTCOME_UPDATED])
 
@@ -171,7 +185,8 @@ def _process_bulletin(
     Args:
         record: The bulletin.
         run: The active ``PipelineRun`` (updated on failure).
-        dry_run: When ``True``, log and count without writing.
+        dry_run: When ``True``, count without writing: ``"skipped"`` for a
+            bulletin ingest already holds, else ``"created"`` (SNOW-1538).
         force: When ``True``, upsert even if the bulletin already exists.
 
     Returns:
@@ -180,6 +195,9 @@ def _process_bulletin(
     """
     bulletin_id = record.bulletin_id
     if dry_run:
+        if source_bulletin_exists(bulletin_id):
+            logger.info("[dry-run] MeteoFrance %s is already stored", bulletin_id)
+            return OUTCOME_SKIPPED
         logger.info("[dry-run] Would store MeteoFrance %s", bulletin_id)
         return OUTCOME_CREATED
 
@@ -203,6 +221,41 @@ def _process_bulletin(
     return OUTCOME_SKIPPED if outcome == OUTCOME_UNCHANGED else outcome
 
 
+def held_and_applied(bulletin_ids: set[str]) -> set[str]:
+    """Return which archive issues need no fetch: stored and applied in full.
+
+    An id counts only when ingest holds it with a PDF link and ``Bulletin``
+    holds the same content hash and link — what ``apply_feed_item`` would
+    call unchanged. A stored bulletin whose apply failed, or whose link has
+    not reached ``Bulletin``, is fetched again, so ``apply_bulletin``
+    retries it (SNOW-1538). Two queries per archive day.
+
+    Args:
+        bulletin_ids: Candidate ids the archive walk read from file names.
+
+    Returns:
+        The ids to skip.
+
+    """
+    stored = {
+        bulletin_id: (digest, pdf_url)
+        for bulletin_id, digest, pdf_url in SourceBulletin.objects.filter(
+            bulletin_id__in=bulletin_ids
+        )
+        .exclude(pdf_url="")
+        .values_list("bulletin_id", "content_hash", "pdf_url")
+    }
+    if not stored:
+        return set()
+    applied = {
+        bulletin_id: (digest, pdf_url)
+        for bulletin_id, digest, pdf_url in Bulletin.objects.filter(
+            bulletin_id__in=stored
+        ).values_list("bulletin_id", "content_hash", "pdf_url")
+    }
+    return {bid for bid, state in stored.items() if applied.get(bid) == state}
+
+
 # ---------------------------------------------------------------------------
 # Latest-date helper (used by the management command default start-date)
 # ---------------------------------------------------------------------------
@@ -210,7 +263,7 @@ def _process_bulletin(
 
 def latest_meteofrance_date() -> date | None:
     """
-    Return the most recent ``valid_from`` date of any MeteoFrance bulletin in the DB.
+    Return the Météo-France resume day: the latest valid_from day, up to yesterday.
 
     Filters on the ``source`` column (``Bulletin.Source.METEOFRANCE``) — mirrors
     the approach used in ``latest_albina_date()``. Provenance is an ingest
@@ -219,12 +272,17 @@ def latest_meteofrance_date() -> date | None:
     ``render_model["source"]`` at all (SNOW-582).
 
     Used by the management command to derive the default ``--start-date``
-    (resume from where the last run left off). Returns ``None`` when no
-    MeteoFrance bulletins exist yet.
+    (resume from where the last run left off). The day is capped at
+    yesterday in Paris (SNOW-1538): an issue's archive files are uploaded
+    the day after, so every run re-reads the archive for yesterday, picking
+    up an issue the live API replaced before a run saw it and the PDFs that
+    were not there yet. Returns ``None`` when no MeteoFrance bulletins exist
+    yet.
 
     Returns:
-        The latest ``valid_from.date()`` across all MeteoFrance ``Bulletin``
-        rows, or ``None`` when the table has no MeteoFrance rows.
+        The earlier of the latest ``valid_from.date()`` across all
+        MeteoFrance ``Bulletin`` rows and yesterday (Paris), or ``None``
+        when the table has no MeteoFrance rows.
 
     """
     result = (
@@ -235,7 +293,8 @@ def latest_meteofrance_date() -> date | None:
     )
     if result is None:
         return None
-    return result.date()
+    yesterday = datetime.now(_PARIS).date() - timedelta(days=1)
+    return min(result.date(), yesterday)
 
 
 # ---------------------------------------------------------------------------

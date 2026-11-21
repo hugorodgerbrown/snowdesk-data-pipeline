@@ -1,10 +1,13 @@
 # Météo-France BRA Backfill Pipeline
 
-> **DECOMMISSIONING WARNING** — `donneespubliques.meteofrance.fr` is shutting
-> down. The archive at `https://donneespubliques.meteofrance.fr/` will stop
-> serving historical PDFs once the new Confluence portal is live. Run the full
-> pipeline before the host goes offline. After that point only the committed
-> fixture PDFs will be available.
+> **DECOMMISSIONED** — the `donneespubliques.meteofrance.fr` daily index
+> (`bra.YYYYMMDD.json`) that Stage 1 reads ended on 3 November 2026, so this
+> pipeline can no longer discover new bulletins. It is kept for the 2025/26
+> backfill it produced and the committed fixture PDFs. Since SNOW-1538 a
+> past day's bulletins, and every bulletin's PDF link, come from Météo-France's
+> open-data BRA archive on data.gouv.fr instead (XML and PDF per issue, under
+> `data/BULLETIN/BRA/YYYY/MM/DD/`): `fetch_bulletins --source meteofrance`
+> reads it — see `docs/management-commands.md`.
 
 This directory contains a four-stage one-shot pipeline for backfilling the
 Météo-France BRA (Bulletin de Risque d'Avalanche) archive for the 2023–2026

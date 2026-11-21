@@ -112,6 +112,8 @@ cannot run an ALBINA or Météo-France ingest end to end.
 | `slf.ch`, `*.slf.ch` | `aws.slf.ch` (`SLF_API_BASE_URL`), `www.slf.ch` (competitor scan) | `aws.`/`www.` open, bare blocked |
 | `avalanche.report`, `*.avalanche.report` | `static.avalanche.report` (ALBINA bulletins), `api.avalanche.report` | open (re-probed 2026-09-30: a dry-run `fetch_bulletins --source albina --today` completed) |
 | `meteofrance.fr`, `*.meteofrance.fr` | `public-api.meteofrance.fr` (DPBRA), `portail-api.meteofrance.fr` (token), `donneespubliques.meteofrance.fr` | blocked |
+| `meteofrance.s3.sbg.io.cloud.ovh.net` (exact host) | The BRA archive's S3 listing (`METEOFRANCE_ARCHIVE_LIST_URL`, SNOW-1538) | open (2026-11-21) |
+| `data.gouv.fr`, `*.data.gouv.fr` | `files.data.gouv.fr` — the BRA archive's XML and PDF files (`METEOFRANCE_ARCHIVE_FILE_URL`, SNOW-1538) | open (2026-11-21) |
 | `avalanches.org`, `*.avalanches.org` | `www.avalanches.org` — EAWS glossary and standards linked from the site and fixtures | blocked |
 
 ### Weather, location and analytics services

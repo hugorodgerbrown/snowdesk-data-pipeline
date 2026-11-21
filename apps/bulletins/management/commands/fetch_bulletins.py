@@ -20,6 +20,11 @@ Defaults:
     overlap so earlier-in-day issues (morning updates, prior-evening
     re-issues) are re-fetched. The duplicates are ignored downstream.
     When the DB is empty this falls back to ``settings.SEASON_START_DATE``.
+    For Météo-France the day is capped at yesterday (Paris), so each run
+    re-reads yesterday from the BRA archive (SNOW-1538).
+  * Météo-France reads a past day from the BRA archive on data.gouv.fr and
+    today from the live DPBRA API; a ``--local-mirror`` run reads only the
+    mirror, whatever the window.
   * End is always today (UTC). There is no ``--end-date`` flag.
   * No writes happen unless ``--commit`` is passed (read-only by default).
   * ``--local-mirror`` replaces the old ``--source local-mirror`` value.
@@ -56,6 +61,10 @@ Usage::
 
     # MeteoFrance bulletins via local mirror directory (no API key required).
     python manage.py fetch_bulletins --source meteofrance --local-mirror
+
+    # MeteoFrance backfill of past days from the BRA archive (no API key).
+    python manage.py fetch_bulletins --source meteofrance
+        --date 2026-11-13 --commit
 
     # Multi-year backfill with rate limiting.
     python manage.py fetch_bulletins --source slf
@@ -103,7 +112,8 @@ class Command(RegisteredCommand):
         "--source is required; pass 'slf', 'albina', 'meteofrance', or "
         "any combination (case-insensitive). "
         "Start defaults to the latest bulletin's valid_from day per source, "
-        "or settings.SEASON_START_DATE when the DB is empty. "
+        "or settings.SEASON_START_DATE when the DB is empty; for meteofrance "
+        "it is at most yesterday, and past days come from the BRA archive. "
         "End is always today (UTC). Read-only unless --commit is passed."
     )
 
@@ -131,7 +141,8 @@ class Command(RegisteredCommand):
             metavar="YYYY-MM-DD",
             help=(
                 "First date to fetch (inclusive). Default: the valid_from "
-                "day of the newest bulletin already in the DB for each source, "
+                "day of the newest bulletin already in the DB for each source "
+                "(at most yesterday for meteofrance), "
                 "or settings.SEASON_START_DATE when the DB is empty. "
                 "Mutually exclusive with --date and --today."
             ),
@@ -580,11 +591,19 @@ class Command(RegisteredCommand):
             commit: Whether writes were enabled.
 
         """
+        # Only the Météo-France pipeline fills dry_run_counts (SNOW-1538).
+        would = run.dry_run_counts if not commit else None
         if not commit:
+            tail = ""
+            if would is not None:
+                tail = (
+                    f" Would create {would.get('created', 0)}; "
+                    f"{would.get('skipped', 0)} already stored."
+                )
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"[{source.name}] Read-only run complete — no data written. "
-                    f"Pass --commit to persist."
+                    f"[{source.name}] Read-only run complete — no data written."
+                    f"{tail} Pass --commit to persist."
                 )
             )
         else:
@@ -608,6 +627,15 @@ class Command(RegisteredCommand):
         ):
             self.tally(key, n)
             self.tally(f"{prefix}_{key}", n)
+        if would is not None:
+            # What a dry run would change, for a pipeline that counts it
+            # (Météo-France, SNOW-1538).
+            for key, n in (
+                ("would_create", would.get("created", 0)),
+                ("skipped", would.get("skipped", 0)),
+            ):
+                self.tally(key, n)
+                self.tally(f"{prefix}_{key}", n)
 
         logger.info(
             "fetch_bulletins finished: source=%s run=%s status=%s "

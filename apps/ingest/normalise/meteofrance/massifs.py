@@ -176,6 +176,31 @@ def normalise_slug(raw: str) -> str:
 SLUG_TO_CODE: dict[str, int] = _build_slug_to_code()
 
 
+def _build_catalogue_slug_to_code() -> dict[str, int]:
+    """Map every catalogued massif's slug to its code, every cluster included.
+
+    ``SLUG_TO_CODE`` holds the Alps alone; the BRA archive walk names
+    Pyrenean and Corsican massifs too (SNOW-1538). Keys are folded by
+    ``normalise_slug``, so ``"Aspe Ossau"`` is ``"ASPE-OSSAU"``.
+
+    Returns:
+        A dict mapping slug strings to integer massif codes.
+
+    """
+    catalogue_path = Path(__file__).resolve().with_name("massifs.json")
+    data: dict[str, list[dict[str, object]]] = json.loads(
+        catalogue_path.read_text(encoding="utf-8")
+    )
+    return {
+        normalise_slug(str(entry["name"])): int(str(entry["id"]))
+        for entry in data["massifs"]
+    }
+
+
+# Every catalogued massif — Alps, Pyrenees and Corsica — by slug.
+CATALOGUE_SLUG_TO_CODE: dict[str, int] = _build_catalogue_slug_to_code()
+
+
 def slug_to_region_id(slug: str) -> str:
     """Return the canonical ``FR-{NN}`` region identifier for a massif slug.
 
