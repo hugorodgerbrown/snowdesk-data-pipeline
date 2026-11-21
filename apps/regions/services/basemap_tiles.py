@@ -599,7 +599,9 @@ def blob_summary(blob: dict[str, Any]) -> dict[str, Any]:
 # bbox, ``(min_lon, min_lat, max_lon, max_lat)``. The GPX Explorer frames
 # its map with it and flags a track that leaves it. map.js keeps its own
 # literal; ``tests/regions/services/test_basemap_tiles.py`` reads it back
-# out of the file and fails when the two disagree.
+# out of the file and fails when the two disagree. Not the 3-D map's
+# tile-shaped supported area below (``supported_area_tiles``): this is the
+# flat map's frame, one rectangle.
 SUPPORTED_AREA_BOUNDS: tuple[float, float, float, float] = (
     0.9482,
     41.9952,
