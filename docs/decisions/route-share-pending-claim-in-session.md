@@ -2,7 +2,7 @@
 name: route-share-pending-claim-in-session
 description: An unclaimed RouteShare token lives in request.session, which is why route_list and routes_geojson answer an anonymous request
 status: current
-last-reviewed: 2026-10-24
+last-reviewed: 2026-11-21
 ---
 
 # A pending route-share claim lives in the session (SNOW-764)
@@ -60,12 +60,13 @@ exactly what a signed-out recipient has not got.
   link is something a browser did — but it means a link opened on a phone
   and then signed into on a laptop has to be opened again there.
 * **The list is bounded** by `settings.ROUTE_SHARE_MAX_PENDING` (5), because
-  the session is cookie-backed and an unbounded list grows with every link
-  followed. The oldest is dropped, not the newest refused: the link just
+  an unbounded list grows the session row with every link followed. (This
+  said "cookie-backed" until SNOW-1542; the session is a database row,
+  keyed by the cookie.) The oldest is dropped, not the newest refused: the link just
   followed is the one the visitor means.
 * **Dead tokens are pruned on read.** `pending_shares()` drops any token
   whose share has expired or whose route was deleted, so a stale entry stops
-  costing a query rather than sitting in the cookie until the session ends.
+  costing a query rather than sitting in the session until it ends.
 * **A pending row reaches durable on-device storage.** SNOW-950 persists the
   routes panel's rendered list body in IndexedDB (`data:panel_rows`,
   `static/js/routes_offline.js`), and a pending share's row — its name and
@@ -79,3 +80,7 @@ exactly what a signed-out recipient has not got.
   `apps.map.views._routes_context`. It means "there is a routes list for
   this request"; `routes_upload_eligible` is the authentication question
   that value used to answer, and `static/js/routes.js` reads both.
+* **A route carried over from the GPX Explorer follows the same path**
+  (SNOW-1542): a pending upload in the session, drawn and listed on the
+  same widened endpoints, claimed by its own POST
+  ([a-pending-upload-lives-in-the-session.md](a-pending-upload-lives-in-the-session.md)).

@@ -59,7 +59,10 @@ reads `request.urlconf`).
 - **Nothing is stored.** An upload is analysed in memory
   (`apps.explorer.services.analyse`) and dropped, the rule of
   [`gpx-uploads-are-parsed-not-stored.md`](gpx-uploads-are-parsed-not-stored.md)
-  taken one step further: not even a `Route` row.
+  taken one step further: not even a `Route` row. SNOW-1542's "Open this
+  route in Snowdesk" is the one exception, and only when it is pressed: the
+  parsed track waits in the shared session for a Save on Snowdesk's map
+  ([a-pending-upload-lives-in-the-session.md](a-pending-upload-lives-in-the-session.md)).
 - **Its numbers are its own.** fivebar counts the explorer on a site of its
   own, `EXPLORER_FIVEBAR_DOMAIN`: the head tag and the two server-side goals
   (`explorer.uploaded`, `explorer.cta_clicked`, through

@@ -53,6 +53,13 @@ the smaller the exposure. Simplification (see `MAX_POINTS` in
 
 - `Route` has no `FileField`, and adding one is a decision to be re-opened
   here rather than a detail of a later ticket.
+- **A route carried over from the GPX Explorer waits in the session**
+  (SNOW-1542). The explorer's "Open this route in Snowdesk" parses the file
+  again and drops it, as every upload does; what it holds, for at most
+  `ROUTE_UPLOAD_PENDING_MAX_AGE_S` (an hour), is the PARSED track in
+  `request.session`, until the visitor saves it or opens another. Still no
+  file anywhere
+  ([why](a-pending-upload-lives-in-the-session.md)).
 - An upload that parses is stored; an upload that does not is a 400 with
   nothing kept. There is no "quarantine the bad file and look at it later"
   path, and diagnosing a rejected file means asking the user for it.
