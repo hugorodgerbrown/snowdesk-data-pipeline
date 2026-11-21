@@ -525,17 +525,49 @@ def _stride_sample[P: tuple[Any, ...]](points: list[P], limit: int) -> list[P]:
     return sampled
 
 
+def _survivors_by_index[P: tuple[Any, ...]](
+    coords: list[tuple[float, ...]], points: list[P]
+) -> list[P] | None:
+    """Return the originals the simplified vertices were, by their Z index.
+
+    Args:
+        coords: The simplified line's coordinates, ``(lon, lat, index)``.
+        points: The originals, in order.
+
+    Returns:
+        The surviving originals, or ``None`` when any vertex lacks a whole,
+        increasing, in-range index whose original has its coordinates.
+
+    """
+    survivors: list[P] = []
+    previous = -1
+    for coord in coords:
+        if len(coord) < 3 or not float(coord[2]).is_integer():
+            return None
+        index = int(coord[2])
+        if not previous < index < len(points):
+            return None
+        point = points[index]
+        if point[0] != coord[0] or point[1] != coord[1]:
+            return None
+        survivors.append(point)
+        previous = index
+    return survivors
+
+
 def _simplify[P: tuple[Any, ...]](points: list[P]) -> list[P]:
     """Reduce a track to at most ``MAX_POINTS`` coordinates.
 
     Uses shapely's Douglas-Peucker ``simplify`` over the (lon, lat) plane,
-    doubling the tolerance until the result fits the bound. Elevation is
-    deliberately kept out of the geometry handed to shapely and mapped back
-    afterwards by walking the surviving vertices against the originals in
-    order — Douglas-Peucker returns a subsequence of its input, so the walk
-    is exact and no Z-coordinate handling has to be assumed of GEOS. A
-    timed point's ``t`` comes back the same way: each survivor is its own
-    original entry, recorded time and all.
+    doubling the tolerance until the result fits the bound. Elevation and
+    time are kept out of the geometry handed to shapely; each vertex's Z is
+    its own index instead, which GEOS carries through a 2D simplification,
+    so every survivor maps back to exactly the original entry it was,
+    recorded height and time and all — even in a run of identical fixes,
+    or where the track revisits a position exactly (SNOW-751). Should a
+    result ever come back without usable indices, the survivors are
+    matched by walking their coordinates against the originals in order
+    instead, as before; that walk takes the first equal coordinate.
 
     The shapely import is function-local, matching the convention documented
     in ``apps/regions/services/basemap_tiles.py``: shapely pulls in GEOS, and
@@ -556,9 +588,11 @@ def _simplify[P: tuple[Any, ...]](points: list[P]) -> list[P]:
     if len(points) <= MAX_POINTS:
         return points
 
-    line = LineString([(point[0], point[1]) for point in points])
+    line = LineString(
+        [(point[0], point[1], index) for index, point in enumerate(points)]
+    )
     tolerance = _INITIAL_TOLERANCE_DEG
-    coords: list[tuple[float, float]] = list(line.coords)
+    coords: list[tuple[float, ...]] = list(line.coords)
     for _ in range(_MAX_SIMPLIFY_ITERATIONS):
         coords = list(line.simplify(tolerance, preserve_topology=False).coords)
         if len(coords) <= MAX_POINTS:
@@ -574,6 +608,10 @@ def _simplify[P: tuple[Any, ...]](points: list[P]) -> list[P]:
         )
         return _stride_sample(points, MAX_POINTS)
 
+    by_index = _survivors_by_index(coords, points)
+    if by_index is not None:
+        return by_index
+
     # Re-attach elevations: walk the surviving coordinates against the
     # originals, both in order. The bound check is a guard on the
     # subsequence assumption above, not an expected path — if GEOS ever
@@ -581,7 +619,7 @@ def _simplify[P: tuple[Any, ...]](points: list[P]) -> list[P]:
     # rather than fail a user's upload with an IndexError.
     simplified: list[P] = []
     index = 0
-    for longitude, latitude in coords:
+    for longitude, latitude, *_ in coords:
         while index < len(points) and (
             points[index][0] != longitude or points[index][1] != latitude
         ):

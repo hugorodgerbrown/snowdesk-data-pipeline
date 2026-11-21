@@ -56,7 +56,8 @@ download stay three-ordinate. A claimed share copies `points` and
 
 1. **What a simplified point's time means.** Its own recorded time,
    nothing more. Douglas–Peucker keeps whole entries, so a survivor keeps
-   its own `t`. Stored points are up to 1,013 s apart on the Verbier day
+   its own `t`: each vertex goes to GEOS with its index as Z, so a kept
+   vertex maps back to the very entry it was, even among identical fixes. Stored points are up to 1,013 s apart on the Verbier day
    against a 1 s median in the file, so pace and stops are never read off
    neighbouring stored points; they come from the full file, at upload.
 2. **The cost.** On the Verbier day (7,217 fixes, 1,724 stored) the

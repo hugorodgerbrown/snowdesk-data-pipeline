@@ -23,7 +23,7 @@ import pytest
 from shapely.geometry import LineString
 
 from apps.routes.services.canonical import recording_documents
-from apps.routes.services.gpx import MAX_POINTS, parse_gpx
+from apps.routes.services.gpx import MAX_POINTS, _simplify, parse_gpx
 from track.timing import stops
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -130,6 +130,41 @@ class TestTimedFile:
             assert point[3] == index * 2
 
 
+class TestASurvivorIsItsOwnOriginal:
+    """Simplification maps each kept vertex to the entry it was, by index."""
+
+    def test_a_later_duplicate_keeps_its_own_t(self) -> None:
+        """Of identical fixes, the one Douglas-Peucker kept carries its time.
+
+        GEOS is made to keep the second of three identical fixes; a
+        coordinate walk would hand it the first one's time.
+        """
+        points = [
+            (7.0 + index * 0.0001, 46.0, 1000.0, index * 10)
+            for index in range(MAX_POINTS + 10)
+        ]
+        points[5:8] = [(7.0005, 46.001, 1000.0, t) for t in (50, 60, 70)]
+        last = len(points) - 1
+        kept = LineString(
+            [(*points[i][:2], i) for i in (0, 6, last)],
+        )
+        with patch("shapely.geometry.LineString.simplify", return_value=kept):
+            simplified = _simplify(points)
+        assert simplified == [points[0], points[6], points[last]]
+        assert simplified[1][3] == 60
+
+    def test_a_result_without_indices_falls_back_to_the_walk(self) -> None:
+        """A vertex with no index is matched by its coordinates, as before."""
+        points = [
+            (7.0 + index * 0.0001, 46.0, 1000.0, index * 10)
+            for index in range(MAX_POINTS + 10)
+        ]
+        last = len(points) - 1
+        kept = LineString([points[0][:2], points[last][:2]])
+        with patch("shapely.geometry.LineString.simplify", return_value=kept):
+            assert _simplify(points) == [points[0], points[last]]
+
+
 class TestUntimedFile:
     """Times absent, incomplete or backwards leave the whole file untimed."""
 
@@ -171,6 +206,8 @@ class TestVerbierDay:
         assert 3 * 3600 + 30 * 60 <= parsed.timing["paused_s"] <= 3 * 3600 + 45 * 60
         ten_minute = stops(parsed.timing)
         assert len(ten_minute) == 9
+        assert parsed.timing["paused_s"] == 13_125
+        assert sum(to - start for start, to, *_ in ten_minute) == 10_910
         # 3h02 of them.
         assert sum(to - start for start, to, *_ in ten_minute) == pytest.approx(
             3 * 3600 + 2 * 60, abs=60
