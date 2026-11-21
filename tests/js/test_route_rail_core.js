@@ -339,3 +339,101 @@ describe('readoutSide', () => {
     expect(core.readoutSide(360, 360, 60, 6)).toBe('left');
   });
 });
+
+describe('eyebrow (SNOW-1537)', () => {
+  it.each([
+    [{ kind: 'recorded', creator: 'Suunto' }, 'Recorded · Suunto'],
+    [{ kind: 'recorded', creator: '' }, 'Recorded'],
+    // An upload from before the element was kept is served as recorded.
+    [{ kind: 'recorded' }, 'Recorded'],
+    [{ kind: 'uploaded', creator: '' }, 'Uploaded · Planned'],
+    [{ kind: 'sac', creator: '' }, 'SAC route · Planned'],
+    [{ kind: 'drawn', creator: '' }, 'Drawn · Planned'],
+  ])('labels %o as %s', (provenance, label) => {
+    expect(core.eyebrow(provenance)).toBe(label);
+  });
+
+  it('keeps "Route" for a feature that says nothing of where it came from', () => {
+    expect(core.eyebrow(undefined)).toBe('Route');
+    expect(core.eyebrow({ kind: 'other' })).toBe('Route');
+  });
+
+  it('reads the partial’s strings', () => {
+    expect(core.eyebrow({ kind: 'recorded', creator: 'Garmin' }, {
+      'eyebrow-recorded-by': 'Enregistré · %(creator)s',
+    })).toBe('Enregistré · Garmin');
+  });
+});
+
+describe('formatTimeLine (SNOW-1537)', () => {
+  it('gives a recorded route its total and moving time', () => {
+    expect(core.formatTimeLine({
+      timing_summary: { total_s: 15900, moving_s: 7860, stops: [] },
+    })).toBe('4h25m total · 2h11m moving');
+  });
+
+  it('gives a planned route its estimate, with no rate', () => {
+    expect(core.formatTimeLine({ estimate_s: 19800 })).toBe('≈5h30m estimated');
+  });
+
+  it('pads an hour under one', () => {
+    expect(core.formatTimeLine({
+      timing_summary: { total_s: 2520, moving_s: 720 },
+    })).toBe('0h42m total · 0h12m moving');
+  });
+
+  it('writes no moving time as 0h00m', () => {
+    expect(core.formatTimeLine({
+      timing_summary: { total_s: 600, moving_s: 0 },
+    })).toBe('0h10m total · 0h00m moving');
+  });
+
+  it('is empty for a route with no times', () => {
+    expect(core.formatTimeLine({})).toBe('');
+    expect(core.formatTimeLine({ timing_summary: null, estimate_s: null })).toBe('');
+    expect(core.formatTimeLine(undefined)).toBe('');
+  });
+});
+
+describe('stopMarks, stopAt and stopIndex (SNOW-1537)', () => {
+  const profile = readProfile(track(81));
+  const stops = [
+    { lon: 7.402, lat: 46.1, along_m: profile.distanceM / 4, duration_s: 900 },
+    { lon: 7.406, lat: 46.1, along_m: (profile.distanceM * 3) / 4, duration_s: 1200 },
+  ];
+
+  it('places a mark at each stop’s share of the line, on the outline', () => {
+    const marks = core.stopMarks(profile, stops);
+    expect(marks.map((mark) => mark.fraction)).toEqual([0.25, 0.75]);
+    expect(marks[0].y).toBeCloseTo(core.profileY(profile, profile.distanceM / 4), 6);
+    expect(marks[1].stop).toBe(stops[1]);
+  });
+
+  it('drops a stop off the line, and draws none without stops', () => {
+    expect(core.stopMarks(profile, [{ along_m: profile.distanceM + 5, duration_s: 600 }])).toEqual([]);
+    expect(core.stopMarks(profile, [])).toEqual([]);
+    expect(core.stopMarks(profile, undefined)).toEqual([]);
+  });
+
+  it('finds the mark a press is within 10 px of', () => {
+    const marks = core.stopMarks(profile, stops);
+    // Lane 1000 × 96 px: user space and pixels agree.
+    const y = marks[0].y;
+    expect(core.stopAt(marks, 250, y, 1000, 96, 10)).toBe(marks[0]);
+    expect(core.stopAt(marks, 258, y + 6, 1000, 96, 10)).toBe(marks[0]);
+    expect(core.stopAt(marks, 261, y, 1000, 96, 10)).toBeNull();
+    expect(core.stopAt(marks, 500, y, 1000, 96, 10)).toBeNull();
+    expect(core.stopAt(marks, 750, marks[1].y, 1000, 96, 10)).toBe(marks[1]);
+  });
+
+  it('finds nothing on a lane with no width', () => {
+    expect(core.stopAt(core.stopMarks(profile, stops), 0, 0, 0, 0, 10)).toBeNull();
+  });
+
+  it('puts the cursor in the segment the stop is in', () => {
+    expect(core.stopIndex(stops[0], profile, 24)).toBe(6);
+    expect(core.stopIndex(stops[1], profile, 24)).toBe(18);
+    expect(core.stopIndex({ along_m: profile.distanceM }, profile, 24)).toBe(23);
+    expect(core.stopIndex(stops[0], profile, 0)).toBeNull();
+  });
+});

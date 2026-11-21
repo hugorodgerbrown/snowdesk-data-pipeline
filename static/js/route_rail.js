@@ -44,7 +44,17 @@
  *
  * ONE RAIL (SNOW-1065). The route's name as the title, its figures as the
  * subtitle in the routes list's meta-line format (`formatMetaLine`), then
- * the profile. Rail two — the TERRAIN row with its band strip, bank wedges
+ * the profile. SNOW-1537: the subtitle carries no time; the TIME LINE
+ * under the profile does (`formatTimeLine`: recorded total and moving, or
+ * a planned route's estimate), and the eyebrow over the name says where
+ * the route came from (`eyebrow`: "Recorded · Suunto", "Drawn · Planned").
+ *
+ * STOPS (SNOW-1537). A recorded route's stops are pause marks on the
+ * profile (route_profile.js). A tap within STOP_TOLERANCE_PX of one selects
+ * the stop: the cursor moves to the segment it is in, so the map's dot
+ * marks the place, and the point header shows the stop card
+ * (route_point_card.js `selectStop`). Any other tap or a scrub places an
+ * ordinary point and puts the terrain card back. Rail two — the TERRAIN row with its band strip, bank wedges
  * and readout — was retired: the point card reads a point instead.
  *
  * POINTS ONLY (2026-10-02). The leg fills are drawn and never pressed:
@@ -165,6 +175,8 @@
 
   /** How far above or below the profile's top line a tap still counts, px. */
   var OUTLINE_TOLERANCE_PX = 20;
+  /** How far from a pause mark's centre a tap still selects it, px. */
+  var STOP_TOLERANCE_PX = 10;
   /** How far a press must move sideways, px, before it scrubs. */
   var DRAG_PX = 6;
 
@@ -200,6 +212,15 @@
     'compass-5': 'SW',
     'compass-6': 'W',
     'compass-7': 'NW',
+    // SNOW-1537: the eyebrow and the Time line.
+    'eyebrow-route': 'Route',
+    'eyebrow-recorded': 'Recorded',
+    'eyebrow-recorded-by': 'Recorded · %(creator)s',
+    'eyebrow-uploaded': 'Uploaded · Planned',
+    'eyebrow-sac': 'SAC route · Planned',
+    'eyebrow-drawn': 'Drawn · Planned',
+    'time-recorded': '%(total)s total · %(moving)s moving',
+    'time-planned': '≈%(estimate)s estimated',
   });
   var interpolate = self.pwaStrings.interpolate;
 
@@ -210,6 +231,10 @@
 
   var nameEl = rail.querySelector('[data-route-rail-name]');
   var metaEl = rail.querySelector('[data-route-rail-meta]');
+  // SNOW-1537: the kind line over the name, and the Time line.
+  var eyebrowEl = rail.querySelector('#route-rail-eyebrow');
+  var timeLineEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-time-line]'));
+  var timeValueEl = rail.querySelector('[data-route-time-line-value]');
   var lane = rail.querySelector('[data-route-rail-lane]');
   // SNOW-1215: the profile's drawing is route_profile.js's, shared with
   // the Plan page and the trip page; the presses that place the point
@@ -470,6 +495,32 @@
   }
 
   /**
+   * Read a feature property that may arrive JSON-encoded (a feature
+   * MapLibre handed back stringifies nested properties).
+   *
+   * @param {*} value
+   * @returns {*}
+   */
+  function readJsonProperty(value) {
+    if (typeof value !== 'string') return value;
+    try {
+      return JSON.parse(value);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  /**
+   * Write the Time line (SNOW-1537), or hide it for a route with no time.
+   *
+   * @param {string} text The line's value, '' for none.
+   */
+  function fillTimeLine(text) {
+    if (timeValueEl) timeValueEl.textContent = text;
+    if (timeLineEl) timeLineEl.hidden = !text;
+  }
+
+  /**
    * Fill and show the rail for one route.
    *
    * @param {{geometry?: {coordinates?: Array}, properties?: object}} feature
@@ -526,7 +577,7 @@
         distance_m: props.distance_m,
         ascent_m: props.ascent_m,
         descent_m: props.descent_m,
-        duration_s: props.duration_s,
+        // SNOW-1537: no elapsed time here; the Time line has it.
         // SAC's guide time and grade: a tour's own properties, or a saved
         // copy's `sac` (SNOW-1303).
         sac: props.tour ? props : props.sac || null,
@@ -534,10 +585,17 @@
       STRINGS,
     );
     if (metaEl) metaEl.textContent = routeMeta;
+    if (eyebrowEl) eyebrowEl.textContent = railCore.eyebrow(readJsonProperty(props.provenance), STRINGS);
+    fillTimeLine(railCore.formatTimeLine(
+      { timing_summary: readJsonProperty(props.timing_summary), estimate_s: props.estimate_s },
+      STRINGS,
+    ));
     currentProfile = profile;
     // SNOW-994: no cursor, no index space for the rides either.
     var lifts = sampleCount > 0 ? read.lifts || [] : [];
-    profileView.draw(profile, legs, sampleCount, read.spanM, current.name, lifts);
+    // SNOW-1537: nor for the stops, which select a segment.
+    var stops = sampleCount > 0 ? read.stops || [] : [];
+    profileView.draw(profile, legs, sampleCount, read.spanM, current.name, lifts, stops);
     // SNOW-1064: the point header follows the rail's cursor.
     if (window.pwaRoutePointCard) {
       if (cursor) {
@@ -601,6 +659,7 @@
     sampleCount = 0;
     currentProfile = null;
     routeMeta = '';
+    fillTimeLine('');
     fillClaim(null);
     paintPointMode(null);
     rail.hidden = true;
@@ -958,9 +1017,43 @@
       swallowClick = false;
       return;
     }
+    // SNOW-1537: a pause mark takes the tap first.
+    if (selectStopAt(event)) return;
     var index = outlineIndexAt(event);
-    if (index !== null) cursor.setIndex(index);
+    if (index !== null) placePoint(index);
   });
+
+  /**
+   * Place an ordinary point: any stop selected gives way to it, so the
+   * point header shows the terrain (SNOW-1537).
+   *
+   * @param {number} index The segment.
+   */
+  function placePoint(index) {
+    if (!cursor) return;
+    var card = window.pwaRoutePointCard;
+    if (card && card.selectStop) card.selectStop(null);
+    cursor.setIndex(index);
+  }
+
+  /**
+   * Select the stop whose pause mark a tap is on (SNOW-1537): the cursor
+   * moves to its segment and the point header shows the stop card.
+   *
+   * @param {{clientX: number, clientY: number}} event The tap.
+   * @returns {boolean} Whether the tap was on a mark.
+   */
+  function selectStopAt(event) {
+    if (!cursor || !(sampleCount > 0) || !currentProfile || !profileView.stopAt) return false;
+    var stop = profileView.stopAt(event.clientX, event.clientY, STOP_TOLERANCE_PX);
+    if (!stop) return false;
+    var index = self.pwaRouteRailCore.stopIndex(stop, currentProfile, sampleCount);
+    if (index === null) return false;
+    var card = window.pwaRoutePointCard;
+    if (card && card.selectStop) card.selectStop(stop, index);
+    else cursor.setIndex(index);
+    return true;
+  }
 
   /**
    * The press being tracked for a scrub: which pointer, where it went
@@ -1007,7 +1100,7 @@
       }
     }
     var index = indexAt(event.clientX);
-    if (index !== null && cursor) cursor.setIndex(index);
+    if (index !== null && cursor) placePoint(index);
   });
 
   // Once a scrub has started, the finger owns the profile until it lifts:
@@ -1053,7 +1146,10 @@
       lane.style.cursor = '';
       return;
     }
-    lane.style.cursor = outlineIndexAt(event) !== null ? 'pointer' : 'ew-resize';
+    var onStop = profileView.stopAt
+      ? profileView.stopAt(event.clientX, event.clientY, STOP_TOLERANCE_PX) !== null
+      : false;
+    lane.style.cursor = onStop || outlineIndexAt(event) !== null ? 'pointer' : 'ew-resize';
   });
   lane.addEventListener('mouseleave', function () {
     lane.style.cursor = '';

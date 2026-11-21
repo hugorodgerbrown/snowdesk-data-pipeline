@@ -35,11 +35,38 @@
  * ## The meta line
  *
  * The rail's subtitle (SNOW-1065) is the routes list's meta line,
- * `formatMetaLine`: "12.9km · 337m ↑ · 1906m ↓ · 2h51m", with the
+ * `formatMetaLine`: "12.9km · 337m ↑ · 1906m ↓ · 2h51m" in the list, with the
  * panel's strings and null rules. A null figure is OMITTED, never shown as
  * zero: a route whose GPX carried no elevation has an unknown ascent, not
  * a flat one (Route.ascent_m's docstring). The two-line header SNOW-1045
  * gave the rail, and its steep-terrain figure, went with rail two.
+ *
+ * The subtitle carries no time (SNOW-1537): the TIME LINE under the
+ * profile does, `formatTimeLine` — "4h25m total · 2h11m moving" on a
+ * recorded route, from its `timing_summary`, and "≈5h30m estimated" on a
+ * planned one, from `estimate_s`. A route with neither has no Time line.
+ *
+ * ## The eyebrow (SNOW-1537)
+ *
+ * The header's kind line names where the route came from, `eyebrow`, from
+ * the feature's `provenance` (apps/routes/views.py `_provenance`):
+ *
+ *   recorded, with a creator  → "Recorded · Suunto"
+ *   recorded, without one     → "Recorded" (an upload from before the
+ *                               element was kept reads so too)
+ *   uploaded (a GPX <rte>)    → "Uploaded · Planned"
+ *   sac                       → "SAC route · Planned"
+ *   drawn                     → "Drawn · Planned"
+ *
+ * A feature with no provenance keeps "Route".
+ *
+ * ## Stops (SNOW-1537)
+ *
+ * A recorded route's stops arrive in its `timing_summary`, each at
+ * `along_m` — metres along the line, on the profile's own axis — and its
+ * stored `[lon, lat]`. `stopMarks` places a pause mark at each on the
+ * outline; `stopAt` is the tap test, within a tolerance of a mark's centre;
+ * `stopIndex` is the segment the cursor moves to for one.
  *
  * ## A placed point's readout
  *
@@ -59,6 +86,16 @@
  *                                              along the route, as a label
  *   formatDuration(seconds)                  → {hours, minutes}, or null
  *   formatMetaLine(figures, strings?)        → the routes list's meta line
+ *   formatTimeLine(figures, strings?)        → the Time line's value, or ''
+ *                                              (SNOW-1537)
+ *   eyebrow(provenance, strings?)            → the header's kind line
+ *                                              (SNOW-1537)
+ *   stopMarks(profile, stops, box?)          → a pause mark per stop, placed
+ *                                              on the outline (SNOW-1537)
+ *   stopAt(marks, x, y, laneWidth, laneHeight, tolerance, box?)
+ *                                            → the mark a press is on, or
+ *                                              null (SNOW-1537)
+ *   stopIndex(stop, profile, sampleCount)    → the segment a stop is in
  *   legSpan(leg, sampleCount, distanceM)     → [startM, endM] on the profile
  *   clipRun(run, start, end)                 → a run clipped to [start, end],
  *                                              its ends interpolated
@@ -156,6 +193,28 @@
     'meta-duration': '%(figures)s · %(duration)s',
     'meta-sac-time': '%(figures)s · %(time)s SAC',
     'meta-sac-grade': '%(figures)s · %(grade)s',
+  });
+
+  /**
+   * The English Time line (SNOW-1537): the panel's msgids, byte for byte.
+   */
+  var DEFAULT_TIME_LINE = Object.freeze({
+    'meta-hm': '%(hours)sh%(minutes)sm',
+    'time-recorded': '%(total)s total · %(moving)s moving',
+    'time-planned': '≈%(estimate)s estimated',
+  });
+
+  /**
+   * The English eyebrows (SNOW-1537), keyed by provenance kind; a recorded
+   * route with a creator reads `eyebrow-recorded-by`.
+   */
+  var DEFAULT_EYEBROWS = Object.freeze({
+    'eyebrow-route': 'Route',
+    'eyebrow-recorded': 'Recorded',
+    'eyebrow-recorded-by': 'Recorded · %(creator)s',
+    'eyebrow-uploaded': 'Uploaded · Planned',
+    'eyebrow-sac': 'SAC route · Planned',
+    'eyebrow-drawn': 'Drawn · Planned',
   });
 
   /**
@@ -363,6 +422,152 @@
    */
   function spell(duration, t) {
     return interpolate(t['meta-hm'], duration);
+  }
+
+  /**
+   * The Time line's value (SNOW-1537): "4h25m total · 2h11m moving" on a
+   * recorded route, "≈5h30m estimated" on a planned one, '' on neither.
+   *
+   * A recorded route's figures are its `timing_summary`, worked out from
+   * the record on read; moving time leaves out every pause and lift ride.
+   * A planned route's is `estimate_s`, the drawing tools' estimate, with no
+   * rate. A timed route never shows an estimate: it has the record.
+   *
+   * @param {{timing_summary?: ?{total_s?: number, moving_s?: number},
+   *   estimate_s?: ?number}} figures The route's properties.
+   * @param {Object<string, string>} [strings] Templates keyed as
+   *   `DEFAULT_TIME_LINE`.
+   * @returns {string}
+   */
+  function formatTimeLine(figures, strings) {
+    var t = { ...DEFAULT_TIME_LINE, ...(strings || {}) };
+    var f = figures || {};
+    var summary = f.timing_summary;
+    if (summary && typeof summary === 'object') {
+      var total = formatDuration(summary.total_s);
+      if (total) {
+        var moving = formatDuration(summary.moving_s) || { hours: '0', minutes: '00' };
+        return interpolate(t['time-recorded'], {
+          total: spell(total, t),
+          moving: spell(moving, t),
+        });
+      }
+    }
+    var estimate = formatDuration(f.estimate_s);
+    if (estimate) return interpolate(t['time-planned'], { estimate: spell(estimate, t) });
+    return '';
+  }
+
+  /**
+   * The header's kind line for one route (SNOW-1537).
+   *
+   * @param {?{kind?: string, creator?: string}} provenance The feature's
+   *   `provenance`, or nothing.
+   * @param {Object<string, string>} [strings] Templates keyed as
+   *   `DEFAULT_EYEBROWS`.
+   * @returns {string} "Route" when the route says nothing of where it
+   *   came from.
+   */
+  function eyebrow(provenance, strings) {
+    var t = { ...DEFAULT_EYEBROWS, ...(strings || {}) };
+    var p = provenance && typeof provenance === 'object' ? provenance : {};
+    var creator = typeof p.creator === 'string' ? p.creator.trim() : '';
+    if (p.kind === 'recorded') {
+      return creator
+        ? interpolate(t['eyebrow-recorded-by'], { creator: creator })
+        : t['eyebrow-recorded'];
+    }
+    if (p.kind === 'uploaded') return t['eyebrow-uploaded'];
+    if (p.kind === 'sac') return t['eyebrow-sac'];
+    if (p.kind === 'drawn') return t['eyebrow-drawn'];
+    return t['eyebrow-route'];
+  }
+
+  /**
+   * @typedef {{lon: number, lat: number, along_m: number,
+   *   duration_s: number}} Stop
+   *   One stop off a route's `timing_summary`.
+   */
+
+  /**
+   * A pause mark per stop (SNOW-1537): where on the lane each sits.
+   *
+   * `along_m` is metres along the route's line, the axis the profile's x
+   * is summed on, so the share is `along_m` over the profile's length. The
+   * mark sits on the outline there, at `profileY`; a stop over a stretch
+   * with no elevation sits on the lane's middle. A stop off either end of
+   * the line is dropped.
+   *
+   * @param {Profile} profile A `readProfile` result.
+   * @param {Array<Stop>} stops The route's stops.
+   * @param {Box} [box] The user-space box. Defaults to `BOX`.
+   * @returns {Array<{stop: Stop, fraction: number, y: number}>} `y` in
+   *   the box's user space.
+   */
+  function stopMarks(profile, stops, box) {
+    var b = box || BOX;
+    if (!profile || !(profile.distanceM > 0) || !Array.isArray(stops)) return [];
+    /** @type {Array<{stop: Stop, fraction: number, y: number}>} */
+    var marks = [];
+    stops.forEach(function (stop) {
+      if (!stop || !isKnown(stop.along_m)) return;
+      if (stop.along_m < 0 || stop.along_m > profile.distanceM) return;
+      var y = profileY(profile, stop.along_m, b);
+      marks.push({
+        stop: stop,
+        fraction: stop.along_m / profile.distanceM,
+        y: y === null ? b.height / 2 : y,
+      });
+    });
+    return marks;
+  }
+
+  /**
+   * The pause mark a press is on (SNOW-1537): the nearest whose centre is
+   * within `tolerance` px of it, or null.
+   *
+   * @param {Array<{stop: Stop, fraction: number, y: number}>} marks From
+   *   `stopMarks`.
+   * @param {number} x The press, px from the lane's left edge.
+   * @param {number} y The press, px from the lane's top edge.
+   * @param {number} laneWidth The lane's rendered width, px.
+   * @param {number} laneHeight The lane's rendered height, px.
+   * @param {number} tolerance How far from a mark's centre counts, px.
+   * @param {Box} [box] The user-space box the marks' `y` is in.
+   * @returns {?{stop: Stop, fraction: number, y: number}}
+   */
+  function stopAt(marks, x, y, laneWidth, laneHeight, tolerance, box) {
+    var b = box || BOX;
+    if (!Array.isArray(marks) || !(laneWidth > 0) || !(laneHeight > 0)) return null;
+    var best = null;
+    var bestDistance = Infinity;
+    marks.forEach(function (mark) {
+      var dx = x - mark.fraction * laneWidth;
+      var dy = y - (mark.y / b.height) * laneHeight;
+      var distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance <= tolerance && distance < bestDistance) {
+        best = mark;
+        bestDistance = distance;
+      }
+    });
+    return best;
+  }
+
+  /**
+   * The segment a stop lies in, by share: what the cursor moves to when
+   * the stop is selected (SNOW-1537), so the map's dot and the profile's
+   * line mark it.
+   *
+   * @param {Stop} stop The stop.
+   * @param {Profile} profile A `readProfile` result.
+   * @param {number} sampleCount N, the cursor's segments.
+   * @returns {?number} Null when either has no length.
+   */
+  function stopIndex(stop, profile, sampleCount) {
+    if (!stop || !isKnown(stop.along_m) || !profile || !(profile.distanceM > 0)) return null;
+    if (!(sampleCount > 0)) return null;
+    var at = Math.floor((stop.along_m / profile.distanceM) * sampleCount);
+    return Math.min(sampleCount - 1, Math.max(0, at));
   }
 
   /**
@@ -649,6 +854,11 @@
     pointDistance: pointDistance,
     formatDuration: formatDuration,
     formatMetaLine: formatMetaLine,
+    formatTimeLine: formatTimeLine,
+    eyebrow: eyebrow,
+    stopMarks: stopMarks,
+    stopAt: stopAt,
+    stopIndex: stopIndex,
     legSpan: legSpan,
     clipRun: clipRun,
     legPaths: legPaths,

@@ -151,9 +151,10 @@ def test_each_line_carries_its_label() -> None:
     assert dl is not None
     assert 'aria-live="polite"' in dl.group(0)
     assert 'aria-atomic="true"' in dl.group(0)
-    # One live region per state: the terrain lines, and the lift card
-    # that stands in for them on a lift ride (SNOW-994).
-    assert card.count("aria-live") == 2
+    # One live region per state: the terrain lines, the lift card that
+    # stands in for them on a lift ride (SNOW-994), and the stop card for a
+    # stop selected on the profile (SNOW-1537).
+    assert card.count("aria-live") == 3
     assert card.index("Skier's track") < card.index("data-route-point-card-headline")
     assert card.index("data-route-point-card-headline") < card.index("Terrain slope")
     assert card.index("Terrain slope") < card.index("data-route-point-card-ground")
@@ -293,3 +294,40 @@ def test_the_lift_card_is_hidden_until_a_ride_and_shown_for_one() -> None:
     terrain = re.search(r"<dl[^>]*>", shown)
     assert terrain is not None
     assert "invisible" in terrain.group(0)
+
+
+def test_the_card_ships_unlit_with_the_stop_card_hidden() -> None:
+    """SNOW-1537: the slot's state is on the card; the stop card waits."""
+    body = render_to_string("includes/_route_point_card.html", {})
+
+    assert 'data-route-point-card-state="unlit"' in body
+    stop = re.search(r"<div\s+data-route-point-card-stop\b[^>]*>", body)
+    assert stop is not None
+    assert re.search(r"\shidden\s", stop.group(0))
+
+
+def test_the_stop_card_stands_over_the_terrain() -> None:
+    """SNOW-1537: "Stop" and its duration, the terrain parts invisible."""
+    body = html.unescape(
+        render_to_string(
+            "includes/_route_point_card.html",
+            {"static": True, "stop_detail": "0h20m"},
+        )
+    )
+    card = body.split("<template", 1)[0]
+
+    assert 'data-route-point-card-state="stop"' in card
+    stop = re.search(r"<div\s+data-route-point-card-stop\b.*", card, re.S)
+    assert stop is not None
+    assert " ".join(re.sub(r"<[^>]+>", " ", stop.group(0)).split()) == "Stop 0h20m"
+    terrain = re.search(r"<dl[^>]*data-route-point-card-terrain[^>]*>", card)
+    assert terrain is not None
+    assert "invisible" in terrain.group(0)
+
+
+def test_the_stop_card_strings_are_rendered() -> None:
+    """SNOW-1537: the words route_point_card.js writes on a stop."""
+    body = html.unescape(render_to_string("includes/_route_point_card.html", {}))
+
+    assert '<span data-string="stop">Stop</span>' in body
+    assert '<span data-string="stop-duration">%(hours)sh%(minutes)sm</span>' in body

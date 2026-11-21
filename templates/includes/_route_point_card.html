@@ -55,11 +55,20 @@ rather than hidden and the lift card sits over them, top-aligned, so the
 slot under the profile keeps the terrain card's height in every state and
 the sheet never jumps.
 
+A SELECTED STOP SHOWS THE STOP CARD (SNOW-1537). A tap on one of the
+profile's pause marks selects that stop: the stop card stands in the same
+slot, over the same invisible terrain parts, reading "Stop" and how long
+it lasted ("0h20m"). An ordinary point puts the terrain card back. The
+slot's state is ``data-route-point-card-state`` on the card: ``unlit``,
+``terrain``, ``lift`` or ``stop``. The terrain readout carries no time.
+
 Context:
     static : bool, optional — render visible, for the component library,
              which runs no JS to reveal it.
     lift_title, lift_detail : optional — a lift card for the component
              library, as ``liftReading`` writes its two lines.
+    stop_detail : optional — a stop card for the component library, the
+             stop's duration as the card writes it ("0h20m") (SNOW-1537).
     state_json, headline, ground : optional — a filled header for the
              component library: the wheel's state JSON-encoded and the two
              lines as route_point_card_core.js's ``reading`` would write
@@ -68,6 +77,7 @@ Context:
 <div
     data-route-point-card
     {% if not static %}id="route-point-card"{% endif %}
+    data-route-point-card-state="{% if stop_detail %}stop{% elif lift_title %}lift{% elif headline %}terrain{% else %}unlit{% endif %}"
     class="relative"
 >
     {# The wheel, drawn by static/js/route_point_card.js (or, in the        #}
@@ -78,9 +88,9 @@ Context:
     <button
         type="button"
         data-route-point-card-clear
-        {% if lift_title %}aria-hidden="true" tabindex="-1"{% endif %}
+        {% if lift_title or stop_detail %}aria-hidden="true" tabindex="-1"{% endif %}
         aria-label="{% trans 'Clear the point' %}"
-        class="absolute left-0 top-0 block h-12 w-12 cursor-pointer rounded-pill leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-selected{% if lift_title %} invisible{% endif %}"
+        class="absolute left-0 top-0 block h-12 w-12 cursor-pointer rounded-pill leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-selected{% if lift_title or stop_detail %} invisible{% endif %}"
     >
         <span
             data-route-point-card-wheel
@@ -101,7 +111,7 @@ Context:
         data-route-point-card-terrain
         aria-live="polite"
         aria-atomic="true"
-        class="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 gap-y-2{% if lift_title %} invisible{% endif %}"
+        class="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 gap-y-2{% if lift_title or stop_detail %} invisible{% endif %}"
     >
         <div data-route-point-card-track class="col-start-2 flex min-h-12 min-w-0 flex-col justify-center">
             {% include "includes/_eyebrow.html" with tag="dt" text=track_label %}
@@ -154,6 +164,23 @@ Context:
         </p>
         <p data-route-point-card-lift-detail class="font-mono text-summary text-text-3">
             {% if lift_detail %}{{ lift_detail }}{% endif %}
+        </p>
+    </div>
+    {# SNOW-1537: the stop card, over the terrain parts while a stop on   #}
+    {# the profile is selected. static/js/route_point_card.js fills and   #}
+    {# shows it; "Stop" is the strings template's, the duration the stop's. #}
+    <div
+        data-route-point-card-stop
+        aria-live="polite"
+        aria-atomic="true"
+        {% if not stop_detail %}hidden{% endif %}
+        class="absolute inset-x-0 top-0 min-w-0"
+    >
+        <p data-route-point-card-stop-title class="text-sm font-semibold text-text-1 text-balance">
+            {% if stop_detail %}{% trans "Stop" context "a stop on a recorded route" %}{% endif %}
+        </p>
+        <p data-route-point-card-stop-detail class="font-mono text-summary text-text-3">
+            {% if stop_detail %}{{ stop_detail }}{% endif %}
         </p>
     </div>
 </div>
@@ -212,4 +239,7 @@ Context:
     <span data-string="lift-metres">{% blocktrans %}%(value)s m{% endblocktrans %}</span>
     <span data-string="lift-rise">{% blocktrans %}%(bottom)s → %(top)s{% endblocktrans %}</span>
     <span data-string="lift-duration">{% blocktrans %}%(hours)sh%(minutes)sm{% endblocktrans %}</span>
+    {# SNOW-1537: the stop card's words. #}
+    <span data-string="stop">{% trans "Stop" context "a stop on a recorded route" %}</span>
+    <span data-string="stop-duration">{% blocktrans %}%(hours)sh%(minutes)sm{% endblocktrans %}</span>
 </template>

@@ -25,13 +25,18 @@
  * Publishes (frozen `window.pwaRouteProfile`):
  *
  *   mount(root, strings) → view, or null when `root` holds no lane
- *     view.draw(profile, legs, sampleCount, spanM, name, lifts?)
+ *     view.draw(profile, legs, sampleCount, spanM, name, lifts?, stops?)
  *                  — draw the lane for one route: a `readProfile` result,
  *                    its wire legs, N (the segments the legs index; 0 for
  *                    the outline alone), the route's length for the
  *                    ticks, its name for the lane's label, and its lift
  *                    rides (SNOW-994), a teal band each, with the
- *                    partial's "Lift" key shown only when there is one
+ *                    partial's "Lift" key shown only when there is one,
+ *                    and its stops (SNOW-1537), a pause mark each on the
+ *                    outline, cloned from the partial's template
+ *     view.stopAt(clientX, clientY, tolerancePx)
+ *                  — the stop whose pause mark a press is within
+ *                    `tolerancePx` of, or null (SNOW-1537)
  *     view.cursor(index)
  *                  — draw the cursor line and readout at a sample index,
  *                    or clear them with null
@@ -49,7 +54,7 @@
  *                    caller; draw() clears it, so it draws again after
  *     view.lane    — the lane's <svg>, for the caller's pointer handlers
  *
- *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts}
+ *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts, stops}
  *                  — what `draw` takes, read off a route Feature whose
  *                    nested properties may arrive JSON-encoded
  *   sampleCountOf(slope, legs) → N
@@ -127,7 +132,7 @@
    *
    * @param {{geometry?: {coordinates?: Array}, properties?: object}} feature
    * @returns {{profile: object, legs: Array, slope: *, sampleCount: number,
-   *   spanM: number, lifts: Array}}
+   *   spanM: number, lifts: Array, stops: Array}}
    */
   function read(feature) {
     var props = (feature && feature.properties) || {};
@@ -146,6 +151,9 @@
       Array.isArray(coordinates) ? coordinates : [],
     );
     var spanM = typeof props.distance_m === 'number' ? props.distance_m : profile.distanceM;
+    // SNOW-1537: a recorded route's stops, at metres along the line.
+    var summary = readJson(props.timing_summary);
+    var stops = summary && Array.isArray(summary.stops) ? summary.stops : [];
     return {
       profile: profile,
       legs: legs,
@@ -153,6 +161,7 @@
       sampleCount: sampleCount,
       spanM: spanM,
       lifts: lifts,
+      stops: stops,
     };
   }
 
@@ -173,8 +182,14 @@
     var dotEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-dot]'));
     var elevationEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-elevation]'));
     var distanceEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-distance]'));
+    // SNOW-1537: one pause mark, cloned per stop.
+    var stopTemplate = /** @type {HTMLTemplateElement|null} */ (
+      root.querySelector('template[data-route-profile-stop-template]')
+    );
     var interpolate = self.pwaStrings.interpolate;
     var units = { m: strings['unit-m'], km: strings['unit-km'] };
+    /** The drawn route's pause marks, with the element drawn for each. */
+    var stopMarks = [];
 
     /** The drawn route's readProfile result, or null. */
     var profile = null;
@@ -196,8 +211,10 @@
      * @param {string} name The route's name, for the lane's label.
      * @param {Array} [lifts] The route's lift rides (SNOW-994), drawn in
      *   teal over the leg fills; none when omitted.
+     * @param {Array} [stops] The route's stops (SNOW-1537), a pause mark
+     *   each; none when omitted.
      */
-    function draw(nextProfile, legs, nextSampleCount, nextSpanM, name, lifts) {
+    function draw(nextProfile, legs, nextSampleCount, nextSpanM, name, lifts, stops) {
       var core = self.pwaRouteRailCore;
       var box = core.BOX;
       profile = nextProfile;
@@ -207,6 +224,7 @@
       ticksEl.replaceChildren();
       editMarks.forEach(function (el) { el.remove(); });
       editMarks = [];
+      drawStops(stops || []);
       lane.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
       lane.setAttribute('aria-label', interpolate(strings['lane-label'], { name: name }));
 
@@ -280,6 +298,53 @@
         label.textContent = tick.label;
         ticksEl.appendChild(label);
       });
+    }
+
+    /**
+     * Draw a pause mark at each stop on the outline (SNOW-1537), replacing
+     * the last route's. HTML over the lane, for the dot's reason: the lane
+     * is stretched, which would squash a glyph.
+     *
+     * @param {Array} stops The route's stops.
+     */
+    function drawStops(stops) {
+      stopMarks.forEach(function (mark) { mark.el.remove(); });
+      stopMarks = [];
+      var holder = lane.parentElement;
+      var core = self.pwaRouteRailCore;
+      if (!holder || !stopTemplate || !core.stopMarks) return;
+      var box = core.BOX;
+      core.stopMarks(profile, stops, box).forEach(function (mark) {
+        var el = /** @type {HTMLElement} */ (
+          stopTemplate.content.firstElementChild.cloneNode(true)
+        );
+        el.style.left = (mark.fraction * 100).toFixed(3) + '%';
+        el.style.top = ((mark.y / box.height) * 100).toFixed(3) + '%';
+        holder.appendChild(el);
+        stopMarks.push({ stop: mark.stop, fraction: mark.fraction, y: mark.y, el: el });
+      });
+    }
+
+    /**
+     * The stop whose pause mark a press is on (SNOW-1537).
+     *
+     * @param {number} clientX The press's x.
+     * @param {number} clientY The press's y.
+     * @param {number} tolerancePx How far from a mark's centre counts.
+     * @returns {?Object} The stop, or null.
+     */
+    function stopAt(clientX, clientY, tolerancePx) {
+      if (!stopMarks.length) return null;
+      var rect = lane.getBoundingClientRect();
+      var mark = self.pwaRouteRailCore.stopAt(
+        stopMarks,
+        clientX - rect.left,
+        clientY - rect.top,
+        rect.width,
+        rect.height,
+        tolerancePx,
+      );
+      return mark ? mark.stop : null;
     }
 
     /**
@@ -503,6 +568,7 @@
       draw: draw,
       cursor: cursor,
       indexAt: indexAt,
+      stopAt: stopAt,
       edit: edit,
       lane: lane,
     });
