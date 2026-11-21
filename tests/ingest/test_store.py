@@ -113,6 +113,47 @@ def test_force_rewrites_a_moved_pdf_link_only() -> None:
     assert SourceBulletin.objects.get().pdf_url == "https://x/new"
 
 
+def _mf(pdf: str) -> tuple[NormalisedBulletin, MagicMock]:
+    """A Météo-France record, with its PDF lookup as a mock."""
+    lookup = MagicMock(return_value=pdf)
+    return NormalisedBulletin("a", "METEOFRANCE", {"bulletinID": "a"}, lookup), lookup
+
+
+def test_a_blank_meteofrance_link_is_filled_on_a_later_fetch() -> None:
+    """The archive PDF appears a day late; an unchanged fetch fills it (SNOW-1538)."""
+    store_bulletin(_mf("")[0])
+    later, lookup = _mf("https://files.example/a.pdf")
+    _, outcome = store_bulletin(later)
+    assert outcome == OUTCOME_UPDATED
+    lookup.assert_called_once()
+    assert SourceBulletin.objects.get().pdf_url == "https://files.example/a.pdf"
+
+
+def test_a_still_blank_meteofrance_link_writes_nothing() -> None:
+    """No PDF yet again: the lookup is made, nothing is written."""
+    first, _ = store_bulletin(_mf("")[0])
+    again, lookup = _mf("")
+    assert store_bulletin(again)[1] == OUTCOME_UNCHANGED
+    lookup.assert_called_once()
+    assert SourceBulletin.objects.get().updated_at == first.updated_at
+
+
+def test_a_held_meteofrance_link_is_not_looked_up_again() -> None:
+    """Once a link is held, an unchanged fetch costs no lookup."""
+    store_bulletin(_mf("https://files.example/a.pdf")[0])
+    again, lookup = _mf("https://files.example/other.pdf")
+    assert store_bulletin(again)[1] == OUTCOME_UNCHANGED
+    lookup.assert_not_called()
+
+
+def test_a_blank_link_from_another_provider_is_left() -> None:
+    """Only Météo-France's links arrive late; SLF's blank stays unlooked-up."""
+    store_bulletin(_rec({"bulletinID": "a"}, ""))
+    again, lookup = _record({"bulletinID": "a"})
+    assert store_bulletin(again)[1] == OUTCOME_UNCHANGED
+    lookup.assert_not_called()
+
+
 def test_source_bulletin_exists_reads_without_writing() -> None:
     """A dry run's question: held or not, and nothing is written (SNOW-1538)."""
     SourceBulletinFactory.create(bulletin_id="held")

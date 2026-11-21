@@ -14,7 +14,9 @@ The PDF link is resolved only when a row is written, because for
 Météo-France it costs a request to the archive index (``NormalisedBulletin``
 resolves it lazily for exactly this reason). ``force`` rewrites the link of
 an unchanged row — the one thing a re-run can learn that the hash cannot
-see — and leaves the row alone when the link has not moved either.
+see — and leaves the row alone when the link has not moved either. A
+Météo-France row stored with no link is re-resolved on every unchanged fetch
+until one is found, since its archive PDF appears a day later (SNOW-1538).
 
 Every write also builds the bulletin's render model (SNOW-1270), so the
 service's reading of a bulletin is stored beside it and served with it,
@@ -216,7 +218,8 @@ def store_bulletin(
     Args:
         record: A bulletin from ``fetch_bulletins``.
         force: Re-resolve the PDF link of an unchanged bulletin, and write
-            it when it differs.
+            it when it differs. A Météo-France row with no link yet is
+            re-resolved without it (SNOW-1538).
 
     Returns:
         ``(row, outcome)``, the outcome one of ``OUTCOME_CREATED``,
@@ -252,7 +255,13 @@ def store_bulletin(
                 row.save(update_fields=[*DERIVED_FIELDS, "updated_at"])
                 refresh_source_day_ratings(prior | day_pairs(row))
                 changed = True
-        if force:
+        # SNOW-1538: Météo-France's archive uploads a PDF the day after the
+        # issue, so a bulletin stored fresh has no link yet; a later fetch
+        # of the same issue fills it in, as ``force`` would.
+        backfill_pdf = (
+            not row.pdf_url and record.provider == SourceBulletin.Provider.METEOFRANCE
+        )
+        if force or backfill_pdf:
             pdf_url = record.pdf_url()
             if pdf_url != row.pdf_url:
                 row.pdf_url = pdf_url

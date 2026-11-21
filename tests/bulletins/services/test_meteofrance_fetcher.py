@@ -770,3 +770,39 @@ class TestReissuedBulletin:
         assert last.records_created == 0
         assert last.records_updated == 0
         assert Bulletin.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_a_late_archive_pdf_reaches_the_bulletin(settings: Any) -> None:
+    """A link the archive had not yet uploaded is filled on the next run (SNOW-1538).
+
+    The first run stores the bulletin with no PDF; the second fetches the
+    same issue unchanged, finds the PDF now listed, and both ingest's row and
+    the ``Bulletin`` carry it.
+    """
+    from apps.bulletins.models import Bulletin
+
+    settings.METEOFRANCE_ARCHIVE_FILE_URL = "https://files.example/BRA"
+    MicroRegionFactory.create(region_id="FR-01", name="Chablais")
+    key = "data/BULLETIN/BRA/2026/05/17/pdf/CHABLAIS_20260517140300.pdf"
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "massif-001.xml").write_bytes(_sample("massif-001.xml"))
+        for listed in ([], [key]):
+            with patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                return_value=listed,
+            ):
+                run_meteofrance_pipeline(
+                    date(2026, 5, 18),
+                    date(2026, 5, 18),
+                    triggered_by="test",
+                    dry_run=False,
+                    massif_ids=(1,),
+                    base_url=f"file://{tmp}",
+                )
+            if not listed:
+                assert Bulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == ""
+
+    url = "https://files.example/BRA/2026/05/17/pdf/CHABLAIS_20260517140300.pdf"
+    assert SourceBulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == url
+    assert Bulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == url
