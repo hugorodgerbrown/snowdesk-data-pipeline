@@ -224,7 +224,8 @@ class TestDraft:
 
         draft = draft_pending_route(upload)
 
-        assert draft.pk is None
+        assert draft._state.adding
+        assert not Route.objects.exists()
         assert draft.name == parsed.name
         assert draft.source_filename == "ride.gpx"
         assert draft.points == parsed.points
