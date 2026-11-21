@@ -2,7 +2,7 @@
 name: accounts
 description: accounts app — Account model, registration, is_verified gate, signed-token salts, the one /account/settings/ page, the redirects
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-21
 ---
 
 # Accounts
@@ -96,6 +96,8 @@ Production uses `DatabaseCache` (`LOCATION = "django_cache"`) so rate-limit coun
 - **Setup-page CTA (SNOW-434)** — the credential-setup page (`setup.html`) offers a "Save a passkey for this device" card that wires the existing `passkey_register_request`/`passkey_register_response` endpoints via `window.Passkey.registerPasskey`; on `passkey:registered` it auto-advances, on `passkey:unsupported` it hides the card. No new backend. The registered-passkey cards themselves live on `/account/settings/` — SNOW-802 turned `/account/manage/`, which used to render them, into a permanent redirect.
 - Signed account-access tokens remain the fallback (and bootstrap) path: an account registers a passkey only after first authenticating via an emailed account link.
 - Server config: `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME` / `WEBAUTHN_ORIGIN` env vars (see `render.yaml`).
+
+**One session across snowdesk.info and gpx.snowdesk.info (SNOW-1541)** — in production the session and CSRF cookies are set on `.snowdesk.info` (`SESSION_COOKIE_DOMAIN`, `CSRF_COOKIE_DOMAIN`) and named `snowdesk_sessionid` / `snowdesk_csrftoken` (`SESSION_COOKIE_NAME`, `CSRF_COOKIE_NAME`), so signing in on snowdesk.info signs the reader in on the GPX Explorer too. Its header shows the same avatar and account menu, every link absolute on `SITE_BASE_URL` through `{% site_url %}`; Sign out posts back to snowdesk.info (gpx is in `CSRF_TRUSTED_ORIGINS`) and ends the session on both. Sign-in, sign-out and every account page stay on snowdesk.info. Staging is host-only under `staging_snowdesk_*` names, set in `config/settings/staging.py`; development is host-only. Scripts read the CSRF cookie through `window.pwaCsrf.token()` (`static/js/csrf_cookie.js`), which takes the name from the shells' `<meta name="csrf-cookie-name">`. [Why, and the trust boundary it draws](decisions/the-session-cookie-is-shared-across-snowdesk-info.md).
 
 **What the session carries** — beyond Django's own auth keys, three values are written into `request.session` by name and read elsewhere, so both are listed here rather than discovered by grep:
 
