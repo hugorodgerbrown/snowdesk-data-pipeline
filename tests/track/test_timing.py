@@ -1,0 +1,194 @@
+"""
+tests/track/test_timing.py — Tests for track.timing (SNOW-751).
+
+Every grain edge on a synthetic track built here: a pause at 119 s against
+120 s, 29 m against 31 m, two pauses joined at 119 s apart and not at
+121 s, a stop at 600 s against 599 s, a gap at 61 s against 60 s. Then the
+two geometry helpers that keep time out of everything that predates it.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from track.geo import EARTH_RADIUS_M
+from track.timing import (
+    STOP_MIN_S,
+    detect_pauses,
+    same_geometry,
+    stops,
+    strip_time,
+)
+
+# Metres per degree of latitude on the sphere ``haversine_m`` measures on,
+# so a fix placed ``n`` metres north is ``n`` metres away by that measure.
+_M_PER_DEG = EARTH_RADIUS_M * math.pi / 180
+
+
+def _fix(north_m: float, t: int) -> list[Any]:
+    """Return a ``[lon, lat, ele, t]`` fix ``north_m`` metres north of the origin."""
+    return [7.0, 46.0 + north_m / _M_PER_DEG, 1000.0, t]
+
+
+def _pause_spans(points: list[list[Any]]) -> list[list[int]]:
+    """Return the detected pauses as ``[t_from, t_to]`` pairs."""
+    return [pause[:2] for pause in detect_pauses(points)["pauses"]]
+
+
+class TestPauseLength:
+    """A pause lasts at least 120 s."""
+
+    def test_a_pause_of_120_s_counts(self) -> None:
+        """Exactly the grain is a pause."""
+        points = [_fix(0, 0), _fix(0, 60), _fix(0, 120), _fix(100, 130)]
+        assert _pause_spans(points) == [[0, 120]]
+
+    def test_a_pause_of_119_s_does_not(self) -> None:
+        """One second short is catching breath."""
+        points = [_fix(0, 0), _fix(0, 60), _fix(0, 119), _fix(100, 129)]
+        assert _pause_spans(points) == []
+
+
+class TestPauseRadius:
+    """A pause stays within 30 m of its first fix."""
+
+    def test_29_m_from_the_first_fix_is_still_the_pause(self) -> None:
+        """Drift inside the radius does not end the run."""
+        points = [_fix(0, 0), _fix(29, 60), _fix(29, 120), _fix(200, 130)]
+        assert _pause_spans(points) == [[0, 120]]
+
+    def test_31_m_from_the_first_fix_ends_it(self) -> None:
+        """Drift outside the radius breaks the run short of the grain."""
+        points = [_fix(0, 0), _fix(31, 60), _fix(31, 120), _fix(200, 130)]
+        assert _pause_spans(points) == []
+
+    def test_the_pause_is_anchored_on_its_first_fix(self) -> None:
+        """The record carries the first fix's position."""
+        points = [_fix(0, 0), _fix(10, 60), _fix(10, 120), _fix(200, 130)]
+        pause = detect_pauses(points)["pauses"][0]
+        assert pause[2:] == points[0][:2]
+
+
+def _two_pauses(separation_s: int) -> list[list[Any]]:
+    """Return a track with two pauses ``separation_s`` apart, end to start."""
+    second = 120 + separation_s
+    return [
+        _fix(0, 0),
+        _fix(0, 60),
+        _fix(0, 120),
+        _fix(100, 125),
+        _fix(200, second),
+        _fix(200, second + 60),
+        _fix(200, second + 120),
+        _fix(400, second + 130),
+    ]
+
+
+class TestJoining:
+    """Pauses under 120 s apart join into one."""
+
+    def test_two_pauses_119_s_apart_join(self) -> None:
+        """The joined pause runs from the first's start to the second's end."""
+        assert _pause_spans(_two_pauses(119)) == [[0, 359]]
+
+    def test_two_pauses_121_s_apart_stay_apart(self) -> None:
+        """Two minutes of movement makes them two pauses."""
+        assert _pause_spans(_two_pauses(121)) == [[0, 120], [241, 361]]
+
+    def test_paused_s_sums_the_joined_pauses(self) -> None:
+        """The total is the joined pauses' spans."""
+        assert detect_pauses(_two_pauses(121))["paused_s"] == 240
+        assert detect_pauses(_two_pauses(119))["paused_s"] == 359
+
+
+class TestStops:
+    """A stop is a pause of at least ``STOP_MIN_S``, classified on read."""
+
+    _TIMING: dict[str, Any] = {
+        "pauses": [[0, 600, 7.0, 46.0], [1000, 1599, 7.0, 46.0]],
+    }
+
+    def test_the_default_threshold_is_ten_minutes(self) -> None:
+        """Hugo, 2026-11-20: a stop is ten minutes or more."""
+        assert STOP_MIN_S == 600
+
+    def test_a_600_s_pause_is_a_stop_and_599_s_is_not(self) -> None:
+        """The threshold is inclusive."""
+        assert stops(self._TIMING) == [[0, 600, 7.0, 46.0]]
+
+    def test_the_threshold_is_an_argument(self) -> None:
+        """A different threshold needs no new record."""
+        assert len(stops(self._TIMING, min_s=300)) == 2
+        assert stops(self._TIMING, min_s=601) == []
+
+    def test_an_untimed_route_has_no_stops(self) -> None:
+        """A null record answers an empty list."""
+        assert stops(None) == []
+
+
+class TestGaps:
+    """A gap is two consecutive fixes more than 60 s apart."""
+
+    def test_61_s_is_a_gap(self) -> None:
+        """One second over the grain."""
+        points = [_fix(0, 0), _fix(100, 61)]
+        assert detect_pauses(points)["gaps"] == [[0, 61]]
+
+    def test_60_s_is_not(self) -> None:
+        """Exactly the grain is not."""
+        points = [_fix(0, 0), _fix(100, 60)]
+        assert detect_pauses(points)["gaps"] == []
+
+    def test_a_pause_may_span_a_gap(self) -> None:
+        """A device that drops its fix while standing still still paused."""
+        points = [_fix(0, 0), _fix(0, 90), _fix(0, 200), _fix(100, 210)]
+        record = detect_pauses(points)
+        assert [pause[:2] for pause in record["pauses"]] == [[0, 200]]
+        assert record["gaps"] == [[0, 90], [90, 200]]
+
+
+class TestRecordShape:
+    """The record names its version and its grain."""
+
+    def test_the_record_carries_its_grain(self) -> None:
+        """A row recorded at an older grain can be told apart."""
+        record = detect_pauses([_fix(0, 0), _fix(100, 10)])
+        assert record == {
+            "v": 1,
+            "grain": {"radius_m": 30, "pause_s": 120, "join_s": 120, "gap_s": 60},
+            "paused_s": 0,
+            "pauses": [],
+            "gaps": [],
+        }
+
+
+class TestStripTime:
+    """``strip_time`` answers three ordinates whatever it is given."""
+
+    def test_four_ordinates_lose_t(self) -> None:
+        """The offset is dropped."""
+        assert strip_time([[7.0, 46.0, 1000.0, 30]]) == [[7.0, 46.0, 1000.0]]
+
+    def test_three_ordinates_are_unchanged(self) -> None:
+        """An untimed track comes back equal, as a new list."""
+        points: list[list[Any]] = [[7.0, 46.0, None]]
+        stripped = strip_time(points)
+        assert stripped == points
+        assert stripped[0] is not points[0]
+
+
+class TestSameGeometry:
+    """``same_geometry`` compares positions and heights, never time."""
+
+    def test_a_timed_route_matches_its_untimed_twin(self) -> None:
+        """The trip's snapshot is the same track."""
+        timed = [[7.0, 46.0, 1000.0, 0], [7.1, 46.1, 1100.0, 60]]
+        untimed = [[7.0, 46.0, 1000.0], [7.1, 46.1, 1100.0]]
+        assert same_geometry(timed, untimed)
+
+    def test_a_moved_point_does_not_match(self) -> None:
+        """A different line is a different track."""
+        timed = [[7.0, 46.0, 1000.0, 0], [7.1, 46.1, 1100.0, 60]]
+        moved = [[7.0, 46.0, 1000.0], [7.1, 46.2, 1100.0]]
+        assert not same_geometry(timed, moved)
