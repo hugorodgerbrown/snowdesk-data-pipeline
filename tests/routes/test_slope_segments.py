@@ -852,7 +852,9 @@ class TestSampleRouteSlopesWorker:
         """SNOW-1536: the guard compares geometry (``same_geometry``), not t."""
         timed = [[*point, index * 60] for index, point in enumerate(MERIDIAN_TRACK)]
         route = RouteFactory.create(points=timed)
-        rebased = [[*point[:3], point[3] + 30] for point in timed]
+        rebased = [
+            [*point, index * 60 + 30] for index, point in enumerate(MERIDIAN_TRACK)
+        ]
         Route.objects.filter(pk=route.pk).update(points=rebased)
         with (
             patch(
