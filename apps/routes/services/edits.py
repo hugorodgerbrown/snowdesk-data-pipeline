@@ -35,10 +35,16 @@ figures re-derived from them:
   scaling keeps the kept part's figure on the same footing as the whole.
 * ``ascent_m`` / ``descent_m`` — summed over the kept points' own
   heights (``climb_totals``), or null when the original's were.
-* ``started_at`` / ``finished_at`` — moved on by the kept points' own
-  times when the track carries them (SNOW-751); null otherwise, because a
-  cut of an untimed track has no time of its own to show. A Restore puts
-  the original's back.
+* ``started_at`` / ``finished_at`` — for a timed track (SNOW-751), the
+  original's ``started_at`` plus the first and the last kept point's
+  original ``t``; the kept points' ``t`` are re-based so the first is 0,
+  keeping ``t = 0`` at ``started_at``
+  (docs/decisions/a-stored-point-carries-its-time.md). Null for an
+  untimed track, because its cut has no time of its own to show. A
+  Restore puts the original's back.
+* ``timing`` — the original's pauses and gaps cut and re-based to the
+  same window (``track.trim.rebase_timing``); null for an untimed track.
+  A Restore puts the original's back.
 * ``crossed_regions`` — resolved again for the kept line.
 * ``slope_samples`` — null: the kept line has not been walked. The walk
   is enqueued after the commit, as an upload's is.
@@ -79,7 +85,8 @@ from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import interim_render
 from track.render import build_track_render, is_current
 from track.terrain_heights import climb_totals, has_terrain_heights, terrain_points
-from track.trim import TrimError, cut_line, line_length_m
+from track.timing import strip_time
+from track.trim import TrimError, cut_line, line_length_m, rebase_timing
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -162,8 +169,6 @@ def snapshot(route: Route) -> dict[str, Any]:
 
     """
     length_m = line_length_m(route.points)
-    # SNOW-751: snapshot ``route.timing`` here too, as "timing", once the
-    # field exists, so a Restore puts the original's pauses back.
     return {
         "v": ORIGINAL_VERSION,
         "points": route.points,
@@ -177,6 +182,8 @@ def snapshot(route: Route) -> dict[str, Any]:
         "bounds": route.bounds,
         "crossed_regions": route.crossed_regions,
         "slope_samples": route.slope_samples,
+        # SNOW-751: the pauses and gaps, so a Restore puts them back.
+        "timing": route.timing,
         "kept": [0.0, length_m],
     }
 
@@ -338,21 +345,27 @@ def _cut_fields(
     """
     cut = cut_line(original["points"], window[0], window[1])
     points = cut.points
+    # Everything but the stored points reads the line time-free (SNOW-751).
+    line = strip_time(points)
     share = (window[1] - window[0]) / float(original["length_m"])
     if original["ascent_m"] is None and original["descent_m"] is None:
         ascent_m, descent_m = None, None
     else:
-        ascent_m, descent_m = climb_totals(points)
+        ascent_m, descent_m = climb_totals(line)
     started_at = _from_iso(original["started_at"])
+    timing: dict[str, Any] | None = None
     if started_at is not None and cut.t_from is not None and cut.t_to is not None:
+        # t = 0 is started_at (docs/decisions/a-stored-point-carries-its-
+        # time.md): the kept points are re-based to the first kept one, so
+        # the start moves on by its original time, and the timing record
+        # is cut and re-based to the same window.
         finished_at: datetime | None = started_at + timedelta(seconds=cut.t_to)
         started_at += timedelta(seconds=cut.t_from)
+        timing = rebase_timing(original.get("timing"), cut.t_from, cut.t_to)
     else:
         started_at, finished_at = None, None
-    # SNOW-751: write ``timing=rebase_timing(original["timing"], cut.t_from,
-    # cut.t_to)`` here once Route.timing exists (track.trim.rebase_timing).
     render = _interim(route, original, window) or build_track_render(
-        points, None, ascent_m=ascent_m, descent_m=descent_m
+        line, None, ascent_m=ascent_m, descent_m=descent_m
     )
     return {
         "points": points,
@@ -363,7 +376,8 @@ def _cut_fields(
         "descent_m": descent_m,
         "started_at": started_at,
         "finished_at": finished_at,
-        "crossed_regions": resolve_track_regions(points),
+        "timing": timing,
+        "crossed_regions": resolve_track_regions(line),
         "slope_samples": None,
         "track_render": render,
         "original": {**original, "kept": window},
@@ -380,7 +394,6 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
         Field name to value, ``original`` cleared.
 
     """
-    # SNOW-751: restore ``timing=original["timing"]`` here as well.
     return {
         "points": original["points"],
         "point_count": original["point_count"],
@@ -390,10 +403,11 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
         "descent_m": original["descent_m"],
         "started_at": _from_iso(original["started_at"]),
         "finished_at": _from_iso(original["finished_at"]),
+        "timing": original.get("timing"),
         "crossed_regions": original["crossed_regions"],
         "slope_samples": original["slope_samples"],
         "track_render": build_track_render(
-            original["points"],
+            strip_time(original["points"]),
             original["slope_samples"],
             ascent_m=original["ascent_m"],
             descent_m=original["descent_m"],

@@ -236,7 +236,9 @@ def interim_render(
         track.trim.TrimError: When the window keeps nothing.
 
     """
-    profile = cut_profile(geometry, from_m, to_m)
+    # A render's geometry is three-ordinate already; stripped all the same,
+    # so no ``t`` reaches the drawing or its fingerprint (SNOW-751).
+    profile = cut_profile(strip_time(geometry), from_m, to_m)
     return build_track_render(
         profile.geometry,
         None,

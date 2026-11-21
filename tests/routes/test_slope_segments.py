@@ -848,6 +848,43 @@ class TestSampleRouteSlopesWorker:
         assert route.slope_samples is None
         assert route.track_render == render
 
+    def test_a_line_whose_times_alone_moved_keeps_its_walk(self) -> None:
+        """SNOW-1536: the guard compares geometry (``same_geometry``), not t."""
+        timed = [[*point, index * 60] for index, point in enumerate(MERIDIAN_TRACK)]
+        route = RouteFactory.create(points=timed)
+        rebased = [[*point[:3], point[3] + 30] for point in timed]
+        Route.objects.filter(pk=route.pk).update(points=rebased)
+        with (
+            patch(
+                "apps.routes.services.slope_segments.load_grid", return_value=_grid()
+            ),
+            patch(
+                "track.slope_samples.sample_slope",
+                return_value=_known(34.0),
+            ),
+        ):
+            outcome = _walk_and_store(route)
+
+        route.refresh_from_db()
+        assert outcome == "sampled"
+        assert route.points == rebased
+        assert route.slope_samples is not None
+
+    def test_a_walk_of_a_route_since_deleted_is_dropped(self) -> None:
+        """No row to compare with is a stale walk, not an error."""
+        route = RouteFactory.create(points=MERIDIAN_TRACK)
+        Route.objects.filter(pk=route.pk).delete()
+        with (
+            patch(
+                "apps.routes.services.slope_segments.load_grid", return_value=_grid()
+            ),
+            patch(
+                "track.slope_samples.sample_slope",
+                return_value=_known(34.0),
+            ),
+        ):
+            assert _walk_and_store(route) == "stale"
+
 
 @pytest.mark.django_db
 class TestCreateRouteEnqueuesSampling:

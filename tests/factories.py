@@ -1072,6 +1072,7 @@ def _edited_original(o: Any) -> dict[str, Any]:
         "bounds": [7.39, 46.09, 7.42, 46.12],
         "crossed_regions": None,
         "slope_samples": None,
+        "timing": None,
         "kept": [length_m - line_length_m(o.points), length_m],
     }
 

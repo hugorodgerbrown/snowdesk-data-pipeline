@@ -398,3 +398,14 @@ class TestInterimRender:
         ascent, descent = climb_totals(render["geometry"])
         assert render["ascent_m"] == ascent
         assert render["descent_m"] == descent
+
+    def test_a_timed_geometry_draws_three_ordinate(self) -> None:
+        """SNOW-751: no t reaches the interim drawing or its fingerprint."""
+        parsed, record = _canonical(_STEMS[0])
+        geometry = terrain_points(parsed.points, record)
+        timed = _timed(geometry)
+
+        render = interim_render(timed, 500.0, 2500.0)
+
+        assert all(len(point) == 3 for point in render["geometry"])
+        assert render == interim_render(geometry, 500.0, 2500.0)

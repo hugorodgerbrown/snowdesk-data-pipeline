@@ -14,7 +14,11 @@ edit_route:
   a kept window (Undo) cuts the original directly, and one that is the
     whole original restores it;
   a timed track (SNOW-751's fourth ordinate) moves started_at and
-    finished_at on by the kept points' own times;
+    finished_at on by the kept points' own times, re-bases its points to
+    t = 0, cuts and re-bases its timing record (pauses and gaps dropped,
+    clipped, or dropped below the grain; paused_s summed again), keeps
+    the record in the snapshot and gets it back on Undo and Restore, and
+    draws three-ordinate;
   the interim drawing is the pre-edit terrain cut to the kept part — the
     route's own when it covers the window, the original's otherwise — and
     the kept points as they are with no terrain at all;
@@ -162,6 +166,156 @@ class TestFirstEdit:
         assert route.points[0][3] == 0
         assert route.started_at == start + timedelta(seconds=120)
         assert route.finished_at == start + timedelta(seconds=600)
+
+
+# A timing record at SNOW-751's grain for ``_meridian(timed=True)``, whose
+# points are 60 s apart over 600 s: a 3-minute pause at 90-270 s, one at
+# 400-560 s, and a 2-minute signal gap at 300-420 s.
+_TIMING = {
+    "v": 1,
+    "grain": {"radius_m": 30, "pause_s": 120, "join_s": 120, "gap_s": 60},
+    "paused_s": 340,
+    "pauses": [[90, 270, 7.0, 46.0015], [400, 560, 7.0, 46.0067]],
+    "gaps": [[300, 420]],
+}
+
+
+def _timed_route() -> Route:
+    """Return a timed meridian route with its timing record."""
+    return _route(
+        points=_meridian(timed=True),
+        timing=json.loads(json.dumps(_TIMING)),
+        started_at=datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
+        finished_at=datetime(2026, 3, 13, 9, 10, tzinfo=UTC),
+    )
+
+
+class TestTimedEdit:
+    """SNOW-751: a timed route keeps ``t = 0`` at ``started_at`` through edits."""
+
+    START = datetime(2026, 3, 13, 9, 0, tzinfo=UTC)
+
+    def _leg(self, route: Route) -> float:
+        """Return one 60-second leg's length, metres."""
+        return line_length_m(route.points[:2])
+
+    def test_the_kept_points_are_rebased(self) -> None:
+        """The first kept point is t = 0 and the rest move back with it."""
+        route = _timed_route()
+        leg = self._leg(route)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 2.5)
+
+        route.refresh_from_db()
+        times = [point[3] for point in route.points]
+        # The cut falls half way between t = 120 and t = 180.
+        assert times[0] == 0
+        assert times[1:] == [30 + 60 * k for k in range(len(times) - 1)]
+        assert route.started_at == self.START + timedelta(seconds=150)
+        assert route.finished_at == self.START + timedelta(seconds=600)
+
+    def test_removing_the_start_cuts_and_rebases_the_timing(self) -> None:
+        """A pause crossing the cut is clipped; paused_s is summed again."""
+        route = _timed_route()
+        leg = self._leg(route)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 2.5)
+
+        route.refresh_from_db()
+        assert route.timing is not None
+        # [90, 270] keeps 150-270 (120 s, at the grain); the rest move back.
+        assert route.timing["pauses"] == [
+            [0, 120, 7.0, 46.0015],
+            [250, 410, 7.0, 46.0067],
+        ]
+        assert route.timing["gaps"] == [[150, 270]]
+        assert route.timing["paused_s"] == 120 + 160
+        assert route.timing["v"] == 1
+        assert route.timing["grain"] == _TIMING["grain"]
+
+    def test_removing_the_end_drops_and_clips(self) -> None:
+        """What lies past the cut goes; a clip under the grain goes too."""
+        route = _timed_route()
+        leg = self._leg(route)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="end", cut_m=leg * 7)
+
+        route.refresh_from_db()
+        assert route.timing is not None
+        # Kept 0-420 s: [400, 560] keeps 20 s, under the grain; the gap is
+        # whole.
+        assert route.timing["pauses"] == [[90, 270, 7.0, 46.0015]]
+        assert route.timing["gaps"] == [[300, 420]]
+        assert route.timing["paused_s"] == 180
+        assert route.started_at == self.START
+        assert route.finished_at == self.START + timedelta(seconds=420)
+
+    def test_undo_and_restore_bring_back_the_original_timing(self) -> None:
+        """Undo cuts the original again; Restore puts it all back."""
+        route = _timed_route()
+        points = [list(point) for point in route.points]
+        leg = self._leg(route)
+        with patch(_ENQUEUE):
+            first = edit_route(route.user, route.uuid, side="start", cut_m=leg * 2)
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 2)
+            edit_route(route.user, route.uuid, kept=first.previous_kept)
+
+        route.refresh_from_db()
+        assert route.original is None
+        assert route.timing == _TIMING
+        assert route.points == points
+        assert route.started_at == self.START
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="end", cut_m=leg * 3)
+            restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.original is None
+        assert route.timing == _TIMING
+        assert route.points == points
+        assert route.started_at == self.START
+        assert route.finished_at == self.START + timedelta(seconds=600)
+
+    def test_the_snapshot_keeps_the_timing(self) -> None:
+        """The original holds the record a Restore needs."""
+        route = _timed_route()
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["timing"] == _TIMING
+
+    def test_the_drawing_stays_three_ordinate(self) -> None:
+        """No t reaches the render or the regions resolved (strip_time)."""
+        route = _timed_route()
+        with (
+            patch(_ENQUEUE),
+            patch("apps.routes.services.edits.resolve_track_regions") as regions,
+        ):
+            regions.return_value = None
+            edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+
+        route.refresh_from_db()
+        assert route.track_render is not None
+        assert all(len(point) == 3 for point in route.track_render["geometry"])
+        assert all(len(point) == 3 for point in regions.call_args.args[0])
+        assert all(len(point) == 4 for point in route.points)
+
+    def test_an_untimed_route_keeps_no_timing(self) -> None:
+        """No record to cut, and no times for the part kept."""
+        route = _route()
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=200.0)
+
+        route.refresh_from_db()
+        assert route.timing is None
+        assert route.started_at is None
+        assert route.finished_at is None
 
 
 class TestLaterEdits:

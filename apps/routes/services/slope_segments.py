@@ -50,7 +50,7 @@ from apps.core.command_tasks import (
 from apps.routes.models import Route
 from track.slope_samples import build_slope_samples as walk_slope_samples
 from track.terrain_grid import load_grid
-from track.timing import strip_time
+from track.timing import same_geometry, strip_time
 
 logger = logging.getLogger(__name__)
 
@@ -163,9 +163,9 @@ def _walk_and_store(route: Route) -> str:
             .values_list("points", flat=True)
             .first()
         )
-        if stored != route.points:
-            # SNOW-751: compare with ``track.timing.same_geometry`` once it
-            # exists, so a re-timed line that did not move keeps its walk.
+        # The walk read the geometry alone (``strip_time``), so a line
+        # whose times were re-based but which did not move keeps its walk.
+        if stored is None or not same_geometry(stored, route.points):
             logger.info(
                 "route pk=%s changed or went while its terrain was walked; "
                 "the walk is dropped",

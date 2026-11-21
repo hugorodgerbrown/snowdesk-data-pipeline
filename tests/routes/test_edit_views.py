@@ -83,6 +83,24 @@ class TestRouteEdit:
         route.refresh_from_db()
         assert route.original is None
 
+    def test_a_timed_route_answers_three_ordinates(self, client: Client) -> None:
+        """SNOW-751: t stays on the row; the wire, edit and Restore, never has it."""
+        route = _meridian_route()
+        timed = [[*point, index * 60] for index, point in enumerate(route.points)]
+        Route.objects.filter(pk=route.pk).update(points=timed)
+        client.force_login(route.user)
+
+        edited = _post(client, "edit", route.uuid, {"side": "start", "cut_m": 300})
+        restored = _post(client, "restore", route.uuid)
+
+        for response in (edited, restored):
+            assert response.status_code == 200
+            coordinates = response.json()["geometry"]["coordinates"]
+            assert coordinates
+            assert all(len(point) == 3 for point in coordinates)
+        route.refresh_from_db()
+        assert route.points == timed
+
     def test_anonymous_is_forbidden(self, client: Client) -> None:
         """No account, no edit."""
         route = _meridian_route()
