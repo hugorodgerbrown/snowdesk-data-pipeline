@@ -41,14 +41,17 @@
  *
  * Exports (frozen `self.pwaRouteEditCore`):
  *
- *   SNAP_M, STRIDE_M, MIN_KEPT_SEGMENTS
+ *   SNAP_M, STRIDE_M, MIN_KEPT_M
  *   initialSide(boundary, sampleCount)  → 'start' or 'end'
  *   initialBoundary(index, sampleCount) → where the cut opens
  *   changeovers(legs)                   → [{boundary, kind}]
- *   clampBoundary(boundary, sampleCount, side) → a boundary that keeps
- *                                          and removes something
+ *   canEdit(sampleCount, lineM)         → whether any cut keeps MIN_KEPT_M
+ *   clampBoundary(boundary, sampleCount, side, lineM) → a boundary that
+ *                                          removes a segment and keeps
+ *                                          MIN_KEPT_M, or null if none can
  *   boundaryDistance(boundary, sampleCount, spanM) → metres, by share
- *   snap(boundary, changeovers, sampleCount, spanM, side) → {boundary, snapped}
+ *   snap(boundary, changeovers, sampleCount, spanM, side, lineM)
+ *                                       → {boundary, snapped}
  *   boundaryAt(fraction, sampleCount)   → the boundary nearest a share
  *   cutMetres(boundary, lineM)          → `cut_m` for routes:edit
  *   climbBetween(profile, fromM, toM)   → {ascentM, descentM}
@@ -77,10 +80,22 @@
   var STRIDE_M = 25;
 
   /**
-   * The fewest segments an edit keeps: four, 100 m, the server's MIN_KEPT_M
-   * (apps/routes/services/edits.py). A route shorter than that keeps all.
+   * The least an edit keeps, metres: the server's MIN_KEPT_M
+   * (apps/routes/services/edits.py). Checked in the metres `cutMetres`
+   * sends, against the line's real length, not in segments: the walk's
+   * last segment may be short (track/slope_samples.py `stride_distances`),
+   * so a count of segments can keep less than it seems — a 1,017 m route
+   * has 41, and keeping four of them from boundary 37 keeps 92 m.
    */
-  var MIN_KEPT_SEGMENTS = 4;
+  var MIN_KEPT_M = 100;
+
+  /**
+   * A metre more than MIN_KEPT_M is kept, because the profile's length
+   * (the drawn geometry's) and the server's (the stored points') agree to
+   * well under a metre but not exactly: a cut that keeps 100.0 m here must
+   * not keep 99.9 m there and be refused.
+   */
+  var KEPT_SLACK_M = 1;
 
   /** Earth's mean radius, metres — track/geo.py EARTH_RADIUS_M. */
   var EARTH_RADIUS_M = 6371008.8;
@@ -129,19 +144,53 @@
   }
 
   /**
-   * A boundary that removes at least one segment and keeps at least
-   * MIN_KEPT_SEGMENTS.
+   * The boundaries a side may cut at: removing at least one segment and
+   * keeping at least MIN_KEPT_M (plus KEPT_SLACK_M), in the metres
+   * `cutMetres` sends.
+   *
+   * @param {number} sampleCount N.
+   * @param {'start'|'end'} side
+   * @param {number} lineM The stored line's length (the profile's own).
+   * @returns {?{low: number, high: number}} Null when no cut keeps enough.
+   */
+  function allowedRange(sampleCount, side, lineM) {
+    var least = MIN_KEPT_M + KEPT_SLACK_M;
+    var low = 1;
+    var high = sampleCount - 1;
+    if (side === 'start') {
+      // Removing the start keeps lineM − cut: the last boundary leaving enough.
+      while (high >= low && lineM - cutMetres(high, lineM) < least) high -= 1;
+    } else {
+      // Removing the end keeps the cut itself: the first boundary that is enough.
+      while (low <= high && cutMetres(low, lineM) < least) low += 1;
+    }
+    return high >= low ? { low: low, high: high } : null;
+  }
+
+  /**
+   * Whether the route is long enough for an edit from either end.
+   *
+   * @param {number} sampleCount N.
+   * @param {number} lineM
+   * @returns {boolean}
+   */
+  function canEdit(sampleCount, lineM) {
+    return !!allowedRange(sampleCount, 'start', lineM) && !!allowedRange(sampleCount, 'end', lineM);
+  }
+
+  /**
+   * The boundary nearest `boundary` that the side may cut at.
    *
    * @param {number} boundary
    * @param {number} sampleCount N.
    * @param {'start'|'end'} side
-   * @returns {number}
+   * @param {number} lineM The stored line's length (the profile's own).
+   * @returns {?number} Null when no cut keeps MIN_KEPT_M.
    */
-  function clampBoundary(boundary, sampleCount, side) {
-    var low = side === 'start' ? 1 : MIN_KEPT_SEGMENTS;
-    var high = side === 'start' ? sampleCount - MIN_KEPT_SEGMENTS : sampleCount - 1;
-    if (high < low) return Math.max(1, Math.min(sampleCount - 1, Math.round(sampleCount / 2)));
-    return Math.min(high, Math.max(low, Math.round(boundary)));
+  function clampBoundary(boundary, sampleCount, side, lineM) {
+    var range = allowedRange(sampleCount, side, lineM);
+    if (!range) return null;
+    return Math.min(range.high, Math.max(range.low, Math.round(boundary)));
   }
 
   /**
@@ -159,16 +208,18 @@
   /**
    * The nearest changeover within SNAP_M, else the boundary itself.
    *
-   * Only a changeover the side can cut at counts (`clampBoundary`).
+   * Only a changeover the side can cut at counts (`clampBoundary`): a snap
+   * never breaks MIN_KEPT_M.
    *
    * @param {number} boundary The cut, already clamped.
    * @param {Array<Changeover>} points The route's changeovers.
    * @param {number} sampleCount N.
    * @param {number} spanM The route's length.
    * @param {'start'|'end'} side
+   * @param {number} lineM The stored line's length (the profile's own).
    * @returns {{boundary: number, snapped: ?Changeover}}
    */
-  function snap(boundary, points, sampleCount, spanM, side) {
+  function snap(boundary, points, sampleCount, spanM, side, lineM) {
     var at = boundaryDistance(boundary, sampleCount, spanM);
     /** @type {?Changeover} */
     var best = null;
@@ -178,7 +229,7 @@
     var list = points || [];
     for (var i = 0; i < list.length; i += 1) {
       var point = list[i];
-      if (clampBoundary(point.boundary, sampleCount, side) !== point.boundary) continue;
+      if (clampBoundary(point.boundary, sampleCount, side, lineM) !== point.boundary) continue;
       var away = Math.abs(boundaryDistance(point.boundary, sampleCount, spanM) - at);
       if (away <= bestM) {
         bestM = away;
@@ -350,10 +401,11 @@
   self.pwaRouteEditCore = Object.freeze({
     SNAP_M: SNAP_M,
     STRIDE_M: STRIDE_M,
-    MIN_KEPT_SEGMENTS: MIN_KEPT_SEGMENTS,
+    MIN_KEPT_M: MIN_KEPT_M,
     initialSide: initialSide,
     initialBoundary: initialBoundary,
     changeovers: changeovers,
+    canEdit: canEdit,
     clampBoundary: clampBoundary,
     boundaryDistance: boundaryDistance,
     snap: snap,

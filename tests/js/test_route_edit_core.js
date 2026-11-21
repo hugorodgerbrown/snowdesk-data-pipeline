@@ -72,15 +72,33 @@ describe('changeovers', () => {
 });
 
 describe('clampBoundary', () => {
-  it('always removes one segment and keeps four (100 m)', () => {
-    expect(core.clampBoundary(0, 40, 'start')).toBe(1);
-    expect(core.clampBoundary(40, 40, 'start')).toBe(36);
-    expect(core.clampBoundary(0, 40, 'end')).toBe(4);
-    expect(core.clampBoundary(40, 40, 'end')).toBe(39);
+  it('always removes a segment and keeps 100 m, a metre to spare', () => {
+    // 40 segments over 1000 m: keeping 101 m means a cut at 875 m or less
+    // from the start, or at 125 m or more from the end.
+    expect(core.clampBoundary(0, 40, 'start', 1000)).toBe(1);
+    expect(core.clampBoundary(40, 40, 'start', 1000)).toBe(35);
+    expect(core.clampBoundary(0, 40, 'end', 1000)).toBe(5);
+    expect(core.clampBoundary(40, 40, 'end', 1000)).toBe(39);
   });
 
   it('rounds a fractional boundary', () => {
-    expect(core.clampBoundary(12.4, 40, 'start')).toBe(12);
+    expect(core.clampBoundary(12.4, 40, 'start', 1000)).toBe(12);
+  });
+
+  it('measures the real length, not the segments, for a short last one', () => {
+    // 1,017 m is 41 segments, the last 17 m. Four segments from boundary
+    // 37 would keep only 92 m; the clamp stops at 36, which keeps 117 m.
+    expect(core.clampBoundary(40, 41, 'start', 1017)).toBe(36);
+    expect(1017 - core.cutMetres(36, 1017)).toBeGreaterThanOrEqual(core.MIN_KEPT_M);
+    expect(core.clampBoundary(0, 41, 'end', 1017)).toBe(5);
+    expect(core.cutMetres(5, 1017)).toBeGreaterThanOrEqual(core.MIN_KEPT_M);
+    expect(core.clampBoundary(41, 41, 'end', 1017)).toBe(40);
+  });
+
+  it('has no cut for a route too short to keep 100 m', () => {
+    expect(core.clampBoundary(2, 5, 'start', 110)).toBeNull();
+    expect(core.canEdit(5, 110)).toBe(false);
+    expect(core.canEdit(6, 130)).toBe(true);
   });
 });
 
@@ -89,26 +107,34 @@ describe('snap', () => {
   const points = core.changeovers(LEGS);
 
   it('locks onto a changeover within 150 m', () => {
-    expect(core.snap(15, points, 40, 1000, 'start')).toEqual({
+    expect(core.snap(15, points, 40, 1000, 'start', 1000)).toEqual({
       boundary: 10,
       snapped: { boundary: 10, kind: 'top' },
     });
   });
 
   it('moves freely beyond 150 m', () => {
-    expect(core.snap(20, points, 40, 1000, 'start')).toEqual({ boundary: 20, snapped: null });
+    expect(core.snap(20, points, 40, 1000, 'start', 1000)).toEqual({ boundary: 20, snapped: null });
   });
 
   it('takes the nearer of two', () => {
-    expect(core.snap(26, points, 40, 1000, 'end').snapped).toEqual({
+    expect(core.snap(26, points, 40, 1000, 'end', 1000).snapped).toEqual({
       boundary: 30,
       kind: 'bottom',
     });
   });
 
+  it('never snaps to a changeover that would keep less than 100 m', () => {
+    // A top at boundary 37 of the 1,017 m route keeps 92 m from the start.
+    const top = [{ boundary: 37, kind: 'top' }];
+    expect(core.snap(36, top, 41, 1017, 'start', 1017)).toEqual({ boundary: 36, snapped: null });
+    // From the end it keeps 925 m, and the snap takes it.
+    expect(core.snap(36, top, 41, 1017, 'end', 1017).snapped).toEqual(top[0]);
+  });
+
   it('refuses a changeover the side cannot cut at', () => {
     const edge = [{ boundary: 39, kind: 'top' }];
-    expect(core.snap(37, edge, 40, 1000, 'start').snapped).toBeNull();
+    expect(core.snap(37, edge, 40, 1000, 'start', 1000).snapped).toBeNull();
   });
 });
 

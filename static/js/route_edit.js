@@ -264,8 +264,11 @@
   function moveCut(boundary) {
     if (!edit) return;
     var core = self.pwaRouteEditCore;
-    var clamped = core.clampBoundary(boundary, edit.sampleCount, edit.side);
-    var next = core.snap(clamped, edit.changeovers, edit.sampleCount, edit.spanM, edit.side);
+    var clamped = core.clampBoundary(boundary, edit.sampleCount, edit.side, edit.lineM);
+    if (clamped === null) return;
+    var next = core.snap(
+      clamped, edit.changeovers, edit.sampleCount, edit.spanM, edit.side, edit.lineM,
+    );
     var was = edit.snapped;
     if (next.snapped && (!was || was.boundary !== next.snapped.boundary)) {
       if (navigator.vibrate) navigator.vibrate(SNAP_TICK_MS);
@@ -302,8 +305,10 @@
     var props = (feature && feature.properties) || {};
     if (!core || !view || !props.uuid || !self.pwaRouteProfile) return false;
     var read = self.pwaRouteProfile.read(feature);
-    var minimum = core.MIN_KEPT_SEGMENTS + 1;
-    if (!(read.sampleCount >= minimum) || !read.profile.hasElevation) return false;
+    // Too short to keep MIN_KEPT_M from either end: nothing to offer.
+    if (!core.canEdit(read.sampleCount, read.profile.distanceM) || !read.profile.hasElevation) {
+      return false;
+    }
     var coordinates = feature.geometry && Array.isArray(feature.geometry.coordinates)
       ? feature.geometry.coordinates
       : [];
