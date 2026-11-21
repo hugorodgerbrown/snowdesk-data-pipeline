@@ -43,6 +43,7 @@ from typing import Any
 from django.core.management.base import CommandError
 
 from apps.bulletins.services.meteofrance_xml_reload import (
+    PURGE_ROW_FIELDS,
     RELOAD_FIRST_DAY,
     RELOAD_LAST_DAY,
     purge_pdf_bulletin_task,
@@ -55,16 +56,6 @@ from apps.core.command_tasks import enqueue_each
 from apps.ingest.public import SourceBulletin
 
 logger = logging.getLogger(__name__)
-
-# What the walk and the countdown read off a candidate.
-_ROW_FIELDS: tuple[str, ...] = (
-    "pk",
-    "bulletin_id",
-    "provider",
-    "caaml",
-    "target_date",
-    "region_codes",
-)
 
 
 @dataclass
@@ -122,7 +113,7 @@ class Command(RegisteredCommand):
         """Return the PDF-scraped rows in the window, slim."""
         return SourceBulletin.objects.pdf_derived(
             RELOAD_FIRST_DAY, RELOAD_LAST_DAY
-        ).only(*_ROW_FIELDS)
+        ).only(*PURGE_ROW_FIELDS)
 
     def _walk(self, verbosity: int) -> _Preview:
         """Stream the candidates, pairing each with its XML sibling.
