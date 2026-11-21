@@ -24,6 +24,9 @@
  *   - the relief tuning: tune keys the relief tiles (setTiles), posts to a
  *     started worker or rides in an unstarted one's init, survives a
  *     basemap swap, and a saved tuning is read only with data-relief-tuning;
+ *   - attach (the GPX Explorer, SNOW-1540): a map drawn after the file has
+ *     run is spliced, a second map reuses the first one's workers and
+ *     protocols, and an element off the flag gets nothing;
  *   - with the map bundle booted, the attribution panel names
  *     OpenStreetMap once the splice has added its source (map.js's id cache
  *     is cleared by a sourcedata for an id it does not hold).
@@ -200,6 +203,7 @@ afterEach(() => {
   delete window.maplibregl;
   delete window.pwaMapView;
   delete window.pwaBeyondSwitzerland;
+  delete window.pwaBeyondSwitzerlandAttach;
   window.localStorage.clear();
 });
 
@@ -588,5 +592,69 @@ describe('the relief tuning', () => {
     window.localStorage.setItem(STORAGE_KEY, '{not json');
     await boot({ tuning: true });
     expect(window.pwaBeyondSwitzerland.tuning()).toEqual(reliefCore.TUNING_DEFAULTS);
+  });
+});
+
+describe('attach, for a map drawn later (SNOW-1540)', () => {
+  /**
+   * Load the runtime with no /map/ map, as the explorer's page does, and
+   * give its data-* URLs to an element of its own.
+   */
+  async function bootLater(flagged = true) {
+    document.body.innerHTML = mapElement(flagged).replace('id="map"', 'data-explorer');
+    const maplibre = { addProtocol: vi.fn() };
+    window.maplibregl = maplibre;
+    vi.stubGlobal('Worker', StubWorker);
+    vi.resetModules();
+    await import('../../static/js/map_beyond_switzerland.js');
+    return { maplibre, el: document.querySelector('[data-explorer]') };
+  }
+
+  it('publishes attach, and nothing for /map/, when the page has no /map/ map', async () => {
+    const { maplibre } = await bootLater();
+    expect(typeof window.pwaBeyondSwitzerlandAttach).toBe('function');
+    expect(window.pwaBeyondSwitzerland).toBeUndefined();
+    expect(maplibre.addProtocol).not.toHaveBeenCalled();
+  });
+
+  it('splices a map it is given, and again after its style reloads', async () => {
+    const { maplibre, el } = await bootLater();
+    const map = stubMap();
+    const api = window.pwaBeyondSwitzerlandAttach(map, el);
+    expect(api).toBeTruthy();
+    expect(map.getSource(core.OSM_SOURCE_ID)).toBeTruthy();
+    expect(map.getSource(core.RELIEF_SOURCE_ID)).toBeTruthy();
+    expect(maplibre.addProtocol.mock.calls.map(([name]) => name))
+      .toEqual(['osmclip', 'alpinerelief', 'dem-contours']);
+    map.swapStyle();
+    map.fire('style.load');
+    expect(map.getSource(core.OSM_SOURCE_ID)).toBeTruthy();
+  });
+
+  it('reuses the first map\'s workers and protocols for a second map', async () => {
+    const { maplibre, el } = await bootLater();
+    const first = stubMap();
+    window.pwaBeyondSwitzerlandAttach(first, el);
+    // A tile request starts the OSM worker; it is never answered here.
+    handlerFor(maplibre, 'osmclip')({ url: 'osmclip://1/2/3' }, new AbortController());
+    const started = workers.length;
+    expect(started).toBe(1);
+    const second = stubMap();
+    const api = window.pwaBeyondSwitzerlandAttach(second, el);
+    expect(second.getSource(core.OSM_SOURCE_ID)).toBeTruthy();
+    expect(maplibre.addProtocol).toHaveBeenCalledTimes(3);
+    expect(workers.length).toBe(started);
+    // The tuning acts on the map bound last.
+    api.tune({});
+    expect(second.getSource(core.RELIEF_SOURCE_ID).setTiles).toHaveBeenCalled();
+    expect(first.getSource(core.RELIEF_SOURCE_ID).setTiles).not.toHaveBeenCalled();
+  });
+
+  it('gives an element off the flag nothing', async () => {
+    const { maplibre, el } = await bootLater(false);
+    const map = stubMap();
+    expect(window.pwaBeyondSwitzerlandAttach(map, el)).toBeNull();
+    expect(maplibre.addProtocol).not.toHaveBeenCalled();
+    expect(map.getSource(core.OSM_SOURCE_ID)).toBeFalsy();
   });
 });

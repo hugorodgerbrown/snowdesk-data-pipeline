@@ -2,7 +2,7 @@
 name: the-winter-map-beyond-switzerland-is-restyled-osm
 description: Winter map past the Swiss border is restyled OSM plus DEM relief and contours (map_beyond_switzerland), not raster or national maps
 status: current
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-21
 ---
 
 # Past the Swiss border, the winter map is OpenStreetMap in its own style
@@ -115,6 +115,14 @@ would put two lines for the same height side by side at the seam.
   URLs of the scripts they import, come from `#map`'s data attributes through
   `{% static %}`, because hashed static names in production mean a worker
   cannot work out a sibling's URL.
+- **The GPX Explorer draws it too** (SNOW-1540). Its map is drawn after the
+  scripts run, once per upload, so `map_beyond_switzerland.js` also publishes
+  `pwaBeyondSwitzerlandAttach(map, el)`. `explorer.js` calls it on each map
+  with `[data-explorer]`, which carries the same data attributes as `#map`.
+  The workers start once per element and the protocols once per MapLibre
+  namespace, so a second upload reuses them. There is no relief tuning there.
+  The tile Worker's CORS allowlist must name the explorer's origin, as it does
+  `/map/`'s.
 - **The 3D gate is handed over late.** `map_view_3d.js` starts on
   `terrain_filter_core.COVERAGE_BOUNDS`. `map_beyond_switzerland.js` hands it
   the Alpine ring through `pwaMapView.setCoverage`. A `?view=3d` boot waits

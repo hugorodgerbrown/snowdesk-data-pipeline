@@ -29,6 +29,9 @@
  * page still scrolls past it, and +/−. It is held to the supported area
  * (`maxBoundsFor`). The route is the shared drawing, in its legs at every
  * zoom (`installRoute`). A new upload removes the previous map first.
+ * Past the Swiss border the winter style is extended as on /map/
+ * (`map_beyond_switzerland.js`'s attach, with the page's
+ * `[data-explorer]` carrying the same data-* URLs as /map/'s #map).
  *
  * ## The profile
  *
@@ -193,6 +196,12 @@
       cooperativeGestures: true,
     });
     currentMap = map;
+    // The winter style past the Swiss border, as on /map/: without it a
+    // track in Chamonix or St Anton sits on a blank map. Off the flag, or
+    // with the script absent, the map is the winter style alone.
+    if (typeof self.pwaBeyondSwitzerlandAttach === 'function') {
+      self.pwaBeyondSwitzerlandAttach(map, /** @type {HTMLElement} */ (root));
+    }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('style.load', function () {
       core.installRoute(map, feature);
