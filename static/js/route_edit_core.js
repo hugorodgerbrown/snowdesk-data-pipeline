@@ -173,14 +173,18 @@
     /** @type {?Changeover} */
     var best = null;
     var bestM = SNAP_M;
-    (points || []).forEach(function (point) {
-      if (clampBoundary(point.boundary, sampleCount, side) !== point.boundary) return;
+    // A for loop, not forEach: tsc does not see a closure's assignment to
+    // `best` and narrows it to never.
+    var list = points || [];
+    for (var i = 0; i < list.length; i += 1) {
+      var point = list[i];
+      if (clampBoundary(point.boundary, sampleCount, side) !== point.boundary) continue;
       var away = Math.abs(boundaryDistance(point.boundary, sampleCount, spanM) - at);
       if (away <= bestM) {
         bestM = away;
         best = point;
       }
-    });
+    }
     return best ? { boundary: best.boundary, snapped: best } : { boundary: boundary, snapped: null };
   }
 
