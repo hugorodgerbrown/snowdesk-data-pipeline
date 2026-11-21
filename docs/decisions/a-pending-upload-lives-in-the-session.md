@@ -50,7 +50,13 @@ That is roughly 25–45 KB once compressed, an estimate, in one session row.
 - **The entry lives at most an hour.** `ROUTE_UPLOAD_PENDING_MAX_AGE_S`
   (3600) sets its `expires_at`. `pending_upload()` prunes an expired entry
   when it reads it, so a route that is never saved disappears and nothing
-  reaches the account.
+  reaches the account. An entry nobody reads again stays in its
+  `django_session` row, invisible, until the session itself expires and
+  `clearsessions` sweeps it. The session's expiry is not shortened to an
+  hour, because that would also sign a signed-in reader out.
+- **The rail offers no terrain for it.** `route_rail.js`'s `terrainUrl()`
+  returns nothing for an `upload` feature, so the terrain toggle is greyed
+  out until the route is saved.
 - **One per session.** A second route opened from the explorer replaces the
   first unsaved one.
 - **The datetimes are strings in the session.** Django's JSON serializer

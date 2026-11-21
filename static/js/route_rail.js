@@ -291,7 +291,7 @@
   /** The open route's readProfile result, for the cursor's point on it. */
   var currentProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, tour: null, name: '', edited: false };
+  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -542,6 +542,9 @@
     current = {
       uuid: props.uuid ? String(props.uuid) : null,
       token: props.token ? String(props.token) : null,
+      // SNOW-1542: an upload carried in from the GPX Explorer, not saved
+      // yet. It has no terrain rows until it is, so it offers none.
+      upload: props.upload === true || props.upload === 'true',
       tour: props.tour && props.tour_uuid ? String(props.tour_uuid) : null,
       name: props.name || STRINGS.untitled,
       // SNOW-1536: offers Restore original.
@@ -797,7 +800,7 @@
     if (current.uuid && TERRAIN_URL_TEMPLATE) {
       return TERRAIN_URL_TEMPLATE.replace(NIL_UUID, encodeURIComponent(current.uuid));
     }
-    if (current.token && SHARE_TERRAIN_URL_TEMPLATE) {
+    if (current.token && !current.upload && SHARE_TERRAIN_URL_TEMPLATE) {
       return SHARE_TERRAIN_URL_TEMPLATE.replace('__TOKEN__', encodeURIComponent(current.token));
     }
     if (current.tour && TOUR_TERRAIN_URL_TEMPLATE) {
