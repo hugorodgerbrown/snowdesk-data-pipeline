@@ -20,7 +20,7 @@ import json
 import logging
 import tempfile
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -37,7 +37,11 @@ from apps.bulletins.services.meteofrance_fetcher import (
 )
 from apps.ingest.models import SourceBulletin
 from apps.ingest.runs import paris_today
-from tests.factories import MicroRegionFactory, SourceBulletinFactory
+from tests.factories import (
+    BulletinFactory,
+    MicroRegionFactory,
+    SourceBulletinFactory,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -541,6 +545,17 @@ class TestLatestMeteofrancoDate:
         # massif-001 bulletin is valid from 2026-05-17T16:00 Paris (UTC+2)
         # = 2026-05-17T14:00:00Z, so .date() == 2026-05-17
         assert result == date(2026, 5, 17)
+
+    def test_is_never_later_than_yesterday(self) -> None:
+        """Today's bulletin resumes from yesterday, so the archive is re-read (SNOW-1538)."""
+        from apps.bulletins.models import Bulletin
+
+        today = paris_today()
+        BulletinFactory.create(
+            source=Bulletin.Source.METEOFRANCE,
+            valid_from=datetime(today.year, today.month, today.day, 15, tzinfo=UTC),
+        )
+        assert latest_meteofrance_date() == today - timedelta(days=1)
 
     def test_ignores_non_meteofrance_bulletins(self) -> None:
         """Bulletins whose render_model.source != "meteofrance" are not counted."""

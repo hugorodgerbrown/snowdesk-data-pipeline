@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 
@@ -46,6 +47,9 @@ from apps.ingest.public import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Météo-France's days are Paris days.
+_PARIS = ZoneInfo("Europe/Paris")
 
 
 def run_meteofrance_pipeline(
@@ -218,7 +222,7 @@ def _process_bulletin(
 
 def latest_meteofrance_date() -> date | None:
     """
-    Return the most recent ``valid_from`` date of any MeteoFrance bulletin in the DB.
+    Return the Météo-France resume day: the latest valid_from day, up to yesterday.
 
     Filters on the ``source`` column (``Bulletin.Source.METEOFRANCE``) — mirrors
     the approach used in ``latest_albina_date()``. Provenance is an ingest
@@ -227,12 +231,17 @@ def latest_meteofrance_date() -> date | None:
     ``render_model["source"]`` at all (SNOW-582).
 
     Used by the management command to derive the default ``--start-date``
-    (resume from where the last run left off). Returns ``None`` when no
-    MeteoFrance bulletins exist yet.
+    (resume from where the last run left off). The day is capped at
+    yesterday in Paris (SNOW-1538): an issue's archive files are uploaded
+    the day after, so every run re-reads the archive for yesterday, picking
+    up an issue the live API replaced before a run saw it and the PDFs that
+    were not there yet. Returns ``None`` when no MeteoFrance bulletins exist
+    yet.
 
     Returns:
-        The latest ``valid_from.date()`` across all MeteoFrance ``Bulletin``
-        rows, or ``None`` when the table has no MeteoFrance rows.
+        The earlier of the latest ``valid_from.date()`` across all
+        MeteoFrance ``Bulletin`` rows and yesterday (Paris), or ``None``
+        when the table has no MeteoFrance rows.
 
     """
     result = (
@@ -243,7 +252,8 @@ def latest_meteofrance_date() -> date | None:
     )
     if result is None:
         return None
-    return result.date()
+    yesterday = datetime.now(_PARIS).date() - timedelta(days=1)
+    return min(result.date(), yesterday)
 
 
 # ---------------------------------------------------------------------------
