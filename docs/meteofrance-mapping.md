@@ -205,6 +205,16 @@ caaml["dangerRatings"] = [{
 `_DANGER_LEVEL` is the EAWS mapping shared with SLF/ALBINA
 (1=`low`, 2=`moderate`, 3=`considerable`, 4=`high`, 5=`very_high`).
 
+**No rating (`-1`).** Météo-France writes `RISQUE1="-1"` (and may write
+`RISQUE2="-1"`) when it issues a bulletin without a danger level, as in
+Queyras's issue of 4 December 2025 (`Queyras_20251204162000.xml`). The
+translator maps `-1` (`_NO_RATING_LEVEL`) to CAAML `mainValue: "no_rating"`
+for that band, and emits no `tendency` when `RISQUE1` is `-1`, since there is
+no level today to compare `RISQUEMAXIJ2` with. Downstream, `_resolve_danger`
+skips the unknown token, so a bulletin with no rated band resolves to
+`no_rating` and its day rating is `NO_RATING` (SNOW-1437). Any other value
+outside 1..5 is still refused with `MeteoFranceTranslationError`.
+
 `LOC1`/`LOC2` (e.g. `<2200`, `>2200`) are decorative — `@ALTITUDE` is the
 source of truth.
 

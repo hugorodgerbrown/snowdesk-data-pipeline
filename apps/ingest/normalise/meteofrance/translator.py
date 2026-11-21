@@ -67,6 +67,12 @@ _DANGER_LEVEL: dict[int, str] = {
     5: "very_high",
 }
 
+# DPBRA writes ``RISQUE1``/``RISQUE2="-1"`` when Météo-France issues a
+# bulletin without a danger level (e.g. Queyras, 4 December 2025). It maps to
+# the CAAML ``no_rating`` token rather than being refused as out of range.
+_NO_RATING_LEVEL = -1
+_NO_RATING = "no_rating"
+
 # ---------------------------------------------------------------------------
 # SAT → EAWS problem-type lookup (verified against MF avalanche guide 2025)
 # ---------------------------------------------------------------------------
@@ -479,6 +485,23 @@ def format_comment_as_html(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _main_value(level: int) -> str:
+    """
+    Map a validated DPBRA danger level to its CAAML ``mainValue`` token.
+
+    Args:
+        level: A ``RISQUE1``/``RISQUE2`` value already checked to be 1..5
+            or ``_NO_RATING_LEVEL``.
+
+    Returns:
+        The EAWS token, or ``"no_rating"`` for ``-1``.
+
+    """
+    if level == _NO_RATING_LEVEL:
+        return _NO_RATING
+    return _DANGER_LEVEL[level]
+
+
 def _parse_danger_ratings(
     risque: Element,
     massif_id: int,
@@ -510,9 +533,9 @@ def _parse_danger_ratings(
         raise MeteoFranceTranslationError(
             f"Non-integer RISQUE1={risque1_raw!r} for massif {massif_id}."
         ) from exc
-    if risque1 not in _DANGER_LEVEL:
+    if risque1 not in _DANGER_LEVEL and risque1 != _NO_RATING_LEVEL:
         raise MeteoFranceTranslationError(
-            f"RISQUE1={risque1} out of range 1..5 for massif {massif_id}."
+            f"RISQUE1={risque1} out of range 1..5 (or -1) for massif {massif_id}."
         )
 
     altitude_raw = risque.attrib.get("ALTITUDE", "").strip()
@@ -532,18 +555,18 @@ def _parse_danger_ratings(
             raise MeteoFranceTranslationError(
                 f"Non-integer RISQUE2={risque2_raw!r} for massif {massif_id}."
             ) from exc
-        if risque2 not in _DANGER_LEVEL:
+        if risque2 not in _DANGER_LEVEL and risque2 != _NO_RATING_LEVEL:
             raise MeteoFranceTranslationError(
-                f"RISQUE2={risque2} out of range 1..5 for massif {massif_id}."
+                f"RISQUE2={risque2} out of range 1..5 (or -1) for massif {massif_id}."
             )
         danger_ratings: list[dict[str, Any]] = [
             {
-                "mainValue": _DANGER_LEVEL[risque1],
+                "mainValue": _main_value(risque1),
                 "elevation": {"upperBound": str(bulletin_split)},
                 "validTimePeriod": "all_day",
             },
             {
-                "mainValue": _DANGER_LEVEL[risque2],
+                "mainValue": _main_value(risque2),
                 "elevation": {"lowerBound": str(bulletin_split)},
                 "validTimePeriod": "all_day",
             },
@@ -551,7 +574,7 @@ def _parse_danger_ratings(
     else:
         danger_ratings = [
             {
-                "mainValue": _DANGER_LEVEL[risque1],
+                "mainValue": _main_value(risque1),
                 "validTimePeriod": "all_day",
             }
         ]
@@ -657,7 +680,8 @@ def _parse_tendency(
     Parse the J+2 outlook fields into a CAAML tendency entry list.
 
     Returns an empty list when the required J+2 fields are absent or
-    unparseable (rather than raising, to keep tendency non-blocking).
+    unparseable (rather than raising, to keep tendency non-blocking), and
+    when today carries no rating (``risque1`` below 1).
 
     Args:
         risque: The ``<RISQUE>`` element (carries ``RISQUEMAXIJ2`` and
@@ -671,6 +695,11 @@ def _parse_tendency(
         A list of zero or one CAAML tendency dicts.
 
     """
+    if risque1 < 1:
+        # No rating today (``RISQUE1="-1"``): there is no level to compare
+        # J+2 with, so any direction would be spurious.
+        return []
+
     risque_maxi_j2_raw = risque.attrib.get("RISQUEMAXIJ2", "").strip()
     date_risque_j2_raw = risque.attrib.get("DATE_RISQUE_J2", "").strip()
     if not risque_maxi_j2_raw or not date_risque_j2_raw:

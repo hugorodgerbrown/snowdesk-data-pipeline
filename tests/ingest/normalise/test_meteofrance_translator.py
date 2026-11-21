@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 
+from apps.ingest.normalise.day_rating import NO_RATING, rate_render_model
 from apps.ingest.normalise.meteofrance.translator import (
     MeteoFranceDelegatedRegionError,
     MeteoFranceTranslationError,
@@ -41,6 +42,7 @@ from apps.ingest.normalise.meteofrance.translator import (
     format_comment_as_html,
     parse_dpbra_xml,
 )
+from apps.ingest.normalise.render_model import build_render_model
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -537,6 +539,40 @@ class TestParseSyntheticBulletin:
         """RISQUEMAXIJ2 < RISQUE1 → tendencyType 'decreasing'."""
         result = parse_dpbra_xml(_minimal_dpbra(risque1=3, risque_maxi_j2=2))
         assert result["tendency"][0]["tendencyType"] == "decreasing"
+
+    # -- No rating (RISQUE="-1") ------------------------------------------
+
+    def test_risque1_minus_one_is_no_rating(self) -> None:
+        """RISQUE1="-1" (Queyras, 4 December 2025) translates to no_rating."""
+        result = parse_dpbra_xml(_minimal_dpbra(risque1=-1, risque_maxi_j2=2))
+        assert result["dangerRatings"] == [
+            {"mainValue": "no_rating", "validTimePeriod": "all_day"}
+        ]
+
+    def test_risque1_minus_one_suppresses_tendency(self) -> None:
+        """With no rating today, J+2 has nothing to compare with: no tendency."""
+        result = parse_dpbra_xml(_minimal_dpbra(risque1=-1, risque_maxi_j2=2))
+        assert result["tendency"] == []
+
+    def test_risque1_minus_one_renders_as_an_unrated_day(self) -> None:
+        """The no_rating bulletin builds a render model and its day is unrated."""
+        caaml = parse_dpbra_xml(_minimal_dpbra(risque1=-1))
+        render_model = build_render_model(caaml)
+        assert render_model["danger"]["key"] == NO_RATING
+        rating = rate_render_model(render_model, caaml["bulletinID"])
+        assert rating["min_rating"] == rating["max_rating"] == NO_RATING
+        assert rating["rated"] is False
+
+    def test_risque2_minus_one_is_no_rating(self) -> None:
+        """RISQUE2="-1" gives the upper band no_rating and keeps the lower one."""
+        result = parse_dpbra_xml(
+            _minimal_dpbra(risque1=2, risque2="-1", altitude="2200")
+        )
+        assert [r["mainValue"] for r in result["dangerRatings"]] == [
+            "moderate",
+            "no_rating",
+        ]
+        assert result["tendency"][0]["tendencyType"] == "steady"
 
     def test_bulletin_id_uses_paris_local_date(self) -> None:
         """bulletinID date component uses Europe/Paris calendar day from DATEVALIDITE.

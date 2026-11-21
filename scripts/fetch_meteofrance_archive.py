@@ -24,13 +24,14 @@ overwrites the output file.
 A day whose walk meets a failed listing, file or translation is walked
 again, up to three times; the archive times a read out now and then. A
 failure that survives the retries stops the file being written unless
-``--allow-failures`` is passed. One does, for the 2025/26 season: the
-Queyras issue of 4 December 2025 (``Queyras_20251204162000.xml``) carries
-``RISQUE1="-1"``, which the translator refuses.
+``--allow-failures`` is passed. The 2025/26 season needs no such pass: the
+Queyras issue of 4 December 2025 (``Queyras_20251204162000.xml``), whose
+``RISQUE1="-1"`` the translator once refused, now translates to
+``no_rating``.
 
 Usage::
 
-    uv run python scripts/fetch_meteofrance_archive.py --allow-failures
+    uv run python scripts/fetch_meteofrance_archive.py
     uv run python scripts/fetch_meteofrance_archive.py \
         --start-date 2026-02-09 --end-date 2026-02-15 --output /tmp/week.ndjson
 """

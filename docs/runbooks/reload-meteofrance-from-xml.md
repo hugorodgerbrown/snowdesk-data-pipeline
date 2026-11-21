@@ -58,12 +58,6 @@ Run it once per environment, staging first.
    A failed day is reloaded by running step 2 again: a day already held is
    listed but its files are not fetched again.
 
-   One day fails every time: **5 December 2025**. Météo-France's Queyras
-   issue of 4 December (`Queyras_20251204162000.xml`) carries
-   `RISQUE1="-1"`, which the translator refuses. The day's other massifs are
-   stored; Queyras's PDF row for that day stays unpaired at step 4 and is
-   kept. Expect the command to report that one failure.
-
 3. **Check the counts.** Run step 1 again.
 
    `xml_rows` should now be about one per massif per day, 35 a day, with
@@ -109,14 +103,17 @@ SNOW-1396 set the rule for spent commands.
 and the alert replay read it) is built from the same XML archive:
 
 ```bash
-uv run python scripts/fetch_meteofrance_archive.py --allow-failures
+uv run python scripts/fetch_meteofrance_archive.py
 ```
 
 It walks the season day by day through `apps.ingest.public.fetch_bulletins`,
 keeps the configured massifs' bulletins covering each day and writes one bare
 CAAML bulletin per line, sorted by `validTime.startTime`. A day that meets a
 failed listing, file or translation is walked again, up to three times; a
-failure that lasts stops the write unless `--allow-failures` is passed, which
-the Queyras issue above needs. Allow about 90 minutes.
+failure that lasts stops the write unless `--allow-failures` is passed.
+Queyras's issue of 4 December 2025 carries `RISQUE1="-1"`; it translates to
+`no_rating` and is stored like any other. Allow about 90 minutes. To refresh
+a few days, pass `--start-date`, `--end-date` and an `--output` outside the
+repo, then splice the new lines into the committed file in its sort order.
 `tests/bulletins/test_meteofrance_archive_integrity.py` is the review of the
 result.
