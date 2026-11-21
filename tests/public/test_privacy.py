@@ -115,3 +115,24 @@ class TestPrivacyFeedback:
         assert "including after you delete your" in html
         field = FeedbackMessage._meta.get_field("user")
         assert field.remote_field.on_delete is models.SET_NULL
+
+
+@pytest.mark.django_db
+class TestPrivacyGpxExplorer:
+    """SNOW-1540: the policy says what the GPX Explorer keeps — nothing."""
+
+    def test_has_the_explorer_section(self, client: Client) -> None:
+        """The section is there, anchored for the explorer's footer link."""
+        html = client.get(reverse("public:privacy")).content.decode()
+
+        assert 'data-testid="privacy-gpx-explorer"' in html
+        assert 'id="gpx-explorer"' in html
+
+    def test_says_the_file_is_discarded_and_nothing_stored(
+        self, client: Client
+    ) -> None:
+        """An uploaded file is analysed and thrown away; nothing is stored."""
+        html = client.get(reverse("public:privacy")).content.decode()
+
+        assert "analysed when you upload it and then thrown away" in html
+        assert "Nothing from it is stored" in html
