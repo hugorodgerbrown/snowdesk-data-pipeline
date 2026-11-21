@@ -83,6 +83,10 @@ interface Window {
   pwaTodayCore: {
     canGoToToday(date: string | null | undefined, today: string | null | undefined): boolean;
   };
+  /** static/js/csrf_cookie.js — the CSRF token from the cookie the page names (SNOW-1541). */
+  pwaCsrf: {
+    token(): string;
+  };
   /** static/js/cached_stamp_core.js — the cached-copy stamp and download freshness (SNOW-1139). */
   pwaCachedStampCore: {
     isBeforeToday(value: unknown, now?: Date): boolean;

@@ -44,6 +44,11 @@ import '../../static/js/signin_cta.js';
 // window.pwaCachedStampCore for the same reason the browser does.
 import '../../static/js/cached_stamp_core.js';
 
+// SNOW-1541: loaded first in both shells' <head>, ahead of the seven scripts
+// that post with the CSRF token, so a suite importing one of them sees
+// window.pwaCsrf for the same reason the browser does.
+import '../../static/js/csrf_cookie.js';
+
 if (typeof window.matchMedia !== 'function') {
   window.matchMedia = (query) => ({
     matches: false,
