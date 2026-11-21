@@ -101,8 +101,8 @@ def _true_metres(stored: list[list[Any]], dense: list[list[Any]], t: float) -> f
     def param(point: list[Any]) -> float:
         """Return how far along the stored segment a dense vertex lies."""
         if use_lon:
-            return (point[0] - before[0]) / span_lon
-        return (point[1] - before[1]) / span_lat
+            return float((point[0] - before[0]) / span_lon)
+        return float((point[1] - before[1]) / span_lat)
 
     last = first
     while dense[last + 1][:2] != stored[after][:2] and param(dense[last + 1]) <= share:
