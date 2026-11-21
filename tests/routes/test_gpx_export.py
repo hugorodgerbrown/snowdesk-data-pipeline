@@ -13,14 +13,18 @@ the points stored at upload rather than the kept part.
 from __future__ import annotations
 
 import datetime
+import re
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
 
 from apps.routes.models import Route
+from apps.routes.services.edits import edit_route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from tests.factories import DRIFTING_TRACK, RouteFactory, drifting_track_record
+from track.trim import line_length_m
 
 pytestmark = pytest.mark.django_db
 
@@ -218,6 +222,40 @@ class TestBuildGpxForAnEditedRoute:
         route = RouteFactory.create(edited=True, source_point_count=4)
 
         assert "simplified from" not in build_gpx(route)
+
+    def test_an_edited_timed_route_writes_its_rebased_times(self) -> None:
+        """SNOW-751: every <time> runs from the new started_at, t re-based."""
+        route = RouteFactory.create(timed=True)
+        start = route.started_at
+        assert start is not None
+        with patch("apps.routes.services.edits.enqueue_route_slope_sampling"):
+            # Half way along the first leg: t = 1800 there, before the re-base.
+            leg = line_length_m(route.points[:2])
+            edit_route(route.user, route.uuid, side="start", cut_m=leg / 2)
+        route.refresh_from_db()
+        assert route.started_at == start + datetime.timedelta(seconds=1800)
+
+        document = build_gpx(route)
+        track = document.split("</metadata>")[1]
+        times = re.findall(r"<time>([^<]+)</time>", track)
+
+        assert times == [
+            "2026-03-13T09:30:00Z",
+            "2026-03-13T10:00:00Z",
+            "2026-03-13T11:00:00Z",
+        ]
+        assert "Its times start at the first point kept." in document
+        parsed = parse_gpx(document.encode("utf-8"))
+        assert [point[3] for point in parsed.points] == [0, 1800, 5400]
+
+    def test_an_edited_untimed_route_says_its_times_are_left_out(self) -> None:
+        """Its original had two ends, but the kept part has none of its own."""
+        route = RouteFactory.create(edited=True, started_at=None, finished_at=None)
+
+        document = build_gpx(route)
+
+        assert "start and finish times are left out" in document
+        assert "Per-point timestamps are not stored" in document
 
     def test_an_edited_drawn_route_says_so(self) -> None:
         """The drawn description carries the edit too."""

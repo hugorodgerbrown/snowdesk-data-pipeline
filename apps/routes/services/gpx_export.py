@@ -58,7 +58,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 # ``escape`` is a pure string function — it replaces &, < and > and parses
 # nothing. The defusedxml rule fires on any ``xml.*`` import because the
@@ -120,6 +120,37 @@ def _is_timed(route: "Route") -> bool:
     )
 
 
+def _edited_parts(
+    route: "Route", original: dict[str, Any], *, timed: bool
+) -> list[str]:
+    """Return the ``<desc>`` sentences an upload its owner cut adds (SNOW-1536).
+
+    Args:
+        route: The edited route.
+        original: Its ``Route.original``.
+        timed: Whether its kept points carry their own time (SNOW-751).
+
+    Returns:
+        How much of the stored track was kept, then what its times are.
+
+    """
+    parts = [
+        f"Edited in Snowdesk: its owner removed its start or its end, "
+        f"keeping {route.point_count} of the {int(original['point_count'])} "
+        "points stored at upload."
+    ]
+    if timed:
+        # SNOW-751: the kept points were re-based, so started_at is the
+        # first kept point's own time and every <time> is still true.
+        parts.append("Its times start at the first point kept.")
+    elif original.get("started_at"):
+        parts.append(
+            "The recording's start and finish times are left out: they "
+            "are not known for the part kept."
+        )
+    return parts
+
+
 def _describe(route: "Route") -> str:
     """Return the ``<desc>`` text that keeps the file from passing as the upload.
 
@@ -136,7 +167,8 @@ def _describe(route: "Route") -> str:
 
     """
     # SNOW-1536: the owner removed its start or its end in the app.
-    edited = route.original is not None
+    original = route.original
+    edited = original is not None
     edited_note = " Its owner has since removed its start or its end." if edited else ""
     if route.source == "SKI_TOUR":
         # SNOW-1278: a copy of an SAC tour's line, credited to its source.
@@ -161,15 +193,12 @@ def _describe(route: "Route") -> str:
         "The uploaded file was parsed and discarded at ingest; this is not it.",
     ]
     stored_count = route.point_count
-    if edited:
+    timed = _is_timed(route)
+    if original is not None:
         # The source count describes the points stored at upload, which the
         # original holds; the kept part is said to be a part of them.
-        stored_count = int(route.original["point_count"])  # type: ignore[index]
-        parts.append(
-            f"Edited in Snowdesk: its owner removed its start or its end, "
-            f"keeping {route.point_count} of the {stored_count} points stored "
-            "at upload."
-        )
+        stored_count = int(original["point_count"])
+        parts += _edited_parts(route, original, timed=timed)
     if route.source_point_count is None:
         parts.append(
             f"{stored_count} points stored; the source count was not "
@@ -184,7 +213,7 @@ def _describe(route: "Route") -> str:
         parts.append(
             f"{stored_count} points, the source file's own count — not simplified."
         )
-    if not _is_timed(route):
+    if not timed:
         parts.append("Per-point timestamps are not stored and are absent here.")
     return " ".join(parts)
 
