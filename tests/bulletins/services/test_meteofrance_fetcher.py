@@ -35,6 +35,7 @@ from apps.bulletins.services.meteofrance_fetcher import (
     meteofrance_stash_writer,
     run_meteofrance_pipeline,
 )
+from apps.ingest.runs import paris_today
 from tests.factories import MicroRegionFactory
 
 # ---------------------------------------------------------------------------
@@ -94,16 +95,17 @@ def _mock_http_error(status: int = 500) -> MagicMock:
 
 @pytest.fixture()
 def _no_pdf_index() -> Iterator[MagicMock]:
-    """Stub the archive-PDF index lookup the pipeline makes per bulletin.
+    """Stub the BRA archive listing the pipeline makes for each bulletin's PDF.
 
     ``run_meteofrance_pipeline`` opens its own ``requests.Session`` to resolve
     each bulletin's archive PDF URL. With only the XML fetch mocked, that
-    lookup went to donneespubliques.meteofrance.fr for real and passed only
-    because it fails open. ``None`` is the function's own "no index" answer.
+    lookup would go to the archive on data.gouv.fr for real and pass only
+    because it fails open. An empty day is the archive's own "no PDF yet"
+    answer (SNOW-1538).
     """
     with patch(
-        "apps.ingest.sources.meteofrance.fetch_mf_index",
-        return_value=None,
+        "apps.ingest.sources.meteofrance.list_archive_day",
+        return_value=[],
     ) as stub:
         yield stub
 
@@ -171,9 +173,10 @@ class TestRunMeteofrance:
             "apps.ingest.sources.meteofrance.fetch_meteofrance_bulletin"
         ) as mock_fetch:
             mock_fetch.side_effect = requests.HTTPError("500 Server Error")
+            # Today, so the live API is asked; a past day reads the archive.
             run = run_meteofrance_pipeline(
-                date(2026, 5, 18),
-                date(2026, 5, 18),
+                paris_today(),
+                paris_today(),
                 triggered_by="test",
                 dry_run=True,
                 massif_ids=(1,),
@@ -616,7 +619,10 @@ class TestMeteofranceStashWriter:
 
 
 # ---------------------------------------------------------------------------
-# _meteofrance_pdf_url
+# Re-issues
+# ---------------------------------------------------------------------------
+
+
 @pytest.mark.django_db
 @pytest.mark.usefixtures("_no_pdf_index")
 class TestReissuedBulletin:

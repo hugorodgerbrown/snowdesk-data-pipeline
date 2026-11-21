@@ -10,13 +10,22 @@ code (SNOW-1249):
     retried then raised (SNOW-1380).
   - _read_local_mirror: file present → bytes, file absent → None.
   - resolve_base_url: live by default, mirror only when explicit.
-  - meteofrance_pdf_url: 200-with-match, 200-without-match, 404, network
-    error, empty massif — all return "" or correct URL.
+  - the BRA archive on data.gouv.fr (SNOW-1538): list_archive_day (one
+    page, a paginated pair, an empty day, a non-2xx, a body that is not a
+    listing), fetch_archive_file (the quoted URL, a non-2xx),
+    ArchiveListings (one request per day, a failure kept) and
+    bulletin_pdf_url (the nearest PDF of the massif's issue day, failing
+    open to "").
+
+The archive fixtures under tests/fixtures/meteofrance/archive/ are real: three
+XML issues of 12 November 2026 and the bucket's ListObjectsV2 answer for that
+day, trimmed to three massifs.
 """
 
 import tempfile
 from datetime import date
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -26,14 +35,19 @@ from requests.adapters import HTTPAdapter
 from urllib3.connection import HTTPConnection
 from urllib3.exceptions import NewConnectionError
 
+from apps.ingest.normalise.meteofrance.translator import parse_dpbra_xml
 from apps.ingest.sources.meteofrance import (
     CONNECT_BACKOFF_FACTOR,
     CONNECT_RETRIES,
     MF_USER_AGENT,
+    ArchiveListingError,
+    ArchiveListings,
     _read_local_mirror,
+    bulletin_pdf_url,
     dpbra_session,
+    fetch_archive_file,
     fetch_meteofrance_bulletin,
-    meteofrance_pdf_url,
+    list_archive_day,
     resolve_base_url,
 )
 
@@ -352,93 +366,211 @@ class TestFetchMeteofrancoLocalMirror:
 
 
 # ---------------------------------------------------------------------------
+# The BRA archive on data.gouv.fr (SNOW-1538)
+# ---------------------------------------------------------------------------
+
+_ARCHIVE_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "fixtures"
+    / "meteofrance"
+    / "archive"
+)
+_ISSUE_DAY = date(2026, 11, 12)
+_LIST_URL = "https://list.example/"
+_FILE_URL = "https://files.example/meteofrance/data/BULLETIN/BRA"
+_PREFIX = "data/BULLETIN/BRA/2026/11/12/"
 
 
-def _make_index_response(entries: list[dict]) -> MagicMock:
-    """Build a mock session.get() response returning a JSON index list."""
-    mock = MagicMock()
-    mock.status_code = 200
-    mock.ok = True
-    mock.json.return_value = entries
-    mock.raise_for_status.return_value = None
-    return mock
+def _archive(filename: str) -> bytes:
+    """Return one archive fixture's bytes."""
+    return (_ARCHIVE_DIR / filename).read_bytes()
 
 
-def _make_session(get_return: MagicMock) -> MagicMock:
-    """Build a mock requests.Session whose get() returns get_return."""
+def _session(*responses: MagicMock) -> MagicMock:
+    """Build a mock session whose get() answers ``responses`` in turn."""
     session = MagicMock(spec=requests.Session)
-    session.get.return_value = get_return
+    session.get.side_effect = list(responses)
     return session
 
 
-class TestMeteofrancePdfUrl:
-    """Tests for meteofrance_pdf_url (network calls fully mocked)."""
+@pytest.fixture
+def archive_urls(settings: Any) -> None:
+    """Point the archive at hosts no test can reach."""
+    settings.METEOFRANCE_ARCHIVE_LIST_URL = _LIST_URL
+    settings.METEOFRANCE_ARCHIVE_FILE_URL = _FILE_URL
 
-    def test_returns_url_when_massif_matches(self) -> None:
-        """Returns the PDF URL when the massif is found and heures is non-empty."""
-        index = [
-            {"massif": "CHABLAIS", "heures": ["20260115100000"]},
-            {"massif": "MONT-BLANC", "heures": ["20260115100000"]},
-        ]
-        session = _make_session(_make_index_response(index))
-        result = meteofrance_pdf_url("CHABLAIS", date(2026, 1, 15), session)
-        assert result == (
-            "https://donneespubliques.meteofrance.fr/donnees_libres/Pdf/BRA/"
-            "BRA.CHABLAIS.20260115100000.pdf"
+
+@pytest.mark.usefixtures("archive_urls")
+class TestListArchiveDay:
+    """list_archive_day reads the bucket's ListObjectsV2 answer."""
+
+    def test_returns_every_key_of_the_day(self) -> None:
+        """One page: every key, xml and pdf, with the day's prefix asked for."""
+        session = _session(_mock_ok(_archive("listing-2026-11-12.xml")))
+        keys = list_archive_day(_ISSUE_DAY, session)
+        assert len(keys) == 12
+        assert f"{_PREFIX}xml/Aspe Ossau_20261112160300.xml" in keys
+        assert f"{_PREFIX}pdf/VANOISE_20261112182721.pdf" in keys
+        session.get.assert_called_once()
+        call = session.get.call_args
+        assert call.args == (_LIST_URL,)
+        assert call.kwargs["params"] == {"list-type": "2", "prefix": _PREFIX}
+
+    def test_follows_the_continuation_token(self) -> None:
+        """A truncated page is followed by the next, until the listing ends."""
+        session = _session(
+            _mock_ok(_archive("listing-2026-11-12-page-1.xml")),
+            _mock_ok(_archive("listing-2026-11-12-page-2.xml")),
+        )
+        keys = list_archive_day(_ISSUE_DAY, session)
+        whole = list_archive_day(
+            _ISSUE_DAY, _session(_mock_ok(_archive("listing-2026-11-12.xml")))
+        )
+        assert keys == whole
+        assert session.get.call_count == 2
+        first, second = session.get.call_args_list
+        assert "continuation-token" not in first.kwargs["params"]
+        assert second.kwargs["params"]["continuation-token"] == "cGFnZS0y"
+
+    def test_an_empty_day_is_an_empty_list(self) -> None:
+        """Out of season, or not yet uploaded: no keys, and no error."""
+        body = (
+            b"<?xml version='1.0' encoding='UTF-8'?>"
+            b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+            b"<Name>meteofrance</Name><Prefix>data/BULLETIN/BRA/2026/07/01/</Prefix>"
+            b"<KeyCount>0</KeyCount><MaxKeys>1000</MaxKeys>"
+            b"<IsTruncated>false</IsTruncated></ListBucketResult>"
+        )
+        assert list_archive_day(date(2026, 7, 1), _session(_mock_ok(body))) == []
+
+    @pytest.mark.parametrize("status", [403, 404, 500, 503])
+    def test_a_non_2xx_raises(self, status: int) -> None:
+        """Any error status surfaces; the walk counts the day as failed."""
+        with pytest.raises(requests.HTTPError):
+            list_archive_day(_ISSUE_DAY, _session(_mock_http_error(status)))
+
+    @pytest.mark.parametrize("body", [b"not xml", b"<Error><Code>x</Code></Error>"])
+    def test_a_body_that_is_not_a_listing_raises(self, body: bytes) -> None:
+        """Garbage, or an S3 error document, is not read as an empty day."""
+        with pytest.raises(ArchiveListingError):
+            list_archive_day(_ISSUE_DAY, _session(_mock_ok(body)))
+
+
+@pytest.mark.usefixtures("archive_urls")
+class TestFetchArchiveFile:
+    """fetch_archive_file reads one key from the file host."""
+
+    def test_quotes_the_key_under_the_file_url(self) -> None:
+        """The key loses its common prefix, and its space is quoted."""
+        session = _session(_mock_ok(b"<xml/>"))
+        body = fetch_archive_file(
+            f"{_PREFIX}xml/Aspe Ossau_20261112160300.xml", session
+        )
+        assert body == b"<xml/>"
+        assert session.get.call_args.args == (
+            f"{_FILE_URL}/2026/11/12/xml/Aspe%20Ossau_20261112160300.xml",
         )
 
-    def test_picks_latest_heures_when_multiple(self) -> None:
-        """When a massif has multiple heures, the last (sorted) entry is used."""
-        index = [
-            {"massif": "MONT-BLANC", "heures": ["20260115100000", "20260115153000"]},
-        ]
-        session = _make_session(_make_index_response(index))
-        result = meteofrance_pdf_url("MONT-BLANC", date(2026, 1, 15), session)
-        assert "20260115153000" in result
-        assert "20260115100000" not in result
+    def test_a_non_2xx_raises(self) -> None:
+        """A missing or refused file is an error, never empty bytes."""
+        with pytest.raises(requests.HTTPError):
+            fetch_archive_file(f"{_PREFIX}xml/x.xml", _session(_mock_http_error(404)))
 
-    def test_returns_empty_when_massif_not_in_index(self) -> None:
-        """Returns '' when the massif is absent from the index."""
-        index = [{"massif": "BELLEDONNE", "heures": ["20260115100000"]}]
-        session = _make_session(_make_index_response(index))
-        result = meteofrance_pdf_url("CHABLAIS", date(2026, 1, 15), session)
-        assert result == ""
 
-    def test_returns_empty_on_404(self) -> None:
-        """Returns '' when the index endpoint returns 404 (off-season)."""
-        mock_resp = MagicMock()
-        mock_resp.status_code = 404
-        mock_resp.ok = False
-        session = _make_session(mock_resp)
-        result = meteofrance_pdf_url("CHABLAIS", date(2026, 1, 15), session)
-        assert result == ""
+@pytest.mark.usefixtures("archive_urls")
+class TestArchiveListings:
+    """ArchiveListings lists each issue day once per run."""
 
-    def test_returns_empty_on_network_error(self) -> None:
-        """Returns '' when a network-level exception is raised (fail-open)."""
+    def test_lists_a_day_once(self) -> None:
+        """A second ask for the same day makes no request."""
+        session = _session(_mock_ok(_archive("listing-2026-11-12.xml")))
+        listings = ArchiveListings(session)
+        assert listings.keys(_ISSUE_DAY) == listings.keys(_ISSUE_DAY)
+        session.get.assert_called_once()
+        assert str(listings) == "ArchiveListings(1 day(s))"
+
+    def test_keeps_a_failure(self) -> None:
+        """A failed day raises again without a second request."""
+        session = _session(_mock_http_error(500))
+        listings = ArchiveListings(session)
+        for _ in range(2):
+            with pytest.raises(requests.HTTPError):
+                listings.keys(_ISSUE_DAY)
+        session.get.assert_called_once()
+
+
+def _listed() -> ArchiveListings:
+    """An ArchiveListings answering the 12 November fixture listing."""
+    return ArchiveListings(_session(_mock_ok(_archive("listing-2026-11-12.xml"))))
+
+
+@pytest.mark.usefixtures("archive_urls")
+class TestBulletinPdfUrl:
+    """bulletin_pdf_url finds the PDF of a bulletin's own issue."""
+
+    @pytest.mark.parametrize(
+        ("filename", "pdf"),
+        [
+            # Published 16:02 Paris (15:02Z); the PDF is stamped 15:02:58Z.
+            ("Vanoise_20261112160200.xml", "VANOISE_20261112150258.pdf"),
+            # The evening issue, 19:23 Paris (18:23Z): its PDF is 18:27:21Z.
+            ("Vanoise_20261112192300.xml", "VANOISE_20261112182721.pdf"),
+            ("Aravis_20261112155500.xml", "ARAVIS_20261112145539.pdf"),
+        ],
+    )
+    def test_picks_the_nearest_pdf_of_the_massif(self, filename: str, pdf: str) -> None:
+        """Of a massif's two PDFs that day, the one nearest its publication."""
+        raw = parse_dpbra_xml(_archive(filename))
+        assert bulletin_pdf_url(raw, _listed()) == f"{_FILE_URL}/2026/11/12/pdf/{pdf}"
+
+    def test_folds_a_spaced_massif_onto_the_hyphenated_key(self) -> None:
+        """``ASPE OSSAU`` in the bulletin is ``ASPE-OSSAU`` in the archive."""
+        raw = {
+            "bulletinID": "FR-66-2026-11-13-20261112150300",
+            "publicationTime": "2026-11-12T15:03:00Z",
+            "customData": {"MF": {"massif": "ASPE OSSAU"}},
+        }
+        assert bulletin_pdf_url(raw, _listed()) == (
+            f"{_FILE_URL}/2026/11/12/pdf/ASPE-OSSAU_20261112150354.pdf"
+        )
+
+    def test_lists_the_paris_day_of_publication(self) -> None:
+        """23:30Z on the 11th is the 12th in Paris: the 12th is listed."""
+        session = _session(_mock_ok(_archive("listing-2026-11-12.xml")))
+        raw = {
+            "publicationTime": "2026-11-11T23:30:00Z",
+            "customData": {"MF": {"massif": "VANOISE"}},
+        }
+        bulletin_pdf_url(raw, ArchiveListings(session))
+        assert session.get.call_args.kwargs["params"]["prefix"] == _PREFIX
+
+    def test_no_pdf_for_the_massif_yet_is_empty(self) -> None:
+        """A massif the day holds no PDF for fails open to ""."""
+        raw = {
+            "publicationTime": "2026-11-12T15:00:00Z",
+            "customData": {"MF": {"massif": "CHABLAIS"}},
+        }
+        assert bulletin_pdf_url(raw, _listed()) == ""
+
+    def test_a_failed_listing_is_empty(self) -> None:
+        """A listing error never stops a bulletin being stored."""
+        raw = parse_dpbra_xml(_archive("Aravis_20261112155500.xml"))
+        listings = ArchiveListings(_session(_mock_http_error(503)))
+        assert bulletin_pdf_url(raw, listings) == ""
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            {"publicationTime": "2026-11-12T15:00:00Z"},
+            {"customData": {"MF": {"massif": "VANOISE"}}},
+            {
+                "publicationTime": "not a time",
+                "customData": {"MF": {"massif": "VANOISE"}},
+            },
+        ],
+    )
+    def test_a_bulletin_it_cannot_place_is_empty(self, raw: dict[str, Any]) -> None:
+        """No massif, no publication time, or an unreadable one: no request."""
         session = MagicMock(spec=requests.Session)
-        session.get.side_effect = requests.RequestException("timeout")
-        result = meteofrance_pdf_url("CHABLAIS", date(2026, 1, 15), session)
-        assert result == ""
-
-    def test_returns_empty_for_empty_massif_name(self) -> None:
-        """Returns '' immediately when massif_name is empty."""
-        session = MagicMock(spec=requests.Session)
-        result = meteofrance_pdf_url("", date(2026, 1, 15), session)
-        assert result == ""
+        assert bulletin_pdf_url(raw, ArchiveListings(session)) == ""
         session.get.assert_not_called()
-
-    def test_returns_empty_when_heures_is_empty_list(self) -> None:
-        """Returns '' when the massif exists but heures is an empty list."""
-        index = [{"massif": "CHABLAIS", "heures": []}]
-        session = _make_session(_make_index_response(index))
-        result = meteofrance_pdf_url("CHABLAIS", date(2026, 1, 15), session)
-        assert result == ""
-
-    def test_returns_empty_on_non_200_non_404(self) -> None:
-        """Returns '' on an unexpected 5xx response (fail-open)."""
-        mock_resp = MagicMock()
-        mock_resp.status_code = 503
-        mock_resp.ok = False
-        session = _make_session(mock_resp)
-        result = meteofrance_pdf_url("CHABLAIS", date(2026, 1, 15), session)
-        assert result == ""

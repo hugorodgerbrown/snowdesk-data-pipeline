@@ -38,7 +38,8 @@ The names are grouped by what they are for:
   Fetching bulletins
       ``fetch_bulletins`` walks one provider and yields ``NormalisedBulletin``
       and ``FetchOutcome`` items; what to do with each is the caller's
-      (SNOW-1249). Plus the one Météo-France archive lookup a backfill needs.
+      (SNOW-1249). ``pdf_session`` is the session the Météo-France BRA
+      archive is read over.
   Storing bulletins
       ``SourceBulletin``, ingest's own table, and ``store_bulletin``, which
       writes a fetched bulletin only when its content hash changes
@@ -306,7 +307,7 @@ from apps.ingest.runs import (
     SlfConflictingBulletinIdError,
     fetch_bulletins,
 )
-from apps.ingest.sources.meteofrance import meteofrance_pdf_url, pdf_session
+from apps.ingest.sources.meteofrance import pdf_session
 from apps.ingest.sources.open_meteo import (
     fetch_elevation,
     fetch_forecast,
@@ -508,7 +509,6 @@ __all__ = [
     "lock_source_day_ratings",
     "merge_ndjson_records",
     "merge_slf_archive",
-    "meteofrance_pdf_url",
     "normalise_bulletin_response",
     "normalise_slf_response",
     "normalise_slug",

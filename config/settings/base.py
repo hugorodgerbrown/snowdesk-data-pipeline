@@ -578,6 +578,21 @@ METEOFRANCE_API_BASE_URL = config(
 
 METEOFRANCE_API_KEY = config("METEOFRANCE_API_KEY", default="")
 
+# Météo-France's open-data BRA archive on data.gouv.fr (SNOW-1538): every
+# issue's XML and PDF under ``data/BULLETIN/BRA/YYYY/MM/DD/{xml,pdf}/``,
+# filed by the day it was published. Listed through the bucket's S3
+# ListObjectsV2 endpoint; each file is read through files.data.gouv.fr.
+# No key. The listing replaced the donneespubliques ``bra.YYYYMMDD.json``
+# index, which ended on 3 November 2026.
+METEOFRANCE_ARCHIVE_LIST_URL = config(
+    "METEOFRANCE_ARCHIVE_LIST_URL",
+    default="https://meteofrance.s3.sbg.io.cloud.ovh.net/",
+)
+METEOFRANCE_ARCHIVE_FILE_URL = config(
+    "METEOFRANCE_ARCHIVE_FILE_URL",
+    default="https://files.data.gouv.fr/meteofrance/data/BULLETIN/BRA",
+)
+
 # When non-empty, overrides METEOFRANCE_API_BASE_URL with a file:// URI so
 # the fetcher reads from a local directory instead of calling the live API.
 # Populated in development.py and by tests; empty in production.
