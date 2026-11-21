@@ -202,19 +202,23 @@ class TestSameGeometry:
 
 
 def _reference_pauses(points: list[list[Any]]) -> list[list[Any]]:
-    """The pause definition, scanned naively: quadratic, but plainly right."""
+    """The pause definition, scanned naively over one fix per whole second."""
+    fixes: list[list[Any]] = []
+    for point in points:
+        if not fixes or math.floor(point[3]) != math.floor(fixes[-1][3]):
+            fixes.append(point)
     pauses: list[list[Any]] = []
     index = 0
-    while index < len(points):
-        anchor = points[index]
+    while index < len(fixes):
+        anchor = fixes[index]
         end = index
-        while end + 1 < len(points) and (
-            haversine_m(anchor[1], anchor[0], points[end + 1][1], points[end + 1][0])
+        while end + 1 < len(fixes) and (
+            haversine_m(anchor[1], anchor[0], fixes[end + 1][1], fixes[end + 1][0])
             <= 30.0
         ):
             end += 1
-        if points[end][3] - anchor[3] >= 120:
-            pauses.append([anchor[3], points[end][3], anchor[0], anchor[1]])
+        if fixes[end][3] - anchor[3] >= 120:
+            pauses.append([anchor[3], fixes[end][3], anchor[0], anchor[1]])
             index = end + 1
         else:
             index += 1
@@ -240,8 +244,8 @@ def _random_track(seed: int, count: int) -> list[list[Any]]:
     return points
 
 
-class TestTheIndexIsExact:
-    """The indexed scan answers what the naive definition answers."""
+class TestTheScanIsTheDefinition:
+    """The scan answers what the definition answers, one fix per second."""
 
     @pytest.mark.parametrize("seed", range(40))
     def test_random_tracks_match_the_reference(self, seed: int) -> None:
@@ -249,21 +253,10 @@ class TestTheIndexIsExact:
         points = _random_track(seed, 600)
         assert detect_pauses(points)["pauses"] == _joined(_reference_pauses(points))
 
-    @pytest.mark.parametrize("lat", [0.0, 10.0])
-    def test_a_box_across_the_antimeridian_is_measured(self, lat: float) -> None:
-        """A box holding -179.99999° and -179.9° is not inside a disk at 179.99999°.
-
-        The raw longitude offset to the near fix is almost 2π, whose sine
-        is tiny, so an unwrapped bound would wave the far fix (11 km off)
-        through. Every fix after the anchor's own few alternates the two.
-        """
-        here = [[179.99999, lat, 0.0, 10 * step] for step in range(6)]
-        there = [
-            [-179.99999 if step % 2 == 0 else -179.9, lat, 0.0, 60 + 30 * step]
-            for step in range(26)
-        ]
-        points = here + there
-        assert detect_pauses(points)["pauses"] == _joined(_reference_pauses(points))
+    def test_the_first_fix_in_a_second_is_the_one_read(self) -> None:
+        """A second fix in the same second neither ends nor extends a run."""
+        points = [_fix(0, 0), _fix(100, 0), _fix(0, 60), _fix(0, 120), _fix(100, 130)]
+        assert _pause_spans(points) == [[0, 120]]
 
 
 def _counting(monkeypatch: pytest.MonkeyPatch) -> list[int]:
@@ -279,7 +272,7 @@ def _counting(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 class TestADegenerateFileIsCheap:
-    """A cluster of fixes costs about one measurement each, not one per pair."""
+    """No layout of fixes costs more than ``PAUSE_MIN_S`` measurements each."""
 
     _COUNT = 20_000
 
@@ -291,26 +284,47 @@ class TestADegenerateFileIsCheap:
             _fix(200, 510),
         ]
         assert detect_pauses(points)["pauses"] == []
-        assert calls[0] < 1_000
+        assert calls[0] < 10
 
-    def test_jittered_fixes_within_119_s(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A cluster of distinct fixes all inside two minutes, then a walk."""
+    def test_a_crowded_cluster_and_a_ring(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Many fixes near a centre, then a ring at 29 m: the PR review's case.
+
+        Each centre fix's disk holds the whole ring but no run lasts two
+        minutes, which made a per-anchor scan of the cluster quadratic.
+        """
+        calls = _counting(monkeypatch)
+        centre = [_fix((index % 7) * 0.1, 0) for index in range(self._COUNT)]
+        ring = [_fix(29 if index % 2 else -29, 100) for index in range(self._COUNT)]
+        points = centre + ring + [_fix(500, 500), _fix(600, 510)]
+        assert detect_pauses(points)["pauses"] == []
+        assert calls[0] < 10
+
+    def test_a_worst_case_second_by_second(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One fix a second, 119 s still then one step away, over and over.
+
+        Every anchor's run fails just short of two minutes, the most a run
+        can cost, so this is the bound: under ``PAUSE_MIN_S`` + 1 each.
+        """
         calls = _counting(monkeypatch)
         points = [
-            _fix((index % 7) * 0.1, index * 119 // self._COUNT)
-            for index in range(self._COUNT)
-        ] + [_fix(100, 500), _fix(200, 510)]
+            _fix(100 if second % 120 == 119 else 0, second)
+            for second in range(self._COUNT)
+        ]
         assert detect_pauses(points)["pauses"] == []
-        assert calls[0] < 20 * self._COUNT
+        assert calls[0] <= 121 * self._COUNT
 
     def test_a_long_jittered_cluster_is_one_pause(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The same cluster over five minutes is found, cheaply."""
+        """A cluster over five minutes is found with one measurement a second."""
         calls = _counting(monkeypatch)
         points = [
             _fix((index % 7) * 0.1, index * 300 // self._COUNT)
             for index in range(self._COUNT)
         ] + [_fix(100, 500)]
         assert _pause_spans(points) == [[0, 299]]
-        assert calls[0] < 20 * self._COUNT
+        assert calls[0] < 400
