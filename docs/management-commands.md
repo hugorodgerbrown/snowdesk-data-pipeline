@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-11-21
 ---
 
 # Management commands
@@ -259,7 +259,7 @@ worker logs.
 
 | Job | Command | Cadence | Purpose |
 |-----|---------|---------|---------|
-| Bulletin ingestion | `fetch_bulletins --source slf albina meteofrance --commit` | `2,7 * * * *` (every hour at :02 and :07 UTC — off the top of the hour, SNOW-1380) | Fetches the latest bulletins from all three providers. Walks from each source's latest stored `valid_from` day up to today (UTC), so a missed run self-heals on the next invocation. |
+| Bulletin ingestion | `fetch_bulletins --source slf albina meteofrance --commit` | `2,7 * * * *` (every hour at :02 and :07 UTC — off the top of the hour, SNOW-1380) | Fetches the latest bulletins from all three providers. Walks from each source's latest stored `valid_from` day up to today (UTC), so a missed run self-heals on the next invocation. Météo-France starts at yesterday at the latest and reads past days from the BRA archive (SNOW-1538). |
 | Weather ingestion | `fetch_weather --commit` | `0 0,6,12,18 * * *` (four times a day, on the hour UTC) | Fetches today's Open-Meteo forecast for every curated location, through the weather service (SNOW-1253). Four runs because a location has no live on-demand fetch behind its page render the way a bulletin region does — the scheduled batch is the only thing keeping today's row current. |
 | Weather history sweep | `backfill_weather --commit` | `20 * * * *` (hourly, at :20 UTC) | One budgeted sweep of the missing past `Weather` days, newest fortnight first (SNOW-1245). The budget is this hour's share of what `fetch_weather` leaves of Open-Meteo's free daily quota, so the two never throttle each other; each run resumes where the last stopped, and a run with nothing missing issues no request. Since SNOW-1399 it plans and enqueues one task per station-block, and a 429 or an outage (timeout, refused connection, 5xx) opens the `open-meteo` breaker. |
 | Reference-data mirror | `mirror_reference_data --commit` | `40 * * * *` (hourly, at :40 UTC) | Copies the curated places, passes and resorts into the reference-data service's `SourceLocation`, `SourcePass` and `SourceResort`, which the v2 data feeds serve (SNOW-1271). Hourly so an edit in the resort sheet or the map-admin overlays reaches the feed within the hour; database-only, and a run with nothing changed writes nothing. |
@@ -1813,6 +1813,23 @@ skipped when `Bulletin` already holds that CAAML and PDF link; a known id
 whose content changed is now updated without `--force`. `--force` rewrites
 regardless, and re-resolves the PDF link.
 
+**Météo-France walks the window too** (SNOW-1538). DPBRA's live API serves
+only today's issue, so each day of the window before today (Paris) is read
+from Météo-France's open-data BRA archive on data.gouv.fr: the issue day
+before it is listed (`METEOFRANCE_ARCHIVE_LIST_URL`, an S3 ListObjectsV2
+endpoint), every XML there is fetched (`METEOFRANCE_ARCHIVE_FILE_URL`) and
+translated, and the bulletins that cover the day for a configured massif are
+stored under the same ids the live API gives them. A failed listing fails its
+day; a failed file fails that file. When the window reaches today the live
+API is fetched after. The archive needs no key, so a past-only window runs
+without `METEOFRANCE_API_KEY`. The default start for Météo-France is capped
+at yesterday, so each hourly run re-reads yesterday: an issue the live API
+replaced before a run saw it is picked up, and so is a PDF link, which the
+archive uploads the day after the issue and is filled in on a later run.
+`--local-mirror` reads only the mirror, whatever the window. A read-only
+Météo-France run reports what it would create and what is already stored
+(the `would_create` and `skipped` counts).
+
 Each source's run is one `PipelineRun`, finished in one of three states:
 `SUCCESS`; `PARTIAL` when it completed but `records_failed > 0` — a bulletin
 that could not be stored, a render model, day rating or grouping outline
@@ -1828,6 +1845,8 @@ before — the status only stops the run register calling it a success
 #                   (same-day overlap so morning-updates / prior-evening
 #                    re-issues are refetched; duplicates are ignored)
 #   - empty DB:     SEASON_START_DATE → today (first-run backstop)
+#   - meteofrance:  the start is at most yesterday (Paris); past days are
+#                   read from the BRA archive on data.gouv.fr (SNOW-1538)
 # Useful as a "what would happen?" probe before committing.
 uv run python manage.py fetch_bulletins --source slf
 uv run python manage.py fetch_bulletins --source albina
@@ -1844,6 +1863,8 @@ uv run python manage.py fetch_bulletins --source meteofrance --today --commit
 
 # Single day (typical one-off shape).
 uv run python manage.py fetch_bulletins --source slf --date 2024-06-15 --commit
+# A past Météo-France day, from the BRA archive (no API key needed).
+uv run python manage.py fetch_bulletins --source meteofrance --date 2026-11-13 --commit
 
 # Explicit window — overrides the smart default. End is always today (UTC);
 # there is no --end-date flag.
@@ -1880,11 +1901,13 @@ uv run python manage.py fetch_bulletins --source slf \
 #   --source {slf,albina,meteofrance} [...]
 #                            required. One or more providers (case-insensitive):
 #                            'slf' (SLF CAAML API), 'albina' (avalanche.report CDN),
-#                            or 'meteofrance' (Météo-France DPBRA APIM).
+#                            or 'meteofrance' (Météo-France DPBRA APIM for
+#                            today, the BRA archive for a past day).
 #                            Space-separated or repeat the flag.
 #                            Duplicates are deduplicated.
 #   --start-date YYYY-MM-DD  default: latest DB bulletin's valid_from day per
-#                            source, or settings.SEASON_START_DATE when empty.
+#                            source (at most yesterday for meteofrance), or
+#                            settings.SEASON_START_DATE when empty.
 #                            Mutually exclusive with --date and --today.
 #   --date       YYYY-MM-DD  shortcut for a single-day window; sets both
 #                            start and end to the given date. Mutually

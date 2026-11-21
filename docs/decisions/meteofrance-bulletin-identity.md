@@ -1,8 +1,8 @@
 ---
 name: meteofrance-bulletin-identity
-description: Météo-France bulletin_id carries the publication timestamp; the archive and live paths share the grammar but are separate identity spaces
+description: Météo-France bulletin_id carries the publication stamp; PDF archive vs live identity spaces; XML archive shares live
 status: current
-last-reviewed: 2026-10-27
+last-reviewed: 2026-11-21
 ---
 
 # Météo-France bulletin identity
@@ -19,6 +19,14 @@ the same bulletin.
 
 - Archive: each PDF's `CreationDate` metadata.
 - Live: the DPBRA `@DATEDIFFUSION` attribute.
+
+**The XML archive shares the live identity space** (SNOW-1538). Météo-France's
+open-data BRA archive on data.gouv.fr holds each issue's DPBRA XML — the same
+document the live API serves — and `fetch_bulletins` reads a past day from it
+through the same translator, so its id carries the same `@DATEDIFFUSION` and
+matches the live id exactly. A bulletin the live walk stored is found again
+unchanged when the archive walk re-reads its day, and an issue the live walk
+missed lands beside it. "Archive" below means the PDF archive loader, not this.
 
 **Why.** Météo-France publishes more than one BRA per massif per covered day —
 typically a previous-evening issue and a morning refresh, occasionally an

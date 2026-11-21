@@ -20,6 +20,11 @@ Defaults:
     overlap so earlier-in-day issues (morning updates, prior-evening
     re-issues) are re-fetched. The duplicates are ignored downstream.
     When the DB is empty this falls back to ``settings.SEASON_START_DATE``.
+    For Météo-France the day is capped at yesterday (Paris), so each run
+    re-reads yesterday from the BRA archive (SNOW-1538).
+  * Météo-France reads a past day from the BRA archive on data.gouv.fr and
+    today from the live DPBRA API; a ``--local-mirror`` run reads only the
+    mirror, whatever the window.
   * End is always today (UTC). There is no ``--end-date`` flag.
   * No writes happen unless ``--commit`` is passed (read-only by default).
   * ``--local-mirror`` replaces the old ``--source local-mirror`` value.
@@ -56,6 +61,10 @@ Usage::
 
     # MeteoFrance bulletins via local mirror directory (no API key required).
     python manage.py fetch_bulletins --source meteofrance --local-mirror
+
+    # MeteoFrance backfill of past days from the BRA archive (no API key).
+    python manage.py fetch_bulletins --source meteofrance
+        --date 2026-11-13 --commit
 
     # Multi-year backfill with rate limiting.
     python manage.py fetch_bulletins --source slf
@@ -103,7 +112,8 @@ class Command(RegisteredCommand):
         "--source is required; pass 'slf', 'albina', 'meteofrance', or "
         "any combination (case-insensitive). "
         "Start defaults to the latest bulletin's valid_from day per source, "
-        "or settings.SEASON_START_DATE when the DB is empty. "
+        "or settings.SEASON_START_DATE when the DB is empty; for meteofrance "
+        "it is at most yesterday, and past days come from the BRA archive. "
         "End is always today (UTC). Read-only unless --commit is passed."
     )
 
@@ -131,7 +141,8 @@ class Command(RegisteredCommand):
             metavar="YYYY-MM-DD",
             help=(
                 "First date to fetch (inclusive). Default: the valid_from "
-                "day of the newest bulletin already in the DB for each source, "
+                "day of the newest bulletin already in the DB for each source "
+                "(at most yesterday for meteofrance), "
                 "or settings.SEASON_START_DATE when the DB is empty. "
                 "Mutually exclusive with --date and --today."
             ),

@@ -5,7 +5,9 @@ Since SNOW-1249 the walk — one DPBRA XML document per configured massif from
 the Météo-France APIM, translated to CAAML v6, with a 404 or a delegated
 massif (e.g. Andorre / massif 71) a clean skip, and a ``file://`` base URL
 read from a local mirror so a keyless session can run it — is
-``apps.ingest.public.fetch_bulletins("METEOFRANCE", …)``. This module
+``apps.ingest.public.fetch_bulletins("METEOFRANCE", …)``. A past day in the
+window is read from the BRA archive on data.gouv.fr instead (SNOW-1538). This
+module
 decides what to do with each bulletin it yields and records the run.
 
 ``run_meteofrance_pipeline``, ``latest_meteofrance_date``, and
@@ -64,19 +66,18 @@ def run_meteofrance_pipeline(
     massif_ids: tuple[int, ...] | None = None,
 ) -> PipelineRun:
     """
-    Orchestrate a full MeteoFrance bulletin ingest for one calendar day.
+    Orchestrate a MeteoFrance bulletin ingest over ``[start, end]``.
 
-    Note: DPBRA is a one-issue-per-day product with no date-range API. The
-    ``start`` and ``end`` arguments are accepted to match the
-    ``BulletinSource.pipeline_fn`` signature, but only today's live bulletin
-    is fetched for each massif regardless of the range. For historical
-    backfill, a separate approach (e.g. the multi-coop CSV archive) is
-    needed.
+    DPBRA's live API serves only the current issue per massif. Each day of
+    the window before today (Paris) is read from the BRA archive on
+    data.gouv.fr instead — every issue published the day before it — and
+    a window reaching today fetches the live issue as well (SNOW-1538). A
+    ``file://`` mirror has no archive: it is read alone, whatever the
+    window.
 
     Args:
-        start: First date to include (inclusive). Passed through for
-            signature compatibility; the live API only serves today.
-        end: Last date to include (inclusive). Same caveat as ``start``.
+        start: First day the bulletins cover (inclusive).
+        end: Last day the bulletins cover (inclusive).
         triggered_by: Human-readable label for who/what triggered the run.
         dry_run: If ``True``, fetch and translate but do not write to the DB.
         force: If ``True``, upsert bulletins that already exist in the DB.

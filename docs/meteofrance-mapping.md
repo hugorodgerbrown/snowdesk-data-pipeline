@@ -2,7 +2,7 @@
 name: meteofrance-mapping
 description: Field-by-field DPBRA XML to CAAML JSON mapping for meteofrance_translator — bulletinID synthesis, SAT_TO_EAWS, customData.MF
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-11-21
 ---
 
 # MeteoFrance DPBRA → CAAML JSON mapping spec
@@ -55,7 +55,7 @@ fetchers. MeteoFrance is the most divergent of the three.
 | Historical context | Not in feed | Not in feed | `BSH` block: 7 days of past danger, snow, weather |
 | Forecast in bulletin | Not in feed | Not in feed | 3-hourly `METEO` over validity window (wind at two altitudes, ISO0, rain-snow line, weather code) |
 | Snow cover | Not in feed | Not in feed | `ENNEIGEMENT`: snow depth cm at 1000/1500/2000m × N/S |
-| Historical archive | Same feed | Same feed | Future-facing only — historical is PDF |
+| Historical archive | Same feed | Same feed | The BRA archive on data.gouv.fr: the same XML per issue, filed by issue day (SNOW-1538) |
 
 ## 2. Translator scope
 
@@ -460,12 +460,20 @@ maintain a static "delegated regions" set seeded from the catalogue.
 - **Region fixtures.** Already loaded by **SNOW-179**
   (`apps/regions/fixtures/eaws_FR.json` — 35 `MicroRegion` rows, EAWS `FR-NN`
   IDs 1:1 with MF integer massif codes).
-- **Backfill.** DPBRA has no historical archive in this *XML* format;
-  the live API is forward-going only. Pre-2026 data is available as
-  PDF from MF's `donneespubliques` portal, and a community project
-  (see §10) has already scraped that archive into CSV. If/when
-  Snowdesk wants historical French danger ratings, that's the source
-  to integrate — separately ticketed.
+- **Backfill.** The live API is forward-going only, but Météo-France's
+  open-data BRA archive on data.gouv.fr holds every issue's XML — the same
+  document DPBRA serves — and PDF, filed under
+  `data/BULLETIN/BRA/YYYY/MM/DD/{xml,pdf}/` by the Paris day it was
+  published. `fetch_bulletins --source meteofrance` reads a past day from
+  it (SNOW-1538): the issue day before is listed through the bucket's S3
+  ListObjectsV2 endpoint and each XML runs through this translator, so an
+  archive bulletin gets the id the live API would have given it. Each
+  bulletin's PDF link is resolved from the same listing: the massif's
+  `pdf/` key (slug folded by `normalise_slug`) whose UTC stamp is nearest
+  the issue's publication time. The archive uploads an issue the day
+  after, so a fresh bulletin's link is filled in on a later run. Older
+  seasons are available as PDF only, which a community project (see §10)
+  has scraped into CSV.
 
 ## 10. Related projects
 
@@ -481,9 +489,11 @@ download URL of the source PDF, and weather snapshots at 00 h / 06 h /
 12 h (sky, isotherms, wind at two altitudes, rain-snow line).
 
 **Useful for:** historical backfill of French danger ratings into
-Snowdesk's `Bulletin`/`RegionDayRating` tables — saves writing a PDF
-scraper of our own. Forward-going ingestion (SNOW-177) is now in
-production; the backfill remains a follow-up SNOW ticket.
+Snowdesk's `Bulletin`/`RegionDayRating` tables before the XML archive
+begins — saves writing a PDF scraper of our own. Forward-going ingestion
+(SNOW-177) is in production, and a past day this season is read from the
+BRA XML archive (SNOW-1538); a pre-archive backfill remains a follow-up
+SNOW ticket.
 
 **Not useful for** the remaining open items in this spec:
 
