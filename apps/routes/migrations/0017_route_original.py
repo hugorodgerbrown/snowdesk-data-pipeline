@@ -28,8 +28,8 @@ class Migration(migrations.Migration):
                     "The route as it was before its owner first removed its start "
                     "or its end (SNOW-1536): the stored points and the figures "
                     "they carried, plus 'kept', the stretch of them the route now "
-                    "is, in metres along those points. Written on the first edit "
-                    "and never changed after; cleared by Restore original. Null "
+                    "is, in metres along those points, which each edit moves. "
+                    "Written on the first edit; cleared by Restore original. Null "
                     "means never edited. Not the uploaded file, which is never "
                     "stored."
                 ),

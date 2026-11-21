@@ -46,6 +46,11 @@ logger = logging.getLogger(__name__)
 # The ordinate a timed point carries its time in (SNOW-751): lon, lat, ele, t.
 _T_INDEX = 3
 
+# Decimal places an interpolated ordinate is written to: six for a
+# coordinate (about 0.1 m, what the slope record and the export hold), one
+# for a height (what the parser and the terrain model write).
+_PRECISION = (6, 6, 1)
+
 # How close, in metres, a cut may fall to a stored point and be taken as
 # that point rather than interpolated beside it. Stored coordinates hold six
 # decimals (about 0.1 m), so anything closer is the same place.
@@ -122,8 +127,9 @@ def _between(first: list[Any], second: list[Any], fraction: float) -> list[Any]:
     """Return the point ``fraction`` of the way from ``first`` to ``second``.
 
     Linear in every ordinate, as the sampler's own ``_interpolate_along``
-    is in longitude and latitude. An ordinate either end lacks is null; a
-    time (two ints) stays a whole second.
+    is in longitude and latitude, rounded to the precision the rest of the
+    track holds. An ordinate either end lacks is null; a time (two ints)
+    stays a whole second.
 
     Args:
         first: The point before the cut.
@@ -143,6 +149,8 @@ def _between(first: list[Any], second: list[Any], fraction: float) -> list[Any]:
         value = start + (end - start) * fraction
         if isinstance(start, int) and isinstance(end, int):
             value = round(value)
+        else:
+            value = round(value, _PRECISION[min(index, len(_PRECISION) - 1)])
         point.append(value)
     return point
 
@@ -157,8 +165,8 @@ def _is_timed(points: list[list[Any]]) -> bool:
         True when its first point has a numeric fourth ordinate.
 
     """
-    return bool(points) and len(points[0]) > _T_INDEX and _is_number(
-        points[0][_T_INDEX]
+    return (
+        bool(points) and len(points[0]) > _T_INDEX and _is_number(points[0][_T_INDEX])
     )
 
 
@@ -227,7 +235,7 @@ def cut_line(points: list[list[Any]], from_m: float, to_m: float) -> Cut:
     t_to: int | None = None
     if _is_timed(points) and _is_number(first[_T_INDEX]):
         t_from = int(first[_T_INDEX])
-        last_t = last[_T_INDEX] if len(last) > _T_INDEX else None
+        last_t: Any = last[_T_INDEX] if len(last) > _T_INDEX else None
         t_to = int(last_t) if _is_number(last_t) else None
         for point in kept:
             if len(point) > _T_INDEX and _is_number(point[_T_INDEX]):
@@ -280,9 +288,7 @@ def rebase_timing(
     }
 
 
-def cut_profile(
-    geometry: list[list[Any]], from_m: float, to_m: float
-) -> CutProfile:
+def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutProfile:
     """Return a render's geometry cut to a window, with its climb and drop.
 
     The geometry is a stored track render's (``track.render``): the

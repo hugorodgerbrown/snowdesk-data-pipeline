@@ -67,6 +67,8 @@ class TestRouteAdminRegistration:
         assert "track_render" in registered.readonly_fields
         # SNOW-751: worked out from a file that is not kept.
         assert "timing" in registered.readonly_fields
+        # SNOW-1536: the owner's to restore, never staff's to edit.
+        assert "original" in registered.readonly_fields
 
     @pytest.mark.django_db
     def test_a_timed_route_renders_its_timing_read_only(
@@ -81,6 +83,14 @@ class TestRouteAdminRegistration:
         body = response.content.decode()
         assert 'name="timing"' not in body
         assert "paused_s" in body
+
+    @pytest.mark.django_db
+    def test_edited_column_reads_the_original(self) -> None:
+        """SNOW-1536: the changelist says which routes were edited."""
+        registered = cast(RouteAdmin, admin.site._registry[Route])
+        assert "is_edited" in registered.list_display
+        assert registered.is_edited(RouteFactory.create(edited=True)) is True
+        assert registered.is_edited(RouteFactory.create()) is False
 
     def test_search_fields_includes_user_email(self) -> None:
         """search_fields includes user__email for lookup by email."""
