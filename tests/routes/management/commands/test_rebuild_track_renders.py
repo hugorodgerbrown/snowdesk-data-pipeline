@@ -104,3 +104,24 @@ def test_a_task_failure_exits_non_zero() -> None:
         pytest.raises(CommandError, match="1 failure"),
     ):
         _run("--commit")
+
+
+def test_a_route_timed_before_lifts_rebuilds_with_no_lift_ranges() -> None:
+    """SNOW-994: the version bump re-renders a pre-lifts route as it was.
+
+    A route timed under SNOW-751 alone has a timing record with no
+    ``lifts`` key. Rebuilding it for render version 2 must not infer
+    rides: no ``lift_ranges``, and the same climb it showed before.
+    """
+    route = RouteFactory.create(timed=True, ascent_m=100.0, descent_m=0.0)
+    route.track_render = {"v": TRACK_RENDER_VERSION - 1}
+    route.save(update_fields=["track_render"])
+    assert "lifts" not in route.timing
+
+    _run("--commit")
+
+    route.refresh_from_db()
+    assert is_current(route.track_render)
+    assert "lift_ranges" not in route.track_render
+    assert route.track_render["ascent_m"] == 100.0
+    assert "lifts" not in route.timing
