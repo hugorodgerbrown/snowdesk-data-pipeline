@@ -1,0 +1,498 @@
+"""
+track/lifts.py — the lift rides on a recorded track (SNOW-994).
+
+A lift-served day climbs most of its height sitting down. Read as a
+plain series, a cable car is 640 m of ascent the skier never made, so a
+recorded route quotes a climb several times what was walked or skinned.
+This module finds the rides once, at upload, from the full-resolution
+timed series (the file is not kept, so nothing later can), and answers
+them by TIME:
+
+``[[t_from, t_to], …]`` — seconds since the route's ``started_at``, the
+same base as the timing record's pauses (``track.timing``), so a ride
+survives the point thinning, a trim (``track.trim.rebase_timing``) and a
+re-render untouched. The ingest stores each as ``[t_from, t_to, kind]``
+in ``Route.timing["lifts"]``; the kind is named later, from the map
+(``apps.routes.services.lift_kinds``).
+
+## What a ride is
+
+A ride is what nothing on skis or on foot does: a long, straight climb at
+a steady machine speed. Read over ``WINDOW_S`` windows of the series, a
+window is lift-like when:
+
+* it climbs at least ``CLIMB_RATE_MIN_MS`` (ascending, not a traverse);
+* its ground speed (chord over time) lies in ``SPEED_MIN_MS`` to
+  ``SPEED_MAX_MS`` — a skinner manages 0.5 m/s, a skier going up does not
+  exist, and a chair, a gondola or a drag runs at 2.5 to 7;
+* its chord is at least ``STRAIGHTNESS_MIN`` of its path: a lift runs on
+  a cable, and a skin track zigzags.
+
+Every step a lift-like window covers is on a ride. A **signal gap** (two
+consecutive fixes more than ``GAP_S`` apart: a cabin's metal shell cuts
+the GPS) is lift-like on its own when the speed and climb it implies fit
+the same band; the Verbier Jumbo is one 403 s gap, 644 m up. Consecutive
+lift-like steps are one candidate ride; candidates less than ``MERGE_S``
+apart join when the joined run is still straight (a chair slowing at a
+pylon); and a candidate is a ride when it climbs at least
+``CLIMB_MIN_M`` in all and holds the speed and straightness bands over
+its whole length.
+
+A ride runs **station to station**: a window reaching into a ride from
+the station flags the seconds stood there too, so each run then loses
+the steps at either end slower than ``STATION_SPEED_MS``, and its ends
+are the fixes where it left one station and reached the other. It spans
+the time on the lift and no more. The calibration is the canonical lift-served day
+(``apps/routes/fixtures/recordings/verbier-lift-served-day.gpx``): four
+rides, and the midday climb on foot (0.1 m/s vertical) is not one.
+
+## Into metres
+
+``ride_ranges_m`` maps rides onto a stored track by interpolating their
+times along it, in the sampler's own along-track metres
+(``track.slope_samples.cumulative_distances``), so a ride lands on the
+same ground the profile, the terrain walk and a trim measure in.
+``within_ride`` is the ingest's test for a climb pair inside a ride.
+
+Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
+"""
+
+from __future__ import annotations
+
+import bisect
+import logging
+import math
+from collections.abc import Sequence
+from typing import Any
+
+from track.geo import haversine_m
+from track.slope_samples import cumulative_distances
+
+logger = logging.getLogger(__name__)
+
+# The window a ride is read over, in seconds: long enough to average out a
+# fix's scatter, short enough that the ends of a ride stay sharp.
+WINDOW_S = 30
+# A window shorter than this share of ``WINDOW_S`` (the end of the series,
+# or one cut short by a signal gap) is too short to judge.
+_WINDOW_SHARE_MIN = 0.5
+# Ground speed, metres a second, a lift runs at.
+SPEED_MIN_MS = 2.5
+SPEED_MAX_MS = 7.0
+# A ride's chord over its path: a lift runs straight up its cable.
+STRAIGHTNESS_MIN = 0.97
+# How fast a window must climb, metres a second, to be ascending.
+CLIMB_RATE_MIN_MS = 0.1
+# The least height a ride climbs, metres. Below it, a flat cat track at
+# speed is not worth calling a lift.
+CLIMB_MIN_M = 40.0
+# Consecutive fixes further apart than this are a signal gap (the timing
+# record's own ``GAP_MIN_S``).
+GAP_S = 60
+# Two candidate rides this close, in seconds, may be one ride.
+MERGE_S = 30
+# A step at a ride's either end slower than this, metres a second, is the
+# skier still in the station: a window reaching into the ride flags it.
+STATION_SPEED_MS = 1.0
+
+# Decimal places a ride's metres are written to.
+_METRE_PRECISION = 1
+
+Point = Sequence[Any]
+
+
+def _is_number(value: Any) -> bool:
+    """Return whether an ordinate is a usable number (never a bool).
+
+    Args:
+        value: One ordinate.
+
+    Returns:
+        True for an int or float that is not a bool.
+
+    """
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _distance_m(first: Point, second: Point) -> float:
+    """Return the great-circle distance between two ``[lon, lat, …]`` fixes.
+
+    Args:
+        first: One fix.
+        second: The other.
+
+    Returns:
+        Metres.
+
+    """
+    return haversine_m(first[1], first[0], second[1], second[0])
+
+
+def _one_per_second(points: Sequence[Point]) -> list[Point]:
+    """Return the fixes with at most one per whole second, the first kept.
+
+    The same bound ``track.timing`` puts on its own scan: a crafted file
+    packing many fixes into one second cannot make a window hold more
+    fixes than it has seconds.
+
+    Args:
+        points: ``[lon, lat, ele, t]`` fixes, ``t`` never decreasing.
+
+    Returns:
+        A new list, ``t`` strictly increasing in whole seconds.
+
+    """
+    kept: list[Point] = []
+    last_second: int | None = None
+    for point in points:
+        second = math.floor(point[3])
+        if second != last_second:
+            kept.append(point)
+            last_second = second
+    return kept
+
+
+def _fits(chord_m: float, path_m: float, climb_m: float, seconds: float) -> bool:
+    """Return whether one stretch moves the way a lift does.
+
+    Args:
+        chord_m: Straight-line distance between its ends.
+        path_m: Distance along its fixes.
+        climb_m: Height gained end to end.
+        seconds: Time it took.
+
+    Returns:
+        True when its speed, straightness and climb rate all fit.
+
+    """
+    if seconds <= 0 or path_m <= 0:
+        return False
+    speed = chord_m / seconds
+    return (
+        SPEED_MIN_MS <= speed <= SPEED_MAX_MS
+        and chord_m / path_m >= STRAIGHTNESS_MIN
+        and climb_m / seconds >= CLIMB_RATE_MIN_MS
+    )
+
+
+def _gap_fits(first: Point, following: Point) -> bool:
+    """Return whether a signal gap implies a lift ride.
+
+    Args:
+        first: The fix before the gap.
+        following: The fix after it.
+
+    Returns:
+        True when the straight jump across it fits the bands.
+
+    """
+    if not (_is_number(first[2]) and _is_number(following[2])):
+        return False
+    chord = _distance_m(first, following)
+    return _fits(chord, chord, following[2] - first[2], following[3] - first[3])
+
+
+def _window_fits(
+    fixes: list[Point], cumulative: list[float], start: int, end: int
+) -> bool:
+    """Return whether the window from fix ``start`` to fix ``end`` is lift-like.
+
+    Args:
+        fixes: The series.
+        cumulative: Its along-track distances.
+        start: The window's first fix.
+        end: Its last.
+
+    Returns:
+        True when it is long enough to judge and fits the bands.
+
+    """
+    first, last = fixes[start], fixes[end]
+    seconds = last[3] - first[3]
+    if seconds < WINDOW_S * _WINDOW_SHARE_MIN:
+        return False
+    if not (_is_number(first[2]) and _is_number(last[2])):
+        return False
+    return _fits(
+        _distance_m(first, last),
+        cumulative[end] - cumulative[start],
+        last[2] - first[2],
+        seconds,
+    )
+
+
+def _lift_steps(fixes: list[Point], cumulative: list[float]) -> list[bool]:
+    """Return, per step ``i → i + 1``, whether it is on a lift.
+
+    Args:
+        fixes: ``[lon, lat, ele, t]``, one per second at most.
+        cumulative: Their along-track distances.
+
+    Returns:
+        ``len(fixes) - 1`` flags.
+
+    """
+    count = len(fixes)
+    on_lift = [False] * max(count - 1, 0)
+    end = 0
+    flagged_to = 0
+    for start in range(count - 1):
+        if fixes[start + 1][3] - fixes[start][3] > GAP_S:
+            on_lift[start] = _gap_fits(fixes[start], fixes[start + 1])
+            continue
+        # The window: the first fix WINDOW_S on, never across a gap.
+        end = max(end, start + 1)
+        while (
+            end < count - 1
+            and fixes[end][3] - fixes[start][3] < WINDOW_S
+            and fixes[end + 1][3] - fixes[end][3] <= GAP_S
+        ):
+            end += 1
+        if _window_fits(fixes, cumulative, start, end):
+            # Each step flagged once however many windows cover it.
+            for step in range(max(start, flagged_to), end):
+                on_lift[step] = True
+            flagged_to = max(flagged_to, end)
+    return on_lift
+
+
+def _runs(on_lift: list[bool]) -> list[list[int]]:
+    """Return each maximal run of lift steps as ``[first fix, last fix]``.
+
+    Args:
+        on_lift: Per-step flags.
+
+    Returns:
+        The runs in order.
+
+    """
+    runs: list[list[int]] = []
+    for step, flag in enumerate(on_lift):
+        if not flag:
+            continue
+        if runs and runs[-1][1] == step:
+            runs[-1][1] = step + 1
+        else:
+            runs.append([step, step + 1])
+    return runs
+
+
+def _step_speed(fixes: list[Point], step: int) -> float:
+    """Return the ground speed of one step ``step → step + 1``, m/s.
+
+    Args:
+        fixes: The series.
+        step: The step's first fix.
+
+    Returns:
+        Metres a second; 0.0 for a step taking no time.
+
+    """
+    seconds = float(fixes[step + 1][3] - fixes[step][3])
+    if seconds <= 0:
+        return 0.0
+    return _distance_m(fixes[step], fixes[step + 1]) / seconds
+
+
+def _trimmed(fixes: list[Point], runs: list[list[int]]) -> list[list[int]]:
+    """Return runs with their station ends cut off.
+
+    A window straddling a ride's start reads as lift-like while its first
+    seconds still stand in the station, so it flags them too. Each run
+    loses the steps at either end slower than ``STATION_SPEED_MS``, which
+    leaves its ends on the fixes where the ride left and reached a station.
+
+    Args:
+        fixes: The series.
+        runs: ``[first fix, last fix]`` runs.
+
+    Returns:
+        The trimmed runs; a run left with no step is dropped.
+
+    """
+    trimmed: list[list[int]] = []
+    for first, last in runs:
+        while first < last and _step_speed(fixes, first) < STATION_SPEED_MS:
+            first += 1
+        while last > first and _step_speed(fixes, last - 1) < STATION_SPEED_MS:
+            last -= 1
+        if last > first:
+            trimmed.append([first, last])
+    return trimmed
+
+
+def _straight(fixes: list[Point], cumulative: list[float], run: list[int]) -> bool:
+    """Return whether a run of fixes is straight enough to be a ride.
+
+    Args:
+        fixes: The series.
+        cumulative: Its along-track distances.
+        run: ``[first fix, last fix]``.
+
+    Returns:
+        True when its chord is at least ``STRAIGHTNESS_MIN`` of its path.
+
+    """
+    path = cumulative[run[1]] - cumulative[run[0]]
+    if path <= 0:
+        return False
+    return _distance_m(fixes[run[0]], fixes[run[1]]) / path >= STRAIGHTNESS_MIN
+
+
+def _merged(
+    fixes: list[Point], cumulative: list[float], runs: list[list[int]]
+) -> list[list[int]]:
+    """Join candidate rides less than ``MERGE_S`` apart that stay straight.
+
+    Args:
+        fixes: The series.
+        cumulative: Its along-track distances.
+        runs: Candidate rides, in order.
+
+    Returns:
+        A new list of runs.
+
+    """
+    merged: list[list[int]] = []
+    for run in runs:
+        if merged and fixes[run[0]][3] - fixes[merged[-1][1]][3] <= MERGE_S:
+            joined = [merged[-1][0], run[1]]
+            if _straight(fixes, cumulative, joined):
+                merged[-1] = joined
+                continue
+        merged.append(list(run))
+    return merged
+
+
+def _is_ride(fixes: list[Point], cumulative: list[float], run: list[int]) -> bool:
+    """Return whether a candidate run is a whole lift ride.
+
+    Args:
+        fixes: The series.
+        cumulative: Its along-track distances.
+        run: ``[first fix, last fix]``.
+
+    Returns:
+        True when it climbs ``CLIMB_MIN_M`` and holds the bands end to end.
+
+    """
+    first, last = fixes[run[0]], fixes[run[1]]
+    if not (_is_number(first[2]) and _is_number(last[2])):
+        return False
+    climb = last[2] - first[2]
+    if climb < CLIMB_MIN_M:
+        return False
+    seconds = last[3] - first[3]
+    path = cumulative[run[1]] - cumulative[run[0]]
+    return (
+        seconds > 0
+        and SPEED_MIN_MS <= path / seconds <= SPEED_MAX_MS
+        and (_straight(fixes, cumulative, run))
+    )
+
+
+def detect_lifts(points: Sequence[Point]) -> list[list[int]]:
+    """Return the lift rides on one full-resolution timed track.
+
+    Args:
+        points: Every fix the file held, ``[lon, lat, ele, t]``, ``t``
+            whole seconds since the first fix and never decreasing.
+
+    Returns:
+        ``[[t_from, t_to], …]`` in order, station to station; empty when
+        the track rode nothing.
+
+    """
+    fixes = _one_per_second(points)
+    if len(fixes) < 2:
+        return []
+    cumulative = cumulative_distances([list(fix) for fix in fixes])
+    runs = _merged(
+        fixes, cumulative, _trimmed(fixes, _runs(_lift_steps(fixes, cumulative)))
+    )
+    return [
+        [int(fixes[run[0]][3]), int(fixes[run[1]][3])]
+        for run in runs
+        if _is_ride(fixes, cumulative, run)
+    ]
+
+
+def within_ride(lifts: Sequence[Sequence[Any]], t_from: float, t_to: float) -> bool:
+    """Return whether the span ``[t_from, t_to]`` lies inside one ride.
+
+    Args:
+        lifts: Rides as ``[t_from, t_to, …]``.
+        t_from: The span's start, seconds.
+        t_to: Its end.
+
+    Returns:
+        True when some ride starts at or before ``t_from`` and ends at or
+        after ``t_to``.
+
+    """
+    return any(ride[0] <= t_from and t_to <= ride[1] for ride in lifts)
+
+
+def _metres_at(times: list[float], cumulative: list[float], t: float) -> float:
+    """Return the along-track distance a track had reached at time ``t``.
+
+    Linear between the two stored points either side; clamped to the
+    track's ends.
+
+    Args:
+        times: Each stored point's ``t``, never decreasing.
+        cumulative: Each stored point's along-track distance.
+        t: The time, seconds.
+
+    Returns:
+        Metres along the track.
+
+    """
+    after = bisect.bisect_right(times, t)
+    if after <= 0:
+        return cumulative[0]
+    if after >= len(times):
+        return cumulative[-1]
+    before = after - 1
+    span = times[after] - times[before]
+    fraction = 0.0 if span <= 0 else (t - times[before]) / span
+    return cumulative[before] + fraction * (cumulative[after] - cumulative[before])
+
+
+def ride_ranges_m(
+    points: Sequence[Point], lifts: Sequence[Sequence[Any]] | None
+) -> list[dict[str, Any]]:
+    """Return rides as along-track metres on a stored timed track.
+
+    Args:
+        points: The stored track, ``[lon, lat, ele, t]``. An untimed track
+            has nowhere to place a time, and answers no range.
+        lifts: The timing record's ``lifts``, ``[t_from, t_to, kind]``, or
+            None.
+
+    Returns:
+        ``[{"from_m", "to_m", "kind", "duration_s"}, …]`` in order. A ride
+        that falls off the track or collapses to no length is dropped.
+
+    """
+    if not lifts or len(points) < 2:
+        return []
+    if not all(len(point) > 3 and _is_number(point[3]) for point in points):
+        return []
+    times = [float(point[3]) for point in points]
+    cumulative = cumulative_distances([list(point) for point in points])
+    ranges: list[dict[str, Any]] = []
+    for ride in lifts:
+        from_m = round(_metres_at(times, cumulative, ride[0]), _METRE_PRECISION)
+        to_m = round(_metres_at(times, cumulative, ride[1]), _METRE_PRECISION)
+        if to_m <= from_m:
+            continue
+        ranges.append(
+            {
+                "from_m": from_m,
+                "to_m": to_m,
+                "kind": ride[2] if len(ride) > 2 else None,
+                "duration_s": int(ride[1]) - int(ride[0]),
+            }
+        )
+    return ranges
