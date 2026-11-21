@@ -1,0 +1,263 @@
+/*
+ * static/js/explorer.js — the GPX Explorer's page (SNOW-1540).
+ *
+ * Wires templates/explorer/landing.html: the drop zone, the htmx upload,
+ * and, on each result htmx swaps in, the map and the profile. The
+ * arithmetic and the profile-to-map glue are explorer_core.js's, tested
+ * there; this file owns the MapLibre canvas and the htmx events, which
+ * jsdom cannot hold.
+ *
+ * ## The drop zone
+ *
+ * A <label> round a file input, so a click opens the picker with no
+ * script. Here, a file dragged over it lights it, and a dropped file is put
+ * on the input and announced as a `change`, which the form's
+ * `hx-trigger="change"` posts. The label reads its state
+ * (`pwaExplorerCore.nextDropState`).
+ *
+ * ## The upload's failures swap too
+ *
+ * Every failure answers with the error fragment at a 4xx status, and htmx
+ * swaps no 4xx by default, so `htmx:beforeSwap` lets the upload's own
+ * statuses through (`SWAPPED_ERROR_STATUSES`).
+ *
+ * ## The map
+ *
+ * The trip page's pattern (trip_map.js): Snowdesk's default basemap
+ * (`basemap_style_core.js`, from the page's `#trip-basemaps` catalogue),
+ * no layers, the camera fitted to the track, cooperative gestures so the
+ * page still scrolls past it, and +/−. It is held to the supported area
+ * (`maxBoundsFor`). The route is the shared drawing, in its legs at every
+ * zoom (`installRoute`). A new upload removes the previous map first.
+ * Past the Swiss border the winter style is extended as on /map/
+ * (`map_beyond_switzerland.js`'s attach, with the page's
+ * `[data-explorer]` carrying the same data-* URLs as /map/'s #map).
+ *
+ * ## The profile
+ *
+ * `route_profile.js` draws the lane; a press or a drag on it moves one
+ * `pwaRouteCursorCore` cursor, and `explorer:route-cursor` carries its
+ * index here, where it becomes a dot on the line.
+ */
+
+(function () {
+  'use strict';
+
+  var core = self.pwaExplorerCore;
+
+  /** Padding, in pixels, around the fitted track. */
+  var FIT_PADDING = 40;
+
+  /** The ring round the cursor dot, so it reads over the line. */
+  var CURSOR_HALO = '#ffffff';
+
+  // Server-translated copy (templates/explorer/_strings.html); the
+  // literals are the English fallback.
+  var STRINGS = self.pwaStrings.read('explorer-strings-template', {
+    'drop-idle': 'Drop a GPX file here, or choose one',
+    'drop-over': 'Drop it to see it on the map',
+    'drop-busy': 'Reading your file…',
+    'map-failed': "The map couldn't be loaded. The profile below is unaffected.",
+  });
+
+  var PROFILE_STRINGS = self.pwaStrings.read('route-profile-strings-template', {
+    'unit-m': '%(value)s m',
+    'unit-km': '%(value)s km',
+    'lane-label': 'Elevation profile of %(name)s',
+  });
+
+  /** The map the last result drew, removed when the next one arrives. */
+  var currentMap = null;
+  /** The last result's cursor subscription and event listener. */
+  var teardown = [];
+
+  /**
+   * Bind the drop zone's drag-and-drop and its label.
+   *
+   * @param {HTMLFormElement} form
+   */
+  function bindDropZone(form) {
+    var zone = form.querySelector('[data-explorer-drop]');
+    var input = /** @type {HTMLInputElement|null} */ (form.querySelector('[data-explorer-input]'));
+    var label = form.querySelector('[data-explorer-drop-label]');
+    if (!zone || !input) return;
+    var state = 'idle';
+
+    function step(event) {
+      state = core.nextDropState(state, event);
+      zone.setAttribute('data-state', state);
+      if (label) label.textContent = core.dropLabel(state, STRINGS);
+    }
+
+    ['dragenter', 'dragover'].forEach(function (type) {
+      zone.addEventListener(type, function (event) {
+        event.preventDefault();
+        if (type === 'dragenter' || state === 'idle') step('dragenter');
+      });
+    });
+    zone.addEventListener('dragleave', function (event) {
+      if (!zone.contains(/** @type {Node|null} */ (event.relatedTarget))) step('dragleave');
+    });
+    zone.addEventListener('drop', function (event) {
+      event.preventDefault();
+      var files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) {
+        step('settle');
+        return;
+      }
+      input.files = files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    form.addEventListener('htmx:beforeRequest', function () { step('request'); });
+    form.addEventListener('htmx:afterRequest', function () {
+      step('settle');
+      // The same file chosen again must still post.
+      input.value = '';
+    });
+  }
+
+  /**
+   * Let the upload's error fragment swap in. htmx fires `htmx:beforeSwap`
+   * on the swap's target, so this is bound to the result area.
+   *
+   * @param {Event} event
+   */
+  function allowErrorSwap(event) {
+    var detail = event.detail || {};
+    var status = detail.xhr && detail.xhr.status;
+    if (core.SWAPPED_ERROR_STATUSES.indexOf(status) !== -1) {
+      detail.shouldSwap = true;
+      detail.isError = false;
+    }
+  }
+
+  /** Remove the previous result's map and listeners. */
+  function clearResult() {
+    teardown.forEach(function (fn) { fn(); });
+    teardown = [];
+    if (currentMap) {
+      currentMap.remove();
+      currentMap = null;
+    }
+  }
+
+  /**
+   * Draw the profile, and return the cursor its presses move.
+   *
+   * @param {Element} root The `[data-explorer-profile]` element.
+   * @param {Object} feature The payload's route Feature.
+   * @param {string} name The route's name, for the lane's label.
+   */
+  function drawProfile(root, feature, name) {
+    if (!self.pwaRouteProfile || !self.pwaRouteCursorCore) return;
+    var view = self.pwaRouteProfile.mount(root, PROFILE_STRINGS);
+    if (!view) return;
+    var read = self.pwaRouteProfile.read(feature);
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, name);
+    if (!(read.sampleCount > 0)) return;
+    var cursor = self.pwaRouteCursorCore.createRouteCursor(read.sampleCount);
+    teardown.push(core.bindScrub(view, view.lane, cursor, document));
+  }
+
+  /**
+   * Draw the map, once its style resolves.
+   *
+   * @param {HTMLElement} container The `[data-explorer-map]` element.
+   * @param {Object} payload The upload's payload.
+   */
+  async function drawMap(container, payload) {
+    if (typeof maplibregl === 'undefined') {
+      container.textContent = STRINGS['map-failed'];
+      return;
+    }
+    var root = document.querySelector('[data-explorer]');
+    var styleCore = self.pwaBasemapStyleCore;
+    var basemap = styleCore && styleCore.resolveBasemap(
+      null,
+      core.readPayload(document, 'trip-basemaps'),
+      (root && root.getAttribute('data-default-basemap-key')) || '',
+    );
+    var style = basemap ? basemap.url : '';
+    if (basemap && styleCore) {
+      try {
+        style = await styleCore.resolveStyle(basemap.key, basemap.url);
+      } catch (_err) {
+        style = basemap.url;
+      }
+    }
+    var feature = payload.route;
+    var map = new maplibregl.Map({
+      container: container,
+      style: style,
+      bounds: core.fitBoundsFor(payload.bounds) || undefined,
+      fitBoundsOptions: { padding: FIT_PADDING },
+      maxBounds: core.maxBoundsFor(payload.max_bounds, payload.bounds) || undefined,
+      attributionControl: { compact: true },
+      cooperativeGestures: true,
+    });
+    currentMap = map;
+    // The winter style past the Swiss border, as on /map/: without it a
+    // track in Chamonix or St Anton sits on a blank map. Off the flag, or
+    // with the script absent, the map is the winter style alone.
+    if (typeof self.pwaBeyondSwitzerlandAttach === 'function') {
+      self.pwaBeyondSwitzerlandAttach(map, /** @type {HTMLElement} */ (root));
+    }
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.on('style.load', function () {
+      core.installRoute(map, feature);
+      if (map.getSource(core.CURSOR_SOURCE)) return;
+      map.addSource(core.CURSOR_SOURCE, { type: 'geojson', data: core.cursorSourceData(null) });
+      map.addLayer({
+        id: core.CURSOR_SOURCE,
+        type: 'circle',
+        source: core.CURSOR_SOURCE,
+        paint: {
+          'circle-color': ['coalesce', ['get', 'colour'], self.pwaRouteDrawingCore.ROUTE_LINE_COLOUR],
+          'circle-radius': 6,
+          'circle-stroke-color': CURSOR_HALO,
+          'circle-stroke-width': 2,
+        },
+      });
+    });
+    var onCursor = function (event) {
+      var detail = event.detail || {};
+      var point = core.cursorFeature(feature, typeof detail.index === 'number' ? detail.index : null);
+      var source = map.getSource(core.CURSOR_SOURCE);
+      if (source) source.setData(core.cursorSourceData(point));
+      if (point && !map.getBounds().contains(point.geometry.coordinates)) {
+        map.panTo(point.geometry.coordinates);
+      }
+    };
+    document.addEventListener(core.CURSOR_EVENT, onCursor);
+    teardown.push(function () { document.removeEventListener(core.CURSOR_EVENT, onCursor); });
+  }
+
+  /** Draw whatever the last swap put in the result area. */
+  function drawResult() {
+    clearResult();
+    var payload = core.readPayload(document, 'explorer-payload');
+    if (!payload || !payload.route) return;
+    var profile = document.querySelector('[data-explorer-profile]');
+    var name = document.querySelector('[data-testid="explorer-route-name"]');
+    if (profile) drawProfile(profile, payload.route, name ? name.textContent.trim() : '');
+    var container = document.querySelector('[data-explorer-map]');
+    if (container) drawMap(/** @type {HTMLElement} */ (container), payload);
+  }
+
+  /** Bind the page, once. */
+  function init() {
+    var form = document.querySelector('[data-explorer-form]');
+    if (form) bindDropZone(/** @type {HTMLFormElement} */ (form));
+    var result = document.querySelector('[data-explorer-result]');
+    if (result) {
+      result.addEventListener('htmx:beforeSwap', allowErrorSwap);
+      result.addEventListener('htmx:afterSettle', drawResult);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

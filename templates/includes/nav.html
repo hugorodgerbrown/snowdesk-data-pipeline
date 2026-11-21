@@ -75,12 +75,23 @@ back_label : str, optional
 season_trigger : bool, optional
     When truthy, a labelled "CALENDAR" button is rendered right-aligned: it
     opens the bulletin page's danger calendar (season_header's dict).
+explorer : bool, optional
+    SNOW-1540: the GPX Explorer's header, at gpx.snowdesk.info. The same row,
+    at the same height, so nothing jumps between the two sites; the
+    wordmark reads "GPX by Snowdesk" and links to ``explorer_href``. The
+    right-hand area (the sync badge, the network menu, the account and
+    admin menus) and its script are left out: they resolve the main site's
+    URL names, which the explorer's URL conf does not have, and belong to
+    the main site's app. SNOW-1541 brings the avatar back.
+explorer_href : str, optional
+    With ``explorer``, where the wordmark links to: the explorer's landing.
 
 Usage
 -----
     {% include "includes/nav.html" %}
     {% include "includes/nav.html" with back_url="/" back_label="Map" %}
     {% include "includes/nav.html" with back_url=map_url back_label="Map" season_trigger=True %}
+    {% include "includes/nav.html" with explorer=True explorer_href="/" %}
 {% endcomment %}
 {% load i18n %}
 {% load accounts_tags %}
@@ -125,11 +136,16 @@ Usage
         get it too since the launch opened every feature to everyone
         (15 Nov 2026), at the cost of one waffle lookup per page.
         {% endcomment %}
-        {% map_3d_view_enabled as wears_specs %}
-        {% if wears_specs %}
-            {% include "includes/_nav_wordmark.html" with wears_specs=True %}
+        {% if explorer %}
+            {% trans "GPX by" context "the GPX Explorer's wordmark: GPX by Snowdesk" as explorer_prefix %}
+            {% include "includes/_nav_wordmark.html" with brand_prefix=explorer_prefix brand_href=explorer_href %}
         {% else %}
-            {% include "includes/_nav_wordmark.html" %}
+            {% map_3d_view_enabled as wears_specs %}
+            {% if wears_specs %}
+                {% include "includes/_nav_wordmark.html" with wears_specs=True %}
+            {% else %}
+                {% include "includes/_nav_wordmark.html" %}
+            {% endif %}
         {% endif %}
         {% if season_trigger %}
             <button
@@ -150,20 +166,21 @@ Usage
         {# only — it was removed from the header to declutter the nav bar.         #}
         {# SNOW-1471: #nav-controls is where tests/map/test_map_help_mode.py #}
         {# looks for the header controls help mode on the map must name.    #}
-        <div id="nav-controls" class="flex items-center gap-2 {% if not season_trigger %}ml-auto{% endif %}">
-            {# SNOW-376: mutation-queue sync badge. Hidden by default;             #}
-            {# static/js/mutation_queue.js reveals it with the live non-"failed"   #}
-            {# queue:mutations count, and swaps the colour to the status-error     #}
-            {# tokens when any row has permanently failed.                        #}
-            {# SNOW-445: the pill carries only `hidden` at rest — `inline-flex` is  #}
-            {# added by mutation_queue.js when it has a count, so an empty          #}
-            {# (count-zero) badge never leaks a stray pill between the nav links.   #}
-            <span
-                data-sync-badge
-                data-testid="mutation-queue-badge"
-                class="hidden items-center rounded-pill border border-border bg-tag px-2 py-0.5 font-mono text-caption text-text-3"
-            ></span>
-            {% comment %}
+        {% if not explorer %}
+            <div id="nav-controls" class="flex items-center gap-2 {% if not season_trigger %}ml-auto{% endif %}">
+                {# SNOW-376: mutation-queue sync badge. Hidden by default;             #}
+                {# static/js/mutation_queue.js reveals it with the live non-"failed"   #}
+                {# queue:mutations count, and swaps the colour to the status-error     #}
+                {# tokens when any row has permanently failed.                        #}
+                {# SNOW-445: the pill carries only `hidden` at rest — `inline-flex` is  #}
+                {# added by mutation_queue.js when it has a count, so an empty          #}
+                {# (count-zero) badge never leaks a stray pill between the nav links.   #}
+                <span
+                    data-sync-badge
+                    data-testid="mutation-queue-badge"
+                    class="hidden items-center rounded-pill border border-border bg-tag px-2 py-0.5 font-mono text-caption text-text-3"
+                ></span>
+                {% comment %}
                 SNOW-748: the connectivity symbol — the status-bar half of this
                 feature's model, which is a phone's aeroplane mode.
 
@@ -235,24 +252,24 @@ Usage
                 a test (and a reader in DevTools) can ask the symbol what it is
                 showing without inferring it from which child span carries a
                 class.
-            {% endcomment %}
-            <details class="relative" data-network-panel>
-                <summary
-                    id="network-indicator-toggle"
-                    data-network-indicator
-                    data-network-state="online"
-                    data-testid="network-indicator"
-                    aria-expanded="false"
-                    aria-controls="pwa-connection-panel"
-                    class="relative inline-flex items-center justify-center gap-0.5 h-7 px-1 rounded-full hover:bg-tag focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden"
-                >
-                    <span data-role="network-online-icon" class="text-sync-ok">
-                        {% include "includes/_icon_wifi.html" with size=15 only %}
-                    </span>
-                    <span data-role="network-offline-icon" class="hidden text-sync-off">
-                        {% include "includes/_icon_wifi_off.html" with size=15 only %}
-                    </span>
-                    {% comment %}
+                {% endcomment %}
+                <details class="relative" data-network-panel>
+                    <summary
+                        id="network-indicator-toggle"
+                        data-network-indicator
+                        data-network-state="online"
+                        data-testid="network-indicator"
+                        aria-expanded="false"
+                        aria-controls="pwa-connection-panel"
+                        class="relative inline-flex items-center justify-center gap-0.5 h-7 px-1 rounded-full hover:bg-tag focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                    >
+                        <span data-role="network-online-icon" class="text-sync-ok">
+                            {% include "includes/_icon_wifi.html" with size=15 only %}
+                        </span>
+                        <span data-role="network-offline-icon" class="hidden text-sync-off">
+                            {% include "includes/_icon_wifi_off.html" with size=15 only %}
+                        </span>
+                        {% comment %}
                         SNOW-921: the traffic pair. One mark, two
                         orientations — up for "a request went out", down for
                         "a response came back" — set shoulder to shoulder
@@ -296,66 +313,66 @@ Usage
                         all for the same reason — their stagger and overlap
                         are in that file too, next to the colour they are
                         offsetting against, rather than split across two.
-                    {% endcomment %}
-                    <span data-traffic-arrows class="inline-flex items-center" aria-hidden="true">
-                        <span data-traffic-arrow="up">
-                            {% include "includes/_icon_traffic_arrow.html" with size=12 only %}
+                        {% endcomment %}
+                        <span data-traffic-arrows class="inline-flex items-center" aria-hidden="true">
+                            <span data-traffic-arrow="up">
+                                {% include "includes/_icon_traffic_arrow.html" with size=12 only %}
+                            </span>
+                            <span data-traffic-arrow="down">
+                                {% include "includes/_icon_traffic_arrow.html" with size=12 svg_class="rotate-180" only %}
+                            </span>
                         </span>
-                        <span data-traffic-arrow="down">
-                            {% include "includes/_icon_traffic_arrow.html" with size=12 svg_class="rotate-180" only %}
-                        </span>
-                    </span>
-                    <span
-                        data-role="network-name-online"
-                        class="sr-only"
-                    >{% trans "Network menu: using the network" %}</span>
-                    <span
-                        data-role="network-name-offline"
-                        class="sr-only hidden"
-                    >{% trans "Network menu: offline" %}</span>
-                </summary>
-                {% include "includes/_connection_panel.html" %}
-            </details>
-            {% if request.user.is_authenticated %}
-                {# ── Subscriber avatar dropdown ── #}
-                {# SNOW-616: a native <details> disclosure, not a scripted one. #}
-                {# Sign out lives in here and is the one control a user must    #}
-                {# be able to reach without JavaScript — ending a session on a  #}
-                {# shared or borrowed device is core, not an enhancement. The   #}
-                {# script below now only ADDS click-outside and Escape; open    #}
-                {# and close work without it. `list-none` plus the marker rule  #}
-                {# suppress the default disclosure triangle.                    #}
-                <details class="relative" data-subscriber-menu>
-                    <summary
-                        id="subscriber-menu-toggle"
-                        class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-text-3/15 hover:bg-text-3/25 text-text-1 text-xs font-semibold transition-colors cursor-pointer list-none [&::-webkit-details-marker]:hidden"
-                        aria-haspopup="menu"
-                        aria-controls="subscriber-menu"
-                        aria-label='{% trans "Account menu" %}'
-                    >
-                        {{ request.user.email|first|upper }}
+                        <span
+                            data-role="network-name-online"
+                            class="sr-only"
+                        >{% trans "Network menu: using the network" %}</span>
+                        <span
+                            data-role="network-name-offline"
+                            class="sr-only hidden"
+                        >{% trans "Network menu: offline" %}</span>
                     </summary>
-                    <div
-                        id="subscriber-menu"
-                        role="menu"
-                        class="absolute right-0 top-full mt-1.5 min-w-[200px] rounded-card border border-border bg-card shadow-md py-1.5 z-50"
-                    >
-                        {# SNOW-921: the "Offline mode" switch used to open this   #}
-                        {# menu, in its own section above a rule. It has moved into #}
-                        {# the network menu the header symbol opens                 #}
-                        {# (includes/_connection_panel.html) — the surface that      #}
-                        {# already reports the state it sets, and the one every      #}
-                        {# viewer can reach. The consequence worth recording: the    #}
-                        {# mode is a device preference held in IndexedDB and         #}
-                        {# enforced by the service worker, so choosing it is no      #}
-                        {# longer signed-in only. What is left here is account       #}
-                        {# machinery, which is what this menu is for.                #}
-                        {#                                                           #}
-                        {# The rule that section sat above went with it. A divider   #}
-                        {# separates two groups; with the switch gone it had nothing #}
-                        {# on one side of it and drew a line across the top of the   #}
-                        {# open dropdown.                                            #}
-                        {% comment %}
+                    {% include "includes/_connection_panel.html" %}
+                </details>
+                {% if request.user.is_authenticated %}
+                    {# ── Subscriber avatar dropdown ── #}
+                    {# SNOW-616: a native <details> disclosure, not a scripted one. #}
+                    {# Sign out lives in here and is the one control a user must    #}
+                    {# be able to reach without JavaScript — ending a session on a  #}
+                    {# shared or borrowed device is core, not an enhancement. The   #}
+                    {# script below now only ADDS click-outside and Escape; open    #}
+                    {# and close work without it. `list-none` plus the marker rule  #}
+                    {# suppress the default disclosure triangle.                    #}
+                    <details class="relative" data-subscriber-menu>
+                        <summary
+                            id="subscriber-menu-toggle"
+                            class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-text-3/15 hover:bg-text-3/25 text-text-1 text-xs font-semibold transition-colors cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                            aria-haspopup="menu"
+                            aria-controls="subscriber-menu"
+                            aria-label='{% trans "Account menu" %}'
+                        >
+                            {{ request.user.email|first|upper }}
+                        </summary>
+                        <div
+                            id="subscriber-menu"
+                            role="menu"
+                            class="absolute right-0 top-full mt-1.5 min-w-[200px] rounded-card border border-border bg-card shadow-md py-1.5 z-50"
+                        >
+                            {# SNOW-921: the "Offline mode" switch used to open this   #}
+                            {# menu, in its own section above a rule. It has moved into #}
+                            {# the network menu the header symbol opens                 #}
+                            {# (includes/_connection_panel.html) — the surface that      #}
+                            {# already reports the state it sets, and the one every      #}
+                            {# viewer can reach. The consequence worth recording: the    #}
+                            {# mode is a device preference held in IndexedDB and         #}
+                            {# enforced by the service worker, so choosing it is no      #}
+                            {# longer signed-in only. What is left here is account       #}
+                            {# machinery, which is what this menu is for.                #}
+                            {#                                                           #}
+                            {# The rule that section sat above went with it. A divider   #}
+                            {# separates two groups; with the switch gone it had nothing #}
+                            {# on one side of it and drew a line across the top of the   #}
+                            {# open dropdown.                                            #}
+                            {% comment %}
                             SNOW-705: this menu IS the account-area navigation
                             — not a placeholder for one, which is how SNOW-667
                             left the Settings entry below.
@@ -396,8 +413,8 @@ Usage
                             here, Sign out. The nav-is-the-navigation ruling
                             (docs/decisions/account-area-navigation-lives-in-
                             the-nav-menu.md) holds with two entries.
-                        {% endcomment %}
-                        {% comment %}
+                            {% endcomment %}
+                            {% comment %}
                             SNOW-823 adds Trips, taking the menu back to
                             three destinations. That is not a reversal of
                             SNOW-803's removal: what came out were three
@@ -415,162 +432,165 @@ Usage
                             they visit rarely. The rule this menu already
                             states — adding a section is adding one <a> —
                             is what makes this a one-line change.
-                        {% endcomment %}
-                        {# SNOW-1476: the entries live in one partial.                 #}
-                        {# The installed phone app keeps this menu in its header.    #}
-                        {% include "includes/_account_menu_items.html" %}
-                    </div>
-                </details>
-            {% else %}
-                {% comment %}
+                            {% endcomment %}
+                            {# SNOW-1476: the entries live in one partial.                 #}
+                            {# The installed phone app keeps this menu in its header.    #}
+                            {% include "includes/_account_menu_items.html" %}
+                        </div>
+                    </details>
+                {% else %}
+                    {% comment %}
                     `?next=` returns the visitor to the page they were on
                     after signing in (SNOW-825/826) — the tag reads the
                     request, and sign-in validates the value through
                     apps.accounts.redirects.safe_next before honouring it.
-                {% endcomment %}
-                {% trans "Sign in" as sign_in_label %}
-                {% sign_in_href as nav_sign_in_href %}
-                {# SNOW-1471: the id is what map help mode names it by. #}
-                {% include "includes/_button.html" with label=sign_in_label href=nav_sign_in_href variant="primary" size="compact" button_id="nav-sign-in" %}
-            {% endif %}
+                    {% endcomment %}
+                    {% trans "Sign in" as sign_in_label %}
+                    {% sign_in_href as nav_sign_in_href %}
+                    {# SNOW-1471: the id is what map help mode names it by. #}
+                    {% include "includes/_button.html" with label=sign_in_label href=nav_sign_in_href variant="primary" size="compact" button_id="nav-sign-in" %}
+                {% endif %}
 
-            {% if request.user.is_staff %}
-                {# ── Staff admin dropdown (cog icon) ── #}
-                {# Same native disclosure as the account menu above (SNOW-616), #}
-                {# for consistency rather than necessity — every destination in #}
-                {# here is also a plain URL.                                    #}
-                <details class="relative" data-admin-menu>
-                    <summary
-                        id="admin-menu-toggle"
-                        class="inline-flex items-center justify-center w-7 h-7 rounded-full text-text-3 hover:text-text-1 hover:bg-text-3/15 transition-colors cursor-pointer list-none [&::-webkit-details-marker]:hidden"
-                        aria-haspopup="menu"
-                        aria-controls="admin-menu"
-                        aria-label='{% trans "Admin menu" %}'
-                    >
-                        <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true"
+                {% if request.user.is_staff %}
+                    {# ── Staff admin dropdown (cog icon) ── #}
+                    {# Same native disclosure as the account menu above (SNOW-616), #}
+                    {# for consistency rather than necessity — every destination in #}
+                    {# here is also a plain URL.                                    #}
+                    <details class="relative" data-admin-menu>
+                        <summary
+                            id="admin-menu-toggle"
+                            class="inline-flex items-center justify-center w-7 h-7 rounded-full text-text-3 hover:text-text-1 hover:bg-text-3/15 transition-colors cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                            aria-haspopup="menu"
+                            aria-controls="admin-menu"
+                            aria-label='{% trans "Admin menu" %}'
                         >
-                            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-                            <circle cx="12" cy="12" r="3" />
-                        </svg>
-                    </summary>
-                    <ul
-                        id="admin-menu"
-                        role="menu"
-                        class="absolute right-0 top-full mt-1.5 min-w-[180px] rounded-card border border-border bg-card shadow-md py-1.5 z-50"
-                    >
-                        <li role="none">
-                            <a
-                                role="menuitem"
-                                href="{% url 'public:components_index' %}"
-                                class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                            <svg
+                                width="15"
+                                height="15"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
                             >
-                                {% trans "Component library" %}
-                            </a>
-                        </li>
-                        <li role="none">
-                            <a
-                                role="menuitem"
-                                href="{% url 'public:push_demo' %}"
-                                class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
-                            >
-                                {% trans "Push demo" %}
-                            </a>
-                        </li>
-                        {# SNOW-755: one item per editable estate. "Edit map" #}
-                        {# was a single hardcoded ?edit=resorts link, which    #}
-                        {# left the locations editor with no way in at all.    #}
-                        <li role="none">
-                            <a
-                                role="menuitem"
-                                href="{% url 'public:map' %}?edit=resorts"
-                                class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
-                            >
-                                {% trans "Edit resorts" %}
-                            </a>
-                        </li>
-                        <li role="none">
-                            <a
-                                role="menuitem"
-                                href="{% url 'public:map' %}?edit=locations"
-                                class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
-                            >
-                                {% trans "Edit locations" %}
-                            </a>
-                        </li>
-                        <li role="none">
-                            <a
-                                role="menuitem"
-                                href="{% url 'admin:index' %}"
-                                class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
-                            >
-                                {% trans "Django admin" %}
-                            </a>
-                        </li>
-                    </ul>
-                </details>
-            {% endif %}
-        </div>
+                                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                        </summary>
+                        <ul
+                            id="admin-menu"
+                            role="menu"
+                            class="absolute right-0 top-full mt-1.5 min-w-[180px] rounded-card border border-border bg-card shadow-md py-1.5 z-50"
+                        >
+                            <li role="none">
+                                <a
+                                    role="menuitem"
+                                    href="{% url 'public:components_index' %}"
+                                    class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                                >
+                                    {% trans "Component library" %}
+                                </a>
+                            </li>
+                            <li role="none">
+                                <a
+                                    role="menuitem"
+                                    href="{% url 'public:push_demo' %}"
+                                    class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                                >
+                                    {% trans "Push demo" %}
+                                </a>
+                            </li>
+                            {# SNOW-755: one item per editable estate. "Edit map" #}
+                            {# was a single hardcoded ?edit=resorts link, which    #}
+                            {# left the locations editor with no way in at all.    #}
+                            <li role="none">
+                                <a
+                                    role="menuitem"
+                                    href="{% url 'public:map' %}?edit=resorts"
+                                    class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                                >
+                                    {% trans "Edit resorts" %}
+                                </a>
+                            </li>
+                            <li role="none">
+                                <a
+                                    role="menuitem"
+                                    href="{% url 'public:map' %}?edit=locations"
+                                    class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                                >
+                                    {% trans "Edit locations" %}
+                                </a>
+                            </li>
+                            <li role="none">
+                                <a
+                                    role="menuitem"
+                                    href="{% url 'admin:index' %}"
+                                    class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                                >
+                                    {% trans "Django admin" %}
+                                </a>
+                            </li>
+                        </ul>
+                    </details>
+                {% endif %}
+            </div>
+        {% endif %}
         {# /right-side wrapper #}
     </div>
 </nav>
-{# SNOW-616: enhancement only. All three menus are <details> elements, so  #}
-{# opening, closing, Enter/Space and focus all work with this script       #}
-{# absent — which is what makes sign out reachable without JavaScript.     #}
-{# What is added here is the behaviours <details> does not give you:       #}
-{# click-outside to close, Escape to close and return focus, and an        #}
-{# explicit in-panel close control. All are conveniences; none is          #}
-{# load-bearing.                                                           #}
-{#                                                                         #}
-{# SNOW-748 added the third caller — the network menu — and with it        #}
-{# [data-disclosure-close], the optional control inside a panel that       #}
-{# closes its own disclosure. A popover with no menu items needs a visible #}
-{# way out that is not "press the thing that opened me": the account and   #}
-{# admin menus close when you pick an entry, and an information panel has  #}
-{# none to pick. Handled here rather than in static/js/pwa_offline.js so   #}
-{# one mechanism owns every way this header's disclosures close — and      #}
-{# SNOW-921 made that literal, binding every such control rather than the  #}
-{# first one found.                                                        #}
-<script nonce="{{ request.csp_nonce }}">
-    (function () {
-        function enhanceDisclosure(wrapperAttr, toggleId) {
-            var details = document.querySelector('[' + wrapperAttr + ']');
-            if (!details) return;
-            var toggle = document.getElementById(toggleId);
-            if (!toggle) return;
-            document.addEventListener('click', function (e) {
-                if (!details.open) return;
-                if (details.contains(e.target)) return;
-                details.open = false;
-            });
-            window.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape' && details.open) {
+{% if not explorer %}
+    {# SNOW-616: enhancement only. All three menus are <details> elements, so  #}
+    {# opening, closing, Enter/Space and focus all work with this script       #}
+    {# absent — which is what makes sign out reachable without JavaScript.     #}
+    {# What is added here is the behaviours <details> does not give you:       #}
+    {# click-outside to close, Escape to close and return focus, and an        #}
+    {# explicit in-panel close control. All are conveniences; none is          #}
+    {# load-bearing.                                                           #}
+    {#                                                                         #}
+    {# SNOW-748 added the third caller — the network menu — and with it        #}
+    {# [data-disclosure-close], the optional control inside a panel that       #}
+    {# closes its own disclosure. A popover with no menu items needs a visible #}
+    {# way out that is not "press the thing that opened me": the account and   #}
+    {# admin menus close when you pick an entry, and an information panel has  #}
+    {# none to pick. Handled here rather than in static/js/pwa_offline.js so   #}
+    {# one mechanism owns every way this header's disclosures close — and      #}
+    {# SNOW-921 made that literal, binding every such control rather than the  #}
+    {# first one found.                                                        #}
+    <script nonce="{{ request.csp_nonce }}">
+        (function () {
+            function enhanceDisclosure(wrapperAttr, toggleId) {
+                var details = document.querySelector('[' + wrapperAttr + ']');
+                if (!details) return;
+                var toggle = document.getElementById(toggleId);
+                if (!toggle) return;
+                document.addEventListener('click', function (e) {
+                    if (!details.open) return;
+                    if (details.contains(e.target)) return;
                     details.open = false;
-                    toggle.focus();
-                }
-            });
-            // SNOW-921: querySelectorAll, not querySelector. The network
-            // menu has two of these now — the "×" in its header and the
-            // "Debug log" row, which shuts the menu on its way to opening
-            // the trace panel underneath it — and the singular form bound
-            // only the first one in document order.
-            details.querySelectorAll('[data-disclosure-close]').forEach(function (closer) {
-                closer.addEventListener('click', function () {
-                    details.open = false;
-                    toggle.focus();
                 });
-            });
-        }
-        enhanceDisclosure('data-subscriber-menu', 'subscriber-menu-toggle');
-        enhanceDisclosure('data-admin-menu', 'admin-menu-toggle');
-        enhanceDisclosure('data-network-panel', 'network-indicator-toggle');
-    })();
-</script>
+                window.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape' && details.open) {
+                        details.open = false;
+                        toggle.focus();
+                    }
+                });
+                // SNOW-921: querySelectorAll, not querySelector. The network
+                // menu has two of these now — the "×" in its header and the
+                // "Debug log" row, which shuts the menu on its way to opening
+                // the trace panel underneath it — and the singular form bound
+                // only the first one in document order.
+                details.querySelectorAll('[data-disclosure-close]').forEach(function (closer) {
+                    closer.addEventListener('click', function () {
+                        details.open = false;
+                        toggle.focus();
+                    });
+                });
+            }
+            enhanceDisclosure('data-subscriber-menu', 'subscriber-menu-toggle');
+            enhanceDisclosure('data-admin-menu', 'admin-menu-toggle');
+            enhanceDisclosure('data-network-panel', 'network-indicator-toggle');
+        })();
+    </script>
+{% endif %}

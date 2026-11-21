@@ -90,6 +90,11 @@ GOAL_EVENTS: frozenset[str] = frozenset(
         "map.resort_guide.exited",
         "map.resort_guide.finished",
         "map.resort_guide.pinned",
+        # SNOW-1540: the GPX Explorer's two goals, sent to its own fivebar
+        # site (EXPLORER_FIVEBAR_DOMAIN) through ``send``'s ``domain``: a
+        # file analysed, and the way on to Snowdesk's map taken.
+        "explorer.uploaded",
+        "explorer.cta_clicked",
     }
 )
 
@@ -210,24 +215,33 @@ def send(
     distinct_id: str,
     properties: dict[str, object],
     page: str = "/",
+    *,
+    domain: str | None = None,
 ) -> None:
     """Send one goal event to fivebar, in the background.
 
-    No-op when the event is not in ``GOAL_EVENTS`` or when ``FIVEBAR_TOKEN``
-    or ``FIVEBAR_DOMAIN`` is unset. Dropped, with a WARNING, when
-    ``_MAX_PENDING`` sends are already waiting.
+    No-op when the event is not in ``GOAL_EVENTS``, when ``FIVEBAR_TOKEN``
+    is unset, or when the site — ``domain``, else ``FIVEBAR_DOMAIN`` — is
+    empty. Dropped, with a WARNING, when ``_MAX_PENDING`` sends are already
+    waiting.
 
     Args:
         event: The event name; becomes the fivebar goal's name.
         distinct_id: The caller's identifier, sent as fivebar's ``id``.
         properties: Event properties (already PII-checked).
         page: The route pattern the event happened on (``page_of``).
+        domain: The fivebar site to send to, when it is not
+            ``FIVEBAR_DOMAIN``: the GPX Explorer passes its own
+            (``EXPLORER_FIVEBAR_DOMAIN``, SNOW-1540). None, the default,
+            sends to ``FIVEBAR_DOMAIN``.
 
     """
     if event not in GOAL_EVENTS:
         return
     token = (getattr(settings, "FIVEBAR_TOKEN", "") or "").strip()
-    domain = (getattr(settings, "FIVEBAR_DOMAIN", "") or "").strip()
+    if domain is None:
+        domain = getattr(settings, "FIVEBAR_DOMAIN", "") or ""
+    domain = domain.strip()
     if not token or not domain:
         logger.debug("fivebar no-op (FIVEBAR_TOKEN/DOMAIN unset): event=%s", event)
         return
