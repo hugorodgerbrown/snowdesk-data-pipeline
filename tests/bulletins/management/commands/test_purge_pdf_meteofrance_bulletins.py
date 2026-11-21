@@ -100,9 +100,7 @@ def test_a_sibling_with_an_outdated_render_model_is_unpaired() -> None:
     """The walk counts a row whose XML sibling the ratings skip as unpaired."""
     xml = store(xml_caaml())
     store(pdf_caaml())
-    Bulletin.objects.filter(bulletin_id=xml.bulletin_id).update(
-        render_model_version=0
-    )
+    Bulletin.objects.filter(bulletin_id=xml.bulletin_id).update(render_model_version=0)
 
     out = _run("--commit")
 
