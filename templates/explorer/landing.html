@@ -29,7 +29,7 @@ Context:
 {% load i18n static %}
 {% block page_meta %}
     {% trans "GPX Explorer by Snowdesk" as page_title %}
-    {% trans "Drop a GPX file to see it on Snowdesk's Alps map, with its elevation profile. No account, and nothing is stored." as page_description %}
+    {% trans "Drop a GPX file to see it on Snowdesk's Alps map, with its elevation profile. No account needed." as page_description %}
     {% include "includes/_page_meta.html" with title=page_title description=page_description url=canonical_url %}
 {% endblock page_meta %}
 {% block extra_head %}
@@ -69,7 +69,7 @@ Context:
                 </span>
                 <span class="text-summary text-text-2">
                     {% blocktrans trimmed %}
-                        Up to {{ max_upload_mb }} MB. No account needed, and nothing is stored.
+                        Up to {{ max_upload_mb }} MB. No account needed.
                     {% endblocktrans %}
                 </span>
                 <input
