@@ -229,8 +229,8 @@ class Route(BaseModel):
         element was kept: the file is not stored, so it cannot be backfilled.
         """
 
-        TRK = "trk", "Track (<trk>)"
-        RTE = "rte", "Route (<rte>)"
+        TRK = "TRK", "Track (<trk>)"
+        RTE = "RTE", "Route (<rte>)"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -220,7 +220,7 @@ class TestClaimRouteShare:
         copy = claim_route_share(UserFactory.create(), share.token)
         copy.refresh_from_db()
 
-        assert copy.gpx_element == "rte"
+        assert copy.gpx_element == "RTE"
         assert copy.gpx_creator == "Garmin"
 
     def test_a_timed_route_s_copy_keeps_its_times_and_pauses(self) -> None:

@@ -35,7 +35,7 @@ class Migration(migrations.Migration):
             name="gpx_element",
             field=models.CharField(
                 blank=True,
-                choices=[("trk", "Track (<trk>)"), ("rte", "Route (<rte>)")],
+                choices=[("TRK", "Track (<trk>)"), ("RTE", "Route (<rte>)")],
                 default="",
                 help_text="Which GPX element the points came from: trk, a recorded track, or rte, a planned route (SNOW-1537). Blank for a drawn or SAC route, and for an upload from before it was kept, which the panel labels Recorded.",
                 max_length=3,

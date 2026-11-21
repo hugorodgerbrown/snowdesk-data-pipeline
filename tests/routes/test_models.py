@@ -170,7 +170,7 @@ class TestRouteProvenance:
 
     def test_the_element_choices_are_trk_and_rte(self) -> None:
         """The two GPX elements a route can come from."""
-        assert Route.GpxElement.values == ["trk", "rte"]
+        assert Route.GpxElement.values == ["TRK", "RTE"]
 
 
 @pytest.mark.django_db

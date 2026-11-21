@@ -1334,11 +1334,11 @@ class TestRoutesGeojsonShape:
     @pytest.mark.parametrize(
         ("source", "element", "creator", "expected"),
         [
-            ("GPX", "trk", "Suunto", {"kind": "recorded", "creator": "Suunto"}),
-            ("GPX", "trk", "", {"kind": "recorded", "creator": ""}),
+            ("GPX", "TRK", "Suunto", {"kind": "recorded", "creator": "Suunto"}),
+            ("GPX", "TRK", "", {"kind": "recorded", "creator": ""}),
             # Uploaded before the element was kept: labelled Recorded.
             ("GPX", "", "Garmin", {"kind": "recorded", "creator": "Garmin"}),
-            ("GPX", "rte", "Komoot", {"kind": "uploaded", "creator": ""}),
+            ("GPX", "RTE", "Komoot", {"kind": "uploaded", "creator": ""}),
             ("DRAWN", "", "", {"kind": "drawn", "creator": ""}),
             ("SKI_TOUR", "", "", {"kind": "sac", "creator": ""}),
         ],
