@@ -23,6 +23,12 @@
  * index to null, which takes this header back to unlit.
  * Escape does the same (route_rail.js). The panel's × closes the route.
  *
+ * ONE SLOT, FOUR STATES (SNOW-1537). The card's
+ * `data-route-point-card-state` says which it shows: `unlit`, `terrain`,
+ * `lift` or `stop`. The lift and stop cards sit over the terrain parts,
+ * which go invisible, so the slot keeps one height. A selected stop wins
+ * over the lift or terrain at its segment.
+ *
  * Depends on i18n_strings.js, route_slope_core.js, aspect_wheel_core.js
  * and route_point_card_core.js, loaded before it.
  *
@@ -32,6 +38,11 @@
  *              — follow one route's cursor, showing the header for a point;
  *                inside one of `lifts` (route_lifts_core.js's `ranges`)
  *                the lift card instead (SNOW-994)
+ *   selectStop(stop, index) / selectStop(null)
+ *              — show the stop card for a stop the profile's pause mark
+ *                selected, moving the cursor to its segment `index`; null
+ *                gives the slot back to the point (SNOW-1537). Any later
+ *                move of the cursor elsewhere clears the stop too
  *   detach()   — stop following and show the header unlit
  *   element    — the header itself
  */
@@ -95,6 +106,8 @@
     'lift-metres': '%(value)s m',
     'lift-rise': '%(bottom)s → %(top)s',
     'lift-duration': '%(hours)sh%(minutes)sm',
+    stop: 'Stop',
+    'stop-duration': '%(hours)sh%(minutes)sm',
   });
 
   var wheelEl = card.querySelector('[data-route-point-card-wheel]');
@@ -106,6 +119,12 @@
   var liftEl = /** @type {HTMLElement|null} */ (card.querySelector('[data-route-point-card-lift]'));
   var liftTitleEl = card.querySelector('[data-route-point-card-lift-title]');
   var liftDetailEl = card.querySelector('[data-route-point-card-lift-detail]');
+  // SNOW-1537: the stop card, in the same slot.
+  var stopEl = /** @type {HTMLElement|null} */ (card.querySelector('[data-route-point-card-stop]'));
+  var stopTitleEl = card.querySelector('[data-route-point-card-stop-title]');
+  var stopDetailEl = card.querySelector('[data-route-point-card-stop-detail]');
+  /** The stop selected on the profile, with its segment, or null. */
+  var selected = null;
 
   /** The open route's cursor, or null while detached. */
   var cursor = null;
@@ -134,29 +153,62 @@
   var UNLIT_STATE = Object.freeze({ track: [], gradeDeg: null, prev: null, next: null, terrain: { kind: 'flat' } });
 
   /**
-   * Show the lift card over the terrain parts, or put the terrain back.
+   * Show the lift or the stop card over the terrain parts, or put the
+   * terrain back.
    *
    * The terrain parts go `invisible`, not hidden, so the slot keeps their
-   * height and the sheet does not jump as the point crosses a station.
+   * height and the sheet does not jump as the point crosses a station or
+   * a stop is selected.
    *
-   * @param {?{title: string, detail: string}} words The lift card's lines,
-   *   or null for the terrain card.
+   * @param {string} state `unlit`, `terrain`, `lift` or `stop`.
+   * @param {?{title: string, detail: string}} [words] The lift or stop
+   *   card's lines.
    */
-  function showLift(words) {
-    var onLift = words !== null;
+  function showSlot(state, words) {
+    var over = state === 'lift' || state === 'stop';
+    card.setAttribute('data-route-point-card-state', state);
     [clearEl, terrainEl].forEach(function (el) {
-      if (el) el.classList.toggle('invisible', onLift);
+      if (el) el.classList.toggle('invisible', over);
     });
-    if (clearEl) clearEl.toggleAttribute('aria-hidden', onLift);
-    if (!liftEl) return;
-    liftEl.hidden = !onLift;
-    if (liftTitleEl) liftTitleEl.textContent = onLift ? words.title : '';
-    if (liftDetailEl) liftDetailEl.textContent = onLift ? words.detail : '';
+    if (clearEl) clearEl.toggleAttribute('aria-hidden', over);
+    fillOver(liftEl, liftTitleEl, liftDetailEl, state === 'lift' ? words : null);
+    fillOver(stopEl, stopTitleEl, stopDetailEl, state === 'stop' ? words : null);
+  }
+
+  /**
+   * Fill one card that stands over the terrain parts, or empty and hide it.
+   *
+   * @param {?HTMLElement} el The card.
+   * @param {?Element} titleEl Its first line.
+   * @param {?Element} detailEl Its second.
+   * @param {?{title: string, detail: string}} [words] Its lines, or null.
+   */
+  function fillOver(el, titleEl, detailEl, words) {
+    if (!el) return;
+    el.hidden = !words;
+    if (titleEl) titleEl.textContent = words ? words.title : '';
+    if (detailEl) detailEl.textContent = words ? words.detail : '';
+  }
+
+  /**
+   * The stop card's lines for one stop: "Stop", and how long it lasted in
+   * the shared duration rule (SNOW-1537).
+   *
+   * @param {{duration_s?: number}} stop The stop.
+   * @returns {{title: string, detail: string}}
+   */
+  function stopWords(stop) {
+    var railCore = self.pwaRouteRailCore;
+    var duration = railCore ? railCore.formatDuration(stop.duration_s) : null;
+    return {
+      title: STRINGS.stop,
+      detail: duration ? self.pwaStrings.interpolate(STRINGS['stop-duration'], duration) : '',
+    };
   }
 
   /** Show the header unlit: no point is placed. */
   function clear() {
-    showLift(null);
+    showSlot('unlit');
     drawWheel(UNLIT_STATE, '');
     headlineEl.textContent = STRINGS.empty;
     groundEl.textContent = STRINGS.empty;
@@ -173,20 +225,29 @@
     var core = self.pwaRoutePointCardCore;
     var index = state ? state.index : null;
     if (!core || !route || typeof index !== 'number') {
+      selected = null;
       clear();
+      return;
+    }
+    // SNOW-1537: a stop selected on the profile holds the slot while the
+    // cursor stays on its segment; a move anywhere else lets it go.
+    if (selected && selected.index !== index) selected = null;
+    if (selected) {
+      showSlot('stop', stopWords(selected.stop));
+      if (clearEl) /** @type {HTMLButtonElement} */ (clearEl).disabled = false;
       return;
     }
     // SNOW-994: on a lift ride the card says the lift, and nothing else.
     var liftsCore = self.pwaRouteLiftsCore;
     var lift = liftsCore ? liftsCore.rangeAt(route.lifts, index) : null;
     if (lift) {
-      showLift(core.liftReading(
+      showSlot('lift', core.liftReading(
         lift, route.coordinates, STRINGS, document.documentElement.lang || undefined,
       ));
       if (clearEl) /** @type {HTMLButtonElement} */ (clearEl).disabled = false;
       return;
     }
-    showLift(null);
+    showSlot('terrain');
     var words = core.reading({
       index: index,
       paths: route.paths,
@@ -236,12 +297,35 @@
     paint(cursor.state());
   }
 
+  /**
+   * Select a stop the profile's pause mark was tapped on, or let one go
+   * (SNOW-1537).
+   *
+   * @param {?Object} stop The stop off the route's `timing_summary`, or
+   *   null to give the slot back to the point.
+   * @param {number} [index] The segment it is in, which the cursor moves to.
+   */
+  function selectStop(stop, index) {
+    if (!cursor) return;
+    if (!stop || typeof index !== 'number') {
+      if (!selected) return;
+      selected = null;
+      paint(cursor.state());
+      return;
+    }
+    selected = { stop: stop, index: index };
+    cursor.setIndex(index);
+    // The cursor may already have stood there, and then tells nobody.
+    paint(cursor.state());
+  }
+
   /** Stop following the cursor and show the header unlit. */
   function detach() {
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     cursor = null;
     route = null;
+    selected = null;
     clear();
   }
 
@@ -256,6 +340,7 @@
   window.pwaRoutePointCard = Object.freeze({
     attach: attach,
     detach: detach,
+    selectStop: selectStop,
     element: card,
   });
 }());

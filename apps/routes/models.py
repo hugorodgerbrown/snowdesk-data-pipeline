@@ -128,8 +128,8 @@ class Route(BaseModel):
     ``started_at`` and ``finished_at`` are the first and last track
     point's own ``<time>``, and their span is the tour's **elapsed**
     time — a track paused for lunch or overnight counts the pause.
-    Moving time is worked out from ``timing`` and the lifts, by the lifts
-    and stops work, not stored here.
+    Moving time is worked out on read from ``timing`` and its lifts
+    (``track.timing_summary``, SNOW-1537), not stored here.
     They are null on the same rule as ``ascent_m``: a planned ``<rte>``, a
     planning tool's export, and an unparseable series all mean "we don't
     know", never "instantaneous". The pair is read and validated
@@ -181,6 +181,13 @@ class Route(BaseModel):
     because the module's contract is that a reason is never reduced to a
     null and SNOW-911 and SNOW-839 read the same record.
 
+    ``gpx_element`` and ``gpx_creator`` (SNOW-1537) are the uploaded
+    file's provenance, for the route panel's label: whether its points
+    came from a ``<trk>`` (recorded) or a ``<rte>`` (planned), and the
+    root's ``creator``, the device or app that wrote it. Blank on a drawn
+    or SAC route and on an upload from before they were kept: the file is
+    discarded at upload, so neither can be backfilled.
+
     ``original`` (SNOW-1536) is the route before its owner first removed
     its start or its end in the app. An edit rewrites ``points`` and the
     figures from it; ``original`` keeps what they were, so every later
@@ -213,6 +220,18 @@ class Route(BaseModel):
         # does, and ``ski_tour_uuid`` names the tour it came from.
         SKI_TOUR = "SKI_TOUR", "SAC route"
 
+    class GpxElement(models.TextChoices):
+        """Which element of an uploaded GPX the points came from (SNOW-1537).
+
+        ``TRK`` is a recorded track and ``RTE`` a planned route; the route
+        panel labels one "Recorded" and the other "Uploaded · Planned".
+        Blank on a drawn or SAC route, and on an upload from before the
+        element was kept: the file is not stored, so it cannot be backfilled.
+        """
+
+        TRK = "TRK", "Track (<trk>)"
+        RTE = "RTE", "Route (<rte>)"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -243,6 +262,29 @@ class Route(BaseModel):
             "The SAC tour this route was copied from (SkiTour.source_uuid), "
             "kept so a later correction to the tour can be offered. Null for "
             "every other route."
+        ),
+    )
+    # SNOW-1537: what the uploaded file held, for the route panel's label.
+    gpx_element = models.CharField(
+        max_length=3,
+        choices=GpxElement.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "Which GPX element the points came from: trk, a recorded track, "
+            "or rte, a planned route (SNOW-1537). Blank for a drawn or SAC "
+            "route, and for an upload from before it was kept, which the "
+            "panel labels Recorded."
+        ),
+    )
+    gpx_creator = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=(
+            "The GPX root's creator attribute, the device or app that wrote "
+            "the file, stripped and cut to 64 characters (SNOW-1537). Blank "
+            "when the file names none, and for a drawn or SAC route."
         ),
     )
     source_filename = models.CharField(

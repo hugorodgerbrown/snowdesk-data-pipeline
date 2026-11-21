@@ -672,7 +672,12 @@ class TestTheComponentLibraryVariant:
 
 
 # The edit panel's own markup, inside the rail.
-_EDIT_RE = re.compile(r"<div\s+data-route-edit\b.*?</template>", re.S)
+# Through its own strings template: its profile carries one too, the
+# pause mark's (SNOW-1537).
+_EDIT_RE = re.compile(
+    r"<div\s+data-route-edit\b.*?id=\"route-edit-strings-template\".*?</template>",
+    re.S,
+)
 
 
 @pytest.mark.django_db
@@ -769,3 +774,127 @@ class TestEditRoute:
         assert not re.search(r"<div\s+data-route-edit\s+hidden", panel)
         assert "hidden" not in chip[: chip.index(">")]
         assert "Snapped to the top of the climb" in chip
+
+
+def _text(html: str) -> str:
+    """Return an HTML fragment's text with its whitespace collapsed."""
+    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+
+
+@pytest.mark.django_db
+class TestTheTimeLineAndTheEyebrow:
+    """SNOW-1537: the kind line, and the time moved to a Time line."""
+
+    def test_the_time_line_ships_hidden_under_the_profile(self, client: Client) -> None:
+        """Empty and hidden until route_rail.js fills it, above the hint."""
+        rail = _rail(_home(client))
+        line = re.search(r"<p\b[^>]*data-route-time-line\b[^>]*>", rail)
+
+        assert line is not None
+        assert re.search(r"\shidden\s", line.group(0))
+        assert (
+            rail.index("data-route-rail-lane")
+            < rail.index("data-route-time-line")
+            < rail.index("data-route-rail-hint")
+        )
+
+    def test_the_eyebrow_and_time_strings_are_rendered(self, client: Client) -> None:
+        """Every label route_rail.js writes is in the strings template."""
+        rail = _rail(_home(client))
+        strings = {
+            key: " ".join(value.split())
+            for key, value in re.findall(
+                r'data-string="((?:eyebrow|time)-[^"]+)"\s*>(.*?)</span>', rail, re.S
+            )
+        }
+
+        assert strings == {
+            "eyebrow-route": "Route",
+            "eyebrow-recorded": "Recorded",
+            "eyebrow-recorded-by": "Recorded · %(creator)s",
+            "eyebrow-uploaded": "Uploaded · Planned",
+            "eyebrow-sac": "SAC route · Planned",
+            "eyebrow-drawn": "Drawn · Planned",
+            "time-recorded": "%(total)s total · %(moving)s moving",
+            "time-planned": "≈%(estimate)s estimated",
+        }
+
+    def test_the_time_strings_read_as_the_time_line_does(self, client: Client) -> None:
+        """The rail's msgids are _route_time_line.html's, filled the same."""
+        rail = _rail(_home(client))
+        strings = dict(
+            re.findall(r'data-string="(time-[^"]+)"\s*>(.*?)</span>', rail, re.S)
+        )
+        recorded = render_to_string(
+            "includes/_route_time_line.html", {"total": "4h25m", "moving": "2h11m"}
+        )
+        planned = render_to_string(
+            "includes/_route_time_line.html", {"estimate": "5h30m"}
+        )
+
+        filled = " ".join(strings["time-recorded"].split()) % {
+            "total": "4h25m",
+            "moving": "2h11m",
+        }
+        assert filled in _text(recorded)
+        estimate = " ".join(strings["time-planned"].split()) % {"estimate": "5h30m"}
+        assert estimate in _text(planned)
+
+    def test_the_subtitle_strings_still_carry_the_list_s_time(
+        self, client: Client
+    ) -> None:
+        """The routes list's row keeps its duration; only the rail drops it."""
+        user = UserFactory.create()
+        route = RouteFactory.create(
+            user=user,
+            started_at=datetime(2026, 2, 1, 8, 0, tzinfo=UTC),
+            finished_at=datetime(2026, 2, 1, 10, 51, tzinfo=UTC),
+        )
+        row = render_to_string("routes/partials/_route.html", {"route": route})
+
+        assert "2h51m" in _text(row)
+
+    def test_the_library_can_name_the_kind(self) -> None:
+        """A static rail takes its eyebrow from ``eyebrow``; "Route" without."""
+        context = {
+            "route_rename_url_template": "/r/__UUID__/",
+            "route_share_url_template": "/s/__UUID__/",
+            "route_delete_url_template": "/d/__UUID__/",
+            "static": True,
+        }
+        named = render_to_string(
+            "includes/_route_rail.html", {**context, "eyebrow": "Recorded · Suunto"}
+        )
+        plain = render_to_string("includes/_route_rail.html", context)
+
+        assert re.search(
+            r'id="route-rail-eyebrow"[^>]*>\s*Recorded · Suunto\s*<', named
+        )
+        assert re.search(r'id="route-rail-eyebrow"[^>]*>\s*Route\s*<', plain)
+
+
+class TestTheTimeLinePartial:
+    """includes/_route_time_line.html (SNOW-1537)."""
+
+    def test_a_recorded_route(self) -> None:
+        """Total and moving, under the Time label, shown."""
+        html = render_to_string(
+            "includes/_route_time_line.html", {"total": "4h25m", "moving": "2h11m"}
+        )
+
+        assert _text(html) == "Time 4h25m total · 2h11m moving"
+        assert not re.search(r"<p\b[^>]*\shidden\s", html)
+
+    def test_a_planned_route_has_no_rate(self) -> None:
+        """The estimate alone, marked approximate."""
+        html = render_to_string("includes/_route_time_line.html", {"estimate": "5h30m"})
+
+        assert _text(html) == "Time ≈5h30m estimated"
+        assert "/h" not in html
+
+    def test_a_route_with_no_times_is_hidden_and_empty(self) -> None:
+        """No figures, no line: hidden, its value blank."""
+        html = render_to_string("includes/_route_time_line.html", {})
+
+        assert re.search(r"<p\b[^>]*\shidden\s", html)
+        assert _text(html) == "Time"

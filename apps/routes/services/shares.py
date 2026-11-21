@@ -189,6 +189,10 @@ _COPIED_FIELDS = (
     # so the claimer's GPX export and route list say where it started.
     "ski_tour_uuid",
     "source_filename",
+    # SNOW-1537: the file's provenance, so a claimed recording still
+    # reads "Recorded · Suunto" on the claimer's panel.
+    "gpx_element",
+    "gpx_creator",
     "points",
     # SNOW-945. The copy has the same track, so it crosses the same
     # regions; carried rather than re-resolved.

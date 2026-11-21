@@ -1,0 +1,44 @@
+{% load i18n %}
+{% comment %}
+includes/_route_time_line.html — the route panel's Time line (SNOW-1537):
+how long a route took, or would take, in one line under its profile.
+
+  recorded  "Time  4h25m total · 2h11m moving" — the recording's span, and
+            the span less every pause and every lift ride
+            (track/timing_summary.py), from the feature's ``timing_summary``;
+  planned   "Time  ≈5h30m estimated" — the drawing tools' estimate
+            (apps/routes/services/estimate.py), from ``estimate_s``, served
+            for a drawn or SAC route only. No rate is shown;
+  untimed   no line at all: an upload with no times, a GPX <rte> included.
+
+The route panel's subtitle carries no time since this line exists. The
+label is the shared eyebrow; the value is mono, as the panel's figures are.
+
+RENDERED EMPTY AND HIDDEN IN THE PANEL. static/js/route_rail.js writes the
+value for the open route (route_rail_core.js ``formatTimeLine``) from the
+panel's strings template, whose ``time-recorded`` and ``time-planned``
+msgids are this file's, byte for byte, and hides the line when there is
+none. The component library passes the figures and gets the line filled.
+
+Context:
+    total, moving : str, optional — a recorded route's two durations as
+                    the panel writes them ("4h25m", "2h11m").
+    estimate      : str, optional — a planned route's estimate ("5h30m"),
+                    used when ``total`` is not given.
+{% endcomment %}
+{% trans "Time" context "route time line label" as time_label %}
+<p
+    data-route-time-line
+    {% if not total and not estimate %}hidden{% endif %}
+    class="flex min-w-0 items-baseline gap-2"
+>
+    {% include "includes/_eyebrow.html" with tag="span" text=time_label only %}
+    <span data-route-time-line-value class="truncate font-mono text-summary text-text-1">
+        {% if total %}
+            {% blocktrans trimmed with total=total moving=moving %}{{ total }} total · {{ moving }}
+                moving{% endblocktrans %}
+        {% elif estimate %}
+            {% blocktrans trimmed with estimate=estimate %}≈{{ estimate }} estimated{% endblocktrans %}
+        {% endif %}
+    </span>
+</p>

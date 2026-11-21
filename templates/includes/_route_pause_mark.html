@@ -1,0 +1,30 @@
+{% comment %}
+includes/_route_pause_mark.html — one pause mark on a route profile
+(SNOW-1537): a stop of ten minutes or more on a recorded route, drawn on
+the profile's outline where it happened. A small card-coloured disc with
+two bars, taking no pointer events, so a tap reaches the lane under it
+and the route panel's hit test (route_rail_core.js ``stopAt``) decides.
+
+One markup for both callers: _route_profile.html renders it inside the
+``<template>`` static/js/route_profile.js clones per stop, positioning each
+copy itself, and renders it in place for the component library's
+``pause_marks``. It has no registry entry of its own: it is absolutely
+placed and means nothing outside a lane, so the library shows it on the
+Route profile entry's pause-mark state.
+
+Context:
+    left, top : number, optional — the mark's centre, as percentages of
+                the lane, for the component library. Omitted in the
+                template the script clones.
+{% endcomment %}
+{# The style is a computed position, the stop's share of the lane, not a  #}
+{# colour or a size: the same left/top route_profile.js writes per copy.  #}
+<span
+    data-route-profile-stop
+    aria-hidden="true"
+    {% if left is not None and top is not None %}style="left: {{ left }}%; top: {{ top }}%"{% endif %}
+    class="route-profile-stop pointer-events-none absolute flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-0.5 rounded-pill border border-text-1 bg-card"
+>
+    <span class="block h-2 w-0.5 rounded-sm bg-text-1"></span>
+    <span class="block h-2 w-0.5 rounded-sm bg-text-1"></span>
+</span>

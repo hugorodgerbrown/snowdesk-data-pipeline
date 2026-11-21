@@ -10,12 +10,22 @@ A RAIL is the card pinned top-left while a route is open
 bottom it reads:
 
   the HEADER — every object sheet's (SNOW-1524): the route tile, the
-          "Route" kind line, the route's NAME as the title and its META
+          kind line, the route's NAME as the title and its META
           LINE as the one detail line, the routes list's own format and
-          strings ("12.9km · 337m ↑ · 1906m ↓ · 2h51m",
-          routes/partials/_route.html), the time only when the recording
-          has one; then the "…" menu and the ×;
-  the LANE — the profile, below;
+          strings ("12.9km · 337m ↑ · 1906m ↓",
+          routes/partials/_route.html) with no time (SNOW-1537); then
+          the "…" menu and the ×. The kind line says where the route
+          came from (SNOW-1537): "Recorded · Suunto" (or the device or
+          app the file names; "Recorded" alone when it names none, and
+          for an upload from before this was kept), "Uploaded · Planned"
+          for a GPX <rte>, "SAC route · Planned" and "Drawn · Planned".
+          It reads "Route" until route_rail.js fills it;
+  the LANE — the profile, below, with a pause mark at each stop of a
+          recorded route (SNOW-1537; a tap on one shows the stop card in
+          the point header's place);
+  the TIME LINE — "Time  4h25m total · 2h11m moving" on a recorded
+          route, "Time  ≈5h30m estimated" on a planned one, nothing on a
+          route with no time (_route_time_line.html, SNOW-1537);
   the HINT — "Tap or drag the profile to view terrain data", until a
           point is placed;
   the POINT HEADER — the aspect wheel and the reading
@@ -120,8 +130,13 @@ Context:
     static                    : bool, optional — render visible and in
                                 normal flow, for the component library,
                                 which runs no JS to reveal it.
+    eyebrow                   : str, optional — the kind line, for the
+                                component library ("Recorded · Suunto");
+                                "Route" otherwise, until route_rail.js
+                                fills it (SNOW-1537).
 {% endcomment %}
-{% trans "Route" as route_rail_eyebrow %}
+{% trans "Route" as route_rail_route %}
+{% firstof eyebrow route_rail_route as route_rail_eyebrow %}
 {% trans "Route actions" as route_rail_menu_label %}
 {% trans "Close the route profile" as route_rail_close_label %}
 <section
@@ -220,6 +235,8 @@ Context:
         {# the point and a sideways drag anywhere scrubs it                 #}
         {# (static/js/route_rail.js).                                       #}
         {% include "includes/_route_profile.html" only %}
+        {# SNOW-1537: the Time line, filled and shown by route_rail.js. #}
+        {% include "includes/_route_time_line.html" only %}
         {# The hint, under the profile it names, until a point is placed: #}
         {# then the point header says what it promised, and route_rail.js #}
         {# hides it (2026-10-19). It is HALF's marker while it shows      #}
@@ -333,6 +350,22 @@ Context:
             data-string="meta-sac-grade"
         >{% blocktrans trimmed with figures="%(figures)s" grade="%(grade)s" %}{{ figures }} ·
                 {{ grade }}{% endblocktrans %}</span>
+        {# SNOW-1537: the kind line, and the Time line's value — the  #}
+        {# msgids of _route_time_line.html, byte for byte.            #}
+        <span data-string="eyebrow-route">{% trans "Route" %}</span>
+        <span data-string="eyebrow-recorded">{% trans "Recorded" context "where a route came from" %}</span>
+        <span
+            data-string="eyebrow-recorded-by"
+        >{% blocktrans trimmed with creator="%(creator)s" context "where a route came from" %}Recorded ·
+                {{ creator }}{% endblocktrans %}</span>
+        <span data-string="eyebrow-uploaded">{% trans "Uploaded · Planned" context "where a route came from" %}</span>
+        <span data-string="eyebrow-sac">{% trans "SAC route · Planned" context "where a route came from" %}</span>
+        <span data-string="eyebrow-drawn">{% trans "Drawn · Planned" context "where a route came from" %}</span>
+        <span data-string="time-recorded">{% blocktrans trimmed with total="%(total)s" moving="%(moving)s" %}{{ total }}
+                total · {{ moving }}
+                moving{% endblocktrans %}</span>
+        <span data-string="time-planned">{% blocktrans trimmed with estimate="%(estimate)s" %}≈{{ estimate }}
+                estimated{% endblocktrans %}</span>
         <span data-string="lane-label">{% blocktrans %}Elevation profile of %(name)s{% endblocktrans %}</span>
         <span data-string="untitled">{% trans "Untitled route" %}</span>
         <span data-string="delete-confirm">{% blocktrans %}Delete %(name)s? You'll need the .gpx file again to put it

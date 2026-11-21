@@ -725,6 +725,25 @@ describe('a route being edited (SNOW-1536)', () => {
     expect(cursor.state().index).toBeNull();
   });
 
+  it('lets go of a stop selected on the profile before it places the point (SNOW-1537)', () => {
+    projectLngLat = ([lng, lat]) => ({ x: (lng - 7.0) * 10000, y: (46.015 - lat) * 10000 });
+    window.pwaRouteRail.close();
+    const cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
+    rail.state.cursor = cursor;
+    tapLeg();
+    const savedCard = window.pwaRoutePointCard;
+    const selectStop = vi.fn();
+    window.pwaRoutePointCard = { selectStop };
+    try {
+      tapLayer('routes-leg-descent', { uuid: 'sampled-route', i: 2, climbing: false }, { x: 2, y: 70 });
+    } finally {
+      window.pwaRoutePointCard = savedCard;
+    }
+
+    expect(selectStop).toHaveBeenCalledWith(null);
+    expect(cursor.state().index).toBe(1);
+  });
+
   it('reopens the panel on the route an edit answered, without framing it', () => {
     saved = window.pwaRouteEdit;
     tapLeg();
