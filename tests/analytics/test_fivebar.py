@@ -92,6 +92,35 @@ class TestSend:
         assert "map.basemap.record_write_failed" not in fivebar.GOAL_EVENTS
 
 
+class TestExplorerSite:
+    """SNOW-1540: the GPX Explorer's goals go to a fivebar site of its own."""
+
+    def test_the_explorer_goals_are_goals(self) -> None:
+        """A file uploaded and the Snowdesk link clicked are both goals."""
+        assert {"explorer.uploaded", "explorer.cta_clicked"} <= fivebar.GOAL_EVENTS
+
+    @_CONFIGURED
+    def test_a_domain_posts_to_that_site(self, posted: MagicMock) -> None:
+        """``domain=`` sends the event to that site, not FIVEBAR_DOMAIN."""
+        fivebar.send("explorer.uploaded", "anon", {}, "/", domain="gpx.snowdesk.info")
+
+        assert posted.call_args.args[1]["site"] == "gpx.snowdesk.info"
+
+    @_CONFIGURED
+    def test_no_domain_posts_to_fivebar_domain(self, posted: MagicMock) -> None:
+        """Without ``domain`` the site is FIVEBAR_DOMAIN, as before."""
+        fivebar.send("explorer.cta_clicked", "anon", {})
+
+        assert posted.call_args.args[1]["site"] == "snowdesk.info"
+
+    @_CONFIGURED
+    def test_an_empty_domain_sends_nothing(self, posted: MagicMock) -> None:
+        """An unset EXPLORER_FIVEBAR_DOMAIN passed as ``domain`` is a no-op."""
+        fivebar.send("explorer.uploaded", "anon", {}, domain="")
+
+        posted.assert_not_called()
+
+
 class TestBacklog:
     """A slow fivebar cannot grow the send backlog without bound (Codex P1)."""
 
