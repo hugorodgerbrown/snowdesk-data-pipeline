@@ -80,7 +80,10 @@ cookie stays `HttpOnly`, so no script on any of those hosts reads it.
   `CSRF_TRUSTED_ORIGINS` lists `https://gpx.snowdesk.info`. The token in
   that form is from the shared CSRF cookie, which is why its domain is
   shared too. Logging out ends the session row, so the reader is signed out
-  on both hosts.
+  on both hosts. The CSP's `form-action` names `SITE_BASE_URL`'s origin
+  beside `'self'` (`csp_defaults(site_origin=…)`), because on the explorer
+  `'self'` is gpx.snowdesk.info and an enforcing browser would block the
+  post.
 - **Deploying it** is the Production env group:
   `SESSION_COOKIE_DOMAIN=.snowdesk.info`, `CSRF_COOKIE_DOMAIN=.snowdesk.info`
   and `https://gpx.snowdesk.info` in `CSRF_TRUSTED_ORIGINS`

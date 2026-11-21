@@ -929,6 +929,7 @@ def csp_defaults(
     terrain_class_origin: str | None = None,
     dem_origin: str = "https://tiles.mapterhorn.com",
     analytics_origin: str | None = None,
+    site_origin: str | None = None,
 ) -> dict[str, list[str]]:
     """Return the baseline CSP directives, allowlisting ``tile_origin``.
 
@@ -958,6 +959,11 @@ def csp_defaults(
         analytics_origin: the fivebar origin (SNOW-1180), appended to
             ``script-src`` for its tag and ``connect-src`` for what the tag
             sends, or None — no FIVEBAR_DOMAIN — to leave it out.
+        site_origin: Snowdesk's own origin (SNOW-1541), from
+            ``SITE_BASE_URL``, appended to ``form-action``. The GPX
+            Explorer's account menu posts its sign-out form from
+            gpx.snowdesk.info to Snowdesk's origin, which ``'self'`` does not
+            cover there. None leaves ``form-action`` at ``'self'`` alone.
 
     Returns:
         The CSP directive name → source-list mapping.
@@ -966,7 +972,7 @@ def csp_defaults(
     return {
         "default-src": ["'none'"],
         "base-uri": ["'self'"],
-        "form-action": ["'self'"],
+        "form-action": ["'self'", *([site_origin] if site_origin else [])],
         "frame-ancestors": ["'none'"],
         "script-src": [
             "'self'",
@@ -1126,6 +1132,11 @@ MAP_3D_DEM_TILE_URL = config(
 )
 MAP_3D_DEM_TILE_ORIGIN = basemap_origin(MAP_3D_DEM_TILE_URL)
 
+# Base URL used when building absolute links in emails sent outside a request
+# context (e.g. from management commands or background tasks), and the
+# origin the GPX Explorer's sign-out form posts to (SNOW-1541).
+SITE_BASE_URL = config("SITE_BASE_URL", default="http://localhost:8000")
+
 CSP_DEFAULTS = csp_defaults(
     OPENFREEMAP_ORIGIN,
     terrain_class_origin=TERRAIN_CLASS_TILE_ORIGIN,
@@ -1133,6 +1144,7 @@ CSP_DEFAULTS = csp_defaults(
     analytics_origin=(
         FIVEBAR_ORIGIN if FIVEBAR_DOMAIN or EXPLORER_FIVEBAR_DOMAIN else None
     ),
+    site_origin=basemap_origin(SITE_BASE_URL),
 )
 
 
@@ -1336,9 +1348,8 @@ FIELD_OBSERVATION_RADIUS_KM = config(
     "FIELD_OBSERVATION_RADIUS_KM", default=10.0, cast=float
 )
 
-# Base URL used when building absolute links in emails sent outside a request
-# context (e.g. from management commands or background tasks).
-SITE_BASE_URL = config("SITE_BASE_URL", default="http://localhost:8000")
+# SITE_BASE_URL is defined above the CSP block (SNOW-1541), because the
+# policy's form-action names its origin.
 
 # Human-readable site name — used in structured data (JSON-LD), email
 # subjects, and any other context that needs the brand string.
