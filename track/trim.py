@@ -19,9 +19,10 @@ Three functions, one per thing a cut changes:
   failure ``Route.points``' null exists to prevent. A timed track is
   re-based so its first kept point is at ``t = 0``.
 * ``rebase_timing`` — SNOW-751's ``Route.timing`` record cut to the same
-  window: pauses and gaps outside it dropped, those crossing it clipped,
-  every time moved so the window starts at 0, and ``paused_s`` summed
-  again from what is left.
+  window: pauses and gaps outside it dropped, those crossing it clipped
+  (and dropped if clipping leaves less than the record's grain), every
+  time moved so the window starts at 0, and ``paused_s`` summed again
+  from what is left.
 * ``cut_profile`` — a stored track render's geometry cut to the window,
   with the climb and the drop summed over what is left: the INTERIM
   drawing a route shows between an edit and its new terrain walk.
@@ -248,13 +249,19 @@ def rebase_timing(
 ) -> dict[str, Any] | None:
     """Return SNOW-751's timing record cut to the window ``[t_from, t_to]``.
 
-    Every entry is a span ``[t_from, t_to, …]`` in seconds since the
-    track's start; a pause carries its place after the two times. An
-    entry wholly outside the window is dropped, one crossing an edge is
-    clipped to it (a span clipped to nothing is dropped), and every time
-    left is moved back by ``t_from`` so the window starts at 0. ``paused_s``
-    is summed again from the pauses that are left. Everything else —
-    ``v``, ``grain`` — is carried as it is.
+    The record (``track.timing.detect_pauses``) holds ``pauses`` as
+    ``[t_from, t_to, lon, lat]`` and ``gaps`` as ``[t_from, t_to]``, in
+    seconds since the track's start. An entry wholly outside the window is
+    dropped and one crossing an edge is clipped to it; every time left is
+    moved back by ``t_from`` so the window starts at 0, as the kept points
+    are. A pause keeps its place. ``paused_s`` is summed again from the
+    pauses that are left; ``v`` and ``grain`` are carried as they are.
+
+    A clipped entry must still be one at the record's own grain: a pause
+    clipped below ``grain["pause_s"]``, or a gap to ``grain["gap_s"]`` or
+    less, is dropped, because the record claims every pause and gap at
+    that grain and nothing finer. The part that was clipped off is the
+    part the owner removed.
 
     Args:
         timing: The record, or None for an untimed route.
@@ -267,19 +274,25 @@ def rebase_timing(
     """
     if timing is None:
         return None
+    grain = timing.get("grain") or {}
+    pause_min_s = int(grain.get("pause_s", 0))
+    gap_min_s = int(grain.get("gap_s", 0))
 
-    def clipped(spans: Any) -> list[list[Any]]:
+    def clipped(spans: Any, *, shortest_s: int, strictly: bool) -> list[list[Any]]:
         """Return the spans inside the window, clipped and re-based."""
         kept: list[list[Any]] = []
         for span in spans or []:
             start, end = max(int(span[0]), t_from), min(int(span[1]), t_to)
-            if end <= start:
+            length = end - start
+            if length <= 0 or length < shortest_s:
+                continue
+            if strictly and length <= shortest_s:
                 continue
             kept.append([start - t_from, end - t_from, *span[2:]])
         return kept
 
-    pauses = clipped(timing.get("pauses"))
-    gaps = clipped(timing.get("gaps"))
+    pauses = clipped(timing.get("pauses"), shortest_s=pause_min_s, strictly=False)
+    gaps = clipped(timing.get("gaps"), shortest_s=gap_min_s, strictly=True)
     return {
         **timing,
         "pauses": pauses,

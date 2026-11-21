@@ -15,7 +15,8 @@ cut_line:
 
 rebase_timing:
   entries outside the window are dropped, those crossing it clipped and
-    every one re-based; paused_s is summed again; None passes through.
+    every one re-based; one clipped below the record's grain is dropped;
+    paused_s is summed again; None passes through.
 
 cut_profile:
   the geometry is cut as cut_line cuts it, and the climb and drop are
@@ -147,9 +148,10 @@ class TestCutLine:
 class TestRebaseTiming:
     """rebase_timing — SNOW-751's record cut to the kept window."""
 
+    # The shape ``track.timing.detect_pauses`` writes, at its own grain.
     TIMING = {
         "v": 1,
-        "grain": {"s": 1},
+        "grain": {"radius_m": 30, "pause_s": 120, "join_s": 120, "gap_s": 60},
         "paused_s": 900,
         "pauses": [
             [100, 400, 7.0, 46.0],
@@ -161,17 +163,17 @@ class TestRebaseTiming:
 
     def test_outside_dropped_crossing_clipped_and_rebased(self) -> None:
         """Only the window survives, and it starts at 0."""
-        rebased = rebase_timing(self.TIMING, 300, 2100)
+        rebased = rebase_timing(self.TIMING, 250, 2150)
 
         assert rebased is not None
         assert rebased["pauses"] == [
-            [0, 100, 7.0, 46.0],
-            [700, 1000, 7.1, 46.1],
-            [1700, 1800, 7.2, 46.2],
+            [0, 150, 7.0, 46.0],
+            [750, 1050, 7.1, 46.1],
+            [1750, 1900, 7.2, 46.2],
         ]
-        assert rebased["gaps"] == [[200, 300]]
-        assert rebased["paused_s"] == 100 + 300 + 100
-        assert rebased["grain"] == {"s": 1}
+        assert rebased["gaps"] == [[250, 350]]
+        assert rebased["paused_s"] == 150 + 300 + 150
+        assert rebased["grain"] == self.TIMING["grain"]
         assert rebased["v"] == 1
 
     def test_span_clipped_to_nothing_dropped(self) -> None:
@@ -182,6 +184,22 @@ class TestRebaseTiming:
         assert rebased["pauses"] == []
         assert rebased["gaps"] == [[100, 200]]
         assert rebased["paused_s"] == 0
+
+    def test_clipped_below_the_grain_dropped(self) -> None:
+        """A pause left under 120 s, or a gap left at 60 s, is not one."""
+        rebased = rebase_timing(self.TIMING, 300, 2560)
+
+        assert rebased is not None
+        # [100, 400] keeps 100 s and [2500, 2600] keeps exactly 60 s.
+        assert rebased["pauses"] == [[700, 1000, 7.1, 46.1], [1700, 2000, 7.2, 46.2]]
+        assert rebased["gaps"] == [[200, 300]]
+        assert rebased["paused_s"] == 600
+
+    def test_the_input_is_not_mutated(self) -> None:
+        """The original's record is what a Restore puts back."""
+        before = repr(self.TIMING)
+        rebase_timing(self.TIMING, 250, 2150)
+        assert repr(self.TIMING) == before
 
     def test_none_passes_through(self) -> None:
         """An untimed route has no record to cut."""
