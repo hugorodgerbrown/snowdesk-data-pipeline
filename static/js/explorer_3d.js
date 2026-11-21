@@ -59,7 +59,7 @@
    * @property {HTMLElement} toggle The `#map-view-toggle` switch.
    * @property {HTMLElement|null} [toast] The toast the lines go to.
    * @property {Record<string, string>} [strings] The lines, translated;
-   *   read from `explorer-strings-template` when absent.
+   *   read from `explorer-3d-strings-template` when absent.
    * @property {string} [demTileUrl] The elevation tiles' template; the
    *   switch's `data-dem-tile-url` when absent.
    * @property {any} [maplibre] The `maplibregl` namespace.
@@ -67,12 +67,13 @@
    */
 
   /**
-   * Read the lines from the page's strings template, English as fallback.
+   * Read the lines from the page's strings template
+   * (templates/explorer/_strings.html), English as the fallback.
    *
    * @returns {Record<string, string>}
    */
   function readStrings() {
-    const fallback = {
+    return self.pwaStrings.read('explorer-3d-strings-template', {
       'why-zoom': 'Zoom in to see 3D',
       'why-device': '3D is not available on this device',
       'why-slow': '3D is too slow on this device',
@@ -83,11 +84,7 @@
       'slow-prompt': '3D is running slowly here',
       'switch-2d': 'Switch to 2D',
       'keep-3d': 'Keep 3D',
-    };
-    const strings = self.pwaStrings;
-    return strings && typeof strings.read === 'function'
-      ? strings.read('explorer-strings-template', fallback)
-      : fallback;
+    });
   }
 
   /**

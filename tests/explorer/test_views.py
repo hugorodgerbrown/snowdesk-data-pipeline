@@ -457,7 +457,7 @@ class TestThreeD:
         """The 3D lines are in the strings template, in /map/'s words."""
         html = explorer.get("/").content.decode()
         strings = re.search(
-            r'<template id="explorer-strings-template">(.*?)</template>',
+            r'<template id="explorer-3d-strings-template">(.*?)</template>',
             html,
             re.DOTALL,
         )

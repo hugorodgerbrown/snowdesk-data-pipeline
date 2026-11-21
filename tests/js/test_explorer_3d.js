@@ -137,7 +137,7 @@ function boot({ zoom = 12, webgl = true, basemap, strings = true } = {}) {
     <div id="explorer-3d-toast" class="hidden">
       <span data-toast-body></span><button type="button" data-action="dismiss">×</button>
     </div>
-    ${strings ? `<template id="explorer-strings-template">
+    ${strings ? `<template id="explorer-3d-strings-template">
       <span data-string="why-zoom">Zoomez pour voir la 3D</span>
       <span data-string="zoom-floor">La 3D s'arrête ici.</span>
     </template>` : ''}`;

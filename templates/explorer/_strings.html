@@ -15,8 +15,10 @@ Keys:
     drop-busy   : while the file is being read.
     map-failed  : MapLibre could not load; the profile is still drawn.
 
-The 3D view's lines (SNOW-1543), read by static/js/explorer_3d.js. Each
-msgid is /map/'s own (public/partials/_map_embed.html,
+The 3D view's lines (SNOW-1543) are a second template,
+explorer-3d-strings-template, read by static/js/explorer_3d.js through
+self.pwaStrings.read('explorer-3d-strings-template', …): one module reads
+each template. Each msgid is /map/'s own (public/partials/_map_embed.html,
 map-view-strings-template), so the translations are shared:
     why-zoom    : a tap on the switch below z9.
     why-device  : a tap on a device the gate keeps out.
@@ -34,6 +36,8 @@ map-view-strings-template), so the translations are shared:
     <span data-string="drop-over">{% trans "Drop it to see it on the map" %}</span>
     <span data-string="drop-busy">{% trans "Reading your file…" %}</span>
     <span data-string="map-failed">{% trans "The map couldn't be loaded. The profile below is unaffected." %}</span>
+</template>
+<template id="explorer-3d-strings-template">
     <span data-string="why-zoom">{% trans "Zoom in to see 3D" %}</span>
     <span data-string="why-device">{% trans "3D is not available on this device" %}</span>
     <span data-string="why-slow">{% trans "3D is too slow on this device" %}</span>
