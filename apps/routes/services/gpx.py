@@ -754,9 +754,7 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
     if _local(root.tag) != "gpx":
         raise GPXParseError(f"Root element is <{_local(root.tag)}>, not <gpx>.")
 
-    point_elements, track_count, track_position, track_name, element = (
-        _select_track(root)
-    )
+    point_elements, track_count, track_position, track_name, kind = _select_track(root)
     source_points = [_point_from_element(element) for element in point_elements]
     if len(source_points) < _MIN_POINTS:
         raise GPXParseError(
@@ -807,6 +805,6 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
         source_point_count=len(source_points),
         track_position=track_position,
         timing=timing,
-        element=element,
+        element=kind,
         creator=_creator(root),
     )

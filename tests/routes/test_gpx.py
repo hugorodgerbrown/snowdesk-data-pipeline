@@ -22,8 +22,8 @@ from unittest.mock import patch
 import pytest
 from shapely.geometry import LineString
 
-from apps.routes.services.canonical import recording_documents
 from apps.routes.models import Route
+from apps.routes.services.canonical import recording_documents
 from apps.routes.services.gpx import (
     CREATOR_MAX_LENGTH,
     MAX_POINTS,
