@@ -27,6 +27,8 @@ apps.routes.services.routes:
   create_route enforces settings.ROUTES_MAX_PER_USER and does not parse
     when already at the cap;
   create_route re-checks the cap inside the transaction (SNOW-465 pattern);
+  upload_route writes through save_parsed_route, which stores a parsed
+    track on its own and holds the cap by its locked re-check (SNOW-1542);
   delete_route is owner-scoped;
   upload_route stores a timed file's timing record, and its regions and
     slope samples read the same time-free track as its untimed twin's
@@ -62,6 +64,7 @@ from apps.routes.services.routes import (
     TrackImport,
     create_route,
     delete_route,
+    save_parsed_route,
     upload_route,
 )
 from tests.factories import MicroRegionFactory, RouteFactory, UserFactory
@@ -816,6 +819,56 @@ class TestUploadRoute:
         route = create_route(UserFactory.create(), _fixture("multi_track.gpx"))
         assert isinstance(route, Route)
         assert route.name == "First track"
+
+    def test_the_write_goes_through_save_parsed_route(self) -> None:
+        """SNOW-1542: the upload's write is the shared one, given its parse."""
+        user = UserFactory.create()
+        with patch(
+            "apps.routes.services.routes.save_parsed_route",
+            wraps=save_parsed_route,
+        ) as spy:
+            route, _ = upload_route(
+                user, _fixture("single_track.gpx"), source_filename="ride.gpx"
+            )
+        spy.assert_called_once()
+        assert spy.call_args.args[0] == user
+        assert spy.call_args.kwargs == {"source_filename": "ride.gpx"}
+        assert Route.objects.for_user(user).get() == route
+
+
+@pytest.mark.django_db
+class TestSaveParsedRoute:
+    """save_parsed_route stores a parsed track (SNOW-1542's extraction)."""
+
+    def test_stores_the_parsed_track(self) -> None:
+        """Every figure the upload stored lands, and terrain is enqueued."""
+        user = UserFactory.create()
+        parsed = parse_gpx(_fixture("timed_track.gpx"))
+        with patch(
+            "apps.routes.services.routes.enqueue_route_slope_sampling"
+        ) as enqueue:
+            route = save_parsed_route(user, parsed, source_filename="ride.gpx")
+
+        route.refresh_from_db()
+        assert route.user == user
+        assert route.source_filename == "ride.gpx"
+        assert route.points == parsed.points
+        assert route.started_at == parsed.started_at
+        assert route.finished_at == parsed.finished_at
+        assert route.timing == parsed.timing
+        assert route.gpx_element == "TRK"
+        assert route.track_render is not None
+        enqueue.assert_called_once_with(route)
+
+    def test_the_locked_recheck_holds_the_cap(self, settings: Any) -> None:
+        """No unlocked early exit here; the locked re-check still refuses."""
+        settings.ROUTES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        RouteFactory.create(user=user)
+
+        with pytest.raises(RouteLimitReached):
+            save_parsed_route(user, parse_gpx(_fixture("single_track.gpx")))
+        assert Route.objects.for_user(user).count() == 1
 
 
 @pytest.mark.django_db

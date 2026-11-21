@@ -3,8 +3,9 @@ tests/explorer/test_views.py — the GPX Explorer's pages (SNOW-1540).
 
 Covers ``apps/explorer/views.py`` through the test client, on the explorer's
 host: the landing page and its metadata, the upload fragment and every way
-it fails, the link on to Snowdesk and its fivebar goal, and the header the
-explorer shares with the main site. The terrain walk answers None here
+it fails, the link on to Snowdesk and its fivebar goal, the "Open this route
+in Snowdesk" hand-off and every way it fails (SNOW-1542), and the header
+the explorer shares with the main site. The terrain walk answers None here
 (the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
 terrain model's coverage.
 """
@@ -30,6 +31,11 @@ from waffle.testutils import override_flag
 
 from apps.explorer.middleware import EXPLORER_URLCONF
 from apps.routes.models import Route
+from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.pending_uploads import (
+    PENDING_UPLOAD_SESSION_KEY,
+    pending_upload,
+)
 from apps.trips.models import Trip
 
 _HOST = "gpx.example.test"
@@ -384,14 +390,28 @@ class TestResultLayout:
         """Return a drawn result's markup."""
         return _post(explorer, {"gpx": _file()}).content.decode()
 
-    def test_the_cta_links_to_go_map(self, explorer: Client) -> None:
-        """The CTA is a button through /go/map/."""
+    def test_the_cta_submits_the_drop_zones_form(self, explorer: Client) -> None:
+        """SNOW-1542: the CTA re-posts the held file to /open-in-snowdesk/."""
         html = self._html(explorer)
 
         cta = re.search(r'data-testid="explorer-cta"\s*>(.*?)</div>', html, re.DOTALL)
         assert cta is not None
-        assert 'href="/go/map/"' in cta.group(1)
-        assert "Open Snowdesk's map" in cta.group(1)
+        assert "<button" in cta.group(1)
+        assert 'type="submit"' in cta.group(1)
+        assert 'form="explorer-form"' in cta.group(1)
+        assert 'formaction="/open-in-snowdesk/"' in cta.group(1)
+        assert "Open this route in Snowdesk" in cta.group(1)
+        assert "href=" not in cta.group(1)
+
+    def test_the_form_it_submits_posts_a_file(self, explorer: Client) -> None:
+        """The landing form carries what a plain multipart submit needs."""
+        html = explorer.get("/").content.decode()
+
+        form = re.search(r"<form\s([^>]*)data-explorer-form", html, re.DOTALL)
+        assert form is not None
+        assert 'id="explorer-form"' in form.group(1)
+        assert 'method="post"' in form.group(1)
+        assert 'enctype="multipart/form-data"' in form.group(1)
 
     def test_the_cta_stays_in_view_on_a_phone(self, explorer: Client) -> None:
         """Below md the CTA is fixed to the viewport's foot; from md, in flow."""
@@ -527,6 +547,126 @@ class TestThreeD:
 
         assert 'id="map-view-toggle"' not in html
         assert 'id="map-compass"' not in html
+
+
+OPEN_URL = "/open-in-snowdesk/"
+
+
+@pytest.mark.django_db
+class TestOpenInSnowdesk:
+    """SNOW-1542: the CTA carries the file's track over to Snowdesk's map."""
+
+    def test_stashes_the_track_and_redirects_to_the_map(self, explorer: Client) -> None:
+        """A 302 to /map/?route_upload=1, the parsed track in the session."""
+        response = explorer.post(OPEN_URL, {"gpx": _file("timed_track.gpx")})
+
+        assert response.status_code == 302
+        assert response["Location"] == "https://snowdesk.info/map/?route_upload=1"
+        upload = pending_upload(explorer.session)
+        assert upload is not None
+        assert upload.source_filename == "timed_track.gpx"
+        assert upload.parsed == parse_gpx((_FIXTURES / "timed_track.gpx").read_bytes())
+
+    def test_snowdesk_draws_it_from_the_same_session(self, explorer: Client) -> None:
+        """The session the explorer wrote is the one Snowdesk's layer reads.
+
+        One test client, one cookie jar, as SNOW-1541's shared cookie makes
+        it for the two hosts.
+        """
+        explorer.post(OPEN_URL, {"gpx": _file()})
+
+        response = explorer.get("/routes/routes.geojson", HTTP_HOST="testserver")
+
+        assert response.status_code == 200
+        (feature,) = response.json()["features"]
+        assert feature["properties"]["upload"] is True
+
+    def test_writes_nothing_to_an_account(self, explorer: Client) -> None:
+        """Carrying a route over saves nothing until Save is pressed."""
+        explorer.post(OPEN_URL, {"gpx": _file()})
+
+        assert not Route.objects.exists()
+
+    def test_a_second_route_replaces_the_first(self, explorer: Client) -> None:
+        """One pending upload per session: the newest."""
+        explorer.post(OPEN_URL, {"gpx": _file("single_track.gpx")})
+        explorer.post(OPEN_URL, {"gpx": _file("timed_track.gpx")})
+
+        upload = pending_upload(explorer.session)
+        assert upload is not None
+        assert upload.source_filename == "timed_track.gpx"
+
+    def test_sends_the_cta_goal(self, explorer: Client) -> None:
+        """``explorer.cta_clicked`` goes to the explorer's fivebar site."""
+        with patch(_SEND) as send:
+            explorer.post(OPEN_URL, {"gpx": _file()})
+
+        send.assert_called_once()
+        assert send.call_args.args[0] == "explorer.cta_clicked"
+        assert send.call_args.kwargs["domain"] == "gpx.snowdesk.info"
+
+    def test_a_bad_file_is_a_400_page_and_stashes_nothing(
+        self, explorer: Client
+    ) -> None:
+        """The landing page, its message in the result area, no entry."""
+        with patch(_SEND) as send:
+            response = explorer.post(OPEN_URL, {"gpx": _file("malformed.gpx")})
+
+        assert response.status_code == 400
+        html = response.content.decode()
+        assert _BAD_FILE.replace("'", "&#x27;") in html
+        assert 'data-testid="explorer-error"' in html
+        assert 'data-testid="explorer-drop-zone"' in html
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
+        send.assert_not_called()
+
+    def test_no_file_is_a_400(self, explorer: Client) -> None:
+        """A submit with nothing on the input."""
+        response = explorer.post(OPEN_URL, {})
+
+        assert response.status_code == 400
+        assert _NO_FILE in response.content.decode()
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
+
+    def test_an_oversized_file_is_a_413_unparsed(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The size cap is checked before the parser sees a byte."""
+        settings.EXPLORER_UPLOAD_MAX_BYTES = 1024 * 1024
+        big = SimpleUploadedFile("big.gpx", b"x" * (1024 * 1024 + 1))
+        with patch("apps.explorer.views.parse_gpx") as parse:
+            response = explorer.post(OPEN_URL, {"gpx": big})
+
+        assert response.status_code == 413
+        assert "That file is larger than 1 MB." in response.content.decode()
+        parse.assert_not_called()
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
+
+    def test_the_ip_rate_limit_is_a_429(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The eleventh hand-off in a minute from one IP is refused."""
+        settings.RATELIMIT_ENABLE = True
+        with freeze_time("2026-11-21 12:00:30+00:00"):
+            for _ in range(10):
+                assert explorer.post(OPEN_URL, {}).status_code == 400
+
+            response = explorer.post(OPEN_URL, {"gpx": _file()})
+
+        assert response.status_code == 429
+        assert "Too many files at once." in response.content.decode()
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
+
+    def test_get_is_not_allowed(self, explorer: Client) -> None:
+        """Carrying a route over is a POST."""
+        assert explorer.get(OPEN_URL).status_code == 405
+
+    def test_a_plain_analyse_stashes_nothing(self, explorer: Client) -> None:
+        """The explorer keeps nothing because a file was analysed."""
+        response = _post(explorer, {"gpx": _file()})
+
+        assert response.status_code == 200
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
 
 
 @pytest.mark.django_db

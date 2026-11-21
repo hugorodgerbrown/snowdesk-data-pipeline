@@ -18,10 +18,14 @@ The payload is a json_script block, parsed and never executed, so the CSP
 needs no exception for it. It is the only copy of the track: nothing is
 stored (apps/explorer/services/analyse.py).
 
-The CTA goes through /go/map/, which counts the click on the explorer's
-fivebar site and redirects to Snowdesk's map. On a phone it is fixed to the
-foot of the viewport so it stays in view while the page scrolls; from md
-up it sits in the panel.
+The CTA, "Open this route in Snowdesk" (SNOW-1542), is a submit button on
+landing.html's drop-zone form (``form="explorer-form"``), so the file the
+browser still holds is posted again — to /open-in-snowdesk/, which holds the
+parsed track in the session the two hosts share, counts the click on the
+explorer's fivebar site and redirects to Snowdesk's map, where the route is
+drawn and can be saved. Nothing is carried over until it is pressed. On a
+phone it is fixed to the foot of the viewport so it stays in view while the
+page scrolls; from md up it sits in the panel.
 
 The 3D | 2D switch and the compass (SNOW-1543) are /map/'s own partials,
 in the same glass capsule: rendered hidden under the map, and handed to
@@ -103,9 +107,9 @@ Context:
             data-explorer-cta
             data-testid="explorer-cta"
         >
-            {% trans "Open Snowdesk's map" as cta_label %}
-            {% url "go_to_snowdesk" as cta_href %}
-            {% include "includes/_button.html" with label=cta_label href=cta_href variant="primary" full_width=True %}
+            {% trans "Open this route in Snowdesk" as cta_label %}
+            {% url "open_in_snowdesk" as cta_action %}
+            {% include "includes/_button.html" with label=cta_label form_id="explorer-form" form_action=cta_action variant="primary" full_width=True %}
         </div>
         {% endcard %}
     </aside>

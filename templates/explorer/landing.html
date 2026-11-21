@@ -12,6 +12,14 @@ drop zone stays below it for the next file.
 htmx swaps no 4xx by default; static/js/explorer.js lets the upload's
 400, 413 and 429 through, because each of them IS the error fragment.
 
+SNOW-1542: the form is also the one the result's "Open this route in
+Snowdesk" submits (``form="explorer-form"``, ``formaction`` the
+open-in-Snowdesk view), as a plain multipart POST — hence its ``method``
+and ``enctype``, which htmx's own ``hx-post`` does not read. explorer.js
+keeps the file on the input after a drawn result, so that submit still has
+it. A failed hand-off re-renders this page with ``error_message`` in the
+result area.
+
 Every script the result needs is loaded here, deferred and in dependency
 order, rather than from the fragment: htmx does not run a swapped-in
 fragment's external scripts in order, and the map and profile modules read
@@ -29,6 +37,8 @@ Context:
     map_3d_dem_tile_url : the winter style past the Swiss border, as on
                           /map/ (public/partials/_map_embed.html).
     max_upload_mb       : EXPLORER_UPLOAD_MAX_BYTES in MB, for the hint.
+    error_message       : str — an open-in-Snowdesk failure's one sentence,
+                          or "" (SNOW-1542).
     (and base.html's)
 {% endcomment %}
 {% load i18n static %}
@@ -67,11 +77,18 @@ Context:
         {% endif %}
     >
         <h1 class="sr-only">{% trans "GPX Explorer by Snowdesk" %}</h1>
-        <div id="explorer-result" data-explorer-result aria-live="polite"></div>
+        <div id="explorer-result" data-explorer-result aria-live="polite">
+            {% if error_message %}
+                {% include "explorer/partials/_error.html" with message=error_message only %}
+            {% endif %}
+        </div>
         {# The drop zone. A <label> round the file input, so a click or a   #}
         {# keypress anywhere on it opens the picker with no script at all;  #}
         {# explorer.js adds the drag-and-drop and posts on change.          #}
         <form
+            id="explorer-form"
+            method="post"
+            enctype="multipart/form-data"
             class="mx-auto max-w-narrow"
             hx-post="{% url 'upload' %}"
             hx-encoding="multipart/form-data"

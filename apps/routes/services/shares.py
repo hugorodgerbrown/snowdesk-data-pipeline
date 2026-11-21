@@ -437,10 +437,10 @@ def share_follow_bucket(token: str, request: "HttpRequest") -> str:
 def pending_tokens(session: "SessionBase") -> list[str]:
     """Return the session's pending share tokens, oldest first.
 
-    Defensive about what it reads back. The session is a signed cookie
-    (or a row keyed by one), so its contents cannot be forged — but they
-    CAN be stale in a shape this code no longer writes, because a cookie
-    outlives a deploy. Anything that is not a list of strings is treated
+    Defensive about what it reads back. The session is a database row
+    keyed by the session cookie, so its contents cannot be forged — but
+    they CAN be stale in a shape this code no longer writes, because a
+    session outlives a deploy. Anything that is not a list of strings is treated
     as an empty list rather than raising halfway through rendering the
     map page.
 
@@ -525,7 +525,7 @@ def pending_shares(session: "SessionBase") -> list[RouteShare]:
     **It prunes as it reads.** A token whose share has expired or whose
     route has been deleted is dropped from the session here, so a dead
     link stops costing a query on every subsequent page load rather than
-    sitting in the cookie until the session ends. This is the one place
+    sitting in the session until it ends. This is the one place
     that write happens, which is why the function takes the session
     rather than a token list.
 

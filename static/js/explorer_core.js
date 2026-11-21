@@ -53,6 +53,7 @@
  *   cursorSourceData(point)      → the cursor source's data
  *   nextDropState(state, event)  → the drop zone's next state
  *   dropLabel(state, strings)    → its label
+ *   keepsFile(status)            → whether the input keeps its file (SNOW-1542)
  *   bindScrub(view, lane, cursor, doc) → wires the profile to the cursor
  */
 
@@ -316,6 +317,22 @@
   }
 
   /**
+   * Whether the file input keeps its file once an upload has answered
+   * (SNOW-1542).
+   *
+   * A drawn result's "Open this route in Snowdesk" submits the drop zone's
+   * own form, so the file must still be on the input. After a failure there
+   * is no such button, and the input is cleared so the same file chosen
+   * again still fires `change` and posts.
+   *
+   * @param {?number|undefined} status The upload's HTTP status.
+   * @returns {boolean} True for a drawn result (200).
+   */
+  function keepsFile(status) {
+    return status === 200;
+  }
+
+  /**
    * Wire a drawn profile to the cursor: a press places the point, a drag
    * moves it, and each change is drawn on the profile and announced as
    * CURSOR_EVENT for the map.
@@ -383,6 +400,7 @@
     cursorSourceData: cursorSourceData,
     nextDropState: nextDropState,
     dropLabel: dropLabel,
+    keepsFile: keepsFile,
     bindScrub: bindScrub,
   });
 })();

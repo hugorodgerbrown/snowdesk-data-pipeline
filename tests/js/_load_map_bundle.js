@@ -134,6 +134,12 @@ const PARSE_TIME_CORES = [
   // SNOW-1531: `map.js`'s boot attaches the map's error handler from
   // `pwaMapSpriteNotice` at parse time.
   'map_sprite_notice.js',
+  // SNOW-1542: not a parse-time read — `map.js` reaches
+  // `pwaRouteUploadCore` from its load handler's deep-link read and from a
+  // pending route's Save. Here because that read is on the `load` path of
+  // every suite, and a bundle booted without it would offer no Save on a
+  // shared route, which no suite would be asserting on purpose.
+  'route_upload_core.js',
 ];
 
 /** map.html's script order for the map bundle. */

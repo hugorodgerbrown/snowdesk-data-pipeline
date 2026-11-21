@@ -309,6 +309,8 @@ interface Window {
   pwaRoutePointCardCore: any;
   /** static/js/trip_deeplink_core.js — ?trip= / ?trip_share= resolution. */
   pwaTripDeepLinkCore: any;
+  /** static/js/route_upload_core.js — ?route_upload=1 and a pending upload's Save (SNOW-1542). */
+  pwaRouteUploadCore: any;
   /** static/js/basemap_download_core.js — tile-range and byte arithmetic. */
   pwaBasemapDownloadCore: any;
   /** static/js/offline_audit_core.js — the offline-content report model. */
