@@ -49,8 +49,10 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 from django.conf import settings
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.routes.models import Route
@@ -74,6 +76,10 @@ PENDING_UPLOAD_SESSION_KEY = "route_upload"
 # serves, and it can never collide with a share token (``token_urlsafe(8)``
 # is eleven characters).
 PENDING_UPLOAD_TOKEN = "upload"  # noqa: S105 — an identity, not a secret
+
+# The query parameter the explorer's hand-off lands on /map/ with, which
+# static/js/route_upload_core.js consumes and strips.
+DEEP_LINK_PARAM = "route_upload"
 
 # The ParsedRoute fields held as ISO-8601 strings in the session.
 _DATETIME_FIELDS = ("started_at", "finished_at")
@@ -172,6 +178,30 @@ def _decode(raw: object) -> PendingUpload:
         source_filename=filename,
         expires_at=_aware(raw["expires_at"]),
     )
+
+
+def map_url() -> str:
+    """Return the map path a pending upload is framed on: ``/map/?route_upload=1``.
+
+    Returns:
+        The root-relative path.
+
+    """
+    return f"{reverse('public:map')}?{DEEP_LINK_PARAM}=1"
+
+
+def signin_url() -> str:
+    """Return the sign-in URL that comes back to the pending upload.
+
+    The panel row's "Sign in to save this route" and the map rail's both
+    send the visitor here, so signing in lands back on the map with the
+    route framed and its Save in view, rather than on a bare map.
+
+    Returns:
+        ``/accounts/sign-in/?next=/map/%3Froute_upload%3D1``.
+
+    """
+    return f"{reverse('accounts:sign_in')}?{urlencode({'next': map_url()})}"
 
 
 def stash_pending_upload(
