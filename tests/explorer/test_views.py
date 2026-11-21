@@ -22,6 +22,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
+from freezegun import freeze_time
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
@@ -326,13 +327,16 @@ class TestUpload:
         """The eleventh upload in a minute from one IP is refused.
 
         The development settings turn django-ratelimit off for the suite,
-        so it is turned back on here.
+        so it is turned back on here. The limit counts in fixed one-minute
+        windows, so the clock is frozen mid-minute: a run that crossed a
+        minute boundary would start a new window and answer 400.
         """
         settings.RATELIMIT_ENABLE = True
-        for _ in range(10):
-            assert _post(explorer).status_code == 400
+        with freeze_time("2026-11-21 12:00:30+00:00"):
+            for _ in range(10):
+                assert _post(explorer).status_code == 400
 
-        response = _post(explorer)
+            response = _post(explorer)
 
         assert response.status_code == 429
         html = response.content.decode()
