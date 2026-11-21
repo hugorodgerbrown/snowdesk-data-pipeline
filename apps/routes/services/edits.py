@@ -57,7 +57,9 @@ figures re-derived from them:
   has moved the line again, so ``slope_segments._walk_and_store`` drops a
   walk whose points are no longer the row's.
 
-``source_point_count`` is left as it is: it is a fact about the upload.
+``source_point_count`` — null: it counts the coordinates the FILE held
+before thinning, and the kept points are not that file's. The original
+keeps it, and a Restore puts it back.
 
 ## Locking
 
@@ -179,6 +181,7 @@ def snapshot(route: Route) -> dict[str, Any]:
         "started_at": _iso(route.started_at),
         "finished_at": _iso(route.finished_at),
         "point_count": route.point_count,
+        "source_point_count": route.source_point_count,
         "bounds": route.bounds,
         "crossed_regions": route.crossed_regions,
         "slope_samples": route.slope_samples,
@@ -370,6 +373,7 @@ def _cut_fields(
     return {
         "points": points,
         "point_count": len(points),
+        "source_point_count": None,
         "bounds": _bounds(points),
         "distance_m": float(original["distance_m"]) * share,
         "ascent_m": ascent_m,
@@ -397,6 +401,7 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
     return {
         "points": original["points"],
         "point_count": original["point_count"],
+        "source_point_count": original.get("source_point_count"),
         "bounds": original["bounds"],
         "distance_m": original["distance_m"],
         "ascent_m": original["ascent_m"],

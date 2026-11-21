@@ -194,20 +194,23 @@ def _describe(route: "Route") -> str:
     ]
     stored_count = route.point_count
     timed = _is_timed(route)
+    source_count = route.source_point_count
     if original is not None:
         # The source count describes the points stored at upload, which the
-        # original holds; the kept part is said to be a part of them.
+        # original holds (a cut clears the row's own, SNOW-1536); the kept
+        # part is said to be a part of them.
         stored_count = int(original["point_count"])
+        source_count = original.get("source_point_count")
         parts += _edited_parts(route, original, timed=timed)
-    if route.source_point_count is None:
+    if source_count is None:
         parts.append(
             f"{stored_count} points stored; the source count was not "
             "recorded for this route."
         )
-    elif route.source_point_count > stored_count:
+    elif source_count > stored_count:
         parts.append(
             f"{stored_count} points stored, simplified from "
-            f"{route.source_point_count} in the source file."
+            f"{source_count} in the source file."
         )
     else:
         parts.append(

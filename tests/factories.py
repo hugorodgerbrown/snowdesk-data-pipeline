@@ -1069,6 +1069,7 @@ def _edited_original(o: Any) -> dict[str, Any]:
         "started_at": "2026-03-13T08:30:00+00:00",
         "finished_at": "2026-03-13T11:00:00+00:00",
         "point_count": len(points),
+        "source_point_count": o.source_point_count,
         "bounds": [7.39, 46.09, 7.42, 46.12],
         "crossed_regions": None,
         "slope_samples": None,

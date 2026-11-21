@@ -36,7 +36,8 @@ across edits.
 
 - In the request: `distance_m` (the original's, scaled by the kept share),
   ascent and descent (`climb_totals` over the kept points; null if the
-  original's were null), `point_count`, `bounds`, the ends
+  original's were null), `point_count`, `bounds`, `source_point_count`
+  (null: the kept points are not the file's; the original's on Restore), the ends
   (`started_at` / `finished_at` from per-point times when the points carry
   them, else null; the original's on Restore) and `crossed_regions`.
 - The slope record is cleared and the terrain walk is queued after commit

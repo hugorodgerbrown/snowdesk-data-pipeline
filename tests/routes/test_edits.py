@@ -29,6 +29,15 @@ restore_route:
   puts the original's fields back and clears it; the original's terrain
     is restored with it, so no walk is enqueued when it carries heights;
   a route never edited is refused.
+
+recorded fields: source_point_count is null after a cut and back on
+  Restore; a drawn route (no heights) trims.
+
+readers of an edited route: the GPX export is the kept line and says it
+  was edited; a 3D share follow and an unclaimed share draw the kept line;
+  a trip planned after the edit snapshots it and one planned before keeps
+  its own; a share claimed before keeps its copy and one claimed after
+  copies the kept line.
 """
 
 from __future__ import annotations
@@ -40,6 +49,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django.test import Client
 
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
@@ -51,6 +61,9 @@ from apps.routes.services.edits import (
     restore_route,
 )
 from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.gpx_export import build_gpx
+from apps.routes.services.shares import claim_route_share, create_route_share
+from apps.trips.services.trips import create_trip
 from tests.factories import RouteFactory, UserFactory
 from track.render import is_current
 from track.terrain_heights import terrain_points
@@ -531,3 +544,152 @@ class TestRestore:
 
         with pytest.raises(RouteEditError):
             restore_route(route.user, route.uuid)
+
+
+class TestRecordedFields:
+    """What a cut clears that only the file could say, and Restore brings back."""
+
+    def test_source_point_count_is_null_after_a_cut_and_back_on_restore(self) -> None:
+        """It counts the file's coordinates, and the kept points are not those."""
+        route = _route(source_point_count=500)
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+
+        route.refresh_from_db()
+        assert route.source_point_count is None
+        assert route.original is not None
+        assert route.original["source_point_count"] == 500
+
+        with patch(_ENQUEUE):
+            restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.source_point_count == 500
+
+    def test_a_drawn_route_trims(self) -> None:
+        """Waypoints with no heights cut like any other line."""
+        points = [[7.0, 46.0 + index * 0.001, None] for index in range(11)]
+        route = RouteFactory.create(
+            points=points,
+            point_count=len(points),
+            source=Route.Source.DRAWN,
+            ascent_m=None,
+            descent_m=None,
+            started_at=None,
+            finished_at=None,
+            source_point_count=None,
+        )
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="end", cut_m=500.0)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert line_length_m(route.points) == pytest.approx(500.0, abs=0.1)
+        assert all(point[2] is None for point in route.points)
+        assert route.ascent_m is None
+        assert route.descent_m is None
+
+
+class TestReadersOfAnEditedRoute:
+    """Every surface that reads the route reads the kept line; copies keep theirs."""
+
+    DATE = datetime(2026, 3, 14, tzinfo=UTC).date()
+    TIME = datetime(2026, 3, 14, 7, 30, tzinfo=UTC).time()
+
+    def _edited(self) -> Route:
+        """Return a meridian route with its first 300 m removed."""
+        route = _route()
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+        route.refresh_from_db()
+        return route
+
+    def test_the_gpx_export_is_the_kept_line(self) -> None:
+        """Its trkpts are the cut points, and its desc says it was edited."""
+        route = self._edited()
+
+        document = build_gpx(route)
+        parsed = parse_gpx(document.encode("utf-8"))
+
+        assert [point[:2] for point in parsed.points] == [
+            pytest.approx(point[:2], abs=1e-6) for point in route.points
+        ]
+        assert "Edited in Snowdesk: its owner removed its start or its end" in document
+
+    def test_the_3d_follow_frames_the_kept_line(self, client: Client) -> None:
+        """A share minted before the edit opens on the route as it is now."""
+        route = _route()
+        share = create_route_share(route.user, route.uuid)
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=600.0)
+        route.refresh_from_db()
+        assert route.bounds is not None
+        west, south, east, north = route.bounds
+
+        response = client.get(f"/routes/s/{share.token}/3d/")
+
+        centre = f"&at={(west + east) / 2:.5f},{(south + north) / 2:.5f},"
+        assert centre in response["Location"]
+
+    def test_an_unclaimed_share_draws_the_kept_line(self, client: Client) -> None:
+        """The pending feature is the edited route's drawing."""
+        route = _route()
+        share = create_route_share(route.user, route.uuid)
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+        route.refresh_from_db()
+        assert route.track_render is not None
+        assert client.get(f"/routes/s/{share.token}/").status_code == 302
+
+        features = client.get("/routes/routes.geojson").json()["features"]
+
+        assert len(features) == 1
+        assert features[0]["properties"]["token"] == share.token
+        assert features[0]["geometry"]["coordinates"] == route.track_render["geometry"]
+
+    def test_a_trip_planned_after_the_edit_snapshots_the_kept_line(self) -> None:
+        """create_trip copies the route as it is."""
+        route = self._edited()
+
+        trip = create_trip(
+            route.user, route_uuid=route.uuid, date=self.DATE, start_time=self.TIME
+        )
+
+        assert trip.points == route.points
+        assert trip.distance_m == route.distance_m
+
+    def test_a_trip_planned_before_the_edit_keeps_its_line(self) -> None:
+        """The trip's snapshot is never re-read from the route."""
+        route = _route()
+        before = [list(point) for point in route.points]
+        trip = create_trip(
+            route.user, route_uuid=route.uuid, date=self.DATE, start_time=self.TIME
+        )
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+
+        trip.refresh_from_db()
+        assert trip.points == before
+
+    def test_a_share_claimed_before_the_edit_keeps_its_copy(self) -> None:
+        """The claimer's copy is their own row; the sharer's edit leaves it."""
+        route = _route()
+        before = [list(point) for point in route.points]
+        share = create_route_share(route.user, route.uuid)
+        copy = claim_route_share(UserFactory.create(), share.token)
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+
+        copy.refresh_from_db()
+        assert copy.points == before
+        assert copy.original is None
+
+    def test_a_share_claimed_after_the_edit_copies_the_kept_line(self) -> None:
+        """The copy is the route as it now is, not its original."""
+        route = self._edited()
+        share = create_route_share(route.user, route.uuid)
+
+        copy = claim_route_share(UserFactory.create(), share.token)
+
+        assert copy.points == route.points
+        assert copy.distance_m == route.distance_m
