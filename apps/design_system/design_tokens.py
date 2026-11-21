@@ -1890,7 +1890,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "carrying the sync badge and the network menu (connectivity glyph, "
             "SNOW-921 traffic arrows, offline-mode switch, debug-log entry). "
             "Variants cover the bare logo-only state, back link, season trigger, "
-            "and an authenticated user."
+            "an authenticated user, and the GPX Explorer's explorer mode (the "
+            "prefixed wordmark and no right-hand area)."
         ),
         kind="components",
         partial="includes/nav.html",
@@ -2095,7 +2096,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The Snowdesk wordmark link at the left of the nav, opening the "
             "map. Smaller beside a back link. With wears_specs it is the "
             "temporary 3D wordmark, opening the map in its 3D mode; nav.html "
-            "gives it to readers who can open the map in 3D."
+            "gives it to readers who can open the map in 3D. With brand_prefix "
+            'it is the GPX Explorer\'s "GPX by Snowdesk", the prefix in '
+            "text-text-2, linking to brand_href."
         ),
         kind="components",
         partial="includes/_nav_wordmark.html",
