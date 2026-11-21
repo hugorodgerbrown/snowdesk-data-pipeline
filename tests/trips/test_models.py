@@ -260,11 +260,11 @@ class TestTripDuration:
 
         assert trip.duration_hm == {"hours": "4", "minutes": "31"}
 
-    def test_states_no_hours_figure_under_an_hour(self) -> None:
-        """Under an hour there is no hours figure: 0h41m claims one."""
+    def test_states_an_hours_figure_under_an_hour(self) -> None:
+        """Under an hour the day still has an hours figure: 0h41m, not 41m."""
         trip = TripFactory.create(duration=datetime.timedelta(minutes=41))
 
-        assert trip.duration_hm == {"hours": "", "minutes": "41"}
+        assert trip.duration_hm == {"hours": "0", "minutes": "41"}
 
     def test_is_none_when_the_source_route_was_untimed(self) -> None:
         """The common case: a route or course export carries no times.

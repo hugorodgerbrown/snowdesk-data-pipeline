@@ -207,17 +207,17 @@ class TestRouteDuration:
         )
         assert route.duration_hm == {"hours": "4", "minutes": "31"}
 
-    def test_duration_hm_states_no_hours_figure_under_an_hour(self) -> None:
-        """Under an hour there is no hours figure: "0h41m" states one.
+    def test_duration_hm_states_an_hours_figure_under_an_hour(self) -> None:
+        """Under an hour the span still has an hours figure: "0h41m".
 
-        And the minutes go unpadded there: an hour count is not a leading
-        zero on a minute count, so there is nothing to align them to.
+        A bare "41m" beside "337m ↑" reads as metres, so every span carries
+        hours and padded minutes.
         """
         route = RouteFactory.create(
             started_at=datetime.datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
             finished_at=datetime.datetime(2026, 3, 13, 9, 41, tzinfo=UTC),
         )
-        assert route.duration_hm == {"hours": "", "minutes": "41"}
+        assert route.duration_hm == {"hours": "0", "minutes": "41"}
 
     def test_duration_hm_is_none_when_the_route_is_untimed(self) -> None:
         """The caller omits the figure; it never renders a zero."""

@@ -167,7 +167,6 @@
     'meta-ascent': '%(km)skm · %(ascent)sm ↑',
     'meta-descent': '%(km)skm · %(descent)sm ↓',
     'meta-hm': '%(hours)sh%(minutes)sm',
-    'meta-m': '%(minutes)sm',
     'meta-duration': '%(figures)s · %(duration)s',
     'meta-sac-time': '%(figures)s · %(time)s SAC',
     'meta-sac-grade': '%(figures)s · %(grade)s',

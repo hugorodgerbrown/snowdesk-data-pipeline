@@ -87,15 +87,9 @@ Context:
                 {% trans "Time" as duration_label %}
                 {% include "includes/_meta_cell.html" with text=duration_label %}
                 <p class="text-sm font-medium" data-testid="trip-stat-duration">
-                    {% if trip.duration_hm.hours %}
-                        {% blocktrans trimmed with hours=trip.duration_hm.hours minutes=trip.duration_hm.minutes %}
-                            {{ hours }}h{{ minutes }}m
-                        {% endblocktrans %}
-                    {% else %}
-                        {% blocktrans trimmed with minutes=trip.duration_hm.minutes %}
-                            {{ minutes }}m
-                        {% endblocktrans %}
-                    {% endif %}
+                    {% blocktrans trimmed with hours=trip.duration_hm.hours minutes=trip.duration_hm.minutes %}
+                        {{ hours }}h{{ minutes }}m
+                    {% endblocktrans %}
                 </p>
             </div>
         {% endif %}
