@@ -96,8 +96,9 @@ PURGED = "purged"
 UNPAIRED = "unpaired"
 SHARED = "shared"
 
-# What the purge task reads off a candidate row.
-_ROW_FIELDS: tuple[str, ...] = (
+# What the purge task, and the purge command's walk and countdown, read off
+# a candidate row.
+PURGE_ROW_FIELDS: tuple[str, ...] = (
     "pk",
     "bulletin_id",
     "provider",
@@ -303,7 +304,8 @@ def purge_one_pdf_bulletin(
     The purge task's body. The row and its ``Bulletin`` go in one
     transaction with the recompute of every (region, day) they governed, so
     a recompute that fails rolls the delete back and the row stays a
-    candidate.
+    candidate. The sibling's ``Bulletin`` is locked in that transaction, so
+    it cannot be deleted while the row it replaces goes.
 
     Args:
         pk: The ``SourceBulletin``'s primary key.
@@ -320,7 +322,7 @@ def purge_one_pdf_bulletin(
         row = (
             SourceBulletin.objects.pdf_derived(RELOAD_FIRST_DAY, RELOAD_LAST_DAY)
             .select_for_update()
-            .only(*_ROW_FIELDS)
+            .only(*PURGE_ROW_FIELDS)
             .filter(pk=pk)
             .first()
         )
@@ -334,6 +336,13 @@ def purge_one_pdf_bulletin(
         if not allow_orphaned_shares and shares_of(row.bulletin_id):
             logger.warning("Météo-France purge: %s is shared, kept", row)
             return SHARED
+        # Hold the sibling's Bulletin until commit, so it cannot go while the
+        # row it replaces is deleted; gone since the check means unpaired.
+        if not (
+            Bulletin.objects.select_for_update().filter(bulletin_id=sibling).exists()
+        ):
+            logger.warning("Météo-France purge: %s lost its XML sibling, kept", row)
+            return UNPAIRED
         bulletin = (
             Bulletin.objects.only(*_BULLETIN_FIELDS)
             .filter(bulletin_id=row.bulletin_id)

@@ -151,6 +151,16 @@ class TestPurge:
 
         assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
 
+    def test_keeps_a_row_whose_sibling_goes_before_it_is_locked(self) -> None:
+        """A sibling deleted between the pairing check and its lock unpairs the row."""
+        store(xml_caaml())
+        pdf = store(pdf_caaml())
+
+        with patch.object(reload, "xml_sibling", return_value="FR-08-gone"):
+            assert reload.purge_one_pdf_bulletin(pdf.pk) == reload.UNPAIRED
+        assert SourceBulletin.objects.filter(pk=pdf.pk).exists()
+        assert Bulletin.objects.filter(bulletin_id=PDF_ID).exists()
+
     def test_keeps_a_shared_bulletin(self) -> None:
         """A share link holds the bulletin unless orphaning is allowed."""
         store(xml_caaml())
