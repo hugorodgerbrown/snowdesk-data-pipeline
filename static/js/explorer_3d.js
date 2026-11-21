@@ -399,7 +399,6 @@
       map.setMaxPitch(core.MAX_PITCH);
       // freezeElevation: the terrain may arrive mid-ease (map_view_3d.js).
       map.easeTo({ pitch: core.OPENING_CAMERA.pitch, duration: EASE_MS, freezeElevation: true });
-      timingArmed = false;
     };
 
     /** Draw 3D at the ratio this canvas's size calls for (SNOW-1464). */

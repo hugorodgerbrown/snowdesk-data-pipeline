@@ -505,6 +505,12 @@ class TestThreeD:
         assert 'class="map-control-group"' in body
         assert 'id="map-compass"' in body
         assert 'id="explorer-3d-toast"' in html
+        # The toast is included ``only``: the result's own CTA label must
+        # not leak into it as a second "Open Snowdesk's map" button.
+        toast = re.search(r'<div[^>]*id="explorer-3d-toast".*?</div>', html, re.DOTALL)
+        assert toast is not None
+        assert "Open Snowdesk" not in toast.group(0)
+        assert 'data-action="reload"' not in toast.group(0)
         assert html.index("data-explorer-map-controls") > html.index(
             "data-explorer-map"
         )
