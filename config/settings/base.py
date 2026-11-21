@@ -1275,15 +1275,26 @@ EXPLORER_UPLOAD_MAX_BYTES = config(
 # above: the CSP admits fivebar for either.
 
 # How many pending (followed-but-unclaimed) share tokens one session may
-# hold. The list lives in request.session, which is a signed cookie, so it
-# is bounded for the same reason any cookie-backed list is: an unbounded
-# one grows the cookie on every share link a visitor follows and eventually
-# breaks the request. Five is more pending shares than anyone accumulates
+# hold. The list lives in request.session, which is a database row keyed by
+# the session cookie, so it is bounded for the same reason any per-session
+# list is: an unbounded one grows the session row on every share link a
+# visitor follows. Five is more pending shares than anyone accumulates
 # in one browsing session — the ordinary count is one, followed and claimed
 # in the same minute — and the oldest is dropped rather than the newest
 # refused, because the link just followed is the one the visitor means.
 
 ROUTE_SHARE_MAX_PENDING = config("ROUTE_SHARE_MAX_PENDING", default=5, cast=int)
+
+# SNOW-1542: how long a route carried over from the GPX Explorer waits in
+# the session for its Save, in seconds. The parsed track (never the file)
+# sits in request.session until the visitor saves it or opens another; an
+# hour covers a sign-in round trip, magic link included, and keeps a track
+# nobody saves from lingering. See
+# docs/decisions/a-pending-upload-lives-in-the-session.md.
+
+ROUTE_UPLOAD_PENDING_MAX_AGE_S = config(
+    "ROUTE_UPLOAD_PENDING_MAX_AGE_S", default=3600, cast=int
+)
 
 
 # ---------------------------------------------------------------------------
