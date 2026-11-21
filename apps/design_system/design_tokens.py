@@ -106,6 +106,7 @@ from apps.design_system._component_fixtures import (
     ROUTE_META_LINE_VARIANTS,
     ROUTE_PROFILE_VARIANTS,
     ROUTE_RAIL_VARIANTS,
+    ROUTE_TIME_LINE_VARIANTS,
     ROW_DISCLOSURE_VARIANTS,
     RUN_STRIP_VARIANTS,
     SAVED_ADD_ROUNDEL_VARIANTS,
@@ -118,6 +119,7 @@ from apps.design_system._component_fixtures import (
     SINCE_STRIP_VARIANTS,
     SITE_FOOTER_VARIANTS,
     STATUS_PAGE_VARIANTS,
+    STOP_POINT_CARD_VARIANTS,
     SWITCH_TRACK_VARIANTS,
     SWITCH_VARIANTS,
     TENDENCY_OUTLOOK_VARIANTS,
@@ -2191,11 +2193,33 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "distance. One drawing on three surfaces: the map's route "
             "panel, the Plan page's route card and the trip page. An "
             "empty lane that static/js/route_profile.js draws into, so "
-            "this page shows the shell alone."
+            "this page shows the shell alone. SNOW-1537: a recorded "
+            "route's stops (pauses of 10 minutes or more) each draw a "
+            "pause mark — a card disc with two bars — on the outline "
+            "where they happened; a tap within 10 px of one shows the "
+            "stop card in the point header's slot."
         ),
         kind="components",
         partial="includes/_route_profile.html",
         variants=ROUTE_PROFILE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="route-time-line",
+        label="Route time line",
+        description=(
+            "How long a route took, or would take, in one line under the "
+            "route panel's profile (SNOW-1537): 'Time  4h25m total · 2h11m "
+            "moving' on a recorded route — moving time leaves out every "
+            "pause and every lift ride — and 'Time  ≈5h30m estimated' on a "
+            "planned one, from the drawing tools' estimate, with no rate. "
+            "A route with no times shows no line. The label is the shared "
+            "eyebrow; the value mono. Filled on the map by "
+            "static/js/route_rail.js."
+        ),
+        kind="components",
+        partial="includes/_route_time_line.html",
+        variants=ROUTE_TIME_LINE_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -2817,7 +2841,13 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "after Share and, once a route is edited, Restore original "
             "under it; SNOW-1536) and × at the top right. Rendered once, "
             "empty and hidden, and filled by "
-            "static/js/route_rail.js, so this page shows the shell alone."
+            "static/js/route_rail.js, so this page shows the shell. "
+            "SNOW-1537: the kind line over the name says where the route "
+            "came from — 'Recorded · Suunto' (the device or app the file "
+            "names), 'Recorded', 'Uploaded · Planned' (a GPX <rte>), 'SAC "
+            "route · Planned' or 'Drawn · Planned' — shown in the states "
+            "below; the meta line carries no time, which the Time line "
+            "under the profile does."
         ),
         kind="components",
         partial="includes/_route_rail.html",
@@ -2920,7 +2950,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         ),
         kind="components",
         partial="includes/_route_point_card.html",
-        variants=POINT_CARD_VARIANTS + LIFT_POINT_CARD_VARIANTS,
+        variants=POINT_CARD_VARIANTS
+        + LIFT_POINT_CARD_VARIANTS
+        + STOP_POINT_CARD_VARIANTS,
         panel_layout="two-col",
     ),
     FoundationCategory(

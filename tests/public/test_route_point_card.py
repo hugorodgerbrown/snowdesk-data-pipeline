@@ -26,6 +26,7 @@ from django.urls import reverse
 from apps.design_system._component_fixtures import (
     LIFT_POINT_CARD_VARIANTS,
     POINT_CARD_VARIANTS,
+    STOP_POINT_CARD_VARIANTS,
 )
 from tests.factories import UserFactory
 
@@ -248,7 +249,11 @@ def test_the_registry_panel_renders_every_state(staff_client: Client) -> None:
     )
     assert response.status_code == 200
     body = response.content.decode()
-    states = len(POINT_CARD_VARIANTS) + len(LIFT_POINT_CARD_VARIANTS)
+    states = (
+        len(POINT_CARD_VARIANTS)
+        + len(LIFT_POINT_CARD_VARIANTS)
+        + len(STOP_POINT_CARD_VARIANTS)
+    )
     assert body.count("data-route-point-card-headline") == 2 * states
     assert "S → NE · Ascent · 10–15°" in body
     # SNOW-994: the lift states, after the terrain ones.
