@@ -15,6 +15,11 @@ retired it. Two things stayed worth asserting after the gate went:
      anonymous visitor; this module renders it signed in, which is the state
      where the panel is at its fullest.
 
+  3. SNOW-1542: a session holding a route carried over from the GPX
+     Explorer is eligible on its own, signed out included, and ``#map``
+     carries the pending upload's Save and sign-in URLs. ``?route_upload=1``
+     with nothing in the session makes no one eligible.
+
 Everything the panel does once open is asserted elsewhere: the endpoint in
 tests/routes/test_views.py, the client behaviour in
 tests/js/test_routes_panel*.js, the exclusivity registration in
@@ -27,11 +32,14 @@ Scoped to the Django test client — rendering a template needs no browser.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 from django.test import Client
 from django.urls import reverse
 
+from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.pending_uploads import stash_pending_upload
 from tests.factories import UserFactory
 from tests.map.test_map_script_order import _map_bundle
 
@@ -48,6 +56,9 @@ _SCRIPT_SRC_RE = re.compile(r'<script[^>]+src="[^"]*?/static/js/([^"]+)"')
 # map_sheet.js in the content block to the last bundle member in extra_js
 # and swallows every surface script in between, including this one. That is
 # a false positive this test hit on its first run.
+
+
+_GPX = Path(__file__).resolve().parents[1] / "routes" / "fixtures" / "single_track.gpx"
 
 
 def _home(client: Client) -> str:
@@ -135,6 +146,51 @@ class TestRoutesSurfaceRenders:
 
         assert 'data-overlay-key="routes"' in body
         assert 'id="map-routes-overlay-toggle"' in body
+
+
+@pytest.mark.django_db
+class TestPendingUploadEligibility:
+    """SNOW-1542: a route carried over from the explorer makes the map eligible."""
+
+    def test_a_pending_upload_alone_makes_an_anonymous_visitor_eligible(
+        self, client: Client
+    ) -> None:
+        """The layer URL is emitted and the panel loads, signed out."""
+        session = client.session
+        stash_pending_upload(session, parse_gpx(_GPX.read_bytes()), "ride.gpx")
+        session.save()
+
+        body = _home(client)
+
+        assert 'data-routes-eligible="true"' in body
+        assert 'data-routes-url="/routes/routes.geojson"' in body
+        assert 'data-routes-upload-eligible="false"' in body
+
+    def test_map_carries_the_upload_urls(self, client: Client) -> None:
+        """Where the rail's Save posts, and where its sign-in comes back to."""
+        body = _home(client)
+
+        assert 'data-route-upload-claim-url="/routes/partials/upload/claim/"' in body
+        assert (
+            'data-route-upload-signin-url="/account/sign-in/'
+            '?next=%2Fmap%2F%3Froute_upload%3D1"'
+        ) in body
+
+    def test_the_deep_link_with_nothing_pending_shows_nothing(
+        self, client: Client
+    ) -> None:
+        """?route_upload=1 alone grants nothing: no eligibility, no layer."""
+        response = client.get(reverse("public:map") + "?route_upload=1")
+
+        body = response.content.decode()
+        assert response.status_code == 200
+        # The #map element alone: other surfaces carry a routes URL of
+        # their own, whatever the visitor's eligibility.
+        map_tag = re.search(r'<div[^>]*\bid="map"[^>]*>', body, re.S)
+        assert map_tag is not None
+        assert 'data-routes-eligible="false"' in map_tag.group(0)
+        assert "data-routes-url=" not in map_tag.group(0)
+        assert client.get("/routes/routes.geojson").status_code == 403
 
 
 @pytest.mark.django_db
