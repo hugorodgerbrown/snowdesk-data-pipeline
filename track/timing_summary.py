@@ -1,0 +1,145 @@
+"""
+track/timing_summary.py — a recorded route's total and moving time, and its stops.
+
+SNOW-1537. The route panel shows one Time line under the profile on a
+recorded route ("4h25m total · 2h11m moving") and a pause mark on the
+profile at each stop. Both are read off what the upload already stored:
+the timed points (``[lon, lat, ele, t]``, ``t`` seconds since
+``started_at``) and the timing record (``track.timing``, with SNOW-994's
+``lifts``). Nothing here is stored; the summary is worked out on read, so
+the stop threshold (``track.timing.STOP_MIN_S``) can change without a
+rebuild.
+
+``{"total_s": n, "moving_s": n,
+   "stops": [{"lon", "lat", "along_m", "duration_s"}, …]}``
+
+* **total** is the last stored point's ``t`` less the first's: the span
+  the route covers now, after any trim (``track.trim.rebase_timing``
+  re-bases the record and the points together).
+* **moving** is total less every pause and every lift ride. A pause and a
+  ride can touch at a station (a pause's last fix and the ride's first
+  can be seconds apart, and their spans may overlap by a few), so the two
+  are merged into one set of intervals before they are measured: no second
+  counted twice. Clamped at 0.
+* **a stop** is a pause of ``STOP_MIN_S`` or more (``track.timing.stops``).
+  It is served at its stored anchor, ``[lon, lat]``, and at ``along_m``:
+  its start time placed on the stored line by ``track.lifts.metres_at``,
+  the same rule a ride's metres come from, in the sampler's own metres
+  (``track.slope_samples.cumulative_distances``). The render geometry adds
+  vertices only on stored segments (terrain boundaries, a ride's stations),
+  so ``along_m`` is the same distance along it, and the profile, drawn
+  from that geometry, places the mark there.
+
+An untimed route, or one with no timing record, has no summary: None.
+
+Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from typing import Any
+
+from track.lifts import metres_at
+from track.slope_samples import cumulative_distances
+from track.timing import stops
+
+logger = logging.getLogger(__name__)
+
+# Decimal places a stop's metres are written to, as a ride's are.
+_METRE_PRECISION = 1
+
+Point = Sequence[Any]
+
+
+def _is_time(value: Any) -> bool:
+    """Return whether an ordinate is a usable time (a number, never a bool).
+
+    Args:
+        value: The fourth ordinate.
+
+    Returns:
+        True for an int or float that is not a bool.
+
+    """
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _merged_s(spans: list[tuple[float, float]], start: float, end: float) -> float:
+    """Return how many seconds a set of spans covers inside ``[start, end]``.
+
+    Overlapping spans are merged first, so a second two spans share counts
+    once.
+
+    Args:
+        spans: ``(t_from, t_to)`` pairs, in any order.
+        start: The window's start.
+        end: Its end.
+
+    Returns:
+        Seconds covered.
+
+    """
+    clipped = sorted(
+        (max(t_from, start), min(t_to, end))
+        for t_from, t_to in spans
+        if min(t_to, end) > max(t_from, start)
+    )
+    covered = 0.0
+    run_from: float | None = None
+    run_to = 0.0
+    for t_from, t_to in clipped:
+        if run_from is None or t_from > run_to:
+            if run_from is not None:
+                covered += run_to - run_from
+            run_from, run_to = t_from, t_to
+        else:
+            run_to = max(run_to, t_to)
+    if run_from is not None:
+        covered += run_to - run_from
+    return covered
+
+
+def timing_summary(
+    points: Sequence[Point], timing: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Return a recorded route's total and moving time and its stops.
+
+    Args:
+        points: The stored track, ``[lon, lat, ele, t]``.
+        timing: The route's timing record (``track.timing``), or None.
+
+    Returns:
+        The summary described in this module's header, or None for an
+        untimed route.
+
+    """
+    if not timing or len(points) < 2:
+        return None
+    if not all(len(point) > 3 and _is_time(point[3]) for point in points):
+        return None
+    times = [float(point[3]) for point in points]
+    start, end = times[0], times[-1]
+    total_s = max(int(round(end - start)), 0)
+    excluded = [
+        (float(span[0]), float(span[1]))
+        for span in [*timing.get("pauses", []), *(timing.get("lifts") or [])]
+    ]
+    moving_s = max(int(round(total_s - _merged_s(excluded, start, end))), 0)
+    cumulative = cumulative_distances([list(point) for point in points])
+    return {
+        "total_s": total_s,
+        "moving_s": moving_s,
+        "stops": [
+            {
+                "lon": float(stop[2]),
+                "lat": float(stop[3]),
+                "along_m": round(
+                    metres_at(times, cumulative, float(stop[0])), _METRE_PRECISION
+                ),
+                "duration_s": int(stop[1]) - int(stop[0]),
+            }
+            for stop in stops(timing)
+        ],
+    }

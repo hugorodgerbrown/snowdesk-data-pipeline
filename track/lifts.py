@@ -54,6 +54,8 @@ times along it, in the sampler's own along-track metres
 same ground the profile, the terrain walk and a trim measure in.
 ``within_ride`` is the ingest's test for a climb pair inside a ride, and
 ``position_at`` where a ride's stations are, for the kind lookup.
+``metres_at`` is the one time-to-metres rule, which
+``track.timing_summary`` places a stop with too (SNOW-1537).
 
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
@@ -434,11 +436,12 @@ def within_ride(lifts: Sequence[Sequence[Any]], t_from: float, t_to: float) -> b
     return any(ride[0] <= t_from and t_to <= ride[1] for ride in lifts)
 
 
-def _metres_at(times: list[float], cumulative: list[float], t: float) -> float:
+def metres_at(times: list[float], cumulative: list[float], t: float) -> float:
     """Return the along-track distance a track had reached at time ``t``.
 
     Linear between the two stored points either side; clamped to the
-    track's ends.
+    track's ends. Public because ``track.timing_summary`` places a stop
+    with it too (SNOW-1537), so a stop and a ride land on the same metres.
 
     Args:
         times: Each stored point's ``t``, never decreasing.
@@ -484,8 +487,8 @@ def ride_ranges_m(
     cumulative = cumulative_distances([list(point) for point in points])
     ranges: list[dict[str, Any]] = []
     for ride in lifts:
-        from_m = round(_metres_at(times, cumulative, ride[0]), _METRE_PRECISION)
-        to_m = round(_metres_at(times, cumulative, ride[1]), _METRE_PRECISION)
+        from_m = round(metres_at(times, cumulative, ride[0]), _METRE_PRECISION)
+        to_m = round(metres_at(times, cumulative, ride[1]), _METRE_PRECISION)
         if to_m <= from_m:
             continue
         ranges.append(
