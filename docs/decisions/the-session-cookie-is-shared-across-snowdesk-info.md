@@ -43,7 +43,10 @@ environment.
   `.snowdesk.info`, so production's shared cookies reach it. Under its own
   names staging never reads them as its own session or CSRF token, and with
   a host-only domain its own cookies never reach production. Both are set in
-  code so a value copied into staging's env group cannot undo it.
+  code so a value copied into staging's env group cannot undo it. So a
+  staging explorer host would not share staging's sign-in: its header
+  always shows "Sign in". Production is the only place to see the shared
+  sign-in.
 
 **The trust boundary this draws.** Every host under snowdesk.info receives
 the session cookie, and any of them could read it from a request or
