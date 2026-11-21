@@ -190,9 +190,7 @@ def detect_pauses(points: Sequence[Point]) -> dict[str, Any]:
     }
 
 
-def stops(
-    timing: dict[str, Any] | None, min_s: int = STOP_MIN_S
-) -> list[list[Any]]:
+def stops(timing: dict[str, Any] | None, min_s: int = STOP_MIN_S) -> list[list[Any]]:
     """Return the pauses long enough to count as stops.
 
     Args:
