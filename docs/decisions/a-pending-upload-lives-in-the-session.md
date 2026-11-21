@@ -70,5 +70,11 @@ That is roughly 25–45 KB once compressed, an estimate, in one session row.
   sampling.
 - **It is per-browser**, like a pending share. A route carried over on one
   device does not appear on another.
+- **A Save writes one Route, however many tabs press it.** Each request
+  holds its own loaded copy of the session, so dropping the entry from one
+  copy cannot stop another. The claim takes the entry from the stored
+  `django_session` row under `select_for_update`, matched by the random
+  `id` each stash mints, in the same transaction as the write. A second,
+  overlapping Save finds it gone and gets the 404.
 - **A Save at the cap keeps the entry.** The 409 and `_route_limit.html` are
   the upload's own. The route stays on the map to save after a delete.

@@ -46,12 +46,15 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.contrib.sessions.models import Session
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -97,12 +100,15 @@ class PendingUpload:
         parsed: The parsed track, exactly as ``parse_gpx`` returned it.
         source_filename: The explorer's file name, kept as the row's label.
         expires_at: When the entry stops being offered.
+        entry_id: A random id minted at each stash, so a claim can tell
+            whether the entry it read is still the one stored.
 
     """
 
     parsed: ParsedRoute
     source_filename: str
     expires_at: datetime
+    entry_id: str
 
 
 def _encode(parsed: ParsedRoute) -> dict[str, Any]:
@@ -171,12 +177,16 @@ def _decode(raw: object) -> PendingUpload:
     filename = raw["source_filename"]
     if not isinstance(filename, str):
         raise TypeError("source_filename is not a string")
+    entry_id = raw["id"]
+    if not isinstance(entry_id, str) or not entry_id:
+        raise TypeError("id is not a string")
     return PendingUpload(
         # An unknown or missing field is a TypeError here, which is the
         # stale-shape case this function exists to refuse.
         parsed=ParsedRoute(**fields),
         source_filename=filename,
         expires_at=_aware(raw["expires_at"]),
+        entry_id=entry_id,
     )
 
 
@@ -222,6 +232,7 @@ def stash_pending_upload(
         seconds=settings.ROUTE_UPLOAD_PENDING_MAX_AGE_S
     )
     session[PENDING_UPLOAD_SESSION_KEY] = {
+        "id": secrets.token_hex(8),
         "parsed": _encode(parsed),
         "source_filename": source_filename,
         "expires_at": expires_at.isoformat(),
@@ -314,14 +325,55 @@ def draft_pending_route(upload: PendingUpload) -> Route:
     )
 
 
-def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
-    """Save the session's pending upload to the user's account.
+def _take_stored_entry(session: "SessionBase", entry_id: str) -> bool:
+    """Remove the entry from the stored session row, under a row lock.
 
-    The cheap unlocked cap check first, as every route write makes it, then
-    ``save_parsed_route`` — the locked re-check, the regions, the render,
-    the create and the terrain sampling after the commit. The entry is
-    dropped only once the row exists, so a Save refused at the cap leaves
-    the route on the map to try again after a delete.
+    Two Saves can overlap — two map tabs share one session — and each holds
+    its own loaded copy of the session, so dropping the entry from one copy
+    does not stop the other. The stored row is the one copy both see: the
+    first claim locks it, finds its entry and writes the row back without
+    it; the second waits on the lock, then finds the entry gone. Must run
+    inside the caller's transaction, so a Save refused later in that
+    transaction (at the cap) puts the entry back by rolling back.
+
+    Args:
+        session: The request's session.
+        entry_id: The id of the entry this claim read.
+
+    Returns:
+        True when this claim took the entry, or when the session has no
+        stored row to race over; False when another claim took it first.
+
+    """
+    if session.session_key is None:
+        return True
+    row = (
+        Session.objects.select_for_update()
+        .filter(session_key=session.session_key)
+        .first()
+    )
+    if row is None:
+        return True
+    stored = session.decode(row.session_data)
+    raw = stored.get(PENDING_UPLOAD_SESSION_KEY)
+    if not isinstance(raw, dict) or raw.get("id") != entry_id:
+        return False
+    del stored[PENDING_UPLOAD_SESSION_KEY]
+    row.session_data = session.encode(stored)
+    row.save(update_fields=["session_data"])
+    return True
+
+
+def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
+    """Save the session's pending upload to the user's account, once.
+
+    The cheap unlocked cap check first, as every route write makes it.
+    Then, in one transaction, the entry is taken from the stored session
+    row under a lock (``_take_stored_entry``), so two overlapping Saves
+    write one Route, and ``save_parsed_route`` runs — the locked cap
+    re-check, the regions, the render, the create and the terrain sampling
+    after the commit. A Save refused at the cap rolls the take back, so the
+    route stays on the map to try again after a delete.
 
     Args:
         user: The authenticated user saving it.
@@ -331,7 +383,8 @@ def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
         The newly created Route.
 
     Raises:
-        NoPendingUpload: When the session holds no live pending upload.
+        NoPendingUpload: When the session holds no live pending upload, or
+            an overlapping Save has already taken it.
         apps.routes.services.routes.RouteLimitReached: When ``user`` is
             already at ``settings.ROUTES_MAX_PER_USER``.
 
@@ -341,9 +394,13 @@ def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
         raise NoPendingUpload("No pending upload in this session.")
 
     _assert_under_cap(user)
-    route = save_parsed_route(
-        user, upload.parsed, source_filename=upload.source_filename
-    )
+    with transaction.atomic():
+        if not _take_stored_entry(session, upload.entry_id):
+            drop_pending_upload(session)
+            raise NoPendingUpload("The pending upload was already saved.")
+        route = save_parsed_route(
+            user, upload.parsed, source_filename=upload.source_filename
+        )
     drop_pending_upload(session)
     logger.info("Pending upload saved: user=%s uuid=%s", user.pk, route.uuid)
     return route

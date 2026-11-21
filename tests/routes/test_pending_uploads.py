@@ -18,7 +18,11 @@ The claim:
     drops the entry;
   at settings.ROUTES_MAX_PER_USER it raises RouteLimitReached, writes
     nothing, and keeps the entry;
-  with nothing pending it raises NoPendingUpload.
+  with nothing pending it raises NoPendingUpload;
+  two overlapping Saves over one stored session write one Route: the second
+    finds the entry already taken from the stored row and raises
+    NoPendingUpload;
+  a Save refused at the cap leaves the entry in the stored row too.
 
 A real database ``SessionStore`` is saved and reloaded, so every read here
 goes through the serializer production uses rather than a dict that would
@@ -196,6 +200,10 @@ class TestPruning:
                 lambda e: {k: v for k, v in e.items() if k != "expires_at"},
                 id="no-expiry",
             ),
+            pytest.param(
+                lambda e: {k: v for k, v in e.items() if k != "id"},
+                id="no-id",
+            ),
         ],
     )
     def test_a_malformed_entry_reads_as_none(self, mutate: Any) -> None:
@@ -277,3 +285,42 @@ class TestClaim:
         with pytest.raises(NoPendingUpload):
             claim_pending_upload(user, SessionStore())
         assert not Route.objects.for_user(user).exists()
+
+    def test_two_overlapping_saves_write_one_route(self) -> None:
+        """Two tabs, each holding its own loaded copy of the one session."""
+        user = UserFactory.create()
+        stored = SessionStore()
+        stash_pending_upload(stored, _parsed(), "ride.gpx")
+        stored.save()
+        first = SessionStore(session_key=stored.session_key)
+        second = SessionStore(session_key=stored.session_key)
+        assert pending_upload(first) is not None
+        assert pending_upload(second) is not None
+
+        with patch("apps.routes.services.routes.enqueue_route_slope_sampling"):
+            claim_pending_upload(user, first)
+            with pytest.raises(NoPendingUpload):
+                claim_pending_upload(user, second)
+
+        assert Route.objects.for_user(user).count() == 1
+        assert pending_upload(second) is None
+        assert pending_upload(SessionStore(session_key=stored.session_key)) is None
+
+    def test_a_refused_save_keeps_the_stored_entry(self, settings: Any) -> None:
+        """At the cap the take is rolled back with the rest of the Save."""
+        settings.ROUTES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        RouteFactory.create(user=user)
+        stored = SessionStore()
+        stash_pending_upload(stored, _parsed(), "")
+        stored.save()
+        session = SessionStore(session_key=stored.session_key)
+
+        with (
+            patch("apps.routes.services.pending_uploads._assert_under_cap"),
+            pytest.raises(RouteLimitReached),
+        ):
+            claim_pending_upload(user, session)
+
+        assert Route.objects.for_user(user).count() == 1
+        assert pending_upload(SessionStore(session_key=stored.session_key)) is not None
