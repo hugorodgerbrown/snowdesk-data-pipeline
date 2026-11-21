@@ -13,7 +13,7 @@ import math
 from typing import Any
 
 from track.geo import EARTH_RADIUS_M
-from track.lift_wire import wire_lifts
+from track.lift_wire import wire_lifts, with_ride_stations
 from track.slope_samples import cumulative_distances, stride_coordinates
 
 _M_PER_DEG = EARTH_RADIUS_M * math.pi / 180
@@ -107,3 +107,52 @@ class TestNothingToSend:
     def test_a_line_too_short_for_a_segment(self) -> None:
         """A single point has no length."""
         assert wire_lifts(_meridian(0), None, [_ride(0.0, 10.0)]) == []
+
+
+class TestStations:
+    """Each ride's two ends become vertices before anything indexes them."""
+
+    def test_both_ends_between_two_vertices_keep_the_ride(self) -> None:
+        """Codex's case: a 2-vertex, 1,112 m line, a ride from 111 m to 334 m."""
+        line = _meridian(0, 1112)
+        ride = [_ride(111.0, 334.0, "chair_lift")]
+        assert wire_lifts(line, None, ride) == []
+
+        stationed = with_ride_stations(line, ride)
+        wired = wire_lifts(stationed, None, ride)
+
+        assert len(stationed) == 4
+        assert len(wired) == 1
+        cumulative = cumulative_distances(stationed)
+        assert round(cumulative[wired[0]["point_from"]]) == 111
+        assert round(cumulative[wired[0]["point_to"]]) == 334
+        assert stationed[wired[0]["point_from"]][2] == 2000.0
+
+    def test_the_inserted_height_is_interpolated(self) -> None:
+        """A quarter of the way up a 400 m rise is 100 m up it."""
+        line: list[list[float | None]] = [
+            [7.0, 46.0, 1000.0],
+            [7.0, 46.0 + 1000 / _M_PER_DEG, 1400.0],
+        ]
+        stationed = with_ride_stations(line, [_ride(250.0, 1000.0)])
+
+        assert [point[2] for point in stationed] == [1000.0, 1100.0, 1400.0]
+
+    def test_a_missing_height_stays_missing(self) -> None:
+        """No height either side, none invented."""
+        line: list[list[float | None]] = [
+            [7.0, 46.0, None],
+            [7.0, 46.0 + 1000 / _M_PER_DEG, 1400.0],
+        ]
+        assert with_ride_stations(line, [_ride(250.0, 500.0)])[1][2] is None
+
+    def test_an_end_on_a_vertex_inserts_nothing(self) -> None:
+        """Ends already on vertices leave the very same list."""
+        line = _meridian(0, 100, 200, 300)
+        assert with_ride_stations(line, [_ride(100.0, 300.0)]) is line
+
+    def test_no_ride_leaves_the_geometry(self) -> None:
+        """None and empty both answer the same list."""
+        line = _meridian(0, 100)
+        assert with_ride_stations(line, None) is line
+        assert with_ride_stations(line, []) is line

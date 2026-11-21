@@ -10,10 +10,19 @@ sent in (``track.leg_wire``):
   covers, both inclusive, on the boundaries the legs use
   (``leg_wire.wire_boundaries``): the profile draws its teal band over
   these, and the point card tests the cursor against them.
-* ``point_from`` / ``point_to`` — the render geometry's vertices nearest
-  the ride's two ends, so the map slices the feature's own coordinates
-  into the lift line, and the point card reads the two stations' heights
-  off them.
+* ``point_from`` / ``point_to`` — the render geometry's vertices AT the
+  ride's two ends, so the map slices the feature's own coordinates into
+  the lift line, and the point card reads the two stations' heights off
+  them.
+
+**THE STATIONS ARE VERTICES.** A simplified straight stretch with no
+terrain walk can hold both of a ride's ends between the same two stored
+vertices, and snapping each end to its nearest vertex would then collapse
+the ride, or stretch it over ground it never covered.
+``with_ride_stations`` inserts each end into the render geometry, on the
+line and with its height interpolated, before anything indexes it; an end
+already within ``_STATION_COINCIDENT_M`` of a vertex uses that vertex. A
+route with no ride gets its geometry back untouched.
 
 **METRES, NEVER INDEXES, UNTIL HERE.** The render geometry is the stored
 points with the terrain walk's boundaries merged in
@@ -40,6 +49,83 @@ from track.leg_wire import nearest_boundary, wire_boundaries
 from track.slope_samples import cumulative_distances
 
 logger = logging.getLogger(__name__)
+
+#: How near a vertex a ride's end may lie and be taken as that vertex,
+#: metres — ``terrain_heights``' coincidence tolerance.
+_STATION_COINCIDENT_M = 0.5
+
+#: Decimals a station's inserted coordinate is kept to — the terrain
+#: track's (``terrain_heights``), about 0.1 m.
+_COORDINATE_DECIMALS = 6
+
+#: Decimals an inserted station's height is kept to, as the terrain
+#: track's heights are.
+_HEIGHT_DECIMALS = 1
+
+
+def _between(
+    before: list[float | None], after: list[float | None], share: float
+) -> list[float | None]:
+    """Return the point ``share`` of the way from one vertex to the next.
+
+    Args:
+        before: The vertex behind.
+        after: The vertex ahead.
+        share: How far along, 0 to 1.
+
+    Returns:
+        ``[lon, lat, ele]``; the height is None unless both ends have one.
+
+    """
+    lon = float(before[0]) + (float(after[0]) - float(before[0])) * share  # type: ignore[arg-type]
+    lat = float(before[1]) + (float(after[1]) - float(before[1])) * share  # type: ignore[arg-type]
+    low = before[2] if len(before) > 2 else None
+    high = after[2] if len(after) > 2 else None
+    height = (
+        None
+        if low is None or high is None
+        else round(float(low) + (float(high) - float(low)) * share, _HEIGHT_DECIMALS)
+    )
+    return [round(lon, _COORDINATE_DECIMALS), round(lat, _COORDINATE_DECIMALS), height]
+
+
+def with_ride_stations(
+    geometry: list[list[float | None]], lifts_m: list[dict[str, Any]] | None
+) -> list[list[float | None]]:
+    """Return the geometry with a vertex at each end of every ride.
+
+    Args:
+        geometry: The render's geometry, ``[[lon, lat, ele], …]``.
+        lifts_m: The rides, in metres along it, or None.
+
+    Returns:
+        A new list with the missing station vertices inserted, or
+        ``geometry`` itself when there is no ride or nothing to insert.
+
+    """
+    if not lifts_m or len(geometry) < 2:
+        return geometry
+    cumulative = cumulative_distances(geometry)
+    total = cumulative[-1]
+    wanted: set[float] = set()
+    for ride in lifts_m:
+        for key in ("from_m", "to_m"):
+            distance = min(max(float(ride[key]), 0.0), total)
+            if abs(cumulative[_nearest_vertex(cumulative, distance)] - distance) > (
+                _STATION_COINCIDENT_M
+            ):
+                wanted.add(distance)
+    if not wanted:
+        return geometry
+    result: list[list[float | None]] = [geometry[0]]
+    stations = sorted(wanted)
+    for index in range(1, len(geometry)):
+        start, end = cumulative[index - 1], cumulative[index]
+        while stations and stations[0] < end:
+            share = (stations.pop(0) - start) / (end - start)
+            result.append(_between(geometry[index - 1], geometry[index], share))
+        result.append(geometry[index])
+    return result
 
 
 def _nearest_vertex(cumulative: list[float], distance_m: float) -> int:

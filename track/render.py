@@ -48,7 +48,7 @@ import json
 from typing import Any, SupportsFloat, TypeGuard
 
 from track.leg_wire import wire_legs
-from track.lift_wire import wire_lifts
+from track.lift_wire import wire_lifts, with_ride_stations
 from track.slope_summary import summarise_record
 from track.slope_wire import compact_slope
 from track.terrain_detail import terrain_detail
@@ -91,6 +91,9 @@ def build_track_render(
     # SNOW-1043: the heights are the terrain model's wherever the record
     # has them; the geometry, the legs and the totals all read THESE points.
     geometry = terrain_points(points, slope_samples)
+    # SNOW-994: a vertex at each end of every ride, before anything below
+    # indexes the geometry; untouched when the route rode no lift.
+    geometry = with_ride_stations(geometry, lifts)
     # SNOW-1053: the slope's ``seams`` index into this geometry.
     slope = compact_slope(slope_samples, coordinates=geometry)
     # The record is passed to the legs only when ``slope`` is sent: with

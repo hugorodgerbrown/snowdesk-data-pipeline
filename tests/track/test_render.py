@@ -17,6 +17,7 @@ from track.render import (
     render_fingerprint,
     same_render,
 )
+from track.slope_samples import cumulative_distances
 
 POINTS: list[list[float | None]] = [[7.0, 46.0, 2000.0], [7.01, 46.01, 2100.0]]
 
@@ -69,6 +70,21 @@ def test_lifts_add_their_ranges_and_move_the_fingerprint() -> None:
     assert render["lift_ranges"][0]["kind"] == "gondola"
     assert render["lift_ranges"][0]["duration_s"] == 420
     assert render["fp"] != plain["fp"]
+
+
+def test_a_ride_between_two_vertices_is_drawn_over_its_own_ground() -> None:
+    """Codex's case: the map line, the profile and the card read one stretch."""
+    top = 46.0 + 0.01
+    line: list[list[float | None]] = [[7.0, 46.0, 2000.0], [7.0, top, 2000.0]]
+    ride = [{"from_m": 111.0, "to_m": 334.0, "kind": None, "duration_s": 60}]
+
+    render = build_track_render(line, None, ascent_m=0.0, descent_m=0.0, lifts=ride)
+
+    (wired,) = render["lift_ranges"]
+    cumulative = cumulative_distances(render["geometry"])
+    assert round(cumulative[wired["point_from"]]) == 111
+    assert round(cumulative[wired["point_to"]]) == 334
+    assert (wired["from"], wired["to"]) == (4, 12)
 
 
 def test_no_lifts_render_as_before() -> None:
