@@ -1,10 +1,11 @@
 """
 apps/routes/migrations/0019_route_gpx_provenance.py — GPX provenance (SNOW-1537).
 
-Route.gpx_element and Route.gpx_creator: the uploaded file's provenance, for the route panel's Recorded / Planned
-label. Both blank by default, which every existing row keeps: the file is
-discarded at upload (docs/decisions/gpx-uploads-are-parsed-not-stored.md),
-so there is nothing to backfill from. Two AddFields, behind SNOW-1536's
+Adds Route.gpx_element and Route.gpx_creator, the uploaded file's
+provenance, for the route panel's Recorded / Planned label. Both are blank
+by default, which every existing row keeps: the file is discarded at
+upload (docs/decisions/gpx-uploads-are-parsed-not-stored.md), so there is
+nothing to backfill from. Two AddFields, behind SNOW-1536's
 ``0018_route_original``.
 """
 
