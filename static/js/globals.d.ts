@@ -259,6 +259,8 @@ interface Window {
   pwaRouteCursorCore: any;
   /** static/js/route_cursor_map_core.js — the route cursor placed on the map. */
   pwaRouteCursorMapCore: any;
+  /** SNOW-1540: static/js/explorer_core.js — the GPX Explorer's drawing and cursor glue. */
+  pwaExplorerCore: any;
   /** static/js/day_strips_core.js — the block under a point on the day strips. */
   pwaDayStripsCore: any;
   /** static/js/route_leader_core.js — the leader line's path. */
