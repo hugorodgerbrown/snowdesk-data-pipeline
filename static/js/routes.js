@@ -1217,7 +1217,8 @@
   // change here is that its body reaches the page.
   // ---------------------------------------------------------------------------
 
-  // The statuses route_share_claim answers with something worth reading.
+  // The statuses route_share_claim (and route_upload_claim) answers with
+  // something worth reading.
   // Anything else (a 5xx, a proxy's own error page) keeps htmx's default
   // and is left unswapped — an opaque body in a route row explains less
   // than the row the user was already looking at.
@@ -1226,6 +1227,11 @@
   // The DOM id _route.html gives a pending row, and therefore the target
   // the claim form posts to (`hx-target="#route-share-<token>"`).
   const PENDING_ROW_ID_PREFIX = 'route-share-';
+  // SNOW-1542: the one pending UPLOAD row's id — a route carried over from
+  // the GPX Explorer, whose Save posts to routes:upload_claim and answers
+  // with the same bodies (409 and _route_limit.html at the cap), so they
+  // are let through on the same terms.
+  const PENDING_UPLOAD_ROW_ID = 'route-upload-pending';
 
   document.addEventListener('htmx:beforeSwap', function (event) {
     const detail = event.detail;
@@ -1233,7 +1239,9 @@
     if (CLAIM_SWAP_STATUSES.indexOf(detail.xhr.status) === -1) return;
     const target = detail.target;
     if (!target || !target.id || !sheet.contains(target)) return;
-    if (target.id.indexOf(PENDING_ROW_ID_PREFIX) !== 0) return;
+    if (target.id.indexOf(PENDING_ROW_ID_PREFIX) !== 0 && target.id !== PENDING_UPLOAD_ROW_ID) {
+      return;
+    }
     detail.shouldSwap = true;
   });
 

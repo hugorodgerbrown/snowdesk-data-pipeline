@@ -99,6 +99,12 @@
   // Templated on __TOKEN__ rather than a uuid: a pending feature carries
   // the share token and deliberately no uuid (apps/routes/views.py).
   const ROUTE_CLAIM_URL_TEMPLATE = mapEl.dataset.routeClaimUrlTemplate || null;
+  // SNOW-1542: a route carried over from the GPX Explorer saves to its own
+  // endpoint (the claim reads the session, so it names nothing), and its
+  // signed-out link comes back to /map/?route_upload=1. Which of the two
+  // Saves a pending feature gets is pwaRouteUploadCore.saveUrlsFor's.
+  const ROUTE_UPLOAD_CLAIM_URL = mapEl.dataset.routeUploadClaimUrl || null;
+  const ROUTE_UPLOAD_SIGNIN_URL = mapEl.dataset.routeUploadSigninUrl || null;
   const ROUTES_UPLOAD_ELIGIBLE = mapEl.dataset.routesUploadEligible === 'true';
   // SNOW-828: where a ``?trip=`` / ``?trip_share=`` arrival fetches its
   // geometry from. Keyed by the identifier space each parameter carries, so
@@ -10824,6 +10830,25 @@
     };
 
     /**
+     * Read ``?route_upload=1`` and strip it from the address bar (SNOW-1542).
+     *
+     * The GPX Explorer's hand-off lands here once it has put the parsed
+     * track in the session. Consumed for ``consumeRouteShareDeepLink``'s
+     * reasons; the strip itself is ``pwaRouteUploadCore.consume``, tested
+     * on its own.
+     *
+     * @returns {?string} The pending upload's fixed token, or null.
+     */
+    const consumeRouteUploadDeepLink = () => {
+      const core = self.pwaRouteUploadCore;
+      if (!core) return null;
+      const arrival = core.consume(location.search);
+      if (!arrival.present) return null;
+      history.replaceState(null, '', location.pathname + arrival.search + location.hash);
+      return core.UPLOAD_TOKEN;
+    };
+
+    /**
      * Honour a ``/?route_share=<token>`` arrival: frame the shared route
      * and open the popup a tap on its line would have opened.
      *
@@ -10849,7 +10874,12 @@
      * @returns {void}
      */
     const openRouteShareDeepLink = () => {
-      const token = consumeRouteShareDeepLink();
+      // SNOW-1542: a ``?route_upload=1`` arrival is the same arrival, for
+      // the pending upload's fixed token. Both are consumed, so neither
+      // parameter outlives the first read.
+      const shareToken = consumeRouteShareDeepLink();
+      const uploadToken = consumeRouteUploadDeepLink();
+      const token = shareToken || uploadToken;
       if (!token || !ROUTES_ELIGIBLE) return;
 
       // Somebody who followed a link to one specific route means to see
@@ -11106,11 +11136,24 @@
      * that event triggers does. A tap on the owned line then opens a rail
      * with the owner's menu.
      *
-     * @param {string} token The share token, from the feature properties.
+     * SNOW-1542: a pending UPLOAD (a route carried over from the GPX
+     * Explorer, `props.upload`) gets the same control, posting to its own
+     * endpoint and signing in back to `/map/?route_upload=1`; which URLs
+     * apply is `pwaRouteUploadCore.saveUrlsFor`'s.
+     *
+     * @param {Object} props The pending feature's properties.
      * @returns {?HTMLElement} The control, or null when there is nothing
      *   to offer (no sign-in URL, no claim endpoint, no token).
      */
-    const buildRouteClaimCta = (token) => {
+    const buildRouteClaimCta = (props) => {
+      const saveUrls = self.pwaRouteUploadCore
+        ? self.pwaRouteUploadCore.saveUrlsFor(props, {
+          claimTemplate: ROUTE_CLAIM_URL_TEMPLATE,
+          uploadClaimUrl: ROUTE_UPLOAD_CLAIM_URL,
+          signinUrl: ROUTES_SIGNIN_URL,
+          uploadSigninUrl: ROUTE_UPLOAD_SIGNIN_URL,
+        })
+        : { claim: null, signin: ROUTES_SIGNIN_URL };
       // NO "Shared with you" line above the control. It shipped with one
       // and it said nothing the control below it does not already say —
       // "Sign in to save this route" and "Save route" both state that this
@@ -11126,19 +11169,21 @@
       // Signed out: the way in, not a dead button. Same treatment the four
       // UGC panels give an ineligible visitor.
       if (!ROUTES_UPLOAD_ELIGIBLE) {
-        if (!ROUTES_SIGNIN_URL) return null;
+        if (!saveUrls.signin) return null;
         const link = document.createElement('a');
-        link.href = ROUTES_SIGNIN_URL;
+        link.href = saveUrls.signin;
         link.className = ROUTE_CLAIM_CTA_CLASS;
         link.textContent = MAP_STRINGS['route-save-signin'];
         // SNOW-903: back to this shared route's map url as it is when the
         // link is tapped — the popup and the rail stay open while `?d=`
-        // moves under them.
-        window.snowdeskSigninCta?.bindNext?.(link, ROUTES_SIGNIN_URL);
+        // moves under them. An upload's url already names its `next`,
+        // which bindNext leaves alone.
+        window.snowdeskSigninCta?.bindNext?.(link, saveUrls.signin);
         return link;
       }
 
-      if (!ROUTE_CLAIM_URL_TEMPLATE || !token || !window.pwaShare) return null;
+      if (!saveUrls.claim || !window.pwaShare) return null;
+      const claimUrl = saveUrls.claim;
 
       const button = document.createElement('button');
       button.type = 'button';
@@ -11149,7 +11194,7 @@
         // tap while the first is in flight would write a second copy.
         button.disabled = true;
         window.pwaShare
-          .claim(ROUTE_CLAIM_URL_TEMPLATE.replace('__TOKEN__', token), routeCsrfToken())
+          .claim(claimUrl, routeCsrfToken())
           .then(function () {
             window.pwaTelemetry?.emit('map.route.claimed', {});
             // `claimed` for the same reason routes.js's panel claim sets
@@ -11271,7 +11316,7 @@
       window.pwaRouteRail?.open(cachedFeature || feature, {
         claim: props.example
           ? buildRouteExampleNote(props.example_date)
-          : (props.pending ? buildRouteClaimCta(props.token) : null),
+          : (props.pending ? buildRouteClaimCta(props) : null),
       });
       // SNOW-1019: follow the new cursor, so its index is drawn on the
       // line and a tap on the line moves it. A pending share has no uuid
