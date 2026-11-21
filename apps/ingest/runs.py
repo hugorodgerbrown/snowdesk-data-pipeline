@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -40,6 +41,8 @@ import requests
 from apps.ingest import conf
 from apps.ingest.normalise.albina import albina_pdf_url
 from apps.ingest.normalise.fetcher_common import OUTCOME_FAILED, OUTCOME_SKIPPED
+from apps.ingest.normalise.meteofrance.identity import build_bulletin_id
+from apps.ingest.normalise.meteofrance.massifs import SLUG_TO_CODE, normalise_slug
 from apps.ingest.normalise.meteofrance.translator import (
     MeteoFranceDelegatedRegionError,
     MeteoFranceTranslationError,
@@ -78,6 +81,14 @@ _ONE_DAY = timedelta(days=1)
 _PARIS = ZoneInfo("Europe/Paris")
 
 OnItem = Callable[[dict[str, Any]], None]
+
+# Given candidate bulletin ids, return those already stored with a PDF link:
+# the caller's question, so the walk itself never touches a database.
+HeldWithPdf = Callable[[set[str]], set[str]]
+
+# An archive XML key: ``…/xml/{Massif name}_{YYYYMMDDHHMMSS}.xml``, the stamp
+# the issue's @DATEDIFFUSION in Paris time (true of every file checked).
+_XML_KEY_RE = re.compile(r"/xml/(?P<name>[^/]+)_(?P<stamp>\d{14})\.xml$")
 
 
 @dataclass(frozen=True)
@@ -466,6 +477,7 @@ def iter_meteofrance(
     delay: float = 0.0,
     on_item: OnItem | None = None,
     stats: FetchStats | None = None,
+    held_with_pdf: HeldWithPdf | None = None,
 ) -> Iterator[Item]:
     """Walk Météo-France over ``[start, end]``: the archive, then today.
 
@@ -490,6 +502,9 @@ def iter_meteofrance(
         delay: Seconds to sleep between massifs and between archive files.
         on_item: Called with each translated bulletin.
         stats: Counts the massifs, listings and archive files requested.
+        held_with_pdf: Says which candidate ids are already stored with a
+            PDF link; their archive files are not fetched. ``None`` (as
+            with ``--force``) fetches every file.
 
     Yields:
         ``NormalisedBulletin`` per translated bulletin; ``FetchOutcome``
@@ -533,6 +548,7 @@ def iter_meteofrance(
             delay=delay,
             on_item=on_item,
             stats=stats,
+            held_with_pdf=held_with_pdf,
         )
     if not live:
         return
@@ -578,6 +594,7 @@ def _iter_meteofrance_archive_day(
     delay: float,
     on_item: OnItem | None,
     stats: FetchStats,
+    held_with_pdf: HeldWithPdf | None = None,
 ) -> Iterator[Item]:
     """Walk the BRA archive for the bulletins covering one past day.
 
@@ -589,6 +606,13 @@ def _iter_meteofrance_archive_day(
     @DATEDIFFUSION, so a bulletin the live walk already stored is found
     again unchanged.
 
+    Each run re-reads yesterday, so a file is not fetched when its name
+    already settles it: a massif outside ``massif_ids`` is dropped, and an
+    issue ``held_with_pdf`` reports stored with its PDF link is skipped —
+    one question per day. A blank link is fetched again, so a late PDF is
+    still picked up; a name with an unknown massif slug is fetched as
+    before.
+
     Args:
         target: The Paris day the bulletins must cover.
         listings: The run's archive listings.
@@ -596,11 +620,13 @@ def _iter_meteofrance_archive_day(
         delay: Seconds to sleep between files.
         on_item: Called with each kept bulletin.
         stats: Counts the listing and each file requested.
+        held_with_pdf: See ``iter_meteofrance``.
 
     Yields:
         ``NormalisedBulletin`` per kept bulletin; ``FetchOutcome`` for a
         failed listing (one for the day), a failed file or translation (one
-        per file) and a delegated massif.
+        per file), a delegated massif, and an issue already held
+        (skipped).
 
     """
     issue_day = target - _ONE_DAY
@@ -618,13 +644,54 @@ def _iter_meteofrance_archive_day(
         return
     stats.requests += 1
     xml_keys = [key for key in keys if "/xml/" in key and key.lower().endswith(".xml")]
-    for i, key in enumerate(xml_keys):
-        if delay > 0 and i > 0:
+    candidates: dict[str, str | None] = {}
+    for key in xml_keys:
+        code, candidate = _archive_candidate(key, target)
+        if code is not None and code not in massif_ids:
+            continue  # settled by its name: no fetch
+        candidates[key] = candidate
+    wanted = {c for c in candidates.values() if c is not None}
+    held = held_with_pdf(wanted) if held_with_pdf is not None and wanted else set()
+    fetched = 0
+    for key, candidate in candidates.items():
+        if candidate is not None and candidate in held:
+            logger.debug("MeteoFrance archive file %s is already held", key)
+            yield FetchOutcome(OUTCOME_SKIPPED)
+            continue
+        if delay > 0 and fetched > 0:
             time.sleep(delay)
+        fetched += 1
         stats.requests += 1
         item = _meteofrance_archive_item(key, target, listings, massif_ids, on_item)
         if item is not None:
             yield item
+
+
+def _archive_candidate(key: str, target: date) -> tuple[int | None, str | None]:
+    """Read an archive XML key's massif and likely bulletin id from its name.
+
+    Args:
+        key: An ``xml/`` key.
+        target: The Paris day the walk is for.
+
+    Returns:
+        ``(massif code, bulletin id)`` — the id the issue would get if it
+        covers ``target`` — or ``(None, None)`` when the name does not
+        parse or its massif slug is unknown.
+
+    """
+    match = _XML_KEY_RE.search(key)
+    if match is None:
+        return None, None
+    code = SLUG_TO_CODE.get(normalise_slug(match["name"]))
+    if code is None:
+        return None, None
+    published = (
+        datetime.strptime(match["stamp"], "%Y%m%d%H%M%S")
+        .replace(tzinfo=_PARIS)
+        .astimezone(UTC)
+    )
+    return code, build_bulletin_id(f"FR-{code:02d}", target.isoformat(), published)
 
 
 def _meteofrance_archive_item(
@@ -797,6 +864,7 @@ def fetch_bulletins(
     stats: FetchStats | None = None,
     regions: tuple[str, ...] | None = None,
     massif_ids: tuple[int, ...] | None = None,
+    held_with_pdf: HeldWithPdf | None = None,
 ) -> Iterator[Item]:
     """Walk one provider over ``[start, end]``.
 
@@ -812,6 +880,8 @@ def fetch_bulletins(
         stats: Counts the requests made.
         regions: ALBINA only — region codes to visit.
         massif_ids: Météo-France only — massifs to fetch.
+        held_with_pdf: Météo-France only — says which archive issues are
+            already stored with a PDF link, so they are not fetched.
 
     Returns:
         The provider's walk, as a generator of bulletins and outcomes.
@@ -831,5 +901,7 @@ def fetch_bulletins(
     if provider == PROVIDER_ALBINA:
         return iter_albina(start, end, regions=regions, **common)
     if provider == PROVIDER_METEOFRANCE:
-        return iter_meteofrance(start, end, massif_ids=massif_ids, **common)
+        return iter_meteofrance(
+            start, end, massif_ids=massif_ids, held_with_pdf=held_with_pdf, **common
+        )
     raise ValueError(f"Unknown provider {provider!r}")

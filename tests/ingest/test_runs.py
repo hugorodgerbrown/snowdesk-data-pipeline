@@ -472,6 +472,51 @@ class TestMeteofranceArchiveWalk:
             _VANOISE_EVENING,
         ]
 
+    def test_a_non_configured_massif_is_not_fetched(
+        self, listing: MagicMock, files: MagicMock
+    ) -> None:
+        """Aravis's name settles it: with only Vanoise asked for, no fetch."""
+        self._walk(_COVERED, _COVERED, massif_ids=(10,))
+        assert [call.args[0] for call in files.call_args_list] == [
+            f"{_PREFIX}xml/Vanoise_20261112160200.xml",
+            f"{_PREFIX}xml/Vanoise_20261112192300.xml",
+        ]
+
+    def test_an_issue_held_with_its_pdf_is_not_fetched(
+        self, listing: MagicMock, files: MagicMock
+    ) -> None:
+        """One question for the day; a held issue is skipped, not fetched."""
+        held = MagicMock(return_value={_VANOISE_AFTERNOON})
+        items = self._walk(_COVERED, _COVERED, held_with_pdf=held)
+        held.assert_called_once_with(
+            {_VANOISE_AFTERNOON, _VANOISE_EVENING, _ARAVIS_AFTERNOON}
+        )
+        assert items[0] == FetchOutcome(OUTCOME_SKIPPED)
+        assert [getattr(i, "bulletin_id", None) for i in items[1:]] == [
+            _VANOISE_EVENING,
+            _ARAVIS_AFTERNOON,
+        ]
+        assert files.call_count == 2
+
+    def test_an_unknown_slug_is_fetched(self, files: MagicMock) -> None:
+        """A name whose massif slug is not known is fetched, never guessed."""
+        unknown = f"{_PREFIX}xml/Aspe Ossau_20261112160300.xml"
+        held = MagicMock(return_value=set())
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                return_value=[unknown],
+            ),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_archive_file",
+                side_effect=requests.HTTPError("404"),
+            ) as fetch,
+        ):
+            items = self._walk(_COVERED, _COVERED, held_with_pdf=held)
+        assert fetch.call_args.args[0] == unknown
+        assert items == [FetchOutcome(OUTCOME_FAILED)]
+        held.assert_not_called()
+
     def test_a_bulletin_covering_another_day_is_dropped(
         self, listing: MagicMock, files: MagicMock
     ) -> None:

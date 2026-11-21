@@ -1826,6 +1826,9 @@ without `METEOFRANCE_API_KEY`. The default start for Météo-France is capped
 at yesterday, so each hourly run re-reads yesterday: an issue the live API
 replaced before a run saw it is picked up, and so is a PDF link, which the
 archive uploads the day after the issue and is filled in on a later run.
+A file is not fetched when its name settles it: a massif outside
+`METEOFRANCE_MASSIF_IDS`, or an issue already stored with its PDF link (one
+query per day; `--force` fetches every file).
 `--local-mirror` reads only the mirror, whatever the window. A read-only
 Météo-France run reports what it would create and what is already stored
 (the `would_create` and `skipped` counts).

@@ -46,7 +46,8 @@ The names are grouped by what they are for:
       (SNOW-1250), building its render model as it does (SNOW-1270);
       ``rebuild_render_model`` rebuilds one stored row's model, and
       ``source_bulletin_exists`` says, without writing, whether a row is
-      held — what a dry run counts (SNOW-1538).
+      held — what a dry run counts — and ``source_bulletins_with_pdf`` says
+      which archive issues need no fetch (SNOW-1538).
       ``lock_source_day_ratings`` locks the day ratings a task recomputes
       (SNOW-1346).
   The weather service
@@ -346,6 +347,7 @@ from apps.ingest.store import (
     caaml_envelope,
     rebuild_render_model,
     source_bulletin_exists,
+    source_bulletins_with_pdf,
     source_caaml,
     store_bulletin,
 )
@@ -530,6 +532,7 @@ __all__ = [
     "read_slf_archive",
     "rebuild_render_model",
     "source_bulletin_exists",
+    "source_bulletins_with_pdf",
     "source_caaml",
     "caaml_envelope",
     "content_hash",

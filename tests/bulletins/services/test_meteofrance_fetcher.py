@@ -821,3 +821,65 @@ def test_a_late_archive_pdf_reaches_the_bulletin(settings: Any) -> None:
     url = "https://files.example/BRA/2026/05/17/pdf/CHABLAIS_20260517140300.pdf"
     assert SourceBulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == url
     assert Bulletin.objects.get(bulletin_id=_LIVE_ID).pdf_url == url
+
+
+_ARCHIVE_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "fixtures"
+    / "meteofrance"
+    / "archive"
+)
+_ARCHIVE_KEY = "data/BULLETIN/BRA/2026/11/12/xml/Vanoise_20261112160200.xml"
+_ARCHIVE_ID = "FR-10-2026-11-13-20261112150200"
+
+
+@pytest.mark.django_db
+class TestArchiveFetchIsSkippedWhenHeld:
+    """An archive issue stored with its PDF is not fetched again (SNOW-1538)."""
+
+    def _run(self, *, force: bool = False) -> MagicMock:
+        """Run a past-day pipeline over one Vanoise key; return the fetch mock."""
+        MicroRegionFactory.create(region_id="FR-10", name="Vanoise")
+        body = (_ARCHIVE_DIR / "Vanoise_20261112160200.xml").read_bytes()
+        with (
+            patch(
+                "apps.ingest.sources.meteofrance.list_archive_day",
+                return_value=[_ARCHIVE_KEY],
+            ),
+            patch(
+                "apps.ingest.sources.meteofrance.fetch_archive_file",
+                return_value=body,
+            ) as fetch,
+        ):
+            run_meteofrance_pipeline(
+                date(2026, 11, 13),
+                date(2026, 11, 13),
+                triggered_by="test",
+                dry_run=False,
+                force=force,
+                massif_ids=(10,),
+            )
+        return fetch
+
+    def _store(self, pdf_url: str) -> None:
+        """Hold the Vanoise issue in ingest with ``pdf_url``."""
+        SourceBulletinFactory.create(
+            bulletin_id=_ARCHIVE_ID,
+            provider=SourceBulletin.Provider.METEOFRANCE,
+            pdf_url=pdf_url,
+        )
+
+    def test_a_held_issue_with_a_link_is_not_fetched(self) -> None:
+        """Its name gives its id, and the stored row has its link."""
+        self._store("https://files.example/a.pdf")
+        self._run().assert_not_called()
+
+    def test_a_held_issue_with_a_blank_link_is_fetched(self) -> None:
+        """A blank link is fetched again, so a late PDF is picked up."""
+        self._store("")
+        self._run().assert_called_once()
+
+    def test_force_fetches_a_held_issue(self) -> None:
+        """--force fetches every file."""
+        self._store("https://files.example/a.pdf")
+        self._run(force=True).assert_called_once()

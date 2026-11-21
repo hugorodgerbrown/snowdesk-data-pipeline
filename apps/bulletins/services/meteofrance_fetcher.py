@@ -45,6 +45,7 @@ from apps.ingest.public import (
     NormalisedBulletin,
     fetch_bulletins,
     source_bulletin_exists,
+    source_bulletins_with_pdf,
     write_ndjson_archive,
 )
 
@@ -131,6 +132,9 @@ def run_meteofrance_pipeline(
             delay=delay,
             on_item=on_fetched,
             stats=stats,
+            # An archive issue already stored with its PDF is not fetched
+            # again; --force fetches every one (SNOW-1538).
+            held_with_pdf=None if force else source_bulletins_with_pdf,
         ):
             if isinstance(item, FetchOutcome):
                 count_outcome(item, run, counts)
