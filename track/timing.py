@@ -37,10 +37,11 @@ Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from typing import Any
 
-from track.geo import haversine_m
+from track.geo import EARTH_RADIUS_M, haversine_m
 
 logger = logging.getLogger(__name__)
 
@@ -95,8 +96,194 @@ def same_geometry(first: Sequence[Point], second: Sequence[Point]) -> bool:
     return strip_time(first) == strip_time(second)
 
 
+# How many fixes ``_run_end`` checks one by one before it asks the
+# ``_DiskIndex``. A moving anchor's run ends within a fix or two, so the
+# common case never builds or reads the index.
+_LINEAR_PROBE = 4
+
+# The haversine ``a`` term at ``PAUSE_RADIUS_M``, less a margin far wider
+# than float error, under which a whole block of fixes is inside the disk.
+_INSIDE_A = math.sin(PAUSE_RADIUS_M / (2 * EARTH_RADIUS_M)) ** 2 * (1 - 1e-6)
+
+
+def _within(anchor: Point, fix: Point) -> bool:
+    """Return whether ``fix`` is within ``PAUSE_RADIUS_M`` of ``anchor``."""
+    return haversine_m(anchor[1], anchor[0], fix[1], fix[0]) <= PAUSE_RADIUS_M
+
+
+class _DiskIndex:
+    """A segment tree of lat/lon boxes over the fixes, for ``first_outside``.
+
+    Without it a file of many fixes at one place within two minutes costs a
+    scan of the whole cluster per anchor: quadratic, on the request path. A
+    box whose every fix is provably inside an anchor's disk is skipped
+    whole; only fixes in a box the disk may not cover are measured, with
+    the same ``haversine_m`` the scan uses, so the answer is exact. Built
+    on its first query, so a file that never needs it never pays for it.
+    """
+
+    def __init__(self, points: Sequence[Point]) -> None:
+        """Hold the fixes; the boxes are built when first asked for.
+
+        Args:
+            points: The fixes, ``[lon, lat, …]``.
+
+        """
+        self.points = points
+        self.count = len(points)
+        self.size = 0
+
+    def _build(self) -> None:
+        """Build the boxes, leaves first, in radians.
+
+        Each box keeps the largest cosine of latitude it spans, so a query
+        needs no trigonometry beyond two sines. Padding leaves past the
+        last fix are empty boxes, always inside.
+        """
+        size = 1
+        while size < self.count:
+            size *= 2
+        self.size = size
+        inf = math.inf
+        self.lat_lo = [inf] * (2 * size)
+        self.lat_hi = [-inf] * (2 * size)
+        self.lon_lo = [inf] * (2 * size)
+        self.lon_hi = [-inf] * (2 * size)
+        self.cos_hi = [0.0] * (2 * size)
+        for index, point in enumerate(self.points):
+            node = size + index
+            lat, lon = math.radians(point[1]), math.radians(point[0])
+            self.lat_lo[node] = self.lat_hi[node] = lat
+            self.lon_lo[node] = self.lon_hi[node] = lon
+            self.cos_hi[node] = math.cos(lat)
+        for node in range(size - 1, 0, -1):
+            left, right = 2 * node, 2 * node + 1
+            self.lat_lo[node] = min(self.lat_lo[left], self.lat_lo[right])
+            self.lat_hi[node] = max(self.lat_hi[left], self.lat_hi[right])
+            self.lon_lo[node] = min(self.lon_lo[left], self.lon_lo[right])
+            self.lon_hi[node] = max(self.lon_hi[left], self.lon_hi[right])
+            # The cosine peaks at the equator, so a box spanning it reaches 1.
+            spans_equator = self.lat_lo[node] <= 0.0 <= self.lat_hi[node]
+            self.cos_hi[node] = (
+                1.0 if spans_equator else max(self.cos_hi[left], self.cos_hi[right])
+            )
+
+    def _inside(self, node: int, lat: float, lon: float, cos_lat: float) -> bool:
+        """Return whether every fix in ``node``'s box is inside the disk.
+
+        An upper bound on the haversine ``a`` term over the box, from its
+        largest latitude and longitude offsets and its largest cosine.
+
+        Args:
+            node: The box.
+            lat: The anchor's latitude, radians.
+            lon: The anchor's longitude, radians.
+            cos_lat: The cosine of ``lat``.
+
+        Returns:
+            True when the whole box is within the disk.
+
+        """
+        d_phi = max(self.lat_hi[node] - lat, lat - self.lat_lo[node], 0.0)
+        d_lambda = max(self.lon_hi[node] - lon, lon - self.lon_lo[node], 0.0)
+        bound = (
+            math.sin(d_phi / 2) ** 2
+            + cos_lat * self.cos_hi[node] * math.sin(d_lambda / 2) ** 2
+        )
+        return bound <= _INSIDE_A
+
+    def _first_open_leaf(
+        self, node: int, lat: float, lon: float, cos_lat: float
+    ) -> int:
+        """Return the leftmost leaf under ``node`` the disk may not cover.
+
+        Args:
+            node: A box that is not wholly inside.
+            lat: The anchor's latitude, radians.
+            lon: The anchor's longitude, radians.
+            cos_lat: The cosine of ``lat``.
+
+        Returns:
+            A leaf node, to be measured exactly.
+
+        """
+        while node < self.size:
+            node *= 2
+            if self._inside(node, lat, lon, cos_lat):
+                node += 1
+        return node
+
+    def first_outside(self, anchor: Point, start: int) -> int:
+        """Return the first index from ``start`` outside ``anchor``'s disk.
+
+        Walks the boxes left to right from ``start``'s leaf, skipping each
+        box that is wholly inside and opening each that may not be.
+
+        Args:
+            anchor: The run's first fix.
+            start: The first index to consider.
+
+        Returns:
+            That index, or the fix count when every fix from ``start`` on
+            is inside.
+
+        """
+        if not self.size:
+            self._build()
+        size = self.size
+        lat, lon = math.radians(anchor[1]), math.radians(anchor[0])
+        cos_lat = math.cos(lat)
+        node = size + start
+        while True:
+            if not self._inside(node, lat, lon, cos_lat):
+                node = self._first_open_leaf(node, lat, lon, cos_lat)
+                index = node - size
+                if index < self.count and not _within(anchor, self.points[index]):
+                    return index
+            # On to the next box to the right: climb while a right child.
+            while node & 1:
+                node >>= 1
+            if node == 0:
+                return self.count
+            node += 1
+
+
+def _run_end(points: Sequence[Point], index: int, disks: _DiskIndex) -> int:
+    """Return the last index of the run anchored on ``points[index]``.
+
+    A few fixes are measured one by one; past those, ``disks`` answers.
+
+    Args:
+        points: The fixes.
+        index: The anchor's index.
+        disks: The index over the same fixes.
+
+    Returns:
+        The index of the run's last fix, ``index`` itself when the next
+        fix is already outside.
+
+    """
+    anchor = points[index]
+    end = index
+    while end + 1 < len(points) and end - index < _LINEAR_PROBE:
+        if not _within(anchor, points[end + 1]):
+            return end
+        end += 1
+    if end + 1 >= len(points):
+        return end
+    return disks.first_outside(anchor, end + 1) - 1
+
+
 def _raw_pauses(points: Sequence[Point]) -> list[list[Any]]:
     """Return every pause before joining, as ``[t_from, t_to, lon, lat]``.
+
+    From each anchor the run is the longest stretch of following fixes all
+    within ``PAUSE_RADIUS_M`` of it; a run lasting ``PAUSE_MIN_S`` is a
+    pause, and the next anchor is the fix after it. Otherwise the next fix
+    is tried, with two exact shortcuts: no anchor can start a pause once
+    the recording has under ``PAUSE_MIN_S`` left, and a fix at the same
+    place as a failed anchor ends its run at the same fix, later, so it
+    fails too.
 
     Args:
         points: Full-resolution ``[lon, lat, ele, t]`` entries, ``t``
@@ -107,20 +294,27 @@ def _raw_pauses(points: Sequence[Point]) -> list[list[Any]]:
 
     """
     pauses: list[list[Any]] = []
-    index = 0
     count = len(points)
+    if count == 0:
+        return pauses
+    last_t = points[-1][3]
+    disks = _DiskIndex(points)
+    index = 0
     while index < count:
         anchor = points[index]
-        end = index
-        while end + 1 < count and (
-            haversine_m(anchor[1], anchor[0], points[end + 1][1], points[end + 1][0])
-            <= PAUSE_RADIUS_M
-        ):
-            end += 1
+        if last_t - anchor[3] < PAUSE_MIN_S:
+            break
+        end = _run_end(points, index, disks)
         if points[end][3] - anchor[3] >= PAUSE_MIN_S:
             pauses.append([anchor[3], points[end][3], anchor[0], anchor[1]])
             index = end + 1
-        else:
+            continue
+        index += 1
+        while (
+            index <= end
+            and points[index][0] == anchor[0]
+            and points[index][1] == anchor[1]
+        ):
             index += 1
     return pauses
 

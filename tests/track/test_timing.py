@@ -5,16 +5,23 @@ Every grain edge on a synthetic track built here: a pause at 119 s against
 120 s, 29 m against 31 m, two pauses joined at 119 s apart and not at
 121 s, a stop at 600 s against 599 s, a gap at 61 s against 60 s. Then the
 two geometry helpers that keep time out of everything that predates it.
+Last, the indexed scan matches a naive scan of the definition on seeded
+random tracks, and a degenerate cluster of 20,000 fixes costs a bounded
+number of distance measurements rather than one per pair.
 """
 
 from __future__ import annotations
 
 import math
+import random
 from typing import Any
 
-from track.geo import EARTH_RADIUS_M
+import pytest
+
+from track.geo import EARTH_RADIUS_M, haversine_m
 from track.timing import (
     STOP_MIN_S,
+    _joined,
     detect_pauses,
     same_geometry,
     stops,
@@ -192,3 +199,102 @@ class TestSameGeometry:
         timed = [[7.0, 46.0, 1000.0, 0], [7.1, 46.1, 1100.0, 60]]
         moved = [[7.0, 46.0, 1000.0], [7.1, 46.2, 1100.0]]
         assert not same_geometry(timed, moved)
+
+
+def _reference_pauses(points: list[list[Any]]) -> list[list[Any]]:
+    """The pause definition, scanned naively: quadratic, but plainly right."""
+    pauses: list[list[Any]] = []
+    index = 0
+    while index < len(points):
+        anchor = points[index]
+        end = index
+        while end + 1 < len(points) and (
+            haversine_m(anchor[1], anchor[0], points[end + 1][1], points[end + 1][0])
+            <= 30.0
+        ):
+            end += 1
+        if points[end][3] - anchor[3] >= 120:
+            pauses.append([anchor[3], points[end][3], anchor[0], anchor[1]])
+            index = end + 1
+        else:
+            index += 1
+    return pauses
+
+
+def _random_track(seed: int, count: int) -> list[list[Any]]:
+    """Return a seeded track mixing moves, dawdles, jitter and repeats."""
+    rng = random.Random(seed)  # noqa: S311 — test data, not security
+    points: list[list[Any]] = []
+    north, east, t = 0.0, 0.0, 0
+    for _ in range(count):
+        roll = rng.random()
+        if roll < 0.3:
+            north += rng.uniform(5, 60)
+        elif roll < 0.8:
+            north += rng.uniform(-8, 8)
+            east += rng.uniform(-8, 8)
+        t += rng.choice([0, 0, 1, 1, 2, 5, 15, 40, 70])
+        lat = 46.0 + north / _M_PER_DEG
+        lon = 7.0 + east / (_M_PER_DEG * math.cos(math.radians(lat)))
+        points.append([lon, lat, 1000.0, t])
+    return points
+
+
+class TestTheIndexIsExact:
+    """The indexed scan answers what the naive definition answers."""
+
+    @pytest.mark.parametrize("seed", range(40))
+    def test_random_tracks_match_the_reference(self, seed: int) -> None:
+        """Seeded tracks of every texture, pause for pause."""
+        points = _random_track(seed, 600)
+        assert detect_pauses(points)["pauses"] == _joined(_reference_pauses(points))
+
+
+def _counting(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Count ``haversine_m`` calls made by ``track.timing``."""
+    calls = [0]
+
+    def counted(*args: float) -> float:
+        calls[0] += 1
+        return haversine_m(*args)
+
+    monkeypatch.setattr("track.timing.haversine_m", counted)
+    return calls
+
+
+class TestADegenerateFileIsCheap:
+    """A cluster of fixes costs about one measurement each, not one per pair."""
+
+    _COUNT = 20_000
+
+    def test_identical_fixes_at_one_time(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Twenty thousand copies of one fix, then a walk away."""
+        calls = _counting(monkeypatch)
+        points = [_fix(0, 0) for _ in range(self._COUNT)] + [
+            _fix(100, 500),
+            _fix(200, 510),
+        ]
+        assert detect_pauses(points)["pauses"] == []
+        assert calls[0] < 1_000
+
+    def test_jittered_fixes_within_119_s(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A cluster of distinct fixes all inside two minutes, then a walk."""
+        calls = _counting(monkeypatch)
+        points = [
+            _fix((index % 7) * 0.1, index * 119 // self._COUNT)
+            for index in range(self._COUNT)
+        ] + [_fix(100, 500), _fix(200, 510)]
+        assert detect_pauses(points)["pauses"] == []
+        assert calls[0] < 20 * self._COUNT
+
+    def test_a_long_jittered_cluster_is_one_pause(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The same cluster over five minutes is found, cheaply."""
+        calls = _counting(monkeypatch)
+        points = [
+            _fix((index % 7) * 0.1, index * 300 // self._COUNT)
+            for index in range(self._COUNT)
+        ] + [_fix(100, 500)]
+        assert _pause_spans(points) == [[0, 299]]
+        assert calls[0] < 20 * self._COUNT
