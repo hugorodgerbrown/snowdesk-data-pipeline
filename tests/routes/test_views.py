@@ -2642,3 +2642,72 @@ class TestRouteTerrain:
 
         assert "private" in response["Cache-Control"]
         assert "no-store" in response["Cache-Control"]
+
+
+def _ridden_line() -> list[list[Any]]:
+    """Return a timed line north, a point every 100 m and 30 s, climbing."""
+    return [[7.0, 46.0 + k * 0.0009, 1500.0 + 50 * k, 30 * k] for k in range(11)]
+
+
+def _ride_timing(*, checked: bool) -> dict[str, Any]:
+    """Return a timing record with one ride, 60 s to 240 s."""
+    return {
+        "v": 1,
+        "pauses": [],
+        "gaps": [],
+        "paused_s": 0,
+        "lifts": [[60, 240, "gondola" if checked else None]],
+        "lifts_checked": checked,
+    }
+
+
+@pytest.mark.django_db
+class TestRoutesGeojsonLifts:
+    """A recorded route's lift rides on the feed (SNOW-994)."""
+
+    def test_a_ridden_route_carries_its_lift_ranges(self, client: Client) -> None:
+        """The render's ranges, and nothing pending once the kind is in."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(
+            user=user, points=_ridden_line(), timing=_ride_timing(checked=True)
+        )
+
+        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        assert properties["lift_ranges"] == [
+            {
+                "i": 1,
+                "from": 8,
+                "to": 31,
+                "point_from": 2,
+                "point_to": 8,
+                "kind": "gondola",
+                "duration_s": 180,
+            }
+        ]
+        assert "lifts_pending" not in properties
+
+    def test_a_ride_waiting_for_its_kind_is_pending(self, client: Client) -> None:
+        """The map refetches until the lookup has run."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(
+            user=user, points=_ridden_line(), timing=_ride_timing(checked=False)
+        )
+
+        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        assert properties["lifts_pending"] is True
+        assert properties["lift_ranges"][0]["kind"] is None
+
+    def test_an_untimed_route_carries_neither(self, client: Client) -> None:
+        """No clock, no ride, nothing pending."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+
+        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        assert "lift_ranges" not in properties
+        assert "lifts_pending" not in properties

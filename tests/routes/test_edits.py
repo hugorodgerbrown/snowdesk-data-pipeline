@@ -332,6 +332,31 @@ class TestTimedEdit:
         assert all(len(point) == 3 for point in regions.call_args.args[0])
         assert all(len(point) == 4 for point in route.points)
 
+    def test_a_trimmed_routes_ascent_still_leaves_out_its_lift(self) -> None:
+        """SNOW-994: the kept ride's climb is not summed back in."""
+        timing = {**json.loads(json.dumps(_TIMING)), "lifts": [[240, 480, "chair"]]}
+        route = _timed_route()
+        route.timing = timing
+        route.save(update_fields=["timing"])
+        leg = self._leg(route)
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 2.5)
+
+        route.refresh_from_db()
+        assert route.timing is not None
+        assert route.timing["lifts"] == [[90, 330, "chair"]]
+        # 1025 m to 1100 m kept, 40 m of it on the chair.
+        assert route.ascent_m == pytest.approx(35.0)
+        assert route.track_render is not None
+        assert route.track_render["lift_ranges"][0]["kind"] == "chair"
+
+        with patch(_ENQUEUE):
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        assert route.track_render is not None
+        assert route.track_render["lift_ranges"][0]["duration_s"] == 240
+
     def test_an_untimed_route_keeps_no_timing(self) -> None:
         """No record to cut, and no times for the part kept."""
         route = _route()

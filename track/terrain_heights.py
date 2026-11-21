@@ -21,7 +21,8 @@ puts those heights back onto the track:
   can never refer to two different tracks.
 * ``boundary_heights`` — the same heights at the record's boundaries only,
   for ``terrain_detail``'s along-track gradient.
-* ``climb_totals`` — ascent and descent summed over any track.
+* ``climb_totals`` — ascent and descent summed over any track, the climb
+  ridden on a lift left out (SNOW-994).
 * ``has_terrain_heights`` — whether a record carries any model height at
   all, which is what decides between the model and the stored columns.
 * ``climb_figures`` — THE rule for which ascent and descent a surface
@@ -168,6 +169,7 @@ def climb_figures(
     samples: dict[str, Any] | None,
     stored_ascent_m: float | None,
     stored_descent_m: float | None,
+    lifts_m: list[dict[str, Any]] | None = None,
 ) -> ClimbFigures:
     """Return the ascent and descent every surface shows for one track.
 
@@ -177,11 +179,17 @@ def climb_figures(
     the parser measured on its full-resolution track. A null stored figure
     passes through: "unknown", not zero.
 
+    SNOW-994: on the terrain path the climb ridden on a lift is left out
+    (``climb_totals``' ``excluded_m``). The stored figures had it left out
+    at ingest already.
+
     Args:
         points: The stored track, ``[lon, lat, ele]`` triples.
         samples: Its slope record, or None.
         stored_ascent_m: The row's ``ascent_m``.
         stored_descent_m: The row's ``descent_m``.
+        lifts_m: The route's lift rides in metres along ``points``
+            (``track.lifts.ride_ranges_m``), or None.
 
     Returns:
         The two figures.
@@ -189,7 +197,7 @@ def climb_figures(
     """
     if not has_terrain_heights(samples):
         return ClimbFigures(stored_ascent_m, stored_descent_m)
-    ascent_m, descent_m = climb_totals(terrain_points(points, samples))
+    ascent_m, descent_m = climb_totals(terrain_points(points, samples), lifts_m)
     return ClimbFigures(ascent_m, descent_m)
 
 
@@ -593,6 +601,7 @@ def _repeat_walk(
 
 def climb_totals(
     points: list[list[float | None]],
+    excluded_m: list[dict[str, Any]] | None = None,
 ) -> tuple[float | None, float | None]:
     """Return a track's total climb and total drop, in metres.
 
@@ -602,8 +611,15 @@ def climb_totals(
     here rather than imported because that function takes the parser's
     tuples and is private to it.
 
+    SNOW-994: a climbing pair lying wholly inside one of ``excluded_m``
+    — a lift ride, in metres along these points — adds nothing to the
+    ascent; the skier sat on it. Its drop, if any, still counts.
+
     Args:
         points: A track as ``[lon, lat, ele]``.
+        excluded_m: Stretches whose climb is not counted, each
+            ``{"from_m", "to_m", …}`` in along-track metres
+            (``track.slope_samples.cumulative_distances``), or None.
 
     Returns:
         ``(ascent_m, descent_m)``, descent as a positive magnitude, each
@@ -614,17 +630,47 @@ def climb_totals(
     elevations = [point[2] if len(point) > 2 else None for point in points]
     if not any(_is_number(elevation) for elevation in elevations):
         return None, None
+    cumulative = cumulative_distances(points) if excluded_m else []
     ascent = 0.0
     descent = 0.0
-    for previous, current in zip(elevations, elevations[1:], strict=False):
+    for index, (previous, current) in enumerate(
+        zip(elevations, elevations[1:], strict=False)
+    ):
         if not _is_number(previous) or not _is_number(current):
             continue
         delta = float(current) - float(previous)  # type: ignore[arg-type]
         if delta > 0:
+            if cumulative and _excluded(
+                excluded_m or [], cumulative[index], cumulative[index + 1]
+            ):
+                continue
             ascent += delta
         else:
             descent -= delta
     return round(ascent, _TOTAL_PRECISION), round(descent, _TOTAL_PRECISION)
+
+
+def _excluded(stretches: list[dict[str, Any]], from_m: float, to_m: float) -> bool:
+    """Return whether the pair ``from_m → to_m`` lies inside one stretch.
+
+    Within ``_COINCIDENT_M`` of a stretch's end counts as on it: a ride's
+    metres are rounded to a decimetre, and the terrain track's boundary
+    points to six decimals of a degree.
+
+    Args:
+        stretches: ``{"from_m", "to_m", …}`` entries.
+        from_m: The pair's first point, metres along the track.
+        to_m: Its second.
+
+    Returns:
+        True when some stretch holds both.
+
+    """
+    return any(
+        float(stretch["from_m"]) - _COINCIDENT_M <= from_m
+        and to_m <= float(stretch["to_m"]) + _COINCIDENT_M
+        for stretch in stretches
+    )
 
 
 def _is_number(value: Any) -> bool:

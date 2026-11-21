@@ -308,6 +308,52 @@ class TestClaimRouteShare:
         # would leave the claimer exactly where they started.
         assert enqueue.call_args.args[0].pk == copy.pk
 
+    def test_a_claim_before_the_kinds_are_named_names_the_copy(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """A claim can beat the sharer's lift-kind task too (SNOW-994).
+
+        That task carries the SOURCE's pk, so the copy, which inherits
+        ``lifts_checked: False``, enqueues its own once the claim commits.
+        """
+        owner = UserFactory.create()
+        claimer = UserFactory.create()
+        timing = {"v": 1, "lifts": [[0, 300, None]], "lifts_checked": False}
+        route = RouteFactory.create(user=owner, timing=timing)
+        share = RouteShareFactory.create(route=route, created_by=owner)
+
+        with (
+            patch("apps.routes.services.shares.enqueue_route_slope_sampling"),
+            patch("apps.routes.services.lift_kinds.resolve_lift_kinds") as task_,
+        ):
+            with django_capture_on_commit_callbacks(execute=False) as callbacks:
+                copy = claim_route_share(claimer, share.token)
+            task_.enqueue.assert_not_called()
+            for callback in callbacks:
+                callback()
+
+        task_.enqueue.assert_called_once_with(copy.pk)
+
+    def test_a_claim_after_the_kinds_are_named_enqueues_nothing(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """The named kinds came across with ``timing``: nothing to look up."""
+        owner = UserFactory.create()
+        claimer = UserFactory.create()
+        timing = {"v": 1, "lifts": [[0, 300, "gondola"]], "lifts_checked": True}
+        route = RouteFactory.create(user=owner, timing=timing)
+        share = RouteShareFactory.create(route=route, created_by=owner)
+
+        with (
+            patch("apps.routes.services.shares.enqueue_route_slope_sampling"),
+            patch("apps.routes.services.lift_kinds.resolve_lift_kinds") as task_,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            copy = claim_route_share(claimer, share.token)
+
+        assert copy.timing == timing
+        task_.enqueue.assert_not_called()
+
     def test_the_sharer_keeps_their_route(self) -> None:
         """A claim copies, it never transfers."""
         owner = UserFactory.create()

@@ -54,7 +54,8 @@
  *   flatFilter()               — the flat line's filter, or null
  *   sourceIds(prefix)          — the five source ids `install` adds
  *   sourceData(collection)     — the five sources' data
- *   lineLayers(options)        — the line layers, bottom to top
+ *   lineLayers(options)        — the line layers, bottom to top; the lift
+ *                                rides' last, when `sources.lifts` is set
  *   markLayers(options)        — the marker layers, bottom to top
  *   ensureMarkerImages(map)    — registers the start dot and finish flag
  *   styleTextFont(style)       — a font stack the style declares
@@ -94,6 +95,9 @@
   /** The open SAC tour's halo (SNOW-1354), mirroring `--color-card`. */
   const HALO_COLOUR = '#ffffff';
 
+  /** A lift ride's line and station ring (SNOW-994), mirroring `--color-route-lift`. */
+  const LIFT_COLOUR = '#0d9488';
+
   /** A transition marker's ring, so it reads over either leg colour. */
   const TRANSITION_RING_COLOUR = '#ffffff';
 
@@ -113,6 +117,8 @@
    * @property {string} slopes One line per slope-class segment.
    * @property {string} transitions One point per transition.
    * @property {string} endpoints The start and finish points.
+   * @property {string} [lifts] A recorded route's lift rides and their
+   *   stations (SNOW-994); its layers are added only when it is named.
    *
    * @typedef {object} LayerOptions
    * @property {string} prefix Every layer id starts with it.
@@ -417,7 +423,53 @@
         },
       });
     }
+    if (s.lifts) layers.push(...liftLayers(options));
     return layers;
+  }
+
+  /**
+   * A recorded route's lift rides (SNOW-994): a teal line, thinner than
+   * the route's, over the legs and the slope classes, and a ring at each
+   * station. Added only for a caller that names a `lifts` source — the
+   * map page, whose routes may carry `lift_ranges`; a trip has no ride.
+   * The source is route_lifts_core.js's `liftCollection`, which tags its
+   * lines and stations by `role`. No symbol layer: the kind is the point
+   * card's to say.
+   *
+   * @param {LayerOptions} options
+   * @returns {Array<Object<string, any>>}
+   */
+  function liftLayers(options) {
+    const p = options.prefix;
+    const source = /** @type {string} */ (options.sources.lifts);
+    const lifts = self.pwaRouteLiftsCore;
+    const colour = (lifts && lifts.LIFT_COLOUR) || LIFT_COLOUR;
+    return [
+      {
+        id: p + '-lift',
+        type: 'line',
+        source: source,
+        filter: ['==', ['get', 'role'], 'line'],
+        layout: layoutFor(options, { 'line-cap': 'round', 'line-join': 'round' }),
+        paint: {
+          'line-color': colour,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 2, 16, 3.5],
+        },
+      },
+      {
+        id: p + '-lift-stations',
+        type: 'circle',
+        source: source,
+        filter: ['==', ['get', 'role'], 'station'],
+        layout: layoutFor(options, {}),
+        paint: {
+          'circle-color': TRANSITION_RING_COLOUR,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2, 12, 3.5, 16, 5],
+          'circle-stroke-color': colour,
+          'circle-stroke-width': 2,
+        },
+      },
+    ];
   }
 
   /**
@@ -576,7 +628,9 @@
     if (map.getSource(sources.route)) return sources;
     ensureMarkerImages(map);
     const data = sourceData(collection);
-    for (const key of /** @type {Array<keyof SourceIds>} */ (Object.keys(sources))) {
+    // The five sources `sourceIds` names; `lifts` is optional and added by
+    // map.js's own install, never here (SNOW-994).
+    for (const key of /** @type {Array<Exclude<keyof SourceIds, 'lifts'>>} */ (Object.keys(sources))) {
       map.addSource(sources[key], { type: 'geojson', data: data[key] });
     }
     const layerOptions = {

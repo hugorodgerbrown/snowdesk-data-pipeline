@@ -78,6 +78,7 @@ from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
 from apps.trips.models import Trip, TripParticipant
 from apps.weather.models import Weather
+from track.lifts import ride_ranges_m
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
 from track.timing import strip_time
@@ -1041,11 +1042,16 @@ def _stored_render(o: Any) -> dict[str, Any]:
     ``slope_samples`` gets a route or trip whose stored drawing matches it,
     as every real write path guarantees. Time-free, as theirs is (SNOW-751).
     """
+    timing = getattr(o, "timing", None)
     return build_track_render(
         strip_time(o.points),
         getattr(o, "slope_samples", None),
         ascent_m=o.ascent_m,
         descent_m=o.descent_m,
+        # SNOW-994: a Route's lift rides, as render_of places them.
+        lifts=ride_ranges_m(o.points, timing.get("lifts"))
+        if isinstance(timing, dict)
+        else None,
     )
 
 

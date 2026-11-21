@@ -133,6 +133,8 @@
  *                                     profile, or null
  *   segmentGradients(profile, sampleCount, boundaries?) — signed, per segment
  *   reading(input, strings)         — the card's words and the wheel's state
+ *   liftReading(lift, coordinates, strings, locale?) — the lift card's two
+ *                                     lines on a ride (SNOW-994)
  */
 
 // @ts-check
@@ -760,7 +762,58 @@
     };
   }
 
+  /**
+   * The lift card's words for a point on a lift ride (SNOW-994).
+   *
+   * Inside a ride the terrain under the cable is not the skier's, so the
+   * card says the lift instead, in two lines: "Lift · Gondola" (or "Lift"
+   * while the kind is unknown), and "1,520 m → 2,210 m · 0h06m" — the two
+   * stations' heights, read off the route's geometry at the ride's two
+   * vertices, and the time on it in the duration rule every surface uses
+   * (route_rail_core.js's `formatDuration`: always hours, minutes padded).
+   * A station with no height leaves the heights out and keeps the time.
+   *
+   * @param {{kind?: ?string, point_from?: number, point_to?: number,
+   *   duration_s?: number}} lift The wire range the cursor is on.
+   * @param {Array<Array<?number>>} coordinates The route's geometry.
+   * @param {Object<string, string>} strings The partial's strings: `lift`,
+   *   `lift-with-kind`, `lift-<kind>`, `lift-metres`, `lift-rise`,
+   *   `lift-duration` and `join`.
+   * @param {string} [locale] The page's language, for the thousands
+   *   separator.
+   * @returns {{title: string, detail: string, label: string}}
+   */
+  function liftReading(lift, coordinates, strings, locale) {
+    const kind = lift && lift.kind ? strings['lift-' + lift.kind] : '';
+    const title = kind
+      ? fill(strings, 'lift-with-kind', { lift: strings.lift, kind: kind })
+      : strings.lift;
+    /** @param {number|undefined} index */
+    const height = (index) => {
+      const point = Array.isArray(coordinates) && Number.isInteger(index)
+        ? coordinates[/** @type {number} */ (index)]
+        : null;
+      const value = point && point[2];
+      return typeof value === 'number' && Number.isFinite(value)
+        ? fill(strings, 'lift-metres', { value: Math.round(value).toLocaleString(locale || 'en-GB') })
+        : null;
+    };
+    const bottom = height(lift && lift.point_from);
+    const top = height(lift && lift.point_to);
+    const rail = self.pwaRouteRailCore;
+    const duration = rail && rail.formatDuration ? rail.formatDuration(lift && lift.duration_s) : null;
+    const parts = [];
+    if (bottom && top) parts.push(fill(strings, 'lift-rise', { bottom: bottom, top: top }));
+    if (duration) parts.push(fill(strings, 'lift-duration', duration));
+    const detail = parts.length === 2
+      ? fill(strings, 'join', { before: parts[0], after: parts[1] })
+      : (parts[0] || '');
+    const label = detail ? fill(strings, 'label-join', { before: title, after: detail }) : title;
+    return { title: title, detail: detail, label: label };
+  }
+
   self.pwaRoutePointCardCore = Object.freeze({
+    liftReading: liftReading,
     TRACK_BOUNDS: TRACK_BOUNDS,
     FALL_LINE_DEG: FALL_LINE_DEG,
     trackWord: trackWord,

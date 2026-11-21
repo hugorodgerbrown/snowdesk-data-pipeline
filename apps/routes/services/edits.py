@@ -40,7 +40,8 @@ figures re-derived from them:
   share of the stored line kept. The full-resolution track is gone, and
   scaling keeps the kept part's figure on the same footing as the whole.
 * ``ascent_m`` / ``descent_m`` — summed over the kept points' own
-  heights (``climb_totals``), or null when the original's were.
+  heights (``climb_totals``), or null when the original's were. The
+  climb ridden on a kept lift is left out, as the upload's was (SNOW-994).
 * ``started_at`` / ``finished_at`` — for a timed track (SNOW-751), the
   original's ``started_at`` plus the first and the last kept point's
   original ``t``; the kept points' ``t`` are re-based so the first is 0,
@@ -48,8 +49,9 @@ figures re-derived from them:
   (docs/decisions/a-stored-point-carries-its-time.md). Null for an
   untimed track, because its cut has no time of its own to show. A
   Restore puts the original's back.
-* ``timing`` — the original's pauses and gaps cut and re-based to the
-  same window (``track.trim.rebase_timing``); null for an untimed track.
+* ``timing`` — the original's pauses, gaps and lift rides cut and
+  re-based to the same window (``track.trim.rebase_timing``); null for an
+  untimed track.
   A Restore puts the original's back.
 * ``crossed_regions`` — resolved again for the kept line.
 * ``slope_samples`` — null: the kept line has not been walked. The walk
@@ -90,7 +92,7 @@ from django.db import transaction
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
-from apps.routes.services.track_render import interim_render
+from apps.routes.services.track_render import interim_render, lift_ranges_of
 from track.render import build_track_render, is_current
 from track.terrain_heights import climb_totals, has_terrain_heights, terrain_points
 from track.timing import strip_time
@@ -315,7 +317,10 @@ def _is_whole(window: list[float], length_m: float) -> bool:
 
 
 def _interim(
-    route: Route, original: dict[str, Any], window: list[float]
+    route: Route,
+    original: dict[str, Any],
+    window: list[float],
+    lifts: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Return the drawing a cut shows until its terrain walk lands.
 
@@ -329,6 +334,7 @@ def _interim(
         route: The route as it is now.
         original: Its original.
         window: The new window, metres along the original.
+        lifts: The kept line's lift rides (SNOW-994), metres along it.
 
     Returns:
         A ``track_render`` record, or None when no terrain covers it.
@@ -356,6 +362,7 @@ def _interim(
         geometry,
         (window[0] - offset_m) * scale,
         (window[1] - offset_m) * scale,
+        lifts=lifts,
     )
 
 
@@ -378,10 +385,6 @@ def _cut_fields(
     # Everything but the stored points reads the line time-free (SNOW-751).
     line = strip_time(points)
     share = (window[1] - window[0]) / float(original["length_m"])
-    if original["ascent_m"] is None and original["descent_m"] is None:
-        ascent_m, descent_m = None, None
-    else:
-        ascent_m, descent_m = climb_totals(line)
     started_at = _from_iso(original["started_at"])
     timing: dict[str, Any] | None = None
     if started_at is not None and cut.t_from is not None and cut.t_to is not None:
@@ -394,8 +397,15 @@ def _cut_fields(
         timing = rebase_timing(original.get("timing"), cut.t_from, cut.t_to)
     else:
         started_at, finished_at = None, None
-    render = _interim(route, original, window) or build_track_render(
-        line, None, ascent_m=ascent_m, descent_m=descent_m
+    # SNOW-994: the kept rides, in metres along the kept points, so the
+    # climb summed again leaves them out as the upload's did.
+    lifts = lift_ranges_of(points, timing)
+    if original["ascent_m"] is None and original["descent_m"] is None:
+        ascent_m, descent_m = None, None
+    else:
+        ascent_m, descent_m = climb_totals(line, lifts)
+    render = _interim(route, original, window, lifts) or build_track_render(
+        line, None, ascent_m=ascent_m, descent_m=descent_m, lifts=lifts
     )
     return {
         "points": points,
@@ -444,6 +454,7 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
             original["slope_samples"],
             ascent_m=original["ascent_m"],
             descent_m=original["descent_m"],
+            lifts=lift_ranges_of(original["points"], original.get("timing")),
         ),
         "original": {**original, "kept": [0.0, float(original["length_m"])]},
     }

@@ -35,7 +35,10 @@ What the parser accepts, and why:
   first point, and the span between the ends is the route's elapsed time.
   The pauses and signal gaps are worked out from the full-resolution
   series before it is thinned (``track.timing.detect_pauses``), because
-  the file is not kept. One missing or unparseable ``<time>``, or a series
+  the file is not kept, and so are the lift rides (SNOW-994,
+  ``track.lifts.detect_lifts``): stored in the timing record by time, and
+  the climb a ride made left out of ``ascent_m``, because the skier sat
+  through it. One missing or unparseable ``<time>``, or a series
   that runs backwards anywhere, makes the whole file untimed: three
   ordinates, and no ``started_at``, ``finished_at`` or ``timing`` —
   unknown, on the same rule as elevation. A fully timed ``<rte>`` is timed
@@ -62,6 +65,7 @@ from django.utils.dateparse import parse_datetime
 
 from apps.core.coordinates import InvalidCoordinatesError, validate_coordinates
 from track.geo import haversine_m
+from track.lifts import detect_lifts, within_ride
 from track.timing import detect_pauses
 
 if TYPE_CHECKING:
@@ -435,7 +439,8 @@ def _total_distance_m(points: list[tuple[float, float, float | None]]) -> float:
 
 
 def _total_ascent_descent_m(
-    points: list[tuple[float, float, float | None]],
+    points: list[tuple[Any, ...]],
+    lifts: list[list[Any]] | None = None,
 ) -> tuple[float | None, float | None]:
     """Return total climb and total drop in metres, or ``(None, None)``.
 
@@ -455,8 +460,15 @@ def _total_ascent_descent_m(
     the same climb are very different days on skis, and only the descent
     figure separates them.
 
+    A climb pair whose two fixes both lie inside a lift ride (SNOW-994)
+    is not counted in the ascent: the skier sat on it. Its descent, and
+    any pair reaching outside a ride, still count.
+
     Args:
-        points: ``(lon, lat, ele)`` triples in order.
+        points: ``(lon, lat, ele)`` triples in order, or
+            ``(lon, lat, ele, t)`` when ``lifts`` is given.
+        lifts: The rides, ``[t_from, t_to, …]`` on the points' ``t``, or
+            None for no ride.
 
     Returns:
         An ``(ascent_m, descent_m)`` pair in metres, or ``(None, None)``
@@ -469,11 +481,13 @@ def _total_ascent_descent_m(
 
     ascent = 0.0
     descent = 0.0
-    for previous, current in zip(elevations, elevations[1:], strict=False):
+    for index, (previous, current) in enumerate(pairwise(elevations)):
         if previous is None or current is None:
             continue
         delta = current - previous
         if delta > 0:
+            if lifts and within_ride(lifts, points[index][3], points[index + 1][3]):
+                continue
             ascent += delta
         else:
             descent -= delta
@@ -703,20 +717,28 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
     # simplifying first would shorten the line and flatten both the climb
     # and the drop.
     distance_m = _total_distance_m(source_points)
-    ascent_m, descent_m = _total_ascent_descent_m(source_points)
     started_at, finished_at, offsets = _track_span(point_elements)
 
     # SNOW-751: a timed file's points carry their own offset through
     # simplification, and its pauses and gaps are read off the full
-    # series here, since nothing after this line can see it.
+    # series here, since nothing after this line can see it. SNOW-994:
+    # so are its lift rides, and the climb they made is not the skier's.
     series: list[tuple[Any, ...]] = list(source_points)
     timing: dict[str, Any] | None = None
+    lifts: list[list[Any]] = []
     if offsets is not None:
         series = [
             (*point, offset)
             for point, offset in zip(source_points, offsets, strict=True)
         ]
         timing = detect_pauses(series)
+        lifts = [[t_from, t_to, None] for t_from, t_to in detect_lifts(series)]
+        # ``lifts_checked`` is False until the map has named each ride's
+        # kind (apps.routes.services.lift_kinds); with no ride there is
+        # nothing to name.
+        timing["lifts"] = lifts
+        timing["lifts_checked"] = not lifts
+    ascent_m, descent_m = _total_ascent_descent_m(series, lifts)
 
     points: list[list[float | None]] = [list(point) for point in _simplify(series)]
 

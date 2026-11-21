@@ -2890,6 +2890,22 @@
   };
 
   /**
+   * The lift rides and their stations for a routes payload (SNOW-994).
+   *
+   * Guarded like the legs, for the same reason: a load failure of
+   * `route_lifts_core.js` costs the lift line, not the routes overlay.
+   *
+   * @param {?object} geojson The routes FeatureCollection.
+   * @returns {{type: string, features: Array<object>}} Lines and points,
+   *   empty when no route rode a lift.
+   */
+  const routeLiftsFor = (geojson) => {
+    const core = self.pwaRouteLiftsCore;
+    if (!core) return { type: 'FeatureCollection', features: [] };
+    return core.liftCollection(geojson);
+  };
+
+  /**
    * The numbered transition markers for a routes payload (SNOW-1017).
    *
    * Guarded like the legs above, and for the same reason.
@@ -3788,6 +3804,8 @@
         slopes: 'routes-slopes',
         transitions: 'route-transitions',
         endpoints: 'route-endpoints',
+        // SNOW-994: a recorded route's lift rides, over its legs.
+        lifts: 'route-lifts',
       },
       visible: overlayState.routes,
       textFont: overlayTextFont,
@@ -3797,6 +3815,7 @@
       data: routeLegsFor(geojson),
     });
     map.addSource('routes-slopes', { type: 'geojson', data: routeSlopesFor(geojson) });
+    map.addSource('route-lifts', { type: 'geojson', data: routeLiftsFor(geojson) });
     for (const layer of drawing.lineLayers(drawingOptions)) map.addLayer(layer);
     // SNOW-1019: the route cursor on the map — the cursor index as a dot
     // on the open route's line. Its own source, filled from module state
@@ -8281,9 +8300,9 @@
         window.pwaMapOverlayCache?.putOverlay(key, data);
         if (key === 'routes') {
           routesGeojsonCache = data;
-          // FIVE sources, not one: the lines, the derived start/finish
-          // points, the legs, the slope-class segments and the transitions
-          // (see installRoutesLayer).
+          // SIX sources, not one: the lines, the derived start/finish
+          // points, the legs, the slope-class segments, the transitions
+          // and the lift rides (see installRoutesLayer).
           // Refreshing only the first would leave a deleted route's flag
           // standing on the map, its legs drawn along a track that is no
           // longer there, and its marks on ground nothing is drawn across.
@@ -8292,6 +8311,7 @@
           map.getSource('route-legs')?.setData(routeLegsFor(data));
           map.getSource('routes-slopes')?.setData(routeSlopesFor(data));
           map.getSource('route-transitions')?.setData(routeTransitionsFor(data));
+          map.getSource('route-lifts')?.setData(routeLiftsFor(data));
           // An upload is the one way the key's condition changes with no
           // visibility event behind it: the overlay was already on and
           // already drawn, and the route that just landed is the first
@@ -8426,7 +8446,12 @@
     const anyUnsampled = features.some(
       (f) => f && f.properties && !f.properties.pending && !f.properties.slope,
     );
-    if (!anyUnsampled) return;
+    // SNOW-994: a ride whose kind the map is still being asked for is the
+    // same wait — the lookup lands a moment after the upload.
+    const anyLiftsPending = features.some(
+      (f) => f && f.properties && f.properties.lifts_pending,
+    );
+    if (!anyUnsampled && !anyLiftsPending) return;
     slopeRefetchTimer = setTimeout(() => {
       slopeRefetchTimer = null;
       // Twenty seconds is long enough for the overlay to have been torn

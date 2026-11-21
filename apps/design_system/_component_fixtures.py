@@ -1269,6 +1269,9 @@ PLACE_PIN_VARIANTS: tuple[dict[str, Any], ...] = (
 ROUTE_PROFILE_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Default (h-20, the route panel's)", "context": {}},
     {"caption": "Taller (h-28)", "context": {"height_class": "h-28"}},
+    # SNOW-994: the key under a route that rode a lift; the teal band
+    # itself is drawn by route_profile.js over the lane.
+    {"caption": "With the Lift key (a lift ride drawn)", "context": {"lift_key": True}},
 )
 
 ROUTE_META_LINE_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -2521,6 +2524,15 @@ def _point_card_variant(
     }
 
 
+# The wheel under a lift card: nothing lit, as route_point_card.js leaves it.
+_UNLIT_POINT_STATE: dict[str, Any] = {
+    "track": [],
+    "gradeDeg": None,
+    "prev": None,
+    "next": None,
+    "terrain": {"kind": "flat"},
+}
+
 POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     _point_card_variant(
         "Fall line descent — 37° down a 42° face",
@@ -2654,6 +2666,30 @@ POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         "SW · Level",
         "No terrain data",
     ),
+)
+
+# SNOW-994: a point on a lift ride shows the lift card over the terrain
+# parts, which keep their height; the words are route_point_card_core.js's
+# ``liftReading``. The registry lists them after the terrain states.
+LIFT_POINT_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "On a lift ride — the kind named by the map",
+        "context": {
+            "static": True,
+            "state_json": json.dumps(_UNLIT_POINT_STATE),
+            "lift_title": "Lift · Gondola",
+            "lift_detail": "1,520 m → 2,210 m · 0h06m",
+        },
+    },
+    {
+        "caption": "On a lift ride — the kind not known",
+        "context": {
+            "static": True,
+            "state_json": json.dumps(_UNLIT_POINT_STATE),
+            "lift_title": "Lift",
+            "lift_detail": "2,270 m → 2,914 m · 0h07m",
+        },
+    },
 )
 
 

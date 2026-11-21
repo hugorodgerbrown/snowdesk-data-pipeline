@@ -84,6 +84,25 @@ describe('an upload of a route the server has not sampled yet', () => {
     expect(routesFetchCount()).toBe(2);
   });
 
+  it('re-reads once more while a ride waits for its kind (SNOW-994)', async () => {
+    // Sampled already, but the lift lookup lands a moment after the
+    // upload: the same one delayed read picks the kind up.
+    const sampled = ROUTES_SAMPLED.features[0];
+    harness.payload = {
+      ...ROUTES_SAMPLED,
+      features: [{ ...sampled, properties: { ...sampled.properties, lifts_pending: true } }],
+    };
+
+    announce({ uploaded: true });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(routesFetchCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(25000);
+    expect(routesFetchCount()).toBe(2);
+    await vi.advanceTimersByTimeAsync(120000);
+    expect(routesFetchCount()).toBe(2);
+  });
+
   it('schedules nothing when the record is already there', async () => {
     // ImmediateBackend — dev, test and staging — stores the samples before
     // the upload's response returns, so this is what those environments

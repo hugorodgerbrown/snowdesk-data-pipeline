@@ -67,6 +67,8 @@
     route_line: Object.freeze(['routes-line']),
     route_slope: Object.freeze(['routes-slope-line', 'routes-slope-unknown']),
     route_transitions: Object.freeze(['routes-transitions']),
+    // SNOW-994: a recorded route's lift rides.
+    route_lifts: Object.freeze(['routes-lift']),
     route_ends: Object.freeze(['routes-endpoints']),
     resorts: Object.freeze(['resorts-pin']),
     favourites: Object.freeze(['favourites-pin']),
@@ -192,6 +194,8 @@
     items['route-slope'] = rendered(v, 'route_slope').length > 0;
     items['route-transition'] = rendered(v, 'route_transitions').length > 0;
     items['route-ends'] = rendered(v, 'route_ends').length > 0;
+    // SNOW-994: the lift row only while a ride is in view.
+    items['route-lift'] = rendered(v, 'route_lifts').length > 0;
     const routeParts = ['route-climb', 'route-descent', 'route-flat', 'route-slope'];
 
     // SNOW-1529: the sub-level row shows while a dotted region is in view

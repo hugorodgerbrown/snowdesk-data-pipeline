@@ -25,6 +25,16 @@ route and its untimed twin draw and fingerprint alike, and every render
 path (upload, the stale-render fallback, a share's copy, the slope task's
 re-render) goes through one of the two.
 
+## Lift rides (SNOW-994)
+
+A recorded Route's lift rides are stored by time in ``Route.timing``. The
+builder takes them in along-track metres, so ``lift_ranges_of`` places
+them on the TIMED points (``track.lifts.ride_ranges_m``) before
+``strip_time`` takes ``t`` away; nothing else has a clock to read them
+by. A Trip carries no timing and a SkiTour's line is SAC's, so neither
+has a ride, and both render as they did. A route uploaded before
+SNOW-994 has no ``lifts`` key, and renders with none.
+
 ## The one writer
 
 ``store_terrain`` is the only path that writes ``slope_samples``, and it
@@ -62,6 +72,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
+from track.lifts import ride_ranges_m
 from track.render import (
     TRACK_RENDER_VERSION,
     build_track_render,
@@ -85,6 +96,41 @@ class Tracked(Protocol):
     track_render: dict[str, Any] | None
 
 
+def lift_ranges_of(
+    points: list[list[Any]] | None, timing: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """Return a route's lift rides in metres along its stored points.
+
+    Args:
+        points: The stored track, timed (``[lon, lat, ele, t]``).
+        timing: Its timing record, or None for an untimed route.
+
+    Returns:
+        ``track.lifts.ride_ranges_m``'s answer; empty for an untimed
+        route, or a record from before SNOW-994.
+
+    """
+    if not points or not isinstance(timing, dict):
+        return []
+    return ride_ranges_m(points, timing.get("lifts"))
+
+
+def _route_lifts(obj: Tracked) -> list[dict[str, Any]]:
+    """Return ``obj``'s lift rides in metres, or none when it is no Route.
+
+    Only a Route has a timing record; a Trip's snapshot and a draft route
+    do not, and answer none.
+
+    Args:
+        obj: A Route, a Trip or a draft Route.
+
+    Returns:
+        The rides, ``lift_ranges_of``'s shape.
+
+    """
+    return lift_ranges_of(obj.points, getattr(obj, "timing", None))
+
+
 def render_of(
     obj: Tracked, *, points: list[list[float | None]] | None = None
 ) -> dict[str, Any]:
@@ -104,11 +150,14 @@ def render_of(
         return build_track_render(
             strip_time(points), obj.slope_samples, ascent_m=None, descent_m=None
         )
+    # SNOW-994: the rides are placed on the timed points, before
+    # ``strip_time`` takes their clock away.
     return build_track_render(
         strip_time(obj.points),
         obj.slope_samples,
         ascent_m=obj.ascent_m,
         descent_m=obj.descent_m,
+        lifts=_route_lifts(obj),
     )
 
 
@@ -162,9 +211,12 @@ def stamped_fields(fields: dict[str, Any]) -> dict[str, Any]:
     instance: the record is built from the copied track and terrain, not
     taken from the source, so a copy can never carry a stale one.
 
+    A claimed share copies the route's ``timing``, and so draws its lift
+    rides (SNOW-994); a trip's snapshot carries none.
+
     Args:
         fields: Holds ``points``, ``slope_samples``, ``ascent_m`` and
-            ``descent_m``.
+            ``descent_m``, and ``timing`` when the copy keeps it.
 
     Returns:
         ``fields`` with ``track_render``.
@@ -177,6 +229,7 @@ def stamped_fields(fields: dict[str, Any]) -> dict[str, Any]:
             fields.get("slope_samples"),
             ascent_m=fields.get("ascent_m"),
             descent_m=fields.get("descent_m"),
+            lifts=lift_ranges_of(fields["points"], fields.get("timing")),
         ),
     }
 
@@ -215,7 +268,10 @@ def store_terrain(
 
 
 def interim_render(
-    geometry: list[list[float | None]], from_m: float, to_m: float
+    geometry: list[list[float | None]],
+    from_m: float,
+    to_m: float,
+    lifts: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Return the drawing an edited route shows until its walk lands.
 
@@ -228,6 +284,8 @@ def interim_render(
         geometry: A render's ``geometry``, drawn from terrain.
         from_m: Where the kept part starts, metres along it.
         to_m: Where it ends.
+        lifts: The kept route's lift rides (SNOW-994), in metres along
+            the kept part, or None. Their climb is left out of the totals.
 
     Returns:
         The record.
@@ -238,12 +296,13 @@ def interim_render(
     """
     # A render's geometry is three-ordinate already; stripped all the same,
     # so no ``t`` reaches the drawing or its fingerprint (SNOW-751).
-    profile = cut_profile(strip_time(geometry), from_m, to_m)
+    profile = cut_profile(strip_time(geometry), from_m, to_m, lifts)
     return build_track_render(
         profile.geometry,
         None,
         ascent_m=profile.ascent_m,
         descent_m=profile.descent_m,
+        lifts=lifts,
     )
 
 

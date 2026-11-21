@@ -3773,6 +3773,10 @@ html[data-route-drawing] #map-slopes-notice {
 }
 .map-legend-swatch--leg-descent { background: var(--color-route-rail-descent); }
 
+/* SNOW-994: a lift ride, the teal line route_drawing_core.js draws over
+   the route between two station rings. */
+.map-legend-line--route-lift { --legend-line: var(--color-route-lift); --legend-line-width: 2px; }
+
 /* SNOW-78: legend pin matches the on-map resort circle paint — neutral
  * dark fill with a thin white stroke so it reads against any basemap or
  * EAWS rating fill. Smaller than the rating swatches so the pin looks

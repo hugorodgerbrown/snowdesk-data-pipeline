@@ -22,7 +22,8 @@ Three functions, one per thing a cut changes:
   window: pauses and gaps outside it dropped, those crossing it clipped
   (and dropped if clipping leaves less than the record's grain), every
   time moved so the window starts at 0, and ``paused_s`` summed again
-  from what is left.
+  from what is left. Lift rides (SNOW-994) are clipped the same way,
+  keeping their kind, and dropped only when nothing of them is left.
 * ``cut_profile`` — a stored track render's geometry cut to the window,
   with the climb and the drop summed over what is left: the INTERIM
   drawing a route shows between an edit and its new terrain walk.
@@ -257,6 +258,11 @@ def rebase_timing(
     are. A pause keeps its place. ``paused_s`` is summed again from the
     pauses that are left; ``v`` and ``grain`` are carried as they are.
 
+    ``lifts`` (SNOW-994), ``[t_from, t_to, kind]``, is clipped and
+    re-based the same way and keeps its kind; a ride is dropped only when
+    none of it lies in the window. A record from before it, with no
+    ``lifts`` key, stays without one.
+
     A clipped entry must still be one at the record's own grain: a pause
     clipped below ``grain["pause_s"]``, or a gap to ``grain["gap_s"]`` or
     less, is dropped, because the record claims every pause and gap at
@@ -293,15 +299,26 @@ def rebase_timing(
 
     pauses = clipped(timing.get("pauses"), shortest_s=pause_min_s, strictly=False)
     gaps = clipped(timing.get("gaps"), shortest_s=gap_min_s, strictly=True)
-    return {
+    rebased = {
         **timing,
         "pauses": pauses,
         "gaps": gaps,
         "paused_s": sum(end - start for start, end, *_ in pauses),
     }
+    if "lifts" in timing:
+        # SNOW-994: a ride is clipped like a pause, keeping its kind, and
+        # dropped only when nothing of it is left: the part on the kept
+        # stretch was still ridden.
+        rebased["lifts"] = clipped(timing["lifts"], shortest_s=0, strictly=False)
+    return rebased
 
 
-def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutProfile:
+def cut_profile(
+    geometry: list[list[Any]],
+    from_m: float,
+    to_m: float,
+    lifts: list[dict[str, Any]] | None = None,
+) -> CutProfile:
     """Return a render's geometry cut to a window, with its climb and drop.
 
     The geometry is a stored track render's (``track.render``): the
@@ -313,6 +330,8 @@ def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutPro
         geometry: The render's ``geometry``.
         from_m: Where the kept stretch starts, metres along it.
         to_m: Where it ends.
+        lifts: Lift rides (SNOW-994) in metres along the KEPT stretch,
+            whose climb is left out of ``ascent_m``; or None.
 
     Returns:
         The ``CutProfile``.
@@ -322,5 +341,5 @@ def cut_profile(geometry: list[list[Any]], from_m: float, to_m: float) -> CutPro
 
     """
     cut = cut_line(geometry, from_m, to_m)
-    ascent_m, descent_m = climb_totals(cut.points)
+    ascent_m, descent_m = climb_totals(cut.points, lifts)
     return CutProfile(geometry=cut.points, ascent_m=ascent_m, descent_m=descent_m)

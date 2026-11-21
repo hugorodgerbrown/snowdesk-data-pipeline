@@ -63,6 +63,8 @@
  *   clipRun(run, start, end)                 → a run clipped to [start, end],
  *                                              its ends interpolated
  *   legPaths(profile, legs, sampleCount, box) → one fill per leg + outline
+ *   liftPaths(profile, lifts, sampleCount, box) → a fill and an outline per
+ *                                              lift ride (SNOW-994)
  *   profileY(profile, d, box?)               → the outline's y at distance d
  *   pointElevation(profile, index, sampleCount, units?) → a point's
  *                                              elevation, as a label
@@ -483,6 +485,54 @@
   }
 
   /**
+   * One band per lift ride over the profile (SNOW-994): the fill under the
+   * ride's stretch and the outline along its top, each a path the profile
+   * draws in the lift's teal over the leg fills.
+   *
+   * The rides are wire lift ranges, in the same sample indices as the
+   * legs, so a ride's stretch is `legSpan`'s and its fill is the one
+   * `legPaths` would draw for a leg there.
+   *
+   * @param {Profile} profile A `readProfile` result.
+   * @param {Array<{from: number, to: number}>} lifts The route's rides.
+   * @param {number} sampleCount N, the segments the rides index.
+   * @param {Box} [box] The user-space box. Defaults to `BOX`.
+   * @returns {Array<{d: string, outline: string}>} One per ride with any
+   *   elevation under it; empty with none.
+   */
+  function liftPaths(profile, lifts, sampleCount, box) {
+    var b = box || BOX;
+    if (!Array.isArray(lifts) || !lifts.length || !(sampleCount > 0)) return [];
+    var fills = legPaths(
+      profile,
+      lifts.map(function (lift, i) { return { i: i + 1, from: lift.from, to: lift.to, climbing: true }; }),
+      sampleCount,
+      b,
+    ).legs;
+    if (!fills.length) return [];
+    var minEle = /** @type {number} */ (profile.minEle);
+    var range = /** @type {number} */ (profile.maxEle) - minEle;
+    var floor = b.height - PAD_Y;
+    var usable = b.height - PAD_Y * 2;
+    /** @param {ProfilePoint} p */
+    var point = function (p) {
+      var y = range ? floor - ((p.e - minEle) / range) * usable : b.height / 2;
+      return ((p.d / profile.distanceM) * b.width).toFixed(2) + ' ' + y.toFixed(2);
+    };
+    return fills.map(function (fill) {
+      var span = legSpan(fill.leg, sampleCount, profile.distanceM);
+      var outline = profile.runs
+        .map(function (run) { return clipRun(run, span[0], span[1]); })
+        .filter(function (piece) { return piece.length >= 2; })
+        .map(function (piece) {
+          return piece.map(function (p, i) { return (i === 0 ? 'M' : 'L') + point(p); }).join(' ');
+        })
+        .join(' ');
+      return { d: fill.d, outline: outline };
+    });
+  }
+
+  /**
    * The profile's elevation at one distance, interpolated between the two
    * points either side of it.
    *
@@ -602,6 +652,7 @@
     legSpan: legSpan,
     clipRun: clipRun,
     legPaths: legPaths,
+    liftPaths: liftPaths,
     profileY: profileY,
     pointElevation: pointElevation,
     onOutline: onOutline,

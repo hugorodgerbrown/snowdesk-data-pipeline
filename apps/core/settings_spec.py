@@ -337,6 +337,17 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         validator=absolute_url,
         note="STAC API the ski-touring GeoPackage is read from",
     ),
+    # --- lift tiles (SNOW-994) --------------------------------------------
+    SettingSpec(
+        "LIFT_TILES_SWISSTOPO_URL",
+        validator=absolute_url,
+        note="swisstopo base.vt tile template a lift ride's kind is read from",
+    ),
+    SettingSpec(
+        "LIFT_TILES_OPENFREEMAP_TILEJSON",
+        validator=absolute_url,
+        note="OpenFreeMap TileJSON for a lift ride outside Switzerland",
+    ),
     # --- v2 feed page ceilings (2 Nov 2026) --------------------------------
     SettingSpec(
         "FEED_MAX_LIMIT",

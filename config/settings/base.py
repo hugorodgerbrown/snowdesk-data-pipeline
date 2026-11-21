@@ -1035,6 +1035,25 @@ TERRAIN_TILE_BASE_URL = config(
     default="https://tiles.snowdesk-data.info/terrain/v1",
 )
 
+# SNOW-994: the vector tiles a recorded route's lift rides are named from
+# (apps/routes/services/lift_kinds.py) — swisstopo's base.vt inside
+# Switzerland, OpenFreeMap's OpenMapTiles planet beyond it, read at z14 for
+# their ``transportation`` layer. The swisstopo setting is a tile template;
+# the OpenFreeMap one is its TileJSON, whose ``tiles`` entry names the
+# current planet build. NO CSP ENTRY, for TERRAIN_TILE_BASE_URL's reason:
+# only the server's task fetches them.
+LIFT_TILES_SWISSTOPO_URL = config(
+    "LIFT_TILES_SWISSTOPO_URL",
+    default=(
+        "https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/"
+        "{z}/{x}/{y}.pbf"
+    ),
+)
+LIFT_TILES_OPENFREEMAP_TILEJSON = config(
+    "LIFT_TILES_OPENFREEMAP_TILEJSON",
+    default="https://tiles.openfreemap.org/planet",
+)
+
 CSP_ENABLED = False
 CSP_REPORT_ONLY = True
 # SNOW-978: the terrain filter's class tiles — an XYZ PNG template whose

@@ -371,6 +371,7 @@ beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/route_slope_core.js');
   await import('../../static/js/route_legs_core.js');
+  await import('../../static/js/route_lifts_core.js');
   await import('../../static/js/route_cursor_core.js');
   await import('../../static/js/route_cursor_map_core.js');
   // The sheet controller, before the bundle, as the page loads it.
@@ -399,6 +400,31 @@ describe('the leg source', () => {
       { uuid: 'sampled-route', i: 2, climbing: false, sampled: true },
       { token: 'tok-pending', i: 1, climbing: true, sampled: true },
     ]);
+  });
+});
+
+describe('the lift rides (SNOW-994)', () => {
+  it('have a source of their own, empty for routes that rode nothing', () => {
+    expect(sources.has('route-lifts')).toBe(true);
+    expect(sources.get('route-lifts').data.features).toEqual([]);
+  });
+
+  it('draw over the legs and the slope classes', () => {
+    const ids = [...layers.keys()];
+
+    expect(ids.indexOf('routes-lift')).toBeGreaterThan(ids.indexOf('routes-slope-unknown'));
+    expect(ids.indexOf('routes-lift-stations')).toBeGreaterThan(ids.indexOf('routes-lift'));
+    expect(ids.indexOf('routes-lift')).toBeGreaterThan(ids.indexOf('routes-leg-descent'));
+  });
+
+  it('are reached by the routes overlay switch, so hiding routes hides them', () => {
+    const routeLayers = window.snowdeskMapState.overlayLayers.routes;
+
+    for (const id of ['routes-lift', 'routes-lift-stations']) {
+      expect(layers.has(id)).toBe(true);
+      expect(routeLayers).toContain(id);
+    }
+    expect(routeLayers[0]).toBe('routes-line');
   });
 });
 

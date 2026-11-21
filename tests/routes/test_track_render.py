@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -28,6 +29,7 @@ from apps.routes.services.track_render import (
     cleared_terrain,
     current_render,
     interim_render,
+    lift_ranges_of,
     render_of,
     stamped_fields,
     store_terrain,
@@ -409,3 +411,129 @@ class TestInterimRender:
 
         assert all(len(point) == 3 for point in render["geometry"])
         assert render == interim_render(geometry, 500.0, 2500.0)
+
+
+def _ridden(points: list[list[float | None]]) -> tuple[list[list[Any]], dict[str, Any]]:
+    """Return ``points`` timed ten seconds apart, and a timing with one ride.
+
+    The ride runs from the 20th stored point to the 60th, by time.
+    """
+    timed = _timed(points)
+    timing = {
+        "v": 1,
+        "pauses": [],
+        "gaps": [],
+        "paused_s": 0,
+        "lifts": [[200, 600, "gondola"]],
+        "lifts_checked": True,
+    }
+    return timed, timing
+
+
+class TestLiftRides:
+    """SNOW-994: a Route's rides reach its render; nothing else's do."""
+
+    def test_a_routes_render_carries_its_lift_ranges(self) -> None:
+        """Placed on the timed points, wired, and their climb left out."""
+        parsed, record = _canonical(_STEMS[0])
+        timed, timing = _ridden(parsed.points)
+        route = RouteFactory.create(points=timed, timing=timing, slope_samples=record)
+
+        render = render_of(route)
+
+        ranges = render["lift_ranges"]
+        assert len(ranges) == 1
+        assert ranges[0]["kind"] == "gondola"
+        assert ranges[0]["duration_s"] == 400
+        geometry = render["geometry"]
+        lifts_m = lift_ranges_of(timed, timing)
+        assert render["ascent_m"] == climb_totals(geometry, lifts_m)[0]
+        assert render["ascent_m"] < climb_totals(geometry)[0]
+
+    def test_a_route_from_before_lifts_renders_as_it_did(self) -> None:
+        """No ``lifts`` key: no ranges, and the climb is unchanged."""
+        parsed, record = _canonical(_STEMS[0])
+        timed, timing = _ridden(parsed.points)
+        del timing["lifts"], timing["lifts_checked"]
+        route = RouteFactory.create(points=timed, timing=timing, slope_samples=record)
+        untimed = RouteFactory.create(points=parsed.points, slope_samples=record)
+
+        render = render_of(route)
+
+        assert "lift_ranges" not in render
+        assert render == render_of(untimed)
+
+    def test_an_untimed_route_has_no_ranges(self) -> None:
+        """No clock, nowhere to place a ride."""
+        assert lift_ranges_of(_timed([[7.0, 46.0, 1.0]]), None) == []
+        assert lift_ranges_of(None, {"lifts": [[0, 10, None]]}) == []
+
+    def test_an_upload_renders_its_rides_at_once(self) -> None:
+        """The first, flat render already carries the ranges."""
+        raw = (CANONICAL_DIR / f"{_STEMS[0]}.gpx").read_bytes()
+        parsed = parse_gpx(raw)
+        timed, timing = _ridden(parsed.points)
+        ridden = replace(parsed, points=timed, timing=timing)
+        with (
+            patch("apps.routes.services.routes.parse_gpx", return_value=ridden),
+            patch("apps.routes.services.routes.enqueue_route_slope_sampling"),
+        ):
+            route = create_route(UserFactory.create(), raw)
+        route.refresh_from_db()
+        assert len(_stored(route)["lift_ranges"]) == 1
+
+    def test_a_claimed_copy_keeps_its_rides(self) -> None:
+        """A share copies the timing, so its drawing keeps the lifts."""
+        parsed, record = _canonical(_STEMS[0])
+        timed, timing = _ridden(parsed.points)
+        fields = {
+            "name": "Copy",
+            "points": timed,
+            "timing": timing,
+            "distance_m": parsed.distance_m,
+            "ascent_m": parsed.ascent_m,
+            "descent_m": parsed.descent_m,
+            "point_count": parsed.point_count,
+            "bounds": parsed.bounds,
+            "slope_samples": record,
+        }
+        copy = write_route_copy(UserFactory.create(), fields)
+        assert "lift_ranges" in _stored(copy)
+
+    def test_a_trip_has_no_rides(self) -> None:
+        """A trip's snapshot carries no timing (SNOW-751)."""
+        parsed, record = _canonical(_STEMS[0])
+        timed, timing = _ridden(parsed.points)
+        user = UserFactory.create()
+        route = RouteFactory.create(
+            user=user, points=timed, timing=timing, slope_samples=record
+        )
+        with patch("apps.trips.services.trips.enqueue_trip_slope_sampling"):
+            trip = create_trip(
+                user,
+                route_uuid=route.uuid,
+                date=route.started_at.date(),  # type: ignore[union-attr]
+                start_time=route.started_at.time(),  # type: ignore[union-attr]
+            )
+        trip = Trip.objects.get(pk=trip.pk)
+        assert "lift_ranges" not in _stored(trip)
+
+    def test_route_climb_leaves_the_ride_out_on_a_stale_render(self) -> None:
+        """``Route.climb``'s in-memory path reads the rides too."""
+        parsed, record = _canonical(_STEMS[0])
+        timed, timing = _ridden(parsed.points)
+        route = RouteFactory.create(points=timed, timing=timing, slope_samples=record)
+        route.track_render = None
+
+        assert route.climb.ascent_m == render_of(route)["ascent_m"]
+
+    def test_the_interim_render_leaves_the_ride_out(self) -> None:
+        """An edited route's drawing keeps its rides' climb out."""
+        parsed, record = _canonical(_STEMS[0])
+        geometry = terrain_points(parsed.points, record)
+        ride = [{"from_m": 0.0, "to_m": 1500.0, "kind": None, "duration_s": 300}]
+
+        render = interim_render(geometry, 500.0, 2500.0, lifts=ride)
+
+        assert render["lift_ranges"]
+        assert render["ascent_m"] == climb_totals(render["geometry"], ride)[0]

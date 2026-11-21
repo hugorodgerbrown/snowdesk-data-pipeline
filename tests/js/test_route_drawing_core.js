@@ -79,6 +79,31 @@ describe('lineLayers', () => {
     ]);
   });
 
+  it('draws the lift rides last, a line and its stations, when asked (SNOW-994)', () => {
+    const sources = { ...core.sourceIds('p'), lifts: 'p-lifts' };
+    const layers = core.lineLayers(options({ sources }));
+    const ids = layers.map((layer) => layer.id);
+    const lift = layers.find((layer) => layer.id === 'p-lift');
+    const stations = layers.find((layer) => layer.id === 'p-lift-stations');
+    const leg = layers.find((layer) => layer.id === 'p-leg-climb');
+
+    expect(ids.slice(-4)).toEqual(['p-slope-line', 'p-slope-unknown', 'p-lift', 'p-lift-stations']);
+    expect(lift.source).toBe('p-lifts');
+    expect(lift.filter).toEqual(['==', ['get', 'role'], 'line']);
+    expect(lift.paint['line-color']).toBe('#0d9488');
+    // Thinner than the route's legs at every stop.
+    expect(lift.paint['line-width'][4]).toBeLessThan(leg.paint['line-width'][4]);
+    expect(stations.type).toBe('circle');
+    expect(stations.filter).toEqual(['==', ['get', 'role'], 'station']);
+    expect(stations.paint['circle-stroke-color']).toBe('#0d9488');
+    expect(layers.some((layer) => layer.type === 'symbol')).toBe(false);
+  });
+
+  it('adds no lift layer for a map without a lifts source', () => {
+    const ids = core.lineLayers(options()).map((layer) => layer.id);
+    expect(ids.some((id) => id.includes('lift'))).toBe(false);
+  });
+
   it('switches to the slope classes at ROUTE_SLOPE_MINZOOM', () => {
     const layers = core.lineLayers(options());
     const slope = layers.filter((layer) => layer.id.startsWith('p-slope'));

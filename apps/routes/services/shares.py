@@ -55,6 +55,7 @@ from django.utils import timezone
 from apps.core.http import client_ip
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route, RouteShare
+from apps.routes.services.lift_kinds import enqueue_lift_kinds
 from apps.routes.services.routes import _assert_under_cap, _locked_cap_recheck
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import stamped_fields
@@ -309,6 +310,8 @@ def claim_route_share(user: "User", token: str) -> Route:
     Terrain sampling is enqueued for the copy ONLY when the source had
     none to give (SNOW-910) — a claim can arrive before the sharer's own
     sampling task has run, and nothing else would ever sample the copy.
+    Lift kinds are enqueued the same way when the copied timing still
+    has rides to name (SNOW-994).
 
     Args:
         user: The authenticated user claiming the copy.
@@ -391,6 +394,12 @@ def claim_route_share(user: "User", token: str) -> Route:
     # length of it.
     if route.slope_samples is None:
         enqueue_route_slope_sampling(route)
+
+    # SNOW-994: the copy inherits ``timing`` with its rides, kinds and
+    # ``lifts_checked``. A claim that beats the sharer's lift-kind task
+    # copies ``lifts_checked: False``, and that task carries the SOURCE's
+    # pk, so the copy names its own. A no-op when the kinds came across.
+    enqueue_lift_kinds(route)
 
     logger.info(
         "Route share claimed: user=%s token=%s source=%s copy=%s",

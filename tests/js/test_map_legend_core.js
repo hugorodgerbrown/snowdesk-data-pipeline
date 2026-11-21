@@ -232,6 +232,20 @@ describe('legendState', () => {
     expect(legs).toMatchObject({ 'route-climb': true, 'route-descent': false, 'route-slope': true });
   });
 
+  it('shows the lift row only while a ride is in view (SNOW-994)', () => {
+    const ridden = core.legendState({
+      routeLegsOn: true,
+      rendered: { routes: [feature({ climbing: true })], route_lifts: [feature({ role: 'line' })] },
+    });
+    expect(ridden.items['route-lift']).toBe(true);
+    const plain = core.legendState({
+      routeLegsOn: true,
+      rendered: { routes: [feature({ climbing: true })] },
+    });
+    expect(plain.items['route-lift']).toBe(false);
+    expect(core.LAYERS.route_lifts).toEqual(['routes-lift']);
+  });
+
   it('needs a leg in view as well as the routes key on', () => {
     const legs = { routes: [feature({})] };
     expect(core.legendState({ routeLegsOn: false, rendered: legs }).keys.routes).toBe(false);
