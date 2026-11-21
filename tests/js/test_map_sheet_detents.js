@@ -283,6 +283,26 @@ describe('dragging', () => {
     expect(sheet.hasAttribute('hidden')).toBe(true);
   });
 
+  it('does not drag or close while a shown task marks it fit (SNOW-1536)', () => {
+    const { sheet, handle, controller } = attachSheet('half,full', 'half');
+    const task = document.createElement('div');
+    task.setAttribute('data-sheet-fit', '');
+    sheet.appendChild(task);
+    controller.open();
+    pointer(handle, 'pointerdown', 400, 0);
+    pointer(handle, 'pointermove', 700, 500);
+    pointer(handle, 'pointerup', 700, 500);
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+    expect(sheet.getAttribute('data-detent')).toBe('half');
+
+    // Hidden, the task is no longer the sheet's: the drag closes again.
+    task.hidden = true;
+    pointer(handle, 'pointerdown', 400, 0);
+    pointer(handle, 'pointermove', 700, 500);
+    pointer(handle, 'pointerup', 700, 500);
+    expect(sheet.hasAttribute('hidden')).toBe(true);
+  });
+
   it('closes the sheet on a drag below the lowest detent', () => {
     const { sheet, handle, controller } = attachSheet('half,full', 'half');
     controller.open();

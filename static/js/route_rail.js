@@ -389,9 +389,20 @@
   }
 
   document.addEventListener('snowdesk:connectivity-changed', paintEditItems);
-  // The edit panel gave the rail back: the leader line follows again.
+  // The detent the sheet stood at when Edit route opened (SNOW-1536), put
+  // back when the edit ends. While the edit shows, the sheet is a form
+  // panel: its `data-sheet-fit` turns the drag and drag-to-close off
+  // (map_sheet.js `fitted`), and hiding it brings the detents back.
+  var detentBeforeEdit = null;
+
+  // The edit panel gave the rail back: the leader line follows again, and
+  // a phone sheet goes back to where it stood.
   document.addEventListener('snowdesk:route-edit-closed', function () {
-    if (!rail.hidden) announceRailChanged();
+    var before = detentBeforeEdit;
+    detentBeforeEdit = null;
+    if (rail.hidden) return;
+    if (before && detents && isSheet()) detents.set(before);
+    announceRailChanged();
   });
 
   /** Cancel an open edit, if one is open (SNOW-1536). */
@@ -409,8 +420,12 @@
     var index = cursor ? cursor.state().index : null;
     if (!window.pwaRouteEdit.start({ feature: currentFeature, index: index })) return;
     if (cursor) cursor.setIndex(null);
-    // On a phone the edit panel is HALF's marker: the sheet rises to it.
-    if (detents && isSheet()) detents.set('half');
+    // On a phone the edit panel is HALF's marker: the sheet rises to it,
+    // and stays there, a form panel, until the edit ends.
+    if (detents && isSheet()) {
+      detentBeforeEdit = detents.current();
+      detents.set('half');
+    }
     announceRailChanged();
   }
 

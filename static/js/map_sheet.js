@@ -115,7 +115,10 @@
  * pwaMapOverlays covers for it; and its detent hands off only to another
  * card (a Saved tab switch keeps the height). Content that marks
  * ``data-sheet-fit`` (a form, a confirmation) turns the drag and the
- * handle's press off: map.css sizes the sheet to that content.
+ * handle's press off: map.css sizes the sheet to that content. An object
+ * sheet does the same while a SHOWN child marks ``data-sheet-fit`` (the
+ * route panel's edit, SNOW-1536): a task there is a form panel, with no
+ * drag and no drag-to-close, and the detents come back once it hides.
  *
  * At ``sm`` and up the binding does nothing visible: every height rule is
  * inside a phone media query in static/css/map.css, and the padding and the
@@ -739,10 +742,17 @@
      * or a confirmation, which map.css sizes to its content. The drag and
      * the handle's press are off then, so a typed name is never lost.
      *
+     * An object sheet turns into a form panel the same way while a task
+     * shows inside it (SNOW-1536: the route panel's Edit route): no drag,
+     * no drag-to-close, no detent step, until the task is hidden again and
+     * the sheet's own detents come back. Only a SHOWN task counts, because
+     * the route panel carries its edit panel hidden the rest of the time.
+     *
      * @returns {boolean}
      */
     function fitted() {
-      return card && !!el.querySelector('[data-sheet-fit]');
+      if (card) return !!el.querySelector('[data-sheet-fit]');
+      return !!el.querySelector('[data-sheet-fit]:not([hidden])');
     }
 
     function isOpen() {

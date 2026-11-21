@@ -36,7 +36,10 @@ No time column. The route's stored figures carry no per-point time yet
 RENDERED ONCE, EMPTY, AND HIDDEN, like the panel around it, and filled by
 static/js/route_edit.js for the open route. On a phone it is the sheet's
 HALF marker (`data-sheet-half="fit"`) while it shows: the panel's own
-markers are not displayed while it edits.
+markers are not displayed while it edits. It is a TASK, so while it shows
+it marks the sheet a form panel (`data-sheet-fit`, design rule 6): the
+sheet does not drag, step or close by a drag (static/js/map_sheet.js
+`fitted`), and its detents come back when the edit ends.
 
 Context:
     static : bool, optional — render visible, for the component library,
@@ -51,6 +54,7 @@ Context:
     data-route-edit
     {% if not static %}hidden{% endif %}
     data-sheet-half="fit"
+    data-sheet-fit
     data-route-edit-url-template="{% url 'routes:edit' uuid='00000000-0000-0000-0000-000000000000' %}"
     data-route-restore-url-template="{% url 'routes:restore' uuid='00000000-0000-0000-0000-000000000000' %}"
     class="grid min-w-0 gap-y-3"
