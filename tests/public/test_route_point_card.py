@@ -23,7 +23,10 @@ from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 
-from apps.design_system._component_fixtures import POINT_CARD_VARIANTS
+from apps.design_system._component_fixtures import (
+    LIFT_POINT_CARD_VARIANTS,
+    POINT_CARD_VARIANTS,
+)
 from tests.factories import UserFactory
 
 
@@ -45,7 +48,9 @@ def test_the_partial_renders_shown_with_every_hook() -> None:
     """
     body = render_to_string("includes/_route_point_card.html", {})
     assert 'id="route-point-card"' in body
-    assert not re.search(r"<div[^>]*\sdata-route-point-card[^>]*\shidden[\s>]", body)
+    assert not re.search(
+        r"<div[^>]*\sdata-route-point-card(?=[\s>])[^>]*\shidden[\s>]", body
+    )
     for hook in (
         "data-route-point-card-wheel",
         "data-route-point-card-headline",
@@ -146,7 +151,9 @@ def test_each_line_carries_its_label() -> None:
     assert dl is not None
     assert 'aria-live="polite"' in dl.group(0)
     assert 'aria-atomic="true"' in dl.group(0)
-    assert card.count("aria-live") == 1
+    # One live region per state: the terrain lines, and the lift card
+    # that stands in for them on a lift ride (SNOW-994).
+    assert card.count("aria-live") == 2
     assert card.index("Skier's track") < card.index("data-route-point-card-headline")
     assert card.index("data-route-point-card-headline") < card.index("Terrain slope")
     assert card.index("Terrain slope") < card.index("data-route-point-card-ground")
@@ -240,5 +247,49 @@ def test_the_registry_panel_renders_every_state(staff_client: Client) -> None:
     )
     assert response.status_code == 200
     body = response.content.decode()
-    assert body.count("data-route-point-card-headline") == 2 * len(POINT_CARD_VARIANTS)
+    states = len(POINT_CARD_VARIANTS) + len(LIFT_POINT_CARD_VARIANTS)
+    assert body.count("data-route-point-card-headline") == 2 * states
     assert "S → NE · Ascent · 10–15°" in body
+    # SNOW-994: the lift states, after the terrain ones.
+    assert "Lift · Gondola" in body
+
+
+def test_the_lift_card_is_hidden_until_a_ride_and_shown_for_one() -> None:
+    """SNOW-994: the lift hooks are hidden until a ride, shown for one.
+
+    The library's lift state shows its two lines with the terrain parts
+    invisible, so the slot keeps their height.
+    """
+    body = render_to_string("includes/_route_point_card.html", {})
+    card = body.split("<template", 1)[0]
+    lift = re.search(r"<div[^>]*data-route-point-card-lift[^>]*>", card)
+    assert lift is not None
+    assert re.search(r"\shidden[\s>]", lift.group(0))
+    for hook in (
+        "data-route-point-card-terrain",
+        "data-route-point-card-lift-title",
+        "data-route-point-card-lift-detail",
+    ):
+        assert hook in card
+    template = body.split("<template", 1)[1]
+    for key in ("lift", "lift-with-kind", "lift-gondola", "lift-rise", "lift-duration"):
+        assert f'data-string="{key}"' in template
+
+    shown = html.unescape(
+        render_to_string(
+            "includes/_route_point_card.html",
+            {
+                "static": True,
+                "lift_title": "Lift · Gondola",
+                "lift_detail": "1,520 m → 2,210 m · 0h06m",
+            },
+        )
+    ).split("<template", 1)[0]
+    lift = re.search(r"<div[^>]*data-route-point-card-lift[^>]*>", shown)
+    assert lift is not None
+    assert not re.search(r"\shidden[\s>]", lift.group(0))
+    assert "Lift · Gondola" in shown
+    assert "1,520 m → 2,210 m · 0h06m" in shown
+    terrain = re.search(r"<dl[^>]*>", shown)
+    assert terrain is not None
+    assert "invisible" in terrain.group(0)

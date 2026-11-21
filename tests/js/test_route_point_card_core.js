@@ -664,3 +664,40 @@ describe('reading', () => {
     expect(words.ground).toBe('Extremely steep · 40°+');
   });
 });
+
+describe('liftReading (SNOW-994)', () => {
+  const strings = {
+    lift: 'Lift',
+    'lift-with-kind': '%(lift)s · %(kind)s',
+    'lift-cable_car': 'Cable car',
+    'lift-metres': '%(value)s m',
+    'lift-rise': '%(bottom)s → %(top)s',
+    'lift-duration': '%(hours)sh%(minutes)sm',
+    join: '%(before)s · %(after)s',
+    'label-join': '%(before)s, %(after)s',
+  };
+  const coordinates = [[7, 46, 1520.4], [7, 46.01, 2210]];
+
+  it('names the kind, the stations and the time', async () => {
+    await import('../../static/js/route_rail_core.js');
+    const words = self.pwaRoutePointCardCore.liftReading(
+      { kind: 'cable_car', point_from: 0, point_to: 1, duration_s: 3720 },
+      coordinates,
+      strings,
+    );
+    expect(words.title).toBe('Lift · Cable car');
+    expect(words.detail).toBe('1,520 m → 2,210 m · 1h02m');
+    expect(words.label).toBe('Lift · Cable car, 1,520 m → 2,210 m · 1h02m');
+  });
+
+  it('keeps the time when a station has no height', async () => {
+    await import('../../static/js/route_rail_core.js');
+    const words = self.pwaRoutePointCardCore.liftReading(
+      { kind: null, point_from: 0, point_to: 1, duration_s: 300 },
+      [[7, 46, null], [7, 46.01, 2210]],
+      strings,
+    );
+    expect(words.title).toBe('Lift');
+    expect(words.detail).toBe('0h05m');
+  });
+});

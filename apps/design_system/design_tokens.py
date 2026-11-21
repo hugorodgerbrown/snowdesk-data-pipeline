@@ -67,6 +67,7 @@ from apps.design_system._component_fixtures import (
     GLOSSARY_TERM_VARIANTS,
     HOME_3D_CARD_VARIANTS,
     HOURLY_CHART_VARIANTS,
+    LIFT_POINT_CARD_VARIANTS,
     MAP_3D_TEST_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
@@ -1061,6 +1062,9 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             # profile, in SAC's own blue so a reader's routes stand apart.
             Token("--color-sac-climb", "SAC tour — way up", "#1d4ed8", None),
             Token("--color-sac-descent", "SAC tour — way down", "#38bdf8", None),
+            # SNOW-994: a recorded route's lift ride — its line and
+            # station rings on the map, its band on the profile.
+            Token("--color-route-lift", "Route — lift ride", "#0d9488", None),
             # SNOW-1536: what an edit removes, on the profile and the map.
             Token("--color-route-cut", "Route edit — removed part", "#b42318", None),
             Token("--color-route-cut-bg", "Route edit — removed tint", "#fde8e6", None),
@@ -2916,7 +2920,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         ),
         kind="components",
         partial="includes/_route_point_card.html",
-        variants=POINT_CARD_VARIANTS,
+        variants=POINT_CARD_VARIANTS + LIFT_POINT_CARD_VARIANTS,
         panel_layout="two-col",
     ),
     FoundationCategory(

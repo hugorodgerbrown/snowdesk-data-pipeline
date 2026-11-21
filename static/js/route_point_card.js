@@ -28,8 +28,10 @@
  *
  * Publishes (frozen `window.pwaRoutePointCard`):
  *
- *   attach({cursor, slope, coordinates, profile, sampleCount})
- *              — follow one route's cursor, showing the header for a point
+ *   attach({cursor, slope, coordinates, profile, sampleCount, lifts})
+ *              — follow one route's cursor, showing the header for a point;
+ *                inside one of `lifts` (route_lifts_core.js's `ranges`)
+ *                the lift card instead (SNOW-994)
  *   detach()   — stop following and show the header unlit
  *   element    — the header itself
  */
@@ -84,12 +86,26 @@
     'ground-falling-right': "%(ground)s, falling skier's right",
     'ground-falling-left-then-right': "%(ground)s, falling skier's left, then right",
     'ground-falling-right-then-left': "%(ground)s, falling skier's right, then left",
+    lift: 'Lift',
+    'lift-with-kind': '%(lift)s · %(kind)s',
+    'lift-cable_car': 'Cable car',
+    'lift-gondola': 'Gondola',
+    'lift-chair_lift': 'Chairlift',
+    'lift-drag_lift': 'Drag lift',
+    'lift-metres': '%(value)s m',
+    'lift-rise': '%(bottom)s → %(top)s',
+    'lift-duration': '%(hours)sh%(minutes)sm',
   });
 
   var wheelEl = card.querySelector('[data-route-point-card-wheel]');
   var clearEl = card.querySelector('[data-route-point-card-clear]');
   var headlineEl = card.querySelector('[data-route-point-card-headline]');
   var groundEl = card.querySelector('[data-route-point-card-ground]');
+  // SNOW-994: the lift card, and the terrain parts it stands in for.
+  var terrainEl = card.querySelector('[data-route-point-card-terrain]');
+  var liftEl = /** @type {HTMLElement|null} */ (card.querySelector('[data-route-point-card-lift]'));
+  var liftTitleEl = card.querySelector('[data-route-point-card-lift-title]');
+  var liftDetailEl = card.querySelector('[data-route-point-card-lift-detail]');
 
   /** The open route's cursor, or null while detached. */
   var cursor = null;
@@ -117,8 +133,30 @@
    */
   var UNLIT_STATE = Object.freeze({ track: [], gradeDeg: null, prev: null, next: null, terrain: { kind: 'flat' } });
 
+  /**
+   * Show the lift card over the terrain parts, or put the terrain back.
+   *
+   * The terrain parts go `invisible`, not hidden, so the slot keeps their
+   * height and the sheet does not jump as the point crosses a station.
+   *
+   * @param {?{title: string, detail: string}} words The lift card's lines,
+   *   or null for the terrain card.
+   */
+  function showLift(words) {
+    var onLift = words !== null;
+    [clearEl, terrainEl].forEach(function (el) {
+      if (el) el.classList.toggle('invisible', onLift);
+    });
+    if (clearEl) clearEl.toggleAttribute('aria-hidden', onLift);
+    if (!liftEl) return;
+    liftEl.hidden = !onLift;
+    if (liftTitleEl) liftTitleEl.textContent = onLift ? words.title : '';
+    if (liftDetailEl) liftDetailEl.textContent = onLift ? words.detail : '';
+  }
+
   /** Show the header unlit: no point is placed. */
   function clear() {
+    showLift(null);
     drawWheel(UNLIT_STATE, '');
     headlineEl.textContent = STRINGS.empty;
     groundEl.textContent = STRINGS.empty;
@@ -138,6 +176,17 @@
       clear();
       return;
     }
+    // SNOW-994: on a lift ride the card says the lift, and nothing else.
+    var liftsCore = self.pwaRouteLiftsCore;
+    var lift = liftsCore ? liftsCore.rangeAt(route.lifts, index) : null;
+    if (lift) {
+      showLift(core.liftReading(
+        lift, route.coordinates, STRINGS, document.documentElement.lang || undefined,
+      ));
+      if (clearEl) /** @type {HTMLButtonElement} */ (clearEl).disabled = false;
+      return;
+    }
+    showLift(null);
     var words = core.reading({
       index: index,
       paths: route.paths,
@@ -155,7 +204,8 @@
    * Follow one route's cursor.
    *
    * @param {{cursor: *, slope: *, coordinates: *, profile: *,
-   *   sampleCount: number}} options What the rail opened the route with.
+   *   sampleCount: number, lifts?: Array<any>}} options What the rail
+   *   opened the route with.
    */
   function attach(options) {
     detach();
@@ -176,6 +226,10 @@
       // Undefined, not [], when the payload predates SNOW-976: the wheel
       // and the words tell "no aspect data" from "flat" by its absence.
       aspects: slope ? slope.aspects : undefined,
+      // SNOW-994: the route's lift rides, and the geometry the stations'
+      // heights are read off.
+      lifts: Array.isArray(options.lifts) ? options.lifts : [],
+      coordinates: Array.isArray(options.coordinates) ? options.coordinates : [],
     };
     cursor = options.cursor;
     unsubscribe = cursor.subscribe(paint);
