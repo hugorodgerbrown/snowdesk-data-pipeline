@@ -409,8 +409,18 @@ describe('stopMarks, stopAt and stopIndex (SNOW-1537)', () => {
     expect(marks[1].stop).toBe(stops[1]);
   });
 
+  it('keeps a stop within 1 m of either end, clamped onto the line', () => {
+    const marks = core.stopMarks(profile, [
+      { along_m: profile.distanceM + 0.6, duration_s: 600 },
+      { along_m: -0.4, duration_s: 600 },
+    ]);
+    expect(marks.map((mark) => mark.fraction)).toEqual([1, 0]);
+    expect(marks[0].y).toBeCloseTo(core.profileY(profile, profile.distanceM), 6);
+  });
+
   it('drops a stop off the line, and draws none without stops', () => {
-    expect(core.stopMarks(profile, [{ along_m: profile.distanceM + 5, duration_s: 600 }])).toEqual([]);
+    expect(core.stopMarks(profile, [{ along_m: profile.distanceM + 1.5, duration_s: 600 }])).toEqual([]);
+    expect(core.stopMarks(profile, [{ along_m: -1.5, duration_s: 600 }])).toEqual([]);
     expect(core.stopMarks(profile, [])).toEqual([]);
     expect(core.stopMarks(profile, undefined)).toEqual([]);
   });

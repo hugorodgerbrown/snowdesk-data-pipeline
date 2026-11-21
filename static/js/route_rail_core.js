@@ -177,6 +177,13 @@
   /** Vertical inset above the highest point and below the lowest. */
   var PAD_Y = 6;
 
+  /**
+   * How far past either end of the line a stop may sit and still be drawn
+   * there, metres (SNOW-1537): the server's along_m and the profile's
+   * length are summed over different vertices.
+   */
+  var STOP_END_TOLERANCE_M = 1;
+
   /** The English units, the fallback when no strings are passed. */
   var DEFAULT_UNITS = Object.freeze({ m: '%(value)s m', km: '%(value)s km' });
 
@@ -496,7 +503,10 @@
    * is summed on, so the share is `along_m` over the profile's length. The
    * mark sits on the outline there, at `profileY`; a stop over a stretch
    * with no elevation sits on the lane's middle. A stop off either end of
-   * the line is dropped.
+   * the line by more than `STOP_END_TOLERANCE_M` is dropped; one within
+   * it is clamped onto the end, since the server sums the stored points and
+   * the profile the render geometry, which can differ by a fraction of a
+   * metre over a route.
    *
    * @param {Profile} profile A `readProfile` result.
    * @param {Array<Stop>} stops The route's stops.
@@ -511,11 +521,13 @@
     var marks = [];
     stops.forEach(function (stop) {
       if (!stop || !isKnown(stop.along_m)) return;
-      if (stop.along_m < 0 || stop.along_m > profile.distanceM) return;
-      var y = profileY(profile, stop.along_m, b);
+      if (stop.along_m < -STOP_END_TOLERANCE_M) return;
+      if (stop.along_m > profile.distanceM + STOP_END_TOLERANCE_M) return;
+      var d = Math.min(profile.distanceM, Math.max(0, stop.along_m));
+      var y = profileY(profile, d, b);
       marks.push({
         stop: stop,
-        fraction: stop.along_m / profile.distanceM,
+        fraction: d / profile.distanceM,
         y: y === null ? b.height / 2 : y,
       });
     });
