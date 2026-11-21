@@ -552,6 +552,19 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Sub-level dots' radius in CSS pixels (0.5 to 2)",
     ),
     SettingSpec("WEATHER_ICON_SET", note="Which weather icon set to serve"),
+    # --- Session and CSRF cookies (SNOW-1541) -----------------------------
+    # A cookie domain is a bare host with a leading dot (``.snowdesk.info``),
+    # not a URL; empty (None) is Django's host-only cookie.
+    SettingSpec(
+        "SESSION_COOKIE_DOMAIN",
+        note="Session cookie domain (production: .snowdesk.info; empty: host-only)",
+    ),
+    SettingSpec(
+        "CSRF_COOKIE_DOMAIN",
+        note="CSRF cookie domain (production: .snowdesk.info; empty: host-only)",
+    ),
+    SettingSpec("SESSION_COOKIE_NAME", note="Session cookie name"),
+    SettingSpec("CSRF_COOKIE_NAME", note="CSRF cookie name (read by csrf_cookie.js)"),
     # --- Host allowlists (lists built by decouple's Csv cast) -------------
     SettingSpec("ALLOWED_HOSTS", note="Django host allowlist"),
     SettingSpec("CSRF_TRUSTED_ORIGINS", note="CSRF trusted origins"),

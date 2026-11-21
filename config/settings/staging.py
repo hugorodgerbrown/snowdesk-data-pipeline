@@ -18,6 +18,20 @@ second dyno for no benefit at this scale.
 from .production import *  # noqa: F401, F403
 
 # ---------------------------------------------------------------------------
+# Session and CSRF cookies — host-only, under staging's own names (SNOW-1541)
+# ---------------------------------------------------------------------------
+# Production shares its cookies with every host under snowdesk.info, which
+# includes staging's. Set here rather than read from the environment, so a
+# value copied from production's env group cannot change either: staging's
+# cookies stay on staging's host, and production's shared cookie, under
+# another name, is never read as a staging session.
+
+SESSION_COOKIE_DOMAIN = None
+CSRF_COOKIE_DOMAIN = None
+SESSION_COOKIE_NAME = "staging_snowdesk_sessionid"
+CSRF_COOKIE_NAME = "staging_snowdesk_csrftoken"
+
+# ---------------------------------------------------------------------------
 # django-tasks background task queue — inline send, no worker required
 # ---------------------------------------------------------------------------
 # Staging has no db_worker service (render.yaml), so the production
