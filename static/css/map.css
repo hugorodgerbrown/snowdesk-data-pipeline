@@ -26,83 +26,8 @@
     --serif: Georgia, "Times New Roman", serif;
     --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 
-    /* —— Map control size scale ————————————————————————————————
-       Three sizes for every round / pill-ended control on the map
-       surface. The scale exists because five different heights had
-       accumulated (22/26/29/32/40), each picked freehand against whatever
-       happened to sit next to it at the time.
-
-       The split is by role, not by position:
-         lg — every tap target FLOATING over the map with nothing beside it
-              to be measured against (search, layers, locate, favourite,
-              observations, help, custom-area download).
-         sm — the ribbon header and the bottom-left informational row: the
-              region-name readout and the (i)/scrubbed-date labels, plus
-              the two ribbon-header TAP TARGETS (basemap download,
-              view-bulletin) — they sit in a row beside the readout, so
-              they take the row's height rather than the floating one (see
-              below).
-         xs — tap targets INSIDE the season-scrubber pill, which cannot take
-              lg without the pill outgrowing its corner (see below).
-
-       All three values are EVEN on purpose. With border-radius: 999px an odd
-       height resolves to a fractional corner radius (29px → 14.5px), which
-       Chrome's backdrop-filter clip does not honour — it leaves an
-       unclipped rectangular patch at the pill's trailing edge. Every glass
-       control here carries backdrop-filter, so keep new values even.
-
-       The accessibility floor is 24px (WCAG 2.2 SC 2.5.8) and it belongs to
-       the SCALE, not to lg — sm carries tap targets too. Every value clears
-       it outright rather than via the spacing exception: xs meets it
-       exactly, sm by 8px, lg by 16px. The 22px sizes this scale replaced
-       (the old download roundel, the transport buttons) were the ones that
-       needed the exception.
-
-       WHY THE RIBBON-HEADER ROUNDELS ARE sm, NOT lg. #map-download-control
-       sits in .ribbon-header immediately beside the #region-readout chip,
-       which is sm. At lg they stood 8px taller
-       than the chip they annotate, and a row of three controls read as one
-       label with two oversized buttons bolted on. They are the only tap
-       targets in this file that share a row with an sm element — every
-       other lg roundel floats alone over the map, which is what the role
-       split above turns on. The cost is 8px of tap target (40 → 32); the
-       alternative that keeps 40px is a painted shell inset inside a larger
-       transparent hit box, which needs a wrapper element on the download
-       control (its ::before is taken by the busy/done fill and the
-       other-basemap ring — ::after was the shared [data-overlay-shown] ring
-       until that marker was dropped — and its overflow: hidden would clip
-       any hit-area expander). Rejected as machinery out of proportion to 8px.
-       .ribbon-header's own min-height stays at lg so the row still centres
-       against the lg search roundel opposite it.
-
-       WHY xs EXISTS (map roundel sizing audit — this is the "record why"
-       the previous version of this comment demanded before a third size).
-       The five scrubber transport buttons sat at 22px, outside the
-       scale entirely: they were part of the 22/26/29/32/40 spread the scale
-       was meant to collapse and were simply missed. Neither existing token
-       could take them. lg (40px) makes the scrubber pill 60px tall — its
-       own padding is 10px top and bottom — which puts its top edge exactly
-       on the 60px baseline the legend row and the control stack sit at, so
-       the scrubber would touch both. sm (32px) is a 52px pill leaving 3px
-       of clearance. (This rationale used to lean on sm being a LABEL size
-       as well; it no longer is — see the ribbon-header paragraph above —
-       and the 3px clearance carries the argument on its own.) 24px is the
-       smallest even value that clears SC 2.5.8 outright: the 22px
-       original passed only via the spacing exception,
-       which holds today (10px gaps put adjacent centres 32px apart, and
-       the exception needs 24px) but breaks the moment the gap tightens or a
-       sixth button lands. The pill grows 42px → 44px, keeping 16px of
-       clearance to the 60px baseline. A fourth size still needs its own
-       paragraph here.
-
-       These live in map.css rather than main.css @theme deliberately. They
-       are map-chrome-only, like the locals above; and Tailwind v4 tree-shakes
-       @theme variables that no scanned template references, so a token used
-       only from this stylesheet would never reach :root.
-       ———————————————————————————————————————————————————————— */
-    --map-control-lg: 40px;  /* tap targets floating over the map   */
-    --map-control-sm: 32px;  /* the ribbon header + the (i)/date row */
-    --map-control-xs: 24px;  /* tap targets inside the scrubber     */
+    /* The map control size scale (--map-control-lg / -sm / -xs) is in
+       static/css/map_view_controls.css, loaded before this file (SNOW-1543). */
 }
 
 /* ——————————————————————————————————————————————————————————————
@@ -581,66 +506,8 @@
     }
 }
 
-/* —— Control groups (the two capsules) ————————————————————————
-   One glass capsule per group: the background, hairline border, blur and
-   shadow belong to the GROUP, and the buttons inside give theirs up, so a
-   group reads as one object with a hairline between its members rather
-   than a column of separate roundels. `border-radius: 999px` on a box one
-   button wide gives semicircular ends; `overflow: hidden` clips each
-   button's hover infill (and anything a button paints on its own
-   pseudo-elements, such as the downloads control's) to that outline.
-
-   Every member stays exactly --map-control-lg tall — the divider is a
-   border INSIDE that height (border-box) — so a capsule of n buttons is
-   n * lg (the Saved rail's capsule is five, SNOW-1520).
-
-   Focus rings are drawn INSIDE the button for the same reason the hover
-   fill is clipped: an outline offset outwards would be cut off by the
-   capsule's own clip. */
-.map-control-group {
-    display: flex;
-    flex-direction: column;
-    flex: 0 0 auto;
-    width: var(--map-control-lg);
-    overflow: hidden;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-}
-
-.map-control-group > .map-utility-pill,
-.map-control-group > .map-glass-roundel {
-    width: 100%;
-    height: var(--map-control-lg);
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-}
-
-/* As specific as the reset above (it wins on source order), or that rule's
-   `border: 0` would erase every divider. */
-.map-control-group > :is(.map-utility-pill, .map-glass-roundel) + :is(.map-utility-pill, .map-glass-roundel) {
-    border-top: 0.5px solid var(--color-border);
-}
-
-.map-control-group .map-utility-button,
-.map-control-group .map-utility-button:focus-visible {
-    width: 100%;
-    border-radius: 0;
-}
-
-.map-control-group .map-utility-button:focus-visible,
-.map-control-group > .map-glass-roundel:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: -3px;
-}
+/* The control groups (.map-control-group, the two capsules) are in
+   static/css/map_view_controls.css (SNOW-1543). */
 
 /* —— An open panel inverts its roundel (SNOW-1516) ———————————————
    While a roundel's panel is up, its ground and glyph swap: the ink
@@ -785,19 +652,8 @@
     border-left: 0.5px solid var(--color-border);
 }
 
-.map-utility-pill {
-    display: inline-flex;
-    align-items: center;
-    height: var(--map-control-lg);
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    padding: 0;
-}
+/* .map-utility-pill, the glass pill, is in static/css/map_view_controls.css
+   (SNOW-1543). */
 
 /* SNOW-79: ``.map-utility-pill--button`` (the round 40×40 "Save
    offline" icon button + its saving/saved/error data-state variants
@@ -2164,22 +2020,8 @@ html[data-route-drawing] #map-slopes-notice {
    since, so both the rule and its initialiser were dead. It was also a sixth
    control height competing with the two-value scale above. */
 
-.map-legend-toggle {
-    width: var(--map-control-sm);
-    height: var(--map-control-sm);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    background: var(--color-glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 0.5px solid var(--color-border);
-    border-radius: 999px;
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    cursor: pointer;
-}
+/* .map-legend-toggle, the small roundel, is in
+   static/css/map_view_controls.css (SNOW-1543). */
 
 /* Scrubbed-date readout. SNOW-794 folded it INSIDE .map-date-control — it is
    no longer a free-standing pill beside the (i) toggle but the text half of
@@ -7390,71 +7232,8 @@ body.map-framing #map-legend {
     }
 }
 
-/* ── SNOW-1449: the 3-D view ──────────────────────────────────────────────
-   The 3-D switch (#map-view-toggle) shows in both modes (SNOW-1452), once
-   map_view_3d.js has set the view on :root: with or without the map_modes
-   flag since SNOW-1451. It is a 3D | 2D segmented switch two cells tall: a sunken
-   track with the current view raised as a card, the Conditions | Terrain
-   switch's own look (.map-mode-tab). aria-pressed picks the raised face.
-   Unavailable (zoomed out, offline, outside Switzerland, drawing a route)
-   it is aria-disabled and dimmed, and a tap says why. */
-.map-utility-pill--view {
-    display: none;
-    width: var(--map-control-lg);
-    flex: 0 0 auto;
-    justify-content: center;
-}
-
-.map-control-group > .map-utility-pill--view {
-    height: calc(var(--map-control-lg) * 2);
-}
-
-.map-view-switch {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: calc(100% - 6px);
-    height: calc(100% - 6px);
-    margin: 3px;
-    padding: 2px;
-    /* card-hover, not tag: on the capsule's glass the tag colour is all but
-       invisible, and the raised face must read as switched on. */
-    background: var(--color-card-hover);
-    border: 0;
-    border-radius: 15px;
-    font: inherit;
-    cursor: pointer;
-}
-
-.map-view-switch:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: 1px;
-}
-
-.map-view-face {
-    display: flex;
-    flex: 1 1 0;
-    align-items: center;
-    justify-content: center;
-    border-radius: 13px;
-    color: var(--color-text-2);
-}
-
-#map-view-toggle[aria-pressed="false"] .map-view-face[data-view-face="flat"],
-#map-view-toggle[aria-pressed="true"] .map-view-face[data-view-face="3d"] {
-    background: var(--color-card);
-    box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-}
-
-:root[data-map-view] .map-utility-pill--view {
-    display: inline-flex;
-}
-
-#map-view-toggle[aria-disabled="true"] {
-    color: var(--color-text-2);
-    opacity: 0.55;
-}
+/* The 3-D switch (#map-view-toggle, SNOW-1449) is in
+   static/css/map_view_controls.css, shared with the GPX Explorer (SNOW-1543). */
 
 /* The basemap page's line in 3-D, above its disabled rows. */
 .basemap-view-note {
@@ -7464,12 +7243,8 @@ body.map-framing #map-legend {
     color: var(--color-text-2);
 }
 
-/* The compass (#map-compass), under the zoom roundel for every reader and
-   always shown. The needle turns about its centre against the map's
-   bearing. */
-.map-compass-needle {
-    transform-origin: 50% 50%;
-}
+/* The compass needle (#map-compass) is in static/css/map_view_controls.css
+   (SNOW-1543). */
 
 /* The map's top banners, from includes/_overlay_banner.html: SNOW-1470's
    "3D is experimental" (#map-3d-notice) and the two answers to a locate tap,
