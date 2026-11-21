@@ -201,6 +201,12 @@ route_slope_core.js
 # passages are built from. Read at install time, never at parse time.
 route_legs_core.js
 
+# SNOW-994: a recorded route's lift rides (window.pwaRouteLiftsCore) —
+# the lift line and its stations for the map, the ranges the profile
+# bands and the point card's lift card read. Read at install, draw and
+# paint time, never at parse time.
+route_lifts_core.js
+
 # SNOW-1019: the route cursor on the map (window.pwaRouteCursorMapCore)
 # — a selection as a stretch of line, the cursor index as a dot, and a
 # pointer on the line back to the nearest sample. Read by map.js when a

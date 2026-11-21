@@ -225,6 +225,8 @@ interface Window {
   pwaRouteSlopeCore: any;
   /** static/js/route_legs_core.js — a saved route's leg lines and transitions. */
   pwaRouteLegsCore: any;
+  /** static/js/route_lifts_core.js — a recorded route's lift rides (SNOW-994). */
+  pwaRouteLiftsCore: any;
   /** static/js/route_drawing_core.js — the route layers every map draws. */
   pwaRouteDrawingCore: any;
   /** static/js/meeting_place_core.js — a meeting point placed against its route. */

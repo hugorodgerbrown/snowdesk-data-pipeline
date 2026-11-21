@@ -219,6 +219,13 @@ paints a literal the class restates it.
             aria-hidden="true"
         ></span>{% trans "Not yet in legs" %}
     </div>
+    {# SNOW-994: a lift ride on a recorded route, shown only when one is. #}
+    <div class="map-legend-row" {% if now %}data-legend-item="route-lift"{% endif %}>
+        <span
+            class="map-legend-line map-legend-line--route-lift"
+            aria-hidden="true"
+        ></span>{% trans "Lift" %}
+    </div>
     <div class="map-legend-row" {% if now %}data-legend-item="route-transition"{% endif %}>
         <span class="map-legend-mark map-legend-mark--transition" aria-hidden="true">1</span>{% trans "Transition" %}
     </div>
