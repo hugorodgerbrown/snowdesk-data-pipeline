@@ -1,0 +1,152 @@
+{% load i18n components %}
+{% comment %}
+includes/_route_edit_panel.html — remove a route's start or its end
+(SNOW-1536), inside the route panel (_route_rail.html).
+
+The "…" menu's Edit route opens THIS in place of the panel's own header,
+profile and point header: static/js/route_rail.js marks the panel
+`data-route-rail-editing` and static/css/map.css swaps the two. Top to
+bottom it reads:
+
+  the HEADER — the scissors tile, "Edit route" over the route's name, and
+          a × that cancels;
+  the TOGGLE — Remove the start / Remove the end, a segmented control
+          (_segmented_option.html), set from where the point was when
+          the panel opened (route_edit_core.js `initialSide`);
+  the LANE — the route's profile (_route_profile.html), drawn again here
+          with the part to remove hatched in the cut's red, the changeovers
+          as dots on the outline and the CUT HANDLE on the boundary
+          (route_profile.js `edit`). The handle drags; a tap on the lane
+          or on the route's line on the map moves the cut there;
+  the HINT or the SNAP CHIP — "Drag the cut. It snaps to changeovers"
+          while the cut is free; _route_edit_snap_chip.html once it is
+          within 150 m of one and has snapped to it;
+  the TABLE — Removing and Keeping, each with its distance, climb and
+          descent, so the owner sees what goes before it goes;
+  the ACTIONS — Cancel, and "Remove 4.6 km" as the primary CTA.
+
+Removing posts to routes:edit. The panel closes, the route redraws from
+the Feature the server answers, and the toast says "Start removed" or
+"End removed" with an Undo that posts the window back. Restore original,
+in the "…" menu once a route has been edited, posts to routes:restore.
+
+No time column. The route's stored figures carry no per-point time yet
+(SNOW-751), so the table says what it can: distance, ↑ and ↓.
+
+RENDERED ONCE, EMPTY, AND HIDDEN, like the panel around it, and filled by
+static/js/route_edit.js for the open route. On a phone it is the sheet's
+HALF marker (`data-sheet-half="fit"`) while it shows: the panel's own
+markers are not displayed while it edits.
+
+Context:
+    static : bool, optional — render visible, for the component library,
+             which runs no JS to reveal it.
+{% endcomment %}
+{% trans "Edit route" as edit_eyebrow %}
+{% trans "Remove the start" as remove_start_label %}
+{% trans "Remove the end" as remove_end_label %}
+{% trans "Remove" as remove_label %}
+{% trans "Cancel" as cancel_label %}
+<div
+    data-route-edit
+    {% if not static %}hidden{% endif %}
+    data-sheet-half="fit"
+    data-route-edit-url-template="{% url 'routes:edit' uuid='00000000-0000-0000-0000-000000000000' %}"
+    data-route-restore-url-template="{% url 'routes:restore' uuid='00000000-0000-0000-0000-000000000000' %}"
+    class="grid min-w-0 gap-y-3"
+>
+    <div class="flex items-center gap-4">
+        {% include "includes/_resort_tile.html" with kind="route_edit" only %}
+        <div class="min-w-0 flex-1">
+            {% include "includes/_eyebrow.html" with text=edit_eyebrow tag="p" only %}
+            <h2 data-route-edit-name class="break-words text-lg font-semibold leading-tight text-text-1"></h2>
+        </div>
+        <button
+            type="button"
+            data-route-edit-cancel
+            aria-label="{% trans 'Cancel the edit' %}"
+            class="{% icon_button_classes extra='-mr-3' %}"
+        >
+            {% include "includes/_icon_close.html" only %}
+        </button>
+    </div>
+    <fieldset class="min-w-0">
+        <legend class="sr-only">{% trans "Which end of the route to remove" %}</legend>
+        <div class="grid grid-cols-2 rounded-pill border border-border bg-card p-0.5">
+            {% include "includes/_segmented_option.html" with name="route-edit-side" value="start" label=remove_start_label checked=True %}
+            {% include "includes/_segmented_option.html" with name="route-edit-side" value="end" label=remove_end_label %}
+        </div>
+    </fieldset>
+    {# The cut drags here, so a phone sheet's body drag leaves it alone. #}
+    <div data-sheet-no-drag class="min-w-0">{% include "includes/_route_profile.html" only %}</div>
+    <p class="flex min-h-6 items-center text-summary text-text-3">
+        <span data-route-edit-hint class="inline-flex items-center gap-1.5">
+            {% trans "Drag the cut. It snaps to changeovers" %}
+            <span aria-hidden="true" class="route-edit-changeover-key"></span>
+        </span>
+        {% include "includes/_route_edit_snap_chip.html" with static=False %}
+    </p>
+    <table class="w-full table-fixed font-mono text-row-meta">
+        <thead class="text-text-3">
+            <tr>
+                <th scope="col" class="w-2/5 text-left font-normal">
+                    <span class="sr-only">{% trans "Part" context "route edit table" %}</span>
+                </th>
+                <th scope="col" class="text-right font-normal">{% trans "Distance" context "route edit table" %}</th>
+                <th scope="col" class="text-right font-normal">
+                    <span aria-hidden="true">↑</span>
+                    <span class="sr-only">{% trans "Climb" context "route edit table" %}</span>
+                </th>
+                <th scope="col" class="text-right font-normal">
+                    <span aria-hidden="true">↓</span>
+                    <span class="sr-only">{% trans "Descent" context "route edit table" %}</span>
+                </th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr data-route-edit-row="removing" class="text-route-cut">
+                <th scope="row" class="text-left font-normal">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" class="route-edit-swatch" data-part="removing"></span>
+                        {% trans "Removing" context "route edit table" %}
+                    </span>
+                </th>
+                <td data-route-edit-figure="distance" class="text-right">–</td>
+                <td data-route-edit-figure="ascent" class="text-right">–</td>
+                <td data-route-edit-figure="descent" class="text-right">–</td>
+            </tr>
+            <tr data-route-edit-row="keeping" class="text-text-1">
+                <th scope="row" class="text-left font-normal text-text-2">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" class="route-edit-swatch" data-part="keeping"></span>
+                        {% trans "Keeping" context "route edit table" %}
+                    </span>
+                </th>
+                <td data-route-edit-figure="distance" class="text-right">–</td>
+                <td data-route-edit-figure="ascent" class="text-right">–</td>
+                <td data-route-edit-figure="descent" class="text-right">–</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="flex gap-2">
+        {% include "includes/_button.html" with label=cancel_label button_type="button" variant="secondary" data_action="route-edit-cancel" only %}
+        {% include "includes/_button.html" with label=remove_label button_type="button" variant="primary" full_width=True data_action="route-edit-apply" only %}
+    </div>
+    {# Server-translated copy for static/js/route_edit.js (static/js/i18n_strings.js). #}
+    <template id="route-edit-strings-template">
+        <span data-string="unit-m">{% blocktrans %}%(value)s m{% endblocktrans %}</span>
+        <span data-string="unit-km">{% blocktrans %}%(value)s km{% endblocktrans %}</span>
+        <span data-string="lane-label">{% blocktrans %}Elevation profile of %(name)s{% endblocktrans %}</span>
+        <span data-string="figure-km">{% blocktrans %}%(value)skm{% endblocktrans %}</span>
+        <span data-string="figure-m">{% blocktrans %}%(value)sm{% endblocktrans %}</span>
+        <span data-string="remove-km">{% blocktrans %}Remove %(km)s km{% endblocktrans %}</span>
+        <span data-string="snap-top">{% trans "Snapped to the top of the climb" %}</span>
+        <span data-string="snap-bottom">{% trans "Snapped to the bottom of the descent" %}</span>
+        <span data-string="removed-start">{% trans "Start removed" %}</span>
+        <span data-string="removed-end">{% trans "End removed" %}</span>
+        <span data-string="restored">{% trans "Original route restored" %}</span>
+        <span data-string="undo">{% trans "Undo" %}</span>
+        <span data-string="edit-failed">{% trans "That edit couldn't be saved. Try again." %}</span>
+        <span data-string="untitled">{% trans "Untitled route" %}</span>
+    </template>
+</div>

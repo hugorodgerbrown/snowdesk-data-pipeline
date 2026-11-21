@@ -1,0 +1,33 @@
+{% comment %}
+templates/includes/_icon_scissors.html — the cut glyph: a pair of scissors
+(SNOW-1536).
+
+Marks a route being edited: the edit panel's tile
+(includes/_route_edit_panel.html, through includes/_resort_tile.html's
+"route_edit" kind) and the cut handle's place on the map.
+
+Stroke width 2, the house idiom for every glyph (see _icon_pencil.html).
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 17, the
+            design's row-action glyph size.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:17 }}"
+    height="{{ size|default:17 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <circle cx="6" cy="6" r="3" />
+    <circle cx="6" cy="18" r="3" />
+    <path d="M20 4 8.1 15.9" />
+    <path d="M14.5 14.5 20 20" />
+    <path d="M8.1 8.1 12 12" />
+</svg>

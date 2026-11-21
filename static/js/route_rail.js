@@ -102,6 +102,17 @@
  * menu holds Centre alone, and its Save — `options.claim`, the control map.js builds — sits in the
  * identity block (`[data-route-rail-claim]`), where the recipient lands.
  *
+ * EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536). Two more owner items, between
+ * Share and Rename. Edit route hands the open route's feature and its placed
+ * point to window.pwaRouteEdit (static/js/route_edit.js), which shows the
+ * edit panel in the rail's place while this module marks the rail
+ * `data-route-rail-editing`; the point is cleared, since the cut takes its
+ * place. Restore original shows only for a route whose feature says
+ * `edited`. Both need the network, so both are disabled while
+ * window.pwaConnectivity says the app is offline, and re-read on every
+ * `snowdesk:connectivity-changed`. Closing the rail, opening another route
+ * and Escape all cancel an open edit first.
+ *
  * A BOTTOM SHEET ON A PHONE (SNOW-1099). Below 640px the rail is a sheet
  * with detents (window.MapSheet.bindDetents, bound on the first open), and
  * each detent reveals one more layer (2026-10-18; re-cut 2026-10-31):
@@ -209,6 +220,10 @@
   var actionsEl = rail.querySelector('[data-route-rail-actions]');
   var planTripEl = rail.querySelector('[data-route-rail-plan-trip]');
   var renameEl = rail.querySelector('[data-route-rename]');
+  // SNOW-1536: the edit's two items, and Restore original's row.
+  var editEl = /** @type {HTMLButtonElement|null} */ (rail.querySelector('[data-route-rail-edit]'));
+  var restoreEl = /** @type {HTMLButtonElement|null} */ (rail.querySelector('[data-route-rail-restore]'));
+  var restoreRow = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-edited]'));
   var renameInput = rail.querySelector('[data-row-rename-input]');
   var claimEl = rail.querySelector('[data-route-rail-claim]');
   var hintEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-hint]'));
@@ -251,7 +266,9 @@
   /** The open route's readProfile result, for the cursor's point on it. */
   var currentProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, tour: null, name: '' };
+  var current = { uuid: null, token: null, tour: null, name: '', edited: false };
+  /** The open route's feature, for the edit panel (SNOW-1536). */
+  var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
   var currentCoordinates = [];
   /** The open route's own meta line. */
@@ -351,6 +368,50 @@
       );
     }
     if (renameEl) renameEl.setAttribute('data-route-rename', current.uuid);
+    if (restoreRow) restoreRow.hidden = !current.edited;
+    paintEditItems();
+  }
+
+  /** @returns {boolean} Whether the app is using the network. */
+  function online() {
+    var connectivity = window.pwaConnectivity;
+    return connectivity ? connectivity.isOnline() : navigator.onLine !== false;
+  }
+
+  /**
+   * Disable the edit's two items offline (SNOW-1536): each is a write the
+   * server makes, and a press that cannot reach it must not look live.
+   */
+  function paintEditItems() {
+    var offline = !online();
+    if (editEl) editEl.disabled = offline || !window.pwaRouteEdit;
+    if (restoreEl) restoreEl.disabled = offline;
+  }
+
+  document.addEventListener('snowdesk:connectivity-changed', paintEditItems);
+  // The edit panel gave the rail back: the leader line follows again.
+  document.addEventListener('snowdesk:route-edit-closed', function () {
+    if (!rail.hidden) announceRailChanged();
+  });
+
+  /** Cancel an open edit, if one is open (SNOW-1536). */
+  function cancelEdit() {
+    if (window.pwaRouteEdit && window.pwaRouteEdit.active()) window.pwaRouteEdit.cancel();
+  }
+
+  /**
+   * Open the edit panel on the open route (SNOW-1536), the cut at the
+   * placed point. The point is cleared: the cut takes its place, and a tap
+   * on the line now moves the cut.
+   */
+  function startEdit() {
+    if (!current.uuid || !currentFeature || !window.pwaRouteEdit || !online()) return;
+    var index = cursor ? cursor.state().index : null;
+    if (!window.pwaRouteEdit.start({ feature: currentFeature, index: index })) return;
+    if (cursor) cursor.setIndex(null);
+    // On a phone the edit panel is HALF's marker: the sheet rises to it.
+    if (detents && isSheet()) detents.set('half');
+    announceRailChanged();
   }
 
   /**
@@ -408,6 +469,7 @@
     if (!feature || !self.pwaElevationProfileCore || !railCore || !profileView) return false;
     var props = feature.properties || {};
 
+    cancelEdit();
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     cursor = null;
@@ -418,7 +480,10 @@
       token: props.token ? String(props.token) : null,
       tour: props.tour && props.tour_uuid ? String(props.tour_uuid) : null,
       name: props.name || STRINGS.untitled,
+      // SNOW-1536: offers Restore original.
+      edited: props.edited === true || props.edited === 'true',
     };
+    currentFeature = feature;
     // A pending share carries the same slope record as an owned route
     // (the server builds both with one function), and the point card reads
     // its terrain from it — so it is read for both. The map's rule that a
@@ -507,6 +572,8 @@
    * map sees.
    */
   function close() {
+    cancelEdit();
+    currentFeature = null;
     if (cursor) cursor.setIndex(null);
     if (window.pwaRoutePointCard) window.pwaRoutePointCard.detach();
     if (unsubscribe) unsubscribe();
@@ -1059,6 +1126,14 @@
       remove();
       return;
     }
+    if (target.closest('[data-route-rail-edit]')) {
+      startEdit();
+      return;
+    }
+    if (target.closest('[data-route-rail-restore]')) {
+      if (window.pwaRouteEdit && current.uuid && online()) window.pwaRouteEdit.restore(current.uuid);
+      return;
+    }
     // A placed point hides the title the rename edits, so it clears first.
     if (target.closest('[data-route-rename]') && cursor) cursor.setIndex(null);
     if (window.pwaRowRenameCommit && current.uuid) {
@@ -1115,6 +1190,11 @@
   }, true);
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape' || escapeWasTaken || rail.hidden) return;
+    // SNOW-1536: an open edit is cancelled first, and keeps the route.
+    if (window.pwaRouteEdit && window.pwaRouteEdit.active()) {
+      window.pwaRouteEdit.cancel();
+      return;
+    }
     // SNOW-1064: a point placed on the route clears first, as the point
     // header's wheel does, and keeps the route; the next Escape closes it.
     if (cursor && cursor.state().index !== null) {

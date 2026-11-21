@@ -102,6 +102,8 @@ from apps.design_system._component_fixtures import (
     ROUTE_ADD_MENU_VARIANTS,
     ROUTE_META_LINE_VARIANTS,
     ROUTE_PROFILE_VARIANTS,
+    ROUTE_EDIT_PANEL_VARIANTS,
+    ROUTE_EDIT_SNAP_CHIP_VARIANTS,
     ROUTE_RAIL_VARIANTS,
     ROW_DISCLOSURE_VARIANTS,
     RUN_STRIP_VARIANTS,
@@ -513,6 +515,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         14,
         why="the arrows' own size",
     ),
+    _icon(
+        "crop",
+        "Edit route — remove its start or its end (SNOW-1536)",
+        17,
+        why="the design's row-action glyph size",
+    ),
     _icon("danger", "Avalanche bulletin — a warning triangle", 18),
     _icon(
         "downloads",
@@ -636,6 +644,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
+    ),
+    _icon(
+        "scissors",
+        "A route being edited — the edit panel's tile (SNOW-1536)",
+        17,
+        why="the design's row-action glyph size",
     ),
     _icon("share", "Share", 17, why="the design's row-action glyph size"),
     _icon(
@@ -1047,6 +1061,11 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             # profile, in SAC's own blue so a reader's routes stand apart.
             Token("--color-sac-climb", "SAC tour — way up", "#1d4ed8", None),
             Token("--color-sac-descent", "SAC tour — way down", "#38bdf8", None),
+            # SNOW-1536: what an edit removes, on the profile and the map.
+            Token("--color-route-cut", "Route edit — removed part", "#b42318", None),
+            Token(
+                "--color-route-cut-bg", "Route edit — removed tint", "#fde8e6", None
+            ),
         ),
     ),
     FoundationCategory(
@@ -2792,13 +2811,51 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "places a point, drawn as a line with a dot on the outline and "
             "the point's elevation and distance beside it. The × always "
             "closes the route. The '…' menu (Terrain, "
-            "then the routes row's four in its order) and × at the top "
-            "right. Rendered once, empty and hidden, and filled by "
+            "then the routes row's four in its order, with Edit route "
+            "after Share and, once a route is edited, Restore original "
+            "under it; SNOW-1536) and × at the top right. Rendered once, empty and hidden, and filled by "
             "static/js/route_rail.js, so this page shows the shell alone."
         ),
         kind="components",
         partial="includes/_route_rail.html",
         variants=ROUTE_RAIL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="route-edit-panel",
+        label="Route edit panel",
+        description=(
+            "Remove a route's start or its end (SNOW-1536), opened from "
+            "the route panel's '…' menu (Edit route, between Share and "
+            "Rename) in place of the panel's header, profile and point "
+            "header. The scissors tile over the route's name, a Remove the "
+            "start / Remove the end toggle, the profile with the part to "
+            "remove hatched in the cut's red and a draggable cut handle "
+            "that snaps to a changeover within 150 m, the hint or the snap "
+            "chip, then a Removing / Keeping table (distance, ↑, ↓; no "
+            "time column) and Cancel beside the primary 'Remove 4.6 km'. "
+            "Rendered once, empty and hidden, inside the route panel and "
+            "filled by static/js/route_edit.js, so this page shows the "
+            "shell alone."
+        ),
+        kind="components",
+        partial="includes/_route_edit_panel.html",
+        variants=ROUTE_EDIT_PANEL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="route-edit-snap-chip",
+        label="Route edit snap chip",
+        description=(
+            "Where an edit's cut has snapped to (SNOW-1536): a pill in the "
+            "cut's red under the edit panel's profile, with a tick, once "
+            "the cut is within 150 m of a changeover — the top of a climb "
+            "or the bottom of a descent. The panel's hint stands in its "
+            "place while the cut is free."
+        ),
+        kind="components",
+        partial="includes/_route_edit_snap_chip.html",
+        variants=ROUTE_EDIT_SNAP_CHIP_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

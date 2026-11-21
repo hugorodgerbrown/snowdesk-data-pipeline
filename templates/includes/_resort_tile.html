@@ -25,19 +25,23 @@ rather than a region's square.
 
 Context:
     kind : str — "resort" for the cabin, "route" for the route line,
-           "rest_zone" for the ring, "weather" for the cloud; anything else (the place sheet passes
+           "rest_zone" for the ring, "weather" for the cloud, "route_edit"
+           for the scissors on the cut's own red (SNOW-1536, the route
+           edit panel); anything else (the place sheet passes
            "favourite") keeps the placemark.
 Decorative: the name beside it says what it is.
 {% endcomment %}
 <span
-    class="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full bg-card-hover text-text-1"
+    class="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full {% if kind == 'route_edit' %}bg-route-cut-bg text-route-cut{% else %}bg-card-hover text-text-1{% endif %}"
     aria-hidden="true"
-    data-testid="{% if kind == 'route' %}route-tile{% elif kind == 'rest_zone' %}rest-zone-tile{% elif kind == 'weather' %}weather-tile{% else %}resort-tile{% endif %}"
+    data-testid="{% if kind == 'route' %}route-tile{% elif kind == 'route_edit' %}route-edit-tile{% elif kind == 'rest_zone' %}rest-zone-tile{% elif kind == 'weather' %}weather-tile{% else %}resort-tile{% endif %}"
 >
     {% if kind == "resort" %}
         {% include "includes/_icon_resort.html" with size=16 only %}
     {% elif kind == "route" %}
         {% include "includes/_icon_route.html" with size=16 only %}
+    {% elif kind == "route_edit" %}
+        {% include "includes/_icon_scissors.html" with size=16 only %}
     {% elif kind == "rest_zone" %}
         {% include "includes/_icon_rest_zone.html" with size=16 only %}
     {% elif kind == "weather" %}

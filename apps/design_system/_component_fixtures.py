@@ -2360,6 +2360,33 @@ ROUTE_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Route edit panel (SNOW-1536) -------------------------------------------------
+# Edit route's panel, rendered once, empty and hidden inside the route rail
+# and filled by static/js/route_edit.js. This page runs no interaction JS,
+# so the one variant shows the shell `static`: the header, the toggle, the
+# (blank) lane, the hint and the Removing / Keeping table with no figures.
+
+ROUTE_EDIT_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Empty shell — filled by route_edit.js when Edit route opens",
+        "context": {"static": True},
+    },
+)
+
+# The chip under the edit panel's profile once the cut has snapped to a
+# changeover; the map writes one of the two below.
+
+ROUTE_EDIT_SNAP_CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Snapped to the top of a climb",
+        "context": {"static": True, "text": "Snapped to the top of the climb"},
+    },
+    {
+        "caption": "Snapped to the bottom of a descent",
+        "context": {"static": True, "text": "Snapped to the bottom of the descent"},
+    },
+)
+
 # Aspect wheel (SNOW-1063) -----------------------------------------------------
 # One route segment's heading (inner ring) and the way the ground under it
 # faces (outer ring), drawn client-side by static/js/aspect_wheel.js from

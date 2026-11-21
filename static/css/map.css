@@ -201,6 +201,140 @@
     }
 }
 
+/* —— Editing a route (SNOW-1536) ——————————————————————————————————————
+   The menu's Edit route swaps the panel's own header, profile, hint,
+   point header and terrain data for the edit panel
+   (templates/includes/_route_edit_panel.html): route_edit.js marks the
+   panel `data-route-rail-editing` while it is open. After the point-header
+   rule above, which would otherwise hide the edit panel too: it is a
+   `data-sheet-half` child, a phone sheet's HALF marker while it shows. */
+.route-rail[data-route-rail-editing] > [data-row-renameable],
+.route-rail[data-route-rail-editing] > [data-route-rail-body],
+.route-rail[data-route-rail-editing] > [data-sheet-half]:not([data-route-edit]),
+.route-rail[data-route-rail-editing] > [data-route-terrain] {
+    display: none;
+}
+
+.route-rail[data-route-rail-editing] > [data-route-edit]:not([hidden]) {
+    display: grid;
+}
+
+/* The toggle's two options share the track's width. */
+[data-route-edit] fieldset label,
+[data-route-edit] fieldset label > span {
+    display: flex;
+    width: 100%;
+}
+
+/* The cut drags in any direction a finger drifts, so the lane takes every
+   touch rather than handing a vertical one to the page. */
+[data-route-edit] [data-route-rail-lane] {
+    touch-action: none;
+    cursor: ew-resize;
+}
+
+/* The part the edit removes, on the lane: the profile's fill hatched in
+   the cut's red, its outline red, and the cut itself as a red line. The
+   pattern is route_profile.js's, one per lane. */
+.route-edit-hatch-line {
+    stroke: var(--color-route-cut);
+    stroke-width: 2.5;
+    stroke-opacity: 0.6;
+}
+
+.route-edit-removed-line,
+.route-edit-cut-line {
+    stroke: var(--color-route-cut);
+    stroke-width: 1.5;
+}
+
+/* The cut handle: a pill on the cut, outlined in red, filled red once it
+   has snapped to a changeover. Its two grip lines are its pseudo-elements.
+   HTML over the lane, for the readout's reason: the lane is stretched. */
+.route-edit-handle {
+    position: absolute;
+    top: 50%;
+    width: 18px;
+    height: 32px;
+    border: 2px solid var(--color-route-cut);
+    border-radius: 9px;
+    background: var(--color-card);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.route-edit-handle::before,
+.route-edit-handle::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    width: 1.5px;
+    border-radius: 1px;
+    background: var(--color-route-cut);
+}
+
+.route-edit-handle::before { left: 4px; }
+.route-edit-handle::after { right: 4px; }
+
+.route-edit-handle[data-snapped] {
+    background: var(--color-route-cut);
+}
+
+.route-edit-handle[data-snapped]::before,
+.route-edit-handle[data-snapped]::after {
+    background: var(--color-card);
+}
+
+/* A changeover — the top of a climb or the bottom of a descent — as a
+   dot on the outline, and the same dot in the hint that names them. */
+.route-edit-changeover,
+.route-edit-changeover-key {
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--color-card);
+    border-radius: 9999px;
+    background: var(--color-text-1);
+    box-shadow: 0 0 0 1px var(--color-text-1);
+    pointer-events: none;
+}
+
+.route-edit-changeover {
+    position: absolute;
+    transform: translate(-50%, -50%);
+}
+
+.route-edit-changeover-key {
+    display: inline-block;
+}
+
+/* The table's swatches: the removed part's hatch, the kept part's two
+   leg colours. */
+.route-edit-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.route-edit-swatch[data-part='removing'] {
+    background: repeating-linear-gradient(
+        45deg,
+        var(--color-route-cut) 0,
+        var(--color-route-cut) 1.5px,
+        var(--color-route-cut-bg) 1.5px,
+        var(--color-route-cut-bg) 3.5px
+    );
+}
+
+.route-edit-swatch[data-part='keeping'] {
+    background: linear-gradient(
+        90deg,
+        var(--color-route-rail-climb) 50%,
+        var(--color-route-rail-descent) 50%
+    );
+}
+
 /* The terrain slope line reveals the terrain data (SNOW-1146): its chevron
    turns while the data shows, and a route with no rows to show (a pending
    share) has neither the chevron nor the data. */

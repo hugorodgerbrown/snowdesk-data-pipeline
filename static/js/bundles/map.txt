@@ -235,6 +235,15 @@ route_point_card.js
 
 route_rail.js
 
+# SNOW-1536: removing a route's start or its end — the edit panel's pure
+# half (window.pwaRouteEditCore) and its DOM half (window.pwaRouteEdit),
+# which mounts route_profile.js on the panel's own lane at parse time, so
+# both come after it. route_rail.js and map.js read window.pwaRouteEdit
+# only on a press or a tap, never at parse time.
+route_edit_core.js
+
+route_edit.js
+
 # SNOW-1019: the leader line — a dashed line from the route cursor's
 # dot on the map to a notch on the rail's top edge (SNOW-1065). Its pure
 # half (window.pwaRouteLeaderCore) and its DOM half

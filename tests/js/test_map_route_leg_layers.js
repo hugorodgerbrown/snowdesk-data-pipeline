@@ -4,7 +4,7 @@
  * slope-coloured line), and in slope classes again from z14.
  *
  * tests/js/test_route_legs_core.js covers the slicing and the numbering.
- * What is left is the wiring, and four parts of
+ * What is left is the wiring, and five parts of
  * it fail SILENTLY — every layer still exists, nothing throws, and the map
  * is simply wrong:
  *
@@ -17,6 +17,9 @@
  *   - THE TAP. `routes-line` no longer draws a legged route, so the two leg
  *     layers have to be in the marker-exclusion set or every such route
  *     becomes untappable and the tap falls through to the region.
+ *   - THE EDIT (SNOW-1536). While the route is being edited a tap on its
+ *     line moves the cut, not the point, and an edit's answer replaces
+ *     the cached route and reopens the panel on it without framing.
  *   - THE CURSOR (SNOW-1019). The cursor index is drawn on the line from
  *     the map's one subscription, and a tap on a route's line writes the
  *     index back: the first tap opens the panel with the point already
@@ -667,6 +670,54 @@ describe('tapping a legged route', () => {
     const { feature } = rail.last();
     expect(feature.properties.uuid).toBe('sampled-route');
     expect(feature.properties.legs).toHaveLength(2);
+  });
+});
+
+describe('a route being edited (SNOW-1536)', () => {
+  let saved;
+
+  afterEach(() => {
+    window.pwaRouteEdit = saved;
+    projectLngLat = () => ({ x: 0, y: 0 });
+    rail.state.cursor = null;
+  });
+
+  it('moves the cut, not the point, on a tap on its line', () => {
+    projectLngLat = ([lng, lat]) => ({ x: (lng - 7.0) * 10000, y: (46.015 - lat) * 10000 });
+    window.pwaRouteRail.close();
+    const cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
+    rail.state.cursor = cursor;
+    tapLeg();
+    cursor.setIndex(null);
+    saved = window.pwaRouteEdit;
+    const moveCutToIndex = vi.fn();
+    window.pwaRouteEdit = { active: () => true, moveCutToIndex };
+
+    tapLayer('routes-leg-descent', { uuid: 'sampled-route', i: 2, climbing: false }, { x: 2, y: 70 });
+
+    expect(moveCutToIndex).toHaveBeenCalledWith(1);
+    expect(cursor.state().index).toBeNull();
+  });
+
+  it('reopens the panel on the route an edit answered, without framing it', () => {
+    saved = window.pwaRouteEdit;
+    tapLeg();
+    const before = rail.last().feature;
+    const edited = {
+      ...before,
+      properties: { ...before.properties, name: 'Edited', edited: true },
+    };
+    fitBoundsCalls.length = 0;
+
+    document.dispatchEvent(new CustomEvent('snowdesk:route-edited', { detail: { feature: edited } }));
+
+    expect(rail.last().feature.properties.name).toBe('Edited');
+    expect(fitBoundsCalls).toHaveLength(0);
+    // The next tap on its line resolves to the edited copy.
+    tapLeg();
+    expect(rail.last().feature.properties.edited).toBe(true);
+    // Put the cached route back for the suites after this one.
+    document.dispatchEvent(new CustomEvent('snowdesk:route-edited', { detail: { feature: before } }));
   });
 });
 
