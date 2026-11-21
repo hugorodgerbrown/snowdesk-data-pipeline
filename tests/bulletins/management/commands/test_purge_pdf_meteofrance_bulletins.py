@@ -49,11 +49,11 @@ def _run(*args: str) -> str:
 
 def _counts() -> dict[str, int]:
     """Return the command's last registered counts."""
-    return (
-        CommandRun.objects.filter(command="purge_pdf_meteofrance_bulletins")
-        .latest("pk")
-        .counts
+    run = CommandRun.objects.filter(command="purge_pdf_meteofrance_bulletins").latest(
+        "pk"
     )
+    counts: dict[str, int] = run.counts
+    return counts
 
 
 def test_runs_with_no_arguments_and_deletes_nothing() -> None:

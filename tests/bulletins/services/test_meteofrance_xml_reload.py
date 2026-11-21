@@ -60,8 +60,9 @@ def fr_regions(db: object) -> None:
 
 def xml_caaml() -> dict[str, Any]:
     """Return the sentinel's CAAML, as the XML walk stores it."""
-    data = json.loads(SENTINEL.read_text(encoding="utf-8"))
-    return data.get("properties", data)
+    data: dict[str, Any] = json.loads(SENTINEL.read_text(encoding="utf-8"))
+    caaml: dict[str, Any] = data.get("properties", data)
+    return caaml
 
 
 def pdf_caaml(*, minutes_later: int = 5) -> dict[str, Any]:
