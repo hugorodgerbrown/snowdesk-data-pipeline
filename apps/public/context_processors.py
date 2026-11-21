@@ -2,7 +2,8 @@
 apps/public/context_processors.py — Template context processors for the public site.
 
 Exposes site-level settings as template variables so templates can build
-absolute URLs without view-layer boilerplate, and injects PWA version
+absolute URLs without view-layer boilerplate, names the CSRF cookie for the
+scripts that read it, and injects PWA version
 metadata so ``static/js/pwa_version_check.js`` can compare the served
 version against the server's declared min-version verdict.
 """
@@ -48,6 +49,26 @@ def site_base_url(request: HttpRequest) -> dict[str, Any]:
 
     """
     return {"SITE_BASE_URL": settings.SITE_BASE_URL.rstrip("/")}
+
+
+def csrf_cookie_name(request: HttpRequest) -> dict[str, Any]:
+    """
+    Inject the CSRF cookie's name into every template context (SNOW-1541).
+
+    The cookie is ``snowdesk_csrftoken`` rather than Django's ``csrftoken``,
+    and staging's is named apart from production's, so a script cannot
+    hard-code it. Both shells render it as
+    ``<meta name="csrf-cookie-name">``, which ``static/js/csrf_cookie.js``
+    reads each time a script asks for the token.
+
+    Args:
+        request: The incoming HTTP request (unused — value comes from settings).
+
+    Returns:
+        ``{"csrf_cookie_name": str}``.
+
+    """
+    return {"csrf_cookie_name": settings.CSRF_COOKIE_NAME}
 
 
 def pwa_version(request: HttpRequest) -> dict[str, Any]:
