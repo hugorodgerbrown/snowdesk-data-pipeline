@@ -186,6 +186,10 @@ class _DiskIndex:
         """
         d_phi = max(self.lat_hi[node] - lat, lat - self.lat_lo[node], 0.0)
         d_lambda = max(self.lon_hi[node] - lon, lon - self.lon_lo[node], 0.0)
+        if d_lambda >= math.pi:
+            # The raw offset crosses the antimeridian, where sin² stops
+            # growing with it, so the bound no longer holds: check the leaves.
+            return False
         bound = (
             math.sin(d_phi / 2) ** 2
             + cos_lat * self.cos_hi[node] * math.sin(d_lambda / 2) ** 2

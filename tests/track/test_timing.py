@@ -249,6 +249,22 @@ class TestTheIndexIsExact:
         points = _random_track(seed, 600)
         assert detect_pauses(points)["pauses"] == _joined(_reference_pauses(points))
 
+    @pytest.mark.parametrize("lat", [0.0, 10.0])
+    def test_a_box_across_the_antimeridian_is_measured(self, lat: float) -> None:
+        """A box holding -179.99999° and -179.9° is not inside a disk at 179.99999°.
+
+        The raw longitude offset to the near fix is almost 2π, whose sine
+        is tiny, so an unwrapped bound would wave the far fix (11 km off)
+        through. Every fix after the anchor's own few alternates the two.
+        """
+        here = [[179.99999, lat, 0.0, 10 * step] for step in range(6)]
+        there = [
+            [-179.99999 if step % 2 == 0 else -179.9, lat, 0.0, 60 + 30 * step]
+            for step in range(26)
+        ]
+        points = here + there
+        assert detect_pauses(points)["pauses"] == _joined(_reference_pauses(points))
+
 
 def _counting(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """Count ``haversine_m`` calls made by ``track.timing``."""
