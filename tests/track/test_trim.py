@@ -205,6 +205,25 @@ class TestRebaseTiming:
         """An untimed route has no record to cut."""
         assert rebase_timing(None, 0, 10) is None
 
+    def test_lifts_clipped_rebased_and_keep_their_kind(self) -> None:
+        """SNOW-994: a ride is clipped like a pause, its kind carried."""
+        timing = {
+            **self.TIMING,
+            "lifts": [[50, 300, "gondola"], [700, 900, None], [2400, 2700, None]],
+            "lifts_checked": True,
+        }
+        rebased = rebase_timing(timing, 250, 2150)
+
+        assert rebased is not None
+        assert rebased["lifts"] == [[0, 50, "gondola"], [450, 650, None]]
+        assert rebased["lifts_checked"] is True
+
+    def test_a_record_without_lifts_stays_without(self) -> None:
+        """A route timed before SNOW-994 has no rides, before or after."""
+        rebased = rebase_timing(self.TIMING, 250, 2150)
+        assert rebased is not None
+        assert "lifts" not in rebased
+
 
 class TestCutProfile:
     """cut_profile — the interim drawing's geometry and totals."""
