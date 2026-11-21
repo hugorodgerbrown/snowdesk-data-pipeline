@@ -27,7 +27,10 @@ apps.routes.services.routes:
   create_route enforces settings.ROUTES_MAX_PER_USER and does not parse
     when already at the cap;
   create_route re-checks the cap inside the transaction (SNOW-465 pattern);
-  delete_route is owner-scoped.
+  delete_route is owner-scoped;
+  upload_route stores a timed file's timing record, and its regions and
+    slope samples read the same time-free track as its untimed twin's
+    (SNOW-751).
 
 The distance figures are checked against a hand-worked fixture: every leg
 in ``single_track.gpx`` is 0.01° of latitude along one meridian, which is
@@ -46,6 +49,7 @@ import pytest
 from shapely.geometry import LineString
 
 from apps.routes.models import Route
+from apps.routes.services.canonical import canonical_documents
 from apps.routes.services.gpx import (
     MAX_POINTS,
     GPXParseError,
@@ -893,3 +897,74 @@ class TestCreateRouteCrossedRegions:
         route = create_route(UserFactory.create(), _fixture("single_track.gpx"))
 
         assert route.crossed_regions == []
+
+
+def _timed_twin(raw: bytes) -> bytes:
+    """Return ``raw`` with a ``<time>`` on every point, a minute apart.
+
+    The same file otherwise, so the two parse to the same geometry.
+    """
+    text = raw.decode()
+    pieces = text.split("</trkpt>")
+    timed = [
+        f"{piece}<time>2026-03-13T09:{index:02d}:00Z</time>"
+        for index, piece in enumerate(pieces[:-1])
+    ]
+    return ("</trkpt>".join([*timed, pieces[-1]])).encode()
+
+
+@pytest.mark.django_db
+class TestUploadRouteTiming:
+    """SNOW-751: an upload keeps its time; nothing downstream sees it."""
+
+    def test_a_timed_upload_stores_its_timing_and_offsets(self) -> None:
+        """The record and the fourth ordinate reach the row."""
+        route, _ = upload_route(UserFactory.create(), _fixture("timed_track.gpx"))
+        route.refresh_from_db()
+        assert route.timing is not None
+        assert route.timing["v"] == 1
+        assert all(len(point) == 4 for point in route.points)
+        assert route.points[0][3] == 0
+
+    def test_an_untimed_upload_stores_no_timing(self) -> None:
+        """Untimed rows cost nothing."""
+        route, _ = upload_route(UserFactory.create(), _fixture("single_track.gpx"))
+        route.refresh_from_db()
+        assert route.timing is None
+        assert all(len(point) == 3 for point in route.points)
+
+    def test_a_timed_route_crosses_the_regions_its_twin_does(self) -> None:
+        """Regions read time-free points."""
+        MicroRegionFactory.create(
+            region_id="CH-7001", boundary=_crossed_box(6.9, 45.9, 7.1, 46.1)
+        )
+        raw = _fixture("single_track.gpx")
+        user = UserFactory.create()
+        untimed, _ = upload_route(user, raw)
+        timed, _ = upload_route(user, _timed_twin(raw))
+        assert timed.timing is not None
+        assert timed.crossed_regions == untimed.crossed_regions == ["CH-7001"]
+
+    def test_a_timed_route_is_slope_sampled_as_its_twin_is(self) -> None:
+        """The sampler is handed the same three-ordinate track for both."""
+        raw = _fixture("single_track.gpx")
+        user = UserFactory.create()
+        with (
+            patch("apps.routes.services.slope_segments.load_grid"),
+            patch(
+                "apps.routes.services.slope_segments.walk_slope_samples",
+                return_value=None,
+            ) as walk,
+        ):
+            upload_route(user, raw)
+            upload_route(user, _timed_twin(raw))
+        untimed_points, timed_points = (call.args[0] for call in walk.call_args_list)
+        assert timed_points == untimed_points
+        assert all(len(point) == 3 for point in timed_points)
+
+    def test_the_canonical_seeds_stay_three_ordinate(self) -> None:
+        """The four canonical tracks are reconstitutions and carry no time."""
+        for filename, raw in canonical_documents():
+            parsed = parse_gpx(raw)
+            assert parsed.timing is None, filename
+            assert all(len(point) == 3 for point in parsed.points), filename

@@ -88,7 +88,19 @@ class Route(BaseModel):
     is metres above sea level, or ``null`` for a point whose ``<ele>`` the
     source file omitted. The list is the *simplified* track — see
     ``apps.routes.services.gpx.parse_gpx`` for the point bound and why it
-    exists.
+    exists. A timed upload's points carry a fourth ordinate (SNOW-751),
+    ``[lon, lat, ele, t]``: the point's own recorded time as whole seconds
+    since ``started_at``, so ``t`` of the first point is 0. The render,
+    region resolution, slope sampling and a trip's snapshot read the line
+    through ``track.timing.strip_time``, so the map and its download stay
+    three-ordinate; the GPX export writes ``t`` back out as ``<time>``.
+
+    ``timing`` (SNOW-751) is the timing record worked out at upload from
+    the full-resolution series: every pause of 2 minutes or more within
+    30 m, and every signal gap, as offsets on ``t``'s base. A stop is a
+    pause of ``track.timing.STOP_MIN_S`` or more, classified when read
+    through ``track.timing.stops``. Null for an untimed route. See
+    ``docs/decisions/a-stored-point-carries-its-time.md``.
 
     ``name`` defaults to the name carried inside the GPX (``<trk><name>``
     and friends) and is user-editable afterwards; it may be blank, in
@@ -116,7 +128,8 @@ class Route(BaseModel):
     ``started_at`` and ``finished_at`` are the first and last track
     point's own ``<time>``, and their span is the tour's **elapsed**
     time — a track paused for lunch or overnight counts the pause.
-    Moving time would need a timestamp on every stored point (SNOW-751).
+    Moving time is worked out from ``timing`` and the lifts, by the lifts
+    and stops work, not stored here.
     They are null on the same rule as ``ascent_m``: a planned ``<rte>``, a
     planning tool's export, and an unparseable series all mean "we don't
     know", never "instantaneous". The pair is read and validated
@@ -232,7 +245,19 @@ class Route(BaseModel):
     points = models.JSONField(
         help_text=(
             "The simplified track as [[lon, lat, ele], …] in GeoJSON axis "
-            "order. ele is metres, or null where the source had no <ele>."
+            "order. ele is metres, or null where the source had no <ele>. "
+            "A timed upload adds t, [lon, lat, ele, t]: the point's own "
+            "time in whole seconds since started_at (SNOW-751)."
+        ),
+    )
+    timing = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Pauses (2 minutes or more within 30 m) and signal gaps worked "
+            "out at upload from the full-resolution recording, as offsets "
+            "on the points' t (track/timing.py, SNOW-751). Null for an "
+            "untimed route."
         ),
     )
     crossed_regions = models.JSONField(

@@ -29,12 +29,17 @@ What the parser accepts, and why:
   Reporting zero climb for a file that simply never recorded elevation
   would state a fact we do not have. The two figures are always known or
   unknown together — they are read off the same series.
-* **Only the first and last ``<time>`` are read** (SNOW-750). A recorded
-  track carries one on every point; the span between the ends is the
-  route's elapsed time, and that is the whole of what the popup shows.
-  Per-point timing is a separate storage decision — see SNOW-751. A file
-  with no ``<time>``, an unparseable one, or a last-before-first pair
-  yields ``(None, None)``: unknown, on the same rule as elevation.
+* **Every point keeps its own ``<time>``, or none does** (SNOW-750,
+  SNOW-751). A recorded track carries one on every point: each stored
+  point becomes ``[lon, lat, ele, t]``, ``t`` whole seconds since the
+  first point, and the span between the ends is the route's elapsed time.
+  The pauses and signal gaps are worked out from the full-resolution
+  series before it is thinned (``track.timing.detect_pauses``), because
+  the file is not kept. One missing or unparseable ``<time>``, or a series
+  that runs backwards anywhere, makes the whole file untimed: three
+  ordinates, and no ``started_at``, ``finished_at`` or ``timing`` —
+  unknown, on the same rule as elevation. A fully timed ``<rte>`` is timed
+  like a ``<trk>``. See ``docs/decisions/a-stored-point-carries-its-time.md``.
 
 Parsing goes through ``defusedxml.ElementTree`` rather than the stdlib
 parser — the same choice, for the same reason, as the Météo-France DPBRA
@@ -49,13 +54,15 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from itertools import pairwise
+from typing import TYPE_CHECKING, Any
 
 from defusedxml.ElementTree import ParseError, fromstring
 from django.utils.dateparse import parse_datetime
 
 from apps.core.coordinates import InvalidCoordinatesError, validate_coordinates
 from track.geo import haversine_m
+from track.timing import detect_pauses
 
 if TYPE_CHECKING:
     # The ``Element`` type lives in the stdlib; defusedxml.fromstring returns
@@ -103,8 +110,9 @@ class ParsedRoute:
     Attributes:
         name: The name carried in the GPX, or "" when it names nothing.
         points: The simplified track, ``[[lon, lat, ele], …]`` in GeoJSON
-            axis order. ``ele`` is ``None`` where the source had no
-            ``<ele>``.
+            axis order, or ``[[lon, lat, ele, t], …]`` for a timed file,
+            ``t`` whole seconds since ``started_at``. ``ele`` is ``None``
+            where the source had no ``<ele>``.
         distance_m: Great-circle length of the **full-resolution** track.
         ascent_m: Total positive elevation gain over the full-resolution
             track, or ``None`` when the file carried no elevation at all.
@@ -128,6 +136,8 @@ class ParsedRoute:
             were skipped as too short to be a polyline.
         source_point_count: How many coordinates were read before
             simplification, so a caller can report what was thinned.
+        timing: The timing record (``track.timing.detect_pauses``) of the
+            full-resolution series, or ``None`` for an untimed file.
 
     """
 
@@ -143,6 +153,7 @@ class ParsedRoute:
     track_count: int
     source_point_count: int
     track_position: int = 1
+    timing: dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -290,34 +301,35 @@ def _point_time(element: "Element") -> datetime | None:
 
 def _track_span(
     point_elements: list["Element"],
-) -> tuple[datetime | None, datetime | None]:
-    """Return the ``(first, last)`` timestamps of a track, or ``(None, None)``.
+) -> tuple[datetime | None, datetime | None, list[int] | None]:
+    """Return a track's two ends and every point's offset, or all ``None``.
 
-    Only the two ends are read — the span between them is the elapsed
-    time, and nothing here needs the points in between (SNOW-751 is where
-    per-point timing gets argued).
-
-    Both ends must be present and in order. A file timed at one end only
-    cannot yield a duration, and a last-before-first pair is a corrupt or
-    hand-edited series whose "duration" would be negative; both answer
-    ``(None, None)`` rather than half a fact.
+    All or nothing (SNOW-751): every point must carry a parseable
+    ``<time>`` and the series must never run backwards. A file timed at
+    one end only cannot yield a duration, one timed with holes cannot
+    give every stored point its time, and a series that runs backwards is
+    corrupt or hand-edited; each answers ``(None, None, None)`` rather
+    than half a fact.
 
     Args:
         point_elements: The chosen track's point elements, in document
             order.
 
     Returns:
-        A ``(started_at, finished_at)`` pair, both tz-aware, or
-        ``(None, None)``.
+        A ``(started_at, finished_at, offsets)`` triple — both ends
+        tz-aware, ``offsets`` one whole number of seconds since
+        ``started_at`` per point — or ``(None, None, None)``.
 
     """
-    if not point_elements:
-        return None, None
-    started_at = _point_time(point_elements[0])
-    finished_at = _point_time(point_elements[-1])
-    if started_at is None or finished_at is None or finished_at < started_at:
-        return None, None
-    return started_at, finished_at
+    times = [_point_time(element) for element in point_elements]
+    known = [time for time in times if time is not None]
+    if not known or len(known) != len(times):
+        return None, None, None
+    if any(later < earlier for earlier, later in pairwise(known)):
+        return None, None, None
+    started_at = known[0]
+    offsets = [round((time - started_at).total_seconds()) for time in known]
+    return started_at, known[-1], offsets
 
 
 def _first_usable(candidates: list["Element"], point_tag: str) -> int | None:
@@ -472,7 +484,8 @@ def _bounds(points: list[list[float | None]]) -> list[float]:
     """Return the GeoJSON bbox of a stored point list.
 
     Args:
-        points: ``[lon, lat, ele]`` entries — the stored, simplified track.
+        points: ``[lon, lat, ele]`` or ``[lon, lat, ele, t]`` entries —
+            the stored, simplified track. Only the first two are read.
 
     Returns:
         ``[min_lon, min_lat, max_lon, max_lat]``.
@@ -488,9 +501,7 @@ def _bounds(points: list[list[float | None]]) -> list[float]:
 # ---------------------------------------------------------------------------
 
 
-def _stride_sample(
-    points: list[tuple[float, float, float | None]], limit: int
-) -> list[tuple[float, float, float | None]]:
+def _stride_sample[P: tuple[Any, ...]](points: list[P], limit: int) -> list[P]:
     """Thin a point list to at most ``limit`` entries by even sampling.
 
     The backstop behind ``_simplify``: crude, but it cannot fail to meet
@@ -498,7 +509,9 @@ def _stride_sample(
     finishes where the track did.
 
     Args:
-        points: ``(lon, lat, ele)`` triples in order.
+        points: ``(lon, lat, ele)`` triples, or ``(lon, lat, ele, t)``
+            for a timed track, in order. Every kept entry is returned
+            whole, so a point keeps its own ``t``.
         limit: Maximum number of points to return. Must be at least 2.
 
     Returns:
@@ -512,17 +525,49 @@ def _stride_sample(
     return sampled
 
 
-def _simplify(
-    points: list[tuple[float, float, float | None]],
-) -> list[tuple[float, float, float | None]]:
+def _survivors_by_index[P: tuple[Any, ...]](
+    coords: list[tuple[float, ...]], points: list[P]
+) -> list[P] | None:
+    """Return the originals the simplified vertices were, by their Z index.
+
+    Args:
+        coords: The simplified line's coordinates, ``(lon, lat, index)``.
+        points: The originals, in order.
+
+    Returns:
+        The surviving originals, or ``None`` when any vertex lacks a whole,
+        increasing, in-range index whose original has its coordinates.
+
+    """
+    survivors: list[P] = []
+    previous = -1
+    for coord in coords:
+        if len(coord) < 3 or not float(coord[2]).is_integer():
+            return None
+        index = int(coord[2])
+        if not previous < index < len(points):
+            return None
+        point = points[index]
+        if point[0] != coord[0] or point[1] != coord[1]:
+            return None
+        survivors.append(point)
+        previous = index
+    return survivors
+
+
+def _simplify[P: tuple[Any, ...]](points: list[P]) -> list[P]:
     """Reduce a track to at most ``MAX_POINTS`` coordinates.
 
     Uses shapely's Douglas-Peucker ``simplify`` over the (lon, lat) plane,
-    doubling the tolerance until the result fits the bound. Elevation is
-    deliberately kept out of the geometry handed to shapely and mapped back
-    afterwards by walking the surviving vertices against the originals in
-    order — Douglas-Peucker returns a subsequence of its input, so the walk
-    is exact and no Z-coordinate handling has to be assumed of GEOS.
+    doubling the tolerance until the result fits the bound. Elevation and
+    time are kept out of the geometry handed to shapely; each vertex's Z is
+    its own index instead, which GEOS carries through a 2D simplification,
+    so every survivor maps back to exactly the original entry it was,
+    recorded height and time and all — even in a run of identical fixes,
+    or where the track revisits a position exactly (SNOW-751). Should a
+    result ever come back without usable indices, the survivors are
+    matched by walking their coordinates against the originals in order
+    instead, as before; that walk takes the first equal coordinate.
 
     The shapely import is function-local, matching the convention documented
     in ``apps/regions/services/basemap_tiles.py``: shapely pulls in GEOS, and
@@ -530,7 +575,8 @@ def _simplify(
     import time.
 
     Args:
-        points: ``(lon, lat, ele)`` triples in order.
+        points: ``(lon, lat, ele)`` triples, or ``(lon, lat, ele, t)``
+            for a timed track, in order.
 
     Returns:
         The thinned track, or ``points`` unchanged when already within the
@@ -542,9 +588,11 @@ def _simplify(
     if len(points) <= MAX_POINTS:
         return points
 
-    line = LineString([(point[0], point[1]) for point in points])
+    line = LineString(
+        [(point[0], point[1], index) for index, point in enumerate(points)]
+    )
     tolerance = _INITIAL_TOLERANCE_DEG
-    coords: list[tuple[float, float]] = list(line.coords)
+    coords: list[tuple[float, ...]] = list(line.coords)
     for _ in range(_MAX_SIMPLIFY_ITERATIONS):
         coords = list(line.simplify(tolerance, preserve_topology=False).coords)
         if len(coords) <= MAX_POINTS:
@@ -560,14 +608,18 @@ def _simplify(
         )
         return _stride_sample(points, MAX_POINTS)
 
+    by_index = _survivors_by_index(coords, points)
+    if by_index is not None:
+        return by_index
+
     # Re-attach elevations: walk the surviving coordinates against the
     # originals, both in order. The bound check is a guard on the
     # subsequence assumption above, not an expected path — if GEOS ever
     # returned a vertex we did not give it, degrade to stride sampling
     # rather than fail a user's upload with an IndexError.
-    simplified: list[tuple[float, float, float | None]] = []
+    simplified: list[P] = []
     index = 0
-    for longitude, latitude in coords:
+    for longitude, latitude, *_ in coords:
         while index < len(points) and (
             points[index][0] != longitude or points[index][1] != latitude
         ):
@@ -615,11 +667,11 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
         raw: The raw bytes of the uploaded ``.gpx`` file.
 
     Returns:
-        A ``ParsedRoute``. ``distance_m``, ``ascent_m`` and ``descent_m``
-        are measured on the full-resolution track, and ``started_at`` /
-        ``finished_at`` are read from its two ends; ``points``,
-        ``point_count`` and ``bounds`` describe the simplified track that
-        will be stored.
+        A ``ParsedRoute``. ``distance_m``, ``ascent_m``, ``descent_m``
+        and ``timing`` are measured on the full-resolution track, and
+        ``started_at`` / ``finished_at`` are read from its two ends;
+        ``points``, ``point_count`` and ``bounds`` describe the simplified
+        track that will be stored.
 
     Raises:
         GPXParseError: When the bytes are not well-formed XML, are not a
@@ -652,13 +704,21 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
     # and the drop.
     distance_m = _total_distance_m(source_points)
     ascent_m, descent_m = _total_ascent_descent_m(source_points)
-    started_at, finished_at = _track_span(point_elements)
+    started_at, finished_at, offsets = _track_span(point_elements)
 
-    simplified = _simplify(source_points)
-    points: list[list[float | None]] = [
-        [longitude, latitude, elevation]
-        for longitude, latitude, elevation in simplified
-    ]
+    # SNOW-751: a timed file's points carry their own offset through
+    # simplification, and its pauses and gaps are read off the full
+    # series here, since nothing after this line can see it.
+    series: list[tuple[Any, ...]] = list(source_points)
+    timing: dict[str, Any] | None = None
+    if offsets is not None:
+        series = [
+            (*point, offset)
+            for point, offset in zip(source_points, offsets, strict=True)
+        ]
+        timing = detect_pauses(series)
+
+    points: list[list[float | None]] = [list(point) for point in _simplify(series)]
 
     name = track_name or _child_text_in_metadata(root)
     return ParsedRoute(
@@ -674,4 +734,5 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
         track_count=track_count,
         source_point_count=len(source_points),
         track_position=track_position,
+        timing=timing,
     )

@@ -37,6 +37,7 @@ from apps.trips.services.shares import mint_trip_share
 from apps.trips.services.slope import (
     _worker_sample_trip_slopes,
     enqueue_trip_slope_sampling,
+    inherited_record,
 )
 from apps.trips.views import _picker_payload, _trip_map_payload
 from tests.factories import RouteFactory, TripFactory, UserFactory
@@ -128,6 +129,36 @@ class TestTheSnapshotCarriesTheRecord:
 
         assert trip.slope_samples is not None
         assert trip.slope_samples["segments"][0]["angle_deg"] == 41.0
+
+
+@pytest.mark.django_db
+class TestInheritedRecord:
+    """A timed route's record still answers its time-free snapshot (SNOW-751)."""
+
+    def test_a_timed_route_hands_its_record_to_its_snapshot(self) -> None:
+        """The geometry match ignores ``t``."""
+        record = {**_record(), "heights": [1000.0, 1200.0]}
+        trip = TripFactory.create(points=MERIDIAN_TRACK)
+        route = trip.route
+        assert route is not None
+        route.points = [
+            [*point, index * 60] for index, point in enumerate(MERIDIAN_TRACK)
+        ]
+        route.slope_samples = record
+        route.save(update_fields=["points", "slope_samples"])
+
+        assert inherited_record(trip) == record
+
+    def test_a_moved_track_still_has_to_be_walked(self) -> None:
+        """A different line is still refused."""
+        trip = TripFactory.create(points=MERIDIAN_TRACK)
+        route = trip.route
+        assert route is not None
+        route.points = [[7.1, 46.0, 1000.0, 0], [7.1, 46.01, 1200.0, 60]]
+        route.slope_samples = {**_record(), "heights": [1000.0, 1200.0]}
+        route.save(update_fields=["points", "slope_samples"])
+
+        assert inherited_record(trip) is None
 
 
 @pytest.mark.django_db

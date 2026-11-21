@@ -236,7 +236,9 @@ def terrain_points(
     """
     stations = _stations(points, samples)
     if stations is None:
-        return [list(point) for point in points]
+        # Three ordinates even for a timed track (SNOW-751): the terrain
+        # track is geometry, and a ``t`` here would reach the render.
+        return [list(point[:3]) for point in points]
     heights = _rebased_heights(stations)
     vertex_distances = [
         station.distance_m for station in stations if station.vertex is not None

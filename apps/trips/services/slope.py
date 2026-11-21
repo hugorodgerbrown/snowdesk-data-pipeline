@@ -53,6 +53,7 @@ from apps.routes.services.slope_segments import (
 )
 from apps.routes.services.track_render import store_terrain
 from apps.trips.models import Trip
+from track.timing import same_geometry
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,9 @@ def inherited_record(trip: Trip) -> dict[str, Any] | None:
     route = trip.route
     if route is None or route.slope_samples is None:
         return None
-    if route.points != trip.points:
+    # SNOW-751: geometry only, so a timed route's record still answers
+    # its time-free snapshot.
+    if not same_geometry(route.points, trip.points):
         return None
     # A record the route itself has not brought up to date is not worth
     # inheriting: the trip would still be missing the key the backfill

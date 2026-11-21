@@ -259,6 +259,12 @@ class TestTerrainPoints:
         assert terrain_points(_TRACK, {"stride_m": SAMPLE_STRIDE_M}) == _TRACK
         assert terrain_points(_TRACK, None) == _TRACK
 
+    def test_the_fallback_emits_three_ordinates_for_a_timed_track(self) -> None:
+        """SNOW-751: a timed track's ``t`` never reaches the terrain track."""
+        timed = [[*point, index * 60] for index, point in enumerate(_TRACK)]
+        assert terrain_points(timed, None) == _TRACK
+        assert terrain_points(timed, {"stride_m": SAMPLE_STRIDE_M}) == _TRACK
+
     def test_a_record_of_all_null_heights_returns_the_track_unchanged(self) -> None:
         """Wholly outside the model's coverage is as good as no heights."""
         assert terrain_points(_TRACK, _record([None] * 5)) == _TRACK

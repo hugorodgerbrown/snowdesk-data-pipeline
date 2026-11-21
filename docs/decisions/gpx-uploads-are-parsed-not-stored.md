@@ -2,7 +2,7 @@
 name: gpx-uploads-are-parsed-not-stored
 description: Uploaded .gpx files are parsed into Route.points and discarded — no FileField, no MEDIA_ROOT, no object storage
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-21
 ---
 
 # GPX uploads are parsed, not stored (SNOW-685)
@@ -11,8 +11,10 @@ last-reviewed: 2026-10-01
 `apps.routes.services.gpx.parse_gpx`, and dropped. What persists is the
 derived `Route` row — the coordinate list in `points`, the derived
 `distance_m` / `ascent_m` / `descent_m` / `point_count` / `bounds`, the
-recording's two ends in `started_at` / `finished_at`, and the original
-filename as a label in `source_filename`. There is no `FileField` on
+recording's two ends in `started_at` / `finished_at`, each stored point's
+own time and the recording's pauses and signal gaps (`timing`) for a timed
+file since SNOW-751, and the original filename as a label in
+`source_filename`. There is no `FileField` on
 `Route` and no copy of the original anywhere.
 
 **Why.** Keeping the original file is not a small addition here — it is an
@@ -31,12 +33,15 @@ something needs it; nothing does.
 Nothing of consequence is lost. GPX is XML over a coordinate list, so a
 re-export from `points` reconstructs a usable file whenever one is wanted —
 the only casualties are the extension elements this parser already ignores
-(heart rate, cadence) and the per-point timestamps between the two ends,
-none of which any planned surface reads. SNOW-750 took the first and last
-`<time>` for the tour's elapsed duration precisely because they are cheap
-to keep and impossible to recover later; SNOW-751 is where keeping the
-whole series gets argued, and it will be a decision about `points`, not a
-reason to keep the file. The route the user sees drawn is `points`, not the upload,
+(heart rate, cadence) and the full-resolution detail that simplification
+drops. SNOW-750 took the first and last `<time>` for the tour's elapsed
+duration precisely because they are cheap to keep and impossible to
+recover later. SNOW-751 kept the rest of the timing the same way, as a
+decision about `points` and not a reason to keep the file: each stored
+point keeps its own `t`, and the pauses and signal gaps that only the full
+series shows are worked out at upload and stored in `Route.timing`
+([a-stored-point-carries-its-time.md](a-stored-point-carries-its-time.md)).
+The route the user sees drawn is `points`, not the upload,
 so the stored row is the authoritative artefact either way.
 
 The privacy arithmetic points the same way. A GPX track is location
@@ -60,8 +65,13 @@ the smaller the exposure. Simplification (see `MAX_POINTS` in
   null, and re-uploading is the only remedy.
   If that ever needs to change, retaining originals is the prerequisite,
   and that is the moment to add object storage.
-- Per-point timestamps, heart rate and other GPX extensions are gone at
-  ingest. A feature that needs them needs this decision revisited first.
+- Heart rate and other GPX extensions are gone at ingest, and so is any
+  timing finer than what SNOW-751 keeps: a timed route's stored points
+  carry their own times, and `timing` holds its pauses at the 30 m / 2 min
+  grain and its signal gaps. Pauses at a finer grain, and pace between
+  full-resolution fixes, cannot be recovered. A feature that needs them
+  needs this decision revisited first. Routes uploaded before SNOW-751
+  have no per-point time at all.
 - **The along-track gradient can be no better than `points`** (SNOW-1020,
   `track/terrain_detail.py`). The slope record's boundaries
   carry no elevation, so the gradient re-walks `points`; nothing finer

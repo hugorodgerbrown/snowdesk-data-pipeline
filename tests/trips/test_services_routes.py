@@ -19,12 +19,15 @@ the same assertions for create_route and claim_route_share — that module
 owns the grid fixture and the sample_slope patch the end-to-end path needs.
 
 already_saved:
+  matches a timed route against its trip's time-free copy (SNOW-751);
   False for a stranger's route and for an anonymous viewer;
   True once the geometry is on the caller's account, which is what makes a
     second save a no-op.
 """
 
 from __future__ import annotations
+
+import datetime
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
@@ -33,6 +36,7 @@ from django.test import override_settings
 from apps.routes.models import Route
 from apps.routes.services.routes import RouteLimitReached
 from apps.trips.services.routes import already_saved, save_trip_route
+from apps.trips.services.trips import create_trip
 from tests.factories import RouteFactory, TripFactory, UserFactory
 
 
@@ -165,6 +169,20 @@ class TestAlreadySaved:
         save_trip_route(UserFactory.create(), trip)
 
         assert already_saved(UserFactory.create(), trip) is False
+
+    def test_true_for_a_timed_route_and_its_trip_s_copy(self) -> None:
+        """SNOW-751: the snapshot drops ``t``, and the match ignores it."""
+        viewer = UserFactory.create()
+        route = RouteFactory.create(user=viewer, timed=True)
+        trip = create_trip(
+            viewer,
+            route_uuid=route.uuid,
+            date=datetime.date(2026, 3, 14),
+            start_time=datetime.time(7, 30),
+        )
+
+        assert trip.points != route.points
+        assert already_saved(viewer, trip) is True
 
     def test_a_different_track_does_not_match(self) -> None:
         """A route with the same point count but different points."""

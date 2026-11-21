@@ -81,6 +81,9 @@ class RouteAdmin(admin.ModelAdmin):
         "descent_m",
         "started_at",
         "finished_at",
+        # SNOW-751: worked out from a file that is not kept, so an edit
+        # here could never be checked against anything.
+        "timing",
         "point_count",
         "source_point_count",
         "bounds",

@@ -197,6 +197,9 @@ _COPIED_FIELDS = (
     "descent_m",
     "started_at",
     "finished_at",
+    # SNOW-751 (Hugo, 2026-11-20): a claimed copy carries the pauses, the
+    # same as the start time; ``points`` above already carries each ``t``.
+    "timing",
     "point_count",
     "bounds",
     # SNOW-910. Carried rather than re-sampled: the copy has the same

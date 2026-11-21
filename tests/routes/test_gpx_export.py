@@ -3,13 +3,15 @@ tests/routes/test_gpx_export.py — the stored-route GPX export (SNOW-988).
 
 Covers ``build_gpx`` and ``gpx_filename``: what the document says about
 itself, the three ways it differs from the upload, and that what comes out
-can be read straight back in by the project's own parser.
+can be read straight back in by the project's own parser. A timed route
+(SNOW-751) writes each point's own time and round-trips to the same
+offsets; an untimed one's export is pinned byte for byte.
 """
 
 from __future__ import annotations
 
 import datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -19,6 +21,35 @@ from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from tests.factories import DRIFTING_TRACK, RouteFactory, drifting_track_record
 
 pytestmark = pytest.mark.django_db
+
+# The export of the untimed route in ``test_an_untimed_route_s_export_is_
+# unchanged``, as ``build_gpx`` wrote it before SNOW-751.
+_UNTIMED_EXPORT = (
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    '<gpx version="1.1" creator="Snowdesk route export"\n'
+    '     xmlns="http://www.topografix.com/GPX/1/1"\n'
+    '     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"\n'
+    '     xsi:schemaLocation="http://www.topografix.com/GPX/1/1'
+    ' http://www.topografix.com/GPX/1/1/gpx.xsd">\n'
+    "  <metadata>\n"
+    "    <name>Col</name>\n"
+    "    <desc>Reconstituted from Snowdesk stored points (route "
+    "12345678-1234-5678-1234-567812345678). The uploaded file was parsed and "
+    "discarded at ingest; this is not it. 2 points, the source file's own "
+    "count — not simplified. Per-point timestamps are not stored and are "
+    "absent here.</desc>\n"
+    "    <time>2026-03-13T09:00:00Z</time>\n"
+    '    <bounds minlat="46.0" minlon="7.0" maxlat="46.01" maxlon="7.01"/>\n'
+    "  </metadata>\n"
+    "  <trk>\n"
+    "    <name>Col</name>\n"
+    "    <trkseg>\n"
+    '      <trkpt lat="46.000000" lon="7.000000"><ele>1000.0</ele></trkpt>\n'
+    '      <trkpt lat="46.010000" lon="7.010000"></trkpt>\n'
+    "    </trkseg>\n"
+    "  </trk>\n"
+    "</gpx>\n"
+)
 
 
 class TestBuildGpx:
@@ -37,7 +68,7 @@ class TestBuildGpx:
             assert returned[2] == pytest.approx(original[2], abs=0.1)
 
     def test_carries_no_per_point_timestamp(self) -> None:
-        """Per-point times were never stored, so none is invented."""
+        """An untimed route stores no per-point time, so none is invented."""
         route = RouteFactory.create(
             started_at=datetime.datetime(2026, 3, 13, 9, 41, 38, tzinfo=datetime.UTC),
             finished_at=datetime.datetime(2026, 3, 13, 14, 41, 35, tzinfo=datetime.UTC),
@@ -48,6 +79,46 @@ class TestBuildGpx:
         assert "<trkpt" in document
         assert "<time>" in document.split("</metadata>")[0]
         assert "<time>" not in document.split("</metadata>")[1]
+
+    def test_a_timed_route_writes_a_time_on_every_point(self) -> None:
+        """SNOW-751: ``started_at + t`` on each ``<trkpt>``."""
+        route = RouteFactory.create(timed=True)
+
+        track = build_gpx(route).split("</metadata>")[1]
+
+        assert track.count("<time>") == track.count("<trkpt") == 3
+
+    def test_a_timed_route_round_trips_to_the_same_offsets(self) -> None:
+        """Uploading the export again gives a timed route with the same ``t``."""
+        route = RouteFactory.create(timed=True)
+
+        parsed = parse_gpx(build_gpx(route).encode("utf-8"))
+
+        assert [point[3] for point in parsed.points] == [
+            point[3] for point in route.points
+        ]
+        assert parsed.timing is not None
+
+    def test_a_timed_route_does_not_say_its_times_are_absent(self) -> None:
+        """The untimed sentence would be false of it."""
+        route = RouteFactory.create(timed=True)
+
+        assert "Per-point timestamps are not stored" not in build_gpx(route)
+
+    def test_an_untimed_route_s_export_is_unchanged(self) -> None:
+        """Byte for byte what it was before SNOW-751."""
+        route = Route(
+            uuid=UUID("12345678-1234-5678-1234-567812345678"),
+            name="Col",
+            points=[[7.0, 46.0, 1000.0], [7.01, 46.01, None]],
+            point_count=2,
+            source_point_count=2,
+            bounds=[7.0, 46.0, 7.01, 46.01],
+            started_at=datetime.datetime(2026, 3, 13, 9, 0, tzinfo=datetime.UTC),
+            finished_at=datetime.datetime(2026, 3, 13, 11, 0, tzinfo=datetime.UTC),
+        )
+
+        assert build_gpx(route) == _UNTIMED_EXPORT
 
     def test_states_that_it_is_not_the_upload(self) -> None:
         """The description says so, so a travelling copy cannot mislead."""

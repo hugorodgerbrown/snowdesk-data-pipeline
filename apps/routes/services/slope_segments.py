@@ -49,6 +49,7 @@ from apps.core.command_tasks import (
 from apps.routes.models import Route
 from track.slope_samples import build_slope_samples as walk_slope_samples
 from track.terrain_grid import load_grid
+from track.timing import strip_time
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +69,12 @@ def build_slope_samples(
 ) -> dict[str, Any] | None:
     """Sample the terrain along a track, against this instance's tile origin.
 
+    The walk reads time-free points (SNOW-751), so a timed route samples
+    exactly as its untimed twin does.
+
     Args:
-        points: The stored track, as ``[lon, lat, ele]`` triples.
+        points: The stored track, as ``[lon, lat, ele]`` triples or
+            ``[lon, lat, ele, t]`` for a timed route.
         label: How the caller names this track in a log line.
 
     Returns:
@@ -77,7 +82,7 @@ def build_slope_samples(
 
     """
     return walk_slope_samples(
-        points, label, grid=load_grid(settings.TERRAIN_TILE_BASE_URL)
+        strip_time(points), label, grid=load_grid(settings.TERRAIN_TILE_BASE_URL)
     )
 
 
