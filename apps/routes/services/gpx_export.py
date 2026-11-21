@@ -248,8 +248,9 @@ def build_gpx(route: "Route") -> str:
         ele = point[2] if len(point) > 2 else None
         head = f'      <trkpt lat="{lat:.{_COORD_DP}f}" lon="{lon:.{_COORD_DP}f}">'
         body = "" if ele is None else f"<ele>{ele:.{_ELE_DP}f}</ele>"
-        if started_at is not None:
-            moment = started_at + timedelta(seconds=float(point[3]))  # type: ignore[arg-type]
+        offset = point[3] if len(point) > 3 else None
+        if started_at is not None and offset is not None:
+            moment = started_at + timedelta(seconds=float(offset))
             body += f"<time>{_timestamp(moment)}</time>"
         lines.append(f"{head}{body}</trkpt>")
 
