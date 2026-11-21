@@ -10,7 +10,7 @@ last-reviewed: 2026-11-21
 **Decision.** Edit route removes a route's start or its end in place: the
 same `Route` row, the same uuid, its trips and shares untouched. Before the
 first edit, `apps.routes.services.edits.snapshot` copies what the route was
-into `Route.original` — its points, figures, ends, bounds, crossed regions
+into `Route.original` — its points, figures, ends, timing, bounds, crossed regions
 and slope record — with `"v": 1` and a `"kept"` window of
 `[from_m, to_m]` in metres along the original's stored points. Every later
 edit is a cut of that original, never of the route as it now is
@@ -50,7 +50,16 @@ across edits.
 no editing of a trip's snapshot (a trip keeps what it copied). The GPX
 export says the route was edited and keeps the points it now has.
 
-**Per-point times (SNOW-751).** This lands before `Route.timing`. When it
-does, `snapshot` copies `timing`, a cut writes
-`rebase_timing(original["timing"], cut.t_from, cut.t_to)` and Restore puts
-the original's back; the code carries `# SNOW-751:` comments at each place.
+**Per-point times (SNOW-751).** A timed route keeps `t = 0` at
+`started_at` ([why](a-stored-point-carries-its-time.md)). A cut
+interpolates `t` at each end, re-bases the kept points so the first is
+0, and moves `started_at` and `finished_at` to the original's
+`started_at` plus the first and the last kept point's original `t`.
+`Route.timing` is cut to the same window and re-based
+(`track.trim.rebase_timing`): a pause or gap outside it is dropped, one
+crossing an edge is clipped, one clipped below the record's grain is
+dropped, and `paused_s` is summed again. The snapshot keeps the original
+`timing`, and Restore puts it back. The render, the wire and the walk read
+the line through `strip_time`, so the stale-walk guard compares with
+`same_geometry`. An exported GPX of an edited timed route writes the
+re-based times from the new `started_at`.
