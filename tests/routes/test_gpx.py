@@ -215,3 +215,88 @@ class TestVerbierDay:
         assert len(stops(parsed.timing, min_s=300)) == 11
         assert len(stops(parsed.timing, min_s=900)) == 6
         assert any(to - start == 403 for start, to in parsed.timing["gaps"])
+
+    def test_the_verbier_day_rode_four_lifts(self) -> None:
+        """Jumbo, Tortin, Chassoure and Lac des Vaux 1; nothing else (SNOW-994).
+
+        The Jumbo is the 403 s dropout; the midday climb on foot (about
+        0.1 m/s vertical) and every descent are the skier's own.
+        """
+        raw = dict(recording_documents())["verbier-lift-served-day.gpx"]
+        parsed = parse_gpx(raw)
+
+        assert parsed.timing is not None
+        rides = parsed.timing["lifts"]
+        assert [ride[:2] for ride in rides] == [
+            [972, 1375],
+            [19467, 20109],
+            [21313, 21718],
+            [22055, 22234],
+        ]
+        assert all(ride[2] is None for ride in rides)
+        assert parsed.timing["lifts_checked"] is False
+        # The ascent is the climb on foot alone; the rides' 1,800 m is not.
+        assert parsed.ascent_m == pytest.approx(765.0, abs=1)
+
+
+def _lift_gpx() -> bytes:
+    """Build a timed GPX: a stand, a 300 s chair up 300 m, a run back down.
+
+    Returns:
+        Raw GPX bytes, one fix a second.
+
+    """
+    fixes: list[tuple[float, float]] = []
+    north_m, ele = 0.0, 1500.0
+    for _ in range(60):
+        fixes.append((north_m, ele))
+    for _ in range(300):
+        north_m += 4.0
+        ele += 1.0
+        fixes.append((north_m, ele))
+    for _ in range(60):
+        fixes.append((north_m, ele))
+    for _ in range(150):
+        north_m -= 8.0
+        ele -= 2.0
+        fixes.append((north_m, ele))
+    metres_per_degree = 6_371_008.8 * math.pi / 180
+    points = "".join(
+        f'<trkpt lat="{46.0 + north / metres_per_degree:.7f}" lon="7.0">'
+        f"<ele>{height:.1f}</ele>{_stamp(offset)}</trkpt>"
+        for offset, (north, height) in enumerate(fixes)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">'
+        f"<trk><trkseg>{points}</trkseg></trk></gpx>"
+    ).encode()
+
+
+class TestLiftRides:
+    """SNOW-994: a ride is stored by time and its climb is not counted."""
+
+    def test_a_ride_is_stored_by_time_with_no_kind_yet(self) -> None:
+        """``[t_from, t_to, None]``, and the kind still to look up."""
+        parsed = parse_gpx(_lift_gpx())
+        assert parsed.timing is not None
+        assert parsed.timing["lifts"] == [[59, 359, None]]
+        assert parsed.timing["lifts_checked"] is False
+
+    def test_the_rides_climb_is_left_out_and_the_descent_kept(self) -> None:
+        """300 m up on the chair is not ascent; the 300 m run down is descent."""
+        parsed = parse_gpx(_lift_gpx())
+        assert parsed.ascent_m == pytest.approx(0.0, abs=0.5)
+        assert parsed.descent_m == pytest.approx(300.0, abs=0.5)
+
+    def test_a_track_with_no_ride_is_checked_already(self) -> None:
+        """Nothing to name, so nothing pending."""
+        parsed = parse_gpx(_fixture("timed_track.gpx"))
+        assert parsed.timing is not None
+        assert parsed.timing["lifts"] == []
+        assert parsed.timing["lifts_checked"] is True
+
+    def test_an_untimed_track_has_no_ride(self) -> None:
+        """No time, no timing record, no rides: the climb is all counted."""
+        parsed = parse_gpx(_fixture("single_track.gpx"))
+        assert parsed.timing is None
