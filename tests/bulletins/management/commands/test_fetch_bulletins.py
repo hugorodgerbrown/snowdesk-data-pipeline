@@ -31,6 +31,7 @@ import requests
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import RequestFactory, override_settings
+from freezegun import freeze_time
 
 from apps.bulletins.dev_views import slf_mirror
 from apps.bulletins.management.commands.fetch_bulletins import (
@@ -1401,10 +1402,16 @@ class TestFetchBulletinsPerRegionSlice:
         ).exists()
 
 
+# Midday UTC, far from either midnight: between 23:00 and 00:00 UTC the
+# Alps' date is already tomorrow, and the test below fails.
+_MIDDAY = "2026-11-22 12:00:00"
+
+
 @pytest.mark.django_db
 class TestFetchBulletinsMeteofranceRefusal:
     """A refused Météo-France massif fails alone, not the run (SNOW-1380)."""
 
+    @freeze_time(_MIDDAY)
     def test_a_refused_massif_fails_one_record_and_the_rest_are_fetched(
         self, settings: Any
     ) -> None:
