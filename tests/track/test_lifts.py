@@ -271,7 +271,7 @@ class TestAnchors:
 
         series, rides = seen[0]
         assert len(rides) == 4
-        by_time = {}
+        by_time: dict[int, list[Any]] = {}
         for fix in series:
             by_time.setdefault(int(fix[3]), fix)
         for t_from, t_to, lon_from, lat_from, lon_to, lat_to in rides:
@@ -406,7 +406,7 @@ class TestAnchoredMetres:
 
     def test_no_anchor_is_placed_by_time(self) -> None:
         """None interpolates the window's start."""
-        line = [[7.0, 46.0, 1000.0, 0], [7.0, 46.01, 1000.0, 100]]
+        line: list[list[Any]] = [[7.0, 46.0, 1000.0, 0], [7.0, 46.01, 1000.0, 100]]
         cumulative = cumulative_distances(line)
         assert anchored_metres(line, [0.0, 100.0], cumulative, 50, 50, None) == (
             pytest.approx(cumulative[-1] / 2)
@@ -414,7 +414,7 @@ class TestAnchoredMetres:
 
     def test_no_overlapping_segment_is_placed_by_time(self) -> None:
         """A window past the line's end clamps by time, whatever the anchor."""
-        line = [[7.0, 46.0, 1000.0, 0], [7.0, 46.01, 1000.0, 100]]
+        line: list[list[Any]] = [[7.0, 46.0, 1000.0, 0], [7.0, 46.01, 1000.0, 100]]
         cumulative = cumulative_distances(line)
         placed = anchored_metres(line, [0.0, 100.0], cumulative, 200, 200, (7.0, 46.0))
         assert placed == cumulative[-1]
