@@ -16,8 +16,10 @@ else. The day figures are the same sums over every climb, and every
 descent: total height over total moving time, not an average of the
 rows' speeds, so a two-minute climb weighs what two minutes do.
 
-A speed is None when it cannot be read: an untimed day, a row with no
-moving time, a climb with no height known, and any lift or stop row.
+A speed is None when it cannot be read: an untimed day, a row moving
+for less than ``MIN_MOVING_S`` (a few seconds of a fix's scatter would
+read as hundreds of metres an hour), a climb with no height known, and
+any lift or stop row.
 
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
@@ -31,6 +33,10 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _SECONDS_PER_HOUR = 3600
+
+#: The least moving time, seconds, a speed is read over: under a minute,
+#: a row is a few fixes, and their scatter is the speed.
+MIN_MOVING_S = 60
 
 # Decimal places a descent speed is kept to; an ascent speed is whole
 # metres an hour.
@@ -48,7 +54,7 @@ def _ascent_m_per_h(ascent_m: float | None, moving_s: float | None) -> float | N
         Whole metres an hour, or None.
 
     """
-    if ascent_m is None or not moving_s or moving_s <= 0:
+    if ascent_m is None or not moving_s or moving_s < MIN_MOVING_S:
         return None
     return float(round(ascent_m / moving_s * _SECONDS_PER_HOUR))
 
@@ -64,7 +70,7 @@ def _descent_km_per_h(distance_m: float | None, moving_s: float | None) -> float
         Kilometres an hour to one decimal place, or None.
 
     """
-    if distance_m is None or not moving_s or moving_s <= 0:
+    if distance_m is None or not moving_s or moving_s < MIN_MOVING_S:
         return None
     return round(
         distance_m / 1000 / (moving_s / _SECONDS_PER_HOUR), _KM_PER_H_PRECISION

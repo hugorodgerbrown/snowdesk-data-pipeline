@@ -2,7 +2,7 @@
 tests/track/test_speeds.py — Tests for track.speeds (SNOW-1545).
 
 A climb's ascent speed in vertical metres an hour and a descent's in km/h,
-both over moving time; the day's two figures as total height (or ground)
+both over moving time, and none under a minute of it; the day's two figures as total height (or ground)
 over total moving time; and None wherever a speed cannot be read — an
 untimed row, no moving time, no height, a lift or a stop.
 """
@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from track.speeds import day_speeds, row_speed
+from track.speeds import MIN_MOVING_S, day_speeds, row_speed
 
 
 def _row(kind: str, **figures: Any) -> dict[str, Any]:
@@ -51,6 +51,11 @@ class TestRowSpeed:
         """Untimed, or no time moving: nothing to divide by."""
         assert row_speed(_row("climb", ascent_m=200.0, moving_s=moving_s)) is None
         assert row_speed(_row("descent", distance_m=900.0, moving_s=moving_s)) is None
+
+    def test_under_a_minute_moving_has_none(self) -> None:
+        """A few seconds' scatter is not a speed; a minute is."""
+        assert row_speed(_row("climb", ascent_m=2.0, moving_s=MIN_MOVING_S - 1)) is None
+        assert row_speed(_row("climb", ascent_m=10.0, moving_s=MIN_MOVING_S)) == 600.0
 
     def test_a_climb_with_no_height_has_none(self) -> None:
         """A file with no heights has no ascent speed."""
