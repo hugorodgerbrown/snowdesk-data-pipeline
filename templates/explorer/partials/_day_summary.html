@@ -1,0 +1,72 @@
+{% load i18n humanize %}
+{% comment %}
+templates/explorer/partials/_day_summary.html — the GPX Explorer's "Your day"
+(SNOW-1545).
+
+What the day added up to, under the route's figures in the result's first
+card: on a recorded day, the lifts ridden and the height they did
+("4 lifts · 1,840 m by lift"), the total and moving time (the route panel's
+Time line, includes/_route_time_line.html, filled here on the server) and
+the two speeds, each over moving time (track/speeds.py). A file with no
+times gets one line saying a recording shows more, and nothing else.
+
+The figures are apps.explorer.services.analyse.Analysis.day's.
+
+Context:
+    timed : bool — whether the file carried times.
+    day   : dict, when timed — ``rides``, ``lift_gain_m``, ``total_hm`` and
+            ``moving_hm`` ({"hours", "minutes"}), ``ascent_m_per_h`` and
+            ``descent_km_per_h`` (each None when it cannot be read).
+{% endcomment %}
+<div class="mt-3 flex flex-col gap-1.5" data-explorer-day-summary data-testid="explorer-day-summary">
+    {% trans "Your day" as day_label %}
+    {% include "includes/_eyebrow.html" with tag="h3" text=day_label only %}
+    {% if timed %}
+        {% if day.rides %}
+            <p class="font-mono text-summary text-text-1" data-testid="explorer-day-lifts">
+                {% blocktrans trimmed count rides=day.rides with gain=day.lift_gain_m|intcomma %}
+                    {{ rides }} lift · {{ gain }} m by lift
+                {% plural %}
+                    {{ rides }} lifts · {{ gain }} m by lift
+                {% endblocktrans %}
+            </p>
+        {% endif %}
+        {% if day.total_hm %}
+            {% blocktrans trimmed with hours=day.total_hm.hours minutes=day.total_hm.minutes asvar day_total %}
+                {{ hours }}h{{ minutes }}m
+            {% endblocktrans %}
+            {% if day.moving_hm %}
+                {% blocktrans trimmed with hours=day.moving_hm.hours minutes=day.moving_hm.minutes asvar day_moving %}
+                    {{ hours }}h{{ minutes }}m
+                {% endblocktrans %}
+            {% else %}
+                {% blocktrans trimmed with hours=0 minutes="00" asvar day_moving %}
+                    {{ hours }}h{{ minutes }}m
+                {% endblocktrans %}
+            {% endif %}
+            {% include "includes/_route_time_line.html" with total=day_total moving=day_moving only %}
+        {% endif %}
+        {% if day.ascent_m_per_h is not None or day.descent_km_per_h is not None %}
+            <p class="font-mono text-summary text-text-1" data-testid="explorer-day-speeds">
+                {% if day.ascent_m_per_h is not None %}
+                    {% blocktrans trimmed with speed=day.ascent_m_per_h|floatformat:0|intcomma %}
+                        ↑ {{ speed }} m/h climbing
+                    {% endblocktrans %}
+                {% endif %}
+                {% if day.ascent_m_per_h is not None and day.descent_km_per_h is not None %}·{% endif %}
+                {% if day.descent_km_per_h is not None %}
+                    {% blocktrans trimmed with speed=day.descent_km_per_h|floatformat:0 %}
+                        ↓ {{ speed }} km/h descending
+                    {% endblocktrans %}
+                {% endif %}
+            </p>
+            <p class="text-meta text-text-3">
+                {% trans "Speeds are over moving time: stops and lifts are left out." %}
+            </p>
+        {% endif %}
+    {% else %}
+        <p class="text-summary text-text-2 leading-prose" data-testid="explorer-untimed-note">
+            {% trans "This file has no times, so it shows climbs and descents only. A recording from your watch or phone shows lifts, stops and speeds too." %}
+        </p>
+    {% endif %}
+</div>

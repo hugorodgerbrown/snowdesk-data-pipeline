@@ -594,6 +594,11 @@
      LIFT_COLOUR in static/js/route_lifts_core.js and
      route_drawing_core.js, for MapLibre. */
   --color-route-lift:         #0d9488;   /* teal-600                     */
+  /* A recorded day's stop (SNOW-1545): its swatch in the GPX Explorer's
+     breakdown and its ring on the explorer's map. Amber, apart from the
+     lift's teal, the climb's slate and the descent's fuchsia. Mirrored as
+     STOP_COLOUR in static/js/explorer_core.js, for MapLibre. */
+  --color-route-stop:         #d97706;   /* amber-600                    */
   --color-sac-climb:          #1d4ed8;   /* blue-700                     */
   --color-sac-descent:        #38bdf8;   /* sky-400                      */
   /* A route being edited (SNOW-1536): the part an edit removes, hatched
@@ -1794,6 +1799,17 @@ a.season-day:focus-visible {
    so the ride reads as the line the map draws it in. */
 .route-rail-lift { fill: var(--color-route-lift); fill-opacity: 0.35; }
 .route-rail-lift-outline { stroke: var(--color-route-lift); }
+/* SNOW-1545: the GPX Explorer's breakdown highlights one row's stretch on
+   the profile (route_profile.js `highlight`): a band in the text ink over
+   the leg fills, or, for a stop, its pause mark in the stop's amber (a
+   line at its place when the lane drew no mark). */
+.route-profile-highlight { fill: var(--color-text-1); fill-opacity: 0.18; }
+.route-profile-highlight-line { stroke: var(--color-route-stop); stroke-width: 2; }
+.route-profile-stop[data-active] {
+  background: var(--color-route-stop);
+  border-color: var(--color-route-stop);
+  transform: translate(-50%, -50%) scale(1.35);
+}
 /* An SAC tour not yet saved (SNOW-1307): the outline in SAC's blue, a
    climb filled deep blue and a descent sky blue, as the tour is drawn on
    the map. route_rail.js marks the panel `data-route-tour`. */

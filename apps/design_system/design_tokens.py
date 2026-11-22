@@ -60,6 +60,8 @@ from apps.design_system._component_fixtures import (
     DAY_STRIPS_VARIANTS,
     DAY_WINDOWS_VARIANTS,
     DOWNLOADS_INVENTORY_VARIANTS,
+    EXPLORER_DAY_SUMMARY_VARIANTS,
+    EXPLORER_LEG_LIST_VARIANTS,
     EYEBROW_VARIANTS,
     FAVOURITE_PROBLEM_VARIANTS,
     FORECAST_SOURCE_VARIANTS,
@@ -1067,6 +1069,9 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             # SNOW-994: a recorded route's lift ride — its line and
             # station rings on the map, its band on the profile.
             Token("--color-route-lift", "Route — lift ride", "#0d9488", None),
+            # SNOW-1545: a recorded day's stop — its swatch in the GPX
+            # Explorer's breakdown and its ring on the explorer's map.
+            Token("--color-route-stop", "Route — stop", "#d97706", None),
             # SNOW-1536: what an edit removes, on the profile and the map.
             Token("--color-route-cut", "Route edit — removed part", "#b42318", None),
             Token("--color-route-cut-bg", "Route edit — removed tint", "#fde8e6", None),
@@ -2225,6 +2230,44 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_route_time_line.html",
         variants=ROUTE_TIME_LINE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="explorer-day-summary",
+        label="GPX Explorer day summary",
+        description=(
+            "The GPX Explorer's 'Your day' (SNOW-1545), under the route's "
+            "figures in the result's first card: on a recorded day, the "
+            "lifts ridden and the height they did ('4 lifts · 1,840 m by "
+            "lift'), the route panel's Time line (total and moving) and the "
+            "day's two speeds, each over moving time — vertical metres an "
+            "hour climbing and km/h descending (track/speeds.py). A file "
+            "with no times shows one line saying a recording shows more."
+        ),
+        kind="components",
+        partial="explorer/partials/_day_summary.html",
+        variants=EXPLORER_DAY_SUMMARY_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="explorer-leg-list",
+        label="GPX Explorer breakdown",
+        description=(
+            "The GPX Explorer's day, row by row (SNOW-1545, "
+            "track/day_breakdown.py): 'Lift · 0h06m  1,520 → 2,210 m', "
+            "'Descent · 690 m  4.1 km · 0h07m · 34 km/h', 'Stop · 0h48m  at "
+            "2,730 m', 'Climb · 410 m  1h05m · 380 m/h'. A climb's and a "
+            "descent's time is its moving time, which its speed is read "
+            "over. Each row is a button (explorer/partials/_leg_row.html) "
+            "that highlights its stretch on the map and the profile; the "
+            "first six show and the rest open under '+ N more' with no "
+            "script. The swatches are the drawing's colours — lift teal, "
+            "climb slate, descent fuchsia, stop amber (--color-route-stop) "
+            "— and a key under the list names them."
+        ),
+        kind="components",
+        partial="explorer/partials/_leg_list.html",
+        variants=EXPLORER_LEG_LIST_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

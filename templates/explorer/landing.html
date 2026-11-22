@@ -20,6 +20,9 @@ keeps the file on the input after a drawn result, so that submit still has
 it. A failed hand-off re-renders this page with ``error_message`` in the
 result area.
 
+SNOW-1545: "No file? Try a day in Verbier" posts to ``partials/example/``,
+which answers the same result fragment for the canonical lift-served day.
+
 Every script the result needs is loaded here, deferred and in dependency
 order, rather than from the fragment: htmx does not run a swapped-in
 fragment's external scripts in order, and the map and profile modules read
@@ -125,6 +128,24 @@ Context:
                 {% trans "Reading your file…" %}
             </p>
         </form>
+        {# SNOW-1545: the example day, for a visitor with no file to hand: #}
+        {# the canonical Verbier recording, drawn as an upload is. Outside #}
+        {# the form, so it posts no file; the token rides in hx-headers.   #}
+        <p class="mx-auto mt-3 max-w-narrow text-center">
+            <button
+                type="button"
+                class="text-summary font-medium text-accent hover:underline"
+                hx-post="{% url 'example' %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-target="#explorer-result"
+                hx-swap="innerHTML"
+                hx-indicator="#explorer-indicator"
+                data-explorer-example
+                data-testid="explorer-example"
+            >
+                {% trans "No file? Try a day in Verbier →" %}
+            </button>
+        </p>
     </main>
     {% include "trips/partials/_trip_basemaps.html" %}
     {% include "includes/_route_profile_strings.html" %}
@@ -138,6 +159,8 @@ Context:
     <script defer src="{% static 'js/slope_classes_core.js' %}"></script>
     <script defer src="{% static 'js/route_slope_core.js' %}"></script>
     <script defer src="{% static 'js/route_legs_core.js' %}"></script>
+    {# SNOW-1545: the lift rides, on the map and the profile. #}
+    <script defer src="{% static 'js/route_lifts_core.js' %}"></script>
     <script defer src="{% static 'js/route_drawing_core.js' %}"></script>
     <script defer src="{% static 'js/basemap_style_core.js' %}"></script>
     <script defer src="{% static 'js/route_rail_core.js' %}"></script>

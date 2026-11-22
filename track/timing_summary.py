@@ -79,11 +79,13 @@ def _is_time(value: Any) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
-def _merged_s(spans: list[tuple[float, float]], start: float, end: float) -> float:
+def merged_s(spans: list[tuple[float, float]], start: float, end: float) -> float:
     """Return how many seconds a set of spans covers inside ``[start, end]``.
 
     Overlapping spans are merged first, so a second two spans share counts
-    once.
+    once. Public because ``track.day_breakdown`` (SNOW-1545) measures each
+    row's moving time with it, against the same spans the summary takes
+    off, so the rows' moving times add up to the summary's.
 
     Args:
         spans: ``(t_from, t_to)`` pairs, in any order.
@@ -139,7 +141,7 @@ def timing_summary(
         (float(span[0]), float(span[1]))
         for span in [*timing.get("pauses", []), *(timing.get("lifts") or [])]
     ]
-    moving_s = max(int(round(total_s - _merged_s(excluded, start, end))), 0)
+    moving_s = max(int(round(total_s - merged_s(excluded, start, end))), 0)
     cumulative = cumulative_distances([list(point) for point in points])
     return {
         "total_s": total_s,
