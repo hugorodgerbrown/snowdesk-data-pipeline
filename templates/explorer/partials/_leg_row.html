@@ -76,12 +76,22 @@ Context:
                         {{ speed }} km/h
                     {% endblocktrans %}
                 {% endif %}
-                {% if row.kind == "descent" or not row.moving_hm %}{{ leg_km }}{% endif %}
-                {% if row.moving_hm %}
-                    {% if row.kind == "descent" %}·{% endif %}
-                    {{ leg_moving }}
+                {% if row.moving_s is None %}
+                    {# Untimed: the distance alone. #}
+                    {{ leg_km }}
+                {% else %}
+                    {% if row.kind == "descent" %}{{ leg_km }} ·{% endif %}
+                    {# A stretch with no moving time to the minute — GPS drift #}
+                    {# inside a pause — reads "—", never "0h00m".              #}
+                    <span data-testid="explorer-leg-time">
+                        {% if row.moving_hm %}
+                            {{ leg_moving }}
+                        {% else %}
+                            &mdash;
+                        {% endif %}
+                    </span>
+                    {% if leg_speed %}· {{ leg_speed }}{% endif %}
                 {% endif %}
-                {% if leg_speed %}· {{ leg_speed }}{% endif %}
             {% endif %}
         </span>
     </button>

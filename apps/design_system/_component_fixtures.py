@@ -1356,6 +1356,7 @@ def _leg_row(kind: str, **figures: Any) -> dict[str, Any]:
         "ele_to": None,
         "duration_hm": None,
         "moving_hm": None,
+        "moving_s": None,
         "speed": None,
         **figures,
     }
@@ -1375,6 +1376,7 @@ _LEG_ROWS_RECORDED = (
         distance_km=4.1,
         descent_m=690.0,
         moving_hm={"hours": "0", "minutes": "07"},
+        moving_s=432,
         speed=34.2,
     ),
     _leg_row("stop", ele_from=2730, duration_hm={"hours": "0", "minutes": "48"}),
@@ -1384,13 +1386,17 @@ _LEG_ROWS_RECORDED = (
         distance_km=2.3,
         ascent_m=410.0,
         moving_hm={"hours": "1", "minutes": "05"},
+        moving_s=3900,
         speed=378.0,
     ),
+    # GPS drift inside a pause: length, but no moving minute — "—".
+    _leg_row("descent", distance_m=850.0, distance_km=0.9, descent_m=190.0, moving_s=0),
 )
 
 EXPLORER_LEG_LIST_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Recorded — a lift, a descent, a stop and a climb",
+        "caption": "Recorded — a lift, a descent, a stop, a climb, and a "
+        "descent with no moving time ('—')",
         "context": {"rows": _LEG_ROWS_RECORDED},
     },
     {

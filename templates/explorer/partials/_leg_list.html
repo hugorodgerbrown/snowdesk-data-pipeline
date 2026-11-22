@@ -11,7 +11,8 @@ The day, row by row, in the order it happened (track/day_breakdown.py):
   climb    "Climb · 410 m"          "1h05m · 380 m/h"
 
 A climb's and a descent's time is its MOVING time, which its speed is read
-over (track/speeds.py); a lift's and a stop's is its span. A file with no
+over (track/speeds.py), and "—" when it rounds to no minute (a stretch of
+GPS drift inside a pause); a lift's and a stop's is its span. A file with no
 times lists its climbs and descents with their distance alone.
 
 Each row is a button: static/js/explorer.js highlights its stretch on the

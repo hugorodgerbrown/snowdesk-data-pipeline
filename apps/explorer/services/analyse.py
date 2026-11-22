@@ -170,12 +170,17 @@ def _hm(seconds: int | None) -> dict[str, str] | None:
         seconds: The span, or None when unknown.
 
     Returns:
-        ``apps.core.durations.split_hours_minutes``'s answer.
+        ``apps.core.durations.split_hours_minutes``'s answer, and None for
+        a span that rounds to no minute: the breakdown shows "—" for it,
+        never "0h00m".
 
     """
     if seconds is None:
         return None
-    return split_hours_minutes(timedelta(seconds=seconds))
+    split = split_hours_minutes(timedelta(seconds=seconds))
+    if split == {"hours": "0", "minutes": "00"}:
+        return None
+    return split
 
 
 def _day(rows: list[dict[str, Any]], summary: dict[str, Any]) -> dict[str, Any]:

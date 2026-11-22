@@ -632,6 +632,35 @@ class TestDayBreakdown:
         assert kinds.count("lift") == 4
         assert "+ " in html and " more" in html
 
+    def test_a_row_with_length_but_no_time_reads_a_dash(self, explorer: Client) -> None:
+        """A stretch of drift inside a pause reads "—", never "0h00m"."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+
+        still = [
+            index
+            for index, row in enumerate(analysis.breakdown)
+            if row["kind"] in ("climb", "descent")
+            and row["distance_m"] > 0
+            and row["moving_s"] < 30
+        ]
+        assert still, "the Verbier day has a stretch with length but no time"
+        buttons = re.findall(r'data-leg-index="(\d+)".*?</button>', html, re.DOTALL)
+        assert len(buttons) == len(analysis.breakdown)
+        for index in still:
+            button = re.search(
+                rf'data-leg-index="{index}"(.*?)</button>', html, re.DOTALL
+            )
+            assert button is not None
+            time = re.search(
+                r'data-testid="explorer-leg-time">\s*(.*?)\s*</span>',
+                button.group(1),
+                re.DOTALL,
+            )
+            assert time is not None
+            assert time.group(1) == "&mdash;"
+        assert "0h00m" not in html
+
     def test_the_lift_drawing_loads_before_the_profile(self, explorer: Client) -> None:
         """route_lifts_core.js is read by the profile and the drawing."""
         html = explorer.get("/").content.decode()
