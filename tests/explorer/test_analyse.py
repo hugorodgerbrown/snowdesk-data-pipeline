@@ -3,7 +3,10 @@ tests/explorer/test_analyse.py — one GPX file analysed in memory (SNOW-1540).
 
 Covers ``apps/explorer/services/analyse.py``: the payload the explorer's map
 and profile draw, the supported-area flag, the parse error passed through,
-and that nothing is written. The terrain walk is patched to a recorded
+and that nothing is written. SNOW-1545: on the Verbier day, the lift
+rides and the timing summary on the Feature, the day breakdown's four
+lift rows, and moving time agreeing with the summary; an untimed file
+carrying none of the timed keys. The terrain walk is patched to a recorded
 slope record where a test needs one; otherwise the autouse
 ``_no_live_terrain_origin`` fixture makes it answer None, as it does
 outside the terrain model's coverage.
@@ -20,9 +23,10 @@ import pytest
 from apps.explorer.services.analyse import analyse_gpx, outside_supported_area
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
 from apps.routes.models import Route
-from apps.routes.services.canonical import CANONICAL_DIR
-from apps.routes.services.gpx import GPXParseError
+from apps.routes.services.canonical import CANONICAL_DIR, recording_documents
+from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.trips.models import Trip
+from track.timing_summary import timing_summary
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
 _SAMPLES = "apps.explorer.services.analyse.build_slope_samples"
@@ -145,6 +149,90 @@ class TestAnalyseGpx:
 
         assert Route.objects.count() == 0
         assert Trip.objects.count() == 0
+
+
+@pytest.fixture(scope="module")
+def verbier_gpx() -> bytes:
+    """Return the canonical lift-served day's GPX bytes."""
+    return dict(recording_documents())["verbier-lift-served-day.gpx"]
+
+
+class TestDayBreakdown:
+    """SNOW-1545: lifts, climbs, descents and stops, with speeds."""
+
+    def test_the_feature_carries_the_rides_and_the_summary(
+        self, verbier_gpx: bytes
+    ) -> None:
+        """The shared profile draws the lifts and the stop marks from these."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        properties = analysis.payload["route"]["properties"]
+        assert len(properties["lift_ranges"]) == 4
+        assert len(properties["timing_summary"]["stops"]) == 9
+
+    def test_four_lift_rows(self, verbier_gpx: bytes) -> None:
+        """Each of the day's four rides is one lift row."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        kinds = [row["kind"] for row in analysis.breakdown]
+        assert kinds.count("lift") == 4
+        assert analysis.day is not None
+        assert analysis.day["rides"] == 4
+        assert analysis.timed is True
+        assert analysis.payload["timed"] is True
+
+    def test_moving_time_equals_the_timing_summary(self, verbier_gpx: bytes) -> None:
+        """The rows' moving times add up to the summary's, and so do totals."""
+        analysis = analyse_gpx(verbier_gpx)
+        parsed = parse_gpx(verbier_gpx)
+        summary = timing_summary(parsed.points, parsed.timing)
+
+        assert summary is not None
+        rows = analysis.breakdown
+        assert sum(row["moving_s"] for row in rows) == summary["moving_s"]
+        assert sum(row["duration_s"] for row in rows) == summary["total_s"]
+        assert analysis.day is not None
+        assert analysis.day["moving_hm"] == {"hours": "3", "minutes": "36"}
+        assert analysis.day["total_hm"] == {"hours": "7", "minutes": "42"}
+
+    def test_the_day_has_its_speeds_and_lift_gain(self, verbier_gpx: bytes) -> None:
+        """Both speeds read, and the lifts' height is reported apart."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert analysis.day is not None
+        assert analysis.day["ascent_m_per_h"] > 0
+        assert analysis.day["descent_km_per_h"] > 0
+        assert analysis.day["lift_gain_m"] > 1000
+        climbs = [row for row in analysis.breakdown if row["kind"] == "climb"]
+        assert any(row["speed"] for row in climbs)
+
+    def test_the_payload_rows_carry_the_highlight_indices(
+        self, verbier_gpx: bytes
+    ) -> None:
+        """Each wire row has its two index pairs; a stop its place too."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        wire = analysis.payload["breakdown"]
+        assert len(wire) == len(analysis.breakdown)
+        for row in wire:
+            assert {"kind", "from", "to", "point_from", "point_to"} <= set(row)
+        stop = next(row for row in wire if row["kind"] == "stop")
+        assert {"lon", "lat", "along_m"} <= set(stop)
+        assert "moving_s" not in stop
+
+    def test_an_untimed_file_carries_no_timed_keys(self) -> None:
+        """No times: no rides, no summary, rows from the legs with no time."""
+        analysis = analyse_gpx(_gpx("single_track.gpx"))
+
+        properties = analysis.payload["route"]["properties"]
+        assert "lift_ranges" not in properties
+        assert "timing_summary" not in properties
+        assert analysis.timed is False
+        assert analysis.payload["timed"] is False
+        assert analysis.day is None
+        assert analysis.breakdown
+        assert {row["kind"] for row in analysis.breakdown} <= {"climb", "descent"}
+        assert all(row["duration_s"] is None for row in analysis.breakdown)
 
 
 class TestOutsideSupportedArea:
