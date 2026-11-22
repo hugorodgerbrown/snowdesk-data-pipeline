@@ -59,14 +59,26 @@
  * that jsdom cannot import, and an off-by-one in an octant or band boundary
  * would paint the wrong slopes without any error anywhere.
  *
- * Reads `self.pwaSlopeClassesCore` at parse time, so
- * slope_classes_core.js must load first.
+ * Reads `self.pwaSlopeClassesCore` and `self.pwaTerrainCoverage` at parse
+ * time, so slope_classes_core.js and terrain_coverage.js must load first.
+ *
+ * COVERAGE (SNOW-1459). The class tiles reach the Alps beyond Switzerland,
+ * cut from our Mapterhorn copy wherever a national survey exists. Where
+ * they reach is terrain_coverage.js's OUTLINE, a polygon: `coversPoint` and
+ * `tileInCoverage` test it, so a 204 inside it (ground only the 30 m global
+ * model covers, never shown as gentle ground) is hatched and one outside it
+ * is nothing. COVERAGE_BOUNDS is the outline's bbox, for where a box is the
+ * right tool: a MapLibre source's `bounds` and a cheap prefilter.
+ * SWISS_BOUNDS is swissALTI3D's own box, for what has not widened: where
+ * 3D opens without the beyond-Switzerland flag, and the elevation tiles a
+ * download pins.
  *
  * Every function here is pure.
  *
  * Exports (frozen `self.pwaTerrainFilterCore`):
  *
- *   OCTANTS / MIN_ZOOM / DRAW_MIN_ZOOM / MAX_ZOOM / TILE_SIZE / COVERAGE_BOUNDS
+ *   OCTANTS / MIN_ZOOM / DRAW_MIN_ZOOM / MAX_ZOOM / TILE_SIZE
+ *   COVERAGE_BOUNDS / SWISS_BOUNDS
  *   SLOPE_LADDER / ELEVATION_STEP_M / ELEVATION_MAX_M / B_LEVEL / B_NODATA
  *   PALETTE_INDEX / PALETTE / HATCH_PERIOD / HATCH_WIDTH / PROTOCOL
  *   MODES / SLOPE_PALETTE_INDEX / SLOPE_PALETTE / SLOPE_RASTER_ALPHA
@@ -156,13 +168,48 @@
   const DRAW_MIN_ZOOM = 11;
 
   /**
-   * The tileset's coverage, `[west, south, east, north]` — the bbox the
-   * snowdesk-tiles build lists swissALTI3D squares over, which its cutter
-   * writes unchanged as `terrain-class/v1/tiles.json` `bounds`. It keeps
-   * MapLibre from requesting tiles outside the survey and drives the sheet's
-   * "outside coverage" line.
+   * swissALTI3D's bbox, `[west, south, east, north]` — the box the
+   * snowdesk-tiles build lists swissALTI3D squares over, and until SNOW-1459
+   * the class tiles' whole coverage. It still bounds what has not widened:
+   * where 3D opens without the beyond-Switzerland flag, and the elevation
+   * tiles a download pins. bin/build-terrain-coverage restates it.
    */
-  const COVERAGE_BOUNDS = Object.freeze([5.9503666, 45.7213375, 10.4998461, 47.8216742]);
+  const SWISS_BOUNDS = Object.freeze([5.9503666, 45.7213375, 10.4998461, 47.8216742]);
+
+  /**
+   * The class tiles' coverage outline (SNOW-1459): terrain_coverage.js's
+   * polygons, each outer ring first and its holes after.
+   *
+   * @type {ReadonlyArray<ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>>>}
+   */
+  const OUTLINE = self.pwaTerrainCoverage.OUTLINE;
+
+  /**
+   * The outline's bbox, `[west, south, east, north]`. It keeps MapLibre
+   * from requesting tiles nowhere near the survey, and prefilters the
+   * polygon test; the polygon decides.
+   */
+  const COVERAGE_BOUNDS = self.pwaTerrainCoverage.OUTLINE_BBOX;
+
+  /**
+   * Each outline polygon's outer-ring bbox, so a point tests only the
+   * polygons whose box holds it.
+   *
+   * @type {ReadonlyArray<ReadonlyArray<number>>}
+   */
+  const OUTLINE_BOXES = Object.freeze(OUTLINE.map((polygon) => {
+    let west = Infinity;
+    let south = Infinity;
+    let east = -Infinity;
+    let north = -Infinity;
+    for (const [lng, lat] of polygon[0]) {
+      if (lng < west) west = lng;
+      if (lng > east) east = lng;
+      if (lat < south) south = lat;
+      if (lat > north) north = lat;
+    }
+    return Object.freeze([west, south, east, north]);
+  }));
 
   /** The slope thresholds a reader can pick, in degrees. */
   const SLOPE_LADDER = Object.freeze([30, 35, 40, 45, 50]);
@@ -580,7 +627,29 @@
   }
 
   /**
-   * Whether a point falls inside the tileset's coverage, edges included.
+   * Even-odd: whether a point is inside one closed ring.
+   *
+   * @param {ReadonlyArray<ReadonlyArray<number>>} ring
+   * @param {number} x Longitude.
+   * @param {number} y Latitude.
+   * @returns {boolean}
+   */
+  function inRing(ring, x, y) {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const xi = ring[i][0];
+      const yi = ring[i][1];
+      const xj = ring[j][0];
+      const yj = ring[j][1];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  /**
+   * Whether a point falls inside the class tiles' coverage outline
+   * (SNOW-1459): inside an outer ring and none of its holes. The bbox
+   * prefilter turns away most of the map at four comparisons.
    *
    * @param {number} lng Longitude in degrees.
    * @param {number} lat Latitude in degrees.
@@ -589,12 +658,28 @@
   function coversPoint(lng, lat) {
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false;
     const [west, south, east, north] = COVERAGE_BOUNDS;
-    return lng >= west && lng <= east && lat >= south && lat <= north;
+    if (lng < west || lng > east || lat < south || lat > north) return false;
+    for (let i = 0; i < OUTLINE.length; i += 1) {
+      const box = OUTLINE_BOXES[i];
+      if (lng < box[0] || lng > box[2] || lat < box[1] || lat > box[3]) continue;
+      const [outer, ...holes] = OUTLINE[i];
+      if (inRing(outer, lng, lat) && !holes.some((hole) => inRing(hole, lng, lat))) return true;
+    }
+    return false;
   }
 
+  /** Tiles already answered, by `z/x/y`; downloads ask thousands at once. */
+  const tileCoverage = new Map();
+  const TILE_COVERAGE_LIMIT = 65536;
+
   /**
-   * Whether a tile's centre falls inside the coverage — the test for
-   * whether a 204 means "no data here" (hatched) or "outside the survey".
+   * Whether a tile's centre falls inside the coverage outline — the test
+   * for whether a 204 means "no data here" (hatched) or "outside the
+   * survey", and for which class tiles a download prices and pins. The
+   * outline beyond Switzerland is a union of z12 tiles, so for the z12–14
+   * class tiles the centre decides exactly what an overlap test would,
+   * without a tile that merely touches the edge counting. Remembered per
+   * tile, since a download walks the same tiles more than once.
    *
    * @param {number} z Zoom.
    * @param {number} x Column.
@@ -602,10 +687,16 @@
    * @returns {boolean}
    */
   function tileInCoverage(z, x, y) {
+    const key = z + '/' + x + '/' + y;
+    const known = tileCoverage.get(key);
+    if (known !== undefined) return known;
     const n = 2 ** z;
     const lng = ((x + 0.5) / n) * 360 - 180;
     const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n))) * 180) / Math.PI;
-    return coversPoint(lng, lat);
+    const covered = coversPoint(lng, lat);
+    if (tileCoverage.size >= TILE_COVERAGE_LIMIT) tileCoverage.clear();
+    tileCoverage.set(key, covered);
+    return covered;
   }
 
   /**
@@ -870,6 +961,7 @@
     MAX_ZOOM: MAX_ZOOM,
     TILE_SIZE: TILE_SIZE,
     COVERAGE_BOUNDS: COVERAGE_BOUNDS,
+    SWISS_BOUNDS: SWISS_BOUNDS,
     SLOPE_LADDER: SLOPE_LADDER,
     ELEVATION_STEP_M: ELEVATION_STEP_M,
     ELEVATION_MAX_M: ELEVATION_MAX_M,

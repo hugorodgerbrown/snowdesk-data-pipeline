@@ -20,6 +20,7 @@ let core;
 
 beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   core = self.pwaTerrainFilterCore;
 });
@@ -227,7 +228,7 @@ describe('availability', () => {
   });
 
   it('says out of coverage before it says zoom in', () => {
-    expect(core.availability({ zoom: 8, lng: 11.87, lat: 47.17 })).toBe('out-of-coverage');
+    expect(core.availability({ zoom: 8, lng: 0.0, lat: 42.7 })).toBe('out-of-coverage'); // Pyrenees
     expect(core.availability({ zoom: 14, lng: 9.19, lat: 45.46 })).toBe('out-of-coverage'); // Milan
   });
 
@@ -236,8 +237,85 @@ describe('availability', () => {
   });
 
   it('tells a covered tile from one outside', () => {
+    expect(core.tileInCoverage(12, 2130, 1455)).toBe(true); // Verbier
+    expect(core.tileInCoverage(12, 2200, 1455)).toBe(true); // the Carnic Alps
+    expect(core.tileInCoverage(12, 2152, 1466)).toBe(false); // Milan
+  });
+});
+
+// SNOW-1459: the class tiles reach the Alps beyond Switzerland, as an
+// outline (terrain_coverage.js), not a box.
+describe('the coverage outline', () => {
+  /** The z12 tile under a point. */
+  const tileAt = (lng, lat, z = 12) => {
+    const n = 2 ** z;
+    const rad = (lat * Math.PI) / 180;
+    return [
+      z,
+      Math.floor(((lng + 180) / 360) * n),
+      Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n),
+    ];
+  };
+
+  it.each([
+    ['the Zillertal', 11.87, 47.17],
+    ['the Dolomites', 11.85, 46.5],
+    ['Chamonix', 6.87, 45.92],
+    ['Malbun, Liechtenstein', 9.61, 47.1],
+    ['the Zugspitze, Bavarian Alps', 10.985, 47.421],
+    ['Verbier', 7.23, 46.1],
+  ])('covers %s', (_name, lng, lat) => {
+    expect(core.coversPoint(lng, lat)).toBe(true);
+    expect(core.tileInCoverage(...tileAt(lng, lat))).toBe(true);
+    expect(core.tileInCoverage(...tileAt(lng, lat, 14))).toBe(true);
+  });
+
+  it.each([
+    ['the Pyrenees', 0.0, 42.7],
+    ['Corsica', 9.0, 42.2],
+  ])('leaves out %s', (_name, lng, lat) => {
+    expect(core.coversPoint(lng, lat)).toBe(false);
+    expect(core.tileInCoverage(...tileAt(lng, lat))).toBe(false);
+  });
+
+  it('is decided by the outline inside its bbox, not by the bbox', () => {
+    const [west, south, east, north] = core.COVERAGE_BOUNDS;
+    expect(9.19 > west && 9.19 < east && 45.46 > south && 45.46 < north).toBe(true);
+    expect(core.coversPoint(9.19, 45.46)).toBe(false); // Milan, in the Po valley
+  });
+
+  it('keeps the bbox as the outline\'s own', () => {
+    expect(core.COVERAGE_BOUNDS).toEqual(self.pwaTerrainCoverage.OUTLINE_BBOX);
+    for (const polygon of self.pwaTerrainCoverage.OUTLINE) {
+      for (const ring of polygon) {
+        expect(ring[0]).toEqual(ring[ring.length - 1]);
+        for (const [lng, lat] of ring) {
+          expect(lng).toBeGreaterThanOrEqual(core.COVERAGE_BOUNDS[0]);
+          expect(lat).toBeGreaterThanOrEqual(core.COVERAGE_BOUNDS[1]);
+          expect(lng).toBeLessThanOrEqual(core.COVERAGE_BOUNDS[2]);
+          expect(lat).toBeLessThanOrEqual(core.COVERAGE_BOUNDS[3]);
+        }
+      }
+    }
+  });
+
+  it('keeps swissALTI3D\'s box as SWISS_BOUNDS, and holds all of it', () => {
+    expect(core.SWISS_BOUNDS).toEqual([5.9503666, 45.7213375, 10.4998461, 47.8216742]);
+    const [west, south, east, north] = core.SWISS_BOUNDS;
+    const inset = 1e-3;
+    for (const [lng, lat] of [
+      [west + inset, south + inset], [east - inset, south + inset],
+      [east - inset, north - inset], [west + inset, north - inset],
+    ]) {
+      expect(core.coversPoint(lng, lat)).toBe(true);
+    }
+  });
+
+  it('answers a tile the same way the second time', () => {
+    expect(core.tileInCoverage(12, 2152, 1466)).toBe(false);
+    expect(core.tileInCoverage(12, 2152, 1466)).toBe(false);
     expect(core.tileInCoverage(12, 2130, 1455)).toBe(true);
-    expect(core.tileInCoverage(12, 2200, 1455)).toBe(false);
+    expect(core.tileInCoverage(12, 2130, 1455)).toBe(true);
   });
 });
 

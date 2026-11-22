@@ -22,6 +22,7 @@ let core;
 
 beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   classes = self.pwaSlopeClassesCore;
   core = self.pwaTerrainFilterCore;

@@ -111,6 +111,11 @@ map_viewport_core.js
 # contiguous run (test_bundle_scripts_are_contiguous).
 slope_classes_core.js
 
+# SNOW-1459: where the class tiles reach (window.pwaTerrainCoverage), a
+# generated outline (bin/build-terrain-coverage). terrain_filter_core.js
+# reads it at parse time, so it loads first.
+terrain_coverage.js
+
 # SNOW-978: the terrain filter's pure half (window.pwaTerrainFilterCore)
 # — the class-tile pixel contract, the classifier and painter, the
 # filter's storage shape and its summary in words. map.js reads it from

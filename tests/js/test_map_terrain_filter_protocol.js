@@ -21,9 +21,11 @@ import { loadMapBundle } from './_load_map_bundle.js';
 
 const TILE_URL = 'https://tiles.example.invalid/terrain-class/v1/{z}/{x}/{y}.png';
 const REGIONS_GEOJSON = { type: 'FeatureCollection', features: [] };
-// Inside COVERAGE_BOUNDS (Verbier), and well east of it.
+// Inside the coverage outline (Verbier), and outside it though inside its
+// bbox (Milan, in the Po valley; SNOW-1459 took the Carnic Alps' 2200/1455
+// inside).
 const COVERED = 'terrainfilter://12/2130/1455?v=ff-30---';
-const UNCOVERED = 'terrainfilter://12/2200/1455?v=ff-30---';
+const UNCOVERED = 'terrainfilter://12/2152/1466?v=ff-30---';
 
 const protocols = {};
 /** What the next class-tile fetch does: a status, or 'reject'. */
@@ -168,6 +170,7 @@ beforeAll(async () => {
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   loadMapBundle();
   // The first switch-on installs the layer, which registers the protocol.

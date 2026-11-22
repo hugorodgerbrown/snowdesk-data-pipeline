@@ -20,7 +20,7 @@
  *     connection, no route being drawn, a centre inside the elevation's
  *     coverage and a zoom of at least MIN_ZOOM. The coverage is passed in,
  *     never copied here, so there is one source of it: terrain_filter_core's
- *     COVERAGE_BOUNDS box, or, with the map_beyond_switzerland flag
+ *     SWISS_BOUNDS box, or, with the map_beyond_switzerland flag
  *     (SNOW-1460), beyond_switzerland_core's ALPINE_GATE ring, which
  *     map_beyond_switzerland.js hands the 3-D view. Offline (SNOW-1453), a downloaded area
  *     whose elevation tiles are pinned stands in for the connection: the

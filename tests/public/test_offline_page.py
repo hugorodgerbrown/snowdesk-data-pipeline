@@ -349,11 +349,16 @@ class TestTerrainClassTiles:
         for name in (
             "basemap_download_core",
             "slope_classes_core",
+            "terrain_coverage",
             "terrain_filter_core",
         ):
             assert f"js/{name}" in html
-        # slope_classes_core.js is read by terrain_filter_core.js at parse time.
+        # slope_classes_core.js and (SNOW-1459) terrain_coverage.js are read
+        # by terrain_filter_core.js at parse time.
         assert html.index("js/slope_classes_core") < html.index(
+            "js/terrain_filter_core"
+        )
+        assert html.index("js/terrain_coverage") < html.index(
             "js/terrain_filter_core"
         )
 

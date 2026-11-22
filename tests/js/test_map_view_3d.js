@@ -42,6 +42,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/slope_classes_core.js';
+import '../../static/js/terrain_coverage.js';
 import '../../static/js/terrain_filter_core.js';
 import '../../static/js/map_view_core.js';
 import '../../static/js/map_3d_core.js';
