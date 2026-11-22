@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
-from django.test import RequestFactory, override_settings
+from django.test import Client, RequestFactory, override_settings
 
 from apps.explorer.middleware import (
     EXPLORER_URLCONF,
@@ -55,6 +55,23 @@ class TestExplorerHostMiddleware:
         request = _run(RequestFactory(HTTP_HOST="snowdesk.example.test").get("/"))
 
         assert not hasattr(request, "urlconf")
+
+    @_HOSTS
+    def test_health_checks_keep_the_root_urlconf_on_the_explorer_host(
+        self,
+    ) -> None:
+        """/livez and /healthz resolve on ROOT_URLCONF, whatever the host."""
+        for path in settings.HEALTH_CHECK_PATHS:
+            request = _run(RequestFactory(HTTP_HOST="gpx.example.test").get(path))
+
+            assert not hasattr(request, "urlconf"), path
+
+    @_HOSTS
+    def test_livez_answers_200_on_the_explorer_host(self, client: Client) -> None:
+        """The whole stack serves /livez on the explorer host, as Render probes it."""
+        response = client.get("/livez", HTTP_HOST="gpx.example.test")
+
+        assert response.status_code == 200
 
     @override_settings(EXPLORER_HOST="")
     def test_empty_explorer_host_is_a_no_op(self) -> None:

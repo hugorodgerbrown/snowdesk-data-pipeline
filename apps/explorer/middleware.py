@@ -12,6 +12,12 @@ It sits before ``CommonMiddleware`` in ``MIDDLEWARE``: that is the first
 middleware that does URL-dependent work (the ``APPEND_SLASH`` check reads
 ``request.urlconf``), so the swap has to have happened by then. See
 docs/decisions/the-explorer-is-a-host-routed-app.md.
+
+The health-check paths (``settings.HEALTH_CHECK_PATHS``: ``/livez`` and
+``/healthz``) are never swapped, whatever the host. Render probes a new
+instance before it takes traffic, and release 78's first production deploy
+failed because that probe resolved against the explorer's URL conf, which
+has no ``/livez``, and got a 404.
 """
 
 from __future__ import annotations
@@ -72,6 +78,8 @@ class ExplorerHostMiddleware:
             The response from the rest of the chain.
 
         """
-        if is_explorer_host(request):
+        if request.path_info not in settings.HEALTH_CHECK_PATHS and is_explorer_host(
+            request
+        ):
             request.urlconf = EXPLORER_URLCONF
         return self.get_response(request)
