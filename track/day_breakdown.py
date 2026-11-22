@@ -602,7 +602,7 @@ def _moving_pieces(
         moved = time_at(clock[0], clock[1], cut)
         times.append(day.when_moved(moved, (times[-1], span_t[1])))
     times.append(span_t[1])
-    rows = []
+    rows: list[dict[str, Any]] = []
     if from_m >= to_m and span_t[1] <= span_t[0]:
         # No ground and no time: nothing happened between the two events.
         return rows
