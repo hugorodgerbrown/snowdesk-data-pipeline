@@ -219,8 +219,14 @@ in addition to the shared map assets.
         <script defer src="{% static 'js/map_3d_notice.js' %}"></script>
         {# SNOW-1466: a 3D fly-past, stepped frame by frame by              #}
         {# bin/record-3d-flyby for the promo video. Shows nothing by itself. #}
+        {# SNOW-1549: played live by ?fly=verbier, on the play core's clock. #}
         <script defer src="{% static 'js/map_3d_flight_core.js' %}"></script>
-        <script defer src="{% static 'js/map_3d_flight.js' %}"></script>
+        <script defer src="{% static 'js/map_3d_flight_play_core.js' %}"></script>
+        <script
+            defer
+            src="{% static 'js/map_3d_flight.js' %}"
+            data-fly-verbier="{% static 'flyby/verbier-lift-served-day.geojson' %}"
+        ></script>
     {% endif %}
     {# SNOW-1460: the winter map past the Swiss border, in 2D and 3D, for a #}
     {# reader in map_beyond_switzerland. Outside the map bundle, so a reader #}
