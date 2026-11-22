@@ -2,7 +2,7 @@
 name: slope-layer-is-painted-from-our-class-tiles
 description: Slope layer = terrain filter slope mode (SLOPE_PALETTE, slope_classes_core.js) on class tiles; replaces SLOPE_TILE_URL raster
 status: current
-last-reviewed: 2026-10-16
+last-reviewed: 2026-11-22
 ---
 
 # The slope layer is painted from our terrain-class tiles
@@ -77,11 +77,15 @@ metadata does not state one.
 
 - **None of our shading below z12.** swisstopo's raster drew from z0; ours
   is blank zoomed out, and the sheet says zoom in.
-- **Narrower coverage.** Our tiles cover Switzerland only
-  (5.95–10.50°E, the class tileset's `COVERAGE_BOUNDS`); swisstopo's
-  covered 5.14–11.48°E, 45.40–48.23°N, across parts of five countries.
-  Inside our rectangle but outside Switzerland the ground is hatched as no
-  data.
+- **Narrower coverage, at first.** Our tiles covered Switzerland only
+  (5.95–10.50°E, swissALTI3D's box); swisstopo's covered 5.14–11.48°E,
+  45.40–48.23°N, across parts of five countries. Inside our rectangle but
+  outside Switzerland the ground was hatched as no data. Since SNOW-1459
+  they cover the Alps, cut from our Mapterhorn copy wherever a national
+  survey exists
+  ([steep-terrain-beyond-switzerland-is-cut-from-our-mapterhorn-copy.md](steep-terrain-beyond-switzerland-is-cut-from-our-mapterhorn-copy.md)),
+  and the coverage is an outline (`static/js/terrain_coverage.js`), not a
+  rectangle.
 - **Heavier downloads.** Class tiles are opaque PNGs with data in every
   pixel. Over Verbier (z12/2130/1455, z13/4260/2911, z14/8521/5822) ours
   measured 156, 133 and 100 kB against swisstopo's 20, 13 and 4.5 kB,

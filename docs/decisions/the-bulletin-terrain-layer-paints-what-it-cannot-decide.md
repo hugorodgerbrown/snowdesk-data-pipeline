@@ -2,7 +2,7 @@
 name: the-bulletin-terrain-layer-paints-what-it-cannot-decide
 description: Problem terrain states, undescribed ground clear, Bulletin opacity step; Sync with map terrain, Steep terrain first; /api/problem-terrain/
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-22
 ---
 
 # The problem-terrain layer paints what it cannot decide
@@ -150,9 +150,11 @@ choropleth shows as ever (z12 until 15 Nov 2026, below).
 - **Offline** the feed is not precached: the browser's HTTP cache holds a
   day already viewed, and nothing else. Adding it to the service worker is
   a follow-up.
-- Switzerland only (the tiles are swissALTI3D); outside it, and while
-  `TERRAIN_CLASS_TILE_URL` is unset, the sheet draws no switch. SNOW-693
-  would widen it.
+- Switzerland only (`TERRAIN_COUNTRIES`: the rules read are the SLF's);
+  outside it, and while `TERRAIN_CLASS_TILE_URL` is unset, the sheet draws
+  no switch. The class tiles reach the Alps since SNOW-1459, so widening
+  this layer needs only ALBINA's and Météo-France's rules, a ticket of its
+  own.
 - It models no runout and is not a hazard map; the help topic
   (`#help-topic-bulletin-terrain`) says so.
 - The whole map and a layers-menu control synced to the sheet's switch,
