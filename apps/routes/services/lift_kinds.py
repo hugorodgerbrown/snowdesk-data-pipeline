@@ -12,7 +12,9 @@ stations and names the lift whose line ends at both.
 
 ## The match
 
-A station is where the stored track was at the ride's start and end
+A station is the ride's stored anchor for that end, the first or last
+fix on the lift (SNOW-1546); for a ride stored before anchors, or an end
+a trim cut, it is where the stored track was at that end's time
 (``track.lifts.position_at``). A lift line matches when one of its ends
 lies within ``STATION_MATCH_M`` of each station, in either order (a lift
 ridden down is the same lift). A tile draws a long lift past its edge,
@@ -61,7 +63,7 @@ from django_tasks import task
 from apps.core.command_tasks import back_off, backing_off, calls_outside, wait_for_slot
 from apps.routes.models import Route
 from track.geo import haversine_m
-from track.lifts import position_at
+from track.lifts import position_at, station_anchor
 
 logger = logging.getLogger(__name__)
 
@@ -533,6 +535,11 @@ def named_timing(
 ) -> dict[str, Any] | None:
     """Return a timing record with each ride's kind named, and checked.
 
+    Each station is the ride's stored anchor for that end (SNOW-1546), or
+    where the stored track was at that end's time when it has none
+    (``track.lifts.position_at``). The ride is kept whole; only its kind
+    is written.
+
     Args:
         points: The stored timed track the record's times are on.
         timing: The record.
@@ -547,10 +554,12 @@ def named_timing(
         return timing
     lifts: list[list[Any]] = []
     for ride in timing.get("lifts") or []:
-        bottom = position_at(points or [], ride[0])
-        top = position_at(points or [], ride[1])
+        bottom = station_anchor(ride, top=False) or position_at(points or [], ride[0])
+        top = station_anchor(ride, top=True) or position_at(points or [], ride[1])
         kind = lookup.kind(bottom, top) if bottom and top else None
-        lifts.append([ride[0], ride[1], kind])
+        # Only the kind is replaced: the station anchors (SNOW-1546) stay,
+        # so the stored record, ``original`` and the render keep them.
+        lifts.append([ride[0], ride[1], kind, *ride[3:]])
     return {**timing, "lifts": lifts, "lifts_checked": True}
 
 

@@ -6,13 +6,18 @@ plain series, a cable car is 640 m of ascent the skier never made, so a
 recorded route quotes a climb several times what was walked or skinned.
 This module finds the rides once, at upload, from the full-resolution
 timed series (the file is not kept, so nothing later can), and answers
-them by TIME:
+them by TIME, with the two stations' positions:
 
-``[[t_from, t_to], …]`` — seconds since the route's ``started_at``, the
-same base as the timing record's pauses (``track.timing``), so a ride
-survives the point thinning, a trim (``track.trim.rebase_timing``) and a
-re-render untouched. The ingest stores each as ``[t_from, t_to, kind]``
-in ``Route.timing["lifts"]``; the kind is named later, from the map
+``[[t_from, t_to, lon_from, lat_from, lon_to, lat_to], …]`` — seconds
+since the route's ``started_at``, the same base as the timing record's
+pauses (``track.timing``), so a ride survives the point thinning, a trim
+(``track.trim.rebase_timing``) and a re-render untouched; and the first
+and last fix on the lift (SNOW-1546), its stations, which the thinning
+would otherwise lose. The ingest stores each as
+``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]`` in
+``Route.timing["lifts"]`` — the anchors after ``kind``, so a reader of
+the first three is unchanged, and a ride stored before SNOW-1546 is
+``[t_from, t_to, kind]`` alone. The kind is named later, from the map
 (``apps.routes.services.lift_kinds``).
 
 ## What a ride is
@@ -48,14 +53,19 @@ rides, and the midday climb on foot (0.1 m/s vertical) is not one.
 
 ## Into metres
 
-``ride_ranges_m`` maps rides onto a stored track by interpolating their
-times along it, in the sampler's own along-track metres
-(``track.slope_samples.cumulative_distances``), so a ride lands on the
-same ground the profile, the terrain walk and a trim measure in.
-``within_ride`` is the ingest's test for a climb pair inside a ride, and
-``position_at`` where a ride's stations are, for the kind lookup.
-``metres_at`` is the one time-to-metres rule; ``track.timing_summary``
-falls back to it for a stop no stored segment's time overlaps (SNOW-1537).
+``ride_ranges_m`` maps rides onto a stored track in the sampler's own
+along-track metres (``track.slope_samples.cumulative_distances``), so a
+ride lands on the same ground the profile, the terrain walk and a trim
+measure in. Each end is placed by its station anchor, projected onto the
+stored segments whose time span holds that end's time
+(``anchored_metres``, SNOW-1546): a thinned line keeps one point at the
+start of a station wait and the next up the cable, so interpolating the
+ride's time between them would start the ride mid-wait. An end with no
+anchor falls back to its time. ``within_ride`` is the ingest's test for a
+climb pair inside a ride, and ``position_at`` where a stored track was at
+a time, for the kind lookup of a ride with no anchors. ``metres_at`` is
+the one time-to-metres rule; ``anchored_metres`` is the one projection,
+which ``track.timing_summary`` uses for a stop (SNOW-1537).
 
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
@@ -394,7 +404,7 @@ def _is_ride(fixes: list[Point], cumulative: list[float], run: list[int]) -> boo
     )
 
 
-def detect_lifts(points: Sequence[Point]) -> list[list[int]]:
+def detect_lifts(points: Sequence[Point]) -> list[list[Any]]:
     """Return the lift rides on one full-resolution timed track.
 
     Args:
@@ -402,8 +412,10 @@ def detect_lifts(points: Sequence[Point]) -> list[list[int]]:
             whole seconds since the first fix and never decreasing.
 
     Returns:
-        ``[[t_from, t_to], …]`` in order, station to station; empty when
-        the track rode nothing.
+        ``[[t_from, t_to, lon_from, lat_from, lon_to, lat_to], …]`` in
+        order, station to station: the times and positions of the first
+        and last fix on the lift (SNOW-1546); empty when the track rode
+        nothing.
 
     """
     fixes = _one_per_second(points)
@@ -413,11 +425,22 @@ def detect_lifts(points: Sequence[Point]) -> list[list[int]]:
     runs = _merged(
         fixes, cumulative, _trimmed(fixes, _runs(_lift_steps(fixes, cumulative)))
     )
-    return [
-        [int(fixes[run[0]][3]), int(fixes[run[1]][3])]
-        for run in runs
-        if _is_ride(fixes, cumulative, run)
-    ]
+    rides: list[list[Any]] = []
+    for run in runs:
+        if not _is_ride(fixes, cumulative, run):
+            continue
+        bottom, top = fixes[run[0]], fixes[run[1]]
+        rides.append(
+            [
+                int(bottom[3]),
+                int(top[3]),
+                float(bottom[0]),
+                float(bottom[1]),
+                float(top[0]),
+                float(top[1]),
+            ]
+        )
+    return rides
 
 
 def within_ride(lifts: Sequence[Sequence[Any]], t_from: float, t_to: float) -> bool:
@@ -463,16 +486,127 @@ def metres_at(times: list[float], cumulative: list[float], t: float) -> float:
     return cumulative[before] + fraction * (cumulative[after] - cumulative[before])
 
 
+def _foot(
+    anchor: tuple[float, float], first: Point, second: Point
+) -> tuple[float, float]:
+    """Return where ``anchor`` falls on one stored segment, and how far off.
+
+    Measured on a local plane at the segment's latitude (longitude scaled
+    by its cosine), which over a stored segment's length is exact to well
+    under a metre.
+
+    Args:
+        anchor: ``(lon, lat)``.
+        first: The segment's start, ``[lon, lat, …]``.
+        second: Its end.
+
+    Returns:
+        ``(share, distance²)``: the foot's share of the segment, clamped to
+        0..1, and the squared plane distance to it, for comparing segments.
+
+    """
+    scale = math.cos(math.radians(float(first[1])))
+    ax, ay = float(first[0]) * scale, float(first[1])
+    bx, by = float(second[0]) * scale, float(second[1])
+    px, py = anchor[0] * scale, anchor[1]
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    share = 0.0 if length2 <= 0 else ((px - ax) * dx + (py - ay) * dy) / length2
+    share = min(max(share, 0.0), 1.0)
+    fx, fy = ax + share * dx, ay + share * dy
+    return share, (px - fx) ** 2 + (py - fy) ** 2
+
+
+def anchored_metres(
+    points: Sequence[Point],
+    times: list[float],
+    cumulative: list[float],
+    t_from: float,
+    t_to: float,
+    anchor: tuple[float, float] | None,
+) -> float:
+    """Return where an anchor lies along the stored line, held to its time.
+
+    The anchor is projected onto the nearest stored segment among those
+    whose time span overlaps ``[t_from, t_to]`` (inclusive), so a line that
+    passes the same spot twice places it on the leg it belongs to. With no
+    anchor, or no segment overlapping, ``t_from`` is interpolated
+    (``metres_at``). A stop (``track.timing_summary``, SNOW-1537) passes its
+    pause's span and first fix; a ride's end (``ride_ranges_m``, SNOW-1546)
+    passes ``[t, t]`` and its station.
+
+    Args:
+        points: The stored track, ``[lon, lat, …]``.
+        times: Each point's ``t``, never decreasing.
+        cumulative: Each point's along-track distance.
+        t_from: The window's start, seconds.
+        t_to: Its end.
+        anchor: ``(lon, lat)``, or None to place by time alone.
+
+    Returns:
+        Metres along the line.
+
+    """
+    if anchor is None:
+        return metres_at(times, cumulative, t_from)
+    best: tuple[float, float] | None = None
+    for index in range(len(points) - 1):
+        if times[index] > t_to or times[index + 1] < t_from:
+            continue
+        share, off = _foot(anchor, points[index], points[index + 1])
+        if best is None or off < best[1]:
+            span = cumulative[index + 1] - cumulative[index]
+            best = (cumulative[index] + share * span, off)
+    if best is None:
+        return metres_at(times, cumulative, t_from)
+    return best[0]
+
+
+def station_anchor(ride: Sequence[Any], *, top: bool) -> tuple[float, float] | None:
+    """Return one of a stored ride's station anchors (SNOW-1546), or None.
+
+    Public because the lift-kind lookup (``apps.routes.services.lift_kinds``)
+    reads its stations from the same anchors ``ride_ranges_m`` places by.
+
+    Args:
+        ride: ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]``,
+            or a ride from before SNOW-1546, ``[t_from, t_to, kind]``.
+        top: True for the top station (the ride's end), False for the
+            bottom (its start).
+
+    Returns:
+        ``(lon, lat)``; None when the ride holds no anchors, or a trim cut
+        that end (``track.trim.rebase_timing`` writes None there).
+
+    """
+    lon_index = 5 if top else 3
+    if len(ride) <= lon_index + 1:
+        return None
+    lon, lat = ride[lon_index], ride[lon_index + 1]
+    if not (_is_number(lon) and _is_number(lat)):
+        return None
+    return float(lon), float(lat)
+
+
 def ride_ranges_m(
     points: Sequence[Point], lifts: Sequence[Sequence[Any]] | None
 ) -> list[dict[str, Any]]:
     """Return rides as along-track metres on a stored timed track.
 
+    Each end is placed at its station: the anchor projected onto the
+    stored segments whose time span holds that end's time
+    (``anchored_metres``, window ``[t, t]``), because a thinned line keeps
+    one point at the start of a station wait and the next up the cable,
+    and interpolating the ride's time between them lands mid-wait. An end
+    with no anchor (a ride stored before SNOW-1546, or an end a trim cut)
+    falls back to its time (``metres_at``).
+
     Args:
         points: The stored track, ``[lon, lat, ele, t]``. An untimed track
             has nowhere to place a time, and answers no range.
-        lifts: The timing record's ``lifts``, ``[t_from, t_to, kind]``, or
-            None.
+        lifts: The timing record's ``lifts``,
+            ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]``
+            (or the first three alone), or None.
 
     Returns:
         ``[{"from_m", "to_m", "kind", "duration_s"}, …]`` in order. A ride
@@ -487,8 +621,24 @@ def ride_ranges_m(
     cumulative = cumulative_distances([list(point) for point in points])
     ranges: list[dict[str, Any]] = []
     for ride in lifts:
-        from_m = round(metres_at(times, cumulative, ride[0]), _METRE_PRECISION)
-        to_m = round(metres_at(times, cumulative, ride[1]), _METRE_PRECISION)
+        t_from, t_to = float(ride[0]), float(ride[1])
+        from_m = round(
+            anchored_metres(
+                points,
+                times,
+                cumulative,
+                t_from,
+                t_from,
+                station_anchor(ride, top=False),
+            ),
+            _METRE_PRECISION,
+        )
+        to_m = round(
+            anchored_metres(
+                points, times, cumulative, t_to, t_to, station_anchor(ride, top=True)
+            ),
+            _METRE_PRECISION,
+        )
         if to_m <= from_m:
             continue
         ranges.append(
@@ -507,7 +657,7 @@ def position_at(points: Sequence[Point], t: float) -> tuple[float, float] | None
 
     Linear between the two stored points either side, as ``ride_ranges_m``
     places a time; clamped to the track's ends. What the lift-kind lookup
-    reads a ride's two stations from.
+    reads a ride's stations from when the ride holds no anchors.
 
     Args:
         points: The stored track, ``[lon, lat, ele, t]``.

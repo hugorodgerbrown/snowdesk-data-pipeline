@@ -57,6 +57,9 @@ _PRECISION = (6, 6, 1)
 # that point rather than interpolated beside it. Stored coordinates hold six
 # decimals (about 0.1 m), so anything closer is the same place.
 _ON_VERTEX_M = 0.05
+# A stored ride with its station anchors (SNOW-1546):
+# ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]``.
+_RIDE_LEN_ANCHORED = 7
 
 
 class TrimError(ValueError):
@@ -261,7 +264,11 @@ def rebase_timing(
     ``lifts`` (SNOW-994), ``[t_from, t_to, kind]``, is clipped and
     re-based the same way and keeps its kind; a ride is dropped only when
     none of it lies in the window. A record from before it, with no
-    ``lifts`` key, stays without one.
+    ``lifts`` key, stays without one. A ride's station anchors
+    (SNOW-1546), ``[…, kind, lon_from, lat_from, lon_to, lat_to]``, are
+    kept for an end the window does not cut; a cut end is no longer at a
+    station, so its pair becomes None and ``track.lifts.ride_ranges_m``
+    places that end by time. A ride without anchors stays three items.
 
     A clipped entry must still be one at the record's own grain: a pause
     clipped below ``grain["pause_s"]``, or a gap to ``grain["gap_s"]`` or
@@ -309,8 +316,41 @@ def rebase_timing(
         # SNOW-994: a ride is clipped like a pause, keeping its kind, and
         # dropped only when nothing of it is left: the part on the kept
         # stretch was still ridden.
-        rebased["lifts"] = clipped(timing["lifts"], shortest_s=0, strictly=False)
+        # SNOW-1546: and loses the station anchor of an end the window cuts.
+        rebased["lifts"] = _rebased_lifts(timing["lifts"], t_from, t_to)
     return rebased
+
+
+def _rebased_lifts(rides: Any, t_from: int, t_to: int) -> list[list[Any]]:
+    """Return a record's rides clipped and re-based to ``[t_from, t_to]``.
+
+    The pause rule with no shortest length: a ride is dropped only when
+    none of it lies in the window. A ride holding station anchors
+    (SNOW-1546) keeps the anchor of each end the window leaves alone; a cut
+    end is no longer at a station, so its ``lon, lat`` become None.
+
+    Args:
+        rides: The record's ``lifts``.
+        t_from: The window's start, in the record's own seconds.
+        t_to: Its end.
+
+    Returns:
+        The rides left, in order.
+
+    """
+    kept: list[list[Any]] = []
+    for ride in rides or []:
+        start, end = max(int(ride[0]), t_from), min(int(ride[1]), t_to)
+        if end <= start:
+            continue
+        clipped = [start - t_from, end - t_from, *ride[2:]]
+        if len(clipped) >= _RIDE_LEN_ANCHORED:
+            if int(ride[0]) < t_from:
+                clipped[3] = clipped[4] = None
+            if int(ride[1]) > t_to:
+                clipped[5] = clipped[6] = None
+        kept.append(clipped)
+    return kept
 
 
 def cut_profile(
