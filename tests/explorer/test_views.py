@@ -17,9 +17,11 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
@@ -438,6 +440,119 @@ class TestResultLayout:
         assert "md:grid-cols-[minmax(0,1fr)_20rem]" in html
 
 
+def _csp_sources(response: Any, directive: str) -> set[str]:
+    """Return one directive's sources from the response's CSP headers."""
+    sources: set[str] = set()
+    for header in ("Content-Security-Policy", "Content-Security-Policy-Report-Only"):
+        for chunk in str(response.headers.get(header, "")).split(";"):
+            name, _, values = chunk.strip().partition(" ")
+            if name == directive:
+                sources |= set(values.split())
+    return sources
+
+
+@pytest.mark.django_db
+class TestThreeD:
+    """SNOW-1543: the explorer's map in 3D, for everyone, with no flag."""
+
+    def test_the_landing_page_loads_the_3d_view(self, explorer: Client) -> None:
+        """The shared cores, the compass and the runner load before explorer.js."""
+        html = explorer.get("/").content.decode()
+
+        explorer_at = html.index("js/explorer.js")
+        for script in (
+            "map_view_core.js",
+            "map_3d_core.js",
+            "map_3d_terrain.js",
+            "map_compass.js",
+            "explorer_3d.js",
+        ):
+            assert f"js/{script}" in html, script
+            assert html.index(f"js/{script}") < explorer_at, script
+        assert html.index("js/map_3d_core.js") < html.index("js/map_3d_terrain.js")
+        assert html.index("js/map_3d_terrain.js") < html.index("js/explorer_3d.js")
+        assert "js/map_view_3d.js" not in html
+        assert "js/map_sheet.js" not in html
+
+    def test_the_landing_page_loads_the_shared_controls_css_alone(
+        self, explorer: Client
+    ) -> None:
+        """The switch's look comes from map_view_controls.css, not map.css."""
+        html = explorer.get("/").content.decode()
+
+        assert "css/map_view_controls.css" in html
+        assert "css/map.css" not in html
+
+    def test_the_landing_page_carries_the_3d_lines(self, explorer: Client) -> None:
+        """The 3D lines are in the strings template, in /map/'s words."""
+        html = explorer.get("/").content.decode()
+        strings = re.search(
+            r'<template id="explorer-3d-strings-template">(.*?)</template>',
+            html,
+            re.DOTALL,
+        )
+        assert strings is not None
+        body = strings.group(1)
+        for key, text in (
+            ("why-zoom", "Zoom in to see 3D"),
+            ("why-device", "3D is not available on this device"),
+            ("zoom-floor", "3D stops here. Switch to 2D to zoom out."),
+            ("slow-prompt", "3D is running slowly here"),
+            ("switch-2d", "Switch to 2D"),
+            ("keep-3d", "Keep 3D"),
+            ("left-webgl", "The map's graphics reset, so it is flat again."),
+        ):
+            assert f'data-string="{key}">{text}</span>' in body, key
+
+    def test_the_csp_lets_the_elevation_tiles_in(self, explorer: Client) -> None:
+        """The DEM origin is in connect-src on the explorer's page."""
+        response = explorer.get("/")
+
+        assert django_settings.MAP_3D_DEM_TILE_ORIGIN in _csp_sources(
+            response, "connect-src"
+        )
+
+    @override_flag("map_3d", active=False)
+    @override_flag("map_beyond_switzerland", active=False)
+    def test_the_result_has_the_switch_and_the_compass(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """An anonymous visitor's result has the switch, the compass and the toast."""
+        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        controls = re.search(
+            r"<div[^>]*data-explorer-map-controls[^>]*>(.*?)</div>\s*<div[^>]*data-explorer-profile",
+            html,
+            re.DOTALL,
+        )
+        assert controls is not None
+        assert re.search(r"<div[^>]*data-explorer-map-controls[^>]*\bhidden\b", html)
+        body = controls.group(1)
+        assert 'id="map-view-toggle"' in body
+        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in body
+        assert 'aria-pressed="false"' in body
+        assert 'class="map-control-group"' in body
+        assert 'id="map-compass"' in body
+        assert 'id="explorer-3d-toast"' in html
+        # The toast is included ``only``: the result's own CTA label must
+        # not leak into it as a second "Open Snowdesk's map" button.
+        toast = re.search(r'<div[^>]*id="explorer-3d-toast".*?</div>', html, re.DOTALL)
+        assert toast is not None
+        assert "Open Snowdesk" not in toast.group(0)
+        assert 'data-action="reload"' not in toast.group(0)
+        assert html.index("data-explorer-map-controls") > html.index(
+            "data-explorer-map"
+        )
+
+    def test_a_failed_upload_has_no_switch(self, explorer: Client) -> None:
+        """An error fragment draws no map, so no switch either."""
+        html = _post(explorer).content.decode()
+
+        assert 'id="map-view-toggle"' not in html
+        assert 'id="map-compass"' not in html
+
+
 OPEN_URL = "/open-in-snowdesk/"
 
 
@@ -706,6 +821,16 @@ class TestExample:
         for marker in _RESULT_MARKERS:
             assert marker in html
         assert "4 lifts ·" in html
+
+    def test_the_example_has_the_3d_switch(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """SNOW-1543's switch gets its elevation tiles on the example day too."""
+        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
+        html = explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true").content.decode()
+
+        assert 'id="map-view-toggle"' in html
+        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in html
 
     def test_its_cta_carries_the_example_over(self, explorer: Client) -> None:
         """The CTA posts ``?example=1``: the browser holds no file."""

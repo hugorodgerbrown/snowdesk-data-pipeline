@@ -27,7 +27,9 @@ Every script the result needs is loaded here, deferred and in dependency
 order, rather than from the fragment: htmx does not run a swapped-in
 fragment's external scripts in order, and the map and profile modules read
 one another's globals at their top level. explorer.js boots the map and the
-profile on each swap. The modules are the trip page's, unchanged
+profile on each swap, and attaches the 3D view and the compass to each map
+(SNOW-1543: explorer_3d.js and map_compass.js, on /map/'s shared 3D cores,
+for every visitor). The modules are the trip page's, unchanged
 (trips/partials/_trip_map.html); route_rail.js is not among them, because
 it is coupled to map.js.
 
@@ -50,6 +52,9 @@ Context:
 {% endblock page_meta %}
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
+    {# SNOW-1543: the 3D switch's and compass's look, shared with /map/ #}
+    {# without the rest of map.css.                                       #}
+    <link rel="stylesheet" href="{% static 'css/map_view_controls.css' %}">
 {% endblock extra_head %}
 {% block content %}
     <main
@@ -174,6 +179,14 @@ Context:
         <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
         <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
     {% endif %}
+    {# SNOW-1543: the 3D view, for everyone: /map/'s shared cores, the  #}
+    {# compass, and the explorer's own runner, which explorer.js attaches #}
+    {# to each map.                                                       #}
+    <script defer src="{% static 'js/map_view_core.js' %}"></script>
+    <script defer src="{% static 'js/map_3d_core.js' %}"></script>
+    <script defer src="{% static 'js/map_3d_terrain.js' %}"></script>
+    <script defer src="{% static 'js/map_compass.js' %}"></script>
+    <script defer src="{% static 'js/explorer_3d.js' %}"></script>
     <script defer src="{% static 'js/explorer_core.js' %}"></script>
     <script defer src="{% static 'js/explorer.js' %}"></script>
 {% endblock extra_js %}

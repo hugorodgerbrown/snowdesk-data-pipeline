@@ -32,11 +32,19 @@ drawn and can be saved. Nothing is carried over until it is pressed. On a
 phone it is fixed to the foot of the viewport so it stays in view while the
 page scrolls; from md up it sits in the panel.
 
+The 3D | 2D switch and the compass (SNOW-1543) are /map/'s own partials,
+in the same glass capsule: rendered hidden under the map, and handed to
+MapLibre by explorer.js as a control under its +/−, so they sit in the
+map's top-right corner as on /map/'s right-hand column. explorer_3d.js and
+map_compass.js drive them; the switch's lines go to the toast below it,
+never to /map/'s.
+
 Context:
-    analysis : apps.explorer.services.analyse.Analysis.
-    payload  : analysis.payload, for the json_script block.
-    example  : bool, optional — SNOW-1545: the example day, whose CTA posts
-               ``?example=1`` for the view to read the example file.
+    analysis     : apps.explorer.services.analyse.Analysis.
+    payload      : analysis.payload, for the json_script block.
+    dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
+    example      : bool, optional — SNOW-1545: the example day, whose CTA
+                   posts ``?example=1`` for the view to read the example file.
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
 <div
@@ -57,6 +65,19 @@ Context:
             aria-label='{% trans "Map of your GPX route" %}'
             data-testid="explorer-map"
         >
+        </div>
+        {# SNOW-1543: MapLibre's control corner takes this, so it carries   #}
+        {# maplibregl-ctrl; map-surface-light keeps it light as the map's. #}
+        <div
+            class="maplibregl-ctrl map-surface-light flex flex-col items-center gap-2"
+            data-explorer-map-controls
+            data-testid="explorer-map-controls"
+            hidden
+        >
+            <div class="map-control-group">
+                {% include "public/partials/_map_view_toggle.html" with dem_tile_url=dem_tile_url only %}
+            </div>
+            {% include "public/partials/_map_compass.html" only %}
         </div>
         <div class="px-4.5 pt-3.5 pb-2.5" data-explorer-profile data-testid="explorer-profile">
             {% include "includes/_route_profile.html" with height_class="h-24" only %}
@@ -114,3 +135,6 @@ Context:
         {% endcard %}
     </aside>
 </div>
+{# SNOW-1543: the 3D view's lines: why it is unavailable, where it stops, #}
+{# and the slow-frame prompt. Shown and hidden by explorer_3d.js.        #}
+{% include "includes/_toast.html" with id="explorer-3d-toast" kind="info" body="" only %}

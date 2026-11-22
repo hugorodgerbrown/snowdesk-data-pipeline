@@ -69,6 +69,10 @@ reads `request.urlconf`).
   `explorer.example_opened`, through
   `apps.analytics.fivebar.send(..., domain=…)`). There is no browser
   telemetry on the explorer.
+- **Its map is drawn in 3D as /map/'s is** (SNOW-1543), from /map/'s own
+  switch and compass partials and the shared 3D cores, through
+  `explorer_3d.js` rather than `map_view_3d.js`, which needs /map/'s page.
+  See [`a-3d-map-is-maplibre-terrain.md`](a-3d-map-is-maplibre-terrain.md).
 - **The example day is a file in the repository** (SNOW-1545). "No file?
   Try a day in Verbier" posts to `partials/example/`, which analyses
   `apps/routes/fixtures/recordings/verbier-lift-served-day.gpx`

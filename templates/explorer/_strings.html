@@ -14,10 +14,38 @@ Keys:
     drop-over   : while a file is dragged over it.
     drop-busy   : while the file is being read.
     map-failed  : MapLibre could not load; the profile is still drawn.
+
+The 3D view's lines (SNOW-1543) are a second template,
+explorer-3d-strings-template, read by static/js/explorer_3d.js through
+self.pwaStrings.read('explorer-3d-strings-template', …): one module reads
+each template. Each msgid is /map/'s own (public/partials/_map_embed.html,
+map-view-strings-template), so the translations are shared:
+    why-zoom    : a tap on the switch below z9.
+    why-device  : a tap on a device the gate keeps out.
+    why-slow    : a tap after Switch to 2D on the slow prompt.
+    why-webgl   : a tap while the WebGL context is lost.
+    left-webgl  : the map went flat on a lost context.
+    left-slow   : the map went flat from the slow prompt.
+    zoom-floor  : a zoom-out at z9 in 3D, once per attempt.
+    slow-prompt : frames over budget; the line the two buttons follow.
+    switch-2d   : the prompt's button that goes flat.
+    keep-3d     : the prompt's button that stays in 3D.
 {% endcomment %}
 <template id="explorer-strings-template">
     <span data-string="drop-idle">{% trans "Drop a GPX file here, or choose one" %}</span>
     <span data-string="drop-over">{% trans "Drop it to see it on the map" %}</span>
     <span data-string="drop-busy">{% trans "Reading your file…" %}</span>
     <span data-string="map-failed">{% trans "The map couldn't be loaded. The profile below is unaffected." %}</span>
+</template>
+<template id="explorer-3d-strings-template">
+    <span data-string="why-zoom">{% trans "Zoom in to see 3D" %}</span>
+    <span data-string="why-device">{% trans "3D is not available on this device" %}</span>
+    <span data-string="why-slow">{% trans "3D is too slow on this device" %}</span>
+    <span data-string="why-webgl">{% trans "3D comes back once the map's graphics have reset" %}</span>
+    <span data-string="left-webgl">{% trans "The map's graphics reset, so it is flat again." %}</span>
+    <span data-string="left-slow">{% trans "Back in 2D: 3D is too slow on this device." %}</span>
+    <span data-string="zoom-floor">{% trans "3D stops here. Switch to 2D to zoom out." %}</span>
+    <span data-string="slow-prompt">{% trans "3D is running slowly here" %}</span>
+    <span data-string="switch-2d">{% trans "Switch to 2D" %}</span>
+    <span data-string="keep-3d">{% trans "Keep 3D" %}</span>
 </template>

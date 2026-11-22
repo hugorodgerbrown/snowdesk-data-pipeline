@@ -2,8 +2,9 @@
 apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
 
 * ``landing`` — the page at gpx.snowdesk.info, with its drop zone.
-* ``upload`` — the HTMX fragment a dropped file is posted to: the map, the
-  profile and the panel, or one clear message and nothing else.
+* ``upload`` — the HTMX fragment a dropped file is posted to: the map (with
+  its 3D switch, SNOW-1543), the profile and the panel, or one clear
+  message and nothing else.
 * ``example`` — SNOW-1545: the landing's "No file? Try a day in Verbier",
   the same fragment drawn from the canonical lift-served day
   (``EXAMPLE_GPX``), counted as the ``explorer.example_opened`` goal. Its
@@ -310,7 +311,12 @@ def upload(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "explorer/partials/_result.html",
-        {"analysis": analysis, "payload": analysis.payload},
+        {
+            "analysis": analysis,
+            "payload": analysis.payload,
+            # SNOW-1543: the 3D switch's elevation tiles, for everyone.
+            "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+        },
     )
 
 
@@ -346,7 +352,13 @@ def example(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "explorer/partials/_result.html",
-        {"analysis": analysis, "payload": analysis.payload, "example": True},
+        {
+            "analysis": analysis,
+            "payload": analysis.payload,
+            "example": True,
+            # SNOW-1543: the example day gets the 3D switch as an upload does.
+            "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+        },
     )
 
 

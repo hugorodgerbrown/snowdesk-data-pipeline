@@ -464,6 +464,21 @@ interface Window {
     /** SNOW-1460: the coverage 3-D opens over, the Alpine ring from map_beyond_switzerland.js. */
     setCoverage: (coverage: ReadonlyArray<number> | ReadonlyArray<ReadonlyArray<number>> | null) => void;
   };
+  /** static/js/map_compass.js — attach(map, button) binds a compass to one map and returns its detach; /map/ attaches at parse time, the GPX Explorer per map (SNOW-1449, SNOW-1543). */
+  pwaMapCompass?: {
+    attach: (map: any, button: HTMLElement) => () => void;
+  };
+  /** static/js/explorer_3d.js — the GPX Explorer's 3D view: attach(map, options) binds the 3D | 2D switch to one map and returns its detach (SNOW-1543). */
+  pwaExplorer3d?: {
+    attach: (map: any, options: {
+      toggle: HTMLElement;
+      toast?: HTMLElement | null;
+      strings?: Record<string, string>;
+      demTileUrl?: string;
+      maplibre?: any;
+      routePrefix?: string;
+    }) => () => void;
+  };
   /** static/js/swisstopo_extent.js — the swisstopo extent and the detailed-relief outline as frozen rings: EXTENT, EXTENT_BBOX, DETAILED_RELIEF, DETAILED_RELIEF_BBOX (SNOW-1460; in the map bundle since SNOW-1478). */
   pwaSwisstopoExtent: any;
   /** static/js/map_offline_basemap_core.js — when the map shows Swisstopo offline in place of the reader's map: offlineDecision, swapGuard, covers, SWISSTOPO_KEY (SNOW-1478). */

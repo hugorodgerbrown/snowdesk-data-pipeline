@@ -867,6 +867,21 @@ def test_map_page_loads_assets() -> None:
 
 
 @pytest.mark.django_db
+def test_map_page_loads_the_shared_controls_css_before_map_css() -> None:
+    """SNOW-1543: the switch's and compass's rules load before map.css.
+
+    They were moved verbatim out of map.css to be shared with the GPX
+    Explorer; loading them first keeps every later map.css rule winning
+    where it won before.
+    """
+    content = Client().get(reverse("public:map")).content.decode()
+    assert "/static/css/map_view_controls.css" in content
+    assert content.index("/static/css/map_view_controls.css") < content.index(
+        "/static/css/map.css"
+    )
+
+
+@pytest.mark.django_db
 def test_the_date_control_has_a_today_half() -> None:
     """SNOW-1165: "Today" follows the date control, rendered disabled.
 
@@ -3993,9 +4008,12 @@ def test_the_3d_view_css_shows_the_roundel_in_both_modes() -> None:
     """SNOW-1452: hidden until map_view_3d.js sets the view, then shown in either.
 
     SNOW-1451: keyed on :root[data-map-view], not the mode, so a reader
-    without map_modes (no map_mode.js) sees it too.
+    without map_modes (no map_mode.js) sees it too. SNOW-1543: the rules
+    moved to map_view_controls.css, shared with the GPX Explorer.
     """
-    css = (Path(settings.BASE_DIR) / "static" / "css" / "map.css").read_text()
+    css = (
+        Path(settings.BASE_DIR) / "static" / "css" / "map_view_controls.css"
+    ).read_text()
     assert re.search(r"\.map-utility-pill--view \{\s*display:\s*none;", css)
     assert re.search(
         r":root\[data-map-view\] \.map-utility-pill--view \{\s*display:\s*inline-flex;",
