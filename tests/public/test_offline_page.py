@@ -358,9 +358,7 @@ class TestTerrainClassTiles:
         assert html.index("js/slope_classes_core") < html.index(
             "js/terrain_filter_core"
         )
-        assert html.index("js/terrain_coverage") < html.index(
-            "js/terrain_filter_core"
-        )
+        assert html.index("js/terrain_coverage") < html.index("js/terrain_filter_core")
 
 
 @pytest.mark.django_db
