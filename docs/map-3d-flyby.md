@@ -229,17 +229,20 @@ thresholds and its verdict are in
   the camera to `cameraFor` the frame and never waits for tiles; the drawn
   line's data is set every `LINE_EVERY_N` frames (1). With `preload` it first
   eases along the route at the follow zoom and pitch, one stop per tile the
-  line crosses, waiting at each for its tiles. MapLibre 4.7 has no
-  `prefetchZoomDelta`, so the eases are the whole preload.
+  line crosses, waiting at each for its tiles (15 s at most). After 30 s in
+  all the flight starts anyway, with `preloadTimedOut: true` in its stats;
+  a preload that throws ends the flight with `reason: 'failed'`. MapLibre
+  4.7 has no `prefetchZoomDelta`, so the eases are the whole preload.
 - **`stop({reason})`** ends it and leaves the camera where it is, through
   `pwaMapView.endTest({keepCamera: true})`. Only a `mousedown`,
   `touchstart` or `wheel` on the map's canvas container, or Escape, stops it
   early (`reason: 'user'`); the end stops it with `reason: 'end'`.
   `unload()` during a flight puts the view and camera back, as it always
   does.
-- **`stats()`** gives the frames drawn, the median and p95 frame time, the
-  share of follow-phase frames drawn with tiles missing (`popInShare`) and
-  the preload's tile count and time. Each stop records it as one
+- **`stats()`** gives the frames drawn; the median and p95 frame time,
+  over every animation-frame interval of the flight in all four phases; the
+  share of follow-phase frames only drawn with tiles missing (`popInShare`);
+  and the preload's tile count, time and `preloadTimedOut`. Each stop records it as one
   `map 3d.flight` line in the debug log.
 
 **The link.** `/map/?fly=verbier` plays the Verbier lift-served day for

@@ -46,11 +46,12 @@ line:
 
 | Field | What it is |
 |-------|------------|
-| `reason` | `end`, or `user` if it was stopped early |
+| `reason` | `end`, `user` if it was stopped early, or `failed` if the preload threw |
 | `frames` | Frames drawn |
-| `medianMs`, `p95Ms` | The median and 95th-percentile time between animation frames (`map_3d_core.frameStats`) |
-| `followFrames`, `popInShare` | Frames in the follow phase, and the share of them drawn while `map.areTilesLoaded()` was false |
-| `preloaded`, `preloadTiles`, `preloadMs` | Whether it preloaded, how many vector and elevation tiles the route needs at the follow zoom, and how long the preload took |
+| `medianMs`, `p95Ms` | The median and 95th-percentile time between animation frames (`map_3d_core.frameStats`), over every frame interval of the flight in all four phases |
+| `followFrames`, `popInShare` | Frames in the follow phase, and the share of those follow-phase frames only drawn while `map.areTilesLoaded()` was false |
+| `preloaded`, `preloadTiles`, `preloadMs`, `preloadTimedOut` | Whether it preloaded, how many vector and elevation tiles the route needs at the follow zoom, how long the preload took, and whether it gave up at its 30 s deadline and started the flight anyway |
+| `error` | Only when `reason` is `failed`: what made the preload throw |
 
 ## Thresholds
 
