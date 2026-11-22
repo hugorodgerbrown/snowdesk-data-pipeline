@@ -1,13 +1,21 @@
 ---
 name: live-3d-flight
 description: Live 3D flight measurement (SNOW-1549) — pwaMap3dFlight.play on /map/?fly=verbier, frame time, pop-in, preload; verdict for SNOW-1544
-status: draft
+status: historical
 last-reviewed: 2026-11-22
 ---
 
 # A live 3D flight: does a device keep up? (SNOW-1549)
 
-**Verdict:** pending
+**Verdict:** no-go, parked (Hugo, 22 Nov 2026). SNOW-1544 is deferred.
+
+Hugo flew the shortened route (`/map/?fly=verbier`, one lift and one run)
+on staging and judged it unusable: the flight is jerky, and the camera does
+not find its way well through the mountains. The flight was judged by eye.
+The four-run table below was not filled in, because the result was clear
+without it. If "Fly this route" comes back, start from the two failures he
+named: smoothness, and a camera path that steers around terrain rather than
+following the line's bearing through it.
 
 SNOW-1544 ("Fly this route") would play the fly-past live on a reader's own
 route, in real time, rather than frame by frame as the promo recorder does
@@ -23,7 +31,7 @@ The verdict, once the runs are in, is one of:
 - **go with a named kind of device left out** — say which, and why;
 - **no-go**.
 
-SNOW-1544 starts only once the verdict above is written down.
+SNOW-1544 would start only once the verdict above was written down.
 
 ## What is measured
 
@@ -87,6 +95,8 @@ open it in a new private window and sign in there. Use the same network for
 every run.
 
 ## Results
+
+Not measured: the verdict was reached by eye on the first runs (see the top).
 
 | Device / browser | Preload | Median ms | p95 ms | Pop-in share | Recording |
 |------------------|---------|-----------|--------|--------------|-----------|
