@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-18 17:24+0000\n"
+"POT-Creation-Date: 2026-11-22 19:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1389,10 +1389,20 @@ msgstr ""
 msgid "Dangerous conditions"
 msgstr ""
 
-msgid "Upload Météo-France archive"
+msgid "Loading…"
 msgstr ""
 
-msgid "Loading…"
+msgid "Too many files at once. Wait a minute, then try again."
+msgstr ""
+
+msgid "Choose a GPX file to see it on the map."
+msgstr ""
+
+#, python-format
+msgid "That file is larger than %(mb)s MB. Try a shorter recording."
+msgstr ""
+
+msgid "That file isn't a GPX track we can read. Choose another file."
 msgstr ""
 
 #, python-format
@@ -1740,6 +1750,15 @@ msgstr ""
 msgid "Back to the trip"
 msgstr ""
 
+msgid "Reload"
+msgstr ""
+
+msgid "Some map symbols didn't load."
+msgstr ""
+
+msgid "Some map symbols didn't load. They'll come back when you're online."
+msgstr ""
+
 msgid "Playback in progress"
 msgstr ""
 
@@ -1996,18 +2015,6 @@ msgstr ""
 msgid "Select a region to download its basemap"
 msgstr ""
 
-msgid "Sync all"
-msgstr ""
-
-msgid "Syncing…"
-msgstr ""
-
-msgid "Stop"
-msgstr ""
-
-msgid "Download a region"
-msgstr ""
-
 msgid ""
 "You're over your budget. Your next download will remove the oldest areas to "
 "make room — or remove some yourself below."
@@ -2084,18 +2091,6 @@ msgstr ""
 msgid "%%(name)s: download it again"
 msgstr ""
 
-#, python-format
-msgid "Last synced %%(when)s"
-msgstr ""
-
-#, python-format
-msgid "Last synced %%(when)s · 1 area didn't finish"
-msgstr ""
-
-#, python-format
-msgid "Last synced %%(when)s · %%(count)s areas didn't finish"
-msgstr ""
-
 msgid "Saving the map"
 msgstr ""
 
@@ -2113,9 +2108,6 @@ msgstr ""
 
 #, python-format
 msgid "%%(done)s of %%(total)s"
-msgstr ""
-
-msgid "Waiting"
 msgstr ""
 
 msgid "The Swiss map"
@@ -2169,6 +2161,9 @@ msgid "Map data missing"
 msgstr ""
 
 msgid "Not checked yet"
+msgstr ""
+
+msgid "Syncing…"
 msgstr ""
 
 #, python-format
@@ -2313,13 +2308,7 @@ msgstr ""
 msgid "Syncing needs a connection."
 msgstr ""
 
-msgid "Downloading needs a connection"
-msgstr ""
-
 msgid "Sign in to download a new area."
-msgstr ""
-
-msgid "Downloading needs an account"
 msgstr ""
 
 #, python-format
@@ -2375,52 +2364,6 @@ msgstr ""
 
 #, python-format
 msgid "%%(count)s of your downloads isn't on this device"
-msgstr ""
-
-#, python-format
-msgid "Syncing… (%%(n)s of %%(total)s)"
-msgstr ""
-
-#, python-format
-msgid "Ready — %%(total)s areas up to date"
-msgstr ""
-
-msgid "Ready — 1 area up to date"
-msgstr ""
-
-#, python-format
-msgid "%%(ready)s of %%(total)s ready"
-msgstr ""
-
-#, python-format
-msgid "%%(n)s changes still waiting to send"
-msgstr ""
-
-msgid "1 change still waiting to send"
-msgstr ""
-
-#, python-format
-msgid "Syncing %%(n)s of %%(total)s areas"
-msgstr ""
-
-#, python-format
-msgid "Checking the map… (%%(n)s of %%(total)s)"
-msgstr ""
-
-#, python-format
-msgid "Saving terrain… (%%(n)s of %%(total)s)"
-msgstr ""
-
-#, python-format
-msgid "Saving bulletins… (%%(n)s of %%(total)s)"
-msgstr ""
-
-#, python-format
-msgid "Saving weather… (%%(n)s of %%(total)s)"
-msgstr ""
-
-#, python-format
-msgid "Saving your trips and pins… (%%(n)s of %%(total)s)"
 msgstr ""
 
 msgid "Download them again from Downloads while you have a connection."
@@ -2744,9 +2687,6 @@ msgstr ""
 
 #, python-format
 msgid "Forecast only: %%(first)s–%%(last)s"
-msgstr ""
-
-msgid "Reload"
 msgstr ""
 
 #, python-format
@@ -3771,6 +3711,9 @@ msgstr ""
 msgid "Not yet in legs"
 msgstr ""
 
+msgid "Lift"
+msgstr ""
+
 msgid "Transition"
 msgstr ""
 
@@ -3805,28 +3748,6 @@ msgid "For this map"
 msgstr ""
 
 msgid "For another map"
-msgstr ""
-
-msgid "Tap a region to download it"
-msgstr ""
-
-msgid "Region outlines only, no danger ratings"
-msgstr ""
-
-msgid "This region can't be downloaded"
-msgstr ""
-
-#, python-format
-msgid "Up to %%(mb)s MB, too large for this device"
-msgstr ""
-
-msgid "Another region is still downloading. Try again when it finishes."
-msgstr ""
-
-msgid "That region is already downloaded on this device."
-msgstr ""
-
-msgid "That download couldn't be started. Try again."
 msgstr ""
 
 msgid "Select a region to pin it"
@@ -4007,7 +3928,7 @@ msgstr ""
 
 msgid ""
 "Terrain only: it shows where the ground matches, not where it is safe, and "
-"it does not show runout zones. Switzerland only."
+"it does not show runout zones. It covers the Alps."
 msgstr ""
 
 msgid "More about the terrain filter"
@@ -4016,7 +3937,7 @@ msgstr ""
 msgid "Zoom in further to see the filter."
 msgstr ""
 
-msgid "No terrain data here — the filter covers Switzerland only."
+msgid "No terrain data here — the filter covers the Alps only."
 msgstr ""
 
 msgid "No aspects"
@@ -4399,7 +4320,7 @@ msgstr ""
 
 msgid ""
 "No terrain data here, so no profile, climb or time. Snowdesk models the "
-"ground in Switzerland only."
+"ground in the Alps only."
 msgstr ""
 
 msgid "The profile couldn't be worked out. Check your connection."
@@ -5301,7 +5222,7 @@ msgstr ""
 msgid "No terrain tooling"
 msgstr ""
 
-msgid "Switzerland only"
+msgid "The Alps only"
 msgstr ""
 
 msgid "National topographic maps"
@@ -5904,6 +5825,16 @@ msgid ""
 "35°, 35–40°, 40–45°, 45–50°, over 50°)"
 msgstr ""
 
+msgid ""
+"— the elevation data behind the slope layer, terrain filter and route slope "
+"figures outside Switzerland, from Snowdesk's own copy. Only the national and "
+"regional surveys it carries are used: BEV and the Austrian Länder, IGN in "
+"France, the Aosta Valley, Piedmont, Lombardy, the autonomous provinces of "
+"Bolzano and Trento, INGV's TINITALY, the state surveys of Bavaria and Baden-"
+"Württemberg, and Slovenia's ARSO, resampled to the same 5 m grid. Ground "
+"only its 30 m global model covers is shown as no data"
+msgstr ""
+
 msgid "Icons"
 msgstr ""
 
@@ -6419,12 +6350,12 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Around the bulletin: a slope-angle layer for Switzerland, derived from "
-"swisstopo's swissALTI3D elevation model and drawn in the same band "
-"classification as the Swiss maps, the national topographic basemaps for "
-"Switzerland, France and Austria, mountain weather forecasts refreshed four "
-"times a day, uploaded routes, shared trips, and alerts when the bulletin "
-"changes for a place you have saved."
+"Around the bulletin: a slope-angle layer across the Alps, derived from "
+"swisstopo's swissALTI3D elevation model in Switzerland and national surveys "
+"beyond it, and drawn in the same band classification as the Swiss maps, the "
+"national topographic basemaps for Switzerland, France and Austria, mountain "
+"weather forecasts refreshed four times a day, uploaded routes, shared trips, "
+"and alerts when the bulletin changes for a place you have saved."
 msgstr ""
 
 msgid ""
@@ -6923,15 +6854,12 @@ msgstr ""
 
 msgid ""
 "There are three ways to store an area. To take a whole region, select it on "
-"the map and use the download button on its sheet, or use \"Download a "
-"region\" inside \"Downloads\": the map shows plain region outlines, you tap "
-"the one you want, check its size and download it. That second way works in "
-"Terrain mode too, where the map draws no regions of its own. Use \"Download "
-"an area\" inside the sheet to frame any part of the map yourself &mdash; the "
-"right choice for a tour that straddles a boundary. Or tap the locate button "
-"and, once it has found you, tap it again to drop a zone: a circle of map "
-"around where you are standing, sized by zooming in or out. Each row in the "
-"sheet says which kind it is, and custom areas and drop zones can be renamed."
+"the map and use the download button on its sheet. Tap + in \"Downloads\" to "
+"frame any part of the map yourself &mdash; the right choice for a tour that "
+"straddles a boundary. Or tap the locate button and, once it has found you, "
+"tap it again to drop a zone: a circle of map around where you are standing, "
+"sized by zooming in or out. Each row in the sheet says which kind it is, and "
+"custom areas and drop zones can be renamed."
 msgstr ""
 
 msgid ""
@@ -7298,7 +7226,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The ground's own slope, from zoom 11 in Switzerland. By slope, each class "
+"The ground's own slope, from zoom 11 across the Alps. By slope, each class "
 "has its colour; with one tint, only the ground your filter matches is "
 "painted. Hatching is ground with no terrain data."
 msgstr ""
@@ -7602,13 +7530,13 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The colours are worked out by Snowdesk from swissALTI3D, the elevation model "
-"of Switzerland published by swisstopo, the Swiss Federal Office of "
-"Topography. Its heights are resampled to a 5 metre grid, and the steepness "
-"of each point is measured across the ground around it. The route line&rsquo;"
-"s colours and the figures in the route panel are worked out from the same "
-"heights in the same way, so the layer and a route drawn over it agree about "
-"the same hillside."
+"In Switzerland the colours are worked out by Snowdesk from swissALTI3D, the "
+"elevation model of Switzerland published by swisstopo, the Swiss Federal "
+"Office of Topography. Its heights are resampled to a 5 metre grid, and the "
+"steepness of each point is measured across the ground around it. The route "
+"line&rsquo;s colours and the figures in the route panel are worked out from "
+"the same heights in the same way, so the layer and a route drawn over it "
+"agree about the same hillside."
 msgstr ""
 
 msgid ""
@@ -7629,12 +7557,12 @@ msgid ""
 msgstr ""
 
 msgid ""
-"It stops at the Swiss border. swissALTI3D covers Switzerland, so across the "
-"border in France, Italy, Austria or Germany the layer has nothing to show. "
-"Near the border, ground the data does not reach is hatched in grey; past the "
-"edge of the data altogether the sheet says there is no terrain data here. "
-"Either way, unshaded ground there has not been surveyed and is not ground "
-"under 30 degrees."
+"It covers the Alps: Switzerland and Liechtenstein, and beyond them Austria, "
+"Italy, France and the Bavarian Alps. Outside Switzerland the terrain comes "
+"from national surveys of varying detail, and ground none of them covers is "
+"hatched in grey. Past the edge of the data altogether, in the Pyrenees or "
+"Corsica, the sheet says there is no terrain data here. Hatched or blank, "
+"that ground has not been surveyed and is not ground under 30 degrees."
 msgstr ""
 
 msgid ""
@@ -7645,8 +7573,9 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The elevation data is swisstopo&rsquo;s swissALTI3D, resampled and derived "
-"by Snowdesk. Full attribution is in the colophon."
+"In Switzerland the elevation data is swisstopo&rsquo;s swissALTI3D, "
+"resampled and derived by Snowdesk. Full attribution, with the surveys used "
+"outside Switzerland, is in the colophon."
 msgstr ""
 
 msgid ""
@@ -7717,9 +7646,10 @@ msgid ""
 msgstr ""
 
 msgid ""
-"It covers Switzerland only. The terrain data is swisstopo&rsquo;s "
-"swissALTI3D elevation model, and outside Switzerland the filter has nothing "
-"to show."
+"It covers the Alps: Switzerland and Liechtenstein, and beyond them Austria, "
+"Italy, France and the Bavarian Alps. Outside Switzerland the terrain comes "
+"from national surveys of varying detail, and ground none of them covers is "
+"hatched. Outside the Alps the filter has nothing to show."
 msgstr ""
 
 msgid ""
@@ -8536,6 +8466,9 @@ msgstr ""
 msgid "New · 3D"
 msgstr ""
 
+msgid "3D visualisations across the Alps"
+msgstr ""
+
 msgid "3D visualisations (Switzerland only)"
 msgstr ""
 
@@ -8799,8 +8732,8 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Snowdesk &middot; snowdesk.info &middot; Effective 16 November 2026 &middot; "
-"Version 1.5"
+"Snowdesk &middot; snowdesk.info &middot; Effective 21 November 2026 &middot; "
+"Version 1.6"
 msgstr ""
 
 msgid "The short version:"
@@ -8915,6 +8848,18 @@ msgid ""
 "from, the version you were on and your browser's user agent. We use it to "
 "read and answer your message and to fix what it describes. It is emailed to "
 "the operator's feedback inbox and is never published."
+msgstr ""
+
+msgid "2h. GPX Explorer"
+msgstr ""
+
+msgid ""
+"GPX Explorer, at gpx.snowdesk.info, draws a GPX file you choose on our map "
+"with its elevation profile. The file is analysed when you upload it and then "
+"thrown away. Nothing from it is stored: not the file, not the route, and no "
+"record of it in our database. It needs no account. Its visits, and whether a "
+"file was uploaded or the link to Snowdesk followed, are counted by fivebar "
+"on a site of their own, in the same cookieless way as the rest of Snowdesk."
 msgstr ""
 
 msgid "3. Why we use your data"
@@ -9504,6 +9449,10 @@ msgstr ""
 msgid "Elevation: between bounds"
 msgstr ""
 
+#, python-format
+msgid "Saved – %(tab)s"
+msgstr ""
+
 msgid "EAWS glossary"
 msgstr ""
 
@@ -9676,10 +9625,6 @@ msgstr ""
 
 #, python-format
 msgid "%(hours)sh%(minutes)sm"
-msgstr ""
-
-#, python-format
-msgid "%(minutes)sm"
 msgstr ""
 
 #, python-format
@@ -10120,6 +10065,146 @@ msgid "%(heading)s — Snowdesk"
 msgstr ""
 
 msgid "Go to the homepage"
+msgstr ""
+
+msgid "Drop a GPX file here, or choose one"
+msgstr ""
+
+msgid "Drop it to see it on the map"
+msgstr ""
+
+msgid "Reading your file…"
+msgstr ""
+
+msgid "The map couldn't be loaded. The profile below is unaffected."
+msgstr ""
+
+msgid "GPX Explorer by Snowdesk"
+msgstr ""
+
+msgid "Privacy policy"
+msgstr ""
+
+msgid ""
+"Drop a GPX file to see it on Snowdesk's Alps map, with its elevation "
+"profile. No account needed."
+msgstr ""
+
+#, python-format
+msgid "Up to %(max_upload_mb)s MB. No account needed."
+msgstr ""
+
+msgid "No file? Try a day in Verbier →"
+msgstr ""
+
+msgid "Your day"
+msgstr ""
+
+#, python-format
+msgid "%(rides)s lift · %(gain)s m by lift"
+msgid_plural "%(rides)s lifts · %(gain)s m by lift"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "↑ %(speed)s m/h climbing"
+msgstr ""
+
+#, python-format
+msgid "↓ %(speed)s km/h descending"
+msgstr ""
+
+msgid "Speeds are over moving time: stops and lifts are left out."
+msgstr ""
+
+msgid ""
+"This file has no times, so it shows climbs and descents only. A recording "
+"from your watch or phone shows lifts, stops and speeds too."
+msgstr ""
+
+msgctxt "a day cut into lifts, climbs, descents and stops"
+msgid "Breakdown"
+msgstr ""
+
+#, python-format
+msgid "+ %(more)s more"
+msgid_plural "+ %(more)s more"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Lift ride"
+msgstr ""
+
+msgid "Climb on foot"
+msgstr ""
+
+msgid "Stop (10 min or more)"
+msgstr ""
+
+#, python-format
+msgid "Lift · %(hours)sh%(minutes)sm"
+msgstr ""
+
+msgctxt "a ski lift ridden on a route"
+msgid "Lift"
+msgstr ""
+
+#, python-format
+msgid "Stop · %(hours)sh%(minutes)sm"
+msgstr ""
+
+msgctxt "a stop of ten minutes or more on a route"
+msgid "Stop"
+msgstr ""
+
+#, python-format
+msgid "Climb · %(height)s m"
+msgstr ""
+
+#, python-format
+msgid "Descent · %(height)s m"
+msgstr ""
+
+#, python-format
+msgid "%(low)s → %(high)s m"
+msgstr ""
+
+#, python-format
+msgid "at %(height)s m"
+msgstr ""
+
+#, python-format
+msgid "%(km)s km"
+msgstr ""
+
+#, python-format
+msgid "%(speed)s m/h"
+msgstr ""
+
+#, python-format
+msgid "%(speed)s km/h"
+msgstr ""
+
+msgid "Map of your GPX route"
+msgstr ""
+
+msgid "This route is outside the supported area"
+msgstr ""
+
+msgid ""
+"It is drawn on the map, but Snowdesk's map and its forecasts cover the Alps "
+"only."
+msgstr ""
+
+msgid "Plan it on Snowdesk"
+msgstr ""
+
+msgid ""
+"See the avalanche forecast, the slope angles and the weather for the Alps on "
+"Snowdesk's map."
+msgstr ""
+
+msgid "Open this route in Snowdesk"
 msgstr ""
 
 #, python-format
@@ -10689,6 +10774,36 @@ msgstr ""
 msgid "Getting ready… (%%(n)s of %%(total)s)"
 msgstr ""
 
+#, python-format
+msgid "Ready — %%(total)s areas up to date"
+msgstr ""
+
+msgid "Ready — 1 area up to date"
+msgstr ""
+
+#, python-format
+msgid "%%(ready)s of %%(total)s ready"
+msgstr ""
+
+#, python-format
+msgid "%%(n)s changes still waiting to send"
+msgstr ""
+
+msgid "1 change still waiting to send"
+msgstr ""
+
+#, python-format
+msgid "Saving bulletins… (%%(n)s of %%(total)s)"
+msgstr ""
+
+#, python-format
+msgid "Saving weather… (%%(n)s of %%(total)s)"
+msgstr ""
+
+#, python-format
+msgid "Saving your trips and pins… (%%(n)s of %%(total)s)"
+msgstr ""
+
 msgid "Your downloaded areas"
 msgstr ""
 
@@ -10936,6 +11051,82 @@ msgstr ""
 msgid "%%(n)s changes have not reached the server yet, and will be lost."
 msgstr ""
 
+msgid "Edit route"
+msgstr ""
+
+msgid "Remove the start"
+msgstr ""
+
+msgid "Remove the end"
+msgstr ""
+
+msgid "Cancel the edit"
+msgstr ""
+
+msgid "Which end of the route to remove"
+msgstr ""
+
+msgid "Drag the cut. It snaps to changeovers"
+msgstr ""
+
+msgctxt "route edit table"
+msgid "Part"
+msgstr ""
+
+msgctxt "route edit table"
+msgid "Distance"
+msgstr ""
+
+msgctxt "route edit table"
+msgid "Climb"
+msgstr ""
+
+msgctxt "route edit table"
+msgid "Descent"
+msgstr ""
+
+msgctxt "route edit table"
+msgid "Removing"
+msgstr ""
+
+msgctxt "route edit table"
+msgid "Keeping"
+msgstr ""
+
+#, python-format
+msgid "Elevation profile of %%(name)s"
+msgstr ""
+
+#, python-format
+msgid "%%(value)skm"
+msgstr ""
+
+#, python-format
+msgid "%%(value)sm"
+msgstr ""
+
+#, python-format
+msgid "Remove %%(km)s km"
+msgstr ""
+
+msgid "Snapped to the top of the climb"
+msgstr ""
+
+msgid "Snapped to the bottom of the descent"
+msgstr ""
+
+msgid "Start removed"
+msgstr ""
+
+msgid "End removed"
+msgstr ""
+
+msgid "Original route restored"
+msgstr ""
+
+msgid "That edit couldn't be saved. Try again."
+msgstr ""
+
 msgid "Clear the point"
 msgstr ""
 
@@ -10948,6 +11139,10 @@ msgid "Terrain slope"
 msgstr ""
 
 msgid "Terrain data"
+msgstr ""
+
+msgctxt "a stop on a recorded route"
+msgid "Stop"
 msgstr ""
 
 #, python-format
@@ -11062,7 +11257,31 @@ msgid "%%(ground)s, falling skier's right, then left"
 msgstr ""
 
 #, python-format
-msgid "Elevation profile of %%(name)s"
+msgid "%%(lift)s · %%(kind)s"
+msgstr ""
+
+msgctxt "kind of ski lift"
+msgid "Cable car"
+msgstr ""
+
+msgctxt "kind of ski lift"
+msgid "Gondola"
+msgstr ""
+
+msgctxt "kind of ski lift"
+msgid "Chairlift"
+msgstr ""
+
+msgctxt "kind of ski lift"
+msgid "Drag lift"
+msgstr ""
+
+#, python-format
+msgid "%%(bottom)s → %%(top)s"
+msgstr ""
+
+#, python-format
+msgid "%%(hours)sh%%(minutes)sm"
 msgstr ""
 
 msgid "Route"
@@ -11120,6 +11339,35 @@ msgstr ""
 msgid "%(figures)s · %(grade)s"
 msgstr ""
 
+msgctxt "where a route came from"
+msgid "Recorded"
+msgstr ""
+
+#, python-format
+msgctxt "where a route came from"
+msgid "Recorded · %(creator)s"
+msgstr ""
+
+msgctxt "where a route came from"
+msgid "Uploaded · Planned"
+msgstr ""
+
+msgctxt "where a route came from"
+msgid "SAC route · Planned"
+msgstr ""
+
+msgctxt "where a route came from"
+msgid "Drawn · Planned"
+msgstr ""
+
+#, python-format
+msgid "%(total)s total · %(moving)s moving"
+msgstr ""
+
+#, python-format
+msgid "≈%(estimate)s estimated"
+msgstr ""
+
 #, python-format
 msgid ""
 "Delete %%(name)s? You'll need the .gpx file again to put it\n"
@@ -11146,6 +11394,13 @@ msgid "%%(compass)s · %%(value)s°"
 msgstr ""
 
 msgid "Centre on route"
+msgstr ""
+
+msgid "Restore original"
+msgstr ""
+
+msgctxt "route time line label"
+msgid "Time"
 msgstr ""
 
 msgid ""
@@ -11237,10 +11492,6 @@ msgstr ""
 msgid "%(speed)s gusting %(gusts)s km/h"
 msgstr ""
 
-#, python-format
-msgid "%(speed)s km/h"
-msgstr ""
-
 msgid "Sunrise"
 msgstr ""
 
@@ -11258,6 +11509,10 @@ msgid "Share bulletin"
 msgstr ""
 
 msgid "Avalanche conditions by window"
+msgstr ""
+
+msgctxt "the GPX Explorer's wordmark: GPX by Snowdesk"
+msgid "GPX by"
 msgstr ""
 
 msgid "Show danger calendar"
@@ -11288,10 +11543,4 @@ msgid "Edit resorts"
 msgstr ""
 
 msgid "Django admin"
-msgstr ""
-
-msgid "Some map symbols didn't load."
-msgstr ""
-
-msgid "Some map symbols didn't load. They'll come back when you're online."
 msgstr ""

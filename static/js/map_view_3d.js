@@ -148,13 +148,14 @@
   /** How long an offline ?view=3d boot waits for the downloaded areas. */
   const BOOT_BOXES_WAIT_MS = 2000;
   /**
-   * Where 3-D opens: terrain_filter_core's Swiss box, until
+   * Where 3-D opens: terrain_filter_core's Swiss box (SWISS_BOUNDS), until
    * map_beyond_switzerland.js hands over the Alpine ring (SNOW-1460,
-   * setCoverage). Terrain mode's class tiles stay Swiss either way.
+   * setCoverage). Terrain mode's class tiles reach the Alps either way
+   * (SNOW-1459), so this is 3D's own reach, not theirs.
    *
    * @type {ReadonlyArray<number>|ReadonlyArray<ReadonlyArray<number>>|null}
    */
-  let coverage = terrainCore ? terrainCore.COVERAGE_BOUNDS : null;
+  let coverage = terrainCore ? terrainCore.SWISS_BOUNDS : null;
   /** The map_beyond_switzerland flag is on: the coverage is handed over. */
   const beyondSwitzerland = mapEl.dataset.mapBeyondSwitzerland === 'true';
   /** Settles once the coverage has been handed over (or at once, unflagged). */

@@ -167,6 +167,7 @@ async function bootWith(url, stored, { view = false, modes = true } = {}) {
   if (view) {
     await import('../../static/js/map_mode_core.js');
     await import('../../static/js/slope_classes_core.js');
+    await import('../../static/js/terrain_coverage.js');
     await import('../../static/js/terrain_filter_core.js');
   }
   await import('../../static/js/search_core.js');

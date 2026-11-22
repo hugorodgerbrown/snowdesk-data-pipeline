@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-22
 ---
 
 # Management commands
@@ -1347,10 +1347,26 @@ origin, not a limit it imposes); `--limit` takes a first batch so an
 operator can watch one before committing to the whole table. Expect a long
 run — a 15 km tour is several hundred samples.
 
+**`--unsurveyed`: a one-off after a coverage publish, not a routine
+(SNOW-1459).** A record is current once it carries `heights`, even where
+part of the line fell outside the grid (`outside_coverage`). When the grid
+widens, as `terrain/v2` did to the Alps, those records stay short until
+walked again. `--unsurveyed` adds every route whose summary's
+`surveyed_m` is below its `sampled_m` (`UNSURVEYED_TERRAIN` in
+`apps/routes/services/slope_segments.py`, beside `STALE_TERRAIN`), and its
+tasks re-read the row through both, so a duplicate enqueue stays a no-op
+once the walk has filled the line. Run it once after the publish, before
+the trips command. A route that crosses ground only the global model
+covers, or leaves the Alps, stays partly unsurveyed, so a later
+`--unsurveyed` run walks it again: harmless repeated work, and the reason
+it is not the default or in the nightly reconcile.
+
 ```bash
 uv run python manage.py backfill_route_slope_samples                  # preview
 uv run python manage.py backfill_route_slope_samples --commit         # apply
 uv run python manage.py backfill_route_slope_samples --commit --limit 20
+uv run python manage.py backfill_route_slope_samples --unsurveyed     # preview, after a coverage publish
+uv run python manage.py backfill_route_slope_samples --unsurveyed --commit
 ```
 
 ### `backfill_trip_slope_samples` — give old trips the ground they cross
@@ -1381,10 +1397,17 @@ means no request, a walk that learns nothing leaves the row null for a
 later run rather than counting as a failure, and a sampled row is not a
 candidate.
 
+`--unsurveyed` (SNOW-1459) is the routes command's option for trips: it
+adds every current but partly unsurveyed trip, and with it the task copies
+the source route's record only when that is not partly unsurveyed itself.
+Run it after `backfill_route_slope_samples --unsurveyed`, so most routes
+are already walked and their records copy.
+
 ```bash
 uv run python manage.py backfill_trip_slope_samples                  # preview
 uv run python manage.py backfill_trip_slope_samples --commit         # apply
 uv run python manage.py backfill_trip_slope_samples --commit --limit 20
+uv run python manage.py backfill_trip_slope_samples --unsurveyed --commit  # after the routes pass
 ```
 
 ### `render_ski_tours` — enqueue a render task per SAC tour

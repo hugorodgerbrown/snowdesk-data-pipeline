@@ -511,7 +511,11 @@ class TestHelpPageFlagGating:
         ):
             assert testid in content, testid
         assert b"help-slope-accuracy" not in content
-        assert b"It stops at the Swiss border." in content
+        # SNOW-1459: the class tiles reach the Alps, and the topic says
+        # where they come from outside Switzerland in one sentence.
+        assert b"It covers the Alps" in content
+        assert b"national surveys of varying detail" in content
+        assert b"It stops at the Swiss border." not in content
         assert b"drawn from zoom level 11" in content
 
     def test_slope_panel_says_how_to_turn_it_on_and_where_it_comes_from(
@@ -1079,6 +1083,15 @@ class TestTerrainFilterHelpTopic:
             b"help-terrain-filter-coverage",
         ):
             assert testid in content, testid
+
+    def test_topic_says_it_covers_the_alps(self, client: Client) -> None:
+        """SNOW-1459: the filter reaches the Alps, from surveys of varying detail."""
+        content = client.get(reverse("public:help")).content.decode()
+        start = content.index('data-testid="help-terrain-filter-coverage"')
+        paragraph = content[start : content.index("</p>", start)]
+        assert "It covers the Alps" in paragraph
+        assert "national surveys of varying detail" in paragraph
+        assert "Switzerland only" not in paragraph
 
     def test_layers_topic_describes_the_row(self, client: Client) -> None:
         """Every layers-menu row has its paragraph in the layers topic."""

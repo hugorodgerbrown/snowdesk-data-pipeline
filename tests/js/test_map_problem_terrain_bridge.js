@@ -239,6 +239,7 @@ async function boot(stored, options = {}) {
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   await import('../../static/js/bulletin_terrain_core.js');
   await import('../../static/js/layer_visibility_core.js');

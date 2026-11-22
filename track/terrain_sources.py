@@ -38,11 +38,19 @@ measured and belongs in provenance; the second says how finely we store it
 and is what a slope kernel steps across. A 5 m grid cannot recover 2 m
 detail, and a 2 m source does not make our 5 m answer a 2 m answer.
 
-**Why a tier rule exists for one source.** SNOW-693 adds coverage outside
-Switzerland from coarser national models. The rule below decides which
-answer wins where two rectangles overlap, and it is written and tested now
-so that ticket is an addition to ``sources[]`` rather than a rebuild of
-everything that reads it.
+**Why a tier rule exists.** It was written for one source, so that coverage
+outside Switzerland would be an addition to ``sources[]`` rather than a
+rebuild of everything that reads it. SNOW-1505 made it so: ``terrain/v2``
+lists swissALTI3D and our Mapterhorn copy, and SNOW-1459 points the app at
+it. The rule below decides which answer wins where two rectangles overlap.
+
+**A known limit of the superset (SNOW-1459).** swissALTI3D's rectangle
+reaches past the border (Chamonix, Aosta), so a point there selects
+swissALTI3D even though the height the grid returns is Mapterhorn's. The
+heights are right — the grid holds one surface, swissALTI3D wherever it
+fills a cell — but the provenance in ``source`` reads swissALTI3D. Nothing
+user-facing reads ``source`` today, so this is recorded here rather than
+fixed with an outline test per sample.
 """
 
 from __future__ import annotations

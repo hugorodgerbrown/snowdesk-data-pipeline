@@ -14,8 +14,8 @@ copied, so a file draws on the explorer exactly as it would once saved:
    entity-bomb payload is a ``GPXParseError`` like any other bad file.
 2. ``apps.routes.services.slope_segments.build_slope_samples`` — the
    terrain walk, on the request path as ``route_draw_preview`` runs it.
-   The terrain model covers Switzerland only; elsewhere it answers None
-   and the device's own heights are drawn.
+   The terrain model covers the Alps (SNOW-1459); where it has no
+   survey it answers None and the device's own heights are drawn.
 3. ``track.render.build_track_render`` — the geometry, the legs, the
    climb figures and, on a recorded day, the lift rides (SNOW-1545),
    placed on the timed points by ``lift_ranges_of`` as an upload's are,

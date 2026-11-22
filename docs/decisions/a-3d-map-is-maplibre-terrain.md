@@ -2,7 +2,7 @@
 name: a-3d-map-is-maplibre-terrain
 description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline elevation, Alpine gate
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-22
 ---
 
 # A 3-D map is MapLibre's own terrain
@@ -122,7 +122,8 @@ now see the flat map.
 - **The rules** are `static/js/map_view_core.js` (`self.pwaMapViewCore`):
   the `?view=3d` parameter beside `?mode=terrain` (read only in Terrain
   until SNOW-1452); `availability` (online, no route being drawn, the centre inside
-  `terrain_filter_core.COVERAGE_BOUNDS`, which is passed in rather than
+  `terrain_filter_core.SWISS_BOUNDS` (`COVERAGE_BOUNDS` until SNOW-1459
+  widened that to the class tiles' outline), which is passed in rather than
   copied, and zoom 9 or more; since SNOW-1460 the coverage may be a ring); the basemap (swisstopo winter in 3-D, the
   reader's own flat, the stored choice never written); and the boot camera
   (a flat boot zeroes a stored pitch). `map.js` reads it at parse time for
@@ -584,6 +585,8 @@ about 5.0–16.6°E by 43.7–48.3°N, which leaves out the Pyrenees and Corsica
 - **The copy follows.** Behind the flag, the strings template says "3D covers
   the Alps for now" and "Back in 2D: 3D covers the Alps for now.". Off the
   flag nothing changes: the Swiss box and "3D covers Switzerland for now".
-- **What stays Swiss.** The terrain class tiles, and so Terrain mode's slope
-  layer (SNOW-1459). Offline 3D is still only inside a downloaded area, and
-  Alpine area downloads are not part of SNOW-1460.
+- **What stays Swiss.** Off the flag, 3D's own reach, and the elevation
+  tiles a download pins. The terrain class tiles, and so Terrain mode's slope
+  layer, reach the Alps for every reader since SNOW-1459. Offline 3D is still
+  only inside a downloaded area, and Alpine area downloads are not part of
+  SNOW-1460.

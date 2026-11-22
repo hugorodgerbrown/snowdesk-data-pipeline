@@ -145,7 +145,7 @@
     'estimate-hm': '≈ %(hours)s h %(minutes)s',
     'estimate-h': '≈ %(hours)s h',
     'estimate-m': '≈ %(minutes)s min',
-    'no-terrain': 'No terrain data here, so no profile, climb or time. Snowdesk models the ground in Switzerland only.',
+    'no-terrain': 'No terrain data here, so no profile, climb or time. Snowdesk models the ground in the Alps only.',
     'preview-failed': "The profile couldn't be worked out. Check your connection.",
     'preview-rejected': "That line can't be drawn — it may be too long.",
     saved: 'Route saved.',

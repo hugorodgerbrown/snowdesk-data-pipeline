@@ -317,8 +317,10 @@ FEATURES: tuple[Feature, ...] = (
             # SNOW-1073: the terrain filter's slope mode, painted on the
             # device from our terrain-class tiles (settings.TERRAIN_CLASS_TILE_URL,
             # SLOPE_PALETTE in static/js/terrain_filter_core.js) — derived from
-            # swisstopo's swissALTI3D, so Switzerland only, and from z12.
-            snowdesk=Cell(Support.PARTIAL, _("Switzerland only")),
+            # swisstopo's swissALTI3D in Switzerland and, since SNOW-1459,
+            # the national surveys in our Mapterhorn copy across the Alps;
+            # from z12.
+            snowdesk=Cell(Support.PARTIAL, _("The Alps only")),
         ),
     ),
     Feature(

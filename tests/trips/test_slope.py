@@ -36,6 +36,7 @@ from apps.trips.models import Trip
 from apps.trips.services.shares import mint_trip_share
 from apps.trips.services.slope import (
     _worker_sample_trip_slopes,
+    backfill_trip_slopes_task,
     enqueue_trip_slope_sampling,
     inherited_record,
 )
@@ -510,3 +511,106 @@ class TestPickerPayload:
         payload = _picker_payload([], [], 46.0, 7.0)
 
         assert payload["route"]["properties"] == {}
+
+
+def _summarised(
+    sampled_m: float, surveyed_m: float, angle_deg: float = 34.2
+) -> dict[str, Any]:
+    """Return a current record with the given summary lengths (SNOW-1459).
+
+    Args:
+        sampled_m: The walk's own length.
+        surveyed_m: Of it, the part the grid answered.
+        angle_deg: The one segment's angle, to tell records apart.
+
+    Returns:
+        A record carrying ``heights``, partly unsurveyed when short.
+
+    """
+    record = _record(angle_deg)
+    record["heights"] = [1000.0, 1200.0]
+    record["summary"] = {"sampled_m": sampled_m, "surveyed_m": surveyed_m}
+    return record
+
+
+_TRIP_BUILDER = "apps.trips.services.slope.build_slope_samples"
+_TRIP_SLOT = "apps.trips.services.slope.wait_for_slot"
+
+
+@pytest.mark.django_db
+class TestBackfillTaskUnsurveyed:
+    """SNOW-1459: ``backfill_trip_slopes_task``'s ``unsurveyed`` flag."""
+
+    def _trip(self, route_record: dict[str, Any] | None) -> Trip:
+        """A partly unsurveyed trip, from a route on the same track."""
+        organiser = UserFactory.create()
+        route = RouteFactory.create(
+            user=organiser, points=MERIDIAN_TRACK, slope_samples=route_record
+        )
+        return TripFactory.create(
+            created_by=organiser,
+            route=route,
+            points=MERIDIAN_TRACK,
+            point_count=2,
+            slope_samples=_summarised(1112.0, 300.0, angle_deg=10.0),
+        )
+
+    def test_with_it_a_partly_unsurveyed_row_is_walked(self) -> None:
+        """A current but short record gets the walk, where the route has none."""
+        trip = self._trip(None)
+
+        with (
+            patch(_TRIP_BUILDER, return_value=_summarised(1112.0, 1112.0)) as builder,
+            patch(_TRIP_SLOT),
+        ):
+            assert backfill_trip_slopes_task.call(trip.pk, 0.0, True) == "sampled"
+
+        builder.assert_called_once()
+        trip.refresh_from_db()
+        assert trip.slope_samples is not None
+        assert trip.slope_samples["summary"]["surveyed_m"] == 1112.0
+
+    def test_without_it_a_partly_unsurveyed_row_is_skipped(self) -> None:
+        """The plain backfill reads a current record as current."""
+        trip = self._trip(None)
+
+        with patch(_TRIP_BUILDER) as builder:
+            assert backfill_trip_slopes_task.call(trip.pk) is None
+
+        builder.assert_not_called()
+
+    @pytest.mark.parametrize("unsurveyed", [False, True])
+    def test_a_fully_surveyed_row_is_a_no_op_either_way(self, unsurveyed: bool) -> None:
+        """So a duplicate enqueue after the fill-in stays a no-op."""
+        trip = self._trip(None)
+        Trip.objects.filter(pk=trip.pk).update(
+            slope_samples=_summarised(1112.0, 1112.0)
+        )
+
+        with patch(_TRIP_BUILDER) as builder:
+            assert backfill_trip_slopes_task.call(trip.pk, 0.0, unsurveyed) is None
+
+        builder.assert_not_called()
+
+    def test_it_walks_rather_than_copy_a_partly_unsurveyed_route(self) -> None:
+        """Copying the route's short record would leave the trip as short."""
+        trip = self._trip(_summarised(1112.0, 300.0, angle_deg=51.0))
+
+        with (
+            patch(_TRIP_BUILDER, return_value=_summarised(1112.0, 1112.0)) as builder,
+            patch(_TRIP_SLOT),
+        ):
+            assert backfill_trip_slopes_task.call(trip.pk, 0.0, True) == "sampled"
+
+        builder.assert_called_once()
+
+    def test_it_copies_a_fully_surveyed_route(self) -> None:
+        """The route walked first answers the trip at no cost."""
+        trip = self._trip(_summarised(1112.0, 1112.0, angle_deg=51.0))
+
+        with patch(_TRIP_BUILDER, side_effect=AssertionError("no walk")):
+            assert backfill_trip_slopes_task.call(trip.pk, 0.0, True) == "copied"
+
+        trip.refresh_from_db()
+        assert trip.slope_samples is not None
+        assert trip.slope_samples["segments"][0]["angle_deg"] == 51.0

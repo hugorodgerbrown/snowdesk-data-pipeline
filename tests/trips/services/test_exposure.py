@@ -259,7 +259,8 @@ class TestMeasure:
         result = exposure.measure(record, [[_rule(3, [])]] * 3)
         assert isinstance(result, exposure.NoExposure)
         assert result.reason == exposure.NO_TERRAIN_DATA
-        assert "Switzerland" in result.message
+        assert "does not reach this ground" in result.message
+        assert "Switzerland" not in result.message
         assert str(result) == "no exposure (no_terrain_data)"
 
     def test_level_ground_with_no_aspect_is_undescribed(self) -> None:

@@ -98,6 +98,12 @@ const REGION_BLOB = {
   z: { 14: [8510, 8519, 5815, 5828] },
 };
 
+/**
+ * The blob the region endpoint answers with: REGION_BLOB, unless a test
+ * moves the ground (SNOW-1459) and puts it back.
+ */
+let servedRegionBlob = REGION_BLOB;
+
 /** Two weather locations: one inside the area's ground, one in Graubünden. */
 const WEATHER_GEOJSON = {
   type: 'FeatureCollection',
@@ -517,7 +523,7 @@ beforeAll(async () => {
       // SNOW-1312: the season payload the download's ceiling is read off —
       // yesterday, today and tomorrow are published.
       if (href.startsWith('/api/ratings.json?country=')) body = SEASON_RATINGS;
-      if (href.includes('region-basemap-tiles')) body = REGION_BLOB;
+      if (href.includes('region-basemap-tiles')) body = servedRegionBlob;
       if (href.includes('weather.geojson')) body = WEATHER_GEOJSON;
       if (href.includes('favourites.geojson')) body = FAVOURITES_GEOJSON;
       if (href.includes('routes.geojson')) body = ROUTES_GEOJSON;
@@ -547,6 +553,7 @@ beforeAll(async () => {
   await import('../../static/js/basemap_download_runner.js');
   // SNOW-1072: the class tileset's coverage and band.
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
@@ -1341,16 +1348,41 @@ describe('a stalled content endpoint gives up rather than hanging (SNOW-958)', (
 });
 
 describe('terrain data on a region download (SNOW-1072)', () => {
-  /** The class tiles REGION_BLOB's ground implies, derived as the run does. */
-  function expectedClassTiles() {
+  /**
+   * The class tiles a blob's ground implies, derived as the run does.
+   *
+   * @param {object} [blob] REGION_BLOB when omitted.
+   * @returns {string[]}
+   */
+  function expectedClassTiles(blob = REGION_BLOB) {
     const terrain = self.pwaTerrainFilterCore;
     return self.pwaBasemapDownloadCore.terrainClassTileURLs(
       TERRAIN_TEMPLATE,
-      REGION_BLOB,
+      blob,
       terrain.COVERAGE_BOUNDS,
       terrain.MIN_ZOOM,
       terrain.MAX_ZOOM,
+      terrain.tileInCoverage,
     );
+  }
+
+  /**
+   * Download the region with the endpoint answering `blob`, then put the
+   * Verbier blob back.
+   *
+   * @param {object} blob
+   * @returns {Promise<string[]>} The URLs the run posted.
+   */
+  async function downloadOver(blob) {
+    await forgetRegion();
+    window.pwaWarmCache.mockClear();
+    servedRegionBlob = blob;
+    try {
+      await clickControl();
+      return warmedUrls(0);
+    } finally {
+      servedRegionBlob = REGION_BLOB;
+    }
   }
 
   /** Forget the region on this device, so the next click downloads it. */
@@ -1503,6 +1535,33 @@ describe('terrain data on a region download (SNOW-1072)', () => {
       row.dataset.basemapKey = 'openfreemap_liberty';
       toggle.remove();
     }
+  });
+
+  // SNOW-1459: the class tiles reach the Alps beyond Switzerland.
+  it('pins the class tiles of an Austrian area', async () => {
+    // The Zillertal, z14 — outside swissALTI3D's box, inside the outline.
+    const blob = { ...REGION_BLOB, z: { 14: [8730, 8735, 5750, 5754] } };
+    const expected = expectedClassTiles(blob);
+    expect(expected.length).toBeGreaterThan(0);
+
+    const posted = await downloadOver(blob);
+
+    expect(posted.filter(isClassTile)).toEqual(expected);
+  });
+
+  it('pins no class tile for ground inside the outline\'s bbox but outside the outline', async () => {
+    // Milan, in the Po valley: inside COVERAGE_BOUNDS, outside the outline.
+    const blob = { ...REGION_BLOB, z: { 14: [8608, 8612, 5860, 5864] } };
+    const terrain = self.pwaTerrainFilterCore;
+    const boxOnly = self.pwaBasemapDownloadCore.terrainClassTileURLs(
+      TERRAIN_TEMPLATE, blob, terrain.COVERAGE_BOUNDS, terrain.MIN_ZOOM, terrain.MAX_ZOOM,
+    );
+    expect(boxOnly.length).toBeGreaterThan(0);
+    expect(expectedClassTiles(blob)).toEqual([]);
+
+    const posted = await downloadOver(blob);
+
+    expect(posted.some(isClassTile)).toBe(false);
   });
 });
 

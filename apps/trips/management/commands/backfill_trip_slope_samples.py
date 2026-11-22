@@ -42,6 +42,13 @@ nulls, because those are answers.
 left null rather than written as a record of nothing, so a later run
 picks it up again. Idempotent: a current row is not a candidate.
 
+**After the terrain grid widens (SNOW-1459), ``--unsurveyed``.** As the
+routes command's option: it adds every trip whose record is current but
+partly unsurveyed (``UNSURVEYED_TERRAIN``), and the task copies the source
+route's record only when that is not partly unsurveyed itself. Run it once
+after a coverage publish, after ``backfill_route_slope_samples
+--unsurveyed``, so the routes it copies from are already walked.
+
 **It only enqueues (SNOW-1398).** One ``backfill_trip_slopes_task`` per
 candidate, through ``apps.core.command_tasks.enqueue_each``; the copy and
 the walk both happen in the task (``apps/trips/services/slope.py``), which
@@ -59,6 +66,10 @@ Usage:
 
     # A first batch, to watch it before committing to the whole table.
     uv run python manage.py backfill_trip_slope_samples --commit --limit 20
+
+    # Once, after the terrain grid widens and the routes command has run
+    # with the same option: partly unsurveyed trips too.
+    uv run python manage.py backfill_trip_slope_samples --unsurveyed --commit
 """
 
 from __future__ import annotations
@@ -72,7 +83,7 @@ from django.core.management.base import CommandError
 from apps.core.command_iteration import non_negative_float
 from apps.core.command_register import RegisteredCommand
 from apps.core.command_tasks import enqueue_each
-from apps.routes.services.slope_segments import STALE_TERRAIN
+from apps.routes.services.slope_segments import STALE_TERRAIN, UNSURVEYED_TERRAIN
 from apps.trips.models import Trip
 from apps.trips.services.slope import backfill_trip_slopes_task
 
@@ -134,6 +145,15 @@ class Command(RegisteredCommand):
                 "exists."
             ),
         )
+        parser.add_argument(
+            "--unsurveyed",
+            action="store_true",
+            help=(
+                "Also take trips whose terrain is current but partly "
+                "unsurveyed, so ground a widened terrain grid now covers gets "
+                "its figures. A one-off after a coverage publish, not a routine."
+            ),
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         """Enqueue every candidate trip.
@@ -151,9 +171,11 @@ class Command(RegisteredCommand):
         delay: float = options["delay"]
         limit: int = options["limit"]
         verbosity: int = options["verbosity"]
+        unsurveyed: bool = options["unsurveyed"]
 
         # Slim: the task re-reads its row and its route.
-        candidates = Trip.objects.filter(STALE_TERRAIN).only("pk", "uuid")
+        needs_walk = STALE_TERRAIN | UNSURVEYED_TERRAIN if unsurveyed else STALE_TERRAIN
+        candidates = Trip.objects.filter(needs_walk).only("pk", "uuid")
         total = candidates.count()
 
         flag_label = "" if commit else " [READ-ONLY]"
@@ -166,7 +188,9 @@ class Command(RegisteredCommand):
             self,
             candidates,
             backfill_trip_slopes_task,
-            args=lambda row: (row.pk, delay),
+            # The flag only when set, so a plain run's tasks keep the
+            # arguments a queued one was enqueued with (already_queued).
+            args=lambda row: (row.pk, delay, *((True,) if unsurveyed else ())),
             describe=lambda row: row.uuid,
             commit=commit,
             verbosity=verbosity,

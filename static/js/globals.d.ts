@@ -211,6 +211,8 @@ interface Window {
   pwaViewportCore: any;
   /** static/js/slope_classes_core.js — the 30/35/40/45/50+ slope-class ramp. */
   pwaSlopeClassesCore: any;
+  /** static/js/terrain_coverage.js — where the class tiles reach, as frozen rings: OUTLINE, OUTLINE_BBOX (SNOW-1459). */
+  pwaTerrainCoverage: any;
   /** static/js/terrain_filter_core.js — class-tile decode and filter paint. */
   pwaTerrainFilterCore: any;
   /** static/js/bulletin_terrain_core.js — the problem-terrain layer's rules, states and clipping (SNOW-979, SNOW-1194). */

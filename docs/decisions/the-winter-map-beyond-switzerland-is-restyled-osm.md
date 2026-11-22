@@ -2,7 +2,7 @@
 name: the-winter-map-beyond-switzerland-is-restyled-osm
 description: Winter map past the Swiss border is restyled OSM plus DEM relief and contours (map_beyond_switzerland), not raster or national maps
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-22
 ---
 
 # Past the Swiss border, the winter map is OpenStreetMap in its own style
@@ -124,10 +124,13 @@ would put two lines for the same height side by side at the seam.
   The tile Worker's CORS allowlist must name the explorer's origin, as it does
   `/map/`'s.
 - **The 3D gate is handed over late.** `map_view_3d.js` starts on
-  `terrain_filter_core.COVERAGE_BOUNDS`. `map_beyond_switzerland.js` hands it
-  the Alpine ring through `pwaMapView.setCoverage`. A `?view=3d` boot waits
-  for that ring under the existing two-second cap, and `map.js` leaves the
-  boot downgrade to it. The terrain class tiles stay Swiss (SNOW-1459).
+  `terrain_filter_core.SWISS_BOUNDS` (`COVERAGE_BOUNDS` until SNOW-1459).
+  `map_beyond_switzerland.js` hands it the Alpine ring through
+  `pwaMapView.setCoverage`. A `?view=3d` boot waits for that ring under the
+  existing two-second cap, and `map.js` leaves the boot downgrade to it.
+  The terrain class tiles reach the Alps for every reader since SNOW-1459,
+  with no flag
+  ([steep-terrain-beyond-switzerland-is-cut-from-our-mapterhorn-copy.md](steep-terrain-beyond-switzerland-is-cut-from-our-mapterhorn-copy.md)).
 - **Attribution.** The OpenStreetMap credit arrives with a source added after
   `style.load`, so `map.js` clears its cached source ids on a `sourcedata`
   for an id it does not hold.

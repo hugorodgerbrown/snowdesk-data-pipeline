@@ -102,6 +102,10 @@ import { describe, expect, it } from 'vitest';
 
 import '../../static/js/basemap_download_core.js';
 import '../../static/js/swisstopo_extent.js';
+// SNOW-1459: the class tiles' outline, for the coverage-predicate tests.
+import '../../static/js/slope_classes_core.js';
+import '../../static/js/terrain_coverage.js';
+import '../../static/js/terrain_filter_core.js';
 
 const core = self.pwaBasemapDownloadCore;
 
@@ -2362,8 +2366,10 @@ describe('weatherDetailURL (SNOW-965)', () => {
 
 describe('terrainClassTileURLs', () => {
   const TEMPLATE = 'https://tiles.snowdesk-data.info/terrain-class/v2/{z}/{x}/{y}.png';
-  // terrain_filter_core.js's COVERAGE_BOUNDS and band, restated rather than
-  // imported so a change there shows up here as a deliberate edit.
+  // A coverage rectangle (swissALTI3D's box, terrain_filter_core.js's
+  // SWISS_BOUNDS) and the band, restated rather than imported so a change
+  // there shows up here as a deliberate edit. The outline the live callers
+  // add (SNOW-1459) is tested below.
   const COVERAGE = [5.9503666, 45.7213375, 10.4998461, 47.8216742];
   const MIN_Z = 12;
   const MAX_Z = 14;
@@ -2520,6 +2526,75 @@ describe('terrainClassTileCount / terrainClassMb', () => {
   });
 });
 
+// SNOW-1459: the class tiles reach the Alps as an outline, so every list
+// and price takes terrain_filter_core's tileInCoverage after the rectangle;
+// the elevation tiles stay on swissALTI3D's box.
+describe('the class tiles\' coverage outline (SNOW-1459)', () => {
+  const terrain = self.pwaTerrainFilterCore;
+  const TEMPLATE = 't/{z}/{x}/{y}';
+  const DEM = 'd/{z}/{x}/{y}';
+  const ZILLERTAL = [11.8, 47.1, 11.9, 47.2];
+  const MILAN = [9.15, 45.43, 9.23, 45.5];
+  const classTiles = (blob, coverage) => core.terrainClassTileURLs(
+    TEMPLATE, blob, terrain.COVERAGE_BOUNDS, terrain.MIN_ZOOM, terrain.MAX_ZOOM, coverage,
+  );
+
+  it('lists and prices an Austrian area\'s class tiles, and none of its elevation tiles', () => {
+    const blob = core.buildBlob(ZILLERTAL, 10, 14);
+    const urls = classTiles(blob, terrain.tileInCoverage);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls).toEqual(classTiles(blob));
+    expect(core.terrainClassTileCount(
+      blob, terrain.COVERAGE_BOUNDS, terrain.MIN_ZOOM, terrain.MAX_ZOOM, terrain.tileInCoverage,
+    )).toBe(urls.length);
+    expect(core.elevationTileURLs(DEM, blob, terrain.SWISS_BOUNDS)).toEqual([]);
+    expect(core.areaElevationTileURLs(
+      { terrain: true, bbox: ZILLERTAL, band: [10, 14], basemapKey: 'swisstopo_winter' },
+      DEM,
+      terrain.SWISS_BOUNDS,
+    )).toEqual([]);
+  });
+
+  it('lists, prices and derives nothing inside the bbox but outside the outline', () => {
+    const blob = core.buildBlob(MILAN, 10, 14);
+    expect(classTiles(blob).length).toBeGreaterThan(0);
+    expect(classTiles(blob, terrain.tileInCoverage)).toEqual([]);
+    expect(core.terrainClassTileCount(
+      blob, terrain.COVERAGE_BOUNDS, terrain.MIN_ZOOM, terrain.MAX_ZOOM, terrain.tileInCoverage,
+    )).toBe(0);
+    expect(core.areaTerrainClassTileURLs(
+      { terrain: true, bbox: MILAN, band: [10, 14] },
+      TEMPLATE,
+      terrain.COVERAGE_BOUNDS,
+      terrain.MIN_ZOOM,
+      terrain.MAX_ZOOM,
+      terrain.tileInCoverage,
+    )).toEqual([]);
+  });
+
+  it('passes the outline through an area record\'s rows', () => {
+    const z = { 12: { 1455: [2130, 2131] } };
+    const none = () => false;
+    expect(core.areaTerrainClassTileURLs(
+      { terrain: true, z }, TEMPLATE, terrain.COVERAGE_BOUNDS, 12, 14, none,
+    )).toEqual([]);
+    expect(core.areaTerrainClassTileURLs(
+      { terrain: true, z }, TEMPLATE, terrain.COVERAGE_BOUNDS, 12, 14,
+    )).toHaveLength(2);
+  });
+
+  it('asks the outline only of tiles the rectangle lets through', () => {
+    const asked = [];
+    const blob = { z: { 12: { 1455: [2100, 2130] } } };
+    core.terrainClassTileCount(blob, [5.9, 45.7, 6.0, 47.8], 12, 14, (z, x, y) => {
+      asked.push(x);
+      return true;
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.length).toBeLessThan(31);
+  });
+});
+
 describe('terrainScaledBytesPerTile', () => {
   it('leaves the basemap price alone without terrain data', () => {
     expect(core.terrainScaledBytesPerTile(96 * 1024, 2, false)).toBe(96 * 1024);
@@ -2573,7 +2648,7 @@ describe('terrainScaledBytesPerTile', () => {
 
 describe('elevationTileURLs / elevationTileCount / elevationMb (SNOW-1453)', () => {
   const DEM = 'https://tiles.snowdesk-data.info/dem/2026-11/{z}/{x}/{y}.webp';
-  // terrain_filter_core.js's COVERAGE_BOUNDS, restated as the class tests do.
+  // terrain_filter_core.js's SWISS_BOUNDS, restated as the class tests do.
   const COVERAGE = [5.9503666, 45.7213375, 10.4998461, 47.8216742];
   // Verbier, inside the coverage.
   const BBOX = [7.2, 46.05, 7.3, 46.12];

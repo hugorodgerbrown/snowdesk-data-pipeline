@@ -449,9 +449,9 @@ function activeBasemapGlyphURLs(map) {
  * attribute map.js's filter reads its own fetch template from, so the URL
  * pinned here is the URL the filter will ask for. The view renders it only
  * while `settings.TERRAIN_CLASS_TILE_URL` is set, so an environment with
- * the filter off pins nothing. The coverage rectangle and the z12-14 band
- * come from `terrain_filter_core.js`, the one definition the filter itself
- * uses.
+ * the filter off pins nothing. The coverage rectangle, the outline inside
+ * it (`tileInCoverage`, SNOW-1459) and the z12-14 band come from
+ * `terrain_filter_core.js`, the one definition the filter itself uses.
  *
  * @param {Object|null} blob The download blob, for its `z` row spans.
  * @returns {string[]} Empty when the filter is not configured, its core
@@ -468,6 +468,7 @@ function activeTerrainClassTileURLs(blob) {
     terrain.COVERAGE_BOUNDS,
     terrain.MIN_ZOOM,
     terrain.MAX_ZOOM,
+    terrain.tileInCoverage,
   );
 }
 
@@ -487,12 +488,19 @@ function terrainClassMbForBlob(blob, keys) {
   const terrain = self.pwaTerrainFilterCore;
   if (!core || !terrain || !terrainClassTileTemplate()) return 0;
   const classMb = core.terrainClassMb(
-    core.terrainClassTileCount(blob, terrain.COVERAGE_BOUNDS, terrain.MIN_ZOOM, terrain.MAX_ZOOM),
+    core.terrainClassTileCount(
+      blob,
+      terrain.COVERAGE_BOUNDS,
+      terrain.MIN_ZOOM,
+      terrain.MAX_ZOOM,
+      terrain.tileInCoverage,
+    ),
   );
   // SNOW-1453: and the elevation tiles, folded into the one terrain figure,
-  // where the run would pin them (the 3D basemap).
+  // where the run would pin them (the 3D basemap). Still swissALTI3D's box
+  // (SWISS_BOUNDS): SNOW-1459 widened the class tiles, not 3D's elevation.
   const elevationMb = downloadPinsElevation(keys)
-    ? core.elevationMb(core.elevationTileCount(blob, terrain.COVERAGE_BOUNDS))
+    ? core.elevationMb(core.elevationTileCount(blob, terrain.SWISS_BOUNDS))
     : 0;
   return classMb + elevationMb;
 }
@@ -503,10 +511,11 @@ function terrainClassMbForBlob(blob, keys) {
  * fetched only once the run's pre-flights have passed.
  *
  * Two upper bounds, and the smaller one wins: the class tiles over the
- * ground's bounding box clipped to the tileset's coverage (zero for a
- * region outside it), and the ground's own tile count (every class tile is
- * one of the download's tiles, so there can never be more). Both
- * over-read, which is the safe direction for an "up to" figure.
+ * ground's bounding box clipped to the tileset's coverage rectangle and
+ * outline (zero for a region outside it; SNOW-1459), and the ground's own
+ * tile count (every class tile is one of the download's tiles, so there
+ * can never be more). Both over-read, which is the safe direction for an
+ * "up to" figure. The elevation half clips to swissALTI3D's box instead.
  *
  * @param {number[]|null} bbox `[west, south, east, north]`.
  * @param {number} [maxTiles] The download's own tile count, when known.
@@ -519,11 +528,19 @@ function terrainClassMbForGround(bbox, maxTiles, keys) {
   if (!core || !terrain || !terrainClassTileTemplate() || !bbox) return 0;
   const clipped = core.intersectBBox(bbox, terrain.COVERAGE_BOUNDS);
   if (!clipped) return 0;
-  let count = core.tileCount(
-    core.tileRangesForBBox(clipped, terrain.MIN_ZOOM, terrain.MAX_ZOOM),
+  // The box's tile ranges walked as a blob, so the outline test is the one
+  // the download itself applies.
+  let count = core.terrainClassTileCount(
+    { z: core.tileRangesForBBox(clipped, terrain.MIN_ZOOM, terrain.MAX_ZOOM) },
+    null,
+    terrain.MIN_ZOOM,
+    terrain.MAX_ZOOM,
+    terrain.tileInCoverage,
   );
   if (Number.isFinite(maxTiles) && maxTiles >= 0) count = Math.min(count, maxTiles);
-  return core.terrainClassMb(count) + elevationMbForGround(clipped, maxTiles, keys);
+  const swiss = core.intersectBBox(bbox, terrain.SWISS_BOUNDS);
+  const elevationMb = swiss ? elevationMbForGround(swiss, maxTiles, keys) : 0;
+  return core.terrainClassMb(count) + elevationMb;
 }
 
 /**
@@ -534,7 +551,8 @@ function terrainClassMbForGround(bbox, maxTiles, keys) {
  * the download's own tile count, since each is one of its cells), plus
  * the z7-9 tiles over the box, which hold every parent.
  *
- * @param {number[]} clipped The ground's box, clipped to the coverage.
+ * @param {number[]} clipped The ground's box, clipped to swissALTI3D's box
+ *   (SWISS_BOUNDS).
  * @param {number} [maxTiles] The download's own tile count, when known.
  * @param {string[]} [keys] SNOW-1478: the maps the download saves.
  * @returns {number} 0 where the page pins no elevation tiles, or the
@@ -598,7 +616,7 @@ function activeElevationTileURLs(blob, basemapKey) {
   const template = elevationTileTemplate();
   if (!core || !terrain || !template) return [];
   if (!elevationPinnedOn(basemapKey === undefined ? activeBasemapKey() : basemapKey)) return [];
-  return core.elevationTileURLs(template, blob, terrain.COVERAGE_BOUNDS);
+  return core.elevationTileURLs(template, blob, terrain.SWISS_BOUNDS);
 }
 
 /**
@@ -618,7 +636,7 @@ function areaElevationTileUrls(record, template) {
   const terrain = self.pwaTerrainFilterCore;
   const dem = template || elevationTileTemplate();
   if (!core || !terrain || !dem) return [];
-  return core.areaElevationTileURLs(record, dem, terrain.COVERAGE_BOUNDS);
+  return core.areaElevationTileURLs(record, dem, terrain.SWISS_BOUNDS);
 }
 
 /**
@@ -710,6 +728,7 @@ function areaTerrainClassTileUrls(record) {
     terrain.COVERAGE_BOUNDS,
     terrain.MIN_ZOOM,
     terrain.MAX_ZOOM,
+    terrain.tileInCoverage,
   );
 }
 

@@ -216,8 +216,8 @@ class TestSnowdeskEntryMatchesTheCode:
 
         SNOW-1073: the slope layer is the terrain filter's slope mode, so
         "shipped" is the sheet carrying the mode control — and the claim is
-        Switzerland only, from swissALTI3D, because that is what our
-        class tiles cover.
+        the Alps, from swissALTI3D in Switzerland and national surveys beyond
+        it, because that is what our class tiles cover (SNOW-1459).
         """
         from pathlib import Path
 
@@ -228,7 +228,8 @@ class TestSnowdeskEntryMatchesTheCode:
             / "apps/map/templates/public/partials/_map_terrain_filter_sheet.html"
         ).read_text()
         assert 'value="slope"' in sheet
-        assert "slope-angle layer for Switzerland" in page
+        assert "slope-angle layer across the Alps" in page
+        assert "slope-angle layer for Switzerland" not in page
         assert "swissALTI3D" in page
 
     def test_claims_the_national_basemaps_we_actually_ship(self, page: str) -> None:
