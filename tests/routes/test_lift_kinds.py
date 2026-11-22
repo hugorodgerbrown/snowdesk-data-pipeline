@@ -9,6 +9,8 @@ either order with the nearest winning, swisstopo asked first inside
 Switzerland and OpenFreeMap alone beyond it, a failed fetch leaving the
 kind unknown but checked, the stored write (timing, original and render
 together), and the enqueue after the commit only for a route with rides.
+SNOW-1546: a ride's stored station anchors are where the lookup reads its
+stations, and every write keeps the ride whole, anchors and all.
 """
 
 from __future__ import annotations
@@ -393,6 +395,75 @@ class TestNamedTiming:
         assert named_timing(_timed_line(), timing, tiles.lookup()) is timing
         assert named_timing(_timed_line(), None, tiles.lookup()) is None
         assert tiles.urls == []
+
+
+def _thinned_line() -> list[list[Any]]:
+    """Return a thinned stored track: bottom wait from 0 s, top left at 500 s.
+
+    Placed by time, a ride from 200 s to 300 s would sit 440 m above the
+    bottom station and 440 m below the top: neither end within 50 m.
+    """
+    return [[*BOTTOM, 1500.0, 0], [*TOP, 2200.0, 500], [*_north(TOP, 200), 2150.0, 600]]
+
+
+def _anchored() -> dict[str, Any]:
+    """Return a timing record with one anchored ride still to name."""
+    return {**_waiting(), "lifts": [[200, 300, None, *BOTTOM, *TOP]]}
+
+
+class TestAnchoredStations:
+    """SNOW-1546: the lookup reads a ride's stations from its anchors."""
+
+    def test_the_anchors_are_the_stations_looked_up(self) -> None:
+        """The thinned line's times miss both stations; the anchors hit them."""
+        tiles = _Tiles(swisstopo=[_swisstopo("gondola", [BOTTOM, TOP])])
+        named = named_timing(_thinned_line(), _anchored(), tiles.lookup())
+        assert named is not None
+        assert named["lifts"] == [[200, 300, "gondola", *BOTTOM, *TOP]]
+
+    def test_by_time_alone_the_same_ride_names_nothing(self) -> None:
+        """Without anchors the stations fall mid-cable, beyond 50 m."""
+        tiles = _Tiles(swisstopo=[_swisstopo("gondola", [BOTTOM, TOP])])
+        waiting = {**_waiting(), "lifts": [[200, 300, None]]}
+        named = named_timing(_thinned_line(), waiting, tiles.lookup())
+        assert named is not None
+        assert named["lifts"] == [[200, 300, None]]
+
+    def test_a_null_end_falls_back_to_the_track(self) -> None:
+        """A trimmed start is read off the line; the top keeps its anchor."""
+        lookup = MagicMock(spec=_Lookup)
+        lookup.kind.return_value = "chair_lift"
+        waiting = {**_waiting(), "lifts": [[0, 300, None, None, None, *TOP]]}
+        named = named_timing(_thinned_line(), waiting, lookup)
+        assert named is not None
+        assert named["lifts"] == [[0, 300, "chair_lift", None, None, *TOP]]
+        lookup.kind.assert_called_once_with(BOTTOM, TOP)
+
+    def test_the_stored_rides_keep_their_anchors(self) -> None:
+        """Timing, ``original`` and the render all keep the anchored ride."""
+        route = RouteFactory.create(points=_thinned_line(), timing=_anchored())
+        route.original = {
+            "points": _thinned_line(),
+            "timing": _anchored(),
+            "kept": [0, 1],
+        }
+        route.save(update_fields=["original"])
+        tiles = _Tiles(swisstopo=[_swisstopo("gondola", [BOTTOM, TOP])])
+
+        assert name_route_lifts(route.pk, tiles.lookup()) == "named"
+
+        route.refresh_from_db()
+        anchored = [[200, 300, "gondola", *BOTTOM, *TOP]]
+        assert route.timing is not None
+        assert route.timing["lifts"] == anchored
+        assert route.original is not None
+        assert route.original["timing"]["lifts"] == anchored
+        assert route.track_render is not None
+        (wired,) = route.track_render["lift_ranges"]
+        assert wired["kind"] == "gondola"
+        geometry = route.track_render["geometry"]
+        assert geometry[wired["point_from"]][:2] == pytest.approx(list(BOTTOM))
+        assert geometry[wired["point_to"]][:2] == pytest.approx(list(TOP))
 
 
 class TestStoredWrite:

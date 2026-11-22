@@ -562,19 +562,24 @@ def anchored_metres(
     return best[0]
 
 
-def _station(ride: Sequence[Any], lon_index: int) -> tuple[float, float] | None:
-    """Return one of a stored ride's station anchors, or None.
+def station_anchor(ride: Sequence[Any], *, top: bool) -> tuple[float, float] | None:
+    """Return one of a stored ride's station anchors (SNOW-1546), or None.
+
+    Public because the lift-kind lookup (``apps.routes.services.lift_kinds``)
+    reads its stations from the same anchors ``ride_ranges_m`` places by.
 
     Args:
         ride: ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]``,
             or a ride from before SNOW-1546, ``[t_from, t_to, kind]``.
-        lon_index: 3 for the bottom station, 5 for the top.
+        top: True for the top station (the ride's end), False for the
+            bottom (its start).
 
     Returns:
         ``(lon, lat)``; None when the ride holds no anchors, or a trim cut
         that end (``track.trim.rebase_timing`` writes None there).
 
     """
+    lon_index = 5 if top else 3
     if len(ride) <= lon_index + 1:
         return None
     lon, lat = ride[lon_index], ride[lon_index + 1]
@@ -619,12 +624,19 @@ def ride_ranges_m(
         t_from, t_to = float(ride[0]), float(ride[1])
         from_m = round(
             anchored_metres(
-                points, times, cumulative, t_from, t_from, _station(ride, 3)
+                points,
+                times,
+                cumulative,
+                t_from,
+                t_from,
+                station_anchor(ride, top=False),
             ),
             _METRE_PRECISION,
         )
         to_m = round(
-            anchored_metres(points, times, cumulative, t_to, t_to, _station(ride, 5)),
+            anchored_metres(
+                points, times, cumulative, t_to, t_to, station_anchor(ride, top=True)
+            ),
             _METRE_PRECISION,
         )
         if to_m <= from_m:
