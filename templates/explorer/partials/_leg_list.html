@@ -1,0 +1,67 @@
+{% load i18n humanize %}
+{% comment %}
+templates/explorer/partials/_leg_list.html — the GPX Explorer's breakdown
+(SNOW-1545).
+
+The day, row by row, in the order it happened (track/day_breakdown.py):
+
+  lift     "Lift · 0h06m"           "1,520 → 2,210 m"
+  descent  "Descent · 690 m"        "4.1 km · 0h07m · 34 km/h"
+  stop     "Stop · 0h48m"           "at 2,730 m"
+  climb    "Climb · 410 m"          "1h05m · 380 m/h"
+
+A climb's and a descent's time is its MOVING time, which its speed is read
+over (track/speeds.py); a lift's and a stop's is its span. A file with no
+times lists its climbs and descents with their distance alone.
+
+Each row is a button: static/js/explorer.js highlights its stretch on the
+map and the profile (a stop: its place) and marks the row pressed;
+``data-leg-index`` is the row's place in the payload's ``breakdown``. The
+first six rows show; the rest open under "+ N more", with no script. The
+swatches are the profile's and the map's colours: lift teal, climb slate,
+descent the route's fuchsia, stop amber (--color-route-stop).
+
+Context:
+    rows : list of dicts — Analysis.breakdown: ``kind``, ``distance_m``,
+           ``ascent_m``, ``descent_m``, ``ele_from``, ``ele_to``,
+           ``distance_km``, ``duration_hm``, ``moving_hm`` and ``speed``.
+{% endcomment %}
+<section class="flex flex-col gap-1.5" data-explorer-breakdown data-testid="explorer-breakdown">
+    {% trans "Breakdown" context "a day cut into lifts, climbs, descents and stops" as breakdown_label %}
+    {% include "includes/_eyebrow.html" with tag="h3" text=breakdown_label only %}
+    <ol class="flex flex-col" data-explorer-leg-list>
+        {% for row in rows|slice:":6" %}
+            {% include "explorer/partials/_leg_row.html" with row=row index=forloop.counter0 only %}
+        {% endfor %}
+    </ol>
+    {% if rows|length > 6 %}
+        <details class="group" data-explorer-leg-more>
+            <summary class="cursor-pointer px-2 py-1 text-meta text-text-2 hover:text-text-1">
+                {% blocktrans trimmed count more=rows|length|add:"-6" %}
+                    + {{ more }} more
+                {% plural %}
+                    + {{ more }} more
+                {% endblocktrans %}
+            </summary>
+            <ol class="flex flex-col">
+                {% for row in rows|slice:"6:" %}
+                    {% include "explorer/partials/_leg_row.html" with row=row index=forloop.counter0|add:6 only %}
+                {% endfor %}
+            </ol>
+        </details>
+    {% endif %}
+    <ul class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-meta text-text-3" data-testid="explorer-breakdown-key">
+        <li class="flex items-center gap-1.5">
+            <span class="h-2 w-3 rounded-sm bg-route-lift" aria-hidden="true"></span>{% trans "Lift ride" %}
+        </li>
+        <li class="flex items-center gap-1.5">
+            <span class="h-2 w-3 rounded-sm bg-route-rail-climb" aria-hidden="true"></span>{% trans "Climb on foot" %}
+        </li>
+        <li class="flex items-center gap-1.5">
+            <span class="h-2 w-3 rounded-sm bg-route-rail-descent" aria-hidden="true"></span>{% trans "Descent" %}
+        </li>
+        <li class="flex items-center gap-1.5">
+            <span class="h-2 w-3 rounded-sm bg-route-stop" aria-hidden="true"></span>{% trans "Stop (10 min or more)" %}
+        </li>
+    </ul>
+</section>

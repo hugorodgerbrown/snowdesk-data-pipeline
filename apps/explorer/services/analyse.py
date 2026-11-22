@@ -80,7 +80,7 @@ class Analysis:
             stops, moving time and speeds could be read.
         breakdown: The day's rows (``track.day_breakdown``), each with
             its ``speed`` (``track.speeds.row_speed``) and its
-            ``duration_hm`` for display.
+            ``duration_hm``, ``moving_hm`` and ``distance_km`` for display.
         day: The day's summary figures: ``rides`` (how many lift rows),
             ``lift_gain_m``, ``total_hm`` and ``moving_hm``
             (``split_hours_minutes``), ``ascent_m_per_h`` and
@@ -255,7 +255,13 @@ def analyse_gpx(raw: bytes) -> Analysis:
     )
     summary = timing_summary(parsed.points, parsed.timing)
     rows = [
-        {**row, "speed": row_speed(row), "duration_hm": _hm(row["duration_s"])}
+        {
+            **row,
+            "speed": row_speed(row),
+            "duration_hm": _hm(row["duration_s"]),
+            "moving_hm": _hm(row["moving_s"]),
+            "distance_km": round(row["distance_m"] / 1000, 1),
+        }
         for row in day_breakdown(
             parsed.points,
             render,

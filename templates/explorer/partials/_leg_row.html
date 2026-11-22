@@ -1,0 +1,88 @@
+{% load i18n humanize %}
+{% comment %}
+templates/explorer/partials/_leg_row.html — one row of the GPX Explorer's
+breakdown (SNOW-1545), included by _leg_list.html for the rows shown and
+again for those under "+ N more", so the two lists cannot drift.
+
+Context:
+    row   : dict — one Analysis.breakdown row.
+    index : int — its place in the payload's ``breakdown``, which
+            static/js/explorer.js reads off ``data-leg-index``.
+{% endcomment %}
+<li>
+    <button
+        type="button"
+        class="flex w-full items-baseline gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-tag aria-pressed:bg-tag"
+        aria-pressed="false"
+        data-leg-index="{{ index }}"
+        data-leg-kind="{{ row.kind }}"
+        data-testid="explorer-leg-row"
+    >
+        <span
+            class="h-2 w-3 shrink-0 self-center rounded-sm {% if row.kind == 'lift' %}bg-route-lift{% elif row.kind == 'climb' %}bg-route-rail-climb{% elif row.kind == 'descent' %}bg-route-rail-descent{% else %}bg-route-stop{% endif %}"
+            aria-hidden="true"
+        ></span>
+        <span class="text-summary text-text-1">
+            {% if row.kind == "lift" %}
+                {% if row.duration_hm %}
+                    {% blocktrans trimmed with hours=row.duration_hm.hours minutes=row.duration_hm.minutes %}
+                        Lift · {{ hours }}h{{ minutes }}m
+                    {% endblocktrans %}
+                {% else %}
+                    {% trans "Lift" context "a ski lift ridden on a route" %}
+                {% endif %}
+            {% elif row.kind == "stop" %}
+                {% if row.duration_hm %}
+                    {% blocktrans trimmed with hours=row.duration_hm.hours minutes=row.duration_hm.minutes %}
+                        Stop · {{ hours }}h{{ minutes }}m
+                    {% endblocktrans %}
+                {% else %}
+                    {% trans "Stop" context "a stop of ten minutes or more on a route" %}
+                {% endif %}
+            {% elif row.kind == "climb" %}
+                {% blocktrans trimmed with height=row.ascent_m|default:0|floatformat:0|intcomma %}
+                    Climb · {{ height }} m
+                {% endblocktrans %}
+            {% else %}
+                {% blocktrans trimmed with height=row.descent_m|default:0|floatformat:0|intcomma %}
+                    Descent · {{ height }} m
+                {% endblocktrans %}
+            {% endif %}
+        </span>
+        <span class="ml-auto whitespace-nowrap font-mono text-meta text-text-2">
+            {% if row.kind == "lift" %}
+                {% if row.ele_from is not None and row.ele_to is not None %}
+                    {% blocktrans trimmed with low=row.ele_from|intcomma high=row.ele_to|intcomma %}
+                        {{ low }} → {{ high }} m
+                    {% endblocktrans %}
+                {% endif %}
+            {% elif row.kind == "stop" %}
+                {% if row.ele_from is not None %}
+                    {% blocktrans trimmed with height=row.ele_from|intcomma %}at {{ height }} m{% endblocktrans %}
+                {% endif %}
+            {% else %}
+                {% blocktrans trimmed with km=row.distance_km asvar leg_km %}{{ km }} km{% endblocktrans %}
+                {% if row.moving_hm %}
+                    {% blocktrans trimmed with hours=row.moving_hm.hours minutes=row.moving_hm.minutes asvar leg_moving %}
+                        {{ hours }}h{{ minutes }}m
+                    {% endblocktrans %}
+                {% endif %}
+                {% if row.speed is not None and row.kind == "climb" %}
+                    {% blocktrans trimmed with speed=row.speed|floatformat:0|intcomma asvar leg_speed %}
+                        {{ speed }} m/h
+                    {% endblocktrans %}
+                {% elif row.speed is not None %}
+                    {% blocktrans trimmed with speed=row.speed|floatformat:0 asvar leg_speed %}
+                        {{ speed }} km/h
+                    {% endblocktrans %}
+                {% endif %}
+                {% if row.kind == "descent" or not row.moving_hm %}{{ leg_km }}{% endif %}
+                {% if row.moving_hm %}
+                    {% if row.kind == "descent" %}·{% endif %}
+                    {{ leg_moving }}
+                {% endif %}
+                {% if leg_speed %}· {{ leg_speed }}{% endif %}
+            {% endif %}
+        </span>
+    </button>
+</li>

@@ -594,6 +594,11 @@
      LIFT_COLOUR in static/js/route_lifts_core.js and
      route_drawing_core.js, for MapLibre. */
   --color-route-lift:         #0d9488;   /* teal-600                     */
+  /* A recorded day's stop (SNOW-1545): its swatch in the GPX Explorer's
+     breakdown and its ring on the explorer's map. Amber, apart from the
+     lift's teal, the climb's slate and the descent's fuchsia. Mirrored as
+     STOP_COLOUR in static/js/explorer_core.js, for MapLibre. */
+  --color-route-stop:         #d97706;   /* amber-600                    */
   --color-sac-climb:          #1d4ed8;   /* blue-700                     */
   --color-sac-descent:        #38bdf8;   /* sky-400                      */
   /* A route being edited (SNOW-1536): the part an edit removes, hatched
