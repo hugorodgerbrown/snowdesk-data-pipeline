@@ -2406,6 +2406,44 @@ describe('recovering the network mode after a restart (SNOW-748)', () => {
     // instruction — which is why the two are treated differently here.
     expect(await sw._shouldUseNetwork()).toBe(true);
     expect(await readNetworkMode(sw)).toBe('auto');
+  });
+
+  it('tells an open page it dropped the latch, so the page stops showing Offline mode', async () => {
+    await setStoredNetworkMode('offline');
+    const client = makeClient();
+    const sw = loadSw({ caches: makeCaches(), fetch: answeringFetch(), clients: [client] });
+
+    await sw._hydrateNetworkMode();
+    await flush();
+
+    // Hugo, 22 Nov 2026: Offline mode on, header struck through, weather
+    // sheets coming from the network. The page had heard the latch; the
+    // worker was recycled, declined the latch above and said nothing, so the
+    // page's switch stayed on over a worker in 'auto'. The page clears it
+    // only on this announcement.
+    expect(client.seen).toEqual([{ type: 'network-mode', mode: 'auto' }]);
+  });
+
+  it('announces nothing when the row cannot be read', async () => {
+    await resetDbWithoutMetaStore();
+    const client = makeClient();
+    const sw = loadSw({ caches: makeCaches(), fetch: answeringFetch(), clients: [client] });
+
+    await sw._hydrateNetworkMode();
+    await flush();
+
+    // 'auto' after a failed read is a default, not a finding. Announcing it
+    // would switch off a forced mode the worker simply could not see.
+    expect(client.seen).toEqual([]);
+  });
+
+  it('announces nothing when no mode was ever persisted', async () => {
+    const client = makeClient();
+    const sw = loadSw({ caches: makeCaches(), fetch: answeringFetch(), clients: [client] });
+
+    await sw._hydrateNetworkMode();
+    await flush();
+
     expect(client.seen).toEqual([]);
   });
 
