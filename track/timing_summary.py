@@ -38,10 +38,10 @@ rebuild.
   50%). Only a pause no stored segment overlaps — which a trim leaves
   none of — falls back to ``track.lifts.metres_at`` on its start. The
   projection is ``track.lifts.anchored_metres``, which also places a
-  ride's stations (SNOW-1546). The render geometry adds vertices only on stored segments (terrain
-  boundaries, a ride's stations), so ``along_m`` is the same distance
-  along it, and the profile, drawn from that geometry, places the mark
-  there.
+  ride's stations (SNOW-1546). The render geometry adds vertices only on
+  stored segments (terrain boundaries, a ride's stations), so ``along_m``
+  is the same distance along it, and the profile, drawn from that
+  geometry, places the mark there.
 
 An untimed route, or one with no timing record, has no summary: None.
 

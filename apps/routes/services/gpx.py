@@ -41,7 +41,8 @@ What the parser accepts, and why:
   The pauses and signal gaps are worked out from the full-resolution
   series before it is thinned (``track.timing.detect_pauses``), because
   the file is not kept, and so are the lift rides (SNOW-994,
-  ``track.lifts.detect_lifts``): stored in the timing record by time, and
+  ``track.lifts.detect_lifts``): stored in the timing record by time,
+  with each ride's two station positions (SNOW-1546), and
   the climb a ride made left out of ``ascent_m``, because the skier sat
   through it. One missing or unparseable ``<time>``, or a series
   that runs backwards anywhere, makes the whole file untimed: three
@@ -780,7 +781,10 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
             for point, offset in zip(source_points, offsets, strict=True)
         ]
         timing = detect_pauses(series)
-        lifts = [[t_from, t_to, None] for t_from, t_to in detect_lifts(series)]
+        # SNOW-1546: each ride keeps its two stations after the kind, so
+        # ``track.lifts.ride_ranges_m`` can place its ends on the thinned
+        # line: ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]``.
+        lifts = [[ride[0], ride[1], None, *ride[2:]] for ride in detect_lifts(series)]
         # ``lifts_checked`` is False until the map has named each ride's
         # kind (apps.routes.services.lift_kinds); with no ride there is
         # nothing to name.

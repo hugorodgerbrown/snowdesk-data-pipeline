@@ -6,7 +6,8 @@ this file holds what SNOW-751 added: a timed file's points carry ``t``,
 whole seconds since ``started_at``, through simplification and the stride
 fallback; a file timed with holes, backwards or not at all stays
 three-ordinate with a null timing record; and the Verbier day's pauses,
-stops and dropout, measured once on the real recording.
+stops and dropout, measured once on the real recording. SNOW-994's lift
+rides are stored by time, and since SNOW-1546 with their two stations.
 
 Offsets and durations are asserted, never wall-clock times, so the
 fixtures survive SNOW-1002's timestamp shifting.
@@ -23,6 +24,7 @@ import pytest
 from shapely.geometry import LineString
 
 from apps.routes.models import Route
+from apps.routes.services import gpx
 from apps.routes.services.canonical import recording_documents
 from apps.routes.services.gpx import (
     CREATOR_MAX_LENGTH,
@@ -30,6 +32,7 @@ from apps.routes.services.gpx import (
     _simplify,
     parse_gpx,
 )
+from track.lifts import ride_ranges_m
 from track.timing import stops
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -240,6 +243,8 @@ class TestVerbierDay:
             [22055, 22234],
         ]
         assert all(ride[2] is None for ride in rides)
+        # SNOW-1546: every ride carries both stations.
+        assert all(len(ride) == 7 for ride in rides)
         assert parsed.timing["lifts_checked"] is False
         # The ascent is the climb on foot alone; the rides' 1,800 m is not.
         assert parsed.ascent_m == pytest.approx(765.0, abs=1)
@@ -283,11 +288,49 @@ class TestLiftRides:
     """SNOW-994: a ride is stored by time and its climb is not counted."""
 
     def test_a_ride_is_stored_by_time_with_no_kind_yet(self) -> None:
-        """``[t_from, t_to, None]``, and the kind still to look up."""
+        """Seven items: the times, no kind yet, and the two stations.
+
+        ``[t_from, t_to, None, lon_from, lat_from, lon_to, lat_to]``
+        (SNOW-1546): the stations are the first and last fix on the chair,
+        at the bottom of the line and 1,200 m up it.
+        """
         parsed = parse_gpx(_lift_gpx())
         assert parsed.timing is not None
-        assert parsed.timing["lifts"] == [[59, 359, None]]
+        (ride,) = parsed.timing["lifts"]
+        assert ride[:3] == [59, 359, None]
+        metres_per_degree = 6_371_008.8 * math.pi / 180
+        assert ride[3:] == [
+            7.0,
+            pytest.approx(46.0, abs=1e-7),
+            7.0,
+            pytest.approx(46.0 + 1200.0 / metres_per_degree, abs=1e-7),
+        ]
         assert parsed.timing["lifts_checked"] is False
+
+    def test_a_thinned_track_keeps_its_ascent_and_its_stations(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Thinned to its turns, the ride still runs station to station.
+
+        ``ascent_m`` is read off the full series by the ride's times, so
+        thinning cannot move it; the stored line keeps only the start, the
+        top of the chair and the end, so the ride's start placed by time
+        would land 59 s into the 419 s leg, about 170 m up. Its anchor puts
+        it back at the bottom station.
+        """
+        whole = parse_gpx(_lift_gpx())
+        monkeypatch.setattr(gpx, "MAX_POINTS", 10)
+        thinned = parse_gpx(_lift_gpx())
+        assert thinned.point_count < whole.point_count
+        assert thinned.ascent_m == whole.ascent_m
+        assert thinned.timing is not None
+        (placed,) = ride_ranges_m(thinned.points, thinned.timing["lifts"])
+        assert placed["from_m"] == pytest.approx(0.0, abs=1.0)
+        assert placed["to_m"] == pytest.approx(1200.0, abs=1.0)
+        (by_time,) = ride_ranges_m(
+            thinned.points, [ride[:3] for ride in thinned.timing["lifts"]]
+        )
+        assert by_time["from_m"] > 100.0
 
     def test_the_rides_climb_is_left_out_and_the_descent_kept(self) -> None:
         """300 m up on the chair is not ascent; the 300 m run down is descent."""
