@@ -49,7 +49,10 @@
  *     through pwaMapView.beginTest() after a stop. With preload it first
  *     eases the camera over the route at the follow zoom and pitch, one
  *     stop per vector tile the line crosses, waiting at each for its tiles,
- *     so MapLibre's own cache holds them before the flight starts.
+ *     so MapLibre's own cache holds them before the flight starts. The
+ *     whole preload gives up after PRELOAD_DEADLINE_MS and the flight
+ *     starts anyway, with preloadTimedOut in its stats; a preload that
+ *     throws ends the flight with reason `failed` and the error.
  *     Resolves with stats() once the flight stops.
  *   stop({reason}) — ends a playing flight: the loop and its listeners go,
  *     and pwaMapView.endTest({keepCamera: true}) leaves the camera where it
@@ -57,11 +60,11 @@
  *     container, or Escape, stops it early (reason `user`); the end stops
  *     it with reason `end`. Each stop records one `map 3d.flight` line in
  *     window.pwaDebugLog with stats().
- *   stats() — the flight's figures so far: frames drawn, the median and
- *     p95 frame time (map_3d_core.frameStats over the animation-frame
- *     intervals), the share of follow-phase frames drawn while
- *     !map.areTilesLoaded(), whether it preloaded, and the preload's tile
- *     count and time.
+ *   stats() — the flight's figures so far: frames drawn; the median and
+ *     p95 frame time, by map_3d_core.frameStats over every animation-frame
+ *     interval of the flight, all four phases; the share of follow-phase
+ *     frames only drawn while !map.areTilesLoaded(); whether it preloaded,
+ *     the preload's tile count and time, and whether it timed out.
  *
  * THE LINK. `/map/?fly=verbier` (and `&preload=1`) plays the Verbier
  * lift-served day (static/flyby/verbier-lift-served-day.geojson) for 90 s
@@ -111,6 +114,8 @@
   const VERBIER_FALLBACK_URL = '/static/flyby/verbier-lift-served-day.geojson';
   /** How long the preload waits at one stop for its tiles. */
   const PRELOAD_STOP_CAP_MS = 15000;
+  /** How long the whole preload may take before the flight starts anyway. */
+  const PRELOAD_DEADLINE_MS = 30000;
   /** How long one preload ease takes, and how often a stop checks its tiles. */
   const PRELOAD_EASE_MS = 300;
   const PRELOAD_POLL_MS = 100;
@@ -130,6 +135,7 @@
    *   clock: any, raf: number, lastNow: ?number, intervals: number[],
    *   frames: number, followFrames: number, followMissing: number,
    *   preloaded: boolean, preloadTiles: number, preloadMs: number,
+   *   preloadTimedOut: boolean,
    *   seconds: number, playing: boolean, finish: (stats: any) => void,
    * }}
    */
@@ -516,16 +522,18 @@
   }
 
   /**
-   * Resolve once the map has every tile in, or after the cap.
+   * Resolve once the map has every tile in, or after the stop's cap or the
+   * preload's deadline, whichever comes first.
    *
    * @param {() => boolean} cancelled
+   * @param {number} deadline The preload's deadline, as Date.now().
    * @returns {Promise<void>}
    */
-  function tilesSettled(cancelled) {
+  function tilesSettled(cancelled, deadline) {
     return new Promise((resolve) => {
-      const started = Date.now();
+      const until = Math.min(Date.now() + PRELOAD_STOP_CAP_MS, deadline);
       const check = () => {
-        if (cancelled() || map.areTilesLoaded() || Date.now() - started >= PRELOAD_STOP_CAP_MS) resolve();
+        if (cancelled() || map.areTilesLoaded() || Date.now() >= until) resolve();
         else setTimeout(check, PRELOAD_POLL_MS);
       };
       check();
@@ -567,15 +575,22 @@
    */
   async function preloadRoute(run) {
     const started = Date.now();
+    const deadline = started + PRELOAD_DEADLINE_MS;
     const plan = preloadPlan();
     run.preloadTiles = plan.tiles;
     const cancelled = () => !run.playing;
     for (const point of plan.stops) {
       if (cancelled()) return;
+      if (Date.now() >= deadline) {
+        run.preloadTimedOut = true;
+        break;
+      }
       thawElevation();
       await easeToStop(point);
-      await tilesSettled(cancelled);
+      await tilesSettled(cancelled, deadline);
     }
+    // Tiles still loading at the deadline count as a timeout too.
+    if (!run.preloadTimedOut && Date.now() >= deadline && !map.areTilesLoaded()) run.preloadTimedOut = true;
     run.preloadMs = Date.now() - started;
   }
 
@@ -638,6 +653,11 @@
   /**
    * The live flight's figures: the one playing, or else the last one.
    *
+   * medianMs and p95Ms are map_3d_core.frameStats over every
+   * animation-frame interval of the flight, in all four phases; popInShare
+   * is over the follow-phase frames only, the share drawn while
+   * !map.areTilesLoaded().
+   *
    * @returns {any}
    */
   function stats() {
@@ -655,6 +675,7 @@
       preloaded: run.preloaded,
       preloadTiles: run.preloadTiles,
       preloadMs: run.preloadMs,
+      preloadTimedOut: run.preloadTimedOut,
     };
   }
 
@@ -682,6 +703,7 @@
         preloaded: !!options.preload,
         preloadTiles: 0,
         preloadMs: 0,
+        preloadTimedOut: false,
         seconds,
         playing: true,
         finish: resolve,
@@ -692,7 +714,11 @@
       const start = () => {
         if (live === run && run.playing) run.raf = window.requestAnimationFrame(tick);
       };
-      if (options.preload) preloadRoute(run).then(start);
+      if (options.preload) {
+        preloadRoute(run).then(start, (err) => {
+          if (live === run) halt('failed', { keepCamera: true }, { error: String(err) });
+        });
+      }
       else start();
     });
   }
@@ -713,15 +739,16 @@
    *
    * @param {string} reason
    * @param {{keepCamera?: boolean}} ending What endTest is told.
+   * @param {Record<string, unknown>} [extra] More for the line, such as an error.
    * @returns {any}
    */
-  function halt(reason, ending) {
+  function halt(reason, ending, extra = {}) {
     const run = live;
     if (!run || !run.playing) return null;
     run.playing = false;
     window.cancelAnimationFrame(run.raf);
     removeStopListeners();
-    const result = { reason, ...stats() };
+    const result = { reason, ...stats(), ...extra };
     live = null;
     lastStats = result;
     if (inTest) {

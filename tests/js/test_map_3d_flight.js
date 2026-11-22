@@ -27,7 +27,9 @@
  *     another key does not; the listeners go with the stop;
  *   - the end stops it once; stats() has the frame times and the share of
  *     follow frames drawn with tiles missing; each stop records one
- *     `3d.flight` line; preload eases over the route before the flight;
+ *     `3d.flight` line; preload eases over the route before the flight,
+ *     starts it anyway past its 30 s deadline (preloadTimedOut), and a
+ *     preload that throws ends it with reason `failed`, listeners gone;
  *   - ?fly=verbier fetches the route and plays it; it needs the debug log,
  *     turns recording on, and records why when canTest() refuses.
  */
@@ -653,6 +655,69 @@ describe('play', () => {
     expect(result.reason).toBe('user');
     expect(frames.queue.size).toBe(0);
     expect(env.map.jumpTo).not.toHaveBeenCalled();
+  });
+
+  it('starts the flight anyway when the whole preload passes its deadline', async () => {
+    const frames = stubFrames();
+    const flight = await load();
+    // A straight 23 km line crosses a dozen tiles at the follow zoom, more
+    // than two stops' 15 s caps fit into the 30 s deadline.
+    const long = { type: 'LineString', coordinates: [[7.0, 46.0], [7.3, 46.0]] };
+    flight.load(long, { flight: { seconds: 1 } });
+    env.map.tilesLoaded = false;
+    // Timers and the clock only: the animation frames stay stubFrames'.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const playing = flight.play({ seconds: 1, preload: true });
+    await vi.advanceTimersByTimeAsync(29000);
+    expect(env.map.jumpTo).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    // Two stops' worth of eases, not one per tile.
+    expect(env.map.easeTo.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(flight.stats().preloadTimedOut).toBe(true);
+    expect(flight.stats().preloadTiles).toBeGreaterThan(10);
+    expect(frames.queue.size).toBe(1);
+    frames.run(60);
+    const result = await playing;
+    expect(result.reason).toBe('end');
+    expect(result.preloadTimedOut).toBe(true);
+    expect(result.preloadMs).toBeGreaterThanOrEqual(30000);
+    expect(env.map.jumpTo).toHaveBeenCalled();
+  });
+
+  it('says the preload did not time out when its tiles came in', async () => {
+    const frames = stubFrames();
+    const flight = await load();
+    flight.load(ROUTE, { flight: { seconds: 1 } });
+    const playing = flight.play({ seconds: 1, preload: true });
+    await settle(200);
+    frames.run(60);
+    expect((await playing).preloadTimedOut).toBe(false);
+  });
+
+  it('ends with reason failed when the preload throws, its listeners gone', async () => {
+    const frames = stubFrames();
+    const log = fakeDebugLog();
+    const flight = await load();
+    flight.load(ROUTE, { flight: { seconds: 1 } });
+    const core3d = window.pwaMap3dCore;
+    window.pwaMap3dCore = { ...core3d, prefetchDemTiles: () => { throw new Error('no tiles here'); } };
+    try {
+      const playing = flight.play({ seconds: 1, preload: true });
+      const result = await playing;
+      expect(result.reason).toBe('failed');
+      expect(result.error).toContain('no tiles here');
+      expect(log.lines).toEqual([{ src: 'map', evt: '3d.flight', detail: result }]);
+      expect(window.pwaMapView.endTest).toHaveBeenCalledTimes(1);
+      expect(window.pwaMapView.endTest).toHaveBeenCalledWith({ keepCamera: true });
+      // The listeners went with it: a touch or Escape stops nothing more.
+      for (const [, fire] of STOPS) fire();
+      expect(window.pwaMapView.endTest).toHaveBeenCalledTimes(1);
+      expect(log.lines).toHaveLength(1);
+      expect(frames.queue.size).toBe(0);
+      expect(env.map.jumpTo).not.toHaveBeenCalled();
+    } finally {
+      window.pwaMap3dCore = core3d;
+    }
   });
 
   it('enters the test again to play after a stop, and refuses without a flight', async () => {
