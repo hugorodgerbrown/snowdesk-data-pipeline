@@ -76,7 +76,7 @@ NO_TERRAIN_DATA = "no_terrain_data"
 _NO_EXPOSURE_MESSAGES = {
     NOT_SAMPLED: "The steep ground on this line has not been measured yet.",
     NO_TERRAIN_DATA: (
-        "No steep-ground data here: Snowdesk's terrain model covers Switzerland only."
+        "No steep-ground data here: the terrain model does not reach this ground."
     ),
 }
 
