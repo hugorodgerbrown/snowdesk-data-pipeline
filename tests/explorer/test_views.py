@@ -13,6 +13,7 @@ terrain model's coverage.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -617,7 +618,13 @@ class TestDayBreakdown:
         response = _post(explorer, {"gpx": _verbier_file()})
         html = response.content.decode()
 
-        payload = response.context["payload"]
+        script = re.search(
+            r'<script id="explorer-payload" type="application/json">(.*?)</script>',
+            html,
+            re.DOTALL,
+        )
+        assert script is not None
+        payload = json.loads(script.group(1))
         indices = [int(i) for i in re.findall(r'data-leg-index="(\d+)"', html)]
         assert indices == list(range(len(payload["breakdown"])))
         kinds = re.findall(r'data-leg-kind="(\w+)"', html)
