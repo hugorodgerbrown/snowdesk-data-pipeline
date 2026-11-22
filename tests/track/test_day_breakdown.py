@@ -4,7 +4,10 @@ tests/track/test_day_breakdown.py — Tests for track.day_breakdown (SNOW-1545).
 A recorded day cut into lift, climb, descent and stop rows, on small timed
 tracks built here and on the real Verbier day: a lift laid before the legs
 it cuts, a stop clipped clear of a ride it touches, a stop inside a leg
-splitting it, a leg's remnant beside a lift joining the lift, the rows'
+splitting it, a stop inside a ride dropped, a stop at a station sitting
+between the rows, a leg's remnant beside a lift giving the lift its ground
+and a leg row its seconds, no lift gain in a climb, the line rows tiling
+every segment once, the rows'
 durations and moving times adding up to the timing summary's exactly, the
 rows indexed as the wire's legs and rides are, and an untimed day's rows
 being its legs with no time. ``time_at`` is checked as ``metres_at``'s
@@ -184,6 +187,8 @@ class TestStops:
         assert stop["along_m"] == pytest.approx(1000.0, abs=1.0)
         assert stop["from"] == stop["to"]
         assert stop["point_from"] == stop["point_to"]
+        # The segment after the boundary nearest the stop: the descent's first.
+        assert stop["from"] == rows[2]["from"] == rows[0]["to"] + 1
 
     def test_a_stop_inside_a_leg_splits_it(self) -> None:
         """Halfway up for twenty minutes: climb, stop, climb, descent."""
@@ -216,15 +221,16 @@ class TestStops:
         )
 
 
-def _lift_day(walk_m: float) -> list[list[Any]]:
+def _lift_day(walk_m: float, lunch_s: float = 0.0) -> list[list[Any]]:
     """Return a descent, a walk of ``walk_m`` up to a lift, the ride and a descent.
 
-    The walk climbs gently, so it is part of the ride's climbing leg.
+    The walk climbs gently, so it is part of the ride's climbing leg. The
+    ride runs 900–1300 s; ``lunch_s`` is a wait at its top station.
     """
     return _track(
         (1000.0, -300.0, 300.0, 0.0),
         (walk_m, 20.0, 600.0, 0.0),
-        (1500.0, 500.0, 400.0, 0.0),
+        (1500.0, 500.0, 400.0, lunch_s),
         (1000.0, -300.0, 300.0, 0.0),
     )
 
@@ -267,9 +273,61 @@ class TestLifts:
         rows, _render, _summary = _breakdown(points, timing)
 
         assert _kinds(rows) == ["descent", "lift", "descent"]
-        lift = rows[1]
-        assert lift["duration_s"] == 1000
-        assert lift["moving_s"] == 600
+        first, lift, last = rows
+        # The lift takes the walk's ground but carries its ride's time only;
+        # the walk's ten minutes go to the nearest descent, counted once.
+        assert lift["duration_s"] == 400
+        assert lift["moving_s"] == 0
+        assert lift["from_m"] == pytest.approx(1000.0, abs=1.0)
+        assert first["duration_s"] + last["duration_s"] == 300 + 600 + 300
+        assert first["moving_s"] + last["moving_s"] == 300 + 600 + 300
+
+    def test_a_lift_row_never_carries_moving_time(self) -> None:
+        """Every lift row, remnant joined or not, moves for 0 s."""
+        for walk_m in (25.0, 400.0):
+            points = _lift_day(walk_m)
+            timing = _record(points, [], [_ride(points, 900, 1300)])
+            rows, _render, _summary = _breakdown(points, timing)
+
+            lifts = [row for row in rows if row["kind"] == "lift"]
+            assert [row["moving_s"] for row in lifts] == [0]
+            assert [row["duration_s"] for row in lifts] == [400]
+
+    def test_no_lift_gain_counts_in_any_climb(self) -> None:
+        """The ride's 500 m is the lift row's; the climbs hold the walk's 20 m."""
+        points = _lift_day(400.0)
+        timing = _record(points, [], [_ride(points, 900, 1300)])
+        rows, _render, _summary = _breakdown(points, timing)
+
+        climbs = [row for row in rows if row["kind"] == "climb"]
+        (lift,) = [row for row in rows if row["kind"] == "lift"]
+        assert sum(row["ascent_m"] for row in climbs) == pytest.approx(20.0, abs=1.0)
+        assert lift["ascent_m"] == pytest.approx(500.0, abs=1.0)
+        for climb in climbs:
+            assert climb["to"] < lift["from"] or climb["from"] > lift["to"]
+
+    def test_a_stop_wholly_inside_a_ride_is_dropped(self) -> None:
+        """A pause the ride's time covers (a cabin halted) is no stop row."""
+        points = _lift_day(400.0, lunch_s=900.0)
+        timing = _record(points, [(1000, 1700)], [_ride(points, 900, 1900)])
+        rows, _render, summary = _breakdown(points, timing)
+
+        assert summary is not None and len(summary["stops"]) == 1
+        assert "stop" not in _kinds(rows)
+
+    def test_a_stop_at_a_top_station_sits_between_the_rows(self) -> None:
+        """Lunch at the top: lift, stop, descent, with no row split."""
+        points = _track(
+            (1000.0, -300.0, 300.0, 0.0),
+            (1500.0, 500.0, 400.0, 1200.0),
+            (1000.0, -300.0, 300.0, 0.0),
+        )
+        timing = _record(points, [(700, 1900)], [_ride(points, 300, 700)])
+        rows, _render, _summary = _breakdown(points, timing)
+
+        assert _kinds(rows) == ["descent", "lift", "stop", "descent"]
+        lift, stop, descent = rows[1:]
+        assert stop["from"] == stop["to"] == descent["from"] == lift["to"] + 1
 
     def test_a_stop_running_into_a_ride_ends_where_the_ride_starts(self) -> None:
         """The queue at the bottom station: a stop, then the lift, whole."""
@@ -294,18 +352,31 @@ class TestTimeInvariants:
     @pytest.mark.parametrize("walk_m", [25.0, 400.0])
     def test_durations_and_moving_times_add_up(self, walk_m: float) -> None:
         """Total and moving, exactly, with a lift, a stop and a pause."""
-        points = _lift_day(walk_m)
-        timing = _record(points, [(310, 460), (1700, 2300)], [_ride(points, 900, 1300)])
+        points = _lift_day(walk_m, lunch_s=900.0)
+        timing = _record(points, [(1300, 2200)], [_ride(points, 900, 1300)])
+        timing["pauses"].insert(0, [310, 460, 7.0, 46.0])
         rows, _render, summary = _breakdown(points, timing)
 
         assert summary is not None
         assert sum(row["duration_s"] for row in rows) == summary["total_s"]
         assert sum(row["moving_s"] for row in rows) == summary["moving_s"]
 
+    def test_line_rows_tile_every_segment_once_in_order(self) -> None:
+        """Lifts, climbs and descents cover 0 … N−1 with no gap or overlap."""
+        points = _lift_day(400.0, lunch_s=900.0)
+        timing = _record(points, [(1300, 2200)], [_ride(points, 900, 1300)])
+        rows, render, _summary = _breakdown(points, timing)
+
+        line = [row for row in rows if row["kind"] != "stop"]
+        assert line[0]["from"] == 0
+        assert line[-1]["to"] == render["legs"][-1]["to"]
+        for before, after in zip(line, line[1:], strict=False):
+            assert after["from"] == before["to"] + 1
+
     def test_rows_run_along_the_line_in_order(self) -> None:
         """Each row starts where the one before ended."""
-        points = _lift_day(400.0)
-        timing = _record(points, [(1700, 2300)], [_ride(points, 900, 1300)])
+        points = _lift_day(400.0, lunch_s=900.0)
+        timing = _record(points, [(1300, 2200)], [_ride(points, 900, 1300)])
         rows, _render, _summary = _breakdown(points, timing)
 
         for before, after in zip(rows, rows[1:], strict=False):
@@ -357,3 +428,22 @@ class TestVerbierDay:
         assert sum(row["duration_s"] for row in rows) == summary["total_s"]
         assert sum(row["moving_s"] for row in rows) == summary["moving_s"]
         assert all(row["moving_s"] == 0 for row in rows if row["kind"] == "stop")
+        assert all(row["moving_s"] == 0 for row in rows if row["kind"] == "lift")
+
+    def test_each_stop_is_on_the_segment_after_its_boundary(self, verbier: Any) -> None:
+        """A stop's segment is the next row's first, wherever it falls."""
+        rows, _render, _summary = _breakdown(verbier.points, verbier.timing)
+
+        for index, row in enumerate(rows[:-1]):
+            if row["kind"] == "stop":
+                assert row["from"] == row["to"] == rows[index + 1]["from"]
+
+    def test_line_rows_tile_every_segment_once(self, verbier: Any) -> None:
+        """The real day's line rows cover 0 … N−1 in order."""
+        rows, render, _summary = _breakdown(verbier.points, verbier.timing)
+
+        line = [row for row in rows if row["kind"] != "stop"]
+        assert line[0]["from"] == 0
+        assert line[-1]["to"] == render["legs"][-1]["to"]
+        for before, after in zip(line, line[1:], strict=False):
+            assert after["from"] == before["to"] + 1

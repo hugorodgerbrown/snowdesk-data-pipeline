@@ -40,7 +40,9 @@ Read in TIME, because a day is a sequence of things done:
   the ride is most of the leg's height — and the leg's remnant either
   side of it is the walk to the cabin and out of it. A remnant shorter
   than ``LEFTOVER_MIN_SEGMENTS`` slope segments joins the lift it was
-  cut by, rather than showing as a ten-metre "Climb". A stop cuts
+  cut by, rather than showing as a ten-metre "Climb": the lift takes its
+  segments, and its seconds go to the nearest climb or descent row, so a
+  lift row's time stays its ride's and its moving time 0. A stop cuts
   remnants too (the few metres from where it was made to the leg's
   turn): one beside no lift joins the climb or descent beside it, whose
   kind it takes.
@@ -384,9 +386,9 @@ def _row(
     from_m, to_m = span_m
     first, last = day.segments(from_m, to_m)
     if kind == "stop":
+        # A stop is a point: the segment after the boundary nearest it.
         first = last = min(
-            max(bisect.bisect_right(day.boundaries, from_m) - 1, 0),
-            max(day.segment_count - 1, 0),
+            nearest_boundary(day.boundaries, from_m), max(day.segment_count - 1, 0)
         )
     elif kind == "lift":
         last = max(last, first)
@@ -415,7 +417,27 @@ def _row(
         "lift_kind": None,
         "_span_m": span_m,
         "_span_t": span_t,
+        "_extra": (0, 0),
     }
+
+
+def _add_seconds(row: dict[str, Any], elapsed: int, moving: int) -> None:
+    """Credit a row with seconds from a piece folded elsewhere.
+
+    The seconds are kept apart (``_extra``) so a later join, which
+    remeasures the row from its spans, carries them over.
+
+    Args:
+        row: The row credited.
+        elapsed: Wall seconds.
+        moving: Moving seconds among them.
+
+    """
+    if row["duration_s"] is None:
+        return
+    row["duration_s"] += elapsed
+    row["moving_s"] += moving
+    row["_extra"] = (row["_extra"][0] + elapsed, row["_extra"][1] + moving)
 
 
 def _untimed_rows(day: _Day, render: dict[str, Any]) -> list[dict[str, Any]]:
@@ -581,6 +603,9 @@ def _moving_pieces(
         times.append(day.when_moved(moved, (times[-1], span_t[1])))
     times.append(span_t[1])
     rows = []
+    if from_m >= to_m and span_t[1] <= span_t[0]:
+        # No ground and no time: nothing happened between the two events.
+        return rows
     for index in range(len(marks) - 1):
         middle = (marks[index] + marks[index + 1]) / 2
         climbing = next(
@@ -619,7 +644,52 @@ def _join(day: _Day, keep: dict[str, Any], other: dict[str, Any]) -> dict[str, A
     )
     joined = _row(day, keep["kind"], span_m, span_t)
     joined["lift_kind"] = keep["lift_kind"]
+    for row in (keep, other):
+        _add_seconds(joined, *row["_extra"])
     return joined
+
+
+def _join_into_lift(
+    day: _Day, rows: list[dict[str, Any]], lift: int, piece: int
+) -> bool:
+    """Fold a leftover piece's ground into a lift, its seconds into a leg row.
+
+    A lift row carries ride time only, so its time stays its ride's span
+    and its moving time 0. The piece's seconds — the shuffle to or from
+    the cabin, moving or not — go to the nearest climb or descent row
+    (a long one first), so the time invariant still counts each once.
+
+    Args:
+        day: The day's measures.
+        rows: The rows in order; changed in place.
+        lift: The lift row's index.
+        piece: The leftover's index.
+
+    Returns:
+        False, leaving the rows as they were, when the day has no climb or
+        descent row to take the seconds.
+
+    """
+    moving = ("climb", "descent")
+    others = sorted(
+        (n for n in range(len(rows)) if n != piece and rows[n]["kind"] in moving),
+        key=lambda n: (_segment_count(rows[n]) < LEFTOVER_MIN_SEGMENTS, abs(n - piece)),
+    )
+    if not others:
+        return False
+    taker = rows[others[0]]
+    _add_seconds(taker, rows[piece]["duration_s"] or 0, rows[piece]["moving_s"] or 0)
+    keep, other = rows[lift], rows[piece]
+    span_m = (
+        min(keep["_span_m"][0], other["_span_m"][0]),
+        max(keep["_span_m"][1], other["_span_m"][1]),
+    )
+    joined = _row(day, "lift", span_m, keep["_span_t"])
+    joined["lift_kind"] = keep["lift_kind"]
+    _add_seconds(joined, *keep["_extra"])
+    rows[lift] = joined
+    del rows[piece]
+    return True
 
 
 def _segment_count(row: dict[str, Any]) -> int:
@@ -631,7 +701,8 @@ def _absorb_leftovers(day: _Day, rows: list[dict[str, Any]]) -> list[dict[str, A
     """Fold each too-short moving piece into its neighbour.
 
     A climb or descent of fewer than ``LEFTOVER_MIN_SEGMENTS`` segments
-    beside a lift joins the lift (the one before it first). One beside no
+    beside a lift gives the lift its ground (the one before it first) and
+    its seconds to the nearest climb or descent (``_join_into_lift``). One beside no
     lift joins the climb or descent beside it, whose kind it takes; one
     with a stop on either side is kept.
 
@@ -657,8 +728,13 @@ def _absorb_leftovers(day: _Day, rows: list[dict[str, Any]]) -> list[dict[str, A
             if into is None:
                 index += 1
                 continue
-            rows[into] = _join(day, rows[into], row)
-            del rows[index]
+            if target == ("lift",):
+                if not _join_into_lift(day, rows, into, index):
+                    index += 1
+                    continue
+            else:
+                rows[into] = _join(day, rows[into], row)
+                del rows[index]
             index = max(index - 1, 0)
     return rows
 
@@ -713,12 +789,14 @@ def day_breakdown(
     rows: list[dict[str, Any]] = []
     t_cursor, m_cursor = times[0], 0.0
     for event in _events(points, timing, summary, day):
-        t_from = max(event["t"][0], t_cursor)
+        # Held to the recording: a span the record runs past the last
+        # point would otherwise leave the clock running backwards.
+        t_from = min(max(event["t"][0], t_cursor), times[-1])
         m_from = min(max(event["m"][0], m_cursor), day.cumulative[-1])
         rows.extend(
             _moving_pieces(day, legs, (m_cursor, m_from), (t_cursor, t_from), clock)
         )
-        t_to = max(event["t"][1], t_from)
+        t_to = min(max(event["t"][1], t_from), times[-1])
         m_to = min(max(event["m"][1], m_from), day.cumulative[-1])
         row = _row(day, event["kind"], (m_from, m_to), (t_from, t_to))
         if event["kind"] == "lift":
