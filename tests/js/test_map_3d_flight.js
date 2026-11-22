@@ -92,8 +92,17 @@ function fakeMap() {
     cameraForBounds: vi.fn(() => ({ center: { lng: 7.74, lat: 45.94 }, zoom: 13, bearing: 0 })),
     container: document.createElement('div'),
     getCanvasContainer: () => map.container,
-    // An ease lands at once, as a zero-length one would.
-    easeTo: vi.fn((c) => { map.camera = { pitch: c.pitch, zoom: c.zoom }; map.fire('moveend'); }),
+    // An ease lands at once, as a zero-length one would, unless a test holds
+    // it in flight with ``holdEases``.
+    holdEases: false,
+    easing: false,
+    easeTo: vi.fn((c) => {
+      if (map.holdEases) { map.easing = true; return; }
+      map.camera = { pitch: c.pitch, zoom: c.zoom };
+      map.fire('moveend');
+    }),
+    // MapLibre's stop(): ends any camera animation where it is.
+    stop: vi.fn(() => { map.easing = false; }),
   };
   return map;
 }
@@ -655,6 +664,24 @@ describe('play', () => {
     expect(result.reason).toBe('user');
     expect(frames.queue.size).toBe(0);
     expect(env.map.jumpTo).not.toHaveBeenCalled();
+  });
+
+  it('stops a preload ease that is still moving when the flight stops', async () => {
+    stubFrames();
+    const flight = await load();
+    flight.load(ROUTE, { flight: { seconds: 1 } });
+    env.map.tilesLoaded = false;
+    env.map.holdEases = true;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const playing = flight.play({ seconds: 1, preload: true });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(env.map.easing).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const result = await playing;
+    expect(result.reason).toBe('user');
+    expect(env.map.stop).toHaveBeenCalled();
+    expect(env.map.easing).toBe(false);
+    expect(window.pwaMapView.endTest).toHaveBeenCalledWith({ keepCamera: true });
   });
 
   it('starts the flight anyway when the whole preload passes its deadline', async () => {

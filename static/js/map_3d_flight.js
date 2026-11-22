@@ -748,6 +748,9 @@
     run.playing = false;
     window.cancelAnimationFrame(run.raf);
     removeStopListeners();
+    // A preload ease is MapLibre's own animation, not the flight's frame:
+    // stop it too, or the camera drifts on after the flight has stopped.
+    if (map && typeof map.stop === 'function') map.stop();
     const result = { reason, ...stats(), ...extra };
     live = null;
     lastStats = result;
