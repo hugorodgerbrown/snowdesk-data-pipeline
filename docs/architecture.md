@@ -228,7 +228,8 @@ apps/            Parent package for the twenty-one Django apps (SNOW-557 — mov
   explorer/      The GPX Explorer at gpx.snowdesk.info (SNOW-1540) — no
                  models. ExplorerHostMiddleware gives a request to
                  EXPLORER_HOST its own URL conf (apps.explorer.urls), so the
-                 page is served by the same web service on its own host;
+                 page is served by the same web service on its own host
+                 (on staging, at /gpx/ instead: EXPLORER_AT_PATH);
                  services/analyse.py parses an upload with parse_gpx, walks
                  the terrain and builds the track render, all in memory, and
                  stores nothing. Its fivebar goals go to its own site,

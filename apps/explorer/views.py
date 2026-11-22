@@ -145,7 +145,7 @@ def _page_context(request: HttpRequest) -> dict[str, Any]:
 
     """
     return {
-        "canonical_url": request.build_absolute_uri("/"),
+        "canonical_url": request.build_absolute_uri(reverse("landing")),
         "privacy_url": _site_url("public:privacy") + "#gpx-explorer",
         "explorer_fivebar_domain": settings.EXPLORER_FIVEBAR_DOMAIN,
         "max_upload_mb": settings.EXPLORER_UPLOAD_MAX_BYTES // (1024 * 1024),

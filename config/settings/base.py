@@ -1276,6 +1276,11 @@ ROUTE_SHARE_MAX_AGE_DAYS = config("ROUTE_SHARE_MAX_AGE_DAYS", default=30, cast=i
 # upload's POST, its origin in CSRF_TRUSTED_ORIGINS.
 EXPLORER_HOST = config("EXPLORER_HOST", default="")
 
+# EXPLORER_AT_PATH serves the explorer at /gpx/ on any host, for staging,
+# which has no explorer host (config/settings/staging.py turns it on). Off
+# here and in production.
+EXPLORER_AT_PATH = config("EXPLORER_AT_PATH", default=False, cast=bool)
+
 # Largest .gpx the explorer will analyse, in bytes; larger gets a 413. The
 # same 5 MB as ROUTE_UPLOAD_MAX_BYTES, for the same reason, but its own
 # setting so the public, signed-out page can be tuned on its own.

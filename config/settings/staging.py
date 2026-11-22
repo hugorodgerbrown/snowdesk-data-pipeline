@@ -32,6 +32,15 @@ SESSION_COOKIE_NAME = "staging_snowdesk_sessionid"
 CSRF_COOKIE_NAME = "staging_snowdesk_csrftoken"
 
 # ---------------------------------------------------------------------------
+# GPX Explorer at /gpx/ — staging has no explorer host
+# ---------------------------------------------------------------------------
+# Production serves the explorer on gpx.snowdesk.info (EXPLORER_HOST).
+# Staging has no host of its own for it, so it serves the same routes at
+# /gpx/ on the staging host (apps.explorer.prefixed_urls).
+
+EXPLORER_AT_PATH = True
+
+# ---------------------------------------------------------------------------
 # django-tasks background task queue — inline send, no worker required
 # ---------------------------------------------------------------------------
 # Staging has no db_worker service (render.yaml), so the production
