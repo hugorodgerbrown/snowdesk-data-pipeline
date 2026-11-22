@@ -379,6 +379,27 @@ Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
 
+## Requested — 2026-11-22 (competitor-scan routine)
+
+All six failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
+not a site's own 403. `skitourenguru.ch` failed again and is already
+requested below.
+
+- `outmap.pro` — Outmap's own site, a profiled competitor in
+  `competitors.md`; it was fetched on 2026-11-17 from outside a cloud
+  session. Add `outmap.pro` and `*.outmap.pro`.
+- `idw-online.de` — the science news service carrying SLF's press releases,
+  including the 19 Nov 2026 release on the new Swiss avalanche bulletin.
+  Add `idw-online.de` and `*.idw-online.de`.
+- `avalanche.ca` — Avalanche Canada's beta-app page, tracked in
+  `competitors.md`. Add `avalanche.ca` and `*.avalanche.ca`.
+- `globenewswire.com` — the Slopes Explore press release (10 Nov 2026).
+  Add `globenewswire.com` and `*.globenewswire.com`.
+- `snowbrains.com` — ski news site that syndicates competitor launches
+  (Slopes, AvalancheClarity). Add `snowbrains.com` and `*.snowbrains.com`.
+- `alpenverein.de` — the German Alpine Club's articles on bulletins and
+  Swiss sub-levels. Add `alpenverein.de` and `*.alpenverein.de`.
+
 ## Requested — 2026-11-15 (competitor-scan routine)
 
 All four failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
