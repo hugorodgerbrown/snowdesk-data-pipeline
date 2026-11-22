@@ -2,7 +2,7 @@
 name: bounded-offline-read-paths
 description: sw.js read paths and the page's storage reads are time-bounded and latch — _boundedFetch, OFFLINE_LATCH_THRESHOLD, /livez, bounded()
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-22
 ---
 
 # Offline read paths are bounded, and latch
@@ -206,6 +206,22 @@ and restoration is not. A forced mode has no evidence to expire — it is the
 user's standing instruction, and only the user ends it. Durability is also the
 whole difference between a setting and a gesture: unlike a latch, nothing
 re-establishes a forced mode if the row is lost.
+
+**Declining a latch is announced.** Until 22 November 2026 the worker declined
+a persisted latch silently. An open page that had heard the latch kept
+`offline`: its symbol struck through, its Offline mode switch on, and its
+recovery path (a successful same-origin response) unable to clear either,
+because that path repaints only a page in `auto`. Meanwhile the restarted
+worker used the network for every read. Hugo hit it on staging with weather
+sheets coming from the network under a switch that said Offline mode. The
+worker now publishes `auto` when it reads back an `offline` row, so the page
+drops the latch it no longer has. Only the active worker announces: a new
+worker installing beside it reads the row too, but the worker that controls
+the page may still be latched, so the newcomer waits and announces from
+`activate` (not awaited there, so a wedged IndexedDB cannot hold up
+activation). A row it could not read announces nothing:
+`auto` there is a default, and announcing it would switch off a forced mode
+the worker could not see.
 
 A live page's `network-mode` message outranks the row, exactly as an explicit
 `register-basemap-origins` message outranks `_hydrateBasemapOrigins`. The row
