@@ -450,6 +450,7 @@ interface Window {
    * SNOW-1456: the 3D test's hooks (static/js/map_3d_test.js) — canTest()
    * says whether it may run here, beginTest() enters 3-D with the watchdog
    * resting, endTest({verdict}) puts the view and camera back.
+   * SNOW-1549: endTest({keepCamera: true}) leaves both where they are.
    */
   pwaMapView?: {
     get: () => string;
@@ -457,7 +458,7 @@ interface Window {
     exit: () => void;
     canTest: () => { ok: boolean; reason: string | null };
     beginTest: () => boolean;
-    endTest: (result?: { verdict?: string }) => void;
+    endTest: (result?: { verdict?: string; keepCamera?: boolean }) => void;
     /** SNOW-1460: the coverage 3-D opens over, the Alpine ring from map_beyond_switzerland.js. */
     setCoverage: (coverage: ReadonlyArray<number> | ReadonlyArray<ReadonlyArray<number>> | null) => void;
   };

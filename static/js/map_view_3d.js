@@ -107,7 +107,8 @@
  * the camera and the view, enters 3-D even when the watchdog has laid it
  * flat for the visit (every other gate still holds), and suspends the
  * watchdog until `endTest({verdict})`, which puts the camera and the view
- * back. A `smooth` or `stutter` verdict lifts the watchdog's latch, so
+ * back (`endTest({keepCamera: true})` leaves both as they are, for a live
+ * flight the reader stopped, SNOW-1549). A `smooth` or `stutter` verdict lifts the watchdog's latch, so
  * 3-D can be turned on again this visit; any other ending keeps it. The
  * `why-slow` line a tap on the disabled switch shows carries a "Test this
  * device" link that asks for the test (snowdesk:map-3d-test-requested).
@@ -915,9 +916,11 @@
 
   /**
    * End the test: the watchdog wakes, a passing verdict lifts its latch,
-   * and the view and camera beginTest found come back.
+   * and the view and camera beginTest found come back. With keepCamera
+   * (SNOW-1549: a live flight a reader stopped by touching the map) the
+   * map stays in the view and on the camera it is in now.
    *
-   * @param {{verdict?: string}} [result]
+   * @param {{verdict?: string, keepCamera?: boolean}} [result]
    * @returns {void}
    */
   const endTest = (result = {}) => {
@@ -928,9 +931,11 @@
     watch.reset();
     const saved = beforeTest;
     beforeTest = null;
-    // Flat before the test: flat again, with no line (exit has no reason).
-    if (saved && saved.view !== THREE_D && view === THREE_D) exit();
-    if (saved) map.jumpTo({ ...saved.camera });
+    if (!(result && result.keepCamera)) {
+      // Flat before the test: flat again, with no line (exit has no reason).
+      if (saved && saved.view !== THREE_D && view === THREE_D) exit();
+      if (saved) map.jumpTo({ ...saved.camera });
+    }
     sync();
   };
 
