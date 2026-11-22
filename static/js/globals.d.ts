@@ -514,12 +514,19 @@ interface Window {
   /**
    * static/js/map_3d_flight.js — a 3D fly-past on /map/ (SNOW-1466), driven
    * by bin/record-3d-flyby: load(geojson, options) / frame(t) / unload().
+   * SNOW-1549: play({seconds, preload}) / stop({reason}) / stats() play it
+   * live and measure it, for /map/?fly=verbier.
    */
   pwaMap3dFlight?: {
     load: (geojson: any, options?: { chrome?: boolean; flight?: any; capMs?: number }) => { length: number; phases: readonly string[] };
     frame: (t: number) => Promise<{ phase: string }>;
     unload: () => void;
+    play: (options?: { seconds?: number; preload?: boolean }) => Promise<any>;
+    stop: (options?: { reason?: string }) => any;
+    stats: () => any;
     FRAME_CAP_MS: number;
+    QUIET_MS: number;
+    LINE_EVERY_N: number;
   };
   /** static/js/map.js — the weather symbols' Terrain-mode hook: setSuppressed(reason, active) / isSuppressed() (SNOW-1394). */
   pwaWeatherLayer: any;
