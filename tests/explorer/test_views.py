@@ -625,6 +625,14 @@ class TestDayBreakdown:
         assert kinds.count("lift") == 4
         assert "+ " in html and " more" in html
 
+    def test_the_lift_drawing_loads_before_the_profile(self, explorer: Client) -> None:
+        """route_lifts_core.js is read by the profile and the drawing."""
+        html = explorer.get("/").content.decode()
+
+        lifts = html.index("js/route_lifts_core.js")
+        assert lifts < html.index("js/route_drawing_core.js")
+        assert lifts < html.index("js/route_profile.js")
+
     def test_an_untimed_file_says_a_recording_shows_more(
         self, explorer: Client
     ) -> None:

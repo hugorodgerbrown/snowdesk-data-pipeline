@@ -10,6 +10,9 @@
  * leg colours are asserted against `route_drawing_core.js`'s own layers,
  * by evaluating each leg core's opacity expression at z13, z14 and z16.
  *
+ * SNOW-1545: the day's lifts and stops on the map, a breakdown row's
+ * highlight there, and the breakdown's buttons.
+ *
  * The modules load in the page's order (templates/explorer/landing.html),
  * because each reads the ones before it off `self`.
  */
@@ -22,6 +25,7 @@ import '../../static/js/route_markers_core.js';
 import '../../static/js/slope_classes_core.js';
 import '../../static/js/route_slope_core.js';
 import '../../static/js/route_legs_core.js';
+import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_drawing_core.js';
 import '../../static/js/route_cursor_core.js';
 import '../../static/js/route_cursor_map_core.js';
@@ -311,5 +315,149 @@ describe('readPayload', () => {
     expect(core.readPayload(document, 'ok')).toEqual({ route: 1 });
     expect(core.readPayload(document, 'bad')).toBeNull();
     expect(core.readPayload(document, 'missing')).toBeNull();
+  });
+});
+
+/**
+ * A recorded day's Feature (SNOW-1545): four vertices, a ride over the
+ * middle two, one stop.
+ */
+function recordedFeature() {
+  return {
+    type: 'Feature',
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [7.0, 46.0, 1500],
+        [7.0, 46.01, 1600],
+        [7.0, 46.02, 2200],
+        [7.0, 46.03, 2000],
+      ],
+    },
+    properties: {
+      distance_m: 3300,
+      legs: [
+        { i: 1, from: 0, to: 87, climbing: true, point_from: 0, point_to: 2 },
+        { i: 2, from: 88, to: 131, climbing: false, point_from: 2, point_to: 3 },
+      ],
+      lift_ranges: [
+        { i: 1, from: 44, to: 87, point_from: 1, point_to: 2, kind: null, duration_s: 400 },
+      ],
+      timing_summary: {
+        total_s: 3600,
+        moving_s: 2000,
+        stops: [{ lon: 7.0, lat: 46.03, along_m: 3300, duration_s: 900 }],
+      },
+    },
+  };
+}
+
+describe('the day on the map (SNOW-1545)', () => {
+  it('draws each stop as a point', () => {
+    const data = core.stopSourceData(recordedFeature());
+    expect(data.features).toHaveLength(1);
+    expect(data.features[0].geometry.coordinates).toEqual([7.0, 46.03]);
+    expect(core.stopSourceData(sampledFeature()).features).toEqual([]);
+  });
+
+  it('draws each ride as the map page does, a line and two stations', () => {
+    const data = core.liftSourceData(recordedFeature());
+    const roles = data.features.map((f) => f.properties.role);
+    expect(roles).toEqual(['line', 'station', 'station']);
+    expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
+  });
+
+  it('installs the lift, stop and highlight layers with the route', () => {
+    const added = {};
+    const layers = [];
+    const map = {
+      getSource: (id) => added[id],
+      addSource: (id, source) => { added[id] = source; },
+      addLayer: (layer) => layers.push(layer.id),
+      hasImage: () => true,
+      addImage: vi.fn(),
+      getStyle: () => ({ layers: [] }),
+    };
+
+    const sources = core.installRoute(map, recordedFeature());
+
+    expect(added[sources.lifts].data.features).toHaveLength(3);
+    expect(added[core.STOPS_SOURCE].data.features).toHaveLength(1);
+    expect(added[core.HIGHLIGHT_SOURCE].data.features).toEqual([]);
+    expect(layers).toContain(core.ROUTE_PREFIX + '-lift');
+    expect(layers).toContain(core.STOPS_SOURCE);
+    // The highlight is drawn over everything else.
+    expect(layers.slice(-2)).toEqual([core.HIGHLIGHT_SOURCE, core.HIGHLIGHT_SOURCE + '-point']);
+  });
+
+  it('highlights a row\'s stretch of the line, and fits round it', () => {
+    const data = core.highlightData(recordedFeature(), { kind: 'lift', point_from: 1, point_to: 2 });
+    expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
+    expect(core.highlightBounds(data)).toEqual([[7.0, 46.01], [7.0, 46.02]]);
+  });
+
+  it('highlights a stop at its place, with nothing to fit', () => {
+    const data = core.highlightData(recordedFeature(), { kind: 'stop', lon: 7.0, lat: 46.03 });
+    expect(data.features[0].geometry).toEqual({ type: 'Point', coordinates: [7.0, 46.03] });
+    expect(core.highlightBounds(data)).toBeNull();
+  });
+
+  it('clears with no row, and ignores a row that does not slice the line', () => {
+    expect(core.highlightData(recordedFeature(), null).features).toEqual([]);
+    expect(core.highlightData(recordedFeature(), { kind: 'climb', point_from: 3, point_to: 9 }).features).toEqual([]);
+    expect(core.highlightData(recordedFeature(), { kind: 'climb' }).features).toEqual([]);
+  });
+});
+
+describe('the breakdown\'s rows (SNOW-1545)', () => {
+  /** @returns {HTMLElement} Three row buttons. */
+  function list() {
+    const root = document.createElement('section');
+    root.innerHTML = [0, 1, 2]
+      .map((i) => `<button type="button" aria-pressed="false" data-leg-index="${i}"></button>`)
+      .join('');
+    document.body.appendChild(root);
+    return root;
+  }
+
+  const ROWS = [{ kind: 'climb' }, { kind: 'lift' }, { kind: 'stop' }];
+
+  it('selects the pressed row and marks it pressed', () => {
+    const root = list();
+    const onSelect = vi.fn();
+    core.bindLegList(root, ROWS, onSelect);
+
+    root.querySelectorAll('button')[1].click();
+
+    expect(onSelect).toHaveBeenLastCalledWith(ROWS[1]);
+    const pressed = Array.from(root.querySelectorAll('button')).map((b) => b.getAttribute('aria-pressed'));
+    expect(pressed).toEqual(['false', 'true', 'false']);
+  });
+
+  it('moves the selection to another row, and clears on a second press', () => {
+    const root = list();
+    const onSelect = vi.fn();
+    core.bindLegList(root, ROWS, onSelect);
+    const buttons = root.querySelectorAll('button');
+
+    buttons[0].click();
+    buttons[2].click();
+    expect(onSelect).toHaveBeenLastCalledWith(ROWS[2]);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+
+    buttons[2].click();
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('unbinds', () => {
+    const root = list();
+    const onSelect = vi.fn();
+    const unbind = core.bindLegList(root, ROWS, onSelect);
+    unbind();
+
+    root.querySelector('button').click();
+
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 /*
  * static/js/explorer_core.js — the GPX Explorer's arithmetic and glue
- * (SNOW-1540).
+ * (SNOW-1540, SNOW-1545).
  *
  * gpx.snowdesk.info draws one uploaded track on Snowdesk's basemap, with its
  * profile under it. Everything here is reused from the trip page rather than
@@ -39,9 +39,23 @@
  * `explorer.js` draws on the line — the trip page's `trip:route-cursor`
  * pattern, under the explorer's own name.
  *
+ * ## The day breakdown (SNOW-1545)
+ *
+ * A recorded day's lift rides are drawn as the map page draws them —
+ * `route_lifts_core.js`'s `liftCollection` into the drawing's own lift
+ * layers, a thin teal line with a ring at each station — and its stops as
+ * an amber ring each, from the Feature's `timing_summary`. Each row of the
+ * breakdown (templates/explorer/partials/_leg_list.html) is a button
+ * holding its place in the payload's `breakdown`; `bindLegList` turns a
+ * press into the row, or null when the pressed row is pressed again, and
+ * `highlightData` into the stretch of the map line it covers (its
+ * `point_from`..`point_to` vertices) or the stop's place, drawn in its own
+ * source over everything else.
+ *
  * ## Exports (frozen `self.pwaExplorerCore`)
  *
  *   ROUTE_PREFIX, CURSOR_SOURCE, CURSOR_EVENT
+ *   STOPS_SOURCE, HIGHLIGHT_SOURCE, STOP_COLOUR, HIGHLIGHT_COLOUR
  *   SWAPPED_ERROR_STATUSES       — the upload's statuses that carry a fragment
  *   readPayload(doc, id)         → the parsed json_script payload, or null
  *   fitBoundsFor(bounds)         → [[w, s], [e, n]], or null
@@ -55,6 +69,11 @@
  *   dropLabel(state, strings)    → its label
  *   keepsFile(status)            → whether the input keeps its file (SNOW-1542)
  *   bindScrub(view, lane, cursor, doc) → wires the profile to the cursor
+ *   stopSourceData(feature)      → the stops, a Point each (SNOW-1545)
+ *   liftSourceData(feature)      → the rides and stations (SNOW-1545)
+ *   highlightData(feature, row)  → a row's stretch, or a stop's place
+ *   highlightBounds(data)        → [[w, s], [e, n]] round it, or null
+ *   bindLegList(root, rows, onSelect) → wires the breakdown's buttons
  */
 
 // @ts-check
@@ -70,6 +89,18 @@
 
   /** The document event a placed point is announced as. */
   const CURSOR_EVENT = 'explorer:route-cursor';
+
+  /** SNOW-1545: the source and layer a recorded day's stops are drawn from. */
+  const STOPS_SOURCE = 'explorer-route-stops';
+
+  /** SNOW-1545: the source a breakdown row's highlight is drawn from. */
+  const HIGHLIGHT_SOURCE = 'explorer-route-highlight';
+
+  /** Mirrors `--color-route-stop` in src/css/main.css, for MapLibre. */
+  const STOP_COLOUR = '#d97706';
+
+  /** Mirrors `--color-text-1`: the highlight's ink, over every leg colour. */
+  const HIGHLIGHT_COLOUR = '#1a1916';
 
   /**
    * The upload's failures, each of which answers with the error fragment
@@ -219,11 +250,16 @@
   function installRoute(map, feature) {
     const drawing = self.pwaRouteDrawingCore;
     if (!drawing) return null;
-    const sources = drawing.sourceIds(ROUTE_PREFIX);
+    // SNOW-1545: a `lifts` source too, so the drawing adds its lift layers.
+    const sources = Object.assign({}, drawing.sourceIds(ROUTE_PREFIX), {
+      lifts: ROUTE_PREFIX + '-lifts',
+    });
     if (map.getSource(sources.route)) return sources;
     drawing.ensureMarkerImages(map);
-    const data = drawingSourceData(feature);
-    for (const key of /** @type {Array<'route'|'legs'|'slopes'|'transitions'|'endpoints'>} */ (Object.keys(data))) {
+    const data = Object.assign({}, drawingSourceData(feature), {
+      lifts: liftSourceData(feature),
+    });
+    for (const key of /** @type {Array<'route'|'legs'|'slopes'|'transitions'|'endpoints'|'lifts'>} */ (Object.keys(data))) {
       map.addSource(sources[key], { type: 'geojson', data: data[key] });
     }
     const options = {
@@ -234,7 +270,176 @@
     for (const layer of drawing.lineLayers(options).concat(drawing.markLayers(options))) {
       map.addLayer(layer);
     }
+    map.addSource(STOPS_SOURCE, { type: 'geojson', data: stopSourceData(feature) });
+    map.addSource(HIGHLIGHT_SOURCE, { type: 'geojson', data: empty() });
+    for (const layer of dayLayers()) map.addLayer(layer);
     return sources;
+  }
+
+  /**
+   * SNOW-1545: the stops' rings and the highlight's line and dot, over
+   * the drawing's layers.
+   *
+   * @returns {Array<Object<string, any>>}
+   */
+  function dayLayers() {
+    return [
+      {
+        id: STOPS_SOURCE,
+        type: 'circle',
+        source: STOPS_SOURCE,
+        paint: {
+          'circle-color': '#ffffff',
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2.5, 12, 4, 16, 6],
+          'circle-stroke-color': STOP_COLOUR,
+          'circle-stroke-width': 2.5,
+        },
+      },
+      {
+        id: HIGHLIGHT_SOURCE,
+        type: 'line',
+        source: HIGHLIGHT_SOURCE,
+        filter: ['==', ['geometry-type'], 'LineString'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': HIGHLIGHT_COLOUR,
+          'line-opacity': 0.55,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 12, 8, 16, 12],
+        },
+      },
+      {
+        id: HIGHLIGHT_SOURCE + '-point',
+        type: 'circle',
+        source: HIGHLIGHT_SOURCE,
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-color': STOP_COLOUR,
+          'circle-radius': 8,
+          'circle-stroke-color': HIGHLIGHT_COLOUR,
+          'circle-stroke-width': 2,
+        },
+      },
+    ];
+  }
+
+  /**
+   * A recorded day's stops, a Point each, from the Feature's
+   * `timing_summary` (SNOW-1545). Empty for an untimed file.
+   *
+   * @param {?Object<string, any>} feature The payload's route Feature.
+   * @returns {FeatureCollection}
+   */
+  function stopSourceData(feature) {
+    const summary = feature && feature.properties && feature.properties.timing_summary;
+    /** @type {Array<any>} */
+    const stops = summary && Array.isArray(summary.stops) ? summary.stops : [];
+    return {
+      type: 'FeatureCollection',
+      features: stops
+        .filter((stop) => stop && isFinite(stop.lon) && isFinite(stop.lat))
+        .map((stop) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [stop.lon, stop.lat] },
+          properties: { duration_s: stop.duration_s },
+        })),
+    };
+  }
+
+  /**
+   * A recorded day's lift rides and their stations, as the map page draws
+   * them (`route_lifts_core.js`'s `liftCollection`, SNOW-1545).
+   *
+   * @param {?Object<string, any>} feature The payload's route Feature.
+   * @returns {FeatureCollection}
+   */
+  function liftSourceData(feature) {
+    const lifts = self.pwaRouteLiftsCore;
+    if (!lifts || !feature) return empty();
+    return lifts.liftCollection({ type: 'FeatureCollection', features: [feature] });
+  }
+
+  /**
+   * What a breakdown row highlights on the map (SNOW-1545): its stretch of
+   * the line, `coordinates[point_from..point_to]`, or a stop's place.
+   *
+   * @param {?Object<string, any>} feature The payload's route Feature.
+   * @param {?Object<string, any>} row A payload `breakdown` row; null clears.
+   * @returns {FeatureCollection}
+   */
+  function highlightData(feature, row) {
+    if (!row) return empty();
+    if (row.kind === 'stop') {
+      if (!isFinite(row.lon) || !isFinite(row.lat)) return empty();
+      return {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [row.lon, row.lat] },
+          properties: { kind: 'stop' },
+        }],
+      };
+    }
+    const coordinates = (feature && feature.geometry && feature.geometry.coordinates) || [];
+    const first = row.point_from;
+    const last = row.point_to;
+    if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0) return empty();
+    const line = coordinates.slice(first, last + 1);
+    if (line.length < 2) return empty();
+    return {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: line },
+        properties: { kind: row.kind },
+      }],
+    };
+  }
+
+  /**
+   * The bounds round a highlight, for the map to fit, or null when there
+   * is nothing to fit (a stop is a point: the map pans to it instead).
+   *
+   * @param {FeatureCollection} data A `highlightData` result.
+   * @returns {?Array<Array<number>>}
+   */
+  function highlightBounds(data) {
+    const feature = data && data.features && data.features[0];
+    if (!feature || feature.geometry.type !== 'LineString') return null;
+    const coordinates = feature.geometry.coordinates;
+    const lons = coordinates.map((/** @type {Array<number>} */ c) => c[0]);
+    const lats = coordinates.map((/** @type {Array<number>} */ c) => c[1]);
+    return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+  }
+
+  /**
+   * Wire the breakdown's row buttons (SNOW-1545): a press selects its row
+   * and marks it pressed, a press on the pressed row clears it.
+   *
+   * @param {ParentNode} root The `[data-explorer-breakdown]` element.
+   * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
+   * @param {function(?Object<string, any>): void} onSelect Called with the
+   *   row selected, or null when cleared.
+   * @returns {function(): void} Unbinds the buttons.
+   */
+  function bindLegList(root, rows, onSelect) {
+    const buttons = Array.from(root.querySelectorAll('button[data-leg-index]'));
+    /** @type {?Element} */
+    let pressed = null;
+
+    /** @param {Event} event */
+    function onClick(event) {
+      const button = /** @type {Element} */ (event.currentTarget);
+      const row = rows[Number(button.getAttribute('data-leg-index'))];
+      if (!row) return;
+      const clearing = pressed === button;
+      buttons.forEach((other) => other.setAttribute('aria-pressed', 'false'));
+      pressed = clearing ? null : button;
+      if (pressed) pressed.setAttribute('aria-pressed', 'true');
+      onSelect(clearing ? null : row);
+    }
+
+    buttons.forEach((button) => button.addEventListener('click', onClick));
+    return () => buttons.forEach((button) => button.removeEventListener('click', onClick));
   }
 
   /** An unsampled route's share midpoints, worked out once per feature. */
@@ -402,5 +607,14 @@
     dropLabel: dropLabel,
     keepsFile: keepsFile,
     bindScrub: bindScrub,
+    STOPS_SOURCE: STOPS_SOURCE,
+    HIGHLIGHT_SOURCE: HIGHLIGHT_SOURCE,
+    STOP_COLOUR: STOP_COLOUR,
+    HIGHLIGHT_COLOUR: HIGHLIGHT_COLOUR,
+    stopSourceData: stopSourceData,
+    liftSourceData: liftSourceData,
+    highlightData: highlightData,
+    highlightBounds: highlightBounds,
+    bindLegList: bindLegList,
   });
 })();

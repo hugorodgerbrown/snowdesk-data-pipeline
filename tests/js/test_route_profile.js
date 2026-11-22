@@ -7,7 +7,8 @@
  * holds the module to its contract on a page with no panel at all: read
  * a feature (JSON-encoded properties included), draw the lane and its
  * ticks, place and clear the cursor line — and draw the same thing
- * trip_route_profile.js draws from a page's payload.
+ * trip_route_profile.js draws from a page's payload; and (SNOW-1545) the
+ * GPX Explorer's highlight of one row's stretch or stop.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -222,5 +223,62 @@ describe('the trip page scrubs its profile (SNOW-1216)', () => {
     expect(announced).toEqual([6]);
     const plain = document.querySelector('[data-trip-route-profile]:not([data-trip-route-scrub])');
     expect(plain.querySelector('[data-route-rail-cursor]')).toBeNull();
+  });
+});
+
+describe('the GPX Explorer highlights a stretch (SNOW-1545)', () => {
+  /** @returns {{el: HTMLElement, view: object, read: object}} A drawn profile. */
+  function drawn() {
+    const el = root();
+    const view = window.pwaRouteProfile.mount(el, STRINGS);
+    const read = window.pwaRouteProfile.read(feature());
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, 'Verbier');
+    return { el, view, read };
+  }
+
+  it('bands a stretch of segments over the profile', () => {
+    const { el, view } = drawn();
+
+    view.highlight({ from: 12, to: 23 });
+
+    const band = el.querySelectorAll('[data-route-profile-highlight]');
+    expect(band).toHaveLength(1);
+    expect(band[0].tagName.toLowerCase()).toBe('path');
+    expect(band[0].getAttribute('class')).toBe('route-profile-highlight');
+    // The band starts halfway along the lane, where segment 12 starts.
+    expect(band[0].getAttribute('d')).toMatch(/^M500(\.00)? /);
+  });
+
+  it('marks a stop as a line across the lane at its metres', () => {
+    const { el, read, view } = drawn();
+
+    view.highlight({ stop: { along_m: read.profile.distanceM / 4 } });
+
+    const line = el.querySelector('[data-route-profile-highlight]');
+    expect(line.tagName.toLowerCase()).toBe('line');
+    expect(Number(line.getAttribute('x1'))).toBeCloseTo(250, 0);
+  });
+
+  it('replaces one highlight with the next, and clears', () => {
+    const { el, view } = drawn();
+
+    view.highlight({ from: 0, to: 5 });
+    view.highlight({ from: 6, to: 9 });
+    expect(el.querySelectorAll('[data-route-profile-highlight]')).toHaveLength(1);
+
+    view.clearHighlight();
+    expect(el.querySelectorAll('[data-route-profile-highlight]')).toHaveLength(0);
+  });
+
+  it('is cleared by a new draw, and ignores a target it cannot place', () => {
+    const { el, read, view } = drawn();
+
+    view.highlight({ from: 0, to: 5 });
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, 'Verbier');
+    expect(el.querySelector('[data-route-profile-highlight]')).toBeNull();
+
+    view.highlight({ from: 'a', to: 5 });
+    view.highlight(null);
+    expect(el.querySelector('[data-route-profile-highlight]')).toBeNull();
   });
 });

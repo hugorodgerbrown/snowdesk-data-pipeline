@@ -52,6 +52,14 @@
  *                    `boundary` (filled while `snapped`), and a dot on
  *                    the outline at each changeover. route_edit.js is the
  *                    caller; draw() clears it, so it draws again after
+ *     view.highlight(target)
+ *                  — SNOW-1545: mark one stretch of the lane, `{from, to}`
+ *                    in segment indices (both inclusive), as a band over
+ *                    the profile, or one place, `{stop}` (a stop with its
+ *                    `along_m`), as a line across it; the GPX Explorer's
+ *                    breakdown is the caller. draw() clears it
+ *     view.clearHighlight()
+ *                  — remove the mark
  *     view.lane    — the lane's <svg>, for the caller's pointer handlers
  *
  *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts, stops}
@@ -228,6 +236,7 @@
       editMarks.forEach(function (el) { el.remove(); });
       editMarks = [];
       drawStops(stops || []);
+      clearHighlight();
       lane.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
       lane.setAttribute('aria-label', interpolate(strings['lane-label'], { name: name }));
 
@@ -567,12 +576,66 @@
       editMarks.push(handle);
     }
 
+    /**
+     * Mark one stretch, or one stop's place, on the lane (SNOW-1545).
+     *
+     * A stretch is a band over the profile's own fill between the two
+     * segments, in the highlight's class (src/css/main.css); a stop is a
+     * line across the lane at its metres, where its pause mark sits. A
+     * second call replaces the first.
+     *
+     * @param {?{from?: number, to?: number, stop?: {along_m: number}}} target
+     */
+    function highlight(target) {
+      clearHighlight();
+      if (!target || !profile) return;
+      var core = self.pwaRouteRailCore;
+      var box = core.BOX;
+      if (target.stop) {
+        var marks = core.stopMarks ? core.stopMarks(profile, [target.stop], box) : [];
+        if (!marks.length) return;
+        var x = (marks[0].fraction * box.width).toFixed(2);
+        lane.appendChild(svgEl('line', {
+          'data-route-profile-highlight': '',
+          class: 'route-profile-highlight-line',
+          x1: x,
+          x2: x,
+          y1: '0',
+          y2: String(box.height),
+          'vector-effect': 'non-scaling-stroke',
+          'pointer-events': 'none',
+        }));
+        return;
+      }
+      if (!(sampleCount > 0) || !Number.isInteger(target.from) || !Number.isInteger(target.to)) return;
+      var band = core.legPaths(
+        profile,
+        [{ i: 0, from: target.from, to: target.to, climbing: false }],
+        sampleCount,
+        box,
+      );
+      if (!band.legs.length) return;
+      lane.appendChild(svgEl('path', {
+        d: band.legs[0].d,
+        'data-route-profile-highlight': '',
+        class: 'route-profile-highlight',
+        'pointer-events': 'none',
+      }));
+    }
+
+    /** Remove the highlight's mark, if any (SNOW-1545). */
+    function clearHighlight() {
+      lane.querySelectorAll('[data-route-profile-highlight]').forEach(function (el) { el.remove(); });
+    }
+
     return Object.freeze({
       draw: draw,
       cursor: cursor,
       indexAt: indexAt,
       stopAt: stopAt,
       edit: edit,
+      highlight: highlight,
+      clearHighlight: clearHighlight,
       lane: lane,
     });
   }

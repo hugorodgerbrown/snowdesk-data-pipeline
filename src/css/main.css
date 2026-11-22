@@ -1799,6 +1799,11 @@ a.season-day:focus-visible {
    so the ride reads as the line the map draws it in. */
 .route-rail-lift { fill: var(--color-route-lift); fill-opacity: 0.35; }
 .route-rail-lift-outline { stroke: var(--color-route-lift); }
+/* SNOW-1545: the GPX Explorer's breakdown highlights one row's stretch on
+   the profile (route_profile.js `highlight`): a band in the text ink over
+   the leg fills, or, for a stop, a line at its place. */
+.route-profile-highlight { fill: var(--color-text-1); fill-opacity: 0.18; }
+.route-profile-highlight-line { stroke: var(--color-route-stop); stroke-width: 2; }
 /* An SAC tour not yet saved (SNOW-1307): the outline in SAC's blue, a
    climb filled deep blue and a descent sky blue, as the tour is drawn on
    the map. route_rail.js marks the panel `data-route-tour`. */
