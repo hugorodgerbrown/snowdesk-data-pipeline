@@ -540,7 +540,13 @@
    */
   function easeToStop(point) {
     return new Promise((resolve) => {
-      map.once('moveend', () => resolve());
+      // An ease the map never finishes (one a gesture took over) still
+      // moves the preload on.
+      const timer = setTimeout(resolve, PRELOAD_EASE_MS * 4);
+      map.once('moveend', () => {
+        clearTimeout(timer);
+        resolve();
+      });
       // essential: MapLibre skips the ease under prefers-reduced-motion
       // otherwise; this is a staff measurement.
       map.easeTo({
