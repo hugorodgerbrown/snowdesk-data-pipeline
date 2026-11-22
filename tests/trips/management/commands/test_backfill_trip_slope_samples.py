@@ -19,6 +19,8 @@ The claims worth testing are about WHICH PATH a row takes:
   - since SNOW-1398 each trip is one task (run inline here): the command is
     offered to the ops MCP server, and a task whose trip was filled in
     since it was enqueued does nothing.
+  - ``--unsurveyed`` (SNOW-1459) also takes current records whose summary
+    is partly unsurveyed, read-only by default, tallying zeros.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from django.core.management import call_command, load_command_class
 from django.core.management.base import CommandError
 
 from apps.core.command_tasks import back_off, clear_back_off
+from apps.core.models import CommandRun
 from apps.routes.services.slope_segments import TILE_ORIGIN
 from apps.trips.services.slope import backfill_trip_slopes_task
 from tests.factories import RouteFactory, TripFactory, UserFactory
@@ -348,3 +351,77 @@ class TestTask:
             clear_back_off(TILE_ORIGIN)
 
         builder.assert_not_called()
+
+
+def _summarised(sampled_m: float, surveyed_m: float) -> dict[str, Any]:
+    """Return RECORD with a summary of the given lengths (SNOW-1459).
+
+    Args:
+        sampled_m: The walk's own length.
+        surveyed_m: Of it, the part the grid answered.
+
+    Returns:
+        A current record, partly unsurveyed when ``surveyed_m`` is short.
+
+    """
+    return {**RECORD, "summary": {"sampled_m": sampled_m, "surveyed_m": surveyed_m}}
+
+
+@pytest.mark.django_db
+class TestUnsurveyed:
+    """SNOW-1459: ``--unsurveyed`` also fills in current, partly unsurveyed trips."""
+
+    def test_it_selects_only_partly_unsurveyed_rows(self) -> None:
+        """A short survey is a candidate; a full one, or no summary, is not."""
+        short = TripFactory.create(
+            route=None, points=MERIDIAN_TRACK, slope_samples=_summarised(1200.0, 400.0)
+        )
+        TripFactory.create(route=None, slope_samples=_summarised(1200.0, 1200.0))
+        TripFactory.create(route=None, slope_samples=RECORD)
+
+        with patch(_BUILDER, return_value=_summarised(1200.0, 1200.0)) as builder:
+            output = _run("--unsurveyed", "--commit")
+
+        assert "1 trip(s)" in output
+        builder.assert_called_once()
+        short.refresh_from_db()
+        assert short.slope_samples is not None
+        assert short.slope_samples["summary"]["surveyed_m"] == 1200.0
+
+    def test_without_it_a_partly_unsurveyed_row_is_current(self) -> None:
+        """The plain run is unchanged."""
+        TripFactory.create(route=None, slope_samples=_summarised(1200.0, 400.0))
+
+        with patch(_BUILDER) as builder:
+            output = _run("--commit")
+
+        builder.assert_not_called()
+        assert "0 trip(s)" in output
+
+    def test_it_is_read_only_by_default(self) -> None:
+        """No --commit: counted, not walked, not written."""
+        trip = TripFactory.create(route=None, slope_samples=_summarised(1200.0, 400.0))
+
+        with patch(_BUILDER) as builder:
+            output = _run("--unsurveyed")
+
+        builder.assert_not_called()
+        assert "[READ-ONLY]" in output
+        assert "1 trip(s)" in output
+        trip.refresh_from_db()
+        assert trip.slope_samples is not None
+        assert trip.slope_samples["summary"]["surveyed_m"] == 400.0
+
+    def test_it_tallies_zeros_too(self) -> None:
+        """Every count reaches the register, a zero included."""
+        TripFactory.create(route=None, slope_samples=_summarised(1200.0, 1200.0))
+
+        with patch(_BUILDER):
+            _run("--unsurveyed")
+
+        run = CommandRun.objects.filter(command="backfill_trip_slope_samples").latest(
+            "created_at"
+        )
+        assert run.counts["enqueued"] == 0
+        assert run.counts["already_queued"] == 0
+        assert run.counts["failed"] == 0

@@ -14,7 +14,7 @@ Two workers walk a route, one per caller:
       An upload's, at the default priority: the owner is looking at a
       flat line until it runs.
 
-  backfill_route_slopes_task(route_pk, delay_s)
+  backfill_route_slopes_task(route_pk, delay_s, unsurveyed)
       ``backfill_route_slope_samples``' (SNOW-1398), one task per stale
       route through ``apps.core.command_tasks.enqueue_each``, at
       ``BULK_TASK_PRIORITY`` so an upload never waits behind a backfill.
@@ -22,6 +22,9 @@ Two workers walk a route, one per caller:
       takes its turn on the tile origin with ``wait_for_slot`` — the same
       ``TILE_ORIGIN`` slot the SAC tour render takes, so the two bulk runs
       together never ask the origin faster than one of them would.
+      With ``unsurveyed`` (SNOW-1459) a current record that is partly
+      unsurveyed counts as stale too: the one-off walk after the terrain
+      grid widens, so ground it now covers gets its figures.
 
 No breaker is OPENED on an unanswered walk, unlike the tour render, but
 one the tour render opened is honoured: the task returns without walking
@@ -38,7 +41,10 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import FloatField, Q
+from django.db.models.fields.json import KT
+from django.db.models.functions import Cast
+from django.db.models.lookups import LessThan
 from django_tasks import task
 
 from apps.core.command_tasks import (
@@ -63,6 +69,46 @@ TILE_ORIGIN = "terrain-tiles"
 # record carrying the key is current even when the list holds nulls ("no
 # ground there" is an answer). Routes and trips share the rule.
 STALE_TERRAIN = Q(slope_samples__isnull=True) | ~Q(slope_samples__has_key="heights")
+
+# SNOW-1459: a row whose walk left part of its line unsurveyed — the
+# summary's surveyed length short of its sampled length. Such a record is
+# current, so STALE_TERRAIN never picks it up again; but a line drawn
+# outside Switzerland before the terrain grid reached the Alps holds
+# permanent ``outside_coverage`` segments the widened grid now answers.
+# ``--unsurveyed`` on the backfill commands selects these too, once, after
+# a coverage publish. The keys are read as text (KT) and cast, so the
+# comparison is numeric on every backend; a null record, or one without a
+# summary, compares as unknown and never matches. Routes and trips share it.
+UNSURVEYED_TERRAIN = Q(
+    LessThan(
+        Cast(KT("slope_samples__summary__surveyed_m"), FloatField()),
+        Cast(KT("slope_samples__summary__sampled_m"), FloatField()),
+    )
+)
+
+
+def partly_unsurveyed(record: dict[str, Any] | None) -> bool:
+    """Return whether a terrain record left part of its line unsurveyed.
+
+    ``UNSURVEYED_TERRAIN``'s rule, for a record already in hand: the trip
+    backfill asks it of the source route's record before copying it.
+
+    Args:
+        record: A ``slope_samples`` record, or None.
+
+    Returns:
+        True when the summary's surveyed length is short of its sampled
+        length; False for no record, no summary or a non-numeric one.
+
+    """
+    summary = (record or {}).get("summary")
+    if not isinstance(summary, dict):
+        return False
+    sampled = summary.get("sampled_m")
+    surveyed = summary.get("surveyed_m")
+    if not isinstance(sampled, int | float) or not isinstance(surveyed, int | float):
+        return False
+    return float(surveyed) < float(sampled)
 
 
 def build_slope_samples(
@@ -184,7 +230,9 @@ def _walk_and_store(route: Route) -> str:
 
 
 @task(priority=BULK_TASK_PRIORITY)
-def backfill_route_slopes_task(route_pk: int, delay_s: float = 0.0) -> str | None:
+def backfill_route_slopes_task(
+    route_pk: int, delay_s: float = 0.0, unsurveyed: bool = False
+) -> str | None:
     """Background worker: walk one stale route for the backfill (SNOW-1398).
 
     Re-reads the row through ``STALE_TERRAIN``, so a duplicate enqueue, a
@@ -192,9 +240,15 @@ def backfill_route_slopes_task(route_pk: int, delay_s: float = 0.0) -> str | Non
     no-op. ``store_terrain`` writes the record and its render in one
     UPDATE.
 
+    With ``unsurveyed`` (SNOW-1459) the row is re-read through
+    ``STALE_TERRAIN | UNSURVEYED_TERRAIN``, so a current record that is
+    partly unsurveyed is walked rather than skipped. One the walk has since
+    made fully surveyed no longer matches, so a duplicate stays a no-op.
+
     Args:
         route_pk: Primary key of the ``Route`` to sample.
         delay_s: Seconds between one walk's start and the next.
+        unsurveyed: Walk a partly unsurveyed record too.
 
     Returns:
         ``"sampled"``, ``"unanswered"`` or ``"stale"``, kept on the task
@@ -209,7 +263,8 @@ def backfill_route_slopes_task(route_pk: int, delay_s: float = 0.0) -> str | Non
             route_pk,
         )
         return None
-    route = Route.objects.filter(STALE_TERRAIN, pk=route_pk).first()
+    needs_walk = STALE_TERRAIN | UNSURVEYED_TERRAIN if unsurveyed else STALE_TERRAIN
+    route = Route.objects.filter(needs_walk, pk=route_pk).first()
     if route is None:
         logger.info("route pk=%s needs no walk; skipping backfill task", route_pk)
         return None

@@ -47,9 +47,12 @@ from django.db import connection
 from apps.routes.models import Route
 from apps.routes.services.routes import create_route
 from apps.routes.services.slope_segments import (
+    UNSURVEYED_TERRAIN,
     _walk_and_store,
     _worker_sample_route_slopes,
+    backfill_route_slopes_task,
     build_slope_samples,
+    partly_unsurveyed,
 )
 from tests.factories import RouteFactory, TripFactory, UserFactory
 from track.slope_samples import (
@@ -1162,3 +1165,116 @@ class TestTripSavedRoutesAreSampled:
 
         route.refresh_from_db()
         assert route.slope_samples is None
+
+
+def _summarised(sampled_m: float, surveyed_m: float) -> dict[str, Any]:
+    """Return a current record whose summary has the given lengths (SNOW-1459).
+
+    Args:
+        sampled_m: The walk's own length.
+        surveyed_m: Of it, the part the grid answered.
+
+    Returns:
+        A record carrying ``heights`` and the summary.
+
+    """
+    return {
+        "points": [[7.4, 46.1], [7.41, 46.11]],
+        "segments": [{"angle_deg": 34.2, "aspect_deg": 105.3}],
+        "heights": [2000.0, 2010.0],
+        "summary": {"sampled_m": sampled_m, "surveyed_m": surveyed_m},
+    }
+
+
+_BACKFILL_BUILDER = "apps.routes.services.slope_segments.build_slope_samples"
+_BACKFILL_SLOT = "apps.routes.services.slope_segments.wait_for_slot"
+
+
+class TestPartlyUnsurveyed:
+    """SNOW-1459: the record-in-hand twin of ``UNSURVEYED_TERRAIN``."""
+
+    def test_a_short_survey_is_partly_unsurveyed(self) -> None:
+        """Surveyed short of sampled."""
+        assert partly_unsurveyed(_summarised(1200.0, 400.0)) is True
+
+    def test_a_full_survey_is_not(self) -> None:
+        """Surveyed equal to sampled."""
+        assert partly_unsurveyed(_summarised(1200.0, 1200.0)) is False
+
+    def test_no_record_or_no_summary_is_not(self) -> None:
+        """Nothing to compare is not a short survey."""
+        assert partly_unsurveyed(None) is False
+        assert partly_unsurveyed({"heights": []}) is False
+        assert (
+            partly_unsurveyed({"summary": {"sampled_m": "x", "surveyed_m": 1}}) is False
+        )
+
+
+@pytest.mark.django_db
+class TestUnsurveyedTerrain:
+    """SNOW-1459: the queryset predicate the ``--unsurveyed`` backfill selects."""
+
+    def test_it_matches_only_partly_unsurveyed_records(self) -> None:
+        """Short surveys match; full ones, summary-less and null records do not."""
+        short = RouteFactory.create(slope_samples=_summarised(1200.0, 400.0))
+        RouteFactory.create(slope_samples=_summarised(1200.0, 1200.0))
+        RouteFactory.create(slope_samples={"heights": []})
+        RouteFactory.create(slope_samples=None)
+
+        assert list(Route.objects.filter(UNSURVEYED_TERRAIN)) == [short]
+
+    def test_it_compares_as_numbers_not_text(self) -> None:
+        """900 < 1200 as numbers, though "900" > "1200" as text."""
+        short = RouteFactory.create(slope_samples=_summarised(1200.0, 900.0))
+
+        assert list(Route.objects.filter(UNSURVEYED_TERRAIN)) == [short]
+
+
+@pytest.mark.django_db
+class TestBackfillTaskUnsurveyed:
+    """SNOW-1459: ``backfill_route_slopes_task``'s ``unsurveyed`` flag."""
+
+    def test_with_it_a_partly_unsurveyed_row_is_walked(self) -> None:
+        """A current record that is short gets the walk."""
+        route = RouteFactory.create(slope_samples=_summarised(1200.0, 400.0))
+        full = _summarised(1200.0, 1200.0)
+
+        with (
+            patch(_BACKFILL_BUILDER, return_value=full) as builder,
+            patch(_BACKFILL_SLOT),
+        ):
+            assert backfill_route_slopes_task.call(route.pk, 0.0, True) == "sampled"
+
+        builder.assert_called_once()
+        route.refresh_from_db()
+        assert route.slope_samples is not None
+        assert route.slope_samples["summary"]["surveyed_m"] == 1200.0
+
+    def test_without_it_a_partly_unsurveyed_row_is_skipped(self) -> None:
+        """The plain backfill reads a current record as current."""
+        route = RouteFactory.create(slope_samples=_summarised(1200.0, 400.0))
+
+        with patch(_BACKFILL_BUILDER) as builder:
+            assert backfill_route_slopes_task.call(route.pk) is None
+
+        builder.assert_not_called()
+
+    @pytest.mark.parametrize("unsurveyed", [False, True])
+    def test_a_fully_surveyed_row_is_a_no_op_either_way(self, unsurveyed: bool) -> None:
+        """So a duplicate enqueue after the walk stays a no-op."""
+        route = RouteFactory.create(slope_samples=_summarised(1200.0, 1200.0))
+
+        with patch(_BACKFILL_BUILDER) as builder:
+            assert backfill_route_slopes_task.call(route.pk, 0.0, unsurveyed) is None
+
+        builder.assert_not_called()
+
+    def test_with_it_a_stale_row_is_still_walked(self) -> None:
+        """The flag widens the recheck; it does not narrow it."""
+        route = RouteFactory.create(slope_samples=None)
+
+        with (
+            patch(_BACKFILL_BUILDER, return_value=_summarised(10.0, 10.0)),
+            patch(_BACKFILL_SLOT),
+        ):
+            assert backfill_route_slopes_task.call(route.pk, 0.0, True) == "sampled"

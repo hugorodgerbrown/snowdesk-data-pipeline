@@ -30,7 +30,10 @@ one task per stale trip, through ``apps.core.command_tasks.enqueue_each``.
 It COPIES BEFORE IT WALKS: where the source route is still there, current,
 and its ``points`` equal the snapshot's, its record answers this trip
 exactly and costs nothing (``inherited_record``). Only a walk takes a turn
-on the shared ``TILE_ORIGIN`` slot.
+on the shared ``TILE_ORIGIN`` slot. With ``unsurveyed`` (SNOW-1459) it
+also takes a current but partly unsurveyed trip, and copies only a route
+record that is not itself partly unsurveyed: copying one would leave the
+trip exactly as short as it was.
 """
 
 from __future__ import annotations
@@ -49,7 +52,9 @@ from apps.core.command_tasks import (
 from apps.routes.services.slope_segments import (
     STALE_TERRAIN,
     TILE_ORIGIN,
+    UNSURVEYED_TERRAIN,
     build_slope_samples,
+    partly_unsurveyed,
 )
 from apps.routes.services.track_render import store_terrain
 from apps.trips.models import Trip
@@ -155,7 +160,9 @@ def inherited_record(trip: Trip) -> dict[str, Any] | None:
 
 
 @task(priority=BULK_TASK_PRIORITY)
-def backfill_trip_slopes_task(trip_pk: int, delay_s: float = 0.0) -> str | None:
+def backfill_trip_slopes_task(
+    trip_pk: int, delay_s: float = 0.0, unsurveyed: bool = False
+) -> str | None:
     """Background worker: fill in one stale trip for the backfill (SNOW-1398).
 
     Re-reads the row through ``STALE_TERRAIN``, so a duplicate enqueue or a
@@ -163,9 +170,15 @@ def backfill_trip_slopes_task(trip_pk: int, delay_s: float = 0.0) -> str | None:
     it answers this track; otherwise waits its turn on the tile origin and
     walks.
 
+    With ``unsurveyed`` (SNOW-1459) the row is re-read through
+    ``STALE_TERRAIN | UNSURVEYED_TERRAIN``, and the route's record is
+    copied only when it is not itself partly unsurveyed; otherwise the
+    trip is walked.
+
     Args:
         trip_pk: Primary key of the ``Trip`` to fill in.
         delay_s: Seconds between one walk's start and the next.
+        unsurveyed: Fill in a partly unsurveyed record too.
 
     Returns:
         ``"copied"``, ``"sampled"`` or ``"unanswered"``, kept on the task
@@ -173,13 +186,17 @@ def backfill_trip_slopes_task(trip_pk: int, delay_s: float = 0.0) -> str | None:
         needed a walk while the tile origin's breaker was open.
 
     """
-    trip = (
-        Trip.objects.filter(STALE_TERRAIN, pk=trip_pk).select_related("route").first()
-    )
+    needs_walk = STALE_TERRAIN | UNSURVEYED_TERRAIN if unsurveyed else STALE_TERRAIN
+    trip = Trip.objects.filter(needs_walk, pk=trip_pk).select_related("route").first()
     if trip is None:
         logger.info("trip pk=%s needs no walk; skipping backfill task", trip_pk)
         return None
     inherited = inherited_record(trip)
+    if unsurveyed and partly_unsurveyed(inherited):
+        # The route has not been brought up to the widened grid itself (the
+        # route backfill runs first, so it was outside it or failed): its
+        # record would leave the trip as short as it is. Walk instead.
+        inherited = None
     if inherited is not None:
         # SNOW-1309: the record and its render, written together.
         store_terrain(trip, inherited)
