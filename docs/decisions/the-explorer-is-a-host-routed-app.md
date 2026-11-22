@@ -86,3 +86,9 @@ reads `request.urlconf`).
   (`render.yaml`), `gpx.snowdesk.info` in `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS`, `EXPLORER_HOST` and `EXPLORER_FIVEBAR_DOMAIN`, the
   tile Worker's CORS allowlist, a new fivebar site, and a CSP check.
+- **The health checks are never rerouted.** `ExplorerHostMiddleware`
+  leaves `settings.HEALTH_CHECK_PATHS` (`/livez`, `/healthz`) on the root
+  URL conf whatever the host. Render's deploy probe sends a Host header we
+  do not choose. On 22 November 2026 that host matched `EXPLORER_HOST`, the
+  probe got the explorer's 404, and release 78's production deploy never
+  went live (release 77 kept serving).

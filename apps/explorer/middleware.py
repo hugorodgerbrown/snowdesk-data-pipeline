@@ -8,6 +8,12 @@ explorer's few routes and never reaches the main site's. Every other host
 is left alone, and an empty ``EXPLORER_HOST`` — the default, in development
 and test — makes this a no-op.
 
+The health-check paths (``settings.HEALTH_CHECK_PATHS``) are never swapped,
+whatever the host. Render's deploy probe calls ``/livez`` with a Host header
+we do not choose; when that host was the explorer's, the probe resolved
+against the explorer's routes, got a 404, and release 78's production deploy
+never went live.
+
 It sits before ``CommonMiddleware`` in ``MIDDLEWARE``: that is the first
 middleware that does URL-dependent work (the ``APPEND_SLASH`` check reads
 ``request.urlconf``), so the swap has to have happened by then. See
@@ -65,6 +71,9 @@ class ExplorerHostMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         """Swap the URL conf for an explorer request, then carry on.
 
+        A health-check path keeps the root URL conf on every host, so the
+        infrastructure probe always reaches ``/livez`` and ``/healthz``.
+
         Args:
             request: The incoming request.
 
@@ -72,6 +81,8 @@ class ExplorerHostMiddleware:
             The response from the rest of the chain.
 
         """
-        if is_explorer_host(request):
+        if request.path not in settings.HEALTH_CHECK_PATHS and is_explorer_host(
+            request
+        ):
             request.urlconf = EXPLORER_URLCONF
         return self.get_response(request)
