@@ -1380,6 +1380,23 @@ describe('the 3D test hooks (SNOW-1456)', () => {
     expect(map.pitch).toBe(pitch);
   });
 
+  it('endTest with keepCamera leaves the view and the camera where they are (SNOW-1549)', async () => {
+    const { map } = await boot();
+    expect(window.pwaMapView.get()).toBe('flat');
+    expect(window.pwaMapView.beginTest()).toBe(true);
+    await flush();
+    map.jumpTo({ center: [7.23, 46.1], zoom: 14, pitch: 66, bearing: 140 });
+    window.pwaMapView.endTest({ keepCamera: true });
+    expect(window.pwaMapView.get()).toBe('3d');
+    expect(map.centre).toEqual({ lng: 7.23, lat: 46.1 });
+    expect(map.zoom).toBe(14);
+    expect(map.pitch).toBe(66);
+    expect(map.bearing).toBe(140);
+    // The test is over: a second endTest does nothing.
+    window.pwaMapView.endTest({});
+    expect(window.pwaMapView.get()).toBe('3d');
+  });
+
   it('says where the test cannot run, and beginTest refuses there', async () => {
     const offline = await boot({ online: false });
     expect(window.pwaMapView.canTest()).toEqual({ ok: false, reason: 'offline' });

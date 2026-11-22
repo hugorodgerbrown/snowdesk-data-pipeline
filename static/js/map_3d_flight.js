@@ -36,15 +36,58 @@
  *   unload() — removes the layers and the source, clears map-recording
  *     and puts the view and camera back (pwaMapView.endTest()).
  *
+ * SNOW-1549 adds a live flight beside the recorder's, to measure how well a
+ * device keeps up with one (docs/research/live-3d-flight/README.md). The
+ * recorder's load / frame / unload are unchanged.
+ *
+ *   play({seconds, preload}) — plays the loaded flight in real time: each
+ *     animation frame takes its t from map_3d_flight_play_core.js's clock
+ *     (seconds defaults to the flight's own), draws the line every
+ *     LINE_EVERY_N frames and jumps the camera to cameraFor(frame), with
+ *     thawElevation first. It never waits for tiles and never jumps twice:
+ *     a frame drawn with tiles missing is what it measures. Re-enters 3D
+ *     through pwaMapView.beginTest() after a stop. With preload it first
+ *     eases the camera over the route at the follow zoom and pitch, one
+ *     stop per vector tile the line crosses, waiting at each for its tiles,
+ *     so MapLibre's own cache holds them before the flight starts. The
+ *     whole preload gives up after PRELOAD_DEADLINE_MS and the flight
+ *     starts anyway, with preloadTimedOut in its stats; a preload that
+ *     throws ends the flight with reason `failed` and the error.
+ *     Resolves with stats() once the flight stops.
+ *   stop({reason}) — ends a playing flight: the loop and its listeners go,
+ *     and pwaMapView.endTest({keepCamera: true}) leaves the camera where it
+ *     is. Only a mousedown, touchstart or wheel on the map's canvas
+ *     container, or Escape, stops it early (reason `user`); the end stops
+ *     it with reason `end`. Each stop records one `map 3d.flight` line in
+ *     window.pwaDebugLog with stats().
+ *   stats() — the flight's figures so far: frames drawn; the median and
+ *     p95 frame time, by map_3d_core.frameStats over every animation-frame
+ *     interval of the flight, all four phases; the share of follow-phase
+ *     frames only drawn while !map.areTilesLoaded(); whether it preloaded,
+ *     the preload's tile count and time, and whether it timed out.
+ *
+ * THE LINK. `/map/?fly=verbier` (and `&preload=1`) plays the Verbier
+ * lift-served day (static/flyby/verbier-lift-served-day.geojson) for 90 s
+ * once the map has loaded. It needs the debug log (the debug_log flag),
+ * where the figures land: without window.pwaDebugLog it warns in the
+ * console and does not fly; with recording off it turns it on and records
+ * a `3d.flight.recording` line saying so. A device canTest() refuses gets a
+ * `3d.flight.refused` line with the reason, and no flight. The script loads
+ * only for the map_3d flag, so outside it the link does nothing. It plays
+ * under prefers-reduced-motion too: it is a staff measurement.
+ *
  * The page shows no words of its own, so nothing here is translated.
  */
 (function map3dFlightInit() {
   'use strict';
 
   const core = self.pwaMap3dFlightCore;
+  const playCore = self.pwaMap3dFlightPlayCore;
   const mapState = window.snowdeskMapState;
   const map = mapState ? mapState.map : null;
   if (!core || !map) return;
+  /** The script tag, for the fixture's URL the page stamps on it. */
+  const script = /** @type {?HTMLScriptElement} */ (document.currentScript);
 
   /** The flight's source and its layers, bottom to top. */
   const SOURCE_ID = 'map-3d-flight';
@@ -61,6 +104,21 @@
   const REVEAL_PADDING = 120;
   /** The body class a recording sets. */
   const RECORDING_CLASS = 'map-recording';
+  /** A live flight sets the drawn line's data every this many frames. */
+  const LINE_EVERY_N = 1;
+  /** How long the link's flight plays, in seconds. */
+  const LINK_SECONDS = 90;
+  /** The routes `?fly=` names, as the data attribute holding each URL. */
+  const LINK_ROUTES = Object.freeze({ verbier: 'flyVerbier' });
+  /** Where the Verbier route is when the page stamps no URL on the script. */
+  const VERBIER_FALLBACK_URL = '/static/flyby/verbier-lift-served-day.geojson';
+  /** How long the preload waits at one stop for its tiles. */
+  const PRELOAD_STOP_CAP_MS = 15000;
+  /** How long the whole preload may take before the flight starts anyway. */
+  const PRELOAD_DEADLINE_MS = 30000;
+  /** How long one preload ease takes, and how often a stop checks its tiles. */
+  const PRELOAD_EASE_MS = 300;
+  const PRELOAD_POLL_MS = 100;
 
   /** @type {any} The flight loaded now, if one is. */
   let flight = null;
@@ -68,6 +126,22 @@
   let lastData = null;
   /** How long a frame may take to settle for this flight. */
   let capMs = FRAME_CAP_MS;
+  /** Whether the map is in pwaMapView's test for the flight now. */
+  let inTest = false;
+  /**
+   * The live flight playing now, if one is.
+   *
+   * @type {?{
+   *   clock: any, raf: number, lastNow: ?number, intervals: number[],
+   *   frames: number, followFrames: number, followMissing: number,
+   *   preloaded: boolean, preloadTiles: number, preloadMs: number,
+   *   preloadTimedOut: boolean,
+   *   seconds: number, playing: boolean, finish: (stats: any) => void,
+   * }}
+   */
+  let live = null;
+  /** The figures of the last live flight, once it has stopped. */
+  let lastStats = /** @type {any} */ (null);
 
   /**
    * The first line in a GeoJSON object, as {coords, properties}.
@@ -309,6 +383,21 @@
   }
 
   /**
+   * Enter pwaMapView's test for the flight, unless the map is in it already.
+   * Throws, naming canTest()'s reason, if 3D cannot be entered here.
+   */
+  function enterTest() {
+    const view = /** @type {any} */ (window).pwaMapView;
+    if (!view) throw new Error('3D is not available here: no 3D view on this page');
+    if (inTest) return;
+    if (!view.beginTest()) {
+      const why = view.canTest();
+      throw new Error(`3D is not available here: ${(why && why.reason) || 'the view would not enter 3D'}`);
+    }
+    inTest = true;
+  }
+
+  /**
    * Load a route to fly.
    *
    * @param {any} geojson
@@ -321,12 +410,7 @@
     // The caller's options go over the route's own, so a recorder's
     // seconds do not drop the route's camera settings.
     const built = core.buildFlight(line.coords, { ...(line.properties.flight || {}), ...(options.flight || {}) });
-    const view = /** @type {any} */ (window).pwaMapView;
-    if (!view) throw new Error('3D is not available here: no 3D view on this page');
-    if (!flight && !view.beginTest()) {
-      const why = view.canTest();
-      throw new Error(`3D is not available here: ${(why && why.reason) || 'the view would not enter 3D'}`);
-    }
+    enterTest();
     flight = built;
     capMs = options.capMs && options.capMs > 0 ? options.capMs : FRAME_CAP_MS;
     addLayers();
@@ -375,6 +459,9 @@
 
   /** Take the flight off the map and put the view and camera back. */
   function unload() {
+    // A flight playing still is ended with the view and camera put back,
+    // as unload always does.
+    if (live) halt('unload', {});
     removeLayers();
     if (document.body.classList.contains(RECORDING_CLASS)) {
       document.body.classList.remove(RECORDING_CLASS);
@@ -384,11 +471,353 @@
       flight = null;
       lastData = null;
       const view = /** @type {any} */ (window).pwaMapView;
-      if (view) view.endTest({});
+      if (view && inTest) view.endTest({});
+      inTest = false;
+    }
+  }
+
+  // ---- The live flight (SNOW-1549) ----------------------------------------
+
+  /**
+   * The XYZ tile holding a point at a zoom.
+   *
+   * @param {[number, number]} point
+   * @param {number} z
+   * @returns {{z: number, x: number, y: number}}
+   */
+  function tileOf(point, z) {
+    const n = 2 ** z;
+    const lat = Math.max(-85, Math.min(85, point[1])) * Math.PI / 180;
+    const x = Math.min(n - 1, Math.max(0, Math.floor(((point[0] + 180) / 360) * n)));
+    const y = Math.min(n - 1, Math.max(0, Math.floor(((1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2) * n)));
+    return { z, x, y };
+  }
+
+  /**
+   * The preload's plan: one stop per vector tile the densified line crosses
+   * at the follow zoom, in route order, and the vector and elevation tiles
+   * the route needs there.
+   *
+   * @returns {{stops: Array<[number, number]>, tiles: number}}
+   */
+  function preloadPlan() {
+    const zoom = Math.round(flight.options.follow.zoom);
+    const core3d = /** @type {any} */ (self).pwaMap3dCore;
+    const vector = new Set();
+    const dem = new Set();
+    /** @type {Array<[number, number]>} */
+    const stops = [];
+    for (const point of flight.points) {
+      const tile = tileOf(point, zoom);
+      const key = `${tile.z}/${tile.x}/${tile.y}`;
+      if (vector.has(key)) continue;
+      vector.add(key);
+      stops.push(point);
+      const demTiles = core3d && core3d.prefetchDemTiles
+        ? core3d.prefetchDemTiles({ lng: point[0], lat: point[1] }, zoom)
+        : [];
+      for (const d of demTiles) dem.add(`${d.z}/${d.x}/${d.y}`);
+    }
+    return { stops, tiles: vector.size + dem.size };
+  }
+
+  /**
+   * Resolve once the map has every tile in, or after the stop's cap or the
+   * preload's deadline, whichever comes first.
+   *
+   * @param {() => boolean} cancelled
+   * @param {number} deadline The preload's deadline, as Date.now().
+   * @returns {Promise<void>}
+   */
+  function tilesSettled(cancelled, deadline) {
+    return new Promise((resolve) => {
+      const until = Math.min(Date.now() + PRELOAD_STOP_CAP_MS, deadline);
+      const check = () => {
+        if (cancelled() || map.areTilesLoaded() || Date.now() >= until) resolve();
+        else setTimeout(check, PRELOAD_POLL_MS);
+      };
+      check();
+    });
+  }
+
+  /**
+   * Ease the camera to one preload stop and resolve when it gets there.
+   *
+   * @param {[number, number]} point
+   * @returns {Promise<void>}
+   */
+  function easeToStop(point) {
+    return new Promise((resolve) => {
+      // An ease the map never finishes (one a gesture took over) still
+      // moves the preload on.
+      const timer = setTimeout(resolve, PRELOAD_EASE_MS * 4);
+      map.once('moveend', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      // essential: MapLibre skips the ease under prefers-reduced-motion
+      // otherwise; this is a staff measurement.
+      map.easeTo({
+        center: point,
+        zoom: flight.options.follow.zoom,
+        pitch: flight.options.follow.pitch,
+        duration: PRELOAD_EASE_MS,
+        essential: true,
+      });
+    });
+  }
+
+  /**
+   * Warm MapLibre's tile cache along the route before the flight starts.
+   *
+   * @param {NonNullable<typeof live>} run
+   * @returns {Promise<void>}
+   */
+  async function preloadRoute(run) {
+    const started = Date.now();
+    const deadline = started + PRELOAD_DEADLINE_MS;
+    const plan = preloadPlan();
+    run.preloadTiles = plan.tiles;
+    const cancelled = () => !run.playing;
+    for (const point of plan.stops) {
+      if (cancelled()) return;
+      if (Date.now() >= deadline) {
+        run.preloadTimedOut = true;
+        break;
+      }
+      thawElevation();
+      await easeToStop(point);
+      await tilesSettled(cancelled, deadline);
+    }
+    // Tiles still loading at the deadline count as a timeout too.
+    if (!run.preloadTimedOut && Date.now() >= deadline && !map.areTilesLoaded()) run.preloadTimedOut = true;
+    run.preloadMs = Date.now() - started;
+  }
+
+  /** @param {Event} _event A touch on the map. */
+  function onTouch(_event) {
+    stop({ reason: 'user' });
+  }
+
+  /** @param {KeyboardEvent} event */
+  function onKey(event) {
+    if (event.key === 'Escape') stop({ reason: 'user' });
+  }
+
+  /** The events on the map's canvas container that stop a live flight. */
+  const STOP_EVENTS = Object.freeze(['mousedown', 'touchstart', 'wheel']);
+
+  function addStopListeners() {
+    const container = map.getCanvasContainer();
+    for (const type of STOP_EVENTS) container.addEventListener(type, onTouch, { passive: true });
+    document.addEventListener('keydown', onKey);
+  }
+
+  function removeStopListeners() {
+    const container = map.getCanvasContainer();
+    for (const type of STOP_EVENTS) container.removeEventListener(type, onTouch);
+    document.removeEventListener('keydown', onKey);
+  }
+
+  /**
+   * One animation frame of a live flight.
+   *
+   * @param {number} now
+   */
+  function tick(now) {
+    const run = live;
+    if (!run || !run.playing) return;
+    if (run.lastNow !== null && now > run.lastNow) run.intervals.push(now - run.lastNow);
+    run.lastNow = now;
+    const t = run.clock.tick(now);
+    const f = core.flightFrame(flight, t);
+    const end = run.clock.done();
+    if (run.frames % LINE_EVERY_N === 0 || end) {
+      lastData = frameData(f);
+      draw();
+    }
+    thawElevation();
+    map.jumpTo(cameraFor(f));
+    run.frames += 1;
+    if (f.phase === 'follow') {
+      run.followFrames += 1;
+      if (!map.areTilesLoaded()) run.followMissing += 1;
+    }
+    if (end) {
+      stop({ reason: 'end' });
+      return;
+    }
+    run.raf = window.requestAnimationFrame(tick);
+  }
+
+  /**
+   * The live flight's figures: the one playing, or else the last one.
+   *
+   * medianMs and p95Ms are map_3d_core.frameStats over every
+   * animation-frame interval of the flight, in all four phases; popInShare
+   * is over the follow-phase frames only, the share drawn while
+   * !map.areTilesLoaded().
+   *
+   * @returns {any}
+   */
+  function stats() {
+    const run = live;
+    if (!run) return lastStats;
+    const core3d = /** @type {any} */ (self).pwaMap3dCore;
+    const timed = core3d && core3d.frameStats ? core3d.frameStats(run.intervals) : null;
+    return {
+      seconds: run.seconds,
+      frames: run.frames,
+      medianMs: timed ? timed.medianMs : null,
+      p95Ms: timed ? timed.p95Ms : null,
+      followFrames: run.followFrames,
+      popInShare: run.followFrames ? Math.round((run.followMissing / run.followFrames) * 1000) / 1000 : 0,
+      preloaded: run.preloaded,
+      preloadTiles: run.preloadTiles,
+      preloadMs: run.preloadMs,
+      preloadTimedOut: run.preloadTimedOut,
+    };
+  }
+
+  /**
+   * Play the loaded flight in real time.
+   *
+   * @param {{seconds?: number, preload?: boolean}} [options]
+   * @returns {Promise<any>} The flight's stats() once it stops.
+   */
+  function play(options = {}) {
+    if (!flight) throw new Error('No flight loaded');
+    if (live) throw new Error('A flight is playing already');
+    if (!playCore) throw new Error('pwaMap3dFlightPlayCore is not loaded');
+    enterTest();
+    const seconds = options.seconds && options.seconds > 0 ? options.seconds : flight.options.seconds;
+    return new Promise((resolve) => {
+      const run = {
+        clock: playCore.createClock({ seconds }),
+        raf: 0,
+        lastNow: /** @type {?number} */ (null),
+        intervals: /** @type {number[]} */ ([]),
+        frames: 0,
+        followFrames: 0,
+        followMissing: 0,
+        preloaded: !!options.preload,
+        preloadTiles: 0,
+        preloadMs: 0,
+        preloadTimedOut: false,
+        seconds,
+        playing: true,
+        finish: resolve,
+      };
+      live = run;
+      lastStats = null;
+      addStopListeners();
+      const start = () => {
+        if (live === run && run.playing) run.raf = window.requestAnimationFrame(tick);
+      };
+      if (options.preload) {
+        preloadRoute(run).then(start, (err) => {
+          if (live === run) halt('failed', { keepCamera: true }, { error: String(err) });
+        });
+      }
+      else start();
+    });
+  }
+
+  /**
+   * Stop the live flight, leaving the camera where it is.
+   *
+   * @param {{reason?: string}} [options]
+   * @returns {any} The flight's stats(), or null when none was playing.
+   */
+  function stop(options = {}) {
+    return halt(options.reason || 'stop', { keepCamera: true });
+  }
+
+  /**
+   * End the live flight and the test it runs in, record its line and
+   * resolve play()'s promise.
+   *
+   * @param {string} reason
+   * @param {{keepCamera?: boolean}} ending What endTest is told.
+   * @param {Record<string, unknown>} [extra] More for the line, such as an error.
+   * @returns {any}
+   */
+  function halt(reason, ending, extra = {}) {
+    const run = live;
+    if (!run || !run.playing) return null;
+    run.playing = false;
+    window.cancelAnimationFrame(run.raf);
+    removeStopListeners();
+    // A preload ease is MapLibre's own animation, not the flight's frame:
+    // stop it too, or the camera drifts on after the flight has stopped.
+    if (map && typeof map.stop === 'function') map.stop();
+    const result = { reason, ...stats(), ...extra };
+    live = null;
+    lastStats = result;
+    if (inTest) {
+      inTest = false;
+      const view = /** @type {any} */ (window).pwaMapView;
+      if (view) view.endTest(ending);
+    }
+    const log = /** @type {any} */ (window).pwaDebugLog;
+    if (log) log.record('map', '3d.flight', result);
+    run.finish(result);
+    return result;
+  }
+
+  /**
+   * Play the flight a `?fly=` link names, for the debug log to hold its
+   * figures.
+   *
+   * @param {string} name
+   * @param {boolean} preload
+   * @returns {Promise<void>}
+   */
+  async function flyFromLink(name, preload) {
+    const key = /** @type {Record<string, string>} */ (LINK_ROUTES)[name];
+    if (!key) {
+      console.warn(`3D flight: no route called ${name}`);
+      return;
+    }
+    const log = /** @type {any} */ (window).pwaDebugLog;
+    if (!log) {
+      console.warn('3D flight: not flown, as its figures need the debug log (the debug_log flag)');
+      return;
+    }
+    if (!log.on) {
+      log.setEnabled(true);
+      log.record('map', '3d.flight.recording', { turnedOn: true, by: 'fly link' });
+    }
+    const view = /** @type {any} */ (window).pwaMapView;
+    const why = view ? view.canTest() : { ok: false, reason: 'no 3D view on this page' };
+    if (!why.ok) {
+      log.record('map', '3d.flight.refused', { route: name, reason: why.reason });
+      return;
+    }
+    const url = (script && script.dataset[key]) || VERBIER_FALLBACK_URL;
+    try {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+      load(await response.json(), { flight: { seconds: LINK_SECONDS } });
+      await play({ seconds: LINK_SECONDS, preload });
+    } catch (err) {
+      log.record('map', '3d.flight.failed', { route: name, error: String(err) });
+      console.warn('3D flight: could not fly', err);
     }
   }
 
   map.on('style.load', draw);
 
-  window.pwaMap3dFlight = Object.freeze({ load, frame, unload, FRAME_CAP_MS, QUIET_MS });
+  const params = new URLSearchParams(location.search);
+  const fly = params.get('fly');
+  if (fly) {
+    const preload = params.get('preload') === '1';
+    const loaded = typeof map.loaded !== 'function' || map.loaded();
+    if (loaded) flyFromLink(fly, preload);
+    else map.once('load', () => { flyFromLink(fly, preload); });
+  }
+
+  window.pwaMap3dFlight = Object.freeze({
+    load, frame, unload, play, stop, stats, FRAME_CAP_MS, QUIET_MS, LINE_EVERY_N,
+  });
 })();
