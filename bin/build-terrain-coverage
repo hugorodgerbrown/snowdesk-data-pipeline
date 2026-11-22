@@ -1,0 +1,307 @@
+#!/usr/bin/env node
+/*
+ * bin/build-terrain-coverage — Rebuild static/js/terrain_coverage.js
+ * (SNOW-1459).
+ *
+ * The terrain-class tiles (steep terrain, the terrain filter) and the
+ * terrain grid (route slope figures) reach the Alps beyond Switzerland
+ * since SNOW-1505, cut from our Mapterhorn copy of the supported area. The
+ * map needs that reach as an outline: a 204 inside it is hatched as "no
+ * data", one outside it is simply nothing, and downloads price and pin
+ * class tiles only inside it. This script writes that outline.
+ *
+ * Inputs:
+ *
+ *   - the supported area, `dem/supported-area.geojson` in the snowdesk-tiles
+ *     repo: `export_supported_area`'s output (every z12 tile touching a
+ *     `MicroRegion.boundary` or the vendored EAWS DE-BY polygons, plus a
+ *     ring of one tile), which the elevation copy and the class tiles were
+ *     built over;
+ *   - beyond_switzerland_core.js's ALPINE_GATE, read from the file, which
+ *     leaves out the Pyrenees and Corsica;
+ *   - swissALTI3D's bbox, terrain_filter_core.js's SWISS_BOUNDS (restated
+ *     below; tests/js/test_terrain_filter_core.js checks the outline holds
+ *     its corners).
+ *
+ * Method: (supported area ∩ ALPINE_GATE) ∪ the swissALTI3D box, with
+ * polygon-clipping; each ring simplified with Douglas–Peucker at 100 m
+ * (distances measured equirectangularly about 46.5°N); coordinates rounded
+ * to 4 decimals (about 10 m). The supported area is a union of z12 tiles,
+ * so a z12–14 tile's centre is never within 10 m of its edge, and the
+ * rounding never moves a tile in or out.
+ *
+ * Usage, after snowdesk-tiles publishes a new supported area:
+ *   node bin/build-terrain-coverage [path/to/supported-area.geojson] [read-on date]
+ *
+ * The path defaults to ../snowdesk-tiles/dem/supported-area.geojson, the
+ * date to today.
+ */
+
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const polygonClipping = require('polygon-clipping');
+
+const ROOT = path.resolve(__dirname, '..');
+const OUT = path.join(ROOT, 'static', 'js', 'terrain_coverage.js');
+const DEFAULT_AREA = path.resolve(ROOT, '..', 'snowdesk-tiles', 'dem', 'supported-area.geojson');
+
+/** swissALTI3D's bbox — terrain_filter_core.js's SWISS_BOUNDS. */
+const SWISS_BOUNDS = [5.9503666, 45.7213375, 10.4998461, 47.8216742];
+
+/** Douglas–Peucker tolerance, metres. */
+const TOLERANCE_M = 100;
+/** Decimal places kept. */
+const DECIMALS = 4;
+/** The latitude distances are measured about. */
+const REFERENCE_LAT = 46.5;
+const M_PER_DEG_LAT = 111320;
+const M_PER_DEG_LNG = M_PER_DEG_LAT * Math.cos((REFERENCE_LAT * Math.PI) / 180);
+
+/**
+ * Read ALPINE_GATE out of beyond_switzerland_core.js, so the two never drift.
+ *
+ * @returns {number[][]} The gate's closed ring.
+ */
+function alpineGate() {
+  const source = fs.readFileSync(path.join(ROOT, 'static', 'js', 'beyond_switzerland_core.js'), 'utf8');
+  const sandbox = { self: {} };
+  sandbox.window = sandbox.self;
+  vm.runInNewContext(source, sandbox);
+  return sandbox.self.pwaBeyondSwitzerlandCore.ALPINE_GATE.map((point) => [point[0], point[1]]);
+}
+
+/**
+ * The supported area's polygons, as polygon-clipping's MultiPolygon.
+ *
+ * @param {string} file The GeoJSON path.
+ * @returns {number[][][][]}
+ */
+function supportedArea(file) {
+  const document = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const features = document.type === 'FeatureCollection' ? document.features : [document];
+  /** @type {number[][][][]} */
+  const polygons = [];
+  for (const feature of features) {
+    const geometry = feature.geometry || feature;
+    if (geometry.type === 'Polygon') polygons.push(geometry.coordinates);
+    else if (geometry.type === 'MultiPolygon') polygons.push(...geometry.coordinates);
+    else throw new Error(`unexpected geometry ${geometry.type}`);
+  }
+  return polygons;
+}
+
+/**
+ * Perpendicular distance in metres from `p` to the segment `a`–`b`.
+ *
+ * @param {number[]} p
+ * @param {number[]} a
+ * @param {number[]} b
+ * @returns {number}
+ */
+function segmentDistanceM(p, a, b) {
+  const px = p[0] * M_PER_DEG_LNG;
+  const py = p[1] * M_PER_DEG_LAT;
+  const ax = a[0] * M_PER_DEG_LNG;
+  const ay = a[1] * M_PER_DEG_LAT;
+  const bx = b[0] * M_PER_DEG_LNG;
+  const by = b[1] * M_PER_DEG_LAT;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length2 = dx * dx + dy * dy;
+  const t = length2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/**
+ * Douglas–Peucker over an open run of points, keeping both ends.
+ *
+ * @param {number[][]} points
+ * @returns {number[][]}
+ */
+function simplifyRun(points) {
+  if (points.length < 3) return points.slice();
+  const keep = new Array(points.length).fill(false);
+  keep[0] = true;
+  keep[points.length - 1] = true;
+  const stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [first, last] = stack.pop();
+    let worst = -1;
+    let worstAt = -1;
+    for (let i = first + 1; i < last; i += 1) {
+      const d = segmentDistanceM(points[i], points[first], points[last]);
+      if (d > worst) {
+        worst = d;
+        worstAt = i;
+      }
+    }
+    if (worst > TOLERANCE_M) {
+      keep[worstAt] = true;
+      stack.push([first, worstAt], [worstAt, last]);
+    }
+  }
+  return points.filter((_, i) => keep[i]);
+}
+
+/**
+ * Simplify a closed ring: split it at its point farthest from the first, so
+ * neither half is degenerate, simplify both and join them again.
+ *
+ * @param {number[][]} ring Closed.
+ * @returns {number[][]} Closed, rounded, or empty when it collapsed.
+ */
+function simplifyRing(ring) {
+  const open = ring.slice(0, -1);
+  let far = 0;
+  let farD = -1;
+  for (let i = 1; i < open.length; i += 1) {
+    const d = Math.hypot((open[i][0] - open[0][0]) * M_PER_DEG_LNG, (open[i][1] - open[0][1]) * M_PER_DEG_LAT);
+    if (d > farD) {
+      farD = d;
+      far = i;
+    }
+  }
+  const a = simplifyRun(open.slice(0, far + 1));
+  const b = simplifyRun(open.slice(far).concat([open[0]]));
+  const factor = 10 ** DECIMALS;
+  /** @type {number[][]} */
+  const out = [];
+  for (const point of a.concat(b.slice(1, -1))) {
+    const rounded = [Math.round(point[0] * factor) / factor, Math.round(point[1] * factor) / factor];
+    const previous = out[out.length - 1];
+    if (previous && previous[0] === rounded[0] && previous[1] === rounded[1]) continue;
+    out.push(rounded);
+  }
+  if (out.length < 3) return [];
+  out.push(out[0].slice());
+  return out;
+}
+
+/**
+ * Format the outline as source, about 110 columns wide.
+ *
+ * @param {number[][][][]} outline
+ * @returns {string}
+ */
+function formatOutline(outline) {
+  const lines = ['['];
+  for (const polygon of outline) {
+    lines.push('    [');
+    for (const ring of polygon) {
+      lines.push('      [');
+      let line = '        ';
+      for (const point of ring) {
+        const text = `[${point[0]}, ${point[1]}], `;
+        if (line.length + text.length > 118) {
+          lines.push(line.trimEnd());
+          line = '        ';
+        }
+        line += text;
+      }
+      lines.push(line.trimEnd());
+      lines.push('      ],');
+    }
+    lines.push('    ],');
+  }
+  lines.push('  ]');
+  return lines.join('\n');
+}
+
+/**
+ * Build the outline and write the module.
+ *
+ * @returns {void}
+ */
+function main() {
+  const areaFile = process.argv[2] ? path.resolve(process.argv[2]) : DEFAULT_AREA;
+  const readOn = process.argv[3] || new Date().toISOString().slice(0, 10);
+  const [west, south, east, north] = SWISS_BOUNDS;
+  const swissBox = [[[west, south], [east, south], [east, north], [west, north], [west, south]]];
+  const clipped = polygonClipping.intersection(supportedArea(areaFile), [alpineGate()]);
+  const merged = polygonClipping.union(clipped, swissBox);
+  const outline = merged
+    .map((polygon) => polygon.map(simplifyRing).filter((ring) => ring.length))
+    .filter((polygon) => polygon.length);
+
+  const counts = outline.map((polygon) => polygon.map((ring) => ring.length - 1));
+  const vertices = counts.flat().reduce((sum, n) => sum + n, 0);
+  const all = outline.flat(2);
+  const bbox = [
+    Math.min(...all.map((p) => p[0])),
+    Math.min(...all.map((p) => p[1])),
+    Math.max(...all.map((p) => p[0])),
+    Math.max(...all.map((p) => p[1])),
+  ];
+  const parts = counts.map((rings) => rings.join(' + ')).join(' / ');
+
+  const header = `// @ts-check
+/*
+ * static/js/terrain_coverage.js — where the terrain-class tiles and the
+ * terrain grid reach, as frozen rings (SNOW-1459). GENERATED by
+ * bin/build-terrain-coverage; do not edit by hand.
+ *
+ * One outline, [lng, lat] in WGS84, a list of polygons whose first ring is
+ * the outer one and whose others are holes. Rings are closed (the last
+ * point repeats the first).
+ *
+ *   OUTLINE — the ground steep terrain is cut for: Switzerland and
+ *     Liechtenstein from swissALTI3D, and beyond them, from our Mapterhorn
+ *     copy, the supported area of Austria, Italy, France and the Bavarian
+ *     Alps between the Pyrenees gate and Slovenia. Inside it, a class tile
+ *     the origin answers 204 for is ground no national survey reaches
+ *     (where only the 30 m global model exists), and is hatched as no data;
+ *     outside it a 204 is nothing at all.
+ *     Source: snowdesk-tiles' dem/supported-area.geojson, the
+ *     pipeline's export_supported_area output the elevation copy and the
+ *     class tiles were built over (z12 tiles touching a region boundary,
+ *     plus a ring of one tile), read on ${readOn}.
+ *     Method: (supported area ∩ beyond_switzerland_core's ALPINE_GATE) ∪
+ *     swissALTI3D's bbox (terrain_filter_core's SWISS_BOUNDS), with
+ *     polygon-clipping; each ring simplified with Douglas–Peucker at
+ *     ${TOLERANCE_M} m (distances measured equirectangularly about ${REFERENCE_LAT}°N),
+ *     coordinates rounded to ${DECIMALS} decimals (about 10 m).
+ *     ${vertices} vertices (${parts}).
+ *
+ * Exports (frozen \`self.pwaTerrainCoverage\`):
+ *
+ *   OUTLINE / OUTLINE_BBOX
+ */
+(function () {
+  'use strict';
+
+  /**
+   * Freeze nested arrays all the way down.
+   *
+   * @template T
+   * @param {T} value
+   * @returns {T}
+   */
+  function deepFreeze(value) {
+    if (Array.isArray(value)) {
+      value.forEach(deepFreeze);
+      Object.freeze(value);
+    }
+    return value;
+  }
+
+  /** @type {ReadonlyArray<ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>>>} */
+  const OUTLINE = deepFreeze(${formatOutline(outline)});
+
+  /** OUTLINE's [west, south, east, north]. */
+  const OUTLINE_BBOX = Object.freeze([${bbox.join(', ')}]);
+
+  self.pwaTerrainCoverage = Object.freeze({
+    OUTLINE,
+    OUTLINE_BBOX,
+  });
+})();
+`;
+  fs.writeFileSync(OUT, header);
+  const bytes = fs.statSync(OUT).size;
+  process.stdout.write(`wrote ${path.relative(ROOT, OUT)}: ${vertices} vertices, ${bytes} bytes\n`);
+}
+
+main();

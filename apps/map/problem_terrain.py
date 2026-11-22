@@ -65,9 +65,10 @@ from apps.public.bulletin_panels import DANGER_PANEL_META, get_render_model
 
 logger = logging.getLogger(__name__)
 
-# The countries the terrain-class tiles cover (swissALTI3D). Every other
-# region gets no rules — and its sheet no switch — until SNOW-693 builds an
-# Alps-wide model.
+# The countries the bulletin's terrain layer paints: Switzerland, whose SLF
+# rules it reads. Since SNOW-1459 the terrain-class tiles reach the Alps,
+# but ALBINA's and Météo-France's rules need their own ticket, so every
+# other region still gets no rules — and its sheet no switch.
 TERRAIN_COUNTRIES = frozenset({"CH"})
 
 # Seconds a day's payload is shared between requests, and between browsers.

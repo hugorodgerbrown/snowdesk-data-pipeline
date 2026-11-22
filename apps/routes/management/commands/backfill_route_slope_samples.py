@@ -30,6 +30,16 @@ rather than written as a record of nothing, so a later run picks it up
 again; that rule is ``build_slope_samples``', not this command's, and is
 argued in its module docstring.
 
+**After the terrain grid widens (SNOW-1459), ``--unsurveyed``.** A
+record is current once it carries ``heights``, even where part of the line
+fell outside the grid (``outside_coverage``). When the grid grows, as it
+did to the Alps, those records stay short until walked again, so
+``--unsurveyed`` adds every route whose summary's surveyed length is short
+of its sampled length (``UNSURVEYED_TERRAIN``). Run it once after a
+coverage publish, before the trips command. A route that still leaves the
+grid stays a candidate, so a later run walks it again; that is harmless
+repeated work, which is why it is an option and not the default.
+
 **It only enqueues (SNOW-1398).** One ``backfill_route_slopes_task`` per
 candidate, through ``apps.core.command_tasks.enqueue_each``, so a run
 returns in seconds and is offered to the ops MCP server's ``run_command``.
@@ -53,6 +63,9 @@ Usage:
 
     # A first batch, to watch it before committing to the whole table.
     uv run python manage.py backfill_route_slope_samples --commit --limit 20
+
+    # Once, after the terrain grid widens: partly unsurveyed routes too.
+    uv run python manage.py backfill_route_slope_samples --unsurveyed --commit
 """
 
 from __future__ import annotations
@@ -69,6 +82,7 @@ from apps.core.command_tasks import enqueue_each
 from apps.routes.models import Route
 from apps.routes.services.slope_segments import (
     STALE_TERRAIN,
+    UNSURVEYED_TERRAIN,
     backfill_route_slopes_task,
 )
 
@@ -130,6 +144,15 @@ class Command(RegisteredCommand):
                 "exists."
             ),
         )
+        parser.add_argument(
+            "--unsurveyed",
+            action="store_true",
+            help=(
+                "Also take routes whose terrain is current but partly "
+                "unsurveyed, so ground a widened terrain grid now covers gets "
+                "its figures. A one-off after a coverage publish, not a routine."
+            ),
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         """Enqueue every candidate route.
@@ -147,10 +170,12 @@ class Command(RegisteredCommand):
         delay: float = options["delay"]
         limit: int = options["limit"]
         verbosity: int = options["verbosity"]
+        unsurveyed: bool = options["unsurveyed"]
 
         # Slim: the task re-reads its row, so the walk needs only the pk
         # and the countdown the uuid.
-        candidates = Route.objects.filter(STALE_TERRAIN).only("pk", "uuid")
+        needs_walk = STALE_TERRAIN | UNSURVEYED_TERRAIN if unsurveyed else STALE_TERRAIN
+        candidates = Route.objects.filter(needs_walk).only("pk", "uuid")
         total = candidates.count()
 
         flag_label = "" if commit else " [READ-ONLY]"
@@ -163,7 +188,9 @@ class Command(RegisteredCommand):
             self,
             candidates,
             backfill_route_slopes_task,
-            args=lambda row: (row.pk, delay),
+            # The flag only when set, so a plain run's tasks keep the
+            # arguments a queued one was enqueued with (already_queued).
+            args=lambda row: (row.pk, delay, *((True,) if unsurveyed else ())),
             describe=lambda row: row.uuid,
             commit=commit,
             verbosity=verbosity,

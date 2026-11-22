@@ -2,7 +2,7 @@
 name: a-fly-past-is-rendered-frame-by-frame
 description: 3D fly-past video captured frame by frame via /map/ (flightFrame, pwaMap3dFlight, areTilesLoaded), not screen-recorded
 status: current
-last-reviewed: 2026-11-07
+last-reviewed: 2026-11-22
 ---
 
 # A fly-past is rendered frame by frame
@@ -59,5 +59,10 @@ this route" control (a reader's own route, played live) the same camera path:
 - Software rendering is slow enough that a close-up frame can take over a
   minute, so `load` takes a `capMs` and the recorder raises the cap to ten
   minutes with `--software-gl`.
+- A live driver sits beside the recorder's (SNOW-1549): `play`, `stop` and
+  `stats` on `pwaMap3dFlight` play the same path in real time, never waiting
+  for tiles, to measure whether a device keeps up
+  ([`../research/live-3d-flight/README.md`](../research/live-3d-flight/README.md)).
+  The recorder's path, `load`, `frame(t)` and `unload`, is unchanged.
 
 How to run it: [`../map-3d-flyby.md`](../map-3d-flyby.md).

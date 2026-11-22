@@ -215,7 +215,8 @@ it gains is somewhere to send a reader who does have a connection.
     {# exists.                                                               #}
     {# SNOW-1138: the one exception to "shares none of them". The terrain   #}
     {# filter's core supplies the class tileset's rectangle and zoom band    #}
-    {# (it reads slope_classes_core.js at parse time, so that loads first), #}
+    {# (it reads slope_classes_core.js and terrain_coverage.js at parse     #}
+    {# time, so they load first),                                           #}
     {# and basemap_download_core.js above supplies the arithmetic that turns #}
     {# a record into the class tiles it should hold. Neither reads storage, #}
     {# so the report still takes no module's word for what is stored — it  #}
@@ -223,6 +224,7 @@ it gains is somewhere to send a reader who does have a connection.
     {# Optional: on static/offline.html, which loads neither, the report    #}
     {# makes no claim about class tiles.                                    #}
     <script src="{% static 'js/slope_classes_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
+    <script src="{% static 'js/terrain_coverage.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/terrain_filter_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     {# SNOW-1312: the calendar core's ``latestKnownDate``, so an Update from #}
     {# here takes content for the same forward days the map's download does #}

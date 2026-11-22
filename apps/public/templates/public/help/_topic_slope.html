@@ -7,7 +7,7 @@ every visitor. Since SNOW-1073 the slope layer it documents is the terrain
 filter's "By slope" mode (SNOW-1109 renamed it from "Colour by slope"), painted from our terrain-class tiles
 (settings.TERRAIN_CLASS_TILE_URL) rather than swisstopo's pre-rendered
 raster, so this panel says where the colours come from, why the layer
-starts at zoom level 11 and why it stops at the Swiss border — see
+starts at zoom level 11 and where it reaches (the Alps, SNOW-1459) — see
 docs/decisions/slope-layer-is-painted-from-our-class-tiles.md.
 
 SNOW-1073 also removed the two paragraphs on no-fall passages: SNOW-1095
@@ -92,11 +92,11 @@ half that fits.
     {# reason the layer moved off swisstopo's raster.                         #}
     <p class="mb-3 last:mb-0" data-testid="help-slope-source">
         {% blocktrans trimmed %}
-            The colours are worked out by Snowdesk from swissALTI3D, the elevation model of Switzerland published by
-            swisstopo, the Swiss Federal Office of Topography. Its heights are resampled to a 5 metre grid, and the
-            steepness of each point is measured across the ground around it. The route line&rsquo;s colours and the
-            figures in the route panel are worked out from the same heights in the same way, so the layer and a route
-            drawn over it agree about the same hillside.
+            In Switzerland the colours are worked out by Snowdesk from swissALTI3D, the elevation model of Switzerland
+            published by swisstopo, the Swiss Federal Office of Topography. Its heights are resampled to a 5 metre grid,
+            and the steepness of each point is measured across the ground around it. The route line&rsquo;s colours and
+            the figures in the route panel are worked out from the same heights in the same way, so the layer and a
+            route drawn over it agree about the same hillside.
         {% endblocktrans %}
     </p>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "What it cannot tell you" %}</h3>
@@ -118,10 +118,11 @@ half that fits.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-slope-coverage">
         {% blocktrans trimmed %}
-            It stops at the Swiss border. swissALTI3D covers Switzerland, so across the border in France, Italy, Austria
-            or Germany the layer has nothing to show. Near the border, ground the data does not reach is hatched in
-            grey; past the edge of the data altogether the sheet says there is no terrain data here. Either way,
-            unshaded ground there has not been surveyed and is not ground under 30 degrees.
+            It covers the Alps: Switzerland and Liechtenstein, and beyond them Austria, Italy, France and the Bavarian
+            Alps. Outside Switzerland the terrain comes from national surveys of varying detail, and ground none of them
+            covers is hatched in grey. Past the edge of the data altogether, in the Pyrenees or Corsica, the sheet says
+            there is no terrain data here. Hatched or blank, that ground has not been surveyed and is not ground under
+            30 degrees.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-slope-not-a-decision">
@@ -133,8 +134,8 @@ half that fits.
     </p>
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
-            The elevation data is swisstopo&rsquo;s swissALTI3D, resampled and derived by Snowdesk. Full attribution is
-            in the colophon.
+            In Switzerland the elevation data is swisstopo&rsquo;s swissALTI3D, resampled and derived by Snowdesk. Full
+            attribution, with the surveys used outside Switzerland, is in the colophon.
         {% endblocktrans %}
     </p>
 </div>

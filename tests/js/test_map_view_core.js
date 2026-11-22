@@ -24,12 +24,15 @@ import { describe, expect, it } from 'vitest';
 import '../../static/js/map_view_core.js';
 import '../../static/js/basemap_download_core.js';
 import '../../static/js/slope_classes_core.js';
+import '../../static/js/terrain_coverage.js';
 import '../../static/js/terrain_filter_core.js';
 import '../../static/js/beyond_switzerland_core.js';
 
 const core = window.pwaMapViewCore;
 const { FLAT, THREE_D } = core.VIEWS;
-const BOUNDS = window.pwaTerrainFilterCore.COVERAGE_BOUNDS;
+// SNOW-1459: 3D's gate is still swissALTI3D's box; only the class tiles
+// widened, to the outline whose bbox is COVERAGE_BOUNDS.
+const BOUNDS = window.pwaTerrainFilterCore.SWISS_BOUNDS;
 const [WEST, SOUTH, EAST, NORTH] = BOUNDS;
 const ZERMATT = { lng: 7.75, lat: 46.02 };
 
@@ -287,6 +290,14 @@ describe('the coverage gate (SNOW-1460)', () => {
     expect(core.availability(input({ centre: INNSBRUCK })).reason).toBe('coverage');
     expect(core.availability(input({ centre: VAL_DISERE })).reason).toBe('coverage');
     expect(core.availability(input()).enabled).toBe(true);
+  });
+
+  it('stays on the Swiss box where the class tiles reach the Alps (SNOW-1459)', () => {
+    const terrain = window.pwaTerrainFilterCore;
+    expect(terrain.coversPoint(INNSBRUCK.lng, INNSBRUCK.lat)).toBe(true);
+    expect(core.availability(input({ centre: INNSBRUCK })).reason).toBe('coverage');
+    expect(core.availability(input({ centre: INNSBRUCK, bounds: terrain.SWISS_BOUNDS })).reason)
+      .toBe('coverage');
   });
 
   it('reads a ring even-odd, and a missing centre as outside', () => {

@@ -1061,10 +1061,16 @@ OPENFREEMAP_ORIGIN = basemap_origin(OPENFREEMAP_STYLE_URL)
 # is painted from TERRAIN_CLASS_TILE_URL below now — see
 # docs/decisions/slope-layer-is-painted-from-our-class-tiles.md.
 
-# SNOW-917: the terrain HEIGHT tileset's origin — a 5 m Int16 grid over
-# Switzerland in EPSG:3035, published by SNOW-908 from the snowdesk-tiles
-# repo. It answers "how steep is the ground here" for one point, server
-# side, where TERRAIN_CLASS_TILE_URL below is what the browser paints from.
+# SNOW-917: the terrain HEIGHT tileset's origin — a 5 m Int16 grid in
+# EPSG:3035, published by SNOW-908 from the snowdesk-tiles repo. It answers
+# "how steep is the ground here" for one point, server side, where
+# TERRAIN_CLASS_TILE_URL below is what the browser paints from.
+#
+# SNOW-1459: terrain/v2 (SNOW-1505) covers the Alps — swissALTI3D in
+# Switzerland and Liechtenstein, our Mapterhorn copy clipped to the
+# national surveys beyond — and its grid.json lists both sources, which
+# track.terrain_sources ranks. v1 (Switzerland only) stays published, so a
+# rollback points this back at it. Production reads it from the env.
 #
 # A BASE, NOT AN XYZ TEMPLATE, and the difference is deliberate.
 # ``TERRAIN_CLASS_TILE_URL`` is handed verbatim to the browser, which
@@ -1079,7 +1085,7 @@ OPENFREEMAP_ORIGIN = basemap_origin(OPENFREEMAP_STYLE_URL)
 # ``track.terrain``, which a page policy does not govern.
 TERRAIN_TILE_BASE_URL = config(
     "TERRAIN_TILE_BASE_URL",
-    default="https://tiles.snowdesk-data.info/terrain/v1",
+    default="https://tiles.snowdesk-data.info/terrain/v2",
 )
 
 # SNOW-994: the vector tiles a recorded route's lift rides are named from
@@ -1111,6 +1117,12 @@ CSP_REPORT_ONLY = True
 # absent until an operator sets it — and since SNOW-1073 that includes the
 # map's slope layer, which is the filter's slope mode. That is also why the
 # origin is derived only when it is set — ``basemap_origin("")`` raises.
+#
+# SNOW-1459: production points it at terrain-class/v3 (SNOW-1505), cut
+# across the Alps from terrain/v2 above, whose reach the map reads from
+# static/js/terrain_coverage.js:
+# https://tiles.snowdesk-data.info/terrain-class/v3/{z}/{x}/{y}.png
+# v1 (Switzerland only) stays published for a rollback.
 #
 # Local dev can point it at the DEBUG-only fixture mirror:
 # http://localhost:3000/dev/terrain-class/v1/{z}/{x}/{y}.png

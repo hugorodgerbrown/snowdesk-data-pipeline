@@ -74,6 +74,19 @@ class TestHomeScriptTags:
         assert ramp < content.index("js/terrain_filter_core.js")
         assert ramp < content.index("js/route_slope_core.js")
 
+    def test_terrain_coverage_precedes_its_reader(self) -> None:
+        """``terrain_coverage.js`` loads once, ahead of the terrain filter's core.
+
+        SNOW-1459: ``terrain_filter_core.js`` reads the coverage outline
+        (``self.pwaTerrainCoverage``) at parse time.
+        """
+        client = Client()
+        content = client.get(reverse("public:map")).content.decode()
+        assert content.count("js/terrain_coverage.js") == 1
+        assert content.index("js/terrain_coverage.js") < content.index(
+            "js/terrain_filter_core.js"
+        )
+
 
 @pytest.mark.django_db
 class TestMapCoreModulesLoaded:

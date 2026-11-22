@@ -2883,6 +2883,24 @@ def test_terrain_filter_renders_when_tile_url_configured() -> None:
 
 @pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
+def test_terrain_filter_sheet_no_longer_says_switzerland_only() -> None:
+    """SNOW-1459: the class tiles reach the Alps, and the sheet says so.
+
+    Outside the outline (the Pyrenees, Corsica) the sheet still says there
+    is no terrain data, in words that no longer claim Switzerland only.
+    """
+    content = Client().get(reverse("public:map")).content.decode()
+
+    start = content.index('id="map-terrain-filter-strings-template"')
+    strings = content[start : content.index("</template>", start)]
+    assert "No terrain data here — the filter covers the Alps only." in strings
+    assert "the filter covers Switzerland only" not in content
+    assert "runout zones. Switzerland only." not in content
+    assert "runout zones. It covers the Alps." in content
+
+
+@pytest.mark.django_db
+@override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_steep_terrain_row_is_a_switch_and_an_options_opener() -> None:
     """SNOW-1109, SNOW-1266: the switch toggles the filter; the left half adjusts it.
 
@@ -3793,6 +3811,12 @@ def test_map_3d_alone_draws_the_3d_view() -> None:
     # SNOW-1466: the fly-past, after the 3D view it drives.
     assert "js/map_3d_flight_core.js" in content
     assert content.index("js/map_view_3d.js") < content.index("js/map_3d_flight.js")
+    # SNOW-1549: the live flight's clock, before the driver that plays on
+    # it, and the ?fly=verbier route's URL on the driver's tag.
+    assert content.index("js/map_3d_flight_play_core.js") < content.index(
+        "js/map_3d_flight.js"
+    )
+    assert 'data-fly-verbier="/static/flyby/verbier-one-run.geojson"' in content
     assert 'data-map-view-enabled="true"' in content
     assert 'id="map-3d-test-sheet"' in content
     assert 'id="map-mode-terrain"' not in content
@@ -3922,6 +3946,7 @@ def test_the_3d_test_renders_only_with_the_3d_view() -> None:
         assert "js/map_3d_test.js" not in other
         assert "js/map_3d_flight_core.js" not in other
         assert "js/map_3d_flight.js" not in other
+        assert "js/map_3d_flight_play_core.js" not in other
 
 
 @pytest.mark.django_db

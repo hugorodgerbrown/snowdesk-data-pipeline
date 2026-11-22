@@ -509,6 +509,11 @@ let _networkModePushed = false;
 // looked yet" — and only the first is safe to pass through.
 let _networkModeHydrated = false;
 
+// Did ``_hydrateNetworkMode`` read back a persisted auto-latch and decline
+// it? Kept so that a worker which read it while still installing can say so
+// once it activates, rather than while another worker controls the page.
+let _latchDeclined = false;
+
 // Consecutive read-path timeouts seen while in ``'auto'``. Reset to 0 by any
 // successful read-path response, and by an unlatch.
 let _consecutiveTimeouts = 0;
@@ -1530,6 +1535,10 @@ self.addEventListener('activate', (event) => {
         // the open page as it is, and its next navigation lands on the new
         // shell.
         await self.clients.claim();
+        // Now this worker answers the page: say so if it declined a latch
+        // the page may still be showing. NOT awaited: it waits on an
+        // IndexedDB read, and a wedged one must never hold up activation.
+        _announceDeclinedLatch().catch(() => {});
         // SNOW-384: the browser fires 'activate' exactly once per SW
         // instance — no extra gating needed for idempotency here.
         _postTelemetry('pwa.sw.activated', { cache_version: CACHE_VERSION });
@@ -3313,12 +3322,17 @@ async function _heldForOffline(hrefs) {
  * render the banner and persist the mode to ``meta:app``.
  *
  * Called on every transition, and once more by ``_hydrateNetworkMode()`` when
- * a restarted worker recovers a forced mode from that row — a page holding a
- * stale toggle has no other way to learn the worker came back with the user's
- * choice intact.
+ * a restarted worker reads that row back: to say it recovered a forced mode,
+ * or that it declined a persisted latch and is in ``'auto'``. A page holding a
+ * stale toggle has no other way to learn which mode the worker came back in.
  */
 function _publishNetworkMode() {
   const mode = _networkMode;
+  // Every mode the worker announces, in the debug trace. Without it a trace
+  // shows requests going to the network but not why the worker thought it
+  // could, which is the one question an "it used the network in Offline mode"
+  // report needs answered.
+  _debugLogAs('sw', 'network.mode', { mode });
   // Guarded rather than assumed: a worker with no clients attached is normal
   // (every tab closed while it finishes a background sync), and the mode is
   // worker state that stays correct whether or not anyone is listening.
@@ -3331,6 +3345,43 @@ function _publishNetworkMode() {
       }
     })
     .catch(() => {});
+}
+
+/**
+ * Is this worker the one answering the page — activating or activated?
+ *
+ * False while it is installing or waiting beside an active worker, which is
+ * when announcing a mode would speak for a worker that controls nothing.
+ * Read from ``self.serviceWorker`` where the engine has it; elsewhere a
+ * registration with a worker installing or waiting counts as "not sure",
+ * and ``activate`` covers the announcement either way.
+ *
+ * @returns {boolean}
+ */
+function _isActiveWorker() {
+  const me = self.serviceWorker;
+  if (me && typeof me.state === 'string') {
+    return me.state === 'activating' || me.state === 'activated';
+  }
+  const registration = self.registration;
+  return !(registration && (registration.installing || registration.waiting));
+}
+
+/**
+ * Tell every client the worker is in ``'auto'`` after it declined a persisted
+ * latch, from ``activate``.
+ *
+ * The other half of the announcement in ``_hydrateNetworkMode``: a worker
+ * that read the latch while installing kept quiet then, and becomes the
+ * page's controller here. A page that heard the old worker's latch is still
+ * showing Offline mode, and nothing else would clear it. Skipped when a page
+ * has since pushed a mode of its own, which the worker is now in.
+ *
+ * @returns {Promise<void>}
+ */
+async function _announceDeclinedLatch() {
+  await _hydrateNetworkMode();
+  if (_latchDeclined && _networkMode === 'auto') _publishNetworkMode();
 }
 
 /**
@@ -3354,7 +3405,9 @@ function _publishNetworkMode() {
  * dead, which is the cheap direction to be wrong in. A forced mode has no
  * evidence to expire: it is the user's standing instruction, and only the user
  * ends it. (A page that is open still re-asserts a persisted latch on boot, as
- * it always has — that path is unchanged.)
+ * it always has — that path is unchanged.) Declining is announced, though: an
+ * open page that heard the latch is told the worker is in ``'auto'`` now, or
+ * it goes on showing Offline mode over a worker using the network.
  *
  * Memoised in ``_networkModeHydration`` so a burst of requests on a freshly
  * restarted worker costs one DB read rather than one per request, failures
@@ -3389,6 +3442,30 @@ function _hydrateNetworkMode() {
       // and it publishes to every client, which is how an open page resyncs a
       // toggle still showing the pre-restart state.
       if (row && row.value === 'offline-forced') _forceOffline();
+      // A persisted auto-latch is declined (see the docstring), and the
+      // worker is in 'auto' from here on. An open page that heard the latch
+      // still holds 'offline': its symbol struck through, its Offline mode
+      // switch on, and its success path unable to clear either, because that
+      // path only repaints a page that believes it is in 'auto'. Declining
+      // silently left the page saying offline while the worker used the
+      // network for every read. So the worker says what it is now, and the
+      // page drops the latch it no longer has.
+      //
+      // Only on a row read back as 'offline'. A failed read lands in the
+      // catch below and announces nothing: 'auto' there is a default, not a
+      // finding, and announcing it would switch off a forced mode the worker
+      // simply could not see.
+      //
+      // Only from the ACTIVE worker. A new worker installing beside it runs
+      // this same read at evaluation, but it controls nothing yet, and the
+      // worker that does may still be latched for good reason. Announcing
+      // 'auto' from there tells the page the opposite of what its
+      // controller is doing. ``activate`` announces it instead, once this
+      // worker is the one answering the page (``_announceDeclinedLatch``).
+      else if (row && row.value === 'offline') {
+        _latchDeclined = true;
+        if (_isActiveWorker()) _publishNetworkMode();
+      }
     } catch (_err) {
       // Unreadable row, missing store, or a transient open failure: stay in
       // ``'auto'``. Read paths behave as they did before this ticket, and the

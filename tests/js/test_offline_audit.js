@@ -743,6 +743,7 @@ describe('terrain-class tiles (SNOW-1138)', () => {
   beforeAll(async () => {
     await import('../../static/js/basemap_download_core.js');
     await import('../../static/js/slope_classes_core.js');
+    await import('../../static/js/terrain_coverage.js');
     await import('../../static/js/terrain_filter_core.js');
   });
 
@@ -756,6 +757,7 @@ describe('terrain-class tiles (SNOW-1138)', () => {
       terrain.COVERAGE_BOUNDS,
       terrain.MIN_ZOOM,
       terrain.MAX_ZOOM,
+      terrain.tileInCoverage,
     );
   }
 
@@ -825,6 +827,40 @@ describe('terrain-class tiles (SNOW-1138)', () => {
 
     expect(readings.areas.find((a) => a.id === 'custom-t1').terrainTiles).toBeNull();
   });
+
+  // SNOW-1459: the class tiles reach the Alps, as an outline.
+  it('expects an Austrian area\'s class tiles, and no elevation tiles for it', async () => {
+    const zillertal = [11.85, 47.14, 11.89, 47.16];
+    const area = {
+      id: 'custom-t2', name: 'Mayrhofen', bbox: zillertal, band: [10, 14], terrain: true,
+      basemapKey: 'swisstopo_winter', deps: ['https://t/style.json'],
+    };
+    installCachesStub({ 'snowdesk-shell-abc': [] });
+    await seedMeta({ 'basemap.customAreas': [area] });
+    const root = panel(TEMPLATE);
+    root.setAttribute('data-dem-tile-url', 'https://dem.example/dem/2026-11/{z}/{x}/{y}.webp');
+
+    const readings = await audit.collect(root);
+
+    const read = readings.areas.find((a) => a.id === 'custom-t2');
+    expect(read.terrainTiles.length).toBeGreaterThan(0);
+    expect(read.terrainTiles.every((url) => url.startsWith('https://terrain.example/'))).toBe(true);
+    expect(read.elevationTiles).toEqual([]);
+  });
+
+  it('expects no class tile of an area inside the outline\'s bbox but outside the outline', async () => {
+    const milan = [9.17, 45.45, 9.21, 45.47];
+    installCachesStub({ 'snowdesk-shell-abc': [] });
+    await seedMeta({
+      'basemap.customAreas': [
+        { id: 'custom-t3', name: 'Milan', bbox: milan, band: [10, 14], terrain: true, deps: [] },
+      ],
+    });
+
+    const readings = await audit.collect(panel(TEMPLATE));
+
+    expect(readings.areas.find((a) => a.id === 'custom-t3').terrainTiles).toEqual([]);
+  });
 });
 
 // SNOW-1453: the elevation tiles, read off the panel's `data-dem-tile-url`
@@ -846,6 +882,7 @@ describe('elevation tiles (SNOW-1453)', () => {
   beforeAll(async () => {
     await import('../../static/js/basemap_download_core.js');
     await import('../../static/js/slope_classes_core.js');
+    await import('../../static/js/terrain_coverage.js');
     await import('../../static/js/terrain_filter_core.js');
   });
 
@@ -853,7 +890,7 @@ describe('elevation tiles (SNOW-1453)', () => {
     return window.pwaBasemapDownloadCore.areaElevationTileURLs(
       AREA,
       DEM,
-      window.pwaTerrainFilterCore.COVERAGE_BOUNDS,
+      window.pwaTerrainFilterCore.SWISS_BOUNDS,
     );
   }
 
@@ -2800,6 +2837,7 @@ describe('copyReport — the Downloads sheet’s Copy report (SNOW-1488)', () =>
   beforeAll(async () => {
     await import('../../static/js/basemap_download_core.js');
     await import('../../static/js/slope_classes_core.js');
+    await import('../../static/js/terrain_coverage.js');
     await import('../../static/js/terrain_filter_core.js');
   });
 

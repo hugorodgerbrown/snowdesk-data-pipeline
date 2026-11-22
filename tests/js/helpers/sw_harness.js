@@ -196,6 +196,7 @@ export const SW_EXPORTS = [
  *   resolves with, so a test can assert on what the worker broadcasts
  *   (SNOW-748's hydration publishes the mode it recovered). Defaults to none,
  *   which is the ordinary case of a worker with every tab closed.
+ * @param {string} [options.workerState] - ``self.serviceWorker.state``.
  * @param {Function} [options.showNotification] - stub for
  *   ``self.registration.showNotification``, so a test can assert on the
  *   options the ``push`` handler passes it (SNOW-874).
@@ -224,6 +225,10 @@ export function loadSw(options = {}) {
     },
   };
   if (options.core) selfStub.pwaBasemapCacheCore = options.core;
+  // ``self.serviceWorker``, for a test that needs the worker's own lifecycle
+  // state (an installing worker must not announce a mode). Omitted, the
+  // worker reads as active, which is the ordinary idle-restart case.
+  if (options.workerState) selfStub.serviceWorker = { state: options.workerState };
   const factory = new Function(
     'self',
     'caches',

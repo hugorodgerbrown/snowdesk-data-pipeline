@@ -2,7 +2,7 @@
 name: terrain-unknown-is-a-reason-not-a-null
 description: sample_height and sample_slope return a TerrainUnknown — outside_coverage, no_data, unavailable — never None; a 204 is the coverage answer
 status: current
-last-reviewed: 2026-10-16
+last-reviewed: 2026-11-22
 ---
 
 # A terrain unknown is a reason, never a null
@@ -73,8 +73,13 @@ one hillside.
   test against it, not a style preference.
 - `native_resolution_m` (2 m, surveyed) and `cell_size_m` (5 m, stored) are
   separate claims and must not be printed as one.
-- SNOW-693 adds coarser sources outside Switzerland by appending to
-  `sources[]`; the tier rule in `terrain_sources.select_source` already
-  decides which one answers where two rectangles overlap.
+- Coverage outside Switzerland arrived as an addition to `sources[]`:
+  `terrain/v2` (SNOW-1505, read since SNOW-1459) lists our Mapterhorn copy
+  beside swissALTI3D, and the tier rule in `terrain_sources.select_source`
+  decides which one answers where two rectangles overlap. Ground only the
+  30 m global model covers stays a 204, so it reads `outside_coverage`.
+  A record walked before the widening keeps its `outside_coverage`
+  segments until `backfill_route_slope_samples --unsurveyed` walks it
+  again.
 - Operational detail for the tileset itself lives in
   [`../runbooks/terrain-tileset.md`](../runbooks/terrain-tileset.md).

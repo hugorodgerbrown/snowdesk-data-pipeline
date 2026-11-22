@@ -264,6 +264,7 @@ async function boot({ eligible = true, records = {}, signinUrl = '', dem = '', b
   await import('../../static/js/basemap_manage_core.js');
   // SNOW-1453: the coverage the elevation tiles are clipped to.
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');

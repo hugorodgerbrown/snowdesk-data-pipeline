@@ -211,6 +211,8 @@ interface Window {
   pwaViewportCore: any;
   /** static/js/slope_classes_core.js — the 30/35/40/45/50+ slope-class ramp. */
   pwaSlopeClassesCore: any;
+  /** static/js/terrain_coverage.js — where the class tiles reach, as frozen rings: OUTLINE, OUTLINE_BBOX (SNOW-1459). */
+  pwaTerrainCoverage: any;
   /** static/js/terrain_filter_core.js — class-tile decode and filter paint. */
   pwaTerrainFilterCore: any;
   /** static/js/bulletin_terrain_core.js — the problem-terrain layer's rules, states and clipping (SNOW-979, SNOW-1194). */
@@ -450,6 +452,7 @@ interface Window {
    * SNOW-1456: the 3D test's hooks (static/js/map_3d_test.js) — canTest()
    * says whether it may run here, beginTest() enters 3-D with the watchdog
    * resting, endTest({verdict}) puts the view and camera back.
+   * SNOW-1549: endTest({keepCamera: true}) leaves both where they are.
    */
   pwaMapView?: {
     get: () => string;
@@ -457,7 +460,7 @@ interface Window {
     exit: () => void;
     canTest: () => { ok: boolean; reason: string | null };
     beginTest: () => boolean;
-    endTest: (result?: { verdict?: string }) => void;
+    endTest: (result?: { verdict?: string; keepCamera?: boolean }) => void;
     /** SNOW-1460: the coverage 3-D opens over, the Alpine ring from map_beyond_switzerland.js. */
     setCoverage: (coverage: ReadonlyArray<number> | ReadonlyArray<ReadonlyArray<number>> | null) => void;
   };
@@ -513,15 +516,38 @@ interface Window {
   VectorTileKit: any;
   /** static/js/map_3d_flight_core.js — a 3D fly-past's camera path: buildFlight / flightFrame (SNOW-1466). */
   pwaMap3dFlightCore: any;
+  /** static/js/map_3d_flight_play_core.js — a live flight's clock: createClock({seconds, maxDeltaMs}) turns animation-frame timestamps into t, 0..1, and secondsFromLength(m) sets how long a route flies (SNOW-1549). */
+  pwaMap3dFlightPlayCore: {
+    DEFAULT_MAX_DELTA_MS: number;
+    FULL_DAY_M: number;
+    MIN_SECONDS: number;
+    MAX_SECONDS: number;
+    secondsFromLength: (metres: number) => number;
+    createClock: (options: { seconds: number; maxDeltaMs?: number }) => {
+      tick: (now: number) => number;
+      pause: () => void;
+      resume: () => void;
+      t: () => number;
+      done: () => boolean;
+      paused: () => boolean;
+    };
+  };
   /**
    * static/js/map_3d_flight.js — a 3D fly-past on /map/ (SNOW-1466), driven
    * by bin/record-3d-flyby: load(geojson, options) / frame(t) / unload().
+   * SNOW-1549: play({seconds, preload}) / stop({reason}) / stats() play it
+   * live and measure it, for /map/?fly=verbier.
    */
   pwaMap3dFlight?: {
     load: (geojson: any, options?: { chrome?: boolean; flight?: any; capMs?: number }) => { length: number; phases: readonly string[] };
     frame: (t: number) => Promise<{ phase: string }>;
     unload: () => void;
+    play: (options?: { seconds?: number; preload?: boolean }) => Promise<any>;
+    stop: (options?: { reason?: string }) => any;
+    stats: () => any;
     FRAME_CAP_MS: number;
+    QUIET_MS: number;
+    LINE_EVERY_N: number;
   };
   /** static/js/map.js — the weather symbols' Terrain-mode hook: setSuppressed(reason, active) / isSuppressed() (SNOW-1394). */
   pwaWeatherLayer: any;

@@ -931,7 +931,8 @@
   LINKED_PITCH = linkedViewport && linkedViewport.pitch > 0 ? linkedViewport.pitch : null;
   // SNOW-1449: the coverage half of the boot view. A ?view=3d whose camera
   // opens outside the elevation's coverage (terrain_filter_core's
-  // COVERAGE_BOUNDS, the one copy of it) boots flat, and a flagged
+  // SWISS_BOUNDS, the one copy of it; SNOW-1459 widened the class tiles'
+  // COVERAGE_BOUNDS, not 3D) boots flat, and a flagged
   // reader's address bar loses the parameter, so a copied link says what
   // they see.
   // SNOW-1460: with map_beyond_switzerland, 3-D opens over the Alps, a ring
@@ -943,7 +944,7 @@
     const centre = bootSource
       ? { lng: bootSource.center[0], lat: bootSource.center[1] }
       : { lng: (DEFAULT_BOUNDS[0][0] + DEFAULT_BOUNDS[1][0]) / 2, lat: (DEFAULT_BOUNDS[0][1] + DEFAULT_BOUNDS[1][1]) / 2 };
-    const coverage = self.pwaTerrainFilterCore ? self.pwaTerrainFilterCore.COVERAGE_BOUNDS : null;
+    const coverage = self.pwaTerrainFilterCore ? self.pwaTerrainFilterCore.SWISS_BOUNDS : null;
     if (!MAP_VIEW_CORE.covers(centre, coverage)) bootView = 'flat';
   }
   const bootParams = new URLSearchParams(location.search);
@@ -5052,6 +5053,20 @@
   // Nothing here fights or extends that.
   const TERRAIN_CORE = self.pwaTerrainFilterCore;
   const TERRAIN_SOURCE_ID = 'terrain-filter';
+  // The class tiles' credit, one string for both layers painted from them
+  // (the terrain filter and the bulletin's terrain), so
+  // updateMapAttribution's exact-string union shows it once. It names the
+  // DATASET, not just the publisher: two of the basemaps are also swisstopo
+  // and contribute a bare "© swisstopo", and a matching credit here would
+  // merge into theirs and credit nothing; swisstopo's terms oblige us to
+  // name the source. SNOW-1459: beyond Switzerland the tiles are cut from
+  // our Mapterhorn copy, so it credits Mapterhorn too, in the words the 3D
+  // elevation's credit uses. /colophon/ carries the longer form, with the
+  // national surveys Mapterhorn carries.
+  const TERRAIN_CLASS_ATTRIBUTION =
+    '<a href="https://www.swisstopo.admin.ch/" target="_blank" rel="noopener">'
+    + 'swisstopo — swissALTI3D</a>'
+    + ' · <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>';
   const TERRAIN_LAYER_ID = 'terrain-filter-raster';
   // How long a burst of filter edits waits before the repaint. Each repaint
   // re-requests every visible tile, so a reader clicking through four
@@ -5127,10 +5142,11 @@
   /**
    * The class pixels for one tile, or null where there is nothing to draw.
    *
-   * Only a real 204 INSIDE the coverage rectangle means the survey has no
-   * data there, so only that becomes a whole tile of no-data pixels
-   * (hatched); a 204 outside the rectangle is simply nothing. Both are
-   * cached like any tile.
+   * Only a real 204 INSIDE the coverage outline (tileInCoverage, SNOW-1459)
+   * means the survey has no data there — ground only the 30 m global model
+   * covers, never to be read as gentle ground — so only that becomes a
+   * whole tile of no-data pixels (hatched); a 204 outside the outline is
+   * simply nothing. Both are cached like any tile.
    *
    * A failed request — a network error, or any non-OK status other than
    * 204 — says nothing about the ground, so it draws NOTHING (null, painted
@@ -5354,17 +5370,12 @@
       // tile, which for a nearest-sampled raster of facts is exact.
       minzoom: TERRAIN_CORE.MIN_ZOOM,
       maxzoom: TERRAIN_CORE.MAX_ZOOM,
+      // The outline's bbox (SNOW-1459); a tile inside it but outside the
+      // outline answers 204 and paints nothing (loadTerrainClassTile).
       bounds: TERRAIN_CORE.COVERAGE_BOUNDS,
-      // Names the DATASET, not just the publisher, and that is load-bearing:
-      // two of the basemaps are also swisstopo and contribute a bare
-      // "© swisstopo", and `updateMapAttribution` unions by exact string, so
-      // a matching credit here would merge into theirs and credit nothing.
-      // swisstopo's terms oblige us to name the source; the slope layer
-      // (SNOW-1073) is derived from this same model, so this one credit
-      // covers both modes. /colophon/ carries the longer form.
-      attribution:
-        '<a href="https://www.swisstopo.admin.ch/" target="_blank" rel="noopener">'
-        + 'swisstopo — swissALTI3D</a>',
+      // The slope layer (SNOW-1073) is derived from this same model, so
+      // this one credit covers both modes.
+      attribution: TERRAIN_CLASS_ATTRIBUTION,
     });
 
     // Under the choropleth, so the danger ratings stay readable on top of
@@ -5756,9 +5767,7 @@
       bounds: TERRAIN_CORE.COVERAGE_BOUNDS,
       // The same dataset credit as the terrain filter, word for word, so
       // updateMapAttribution's exact-string union shows it once.
-      attribution:
-        '<a href="https://www.swisstopo.admin.ch/" target="_blank" rel="noopener">'
-        + 'swisstopo — swissALTI3D</a>',
+      attribution: TERRAIN_CLASS_ATTRIBUTION,
     });
     // ABOVE the choropleth, unlike the terrain filter: this layer IS the
     // danger for the regions it paints (whose own fill drops out, see
