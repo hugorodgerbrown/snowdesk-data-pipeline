@@ -5,6 +5,12 @@ apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
 * ``upload`` — the HTMX fragment a dropped file is posted to: the map (with
   its 3D switch, SNOW-1543), the profile and the panel, or one clear
   message and nothing else.
+* ``example`` — SNOW-1545: the landing's "No file? Try a day in Verbier",
+  the same fragment drawn from the canonical lift-served day
+  (``EXAMPLE_GPX``), counted as the ``explorer.example_opened`` goal. Its
+  "Open this route in Snowdesk" posts ``?example=1``, which
+  ``open_in_snowdesk`` reads the same file for: the browser holds no file
+  to post again.
 * ``open_in_snowdesk`` — SNOW-1542: the result's "Open this route in
   Snowdesk". The same file, posted again by a plain form submit, parsed
   and held in the session the two hosts share
@@ -51,6 +57,7 @@ from apps.public.map_shared import (
     map_beyond_switzerland_contours_enabled,
     map_beyond_switzerland_enabled,
 )
+from apps.routes.services.canonical import RECORDING_DIR
 from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.pending_uploads import (
     DEEP_LINK_PARAM,
@@ -68,6 +75,13 @@ UPLOAD_FIELD = "gpx"
 UPLOAD_RATE = "10/m"
 
 _ERROR_TEMPLATE = "explorer/partials/_error.html"
+
+# SNOW-1545: the example day — the canonical lift-served recording, which
+# the lift and stop detection are calibrated on (track/lifts.py).
+EXAMPLE_GPX = RECORDING_DIR / "verbier-lift-served-day.gpx"
+
+# The query parameter the example's "Open this route in Snowdesk" posts.
+EXAMPLE_PARAM = "example"
 
 
 def _site_url(name: str) -> str:
@@ -106,7 +120,8 @@ def _send_goal(request: HttpRequest, event: str) -> None:
 
     Args:
         request: The request the goal happened on.
-        event: ``"explorer.uploaded"`` or ``"explorer.cta_clicked"``.
+        event: ``"explorer.uploaded"``, ``"explorer.cta_clicked"`` or
+            (SNOW-1545) ``"explorer.example_opened"``.
 
     """
     fivebar.send(
@@ -305,6 +320,48 @@ def upload(request: HttpRequest) -> HttpResponse:
     )
 
 
+@require_htmx
+@require_POST
+@ratelimit(key=_upload_rate_limit_key, rate=UPLOAD_RATE, block=False)
+def example(request: HttpRequest) -> HttpResponse:
+    """Analyse the example day and return the result fragment (SNOW-1545).
+
+    The landing's "No file? Try a day in Verbier" posts here. The file is
+    the repository's own (``EXAMPLE_GPX``), analysed as an upload is and
+    on the same rate limit, because it walks the terrain model too.
+
+    Errors:
+        400 — non-HTMX request.
+        429 — rate limit exceeded (> 10 a minute per IP).
+
+    Args:
+        request: The incoming HTMX POST.
+
+    Returns:
+        The result fragment, its CTA carrying the example over.
+
+    """
+    if getattr(request, "limited", False):
+        return _error(
+            request,
+            _("Too many files at once. Wait a minute, then try again."),
+            429,
+        )
+    analysis = analyse_gpx(EXAMPLE_GPX.read_bytes())
+    _send_goal(request, "explorer.example_opened")
+    return render(
+        request,
+        "explorer/partials/_result.html",
+        {
+            "analysis": analysis,
+            "payload": analysis.payload,
+            "example": True,
+            # SNOW-1543: the example day gets the 3D switch as an upload does.
+            "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+        },
+    )
+
+
 @require_POST
 @ratelimit(key=_upload_rate_limit_key, rate=UPLOAD_RATE, block=False)
 def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
@@ -322,6 +379,9 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
     shared cookie makes Snowdesk's session too, and the visitor is sent to
     ``{SITE_BASE_URL}/map/?route_upload=1``. Nothing is written to an
     account here: that takes a Save on the map.
+
+    SNOW-1545: the example day's button posts ``?example=1``; the example
+    file is read and held instead of any file the form carries.
 
     A failure renders the landing page with the one message in its result
     area, at the failure's status: this is a page navigation, not a
@@ -343,6 +403,14 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
         return _landing(
             request, _("Too many files at once. Wait a minute, then try again."), 429
         )
+
+    # SNOW-1545: the example day's CTA. The browser holds no file to post
+    # again, so the example is read here, whatever the form carries.
+    if request.GET.get(EXAMPLE_PARAM) == "1":
+        example_day = parse_gpx(EXAMPLE_GPX.read_bytes())
+        stash_pending_upload(request.session, example_day, EXAMPLE_GPX.name)
+        _send_goal(request, "explorer.cta_clicked")
+        return HttpResponseRedirect(f"{_site_url('public:map')}?{DEEP_LINK_PARAM}=1")
 
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:

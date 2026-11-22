@@ -95,6 +95,8 @@ GOAL_EVENTS: frozenset[str] = frozenset(
         # file analysed, and the way on to Snowdesk's map taken.
         "explorer.uploaded",
         "explorer.cta_clicked",
+        # SNOW-1545: the example day opened instead of a file.
+        "explorer.example_opened",
     }
 )
 

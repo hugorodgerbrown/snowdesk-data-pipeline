@@ -5,13 +5,17 @@ apps/routes/services/track_render.py: the builder answers exactly what the
 routes feed and the trip page built per request before it; the one writer
 stores the record and its render together; every creation path stamps the
 no-terrain render; and the readers read the stored record, building one
-in memory only when it is missing or stale, and never writing it.
+in memory only when it is missing or stale, and never writing it. A
+recorded route's lift rides reach its render, and since SNOW-1546 a ride
+with station anchors runs station to station on a thinned line, while one
+without renders exactly as before.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -38,13 +42,20 @@ from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
 from apps.trips.views import _trip_map_payload
 from tests.factories import RouteFactory, TripFactory, UserFactory
+from track.geo import EARTH_RADIUS_M
 from track.leg_wire import wire_legs
+from track.lifts import metres_at
 from track.render import (
     TRACK_RENDER_VERSION,
     build_track_render,
     is_current,
     leg_lines,
     render_fingerprint,
+)
+from track.slope_samples import (
+    SAMPLE_STRIDE_M,
+    cumulative_distances,
+    stride_coordinates,
 )
 from track.slope_summary import summarise_record
 from track.slope_wire import compact_slope
@@ -428,6 +439,146 @@ def _ridden(points: list[list[float | None]]) -> tuple[list[list[Any]], dict[str
         "lifts_checked": True,
     }
     return timed, timing
+
+
+# Metres per degree of latitude on the sphere ``haversine_m`` measures on.
+_M_PER_DEG = EARTH_RADIUS_M * math.pi / 180
+
+
+def _thinned_lift_day() -> tuple[list[list[Any]], list[Any]]:
+    """Return a thinned stored line over one chair, and its anchored ride.
+
+    A walk 100 m up to the bottom station (reached at 1,000 s), a wait of
+    200 s, a chair 500 m up a 1,000 m cable (1,200 s to 1,450 s), a wait of
+    200 s at the top, and a walk 50 m further up. The thinning kept only
+    the start of the bottom wait and the end of the top one, so the ride's
+    times fall inside the cable segment, 200 s from either end of it.
+
+    Returns:
+        ``(points, ride)``, the ride
+        ``[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]``.
+
+    """
+
+    def at(north_m: float, ele: float, t: int) -> list[Any]:
+        """Return a stored point ``north_m`` up the meridian."""
+        return [7.0, 46.0 + north_m / _M_PER_DEG, ele, t]
+
+    points = [
+        at(0.0, 1400.0, 0),
+        at(500.0, 1500.0, 1000),
+        at(1500.0, 2000.0, 1650),
+        at(1800.0, 2050.0, 2000),
+    ]
+    bottom, top = points[1], points[2]
+    ride = [1200, 1450, "chair_lift", bottom[0], bottom[1], top[0], top[1]]
+    return points, ride
+
+
+def _terrain_of(points: list[list[Any]]) -> dict[str, Any]:
+    """Return a slope record whose model heights follow the stored line.
+
+    One height per 25 m boundary, interpolated along the stored points,
+    so the render's climb is summed on the terrain path
+    (``climb_figures``), where a ride's climb is left out by its metres.
+
+    Args:
+        points: The stored line.
+
+    Returns:
+        A minimal record: stride, boundary coordinates and heights.
+
+    """
+    cumulative = cumulative_distances(points)
+    boundaries = stride_coordinates(points, SAMPLE_STRIDE_M)
+    heights: list[float | None] = []
+    for index in range(len(boundaries)):
+        along = min(index * SAMPLE_STRIDE_M, cumulative[-1])
+        leg = max(k for k in range(len(points) - 1) if cumulative[k] <= along)
+        share = (along - cumulative[leg]) / (cumulative[leg + 1] - cumulative[leg])
+        low, high = points[leg][2], points[leg + 1][2]
+        heights.append(low + share * (high - low))
+    return {
+        "stride_m": SAMPLE_STRIDE_M,
+        "points": [[round(lon, 6), round(lat, 6)] for lon, lat in boundaries],
+        "heights": heights,
+    }
+
+
+def _lift_timing(rides: list[list[Any]]) -> dict[str, Any]:
+    """Return a checked timing record holding ``rides``."""
+    return {
+        "v": 1,
+        "pauses": [],
+        "gaps": [],
+        "paused_s": 0,
+        "lifts": rides,
+        "lifts_checked": True,
+    }
+
+
+class TestAnchoredLiftRides:
+    """SNOW-1546: a ride's band and its left-out climb run station to station."""
+
+    def test_the_climb_left_out_is_exactly_station_to_station(self) -> None:
+        """The walks' 150 m is the ascent; the chair's 500 m is not."""
+        points, ride = _thinned_lift_day()
+        route = RouteFactory.create(
+            points=points,
+            timing=_lift_timing([ride]),
+            slope_samples=_terrain_of(points),
+        )
+
+        render = render_of(route)
+
+        assert render["ascent_m"] == pytest.approx(150.0, abs=0.5)
+        (wired,) = render["lift_ranges"]
+        geometry = render["geometry"]
+        assert geometry[wired["point_from"]][:2] == pytest.approx(points[1][:2])
+        assert geometry[wired["point_to"]][:2] == pytest.approx(points[2][:2])
+
+    def test_the_ride_range_starts_at_the_station(self) -> None:
+        """From the bottom station's metres to the top's, within a metre."""
+        points, ride = _thinned_lift_day()
+
+        (placed,) = lift_ranges_of(points, _lift_timing([ride]))
+
+        assert placed["from_m"] == pytest.approx(500.0, abs=1.0)
+        assert placed["to_m"] == pytest.approx(1500.0, abs=1.0)
+
+    def test_by_time_alone_the_ride_starts_mid_wait(self) -> None:
+        """The same ride with no anchors keeps today's time rule.
+
+        Its band starts 200 s into the cable segment, and the climb either
+        side of it is counted: what the anchors put right.
+        """
+        points, ride = _thinned_lift_day()
+        route = RouteFactory.create(
+            points=points,
+            timing=_lift_timing([ride[:3]]),
+            slope_samples=_terrain_of(points),
+        )
+
+        render = render_of(route)
+
+        times = [float(point[3]) for point in points]
+        cumulative = cumulative_distances(points)
+        (placed,) = lift_ranges_of(points, _lift_timing([ride[:3]]))
+        assert placed["from_m"] == round(metres_at(times, cumulative, 1200), 1)
+        assert placed["to_m"] == round(metres_at(times, cumulative, 1450), 1)
+        assert render["ascent_m"] > 400.0
+
+    def test_a_ride_without_anchors_renders_byte_identically(self) -> None:
+        """Three items, or seven with null anchors: the same render."""
+        parsed, record = _canonical(_STEMS[0])
+        timed, timing = _ridden(parsed.points)
+        nulled = {**timing, "lifts": [[200, 600, "gondola", None, None, None, None]]}
+        three = RouteFactory.create(points=timed, timing=timing, slope_samples=record)
+        seven = RouteFactory.create(points=timed, timing=nulled, slope_samples=record)
+
+        assert json.dumps(render_of(three), sort_keys=True) == json.dumps(
+            render_of(seven), sort_keys=True
+        )
 
 
 class TestLiftRides:

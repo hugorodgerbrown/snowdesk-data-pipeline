@@ -16,8 +16,21 @@ copied, so a file draws on the explorer exactly as it would once saved:
    terrain walk, on the request path as ``route_draw_preview`` runs it.
    The terrain model covers Switzerland only; elsewhere it answers None
    and the device's own heights are drawn.
-3. ``track.render.build_track_render`` — the geometry, the legs and the
-   climb figures. No lift rides: those are SNOW-1545's.
+3. ``track.render.build_track_render`` — the geometry, the legs, the
+   climb figures and, on a recorded day, the lift rides (SNOW-1545),
+   placed on the timed points by ``lift_ranges_of`` as an upload's are,
+   so the climb they made is left out of the ascent.
+4. SNOW-1545: ``track.timing_summary.timing_summary`` — the total and
+   moving time and the stops — and ``track.day_breakdown.day_breakdown``,
+   the day cut into lift, climb, descent and stop rows, each climb and
+   descent with its speed (``track.speeds``). An untimed file has no
+   summary, and its rows are its legs alone, with no time.
+
+The route Feature carries ``lift_ranges`` and ``timing_summary`` as a
+saved route's does, so the shared drawing and profile draw the lifts in
+teal and a pause mark at each stop. The payload carries the rows, in the
+profile's segment indices and the map's vertex indices, for the
+breakdown's highlight.
 
 The track's bounds are then checked against the map's supported area
 (``apps.regions.services.basemap_tiles.SUPPORTED_AREA_BOUNDS``). A track
@@ -28,14 +41,20 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
+from apps.core.durations import split_hours_minutes
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
 from apps.routes.services.drawn import MAX_DRAWN_DISTANCE_M
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.routes.services.slope_segments import build_slope_samples
+from apps.routes.services.track_render import lift_ranges_of
+from track.day_breakdown import day_breakdown
 from track.render import build_track_render
+from track.speeds import day_speeds, row_speed
 from track.timing import strip_time
+from track.timing_summary import timing_summary
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +74,17 @@ class Analysis:
             supported area.
         payload: What the page's ``json_script`` carries for the map and
             the profile: ``route`` (a LineString Feature), ``bounds``,
-            ``max_bounds`` and ``outside_supported_area``.
+            ``max_bounds``, ``outside_supported_area``, and (SNOW-1545)
+            ``timed`` and ``breakdown``, the rows.
+        timed: SNOW-1545 — whether the file carried times, so lifts,
+            stops, moving time and speeds could be read.
+        breakdown: The day's rows (``track.day_breakdown``), each with
+            its ``speed`` (``track.speeds.row_speed``) and its
+            ``duration_hm``, ``moving_hm`` and ``distance_km`` for display.
+        day: The day's summary figures: ``rides`` (how many lift rows),
+            ``lift_gain_m``, ``total_hm`` and ``moving_hm``
+            (``split_hours_minutes``), ``ascent_m_per_h`` and
+            ``descent_km_per_h``. Empty for an untimed file.
 
     """
 
@@ -65,6 +94,9 @@ class Analysis:
     descent_m: float | None
     outside_supported_area: bool
     payload: dict[str, Any]
+    timed: bool = False
+    breakdown: tuple[dict[str, Any], ...] = ()
+    day: dict[str, Any] | None = None
 
     @property
     def distance_km(self) -> float:
@@ -92,16 +124,23 @@ def outside_supported_area(bounds: list[float]) -> bool:
     )
 
 
-def _route_feature(parsed: ParsedRoute, render: dict[str, Any]) -> dict[str, Any]:
+def _route_feature(
+    parsed: ParsedRoute,
+    render: dict[str, Any],
+    summary: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Return the track as the route Feature the shared drawing reads.
 
     The shape ``apps.trips.views._trip_map_payload`` sends for a trip: the
-    render's terrain geometry, and its ``slope`` and ``legs`` only when it
-    has them, because the drawing and the profile read their presence.
+    render's terrain geometry, and its ``slope``, ``legs`` and (SNOW-1545)
+    ``lift_ranges`` only when it has them, because the drawing and the
+    profile read their presence; and a recorded day's ``timing_summary``,
+    whose stops the profile marks, as the route panel's Feature carries it.
 
     Args:
         parsed: The parsed file.
         render: Its ``build_track_render`` record.
+        summary: Its ``timing_summary``, or None for an untimed file.
 
     Returns:
         A GeoJSON LineString Feature.
@@ -114,8 +153,54 @@ def _route_feature(parsed: ParsedRoute, render: dict[str, Any]) -> dict[str, Any
             "distance_m": parsed.distance_m,
             "ascent_m": render["ascent_m"],
             "descent_m": render["descent_m"],
-            **{key: render[key] for key in ("slope", "legs") if key in render},
+            **{
+                key: render[key]
+                for key in ("slope", "legs", "lift_ranges")
+                if key in render
+            },
+            **({"timing_summary": summary} if summary is not None else {}),
         },
+    }
+
+
+def _hm(seconds: int | None) -> dict[str, str] | None:
+    """Return a span in seconds split for display ("0h06m"), or None.
+
+    Args:
+        seconds: The span, or None when unknown.
+
+    Returns:
+        ``apps.core.durations.split_hours_minutes``'s answer, and None for
+        a span that rounds to no minute: the breakdown shows "—" for it,
+        never "0h00m".
+
+    """
+    if seconds is None:
+        return None
+    split = split_hours_minutes(timedelta(seconds=seconds))
+    if split == {"hours": "0", "minutes": "00"}:
+        return None
+    return split
+
+
+def _day(rows: list[dict[str, Any]], summary: dict[str, Any]) -> dict[str, Any]:
+    """Return a recorded day's summary figures, for the day summary card.
+
+    Args:
+        rows: The day's breakdown rows.
+        summary: Its ``timing_summary``.
+
+    Returns:
+        The ``Analysis.day`` mapping.
+
+    """
+    lifts = [row for row in rows if row["kind"] == "lift"]
+    return {
+        "rides": len(lifts),
+        "lift_gain_m": round(sum(row["ascent_m"] or 0.0 for row in lifts)),
+        "total_hm": _hm(summary["total_s"]),
+        "moving_hm": _hm(summary["moving_s"]),
+        **day_speeds(rows),
     }
 
 
@@ -169,7 +254,27 @@ def analyse_gpx(raw: bytes) -> Analysis:
         slope_samples,
         ascent_m=parsed.ascent_m,
         descent_m=parsed.descent_m,
+        # SNOW-1545: placed on the timed points, before ``strip_time``
+        # takes their clock away, as an upload's are.
+        lifts=lift_ranges_of(parsed.points, parsed.timing) or None,
     )
+    summary = timing_summary(parsed.points, parsed.timing)
+    rows = [
+        {
+            **row,
+            "speed": row_speed(row),
+            "duration_hm": _hm(row["duration_s"]),
+            "moving_hm": _hm(row["moving_s"]),
+            "distance_km": round(row["distance_m"] / 1000, 1),
+        }
+        for row in day_breakdown(
+            parsed.points,
+            render,
+            samples=slope_samples,
+            timing=parsed.timing,
+            summary=summary,
+        )
+    ]
     logger.info(
         "Explorer analysed a track: points=%s sampled=%s outside=%s",
         parsed.point_count,
@@ -183,9 +288,42 @@ def analyse_gpx(raw: bytes) -> Analysis:
         descent_m=render["descent_m"],
         outside_supported_area=outside,
         payload={
-            "route": _route_feature(parsed, render),
+            "route": _route_feature(parsed, render, summary),
             "bounds": parsed.bounds,
             "max_bounds": list(SUPPORTED_AREA_BOUNDS),
             "outside_supported_area": outside,
+            "timed": summary is not None,
+            "breakdown": [_wire_row(row) for row in rows],
         },
+        timed=summary is not None,
+        breakdown=tuple(rows),
+        day=_day(rows, summary) if summary is not None else None,
     )
+
+
+#: What the page's script reads off a row to highlight it: the two index
+#: pairs, and a stop's place.
+_WIRE_ROW_KEYS = (
+    "kind",
+    "from",
+    "to",
+    "point_from",
+    "point_to",
+    "lon",
+    "lat",
+    "along_m",
+)
+
+
+def _wire_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Return the part of a breakdown row the page's script reads.
+
+    Args:
+        row: A breakdown row.
+
+    Returns:
+        Its kind, its segment and vertex indices and, for a stop, its
+        anchor and metres.
+
+    """
+    return {key: row[key] for key in _WIRE_ROW_KEYS if key in row}

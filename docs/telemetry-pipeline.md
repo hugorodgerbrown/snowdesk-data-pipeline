@@ -2,7 +2,7 @@
 name: telemetry-pipeline
 description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED off switch, pwa.*/map.* event names
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-22
 ---
 
 # Telemetry pipeline
@@ -314,7 +314,7 @@ pageview on fivebar.
 gpx.snowdesk.info is counted on a fivebar site of its own,
 `EXPLORER_FIVEBAR_DOMAIN`, so its visits and goals stay apart from
 Snowdesk's. `templates/explorer/base.html` renders the tag with that
-domain, and either domain admits `https://fiveb.ar` to the CSP. Its two
+domain, and either domain admits `https://fiveb.ar` to the CSP. Its three
 goals are sent server-side, with `fivebar.send(..., domain=
 settings.EXPLORER_FIVEBAR_DOMAIN)`; `send`'s `domain` defaults to
 `FIVEBAR_DOMAIN`, so every other caller is unchanged:
@@ -326,7 +326,10 @@ settings.EXPLORER_FIVEBAR_DOMAIN)`; `send`'s `domain` defaults to
   `/open-in-snowdesk/`), once the route is held in the session and before
   its 302 to Snowdesk's map; and from `go_to_snowdesk` (`/go/map/`), which
   the result no longer links to, before its own 302. A prefetch of
-  `/go/map/` is not counted.
+  `/go/map/` is not counted;
+* `explorer.example_opened` — from `apps.explorer.views.example`
+  (SNOW-1545: "No file? Try a day in Verbier"), when the example day
+  drew.
 
 The explorer has no browser telemetry: no `/api/telemetry` route under its
 URL conf, no `ALLOWED_EVENTS` entry, and no `db.js` → `telemetry.js` chain

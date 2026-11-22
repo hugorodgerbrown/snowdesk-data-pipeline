@@ -5,9 +5,12 @@ Every rule a ride is found by, on synthetic tracks built here one fix a
 second: the speed band's two ends, the straightness floor, the 40 m climb,
 a descent and a skin climb that are not rides, a signal gap that is one
 and one that is not, two candidates joined across a short slow-down, and
-the station-to-station ends. Then the metres mapping and the pair test.
-The calibration on the real Verbier day is in ``tests/routes/test_gpx.py``,
-where the file is parsed.
+the station-to-station ends, and the station anchors each ride carries
+(SNOW-1546). Then the metres mapping — on a thinned line, each end placed
+at its station by its anchor, and by time when it has none — and the pair
+test. The calibration on the real Verbier day is in
+``tests/routes/test_gpx.py``, where the file is parsed; here, only that
+its rides' anchors are their first and last fixes on the lift.
 """
 
 from __future__ import annotations
@@ -15,13 +18,19 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from track.geo import EARTH_RADIUS_M
+import pytest
+
+from apps.routes.services import gpx
+from apps.routes.services.canonical import recording_documents
+from track.geo import EARTH_RADIUS_M, haversine_m
 from track.lifts import (
     CLIMB_MIN_M,
     SPEED_MAX_MS,
     SPEED_MIN_MS,
     _one_per_second,
+    anchored_metres,
     detect_lifts,
+    metres_at,
     position_at,
     ride_ranges_m,
     within_ride,
@@ -30,6 +39,11 @@ from track.slope_samples import cumulative_distances
 
 # Metres per degree of latitude on the sphere ``haversine_m`` measures on.
 _M_PER_DEG = EARTH_RADIUS_M * math.pi / 180
+
+
+def _times(rides: list[list[Any]]) -> list[list[Any]]:
+    """Return each ride's ``[t_from, t_to]``, its anchors left off."""
+    return [ride[:2] for ride in rides]
 
 
 class _Track:
@@ -114,13 +128,13 @@ class TestSpeedBand:
     def test_a_chair_at_4_m_s_is_a_ride(self) -> None:
         """A steady climbing chair is found, station to station."""
         track = _Track().stand(60).move(300, speed=4.0, climb_rate=1.0).stand(60)
-        assert detect_lifts(track.points) == [[60, 360]]
+        assert _times(detect_lifts(track.points)) == [[60, 360]]
 
     def test_the_bottom_of_the_band_counts(self) -> None:
         """Just over 2.5 m/s is still a lift."""
         track = _Track().stand(60)
         track.move(300, speed=SPEED_MIN_MS + 0.05, climb_rate=0.5).stand(60)
-        assert detect_lifts(track.points) == [[60, 360]]
+        assert _times(detect_lifts(track.points)) == [[60, 360]]
 
     def test_below_the_band_is_not(self) -> None:
         """2.3 m/s uphill is a fast skinner, not a lift."""
@@ -131,7 +145,7 @@ class TestSpeedBand:
         """Just under 7 m/s is still a lift."""
         track = _Track().stand(60)
         track.move(200, speed=SPEED_MAX_MS - 0.05, climb_rate=2.0).stand(60)
-        assert detect_lifts(track.points) == [[60, 260]]
+        assert _times(detect_lifts(track.points)) == [[60, 260]]
 
     def test_above_the_band_is_not(self) -> None:
         """Faster than 7 m/s is a road, not a lift."""
@@ -158,7 +172,7 @@ class TestShape:
         """The floor itself counts."""
         track = _Track().stand(60)
         track.move(40, speed=4.0, climb_rate=(CLIMB_MIN_M + 2) / 40).stand(60)
-        assert detect_lifts(track.points) == [[60, 100]]
+        assert _times(detect_lifts(track.points)) == [[60, 100]]
 
     def test_a_straight_descent_is_not_a_ride(self) -> None:
         """A schuss at lift speed goes down, not up."""
@@ -184,7 +198,7 @@ class TestSignalGap:
         """403 s, 2,800 m along and 640 m up: the Jumbo."""
         track = _Track().stand(60).gap(403, north_m=2800.0, climb_m=640.0)
         track.stand(60)
-        assert detect_lifts(track.points) == [[60, 463]]
+        assert _times(detect_lifts(track.points)) == [[60, 463]]
 
     def test_a_gap_standing_still_is_not(self) -> None:
         """A long gap in one place is a lost signal at lunch."""
@@ -206,7 +220,7 @@ class TestJoin:
         track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
         track.move(10, speed=1.0, climb_rate=0.2)
         track.move(200, speed=4.0, climb_rate=1.0).stand(60)
-        assert detect_lifts(track.points) == [[60, 470]]
+        assert _times(detect_lifts(track.points)) == [[60, 470]]
 
     def test_two_lifts_with_a_ski_between_stay_two(self) -> None:
         """A run down between two lifts parts them."""
@@ -215,7 +229,55 @@ class TestJoin:
         track.stand(60).move(200, speed=4.0, climb_rate=1.0).stand(60)
         rides = detect_lifts(track.points)
         assert len(rides) == 2
-        assert rides[0] == [60, 260]
+        assert rides[0][:2] == [60, 260]
+
+
+class TestAnchors:
+    """Each ride carries its two stations' positions (SNOW-1546)."""
+
+    def test_the_anchors_are_the_first_and_last_fix_on_the_lift(self) -> None:
+        """``[t_from, t_to, lon_from, lat_from, lon_to, lat_to]``."""
+        track = _Track().stand(60).move(300, speed=4.0, climb_rate=1.0).stand(60)
+        rides = detect_lifts(track.points)
+        bottom, top = track.points[60], track.points[360]
+        assert rides == [[60, 360, bottom[0], bottom[1], top[0], top[1]]]
+
+    def test_a_gap_ride_is_anchored_either_side_of_it(self) -> None:
+        """The Jumbo's stations are the fixes before and after the dropout."""
+        track = _Track().stand(60).gap(403, north_m=2800.0, climb_m=640.0)
+        track.stand(60)
+        bottom, top = track.points[60], track.points[61]
+        assert detect_lifts(track.points)[0][2:] == [
+            bottom[0],
+            bottom[1],
+            top[0],
+            top[1],
+        ]
+
+    def test_the_verbier_rides_are_anchored_on_their_fixes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """On the real day each anchor is within 5 m of its ride's end fix."""
+        seen: list[tuple[list[Any], list[list[Any]]]] = []
+
+        def recording(points: list[Any]) -> list[list[Any]]:
+            """Detect as the ingest does, keeping the series and the rides."""
+            rides = detect_lifts(points)
+            seen.append((list(points), rides))
+            return rides
+
+        monkeypatch.setattr(gpx, "detect_lifts", recording)
+        gpx.parse_gpx(dict(recording_documents())["verbier-lift-served-day.gpx"])
+
+        series, rides = seen[0]
+        assert len(rides) == 4
+        by_time: dict[int, list[Any]] = {}
+        for fix in series:
+            by_time.setdefault(int(fix[3]), fix)
+        for t_from, t_to, lon_from, lat_from, lon_to, lat_to in rides:
+            bottom, top = by_time[t_from], by_time[t_to]
+            assert haversine_m(lat_from, lon_from, bottom[1], bottom[0]) <= 5.0
+            assert haversine_m(lat_to, lon_to, top[1], top[0]) <= 5.0
 
 
 class TestDegenerate:
@@ -277,6 +339,85 @@ class TestRideRangesM:
     def test_no_lifts_no_range(self) -> None:
         """A record without rides answers nothing."""
         assert ride_ranges_m(self._line(), None) == []
+
+
+class TestRideRangesOnAThinnedLine:
+    """A ride's ends land at its stations however thin the line (SNOW-1546).
+
+    The full series walks 150 m to the bottom station, waits 200 s, rides
+    1,000 m up in 250 s, waits 200 s at the top and walks 150 m on. The
+    stored line keeps only the walk's ends, the start of the bottom wait
+    and the end of the top one, so a ride placed by time alone starts
+    mid-wait, hundreds of metres short of the cable.
+    """
+
+    def _series(self) -> _Track:
+        """Return the full-resolution recording."""
+        track = _Track().move(100, speed=1.5).stand(200)
+        return (
+            track.move(250, speed=4.0, climb_rate=1.0).stand(200).move(100, speed=1.5)
+        )
+
+    def _thinned(self, track: _Track) -> list[list[Any]]:
+        """Return the stored line: t = 0, 100 (wait starts), 750, 850."""
+        return [track.points[t] for t in (0, 100, 750, 850)]
+
+    def test_the_ride_starts_and_ends_at_its_stations(self) -> None:
+        """From 150 m to 1,150 m, within a metre."""
+        track = self._series()
+        rides = detect_lifts(track.points)
+        assert _times(rides) == [[300, 550]]
+        stored = [[*ride[:2], None, *ride[2:]] for ride in rides]
+        (ride,) = ride_ranges_m(self._thinned(track), stored)
+        assert ride["from_m"] == pytest.approx(150.0, abs=1.0)
+        assert ride["to_m"] == pytest.approx(1150.0, abs=1.0)
+        assert ride["duration_s"] == 250
+
+    def test_a_ride_with_no_anchors_is_placed_by_time(self) -> None:
+        """A three-item ride keeps today's numbers."""
+        line = self._thinned(self._series())
+        times = [float(point[3]) for point in line]
+        cumulative = cumulative_distances(line)
+        (ride,) = ride_ranges_m(line, [[300, 550, "chairlift"]])
+        assert ride == {
+            "from_m": round(metres_at(times, cumulative, 300), 1),
+            "to_m": round(metres_at(times, cumulative, 550), 1),
+            "kind": "chairlift",
+            "duration_s": 250,
+        }
+        # Mid-wait, well short of the station: what the anchors put right.
+        assert ride["from_m"] > 400.0
+
+    def test_a_null_end_falls_back_for_that_end_only(self) -> None:
+        """A trim's cut start is placed by time; the top keeps its station."""
+        track = self._series()
+        (anchored,) = detect_lifts(track.points)
+        line = self._thinned(track)
+        times = [float(point[3]) for point in line]
+        cumulative = cumulative_distances(line)
+        ride = [300, 550, None, None, None, anchored[4], anchored[5]]
+        (placed,) = ride_ranges_m(line, [ride])
+        assert placed["from_m"] == round(metres_at(times, cumulative, 300), 1)
+        assert placed["to_m"] == pytest.approx(1150.0, abs=1.0)
+
+
+class TestAnchoredMetres:
+    """The one projection a stop and a ride's station share."""
+
+    def test_no_anchor_is_placed_by_time(self) -> None:
+        """None interpolates the window's start."""
+        line: list[list[Any]] = [[7.0, 46.0, 1000.0, 0], [7.0, 46.01, 1000.0, 100]]
+        cumulative = cumulative_distances(line)
+        assert anchored_metres(line, [0.0, 100.0], cumulative, 50, 50, None) == (
+            pytest.approx(cumulative[-1] / 2)
+        )
+
+    def test_no_overlapping_segment_is_placed_by_time(self) -> None:
+        """A window past the line's end clamps by time, whatever the anchor."""
+        line: list[list[Any]] = [[7.0, 46.0, 1000.0, 0], [7.0, 46.01, 1000.0, 100]]
+        cumulative = cumulative_distances(line)
+        placed = anchored_metres(line, [0.0, 100.0], cumulative, 200, 200, (7.0, 46.0))
+        assert placed == cumulative[-1]
 
 
 class TestPositionAt:

@@ -1,5 +1,5 @@
 /*
- * static/js/explorer.js — the GPX Explorer's page (SNOW-1540).
+ * static/js/explorer.js — the GPX Explorer's page (SNOW-1540, SNOW-1545).
  *
  * Wires templates/explorer/landing.html: the drop zone, the htmx upload,
  * and, on each result htmx swaps in, the map and the profile. The
@@ -46,6 +46,14 @@
  * `route_profile.js` draws the lane; a press or a drag on it moves one
  * `pwaRouteCursorCore` cursor, and `explorer:route-cursor` carries its
  * index here, where it becomes a dot on the line.
+ *
+ * ## The day breakdown (SNOW-1545)
+ *
+ * The profile is drawn with the day's lift rides and stops, and the map
+ * with them too (`installRoute`). A press on a breakdown row
+ * (`pwaExplorerCore.bindLegList`) highlights its stretch on the profile
+ * (`view.highlight`) and on the map (`highlightData`), fitting the map to
+ * it, or a stop's place, panning to it; a second press clears both.
  */
 
 (function () {
@@ -153,21 +161,39 @@
   }
 
   /**
-   * Draw the profile, and return the cursor its presses move.
+   * Draw the profile, with the day's lifts and stops (SNOW-1545), wire
+   * its cursor, and return the view.
    *
    * @param {Element} root The `[data-explorer-profile]` element.
    * @param {Object} feature The payload's route Feature.
    * @param {string} name The route's name, for the lane's label.
+   * @returns {?Object} The profile view, for the breakdown's highlight.
    */
   function drawProfile(root, feature, name) {
-    if (!self.pwaRouteProfile || !self.pwaRouteCursorCore) return;
+    if (!self.pwaRouteProfile || !self.pwaRouteCursorCore) return null;
     var view = self.pwaRouteProfile.mount(root, PROFILE_STRINGS);
-    if (!view) return;
+    if (!view) return null;
     var read = self.pwaRouteProfile.read(feature);
-    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, name);
-    if (!(read.sampleCount > 0)) return;
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, name, read.lifts, read.stops);
+    if (!(read.sampleCount > 0)) return view;
     var cursor = self.pwaRouteCursorCore.createRouteCursor(read.sampleCount);
     teardown.push(core.bindScrub(view, view.lane, cursor, document));
+    return view;
+  }
+
+  /**
+   * Wire the breakdown's rows to the profile and the map (SNOW-1545).
+   *
+   * @param {Object} payload The upload's payload.
+   * @param {?Object} view The profile view, or null.
+   */
+  function bindBreakdown(payload, view) {
+    var list = document.querySelector('[data-explorer-breakdown]');
+    var rows = Array.isArray(payload.breakdown) ? payload.breakdown : [];
+    if (!list || !rows.length) return;
+    teardown.push(core.bindLegList(list, rows, function (row) {
+      core.highlightRow(currentMap, view, payload.route, row, FIT_PADDING);
+    }));
   }
 
   /**
@@ -282,9 +308,12 @@
     if (!payload || !payload.route) return;
     var profile = document.querySelector('[data-explorer-profile]');
     var name = document.querySelector('[data-testid="explorer-route-name"]');
-    if (profile) drawProfile(profile, payload.route, name ? name.textContent.trim() : '');
+    var view = profile
+      ? drawProfile(profile, payload.route, name ? name.textContent.trim() : '')
+      : null;
     var container = document.querySelector('[data-explorer-map]');
     if (container) drawMap(/** @type {HTMLElement} */ (container), payload);
+    bindBreakdown(payload, view);
   }
 
   /** Bind the page, once. */

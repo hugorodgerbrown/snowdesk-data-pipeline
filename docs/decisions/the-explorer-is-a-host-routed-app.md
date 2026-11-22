@@ -2,7 +2,7 @@
 name: the-explorer-is-a-host-routed-app
 description: GPX Explorer (gpx.snowdesk.info) is apps/explorer on the same web service, routed by host — EXPLORER_HOST, request.urlconf, no models
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-22
 ---
 
 # The GPX Explorer is a host-routed app (SNOW-1540)
@@ -64,14 +64,24 @@ reads `request.urlconf`).
   parsed track waits in the shared session for a Save on Snowdesk's map
   ([a-pending-upload-lives-in-the-session.md](a-pending-upload-lives-in-the-session.md)).
 - **Its numbers are its own.** fivebar counts the explorer on a site of its
-  own, `EXPLORER_FIVEBAR_DOMAIN`: the head tag and the two server-side goals
-  (`explorer.uploaded`, `explorer.cta_clicked`, through
+  own, `EXPLORER_FIVEBAR_DOMAIN`: the head tag and the three server-side
+  goals (`explorer.uploaded`, `explorer.cta_clicked` and, since SNOW-1545,
+  `explorer.example_opened`, through
   `apps.analytics.fivebar.send(..., domain=…)`). There is no browser
   telemetry on the explorer.
 - **Its map is drawn in 3D as /map/'s is** (SNOW-1543), from /map/'s own
   switch and compass partials and the shared 3D cores, through
   `explorer_3d.js` rather than `map_view_3d.js`, which needs /map/'s page.
   See [`a-3d-map-is-maplibre-terrain.md`](a-3d-map-is-maplibre-terrain.md).
+- **The example day is a file in the repository** (SNOW-1545). "No file?
+  Try a day in Verbier" posts to `partials/example/`, which analyses
+  `apps/routes/fixtures/recordings/verbier-lift-served-day.gpx`
+  (`apps.explorer.views.EXAMPLE_GPX`) exactly as an upload is analysed:
+  the canonical lift-served day the lift and stop detection are calibrated
+  on, so the example always shows four lifts and nine stops. Nothing is
+  fetched and nothing stored. Its "Open this route in Snowdesk" posts
+  `?example=1`, and `open_in_snowdesk` reads the same file, because the
+  browser holds no file to post again.
 - **Deploying it** takes no code: DNS and the Render custom domain
   (`render.yaml`), `gpx.snowdesk.info` in `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS`, `EXPLORER_HOST` and `EXPLORER_FIVEBAR_DOMAIN`, the
