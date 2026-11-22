@@ -184,22 +184,7 @@
     var rows = Array.isArray(payload.breakdown) ? payload.breakdown : [];
     if (!list || !rows.length) return;
     teardown.push(core.bindLegList(list, rows, function (row) {
-      if (view) {
-        if (!row) view.clearHighlight();
-        else if (row.kind === 'stop') view.highlight({ stop: row });
-        else view.highlight({ from: row.from, to: row.to });
-      }
-      var map = currentMap;
-      var source = map && map.getSource(core.HIGHLIGHT_SOURCE);
-      if (!source) return;
-      var data = core.highlightData(payload.route, row);
-      source.setData(data);
-      var bounds = core.highlightBounds(data);
-      if (bounds) {
-        map.fitBounds(bounds, { padding: FIT_PADDING, maxZoom: 15 });
-      } else if (data.features.length) {
-        map.easeTo({ center: data.features[0].geometry.coordinates });
-      }
+      core.highlightRow(currentMap, view, payload.route, row, FIT_PADDING);
     }));
   }
 

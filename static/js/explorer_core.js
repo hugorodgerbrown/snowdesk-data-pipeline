@@ -73,6 +73,7 @@
  *   liftSourceData(feature)      → the rides and stations (SNOW-1545)
  *   highlightData(feature, row)  → a row's stretch, or a stop's place
  *   highlightBounds(data)        → [[w, s], [e, n]] round it, or null
+ *   highlightRow(map, view, feature, row, padding?) → highlights both, or clears
  *   bindLegList(root, rows, onSelect) → wires the breakdown's buttons
  */
 
@@ -412,6 +413,40 @@
   }
 
   /**
+   * Highlight one breakdown row on the map and the profile, or clear both
+   * with a null row (SNOW-1545).
+   *
+   * A line row sets the highlight source to its stretch of the line and
+   * fits the map round it, and bands its segments on the profile; a stop
+   * row sets the source to its Point, pans to it, and marks its pause
+   * mark active on the profile.
+   *
+   * @param {any} map A MapLibre map, or null before it has loaded.
+   * @param {?{highlight: function(Object): void, clearHighlight: function(): void}} view
+   *   The profile view, or null.
+   * @param {?Object<string, any>} feature The payload's route Feature.
+   * @param {?Object<string, any>} row A payload `breakdown` row; null clears.
+   * @param {number} [padding] Pixels round a fitted stretch.
+   */
+  function highlightRow(map, view, feature, row, padding) {
+    if (view) {
+      if (!row) view.clearHighlight();
+      else if (row.kind === 'stop') view.highlight({ stop: row });
+      else view.highlight({ from: row.from, to: row.to });
+    }
+    const source = map && map.getSource(HIGHLIGHT_SOURCE);
+    if (!source) return;
+    const data = highlightData(feature, row);
+    source.setData(data);
+    const bounds = highlightBounds(data);
+    if (bounds) {
+      map.fitBounds(bounds, { padding: padding || 40, maxZoom: 15 });
+    } else if (data.features.length) {
+      map.easeTo({ center: data.features[0].geometry.coordinates });
+    }
+  }
+
+  /**
    * Wire the breakdown's row buttons (SNOW-1545): a press selects its row
    * and marks it pressed, a press on the pressed row clears it.
    *
@@ -615,6 +650,7 @@
     liftSourceData: liftSourceData,
     highlightData: highlightData,
     highlightBounds: highlightBounds,
+    highlightRow: highlightRow,
     bindLegList: bindLegList,
   });
 })();

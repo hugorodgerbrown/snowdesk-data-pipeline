@@ -249,7 +249,7 @@ describe('the GPX Explorer highlights a stretch (SNOW-1545)', () => {
     expect(band[0].getAttribute('d')).toMatch(/^M500(\.00)? /);
   });
 
-  it('marks a stop as a line across the lane at its metres', () => {
+  it('marks a stop as a line across the lane when it has no pause mark', () => {
     const { el, read, view } = drawn();
 
     view.highlight({ stop: { along_m: read.profile.distanceM / 4 } });
@@ -257,6 +257,24 @@ describe('the GPX Explorer highlights a stretch (SNOW-1545)', () => {
     const line = el.querySelector('[data-route-profile-highlight]');
     expect(line.tagName.toLowerCase()).toBe('line');
     expect(Number(line.getAttribute('x1'))).toBeCloseTo(250, 0);
+  });
+
+  it('marks the stop\'s own pause mark active, and clears it', () => {
+    const el = document.createElement('div');
+    el.innerHTML = MARKUP + '<template data-route-profile-stop-template><span data-route-profile-stop></span></template>';
+    document.body.appendChild(el);
+    const view = window.pwaRouteProfile.mount(el, STRINGS);
+    const read = window.pwaRouteProfile.read(feature());
+    const stops = [{ along_m: 100, duration_s: 900 }, { along_m: 400, duration_s: 700 }];
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, 'Verbier', [], stops);
+
+    view.highlight({ stop: { along_m: 400 } });
+
+    const marks = el.querySelectorAll('[data-route-profile-stop]');
+    expect(Array.from(marks).map((m) => m.hasAttribute('data-active'))).toEqual([false, true]);
+    expect(el.querySelector('[data-route-profile-highlight]')).toBeNull();
+    view.clearHighlight();
+    expect(el.querySelector('[data-route-profile-stop][data-active]')).toBeNull();
   });
 
   it('replaces one highlight with the next, and clears', () => {

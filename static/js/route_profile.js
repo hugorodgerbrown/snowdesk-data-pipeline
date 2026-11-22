@@ -55,9 +55,11 @@
  *     view.highlight(target)
  *                  — SNOW-1545: mark one stretch of the lane, `{from, to}`
  *                    in segment indices (both inclusive), as a band over
- *                    the profile, or one place, `{stop}` (a stop with its
- *                    `along_m`), as a line across it; the GPX Explorer's
- *                    breakdown is the caller. draw() clears it
+ *                    the profile, or one stop, `{stop}` (a stop with its
+ *                    `along_m`), by marking its pause mark active
+ *                    (`data-active`; a line across the lane when no mark
+ *                    was drawn for it); the GPX Explorer's breakdown is
+ *                    the caller. draw() clears it
  *     view.clearHighlight()
  *                  — remove the mark
  *     view.lane    — the lane's <svg>, for the caller's pointer handlers
@@ -580,9 +582,9 @@
      * Mark one stretch, or one stop's place, on the lane (SNOW-1545).
      *
      * A stretch is a band over the profile's own fill between the two
-     * segments, in the highlight's class (src/css/main.css); a stop is a
-     * line across the lane at its metres, where its pause mark sits. A
-     * second call replaces the first.
+     * segments, in the highlight's class (src/css/main.css); a stop is
+     * its pause mark, marked active, or a line across the lane at its
+     * metres when none was drawn. A second call replaces the first.
      *
      * @param {?{from?: number, to?: number, stop?: {along_m: number}}} target
      */
@@ -592,6 +594,15 @@
       var core = self.pwaRouteRailCore;
       var box = core.BOX;
       if (target.stop) {
+        // The stop's own pause mark, marked active (src/css/main.css);
+        // a line at its metres when the lane drew no mark for it.
+        var drawnMark = stopMarks.find(function (mark) {
+          return mark.stop && mark.stop.along_m === target.stop.along_m;
+        });
+        if (drawnMark) {
+          drawnMark.el.setAttribute('data-active', '');
+          return;
+        }
         var marks = core.stopMarks ? core.stopMarks(profile, [target.stop], box) : [];
         if (!marks.length) return;
         var x = (marks[0].fraction * box.width).toFixed(2);
@@ -626,6 +637,7 @@
     /** Remove the highlight's mark, if any (SNOW-1545). */
     function clearHighlight() {
       lane.querySelectorAll('[data-route-profile-highlight]').forEach(function (el) { el.remove(); });
+      stopMarks.forEach(function (mark) { mark.el.removeAttribute('data-active'); });
     }
 
     return Object.freeze({

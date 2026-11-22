@@ -29,6 +29,8 @@ import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_drawing_core.js';
 import '../../static/js/route_cursor_core.js';
 import '../../static/js/route_cursor_map_core.js';
+import '../../static/js/route_rail_core.js';
+import '../../static/js/route_profile.js';
 import '../../static/js/explorer_core.js';
 
 const core = self.pwaExplorerCore;
@@ -386,8 +388,32 @@ describe('the day on the map (SNOW-1545)', () => {
     expect(added[core.HIGHLIGHT_SOURCE].data.features).toEqual([]);
     expect(layers).toContain(core.ROUTE_PREFIX + '-lift');
     expect(layers).toContain(core.STOPS_SOURCE);
+  });
+
+  it('draws the stops as amber rings in a circle layer of their own', () => {
+    const added = {};
+    const layers = [];
+    const map = {
+      getSource: (id) => added[id],
+      addSource: (id, source) => { added[id] = source; },
+      addLayer: (layer) => layers.push(layer),
+      hasImage: () => true,
+      addImage: vi.fn(),
+      getStyle: () => ({ layers: [] }),
+    };
+
+    core.installRoute(map, recordedFeature());
+
+    expect(core.STOPS_SOURCE).toBe('explorer-route-stops');
+    expect(added['explorer-route-stops'].type).toBe('geojson');
+    const stops = layers.find((layer) => layer.id === 'explorer-route-stops');
+    expect(stops.type).toBe('circle');
+    expect(stops.source).toBe('explorer-route-stops');
+    expect(stops.paint['circle-stroke-color']).toBe('#d97706');
+    expect(core.STOP_COLOUR).toBe('#d97706');
     // The highlight is drawn over everything else.
-    expect(layers.slice(-2)).toEqual([core.HIGHLIGHT_SOURCE, core.HIGHLIGHT_SOURCE + '-point']);
+    expect(layers.slice(-2).map((layer) => layer.id))
+      .toEqual([core.HIGHLIGHT_SOURCE, core.HIGHLIGHT_SOURCE + '-point']);
   });
 
   it('highlights a row\'s stretch of the line, and fits round it', () => {
@@ -459,5 +485,90 @@ describe('the breakdown\'s rows (SNOW-1545)', () => {
     root.querySelector('button').click();
 
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', () => {
+  const PROFILE_STRINGS = {
+    'unit-m': '%(value)s m',
+    'unit-km': '%(value)s km',
+    'lane-label': 'Elevation profile of %(name)s',
+  };
+
+  /** @returns {{list: HTMLElement, view: object, map: object, source: object}} */
+  function setUp() {
+    const feature = recordedFeature();
+    const rows = [
+      { kind: 'climb', from: 0, to: 43, point_from: 0, point_to: 1 },
+      { kind: 'lift', from: 44, to: 87, point_from: 1, point_to: 2 },
+      { kind: 'stop', from: 131, to: 131, point_from: 3, point_to: 3, lon: 7.0, lat: 46.03, along_m: 3300 },
+    ];
+    const profileRoot = document.createElement('div');
+    profileRoot.innerHTML = `
+      <div class="relative"><svg data-route-rail-lane></svg></div>
+      <template data-route-profile-stop-template><span data-route-profile-stop></span></template>
+      <div data-route-rail-ticks></div>`;
+    document.body.appendChild(profileRoot);
+    const view = self.pwaRouteProfile.mount(profileRoot, PROFILE_STRINGS);
+    const read = self.pwaRouteProfile.read(feature);
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, 'Day', read.lifts, read.stops);
+
+    const source = { setData: vi.fn() };
+    const map = {
+      getSource: (id) => (id === core.HIGHLIGHT_SOURCE ? source : null),
+      fitBounds: vi.fn(),
+      easeTo: vi.fn(),
+    };
+    const list = document.createElement('section');
+    list.innerHTML = rows
+      .map((_, i) => `<button type="button" aria-pressed="false" data-leg-index="${i}"></button>`)
+      .join('');
+    document.body.appendChild(list);
+    core.bindLegList(list, rows, (row) => core.highlightRow(map, view, feature, row));
+    return { list, view, map, source, profileRoot };
+  }
+
+  it('a line row sets its stretch of the line and bands the profile', () => {
+    const { list, map, source, profileRoot } = setUp();
+
+    list.querySelectorAll('button')[1].click();
+
+    const data = source.setData.mock.calls.at(-1)[0];
+    expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
+    expect(map.fitBounds).toHaveBeenCalled();
+    expect(profileRoot.querySelector('path.route-profile-highlight')).not.toBeNull();
+  });
+
+  it('a stop row sets a Point and marks its pause mark active', () => {
+    const { list, map, source, profileRoot } = setUp();
+
+    list.querySelectorAll('button')[2].click();
+
+    const data = source.setData.mock.calls.at(-1)[0];
+    expect(data.features[0].geometry).toEqual({ type: 'Point', coordinates: [7.0, 46.03] });
+    expect(map.easeTo).toHaveBeenCalled();
+    const marks = profileRoot.querySelectorAll('[data-route-profile-stop]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0].hasAttribute('data-active')).toBe(true);
+  });
+
+  it('a second tap on the row clears the map and the profile', () => {
+    const { list, source, profileRoot } = setUp();
+    const stop = list.querySelectorAll('button')[2];
+
+    stop.click();
+    stop.click();
+
+    expect(source.setData.mock.calls.at(-1)[0].features).toEqual([]);
+    expect(profileRoot.querySelector('[data-route-profile-stop][data-active]')).toBeNull();
+    expect(profileRoot.querySelector('[data-route-profile-highlight]')).toBeNull();
+  });
+
+  it('highlights the profile before the map has loaded', () => {
+    const { view, profileRoot } = setUp();
+
+    core.highlightRow(null, view, recordedFeature(), { kind: 'climb', from: 0, to: 43 });
+
+    expect(profileRoot.querySelector('path.route-profile-highlight')).not.toBeNull();
   });
 });
