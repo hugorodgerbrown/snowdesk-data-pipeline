@@ -345,6 +345,29 @@ class TestLifts:
         assert lift["duration_s"] == 400
         assert lift["moving_s"] == 0
 
+    def test_a_pause_holding_a_ride_leaves_a_stop_each_side(self) -> None:
+        """A wait, a short ride, a wait: one pause, two stops round the lift."""
+        points = _track(
+            (1000.0, -300.0, 300.0, 600.0),
+            (1500.0, 500.0, 60.0, 600.0),
+            (1000.0, -300.0, 300.0, 0.0),
+        )
+        timing = _record(points, [(300, 1560)], [_ride(points, 900, 960)])
+        rows, _render, summary = _breakdown(points, timing)
+
+        assert summary is not None and len(summary["stops"]) == 1
+        assert _kinds(rows) == ["descent", "stop", "lift", "stop", "descent"]
+        before, lift, after = rows[1:4]
+        assert (before["duration_s"], lift["duration_s"], after["duration_s"]) == (
+            600,
+            60,
+            600,
+        )
+        assert before["along_m"] == pytest.approx(1000.0, abs=1.0)
+        assert after["along_m"] == pytest.approx(lift["to_m"], abs=0.1)
+        assert after["lat"] == pytest.approx(_lat(2500.0), abs=1e-4)
+        assert sum(row["duration_s"] for row in rows) == summary["total_s"]
+
 
 class TestTimeInvariants:
     """The rows tile the day: their times add up to the summary's."""

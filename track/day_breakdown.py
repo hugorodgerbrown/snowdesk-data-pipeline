@@ -30,6 +30,9 @@ Read in TIME, because a day is a sequence of things done:
   t_to]`` and between its two stations' metres
   (``track.lifts.ride_ranges_m``). A stop is laid next, over its pause's
   span, clipped clear of any ride it touches at a station: the ride wins.
+  A pause that holds a whole ride (two station waits the pause detector
+  joined across a short ride) leaves two stops, one each side of it; the
+  second sits at the ride's top station.
   Whatever time is left between them is moving, and that is cut by the
   legs.
 * **Stop placement.** A stop sits at its ``along_m`` (the pause's anchor
@@ -507,31 +510,55 @@ def _rides(
 
 def _clear_of_rides(
     t_from: float, t_to: float, rides: list[dict[str, Any]]
-) -> tuple[float, float]:
-    """Return a stop's span clipped clear of every ride it touches.
+) -> list[tuple[float, float, dict[str, Any] | None]]:
+    """Return what is left of a stop once every ride it touches is taken out.
 
-    A stop that runs into a ride at its bottom station ends where the ride
-    starts; one that runs on from a top station starts where it ends.
+    ``track.timing.detect_pauses`` joins waits up to two minutes apart, so a
+    short ride between a wait at its bottom station and one at its top can
+    sit inside a single pause. Taking the ride out leaves both waits, and
+    each is a stop of its own: the one before keeps the pause's anchor, and
+    the one after sits at the top station of the ride it follows.
 
     Args:
         t_from: The stop's start.
         t_to: Its end.
-        rides: The day's ride events.
+        rides: The day's ride events, in time order.
 
     Returns:
-        The clipped ``(t_from, t_to)``; nothing is left when
-        ``t_to <= t_from``.
+        ``(t_from, t_to, after)`` for each portion with time left, in order.
+        ``after`` is the ride the portion follows, or None when it starts
+        with the pause itself.
 
     """
-    for ride in rides:
+    portions: list[tuple[float, float, dict[str, Any] | None]] = []
+    start, after = t_from, None
+    for ride in sorted(rides, key=lambda event: event["t"][0]):
         ride_from, ride_to = ride["t"]
-        if not (t_from < ride_to and ride_from < t_to):
+        if not (start < ride_to and ride_from < t_to):
             continue
-        if t_from < ride_from:
-            t_to = min(t_to, ride_from)
-        else:
-            t_from = max(t_from, ride_to)
-    return t_from, t_to
+        if start < ride_from:
+            portions.append((start, ride_from, after))
+        start, after = max(start, ride_to), ride
+    if start < t_to:
+        portions.append((start, t_to, after))
+    return portions
+
+
+def _top_station(day: _Day, ride: dict[str, Any]) -> dict[str, Any]:
+    """Return where a wait after a ride is placed: at the ride's top station.
+
+    Args:
+        day: The day's measures.
+        ride: The ride event the wait follows.
+
+    Returns:
+        ``{"lon", "lat", "along_m"}`` at the geometry vertex nearest the
+        ride's end.
+
+    """
+    along_m = ride["m"][1]
+    vertex = day.geometry[_nearest_vertex(day.cumulative, along_m)]
+    return {"lon": vertex[0], "lat": vertex[1], "along_m": along_m}
 
 
 def _events(
@@ -558,17 +585,18 @@ def _events(
     # ``timing_summary`` builds its stops from ``stops(timing)``, one for
     # one and in order, so the two zip exactly.
     for pause, stop in zip(stops(timing), summary["stops"], strict=True):
-        t_from, t_to = _clear_of_rides(float(pause[0]), float(pause[1]), rides)
-        if t_to <= t_from:
-            continue
-        laid.append(
-            {
-                "kind": "stop",
-                "t": (t_from, t_to),
-                "m": (stop["along_m"], stop["along_m"]),
-                "stop": stop,
-            }
-        )
+        for t_from, t_to, after in _clear_of_rides(
+            float(pause[0]), float(pause[1]), rides
+        ):
+            place = stop if after is None else {**stop, **_top_station(day, after)}
+            laid.append(
+                {
+                    "kind": "stop",
+                    "t": (t_from, t_to),
+                    "m": (place["along_m"], place["along_m"]),
+                    "stop": place,
+                }
+            )
     return sorted([*rides, *laid], key=lambda event: event["t"][0])
 
 
