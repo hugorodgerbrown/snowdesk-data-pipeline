@@ -1,5 +1,5 @@
 """
-tests/track/test_timing_summary.py — Tests for track.timing_summary (SNOW-1537).
+tests/track/test_timing_summary.py — Tests for track.timing_summary (SNOW-1537, SNOW-1545).
 
 The total and moving time and the stops of a recorded route, read on the
 real Verbier day (parsed here from its fixture) and on small records built
@@ -25,7 +25,7 @@ from track.lift_wire import with_ride_stations
 from track.lifts import ride_ranges_m
 from track.slope_samples import cumulative_distances
 from track.timing import stops, strip_time
-from track.timing_summary import timing_summary
+from track.timing_summary import merged_s, timing_summary
 
 
 @pytest.fixture(scope="module")
@@ -182,6 +182,23 @@ class TestMovingTime:
         )
         assert summary is not None
         assert summary["moving_s"] == 0
+
+
+class TestMergedS:
+    """``merged_s``, public since SNOW-1545: the seconds a set of spans covers."""
+
+    def test_overlapping_spans_count_once(self) -> None:
+        """Two spans sharing a minute cover their union."""
+        assert merged_s([(0, 120), (60, 180)], 0, 3600) == 180
+
+    def test_spans_are_clipped_to_the_window(self) -> None:
+        """Only the seconds inside the window count."""
+        assert merged_s([(0, 600), (1000, 1200)], 300, 1100) == 400
+
+    def test_no_span_covers_nothing(self) -> None:
+        """An empty set, or spans outside the window, cover nothing."""
+        assert merged_s([], 0, 3600) == 0
+        assert merged_s([(4000, 5000)], 0, 3600) == 0
 
 
 class TestStops:
