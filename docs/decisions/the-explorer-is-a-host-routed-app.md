@@ -92,3 +92,10 @@ reads `request.urlconf`).
   do not choose. On 22 November 2026 that host matched `EXPLORER_HOST`, the
   probe got the explorer's 404, and release 78's production deploy never
   went live (release 77 kept serving).
+- **Staging serves it at `/gpx/`.** Staging has no explorer host, so
+  `config/settings/staging.py` turns on `EXPLORER_AT_PATH`: on any host, a
+  request for `/gpx` or under `/gpx/` gets `apps.explorer.prefixed_urls`,
+  the same routes included under `gpx/`. Included rather than re-rooted, so
+  `{% url %}` on the explorer's pages reverses to `/gpx/…` and the links back
+  to the main site, reversed against `ROOT_URLCONF`, carry no prefix.
+  Production leaves it off and uses the host alone.
