@@ -463,6 +463,82 @@ def metres_at(times: list[float], cumulative: list[float], t: float) -> float:
     return cumulative[before] + fraction * (cumulative[after] - cumulative[before])
 
 
+def _foot(
+    anchor: tuple[float, float], first: Point, second: Point
+) -> tuple[float, float]:
+    """Return where ``anchor`` falls on one stored segment, and how far off.
+
+    Measured on a local plane at the segment's latitude (longitude scaled
+    by its cosine), which over a stored segment's length is exact to well
+    under a metre.
+
+    Args:
+        anchor: ``(lon, lat)``.
+        first: The segment's start, ``[lon, lat, …]``.
+        second: Its end.
+
+    Returns:
+        ``(share, distance²)``: the foot's share of the segment, clamped to
+        0..1, and the squared plane distance to it, for comparing segments.
+
+    """
+    scale = math.cos(math.radians(float(first[1])))
+    ax, ay = float(first[0]) * scale, float(first[1])
+    bx, by = float(second[0]) * scale, float(second[1])
+    px, py = anchor[0] * scale, anchor[1]
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    share = 0.0 if length2 <= 0 else ((px - ax) * dx + (py - ay) * dy) / length2
+    share = min(max(share, 0.0), 1.0)
+    fx, fy = ax + share * dx, ay + share * dy
+    return share, (px - fx) ** 2 + (py - fy) ** 2
+
+
+def anchored_metres(
+    points: Sequence[Point],
+    times: list[float],
+    cumulative: list[float],
+    t_from: float,
+    t_to: float,
+    anchor: tuple[float, float] | None,
+) -> float:
+    """Return where an anchor lies along the stored line, held to its time.
+
+    The anchor is projected onto the nearest stored segment among those
+    whose time span overlaps ``[t_from, t_to]`` (inclusive), so a line that
+    passes the same spot twice places it on the leg it belongs to. With no
+    anchor, or no segment overlapping, ``t_from`` is interpolated
+    (``metres_at``). A stop (``track.timing_summary``, SNOW-1537) passes its
+    pause's span and first fix; a ride's end (``ride_ranges_m``, SNOW-1546)
+    passes ``[t, t]`` and its station.
+
+    Args:
+        points: The stored track, ``[lon, lat, …]``.
+        times: Each point's ``t``, never decreasing.
+        cumulative: Each point's along-track distance.
+        t_from: The window's start, seconds.
+        t_to: Its end.
+        anchor: ``(lon, lat)``, or None to place by time alone.
+
+    Returns:
+        Metres along the line.
+
+    """
+    if anchor is None:
+        return metres_at(times, cumulative, t_from)
+    best: tuple[float, float] | None = None
+    for index in range(len(points) - 1):
+        if times[index] > t_to or times[index + 1] < t_from:
+            continue
+        share, off = _foot(anchor, points[index], points[index + 1])
+        if best is None or off < best[1]:
+            span = cumulative[index + 1] - cumulative[index]
+            best = (cumulative[index] + share * span, off)
+    if best is None:
+        return metres_at(times, cumulative, t_from)
+    return best[0]
+
+
 def ride_ranges_m(
     points: Sequence[Point], lifts: Sequence[Sequence[Any]] | None
 ) -> list[dict[str, Any]]:
