@@ -6,7 +6,10 @@
  *   - a pause holds t, and the resume adds no time for it;
  *   - a frame after a stall moves the clock by maxDeltaMs at most;
  *   - t reaches 1 at `seconds` of play, reports done, and stays at 1;
- *   - no seconds throws.
+ *   - no seconds throws;
+ *   - a slow frame (200 ms) moves the clock by its real time, not a clamp;
+ *   - secondsFromLength: 20 s at 0 m, 90 s at a 25 km day and beyond, and
+ *     in proportion between.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -87,5 +90,29 @@ describe('createClock', () => {
 
   it('throws with no seconds', () => {
     expect(() => playCore.createClock({ seconds: 0 })).toThrow(/seconds/);
+  });
+
+  it('keeps its pace through slow frames, so loading tiles is not slow motion', () => {
+    const clock = playCore.createClock({ seconds: 10 });
+    const r = feed(clock, 0, 200, 6); // five 200 ms frames, 5 fps
+    expect(r.t).toBeCloseTo(0.1, 9);
+  });
+});
+
+describe('secondsFromLength', () => {
+  it('flies a short route for the minimum', () => {
+    expect(playCore.secondsFromLength(0)).toBe(20);
+    expect(playCore.secondsFromLength(Number.NaN)).toBe(20);
+    expect(playCore.secondsFromLength(2000)).toBe(20);
+  });
+
+  it('flies a full day for the maximum, and no longer for more', () => {
+    expect(playCore.secondsFromLength(25000)).toBe(90);
+    expect(playCore.secondsFromLength(50000)).toBe(90);
+  });
+
+  it('scales in between', () => {
+    expect(playCore.secondsFromLength(12500)).toBeCloseTo(45, 9);
+    expect(playCore.secondsFromLength(8186)).toBeCloseTo(29.47, 2);
   });
 });

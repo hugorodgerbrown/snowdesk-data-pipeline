@@ -245,8 +245,10 @@ thresholds and its verdict are in
   and the preload's tile count, time and `preloadTimedOut`. Each stop records it as one
   `map 3d.flight` line in the debug log.
 
-**The link.** `/map/?fly=verbier` plays the Verbier lift-served day for
-90 s once the map has loaded; `&preload=1` preloads first. It takes two
+**The link.** `/map/?fly=verbier` plays one lift and one run from the
+Verbier lift-served day once the map has loaded, for as long as
+`secondsFromLength` gives its 8.2 km (about 30 s: 90 s × length / 25 km,
+clamped to 20–90 s, the rule SNOW-1544 uses); `&preload=1` preloads first. It takes two
 flags: `map_3d`, which loads the script, and `debug_log` (GRP_DEBUG), which
 holds the figures ([`debug-log.md`](debug-log.md)). Without the debug log it
 warns in the console and does not fly; with recording off it turns it on and
@@ -254,34 +256,52 @@ records a `3d.flight.recording` line. A device `canTest()` refuses gets a
 `3d.flight.refused` line with the reason. It plays under
 `prefers-reduced-motion` too: it is a staff measurement.
 
-**The route** is `static/flyby/verbier-lift-served-day.geojson`, made once
-from `apps/routes/fixtures/recordings/verbier-lift-served-day.gpx` through
-the app's own parser, so its line is the simplified track an upload stores
-(1,724 points), with each lift ride from `track.lifts.ride_ranges_m` kept in
-`properties.lift_spans` (`from_m`, `to_m`, `duration_s`) for SNOW-1544. To
-make it again, in `uv run python manage.py shell`:
+**The route** is `static/flyby/verbier-one-run.geojson`, cut once from
+`apps/routes/fixtures/recordings/verbier-lift-served-day.gpx` through the
+app's own parser, so its line is the simplified track an upload stores: the
+14:52 lift from its queue at 2,054 m to 2,748 m, then the run down to
+1,545 m, 8.2 km and 360 points, with a short drag lift on the way. The full
+day (35 km, four lifts) flew too fast to judge and was a poor example of an
+upload (Hugo, 22 Nov 2026). Each lift ride from `track.lifts.ride_ranges_m`
+inside the cut is kept in `properties.lift_spans` (`from_m`, `to_m`,
+`duration_s`, metres from the cut's start) for SNOW-1544. To make it again,
+in `uv run python manage.py shell`:
 
 ```python
 import json
 from pathlib import Path
 from apps.routes.services.gpx import parse_gpx
 from track.lifts import ride_ranges_m
+from track.slope_samples import cumulative_distances
 
+FIRST, LAST = 1118, 1477  # the bottom of the 14:52 lift's queue, to the foot of the run below it
 p = parse_gpx(Path("apps/routes/fixtures/recordings/verbier-lift-served-day.gpx").read_bytes())
-spans = ride_ranges_m(p.points, p.timing["lifts"])
-Path("static/flyby/verbier-lift-served-day.geojson").write_text(json.dumps({
+cum = cumulative_distances(p.points)
+start_m, end_m = cum[FIRST], cum[LAST]
+spans = [
+    {"from_m": round(s["from_m"] - start_m, 1), "to_m": round(s["to_m"] - start_m, 1), "duration_s": s["duration_s"]}
+    for s in ride_ranges_m(p.points, p.timing["lifts"])
+    if start_m <= s["from_m"] and s["to_m"] <= end_m
+]
+Path("static/flyby/verbier-one-run.geojson").write_text(json.dumps({
     "type": "Feature",
     "properties": {
-        "name": "Verbier lift-served day",
+        "name": "Verbier, one lift and one run",
         "source": "apps/routes/fixtures/recordings/verbier-lift-served-day.gpx",
-        "lift_spans": [{k: s[k] for k in ("from_m", "to_m", "duration_s")} for s in spans],
+        "lift_spans": spans,
     },
     "geometry": {"type": "LineString", "coordinates": [
         [round(q[0], 6), round(q[1], 6)] + ([round(q[2], 1)] if q[2] is not None else [])
-        for q in p.points
+        for q in p.points[FIRST:LAST + 1]
     ]},
 }, separators=(",", ":")) + "\n")
 ```
+
+**The clock** caps one frame's step at 250 ms (`DEFAULT_MAX_DELTA_MS`). A
+slow frame moves the flight by its real time, so a device drawing at a few
+frames a second while tiles load keeps the flight's pace; only a longer gap
+resumes in place. At 50 ms the first run crawled while its tiles loaded and
+then ran at full speed.
 
 SNOW-1544 turns the same camera path into a "Fly this route" control on a
 reader's own route, played live.

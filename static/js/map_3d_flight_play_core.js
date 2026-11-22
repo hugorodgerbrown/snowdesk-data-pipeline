@@ -22,17 +22,34 @@
  *     so the pause adds no time.
  *   t() / done() / paused() — the clock's state now.
  *
+ * secondsFromLength(m) is how long a route m metres long flies:
+ * 90 s × m / 25 km, clamped to 20–90 s. 25 km counts as a full day, and
+ * 20 s is the fly-past's own default for a route a few kilometres long, so
+ * the camera moves along the ground at the same pace whatever the route,
+ * up to a day's length (SNOW-1544's rule, used first by the ?fly= link).
+ *
  * Exposes window.pwaMap3dFlightPlayCore:
- *   DEFAULT_MAX_DELTA_MS / createClock(options)
+ *   DEFAULT_MAX_DELTA_MS / FULL_DAY_M / MIN_SECONDS / MAX_SECONDS
+ *   createClock(options) / secondsFromLength(m)
  */
 (function () {
   'use strict';
 
   /**
-   * The most one frame may move the clock, in milliseconds: three frames at
-   * 60 Hz. A frame that took longer than this was a stall, not play.
+   * The most one frame may move the clock, in milliseconds. A slow frame
+   * (a device drawing at 5–10 fps while tiles load) still moves the clock
+   * by its real time, so the flight keeps its pace; only a longer gap (a
+   * long task, a hidden tab) is a stall, and resumes in place. At 50 ms the
+   * flight crawled in slow motion while its first tiles loaded, then ran at
+   * full speed once they were in.
    */
-  const DEFAULT_MAX_DELTA_MS = 50;
+  const DEFAULT_MAX_DELTA_MS = 250;
+
+  /** A route this long, in metres, counts as a full day and flies longest. */
+  const FULL_DAY_M = 25000;
+  /** The shortest and longest flight, in seconds. */
+  const MIN_SECONDS = 20;
+  const MAX_SECONDS = 90;
 
   /**
    * @typedef {{
@@ -97,5 +114,18 @@
     });
   }
 
-  self.pwaMap3dFlightPlayCore = Object.freeze({ DEFAULT_MAX_DELTA_MS, createClock });
+  /**
+   * How long a route this long flies, in seconds.
+   *
+   * @param {number} metres
+   * @returns {number}
+   */
+  function secondsFromLength(metres) {
+    const m = Number.isFinite(metres) && metres > 0 ? metres : 0;
+    return Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, (MAX_SECONDS * m) / FULL_DAY_M));
+  }
+
+  self.pwaMap3dFlightPlayCore = Object.freeze({
+    DEFAULT_MAX_DELTA_MS, FULL_DAY_M, MIN_SECONDS, MAX_SECONDS, createClock, secondsFromLength,
+  });
 })();
