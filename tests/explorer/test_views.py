@@ -4,7 +4,8 @@ tests/explorer/test_views.py — the GPX Explorer's pages (SNOW-1540).
 Covers ``apps/explorer/views.py`` through the test client, on the explorer's
 host: the landing page and its metadata, the upload fragment and every way
 it fails, the link on to Snowdesk and its fivebar goal, the "Open this route
-in Snowdesk" hand-off and every way it fails (SNOW-1542), and the header
+in Snowdesk" hand-off and every way it fails (SNOW-1542), the day summary,
+the breakdown's rows and the example day (SNOW-1545), and the header
 the explorer shares with the main site. The terrain walk answers None here
 (the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
 terrain model's coverage.
@@ -27,7 +28,9 @@ from freezegun import freeze_time
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.explorer import views
 from apps.explorer.middleware import EXPLORER_URLCONF
+from apps.explorer.services.analyse import analyse_gpx
 from apps.routes.models import Route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import (
@@ -582,3 +585,139 @@ class TestGoToSnowdesk:
 
         assert response.status_code == 302
         send.assert_not_called()
+
+
+EXAMPLE_URL = "/partials/example/"
+
+
+def _verbier_file() -> SimpleUploadedFile:
+    """Return the canonical lift-served day as an upload."""
+    return SimpleUploadedFile("verbier.gpx", views.EXAMPLE_GPX.read_bytes())
+
+
+@pytest.mark.django_db
+class TestDayBreakdown:
+    """SNOW-1545: a recorded day's summary and its rows, rendered."""
+
+    def test_a_recorded_day_renders_its_summary(self, explorer: Client) -> None:
+        """The lifts, the Time line and the two speeds."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-day-summary"' in html
+        assert "4 lifts ·" in html
+        assert "m by lift" in html
+        assert "7h42m total · 3h36m" in html
+        assert 'data-testid="explorer-day-speeds"' in html
+        assert 'data-testid="explorer-untimed-note"' not in html
+
+    def test_every_row_is_a_button_indexed_into_the_payload(
+        self, explorer: Client
+    ) -> None:
+        """One ``data-leg-index`` button per payload row, in order."""
+        response = _post(explorer, {"gpx": _verbier_file()})
+        html = response.content.decode()
+
+        payload = response.context["payload"]
+        indices = [int(i) for i in re.findall(r'data-leg-index="(\d+)"', html)]
+        assert indices == list(range(len(payload["breakdown"])))
+        kinds = re.findall(r'data-leg-kind="(\w+)"', html)
+        assert kinds == [row["kind"] for row in payload["breakdown"]]
+        assert kinds.count("lift") == 4
+        assert "+ " in html and " more" in html
+
+    def test_an_untimed_file_says_a_recording_shows_more(
+        self, explorer: Client
+    ) -> None:
+        """No times: the note, the legs as rows, and no lifts or speeds."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        assert 'data-testid="explorer-untimed-note"' in html
+        assert 'data-testid="explorer-day-speeds"' not in html
+        assert 'data-leg-kind="lift"' not in html
+        assert 'data-leg-kind="stop"' not in html
+        assert 'data-leg-kind="climb"' in html
+
+
+@pytest.mark.django_db
+class TestExample:
+    """SNOW-1545: the landing's "No file? Try a day in Verbier"."""
+
+    def test_the_landing_offers_the_example(self, explorer: Client) -> None:
+        """An htmx button posts to the example fragment, into the result."""
+        html = explorer.get("/").content.decode()
+
+        button = re.search(r"<button([^>]*)data-explorer-example", html, re.DOTALL)
+        assert button is not None
+        assert f'hx-post="{EXAMPLE_URL}"' in button.group(1)
+        assert 'hx-target="#explorer-result"' in button.group(1)
+        assert "X-CSRFToken" in button.group(1)
+        assert "Try a day in Verbier" in html
+
+    def test_renders_the_verbier_day(self, explorer: Client) -> None:
+        """The result fragment, drawn from the canonical recording."""
+        response = explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true")
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        for marker in _RESULT_MARKERS:
+            assert marker in html
+        assert "4 lifts ·" in html
+
+    def test_its_cta_carries_the_example_over(self, explorer: Client) -> None:
+        """The CTA posts ``?example=1``: the browser holds no file."""
+        html = explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true").content.decode()
+
+        assert 'formaction="/open-in-snowdesk/?example=1"' in html
+
+    def test_sends_the_example_opened_goal(self, explorer: Client) -> None:
+        """``explorer.example_opened`` goes to the explorer's fivebar site."""
+        with patch(_SEND) as send:
+            explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true")
+
+        send.assert_called_once()
+        assert send.call_args.args[0] == "explorer.example_opened"
+        assert send.call_args.kwargs["domain"] == "gpx.snowdesk.info"
+
+    def test_a_plain_request_is_a_400(self, explorer: Client) -> None:
+        """``require_htmx``: no HX-Request header, no fragment."""
+        response = explorer.post(EXAMPLE_URL)
+
+        assert response.status_code == 400
+
+    def test_a_get_is_refused(self, explorer: Client) -> None:
+        """``require_POST``: the fragment is posted, never fetched."""
+        response = explorer.get(EXAMPLE_URL, HTTP_HX_REQUEST="true")
+
+        assert response.status_code == 405
+
+    def test_the_ip_rate_limit_is_a_429(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """Past the upload rate, the example is refused too.
+
+        The analysis is patched to the one result, so eleven posts cost one
+        terrain walk; the clock is frozen mid-minute, as the upload's is.
+        """
+        settings.RATELIMIT_ENABLE = True
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+        with (
+            patch("apps.explorer.views.analyse_gpx", return_value=analysis),
+            freeze_time("2026-11-21 12:00:30+00:00"),
+        ):
+            statuses = [
+                explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true").status_code
+                for _ in range(11)
+            ]
+
+        assert statuses == [200] * 10 + [429]
+
+    def test_open_in_snowdesk_holds_the_example(self, explorer: Client) -> None:
+        """``?example=1`` with no file stashes the Verbier day and redirects."""
+        response = explorer.post(f"{OPEN_URL}?example=1")
+
+        assert response.status_code == 302
+        assert response["Location"] == "https://snowdesk.info/map/?route_upload=1"
+        upload = pending_upload(explorer.session)
+        assert upload is not None
+        assert upload.source_filename == "verbier-lift-served-day.gpx"
+        assert upload.parsed == parse_gpx(views.EXAMPLE_GPX.read_bytes())

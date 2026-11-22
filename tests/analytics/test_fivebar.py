@@ -99,6 +99,10 @@ class TestExplorerSite:
         """A file uploaded and the Snowdesk link clicked are both goals."""
         assert {"explorer.uploaded", "explorer.cta_clicked"} <= fivebar.GOAL_EVENTS
 
+    def test_the_example_opened_is_a_goal(self) -> None:
+        """SNOW-1545: the Verbier example day opened is the third goal."""
+        assert "explorer.example_opened" in fivebar.GOAL_EVENTS
+
     @_CONFIGURED
     def test_a_domain_posts_to_that_site(self, posted: MagicMock) -> None:
         """``domain=`` sends the event to that site, not FIVEBAR_DOMAIN."""
