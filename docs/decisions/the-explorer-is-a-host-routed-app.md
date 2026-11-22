@@ -20,6 +20,11 @@ The middleware sits immediately before `CommonMiddleware`, the first
 middleware whose work depends on the URL conf (its `APPEND_SLASH` check
 reads `request.urlconf`).
 
+The health checks (`settings.HEALTH_CHECK_PATHS`: `/livez`, `/healthz`) are
+never swapped, whatever the host. Render's deploy probe arrived with the
+explorer's host, 404'd against the explorer's URLs, and kept release 78 from
+going live (22 Nov 2026).
+
 **Why.**
 
 - **The smallest addition.** There was no host routing in the project: no
