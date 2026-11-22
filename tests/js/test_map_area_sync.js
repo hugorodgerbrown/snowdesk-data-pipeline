@@ -512,6 +512,7 @@ beforeAll(async () => {
   await import('../../static/js/basemap_download_runner.js');
   // SNOW-1072: the class tileset's coverage and band come from here.
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
@@ -948,7 +949,7 @@ describe('elevation tiles (SNOW-1453)', () => {
     return core.elevationTileURLs(
       DEM,
       core.buildBlob([7.0, 46.0, 7.2, 46.2], 10, 14),
-      self.pwaTerrainFilterCore.COVERAGE_BOUNDS,
+      self.pwaTerrainFilterCore.SWISS_BOUNDS,
     );
   }
 
@@ -1007,7 +1008,7 @@ describe('elevation tiles (SNOW-1453)', () => {
         terrain.MIN_ZOOM,
         terrain.MAX_ZOOM,
       );
-      const oldTiles = core.elevationTileURLs(OLD, blob, terrain.COVERAGE_BOUNDS);
+      const oldTiles = core.elevationTileURLs(OLD, blob, terrain.SWISS_BOUNDS);
       expect(oldTiles.length).toBeGreaterThan(0);
       holdDependencies([...DEPS, ...classTiles, ...expectedElevationTiles(), ...oldTiles]);
 

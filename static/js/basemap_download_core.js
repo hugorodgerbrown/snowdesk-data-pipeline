@@ -957,6 +957,10 @@
    *     terrain_filter_core.js) — the same rectangle the live layer's
    *     source declares, so the download never asks for a tile MapLibre
    *     would not;
+   *   - **its coverage outline** (``coverage``, terrain_filter_core.js's
+   *     ``tileInCoverage``, SNOW-1459) — the class tiles reach the Alps as
+   *     a polygon, not a box, so a tile inside the rectangle but outside
+   *     the outline is never priced, pinned or expected;
    *   - **its zoom band** (``MIN_ZOOM``–``MAX_ZOOM``, 12–14) — the origin
    *     answers 204 outside it, and MapLibre overzooms z14 above, so a
    *     download band of z10–14 pins z12–14 here.
@@ -974,12 +978,14 @@
    *   north]`` the tileset covers. Omitted means no clip.
    * @param {number} minZ Shallowest zoom the tileset publishes, inclusive.
    * @param {number} maxZ Deepest zoom it publishes, inclusive.
+   * @param {CoveragePredicate | null} [coverage] Whether the tileset covers
+   *   a tile. Omitted, the ``bounds`` test alone decides.
    * @returns {string[]} Empty when the template, blob or rows are missing.
    */
-  function terrainClassTileURLs(template, blob, bounds, minZ, maxZ) {
+  function terrainClassTileURLs(template, blob, bounds, minZ, maxZ, coverage) {
     var urls = [];
     if (!template) return urls;
-    _eachOverlayTile(blob, bounds, minZ, maxZ, function (z, x, y) {
+    _eachOverlayTile(blob, bounds, minZ, maxZ, coverage, function (z, x, y) {
       urls.push(_overlayTileURL(template, z, x, y));
     });
     return urls;
@@ -1009,12 +1015,16 @@
    * @param {number[] | null | undefined} bounds The tileset's rectangle.
    * @param {number} minZ Shallowest zoom it publishes, inclusive.
    * @param {number} maxZ Deepest zoom it publishes, inclusive.
+   * @param {CoveragePredicate | null} [coverage] The tileset's outline
+   *   (SNOW-1459). Omitted, the rectangle alone decides.
    * @returns {string[]} Empty for an area without terrain data, a missing
    *   template, or a record with no ground to rebuild.
    */
-  function areaTerrainClassTileURLs(record, template, bounds, minZ, maxZ) {
+  function areaTerrainClassTileURLs(record, template, bounds, minZ, maxZ, coverage) {
     if (!record || !record.terrain || !template) return [];
-    if (record.z) return terrainClassTileURLs(template, { z: record.z }, bounds, minZ, maxZ);
+    if (record.z) {
+      return terrainClassTileURLs(template, { z: record.z }, bounds, minZ, maxZ, coverage);
+    }
     var band = Array.isArray(record.band) ? record.band : null;
     if (!record.bbox || !band) return [];
     return terrainClassTileURLs(
@@ -1023,6 +1033,7 @@
       bounds,
       minZ,
       maxZ,
+      coverage,
     );
   }
 
@@ -1037,11 +1048,13 @@
    * @param {number[] | null | undefined} bounds
    * @param {number} minZ
    * @param {number} maxZ
+   * @param {CoveragePredicate | null} [coverage] The tileset's outline
+   *   (SNOW-1459). Omitted, the rectangle alone decides.
    * @returns {number}
    */
-  function terrainClassTileCount(blob, bounds, minZ, maxZ) {
+  function terrainClassTileCount(blob, bounds, minZ, maxZ, coverage) {
     var count = 0;
-    _eachOverlayTile(blob, bounds, minZ, maxZ, function () {
+    _eachOverlayTile(blob, bounds, minZ, maxZ, coverage, function () {
       count += 1;
     });
     return count;
@@ -1119,7 +1132,7 @@
     var band = [];
     var parents = [];
     var seen = new Set();
-    _eachOverlayTile(blob, bounds, ELEVATION_BAND[0], ELEVATION_BAND[1], function (z, x, y) {
+    _eachOverlayTile(blob, bounds, ELEVATION_BAND[0], ELEVATION_BAND[1], null, function (z, x, y) {
       band.push([z, x, y]);
       for (var pz = ELEVATION_BAND[0] - 1; pz >= ELEVATION_PARENT_MIN_ZOOM; pz -= 1) {
         var shift = z - pz;
@@ -1150,7 +1163,7 @@
    *   ``#map-view-toggle[data-dem-tile-url]``.
    * @param {Object | null | undefined} blob The download blob, for its rows.
    * @param {number[] | null | undefined} bounds The elevation coverage
-   *   (terrain_filter_core's ``COVERAGE_BOUNDS``). Omitted means no clip.
+   *   (terrain_filter_core's ``SWISS_BOUNDS``). Omitted means no clip.
    * @returns {string[]} Empty without a template or rows.
    */
   function elevationTileURLs(template, blob, bounds) {
@@ -1264,8 +1277,20 @@
   }
 
   /**
+   * Whether a tileset covers one tile — terrain_filter_core.js's
+   * ``tileInCoverage`` for the class tiles (SNOW-1459).
+   *
+   * @callback CoveragePredicate
+   * @param {number} z
+   * @param {number} x
+   * @param {number} y
+   * @returns {boolean}
+   */
+
+  /**
    * Call ``visit(z, x, y)`` for every tile in ``blob``'s rows that sits in
-   * ``[minZ, maxZ]`` and overlaps ``bounds``.
+   * ``[minZ, maxZ]``, overlaps ``bounds`` and, where one is given, passes
+   * ``coverage``.
    *
    * The walk ``terrainClassTileURLs`` and ``terrainClassTileCount`` share
    * (SNOW-1072). The class tiles are pinned over the area's OWN ground, so
@@ -1278,14 +1303,17 @@
    * @param {number[] | null | undefined} bounds Omitted means no clip.
    * @param {number} minZ Inclusive; ``-Infinity`` for no floor.
    * @param {number} maxZ Inclusive; a non-number means no ceiling.
+   * @param {CoveragePredicate | null | undefined} coverage Tested after the
+   *   rectangle, which is the cheap prefilter; omitted means no test.
    * @param {function(number, number, number): void} visit
    * @returns {void}
    */
-  function _eachOverlayTile(blob, bounds, minZ, maxZ, visit) {
+  function _eachOverlayTile(blob, bounds, minZ, maxZ, coverage, visit) {
     if (!blob || !blob.z) return;
     var floor = typeof minZ === 'number' ? minZ : -Infinity;
     var ceiling = typeof maxZ === 'number' ? maxZ : Infinity;
     var rect = Array.isArray(bounds) && bounds.length === 4 ? bounds : null;
+    var inside = typeof coverage === 'function' ? coverage : null;
     var zKeys = Object.keys(blob.z);
     for (var zi = 0; zi < zKeys.length; zi += 1) {
       var z = Number(zKeys[zi]);
@@ -1297,6 +1325,7 @@
         var span = rows[yKeys[yi]];
         for (var x = span[0]; x <= span[1]; x += 1) {
           if (rect && !_tileIntersectsBBox(z, x, y, rect)) continue;
+          if (inside && !inside(z, x, y)) continue;
           visit(z, x, y);
         }
       }
@@ -1325,9 +1354,9 @@
    *
    * SNOW-692. Overlap, not containment: a tile straddling the tileset's
    * edge carries real data on the inside and has to be fetched. Touching
-   * edges count, matching ``coversPoint``'s inclusive rectangle in
-   * terrain_filter_core.js — a tile flush against the boundary is one the
-   * origin still answers.
+   * edges count — a tile flush against the boundary is one the origin
+   * still answers. The class tiles' outline is a separate test
+   * (``coverage``, SNOW-1459); this is its rectangle prefilter.
    *
    * @param {number} z
    * @param {number} x

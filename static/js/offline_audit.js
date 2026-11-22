@@ -1518,6 +1518,7 @@
         terrain.COVERAGE_BOUNDS,
         terrain.MIN_ZOOM,
         terrain.MAX_ZOOM,
+        terrain.tileInCoverage,
       );
     } catch (_err) {
       return null;
@@ -1545,7 +1546,8 @@
       return null;
     }
     try {
-      return core.areaElevationTileURLs(record, template, terrain.COVERAGE_BOUNDS);
+      // swissALTI3D's box: SNOW-1459 widened the class tiles, not 3D.
+      return core.areaElevationTileURLs(record, template, terrain.SWISS_BOUNDS);
     } catch (_err) {
       return null;
     }

@@ -551,6 +551,7 @@ beforeAll(async () => {
   await import('../../static/js/basemap_manage_core.js');
   // SNOW-1453: the terrain coverage the elevation tiles are clipped to.
   await import('../../static/js/slope_classes_core.js');
+  await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
@@ -924,7 +925,7 @@ describe('the superseded elevation tiles (SNOW-1453)', () => {
     self.pwaBasemapDownloadCore.elevationTileURLs(
       template,
       BLOB,
-      self.pwaTerrainFilterCore.COVERAGE_BOUNDS,
+      self.pwaTerrainFilterCore.SWISS_BOUNDS,
     );
 
   beforeAll(() => {
