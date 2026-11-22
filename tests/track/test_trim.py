@@ -16,7 +16,9 @@ cut_line:
 rebase_timing:
   entries outside the window are dropped, those crossing it clipped and
     every one re-based; one clipped below the record's grain is dropped;
-    paused_s is summed again; None passes through.
+    paused_s is summed again; None passes through; a ride keeps the
+    station anchors of the ends the window leaves alone, and a cut end's
+    become None and fall back to time (SNOW-1546).
 
 cut_profile:
   the geometry is cut as cut_line cuts it, and the climb and drop are
@@ -30,6 +32,7 @@ from __future__ import annotations
 
 import pytest
 
+from track.lifts import ride_ranges_m
 from track.slope_samples import cumulative_distances
 from track.trim import (
     TrimError,
@@ -217,6 +220,78 @@ class TestRebaseTiming:
         assert rebased is not None
         assert rebased["lifts"] == [[0, 50, "gondola"], [450, 650, None]]
         assert rebased["lifts_checked"] is True
+
+    def test_an_uncut_ride_keeps_both_anchors(self) -> None:
+        """SNOW-1546: a ride wholly inside the window keeps its stations."""
+        timing = {**self.TIMING, "lifts": [[700, 900, None, 7.0, 46.0, 7.0, 46.01]]}
+        rebased = rebase_timing(timing, 250, 2150)
+
+        assert rebased is not None
+        assert rebased["lifts"] == [[450, 650, None, 7.0, 46.0, 7.0, 46.01]]
+
+    def test_a_cut_end_loses_its_anchor_and_the_other_keeps_it(self) -> None:
+        """A cut start or end is no station; the uncut end still is."""
+        timing = {
+            **self.TIMING,
+            "lifts": [
+                [50, 300, "gondola", 7.0, 46.0, 7.0, 46.01],
+                [2000, 2400, None, 7.2, 46.2, 7.2, 46.21],
+            ],
+        }
+        rebased = rebase_timing(timing, 250, 2150)
+
+        assert rebased is not None
+        assert rebased["lifts"] == [
+            [0, 50, "gondola", None, None, 7.0, 46.01],
+            [1750, 1900, None, 7.2, 46.2, None, None],
+        ]
+
+    def test_a_window_inside_a_ride_cuts_both_ends(self) -> None:
+        """Kept mid-ride: neither end is at a station."""
+        timing = {**self.TIMING, "lifts": [[0, 3000, None, 7.0, 46.0, 7.0, 46.1]]}
+        rebased = rebase_timing(timing, 250, 2150)
+
+        assert rebased is not None
+        assert rebased["lifts"] == [[0, 1900, None, None, None, None, None]]
+
+    def test_a_three_item_ride_stays_three_items(self) -> None:
+        """A ride stored before SNOW-1546 gains no anchors from a cut."""
+        timing = {**self.TIMING, "lifts": [[50, 300, None], [700, 900, "chairlift"]]}
+        rebased = rebase_timing(timing, 250, 2150)
+
+        assert rebased is not None
+        assert rebased["lifts"] == [[0, 50, None], [450, 650, "chairlift"]]
+
+    def test_an_anchored_ride_is_not_mutated(self) -> None:
+        """The original's rides keep their anchors for a Restore."""
+        timing = {**self.TIMING, "lifts": [[50, 300, None, 7.0, 46.0, 7.0, 46.01]]}
+        before = repr(timing)
+        rebase_timing(timing, 250, 2150)
+        assert repr(timing) == before
+
+    def test_a_cut_start_is_placed_by_time_and_the_top_by_its_anchor(self) -> None:
+        """On the cut line the start falls back; the top stays at its station.
+
+        A line of six points, cut at its second (25 s): the ride from 0 s
+        to 112 s now starts at the cut, the kept line's start, by time; its
+        top anchor is the third kept point, though its time (87 s after the
+        cut) would interpolate half way along the slow leg after it.
+        """
+        line = _meridian([1000.0] * 6, [0, 25, 50, 75, 150, 200])
+        cut = cut_line(line, _leg_m(line), line_length_m(line))
+        timing = {
+            **self.TIMING,
+            "lifts": [[0, 112, None, 7.0, 46.0, 7.0, 46.003]],
+        }
+        assert cut.t_from is not None and cut.t_to is not None
+        rebased = rebase_timing(timing, cut.t_from, cut.t_to)
+
+        assert rebased is not None
+        (ride,) = rebased["lifts"]
+        assert ride[3:5] == [None, None]
+        (placed,) = ride_ranges_m(cut.points, [ride])
+        assert placed["from_m"] == 0.0
+        assert placed["to_m"] == pytest.approx(2 * _leg_m(line), abs=0.5)
 
     def test_a_record_without_lifts_stays_without(self) -> None:
         """A route timed before SNOW-994 has no rides, before or after."""
