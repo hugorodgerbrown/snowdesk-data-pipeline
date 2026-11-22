@@ -1,8 +1,8 @@
 ---
 name: map-3d-flyby
-description: Run bin/record-3d-flyby: ffmpeg, map_3d flag, --resume; flyby.mp4/webm/poster; R2 media/flyby/ upload; CSP media-src
+description: bin/record-3d-flyby (ffmpeg, map_3d, --resume, flyby.mp4, R2 media/flyby/, CSP media-src); live flight play/stop/stats, /map/?fly=verbier
 status: current
-last-reviewed: 2026-11-07
+last-reviewed: 2026-11-22
 ---
 
 # Recording the 3D fly-past
@@ -215,5 +215,70 @@ muted and inline, with the WebM listed before the MP4:
   page, and hands the frames to ffmpeg. Nothing runs in real time, so a slow
   machine makes the same video, only later.
 
-A later ticket turns the same camera path into a "Fly this route" control on
-a reader's own route, played live.
+## The live flight (SNOW-1549)
+
+The same driver also plays a flight live, to measure whether a device keeps
+up before SNOW-1544 builds "Fly this route" on it. The measurement, its
+thresholds and its verdict are in
+[`research/live-3d-flight/README.md`](research/live-3d-flight/README.md).
+
+- **`play({seconds, preload})`** plays the loaded flight in real time. The
+  clock is `static/js/map_3d_flight_play_core.js`
+  (`pwaMap3dFlightPlayCore.createClock`): animation-frame timestamps become
+  `t`, each frame's step capped so a stall resumes in place. Each frame jumps
+  the camera to `cameraFor` the frame and never waits for tiles; the drawn
+  line's data is set every `LINE_EVERY_N` frames (1). With `preload` it first
+  eases along the route at the follow zoom and pitch, one stop per tile the
+  line crosses, waiting at each for its tiles. MapLibre 4.7 has no
+  `prefetchZoomDelta`, so the eases are the whole preload.
+- **`stop({reason})`** ends it and leaves the camera where it is, through
+  `pwaMapView.endTest({keepCamera: true})`. Only a `mousedown`,
+  `touchstart` or `wheel` on the map's canvas container, or Escape, stops it
+  early (`reason: 'user'`); the end stops it with `reason: 'end'`.
+  `unload()` during a flight puts the view and camera back, as it always
+  does.
+- **`stats()`** gives the frames drawn, the median and p95 frame time, the
+  share of follow-phase frames drawn with tiles missing (`popInShare`) and
+  the preload's tile count and time. Each stop records it as one
+  `map 3d.flight` line in the debug log.
+
+**The link.** `/map/?fly=verbier` plays the Verbier lift-served day for
+90 s once the map has loaded; `&preload=1` preloads first. It takes two
+flags: `map_3d`, which loads the script, and `debug_log` (GRP_DEBUG), which
+holds the figures ([`debug-log.md`](debug-log.md)). Without the debug log it
+warns in the console and does not fly; with recording off it turns it on and
+records a `3d.flight.recording` line. A device `canTest()` refuses gets a
+`3d.flight.refused` line with the reason. It plays under
+`prefers-reduced-motion` too: it is a staff measurement.
+
+**The route** is `static/flyby/verbier-lift-served-day.geojson`, made once
+from `apps/routes/fixtures/recordings/verbier-lift-served-day.gpx` through
+the app's own parser, so its line is the simplified track an upload stores
+(1,724 points), with each lift ride from `track.lifts.ride_ranges_m` kept in
+`properties.lift_spans` (`from_m`, `to_m`, `duration_s`) for SNOW-1544. To
+make it again, in `uv run python manage.py shell`:
+
+```python
+import json
+from pathlib import Path
+from apps.routes.services.gpx import parse_gpx
+from track.lifts import ride_ranges_m
+
+p = parse_gpx(Path("apps/routes/fixtures/recordings/verbier-lift-served-day.gpx").read_bytes())
+spans = ride_ranges_m(p.points, p.timing["lifts"])
+Path("static/flyby/verbier-lift-served-day.geojson").write_text(json.dumps({
+    "type": "Feature",
+    "properties": {
+        "name": "Verbier lift-served day",
+        "source": "apps/routes/fixtures/recordings/verbier-lift-served-day.gpx",
+        "lift_spans": [{k: s[k] for k in ("from_m", "to_m", "duration_s")} for s in spans],
+    },
+    "geometry": {"type": "LineString", "coordinates": [
+        [round(q[0], 6), round(q[1], 6)] + ([round(q[2], 1)] if q[2] is not None else [])
+        for q in p.points
+    ]},
+}, separators=(",", ":")) + "\n")
+```
+
+SNOW-1544 turns the same camera path into a "Fly this route" control on a
+reader's own route, played live.
