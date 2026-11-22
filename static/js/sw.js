@@ -509,6 +509,11 @@ let _networkModePushed = false;
 // looked yet" — and only the first is safe to pass through.
 let _networkModeHydrated = false;
 
+// Did ``_hydrateNetworkMode`` read back a persisted auto-latch and decline
+// it? Kept so that a worker which read it while still installing can say so
+// once it activates, rather than while another worker controls the page.
+let _latchDeclined = false;
+
 // Consecutive read-path timeouts seen while in ``'auto'``. Reset to 0 by any
 // successful read-path response, and by an unlatch.
 let _consecutiveTimeouts = 0;
@@ -1530,6 +1535,10 @@ self.addEventListener('activate', (event) => {
         // the open page as it is, and its next navigation lands on the new
         // shell.
         await self.clients.claim();
+        // Now this worker answers the page: say so if it declined a latch
+        // the page may still be showing. NOT awaited: it waits on an
+        // IndexedDB read, and a wedged one must never hold up activation.
+        _announceDeclinedLatch().catch(() => {});
         // SNOW-384: the browser fires 'activate' exactly once per SW
         // instance — no extra gating needed for idempotency here.
         _postTelemetry('pwa.sw.activated', { cache_version: CACHE_VERSION });
@@ -3339,6 +3348,43 @@ function _publishNetworkMode() {
 }
 
 /**
+ * Is this worker the one answering the page — activating or activated?
+ *
+ * False while it is installing or waiting beside an active worker, which is
+ * when announcing a mode would speak for a worker that controls nothing.
+ * Read from ``self.serviceWorker`` where the engine has it; elsewhere a
+ * registration with a worker installing or waiting counts as "not sure",
+ * and ``activate`` covers the announcement either way.
+ *
+ * @returns {boolean}
+ */
+function _isActiveWorker() {
+  const me = self.serviceWorker;
+  if (me && typeof me.state === 'string') {
+    return me.state === 'activating' || me.state === 'activated';
+  }
+  const registration = self.registration;
+  return !(registration && (registration.installing || registration.waiting));
+}
+
+/**
+ * Tell every client the worker is in ``'auto'`` after it declined a persisted
+ * latch, from ``activate``.
+ *
+ * The other half of the announcement in ``_hydrateNetworkMode``: a worker
+ * that read the latch while installing kept quiet then, and becomes the
+ * page's controller here. A page that heard the old worker's latch is still
+ * showing Offline mode, and nothing else would clear it. Skipped when a page
+ * has since pushed a mode of its own, which the worker is now in.
+ *
+ * @returns {Promise<void>}
+ */
+async function _announceDeclinedLatch() {
+  await _hydrateNetworkMode();
+  if (_latchDeclined && _networkMode === 'auto') _publishNetworkMode();
+}
+
+/**
  * SNOW-748: recover the USER's offline mode from the durable ``meta:app`` row
  * (key ``network.mode``) that ``pwa_offline.js`` writes on every mode change.
  *
@@ -3409,7 +3455,17 @@ function _hydrateNetworkMode() {
       // catch below and announces nothing: 'auto' there is a default, not a
       // finding, and announcing it would switch off a forced mode the worker
       // simply could not see.
-      else if (row && row.value === 'offline') _publishNetworkMode();
+      //
+      // Only from the ACTIVE worker. A new worker installing beside it runs
+      // this same read at evaluation, but it controls nothing yet, and the
+      // worker that does may still be latched for good reason. Announcing
+      // 'auto' from there tells the page the opposite of what its
+      // controller is doing. ``activate`` announces it instead, once this
+      // worker is the one answering the page (``_announceDeclinedLatch``).
+      else if (row && row.value === 'offline') {
+        _latchDeclined = true;
+        if (_isActiveWorker()) _publishNetworkMode();
+      }
     } catch (_err) {
       // Unreadable row, missing store, or a transient open failure: stay in
       // ``'auto'``. Read paths behave as they did before this ticket, and the

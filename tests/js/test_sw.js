@@ -2424,6 +2424,38 @@ describe('recovering the network mode after a restart (SNOW-748)', () => {
     expect(client.seen).toEqual([{ type: 'network-mode', mode: 'auto' }]);
   });
 
+  it('keeps quiet while installing beside an active worker, and says it on activate', async () => {
+    await setStoredNetworkMode('offline');
+    const client = makeClient();
+    const sw = loadSw({
+      caches: makeCaches(),
+      fetch: answeringFetch(),
+      clients: [client],
+      workerState: 'installing',
+    });
+
+    await sw._hydrateNetworkMode();
+    await flush();
+
+    // A deploy's new worker reads the row at evaluation, while the old one
+    // still controls the page and may still be latched for good reason.
+    // Announcing 'auto' from here would speak for a worker that controls
+    // nothing.
+    expect(client.seen).toEqual([]);
+
+    let activation = null;
+    sw.__listeners.activate({
+      waitUntil(value) {
+        activation = value;
+      },
+    });
+    await activation;
+    await flush();
+
+    // Once it answers the page, the page has to drop the old worker's latch.
+    expect(client.seen).toContainEqual({ type: 'network-mode', mode: 'auto' });
+  });
+
   it('announces nothing when the row cannot be read', async () => {
     await resetDbWithoutMetaStore();
     const client = makeClient();

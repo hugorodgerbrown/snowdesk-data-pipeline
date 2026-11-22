@@ -215,7 +215,11 @@ because that path repaints only a page in `auto`. Meanwhile the restarted
 worker used the network for every read. Hugo hit it on staging with weather
 sheets coming from the network under a switch that said Offline mode. The
 worker now publishes `auto` when it reads back an `offline` row, so the page
-drops the latch it no longer has. A row it could not read announces nothing:
+drops the latch it no longer has. Only the active worker announces: a new
+worker installing beside it reads the row too, but the worker that controls
+the page may still be latched, so the newcomer waits and announces from
+`activate` (not awaited there, so a wedged IndexedDB cannot hold up
+activation). A row it could not read announces nothing:
 `auto` there is a default, and announcing it would switch off a forced mode
 the worker could not see.
 
