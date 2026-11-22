@@ -348,6 +348,27 @@ Reviewing this page: the browser-facing third parties are enumerated by
                         as the SLF recommends (30–35°, 35–40°, 40–45°, 45–50°, over 50°)
                     {% endblocktrans %}
                 </li>
+                {# SNOW-1459: beyond Switzerland the slope layer, terrain    #}
+                {# filter and route figures are cut from our copy of         #}
+                {# Mapterhorn, clipped to the national surveys it carries    #}
+                {# (never its 30 m global fill). The surveys named are the   #}
+                {# ones grid.json's credits list for the Alps; Mapterhorn's  #}
+                {# attribution page lists them all.                          #}
+                <li data-testid="colophon-mapterhorn">
+                    <a
+                        class="underline"
+                        href="https://mapterhorn.com/attribution"
+                        target="_blank"
+                        rel="noopener"
+                    >Mapterhorn</a>
+                    {% blocktrans trimmed %}
+                        — the elevation data behind the slope layer, terrain filter and route slope figures outside
+                        Switzerland, from Snowdesk's own copy. Only the national surveys it carries are used: BEV in
+                        Austria, IGN in France, the autonomous provinces of Bolzano and Trento, Bavaria's state survey
+                        and the others Mapterhorn credits, resampled to the same 5 m grid. Ground only its 30 m global
+                        model covers is shown as no data
+                    {% endblocktrans %}
+                </li>
             </ul>
         </section>
 

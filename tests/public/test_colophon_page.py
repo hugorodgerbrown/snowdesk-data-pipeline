@@ -178,6 +178,22 @@ class TestColophonPage:
         assert "Resampled by Snowdesk to a 5 m grid" in content
         assert "Slope classes over 30°" not in content
 
+    def test_terrain_data_outside_switzerland_credited(self, client: Client) -> None:
+        """SNOW-1459: beyond Switzerland the terrain is our Mapterhorn copy.
+
+        The credit names Mapterhorn and the national surveys it carries, as
+        grid.json's credits list them, and says the global model is not used.
+        """
+        content = client.get(reverse("public:colophon")).content.decode()
+        start = content.index('data-testid="colophon-mapterhorn"')
+        entry = content[start : content.index("</li>", start)]
+        assert "https://mapterhorn.com/attribution" in entry
+        assert ">Mapterhorn</a>" in entry
+        for survey in ("BEV", "IGN", "Bolzano", "Trento", "Bavaria"):
+            assert survey in entry, survey
+        assert "outside" in entry
+        assert "Switzerland" in entry
+
     def test_openstreetmap_odbl_attribution_present(self, client: Client) -> None:
         """OpenFreeMap serves OSM data under ODbL, which requires credit."""
         response = client.get(reverse("public:colophon"))

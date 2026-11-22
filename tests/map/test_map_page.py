@@ -2868,6 +2868,24 @@ def test_terrain_filter_renders_when_tile_url_configured() -> None:
 
 @pytest.mark.django_db
 @override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
+def test_terrain_filter_sheet_no_longer_says_switzerland_only() -> None:
+    """SNOW-1459: the class tiles reach the Alps, and the sheet says so.
+
+    Outside the outline (the Pyrenees, Corsica) the sheet still says there
+    is no terrain data, in words that no longer claim Switzerland only.
+    """
+    content = Client().get(reverse("public:map")).content.decode()
+
+    start = content.index('id="map-terrain-filter-strings-template"')
+    strings = content[start : content.index("</template>", start)]
+    assert "No terrain data here — the filter covers the Alps only." in strings
+    assert "the filter covers Switzerland only" not in content
+    assert "runout zones. Switzerland only." not in content
+    assert "runout zones. It covers the Alps." in content
+
+
+@pytest.mark.django_db
+@override_settings(TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL)
 def test_steep_terrain_row_is_a_switch_and_an_options_opener() -> None:
     """SNOW-1109, SNOW-1266: the switch toggles the filter; the left half adjusts it.
 

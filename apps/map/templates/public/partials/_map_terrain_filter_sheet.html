@@ -317,7 +317,7 @@ Included by public/map.html only for an eligible page
             </label>
         </div>
         <p class="mt-3 text-meta text-text-3">
-            {% trans "Terrain only: it shows where the ground matches, not where it is safe, and it does not show runout zones. Switzerland only." %}
+            {% trans "Terrain only: it shows where the ground matches, not where it is safe, and it does not show runout zones. It covers the Alps." %}
             <a
                 class="underline"
                 href="{% url 'public:help' %}#help-topic-terrain-filter"
@@ -333,7 +333,7 @@ Included by public/map.html only for an eligible page
     <span data-string="availability-zoom-in">{% trans "Zoom in further to see the filter." %}</span>
     <span
         data-string="availability-out-of-coverage"
-    >{% trans "No terrain data here — the filter covers Switzerland only." %}</span>
+    >{% trans "No terrain data here — the filter covers the Alps only." %}</span>
     <span data-string="aspects-all">{% trans "All aspects" %}</span>
     <span data-string="aspects-none">{% trans "No aspects" %}</span>
     <span data-string="aspects-one">{% trans "1 aspect" %}</span>
