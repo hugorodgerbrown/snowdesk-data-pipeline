@@ -1,11 +1,19 @@
 ---
 name: terrain-tileset
-description: Terrain elevation tileset — swissALTI3D to a 5 m EPSG:3035 Int16 grid at /terrain/v1/, the build, grid.json, the 204 rule, TERRAIN_VERSION
+description: Terrain tileset — 5 m EPSG:3035 Int16 grid, terrain/v1 Swiss, terrain/v2 Alps (SNOW-1505), seam blend, VM run figures, 204 rule
 status: current
-last-reviewed: 2026-10-16
+last-reviewed: 2026-11-22
 ---
 
-# Runbook — terrain elevation tileset (SNOW-908)
+# Runbook — terrain elevation tileset (SNOW-908, SNOW-1505)
+
+Two versions are published. **`terrain/v1`** is Switzerland only, and is
+what the app reads today. **`terrain/v2`** (with `terrain-class/v3`) extends
+the same grid across the Alps and was published and verified on
+22 November 2026; the app moves to it in SNOW-1459. Everything below holds
+for both unless a section says otherwise, and
+[terrain/v2: the Alps-wide build](#terrainv2-the-alps-wide-build-snow-1505)
+has what changed.
 
 ## What this is, and what it is not
 
@@ -88,28 +96,146 @@ The 2026-09-13 build produced a **71,680 × 49,152 cell** grid — 53,760 tile
 slots, of which **27,331 hold data, totalling 3.5 GB**. The rest are empty
 because Switzerland is diagonal in a rectangular grid.
 
+## terrain/v2: the Alps-wide build (SNOW-1505)
+
+Same grid id, projection, cell, tile, skirt and encoding as above. What
+changed is what fills it.
+
+**Sources.** swissALTI3D wins every cell it covers, exactly as in v1. Beyond
+it, the cells come from our own copy of Mapterhorn's elevation data
+(`dem/2026-12`, z14 Terrarium tiles, decoded and warped onto the grid), clipped
+to the ground a **national** model covers: BEV (Austria), IGN (France), the
+Italian provinces and regions, Bavaria, and so on. Ground that only the 30 m
+Europe-wide model (GLO-30) covers stays absent, so it answers 204 and the map
+hatches it (Hugo, 18 Nov 2026). `grid.json` lists swissALTI3D first and one
+`mapterhorn` entry whose `credits[]` names each national model with its
+licence, for the app's credits page.
+
+**Area.** The supported area, now including the Bavarian Alps (EAWS's DE-BY
+outline, `export_supported_area`), clipped to
+`TERRAIN_MAPTERHORN_BBOX = 5.0 43.7 16.6 48.4`. The Pyrenees and Corsica are
+out (SNOW-1532).
+
+**Where swissALTI3D meets the fill.**
+
+- A **datum check** at four flat border crossings runs before any bulk
+  download (Diepoldsau–Hohenems, Kreuzlingen–Konstanz, Meyrin–Saint-Genis,
+  Stabio–Gaggiolo). It stops the build if flat ground either side differs by
+  more than **3 m**. The scope said 1 m; Stabio measured +1.55 m on ground both
+  models agree on, and Hugo set 3 m on 19 Nov.
+- swissALTI3D does not stop at the border. It runs about 3 km into Italy at
+  the Theodul Pass and 1.4 km into Austria at Piz Buin, so the checks look for
+  where it actually stops, and the seam profiles are 10 km long.
+- **The last 250 m of swissALTI3D before its edge are blended into the fill**
+  (`blend_seam.py`): `height = w·swiss + (1 − w)·fill`, with `w` rising from 0
+  at the edge to 1 at 50 cells in. Without it the Theodul glacier, surveyed in
+  different years either side, stepped by 21–23 m between two 5 m cells, which
+  the class tiles would have drawn as a line of extreme slope. With it the
+  seam step is 0.12 m. Cells further in keep swissALTI3D's height exactly
+  (Hugo, 20 Nov).
+- So Swiss heights are **not** bit-for-bit those of v1, as the scope first
+  promised. Before upload the build compares 300 live v1 tiles with the new
+  ones and stops if more than 1% of cells moved by over 2 m, any cell was
+  lost, or the mean shifted by over 0.25 m. The published build, with the
+  blend: 3,086,866 of 16,139,886 sampled Swiss cells changed, almost all by a
+  single 0.25 m rounding step; 48,269 (0.30%) by over 2 m, where swisstopo has
+  newer surveys than v1 was cut from or the blend ramps the edge; 4 lost; mean
+  −0.002 m; largest +106.75 m. Hugo accepted the tolerance on 19 Nov.
+
+**The run of 19–22 November 2026**, on a Hetzner CPX62 (16 vCPU, 32 GB,
+640 GB disk) in Helsinki. Timings are from the operator's pasted logs, so the
+shorter ones are to the nearest few minutes:
+
+| Stage | Took |
+|---|---|
+| Datum check and swissALTI3D listing (43,650 squares) | ~15 min |
+| swissALTI3D download | ~13 min |
+| Fetch 71,264 z14 tiles from `dem/2026-12` | up to 90 min |
+| Decode into 1,155 blocks | ~8 min |
+| Warp swissALTI3D to EPSG:3035 | 2 min 23 s |
+| Warp the Mapterhorn fill (with the compacted clip outline) | **4 h 12 min** |
+| Composite | ~25 min |
+| Quantise to `grid.raw` | 3 min 41 s |
+| Blend the seam (12,550,257 cells changed) | not timed separately |
+| Cut 121,802 tiles | ~4 min |
+| Swiss comparison and the local seam and no-data checks | ~5 min |
+| Upload `terrain/v2` (16 GB) | **~2.5 h** |
+| `terrain-class/v3`: classify, warp z12–14, cut, upload | ~3 h (12:44–15:42) |
+| `verify.sh` | ~2 min |
+
+About 13 hours of machine time end to end on a clean first run. The earlier
+attempts that stopped and resumed are why the calendar span was longer.
+
+| Output | Size |
+|---|---|
+| Grid | 184,832 × 103,680 cells (722 × 405 tile slots) |
+| `terrain/v2` | 121,802 tiles, 16 GB |
+| `terrain-class/v3` | 91,390 tiles, 9.1 GB |
+| `dem/2026-12` | 47 GB |
+| Peak disk | 385 GB used: `work/terrain` 224 GB, `work/terrain-class` 104 GB, `dist/dem` 47 GB |
+
+**Verified live on 22 Nov 2026** (`DEM_VERSION=2026-12 ./scripts/verify.sh`,
+all checks passed):
+
+| Check | Measured |
+|---|---|
+| Seam, Theodul Pass (CH/IT) | step 0.12 m (limit 3 m) |
+| Seam, Piz Buin (CH/AT) | step 0.00 m |
+| Grossglockner (AT), published 3,798 m | 3,796.00 m |
+| Zugspitze (DE), 2,962 m | 2,960.00 m |
+| Ortler (IT), 3,905 m | 3,894.75 m |
+| Marmolada, Punta Penia (IT), 3,343 m | 3,342.00 m |
+| Barre des Écrins (FR), 4,102 m | 4,099.50 m |
+| Aiguille du Midi (FR), 3,842 m | 3,840.50 m |
+| Innsbruck valley | 573.50 m |
+| Lyon (outside the area) | 204 |
+| Gap probe | skipped: every supported-area cell has a national model |
+
+Each summit is read as the highest cell within 100 m of the published
+coordinate, because the published coordinates are rounded and a 5 m cell on a
+summit face is several metres lower than the top. The rule is published −15 m
+to +2 m.
+
+**Traps met on the way**, each now handled in `snowdesk-tiles`:
+
+- Mapterhorn publishes no single coverage file; the polygons are inside each
+  source tarball, read from the source.coop mirror because the origin ignores
+  Range requests.
+- The coverage polygons are huge (676 MB over the Alps); GDAL could not cut
+  with them raw, so the build traces a ~5 MB outline first (~7 min).
+- The disk check counts the space a resumed target already filled, so a
+  resumed run is not refused.
+- R2 answered three of the 121,802 tile writes with a 503 ("Reduce your
+  concurrent request rate"), which stopped the upload before `grid.json`.
+  `upload.sh` now retries adaptively and re-runs a sync that misses objects
+  before publishing the index.
+- Every log line now carries a timestamp, so a pasted log dates itself.
+
+The operator's step-by-step sheet for this run, with the commands for each
+machine, is the template for the next one; it lives with the project's files
+rather than in either repo.
+
 ## The R2 prefix and the Worker route
 
-Objects live under the **`terrain/` prefix** in the existing bucket:
-`terrain/{x}/{y}.s16`, plus `terrain/grid.json`. The Worker serves them at:
+Objects live under the **`terrain/` prefix** in the existing bucket. v1 is
+stored unversioned, at `terrain/{x}/{y}.s16` plus `terrain/grid.json`; every
+later version under its own prefix, `terrain/v2/{x}/{y}.s16` and so on
+(SNOW-1505). The Worker serves them at:
 
 | URL | Serves | Cache-Control |
 |-----|--------|---------------|
 | `https://tiles.snowdesk-data.info/terrain/v1/{x}/{y}.s16` | one Int16 tile | `max-age=31536000, immutable` |
 | `https://tiles.snowdesk-data.info/terrain/v1/grid.json` | the definition above | `max-age=3600` |
+| `https://tiles.snowdesk-data.info/terrain/v2/{x}/{y}.s16` and `…/v2/grid.json` | the Alps-wide build | as above |
 
-**The version segment is stripped by the Worker.** Objects are stored
-unversioned, so a rebuild replaces them in place and no client is left holding
-a URL that 404s. The segment never reaches the bucket — it exists to vary the
-cache key, not to address objects — which is why bumping it and rebuilding are
-two halves of one action (see below).
-
-The segment is also **not validated**: the Worker's route matches any segment,
-so `/terrain/banana/3200/2000.s16` returns the same tile as `/terrain/v1/…`,
-and `/terrain/v99/grid.json` returns whatever definition is current. That is
-worth knowing before reading the version as an isolation guarantee, because it
-is a weaker one than it looks — see
-[below](#what-the-version-bump-does-not-buy).
+**The version segment picks the bucket keys** (`versionedKey` in the
+Worker's `tilesets.js`). The versions a set was on before SNOW-1505 (terrain
+v1; terrain-class v1 and v2) map to the old unversioned keys; any other
+version maps to its own prefix. So a new build sits beside the live one until
+the app is pointed at it, a rollback is pointing it back, and nothing is
+replaced in place. Until SNOW-1505 the Worker stripped the segment and every
+version was the same object; that is the history the section
+[below](#what-the-version-bump-did-not-buy-before-snow-1505) records.
 
 ### Outside coverage is 204, never 404 and never a height
 
@@ -262,7 +388,11 @@ Re-surveyed heights with the geometry unchanged need no bump in principle, but
 the year-long TTL means clients keep the old tiles until they fall out of
 cache. Bump it anyway if the correction matters.
 
-### What the version bump does not buy
+### What the version bump did not buy, before SNOW-1505
+
+*Historical: this described the Worker before it keyed objects by version.
+Option 1 below is what SNOW-1505 did, so it no longer applies to v2 and later.
+It still describes v1's own objects, which are never rebuilt in place now.*
 
 The bump gives the **new** geometry a clean URL space. It does **not** stop the
 **old** one from serving the new bytes, and that asymmetry is the part to hold
@@ -297,8 +427,9 @@ window in which sampled heights are not trustworthy. Tracked as SNOW-954.
 
 ## Coverage, and the accepted limitation
 
-**Switzerland only.** The grid is Alps-wide from day one with only the Swiss
-part populated — adding a source later (SNOW-693, Copernicus GLO-30) is
+**v1: Switzerland only. v2: the Alps, where a national model exists** (see
+[above](#terrainv2-the-alps-wide-build-snow-1505)). The grid is Alps-wide from
+day one with only the Swiss part populated in v1 — adding a source later (SNOW-693, Copernicus GLO-30) is
 "resample a coarser source onto the existing grid"; the grid itself never
 moves. A source is a registry entry in `terrain_grid.py` carrying coverage,
 quality tier, native resolution, licence and attribution, and **native
@@ -319,8 +450,11 @@ source number two.
 ## Cost
 
 Storage is the only ongoing cost, and it is the reason the grid can be this
-fine. **~3.5 GB in R2, about five cents a month.** Egress is free, the writes
-are one-off, and there is no dyno and no schedule.
+fine. **v1 is ~3.5 GB in R2, about five cents a month. v2 adds 16 GB and
+`terrain-class/v3` 9.1 GB, about 40 cents a month together at R2's
+$0.015/GB.** Egress is free, the writes are one-off, and there is no dyno and
+no schedule. The VM for a full Alps run is a Hetzner CPX62 at about €0.21 an
+hour: about €3 for a clean run, more if it sits idle between stages.
 
 ## What this repo owns
 
@@ -328,8 +462,8 @@ are one-off, and there is no dyno and no schedule.
 
 - `terrain_grid.py` — fetches `grid.json` from
   `settings.TERRAIN_TILE_BASE_URL` (default
-  `https://tiles.snowdesk-data.info/terrain/v1`; a BASE, not an XYZ
-  template) and caches it for `GRID_CACHE_SECONDS` (3,600 s, matching the
+  `https://tiles.snowdesk-data.info/terrain/v1` until SNOW-1459 moves it to
+  `…/terrain/v2`; a BASE, not an XYZ template) and caches it for `GRID_CACHE_SECONDS` (3,600 s, matching the
   origin's `max-age`). There is no committed fallback copy. A tile's URL is
   composed from the definition's own `tile_url_template` (`tile_url`),
   never from the setting, so a version bump at the origin moves every
