@@ -499,9 +499,13 @@ interface Window {
   VectorTileKit: any;
   /** static/js/map_3d_flight_core.js — a 3D fly-past's camera path: buildFlight / flightFrame (SNOW-1466). */
   pwaMap3dFlightCore: any;
-  /** static/js/map_3d_flight_play_core.js — a live flight's clock: createClock({seconds, maxDeltaMs}) turns animation-frame timestamps into t, 0..1 (SNOW-1549). */
+  /** static/js/map_3d_flight_play_core.js — a live flight's clock: createClock({seconds, maxDeltaMs}) turns animation-frame timestamps into t, 0..1, and secondsFromLength(m) sets how long a route flies (SNOW-1549). */
   pwaMap3dFlightPlayCore: {
     DEFAULT_MAX_DELTA_MS: number;
+    FULL_DAY_M: number;
+    MIN_SECONDS: number;
+    MAX_SECONDS: number;
+    secondsFromLength: (metres: number) => number;
     createClock: (options: { seconds: number; maxDeltaMs?: number }) => {
       tick: (now: number) => number;
       pause: () => void;

@@ -785,17 +785,18 @@ describe('the ?fly= link', () => {
     return fetchSpy;
   };
 
-  it('fetches the Verbier route and plays it for 90 s', async () => {
+  it('fetches the Verbier route and plays it for as long as its length gives', async () => {
     const frames = stubFrames();
     const fetchSpy = stubFetch();
     const log = fakeDebugLog();
     const flight = await load({ search: '?fly=verbier' });
     await settle();
-    expect(fetchSpy).toHaveBeenCalledWith('/static/flyby/verbier-lift-served-day.geojson', expect.anything());
+    expect(fetchSpy).toHaveBeenCalledWith('/static/flyby/verbier-one-run.geojson', expect.anything());
     expect(window.pwaMapView.beginTest).toHaveBeenCalledTimes(1);
     frames.run(3);
     expect(env.map.jumpTo).toHaveBeenCalledTimes(3);
-    expect(flight.stats().seconds).toBe(90);
+    // The test route is a few hundred metres, so it flies the minimum.
+    expect(flight.stats().seconds).toBe(window.pwaMap3dFlightPlayCore.MIN_SECONDS);
     expect(flight.stats().preloaded).toBe(false);
     STOPS[3][1]();
     await settle();

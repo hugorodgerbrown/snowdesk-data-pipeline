@@ -66,9 +66,10 @@
  *     frames only drawn while !map.areTilesLoaded(); whether it preloaded,
  *     the preload's tile count and time, and whether it timed out.
  *
- * THE LINK. `/map/?fly=verbier` (and `&preload=1`) plays the Verbier
- * lift-served day (static/flyby/verbier-lift-served-day.geojson) for 90 s
- * once the map has loaded. It needs the debug log (the debug_log flag),
+ * THE LINK. `/map/?fly=verbier` (and `&preload=1`) plays one lift and one
+ * run from the Verbier lift-served day (static/flyby/verbier-one-run.geojson,
+ * 8.2 km) once the map has loaded, for as long as
+ * pwaMap3dFlightPlayCore.secondsFromLength gives its length (about 30 s). It needs the debug log (the debug_log flag),
  * where the figures land: without window.pwaDebugLog it warns in the
  * console and does not fly; with recording off it turns it on and records
  * a `3d.flight.recording` line saying so. A device canTest() refuses gets a
@@ -106,12 +107,10 @@
   const RECORDING_CLASS = 'map-recording';
   /** A live flight sets the drawn line's data every this many frames. */
   const LINE_EVERY_N = 1;
-  /** How long the link's flight plays, in seconds. */
-  const LINK_SECONDS = 90;
   /** The routes `?fly=` names, as the data attribute holding each URL. */
   const LINK_ROUTES = Object.freeze({ verbier: 'flyVerbier' });
   /** Where the Verbier route is when the page stamps no URL on the script. */
-  const VERBIER_FALLBACK_URL = '/static/flyby/verbier-lift-served-day.geojson';
+  const VERBIER_FALLBACK_URL = '/static/flyby/verbier-one-run.geojson';
   /** How long the preload waits at one stop for its tiles. */
   const PRELOAD_STOP_CAP_MS = 15000;
   /** How long the whole preload may take before the flight starts anyway. */
@@ -798,8 +797,13 @@
     try {
       const response = await fetch(url, { credentials: 'same-origin' });
       if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-      load(await response.json(), { flight: { seconds: LINK_SECONDS } });
-      await play({ seconds: LINK_SECONDS, preload });
+      const geojson = await response.json();
+      const line = firstLine(geojson);
+      // The length sets the duration, and the duration the bearing table,
+      // so the line is measured before the flight is built for real.
+      const seconds = playCore.secondsFromLength(line ? core.buildFlight(line.coords).length : 0);
+      load(geojson, { flight: { seconds } });
+      await play({ seconds, preload });
     } catch (err) {
       log.record('map', '3d.flight.failed', { route: name, error: String(err) });
       console.warn('3D flight: could not fly', err);

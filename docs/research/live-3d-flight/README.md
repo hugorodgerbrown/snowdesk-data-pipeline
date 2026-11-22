@@ -27,9 +27,9 @@ SNOW-1544 starts only once the verdict above is written down.
 
 ## What is measured
 
-`/map/?fly=verbier` plays the Verbier lift-served day
-(`static/flyby/verbier-lift-served-day.geojson`, derived from
-`apps/routes/fixtures/recordings/verbier-lift-served-day.gpx`) as a 90 s
+`/map/?fly=verbier` plays one lift and one run from the Verbier
+lift-served day (`static/flyby/verbier-one-run.geojson`, 8.2 km, cut from
+`apps/routes/fixtures/recordings/verbier-lift-served-day.gpx`) as a 30 s
 live flight through `/map/`'s own 3D view: `pwaMap3dFlight.play` in
 `static/js/map_3d_flight.js`, on the clock in
 `static/js/map_3d_flight_play_core.js`. Each animation frame jumps the camera
@@ -76,7 +76,7 @@ On each device, for each of the two links:
    the debug log's recording on if it was off, and says so in a
    `3d.flight.recording` line.
 3. Start the device's screen recording, and leave the flight alone until it
-   ends (about 90 s, plus the preload). Do not touch the map.
+   ends (about 30 s, plus the preload). Do not touch the map.
 4. Tap the `▚` pill, bottom left, and **Copy**. Paste the `3d.flight` line
    into SNOW-1549. A `3d.flight.refused` line instead means the device cannot
    enter 3D here, and names why.

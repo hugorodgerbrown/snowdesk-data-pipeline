@@ -3783,7 +3783,7 @@ def test_map_3d_alone_draws_the_3d_view() -> None:
     assert content.index("js/map_3d_flight_play_core.js") < content.index(
         "js/map_3d_flight.js"
     )
-    assert 'data-fly-verbier="/static/flyby/verbier-lift-served-day.geojson"' in content
+    assert 'data-fly-verbier="/static/flyby/verbier-one-run.geojson"' in content
     assert 'data-map-view-enabled="true"' in content
     assert 'id="map-3d-test-sheet"' in content
     assert 'id="map-mode-terrain"' not in content
