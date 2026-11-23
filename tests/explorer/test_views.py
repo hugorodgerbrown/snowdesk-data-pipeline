@@ -706,6 +706,22 @@ class TestGoToSnowdesk:
 EXAMPLE_URL = "/example/verbier-ski-day.gpx"
 
 
+def _download(client: Client, method: str = "get", **extra: str) -> tuple[Any, bytes]:
+    """Fetch the example file, read it and close the response.
+
+    The file is a streamed ``FileResponse``. Django resets the host-routed
+    URL conf only when a streamed response is closed, so a test that left
+    one open would hand the explorer's URL conf to the next test on its
+    worker.
+    """
+    response = getattr(client, method)(EXAMPLE_URL, **extra)
+    body = (
+        b"".join(response.streaming_content) if response.streaming else response.content
+    )
+    response.close()
+    return response, body
+
+
 def _verbier_file() -> SimpleUploadedFile:
     """Return the canonical lift-served day as an upload."""
     return SimpleUploadedFile("verbier.gpx", views.EXAMPLE_GPX.read_bytes())
@@ -815,7 +831,7 @@ class TestExample:
 
     def test_downloads_the_verbier_day(self, explorer: Client) -> None:
         """An attachment named for the disk, holding the recording."""
-        response = explorer.get(EXAMPLE_URL)
+        response, body = _download(explorer)
 
         assert response.status_code == 200
         assert response["Content-Type"] == "application/gpx+xml"
@@ -823,14 +839,11 @@ class TestExample:
             response["Content-Disposition"]
             == 'attachment; filename="verbier-ski-day.gpx"'
         )
-        body = b"".join(response.streaming_content)  # type: ignore[attr-defined]
         assert body == views.EXAMPLE_GPX.read_bytes()
 
     def test_the_downloaded_file_uploads(self, explorer: Client) -> None:
         """Dropped back on the page, the file draws as any upload does."""
-        body = b"".join(
-            explorer.get(EXAMPLE_URL).streaming_content  # type: ignore[attr-defined]
-        )
+        _, body = _download(explorer)
         upload = SimpleUploadedFile("verbier-ski-day.gpx", body)
         html = _post(explorer, {"gpx": upload}).content.decode()
 
@@ -842,7 +855,7 @@ class TestExample:
     def test_sends_the_example_opened_goal(self, explorer: Client) -> None:
         """``explorer.example_opened`` goes to the explorer's fivebar site."""
         with patch(_SEND) as send:
-            explorer.get(EXAMPLE_URL)
+            _download(explorer)
 
         send.assert_called_once()
         assert send.call_args.args[0] == "explorer.example_opened"
@@ -851,8 +864,8 @@ class TestExample:
     def test_a_prefetch_or_head_is_not_counted(self, explorer: Client) -> None:
         """Only a real GET is the goal."""
         with patch(_SEND) as send:
-            explorer.get(EXAMPLE_URL, HTTP_SEC_PURPOSE="prefetch")
-            explorer.head(EXAMPLE_URL)
+            _download(explorer, HTTP_SEC_PURPOSE="prefetch")
+            _download(explorer, "head")
 
         send.assert_not_called()
 

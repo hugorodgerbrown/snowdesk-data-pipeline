@@ -57,6 +57,8 @@ class TestExplorerAtPath:
     def test_the_example_downloads_under_gpx(self, client: Client) -> None:
         """The example day's file is served under the prefix."""
         response = client.get("/gpx/example/verbier-ski-day.gpx")
+        # Closing the streamed response resets the URL conf for the next test.
+        response.close()
 
         assert response.status_code == 200
         assert response["Content-Disposition"].startswith("attachment")
