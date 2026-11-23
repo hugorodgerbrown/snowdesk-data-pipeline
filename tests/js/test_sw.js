@@ -3483,6 +3483,46 @@ describe('push handler', () => {
     expect(options.data).toEqual({ url: '/ch-4115/' });
   });
 
+  // SNOW-1550 — the release time in the phone's own zone.
+  it("writes the release time in the reader's own zone", () => {
+    const sw = loadSw();
+    const payload = {
+      body: 'Verbier · SLF, 17:00',
+      body_lead: 'Verbier · SLF',
+      issued_at: '2026-01-16T16:00:00+00:00',
+    };
+
+    // 17:00 in Zurich is 16:00 in London in January.
+    expect(sw._pushBody(payload, 'Europe/London')).toMatch(/^Verbier · SLF, 16[:.]00$/);
+    expect(sw._pushBody(payload, 'Europe/Zurich')).toMatch(/^Verbier · SLF, 17[:.]00$/);
+  });
+
+  it("keeps the server's body when the push names no time or a bad one", () => {
+    const sw = loadSw();
+
+    expect(sw._pushBody({ body: 'Verbier · SLF and ALBINA' })).toBe('Verbier · SLF and ALBINA');
+    expect(sw._pushBody({ body: 'B', body_lead: 'L' })).toBe('B');
+    expect(sw._pushBody({ body: 'B', body_lead: 'L', issued_at: 'not a time' })).toBe('B');
+    expect(sw._pushBody({})).toBe('');
+  });
+
+  it('shows the rewritten body on the notification', async () => {
+    const shown = vi.fn(() => Promise.resolve());
+    const sw = loadSw({ showNotification: shown });
+
+    await dispatchPush(sw, {
+      title: "Friday's avalanche bulletin",
+      body: 'Verbier · SLF, 17:00',
+      body_lead: 'Verbier · SLF',
+      issued_at: '2026-01-16T16:00:00+00:00',
+      url: '/today/',
+    });
+
+    const [title, options] = shown.mock.calls[0];
+    expect(title).toBe("Friday's avalanche bulletin");
+    expect(options.body).toMatch(/^Verbier · SLF, \d\d[:.]\d\d$/);
+  });
+
   // SNOW-1494 — the delivery receipt.
   it('posts the receipt back with keepalive and no cookies', async () => {
     const fetchStub = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));

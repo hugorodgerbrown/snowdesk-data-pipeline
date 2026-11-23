@@ -220,7 +220,7 @@ class TestCards:
         assert "No bulletin for this day." in content
 
     def test_a_card_carries_the_bulletin(self, client: Client, region: Any) -> None:
-        """The tile, the problems, the provider and its own bulletin."""
+        """The tile, the problems and the provenance, with no provider link."""
         account = AccountFactory.create()
         FavouriteFactory.create(user=account.user, region=region, region_pin=True)
         client.force_login(account.user)
@@ -235,8 +235,9 @@ class TestCards:
         assert "N, NE, E" in content and "above 2,200 m" in content
         assert "<svg" in content  # the aspect rose
         assert "SLF · released" in content
-        assert 'href="https://www.slf.ch/bulletin.pdf"' in content
-        assert "SLF bulletin" in content
+        # The provider's own bulletin is not linked from the card.
+        assert "https://www.slf.ch/bulletin.pdf" not in content
+        assert "SLF bulletin" not in content
 
     def test_new_snow_is_named(self, client: Client, region: Any) -> None:
         """A forecast of five centimetres or more is named on the card."""

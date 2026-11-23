@@ -335,9 +335,12 @@ class TestEvaluateAndDeliver:
         with patch.object(alerts, "dispatch_push", return_value=OK) as push:
             run = deliver(evaluate_account(account, NOW))
         assert run.message is not None
-        assert run.message.title == "New avalanche bulletin"
+        # SNOW-1550: the push names tomorrow (a Saturday) and the place.
+        assert run.message.title == "Saturday's avalanche bulletin"
+        assert run.message.body.startswith("Verbier · ")
         assert run.message.url == "/today/"
         push.assert_called_once()
+        assert push.call_args.args[1]["title"] == "Saturday's avalanche bulletin"
         # Tomorrow's bulletin goes at normal urgency, topic its day (SNOW-1495).
         delivery = push.call_args.kwargs["delivery"]
         assert delivery.urgency == "normal"
@@ -368,7 +371,7 @@ class TestEvaluateAndDeliver:
         (row,) = run.rows
         assert row.decision.kind == "update"
         assert run.message is not None
-        assert run.message.title == "New avalanche bulletin"
+        assert run.message.title == "Saturday's avalanche bulletin"
 
     @pytest.mark.parametrize(
         ("mode", "told"),
@@ -838,12 +841,17 @@ class TestClaimAndSettle:
         worker = MagicMock()
         with patch.object(alerts, "_worker_deliver_alert", worker):
             delivered = deliver(run)
-        _, alert_ids, _, _push, title, _body, _ = worker.enqueue.call_args.args
+        _, alert_ids, _, push, title, body, _ = worker.enqueue.call_args.args
         davos = BulletinAlert.objects.get(account=account, region=other)
         assert alert_ids == [davos.pk]
         assert delivered.message is not None
         assert [p.label for p in delivered.message.places] == ["Davos"]
-        assert davos.title == title == delivered.message.title
+        # The row stores the push copy; the email keeps the cold copy until
+        # SNOW-1552 (SNOW-1550).
+        assert davos.title == push["title"] == delivered.message.title
+        assert push["body"].startswith("Davos · ")
+        assert title == "New avalanche bulletin"
+        assert body.startswith("Bulletin") and "Davos" not in body
         held.refresh_from_db()
         assert held.outcome == BulletinAlert.Outcome.PENDING and held.title == ""
 
@@ -1305,7 +1313,7 @@ class TestTripAcrossRegions:
                 account=account, region=first, target_date=TOMORROW
             )
             assert row.outcome == BulletinAlert.Outcome.SENT
-            assert row.title == "New avalanche bulletin"
+            assert row.title == "Saturday's avalanche bulletin"
             # Told now: the next run is quiet.
             assert evaluate_account(account, NOW).message is None
 

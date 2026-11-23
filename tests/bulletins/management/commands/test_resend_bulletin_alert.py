@@ -6,8 +6,12 @@ and sends nothing; a commit resends the stored message by the account's own
 channels, or by ``--channel`` overriding them; the send log is never
 written; and the failures exit non-zero.
 
-SNOW-1496: a resend is written afresh in today's cold wording from the
+SNOW-1496: a resend is written afresh in today's wording from the
 message's bulletins, whatever was stored; only the url is kept.
+
+SNOW-1550: the push names the day and the account's places as they are now
+(pins and that day's trips, a region nothing covers by its own name); the
+email keeps the cold copy.
 
 SNOW-1495: a resend goes with the urgency and expiry its rows stored (or
 ``normal`` to the bulletin's ``valid_to`` on a row from before them), and
@@ -30,13 +34,19 @@ from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.bulletins.models import BulletinAlert
+from apps.bulletins.services.alert_wording import weekday
 from apps.core import remote_commands
 from apps.core.models import CommandRun
+from apps.ingest.public import BULLETIN_STATE_VERSION
+from apps.regions.models import MicroRegion
 from tests.factories import (
     AccountFactory,
     BulletinAlertFactory,
     BulletinFactory,
+    FavouriteFactory,
+    MicroRegionFactory,
     PushSubscriptionFactory,
+    TripFactory,
 )
 
 COMMAND = "apps.bulletins.management.commands.resend_bulletin_alert"
@@ -47,6 +57,22 @@ URL = "/map/?d=2026-11-13"
 ISSUED = datetime.datetime(2026, 11, 12, 16, 0, tzinfo=datetime.UTC)
 NEW_TITLE = "New avalanche bulletin"
 NEW_BODY = "Bulletin released at 17:00 by SLF."
+
+
+def push_title(day: datetime.date | None = None) -> str:
+    """Return the push title for ``day`` (the factory's default: today)."""
+    return f"{weekday(day or datetime.date.today())}'s avalanche bulletin"
+
+
+def region_names(account: Account) -> str:
+    """Return the account's message regions' names, A–Z, as a push names them."""
+    names = sorted(
+        MicroRegion.objects.filter(bulletin_alerts__account=account)
+        .distinct()
+        .values_list("name", flat=True)
+    )
+    return ", ".join(names[:2]) + (f" +{len(names) - 2} more" if len(names) > 2 else "")
+
 
 pytestmark = pytest.mark.django_db
 
@@ -152,7 +178,9 @@ def test_dry_run_shows_and_sends_nothing() -> None:
     before = list(BulletinAlert.objects.values_list("pk", "updated_at"))
     out, push = run("--email", account.user.email)
     assert "[READ-ONLY]" in out
-    assert NEW_TITLE in out
+    assert f"push: {push_title()}" in out
+    assert f"{region_names(account)} · SLF, 17:00" in out
+    assert f"email: {NEW_TITLE}" in out
     assert NEW_BODY in out
     assert TITLE not in out
     assert "push and email" in out
@@ -172,7 +200,13 @@ def test_commit_always_sends_both_in_todays_wording() -> None:
     assert push.call_count == 2
     for call in push.call_args_list:
         assert call.args[0].inactive_at is None
-        assert call.args[1] == {"title": NEW_TITLE, "body": NEW_BODY, "url": URL}
+        assert call.args[1] == {
+            "title": push_title(),
+            "body": f"{region_names(account)} · SLF, 17:00",
+            "url": URL,
+            "body_lead": f"{region_names(account)} · SLF",
+            "issued_at": ISSUED.isoformat(),
+        }
         assert call.kwargs["delivery"].urgency == "normal"
     (message,) = mail.outbox
     assert isinstance(message, EmailMultiAlternatives)
@@ -293,14 +327,14 @@ def test_newest_message_is_resent() -> None:
         issued=ISSUED + datetime.timedelta(hours=1),
     )
     _, push = run("--email", account.user.email, "--commit")
-    assert push.call_args.args[1]["body"] == "Bulletin released at 18:00 by SLF."
+    assert push.call_args.args[1]["body"].endswith(" · SLF, 18:00")
 
 
 def test_email_is_case_insensitive() -> None:
     """Mixed-case input finds the account (invariant 2)."""
     account = make_account()
     out, _ = run("--email", account.user.email.upper())
-    assert NEW_BODY in out
+    assert push_title() in out
 
 
 def test_unknown_email_fails() -> None:
@@ -324,13 +358,15 @@ def test_is_offered_to_the_ops_tools() -> None:
 
 
 def test_old_wording_never_resends() -> None:
-    """The 12 Nov message, stored with place names, resends cold (SNOW-1496)."""
+    """A message stored in an older wording resends in today's (SNOW-1496)."""
     account = make_account()
     _, push = run("--email", account.user.email, "--commit")
     sent = push.call_args.args[1]
-    assert sent["title"] == NEW_TITLE
+    assert sent["title"] == push_title()
     assert "places" not in sent["title"]
     assert "Andermatt" not in sent["body"]
+    (message,) = mail.outbox
+    assert message.subject == NEW_TITLE
 
 
 def test_rows_with_no_bulletin_still_say_a_bulletin_is_out() -> None:
@@ -338,7 +374,11 @@ def test_rows_with_no_bulletin_still_say_a_bulletin_is_out() -> None:
     account = make_account()
     BulletinAlert.objects.filter(account=account).update(bulletin=None)
     _, push = run("--email", account.user.email, "--commit")
-    assert push.call_args.args[1]["body"] == "New bulletin."
+    sent = push.call_args.args[1]
+    assert sent["body"] == f"{region_names(account)} · New bulletin"
+    assert "issued_at" not in sent
+    (message,) = mail.outbox
+    assert message.body.splitlines()[2] == "New bulletin."
 
 
 def test_resend_goes_with_the_stored_delivery() -> None:
@@ -485,3 +525,62 @@ def test_ended_latest_send_is_refused_whatever_came_before() -> None:
             stdout=StringIO(),
         )
     push.assert_not_called()
+
+
+def test_resend_names_the_accounts_places_now() -> None:
+    """A pinned region is named by its pin; an uncovered one by its region."""
+    account = AccountFactory.create(alert_email=Account.AlertEmail.NEVER)
+    PushSubscriptionFactory.create(account=account)
+    pinned, dropped = make_message(account)
+    FavouriteFactory.create(
+        user=account.user, region=pinned.region, region_pin=True, name="Zinal"
+    )
+    _, push = run("--email", account.user.email, "--commit")
+    # The pin keeps its name; the favourite since removed falls back to
+    # the region's, and both sort A–Z at the same (unrated) level.
+    assert push.call_args.args[1]["body"] == (
+        f"{dropped.region.name}, Zinal · SLF, 17:00"
+    )
+
+
+def test_trip_backed_resend_names_the_trip_first() -> None:
+    """A region on that day's trip is named by the trip, ahead of the rest."""
+    account = AccountFactory.create(alert_email=Account.AlertEmail.NEVER)
+    PushSubscriptionFactory.create(account=account)
+    rows = make_message(account, rows=3)
+    trip_region = rows[2].region
+    TripFactory.create(
+        created_by=account.user,
+        name="Zz tour",
+        date=rows[2].target_date,
+        crossed_regions=[trip_region.region_id],
+    )
+    _, push = run("--email", account.user.email, "--commit")
+    body = push.call_args.args[1]["body"]
+    assert body.startswith("Zz tour, ")
+    assert body.endswith(" +1 more · SLF, 17:00")
+
+
+def test_resend_orders_by_danger_after_trips() -> None:
+    """With no trip, the higher level is named first."""
+    account = AccountFactory.create(alert_email=Account.AlertEmail.NEVER)
+    PushSubscriptionFactory.create(account=account)
+    low, high = make_message(account)
+    for row, rating, name in ((low, "low", "Aaa"), (high, "high", "Zzz")):
+        row.region.name = name
+        row.region.save(update_fields=["name"])
+        BulletinAlert.objects.filter(pk=row.pk).update(
+            state={"version": BULLETIN_STATE_VERSION, "rating": rating, "problems": []}
+        )
+    _, push = run("--email", account.user.email, "--commit")
+    assert push.call_args.args[1]["body"].startswith("Zzz, Aaa · ")
+
+
+def test_resend_of_an_uncovered_region_with_no_account_places() -> None:
+    """With no places at all, every region is named by its own name."""
+    account = AccountFactory.create(alert_email=Account.AlertEmail.NEVER)
+    PushSubscriptionFactory.create(account=account)
+    rows = make_message(account, rows=1)
+    MicroRegionFactory.create()  # an unrelated region is never named
+    _, push = run("--email", account.user.email, "--commit")
+    assert push.call_args.args[1]["body"] == f"{rows[0].region.name} · SLF, 17:00"
