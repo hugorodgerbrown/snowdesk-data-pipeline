@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-22 19:31+0000\n"
+"POT-Creation-Date: 2026-11-23 10:01+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -879,6 +879,14 @@ msgid "Bulletins released by %(providers)s."
 msgstr ""
 
 msgid "New avalanche bulletin"
+msgstr ""
+
+#, python-format
+msgid "%(places)s +%(count)d more"
+msgstr ""
+
+#, python-format
+msgid "%(day)s's avalanche bulletin"
 msgstr ""
 
 msgid "new snow"
@@ -2396,15 +2404,6 @@ msgstr ""
 msgid "Choose basemap"
 msgstr ""
 
-msgid "3D view"
-msgstr ""
-
-msgid "3D"
-msgstr ""
-
-msgid "2D"
-msgstr ""
-
 msgid "Layers"
 msgstr ""
 
@@ -2782,6 +2781,9 @@ msgstr ""
 msgid ""
 "Switch the base map, choose what is drawn over it, and set how strongly the "
 "danger colours show."
+msgstr ""
+
+msgid "3D"
 msgstr ""
 
 msgid ""
@@ -3979,6 +3981,12 @@ msgstr ""
 
 #, python-format
 msgid "Below %%(max)s m"
+msgstr ""
+
+msgid "3D view"
+msgstr ""
+
+msgid "2D"
 msgstr ""
 
 #, python-format

@@ -47,6 +47,7 @@ export const DB_NAME = 'snowdesk-pwa-v1';
 // The helpers the sandbox hands back. Everything else in sw.js stays
 // private to it, as it is in the shipped worker.
 export const SW_EXPORTS = [
+  '_pushBody',
   '_warmCacheWorseReason',
   '_networkFirst',
   '_principalFromHtml',

@@ -4,10 +4,15 @@ apps/bulletins/management/commands/resend_bulletin_alert.py.
 Management command (SNOW-1493).
 
 Resends one account's most recent bulletin alert, so an operator can test
-delivery or make up for a message that never arrived. The title and body are
-written afresh by ``alert_wording.cold_copy`` from the message's bulletins, so
-a resend reads as a new alert does today, not in whatever wording was stored
-when it first went (SNOW-1496); the stored ``url`` is kept. The send log is
+delivery or make up for a message that never arrived. The copy is
+written afresh from the message's bulletins, so a resend reads as a new alert
+does today, not in whatever wording was stored when it first went
+(SNOW-1496); the stored ``url`` is kept. The push names the day and the
+places (``alert_wording.push_copy``, SNOW-1550), from the account's places
+as they are now for each day of the message: its pins and that day's trips,
+as a send builds them. A region no current place covers (a removed
+favourite, a deleted trip) is named by the region. The email keeps the
+cold copy (``alert_wording.cold_copy``) until SNOW-1552. The send log is
 never written, so the hourly ``send_bulletin_alerts`` run behaves as if the
 resend never happened.
 
@@ -16,8 +21,7 @@ A resend is pushed as the message first was (SNOW-1495): the most urgent
 TTL running to that expiry, and the topic of the latest day it is for. Once
 that expiry has passed the bulletin has ended and the resend is refused,
 nothing sent. Rows from before SNOW-1495 store neither: they go at
-``normal``, to the latest ``valid_to`` of their bulletins. Trips are not
-re-read.
+``normal``, to the latest ``valid_to`` of their bulletins.
 
 By default the channels follow the account's own settings, the same rule the
 delivery worker uses: push to every active device, then email when
@@ -65,7 +69,19 @@ from apps.accounts.models import Account
 from apps.accounts.push_service import dispatch_push
 from apps.accounts.services.alert_email import send_alert_email
 from apps.bulletins.models import BulletinAlert
-from apps.bulletins.services.alert_wording import Release, cold_copy
+from apps.bulletins.services.alert_wording import (
+    PlaceAlert,
+    Release,
+    cold_copy,
+    push_copy,
+)
+from apps.bulletins.services.alerts import (
+    AlertPlace,
+    account_places,
+    places_on,
+    trip_places,
+)
+from apps.bulletins.services.bulletin_change import BulletinState, summarise_change
 from apps.bulletins.services.push_delivery import (
     FALLBACK_HOLD,
     Delivery,
@@ -113,26 +129,91 @@ def _message_rows(last: BulletinAlert) -> list[BulletinAlert]:
             url=last.url,
             updated_at=last.updated_at,
         )
-        .select_related("bulletin")
+        .select_related("bulletin", "region")
     )
 
 
-def _copy(rows: list[BulletinAlert]) -> tuple[str, str]:
-    """Write today's title and body for a message.
+def _places(account: Account, rows: list[BulletinAlert]) -> list[PlaceAlert]:
+    """Rebuild the places a message is for, from the account's places now.
+
+    Each day's places are built as a send builds them: the account's pins
+    with that day's trips folded in (``places_on``). Each row joins the
+    place covering its region that day, one ``PlaceAlert`` per place, as
+    ``alerts._place_alerts`` groups a send; a region no current place
+    covers is a place of its own, named by the region. The level each is
+    ordered by is the state the row recorded when it went; a state stored
+    under another version, or none, counts as unrated.
 
     Args:
+        account: The recipient, with ``user`` loaded.
+        rows: The message's rows, with ``bulletin`` and ``region`` loaded.
+
+    Returns:
+        The places, at least one.
+
+    """
+    pins = account_places(account.user)
+    by_day: dict[datetime.date, list[AlertPlace]] = {}
+    grouped: dict[tuple[datetime.date, str], tuple[AlertPlace, list[BulletinAlert]]]
+    grouped = {}
+    for row in rows:
+        day = row.target_date
+        if day not in by_day:
+            by_day[day] = places_on(pins, trip_places(account.user, day))
+        place = next(
+            (p for p in by_day[day] if row.region_id in {r.pk for r in p.covered}),
+            AlertPlace(region=row.region),
+        )
+        grouped.setdefault((day, place.key), (place, []))[1].append(row)
+    alerts: list[PlaceAlert] = []
+    for (day, _key), (place, members) in grouped.items():
+        first = members[0]
+        alerts.append(
+            PlaceAlert(
+                region_id=first.region.region_id,
+                label=place.label,
+                target_date=day,
+                kind="update" if first.kind == BulletinAlert.Kind.UPDATE else "new",
+                change=summarise_change(
+                    None,
+                    BulletinState.from_json(first.state) or BulletinState(rating=""),
+                ),
+                releases=tuple(
+                    Release(source=r.bulletin.source, issued_at=r.bulletin.issued_at)
+                    for r in members
+                    if r.bulletin is not None
+                ),
+                on_trip=bool(place.trip_url),
+            )
+        )
+    return alerts
+
+
+def _copy(
+    account: Account, rows: list[BulletinAlert]
+) -> tuple[dict[str, str], tuple[str, str]]:
+    """Write today's push and email copy for a message.
+
+    Args:
+        account: The recipient, with ``user`` loaded.
         rows: The message's rows (``_message_rows``).
 
     Returns:
+        The push's ``{title, body, url}`` payload, with ``body_lead`` and
+        ``issued_at`` when the body names a time, and the email's
         ``(title, body)`` from ``cold_copy``.
 
     """
+    title, body, lead, issued_at = push_copy(_places(account, rows))
+    push = {"title": title, "body": body, "url": rows[0].url}
+    if issued_at:
+        push |= {"body_lead": lead, "issued_at": issued_at}
     releases = [
         Release(source=r.bulletin.source, issued_at=r.bulletin.issued_at)
         for r in rows
         if r.bulletin is not None
     ]
-    return cold_copy(releases)
+    return push, cold_copy(releases)
 
 
 def _delivery(rows: list[BulletinAlert], now: datetime.datetime) -> Delivery:
@@ -280,11 +361,11 @@ class Command(RegisteredCommand):
         devices = list(account.push_subscriptions.active())
         use_push, use_email = CHANNELS[channel] if channel else (True, None)
         rows = _message_rows(last)
-        title, body = _copy(rows)
+        push, email = _copy(account, rows)
         now = timezone.now()
         delivery = _delivery(rows, now)
         if verbosity >= 1:
-            self._report(account, last, (title, body), channel, commit, len(devices))
+            self._report(account, last, push, email, channel, commit, len(devices))
             self._report_delivery(delivery, now)
         ended = delivery.expired(now)
         self.tally("refused_ended", int(ended))
@@ -303,16 +384,15 @@ class Command(RegisteredCommand):
             self.tally("would_push", len(devices) if use_push else 0)
             self.tally("would_email", int(use_email and _can_email(account)))
             return
-        payload = {"title": title, "body": body, "url": last.url}
         pushed, trusted, push_failed = (
-            self._push(devices, payload, delivery, verbosity) if use_push else (0, 0, 0)
+            self._push(devices, push, delivery, verbosity) if use_push else (0, 0, 0)
         )
         if use_email is None:
             use_email = account.alert_email == Account.AlertEmail.ALWAYS or (
                 account.alert_email == Account.AlertEmail.FALLBACK and not trusted
             )
         emailed, email_failed = (
-            self._email(account, payload, channel is not None, verbosity)
+            self._email(account, (*email, last.url), channel is not None, verbosity)
             if use_email
             else (0, 0)
         )
@@ -330,7 +410,8 @@ class Command(RegisteredCommand):
         self,
         account: Account,
         last: BulletinAlert,
-        copy: tuple[str, str],
+        push: dict[str, str],
+        email_copy: tuple[str, str],
         channel: str | None,
         commit: bool,
         devices: int,
@@ -340,7 +421,8 @@ class Command(RegisteredCommand):
         Args:
             account: The recipient.
             last: The newest delivered row of the message.
-            copy: The ``(title, body)`` a resend sends.
+            push: The push payload a resend sends.
+            email_copy: The email's ``(title, body)``.
             channel: A ``CHANNELS`` key, or None to follow the account.
             commit: Whether this run sends.
             devices: The account's active push devices.
@@ -354,8 +436,10 @@ class Command(RegisteredCommand):
             else "not possible (unverified or no address)"
         )
         self.stdout.write(f"{mode}Last alert to account {account.pk}, sent {sent}")
-        self.stdout.write(f"  {copy[0]}")
-        self.stdout.write(f"  {copy[1]}")
+        self.stdout.write(f"  push: {push['title']}")
+        self.stdout.write(f"        {push['body']}")
+        self.stdout.write(f"  email: {email_copy[0]}")
+        self.stdout.write(f"         {email_copy[1]}")
         self.stdout.write(
             f"  went by push={last.sent_push} email={last.sent_email}; "
             f"{devices} active device(s); email {email}"
@@ -423,13 +507,17 @@ class Command(RegisteredCommand):
         return accepted, trusted, len(devices) - accepted
 
     def _email(
-        self, account: Account, payload: dict[str, str], force: bool, verbosity: int
+        self,
+        account: Account,
+        email: tuple[str, str, str],
+        force: bool,
+        verbosity: int,
     ) -> tuple[int, int]:
         """Email the message; return (sent, failed) as 0 or 1 each.
 
         Args:
             account: The recipient, with ``user`` loaded.
-            payload: The ``{title, body, url}`` to send.
+            email: The ``(title, body, url)`` to send.
             force: Override the account's ``alert_email`` (``--channel``).
             verbosity: The run's ``--verbosity``.
 
@@ -438,9 +526,7 @@ class Command(RegisteredCommand):
 
         """
         try:
-            ok = send_alert_email(
-                account, payload["title"], payload["body"], payload["url"], force=force
-            )
+            ok = send_alert_email(account, *email, force=force)
         except Exception:
             logger.exception("Resend email to account %s raised", account.pk)
             ok = False

@@ -2,7 +2,7 @@
 name: alerts
 description: Bulletin alerts — send_bulletin_alerts, BulletinAlert, notify_when, trip_places, the Today page /today/, today_target, bulletin_alerts flag
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-11-23
 ---
 
 # Bulletin alerts
@@ -87,17 +87,27 @@ admin rather than in code. The scheduled sender is behind the
   (Hugo, 2026-11-16, after SLF's unscheduled morning update went untold).
   A reissue a reader could not tell apart (same fingerprint) never sends,
   and neither does one whose logged state can no longer be read.
-- **Cold (Hugo, 2026-11-12).** Every alert reads the same, whatever
-  fired: the title "New avalanche bulletin", the body "Bulletin released
-  at 17:00 by SLF." (`release_line`, the bulletins' `source` and
-  `issued_at` in Europe/Zurich). Several providers are joined in a fixed
-  order (SLF, ALBINA, Météo-France); bulletins released at different
-  times drop the time ("Bulletins released by SLF and ALBINA."). A
-  reissue reads the same with its own time. No place, level or count is
-  named. The email carries the same words. The earlier detailed wordings
-  (SNOW-1332's open door, SNOW-1356's level and move, the "Bulletins for
-  your N places" bundle) said too little to act on and too much to
-  ignore; the bundle also miscounted a region followed under two names.
+- **The push names the day and the places (Hugo, 2026-11-22, SNOW-1550).**
+  The title is "Monday's avalanche bulletin", by the earliest day any
+  place in the message is for. The body names two places, then "+N
+  more", then who released them: "Verbier, Val d'Hérens +3 more · SLF,
+  17:00" (`alert_wording.push_copy`). Places are named in `place_order`:
+  a saved trip's day first, then the highest danger, then A–Z. The time
+  is named only for one provider at one time; several providers, or one
+  at several times, name only who ("SLF and Météo-France"). The server
+  writes the time in Europe/Zurich and sends the instant as `issued_at`
+  with the body's `body_lead`; the service worker (`_pushBody`) rewrites
+  it in the phone's own zone, 24-hour. A reissue reads the same with its
+  own time. The danger level stays off the push.
+- **The email is cold (Hugo, 2026-11-12; email only since SNOW-1550).**
+  The subject "New avalanche bulletin" and the body "Bulletin released at
+  17:00 by SLF." (`cold_copy`, `release_line`), until SNOW-1552 redesigns
+  it. The earlier detailed wordings (SNOW-1332's open door, SNOW-1356's
+  level and move, the "Bulletins for your N places" bundle) said too
+  little to act on and too much to ignore.
+- **No places in command output.** `send_bulletin_alerts` prints each
+  message's title, never its body, because the body names a person's
+  places and the output lands in the command register.
 - **The landing page.** Every alert opens the Today page, `/today/`
   (SNOW-1497; `/alerts/<latest day>/` before it), which applies the alert's
   own rule — the next day once any followed place has its bulletin — and
@@ -161,9 +171,13 @@ admin rather than in code. The scheduled sender is behind the
 
 `resend_bulletin_alert --email <address> --commit` sends an account's last
 delivered message again, by its own channels or by `--channel`, without
-touching the send log (SNOW-1493). It sends today's wording, from
-`alert_wording.cold_copy` over the message's bulletins, not the text stored
-when the alert first went (SNOW-1496), and keeps the stored landing url. It runs from the ops tools, so an
+touching the send log (SNOW-1493). It sends today's wording, not the text
+stored when the alert first went (SNOW-1496), and keeps the stored landing
+url. The push copy is built from the account's places **as they are now**
+for each day of the message: its pins with that day's trips folded in, as
+a send builds them; a region no current place covers (a removed favourite,
+a deleted trip) is named by the region (SNOW-1550). The email keeps
+`cold_copy`. It runs from the ops tools, so an
 operator can test delivery or make up for an alert that never showed. See
 [`management-commands.md`](management-commands.md).
 
