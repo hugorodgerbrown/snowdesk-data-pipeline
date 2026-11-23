@@ -2,7 +2,7 @@
 tests/explorer/test_legs.py — the explorer's cut of a day into legs.
 
 ``apps.explorer.services.legs.simplify`` folds the stops in, joins like
-with like, and joins a climb or descent of under 50 m to its neighbour;
+with like, and joins a climb or descent of under 25 m to its neighbour;
 ``timeline`` lays the legs and stops out by the clock.
 """
 
@@ -145,7 +145,7 @@ class TestSimplify:
         assert legs[0]["from"] == 0
 
     def test_a_climb_of_the_minimum_height_is_a_leg(self) -> None:
-        """50 m up is enough to stand alone."""
+        """The minimum height up is enough to stand alone."""
         legs = simplify(
             _rows(
                 ("descent", 0, 400, 600),
@@ -158,7 +158,7 @@ class TestSimplify:
 
     def test_a_joined_pair_goes_the_way_it_went_further(self) -> None:
         """A small descent and a small climb make a climb when up wins."""
-        legs = simplify(_rows(("descent", 0, 30, 60), ("climb", 45, 0, 300)))
+        legs = simplify(_rows(("descent", 0, 15, 60), ("climb", 20, 0, 300)))
 
         assert _kinds(legs) == ["climb"]
 

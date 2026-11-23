@@ -241,7 +241,7 @@ class TestDayBreakdown:
         assert numbers == list(range(1, len(analysis.breakdown) + 1))
 
     def test_the_day_reads_as_lifts_and_runs(self, verbier_gpx: bytes) -> None:
-        """No stops, no climb or descent under 50 m, no two alike side by side."""
+        """No stops, no climb or descent under the minimum, no two alike side by side."""
         analysis = analyse_gpx(verbier_gpx)
 
         kinds = [row["kind"] for row in analysis.breakdown]
@@ -366,7 +366,7 @@ class TestMinLegHeightSetting:
         self, verbier_gpx: bytes, settings: Settings
     ) -> None:
         """Raised, more small climbs and descents join their neighbours."""
-        settings.EXPLORER_MIN_LEG_HEIGHT_M = 50.0
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 25.0
         default = len(analyse_gpx(verbier_gpx).breakdown)
         settings.EXPLORER_MIN_LEG_HEIGHT_M = 200.0
         raised = len(analyse_gpx(verbier_gpx).breakdown)

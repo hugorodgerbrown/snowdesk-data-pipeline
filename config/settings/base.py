@@ -1292,7 +1292,7 @@ EXPLORER_UPLOAD_MAX_BYTES = config(
 # its own on the explorer; a smaller one joins its neighbour
 # (apps.explorer.services.legs.simplify). Hugo, 23 Nov 2026: configurable.
 EXPLORER_MIN_LEG_HEIGHT_M = config(
-    "EXPLORER_MIN_LEG_HEIGHT_M", default=50.0, cast=float
+    "EXPLORER_MIN_LEG_HEIGHT_M", default=25.0, cast=float
 )
 
 # EXPLORER_FIVEBAR_DOMAIN, the explorer's fivebar site, is with FIVEBAR_DOMAIN

@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 #: How far a climb or a descent must go up or down to be a leg of its own,
 #: by default. The explorer passes ``settings.EXPLORER_MIN_LEG_HEIGHT_M``.
-MIN_LEG_HEIGHT_M = 50.0
+MIN_LEG_HEIGHT_M = 25.0
 
 
 def _add(first: float | None, second: float | None) -> float | None:
