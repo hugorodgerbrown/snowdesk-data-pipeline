@@ -24,8 +24,8 @@ from apps.explorer import views
 urlpatterns: list[URLPattern | URLResolver] = [
     path("", views.landing, name="landing"),
     path("partials/upload/", views.upload, name="upload"),
-    # SNOW-1545: the example day, drawn as an upload is.
-    path("partials/example/", views.example, name="example"),
+    # SNOW-1555: the example day, downloaded for the visitor to drop.
+    path("example/verbier-ski-day.gpx", views.example_download, name="example"),
     path("go/map/", views.go_to_snowdesk, name="go_to_snowdesk"),
     # SNOW-1542: the result's "Open this route in Snowdesk", a plain form
     # POST (not a fragment), so not under partials/.

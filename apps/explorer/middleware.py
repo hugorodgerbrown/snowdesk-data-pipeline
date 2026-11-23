@@ -14,6 +14,11 @@ we do not choose; when that host was the explorer's, the probe resolved
 against the explorer's routes, got a 404, and release 78's production deploy
 never went live.
 
+``EXPLORER_AT_PATH`` is the path form, for staging, which has no explorer
+host: on any host, a request for ``/gpx`` or under ``/gpx/`` gets
+``apps.explorer.prefixed_urls``, the same routes mounted under that path.
+Off, the default here and in production, it routes nothing.
+
 It sits before ``CommonMiddleware`` in ``MIDDLEWARE``: that is the first
 middleware that does URL-dependent work (the ``APPEND_SLASH`` check reads
 ``request.urlconf``), so the swap has to have happened by then. See
@@ -32,6 +37,10 @@ from django.http.request import split_domain_port
 logger = logging.getLogger(__name__)
 
 EXPLORER_URLCONF = "apps.explorer.urls"
+EXPLORER_PREFIXED_URLCONF = "apps.explorer.prefixed_urls"
+
+# The segment the explorer is mounted under when EXPLORER_AT_PATH is on.
+EXPLORER_PATH = "gpx"
 
 
 def is_explorer_host(request: HttpRequest) -> bool:
@@ -56,8 +65,28 @@ def is_explorer_host(request: HttpRequest) -> bool:
     return domain == explorer_host
 
 
+def is_explorer_path(request: HttpRequest) -> bool:
+    """Return whether ``request`` is for the explorer's path, ``/gpx/``.
+
+    Matches the bare ``/gpx`` (which ``APPEND_SLASH`` then redirects to
+    ``/gpx/``) and every path under ``/gpx/``, and nothing else: ``/gpxfoo``
+    is the main site's.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True when ``EXPLORER_AT_PATH`` is on and the path is the explorer's.
+
+    """
+    if not getattr(settings, "EXPLORER_AT_PATH", False):
+        return False
+    path = request.path_info
+    return path == f"/{EXPLORER_PATH}" or path.startswith(f"/{EXPLORER_PATH}/")
+
+
 class ExplorerHostMiddleware:
-    """Serve ``apps.explorer.urls`` on ``EXPLORER_HOST``."""
+    """Serve the explorer on ``EXPLORER_HOST``, or at ``/gpx/`` on staging."""
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         """Keep the next handler in the chain.
@@ -81,8 +110,10 @@ class ExplorerHostMiddleware:
             The response from the rest of the chain.
 
         """
-        if request.path not in settings.HEALTH_CHECK_PATHS and is_explorer_host(
-            request
-        ):
+        if request.path in settings.HEALTH_CHECK_PATHS:
+            return self.get_response(request)
+        if is_explorer_host(request):
             request.urlconf = EXPLORER_URLCONF
+        elif is_explorer_path(request):
+            request.urlconf = EXPLORER_PREFIXED_URLCONF
         return self.get_response(request)

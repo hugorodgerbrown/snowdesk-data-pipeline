@@ -13,9 +13,11 @@ from django.http import HttpRequest, HttpResponse
 from django.test import Client, RequestFactory, override_settings
 
 from apps.explorer.middleware import (
+    EXPLORER_PREFIXED_URLCONF,
     EXPLORER_URLCONF,
     ExplorerHostMiddleware,
     is_explorer_host,
+    is_explorer_path,
 )
 
 _HOSTS = override_settings(
@@ -78,6 +80,27 @@ class TestExplorerHostMiddleware:
 
         assert not hasattr(request, "urlconf")
         assert is_explorer_host(request) is False
+
+    @override_settings(EXPLORER_HOST="", EXPLORER_AT_PATH=True)
+    def test_the_gpx_path_gets_the_prefixed_urlconf(self) -> None:
+        """With EXPLORER_AT_PATH on, /gpx and /gpx/… get the prefixed URL conf."""
+        for path in ("/gpx", "/gpx/", "/gpx/partials/upload/"):
+            request = _run(RequestFactory().get(path))
+
+            assert getattr(request, "urlconf", None) == EXPLORER_PREFIXED_URLCONF, path
+
+    @override_settings(EXPLORER_HOST="", EXPLORER_AT_PATH=True)
+    def test_other_paths_keep_the_root_urlconf(self) -> None:
+        """/gpxfoo, / and the health checks are not the explorer's path."""
+        for path in ("/gpxfoo", "/", *settings.HEALTH_CHECK_PATHS):
+            request = _run(RequestFactory().get(path))
+
+            assert not hasattr(request, "urlconf"), path
+
+    @override_settings(EXPLORER_AT_PATH=False)
+    def test_the_gpx_path_is_off_by_default(self) -> None:
+        """With EXPLORER_AT_PATH off, /gpx/ is not the explorer's."""
+        assert is_explorer_path(RequestFactory().get("/gpx/")) is False
 
     def test_sits_before_common_middleware(self) -> None:
         """The swap happens before the first URL-dependent middleware."""
