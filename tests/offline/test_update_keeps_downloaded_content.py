@@ -52,22 +52,6 @@ _SHELL_KEYS_JS = """async (name) => {
     return (await cache.keys()).map((request) => request.url);
 }"""
 
-# Ask for the update, apply it, and wait until the new worker has finished
-# activating — its ``waitUntil``, carry included, has settled by then.
-_APPLY_UPDATE_JS = """async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    await registration.update();
-    const next = registration.installing || registration.waiting;
-    if (!next) return 'no new worker';
-    const deadline = Date.now() + 60000;
-    while (next.state !== 'activated' && Date.now() < deadline) {
-        if (next.state === 'installed') next.postMessage({ type: 'SKIP_WAITING' });
-        if (next.state === 'redundant') return 'redundant';
-        await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    return next.state;
-}"""
-
 
 @pytest.fixture()
 def subject(django_db_blocker: Any, _load_offline_dataset: None) -> OfflineSubject:
@@ -110,8 +94,7 @@ def test_an_update_keeps_the_downloaded_bulletins_and_sheets(
         "apps.public.context_processors",
     ):
         monkeypatch.setattr(f"{module}.served_cache_version", lambda: new)
-    state = page.evaluate(_APPLY_UPDATE_JS)
-    assert state == "activated", f"The {new} worker ended {state!r}, not activated."
+    offline_map_page.apply_worker_update(new)
 
     names = page.evaluate("() => caches.keys()")
     assert old not in names, (
