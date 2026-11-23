@@ -4,10 +4,18 @@ tests/accounts/services/test_alert_email.py — The bulletin alert email (SNOW-1
 send_alert_email sends from the alerts sender with RFC 8058 one-click
 headers, says whether it sent (SNOW-1362), declines an account that turned
 email off or never verified, and lets an SMTP failure propagate.
+
+SNOW-1552: given rows, the email names the day and every place: its
+subject and preheader, the Snowdesk mark, who released it and when in the
+reader's zone, a chip per place in its EAWS colour, the button to /today/
+and the footer, in both parts; and every message has its own
+``X-Entity-Ref-ID``.
 """
 
 from __future__ import annotations
 
+import datetime
+import re
 import smtplib
 from typing import Any
 from unittest.mock import patch
@@ -19,10 +27,70 @@ from django.core.mail import EmailMultiAlternatives
 from apps.accounts.models import Account
 from apps.accounts.services.alert_email import (
     account_for_unsubscribe,
+    release_lines,
     send_alert_email,
     unsubscribe_token,
 )
+from apps.bulletins.services.alert_wording import PlaceAlert, email_rows
+from apps.bulletins.services.bulletin_change import (
+    BulletinState,
+    ProblemState,
+    summarise_change,
+)
 from tests.factories import AccountFactory
+
+MONDAY = datetime.date(2026, 1, 19)
+# 16:00 in London, 17:00 in the Alps.
+RELEASED = datetime.datetime(2026, 1, 18, 16, 0, tzinfo=datetime.UTC).isoformat()
+WIND = ProblemState("wind_slab", ("N", "NE", "E"), lower=2400, rating="considerable")
+
+
+def _place(
+    label: str, before: str | None, after: str, *problems: ProblemState
+) -> PlaceAlert:
+    """Return one place moving from ``before`` to ``after``."""
+    previous = BulletinState(rating=before) if before is not None else None
+    return PlaceAlert(
+        region_id="CH-4115",
+        label=label,
+        target_date=MONDAY,
+        kind="new",
+        change=summarise_change(
+            previous, BulletinState(rating=after, problems=problems)
+        ),
+    )
+
+
+def two_rows() -> list[dict[str, Any]]:
+    """Return Verbier up to Considerable and Val d'Hérens held at Moderate."""
+    return email_rows(
+        [
+            _place("Val d'Hérens", "moderate", "moderate", WIND),
+            _place("Verbier", "moderate", "considerable", WIND),
+        ]
+    )
+
+
+def send_new(account: Account, **overrides: Any) -> EmailMultiAlternatives:
+    """Send the SNOW-1552 email for two places and return it."""
+    kwargs: dict[str, Any] = {
+        "rows": two_rows(),
+        "subject": "Monday's avalanche bulletin: Verbier, Val d'Hérens",
+        "released_at": RELEASED,
+        "day": "Monday",
+    } | overrides
+    assert send_alert_email(
+        account, "Monday's avalanche bulletin", "SLF", "/today/", **kwargs
+    )
+    message = mail.outbox[-1]
+    assert isinstance(message, EmailMultiAlternatives)
+    return message
+
+
+def html_of(message: EmailMultiAlternatives) -> str:
+    """Return the message's HTML part, a tag's close joined to its text."""
+    html, _ = message.alternatives[0]
+    return re.sub(r'"\s+>', '">', str(html))
 
 
 @pytest.mark.django_db
@@ -128,6 +196,138 @@ class TestSendAlertEmail:
         ):
             send_alert_email(account, "t", "b", "/")
         assert mail.outbox == []
+
+
+@pytest.mark.django_db
+class TestTheEmailNamesEachPlace:
+    """The email names the day and every place (SNOW-1552)."""
+
+    def test_subject_and_preheader(self) -> None:
+        """The subject names the places; the preview leads with the first."""
+        message = send_new(AccountFactory.create(time_zone="Europe/London"))
+        assert message.subject == "Monday's avalanche bulletin: Verbier, Val d'Hérens"
+        assert (
+            "Considerable (3) in Verbier, up from Moderate. "
+            "SLF released it at 16:00." in html_of(message)
+        )
+        assert "display: none" in html_of(message)
+
+    def test_wordmark_and_mark(self, settings: Any) -> None:
+        """The Snowdesk name and the app icon, by an absolute URL."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        html = html_of(send_new(AccountFactory.create()))
+        assert "Snowdesk" in html
+        assert 'src="https://snowdesk.example/static/icons/pwa/icon-192' in html
+
+    def test_release_line_in_a_london_account(self) -> None:
+        """A zone whose clock differs: its time, then the Alps'."""
+        message = send_new(AccountFactory.create(time_zone="Europe/London"))
+        line = "Released by SLF at 16:00 your time (17:00 in the Alps)"
+        assert line in html_of(message)
+        assert line in message.body
+
+    def test_release_line_with_no_zone_is_alps_time(self) -> None:
+        """No zone saved: the Alps' clock only."""
+        message = send_new(AccountFactory.create(time_zone=""))
+        assert "Released by SLF at 17:00 Alps time" in html_of(message)
+        assert "your time" not in html_of(message)
+        assert "SLF released it at 17:00." in html_of(message)
+
+    def test_release_lines(self) -> None:
+        """A zone on the Alps' clock, several times, and no provider."""
+        paris = AccountFactory.create(time_zone="Europe/Paris")
+        assert release_lines(paris, "SLF", RELEASED) == (
+            "Released by SLF at 17:00 your time",
+            "SLF released it at 17:00.",
+        )
+        assert release_lines(paris, "SLF and ALBINA", "") == (
+            "Released by SLF and ALBINA",
+            "Released by SLF and ALBINA.",
+        )
+        assert release_lines(paris, "", RELEASED) == ("", "")
+
+    def test_every_place_has_a_row_with_its_chip(self) -> None:
+        """Each place, its lead problem and move, and a chip in its colour."""
+        message = send_new(AccountFactory.create())
+        html = html_of(message)
+        assert "Verbier" in html and "Val d&#x27;Hérens" in html
+        assert "Wind slab on N, NE, E above 2,400 m" in html
+        assert "up from Moderate" in html and "no change" in html
+        assert 'background: #ff9900; color: #1a1916">3 Considerable' in html
+        assert 'background: #ffff00; color: #1a1916">2 Moderate' in html
+        assert html.index("Verbier") < html.index("Val d&#x27;Hérens")
+
+    @pytest.mark.parametrize(
+        ("rating", "chip"),
+        [
+            ("low", 'background: #ccff66; color: #1a1916">1 Low'),
+            ("high", 'background: #ff0000; color: #ffffff">4 High'),
+            ("very_high", 'background: #820100; color: #ffffff">5 Very high'),
+            ("", 'background: #f5f3ef; color: #6b6860">No rating'),
+        ],
+    )
+    def test_chip_colour_per_level(self, rating: str, chip: str) -> None:
+        """Every level takes the EAWS palette's colour; unrated is neutral."""
+        rows = email_rows([_place("Verbier", None, rating)])
+        assert chip in html_of(send_new(AccountFactory.create(), rows=rows))
+
+    def test_button_opens_today(self, settings: Any) -> None:
+        """The button names the day and opens the Today page."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        message = send_new(AccountFactory.create())
+        html = html_of(message)
+        assert "See Monday's bulletins</a>" in html
+        assert 'href="https://snowdesk.example/today/"' in html
+        assert "Open the bulletin" not in html
+        assert "See Monday's bulletins: https://snowdesk.example/today/" in (
+            message.body
+        )
+
+    def test_footer_keeps_its_three_links(self) -> None:
+        """Change what you get, Stop alert emails, Tell me what you think."""
+        message = send_new(AccountFactory.create())
+        for words in ("Change what you get", "Stop alert emails", "Tell me what"):
+            assert words in html_of(message)
+            assert words in message.body
+        assert "/account/alerts/unsubscribe/" in html_of(message)
+        assert "/feedback/?from=%2Ftoday%2F" in html_of(message)
+
+    def test_every_send_has_its_own_entity_ref(self) -> None:
+        """X-Entity-Ref-ID differs per message, so Gmail never threads them."""
+        account = AccountFactory.create()
+        first = send_new(account)
+        second = send_new(account)
+        assert send_alert_email(account, "t", "b", "/")
+        ids = {m.extra_headers["X-Entity-Ref-ID"] for m in mail.outbox}
+        assert len(ids) == 3
+        assert first.extra_headers["X-Entity-Ref-ID"]
+        assert second.extra_headers["X-Entity-Ref-ID"]
+
+    def test_text_part_carries_the_same_facts(self) -> None:
+        """The plain part: title, release line, each row, the button's link."""
+        body = send_new(AccountFactory.create(time_zone="Europe/London")).body
+        assert body.startswith("Monday's avalanche bulletin\n")
+        assert "Verbier: 3 Considerable" in body
+        assert "Wind slab on N, NE, E above 2,400 m · up from Moderate" in body
+        assert "Val d'Hérens: 2 Moderate" in body
+        assert "Wind slab on N, NE, E above 2,400 m · no change" in body
+        assert "&#x27;" not in body
+
+    def test_no_rows_renders_the_earlier_email(self) -> None:
+        """A task queued before SNOW-1552: title as subject, body, old button."""
+        account = AccountFactory.create()
+        send_alert_email(
+            account,
+            "New avalanche bulletin",
+            "Bulletin released at 17:00 by SLF.",
+            "/today/",
+            subject="ignored",
+        )
+        (message,) = mail.outbox
+        assert message.subject == "New avalanche bulletin"
+        assert "Bulletin released at 17:00 by SLF." in message.body
+        assert isinstance(message, EmailMultiAlternatives)
+        assert "Open the bulletin" in html_of(message)
 
 
 @pytest.mark.django_db
