@@ -703,7 +703,23 @@ class TestGoToSnowdesk:
         send.assert_not_called()
 
 
-EXAMPLE_URL = "/partials/example/"
+EXAMPLE_URL = "/example/verbier-ski-day.gpx"
+
+
+def _download(client: Client, method: str = "get", **extra: str) -> tuple[Any, bytes]:
+    """Fetch the example file, read it and close the response.
+
+    The file is a streamed ``FileResponse``. Django resets the host-routed
+    URL conf only when a streamed response is closed, so a test that left
+    one open would hand the explorer's URL conf to the next test on its
+    worker.
+    """
+    response = getattr(client, method)(EXAMPLE_URL, **extra)
+    body = (
+        b"".join(response.streaming_content) if response.streaming else response.content
+    )
+    response.close()
+    return response, body
 
 
 def _verbier_file() -> SimpleUploadedFile:
@@ -799,94 +815,73 @@ class TestDayBreakdown:
 
 @pytest.mark.django_db
 class TestExample:
-    """SNOW-1545: the landing's "No file? Try a day in Verbier"."""
+    """SNOW-1555: "No file? Download a day in Verbier", saved to upload."""
 
-    def test_the_landing_offers_the_example(self, explorer: Client) -> None:
-        """An htmx button posts to the example fragment, into the result."""
+    def test_the_landing_offers_the_download(self, explorer: Client) -> None:
+        """A plain download link to the example file, not an htmx post."""
         html = explorer.get("/").content.decode()
 
-        button = re.search(r"<button([^>]*)data-explorer-example", html, re.DOTALL)
-        assert button is not None
-        assert f'hx-post="{EXAMPLE_URL}"' in button.group(1)
-        assert 'hx-target="#explorer-result"' in button.group(1)
-        assert "X-CSRFToken" in button.group(1)
-        assert "Try a day in Verbier" in html
+        link = re.search(r"<a([^>]*)data-explorer-example", html, re.DOTALL)
+        assert link is not None
+        assert f'href="{EXAMPLE_URL}"' in link.group(1)
+        assert " download " in f"{link.group(1)} "
+        assert "hx-post" not in link.group(1)
+        assert "Download a day in Verbier" in html
+        assert "then drop it above." in html
 
-    def test_renders_the_verbier_day(self, explorer: Client) -> None:
-        """The result fragment, drawn from the canonical recording."""
-        response = explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true")
+    def test_downloads_the_verbier_day(self, explorer: Client) -> None:
+        """An attachment named for the disk, holding the recording."""
+        response, body = _download(explorer)
 
         assert response.status_code == 200
-        html = response.content.decode()
+        assert response["Content-Type"] == "application/gpx+xml"
+        assert (
+            response["Content-Disposition"]
+            == 'attachment; filename="verbier-ski-day.gpx"'
+        )
+        assert body == views.EXAMPLE_GPX.read_bytes()
+
+    def test_the_downloaded_file_uploads(self, explorer: Client) -> None:
+        """Dropped back on the page, the file draws as any upload does."""
+        _, body = _download(explorer)
+        upload = SimpleUploadedFile("verbier-ski-day.gpx", body)
+        html = _post(explorer, {"gpx": upload}).content.decode()
+
         for marker in _RESULT_MARKERS:
             assert marker in html
         assert "4 lifts ·" in html
-
-    def test_the_example_has_the_3d_switch(
-        self, explorer: Client, settings: Settings
-    ) -> None:
-        """SNOW-1543's switch gets its elevation tiles on the example day too."""
-        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
-        html = explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true").content.decode()
-
-        assert 'id="map-view-toggle"' in html
-        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in html
-
-    def test_its_cta_carries_the_example_over(self, explorer: Client) -> None:
-        """The CTA posts ``?example=1``: the browser holds no file."""
-        html = explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true").content.decode()
-
-        assert 'formaction="/open-in-snowdesk/?example=1"' in html
+        assert 'formaction="/open-in-snowdesk/"' in html
 
     def test_sends_the_example_opened_goal(self, explorer: Client) -> None:
         """``explorer.example_opened`` goes to the explorer's fivebar site."""
         with patch(_SEND) as send:
-            explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true")
+            _download(explorer)
 
         send.assert_called_once()
         assert send.call_args.args[0] == "explorer.example_opened"
         assert send.call_args.kwargs["domain"] == "gpx.snowdesk.info"
 
-    def test_a_plain_request_is_a_400(self, explorer: Client) -> None:
-        """``require_htmx``: no HX-Request header, no fragment."""
-        response = explorer.post(EXAMPLE_URL)
+    def test_a_prefetch_or_head_is_not_counted(self, explorer: Client) -> None:
+        """Only a real GET is the goal."""
+        with patch(_SEND) as send:
+            _download(explorer, HTTP_SEC_PURPOSE="prefetch")
+            _download(explorer, "head")
 
-        assert response.status_code == 400
+        send.assert_not_called()
 
-    def test_a_get_is_refused(self, explorer: Client) -> None:
-        """``require_POST``: the fragment is posted, never fetched."""
-        response = explorer.get(EXAMPLE_URL, HTTP_HX_REQUEST="true")
+    def test_a_post_is_refused(self, explorer: Client) -> None:
+        """``require_safe``: the file is fetched, never posted."""
+        assert explorer.post(EXAMPLE_URL).status_code == 405
 
-        assert response.status_code == 405
+    def test_the_old_fragment_is_gone(self, explorer: Client) -> None:
+        """SNOW-1545's partials/example/ no longer answers."""
+        response = explorer.post("/partials/example/", HTTP_HX_REQUEST="true")
 
-    def test_the_ip_rate_limit_is_a_429(
-        self, explorer: Client, settings: Settings
-    ) -> None:
-        """Past the upload rate, the example is refused too.
+        assert response.status_code == 404
 
-        The analysis is patched to the one result, so eleven posts cost one
-        terrain walk; the clock is frozen mid-minute, as the upload's is.
-        """
-        settings.RATELIMIT_ENABLE = True
-        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
-        with (
-            patch("apps.explorer.views.analyse_gpx", return_value=analysis),
-            freeze_time("2026-11-21 12:00:30+00:00"),
-        ):
-            statuses = [
-                explorer.post(EXAMPLE_URL, HTTP_HX_REQUEST="true").status_code
-                for _ in range(11)
-            ]
-
-        assert statuses == [200] * 10 + [429]
-
-    def test_open_in_snowdesk_holds_the_example(self, explorer: Client) -> None:
-        """``?example=1`` with no file stashes the Verbier day and redirects."""
+    def test_example_param_no_longer_short_circuits(self, explorer: Client) -> None:
+        """``?example=1`` with no file is a missing file, like any other."""
         response = explorer.post(f"{OPEN_URL}?example=1")
 
-        assert response.status_code == 302
-        assert response["Location"] == "https://snowdesk.info/map/?route_upload=1"
-        upload = pending_upload(explorer.session)
-        assert upload is not None
-        assert upload.source_filename == "verbier-lift-served-day.gpx"
-        assert upload.parsed == parse_gpx(views.EXAMPLE_GPX.read_bytes())
+        assert response.status_code == 400
+        assert pending_upload(explorer.session) is None

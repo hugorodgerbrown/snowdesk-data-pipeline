@@ -1,0 +1,63 @@
+# .github/workflows/codeql.yml — CodeQL code scanning on main and weekly
+# (SNOW-1557).
+#
+# This replaces CodeQL's "default setup", which scanned every PR push as
+# well as every push to main. Its three analyses (Python, JavaScript and the
+# workflow files) cost about 5 billed minutes per PR push, about 2,400
+# minutes a month, to report a few minutes early what the main scan reports
+# anyway. Alerts land in Security → Code scanning from the main and weekly
+# runs; a PR no longer waits for, or pays for, a scan of its own.
+#
+# Default setup must be switched off in Settings → Code security for this
+# workflow's results to be accepted: GitHub rejects advanced-setup uploads
+# while default setup is on. CodeQL is not a required check in either
+# ruleset, so nothing waits on it.
+#
+# No build step: all three languages analyse from source (build-mode none).
+
+name: CodeQL
+
+on:
+  push:
+    branches:
+      - main
+
+  schedule:
+    - cron: "0 4 * * 1" # Mondays 04:00 UTC, ahead of the other Monday crons
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyse
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: /language:${{ matrix.language }}

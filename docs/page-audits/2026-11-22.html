@@ -1,0 +1,463 @@
+<title>Snowdesk page audit — 22 November 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+:root {
+  --ground:      #F4F6F8;
+  --card:        #FFFFFF;
+  --card-sunk:   #EDF1F4;
+  --text-1:      #0F1519;
+  --text-2:      #48545E;
+  --text-3:      #7A8792;
+  --border:      #DDE3E8;
+  --border-soft: #E9EEF1;
+  --accent:      #0B6273;
+  --accent-soft: #E2F0F3;
+  --sev-broken:  #A32E27;
+  --sev-broken-bg: #F8EAE9;
+  --sev-orphan:  #8A6210;
+  --sev-orphan-bg: #F8F0DF;
+  --sev-thin:    #0B6273;
+  --sev-thin-bg: #E2F0F3;
+  --ok:          #2E6B4F;
+  --ok-bg:       #E4F0EA;
+  --new:         #5B4B9E;
+  --new-bg:      #ECE9F6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:      #0C1013;
+    --card:        #141A1F;
+    --card-sunk:   #10161A;
+    --text-1:      #E7EDF1;
+    --text-2:      #A0ABB5;
+    --text-3:      #6B7781;
+    --border:      #222A31;
+    --border-soft: #1B2229;
+    --accent:      #4FC6DC;
+    --accent-soft: #0E2A31;
+    --sev-broken:  #EC7B72;
+    --sev-broken-bg: #2A1614;
+    --sev-orphan:  #DDA544;
+    --sev-orphan-bg: #271D0D;
+    --sev-thin:    #4FC6DC;
+    --sev-thin-bg: #0E2A31;
+    --ok:          #6FBF95;
+    --ok-bg:       #12241B;
+    --new:         #A99AE0;
+    --new-bg:      #1C1830;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground:      #0C1013;
+  --card:        #141A1F;
+  --card-sunk:   #10161A;
+  --text-1:      #E7EDF1;
+  --text-2:      #A0ABB5;
+  --text-3:      #6B7781;
+  --border:      #222A31;
+  --border-soft: #1B2229;
+  --accent:      #4FC6DC;
+  --accent-soft: #0E2A31;
+  --sev-broken:  #EC7B72;
+  --sev-broken-bg: #2A1614;
+  --sev-orphan:  #DDA544;
+  --sev-orphan-bg: #271D0D;
+  --sev-thin:    #4FC6DC;
+  --sev-thin-bg: #0E2A31;
+  --ok:          #6FBF95;
+  --ok-bg:       #12241B;
+  --new:         #A99AE0;
+  --new-bg:      #1C1830;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text-1);
+  font-family: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 61rem; margin: 0 auto; padding: 0 1.5rem 6rem; }
+.col { max-width: 43rem; }
+
+.eyebrow {
+  font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+  margin: 0;
+}
+
+.masthead { padding: 4.5rem 0 2.5rem; border-bottom: 1px solid var(--border); }
+.masthead h1 {
+  font-size: clamp(2rem, 5vw, 2.9rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  text-wrap: balance;
+  margin: 0.75rem 0 0;
+  max-width: 20ch;
+}
+.standfirst {
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--text-2);
+  margin: 1.25rem 0 0;
+  max-width: 52ch;
+}
+.masthead-meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin-top: 2rem; }
+.masthead-meta p { margin: 0; }
+
+section { padding-top: 3.5rem; }
+section > .eyebrow { margin-bottom: 0.6rem; }
+
+h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  margin: 0 0 1rem;
+  text-wrap: balance;
+}
+h3 { font-size: 1.0625rem; line-height: 1.35; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0 0 1rem; }
+p:last-child { margin-bottom: 0; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+code, .mono { font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875em; }
+code {
+  background: var(--card-sunk);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  padding: 0.08em 0.34em;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+strong { font-weight: 600; color: var(--text-1); }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 2rem 0 0;
+}
+.metric { background: var(--card); padding: 1.05rem 1.15rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.metric .figure {
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+}
+.metric .label { font-size: 0.8125rem; line-height: 1.35; color: var(--text-3); }
+
+.table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 46rem; font-size: 0.875rem; }
+thead th {
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+  text-align: left;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+tbody td { padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-soft); vertical-align: top; color: var(--text-2); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody td:first-child {
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+td.num { font-family: 'DM Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+.pill {
+  display: inline-block;
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.pill-broken { background: var(--sev-broken-bg); color: var(--sev-broken); }
+.pill-orphan { background: var(--sev-orphan-bg); color: var(--sev-orphan); }
+.pill-thin   { background: var(--sev-thin-bg);   color: var(--sev-thin); }
+.pill-ok     { background: var(--ok-bg);         color: var(--ok); }
+.pill-gone   { background: var(--card-sunk);     color: var(--text-3); }
+.pill-new    { background: var(--new-bg);        color: var(--new); }
+
+.findings { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.75rem; }
+.finding {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--stripe, var(--text-3));
+  border-radius: 0 10px 10px 0;
+  padding: 1.25rem 1.4rem;
+}
+.finding.broken { --stripe: var(--sev-broken); }
+.finding.orphan { --stripe: var(--sev-orphan); }
+.finding.thin   { --stripe: var(--sev-thin); }
+.finding.done   { --stripe: var(--ok); }
+.finding.newwork { --stripe: var(--new); }
+
+.finding-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 0.75rem; margin-bottom: 0.7rem; }
+.finding-head .ref { font-family: 'DM Mono', ui-monospace, monospace; font-size: 0.75rem; color: var(--text-3); letter-spacing: 0.02em; }
+.finding p { font-size: 0.9375rem; color: var(--text-2); }
+
+.evidence {
+  margin: 0.9rem 0 0;
+  padding: 0.75rem 0.95rem;
+  background: var(--card-sunk);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-2);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.evidence li { padding-left: 1.1rem; position: relative; }
+.evidence li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: 5px; height: 1px; background: var(--text-3); }
+.evidence .k { font-family: 'DM Mono', ui-monospace, monospace; font-size: 0.9em; color: var(--text-1); }
+
+.statement {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  padding: 1.5rem 1.6rem;
+  margin-top: 1.75rem;
+}
+.statement p { font-size: 1.0625rem; line-height: 1.55; color: var(--text-1); }
+.statement p + p { color: var(--text-2); font-size: 0.9375rem; }
+
+.qgroups { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.75rem; }
+.qgroup { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.35rem 1.5rem; }
+.qgroup h3 { margin-bottom: 0.65rem; }
+.qgroup p { font-size: 0.9375rem; color: var(--text-2); }
+
+.note { border-left: 2px solid var(--border); padding-left: 1rem; color: var(--text-3); font-size: 0.875rem; margin-top: 1.5rem; }
+
+@media (prefers-reduced-motion: no-preference) { a { transition: color 120ms ease; } }
+</style>
+
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Page audit · 15 – 22 November · 22 November 2026</p>
+    <h1>The connector is named at last, and the GPX Explorer arrives promising to store nothing</h1>
+    <p class="standfirst">
+      87 commits, 800 files since the 15 November audit. The homepage and Help now say how to use Snowdesk in Claude.
+      Slope help now covers the Alps. A second public site, the GPX Explorer at gpx.snowdesk.info, shipped in a day. Its
+      privacy section says nothing is stored, but one button on it now stores the parsed route.
+    </p>
+    <div class="masthead-meta">
+      <p class="eyebrow">Baseline <span class="mono">a83fc1d</span> (15 Nov) → now <span class="mono">9500dfa</span></p>
+      <p class="eyebrow">87 commits · 800 files</p>
+    </div>
+  </header>
+
+  <section>
+    <p class="eyebrow">The short version</p>
+    <h2>Two closures, one privacy claim the code has overtaken, and a new site nothing links to.</h2>
+    <div class="col">
+      <p>
+        Two tracked findings closed. The Claude connector, unnamed on any public page since the OAuth server shipped in
+        September, now has a full-width "Ask Claude" card on the homepage and a Help topic, "Use Snowdesk in Claude", that
+        gives the connector address (#1630). Slope help no longer stops at the Swiss border. It now says the layer covers
+        the Alps (SNOW-1459). 3D is partly covered: Help's map topic now mentions "a switch to a 3D view", and the map's
+        help mode explains the button. There is still no Help topic for 3D.
+      </p>
+      <p>
+        The new finding that matters is on the Privacy page. §2h (Version 1.6, effective 21 November) says that nothing
+        from a GPX Explorer upload is stored: "not the file, not the route, and no record of it in our database". That
+        was true of SNOW-1540 as scoped. The same evening SNOW-1542 added "Open this route in Snowdesk", which keeps the
+        parsed track in the visitor's server-side session until they save it. The Explorer itself has no inbound link
+        from snowdesk.info. That was in its scope, but it means the Help, Terms and footer say nothing about it. The Terms
+        are still Version 1.2, and three things now sit outside them: alerts, Claude creating and changing trips, and the
+        Explorer.
+      </p>
+    </div>
+    <div class="metrics">
+      <div class="metric"><span class="figure">2</span><span class="label">tracked findings closed (connector, slope border)</span></div>
+      <div class="metric"><span class="figure">1</span><span class="label">privacy claim contradicted by code (Explorer §2h)</span></div>
+      <div class="metric"><span class="figure">0</span><span class="label">links from snowdesk.info to the GPX Explorer</span></div>
+      <div class="metric"><span class="figure">0</span><span class="label">inbound links to the public explainers (6 pages), for another week</span></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Closed</p>
+    <h2>Fixed since 15 November</h2>
+    <div class="findings">
+      <article class="finding done">
+        <div class="finding-head"><span class="ref">Connector</span><h3>The Claude connector is named on the homepage and in Help</h3><span class="pill pill-ok">#1630 · no ticket</span></div>
+        <ul class="evidence">
+          <li><span class="k">home.html:255-296</span> (<code>data-testid="home-feature-mcp"</code>): an "Ask Claude" card, "Snowdesk in your AI assistant", that links to <code>{% url 'public:help' %}#help-topic-claude</code>. The only conditionals in that part of the template are <code>daily_read</code> (line 86) and <code>show_3d</code> (line 92), and both close before the features grid, so every visitor sees the card.</li>
+          <li><span class="k">help.html:229-231</span> includes <span class="k">help/_topic_claude.html</span>. That topic gives the connector address, built from <code>SITE_BASE_URL</code> and <code>api:mcp:endpoint</code>, says an account with a confirmed address is needed, and points to "Connected apps" in settings for disconnecting.</li>
+          <li>This finding had been open since the 27 September audit. It is also in <code>origin/release</code> (v78).</li>
+        </ul>
+      </article>
+      <article class="finding done">
+        <div class="finding-head"><span class="ref">Slope</span><h3>Slope help covers the Alps, not only Switzerland</h3><span class="pill pill-ok">SNOW-1459 · Done</span></div>
+        <ul class="evidence">
+          <li><span class="k">_topic_slope.html:121-122</span>: "It covers the Alps: Switzerland and Liechtenstein, and beyond them Austria, Italy, France and the Bavarian Alps." A grep for "Swiss border" over <code>apps/public/templates/public/help/</code> returns nothing.</li>
+          <li><span class="k">compare.html:537</span> was changed to match ("a slope-angle layer across the Alps"). The Colophon carries the attribution for the surveys outside Switzerland.</li>
+          <li>Last week this was "accurate but likely to be misread". The map and the copy now agree.</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">New</p>
+    <h2>What the audit didn't anticipate</h2>
+    <div class="findings">
+      <article class="finding broken">
+        <div class="finding-head"><span class="ref">N22</span><h3>Privacy says the GPX Explorer stores nothing; "Open in Snowdesk" stores the route in the session</h3><span class="pill pill-broken">No ticket found</span></div>
+        <p>
+          The Privacy page promises more than the code now does. SNOW-1540's scope said "Nothing is stored", and that line
+          went into Privacy almost word for word. SNOW-1542 merged the same evening and added the one exception, but the
+          Privacy text was never changed to mention it.
+        </p>
+        <ul class="evidence">
+          <li><span class="k">privacy.html:154-162</span> (§2h): "Nothing from it is stored: not the file, not the route, and no record of it in our database." The template comment above it says "apps/explorer saves nothing".</li>
+          <li><span class="k">apps/routes/services/pending_uploads.py:234</span> writes the parsed track to <code>session["route_upload"]</code> when the visitor presses "Open this route in Snowdesk" (<code>apps/explorer/views.py</code> <code>open_in_snowdesk</code>). No <code>SESSION_ENGINE</code> is set in <code>config/settings/</code>, so Django's default database session backend holds it in <code>django_session</code> until Save, sign-out or <code>clearsessions</code>.</li>
+          <li>The decision record <span class="k">a-pending-upload-lives-in-the-session.md</span> names this as the exception ("SNOW-1542's 'Open this route in Snowdesk' is the one exception"), so the code is deliberate. Only the public text is behind.</li>
+          <li>§8 (Cookies) also does not say that the session cookie is now shared with gpx.snowdesk.info (<code>SESSION_COOKIE_DOMAIN</code>, SNOW-1541). This is a smaller point and is for Hugo to judge.</li>
+        </ul>
+      </article>
+      <article class="finding orphan">
+        <div class="finding-head"><span class="ref">N23</span><h3>GPX Explorer: a second public site, unlinked from the first</h3><span class="pill pill-orphan">SNOW-1540 · 1541 · 1542 · 1543 · 1545 · Done</span></div>
+        <p>
+          gpx.snowdesk.info is <code>apps/explorer</code>, routed by host (<span class="k">the-explorer-is-a-host-routed-app.md</span>).
+          It has a landing page with a drop zone, an example day in Verbier, lift, climb, descent and stop legs, a 3D view,
+          a shared sign-in, and "Open this route in Snowdesk". It has page metadata, its own fivebar site and a Privacy section.
+        </p>
+        <ul class="evidence">
+          <li><strong>Inbound:</strong> no link from snowdesk.info. Every grep hit for "explorer" or "gpx.snowdesk" in <code>templates/</code>, <code>apps/*/templates</code> and <code>static/js</code> outside <code>templates/explorer/</code> is a comment or the <code>explorer=True</code> nav mode. Help has no topic on it. SNOW-1540's user scope chose this ("Not changing: Snowdesk itself… apart from the new privacy-policy section"), so this is an orphan by design and not an oversight.</li>
+          <li><strong>Outbound:</strong> the wordmark and a card link to <code>/map/</code>, and the footer links to Privacy §2h (<code>templates/explorer/base.html:67</code>). Nothing links to the Terms of Service, which do not mention the Explorer.</li>
+          <li><strong>Live?</strong> The decision record says release 78's production deploy never went live: Render's health probe resolved against the Explorer's URL conf and got a 404. The fix (#1689) is on <code>main</code> only. Production state cannot be checked from code. SNOW-1554 (In Review in Linear, not on <code>main</code>) would serve it at <code>/gpx/</code> on staging.</li>
+        </ul>
+      </article>
+      <article class="finding thin">
+        <div class="finding-head"><span class="ref">N24</span><h3>Claude can now book and change trips; the public copy describes only questions</h3><span class="pill pill-thin">SNOW-1512 · Done</span></div>
+        <p>
+          SNOW-1512 added <code>find_trip_options</code>, <code>create_trip</code>, <code>update_trip</code> and <code>my_trips</code> to the public MCP
+          server, behind a new <code>trips</code> scope. The consent page names the permission (<span class="k">mcp_auth/authorize.html:85-86</span>,
+          <code>data-testid="oauth-trips-permission"</code>), so a reader is told when they connect. The homepage card and
+          <span class="k">_topic_claude.html</span> describe only asking about conditions ("ask Claude about conditions in your own words"), and
+          neither mentions trips. The Terms do not cover changes an assistant makes to your account. Privacy mentions Claude only as
+          a place where the danger map is shown (<code>privacy.html:342, 350</code>).
+        </p>
+      </article>
+      <article class="finding newwork">
+        <div class="finding-head"><span class="ref">N25</span><h3>A first visit to the map lands on help mode, and the layers demo loses its last link</h3><span class="pill pill-new">#1648 · no ticket</span></div>
+        <p>
+          <span class="k">a-first-visit-lands-on-help-mode.md</span>: the "Explore Snowdesk" card is gone. A first visit opens help mode, which names
+          every control, and the "?" menu has one demo entry, "Show me the panels". The example-route walkthrough is now reached from that
+          menu, and only "while an example is set". This changes last week's "example-route onboarding in production" row: a missing
+          example now hides one row of a menu, not half of the first screen. The decision itself records that the exploded-layers explainer
+          at <code>/map/?layers=exploded</code> now has no link from the map, so it joins the unlinked surfaces.
+        </p>
+      </article>
+      <article class="finding newwork">
+        <div class="finding-head"><span class="ref">N26</span><h3>Other public changes this week, checked and not tracked</h3><span class="pill pill-new">several</span></div>
+        <p>
+          The homepage now opens with a daily read, a 14-day danger and new-snow chart (SNOW-1526, <code>_daily_read.html</code>). Phone readers get a
+          one-line install nudge under region alerts on an iPhone and after a new pin or trip (SNOW-1513, <code>_pwa_install_nudge.html</code>).
+          2026/27 SLF bulletins link to White Risk instead of a dead PDF (SNOW-1527). Routes can be trimmed at either end, and a recorded route
+          shows lift rides, stops and moving time (SNOW-1536, 994, 1537). Help's map topic was rewritten for the new Saved roundels, and topics
+          were renamed to match the map (Places, Observations, Downloads; SNOW-1522). Météo-France 2025/26 bulletins were reloaded from the
+          archive (SNOW-1538, 1539). Each was checked against its template, and each has Help or in-page copy that matches.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Unchanged</p>
+    <h2>Re-verified against <span class="mono">9500dfa</span></h2>
+    <div class="table-scroll" style="margin-top:1.75rem">
+      <table>
+        <thead><tr><th>Finding</th><th>Re-verified state</th><th>Ticket</th></tr></thead>
+        <tbody>
+          <tr><td>Public explainers unreachable</td><td>Still six pages in <code>docs/explainers/</code>. A grep for <code>explainers</code> over <code>templates</code>, <code>apps/*/templates</code> and <code>static/js</code> returns nothing. The new Claude card shows a full-width homepage card can be added without the footer.</td><td>SNOW-977 (Duplicate, carried forward)</td></tr>
+          <tr><td><code>/compare/</code> orphan</td><td>No <code>{% url 'public:compare' %}</code> or literal href anywhere. Still in the sitemap (<code>sitemaps.py:419</code>). It was edited twice this week (slope coverage, sub-level dots), so it is maintained but still unreachable.</td><td><span class="pill pill-orphan">No ticket</span></td></tr>
+          <tr><td>N17 · Terms predate alerts and feedback</td><td><code>terms_of_service.html:37</code> still says "Effective 8 September 2026 · Version 1.2". It was last touched on 14 November, and that change was not to the clauses. The gap has grown: Claude writing trips (N24) and the Explorer (N23) are not covered either.</td><td><span class="pill pill-thin">No ticket found</span></td></tr>
+          <tr><td>N15 · 3D has no Help topic</td><td>Partly addressed. <code>_topic_map.html:37</code> now mentions "a switch to a 3D view", and help mode explains the button (<code>_map_help_mode.html:218</code>, "Tap 3D or tilt with two fingers…"). There is still no topic on what 3D shows or the device test, and the Explorer now has 3D too.</td><td><span class="pill pill-orphan">No ticket</span></td></tr>
+          <tr><td>Footer at five-link ceiling</td><td><code>_site_footer_links.html</code>: Help, Feedback, Terms, Privacy, Colophon. Unchanged.</td><td>—</td></tr>
+          <tr><td>C2 · <code>/examples/</code> orphaned</td><td>No template links <code>examples_random</code> or <code>examples_category</code>.</td><td>SNOW-678 (Canceled, carried forward)</td></tr>
+          <tr><td>C3 · no regions index</td><td>No template links one. <code>/resorts/</code> now lists resorts outside Switzerland (SNOW-1509), and regions still have no equivalent.</td><td>SNOW-674 (Canceled, carried forward)</td></tr>
+          <tr><td>Bulletin guide worked examples SLF-only</td><td><code>bulletin-guide.md:10</code> unchanged ("The examples below are drawn from SLF bulletins"). <code>last-reviewed</code> is still 2026-11-01.</td><td><span class="pill pill-orphan">No ticket</span></td></tr>
+          <tr><td>Example-route onboarding in production</td><td>Changed character (N25): it is now one row in the "?" menu's demo card. Whether production has an example set still cannot be checked from code.</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Linear was consulted after the code checks. SNOW-1540 (Done) confirms that the missing link from snowdesk.info and the "nothing is stored" line were both in its user scope. SNOW-1541, 1542, 1543, 1545 and 1459 are Done, which matches the code. SNOW-1554 is In Review. Searches for "terms" and "3D help" found no ticket for N17 or N15. SNOW-977, 674 and 678 are carried forward and were not re-checked.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Consequences</p>
+    <h2>What this week changes</h2>
+    <div class="qgroups">
+      <div class="qgroup">
+        <h3>A "Not changing" line became public copy, then stopped being true</h3>
+        <p>SNOW-1540 was split from SNOW-1542 so the first could ship alone. Its scope line "Nothing is stored" went into Privacy §2h. SNOW-1542 then did store something, and its scope had no Privacy item because the section was already written. Neither ticket can see the gap from inside itself. The policy was written to the first ticket's scope, and nothing passed the second ticket's change back to it. Any future Explorer ticket that keeps data (the deferred "Fly this route", SNOW-1544, does not) will meet the same gap.</p>
+      </div>
+      <div class="qgroup">
+        <h3>The Terms gap is now three features wide</h3>
+        <p>Last week the Terms missed alerts and feedback. This week an assistant can create and change trips in a reader's account, and a second site takes uploads. Privacy has been revised three times in two weeks (1.4 → 1.6). The Terms have not been revised since September. Any one of these could wait for a general liability clause, but together they make a revision of the Terms more pressing.</p>
+      </div>
+      <div class="qgroup">
+        <h3>The connector closure shows where the remaining orphans can go</h3>
+        <p>Last week's recommendation 3 was to find a home other than the footer for the orphans. The Claude card does that: it is a homepage card that leads to a Help anchor. The explainers and <code>/compare/</code> could take the same shape, and so could the Explorer, if Hugo now wants snowdesk.info to point to it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Recommendation</p>
+    <h2>What I'd do next</h2>
+    <div class="col">
+      <p><strong>1. Correct Privacy §2h</strong> so it says that "Open this route in Snowdesk" holds the parsed route in your session until you save it. This should land before the Explorer is live in production, because it is the only claim in this audit that the code now contradicts.</p>
+      <p><strong>2. Bring the Terms in line</strong> with alerts, feedback, assistant-made changes to trips and the Explorer. This is carried from last week, and the list is longer.</p>
+      <p><strong>3. Say in the Claude topic that it can plan and change trips</strong>, and what the trips permission allows, so the Help page matches what the consent page asks for.</p>
+      <p><strong>4. Decide whether snowdesk.info links to the Explorer.</strong> If it should, the Claude card is the pattern to follow, and the same decision covers the explainers and <code>/compare/</code>.</p>
+      <p><strong>5. Finish 3D in Help and replace the SLF-only worked examples</strong> in the bulletin guide. Both are carried forward.</p>
+    </div>
+    <p class="note">
+      Re-verified against <span class="mono">9500dfa</span> on 22 November 2026. Nothing was changed, and no tickets were created or edited.
+      This run read templates and settings, not rendered pages. It did not check the Explorer, the homepage daily read or the first-visit help mode in a running app, and it could not see Render's production state.
+    </p>
+  </section>
+
+</div>

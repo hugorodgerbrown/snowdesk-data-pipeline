@@ -327,9 +327,10 @@ settings.EXPLORER_FIVEBAR_DOMAIN)`; `send`'s `domain` defaults to
   its 302 to Snowdesk's map; and from `go_to_snowdesk` (`/go/map/`), which
   the result no longer links to, before its own 302. A prefetch of
   `/go/map/` is not counted;
-* `explorer.example_opened` — from `apps.explorer.views.example`
-  (SNOW-1545: "No file? Try a day in Verbier"), when the example day
-  drew.
+* `explorer.example_opened` — from `apps.explorer.views.example_download`
+  (SNOW-1555: "No file? Download a day in Verbier"), when the example
+  file is downloaded. A HEAD or a prefetch is not counted. SNOW-1545 first
+  sent it when the example day was drawn in place.
 
 The explorer has no browser telemetry: no `/api/telemetry` route under its
 URL conf, no `ALLOWED_EVENTS` entry, and no `db.js` → `telemetry.js` chain
