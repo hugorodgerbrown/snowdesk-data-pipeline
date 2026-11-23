@@ -108,8 +108,12 @@ admin rather than in code. The scheduled sender is behind the
   and name, the title and "Released by SLF at 16:00 your time (17:00 in
   the Alps)", then one row per place (`email_rows`): its level as a chip
   in the EAWS colour (`CHIP_COLOURS` in `alert_email.py`), its lead
-  problem (the first in the bulletin's order) with where it is, and its
-  move (`trend`). The button "See Monday's bulletins" opens `/today/`;
+  problem with where it is, and its move (`trend`). The lead problem is
+  the first the stored bulletin lists (`lead_problem_type`, read from the
+  render model, since `BulletinState` sorts its problems by type). A trip
+  crossing several regions is one place in the subject but a row per
+  region that fired, "Haute Route · Arolla", each with its own chip
+  (`PlaceAlert.regions`), and it is ordered by its most dangerous region. The button "See Monday's bulletins" opens `/today/`;
   the footer keeps "Change what you get", "Stop alert emails" and "Tell
   me what you think".
 - **The email's clock.** The release time is written in the account's

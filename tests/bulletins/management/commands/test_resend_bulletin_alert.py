@@ -615,3 +615,52 @@ def test_resend_email_has_a_row_per_current_place() -> None:
     assert isinstance(message, EmailMultiAlternatives)
     html, _ = message.alternatives[0]
     assert "#ff9900" in str(html)
+
+
+def test_resend_email_gives_a_trips_regions_a_row_each() -> None:
+    """A trip crossing both regions is one place with a row per region."""
+    account = AccountFactory.create()
+    first, second = make_message(account)
+    for row, rating in ((first, "moderate"), (second, "high")):
+        BulletinAlert.objects.filter(pk=row.pk).update(
+            state=BulletinState(rating=rating).to_json()
+        )
+    TripFactory.create(
+        created_by=account.user,
+        name="Zz tour",
+        date=first.target_date,
+        crossed_regions=[first.region.region_id, second.region.region_id],
+    )
+    run("--email", account.user.email, "--commit", "--channel", "email")
+    (message,) = mail.outbox
+    assert message.subject == f"{push_title()}: Zz tour"
+    lines = message.body.splitlines()
+    assert f"Zz tour · {first.region.name}: 2 Moderate" in lines
+    assert f"Zz tour · {second.region.name}: 4 High" in lines
+
+
+def test_resend_email_names_the_bulletins_lead_problem() -> None:
+    """The lead problem comes from the stored bulletin's own order."""
+    account = AccountFactory.create()
+    (row,) = make_message(account, rows=1)
+    wind = ProblemState("wind_slab", ("N",), lower=2400, rating="considerable")
+    weak = ProblemState("persistent_weak_layers", ("N",), rating="considerable")
+    BulletinAlert.objects.filter(pk=row.pk).update(
+        state=BulletinState(rating="considerable", problems=(weak, wind)).to_json()
+    )
+    bulletin = row.bulletin
+    assert bulletin is not None
+    bulletin.render_model = {
+        "traits": [
+            {
+                "problems": [
+                    {"problem_type": "wind_slab"},
+                    {"problem_type": "persistent_weak_layers"},
+                ]
+            }
+        ]
+    }
+    bulletin.save(update_fields=["render_model"])
+    run("--email", account.user.email, "--commit", "--channel", "email")
+    (message,) = mail.outbox
+    assert "  Wind slab on N above 2,400 m" in message.body.splitlines()

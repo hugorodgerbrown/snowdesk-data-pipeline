@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core import mail
+from django.core.mail import EmailMultiAlternatives
 from freezegun import freeze_time
 
 from apps.accounts.models import Account
@@ -1049,6 +1050,16 @@ class TestClaimAndSettle:
         assert f"See {day}'s bulletins:" in message.body
         assert message.extra_headers["X-Entity-Ref-ID"]
 
+    def test_email_names_the_bulletins_lead_problem(self, follower: tuple) -> None:
+        """The lead is the bulletin's first problem, not the state's A–Z first."""
+        account, region = follower
+        weak = {"problem_type": "persistent_weak_layers", "aspects": ["N"]}
+        publish(region, TOMORROW, render("considerable", [WIND_RM, weak]))
+        deliver(evaluate_account(account, NOW))
+        (message,) = mail.outbox
+        assert "  Wind slab on N above 2,400 m" in message.body.splitlines()
+        assert "Persistent weak layers" not in message.body
+
     def test_a_task_queued_before_snow_1552_sends_the_old_email(
         self, follower: tuple
     ) -> None:
@@ -1265,6 +1276,24 @@ class TestTripAcrossRegions:
         assert run.message.url == "/today/"
         logged = BulletinAlert.objects.filter(account=account, target_date=TOMORROW)
         assert {row.region_id for row in logged} == {first.pk, second.pk}
+
+    def test_email_gives_each_region_a_row(self, crossing: tuple) -> None:
+        """Moderate and High: a row and chip per region, the trip named once."""
+        account, first, second = crossing
+        TripFactory.create(created_by=account.user, date=TOMORROW, name="Haute Route")
+        publish(first, TOMORROW, render("moderate"))
+        publish(second, TOMORROW, render("high"))
+        with patch.object(alerts, "track_regions", return_value=[first, second]):
+            deliver(evaluate_account(account, NOW))
+        (message,) = mail.outbox
+        assert message.subject == (
+            f"{weekday(TOMORROW)}'s avalanche bulletin: Haute Route"
+        )
+        assert "Haute Route · Verbier: 2 Moderate" in message.body
+        assert "Haute Route · Arolla: 4 High" in message.body
+        assert isinstance(message, EmailMultiAlternatives)
+        html = str(message.alternatives[0][0])
+        assert "background: #ffff00" in html and "background: #ff0000" in html
 
     def test_a_change_in_either_region_fires(self, crossing: tuple) -> None:
         """Only the second region moved: the trip is still told."""

@@ -43,7 +43,7 @@ from __future__ import annotations
 import datetime
 import logging
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from django.urls import reverse
@@ -53,6 +53,7 @@ from django.utils.translation import gettext as _
 from apps.bulletins.services.bulletin_change import (
     CLOCKWISE_ASPECTS,
     DANGER_NUMBER,
+    NEUTRAL_PROBLEMS,
     BulletinChange,
     BulletinState,
     ProblemMove,
@@ -81,6 +82,22 @@ class Release:
 
 
 @dataclass(frozen=True)
+class RegionAlert:
+    """
+    One region that fired within a place, with what moved there.
+
+    A trip crossing several regions is one place with one of these per
+    region (docs/decisions/a-route-carries-the-regions-it-crosses.md), so
+    the email can give each region its own row (SNOW-1552).
+    """
+
+    name: str
+    change: BulletinChange
+    # The EAWS type of the bulletin's lead problem (:func:`lead_problem_type`).
+    lead_problem: str = ""
+
+
+@dataclass(frozen=True)
 class PlaceAlert:
     """One place that fired in a run, with what moved there."""
 
@@ -97,6 +114,12 @@ class PlaceAlert:
     # and urgency are set by (SNOW-1495, ``push_delivery.py``).
     valid_to: datetime.datetime | None = None
     on_trip: bool = False
+    # The EAWS type of the lead problem of the first region's bulletin
+    # (:func:`lead_problem_type`); "" when unknown (SNOW-1552).
+    lead_problem: str = ""
+    # Every region that fired, in the rows' order; ``change`` is the
+    # first's. Empty, or one, for a place covering one region.
+    regions: tuple[RegionAlert, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -552,7 +575,8 @@ def place_order(place: PlaceAlert) -> tuple[bool, int, int, str]:
     Sort key for the places a message names (Hugo, 2026-11-22).
 
     Places on a saved trip that day come first, then the highest danger
-    (level, then sub-rating), then A–Z.
+    (level, then sub-rating), then A–Z. A place crossing several regions
+    ranks by its most dangerous region (SNOW-1552).
 
     Args:
         place: A place that fired.
@@ -561,7 +585,10 @@ def place_order(place: PlaceAlert) -> tuple[bool, int, int, str]:
         The key: ascending order puts the place to name first first.
 
     """
-    level, sub = place.change.current.rank
+    level, sub = max(
+        (r.change.current.rank for r in place.regions),
+        default=place.change.current.rank,
+    )
     return (not place.on_trip, -level, -sub, place.label.casefold())
 
 
@@ -701,15 +728,39 @@ def email_subject(places: list[PlaceAlert]) -> str:
     }
 
 
-def lead_problem(state: BulletinState) -> str:
+def lead_problem_type(render_model: dict[str, Any] | None) -> str:
+    """
+    Return the EAWS type of a bulletin's lead problem.
+
+    The lead problem is the first one the bulletin lists, in its own
+    trait and problem order, the rule ``apps/public/bulletin_panels.py``
+    uses for its lead problem card. ``BulletinState`` sorts its problems by
+    type, so the order has to come from the render model.
+
+    Args:
+        render_model: A stored ``Bulletin.render_model``, or None.
+
+    Returns:
+        The first problem type that names a hazard, or "" for none.
+
+    """
+    for trait in (render_model or {}).get("traits") or []:
+        for problem in trait.get("problems") or []:
+            problem_type = problem.get("problem_type") or ""
+            if problem_type and problem_type not in NEUTRAL_PROBLEMS:
+                return str(problem_type)
+    return ""
+
+
+def lead_problem(state: BulletinState, lead_type: str = "") -> str:
     """
     Write a state's lead problem and where it is ("Wind slab on N above 2,400 m").
 
-    The lead problem is the first in the bulletin's stored order, the rule
-    ``apps/public/bulletin_panels.py`` uses for its lead problem card.
-
     Args:
         state: A bulletin state.
+        lead_type: The bulletin's lead problem type (:func:`lead_problem_type`).
+            When empty, or not among the state's problems, the state's
+            first problem stands in.
 
     Returns:
         The capitalised problem name and :func:`where` it is, or "" when the
@@ -718,22 +769,42 @@ def lead_problem(state: BulletinState) -> str:
     """
     if not state.problems:
         return ""
-    first = state.problems[0]
+    first = state.problem(lead_type) if lead_type else None
+    first = first or state.problems[0]
     return problem_name(first.problem_type, capital=True) + where(first)
+
+
+def _email_row(
+    label: str, change: BulletinChange, lead_type: str
+) -> dict[str, str | int]:
+    """Return one email row: a place, or one region of a place crossing several."""
+    current = change.current
+    return {
+        "label": label,
+        "level": current.level,
+        "figure": level_figure(current),
+        "word": level_word(current),
+        "problem": lead_problem(current, lead_type),
+        "trend": trend(change),
+        "level_class": current.rating if current.level else "",
+    }
 
 
 def email_rows(places: list[PlaceAlert]) -> list[dict[str, str | int]]:
     """
-    Return one row per place for the alert email, in :func:`place_order`.
+    Return the alert email's rows, the places in :func:`place_order`.
 
-    Every value is a string or an int, so the rows travel through the
-    delivery task's JSON arguments as they are.
+    A place is one row; a place crossing several regions is a row per
+    region, labelled "<place> · <region>", in its own order, as the
+    landing page gives it a card per region. Every value is a string or an
+    int, so the rows travel through the delivery task's JSON arguments as
+    they are.
 
     Args:
         places: The places, at least one.
 
     Returns:
-        Per place: ``label``; ``level`` (1–5, 0 unrated); ``figure``
+        Per row: ``label``; ``level`` (1–5, 0 unrated); ``figure``
         ("3+", "" unrated); ``word`` ("Considerable", "No rating");
         ``problem`` (:func:`lead_problem`); ``trend`` (:func:`trend`);
         and ``level_class``, the EAWS key the chip's colour is looked up by
@@ -742,18 +813,13 @@ def email_rows(places: list[PlaceAlert]) -> list[dict[str, str | int]]:
     """
     rows: list[dict[str, str | int]] = []
     for place in sorted(places, key=place_order):
-        current = place.change.current
-        rows.append(
-            {
-                "label": place.label,
-                "level": current.level,
-                "figure": level_figure(current),
-                "word": level_word(current),
-                "problem": lead_problem(current),
-                "trend": trend(place.change),
-                "level_class": current.rating if current.level else "",
-            }
-        )
+        if len(place.regions) > 1:
+            rows.extend(
+                _email_row(f"{place.label} · {r.name}", r.change, r.lead_problem)
+                for r in place.regions
+            )
+        else:
+            rows.append(_email_row(place.label, place.change, place.lead_problem))
     return rows
 
 

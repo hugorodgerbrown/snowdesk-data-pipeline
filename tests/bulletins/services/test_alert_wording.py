@@ -15,6 +15,7 @@ import pytest
 
 from apps.bulletins.services.alert_wording import (
     PlaceAlert,
+    RegionAlert,
     Release,
     alert_message,
     aspect_summary,
@@ -23,6 +24,7 @@ from apps.bulletins.services.alert_wording import (
     email_rows,
     email_subject,
     headline,
+    lead_problem_type,
     new_snow,
     place_order,
     place_phrase,
@@ -357,6 +359,68 @@ class TestEmail:
         """Several problems: the first in the bulletin's order leads."""
         (row,) = email_rows([place(None, state("considerable", problems=(WET, WIND)))])
         assert row["problem"] == "Wet snow on S"
+
+    def test_row_names_the_bulletins_lead_problem(self) -> None:
+        """The bulletin's lead type wins over the state's A–Z order."""
+        weak = ProblemState("persistent_weak_layers", ("N",))
+        lead = replace(
+            place(None, state("considerable", problems=(weak, WIND))),
+            lead_problem="wind_slab",
+        )
+        (row,) = email_rows([lead])
+        assert row["problem"] == "Wind slab on N, NE, E above 2,400 m"
+
+    def test_lead_problem_type_reads_the_render_model(self) -> None:
+        """The first hazard the render model lists; neutral ones are skipped."""
+        render_model = {
+            "traits": [
+                {"problems": [{"problem_type": "no_distinct_avalanche_problem"}]},
+                {
+                    "problems": [
+                        {"problem_type": "wind_slab"},
+                        {"problem_type": "persistent_weak_layers"},
+                    ]
+                },
+            ]
+        }
+        assert lead_problem_type(render_model) == "wind_slab"
+        assert lead_problem_type({"traits": []}) == ""
+        assert lead_problem_type(None) == ""
+
+    def test_a_trip_across_regions_has_a_row_per_region(self) -> None:
+        """Each region its own row, chip and move; the subject names it once."""
+        moderate = summarise_change(state("low"), state("moderate"))
+        high = summarise_change(None, state("high", problems=(WIND,)))
+        trip = replace(
+            place(None, state("moderate"), label="Haute Route"),
+            on_trip=True,
+            regions=(
+                RegionAlert("Verbier", moderate),
+                RegionAlert("Arolla", high, lead_problem="wind_slab"),
+            ),
+        )
+        rows = email_rows([trip, place(None, state("low"), label="Zinal")])
+        assert [(r["label"], r["level_class"], r["trend"]) for r in rows] == [
+            ("Haute Route · Verbier", "moderate", "up from Low"),
+            ("Haute Route · Arolla", "high", ""),
+            ("Zinal", "low", ""),
+        ]
+        assert rows[1]["problem"] == "Wind slab on N, NE, E above 2,400 m"
+        assert email_subject([trip]) == "Saturday's avalanche bulletin: Haute Route"
+
+    def test_a_place_across_regions_ranks_by_its_highest(self) -> None:
+        """place_order ranks a multi-region place by its most dangerous region."""
+        crossing = replace(
+            place(None, state("low"), label="Zz route"),
+            regions=(
+                RegionAlert("A", summarise_change(None, state("low"))),
+                RegionAlert("B", summarise_change(None, state("high"))),
+            ),
+        )
+        considerable = place(None, state("considerable"), label="Aa")
+        ordered = sorted([considerable, crossing], key=place_order)
+        assert [p.label for p in ordered] == ["Zz route", "Aa"]
+        assert place_phrase([considerable, crossing]) == "Zz route, Aa"
 
     def test_every_place_has_a_row_in_order(self) -> None:
         """Every place is listed, highest danger first."""

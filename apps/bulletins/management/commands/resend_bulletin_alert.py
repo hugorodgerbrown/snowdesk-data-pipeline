@@ -75,8 +75,10 @@ from apps.bulletins.models import BulletinAlert
 from apps.bulletins.services.alert_wording import (
     AlertMessage,
     PlaceAlert,
+    RegionAlert,
     Release,
     alert_message,
+    lead_problem_type,
 )
 from apps.bulletins.services.alerts import (
     AlertPlace,
@@ -145,7 +147,10 @@ def _places(account: Account, rows: list[BulletinAlert]) -> list[PlaceAlert]:
     ``alerts._place_alerts`` groups a send; a region no current place
     covers is a place of its own, named by the region. The level each is
     ordered by is the state the row recorded when it went; a state stored
-    under another version, or none, counts as unrated.
+    under another version, or none, counts as unrated. Each row is also one
+    of its place's regions, with its own state and its bulletin's lead
+    problem, so a trip crossing several regions has an email row for each
+    (SNOW-1552).
 
     Args:
         account: The recipient, with ``user`` loaded.
@@ -171,22 +176,33 @@ def _places(account: Account, rows: list[BulletinAlert]) -> list[PlaceAlert]:
     alerts: list[PlaceAlert] = []
     for (day, _key), (place, members) in grouped.items():
         first = members[0]
+        regions = tuple(
+            RegionAlert(
+                name=r.region.name,
+                change=summarise_change(
+                    None, BulletinState.from_json(r.state) or BulletinState(rating="")
+                ),
+                lead_problem=lead_problem_type(
+                    r.bulletin.render_model if r.bulletin is not None else None
+                ),
+            )
+            for r in members
+        )
         alerts.append(
             PlaceAlert(
                 region_id=first.region.region_id,
                 label=place.label,
                 target_date=day,
                 kind="update" if first.kind == BulletinAlert.Kind.UPDATE else "new",
-                change=summarise_change(
-                    None,
-                    BulletinState.from_json(first.state) or BulletinState(rating=""),
-                ),
+                change=regions[0].change,
                 releases=tuple(
                     Release(source=r.bulletin.source, issued_at=r.bulletin.issued_at)
                     for r in members
                     if r.bulletin is not None
                 ),
                 on_trip=bool(place.trip_url),
+                lead_problem=regions[0].lead_problem,
+                regions=regions,
             )
         )
     return alerts

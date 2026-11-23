@@ -100,8 +100,10 @@ from apps.bulletins.services.alert_wording import (
     AlertKind,
     AlertMessage,
     PlaceAlert,
+    RegionAlert,
     Release,
     alert_message,
+    lead_problem_type,
 )
 from apps.bulletins.services.bulletin_change import (
     BulletinChange,
@@ -722,8 +724,8 @@ def _place_alerts(sending: list[PendingRow]) -> list[PlaceAlert]:
 
     A one-region place is its row. A trip crossing several regions has a
     row per region that fired and is one alert covering them all, carrying
-    each of their bulletins (SNOW-945); it is an update only when every one
-    of its rows is.
+    each of their bulletins (SNOW-945) and each region's change and lead
+    problem (SNOW-1552); it is an update only when every one of its rows is.
 
     Args:
         sending: The run's sending rows.
@@ -743,6 +745,14 @@ def _place_alerts(sending: list[PendingRow]) -> list[PlaceAlert]:
             if all(r.decision.kind == "update" for r in rows)
             else next(r.decision.kind for r in rows if r.decision.kind != "update")
         )
+        regions = tuple(
+            RegionAlert(
+                name=r.log_region.name,
+                change=r.decision.change,
+                lead_problem=lead_problem_type(r.bulletin.render_model),
+            )
+            for r in rows
+        )
         alerts.append(
             PlaceAlert(
                 region_id=first.log_region.region_id,
@@ -756,6 +766,8 @@ def _place_alerts(sending: list[PendingRow]) -> list[PlaceAlert]:
                 ),
                 valid_to=max(r.bulletin.valid_to for r in rows),
                 on_trip=bool(first.place.trip_url),
+                lead_problem=regions[0].lead_problem,
+                regions=regions,
             )
         )
     return alerts
