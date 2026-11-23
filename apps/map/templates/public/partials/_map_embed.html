@@ -967,6 +967,9 @@ Optional context:
                                 {# them, and map_layer_sync_status.js probes the same    #}
                                 {# codes. The sync dot is hidden until that module       #}
                                 {# resolves it on open (red = offline and uncached).     #}
+                                {# data-boundary-countries — the ground drawn on screen, #}
+                                {# which the outlines follow: wider than the national    #}
+                                {# coverage when the winter map runs past the border.    #}
                                 <button
                                     type="button"
                                     role="menuitemradio"
@@ -974,6 +977,7 @@ Optional context:
                                     data-basemap-key="{{ bm.key }}"
                                     data-basemap-url="{{ bm.url }}"
                                     data-basemap-countries="{{ bm.countries }}"
+                                    data-boundary-countries="{{ bm.boundary_countries }}"
                                     aria-checked="false"
                                 >
                                     <span class="sync-dot" data-sync-state="unknown" aria-hidden="true"></span>

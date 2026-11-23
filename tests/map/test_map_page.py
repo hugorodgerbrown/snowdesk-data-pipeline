@@ -4143,6 +4143,46 @@ def _map_div(content: str) -> str:
     return content[content.rindex("<", 0, start) : content.index(">", start) + 1]
 
 
+def _boundary_countries(content: str, key: str) -> str:
+    """Return a picker row's ``data-boundary-countries``."""
+    match = re.search(
+        rf'data-basemap-key="{key}"[^>]*?data-boundary-countries="([^"]*)"',
+        content,
+        re.S,
+    )
+    assert match, key
+    return match.group(1)
+
+
+@pytest.mark.django_db
+def test_swisstopo_outlines_cover_every_country_past_the_border() -> None:
+    """With the winter map drawn past the border, its outlines go with it.
+
+    Hugo, 23 Nov 2026: French and Italian regions painted their danger fill
+    on swisstopo but drew no border, because the outlines followed the
+    style's national coverage. The offline downloads' coverage stays Swiss.
+    """
+    content = _beyond_map(beyond=True)
+    assert _boundary_countries(content, "swisstopo_winter") == " ".join(
+        settings.MAP_COUNTRY_CODES
+    )
+    assert 'data-basemap-key="swisstopo_winter"' in content
+    assert re.search(
+        r'data-basemap-key="swisstopo_winter"[^>]*?data-basemap-countries="ch"',
+        content,
+        re.S,
+    )
+    assert _boundary_countries(content, "ign_plan") == "fr"
+
+
+@pytest.mark.django_db
+def test_swisstopo_outlines_stay_swiss_without_the_flag() -> None:
+    """Off the flag the winter map stops at the border, and so do its outlines."""
+    content = _beyond_map(beyond=False)
+    assert _boundary_countries(content, "swisstopo_winter") == "ch"
+    assert _boundary_countries(content, "openfreemap_liberty") == "ch fr at it"
+
+
 @pytest.mark.django_db
 def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None:
     """``#map`` names the three workers, the kit and cores they import, the
