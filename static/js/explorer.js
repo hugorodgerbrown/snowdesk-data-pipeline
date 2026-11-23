@@ -118,6 +118,10 @@
    * @type {?{center: Object, zoom: number, bearing: number, pitch: number}}
    */
   var heldCamera = null;
+  /** Whether the map being replaced was in 3D, so the next one is too. */
+  var held3d = false;
+  /** Whether the current map is still loading on its way back into 3D. */
+  var resuming3d = false;
   /** The landing's blurred backdrop map, until a result replaces it. */
   var backdropMap = null;
 
@@ -397,6 +401,8 @@
     if (input) input.value = '';
     var minLeg = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-min-leg-input]'));
     if (minLeg) minLeg.value = '';
+    heldCamera = null;
+    held3d = false;
     var root = document.querySelector('[data-explorer]');
     if (root) root.removeAttribute('data-explorer-state');
     var backdrop = document.querySelector('[data-explorer-backdrop]');
@@ -422,6 +428,14 @@
       var next = core.nextMinLeg(current, Number(button.getAttribute('data-step')));
       if (next === current) return;
       field.value = String(next);
+      // One re-split at a time: the swap brings a fresh, enabled stepper,
+      // so a click while this one is in flight cannot be lost.
+      control.querySelectorAll('[data-action="min-leg-step"]').forEach(function (step) {
+        /** @type {HTMLButtonElement} */ (step).disabled = true;
+      });
+      control.setAttribute('aria-busy', 'true');
+      // Still 3D if an earlier step's map is on its way back into it.
+      held3d = held3d || resuming3d || document.documentElement.dataset.mapView === '3d';
       if (currentMap) {
         heldCamera = {
           center: currentMap.getCenter(),
@@ -541,11 +555,14 @@
       cooperativeGestures: true,
     });
     currentMap = map;
-    // A staff re-split keeps the view the last map had.
-    if (heldCamera) {
-      map.jumpTo(heldCamera);
-      heldCamera = null;
-    }
+    // A staff re-split keeps the view the last map had. In 3D the camera
+    // goes back once the relief is on (below), past the flat pitch ceiling.
+    var camera = heldCamera;
+    var resume3d = held3d;
+    heldCamera = null;
+    held3d = false;
+    resuming3d = resume3d;
+    if (camera && !resume3d) map.jumpTo(camera);
     // The winter style past the Swiss border, as on /map/: without it a
     // track in Chamonix or St Anton sits on a blank map. Off the flag, or
     // with the script absent, the map is the winter style alone.
@@ -553,7 +570,13 @@
       self.pwaBeyondSwitzerlandAttach(map, /** @type {HTMLElement} */ (root));
     }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    attachControls(map);
+    attachControls(map, resume3d);
+    if (resume3d) {
+      map.once('style.load', function () {
+        resuming3d = false;
+        if (camera) map.jumpTo(camera);
+      });
+    }
     map.on('style.load', function () {
       core.installRoute(map, feature);
     });
@@ -569,8 +592,9 @@
    * bind them to it. Either is skipped when its script is absent.
    *
    * @param {Object} map The MapLibre map.
+   * @param {boolean} resume3d Open it in 3D: the map it replaces was.
    */
-  function attachControls(map) {
+  function attachControls(map, resume3d) {
     var controls = /** @type {HTMLElement|null} */ (document.querySelector('[data-explorer-map-controls]'));
     if (!controls) return;
     map.addControl({
@@ -590,6 +614,7 @@
         toast: document.getElementById('explorer-3d-toast'),
         maplibre: maplibregl,
         routePrefix: core.ROUTE_PREFIX,
+        resume3d: resume3d,
       }));
     }
     if (compass && self.pwaMapCompass) teardown.push(self.pwaMapCompass.attach(map, compass));
