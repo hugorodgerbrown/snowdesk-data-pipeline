@@ -31,6 +31,7 @@ import requests
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import RequestFactory, override_settings
+from freezegun import freeze_time
 
 from apps.bulletins.dev_views import slf_mirror
 from apps.bulletins.management.commands.fetch_bulletins import (
@@ -1418,7 +1419,11 @@ class TestFetchBulletinsMeteofranceRefusal:
         settings.METEOFRANCE_MASSIF_IDS = (1, 2, 3)
         refusal = requests.ConnectionError("[Errno 111] Connection refused")
 
+        # Midday UTC is the same day in Paris. From 23:00 UTC Paris is a day
+        # ahead, so `--today` (a UTC date) would also walk the BRA archive
+        # for the UTC day and reach data.gouv.fr for real.
         with (
+            freeze_time("2026-11-22 12:00:00+00:00", tick=True),
             patch(
                 "apps.ingest.sources.meteofrance.fetch_meteofrance_bulletin",
                 side_effect=[None, refusal, None],

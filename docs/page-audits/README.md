@@ -1,6 +1,6 @@
 # Page audits
 
-Most recent audit: [2026-11-15](2026-11-15.html)
+Most recent audit: [2026-11-22](2026-11-22.html)
 
 ## Purpose
 
@@ -83,6 +83,7 @@ Sections in order, omitting any that would be empty:
 
 | Date | Baseline | Headline |
 |------|----------|----------|
+| [2026-11-22](2026-11-22.html) | `a83fc1d` → `9500dfa` | The Claude connector is finally named on the homepage and in Help, and slope help now covers the Alps (two closures); the new GPX Explorer at gpx.snowdesk.info is unlinked from snowdesk.info by design, and its Privacy section says nothing is stored while "Open this route in Snowdesk" keeps the parsed route in the session. The Terms are still Version 1.2 and now miss alerts, assistant-made trips and the Explorer |
 | [2026-11-15](2026-11-15.html) | `ababe1f` → `a83fc1d` | Launch week: every rollout flag opened to every reader, and Help now describes alerts (closing N13); the new `/feedback/` and `/today/` pages are both linked, but Feedback filled the footer's fifth and last slot, the Terms of Service still predate alerts and feedback, and 3D has no Help topic now that it is open to everyone |
 | [2026-11-08](2026-11-08.html) | `0b9ed87` → `ababe1f` | A week of map and phone-app work with no change to any tracked page finding; the new finding is that Help still says Snowdesk sends no bulletin alerts while the privacy policy already describes them, and the explainers, connector and `/compare/` stay unlinked |
 | [2026-11-01](2026-11-01.html) | `b09d298` → `0b9ed87` | The bulletin guide finally covers all three providers (SNOW-679, closed after ten audits) and bulletin alerts landed as a superuser-only dark launch while the privacy policy already describes them; the homepage lost its Help/Compare/blog panels, so `/compare/` is now unlinked everywhere and the explainers and Claude connector still have no inbound link |

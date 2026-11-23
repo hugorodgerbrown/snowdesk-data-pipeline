@@ -35,6 +35,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from freezegun import freeze_time
 from waffle.testutils import override_flag
 
 from apps.bulletins.models import Bulletin, RegionDayRating
@@ -304,6 +305,9 @@ class TestDailyRead:
         )
         return place
 
+    # Midday UTC keeps "updated HH:MM today" on one local day: near midnight
+    # the factory's issue time can fall on the day before.
+    @freeze_time("2026-11-22 12:00:00+00:00", tick=True)
     def test_renders_under_the_hero_with_the_chart(self, client: Client) -> None:
         """The read follows the hero: heading, 14-day chart, key, chips, button."""
         self._swing_day()

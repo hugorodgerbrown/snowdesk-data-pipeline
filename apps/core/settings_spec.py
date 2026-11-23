@@ -405,6 +405,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "EXPLORER_HOST",
         note="Host served the GPX Explorer's URL conf (empty: off)",
     ),
+    # The path form, for staging, which has no explorer host.
+    SettingSpec(
+        "EXPLORER_AT_PATH",
+        note="Serve the GPX Explorer at /gpx/ on any host (staging)",
+    ),
     # SNOW-1181: a DSN is an https URL with the public key as its userinfo,
     # so ``absolute_url`` checks its shape; empty means Sentry is off.
     SettingSpec(

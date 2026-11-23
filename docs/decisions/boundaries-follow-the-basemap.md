@@ -2,7 +2,7 @@
 name: boundaries-follow-the-basemap
 description: EAWS boundary outlines follow the active basemap, not the Bulletins rows (BASEMAP_COUNTRIES, data-basemap-countries, boundaryCountryCodes)
 status: current
-last-reviewed: 2026-11-08
+last-reviewed: 2026-11-23
 ---
 
 # The boundary outlines follow the basemap, not the Bulletins rows
@@ -121,10 +121,21 @@ filter back (`applyCountryFilters` in `static/js/map.js`).
 
 With `map_beyond_switzerland` on, the swisstopo winter map no longer stops at
 the border: OpenStreetMap, restyled in the winter style, carries it on across
-the Alps ([why](the-winter-map-beyond-switzerland-is-restyled-osm.md)). Its
-`BASEMAP_COUNTRIES` entry still says CH. The flag is per reader and
-`BASEMAP_COUNTRIES` is a setting, so the outlines on the winter map stay Swiss
-for everyone, and past the border they are still drawn only on OpenFreeMap.
-The bulletin fill is unaffected, as it is never scoped by the basemap. When the
-flag ships to everyone, the winter map's coverage should become all four
-countries, which is a change to this ruling's table, not to its logic.
+the Alps ([why](the-winter-map-beyond-switzerland-is-restyled-osm.md)).
+
+Until 23 Nov 2026 the outlines did not follow it: `BASEMAP_COUNTRIES` still
+said CH, so on the winter map the French and Italian regions painted their
+danger fill but drew no border. The flag had gone to everyone by then, and
+that is the bug this section now rules on.
+
+The picker row carries two coverages. `data-basemap-countries` stays the
+style's national coverage, from `BASEMAP_COUNTRIES`, because the offline
+downloads read it to choose which basemap saves an area, and they cannot yet
+save the map past the border. `data-boundary-countries` is the ground drawn
+on screen: `_basemaps_for_picker` (`apps/map/views.py`) widens it to every
+code in `MAP_COUNTRY_CODES` for `swisstopo_winter` when
+`map_beyond_switzerland` is on for the reader, and leaves it equal to the
+national coverage otherwise. `boundaryCountryCodes` in `map.js` and the
+`l1` / `l2` / `l4` sync dots read `data-boundary-countries` first and fall
+back to `data-basemap-countries`. Per reader rather than a settings change,
+because the flag is per reader.
