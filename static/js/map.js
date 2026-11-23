@@ -6217,11 +6217,18 @@
   // A missing, empty or unrecognised attribute falls back to all four codes.
   // The safe direction is drawing outlines nobody asked for; the unsafe one
   // is the blank map this ticket fixed.
+  //
+  // ``data-boundary-countries`` comes first: the ground the style draws ON
+  // SCREEN, which outgrows its national coverage when the winter map runs
+  // past the border (map_beyond_switzerland, SNOW-1460). Without it the
+  // French and Italian outlines were filtered out on swisstopo while their
+  // danger fill still painted. ``data-basemap-countries`` stays the offline
+  // downloads' scope, and the fallback here for a row without the new one.
   const boundaryCountryCodes = () => {
     const active = document.querySelector(
       '#basemap-menu .basemap-menu-item[data-basemap-key][aria-checked="true"]',
     );
-    const declared = ((active && active.dataset.basemapCountries) || '').trim();
+    const declared = ((active && (active.dataset.boundaryCountries || active.dataset.basemapCountries)) || '').trim();
     if (!declared) return [...COUNTRY_KEYS];
     const codes = declared.split(/\s+/).filter(code => COUNTRY_KEYS.includes(code));
     return codes.length > 0 ? codes : [...COUNTRY_KEYS];

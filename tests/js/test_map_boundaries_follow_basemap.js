@@ -205,18 +205,22 @@ function stubMapLibre() {
  * The layers menu as the template renders it: two provider rows and two
  * basemap radios, the active one carrying its `data-basemap-countries`.
  *
- * @param {{providers: string, countries: (string|null)}} options
+ * @param {{providers: string, countries: (string|null), boundaryCountries?: (string|null)}} options
  *   `providers` is `#map`'s `data-default-overlays` (empty means no provider
  *   on); `countries` is the ACTIVE basemap row's declared coverage, or null
- *   to omit the attribute entirely.
+ *   to omit the attribute entirely; `boundaryCountries` the swisstopo row's
+ *   `data-boundary-countries` (the ground drawn on screen), null to omit it.
  */
-function buildFixture({ providers, countries, activeBasemap = 'openfreemap_liberty', scrubber = false }) {
-  const basemapRow = (key, coverage) => `
+function buildFixture({
+  providers, countries, boundaryCountries = null, activeBasemap = 'openfreemap_liberty', scrubber = false,
+}) {
+  const basemapRow = (key, coverage, boundary = null) => `
     <li role="none">
       <button class="basemap-menu-item" role="menuitemradio"
               data-basemap-key="${key}"
               data-basemap-url="https://tiles.example/${key}/style.json"
               ${coverage === null ? '' : `data-basemap-countries="${coverage}"`}
+              ${boundary === null ? '' : `data-boundary-countries="${boundary}"`}
               aria-checked="${key === activeBasemap ? 'true' : 'false'}">${key}</button>
     </li>`;
 
@@ -254,7 +258,11 @@ function buildFixture({ providers, countries, activeBasemap = 'openfreemap_liber
                     data-country-codes="at it">ALBINA (AT, IT)</button>
           </li>
           ${basemapRow('openfreemap_liberty', activeBasemap === 'openfreemap_liberty' ? countries : null)}
-          ${basemapRow('swisstopo_winter', activeBasemap === 'swisstopo_winter' ? countries : null)}
+          ${basemapRow(
+            'swisstopo_winter',
+            activeBasemap === 'swisstopo_winter' ? countries : null,
+            activeBasemap === 'swisstopo_winter' ? boundaryCountries : null,
+          )}
         </ul>
       </div>
     </div>`;
@@ -365,6 +373,30 @@ describe('the boundary outlines and the bulletin fill are filtered separately', 
       expect(filterCodes(mapStub, layerId)).toEqual(['CH']);
     }
     expect(filterCodes(mapStub, 'regions-fill')).toEqual(['AT', 'IT']);
+  });
+
+  it('draws every country on swisstopo when the winter map runs past the border', async () => {
+    // Hugo, 23 Nov 2026: with map_beyond_switzerland the winter map draws
+    // France and Italy, but the outlines stopped at the Swiss border while
+    // their danger fill painted. The row's boundary coverage outgrows its
+    // national one, and the outlines follow the ground on screen.
+    const mapStub = await boot({
+      providers: 'country.ch',
+      countries: 'ch',
+      boundaryCountries: 'ch fr at it',
+      activeBasemap: 'swisstopo_winter',
+    });
+
+    for (const layerId of BOUNDARY_LAYERS) {
+      expect(filterCodes(mapStub, layerId)).toEqual(ALL_CODES);
+    }
+    const fetched = new Set(
+      globalThis.fetch.mock.calls
+        .map((call) => String(call[0]))
+        .filter((url) => url.includes('/api/regions.geojson'))
+        .map((url) => new URL(url, 'https://example.test').searchParams.get('country')),
+    );
+    expect(fetched).toEqual(new Set(['ch', 'fr', 'at', 'it']));
   });
 
   it('does not move the boundary filter when a provider is toggled', async () => {

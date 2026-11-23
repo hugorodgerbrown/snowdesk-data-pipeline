@@ -424,7 +424,12 @@
     const active = _basemapItems().find(
       (item) => item.getAttribute('aria-checked') === 'true',
     );
-    const declared = ((active && active.dataset.basemapCountries) || '').trim();
+    // ``data-boundary-countries`` (the ground drawn on screen) first, as
+    // map.js's boundaryCountryCodes reads it, so the dot probes the feeds
+    // the outlines are actually loaded for.
+    const declared = (
+      (active && (active.dataset.boundaryCountries || active.dataset.basemapCountries)) || ''
+    ).trim();
     if (declared) return declared.split(/\s+/).filter(Boolean);
     return _allCountryCodes();
   }
