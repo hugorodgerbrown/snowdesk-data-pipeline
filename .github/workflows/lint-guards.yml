@@ -39,6 +39,13 @@
 # at "Expected" (SNOW-435) and starving the release push of the contexts
 # its ruleset requires (SNOW-600). Isolated from ci.yml so the guards stay
 # a fast, focused gate without triggering the full Python matrix.
+#
+# SNOW-1556: the guards run as ONE job, not a matrix. Each guard takes about
+# 20 seconds, and GitHub bills every job as at least one whole minute, so an
+# eight-leg matrix billed 8 minutes for ~2 minutes of work on every push.
+# tox runs every env in the list even when an earlier one fails, and exits
+# non-zero if any did, so one job still reports every failing guard. The
+# single required context is "Run lint guards".
 
 name: Lint guards
 
@@ -72,11 +79,6 @@ jobs:
   lint:
     name: Run lint guards
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        toxenv: [ds-lint, js-globals-lint, i18n-lint, docs-lint, e2e-lint, fidelity-lint, migrations-lint, djangofmt]
-    env:
-      TOXENV: ${{ matrix.toxenv }}
 
     steps:
       - name: Check out the repository
@@ -90,4 +92,4 @@ jobs:
       - name: Install and run tox
         run: |
           pip install tox tox-uv
-          tox
+          tox -e ds-lint,js-globals-lint,i18n-lint,docs-lint,e2e-lint,fidelity-lint,migrations-lint,djangofmt

@@ -111,6 +111,12 @@
   const SWAPPED_ERROR_STATUSES = Object.freeze([400, 413, 429]);
 
   /**
+   * The landing's backdrop: a still, blurred view over Verbier behind the
+   * drop zone, before any file is drawn. The example day is skied there.
+   */
+  const BACKDROP_VIEW = Object.freeze({ center: Object.freeze([7.2286, 46.0963]), zoom: 12.2 });
+
+  /**
    * @typedef {{type: string, features: Array<any>}} FeatureCollection
    * @typedef {'idle'|'over'|'busy'} DropState
    * @typedef {'dragenter'|'dragleave'|'drop'|'request'|'settle'} DropEvent
@@ -527,6 +533,28 @@
   }
 
   /**
+   * The options the backdrop map is built with: the Verbier view, and no
+   * way to move it or to tab to it. It is scenery: the drop zone is the
+   * page.
+   *
+   * @param {HTMLElement} container The `[data-explorer-backdrop]` element.
+   * @param {string|Object} style The resolved basemap style.
+   * @returns {Object} MapLibre `Map` options.
+   */
+  function backdropOptions(container, style) {
+    return {
+      container: container,
+      style: style,
+      center: BACKDROP_VIEW.center.slice(),
+      zoom: BACKDROP_VIEW.zoom,
+      interactive: false,
+      keyboard: false,
+      attributionControl: { compact: true },
+      fadeDuration: 0,
+    };
+  }
+
+  /**
    * The drop zone's next state.
    *
    * Idle until a file is dragged over it; back to idle when it leaves;
@@ -630,6 +658,8 @@
     CURSOR_SOURCE: CURSOR_SOURCE,
     CURSOR_EVENT: CURSOR_EVENT,
     SWAPPED_ERROR_STATUSES: SWAPPED_ERROR_STATUSES,
+    BACKDROP_VIEW: BACKDROP_VIEW,
+    backdropOptions: backdropOptions,
     readPayload: readPayload,
     fitBoundsFor: fitBoundsFor,
     maxBoundsFor: maxBoundsFor,
