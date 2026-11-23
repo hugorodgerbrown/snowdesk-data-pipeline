@@ -77,7 +77,7 @@ from __future__ import annotations
 import datetime
 import logging
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
@@ -906,12 +906,17 @@ def _queue_claimed(
         pending,
         claimed_at.isoformat(),
         message.as_push(),
-        # The email keeps the cold copy until SNOW-1552; the rows store the
-        # push copy above, which resend_bulletin_alert matches a message on.
+        # The email's heading and who released it; the rows store the push
+        # copy above, which resend_bulletin_alert matches a message on.
         message.email_title,
         message.email_body,
         message.url,
         **delivery.to_task(),
+        # SNOW-1552: the email's rows, subject, release instant and day.
+        email_rows=list(message.email_rows),
+        email_subject=message.email_subject,
+        released_at=message.issued_at,
+        email_day=message.email_day,
     )
 
 
@@ -1094,6 +1099,10 @@ def _worker_deliver_alert(
     urgency: str = "",
     expires_at: str = "",
     topic: str = "",
+    email_rows: list[dict[str, Any]] | None = None,
+    email_subject: str = "",
+    released_at: str = "",
+    email_day: str = "",
 ) -> None:
     """
     Background worker: push, fall back to email, and settle the rows.
@@ -1122,14 +1131,21 @@ def _worker_deliver_alert(
         claimed_at: The rows' claim time, ISO 8601, as :func:`deliver`
             stamped it.
         push: The push payload (``AlertMessage.as_push``).
-        title: The email subject.
-        body: The email body.
+        title: The email's heading; the subject of a task queued before
+            SNOW-1552.
+        body: Who released it; the body of a task queued before SNOW-1552.
         url: Where the alert lands.
         urgency: The push's RFC 8030 urgency (``Delivery.to_task``).
         expires_at: When the message's bulletins end, ISO 8601.
         topic: The push's RFC 8030 topic. All three default to "" so a
             task queued before SNOW-1495 still runs, as ``Delivery.from_task``
             describes.
+        email_rows: One ``alert_wording.email_rows`` dict per place.
+        email_subject: The email subject naming the places.
+        released_at: The one release instant, ISO 8601, or "".
+        email_day: The weekday the email's button names. These four
+            default so a task queued before SNOW-1552 still runs and sends
+            the email it was queued with: ``title`` as subject, ``body``.
 
     """
     delivery = Delivery.from_task(urgency, expires_at, topic, timezone.now())
@@ -1168,7 +1184,16 @@ def _worker_deliver_alert(
         )
         if wants_email and _can_email(account):
             try:
-                emailed = send_alert_email(account, title, body, url)
+                emailed = send_alert_email(
+                    account,
+                    title,
+                    body,
+                    url,
+                    rows=email_rows,
+                    subject=email_subject,
+                    released_at=released_at,
+                    day=email_day,
+                )
             except Exception:
                 logger.exception(
                     "Bulletin alert email for account %s raised", account_id

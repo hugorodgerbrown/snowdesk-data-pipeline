@@ -20,6 +20,7 @@ from freezegun import freeze_time
 from apps.accounts.models import Account
 from apps.bulletins.models import BulletinAlert, RegionDayRating
 from apps.bulletins.services import alerts
+from apps.bulletins.services.alert_wording import weekday
 from apps.bulletins.services.alerts import (
     ALERT_TZ,
     account_places,
@@ -1035,6 +1036,40 @@ class TestClaimAndSettle:
         assert kept.outcome == BulletinAlert.Outcome.FAILED
         assert taken.outcome == BulletinAlert.Outcome.PENDING
         assert taken.updated_at == claim + datetime.timedelta(minutes=40)
+
+    def test_a_delivered_email_names_each_place(self, follower: tuple) -> None:
+        """deliver queues the email's rows, subject and day (SNOW-1552)."""
+        account, region = follower
+        publish(region, TOMORROW, render("considerable", [WIND_RM]))
+        deliver(evaluate_account(account, NOW))
+        (message,) = mail.outbox
+        day = weekday(TOMORROW)
+        assert message.subject == f"{day}'s avalanche bulletin: Verbier"
+        assert "Verbier: 3 Considerable" in message.body
+        assert f"See {day}'s bulletins:" in message.body
+        assert message.extra_headers["X-Entity-Ref-ID"]
+
+    def test_a_task_queued_before_snow_1552_sends_the_old_email(
+        self, follower: tuple
+    ) -> None:
+        """The old signature: title as subject, body, "Open the bulletin"."""
+        account, region = follower
+        row = hold(account, region, "fp-old-task")
+        alerts._worker_deliver_alert.call(
+            account.pk,
+            [row.pk],
+            row.updated_at.isoformat(),
+            {},
+            "New avalanche bulletin",
+            "Bulletin released at 17:00 by SLF.",
+            "/today/",
+        )
+        (message,) = mail.outbox
+        assert message.subject == "New avalanche bulletin"
+        assert "Bulletin released at 17:00 by SLF." in message.body
+        assert "Open the bulletin:" in message.body
+        row.refresh_from_db()
+        assert row.outcome == BulletinAlert.Outcome.SENT and row.sent_email
 
 
 @pytest.mark.django_db
