@@ -14,6 +14,9 @@
  * no stops, and a leg picked from the profile or the map, highlighted on
  * both with its card shown, the camera still.
  *
+ * Hugo, 23 Nov 2026: the day's timeline of legs and stops, a stop's card,
+ * and Play, which runs the day through in PLAY_MS with a dot on the map.
+ *
  * The modules load in the page's order (templates/explorer/landing.html),
  * because each reads the ones before it off `self`.
  */
@@ -353,8 +356,9 @@ describe('the day on the map (SNOW-1545)', () => {
     expect(ids).not.toContain(core.ROUTE_PREFIX + '-transitions');
     expect(ids).not.toContain(core.ROUTE_PREFIX + '-transition-labels');
     expect(ids).toContain(core.ROUTE_PREFIX + '-endpoints');
-    // The highlight is drawn over everything else.
-    expect(ids.at(-1)).toBe(core.HIGHLIGHT_SOURCE);
+    // The highlight is drawn over the route, and the playhead's mark over it.
+    expect(ids.at(-2)).toBe(core.HIGHLIGHT_SOURCE);
+    expect(ids.at(-1)).toBe(core.MARK_SOURCE);
   });
 
   it('highlights a leg\'s stretch of the line', () => {
@@ -583,5 +587,132 @@ describe('a leg highlighted on the map and the profile (SNOW-1545)', () => {
     core.highlightRow(null, view, recordedFeature(), { kind: 'climb', from: 0, to: 43 });
 
     expect(profileRoot.querySelector('path.route-profile-highlight')).not.toBeNull();
+  });
+});
+
+describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
+  const blocks = [
+    { kind: 'lift', start_s: 0, duration_s: 600, leg: 0, from: 0, to: 9, point_from: 0, point_to: 10 },
+    { kind: 'stop', start_s: 600, duration_s: 300, leg: null, from: 10, to: 10, point_from: 10, point_to: 10 },
+    { kind: 'descent', start_s: 900, duration_s: 900, leg: 1, from: 10, to: 19, point_from: 10, point_to: 20 },
+  ];
+
+  it('finds the block under a second of the day', () => {
+    expect(core.blockAt(blocks, 0)).toBe(0);
+    expect(core.blockAt(blocks, 599)).toBe(0);
+    expect(core.blockAt(blocks, 600)).toBe(1);
+    expect(core.blockAt(blocks, 1350)).toBe(2);
+    expect(core.blockAt(blocks, 99999)).toBe(2);
+    expect(core.blockAt([], 10)).toBe(-1);
+  });
+
+  it('moves evenly through a leg and holds still at a stop', () => {
+    expect(core.positionAt(blocks[0], 300)).toEqual({ segment: 4.5, vertex: 5 });
+    expect(core.positionAt(blocks[1], 700)).toEqual({ segment: 10, vertex: 10 });
+    expect(core.positionAt(blocks[2], 1800)).toEqual({ segment: 19, vertex: 20 });
+  });
+
+  it('puts a fractional vertex between its two points', () => {
+    const line = [[7, 46], [7.2, 46.2], [7.4, 46]];
+    expect(core.pointOnLine(line, 0.5)).toEqual([7.1, 46.1]);
+    expect(core.pointOnLine(line, 9)).toEqual([7.4, 46]);
+    expect(core.pointOnLine(line, -1)).toBeNull();
+    expect(core.pointOnLine([], 0)).toBeNull();
+  });
+
+  it('makes one map mark, or none', () => {
+    expect(core.markData([7, 46]).features).toHaveLength(1);
+    expect(core.markData(null).features).toHaveLength(0);
+  });
+
+  it('reads elapsed time beside Play and clock time on the ticks', () => {
+    expect(core.elapsedLabel(0)).toBe('0:00');
+    expect(core.elapsedLabel(8340)).toBe('2:19');
+    expect(core.clockLabel(37117, 0)).toBe('10:19');
+    expect(core.clockLabel(37117, 27726)).toBe('18:01');
+  });
+
+  it('ticks the start, each whole hour clear of the ends, and the end', () => {
+    const ticks = core.timelineTicks(37117, 27726, 1);
+    expect(ticks.map((t) => t.label)).toEqual([
+      '10:19', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:01',
+    ]);
+    expect(ticks[0].at).toBe(0);
+    expect(ticks.at(-1).at).toBe(1);
+    const narrow = core.timelineTicks(37117, 27726, 2).map((t) => t.label);
+    expect(narrow).toEqual(['10:19', '12:00', '14:00', '16:00', '18:01']);
+    expect(core.timelineTicks(0, 0, 1)).toEqual([]);
+  });
+
+  it('draws a rect per block, a stop lower and hatched by kind', () => {
+    document.body.innerHTML = '<svg viewBox="0 0 1000 30"><pattern><rect/></pattern></svg>';
+    const svg = document.querySelector('svg');
+    const rects = core.drawTimeline(svg, blocks, 1800);
+    expect(rects).toHaveLength(3);
+    expect(rects.map((r) => r.getAttribute('data-kind'))).toEqual(['lift', 'stop', 'descent']);
+    expect(rects[1].getAttribute('x')).toBe('333.3');
+    expect(rects[1].getAttribute('height')).toBe('22');
+    // Drawn again, it replaces its blocks and leaves the pattern alone.
+    core.drawTimeline(svg, blocks, 1800);
+    expect(svg.querySelectorAll('[data-timeline-block]')).toHaveLength(3);
+    expect(svg.querySelectorAll('pattern rect')).toHaveLength(1);
+  });
+
+  it('shows a stop card or a leg card, never both, and the hint with neither', () => {
+    document.body.innerHTML = `<div id="root">
+      <div data-leg-card="0" hidden></div><div data-stop-card="1" hidden></div>
+      <p data-explorer-leg-hint></p></div>`;
+    const root = document.getElementById('root');
+    const leg = root.querySelector('[data-leg-card]');
+    const stop = root.querySelector('[data-stop-card]');
+    const hint = root.querySelector('[data-explorer-leg-hint]');
+    core.showCard(root, { stop: 1 });
+    expect([leg.hidden, stop.hidden, hint.hidden]).toEqual([true, false, true]);
+    core.showCard(root, { leg: 0 });
+    expect([leg.hidden, stop.hidden, hint.hidden]).toEqual([false, true, true]);
+    core.showCard(root, null);
+    expect([leg.hidden, stop.hidden, hint.hidden]).toEqual([true, true, false]);
+  });
+
+  it('plays the day through, pauses at the end and starts again from it', () => {
+    const frames = [];
+    const states = [];
+    let queued = null;
+    const playback = core.createPlayback({
+      totalS: 1800,
+      playMs: 1000,
+      onFrame: (t) => frames.push(t),
+      onState: (on) => states.push(on),
+      raf: (cb) => {
+        queued = cb;
+        return 1;
+      },
+      cancel: () => {
+        queued = null;
+      },
+    });
+    const tick = (now) => {
+      const cb = queued;
+      queued = null;
+      cb(now);
+    };
+
+    playback.play();
+    tick(0);
+    tick(500);
+    expect(frames).toEqual([0, 900]);
+    playback.toggle();
+    expect(playback.playing()).toBe(false);
+    playback.toggle();
+    tick(2000);
+    tick(3000);
+    expect(frames.at(-1)).toBe(1800);
+    expect(playback.playing()).toBe(false);
+    expect(states).toEqual([true, false, true, false]);
+    playback.play();
+    tick(0);
+    expect(frames.at(-1)).toBe(0);
+    playback.reset();
+    expect(playback.playing()).toBe(false);
   });
 });

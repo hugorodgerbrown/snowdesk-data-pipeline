@@ -42,7 +42,6 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
 )
 from apps.trips.models import Trip
-from tests.factories import ResortFactory
 
 _HOST = "gpx.example.test"
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
@@ -73,6 +72,15 @@ def _explorer_host(settings: Settings) -> Iterator[None]:
 def explorer() -> Client:
     """Return a client on the explorer's host."""
     return Client(HTTP_HOST=_HOST)
+
+
+def _route_name(html: str) -> str:
+    """Return the day header's title text."""
+    name = re.search(
+        r'data-testid="explorer-route-name"\s*>\s*(.*?)\s*</h2>', html, re.DOTALL
+    )
+    assert name is not None
+    return name.group(1)
 
 
 def _file(name: str = "single_track.gpx") -> SimpleUploadedFile:
@@ -153,8 +161,9 @@ class TestLanding:
         assert backdrop is not None
         assert "group-data-[explorer-state=result]:hidden" in backdrop.group(1)
         heading = html.index("See your ski day on the Alps map")
-        wrapper = html.rindex("<div", 0, heading)
-        assert "group-data-[explorer-state=result]:hidden" in html[wrapper:heading]
+        card = html.rindex("shadow-glass", 0, heading)
+        tag = html[html.rindex("<", 0, card) : html.index(">", card)]
+        assert "group-data-[explorer-state=result]:hidden" in tag
 
     def test_title_and_share_card(self, explorer: Client) -> None:
         """The title and the share card read "GPX Explorer by Snowdesk"."""
@@ -797,57 +806,66 @@ def _payload(html: str) -> dict[str, Any]:
 class TestDayHeader:
     """The day at the top of the result (Hugo's mockup, 23 Nov 2026)."""
 
-    def test_a_recorded_day_is_named_after_the_resort_it_starts_in(
+    def test_a_recorded_day_takes_its_title_from_the_file(
         self, explorer: Client
     ) -> None:
-        """The day is 'A day in Verbier', then its date, distance and time."""
-        ResortFactory.create(name="Verbier", latitude=46.0963, longitude=7.2286)
-
+        """The track's own name, then its date, distance and time."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
 
-        name = re.search(
-            r'data-testid="explorer-route-name">\s*(.*?)\s*</h2>', html, re.DOTALL
-        )
-        assert name is not None
-        assert name.group(1) == "A day in Verbier"
+        assert analysis.name
+        assert _route_name(html) == analysis.name
+        assert "A day in" not in html
         figures = re.search(
             r'data-testid="explorer-figures">(.*?)</p>', html, re.DOTALL
         )
         assert figures is not None
         assert " ".join(figures.group(1).split()) == "13 March 2026 · 35.1 km · 7h 42m"
 
-    def test_with_no_resort_near_it_takes_the_files_name(
+    def test_a_track_with_no_name_takes_the_files_name(self, explorer: Client) -> None:
+        """No track name: the uploaded file's name, without its extension."""
+        body = re.sub(rb"<name>.*?</name>", b"", _verbier_file().read(), flags=re.S)
+        upload = SimpleUploadedFile("bruson-tuesday.gpx", body)
+
+        html = _post(explorer, {"gpx": upload}).content.decode()
+
+        assert _route_name(html) == "bruson-tuesday"
+
+    def test_the_day_key_counts_each_kind_with_height_and_speed(
         self, explorer: Client
     ) -> None:
-        """No resort in range: the name the file carries."""
+        """A dot, a count, a height and a speed per kind, as on the map."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
-        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
 
-        name = re.search(
-            r'data-testid="explorer-route-name">\s*(.*?)\s*</h2>', html, re.DOTALL
-        )
-        assert name is not None
-        assert name.group(1) == (analysis.name or "Your route")
+        key = {
+            kind: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+            for kind, text in re.findall(
+                r'data-testid="explorer-key-(\w+)">(.*?)</li>', html, re.DOTALL
+            )
+        }
+        expected = {}
+        for entry in analyse_gpx(views.EXAMPLE_GPX.read_bytes()).key:
+            unit = "m/h" if entry["kind"] == "climb" else "km/h"
+            speed = "" if entry["speed"] is None else f" · {entry['speed']:,.0f} {unit}"
+            expected[entry["kind"]] = (
+                f"{entry['count']} {entry['kind']}s {entry['height_m']:,} m{speed}"
+            )
+        assert key == expected
+        assert set(key) == {"lift", "climb", "descent"}
+        assert key["lift"].endswith(" m")
+        assert "bg-route-lift" in html
+        assert "bg-route-rail-climb" in html
+        assert "bg-route-rail-descent" in html
 
-    def test_a_recorded_day_counts_its_lifts_descents_and_height_down(
-        self, explorer: Client
-    ) -> None:
-        """The day's facts, one line."""
+    def test_a_result_offers_start_again(self, explorer: Client) -> None:
+        """Start again, beside the title, takes the page back to empty."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
-        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
 
-        facts = re.search(
-            r'data-testid="explorer-day-facts">(.*?)</p>', html, re.DOTALL
-        )
-        assert facts is not None
-        text = " ".join(facts.group(1).split())
-        text = re.sub(r"<[^>]+>", "", text)
-        assert "4 lifts" in text
-        assert f"{analysis.descents} descents" in text
-        assert "3,856 m downhill" in text
+        assert 'data-action="start-again"' in html
+        assert "Start again" in html
 
     def test_an_untimed_file_has_no_date_time_or_lifts(self, explorer: Client) -> None:
-        """A plan, not a day: its distance and its descents alone."""
+        """A plan, not a day: its distance alone, and no lifts in its key."""
         html = _post(explorer, {"gpx": _file()}).content.decode()
 
         figures = re.search(
@@ -855,20 +873,66 @@ class TestDayHeader:
         )
         assert figures is not None
         assert re.fullmatch(r"[\d.]+ km", " ".join(figures.group(1).split()))
-        assert 'data-testid="explorer-day-lifts"' not in html
+        assert 'data-testid="explorer-key-lift"' not in html
 
-    def test_an_untimed_file_near_a_resort_is_a_route_there(
+
+@pytest.mark.django_db
+class TestTimeline:
+    """The day's moving time and stops, with Play (Hugo, 23 Nov 2026)."""
+
+    def test_a_recorded_day_draws_its_timeline_and_stops(
         self, explorer: Client
     ) -> None:
-        """A file with no times near a resort is 'A route in', not 'A day in'."""
-        analysis = analyse_gpx(_file().read())
-        assert analysis.start is not None
-        lon, lat = analysis.start
-        ResortFactory.create(name="Nendaz", latitude=lat, longitude=lon)
+        """The bar, Play, the elapsed readout and a card per stop."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        payload = _payload(html)
 
+        assert 'data-testid="explorer-timeline"' in html
+        assert 'data-action="play"' in html
+        elapsed = re.search(
+            r'data-testid="explorer-elapsed"[^>]*>(.*?)<', html, re.DOTALL
+        )
+        assert elapsed is not None
+        assert " ".join(elapsed.group(1).split()) == "0:00 / 7:42"
+        stops = [
+            i
+            for i, b in enumerate(payload["timeline"]["blocks"])
+            if b["kind"] == "stop"
+        ]
+        cards = [int(i) for i in re.findall(r'data-stop-card="(\d+)"', html)]
+        assert cards == stops
+        stopped = re.search(
+            r'data-testid="explorer-stopped"[^>]*>(.*?)</', html, re.DOTALL
+        )
+        assert stopped is not None
+        assert " ".join(stopped.group(1).split()).startswith(f"{len(stops)} stops")
+
+    def test_a_stop_card_reads_its_length_and_clock(self, explorer: Client) -> None:
+        """'Stop · 46 min' over '17:10 to 17:56', in Alps time."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        titles = [
+            " ".join(t.split())
+            for t in re.findall(
+                r'data-testid="explorer-stop-title">(.*?)</h3>', html, re.DOTALL
+            )
+        ]
+        metas = [
+            " ".join(m.split())
+            for m in re.findall(
+                r'data-testid="explorer-stop-meta">(.*?)</p>', html, re.DOTALL
+            )
+        ]
+        assert "Stop · 46 min" in titles
+        assert "17:10 to 17:56" in metas
+
+    def test_an_untimed_file_has_no_timeline(self, explorer: Client) -> None:
+        """No times, no timeline and no Play."""
         html = _post(explorer, {"gpx": _file()}).content.decode()
 
-        assert "A route in Nendaz" in html
+        assert 'data-testid="explorer-timeline"' not in html
+        assert 'data-action="play"' not in html
+        assert _payload(html)["timeline"] is None
 
 
 @pytest.mark.django_db
@@ -1017,7 +1081,7 @@ class TestExample:
 
         for marker in _RESULT_MARKERS:
             assert marker in html
-        assert 'data-testid="explorer-day-lifts"' in html
+        assert 'data-testid="explorer-key-lift"' in html
         assert 'formaction="/open-in-snowdesk/"' in html
 
     def test_sends_the_example_opened_goal(self, explorer: Client) -> None:

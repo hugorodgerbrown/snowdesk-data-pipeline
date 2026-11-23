@@ -278,15 +278,67 @@ class TestDayBreakdown:
             1 for r in analysis.breakdown if r["kind"] == "descent"
         )
 
-    def test_a_recorded_day_carries_its_start(self, verbier_gpx: bytes) -> None:
-        """When and where it started, for the day header."""
+    def test_a_recorded_day_carries_its_date(self, verbier_gpx: bytes) -> None:
+        """When it started, for the day header."""
         analysis = analyse_gpx(verbier_gpx)
 
         assert analysis.started_at is not None
         assert analysis.started_at.date().isoformat() == "2026-03-13"
-        first = analysis.payload["route"]["geometry"]["coordinates"][0]
-        assert analysis.start is not None
-        assert analysis.start == pytest.approx((first[0], first[1]), abs=1e-3)
+
+    def test_the_key_sums_each_kind_of_leg(self, verbier_gpx: bytes) -> None:
+        """Lifts, climbs then descents: count, height and the day's speed."""
+        analysis = analyse_gpx(verbier_gpx)
+        assert analysis.day is not None
+
+        key = {entry["kind"]: entry for entry in analysis.key}
+
+        assert list(key) == ["lift", "climb", "descent"]
+        for kind, height in (
+            ("lift", "ascent_m"),
+            ("climb", "ascent_m"),
+            ("descent", "descent_m"),
+        ):
+            rows = [r for r in analysis.breakdown if r["kind"] == kind]
+            assert key[kind]["count"] == len(rows)
+            assert key[kind]["height_m"] == round(sum(r[height] for r in rows))
+        assert key["lift"]["count"] == 4
+        assert key["lift"]["speed"] is None
+        assert key["climb"]["speed"] == analysis.day["ascent_m_per_h"]
+        assert key["descent"]["speed"] == analysis.day["descent_km_per_h"]
+
+    def test_the_timeline_spans_the_day(self, verbier_gpx: bytes) -> None:
+        """Blocks end to end from 0, over the whole recorded time, in Alps time."""
+        analysis = analyse_gpx(verbier_gpx)
+        wire = analysis.payload["timeline"]
+
+        assert wire is not None
+        assert wire["clock_s"] == 10 * 3600 + 18 * 60 + 37
+        blocks = wire["blocks"]
+        assert blocks[0]["start_s"] == 0
+        for before, after in zip(blocks, blocks[1:], strict=False):
+            assert abs(after["start_s"] - before["start_s"] - before["duration_s"]) <= 1
+        assert wire["total_s"] // 60 == 7 * 60 + 42
+        legs = {b["leg"] for b in blocks if b["kind"] != "stop"}
+        assert legs == set(range(len(analysis.breakdown)))
+
+    def test_each_stop_reads_its_clock_in_alps_time(self, verbier_gpx: bytes) -> None:
+        """Strings, not datetimes: a template would show UTC."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        stops = analysis.stops
+
+        assert stops
+        assert all(analysis.timeline[i]["kind"] == "stop" for i, _ in stops)
+        assert ("17:10", "17:56") in [(s["started"], s["ended"]) for _, s in stops]
+        assert analysis.stopped_hm is not None
+
+    def test_an_untimed_file_has_no_timeline_or_stops(self) -> None:
+        """A plan has no clock to lay out."""
+        analysis = analyse_gpx(_gpx("single_track.gpx"))
+
+        assert analysis.payload["timeline"] is None
+        assert analysis.stops == []
+        assert analysis.stopped_hm is None
 
 
 class TestOutsideSupportedArea:

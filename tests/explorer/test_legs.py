@@ -2,14 +2,15 @@
 tests/explorer/test_legs.py — the explorer's cut of a day into legs.
 
 ``apps.explorer.services.legs.simplify`` folds the stops in, joins like
-with like, and joins a climb or descent of under 50 m to its neighbour.
+with like, and joins a climb or descent of under 50 m to its neighbour;
+``timeline`` lays the legs and stops out by the clock.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from apps.explorer.services.legs import MIN_LEG_HEIGHT_M, simplify
+from apps.explorer.services.legs import MIN_LEG_HEIGHT_M, simplify, timeline
 
 
 def _rows(*specs: tuple[Any, ...]) -> list[dict[str, Any]]:
@@ -181,3 +182,45 @@ class TestSimplify:
     def test_an_empty_day_has_no_legs(self) -> None:
         """Nothing in, nothing out."""
         assert simplify([]) == []
+
+
+class TestTimeline:
+    """``timeline`` lays a day's legs and stops out by the clock."""
+
+    def test_a_stop_cuts_a_leg_into_two_blocks_of_it(self) -> None:
+        """Both halves of a descent point at the one leg; the stop at none."""
+        rows = _rows(
+            ("lift", 300, 0, 600),
+            ("descent", 0, 200, 300),
+            ("stop", 0, 0, 900),
+            ("descent", 0, 200, 300),
+        )
+        legs = simplify(rows)
+
+        blocks = timeline(rows, legs)
+
+        assert [(b["kind"], b["leg"]) for b in blocks] == [
+            ("lift", 0),
+            ("descent", 1),
+            ("stop", None),
+            ("descent", 1),
+        ]
+        assert [b["start_s"] for b in blocks] == [0.0, 600.0, 900.0, 1800.0]
+        assert blocks[2]["point_from"] == blocks[2]["point_to"]
+
+    def test_rows_of_one_leg_in_a_row_are_one_block(self) -> None:
+        """A descent of two rows with no stop between is one block."""
+        rows = _rows(("descent", 0, 200, 300), ("descent", 0, 100, 200))
+        legs = simplify(rows)
+
+        blocks = timeline(rows, legs)
+
+        assert len(blocks) == 1
+        assert blocks[0]["duration_s"] == 500.0
+        assert (blocks[0]["from"], blocks[0]["to"]) == (rows[0]["from"], rows[1]["to"])
+
+    def test_an_untimed_day_has_no_blocks(self) -> None:
+        """Rows with no time make no timeline."""
+        rows = _rows(("descent", 0, 200, 0), ("climb", 200, 0, 0))
+
+        assert timeline(rows, simplify(rows)) == []

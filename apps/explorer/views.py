@@ -57,7 +57,6 @@ from apps.analytics import fivebar
 from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.explorer.services.analyse import analyse_gpx
-from apps.explorer.services.place import place_name
 from apps.public.map_shared import (
     map_beyond_switzerland_contours_enabled,
     map_beyond_switzerland_enabled,
@@ -319,9 +318,9 @@ def upload(request: HttpRequest) -> HttpResponse:
         {
             "analysis": analysis,
             "payload": analysis.payload,
-            # The day header's "A day in Verbier"; "" falls back to the
-            # file's own name.
-            "place": place_name(analysis.start),
+            # The day header's title, when the file names no track: the
+            # file's own name, without its extension.
+            "file_name": (upload_file.name or "").rsplit(".", 1)[0],
             # SNOW-1543: the 3D switch's elevation tiles, for everyone.
             "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
         },

@@ -71,6 +71,16 @@
  *   stepLeg(rows, current, step) → the leg the arrow keys move to
  *   bindProfileKeys(lane, rows, selection, label) → the keyboard's way to the legs
  *   saveFile(file, doc)          → saves the file the browser holds
+ *   showCard(root, target)       → shows a leg's or a stop's card, or the hint
+ *   blockAt(blocks, t)           → the timeline block at a second of the day
+ *   positionAt(block, t)         → where on the profile and the line it is
+ *   pointOnLine(coordinates, v)  → the [lon, lat] at a fractional vertex
+ *   markData(point)              → the map's playhead or stop mark
+ *   elapsedLabel(seconds)        → "2:19"
+ *   clockLabel(clockS, offsetS)  → "12:38"
+ *   timelineTicks(clockS, totalS, step) → the hour ticks under the timeline
+ *   drawTimeline(svg, blocks, totalS)   → the timeline's blocks, drawn
+ *   createPlayback(options)      → the day played in PLAY_MS
  */
 
 // @ts-check
@@ -86,6 +96,12 @@
 
   /** Mirrors `--color-text-1`: the highlight's ink, over every leg colour. */
   const HIGHLIGHT_COLOUR = '#1a1916';
+
+  /** The source the playhead's dot, or a selected stop's mark, is drawn from. */
+  const MARK_SOURCE = 'explorer-route-mark';
+
+  /** How long Play takes over the whole day, in milliseconds. */
+  const PLAY_MS = 30000;
 
   /** How near a tap on the map must land to a leg's line, in pixels. */
   const MAP_PICK_TOLERANCE_PX = 16;
@@ -271,6 +287,7 @@
       map.addLayer(layer);
     }
     map.addSource(HIGHLIGHT_SOURCE, { type: 'geojson', data: empty() });
+    map.addSource(MARK_SOURCE, { type: 'geojson', data: empty() });
     for (const layer of dayLayers()) map.addLayer(layer);
     return sources;
   }
@@ -291,6 +308,19 @@
           'line-color': HIGHLIGHT_COLOUR,
           'line-opacity': 0.55,
           'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 12, 8, 16, 12],
+        },
+      },
+      {
+        // The playhead, or a selected stop: a solid ink dot ringed in
+        // white, unlike the drawing's hollow start and finish marks.
+        id: MARK_SOURCE,
+        type: 'circle',
+        source: MARK_SOURCE,
+        paint: {
+          'circle-radius': 7,
+          'circle-color': HIGHLIGHT_COLOUR,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 3,
         },
       },
     ];
@@ -529,15 +559,9 @@
    * @param {?number} index The row's place in the payload's `breakdown`.
    */
   function showLegCard(root, index) {
-    let shown = false;
-    root.querySelectorAll('[data-leg-card]').forEach((card) => {
-      const match = index !== null && card.getAttribute('data-leg-card') === String(index);
-      /** @type {HTMLElement} */ (card).hidden = !match;
-      if (match) shown = true;
-    });
-    const hint = /** @type {?HTMLElement} */ (root.querySelector('[data-explorer-leg-hint]'));
-    if (hint) hint.hidden = shown;
+    showCard(root, index === null ? null : { leg: index });
   }
+
 
   /**
    * Wire a tap on the profile to the leg under it: a click on the lane
@@ -629,6 +653,235 @@
     return true;
   }
 
+  /**
+   * Show one leg's or one stop's card and hide the others, or show the
+   * hint with neither.
+   *
+   * @param {ParentNode} root The `[data-explorer-legs]` element.
+   * @param {?{leg?: number, stop?: number}} target A `breakdown` index as
+   *   `leg`, a timeline block index as `stop`, or null.
+   */
+  function showCard(root, target) {
+    let shown = false;
+    for (const [attr, key] of [['data-leg-card', 'leg'], ['data-stop-card', 'stop']]) {
+      const want = target && Number.isInteger(target[key]) ? String(target[key]) : null;
+      root.querySelectorAll('[' + attr + ']').forEach((card) => {
+        const match = want !== null && card.getAttribute(attr) === want;
+        /** @type {HTMLElement} */ (card).hidden = !match;
+        if (match) shown = true;
+      });
+    }
+    const hint = /** @type {?HTMLElement} */ (root.querySelector('[data-explorer-leg-hint]'));
+    if (hint) hint.hidden = shown;
+  }
+
+  /**
+   * The timeline block under a second of the day: the last whose start is
+   * at or before it.
+   *
+   * @param {Array<{start_s: number, duration_s: number}>} blocks
+   * @param {number} t Seconds since the day's start.
+   * @returns {number} The block's index; -1 with no blocks.
+   */
+  function blockAt(blocks, t) {
+    if (!blocks.length) return -1;
+    for (let i = 0; i < blocks.length; i++) {
+      if (t < blocks[i].start_s + blocks[i].duration_s) return i;
+    }
+    return blocks.length - 1;
+  }
+
+  /**
+   * Where a block is at a second of the day, assuming an even pace through
+   * it: a fractional profile segment and a fractional line vertex. A stop
+   * stays where it is.
+   *
+   * @param {{kind: string, start_s: number, duration_s: number, from: number, to: number, point_from: number, point_to: number}} block
+   * @param {number} t Seconds since the day's start.
+   * @returns {{segment: number, vertex: number}}
+   */
+  function positionAt(block, t) {
+    if (block.kind === 'stop' || block.duration_s <= 0) {
+      return { segment: block.from, vertex: block.point_from };
+    }
+    const f = Math.min(Math.max((t - block.start_s) / block.duration_s, 0), 1);
+    return {
+      segment: block.from + f * (block.to - block.from),
+      vertex: block.point_from + f * (block.point_to - block.point_from),
+    };
+  }
+
+  /**
+   * The point a fractional vertex index falls on, between its two vertices.
+   *
+   * @param {Array<Array<number>>} coordinates The route's coordinates.
+   * @param {number} vertex A fractional index into them.
+   * @returns {?Array<number>} `[lon, lat]`, or null off the line.
+   */
+  function pointOnLine(coordinates, vertex) {
+    if (!coordinates.length || !(vertex >= 0)) return null;
+    const i = Math.min(Math.floor(vertex), coordinates.length - 1);
+    const j = Math.min(i + 1, coordinates.length - 1);
+    const f = vertex - i;
+    return [
+      coordinates[i][0] + (coordinates[j][0] - coordinates[i][0]) * f,
+      coordinates[i][1] + (coordinates[j][1] - coordinates[i][1]) * f,
+    ];
+  }
+
+  /**
+   * The map's mark: one point, or none.
+   *
+   * @param {?Array<number>} point `[lon, lat]`, or null to clear.
+   * @returns {FeatureCollection}
+   */
+  function markData(point) {
+    if (!point) return empty();
+    return {
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: point }, properties: {} }],
+    };
+  }
+
+  /**
+   * Time since the day's start, as the readout beside Play shows it.
+   *
+   * @param {number} seconds
+   * @returns {string} "h:mm".
+   */
+  function elapsedLabel(seconds) {
+    const minutes = Math.floor(Math.max(seconds, 0) / 60);
+    return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0');
+  }
+
+  /**
+   * A time of day, a number of seconds after the day's local start.
+   *
+   * @param {number} clockS The start, in seconds past local midnight.
+   * @param {number} offsetS Seconds after the start.
+   * @returns {string} "H:MM".
+   */
+  function clockLabel(clockS, offsetS) {
+    const minutes = Math.round((clockS + offsetS) / 60);
+    return (Math.floor(minutes / 60) % 24) + ':' + String(minutes % 60).padStart(2, '0');
+  }
+
+  /**
+   * The timeline's ticks: the start, each whole hour (or every other one,
+   * on a narrow screen) clear of the two ends, and the end.
+   *
+   * @param {number} clockS The start, in seconds past local midnight.
+   * @param {number} totalS The day's length.
+   * @param {number} stepH Hours between ticks: 1, or 2 when narrow.
+   * @returns {Array<{at: number, label: string}>} `at` is a share of the day, 0 to 1.
+   */
+  function timelineTicks(clockS, totalS, stepH) {
+    if (!(totalS > 0)) return [];
+    const clear = totalS * 0.06 * stepH;
+    const ticks = [{ at: 0, label: clockLabel(clockS, 0) }];
+    for (let h = Math.ceil(clockS / 3600); h * 3600 < clockS + totalS; h++) {
+      if (h % stepH) continue;
+      const offset = h * 3600 - clockS;
+      if (offset > clear && totalS - offset > clear) {
+        ticks.push({ at: offset / totalS, label: clockLabel(clockS, offset) });
+      }
+    }
+    ticks.push({ at: 1, label: clockLabel(clockS, totalS) });
+    return ticks;
+  }
+
+  /**
+   * Draw the timeline's blocks into its SVG (a 1000-wide viewBox): a leg in
+   * its colour, a stop hatched (`.explorer-timeline-block`, main.css).
+   *
+   * @param {Element} svg The `[data-explorer-timeline-bar]` element.
+   * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
+   * @param {number} totalS The day's length.
+   * @returns {Array<Element>} The block rects, in the blocks' order.
+   */
+  function drawTimeline(svg, blocks, totalS) {
+    const ns = 'http://www.w3.org/2000/svg';
+    svg.querySelectorAll('[data-timeline-block]').forEach((el) => el.remove());
+    return blocks.map((block, i) => {
+      const rect = svg.ownerDocument.createElementNS(ns, 'rect');
+      const x = (block.start_s / totalS) * 1000;
+      const w = Math.max((block.duration_s / totalS) * 1000 - 1.5, 1.5);
+      const stop = block.kind === 'stop';
+      rect.setAttribute('x', x.toFixed(1));
+      rect.setAttribute('y', stop ? '4' : '0');
+      rect.setAttribute('width', w.toFixed(1));
+      rect.setAttribute('height', stop ? '22' : '30');
+      rect.setAttribute('rx', '2');
+      rect.setAttribute('class', 'explorer-timeline-block');
+      rect.setAttribute('data-kind', block.kind);
+      rect.setAttribute('data-timeline-block', String(i));
+      svg.appendChild(rect);
+      return rect;
+    });
+  }
+
+  /**
+   * The day played back, `totalS` seconds in `playMs` milliseconds, one
+   * frame at a time. Play from the end starts again; the end pauses.
+   *
+   * @param {{totalS: number, playMs?: number, onFrame: function(number): void,
+   *   onState?: function(boolean): void, raf?: function(FrameRequestCallback): number,
+   *   cancel?: function(number): void}} options
+   * @returns {{play: function(): void, pause: function(): void, toggle: function(): void,
+   *   playing: function(): boolean, reset: function(): void}}
+   */
+  function createPlayback(options) {
+    const raf = options.raf || ((cb) => requestAnimationFrame(cb));
+    const cancel = options.cancel || ((id) => cancelAnimationFrame(id));
+    const rate = options.totalS / (options.playMs || PLAY_MS);
+    let t = 0;
+    let playing = false;
+    /** @type {?number} */
+    let last = null;
+    let frameId = 0;
+    /** @param {number} now */
+    function frame(now) {
+      if (!playing) return;
+      if (last !== null) t = Math.min(t + (now - last) * rate, options.totalS);
+      last = now;
+      options.onFrame(t);
+      if (t >= options.totalS) {
+        pause();
+        return;
+      }
+      frameId = raf(frame);
+    }
+    function play() {
+      if (playing) return;
+      if (t >= options.totalS) t = 0;
+      playing = true;
+      last = null;
+      if (options.onState) options.onState(true);
+      frameId = raf(frame);
+    }
+    function pause() {
+      if (!playing) return;
+      playing = false;
+      cancel(frameId);
+      if (options.onState) options.onState(false);
+    }
+    return {
+      play: play,
+      pause: pause,
+      toggle() {
+        if (playing) pause();
+        else play();
+      },
+      playing() {
+        return playing;
+      },
+      reset() {
+        pause();
+        t = 0;
+      },
+    };
+  }
+
   self.pwaExplorerCore = Object.freeze({
     ROUTE_PREFIX: ROUTE_PREFIX,
     MAP_PICK_TOLERANCE_PX: MAP_PICK_TOLERANCE_PX,
@@ -658,5 +911,17 @@
     stepLeg: stepLeg,
     bindProfileKeys: bindProfileKeys,
     saveFile: saveFile,
+    MARK_SOURCE: MARK_SOURCE,
+    PLAY_MS: PLAY_MS,
+    showCard: showCard,
+    blockAt: blockAt,
+    positionAt: positionAt,
+    pointOnLine: pointOnLine,
+    markData: markData,
+    elapsedLabel: elapsedLabel,
+    clockLabel: clockLabel,
+    timelineTicks: timelineTicks,
+    drawTimeline: drawTimeline,
+    createPlayback: createPlayback,
   });
 })();

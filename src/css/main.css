@@ -1805,6 +1805,19 @@ a.season-day:focus-visible {
    line at its place when the lane drew no mark). */
 .route-profile-highlight { fill: var(--color-text-1); fill-opacity: 0.18; }
 .route-profile-highlight-line { stroke: var(--color-route-stop); stroke-width: 2; }
+/* The GPX Explorer's timeline (static/js/explorer_core.js `drawTimeline`):
+   one rect per block, a leg in its colour and a stop hatched with the
+   template's pattern, data-attribute selectors a utility class cannot
+   express. A selection dims the other blocks; the playhead is the ink. */
+.explorer-timeline-block { fill-opacity: 0.85; transition: opacity 0.15s; }
+.explorer-timeline-block[data-kind="lift"]    { fill: var(--color-route-lift); }
+.explorer-timeline-block[data-kind="climb"]   { fill: var(--color-route-rail-climb); }
+.explorer-timeline-block[data-kind="descent"] { fill: var(--color-route-rail-descent); }
+.explorer-timeline-block[data-kind="stop"]    { fill: url(#explorer-timeline-hatch); fill-opacity: 1; }
+.explorer-timeline-block[data-dim] { opacity: 0.3; }
+.explorer-timeline-hatch-ground { fill: var(--color-card); }
+.explorer-timeline-hatch-line { fill: var(--color-text-3); }
+.explorer-timeline-head { stroke: var(--color-text-1); stroke-width: 2; }
 .route-profile-stop[data-active] {
   background: var(--color-route-stop);
   border-color: var(--color-route-stop);

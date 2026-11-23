@@ -22,8 +22,12 @@ nothing changes:
    joined climb and descent become whichever way the pair went further.
 
 Every figure is a sum of the rows joined, so the day's totals (distance,
-height, moving time, total time) are what the breakdown's were. Pure: no
-Django, no I/O.
+height, moving time, total time) are what the breakdown's were.
+
+``timeline`` lays the same day out by the clock, for the timeline under
+the profile: the stops in their own places, the legs between them.
+
+Pure: no Django, no I/O.
 """
 
 from __future__ import annotations
@@ -236,3 +240,73 @@ def simplify(
             break
     logger.debug("Explorer legs: %s rows -> %s legs", len(rows), len(legs))
     return legs
+
+
+def timeline(
+    rows: list[dict[str, Any]], legs: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Return a recorded day as the timeline under the profile shows it.
+
+    The day by the clock (Hugo, 23 Nov 2026): every stop the breakdown
+    found, in its own place, and between them the legs, in the order they
+    were ridden or walked. A block of a leg is the part of it between two
+    stops, so a descent a stop cut in two is two blocks of one leg.
+
+    Args:
+        rows: ``track.day_breakdown`` rows, in order, stops among them.
+        legs: ``simplify``'s legs of the same rows.
+
+    Returns:
+        ``{"kind", "start_s", "duration_s", "leg", "from", "to",
+        "point_from", "point_to"}`` per block: seconds from the day's
+        start, the leg's place in ``legs`` (None for a stop), and the
+        block's segments and vertices, which a stop spans none of. Empty
+        when the rows carry no time.
+
+    """
+    blocks: list[dict[str, Any]] = []
+    at = 0.0
+    for row in rows:
+        seconds = row.get("duration_s") or 0.0
+        if seconds <= 0:
+            continue
+        leg = None if row["kind"] == "stop" else _leg_of(legs, row["from"])
+        last = blocks[-1] if blocks else None
+        if leg is not None and last is not None and last["leg"] == leg:
+            last["duration_s"] += seconds
+            last["to"] = row["to"]
+            last["point_to"] = row["point_to"]
+        else:
+            blocks.append(
+                {
+                    "kind": row["kind"] if leg is None else legs[leg]["kind"],
+                    "start_s": at,
+                    "duration_s": seconds,
+                    "leg": leg,
+                    "from": row["from"],
+                    "to": row["to"] if leg is not None else row["from"],
+                    "point_from": row["point_from"],
+                    "point_to": row["point_to"]
+                    if leg is not None
+                    else row["point_from"],
+                }
+            )
+        at += seconds
+    return blocks
+
+
+def _leg_of(legs: list[dict[str, Any]], segment: int) -> int:
+    """Return the place in ``legs`` of the leg that holds a segment.
+
+    Args:
+        legs: ``simplify``'s legs.
+        segment: A profile segment index.
+
+    Returns:
+        The leg's index; the last leg's for a segment past every leg.
+
+    """
+    for index, leg in enumerate(legs):
+        if leg["from"] <= segment <= leg["to"]:
+            return index
+    return len(legs) - 1

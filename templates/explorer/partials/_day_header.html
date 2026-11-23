@@ -3,33 +3,43 @@
 templates/explorer/partials/_day_header.html — the GPX Explorer's day, at
 the top of the result (Hugo's mockup, 23 Nov 2026).
 
-    A day in Verbier
+    suuntoapp-DownhillSkiing-2026-03-13T09-18-26Z            ( Start again )
     13 March 2026 · 35.1 km · 7h 42m
-    4 lifts   8 descents   3,856 m downhill
+    ● 4 lifts 1,952 m   ● 5 climbs 863 m · 549 m/h   ● 7 descents 3,937 m · 11 km/h
 
-The name is the resort nearest the track's start
-(apps/explorer/services/place.py): "A day in" for a recording, "A route
-in" for a file with no times, which is a plan rather than a day. With no
-resort in range it is the name the file carries, or "Your route". The date
-and the time are a recording's only; a file with no times shows its
-distance, its descents and its height down.
+The title is the file's own: the track's name, or the file's name with no
+track name, or "Your route" (Hugo: "the title should come from the file").
+The date and the time are a recording's only.
+
+The third line is the map's key: a dot in each kind's colour on the map
+and the profile, then the legs of that kind, their height (a lift's and a
+climb's gain, a descent's drop; Analysis.key) and, on a recorded day, the
+day's speed for them (track/speeds.py).
+
+Start again clears the result and puts the empty page, with its drop
+zone, back (static/js/explorer.js, ``data-action="start-again"``).
 
 Context:
-    analysis : apps.explorer.services.analyse.Analysis.
-    place    : str — the nearest resort's name, or "".
+    analysis  : apps.explorer.services.analyse.Analysis.
+    file_name : str — the uploaded file's name, without its extension.
 {% endcomment %}
 <header class="flex flex-col gap-1" data-explorer-day data-testid="explorer-day">
-    <h2 class="text-base font-semibold text-text-1 text-balance" data-testid="explorer-route-name">
-        {% if place and analysis.timed %}
-            {% blocktrans trimmed %}A day in {{ place }}{% endblocktrans %}
-        {% elif place %}
-            {% blocktrans trimmed %}A route in {{ place }}{% endblocktrans %}
-        {% elif analysis.name %}
-            {{ analysis.name }}
-        {% else %}
-            {% trans "Your route" %}
-        {% endif %}
-    </h2>
+    <div class="flex items-start justify-between gap-3">
+        <h2
+            class="min-w-0 break-words text-base font-semibold text-text-1 text-balance"
+            data-testid="explorer-route-name"
+        >
+            {% if analysis.name %}
+                {{ analysis.name }}
+            {% elif file_name %}
+                {{ file_name }}
+            {% else %}
+                {% trans "Your route" %}
+            {% endif %}
+        </h2>
+        {% trans "Start again" as start_again_label %}
+        {% include "includes/_button.html" with label=start_again_label button_type="button" variant="secondary" size="compact" data_action="start-again" extra_classes="shrink-0 -mt-1" %}
+    </div>
     <p class="text-summary text-text-2" data-testid="explorer-figures">
         {% if analysis.started_at %}{{ analysis.started_at|date:"j F Y" }} ·{% endif %}
         {% blocktrans trimmed with km=analysis.distance_km %}{{ km }} km{% endblocktrans %}
@@ -37,33 +47,44 @@ Context:
             · {% include "explorer/partials/_hm.html" with hm=analysis.day.total_hm only %}
         {% endif %}
     </p>
-    <p class="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-summary text-text-1" data-testid="explorer-day-facts">
-        {% if analysis.day.rides %}
-            <span data-testid="explorer-day-lifts">
-                {% blocktrans trimmed count rides=analysis.day.rides %}
-                    {{ rides }} lift
-                {% plural %}
-                    {{ rides }} lifts
-                {% endblocktrans %}
-            </span>
-        {% endif %}
-        {% if analysis.descents %}
-            <span data-testid="explorer-day-descents">
-                {% blocktrans trimmed count descents=analysis.descents %}
-                    {{ descents }} descent
-                {% plural %}
-                    {{ descents }} descents
-                {% endblocktrans %}
-            </span>
-        {% endif %}
-        {% if analysis.descent_m %}
-            <span data-testid="explorer-day-downhill">
-                {% blocktrans trimmed with height=analysis.descent_m|floatformat:0|intcomma %}
-                    {{ height }} m downhill
-                {% endblocktrans %}
-            </span>
-        {% endif %}
-    </p>
+    <ul
+        class="mt-2 flex flex-col gap-1.5 text-summary sm:flex-row sm:flex-wrap sm:gap-x-7"
+        data-testid="explorer-day-key"
+    >
+        {% for entry in analysis.key %}
+            <li class="flex items-center gap-2 whitespace-nowrap" data-testid="explorer-key-{{ entry.kind }}">
+                <span
+                    class="h-2.5 w-2.5 shrink-0 rounded-pill {% if entry.kind == 'lift' %}bg-route-lift{% elif entry.kind == 'climb' %}bg-route-rail-climb{% else %}bg-route-rail-descent{% endif %}"
+                    aria-hidden="true"
+                ></span>
+                <span class="text-text-1">
+                    {% if entry.kind == "lift" %}
+                        {% blocktrans trimmed count count=entry.count %}{{ count }} lift{% plural %}{{ count }}
+                            lifts{% endblocktrans %}
+                    {% elif entry.kind == "climb" %}
+                        {% blocktrans trimmed count count=entry.count %}{{ count }} climb{% plural %}{{ count }}
+                            climbs{% endblocktrans %}
+                    {% else %}
+                        {% blocktrans trimmed count count=entry.count %}{{ count }} descent{% plural %}{{ count }}
+                            descents{% endblocktrans %}
+                    {% endif %}
+                </span>
+                <span class="text-text-2">
+                    {% blocktrans trimmed with height=entry.height_m|intcomma %}{{ height }} m{% endblocktrans %}
+                    {% if entry.speed is not None %}
+                        ·
+                        {% if entry.kind == "climb" %}
+                            {% blocktrans trimmed with speed=entry.speed|floatformat:0|intcomma %}{{ speed }}
+                                m/h{% endblocktrans %}
+                        {% else %}
+                            {% blocktrans trimmed with speed=entry.speed|floatformat:0 %}{{ speed }}
+                                km/h{% endblocktrans %}
+                        {% endif %}
+                    {% endif %}
+                </span>
+            </li>
+        {% endfor %}
+    </ul>
     {% if analysis.outside_supported_area %}
         <div class="mt-3" data-testid="explorer-outside-area">
             {% trans "This route is outside the supported area" as outside_heading %}

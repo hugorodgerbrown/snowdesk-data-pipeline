@@ -1315,10 +1315,13 @@ def _explorer_day(**figures: Any) -> SimpleNamespace:
             "timed": True,
             "started_at": datetime.datetime(2026, 3, 13, 9, 18, tzinfo=datetime.UTC),
             "distance_km": 35.1,
-            "descent_m": 3856.0,
-            "descents": 8,
             "outside_supported_area": False,
             "day": {"rides": 4, "total_hm": {"hours": "7", "minutes": "42"}},
+            "key": [
+                {"kind": "lift", "count": 4, "height_m": 1952, "speed": None},
+                {"kind": "climb", "count": 5, "height_m": 863, "speed": 549.0},
+                {"kind": "descent", "count": 7, "height_m": 3938, "speed": 11.2},
+            ],
             **figures,
         }
     )
@@ -1326,27 +1329,49 @@ def _explorer_day(**figures: Any) -> SimpleNamespace:
 
 EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Recorded — named after the resort it starts in",
-        "context": {"analysis": _explorer_day(), "place": "Verbier"},
+        "caption": "Recorded — the file's track name, and the key",
+        "context": {"analysis": _explorer_day(), "file_name": ""},
     },
     {
-        "caption": "No resort near — the file's own name",
-        "context": {"analysis": _explorer_day(), "place": ""},
+        "caption": "No track name — the file's own name",
+        "context": {"analysis": _explorer_day(name=""), "file_name": "bruson"},
     },
     {
-        "caption": "No times — a route, its distance, descents and height down",
+        "caption": "No times — distance and heights, no speeds",
         "context": {
             "analysis": _explorer_day(
-                timed=False, started_at=None, day=None, descents=3
+                timed=False,
+                started_at=None,
+                day=None,
+                key=[
+                    {"kind": "climb", "count": 2, "height_m": 640, "speed": None},
+                    {"kind": "descent", "count": 3, "height_m": 1210, "speed": None},
+                ],
             ),
-            "place": "Nendaz",
+            "file_name": "",
         },
     },
     {
         "caption": "Outside the supported area",
         "context": {
             "analysis": _explorer_day(name="Lyngen", outside_supported_area=True),
-            "place": "",
+            "file_name": "",
+        },
+    },
+)
+
+
+EXPLORER_STOP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A stop — how long, and when",
+        "context": {
+            "stop": {
+                "duration_hm": {"hours": "0", "minutes": "46"},
+                "started": "17:10",
+                "ended": "17:56",
+            },
+            "index": 27,
+            "shown": True,
         },
     },
 )

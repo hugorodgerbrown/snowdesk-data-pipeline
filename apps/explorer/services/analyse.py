@@ -48,9 +48,10 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from apps.core.durations import split_hours_minutes
-from apps.explorer.services.legs import simplify
+from apps.explorer.services.legs import simplify, timeline
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
 from apps.routes.services.drawn import MAX_DRAWN_DISTANCE_M
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
@@ -63,6 +64,10 @@ from track.timing import strip_time
 from track.timing_summary import timing_summary
 
 logger = logging.getLogger(__name__)
+
+#: The clock the timeline reads a day by. The explorer's map covers the
+#: Alps, which all keep Central European time.
+ALPS_TIME = ZoneInfo("Europe/Zurich")
 
 
 @dataclass(frozen=True)
@@ -93,8 +98,8 @@ class Analysis:
             ``descent_km_per_h``. Empty for an untimed file.
         started_at: When the recording started, or None for an untimed
             file; the day header's date.
-        start: The track's first point, ``(lon, lat)``, which the view
-            names the day after (``apps.explorer.services.place``).
+        timeline: A recorded day by the clock (``legs.timeline``): its
+            legs and stops as blocks, in order. Empty for an untimed file.
 
     """
 
@@ -108,7 +113,7 @@ class Analysis:
     breakdown: tuple[dict[str, Any], ...] = ()
     day: dict[str, Any] | None = None
     started_at: datetime | None = None
-    start: tuple[float, float] | None = None
+    timeline: tuple[dict[str, Any], ...] = ()
 
     @property
     def distance_km(self) -> float:
@@ -121,6 +126,68 @@ class Analysis:
         return sum(1 for row in self.breakdown if row["kind"] == "descent")
 
     @property
+    def key(self) -> list[dict[str, Any]]:
+        """Return the day header's key: each kind of leg, counted and summed.
+
+        One entry per kind the day has, lifts, climbs then descents, each
+        with its count, its height (a lift's and a climb's gain, a
+        descent's drop) and, on a recorded day, the day's speed for it
+        (``track.speeds.day_speeds``): m/h up a climb, km/h down a run.
+        """
+        speeds = {
+            "climb": (self.day or {}).get("ascent_m_per_h"),
+            "descent": (self.day or {}).get("descent_km_per_h"),
+        }
+        key = []
+        for kind in ("lift", "climb", "descent"):
+            rows = [row for row in self.breakdown if row["kind"] == kind]
+            if not rows:
+                continue
+            height_key = "descent_m" if kind == "descent" else "ascent_m"
+            key.append(
+                {
+                    "kind": kind,
+                    "count": len(rows),
+                    "height_m": round(sum(row[height_key] or 0.0 for row in rows)),
+                    "speed": speeds.get(kind),
+                }
+            )
+        return key
+
+    @property
+    def stops(self) -> list[tuple[int, dict[str, Any]]]:
+        """Return the day's stops, each with its place in the timeline.
+
+        Each carries ``started`` and ``ended``, the Alps' clock times its
+        card reads ("17:11 to 17:56"), and ``duration_hm``. They are
+        strings: a template would show a datetime in UTC.
+        """
+        if self.started_at is None:
+            return []
+        start = self.started_at.astimezone(ALPS_TIME)
+        return [
+            (
+                i,
+                {
+                    **block,
+                    "started": _clock(start + timedelta(seconds=block["start_s"])),
+                    "ended": _clock(
+                        start
+                        + timedelta(seconds=block["start_s"] + block["duration_s"])
+                    ),
+                    "duration_hm": _hm(block["duration_s"]),
+                },
+            )
+            for i, block in enumerate(self.timeline)
+            if block["kind"] == "stop"
+        ]
+
+    @property
+    def stopped_hm(self) -> dict[str, str] | None:
+        """Return the day's time stopped, for the timeline's heading."""
+        return _hm(sum(block["duration_s"] for _, block in self.stops) or None)
+
+    @property
     def legs(self) -> list[tuple[int, dict[str, Any]]]:
         """Return the legs a visitor can select, each with its payload index.
 
@@ -129,6 +196,19 @@ class Analysis:
         which the page's script reads off each leg card.
         """
         return list(enumerate(self.breakdown))
+
+
+def _clock(moment: datetime) -> str:
+    """Return a time of day as the timeline reads it ("9:05", "17:11").
+
+    Args:
+        moment: An aware datetime, already in the clock's zone.
+
+    Returns:
+        Hours with no leading zero, then minutes.
+
+    """
+    return f"{moment.hour}:{moment.minute:02d}"
 
 
 def outside_supported_area(bounds: list[float]) -> bool:
@@ -190,7 +270,7 @@ def _route_feature(
     }
 
 
-def _hm(seconds: int | None) -> dict[str, str] | None:
+def _hm(seconds: float | None) -> dict[str, str] | None:
     """Return a span in seconds split for display ("0h06m"), or None.
 
     Args:
@@ -245,24 +325,6 @@ def _numbered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     """
     return [{**row, "number": i} for i, row in enumerate(rows, start=1)]
-
-
-def _start(parsed: ParsedRoute) -> tuple[float, float] | None:
-    """Return the track's first point, ``(lon, lat)``, or None with no points.
-
-    Args:
-        parsed: The parsed file.
-
-    Returns:
-        Its first point's longitude and latitude.
-
-    """
-    if not parsed.points:
-        return None
-    lon, lat = parsed.points[0][0], parsed.points[0][1]
-    if lon is None or lat is None:
-        return None
-    return (float(lon), float(lat))
 
 
 def should_sample(parsed: ParsedRoute, *, outside: bool) -> bool:
@@ -320,6 +382,13 @@ def analyse_gpx(raw: bytes) -> Analysis:
         lifts=lift_ranges_of(parsed.points, parsed.timing) or None,
     )
     summary = timing_summary(parsed.points, parsed.timing)
+    cut = day_breakdown(
+        parsed.points,
+        render,
+        samples=slope_samples,
+        timing=parsed.timing,
+        summary=summary,
+    )
     rows = _numbered(
         [
             {
@@ -329,17 +398,10 @@ def analyse_gpx(raw: bytes) -> Analysis:
                 "moving_hm": _hm(row["moving_s"]),
                 "distance_km": round(row["distance_m"] / 1000, 1),
             }
-            for row in simplify(
-                day_breakdown(
-                    parsed.points,
-                    render,
-                    samples=slope_samples,
-                    timing=parsed.timing,
-                    summary=summary,
-                )
-            )
+            for row in simplify(cut)
         ]
     )
+    blocks = timeline(cut, rows) if summary is not None else []
     logger.info(
         "Explorer analysed a track: points=%s sampled=%s outside=%s",
         parsed.point_count,
@@ -359,13 +421,47 @@ def analyse_gpx(raw: bytes) -> Analysis:
             "outside_supported_area": outside,
             "timed": summary is not None,
             "breakdown": [_wire_row(row) for row in rows],
+            "timeline": _timeline_wire(blocks, parsed.started_at),
         },
         timed=summary is not None,
         breakdown=tuple(rows),
         day=_day(rows, summary) if summary is not None else None,
         started_at=parsed.started_at,
-        start=_start(parsed),
+        timeline=tuple(blocks),
     )
+
+
+def _timeline_wire(
+    blocks: list[dict[str, Any]], started_at: datetime | None
+) -> dict[str, Any] | None:
+    """Return the timeline as the page's script draws and plays it.
+
+    Args:
+        blocks: ``legs.timeline``'s blocks.
+        started_at: When the recording started.
+
+    Returns:
+        ``{"clock_s", "total_s", "blocks"}``: the start as seconds past
+        local midnight (``ALPS_TIME``), for the hour ticks; the day's
+        length; and the blocks, their seconds rounded. None for an
+        untimed file.
+
+    """
+    if not blocks or started_at is None:
+        return None
+    local = started_at.astimezone(ALPS_TIME)
+    return {
+        "clock_s": local.hour * 3600 + local.minute * 60 + local.second,
+        "total_s": round(blocks[-1]["start_s"] + blocks[-1]["duration_s"]),
+        "blocks": [
+            {
+                **block,
+                "start_s": round(block["start_s"]),
+                "duration_s": round(block["duration_s"]),
+            }
+            for block in blocks
+        ],
+    }
 
 
 #: What the page's script reads off a row to highlight it: the two index

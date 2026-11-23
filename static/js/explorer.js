@@ -59,10 +59,27 @@
  * From the keyboard, the profile takes focus and the arrow keys step
  * through the legs (`bindProfileKeys`).
  *
+ * ## The timeline and Play (Hugo, 23 Nov 2026)
+ *
+ * A recorded day's payload carries `timeline`: its legs and stops as
+ * blocks, by the clock. They are drawn under the profile
+ * (`drawTimeline`), with hour ticks (`timelineTicks`). A tap on a leg's
+ * block selects the leg; a tap on a stop's selects the stop, whose card
+ * shows, with a dot on the map and the profile's cursor at its place.
+ * Play runs the day in `PLAY_MS` (`createPlayback`): a dot moves along the
+ * map and the profile, the card follows the leg or stop it is on, and the
+ * readout beside Play is the time since the start.
+ *
  * ## Download GPX
  *
  * Saves the file the drop zone's input still holds (`saveFile`). Nothing
  * is sent.
+ *
+ * ## Start again
+ *
+ * The day header's button clears the result, the file and the page's
+ * result state, and draws the blurred backdrop again, so the empty page
+ * and its drop zone are back.
  */
 
 (function () {
@@ -81,6 +98,8 @@
     'drop-busy': 'Reading your file…',
     'map-failed': "The map couldn't be loaded. The profile below is unaffected.",
     'legs-keys': 'Elevation profile. Use the arrow keys to move from leg to leg.',
+    play: 'Play',
+    pause: 'Pause',
   });
 
   var PROFILE_STRINGS = self.pwaStrings.read('route-profile-strings-template', {
@@ -187,20 +206,76 @@
   }
 
   /**
-   * Wire the leg selection: the profile, the map, the cards and their ×.
+   * Wire the selection, a leg or a stop: the profile, the map, the
+   * timeline, the cards and their ×, and Play.
    *
    * @param {Object} payload The upload's payload.
    * @param {?Object} view The profile view, or null.
-   * @returns {?Object} The selection, for the map's tap.
+   * @returns {?Object} The leg selection, for the map's tap.
    */
   function bindLegs(payload, view) {
     var rows = Array.isArray(payload.breakdown) ? payload.breakdown : [];
     var cards = document.querySelector('[data-explorer-legs]');
     if (!rows.length) return null;
-    var selection = core.createLegSelection(function (row) {
+    var line = (payload.route.geometry && payload.route.geometry.coordinates) || [];
+    var tl = payload.timeline && Array.isArray(payload.timeline.blocks) ? payload.timeline : null;
+    var blocks = tl ? tl.blocks : [];
+    var rects = [];
+    /** The selected stop's block index, or null. */
+    var stop = null;
+    /** Where Play is, while it runs: a block index and a position. */
+    var playhead = null;
+
+    function setMark(point) {
+      var source = currentMap && currentMap.getSource(core.MARK_SOURCE);
+      if (source) source.setData(core.markData(point));
+    }
+
+    function render() {
+      var row = selection.current();
+      var leg = row ? rows.indexOf(row) : null;
       core.highlightRow(currentMap, view, payload.route, row);
-      if (cards) core.showLegCard(cards, row ? rows.indexOf(row) : null);
+      if (cards) core.showCard(cards, row ? { leg: leg } : stop !== null ? { stop: stop } : null);
+      rects.forEach(function (rect, i) {
+        var on = (row && blocks[i].leg === leg) || stop === i;
+        if ((row || stop !== null) && !on) rect.setAttribute('data-dim', '');
+        else rect.removeAttribute('data-dim');
+      });
+      if (playhead) {
+        setMark(core.pointOnLine(line, playhead.vertex));
+        if (view) view.cursor(Math.round(playhead.segment));
+      } else if (stop !== null) {
+        setMark(core.pointOnLine(line, blocks[stop].point_from));
+        if (view) view.cursor(blocks[stop].from);
+      } else {
+        setMark(null);
+        if (view) view.cursor(null);
+      }
+    }
+
+    var selection = core.createLegSelection(function (row) {
+      if (row) stop = null;
+      render();
     });
+
+    /** Select a stop, or clear it on a second tap. */
+    function selectStop(i, toggle) {
+      stop = toggle && stop === i ? null : i;
+      if (selection.current()) selection.clear();
+      else render();
+    }
+
+    /** Put the selection on whatever the playhead is over, without toggling. */
+    function follow(i) {
+      var block = blocks[i];
+      if (block.leg === null) {
+        if (stop !== i) selectStop(i, false);
+        return;
+      }
+      var row = rows[block.leg];
+      if (selection.current() !== row) selection.select(row);
+    }
+
     if (view) {
       teardown.push(core.bindProfilePick(view, view.lane, function (index) {
         var row = core.legAtSegment(rows, index);
@@ -211,12 +286,122 @@
     if (cards) {
       var onClear = function (event) {
         var target = /** @type {Element} */ (event.target);
-        if (target.closest && target.closest('[data-action="clear-leg"]')) selection.clear();
+        if (target.closest && target.closest('[data-action="clear-leg"]')) {
+          if (playback) playback.pause();
+          playhead = null;
+          stop = null;
+          if (selection.current()) selection.clear();
+          else render();
+        }
       };
       cards.addEventListener('click', onClear);
       teardown.push(function () { cards.removeEventListener('click', onClear); });
     }
+
+    var playback = tl ? bindTimeline(tl, {
+      onRects: function (drawn) { rects = drawn; },
+      onPick: function (i) {
+        playback.pause();
+        playhead = null;
+        var block = blocks[i];
+        if (block.leg === null) selectStop(i, true);
+        else selection.select(rows[block.leg]);
+      },
+      onFrame: function (t) {
+        var i = core.blockAt(blocks, t);
+        playhead = core.positionAt(blocks[i], t);
+        follow(i);
+        render();
+      },
+    }) : null;
     return selection;
+  }
+
+  /**
+   * Draw the timeline and bind its taps, its ticks and Play.
+   *
+   * @param {{clock_s: number, total_s: number, blocks: Array<Object>}} tl The payload's timeline.
+   * @param {{onRects: function(Array<Element>): void, onPick: function(number): void, onFrame: function(number): void}} hooks
+   * @returns {?Object} The playback, or null with no timeline on the page.
+   */
+  function bindTimeline(tl, hooks) {
+    var root = document.querySelector('[data-explorer-timeline]');
+    var svg = root && root.querySelector('[data-explorer-timeline-bar]');
+    if (!root || !svg) return null;
+    var head = svg.querySelector('[data-explorer-timeline-head]');
+    var button = root.querySelector('[data-action="play"]');
+    var readout = root.querySelector('[data-explorer-elapsed]');
+    var total = ' / ' + core.elapsedLabel(tl.total_s);
+    var rects = core.drawTimeline(svg, tl.blocks, tl.total_s);
+    if (head) svg.appendChild(head);
+    hooks.onRects(rects);
+
+    var ticks = root.querySelector('[data-explorer-timeline-ticks]');
+    if (ticks) {
+      var narrow = svg.getBoundingClientRect().width < 600;
+      core.timelineTicks(tl.clock_s, tl.total_s, narrow ? 2 : 1).forEach(function (tick) {
+        var label = document.createElement('span');
+        label.className = 'absolute';
+        label.style.left = (tick.at * 100) + '%';
+        label.style.transform = tick.at === 0 ? 'none' : tick.at === 1 ? 'translateX(-100%)' : 'translateX(-50%)';
+        label.textContent = tick.label;
+        ticks.appendChild(label);
+      });
+    }
+
+    var onClick = function (event) {
+      var target = /** @type {Element} */ (event.target);
+      var rect = target.closest && target.closest('[data-timeline-block]');
+      if (rect) hooks.onPick(Number(rect.getAttribute('data-timeline-block')));
+    };
+    svg.addEventListener('click', onClick);
+
+    var playback = core.createPlayback({
+      totalS: tl.total_s,
+      onFrame: function (t) {
+        if (head) {
+          var x = String((t / tl.total_s) * 1000);
+          head.setAttribute('x1', x);
+          head.setAttribute('x2', x);
+          head.setAttribute('visibility', 'visible');
+        }
+        if (readout) readout.textContent = core.elapsedLabel(t) + total;
+        hooks.onFrame(t);
+      },
+      onState: function (playing) {
+        if (button) button.textContent = playing ? STRINGS.pause : STRINGS.play;
+      },
+    });
+    var onPlay = function () { playback.toggle(); };
+    if (button) button.addEventListener('click', onPlay);
+    teardown.push(function () {
+      playback.pause();
+      svg.removeEventListener('click', onClick);
+      if (button) button.removeEventListener('click', onPlay);
+    });
+    return playback;
+  }
+
+  /** Clear the result and show the empty page, with its drop zone, again. */
+  function startAgain() {
+    clearResult();
+    var result = document.querySelector('[data-explorer-result]');
+    if (result) result.innerHTML = '';
+    var input = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-input]'));
+    if (input) input.value = '';
+    var root = document.querySelector('[data-explorer]');
+    if (root) root.removeAttribute('data-explorer-state');
+    var backdrop = document.querySelector('[data-explorer-backdrop]');
+    if (backdrop && !backdropMap) drawBackdrop(/** @type {HTMLElement} */ (backdrop));
+    (document.scrollingElement || document.documentElement).scrollTop = 0;
+  }
+
+  /** Bind the day header's Start again. */
+  function bindStartAgain() {
+    var button = document.querySelector('[data-action="start-again"]');
+    if (!button) return;
+    button.addEventListener('click', startAgain);
+    teardown.push(function () { button.removeEventListener('click', startAgain); });
   }
 
   /**
@@ -380,6 +565,7 @@
     var container = document.querySelector('[data-explorer-map]');
     if (container) drawMap(/** @type {HTMLElement} */ (container), payload, selection);
     bindDownload();
+    bindStartAgain();
   }
 
   /** Bind the page, once. */

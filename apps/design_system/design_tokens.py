@@ -62,6 +62,7 @@ from apps.design_system._component_fixtures import (
     DOWNLOADS_INVENTORY_VARIANTS,
     EXPLORER_DAY_HEADER_VARIANTS,
     EXPLORER_LEG_CARD_VARIANTS,
+    EXPLORER_STOP_CARD_VARIANTS,
     EYEBROW_VARIANTS,
     FAVOURITE_PROBLEM_VARIANTS,
     FORECAST_SOURCE_VARIANTS,
@@ -2256,12 +2257,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="explorer-day-header",
         label="GPX Explorer day header",
         description=(
-            "The top of the GPX Explorer's result (Hugo's mockup, 23 Nov "
-            "2026): 'A day in Verbier', named after the live ski resort "
-            "nearest the track's start (apps/explorer/services/place.py), "
-            "'A route in' for a file with no times, and the file's own name "
-            "with no resort near; then the date, distance and time, and the "
-            "lifts, descents and height down."
+            "The top of the GPX Explorer's result (Hugo, 23 Nov 2026): the "
+            "file's own track name, or its file name, and Start again; the "
+            "date, distance and time; then the map's key, a dot in each "
+            "kind's colour with its legs, their height and the day's speed."
         ),
         kind="components",
         partial="explorer/partials/_day_header.html",
@@ -2273,8 +2272,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="GPX Explorer leg card",
         description=(
             "One leg of the day, under the profile while it is selected "
-            "(Hugo's mockup, 23 Nov 2026): 'Descent 1 · 466 m', '2.7 km · 6 "
-            "min · 27 km/h', with a × that clears it. Each lift, climb and "
+            "(Hugo's mockup, 23 Nov 2026): 'Leg 1 · Descent · 466 m', '2.7 km · "
+            "6 min · 27 km/h', with a × that clears it. Each lift, climb and "
             "descent gets one, rendered hidden; static/js/explorer.js shows "
             "the selected one. A climb's and a descent's time is its moving "
             "time, a lift's its ride. The swatch is the leg's colour on the "
@@ -2283,6 +2282,20 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="explorer/partials/_leg_card.html",
         variants=EXPLORER_LEG_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="explorer-stop-card",
+        label="GPX Explorer stop card",
+        description=(
+            "One stop of the day, under the profile while it is selected from "
+            "the timeline or reached by Play (Hugo, 23 Nov 2026): 'Stop · 46 "
+            "min', '17:10 to 17:56', on the Alps' clock, with a × that clears "
+            "it. Rendered hidden, one per stop, as the leg cards are."
+        ),
+        kind="components",
+        partial="explorer/partials/_stop_card.html",
+        variants=EXPLORER_STOP_CARD_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

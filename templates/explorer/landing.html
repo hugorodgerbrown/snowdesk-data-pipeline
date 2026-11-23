@@ -6,8 +6,11 @@ A drop zone. A file dropped on it, or chosen through it, is posted by htmx
 to ``partials/upload/`` and the answer is swapped into #explorer-result
 above it: the map, the profile and the panel (partials/_result.html), or
 one clear message (partials/_error.html). The result comes first in source
-order, so on a phone the map is at the top once a file is shown, and the
-drop zone stays below it for the next file.
+order, so on a phone the map is at the top once a file is shown. Once a
+file is drawn the drop zone's card is hidden (Hugo, 23 Nov 2026: a filled
+map wants no drop zone under it); the day header's "Start again" clears
+the result and shows it again. The form stays in the page, hidden, because
+"Open in Snowdesk" submits it.
 
 htmx swaps no 4xx by default; static/js/explorer.js lets the upload's
 400, 413 and 429 through, because each of them IS the error fragment.
@@ -105,8 +108,8 @@ Context:
                     {% include "explorer/partials/_error.html" with message=error_message only %}
                 {% endif %}
             </div>
-            {% card padding="p-5" extra="w-full max-w-md shadow-glass" %}
-            <div class="group-data-[explorer-state=result]:hidden">
+            {% card padding="p-5" extra="w-full max-w-md shadow-glass group-data-[explorer-state=result]:hidden" %}
+            <div>
                 <h1 class="text-xl font-bold leading-tight text-text-1">
                     {% trans "See your ski day on the Alps map" %}
                 </h1>
@@ -122,7 +125,7 @@ Context:
                 id="explorer-form"
                 method="post"
                 enctype="multipart/form-data"
-                class="mt-4 group-data-[explorer-state=result]:mt-0"
+                class="mt-4"
                 hx-post="{% url 'upload' %}"
                 hx-encoding="multipart/form-data"
                 hx-trigger="change"

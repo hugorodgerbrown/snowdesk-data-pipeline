@@ -5,17 +5,23 @@ templates/explorer/partials/_result.html — one GPX file, drawn (SNOW-1540).
 The upload's answer, swapped into landing.html's #explorer-result. One
 column at every width, as Hugo's mockup (23 Nov 2026) lays it out:
 
-    the day        partials/_day_header.html: its name, date, distance and
-                   time, and its lifts, descents and height down
-    the map        the route in its legs, with the profile under it
-    the leg        the selected leg's card (partials/_leg_card.html), or a
-                   line saying how to pick one
+    the day        partials/_day_header.html: the file's name, the date,
+                   distance and time, and the key: lifts, climbs and
+                   descents in their colours, with heights and speeds
+    the map        the route in its legs, with the profile under it, and on
+                   a recorded day the timeline: the legs and the stops by
+                   the clock, with Play
+    the leg        the selected leg's or stop's card (partials/_leg_card.html,
+                   partials/_stop_card.html), or a line saying how to pick one
     the actions    Download GPX and Open this route in Snowdesk
 
-A tap on a leg, on the map or on the profile, selects it: static/js/
-explorer.js highlights it on both and shows its card; a tap on it again,
-or on the card's ×, clears it. The camera never moves. Stops are not
-drawn or selectable: the legs are what the page reads.
+A tap on a leg, on the map, the profile or the timeline, selects it:
+static/js/explorer.js highlights it on all three and shows its card; a tap
+on it again, or on the card's ×, clears it. A stop is selected from the
+timeline: its card shows, and a dot marks it on the map and a line on the
+profile. Play runs the day in about 30 seconds, a dot moving along the map
+and the profile, the card following the leg or stop it is on, the readout
+beside it the time since the start. The camera never moves.
 
 The map follows the trip page's (trips/partials/_trip_map.html): a canvas
 with an explicit height, because MapLibre measures its container on
@@ -39,13 +45,13 @@ map_compass.js drive them; the switch's lines go to the toast below it.
 Context:
     analysis     : apps.explorer.services.analyse.Analysis.
     payload      : analysis.payload, for the json_script block.
-    place        : str — the resort the day is named after, or "".
+    file_name    : str — the uploaded file's name, for the day header.
     dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
 <div class="mx-auto mb-6 flex w-full max-w-4xl flex-col gap-4" data-explorer-layout data-testid="explorer-result">
     {% card padding="p-4.5" %}
-    {% include "explorer/partials/_day_header.html" with analysis=analysis place=place only %}
+    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name only %}
     {% endcard %}
     {% card padding="p-0" extra="overflow-hidden" %}
     {# SNOW-1334's map-surface-light keeps MapLibre's controls light in #}
@@ -76,15 +82,72 @@ Context:
     <div class="px-4.5 pt-3.5 pb-2.5" data-explorer-profile data-testid="explorer-profile">
         {% include "includes/_route_profile.html" with height_class="h-28" only %}
     </div>
+    {% if analysis.timeline %}
+        <div class="border-t border-border px-4.5 pt-2.5 pb-3" data-explorer-timeline data-testid="explorer-timeline">
+            <div class="flex items-center justify-between gap-3 text-summary text-text-2">
+                <span class="flex items-center gap-2.5">
+                    {% trans "Play" as play_label %}
+                    {% include "includes/_button.html" with label=play_label button_type="button" variant="secondary" size="compact" data_action="play" %}
+                    <span class="tabular-nums text-text-1" data-explorer-elapsed data-testid="explorer-elapsed">0:00 /
+                        {{ analysis.day.total_hm.hours }}:{{ analysis.day.total_hm.minutes }}</span>
+                </span>
+                <span data-testid="explorer-stopped">
+                    {% if analysis.stops %}
+                        {% blocktrans trimmed count stops=analysis.stops|length %}
+                            {{ stops }} stop
+                        {% plural %}
+                            {{ stops }} stops
+                        {% endblocktrans %}
+                        {% if analysis.stopped_hm %}
+                            · {% include "explorer/partials/_hm.html" with hm=analysis.stopped_hm only %}
+                        {% endif %}
+                    {% endif %}
+                </span>
+            </div>
+            <svg
+                class="mt-1.5 block h-7 w-full cursor-pointer"
+                viewBox="0 0 1000 30"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label='{% trans "The day by the clock: legs in their colours, stops hatched. Tap one to select it." %}'
+                data-explorer-timeline-bar
+            >
+                <defs>
+                    <pattern
+                        id="explorer-timeline-hatch"
+                        width="6"
+                        height="6"
+                        patternUnits="userSpaceOnUse"
+                        patternTransform="rotate(45)"
+                    >
+                        <rect class="explorer-timeline-hatch-ground" width="6" height="6" />
+                        <rect class="explorer-timeline-hatch-line" width="2.2" height="6" />
+                    </pattern>
+                </defs>
+                <line
+                    class="explorer-timeline-head"
+                    y1="0"
+                    y2="30"
+                    vector-effect="non-scaling-stroke"
+                    visibility="hidden"
+                    data-explorer-timeline-head
+                />
+            </svg>
+            <div class="relative mt-1 h-4 text-caption tabular-nums text-text-3" data-explorer-timeline-ticks></div>
+        </div>
+    {% endif %}
     {% endcard %}
     {% if analysis.legs %}
         {% card padding="p-4.5" %}
         <div data-explorer-legs data-testid="explorer-legs">
             <p class="text-summary text-text-2" data-explorer-leg-hint data-testid="explorer-leg-hint">
-                {% trans "Tap a leg on the map or the profile to see it here." %}
+                {% trans "Tap a leg or a stop on the map, the profile or the timeline to see it here." %}
             </p>
             {% for index, row in analysis.legs %}
                 {% include "explorer/partials/_leg_card.html" with row=row index=index only %}
+            {% endfor %}
+            {% for index, stop in analysis.stops %}
+                {% include "explorer/partials/_stop_card.html" with stop=stop index=index only %}
             {% endfor %}
         </div>
         {% endcard %}
