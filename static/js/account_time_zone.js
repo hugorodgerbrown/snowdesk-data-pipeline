@@ -143,6 +143,20 @@
       });
   }
 
+  /**
+   * The note an answer leaves in sessionStorage: the signed-in account and
+   * the zone it answered, so one account's answer never silences another's
+   * offer after a sign-out and sign-in in the same tab.
+   *
+   * @param {string} zone The browser zone answered.
+   * @returns {string} The token stored under ANSWERED_KEY.
+   */
+  function answeredToken(zone) {
+    var meta = document.querySelector('meta[name="pwa-user-id"]');
+    var user = (meta && meta.getAttribute('content')) || '';
+    return user + '|' + zone;
+  }
+
   /** Offer, fill or stay silent, as the notice's data says. */
   function runNotice() {
     var root = document.getElementById(ROOT_ID);
@@ -159,7 +173,8 @@
       return;
     }
     if (zone === saved || zone === declined) return;
-    if (readSession(ANSWERED_KEY) === zone) return;
+    var answered = answeredToken(zone);
+    if (readSession(ANSWERED_KEY) === answered) return;
 
     var strings = self.pwaStrings.read('account-time-zone-strings-template', {
       title: 'Your device is on %(zone)s time.',
@@ -176,7 +191,7 @@
      * @param {string} action
      */
     function answer(action) {
-      writeSession(ANSWERED_KEY, zone);
+      writeSession(ANSWERED_KEY, answered);
       if (notice) notice.classList.add('hidden');
       post(url, action, zone);
     }

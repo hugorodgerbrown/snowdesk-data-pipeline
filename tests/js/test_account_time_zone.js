@@ -169,6 +169,24 @@ describe('account_time_zone', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it("does not let one account's answer silence another's offer", async () => {
+    const meta = document.createElement('meta');
+    meta.name = 'pwa-user-id';
+    meta.content = 'account-a';
+    document.head.appendChild(meta);
+    try {
+      renderNotice({ saved: 'Europe/Zurich' });
+      await load('Europe/London');
+      document.querySelector('[data-action="dismiss"]').click();
+      meta.content = 'account-b';
+      renderNotice({ saved: 'Europe/Zurich' });
+      await load('Europe/London');
+      expect(notice().classList.contains('hidden')).toBe(false);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('offers a different zone even after another was answered', async () => {
     window.sessionStorage.setItem('snowdesk.timeZone.answered', 'Asia/Tokyo');
     renderNotice({ saved: 'Europe/Zurich' });
