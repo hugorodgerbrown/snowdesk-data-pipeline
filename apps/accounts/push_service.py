@@ -62,6 +62,7 @@ from apps.accounts.push_config import (
     VAPID_PRIVATE_KEY,
 )
 from apps.accounts.services import push_health
+from apps.accounts.services.time_zone import account_zone
 from apps.analytics.signals import emit_server_signal
 
 if TYPE_CHECKING:
@@ -94,18 +95,56 @@ def _build_wire_payload(
     ``DECLARATIVE`` subscriptions get Apple's Declarative Web Push shape —
     the OS renders the notification directly from this JSON without
     running the service worker, so the keys are fixed by Apple's spec
-    rather than by our own JS.
+    rather than by our own JS. Because no ``sw.js`` runs, the phone cannot
+    rewrite the release time in its own zone as it does for ``SW``
+    (SNOW-1550), so the body is written here in the account's saved zone
+    (SNOW-1551) — see ``_declarative_body``.
     """
     if sub.mechanism == PushSubscription.Mechanism.DECLARATIVE:
         return {
             "web_push": _DECLARATIVE_WEB_PUSH_VERSION,
             "notification": {
                 "title": payload.get("title", "Snowdesk"),
-                "body": payload.get("body", ""),
+                "body": _declarative_body(sub, payload),
                 "navigate": payload.get("url", "/map/"),
             },
         }
     return {**payload, "receipt": push_health.receipt_token(sub, ttl)}
+
+
+def _declarative_body(sub: PushSubscription, payload: dict[str, Any]) -> str:
+    """Return a declarative push's body, its time in the account's zone.
+
+    ``body_lead`` and ``issued_at`` (ISO 8601) are what an alert payload
+    carries when its body names a release time
+    (``apps.bulletins.services.alert_wording.AlertMessage``). With both, and
+    an account to read the zone from, the body is ``"{body_lead}, HH:MM"``
+    with the instant in ``account_zone``: Swiss time for an account with no
+    zone saved, which is what the server-written ``body`` already says.
+
+    Args:
+        sub: The subscription the push is for.
+        payload: The caller's ``{title, body, url}``-shaped payload.
+
+    Returns:
+        The rewritten body, or ``payload["body"]`` unchanged when there is no
+        account, no lead or release time, or the time does not parse.
+
+    """
+    body = str(payload.get("body", ""))
+    lead = payload.get("body_lead")
+    issued_at = payload.get("issued_at")
+    if sub.account is None or not lead or not issued_at:
+        return body
+    try:
+        released = datetime.datetime.fromisoformat(str(issued_at))
+    except ValueError:
+        logger.warning("Declarative push: unparseable issued_at %r", issued_at)
+        return body
+    if released.tzinfo is None:
+        return body
+    local = released.astimezone(account_zone(sub.account))
+    return f"{lead}, {local:%H:%M}"
 
 
 def _push_options(
