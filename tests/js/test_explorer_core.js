@@ -716,3 +716,13 @@ describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
     expect(playback.playing()).toBe(false);
   });
 });
+
+describe('the staff smallest-leg control (Hugo, 23 Nov 2026)', () => {
+  it('steps by the button, clamped to 0 and the server maximum', () => {
+    expect(core.nextMinLeg(25, 5)).toBe(30);
+    expect(core.nextMinLeg(25, -5)).toBe(20);
+    expect(core.nextMinLeg(0, -5)).toBe(0);
+    expect(core.nextMinLeg(core.MIN_LEG_MAX_M, 5)).toBe(core.MIN_LEG_MAX_M);
+    expect(core.nextMinLeg(Number.NaN, 5)).toBe(5);
+  });
+});

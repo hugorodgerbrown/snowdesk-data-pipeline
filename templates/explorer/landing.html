@@ -161,6 +161,10 @@ Context:
                         data-explorer-input
                     >
                 </label>
+                {# Staff only: the result's "Smallest leg" control fills it in #}
+                {# and posts the same file again; the server ignores it from   #}
+                {# anyone else (apps/explorer/views.py, _min_leg_m).           #}
+                <input type="hidden" name="min_leg_m" value="" data-explorer-min-leg-input>
                 {# Read out, not shown: the drop zone's own label already says #}
                 {# "Reading your file…" while busy (pwaExplorerCore.dropLabel). #}
                 <p

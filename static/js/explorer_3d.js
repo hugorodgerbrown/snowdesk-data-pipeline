@@ -64,6 +64,9 @@
    *   switch's `data-dem-tile-url` when absent.
    * @property {any} [maplibre] The `maplibregl` namespace.
    * @property {string} [routePrefix] The route layers' id prefix.
+   * @property {boolean} [resume3d] Open in 3D once the style has loaded,
+   *   without the tilt-in: the staff "Smallest leg" control redraws the
+   *   same file and keeps the view it had.
    */
 
   /**
@@ -590,6 +593,8 @@
     // The switch shows once the view is set (map_view_controls.css).
     root.dataset.mapView = FLAT;
     sync();
+    // Once, on the first style: the relief needs a style to go on.
+    if (options.resume3d) map.once('style.load', () => enter({ gesture: true }));
 
     return () => {
       for (const fn of undo.splice(0)) fn();

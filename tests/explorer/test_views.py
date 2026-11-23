@@ -42,6 +42,7 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
 )
 from apps.trips.models import Trip
+from tests.factories import UserFactory
 
 _HOST = "gpx.example.test"
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
@@ -1117,3 +1118,100 @@ class TestExample:
 
         assert response.status_code == 400
         assert pending_upload(explorer.session) is None
+
+
+@pytest.mark.django_db
+class TestMinLegControl:
+    """Staff tune the smallest leg live (Hugo, 23 Nov 2026)."""
+
+    def _legs(self, html: str) -> int:
+        """Return how many legs the result's payload carries."""
+        return len(_payload(html)["breakdown"])
+
+    def test_staff_see_the_control_at_the_default(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """'Smallest leg' at the setting's height, with the leg count."""
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 25.0
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-explorer-min-leg="25"' in html
+        value = re.search(
+            r'data-testid="explorer-min-leg-value"\s*>(.*?)</span>', html, re.DOTALL
+        )
+        assert value is not None
+        assert " ".join(value.group(1).split()) == "25 m"
+        count = re.search(
+            r'data-testid="explorer-min-leg-count">(.*?)</span>', html, re.DOTALL
+        )
+        assert count is not None
+        assert " ".join(count.group(1).split()) == f"{self._legs(html)} legs"
+
+    def test_a_visitor_sees_no_control(self, explorer: Client) -> None:
+        """Signed out, the result has no control."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-min-leg"' not in html
+
+    def test_a_signed_in_non_staff_user_sees_no_control(self, explorer: Client) -> None:
+        """A Snowdesk account that is not staff gets the visitor's page."""
+        explorer.force_login(UserFactory.create(is_staff=False))
+
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-min-leg"' not in html
+
+    def test_staff_re_split_the_file_with_their_height(self, explorer: Client) -> None:
+        """A larger smallest leg joins more legs, and the control shows it."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+        default = self._legs(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), "min_leg_m": "200"}
+        ).content.decode()
+
+        assert self._legs(html) < default
+        assert 'data-explorer-min-leg="200"' in html
+
+    @pytest.mark.parametrize("value", ["abc", "-5", "501", ""])
+    def test_a_bad_height_falls_back_to_the_setting(
+        self, explorer: Client, settings: Settings, value: str
+    ) -> None:
+        """Not a number from 0 to 500: the setting's height."""
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 25.0
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), "min_leg_m": value}
+        ).content.decode()
+
+        assert 'data-explorer-min-leg="25"' in html
+
+    def test_a_visitors_height_is_ignored(self, explorer: Client) -> None:
+        """Only staff can change the split."""
+        default = self._legs(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), "min_leg_m": "200"}
+        ).content.decode()
+
+        assert self._legs(html) == default
+
+    def test_staff_are_not_rate_limited(self, explorer: Client) -> None:
+        """Stepping the control re-posts the file; ten a minute would stop it."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        statuses = [
+            _post(explorer, {"gpx": _file(), "min_leg_m": str(5 * i)}).status_code
+            for i in range(12)
+        ]
+
+        assert statuses == [200] * 12
+
+    def test_the_drop_zone_form_carries_the_field(self, explorer: Client) -> None:
+        """The landing's form has the hidden field the control fills in."""
+        html = explorer.get("/").content.decode()
+
+        assert 'name="min_leg_m"' in html

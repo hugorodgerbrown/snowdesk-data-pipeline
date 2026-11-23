@@ -354,11 +354,14 @@ def should_sample(parsed: ParsedRoute, *, outside: bool) -> bool:
     return not outside and parsed.distance_m <= MAX_DRAWN_DISTANCE_M
 
 
-def analyse_gpx(raw: bytes) -> Analysis:
+def analyse_gpx(raw: bytes, min_leg_height_m: float | None = None) -> Analysis:
     """Analyse one uploaded GPX file, writing nothing.
 
     Args:
         raw: The file's bytes.
+        min_leg_height_m: The height a climb or descent needs to be a leg
+            of its own; None for ``settings.EXPLORER_MIN_LEG_HEIGHT_M``.
+            Staff set it from the result's "Smallest leg" control.
 
     Returns:
         The analysis.
@@ -401,7 +404,12 @@ def analyse_gpx(raw: bytes) -> Analysis:
                 "moving_hm": _hm(row["moving_s"]),
                 "distance_km": round(row["distance_m"] / 1000, 1),
             }
-            for row in simplify(cut, settings.EXPLORER_MIN_LEG_HEIGHT_M)
+            for row in simplify(
+                cut,
+                settings.EXPLORER_MIN_LEG_HEIGHT_M
+                if min_leg_height_m is None
+                else min_leg_height_m,
+            )
         ]
     )
     blocks = timeline(cut, rows) if summary is not None else []

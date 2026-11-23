@@ -136,6 +136,49 @@ Context:
             <div class="relative mt-1 h-4 text-caption tabular-nums text-text-3" data-explorer-timeline-ticks></div>
         </div>
     {% endif %}
+    {% if show_min_leg %}
+        {# Staff only (Hugo, 23 Nov 2026): the smallest climb or descent that #}
+        {# is a leg of its own. Each step posts the same file again with     #}
+        {# min_leg_m, and the result redraws with the camera held still.      #}
+        <div
+            class="mx-4 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-dashed border-border px-3.5 py-2.5 text-summary text-text-2"
+            data-explorer-min-leg="{{ min_leg_m|floatformat:"0" }}"
+            data-testid="explorer-min-leg"
+        >
+            <span class="text-meta font-semibold uppercase tracking-wide text-text-3">{% trans "Staff" %}</span>
+            <span class="text-text-1">{% trans "Smallest leg" %}</span>
+            <span class="inline-flex items-center rounded-pill border border-border bg-card">
+                <button
+                    type="button"
+                    class="h-8 w-9 text-base text-text-1"
+                    data-action="min-leg-step"
+                    data-step="-5"
+                    aria-label="{% trans "Smaller" %}"
+                >
+                    −
+                </button>
+                <span
+                    class="min-w-14 text-center font-semibold tabular-nums text-text-1"
+                    data-testid="explorer-min-leg-value"
+                >
+                    {% blocktrans trimmed with height=min_leg_m|floatformat:"0" %}{{ height }} m{% endblocktrans %}
+                </span>
+                <button
+                    type="button"
+                    class="h-8 w-9 text-base text-text-1"
+                    data-action="min-leg-step"
+                    data-step="5"
+                    aria-label="{% trans "Larger" %}"
+                >
+                    +
+                </button>
+            </span>
+            <span class="ml-auto" data-testid="explorer-min-leg-count">
+                {% blocktrans trimmed count legs=analysis.breakdown|length %}{{ legs }} leg{% plural %}{{ legs }}
+                    legs{% endblocktrans %}
+            </span>
+        </div>
+    {% endif %}
     {% endcard %}
     {% if analysis.legs %}
         {% card padding="p-4.5" %}

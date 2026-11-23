@@ -78,6 +78,11 @@ UPLOAD_FIELD = "gpx"
 # route drawing's preview.
 UPLOAD_RATE = "10/m"
 
+# The field the staff-only "Smallest leg" control posts (Hugo, 23 Nov 2026),
+# and the largest height it may ask for, in metres.
+MIN_LEG_FIELD = "min_leg_m"
+MIN_LEG_MAX_M = 500.0
+
 _ERROR_TEMPLATE = "explorer/partials/_error.html"
 
 # SNOW-1545: the example day — the canonical lift-served recording, which
@@ -184,6 +189,23 @@ def _beyond_switzerland_context(request: HttpRequest) -> dict[str, Any]:
     }
 
 
+def _upload_rate(group: str, request: HttpRequest) -> str | None:
+    """Return the upload's rate limit: none for staff, ``UPLOAD_RATE`` else.
+
+    Staff re-post the same file each time they step the "Smallest leg"
+    control, so ten a minute would stop them mid-tune.
+
+    Args:
+        group: django-ratelimit's group name (unused).
+        request: The upload's POST.
+
+    Returns:
+        None (no limit) for staff; ``UPLOAD_RATE`` for everyone else.
+
+    """
+    return None if request.user.is_staff else UPLOAD_RATE
+
+
 def _upload_rate_limit_key(group: str, request: HttpRequest) -> str:
     """Return the rate-limit bucket for an upload: the client IP.
 
@@ -258,7 +280,7 @@ def landing(request: HttpRequest) -> HttpResponse:
 
 @require_htmx
 @require_POST
-@ratelimit(key=_upload_rate_limit_key, rate=UPLOAD_RATE, block=False)
+@ratelimit(key=_upload_rate_limit_key, rate=_upload_rate, block=False)
 def upload(request: HttpRequest) -> HttpResponse:
     """Analyse an uploaded GPX file and return the result fragment.
 
@@ -269,7 +291,8 @@ def upload(request: HttpRequest) -> HttpResponse:
     Errors:
         400 — non-HTMX request; no file; not a GPX file we can read.
         413 — the file exceeds ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
-        429 — rate limit exceeded (> 10 uploads a minute per IP).
+        429 — rate limit exceeded (> 10 uploads a minute per IP; staff are
+              not limited, as they re-post to tune the smallest leg).
 
     Args:
         request: The incoming HTMX multipart POST.
@@ -299,8 +322,9 @@ def upload(request: HttpRequest) -> HttpResponse:
             413,
         )
 
+    min_leg_m = _min_leg_m(request)
     try:
-        analysis = analyse_gpx(upload_file.read())
+        analysis = analyse_gpx(upload_file.read(), min_leg_m)
     except GPXParseError as exc:
         # The parser's message is logged, never shown: it carries expat's
         # internals and, for a rejected entity, the payload's own text.
@@ -323,8 +347,37 @@ def upload(request: HttpRequest) -> HttpResponse:
             "file_name": (upload_file.name or "").rsplit(".", 1)[0],
             # SNOW-1543: the 3D switch's elevation tiles, for everyone.
             "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+            # Hugo, 23 Nov 2026: staff tune the smallest leg live.
+            "show_min_leg": request.user.is_staff,
+            "min_leg_m": settings.EXPLORER_MIN_LEG_HEIGHT_M
+            if min_leg_m is None
+            else min_leg_m,
         },
     )
+
+
+def _min_leg_m(request: HttpRequest) -> float | None:
+    """Return the smallest leg a staff member asked for, or None.
+
+    The result's "Smallest leg" control (staff only, Hugo 23 Nov 2026)
+    posts the same file again with ``MIN_LEG_FIELD``. Anyone else's value,
+    and a value that is not a number from 0 to ``MIN_LEG_MAX_M``, is
+    ignored: the split falls back to ``settings.EXPLORER_MIN_LEG_HEIGHT_M``.
+
+    Args:
+        request: The upload's POST.
+
+    Returns:
+        The height in metres, or None for the setting's.
+
+    """
+    if not request.user.is_staff:
+        return None
+    try:
+        value = float(request.POST.get(MIN_LEG_FIELD, ""))
+    except ValueError:
+        return None
+    return value if 0 <= value <= MIN_LEG_MAX_M else None
 
 
 @require_safe

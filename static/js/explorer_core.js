@@ -81,6 +81,7 @@
  *   timelineTicks(clockS, totalS, step) → the hour ticks under the timeline
  *   drawTimeline(svg, blocks, totalS)   → the timeline's blocks, drawn
  *   createPlayback(options)      → the day played in PLAY_MS
+ *   nextMinLeg(current, step)    → the staff "Smallest leg" control's next value
  */
 
 // @ts-check
@@ -888,6 +889,22 @@
     };
   }
 
+  /** The largest smallest-leg height the control asks for, as the server's MIN_LEG_MAX_M. */
+  var MIN_LEG_MAX_M = 500;
+
+  /**
+   * The staff "Smallest leg" control's next value (Hugo, 23 Nov 2026): one
+   * step on, never below 0 or above MIN_LEG_MAX_M.
+   *
+   * @param {number} current The height now, in metres.
+   * @param {number} step The button's step, such as 5 or -5.
+   * @returns {number} The next height, a whole number of metres.
+   */
+  function nextMinLeg(current, step) {
+    var next = Math.round((Number(current) || 0) + step);
+    return Math.min(Math.max(next, 0), MIN_LEG_MAX_M);
+  }
+
   self.pwaExplorerCore = Object.freeze({
     ROUTE_PREFIX: ROUTE_PREFIX,
     MAP_PICK_TOLERANCE_PX: MAP_PICK_TOLERANCE_PX,
@@ -929,5 +946,7 @@
     timelineTicks: timelineTicks,
     drawTimeline: drawTimeline,
     createPlayback: createPlayback,
+    MIN_LEG_MAX_M: MIN_LEG_MAX_M,
+    nextMinLeg: nextMinLeg,
   });
 })();
