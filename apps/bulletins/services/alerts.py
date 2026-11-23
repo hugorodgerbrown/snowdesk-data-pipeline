@@ -906,8 +906,10 @@ def _queue_claimed(
         pending,
         claimed_at.isoformat(),
         message.as_push(),
-        message.title,
-        message.body,
+        # The email keeps the cold copy until SNOW-1552; the rows store the
+        # push copy above, which resend_bulletin_alert matches a message on.
+        message.email_title,
+        message.email_body,
         message.url,
         **delivery.to_task(),
     )

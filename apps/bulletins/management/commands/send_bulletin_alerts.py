@@ -186,9 +186,11 @@ class Command(RegisteredCommand):
 
         """
         run = evaluate_account(account, now)
+        # The title only: since SNOW-1550 the push body names the account's
+        # places, and this output lands in the command register, which
+        # never shows personal data by default (Hugo, 2026-11-12).
         if run.message is not None and verbosity:
             self.stdout.write(f"    {run.message.title}")
-            self.stdout.write(f"    {run.message.body}")
         if not commit:
             return int(run.message is not None), 0, 0
         deliver(run)

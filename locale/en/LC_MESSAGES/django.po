@@ -881,6 +881,14 @@ msgstr ""
 msgid "New avalanche bulletin"
 msgstr ""
 
+#, python-format
+msgid "%(places)s +%(count)d more"
+msgstr ""
+
+#, python-format
+msgid "%(day)s's avalanche bulletin"
+msgstr ""
+
 msgid "new snow"
 msgstr ""
 
