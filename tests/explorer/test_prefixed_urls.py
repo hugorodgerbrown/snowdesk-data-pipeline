@@ -45,7 +45,7 @@ class TestExplorerAtPath:
         html = client.get("/gpx/").content.decode()
 
         assert 'hx-post="/gpx/partials/upload/"' in html
-        assert 'hx-post="/gpx/partials/example/"' in html
+        assert 'href="/gpx/example/verbier-ski-day.gpx"' in html
         assert '<meta property="og:url" content="http://testserver/gpx/">' in html
 
     def test_links_to_the_main_site_carry_no_prefix(self, client: Client) -> None:
@@ -54,12 +54,14 @@ class TestExplorerAtPath:
 
         assert 'href="https://staging.example.test/privacy/#gpx-explorer"' in html
 
-    def test_the_example_draws_under_gpx(self, client: Client) -> None:
-        """The example day's fragment answers under the prefix."""
-        response = client.post("/gpx/partials/example/", HTTP_HX_REQUEST="true")
+    def test_the_example_downloads_under_gpx(self, client: Client) -> None:
+        """The example day's file is served under the prefix."""
+        response = client.get("/gpx/example/verbier-ski-day.gpx")
+        # Closing the streamed response resets the URL conf for the next test.
+        response.close()
 
         assert response.status_code == 200
-        assert "data-explorer-map" in response.content.decode()
+        assert response["Content-Disposition"].startswith("attachment")
 
     def test_bare_gpx_redirects_to_the_slash(self, client: Client) -> None:
         """/gpx is sent on to /gpx/."""

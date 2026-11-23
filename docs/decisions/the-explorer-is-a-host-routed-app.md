@@ -73,15 +73,17 @@ reads `request.urlconf`).
   switch and compass partials and the shared 3D cores, through
   `explorer_3d.js` rather than `map_view_3d.js`, which needs /map/'s page.
   See [`a-3d-map-is-maplibre-terrain.md`](a-3d-map-is-maplibre-terrain.md).
-- **The example day is a file in the repository** (SNOW-1545). "No file?
-  Try a day in Verbier" posts to `partials/example/`, which analyses
+- **The example day is a file in the repository** (SNOW-1545), handed to
+  the visitor to upload (SNOW-1555). "No file? Download a day in Verbier"
+  links to `example/verbier-ski-day.gpx`, which serves
   `apps/routes/fixtures/recordings/verbier-lift-served-day.gpx`
-  (`apps.explorer.views.EXAMPLE_GPX`) exactly as an upload is analysed:
-  the canonical lift-served day the lift and stop detection are calibrated
-  on, so the example always shows four lifts and nine stops. Nothing is
-  fetched and nothing stored. Its "Open this route in Snowdesk" posts
-  `?example=1`, and `open_in_snowdesk` reads the same file, because the
-  browser holds no file to post again.
+  (`apps.explorer.views.EXAMPLE_GPX`) as an attachment. The visitor drops
+  it back on the page, so the sample teaches the upload instead of
+  skipping it, and from there it is an upload like any other. It is the
+  canonical lift-served day the lift and stop detection are calibrated
+  on, so it always shows four lifts and nine stops. SNOW-1545's
+  `partials/example/` fragment and `open_in_snowdesk`'s `?example=1` are
+  gone.
 - **Deploying it** takes no code: DNS and the Render custom domain
   (`render.yaml`), `gpx.snowdesk.info` in `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS`, `EXPLORER_HOST` and `EXPLORER_FIVEBAR_DOMAIN`, the

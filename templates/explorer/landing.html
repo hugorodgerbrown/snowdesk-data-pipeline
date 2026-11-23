@@ -20,8 +20,9 @@ keeps the file on the input after a drawn result, so that submit still has
 it. A failed hand-off re-renders this page with ``error_message`` in the
 result area.
 
-SNOW-1545: "No file? Try a day in Verbier" posts to ``partials/example/``,
-which answers the same result fragment for the canonical lift-served day.
+SNOW-1555: "No file? Download a day in Verbier" saves the canonical
+lift-served day (``example/verbier-ski-day.gpx``) for the visitor to drop
+here, so the sample teaches the upload rather than skipping it.
 
 Every script the result needs is loaded here, deferred and in dependency
 order, rather than from the fragment: htmx does not run a swapped-in
@@ -133,23 +134,19 @@ Context:
                 {% trans "Reading your file…" %}
             </p>
         </form>
-        {# SNOW-1545: the example day, for a visitor with no file to hand: #}
-        {# the canonical Verbier recording, drawn as an upload is. Outside #}
-        {# the form, so it posts no file; the token rides in hx-headers.   #}
-        <p class="mx-auto mt-3 max-w-narrow text-center">
-            <button
-                type="button"
-                class="text-summary font-medium text-accent hover:underline"
-                hx-post="{% url 'example' %}"
-                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-                hx-target="#explorer-result"
-                hx-swap="innerHTML"
-                hx-indicator="#explorer-indicator"
-                data-explorer-example
-                data-testid="explorer-example"
-            >
-                {% trans "No file? Try a day in Verbier →" %}
-            </button>
+        {# SNOW-1555: the example day, for a visitor with no file to hand: #}
+        {# the canonical Verbier recording, saved to their disk so that     #}
+        {# they drop it here and learn the upload.                          #}
+        <p class="mx-auto mt-3 max-w-narrow text-center text-summary text-text-2">
+            {% url "example" as example_url %}
+            {% blocktrans trimmed %}
+                No file? <a
+                    href="{{ example_url }}"
+                    download
+                    class="font-medium text-accent hover:underline"
+                    data-explorer-example
+                    data-testid="explorer-example">Download a day in Verbier</a>, then drop it above.
+            {% endblocktrans %}
         </p>
     </main>
     {% include "trips/partials/_trip_basemaps.html" %}
