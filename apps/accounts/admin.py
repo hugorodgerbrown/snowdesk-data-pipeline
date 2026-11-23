@@ -154,6 +154,7 @@ class AccountAdmin(admin.ModelAdmin):
         "is_verified",
         "verified_at",
         "notify_when",
+        "time_zone",
         "acquisition_request",
         "created_at",
     ]

@@ -13,6 +13,11 @@ Covers:
                         referent of, while leaving shared and curated
                         locations alone.
   account_deleted_view — GET renders the account-deleted page (SNOW-875).
+  time_zone_view      — settings select shows the saved zone (Zurich when
+                        blank), any valid zone; a POST saves and redirects,
+                        invalid input is a 400 changing nothing; the fetch
+                        contract's set/auto/decline 204s and 400s; anonymous
+                        requests redirect (SNOW-1551).
   caplog regression   — plaintext emails never appear in log output; pk=/masked
                         forms appear instead; covers account_view,
                         sign_in_view POST and delete_account (SNOW-311).
@@ -47,6 +52,7 @@ from tests.factories import (
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
+    UserFactory,
 )
 
 # ---------------------------------------------------------------------------
@@ -907,3 +913,207 @@ class TestDeleteAccountLogging:
         assert any("d***@example.com" in msg for msg in all_messages), (
             f"Masked email not found in any log record; records: {all_messages}"
         )
+
+
+# ---------------------------------------------------------------------------
+# time_zone_view and the settings select (SNOW-1551)
+# ---------------------------------------------------------------------------
+
+_FETCH_HEADERS: dict[str, Any] = {"HTTP_X_REQUESTED_WITH": "fetch"}
+
+
+def _selected_zone(body: str) -> str | None:
+    """Return the value of the selected option in the time-zone select."""
+    match = re.search(r'<option value="([^"]+)" selected>', body)
+    return match.group(1) if match else None
+
+
+@pytest.mark.django_db
+class TestSettingsTimeZoneSelect:
+    """The settings page lists every zone with the saved one selected."""
+
+    def test_saved_zone_is_selected(self, client: Client) -> None:
+        """The account's saved zone is the selected option."""
+        account = AccountFactory.create(time_zone="Europe/London")
+        client.force_login(account.user)
+        body = client.get(reverse("accounts:settings")).content.decode()
+        assert 'data-testid="settings-time-zone"' in body
+        assert _selected_zone(body) == "Europe/London"
+        assert '<optgroup label="Europe">' in body
+
+    def test_blank_zone_shows_zurich(self, client: Client) -> None:
+        """An account with no zone is shown as Swiss time, as it is treated."""
+        account = AccountFactory.create(time_zone="")
+        client.force_login(account.user)
+        body = client.get(reverse("accounts:settings")).content.decode()
+        assert _selected_zone(body) == "Europe/Zurich"
+
+    def test_unusual_zone_is_present_and_selected(self, client: Client) -> None:
+        """No curated subset: an out-of-the-way zone is listed and selected."""
+        account = AccountFactory.create(time_zone="Pacific/Chatham")
+        client.force_login(account.user)
+        body = client.get(reverse("accounts:settings")).content.decode()
+        assert _selected_zone(body) == "Pacific/Chatham"
+        assert '<option value="America/Argentina/Buenos_Aires">' in body
+
+    def test_staff_without_account_has_no_row(self, client: Client) -> None:
+        """A user with no Account has nowhere to keep a zone."""
+        client.force_login(UserFactory.create(is_staff=True))
+        response = client.get(reverse("accounts:settings"))
+        assert response.status_code == 200
+        assert 'data-testid="settings-time-zone"' not in response.content.decode()
+
+
+@pytest.mark.django_db
+class TestTimeZoneViewForm:
+    """The settings form: redirect on success, 400 and re-render otherwise."""
+
+    URL = "/account/settings/time-zone/"
+
+    def test_post_changes_zone_and_redirects(self, client: Client) -> None:
+        """A valid zone is saved, the decline cleared, and settings confirms."""
+        account = AccountFactory.create(
+            time_zone="Europe/Zurich", time_zone_declined="Europe/London"
+        )
+        client.force_login(account.user)
+        response = client.post(
+            self.URL, {"action": "set", "time_zone": "America/New_York"}
+        )
+        assert response.status_code == 302
+        assert response["Location"] == "/account/settings/?time_zone_saved=1"
+        account.refresh_from_db()
+        assert account.time_zone == "America/New_York"
+        assert account.time_zone_declined == ""
+        page = client.get(response["Location"]).content.decode()
+        assert 'data-testid="time-zone-saved"' in page
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"action": "set", "time_zone": "Mars/Base"},
+            {"action": "set"},
+            {"action": "decline", "time_zone": "Europe/London"},
+            {"time_zone": "Europe/London"},
+        ],
+    )
+    def test_invalid_input_is_400_and_changes_nothing(
+        self, client: Client, data: dict[str, str]
+    ) -> None:
+        """Bad input re-renders settings with an error and changes neither field."""
+        account = AccountFactory.create(
+            time_zone="Europe/Zurich", time_zone_declined="Asia/Tokyo"
+        )
+        client.force_login(account.user)
+        response = client.post(self.URL, data)
+        assert response.status_code == 400
+        body = response.content.decode()
+        assert 'data-testid="settings-time-zone"' in body
+        assert "text-form-error" in body
+        account.refresh_from_db()
+        assert account.time_zone == "Europe/Zurich"
+        assert account.time_zone_declined == "Asia/Tokyo"
+
+    def test_get_is_not_allowed(self, client: Client) -> None:
+        """The view is POST only."""
+        account = AccountFactory.create()
+        client.force_login(account.user)
+        assert client.get(self.URL).status_code == 405
+
+
+@pytest.mark.django_db
+class TestTimeZoneViewFetch:
+    """The notice's fetch contract: 204s and 400s."""
+
+    URL = "/account/settings/time-zone/"
+
+    def _post(self, client: Client, data: dict[str, str]) -> Any:
+        """POST ``data`` with the fetch header."""
+        return client.post(self.URL, data, **_FETCH_HEADERS)
+
+    def test_set_saves_and_clears_decline(self, client: Client) -> None:
+        """Update: the zone is saved and any decline cleared."""
+        account = AccountFactory.create(
+            time_zone="Europe/Zurich", time_zone_declined="Asia/Tokyo"
+        )
+        client.force_login(account.user)
+        response = self._post(client, {"action": "set", "time_zone": "Europe/London"})
+        assert response.status_code == 204
+        account.refresh_from_db()
+        assert account.time_zone == "Europe/London"
+        assert account.time_zone_declined == ""
+
+    def test_auto_fills_a_blank_zone(self, client: Client) -> None:
+        """auto sets the browser's zone on an account with none."""
+        account = AccountFactory.create(time_zone="")
+        client.force_login(account.user)
+        response = self._post(client, {"action": "auto", "time_zone": "Europe/London"})
+        assert response.status_code == 204
+        account.refresh_from_db()
+        assert account.time_zone == "Europe/London"
+
+    def test_auto_leaves_a_saved_zone_alone(self, client: Client) -> None:
+        """auto is a 204 with no change when a zone is already saved."""
+        account = AccountFactory.create(time_zone="Asia/Tokyo")
+        client.force_login(account.user)
+        response = self._post(client, {"action": "auto", "time_zone": "Europe/London"})
+        assert response.status_code == 204
+        account.refresh_from_db()
+        assert account.time_zone == "Asia/Tokyo"
+
+    def test_decline_records_the_zone(self, client: Client) -> None:
+        """Keep: the declined zone is stored and the saved zone kept."""
+        account = AccountFactory.create(time_zone="Europe/Zurich")
+        client.force_login(account.user)
+        response = self._post(
+            client, {"action": "decline", "time_zone": "Europe/London"}
+        )
+        assert response.status_code == 204
+        account.refresh_from_db()
+        assert account.time_zone == "Europe/Zurich"
+        assert account.time_zone_declined == "Europe/London"
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"action": "set", "time_zone": "Mars/Base"},
+            {"action": "decline", "time_zone": ""},
+            {"time_zone": "Europe/London"},
+            {"action": "delete", "time_zone": "Europe/London"},
+        ],
+    )
+    def test_invalid_zone_or_action_is_400(
+        self, client: Client, data: dict[str, str]
+    ) -> None:
+        """Invalid zone, missing or unknown action: 400, nothing changed."""
+        account = AccountFactory.create(
+            time_zone="Europe/Zurich", time_zone_declined="Asia/Tokyo"
+        )
+        client.force_login(account.user)
+        assert self._post(client, data).status_code == 400
+        account.refresh_from_db()
+        assert account.time_zone == "Europe/Zurich"
+        assert account.time_zone_declined == "Asia/Tokyo"
+
+    def test_user_without_account_is_400(self, client: Client) -> None:
+        """Staff with no Account have nowhere to keep a zone."""
+        client.force_login(UserFactory.create(is_staff=True))
+        response = self._post(client, {"action": "set", "time_zone": "Europe/London"})
+        assert response.status_code == 400
+
+
+@pytest.mark.django_db
+class TestTimeZoneViewAccess:
+    """Anonymous requests redirect to sign-in, whichever contract."""
+
+    URL = "/account/settings/time-zone/"
+
+    @pytest.mark.parametrize("headers", [{}, _FETCH_HEADERS])
+    def test_anonymous_redirects_to_sign_in(
+        self, client: Client, headers: dict[str, Any]
+    ) -> None:
+        """Nothing is saved for a visitor who is not signed in."""
+        response = client.post(
+            self.URL, {"action": "set", "time_zone": "Europe/London"}, **headers
+        )
+        assert response.status_code == 302
+        assert response["Location"] == reverse("accounts:sign_in")

@@ -825,6 +825,9 @@ class AccountFactory(factory.django.DjangoModelFactory[Account]):
         lambda obj: django_timezone.now() if obj.is_verified else None
     )
     display_name = ""
+    # SNOW-1551: blank, as for an account made before the zone was known.
+    time_zone = ""
+    time_zone_declined = ""
 
 
 class PasskeyCredentialFactory(factory.django.DjangoModelFactory[PasskeyCredential]):

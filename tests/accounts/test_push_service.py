@@ -9,6 +9,8 @@ Patches pywebpush.webpush to test several branches:
     returns {ok: False}.
   - WebPushException with 500 (transient error): row survives, returns {ok: False}.
   - Declarative vs sw payload shape (SNOW-380).
+  - SNOW-1551: a declarative body names the release time in the account's
+    zone; no account, or no issued_at, keeps the body; SW is untouched.
   - A Delivery's TTL, Urgency and Topic reach webpush; none sends neither
     header (SNOW-1495).
   - SNOW-1494: an SW push carries a receipt over the TTL actually sent; a
@@ -39,6 +41,7 @@ from pywebpush import WebPushException
 from apps.accounts.models import PushSubscription
 from apps.accounts.push_service import (
     DEFAULT_TTL_SECONDS,
+    _build_wire_payload,
     _worker_dispatch_push,
     dispatch_push,
 )
@@ -268,6 +271,84 @@ class TestDispatchPush:
                 "navigate": "/somewhere",
             },
         }
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1551 — the declarative body in the account's time zone
+# ---------------------------------------------------------------------------
+
+# 17:00 in Zurich on a November day, which is 16:00 in London.
+_ALERT_PAYLOAD: dict[str, Any] = {
+    "title": "Tuesday's avalanche bulletin",
+    "body": "Verbier · SLF, 17:00",
+    "url": "/today/",
+    "body_lead": "Verbier · SLF",
+    "issued_at": "2026-11-23T17:00:00+01:00",
+}
+
+
+@pytest.mark.django_db
+class TestDeclarativeBodyTimeZone:
+    """_build_wire_payload writes a declarative body's time in the saved zone."""
+
+    def test_london_account_reads_1600(self) -> None:
+        """A 17:00 Zurich release is 16:00 for a Europe/London account."""
+        account = AccountFactory.create(time_zone="Europe/London")
+        sub = PushSubscriptionFactory.create(
+            account=account, mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        wire = _build_wire_payload(sub, dict(_ALERT_PAYLOAD), 60)
+        assert wire["notification"]["body"] == "Verbier · SLF, 16:00"
+
+    def test_blank_zone_reads_swiss_time(self) -> None:
+        """An account with no zone is written in Swiss time, as before."""
+        account = AccountFactory.create(time_zone="")
+        sub = PushSubscriptionFactory.create(
+            account=account, mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        wire = _build_wire_payload(sub, dict(_ALERT_PAYLOAD), 60)
+        assert wire["notification"]["body"] == "Verbier · SLF, 17:00"
+
+    def test_no_account_keeps_body(self) -> None:
+        """A subscription with no account keeps the server-written body."""
+        sub = PushSubscriptionFactory.create(
+            account=None, mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        wire = _build_wire_payload(sub, dict(_ALERT_PAYLOAD), 60)
+        assert wire["notification"]["body"] == "Verbier · SLF, 17:00"
+
+    @pytest.mark.parametrize(
+        "drop", [("issued_at",), ("body_lead",), ("issued_at", "body_lead")]
+    )
+    def test_payload_without_time_keeps_body(self, drop: tuple[str, ...]) -> None:
+        """Without both body_lead and issued_at the body is left as it is."""
+        account = AccountFactory.create(time_zone="Europe/London")
+        sub = PushSubscriptionFactory.create(
+            account=account, mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        payload = {k: v for k, v in _ALERT_PAYLOAD.items() if k not in drop}
+        wire = _build_wire_payload(sub, payload, 60)
+        assert wire["notification"]["body"] == "Verbier · SLF, 17:00"
+
+    @pytest.mark.parametrize("issued_at", ["not a time", "2026-11-23T17:00:00"])
+    def test_unusable_issued_at_keeps_body(self, issued_at: str) -> None:
+        """An unparseable or zoneless instant leaves the body unchanged."""
+        account = AccountFactory.create(time_zone="Europe/London")
+        sub = PushSubscriptionFactory.create(
+            account=account, mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        wire = _build_wire_payload(sub, {**_ALERT_PAYLOAD, "issued_at": issued_at}, 60)
+        assert wire["notification"]["body"] == "Verbier · SLF, 17:00"
+
+    def test_sw_payload_is_unchanged(self) -> None:
+        """An SW push keeps its payload; sw.js rewrites the time on the phone."""
+        account = AccountFactory.create(time_zone="Europe/London")
+        sub = PushSubscriptionFactory.create(
+            account=account, mechanism=PushSubscription.Mechanism.SW
+        )
+        wire = _build_wire_payload(sub, dict(_ALERT_PAYLOAD), 60)
+        wire.pop("receipt")
+        assert wire == _ALERT_PAYLOAD
 
 
 # ---------------------------------------------------------------------------
