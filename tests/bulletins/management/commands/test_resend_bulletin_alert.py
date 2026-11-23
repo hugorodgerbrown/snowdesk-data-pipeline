@@ -10,8 +10,10 @@ SNOW-1496: a resend is written afresh in today's wording from the
 message's bulletins, whatever was stored; only the url is kept.
 
 SNOW-1550: the push names the day and the account's places as they are now
-(pins and that day's trips, a region nothing covers by its own name); the
-email keeps the cold copy.
+(pins and that day's trips, a region nothing covers by its own name).
+
+SNOW-1552: the email is built from the same places: its subject names them
+and it has a row per place, from the level its row recorded.
 
 SNOW-1495: a resend goes with the urgency and expiry its rows stored (or
 ``normal`` to the bulletin's ``valid_to`` on a row from before them), and
@@ -35,6 +37,7 @@ from django.utils import timezone
 from apps.accounts.models import Account
 from apps.bulletins.models import BulletinAlert
 from apps.bulletins.services.alert_wording import weekday
+from apps.bulletins.services.bulletin_change import BulletinState, ProblemState
 from apps.core import remote_commands
 from apps.core.models import CommandRun
 from apps.ingest.public import BULLETIN_STATE_VERSION
@@ -55,13 +58,17 @@ TITLE = "Bulletins for your 4 places"
 BODY = "Andermatt, Engelberg, Montana, Anzère and Verbier. Valid from Thursday."
 URL = "/map/?d=2026-11-13"
 ISSUED = datetime.datetime(2026, 11, 12, 16, 0, tzinfo=datetime.UTC)
-NEW_TITLE = "New avalanche bulletin"
-NEW_BODY = "Bulletin released at 17:00 by SLF."
+RELEASE_LINE = "Released by SLF at 17:00 Alps time"
 
 
 def push_title(day: datetime.date | None = None) -> str:
     """Return the push title for ``day`` (the factory's default: today)."""
     return f"{weekday(day or datetime.date.today())}'s avalanche bulletin"
+
+
+def email_subject(account: Account) -> str:
+    """Return the email subject for the account's message, as a send writes it."""
+    return f"{push_title()}: {region_names(account)}"
 
 
 def region_names(account: Account) -> str:
@@ -180,8 +187,8 @@ def test_dry_run_shows_and_sends_nothing() -> None:
     assert "[READ-ONLY]" in out
     assert f"push: {push_title()}" in out
     assert f"{region_names(account)} · SLF, 17:00" in out
-    assert f"email: {NEW_TITLE}" in out
-    assert NEW_BODY in out
+    assert f"email: {email_subject(account)}" in out
+    assert RELEASE_LINE in out
     assert TITLE not in out
     assert "push and email" in out
     push.assert_not_called()
@@ -210,8 +217,8 @@ def test_commit_always_sends_both_in_todays_wording() -> None:
         assert call.kwargs["delivery"].urgency == "normal"
     (message,) = mail.outbox
     assert isinstance(message, EmailMultiAlternatives)
-    assert message.subject == NEW_TITLE
-    assert NEW_BODY in message.body
+    assert message.subject == email_subject(account)
+    assert RELEASE_LINE in message.body
     assert "Andermatt" not in message.body
     assert URL in message.body
     assert counts()["pushed"] == 2
@@ -366,11 +373,11 @@ def test_old_wording_never_resends() -> None:
     assert "places" not in sent["title"]
     assert "Andermatt" not in sent["body"]
     (message,) = mail.outbox
-    assert message.subject == NEW_TITLE
+    assert message.subject == email_subject(account)
 
 
 def test_rows_with_no_bulletin_still_say_a_bulletin_is_out() -> None:
-    """A message whose bulletins are gone resends as "New bulletin."."""
+    """A message whose bulletins are gone still resends, naming no provider."""
     account = make_account()
     BulletinAlert.objects.filter(account=account).update(bulletin=None)
     _, push = run("--email", account.user.email, "--commit")
@@ -378,7 +385,8 @@ def test_rows_with_no_bulletin_still_say_a_bulletin_is_out() -> None:
     assert sent["body"] == f"{region_names(account)} · New bulletin"
     assert "issued_at" not in sent
     (message,) = mail.outbox
-    assert message.body.splitlines()[2] == "New bulletin."
+    assert message.subject == email_subject(account)
+    assert "Released by" not in message.body
 
 
 def test_resend_goes_with_the_stored_delivery() -> None:
@@ -584,3 +592,75 @@ def test_resend_of_an_uncovered_region_with_no_account_places() -> None:
     MicroRegionFactory.create()  # an unrelated region is never named
     _, push = run("--email", account.user.email, "--commit")
     assert push.call_args.args[1]["body"] == f"{rows[0].region.name} · SLF, 17:00"
+
+
+def test_resend_email_has_a_row_per_current_place() -> None:
+    """The email's rows come from the places now; a removed favourite by region."""
+    account = AccountFactory.create()
+    pinned, dropped = make_message(account)
+    FavouriteFactory.create(
+        user=account.user, region=pinned.region, region_pin=True, name="Zinal"
+    )
+    wind = ProblemState("wind_slab", ("N",), lower=2400, rating="considerable")
+    BulletinAlert.objects.filter(pk=pinned.pk).update(
+        state=BulletinState(rating="considerable", problems=(wind,)).to_json()
+    )
+    run("--email", account.user.email, "--commit", "--channel", "email")
+    (message,) = mail.outbox
+    assert message.subject == (f"{push_title()}: Zinal, {dropped.region.name}")
+    lines = message.body.splitlines()
+    assert "Zinal: 3 Considerable" in lines
+    assert "  Wind slab on N above 2,400 m" in lines
+    assert f"{dropped.region.name}: No rating" in lines
+    assert isinstance(message, EmailMultiAlternatives)
+    html, _ = message.alternatives[0]
+    assert "#ff9900" in str(html)
+
+
+def test_resend_email_gives_a_trips_regions_a_row_each() -> None:
+    """A trip crossing both regions is one place with a row per region."""
+    account = AccountFactory.create()
+    first, second = make_message(account)
+    for row, rating in ((first, "moderate"), (second, "high")):
+        BulletinAlert.objects.filter(pk=row.pk).update(
+            state=BulletinState(rating=rating).to_json()
+        )
+    TripFactory.create(
+        created_by=account.user,
+        name="Zz tour",
+        date=first.target_date,
+        crossed_regions=[first.region.region_id, second.region.region_id],
+    )
+    run("--email", account.user.email, "--commit", "--channel", "email")
+    (message,) = mail.outbox
+    assert message.subject == f"{push_title()}: Zz tour"
+    lines = message.body.splitlines()
+    assert f"Zz tour · {first.region.name}: 2 Moderate" in lines
+    assert f"Zz tour · {second.region.name}: 4 High" in lines
+
+
+def test_resend_email_names_the_bulletins_lead_problem() -> None:
+    """The lead problem comes from the stored bulletin's own order."""
+    account = AccountFactory.create()
+    (row,) = make_message(account, rows=1)
+    wind = ProblemState("wind_slab", ("N",), lower=2400, rating="considerable")
+    weak = ProblemState("persistent_weak_layers", ("N",), rating="considerable")
+    BulletinAlert.objects.filter(pk=row.pk).update(
+        state=BulletinState(rating="considerable", problems=(weak, wind)).to_json()
+    )
+    bulletin = row.bulletin
+    assert bulletin is not None
+    bulletin.render_model = {
+        "traits": [
+            {
+                "problems": [
+                    {"problem_type": "wind_slab"},
+                    {"problem_type": "persistent_weak_layers"},
+                ]
+            }
+        ]
+    }
+    bulletin.save(update_fields=["render_model"])
+    run("--email", account.user.email, "--commit", "--channel", "email")
+    (message,) = mail.outbox
+    assert "  Wind slab on N above 2,400 m" in message.body.splitlines()

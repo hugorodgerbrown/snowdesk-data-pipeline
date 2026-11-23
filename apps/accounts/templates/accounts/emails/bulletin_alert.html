@@ -1,4 +1,20 @@
 {% load i18n %}
+{% comment %}
+apps/accounts/templates/accounts/emails/bulletin_alert.html — the bulletin alert email.
+
+SNOW-1552: one row per place, each with its level as an EAWS-coloured chip
+(``CHIP_COLOURS`` in apps/accounts/services/alert_email.py, mirrored from
+the --color-eaws-* tokens in src/css/main.css). An email client reads no
+stylesheet, so every style is inline and the layout is tables. The other
+hex values are the tokens' own: page #f2f0ec (--color-bg), card #ffffff
+(--color-card), ink #1a1916 (--color-text-1), muted #6b6860
+(--color-text-2), border #e8e8e8 (--color-border, rgba(0,0,0,.09), flattened
+on white for clients without rgba), and the brand green #2d4a3e (the
+production app icon's tile, apps/public/site_environment.py).
+
+With no ``rows`` (a task queued before SNOW-1552) it renders the earlier
+email: the title, the body and "Open the bulletin".
+{% endcomment %}
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -6,23 +22,152 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>{{ title }}</title>
     </head>
-    <body style="font-family: sans-serif; color: #1f2937; max-width: 600px; margin: 0 auto; padding: 2rem 1rem">
-        <p style="font-size: 1.125rem; font-weight: 600; margin: 0 0 0.75rem">{{ title }}</p>
-        <p style="margin: 0 0 1.5rem">{{ body }}</p>
-        <p style="margin: 0 0 2rem">
-            <a
-                href="{{ open_url }}"
-                style="background: #2563eb; color: #fff; padding: 0.75rem 1.5rem; border-radius: 6px; text-decoration: none; font-weight: 600"
-            >{% trans "Open the bulletin" %}</a>
-        </p>
-        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0">
-        <p style="color: #6b7280; font-size: 0.875rem">
-            {% trans "You get this because bulletin alerts are on for your Snowdesk places." %}
-            <a href="{{ settings_url }}" style="color: #6b7280">{% trans "Change what you get" %}</a>
-            &middot;
-            <a href="{{ unsubscribe_url }}" style="color: #6b7280">{% trans "Stop alert emails" %}</a>
-            &middot;
-            <a href="{{ feedback_url }}" style="color: #6b7280">{% trans "Tell me what you think" %}</a>
-        </p>
-    </body>
+    {% if rows %}
+        <body style="margin: 0; padding: 0; background: #f2f0ec; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1a1916">
+            <div style="display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: #f2f0ec">
+                {{ preheader }}
+                &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;
+            </div>
+            <table
+                role="presentation"
+                width="100%"
+                cellpadding="0"
+                cellspacing="0"
+                border="0"
+                style="background: #f2f0ec"
+            >
+                <tr>
+                    <td align="center" style="padding: 24px 12px">
+                        <table
+                            role="presentation"
+                            width="100%"
+                            cellpadding="0"
+                            cellspacing="0"
+                            border="0"
+                            style="max-width: 600px; background: #ffffff; border: 1px solid #e8e8e8; border-radius: 12px"
+                        >
+                            <tr>
+                                <td style="padding: 28px 28px 0">
+                                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                                        <tr>
+                                            <td style="padding-right: 10px; vertical-align: middle">
+                                                <img
+                                                    src="{{ mark_url }}"
+                                                    width="28"
+                                                    height="28"
+                                                    alt=""
+                                                    style="display: block; border: 0; border-radius: 6px"
+                                                >
+                                            </td>
+                                            <td style="vertical-align: middle; font-size: 20px; font-weight: 600; color: #2d4a3e">
+                                                Snowdesk
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 20px 28px 0">
+                                    <h1 style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; color: #1a1916">
+                                        {{ title }}
+                                    </h1>
+                                    {% if release_line %}
+                                        <p style="margin: 6px 0 0; font-size: 15px; line-height: 1.4; color: #6b6860">
+                                            {{ release_line }}
+                                        </p>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 16px 28px 0">
+                                    {% for row in rows %}
+                                        <table
+                                            role="presentation"
+                                            width="100%"
+                                            cellpadding="0"
+                                            cellspacing="0"
+                                            border="0"
+                                            style="border: 1px solid #e8e8e8; border-radius: 8px; margin: 0 0 8px"
+                                        >
+                                            <tr>
+                                                <td style="padding: 12px 16px; vertical-align: middle">
+                                                    <div style="font-size: 16px; font-weight: 600; color: #1a1916">
+                                                        {{ row.label }}
+                                                    </div>
+                                                    {% if row.problem or row.trend %}
+                                                        <div style="margin-top: 2px; font-size: 14px; color: #6b6860">
+                                                            {{ row.problem }}
+                                                            {% if row.problem and row.trend %}&middot;{% endif %}
+                                                            {{ row.trend }}
+                                                        </div>
+                                                    {% endif %}
+                                                </td>
+                                                <td
+                                                    align="right"
+                                                    style="padding: 12px 16px; vertical-align: middle; white-space: nowrap"
+                                                >
+                                                    <span
+                                                        style="display: inline-block; padding: 4px 12px; border-radius: 8px; font-size: 15px; font-weight: 600; background: {{ row.chip_bg }}; color: {{ row.chip_fg }}"
+                                                    >{{ row.chip }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    {% endfor %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 16px 28px 24px">
+                                    <a
+                                        href="{{ open_url }}"
+                                        style="display: inline-block; background: #2d4a3e; color: #ffffff; padding: 12px 24px; border-radius: 999px; text-decoration: none; font-size: 16px; font-weight: 600"
+                                    >{% blocktranslate %}See {{ day }}'s bulletins{% endblocktranslate %}</a>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 0 28px 28px">
+                                    <p style="margin: 0; padding-top: 16px; border-top: 1px solid #e8e8e8; color: #6b6860; font-size: 13px; line-height: 1.5">
+                                        {% trans "You get this because bulletin alerts are on for your Snowdesk places." %}
+                                        <a
+                                            href="{{ settings_url }}"
+                                            style="color: #6b6860"
+                                        >{% trans "Change what you get" %}</a>
+                                        &middot;
+                                        <a
+                                            href="{{ unsubscribe_url }}"
+                                            style="color: #6b6860"
+                                        >{% trans "Stop alert emails" %}</a>
+                                        &middot;
+                                        <a
+                                            href="{{ feedback_url }}"
+                                            style="color: #6b6860"
+                                        >{% trans "Tell me what you think" %}</a>
+                                    </p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+        </body>
+    {% else %}
+        <body style="font-family: sans-serif; color: #1f2937; max-width: 600px; margin: 0 auto; padding: 2rem 1rem">
+            <p style="font-size: 1.125rem; font-weight: 600; margin: 0 0 0.75rem">{{ title }}</p>
+            <p style="margin: 0 0 1.5rem">{{ body }}</p>
+            <p style="margin: 0 0 2rem">
+                <a
+                    href="{{ open_url }}"
+                    style="background: #2563eb; color: #fff; padding: 0.75rem 1.5rem; border-radius: 6px; text-decoration: none; font-weight: 600"
+                >{% trans "Open the bulletin" %}</a>
+            </p>
+            <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0">
+            <p style="color: #6b7280; font-size: 0.875rem">
+                {% trans "You get this because bulletin alerts are on for your Snowdesk places." %}
+                <a href="{{ settings_url }}" style="color: #6b7280">{% trans "Change what you get" %}</a>
+                &middot;
+                <a href="{{ unsubscribe_url }}" style="color: #6b7280">{% trans "Stop alert emails" %}</a>
+                &middot;
+                <a href="{{ feedback_url }}" style="color: #6b7280">{% trans "Tell me what you think" %}</a>
+            </p>
+        </body>
+    {% endif %}
 </html>
