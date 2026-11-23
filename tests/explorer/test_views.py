@@ -992,6 +992,35 @@ class TestLegCards:
         assert f"Leg {row['number']} · Lift · {round(row['ascent_m']):,} m" in text
         assert "km/h" not in text and "m/h" not in text
 
+    def test_a_lift_ridden_down_reads_its_drop(self, explorer: Client) -> None:
+        """SNOW-1559: 'Leg N · Lift · H m down' over its distance and ride alone."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+        index, row = next(
+            (i, r)
+            for i, r in analysis.legs
+            if r["kind"] == "lift" and r["descent_m"] > r["ascent_m"]
+        )
+
+        card = re.search(
+            rf'data-leg-card="{index}"(.*?)data-action="clear-leg"', html, re.DOTALL
+        )
+        assert card is not None
+        title = re.search(
+            r'data-testid="explorer-leg-title">(.*?)</h3>', card.group(1), re.DOTALL
+        )
+        meta = re.search(
+            r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
+        )
+        assert title is not None and meta is not None
+        assert " ".join(title.group(1).split()) == (
+            f"Leg {row['number']} · Lift · {round(row['descent_m']):,} m down"
+        )
+        assert re.fullmatch(
+            rf"{row['distance_km']} km · (\d+ min|\d+h \d+m)",
+            " ".join(meta.group(1).split()),
+        )
+
     def test_a_leg_with_length_but_no_time_shows_its_distance_alone(self) -> None:
         """A climb walked inside a pause has no moving time: no "0 min"."""
         html = render_to_string(

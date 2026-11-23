@@ -611,13 +611,13 @@ def climb_totals(
     here rather than imported because that function takes the parser's
     tuples and is private to it.
 
-    SNOW-994: a climbing pair lying wholly inside one of ``excluded_m``
-    — a lift ride, in metres along these points — adds nothing to the
-    ascent; the skier sat on it. Its drop, if any, still counts.
+    SNOW-994: a pair lying wholly inside one of ``excluded_m`` — a lift
+    ride, in metres along these points — adds nothing to either total; the
+    skier sat on it, going up or, since SNOW-1559, down.
 
     Args:
         points: A track as ``[lon, lat, ele]``.
-        excluded_m: Stretches whose climb is not counted, each
+        excluded_m: Stretches whose climb and drop are not counted, each
             ``{"from_m", "to_m", …}`` in along-track metres
             (``track.slope_samples.cumulative_distances``), or None.
 
@@ -639,11 +639,11 @@ def climb_totals(
         if not _is_number(previous) or not _is_number(current):
             continue
         delta = float(current) - float(previous)  # type: ignore[arg-type]
+        if cumulative and _excluded(
+            excluded_m or [], cumulative[index], cumulative[index + 1]
+        ):
+            continue
         if delta > 0:
-            if cumulative and _excluded(
-                excluded_m or [], cumulative[index], cumulative[index + 1]
-            ):
-                continue
             ascent += delta
         else:
             descent -= delta

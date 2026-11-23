@@ -1,8 +1,8 @@
 ---
 name: a-lift-ride-is-found-by-speed-and-named-by-the-map
-description: detect_lifts, Route.timing lifts, station anchors, ride_ranges_m, resolve_lift_kinds — rides found by speed, kept by time, named by the map
+description: detect_lifts, rides up and down (downloading), station anchors, ride_ranges_m, resolve_lift_kinds — found by speed, kept by time, map-named
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-11-23
 ---
 
 # A lift ride is found by speed and shape, kept by time, and named by the map
@@ -17,6 +17,20 @@ ride. A gap of up to 60 s inside such a stretch is bridged when the
 positions either side fit the same shape, rides less than 30 s apart are
 merged, and each end is trimmed back to where the speed rises above 1 m/s,
 so the station wait is not counted as riding.
+
+**Rides down** (SNOW-1559, "downloading"). A ride may fall as well as
+climb: the same 40 m and 0.1 m/s floors apply to the height either way. A
+stretch that falls must also hold its speed: read over 10 s windows, its
+ground speed's coefficient of variation is at most 0.15 (windows across a
+gap, or slower than 1 m/s, are left out). On the days measured a cabin
+read 0.03–0.06 and a skier 0.31–0.40, so a straight schuss at lift speed
+is not taken for a lift. Two falling candidates are joined across a
+standstill of up to 180 s whose two ends are within 30 m of each other,
+when the joined run is still straight, and its speed is then read over
+the time it moved: a cabin stopped mid-line, often out of signal. Climbs
+and falls are found in separate passes, so a lift up and a straight run
+down off it never merge into one candidate. A bridged gap stays up-only, since a gap has no speeds to
+test for steadiness.
 
 The rides are stored on `Route.timing` as
 `lifts: [[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]]`:
@@ -47,7 +61,8 @@ and the render.
 A ride's climb is left out of the route's ascent: in the recorded totals
 (`_total_ascent_descent_m` in `apps/routes/services/gpx.py`) and in the
 terrain figures (`climb_totals(points, excluded_m)` in
-`track/terrain_heights.py`). Descent is never excluded.
+`track/terrain_heights.py`). Since SNOW-1559 its drop is left out of the
+descent in the same places, so a ride down is not counted as skiing.
 
 The kind of lift — cable car, gondola, chairlift, drag lift — is looked up
 after upload by the `resolve_lift_kinds` task
@@ -59,6 +74,9 @@ ends of one aerialway line. A ride no line matches stays unnamed and reads
 
 ## Why
 
+- **Steadiness, not direction, tells a ride down from a run.** Mirroring
+  the climb rules flagged straight, fast ski runs as lifts. A skier's speed
+  swings with every turn and change of pitch; a cabin's does not.
 - **Speed and shape, not a lift database.** The track already says it rode
   a lift: nothing else moves a skier uphill at walking-to-cycling speed in a
   straight line. A lookup against a lift layer would miss lifts the layer
@@ -89,5 +107,9 @@ ends of one aerialway line. A ride no line matches stays unnamed and reads
   terrain and have no timing.
 - Routes uploaded before SNOW-1546 keep three-item rides and their
   time-placed ends; nothing re-examines them. Their renders are unchanged.
+- Rides are found at upload only, so routes saved before SNOW-1559 keep
+  their rides up alone, and their descent still counts any ride down.
+- Leaving a ride's drop out of the descent also removes the small drops
+  inside rides up, so day descent totals fall slightly.
 - The upload's `ascent_m` is read off the full-resolution series by the
   rides' times, so the anchors do not change it.

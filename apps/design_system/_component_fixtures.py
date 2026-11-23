@@ -1438,6 +1438,20 @@ EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
+        "caption": "A lift ridden down — its drop, distance and ride (SNOW-1559)",
+        "context": {
+            "row": _leg(
+                "lift",
+                16,
+                distance_km=2.5,
+                descent_m=654.0,
+                duration_hm={"hours": "0", "minutes": "08"},
+            ),
+            "index": 15,
+            "shown": True,
+        },
+    },
+    {
         "caption": "No times — the distance alone",
         "context": {
             "row": _leg("descent", 2, distance_km=3.1, descent_m=640.0),

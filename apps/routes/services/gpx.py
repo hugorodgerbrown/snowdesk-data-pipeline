@@ -491,9 +491,9 @@ def _total_ascent_descent_m(
     the same climb are very different days on skis, and only the descent
     figure separates them.
 
-    A climb pair whose two fixes both lie inside a lift ride (SNOW-994)
-    is not counted in the ascent: the skier sat on it. Its descent, and
-    any pair reaching outside a ride, still count.
+    A pair whose two fixes both lie inside a lift ride (SNOW-994) counts
+    in neither total: the skier sat on it, going up or, since SNOW-1559,
+    down. A pair reaching outside a ride still counts.
 
     Args:
         points: ``(lon, lat, ele)`` triples in order, or
@@ -516,9 +516,9 @@ def _total_ascent_descent_m(
         if previous is None or current is None:
             continue
         delta = current - previous
+        if lifts and within_ride(lifts, points[index][3], points[index + 1][3]):
+            continue
         if delta > 0:
-            if lifts and within_ride(lifts, points[index][3], points[index + 1][3]):
-                continue
             ascent += delta
         else:
             descent -= delta

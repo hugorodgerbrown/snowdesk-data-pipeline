@@ -55,11 +55,14 @@ class TestVerbierDay:
     """The real lift-served day."""
 
     def test_total_moving_and_stops(self, verbier: Any) -> None:
-        """7h42 in all; 3h36 moving once pauses and rides are out; nine stops."""
+        """7h42 in all; 3h30 moving once pauses and rides are out; nine stops.
+
+        SNOW-1559: the ride down into the village is out too.
+        """
         summary = timing_summary(verbier.points, verbier.timing)
         assert summary is not None
         assert summary["total_s"] == 27_726
-        assert summary["moving_s"] == 12_980
+        assert summary["moving_s"] == 12_606
         assert len(summary["stops"]) == 9
         assert all(stop["duration_s"] >= 600 for stop in summary["stops"])
 

@@ -336,8 +336,8 @@ class TestClimbTotals:
         """A track without heights supports no figure."""
         assert climb_totals([[7.0, 46.0, None], [7.0, 46.001, None]]) == (None, None)
 
-    def test_a_lift_ride_adds_no_climb_but_keeps_its_drop(self) -> None:
-        """SNOW-994: a pair inside an excluded stretch climbs nothing."""
+    def test_a_lift_ride_adds_neither_climb_nor_drop(self) -> None:
+        """SNOW-994, SNOW-1559: a pair inside a ride climbs and drops nothing."""
         track: list[list[float | None]] = [
             [7.0, 46.0, 2000.0],
             [7.0, 46.001, 2100.0],
@@ -347,7 +347,7 @@ class TestClimbTotals:
         # The first two pairs (0 to about 222 m) are the ride.
         ride = [{"from_m": 0.0, "to_m": 222.4, "kind": None}]
 
-        assert climb_totals(track, ride) == (60.0, 10.0)
+        assert climb_totals(track, ride) == (60.0, 0.0)
 
     def test_a_pair_reaching_past_the_ride_still_climbs(self) -> None:
         """Only a pair wholly inside the ride is left out."""

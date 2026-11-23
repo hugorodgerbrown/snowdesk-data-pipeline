@@ -441,12 +441,12 @@ def verbier() -> Any:
 class TestVerbierDay:
     """The canonical lift-served day."""
 
-    def test_four_lifts_nine_stops_and_the_summary_s_times(self, verbier: Any) -> None:
+    def test_five_lifts_nine_stops_and_the_summary_s_times(self, verbier: Any) -> None:
         """Every ride and stop is a row, and the times add up."""
         rows, _render, summary = _breakdown(verbier.points, verbier.timing)
 
         assert summary is not None
-        assert _kinds(rows).count("lift") == 4
+        assert _kinds(rows).count("lift") == 5
         assert _kinds(rows).count("stop") == 9
         assert sum(row["duration_s"] for row in rows) == summary["total_s"]
         assert sum(row["moving_s"] for row in rows) == summary["moving_s"]
