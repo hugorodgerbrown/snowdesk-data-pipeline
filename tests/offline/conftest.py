@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -44,7 +45,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import Client
 from PIL import Image
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Page, Request
 from pytest_django.live_server_helper import LiveServer
 
 from apps.regions.services.basemap_tiles import MICRO_BAND, lon_lat_to_tile
@@ -63,6 +64,58 @@ _TOKEN_BACKEND = "apps.accounts.backends.TokenBackend"
 # proxy, and on a cold CI runner the first load also pulls a real basemap
 # style over TLS.
 _SW_CONTROL_TIMEOUT_MS = 20_000
+
+# A deploy's new worker activates only once the old one has no fetch left
+# to answer: Chromium holds a SKIP_WAITING worker at ``installed`` until the
+# incumbent's in-flight events settle, and a live tile can take minutes.
+# ``apply_worker_update`` waits this long for the page's requests to drain
+# first, and this quiet spell counts as drained.
+_UPDATE_DRAIN_TIMEOUT_S = 180.0
+_UPDATE_QUIET_S = 1.5
+# A request open this long is named in a failure message.
+_SLOW_REQUEST_S = 5.0
+
+# Ask for the update, post SKIP_WAITING (the message sw_register.js posts
+# when it applies a routine update) and wait for the new worker to finish
+# activating, its ``waitUntil`` included.
+_APPLY_UPDATE_JS = """async (timeoutMs) => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration.update();
+    const next = registration.installing || registration.waiting;
+    if (!next) return 'no new worker';
+    const deadline = Date.now() + timeoutMs;
+    while (next.state !== 'activated' && Date.now() < deadline) {
+        if (next.state === 'installed') next.postMessage({ type: 'SKIP_WAITING' });
+        if (next.state === 'redundant') return 'redundant';
+        await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return next.state;
+}"""
+
+
+# Count the warm-cache runs the page has asked its worker for and not yet
+# had answered. The worker holds each run in ``event.waitUntil``, so a new
+# worker cannot activate while one is open: the map's boot-time top-up of
+# the shared base layer (``warmBaseLayerWideBand``) is one, and it runs
+# inside the worker, where ``page.on("request")`` cannot see it.
+_TRACK_WARMS_JS = """(() => {
+    window.__offlineWarms = new Map();
+    if (!('serviceWorker' in navigator)) return;
+    const post = ServiceWorker.prototype.postMessage;
+    ServiceWorker.prototype.postMessage = function (message, ...rest) {
+      if (message && message.type === 'warm-cache') {
+        window.__offlineWarms.set(message.requestId, Date.now());
+      }
+      return post.call(this, message, ...rest);
+    };
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      const data = event.data;
+      if (data && data.type === 'warm-cache-done') {
+        window.__offlineWarms.delete(data.requestId);
+      }
+    });
+  })();"""
+_OPEN_WARMS_JS = "() => window.__offlineWarms ? window.__offlineWarms.size : 0"
 
 
 @pytest.fixture(scope="session")
@@ -198,6 +251,10 @@ class OfflineMapPage:
             location. Not asserted on — they are the CONTEXT attached to
             every other failure in this suite, which is what turns "the map
             was blank" into a line number.
+        in_flight: The page's requests that have started and not yet
+            finished or failed, with the monotonic time each started — what
+            the worker is still answering. ``apply_worker_update`` waits on
+            it and names what it holds when an update stalls.
 
     """
 
@@ -207,6 +264,85 @@ class OfflineMapPage:
     subject: OfflineSubject
     page_errors: list[str]
     console_errors: list[str]
+    in_flight: dict[Any, float]
+
+    # -- A deploy ------------------------------------------------------------
+
+    def _slow_requests(self) -> list[str]:
+        """Return the open requests older than ``_SLOW_REQUEST_S``, oldest first."""
+        now = time.monotonic()
+        slow = sorted(
+            (started, request.url)
+            for request, started in list(self.in_flight.items())
+            if now - started >= _SLOW_REQUEST_S
+        )
+        return [f"{url} (open {now - started:.0f}s)" for started, url in slow]
+
+    def wait_for_requests_to_drain(self) -> None:
+        """Wait until the page has had nothing open for ``_UPDATE_QUIET_S``.
+
+        Nothing open means no page request and no warm-cache run the
+        worker has yet to answer.
+
+        Raises:
+            AssertionError: The page still had requests open after
+                ``_UPDATE_DRAIN_TIMEOUT_S``; the message names them.
+
+        """
+        deadline = time.monotonic() + _UPDATE_DRAIN_TIMEOUT_S
+        quiet_since: float | None = None
+        while time.monotonic() < deadline:
+            if self.in_flight or self._open_warms():
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = time.monotonic()
+            elif time.monotonic() - quiet_since >= _UPDATE_QUIET_S:
+                return
+            self.page.wait_for_timeout(250)
+        open_requests = self._slow_requests() or [r.url for r in self.in_flight]
+        raise AssertionError(
+            f"The page still had {len(self.in_flight)} request(s) and "
+            f"{self._open_warms()} warm-cache run(s) open after "
+            f"{_UPDATE_DRAIN_TIMEOUT_S:.0f}s, so the old worker could not hand "
+            "over:\n  " + "\n  ".join(open_requests[:10])
+        )
+
+    def _open_warms(self) -> int:
+        """Return how many warm-cache runs the worker has not yet answered."""
+        return int(self.page.evaluate(_OPEN_WARMS_JS))
+
+    def apply_worker_update(self, new: str, timeout_ms: int = 60_000) -> None:
+        """Install the worker the server now serves and wait for it to activate.
+
+        Waits for the page's requests and warm-cache runs to drain first:
+        until the old worker has settled every fetch and message it holds
+        open, Chromium will not activate the new one,
+        and a test that races the map's first tiles is timing a live tile
+        origin rather than the update.
+
+        Args:
+            new: The ``CACHE_VERSION`` the server now serves, for messages.
+            timeout_ms: How long the new worker gets to activate.
+
+        Raises:
+            AssertionError: The new worker did not activate; the message
+                names any request still open.
+
+        """
+        self.wait_for_requests_to_drain()
+        state = self.page.evaluate(_APPLY_UPDATE_JS, timeout_ms)
+        if state == "activated":
+            return
+        open_requests = self._slow_requests()
+        raise AssertionError(
+            f"The {new} worker ended {state!r}, not activated. "
+            + (
+                "Still open, which holds the old worker:\n  "
+                + "\n  ".join(open_requests[:10])
+                if open_requests
+                else "No page request was open, so the old worker was idle."
+            )
+        )
 
     # -- Going offline the way a user does ----------------------------------
 
@@ -944,6 +1080,20 @@ def offline_map_page(
         page_errors.append(f"{err.name}: {err.message}\n{err.stack}".strip())
 
     page.on("pageerror", _record_page_error)
+    in_flight: dict[Any, float] = {}
+
+    def _request_started(request: Request) -> None:
+        """Note a page request as open, with when it started."""
+        in_flight[request] = time.monotonic()
+
+    def _request_ended(request: Request) -> None:
+        """Forget a page request once it has finished or failed."""
+        in_flight.pop(request, None)
+
+    page.on("request", _request_started)
+    page.on("requestfinished", _request_ended)
+    page.on("requestfailed", _request_ended)
+    page.add_init_script(_TRACK_WARMS_JS)
     page.on(
         "console",
         lambda message: (
@@ -1022,6 +1172,7 @@ def offline_map_page(
         subject=subject,
         page_errors=page_errors,
         console_errors=console_errors,
+        in_flight=in_flight,
     )
     try:
         yield surface
