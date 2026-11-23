@@ -4,6 +4,11 @@ apps/accounts/templates/accounts/register.html — Standalone registration page.
 
 Captures an email address (required) and an optional name, then sends an
 email-verification link (SNOW-430). Existing users are pointed at sign-in.
+
+SNOW-1551: the hidden ``time_zone`` input carries the browser's zone, which
+static/js/account_time_zone.js fills from Intl; nothing is asked of the
+person, and without JavaScript the field posts empty and the account is
+treated as Swiss time until a later visit fills it.
 {% endcomment %}
 {% load i18n static components %}
 
@@ -34,6 +39,7 @@ email-verification link (SNOW-430). Existing users are pointed at sign-in.
                 {% include "includes/_form_field.html" with field=form.email label=field_label %}
                 {% trans "Name" as field_label %}
                 {% include "includes/_form_field.html" with field=form.name label=field_label optional=True %}
+                {{ form.time_zone }}
                 {% trans "Create account" as label %}
                 {% include "includes/_button.html" with label=label variant="primary" full_width=True %}
             </form>
@@ -46,4 +52,8 @@ email-verification link (SNOW-430). Existing users are pointed at sign-in.
             {% endcard %}
         </div>
     </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'js/account_time_zone.js' %}" defer></script>
 {% endblock %}

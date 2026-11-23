@@ -1,0 +1,51 @@
+{% load i18n static %}
+{% comment %}
+apps/accounts/templates/accounts/partials/_time_zone_notice.html — "Use London
+time for Snowdesk emails?", offered once per sign-in (SNOW-1551).
+
+public/base.html includes it when ``ACCOUNT_TIME_ZONE`` is truthy
+(apps.accounts.context_processors.account_time_zone): a signed-in reader
+with an Account, on the first page of the session. Reading that value marks
+the session (``time_zone_checked``), so it is included once per sign-in.
+
+It ships hidden. static/js/account_time_zone.js, loaded here so a page
+without the notice pays for no script, compares the browser's zone with the
+two carried below:
+
+  - no saved zone: posts ``auto`` and the notice stays hidden;
+  - a browser zone other than the saved and the declined one: fills the two
+    lines from the strings <template> and reveals the notice.
+
+"Update" posts ``set``; "Keep Zurich time" is the banner's dismiss control
+and posts ``decline``. Both go to accounts:time_zone.
+
+Built on includes/_overlay_banner.html's floating variant, raised clear of
+the installed app's tab bar as the first-launch card is. The two lines
+render a generic sentence for the page as served; the script replaces them
+with the browser zone's name before it reveals anything.
+
+Context:
+  saved_zone       — the account's saved IANA zone, or "".
+  declined_zone    — the zone last answered "Keep", or "".
+  saved_label      — zone_label of the saved zone (Zurich when none).
+{% endcomment %}
+{% trans "Your device is in a different time zone." as time_zone_notice_title %}
+{% trans "Use it for Snowdesk emails?" as time_zone_notice_body %}
+{% trans "Update" as time_zone_notice_update %}
+{% blocktrans trimmed with zone=saved_label asvar time_zone_notice_keep %}
+    Keep {{ zone }} time
+{% endblocktrans %}
+<div
+    id="account-time-zone"
+    data-testid="time-zone-notice"
+    data-url="{% url 'accounts:time_zone' %}"
+    data-saved-zone="{{ saved_zone }}"
+    data-declined-zone="{{ declined_zone }}"
+>
+    {% include "includes/_overlay_banner.html" with id="account-time-zone-notice" variant="floating" aria_live="polite" title_id="account-time-zone-notice-title" title=time_zone_notice_title body_id="account-time-zone-notice-body" body=time_zone_notice_body cta_id="account-time-zone-update" cta_label=time_zone_notice_update dismissible=True dismiss_label=time_zone_notice_keep bottom_offset="calc(var(--app-tabbar-h, 0px) + 1rem)" only %}
+</div>
+<template id="account-time-zone-strings-template">
+    <span data-string="title">{% blocktrans %}Your device is on %(zone)s time.{% endblocktrans %}</span>
+    <span data-string="body">{% blocktrans %}Use %(zone)s time for Snowdesk emails?{% endblocktrans %}</span>
+</template>
+<script src="{% static 'js/account_time_zone.js' %}" defer></script>

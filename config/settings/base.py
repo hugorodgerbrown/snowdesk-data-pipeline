@@ -371,6 +371,10 @@ TEMPLATES = [
                 # pwa-user-id meta tag the mutation queue reads as its
                 # principal — never the sequential auth.User PK.
                 "apps.accounts.context_processors.pwa_user_identity",
+                # SNOW-1551: injects ACCOUNT_TIME_ZONE, the once-per-sign-in
+                # time-zone notice's context. Lazy; reading it marks the
+                # session, so only base.html's include uses it up.
+                "apps.accounts.context_processors.account_time_zone",
                 # Exposes SITE_BASE_URL for absolute-URL construction in OG tags.
                 # SNOW-791: injects WEATHER_ICON_DIR so the weather partials and
                 # the map layer resolve icon paths against the active set.

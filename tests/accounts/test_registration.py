@@ -7,7 +7,10 @@ Covers:
                    verification email; verified re-registration is
                    indistinguishable and sends no email; unverified
                    re-registration resends; name → display_name; invalid email
-                   re-renders; email lowercased; rate-limit 429.
+                   re-renders; email lowercased; rate-limit 429; the
+                   browser's time zone is saved, backfilled onto a blank
+                   account, never overwrites a saved one, and an invalid or
+                   missing one saves blank without failing (SNOW-1551).
   verify_view    — GET renders confirm page without verifying (prefetch-safe);
                    POST verifies + logs in + redirects to setup; bad/expired
                    token → 400; unknown email → 400; Referrer-Policy set;
@@ -130,6 +133,62 @@ class TestRegisterView:
         ):
             response = register_view(request)
         assert response.status_code == 429
+
+
+@pytest.mark.django_db
+class TestRegisterTimeZone:
+    """register_view saves the browser's time zone (SNOW-1551)."""
+
+    URL = "/account/register/"
+
+    def test_get_renders_hidden_zone_input(self, client: Client) -> None:
+        """The form carries the hidden input account_time_zone.js fills."""
+        body = client.get(self.URL).content.decode()
+        assert 'type="hidden" name="time_zone"' in body
+        assert "data-browser-time-zone" in body
+        assert "js/account_time_zone.js" in body
+
+    def test_new_account_saves_hidden_zone(self, client: Client) -> None:
+        """A new account gets the zone the browser posted."""
+        client.post(
+            self.URL, {"email": "new@example.com", "time_zone": "Europe/London"}
+        )
+        account = Account.objects.get(user__email="new@example.com")
+        assert account.time_zone == "Europe/London"
+
+    def test_existing_blank_account_is_backfilled(self, client: Client) -> None:
+        """An existing account with no zone takes the browser's."""
+        account = AccountFactory.create(
+            user__email="old@example.com", is_verified=False, time_zone=""
+        )
+        client.post(
+            self.URL, {"email": "old@example.com", "time_zone": "America/New_York"}
+        )
+        account.refresh_from_db()
+        assert account.time_zone == "America/New_York"
+
+    def test_existing_saved_zone_is_kept(self, client: Client) -> None:
+        """A saved zone is never overwritten by registration."""
+        account = AccountFactory.create(
+            user__email="old@example.com", time_zone="Asia/Tokyo"
+        )
+        client.post(
+            self.URL, {"email": "old@example.com", "time_zone": "Europe/London"}
+        )
+        account.refresh_from_db()
+        assert account.time_zone == "Asia/Tokyo"
+
+    @pytest.mark.parametrize("posted", [{"time_zone": "Mars/Base"}, {}])
+    def test_invalid_or_missing_zone_saves_blank_and_succeeds(
+        self, client: Client, posted: dict[str, str]
+    ) -> None:
+        """A bad or absent zone never fails the form; the zone stays blank."""
+        response = client.post(self.URL, {"email": "new@example.com", **posted})
+        assert response.status_code == 200
+        assert "Check your inbox" in response.content.decode()
+        account = Account.objects.get(user__email="new@example.com")
+        assert account.time_zone == ""
+        assert len(mail.outbox) == 1
 
 
 # ---------------------------------------------------------------------------
