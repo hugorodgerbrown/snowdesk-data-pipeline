@@ -244,6 +244,7 @@ class TestDayBreakdown:
         analysis = analyse_gpx(verbier_gpx)
 
         kinds = [row["kind"] for row in analysis.breakdown]
+        assert analysis.day is not None
         assert "stop" not in kinds
         assert kinds.count("lift") == analysis.day["rides"]
         for row in analysis.breakdown:
@@ -260,6 +261,7 @@ class TestDayBreakdown:
 
         total_s = sum(row["duration_s"] for row in analysis.breakdown)
         hours, minutes = divmod(round(total_s / 60), 60)
+        assert analysis.day is not None
         assert analysis.day["total_hm"] == {
             "hours": str(hours),
             "minutes": f"{minutes:02d}",
