@@ -34,8 +34,9 @@ breakdown's highlight.
 
 The breakdown is then cut into legs
 (``apps.explorer.services.legs.simplify``): a stop folds into the leg it
-interrupts, like joins like, and a climb or descent of under 25 m (EXPLORER_MIN_LEG_HEIGHT_M) joins
-its neighbour. Each leg is numbered in the day's order ("Leg 3").
+interrupts, like joins like, and a climb or descent of under
+``EXPLORER_MIN_LEG_HEIGHT_M`` (25 m by default) joins its neighbour.
+Each leg is numbered in the day's order ("Leg 3").
 
 The track's bounds are then checked against the map's supported area
 (``apps.regions.services.basemap_tiles.SUPPORTED_AREA_BOUNDS``). A track
