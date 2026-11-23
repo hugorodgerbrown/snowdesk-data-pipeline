@@ -1237,13 +1237,14 @@ def settings_view(request: HttpRequest) -> HttpResponse:
         return redirect("accounts:sign_in")
 
     account = _get_account(request)
-    context = _settings_context(request, account)
+    context = _settings_context(request, request.user, account)
     context["time_zone_saved"] = request.GET.get(_TIME_ZONE_SAVED_PARAMETER) == "1"
     return render(request, "accounts/settings.html", context)
 
 
 def _settings_context(
     request: HttpRequest,
+    user: UserType,
     account: Account | None,
     time_zone_form: TimeZoneForm | None = None,
 ) -> dict[str, Any]:
@@ -1251,6 +1252,7 @@ def _settings_context(
 
     Args:
         request: The incoming request, from a signed-in user.
+        user: That signed-in user.
         account: The user's Account, or None for staff without one.
         time_zone_form: A bound form to re-render with its errors, or None
             for one showing the saved zone.
@@ -1261,7 +1263,7 @@ def _settings_context(
     """
     context: dict[str, Any] = {
         "account": account,
-        "connected_apps": _connected_app_rows(request.user),
+        "connected_apps": _connected_app_rows(user),
     }
     # SNOW-1551: the time-zone row, for a user with an Account. Blank reads
     # as Swiss time, which is what the account is treated as until it is set.
@@ -1368,7 +1370,7 @@ def time_zone_view(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "accounts/settings.html",
-        _settings_context(request, account, time_zone_form=form),
+        _settings_context(request, request.user, account, time_zone_form=form),
         status=400,
     )
 

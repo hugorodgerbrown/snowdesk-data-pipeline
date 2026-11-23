@@ -50,7 +50,6 @@
 
   var ROOT_ID = 'account-time-zone';
   var NOTICE_ID = 'account-time-zone-notice';
-  var STRINGS_ID = 'account-time-zone-strings-template';
   // The zone this tab's session has already answered the notice for.
   var ANSWERED_KEY = 'snowdesk.timeZone.answered';
 
@@ -162,7 +161,7 @@
     if (zone === saved || zone === declined) return;
     if (readSession(ANSWERED_KEY) === zone) return;
 
-    var strings = self.pwaStrings.read(STRINGS_ID, {
+    var strings = self.pwaStrings.read('account-time-zone-strings-template', {
       title: 'Your device is on %(zone)s time.',
       body: 'Use %(zone)s time for Snowdesk emails?',
     });
