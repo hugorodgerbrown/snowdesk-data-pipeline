@@ -233,6 +233,43 @@ class TestDayBreakdown:
         assert analysis.breakdown
         assert {row["kind"] for row in analysis.breakdown} <= {"climb", "descent"}
         assert all(row["duration_s"] is None for row in analysis.breakdown)
+        assert analysis.started_at is None
+
+    def test_each_leg_is_numbered_within_its_kind(self, verbier_gpx: bytes) -> None:
+        """Each leg is numbered within its kind; a stop has no number."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        for kind in ("lift", "climb", "descent"):
+            numbers = [
+                row["number"] for row in analysis.breakdown if row["kind"] == kind
+            ]
+            assert numbers == list(range(1, len(numbers) + 1))
+        stops = [row for row in analysis.breakdown if row["kind"] == "stop"]
+        assert stops and all(row["number"] is None for row in stops)
+
+    def test_the_legs_are_every_row_but_the_stops(self, verbier_gpx: bytes) -> None:
+        """Each with its place in the payload's breakdown."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert [row["kind"] for _, row in analysis.legs].count("stop") == 0
+        for index, row in analysis.legs:
+            assert analysis.breakdown[index] is row
+        assert len(analysis.legs) == sum(
+            1 for r in analysis.breakdown if r["kind"] != "stop"
+        )
+        assert analysis.descents == sum(
+            1 for r in analysis.breakdown if r["kind"] == "descent"
+        )
+
+    def test_a_recorded_day_carries_its_start(self, verbier_gpx: bytes) -> None:
+        """When and where it started, for the day header."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert analysis.started_at is not None
+        assert analysis.started_at.date().isoformat() == "2026-03-13"
+        first = analysis.payload["route"]["geometry"]["coordinates"][0]
+        assert analysis.start is not None
+        assert analysis.start == pytest.approx((first[0], first[1]), abs=1e-3)
 
 
 class TestOutsideSupportedArea:

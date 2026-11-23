@@ -48,21 +48,19 @@
  * (map_compass.js) bind them to it. Both detaches go on `teardown`, so the
  * next upload starts clean.
  *
- * ## The profile
+ * ## A leg, selected (Hugo's mockup, 23 Nov 2026)
  *
- * `route_profile.js` draws the lane; a press or a drag on it moves one
- * `pwaRouteCursorCore` cursor, and `explorer:route-cursor` carries its
- * index here, where it becomes a dot on the line.
+ * `route_profile.js` draws the lane with the day's lifts, and no stops. A
+ * tap on the lane, or on the map within `MAP_PICK_TOLERANCE_PX` of the
+ * line, selects the leg there (`pwaExplorerCore.legAtSegment`,
+ * `legAtLineSegment`); a tap on it again, or on its card's ×, clears it. The
+ * selection is highlighted on the map and the profile (`highlightRow`) and
+ * its card shown under the profile (`showLegCard`). The camera never moves.
  *
- * ## The day breakdown (SNOW-1545)
+ * ## Download GPX
  *
- * The profile is drawn with the day's lift rides and stops, and the map
- * with them too (`installRoute`). A press on a breakdown row
- * (`pwaExplorerCore.bindLegList`) highlights its stretch on the profile
- * (`view.highlight`) and on the map (`highlightData`); a second press
- * clears both. Nothing moves the camera after the first fit: not a row,
- * not the profile's scrub. The whole route stays on screen until the
- * visitor zooms.
+ * Saves the file the drop zone's input still holds (`saveFile`). Nothing
+ * is sent.
  */
 
 (function () {
@@ -72,9 +70,6 @@
 
   /** Padding, in pixels, around the fitted track. */
   var FIT_PADDING = 40;
-
-  /** The ring round the cursor dot, so it reads over the line. */
-  var CURSOR_HALO = '#ffffff';
 
   // Server-translated copy (templates/explorer/_strings.html); the
   // literals are the English fallback.
@@ -93,7 +88,7 @@
 
   /** The map the last result drew, removed when the next one arrives. */
   var currentMap = null;
-  /** The last result's cursor subscription and event listener. */
+  /** The last result's listeners, removed when the next one arrives. */
   var teardown = [];
   /** The landing's blurred backdrop map, until a result replaces it. */
   var backdropMap = null;
@@ -172,39 +167,80 @@
   }
 
   /**
-   * Draw the profile, with the day's lifts and stops (SNOW-1545), wire
-   * its cursor, and return the view.
+   * Draw the profile, with the day's lifts, and return the view.
    *
    * @param {Element} root The `[data-explorer-profile]` element.
    * @param {Object} feature The payload's route Feature.
    * @param {string} name The route's name, for the lane's label.
-   * @returns {?Object} The profile view, for the breakdown's highlight.
+   * @returns {?Object} The profile view, or null.
    */
   function drawProfile(root, feature, name) {
-    if (!self.pwaRouteProfile || !self.pwaRouteCursorCore) return null;
+    if (!self.pwaRouteProfile) return null;
     var view = self.pwaRouteProfile.mount(root, PROFILE_STRINGS);
     if (!view) return null;
     var read = self.pwaRouteProfile.read(feature);
-    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, name, read.lifts, read.stops);
-    if (!(read.sampleCount > 0)) return view;
-    var cursor = self.pwaRouteCursorCore.createRouteCursor(read.sampleCount);
-    teardown.push(core.bindScrub(view, view.lane, cursor, document));
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, name, read.lifts, []);
     return view;
   }
 
   /**
-   * Wire the breakdown's rows to the profile and the map (SNOW-1545).
+   * Wire the leg selection: the profile, the map, the cards and their ×.
    *
    * @param {Object} payload The upload's payload.
    * @param {?Object} view The profile view, or null.
+   * @returns {?Object} The selection, for the map's tap.
    */
-  function bindBreakdown(payload, view) {
-    var list = document.querySelector('[data-explorer-breakdown]');
+  function bindLegs(payload, view) {
     var rows = Array.isArray(payload.breakdown) ? payload.breakdown : [];
-    if (!list || !rows.length) return;
-    teardown.push(core.bindLegList(list, rows, function (row) {
+    var cards = document.querySelector('[data-explorer-legs]');
+    if (!rows.length) return null;
+    var selection = core.createLegSelection(function (row) {
       core.highlightRow(currentMap, view, payload.route, row);
-    }));
+      if (cards) core.showLegCard(cards, row ? rows.indexOf(row) : null);
+    });
+    if (view) {
+      teardown.push(core.bindProfilePick(view, view.lane, function (index) {
+        var row = core.legAtSegment(rows, index);
+        if (row) selection.select(row);
+      }));
+    }
+    if (cards) {
+      var onClear = function (event) {
+        var target = /** @type {Element} */ (event.target);
+        if (target.closest && target.closest('[data-action="clear-leg"]')) selection.clear();
+      };
+      cards.addEventListener('click', onClear);
+      teardown.push(function () { cards.removeEventListener('click', onClear); });
+    }
+    return selection;
+  }
+
+  /**
+   * Select the leg nearest a tap on the map, if the tap is on the line.
+   *
+   * @param {Object} map The MapLibre map.
+   * @param {Object} payload The upload's payload.
+   * @param {Object} selection The page's leg selection.
+   * @param {{x: number, y: number}} point The tap, in the map's pixels.
+   */
+  function pickOnMap(map, payload, selection, point) {
+    var coordinates = (payload.route.geometry && payload.route.geometry.coordinates) || [];
+    var projected = coordinates.map(function (c) { return map.project([c[0], c[1]]); });
+    var segment = core.nearestSegment(projected, point, core.MAP_PICK_TOLERANCE_PX);
+    var row = core.legAtLineSegment(payload.breakdown || [], segment);
+    if (row) selection.select(row);
+  }
+
+  /** Bind Download GPX to the file the drop zone still holds. */
+  function bindDownload() {
+    var button = document.querySelector('[data-action="download-gpx"]');
+    var input = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-input]'));
+    if (!button || !input) return;
+    var onClick = function () {
+      core.saveFile(input.files && input.files[0], document);
+    };
+    button.addEventListener('click', onClick);
+    teardown.push(function () { button.removeEventListener('click', onClick); });
   }
 
   /**
@@ -256,8 +292,9 @@
    *
    * @param {HTMLElement} container The `[data-explorer-map]` element.
    * @param {Object} payload The upload's payload.
+   * @param {?Object} selection The page's leg selection, or null.
    */
-  async function drawMap(container, payload) {
+  async function drawMap(container, payload, selection) {
     if (typeof maplibregl === 'undefined') {
       container.textContent = STRINGS['map-failed'];
       return;
@@ -285,28 +322,12 @@
     attachControls(map);
     map.on('style.load', function () {
       core.installRoute(map, feature);
-      if (map.getSource(core.CURSOR_SOURCE)) return;
-      map.addSource(core.CURSOR_SOURCE, { type: 'geojson', data: core.cursorSourceData(null) });
-      map.addLayer({
-        id: core.CURSOR_SOURCE,
-        type: 'circle',
-        source: core.CURSOR_SOURCE,
-        paint: {
-          'circle-color': ['coalesce', ['get', 'colour'], self.pwaRouteDrawingCore.ROUTE_LINE_COLOUR],
-          'circle-radius': 6,
-          'circle-stroke-color': CURSOR_HALO,
-          'circle-stroke-width': 2,
-        },
-      });
     });
-    var onCursor = function (event) {
-      var detail = event.detail || {};
-      var point = core.cursorFeature(feature, typeof detail.index === 'number' ? detail.index : null);
-      var source = map.getSource(core.CURSOR_SOURCE);
-      if (source) source.setData(core.cursorSourceData(point));
-    };
-    document.addEventListener(core.CURSOR_EVENT, onCursor);
-    teardown.push(function () { document.removeEventListener(core.CURSOR_EVENT, onCursor); });
+    if (selection) {
+      map.on('click', function (event) {
+        pickOnMap(map, payload, selection, event.point);
+      });
+    }
   }
 
   /**
@@ -351,9 +372,10 @@
     var view = profile
       ? drawProfile(profile, payload.route, name ? name.textContent.trim() : '')
       : null;
+    var selection = bindLegs(payload, view);
     var container = document.querySelector('[data-explorer-map]');
-    if (container) drawMap(/** @type {HTMLElement} */ (container), payload);
-    bindBreakdown(payload, view);
+    if (container) drawMap(/** @type {HTMLElement} */ (container), payload, selection);
+    bindDownload();
   }
 
   /** Bind the page, once. */

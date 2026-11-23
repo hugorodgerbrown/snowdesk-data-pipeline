@@ -5,12 +5,10 @@
  * gpx.snowdesk.info draws one uploaded track on Snowdesk's basemap, with its
  * profile under it. Everything here is reused from the trip page rather than
  * written again: the route is drawn by `route_drawing_core.js` and
- * `route_legs_core.js`, the profile by `route_profile.js`, the cursor is
- * `route_cursor_core.js`'s and its place on the line
- * `route_cursor_map_core.js`'s. This module holds only what the explorer
- * adds to them, as pure functions or DOM wiring jsdom can observe, so it is
- * tested in tests/js/test_explorer_core.js. `explorer.js` owns MapLibre
- * and htmx and calls in here.
+ * `route_legs_core.js`, the profile by `route_profile.js`. This module holds
+ * only what the explorer adds to them, as pure functions or DOM wiring jsdom
+ * can observe, so it is tested in tests/js/test_explorer_core.js.
+ * `explorer.js` owns MapLibre and htmx and calls in here.
  *
  * ## Leg colours at every zoom
  *
@@ -21,7 +19,7 @@
  * every feature it builds carries `sampled: false` and its slope-segment
  * collection is empty: the legs keep their slate and fuchsia at every zoom,
  * and the core needs no option for it. The `slope` record still reaches
- * the profile and the cursor, which index by it.
+ * the profile, which indexes by it.
  *
  * ## The supported area
  *
@@ -30,32 +28,25 @@
  * map.js). A track outside it is still drawn, so the bounds the map is held
  * to are the area grown to take the track in (`maxBoundsFor`).
  *
- * ## The cursor
+ * ## Selecting a leg (Hugo's mockup, 23 Nov 2026)
  *
- * A press or a drag on the profile places a point, as on the trip page
- * (`trip_route_profile.js`): the index goes through one
- * `pwaRouteCursorCore` cursor, the profile draws it, and it is announced as
- * an `explorer:route-cursor` event on the document, `{index}`, which
- * `explorer.js` draws on the line — the trip page's `trip:route-cursor`
- * pattern, under the explorer's own name.
- *
- * ## The day breakdown (SNOW-1545)
- *
- * A recorded day's lift rides are drawn as the map page draws them —
+ * The page reads the day as legs: lifts, climbs and descents. A recorded
+ * day's lift rides are drawn as the map page draws them —
  * `route_lifts_core.js`'s `liftCollection` into the drawing's own lift
- * layers, a thin teal line with a ring at each station — and its stops as
- * an amber ring each, from the Feature's `timing_summary`. Each row of the
- * breakdown (templates/explorer/partials/_leg_list.html) is a button
- * holding its place in the payload's `breakdown`; `bindLegList` turns a
- * press into the row, or null when the pressed row is pressed again, and
- * `highlightData` into the stretch of the map line it covers (its
- * `point_from`..`point_to` vertices) or the stop's place, drawn in its own
- * source over everything else.
+ * layers. Stops are neither drawn nor selectable.
+ *
+ * A tap on the profile (`bindProfilePick`) gives a segment index, and
+ * `legAtSegment` the leg it falls in; a tap on the map gives the nearest
+ * stretch of the line (`nearestSegment`, within `MAP_PICK_TOLERANCE_PX`),
+ * and `legAtLineSegment` its leg. Either goes to one `createLegSelection`: a second
+ * tap on the selected leg clears it. A selection is highlighted on both
+ * (`highlightRow`: its `point_from`..`point_to` stretch of the line, and a
+ * band over its `from`..`to` segments) and its card is shown under the
+ * profile (`showLegCard`). The camera never moves.
  *
  * ## Exports (frozen `self.pwaExplorerCore`)
  *
- *   ROUTE_PREFIX, CURSOR_SOURCE, CURSOR_EVENT
- *   STOPS_SOURCE, HIGHLIGHT_SOURCE, STOP_COLOUR, HIGHLIGHT_COLOUR
+ *   ROUTE_PREFIX, HIGHLIGHT_SOURCE, HIGHLIGHT_COLOUR, MAP_PICK_TOLERANCE_PX
  *   SWAPPED_ERROR_STATUSES       — the upload's statuses that carry a fragment
  *   readPayload(doc, id)         → the parsed json_script payload, or null
  *   fitBoundsFor(bounds)         → [[w, s], [e, n]], or null
@@ -63,17 +54,19 @@
  *   drawingCollection(feature)   → the route, as the drawing reads it
  *   drawingSourceData(feature)   → the five sources' data, `sampled: false`
  *   installRoute(map, feature)   → adds the sources and the drawing's layers
- *   cursorFeature(feature, index) → the profile's point on the line, or null
- *   cursorSourceData(point)      → the cursor source's data
  *   nextDropState(state, event)  → the drop zone's next state
  *   dropLabel(state, strings)    → its label
  *   keepsFile(status)            → whether the input keeps its file (SNOW-1542)
- *   bindScrub(view, lane, cursor, doc) → wires the profile to the cursor
- *   stopSourceData(feature)      → the stops, a Point each (SNOW-1545)
  *   liftSourceData(feature)      → the rides and stations (SNOW-1545)
- *   highlightData(feature, row)  → a row's stretch, or a stop's place
+ *   highlightData(feature, row)  → a leg's stretch of the line
  *   highlightRow(map, view, feature, row) → highlights both, or clears
- *   bindLegList(root, rows, onSelect) → wires the breakdown's buttons
+ *   legAtSegment(rows, index)    → the leg under a profile segment
+ *   legAtLineSegment(rows, i)    → the leg a stretch of the line falls in
+ *   nearestSegment(points, tap, tolerance) → the stretch nearest a tap
+ *   createLegSelection(onChange) → the one selected leg
+ *   showLegCard(root, index)     → shows a leg's card, or the hint
+ *   bindProfilePick(view, lane, onIndex) → a tap on the profile
+ *   saveFile(file, doc)          → saves the file the browser holds
  */
 
 // @ts-check
@@ -84,23 +77,14 @@
   /** The prefix the shared drawing names the explorer's sources with. */
   const ROUTE_PREFIX = 'explorer-route';
 
-  /** The source and layer the profile's point is drawn from. */
-  const CURSOR_SOURCE = 'explorer-route-cursor';
-
-  /** The document event a placed point is announced as. */
-  const CURSOR_EVENT = 'explorer:route-cursor';
-
-  /** SNOW-1545: the source and layer a recorded day's stops are drawn from. */
-  const STOPS_SOURCE = 'explorer-route-stops';
-
-  /** SNOW-1545: the source a breakdown row's highlight is drawn from. */
+  /** SNOW-1545: the source a selected leg's highlight is drawn from. */
   const HIGHLIGHT_SOURCE = 'explorer-route-highlight';
-
-  /** Mirrors `--color-route-stop` in src/css/main.css, for MapLibre. */
-  const STOP_COLOUR = '#d97706';
 
   /** Mirrors `--color-text-1`: the highlight's ink, over every leg colour. */
   const HIGHLIGHT_COLOUR = '#1a1916';
+
+  /** How near a tap on the map must land to a leg's line, in pixels. */
+  const MAP_PICK_TOLERANCE_PX = 16;
 
   /**
    * The upload's failures, each of which answers with the error fragment
@@ -273,39 +257,31 @@
       sources: sources,
       textFont: drawing.styleTextFont(map.getStyle ? map.getStyle() : null),
     };
-    for (const layer of drawing.lineLayers(options).concat(drawing.markLayers(options))) {
+    // Hugo's mockup (23 Nov 2026): the legs alone. The drawing's
+    // changeover dots and their labels are left out; the start and the
+    // finish stay.
+    const marks = drawing.markLayers(options).filter(
+      (/** @type {{source?: string}} */ layer) => layer.source !== sources.transitions,
+    );
+    for (const layer of drawing.lineLayers(options).concat(marks)) {
       map.addLayer(layer);
     }
-    map.addSource(STOPS_SOURCE, { type: 'geojson', data: stopSourceData(feature) });
     map.addSource(HIGHLIGHT_SOURCE, { type: 'geojson', data: empty() });
     for (const layer of dayLayers()) map.addLayer(layer);
     return sources;
   }
 
   /**
-   * SNOW-1545: the stops' rings and the highlight's line and dot, over
-   * the drawing's layers.
+   * The selected leg's highlight, a dark line over the drawing's layers.
    *
    * @returns {Array<Object<string, any>>}
    */
   function dayLayers() {
     return [
       {
-        id: STOPS_SOURCE,
-        type: 'circle',
-        source: STOPS_SOURCE,
-        paint: {
-          'circle-color': '#ffffff',
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2.5, 12, 4, 16, 6],
-          'circle-stroke-color': STOP_COLOUR,
-          'circle-stroke-width': 2.5,
-        },
-      },
-      {
         id: HIGHLIGHT_SOURCE,
         type: 'line',
         source: HIGHLIGHT_SOURCE,
-        filter: ['==', ['geometry-type'], 'LineString'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': HIGHLIGHT_COLOUR,
@@ -313,42 +289,7 @@
           'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 12, 8, 16, 12],
         },
       },
-      {
-        id: HIGHLIGHT_SOURCE + '-point',
-        type: 'circle',
-        source: HIGHLIGHT_SOURCE,
-        filter: ['==', ['geometry-type'], 'Point'],
-        paint: {
-          'circle-color': STOP_COLOUR,
-          'circle-radius': 8,
-          'circle-stroke-color': HIGHLIGHT_COLOUR,
-          'circle-stroke-width': 2,
-        },
-      },
     ];
-  }
-
-  /**
-   * A recorded day's stops, a Point each, from the Feature's
-   * `timing_summary` (SNOW-1545). Empty for an untimed file.
-   *
-   * @param {?Object<string, any>} feature The payload's route Feature.
-   * @returns {FeatureCollection}
-   */
-  function stopSourceData(feature) {
-    const summary = feature && feature.properties && feature.properties.timing_summary;
-    /** @type {Array<any>} */
-    const stops = summary && Array.isArray(summary.stops) ? summary.stops : [];
-    return {
-      type: 'FeatureCollection',
-      features: stops
-        .filter((stop) => stop && isFinite(stop.lon) && isFinite(stop.lat))
-        .map((stop) => ({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [stop.lon, stop.lat] },
-          properties: { duration_s: stop.duration_s },
-        })),
-    };
   }
 
   /**
@@ -365,26 +306,15 @@
   }
 
   /**
-   * What a breakdown row highlights on the map (SNOW-1545): its stretch of
-   * the line, `coordinates[point_from..point_to]`, or a stop's place.
+   * What a leg highlights on the map (SNOW-1545): its stretch of the
+   * line, `coordinates[point_from..point_to]`. A stop highlights nothing.
    *
    * @param {?Object<string, any>} feature The payload's route Feature.
    * @param {?Object<string, any>} row A payload `breakdown` row; null clears.
    * @returns {FeatureCollection}
    */
   function highlightData(feature, row) {
-    if (!row) return empty();
-    if (row.kind === 'stop') {
-      if (!isFinite(row.lon) || !isFinite(row.lat)) return empty();
-      return {
-        type: 'FeatureCollection',
-        features: [{
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [row.lon, row.lat] },
-          properties: { kind: 'stop' },
-        }],
-      };
-    }
+    if (!row || row.kind === 'stop') return empty();
     const coordinates = (feature && feature.geometry && feature.geometry.coordinates) || [];
     const first = row.point_from;
     const last = row.point_to;
@@ -402,12 +332,11 @@
   }
 
   /**
-   * Highlight one breakdown row on the map and the profile, or clear both
-   * with a null row (SNOW-1545).
+   * Highlight one leg on the map and the profile, or clear both with a
+   * null row (SNOW-1545).
    *
-   * A line row sets the highlight source to its stretch of the line and
-   * bands its segments on the profile; a stop row sets the source to its
-   * Point and marks its pause mark active on the profile. The camera never
+   * The leg's stretch of the line goes in the highlight source and its
+   * segments are banded on the profile. The camera never
    * moves: the whole route stays on screen, and only the visitor zooms
    * (Hugo, 23 Nov).
    *
@@ -420,92 +349,11 @@
   function highlightRow(map, view, feature, row) {
     if (view) {
       if (!row) view.clearHighlight();
-      else if (row.kind === 'stop') view.highlight({ stop: row });
       else view.highlight({ from: row.from, to: row.to });
     }
     const source = map && map.getSource(HIGHLIGHT_SOURCE);
     if (!source) return;
     source.setData(highlightData(feature, row));
-  }
-
-  /**
-   * Wire the breakdown's row buttons (SNOW-1545): a press selects its row
-   * and marks it pressed, a press on the pressed row clears it.
-   *
-   * @param {ParentNode} root The `[data-explorer-breakdown]` element.
-   * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
-   * @param {function(?Object<string, any>): void} onSelect Called with the
-   *   row selected, or null when cleared.
-   * @returns {function(): void} Unbinds the buttons.
-   */
-  function bindLegList(root, rows, onSelect) {
-    const buttons = Array.from(root.querySelectorAll('button[data-leg-index]'));
-    /** @type {?Element} */
-    let pressed = null;
-
-    /** @param {Event} event */
-    function onClick(event) {
-      const button = /** @type {Element} */ (event.currentTarget);
-      const row = rows[Number(button.getAttribute('data-leg-index'))];
-      if (!row) return;
-      const clearing = pressed === button;
-      buttons.forEach((other) => other.setAttribute('aria-pressed', 'false'));
-      pressed = clearing ? null : button;
-      if (pressed) pressed.setAttribute('aria-pressed', 'true');
-      onSelect(clearing ? null : row);
-    }
-
-    buttons.forEach((button) => button.addEventListener('click', onClick));
-    return () => buttons.forEach((button) => button.removeEventListener('click', onClick));
-  }
-
-  /** An unsampled route's share midpoints, worked out once per feature. */
-  const MIDPOINTS = new WeakMap();
-
-  /**
-   * The profile's point as a place on the line, or null.
-   *
-   * Converted as the trip page converts it (trip_map.js): on a sampled
-   * track by its slope record's segments, otherwise by equal shares of the
-   * line out of the count the profile used.
-   *
-   * @param {?Object<string, any>} feature The payload's route Feature.
-   * @param {?number} index The profile's sample index; null for none.
-   * @returns {?Object<string, any>} A Point Feature, or null.
-   */
-  function cursorFeature(feature, index) {
-    const core = self.pwaRouteCursorMapCore;
-    if (!core || !feature || index === null || index === undefined) return null;
-    const props = feature.properties || {};
-    const coordinates = (feature.geometry && feature.geometry.coordinates) || [];
-    if (core.sampleCount(props.slope)) {
-      return core.cursorPoint(props.slope, index, coordinates);
-    }
-    const legs = Array.isArray(props.legs) ? props.legs : [];
-    const last = legs.length ? legs[legs.length - 1] : null;
-    if (!last || !Number.isInteger(last.to)) return null;
-    let midpoints = MIDPOINTS.get(feature);
-    if (!midpoints) {
-      midpoints = core.shareMidpoints(coordinates, last.to + 1);
-      MIDPOINTS.set(feature, midpoints);
-    }
-    const middle = midpoints[index];
-    if (!middle) return null;
-    return {
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: middle },
-      properties: { index: index },
-    };
-  }
-
-  /**
-   * The cursor source's data for a point, or the empty collection.
-   *
-   * @param {?Object<string, any>} point
-   * @returns {FeatureCollection}
-   */
-  function cursorSourceData(point) {
-    return { type: 'FeatureCollection', features: point ? [point] : [] };
   }
 
   /**
@@ -577,62 +425,159 @@
   }
 
   /**
-   * Wire a drawn profile to the cursor: a press places the point, a drag
-   * moves it, and each change is drawn on the profile and announced as
-   * CURSOR_EVENT for the map.
+   * The leg a profile segment falls in, or null.
    *
-   * @param {{cursor: function(?number): void, indexAt: function(number): ?number}} view
-   *   A `pwaRouteProfile` view.
-   * @param {Element} lane The view's lane.
-   * @param {{setIndex: function(?number): void, subscribe: function(function({index: ?number}): void): function(): void}} cursor
-   *   A `pwaRouteCursorCore` cursor.
-   * @param {Document} doc Where the event is dispatched.
-   * @returns {function(): void} Unsubscribes the cursor.
+   * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
+   * @param {?number} index A profile segment index (`view.indexAt`).
+   * @returns {?Object<string, any>} The lift, climb or descent row.
    */
-  function bindScrub(view, lane, cursor, doc) {
-    const unsubscribe = cursor.subscribe((state) => {
-      view.cursor(state.index);
-      doc.dispatchEvent(new CustomEvent(CURSOR_EVENT, { detail: { index: state.index } }));
-    });
-    /** @type {?number} */
-    let held = null;
+  function legAtSegment(rows, index) {
+    if (!Number.isInteger(index)) return null;
+    const at = /** @type {number} */ (index);
+    return rows.find((row) => row && row.kind !== 'stop' && row.from <= at && at <= row.to) || null;
+  }
 
-    /** @param {number} clientX */
-    function follow(clientX) {
-      const index = view.indexAt(clientX);
-      if (index !== null) cursor.setIndex(index);
-    }
+  /**
+   * The leg a stretch of the map's line falls in, or null: the segment
+   * from vertex `i` to vertex `i + 1`, inside a row's
+   * `point_from`..`point_to`.
+   *
+   * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
+   * @param {?number} i The segment's first vertex.
+   * @returns {?Object<string, any>} The lift, climb or descent row.
+   */
+  function legAtLineSegment(rows, i) {
+    if (!Number.isInteger(i)) return null;
+    const at = /** @type {number} */ (i);
+    return rows.find(
+      (row) => row && row.kind !== 'stop' && row.point_from <= at && at < row.point_to,
+    ) || null;
+  }
 
-    lane.addEventListener('pointerdown', (event) => {
-      const press = /** @type {PointerEvent} */ (event);
-      if (press.isPrimary === false || press.button !== 0) return;
-      held = press.pointerId;
-      if (lane.setPointerCapture) {
-        try {
-          lane.setPointerCapture(press.pointerId);
-        } catch (_err) {
-          // A synthetic or already-released pointer cannot be captured.
-        }
+  /**
+   * The segment of the line nearest a tap, by its first vertex, or null
+   * when none passes within `tolerance` pixels. Measured to the segment,
+   * not its ends: a lift is one long straight segment between stations.
+   *
+   * @param {Array<{x: number, y: number}>} points The line's vertices,
+   *   projected to the map's pixels, in order.
+   * @param {{x: number, y: number}} tap Where the tap landed.
+   * @param {number} tolerance How far off the line a tap may land.
+   * @returns {?number} The segment's first vertex.
+   */
+  function nearestSegment(points, tap, tolerance) {
+    let best = null;
+    let bestDistance = tolerance * tolerance;
+    for (let i = 0; i + 1 < points.length; i += 1) {
+      const a = points[i];
+      const b = points[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const t = length > 0
+        ? Math.max(0, Math.min(1, ((tap.x - a.x) * dx + (tap.y - a.y) * dy) / length))
+        : 0;
+      const ex = a.x + t * dx - tap.x;
+      const ey = a.y + t * dy - tap.y;
+      const distance = ex * ex + ey * ey;
+      if (distance <= bestDistance) {
+        best = i;
+        bestDistance = distance;
       }
-      follow(press.clientX);
-    });
-    lane.addEventListener('pointermove', (event) => {
-      const move = /** @type {PointerEvent} */ (event);
-      if (held === move.pointerId) follow(move.clientX);
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      lane.addEventListener(type, (event) => {
-        if (held === /** @type {PointerEvent} */ (event).pointerId) held = null;
-      });
     }
-    /** @type {HTMLElement} */ (lane).style.cursor = 'ew-resize';
-    return unsubscribe;
+    return best;
+  }
+
+  /**
+   * The page's one selected leg: `select` picks a row, or clears it when
+   * it is the one already selected, and `clear` drops it. Each change is
+   * passed to `onChange`, the row or null.
+   *
+   * @param {function(?Object<string, any>): void} onChange
+   * @returns {{select: function(?Object<string, any>): void, clear: function(): void, current: function(): ?Object<string, any>}}
+   */
+  function createLegSelection(onChange) {
+    /** @type {?Object<string, any>} */
+    let current = null;
+    return {
+      select(row) {
+        const next = row && row !== current ? row : null;
+        if (next === current) return;
+        current = next;
+        onChange(current);
+      },
+      clear() {
+        if (!current) return;
+        current = null;
+        onChange(null);
+      },
+      current() {
+        return current;
+      },
+    };
+  }
+
+  /**
+   * Show one leg's card under the profile and hide the others, or show the
+   * hint with none.
+   *
+   * @param {ParentNode} root The `[data-explorer-legs]` element.
+   * @param {?number} index The row's place in the payload's `breakdown`.
+   */
+  function showLegCard(root, index) {
+    let shown = false;
+    root.querySelectorAll('[data-leg-card]').forEach((card) => {
+      const match = index !== null && card.getAttribute('data-leg-card') === String(index);
+      /** @type {HTMLElement} */ (card).hidden = !match;
+      if (match) shown = true;
+    });
+    const hint = /** @type {?HTMLElement} */ (root.querySelector('[data-explorer-leg-hint]'));
+    if (hint) hint.hidden = shown;
+  }
+
+  /**
+   * Wire a tap on the profile to the leg under it: a click on the lane
+   * passes the segment there to `onIndex`.
+   *
+   * @param {{indexAt: function(number): ?number}} view A `pwaRouteProfile` view.
+   * @param {Element} lane The view's lane.
+   * @param {function(?number): void} onIndex
+   * @returns {function(): void} Unbinds the lane.
+   */
+  function bindProfilePick(view, lane, onIndex) {
+    /** @param {Event} event */
+    function onClick(event) {
+      onIndex(view.indexAt(/** @type {MouseEvent} */ (event).clientX));
+    }
+    lane.addEventListener('click', onClick);
+    /** @type {HTMLElement} */ (lane).style.cursor = 'pointer';
+    return () => lane.removeEventListener('click', onClick);
+  }
+
+  /**
+   * Save a file the browser holds, under its own name. Nothing is sent:
+   * the link points at an object URL, released once it is followed.
+   *
+   * @param {?Blob & {name?: string}} file The file input's file.
+   * @param {Document} doc
+   * @returns {boolean} False when there was no file to save.
+   */
+  function saveFile(file, doc) {
+    if (!file) return false;
+    const url = URL.createObjectURL(file);
+    const link = doc.createElement('a');
+    link.href = url;
+    link.download = file.name || 'route.gpx';
+    doc.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    return true;
   }
 
   self.pwaExplorerCore = Object.freeze({
     ROUTE_PREFIX: ROUTE_PREFIX,
-    CURSOR_SOURCE: CURSOR_SOURCE,
-    CURSOR_EVENT: CURSOR_EVENT,
+    MAP_PICK_TOLERANCE_PX: MAP_PICK_TOLERANCE_PX,
     SWAPPED_ERROR_STATUSES: SWAPPED_ERROR_STATUSES,
     BACKDROP_VIEW: BACKDROP_VIEW,
     backdropOptions: backdropOptions,
@@ -642,20 +587,20 @@
     drawingCollection: drawingCollection,
     drawingSourceData: drawingSourceData,
     installRoute: installRoute,
-    cursorFeature: cursorFeature,
-    cursorSourceData: cursorSourceData,
     nextDropState: nextDropState,
     dropLabel: dropLabel,
     keepsFile: keepsFile,
-    bindScrub: bindScrub,
-    STOPS_SOURCE: STOPS_SOURCE,
     HIGHLIGHT_SOURCE: HIGHLIGHT_SOURCE,
-    STOP_COLOUR: STOP_COLOUR,
     HIGHLIGHT_COLOUR: HIGHLIGHT_COLOUR,
-    stopSourceData: stopSourceData,
     liftSourceData: liftSourceData,
     highlightData: highlightData,
     highlightRow: highlightRow,
-    bindLegList: bindLegList,
+    legAtSegment: legAtSegment,
+    legAtLineSegment: legAtLineSegment,
+    nearestSegment: nearestSegment,
+    createLegSelection: createLegSelection,
+    showLegCard: showLegCard,
+    bindProfilePick: bindProfilePick,
+    saveFile: saveFile,
   });
 })();

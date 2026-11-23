@@ -32,6 +32,10 @@ teal and a pause mark at each stop. The payload carries the rows, in the
 profile's segment indices and the map's vertex indices, for the
 breakdown's highlight.
 
+Each lift, climb and descent row is numbered within its kind
+("Descent 3"), the name the leg card under the profile gives it; stops
+are not numbered, since the page no longer marks them.
+
 The track's bounds are then checked against the map's supported area
 (``apps.regions.services.basemap_tiles.SUPPORTED_AREA_BOUNDS``). A track
 that leaves it is still drawn, and flagged.
@@ -41,7 +45,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from apps.core.durations import split_hours_minutes
@@ -85,6 +89,10 @@ class Analysis:
             ``lift_gain_m``, ``total_hm`` and ``moving_hm``
             (``split_hours_minutes``), ``ascent_m_per_h`` and
             ``descent_km_per_h``. Empty for an untimed file.
+        started_at: When the recording started, or None for an untimed
+            file; the day header's date.
+        start: The track's first point, ``(lon, lat)``, which the view
+            names the day after (``apps.explorer.services.place``).
 
     """
 
@@ -97,11 +105,30 @@ class Analysis:
     timed: bool = False
     breakdown: tuple[dict[str, Any], ...] = ()
     day: dict[str, Any] | None = None
+    started_at: datetime | None = None
+    start: tuple[float, float] | None = None
 
     @property
     def distance_km(self) -> float:
         """Return the track's length in kilometres, to one decimal place."""
         return round(self.distance_m / 1000, 1)
+
+    @property
+    def descents(self) -> int:
+        """Return how many descent rows the day has, for the day header."""
+        return sum(1 for row in self.breakdown if row["kind"] == "descent")
+
+    @property
+    def legs(self) -> list[tuple[int, dict[str, Any]]]:
+        """Return the rows a visitor can select, each with its payload index.
+
+        Every row but the stops: the page selects legs only. The index is
+        the row's place in the payload's ``breakdown``, which the page's
+        script reads off each leg card.
+        """
+        return [
+            (i, row) for i, row in enumerate(self.breakdown) if row["kind"] != "stop"
+        ]
 
 
 def outside_supported_area(bounds: list[float]) -> bool:
@@ -204,6 +231,45 @@ def _day(rows: list[dict[str, Any]], summary: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _numbered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the rows, each lift, climb and descent numbered within its kind.
+
+    Args:
+        rows: The day's breakdown rows, in order.
+
+    Returns:
+        The same rows, each with a ``number`` (1 for its kind's first),
+        and None for a stop.
+
+    """
+    counts: dict[str, int] = {}
+    numbered = []
+    for row in rows:
+        number = None
+        if row["kind"] != "stop":
+            number = counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+        numbered.append({**row, "number": number})
+    return numbered
+
+
+def _start(parsed: ParsedRoute) -> tuple[float, float] | None:
+    """Return the track's first point, ``(lon, lat)``, or None with no points.
+
+    Args:
+        parsed: The parsed file.
+
+    Returns:
+        Its first point's longitude and latitude.
+
+    """
+    if not parsed.points:
+        return None
+    lon, lat = parsed.points[0][0], parsed.points[0][1]
+    if lon is None or lat is None:
+        return None
+    return (float(lon), float(lat))
+
+
 def should_sample(parsed: ParsedRoute, *, outside: bool) -> bool:
     """Return whether the terrain sampler may run on this track.
 
@@ -259,22 +325,24 @@ def analyse_gpx(raw: bytes) -> Analysis:
         lifts=lift_ranges_of(parsed.points, parsed.timing) or None,
     )
     summary = timing_summary(parsed.points, parsed.timing)
-    rows = [
-        {
-            **row,
-            "speed": row_speed(row),
-            "duration_hm": _hm(row["duration_s"]),
-            "moving_hm": _hm(row["moving_s"]),
-            "distance_km": round(row["distance_m"] / 1000, 1),
-        }
-        for row in day_breakdown(
-            parsed.points,
-            render,
-            samples=slope_samples,
-            timing=parsed.timing,
-            summary=summary,
-        )
-    ]
+    rows = _numbered(
+        [
+            {
+                **row,
+                "speed": row_speed(row),
+                "duration_hm": _hm(row["duration_s"]),
+                "moving_hm": _hm(row["moving_s"]),
+                "distance_km": round(row["distance_m"] / 1000, 1),
+            }
+            for row in day_breakdown(
+                parsed.points,
+                render,
+                samples=slope_samples,
+                timing=parsed.timing,
+                summary=summary,
+            )
+        ]
+    )
     logger.info(
         "Explorer analysed a track: points=%s sampled=%s outside=%s",
         parsed.point_count,
@@ -298,6 +366,8 @@ def analyse_gpx(raw: bytes) -> Analysis:
         timed=summary is not None,
         breakdown=tuple(rows),
         day=_day(rows, summary) if summary is not None else None,
+        started_at=parsed.started_at,
+        start=_start(parsed),
     )
 
 

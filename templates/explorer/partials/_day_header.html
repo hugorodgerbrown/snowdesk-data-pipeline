@@ -1,0 +1,74 @@
+{% load i18n humanize %}
+{% comment %}
+templates/explorer/partials/_day_header.html — the GPX Explorer's day, at
+the top of the result (Hugo's mockup, 23 Nov 2026).
+
+    A day in Verbier
+    13 March 2026 · 35.1 km · 7h 42m
+    4 lifts   8 descents   3,856 m downhill
+
+The name is the resort nearest the track's start
+(apps/explorer/services/place.py): "A day in" for a recording, "A route
+in" for a file with no times, which is a plan rather than a day. With no
+resort in range it is the name the file carries, or "Your route". The date
+and the time are a recording's only; a file with no times shows its
+distance, its descents and its height down.
+
+Context:
+    analysis : apps.explorer.services.analyse.Analysis.
+    place    : str — the nearest resort's name, or "".
+{% endcomment %}
+<header class="flex flex-col gap-1" data-explorer-day data-testid="explorer-day">
+    <h2 class="text-base font-semibold text-text-1 text-balance" data-testid="explorer-route-name">
+        {% if place and analysis.timed %}
+            {% blocktrans trimmed %}A day in {{ place }}{% endblocktrans %}
+        {% elif place %}
+            {% blocktrans trimmed %}A route in {{ place }}{% endblocktrans %}
+        {% elif analysis.name %}
+            {{ analysis.name }}
+        {% else %}
+            {% trans "Your route" %}
+        {% endif %}
+    </h2>
+    <p class="text-summary text-text-2" data-testid="explorer-figures">
+        {% if analysis.started_at %}{{ analysis.started_at|date:"j F Y" }} ·{% endif %}
+        {% blocktrans trimmed with km=analysis.distance_km %}{{ km }} km{% endblocktrans %}
+        {% if analysis.day.total_hm %}
+            · {% include "explorer/partials/_hm.html" with hm=analysis.day.total_hm only %}
+        {% endif %}
+    </p>
+    <p class="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-summary text-text-1" data-testid="explorer-day-facts">
+        {% if analysis.day.rides %}
+            <span data-testid="explorer-day-lifts">
+                {% blocktrans trimmed count rides=analysis.day.rides %}
+                    {{ rides }} lift
+                {% plural %}
+                    {{ rides }} lifts
+                {% endblocktrans %}
+            </span>
+        {% endif %}
+        {% if analysis.descents %}
+            <span data-testid="explorer-day-descents">
+                {% blocktrans trimmed count descents=analysis.descents %}
+                    {{ descents }} descent
+                {% plural %}
+                    {{ descents }} descents
+                {% endblocktrans %}
+            </span>
+        {% endif %}
+        {% if analysis.descent_m %}
+            <span data-testid="explorer-day-downhill">
+                {% blocktrans trimmed with height=analysis.descent_m|floatformat:0|intcomma %}
+                    {{ height }} m downhill
+                {% endblocktrans %}
+            </span>
+        {% endif %}
+    </p>
+    {% if analysis.outside_supported_area %}
+        <div class="mt-3" data-testid="explorer-outside-area">
+            {% trans "This route is outside the supported area" as outside_heading %}
+            {% trans "It is drawn on the map, but Snowdesk's map and its forecasts cover the Alps only." as outside_body %}
+            {% include "includes/_callout.html" with kind="warning" heading=outside_heading body=outside_body %}
+        </div>
+    {% endif %}
+</header>
