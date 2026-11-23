@@ -59,8 +59,10 @@
  * The profile is drawn with the day's lift rides and stops, and the map
  * with them too (`installRoute`). A press on a breakdown row
  * (`pwaExplorerCore.bindLegList`) highlights its stretch on the profile
- * (`view.highlight`) and on the map (`highlightData`), fitting the map to
- * it, or a stop's place, panning to it; a second press clears both.
+ * (`view.highlight`) and on the map (`highlightData`); a second press
+ * clears both. Nothing moves the camera after the first fit: not a row,
+ * not the profile's scrub. The whole route stays on screen until the
+ * visitor zooms.
  */
 
 (function () {
@@ -201,7 +203,7 @@
     var rows = Array.isArray(payload.breakdown) ? payload.breakdown : [];
     if (!list || !rows.length) return;
     teardown.push(core.bindLegList(list, rows, function (row) {
-      core.highlightRow(currentMap, view, payload.route, row, FIT_PADDING);
+      core.highlightRow(currentMap, view, payload.route, row);
     }));
   }
 
@@ -302,9 +304,6 @@
       var point = core.cursorFeature(feature, typeof detail.index === 'number' ? detail.index : null);
       var source = map.getSource(core.CURSOR_SOURCE);
       if (source) source.setData(core.cursorSourceData(point));
-      if (point && !map.getBounds().contains(point.geometry.coordinates)) {
-        map.panTo(point.geometry.coordinates);
-      }
     };
     document.addEventListener(core.CURSOR_EVENT, onCursor);
     teardown.push(function () { document.removeEventListener(core.CURSOR_EVENT, onCursor); });

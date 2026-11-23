@@ -437,16 +437,14 @@ describe('the day on the map (SNOW-1545)', () => {
       .toEqual([core.HIGHLIGHT_SOURCE, core.HIGHLIGHT_SOURCE + '-point']);
   });
 
-  it('highlights a row\'s stretch of the line, and fits round it', () => {
+  it('highlights a row\'s stretch of the line', () => {
     const data = core.highlightData(recordedFeature(), { kind: 'lift', point_from: 1, point_to: 2 });
     expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
-    expect(core.highlightBounds(data)).toEqual([[7.0, 46.01], [7.0, 46.02]]);
   });
 
-  it('highlights a stop at its place, with nothing to fit', () => {
+  it('highlights a stop at its place', () => {
     const data = core.highlightData(recordedFeature(), { kind: 'stop', lon: 7.0, lat: 46.03 });
     expect(data.features[0].geometry).toEqual({ type: 'Point', coordinates: [7.0, 46.03] });
-    expect(core.highlightBounds(data)).toBeNull();
   });
 
   it('clears with no row, and ignores a row that does not slice the line', () => {
@@ -539,6 +537,9 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
       getSource: (id) => (id === core.HIGHLIGHT_SOURCE ? source : null),
       fitBounds: vi.fn(),
       easeTo: vi.fn(),
+      flyTo: vi.fn(),
+      jumpTo: vi.fn(),
+      panTo: vi.fn(),
     };
     const list = document.createElement('section');
     list.innerHTML = rows
@@ -549,6 +550,11 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
     return { list, view, map, source, profileRoot };
   }
 
+  /** Whether anything moved the camera. */
+  function cameraMoved(map) {
+    return ['fitBounds', 'easeTo', 'flyTo', 'jumpTo', 'panTo'].some((name) => map[name].mock.calls.length);
+  }
+
   it('a line row sets its stretch of the line and bands the profile', () => {
     const { list, map, source, profileRoot } = setUp();
 
@@ -556,8 +562,9 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
 
     const data = source.setData.mock.calls.at(-1)[0];
     expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
-    expect(map.fitBounds).toHaveBeenCalled();
     expect(profileRoot.querySelector('path.route-profile-highlight')).not.toBeNull();
+    // The whole route stays on screen: a selection never moves the camera.
+    expect(cameraMoved(map)).toBe(false);
   });
 
   it('a stop row sets a Point and marks its pause mark active', () => {
@@ -567,7 +574,7 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
 
     const data = source.setData.mock.calls.at(-1)[0];
     expect(data.features[0].geometry).toEqual({ type: 'Point', coordinates: [7.0, 46.03] });
-    expect(map.easeTo).toHaveBeenCalled();
+    expect(cameraMoved(map)).toBe(false);
     const marks = profileRoot.querySelectorAll('[data-route-profile-stop]');
     expect(marks).toHaveLength(1);
     expect(marks[0].hasAttribute('data-active')).toBe(true);
