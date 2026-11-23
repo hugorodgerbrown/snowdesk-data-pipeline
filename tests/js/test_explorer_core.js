@@ -5,13 +5,17 @@
  * `explorer_core.js` adds three things to the trip page's modules: the
  * drop zone's states, the route handed to the shared drawing with
  * `sampled: false` and no slope segments (so its legs keep their colours
- * at every zoom), and the profile-to-map cursor glue. All three are pure
- * or DOM-only, so they are asserted here rather than in a browser. The
+ * at every zoom), and the leg selection. All three are pure or DOM-only,
+ * so they are asserted here rather than in a browser. The
  * leg colours are asserted against `route_drawing_core.js`'s own layers,
  * by evaluating each leg core's opacity expression at z13, z14 and z16.
  *
- * SNOW-1545: the day's lifts and stops on the map, a breakdown row's
- * highlight there, and the breakdown's buttons.
+ * SNOW-1545 and Hugo's mockup (23 Nov 2026): the day's lifts on the map,
+ * no stops, and a leg picked from the profile or the map, highlighted on
+ * both with its card shown, the camera still.
+ *
+ * Hugo, 23 Nov 2026: the day's timeline of legs and stops, a stop's card,
+ * and Play, which runs the day through in PLAY_MS with a dot on the map.
  *
  * The modules load in the page's order (templates/explorer/landing.html),
  * because each reads the ones before it off `self`.
@@ -27,8 +31,6 @@ import '../../static/js/route_slope_core.js';
 import '../../static/js/route_legs_core.js';
 import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_drawing_core.js';
-import '../../static/js/route_cursor_core.js';
-import '../../static/js/route_cursor_map_core.js';
 import '../../static/js/route_rail_core.js';
 import '../../static/js/route_profile.js';
 import '../../static/js/explorer_core.js';
@@ -260,75 +262,6 @@ describe('the map\'s bounds', () => {
   });
 });
 
-describe('the profile-to-map cursor', () => {
-  /** A lane, a fake profile view and a real cursor over two segments. */
-  function setUp() {
-    document.body.innerHTML = '<svg data-route-rail-lane></svg>';
-    const lane = document.querySelector('[data-route-rail-lane]');
-    const view = {
-      cursor: vi.fn(),
-      indexAt: (clientX) => (clientX < 50 ? 0 : 1),
-    };
-    const cursor = self.pwaRouteCursorCore.createRouteCursor(2);
-    const seen = [];
-    const listener = (event) => seen.push(event.detail.index);
-    document.addEventListener(core.CURSOR_EVENT, listener);
-    const unbind = core.bindScrub(view, lane, cursor, document);
-    return { lane, view, seen, unbind, listener };
-  }
-
-  /** Dispatch a pointer event, as jsdom lacks PointerEvent. */
-  function pointer(target, type, clientX) {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 });
-    Object.defineProperty(event, 'pointerId', { value: 3 });
-    Object.defineProperty(event, 'isPrimary', { value: true });
-    target.dispatchEvent(event);
-  }
-
-  it('places the point on a press, draws it and announces it', () => {
-    const { lane, view, seen, unbind, listener } = setUp();
-
-    pointer(lane, 'pointerdown', 10);
-
-    expect(view.cursor).toHaveBeenCalledWith(0);
-    expect(seen).toEqual([0]);
-    unbind();
-    document.removeEventListener(core.CURSOR_EVENT, listener);
-  });
-
-  it('follows a drag until the pointer lifts', () => {
-    const { lane, seen, unbind, listener } = setUp();
-
-    pointer(lane, 'pointerdown', 10);
-    pointer(lane, 'pointermove', 80);
-    pointer(lane, 'pointerup', 80);
-    pointer(lane, 'pointermove', 10);
-
-    expect(seen).toEqual([0, 1]);
-    unbind();
-    document.removeEventListener(core.CURSOR_EVENT, listener);
-  });
-
-  it('turns the announced index into a point on the line', () => {
-    const point = core.cursorFeature(sampledFeature(), 1);
-
-    expect(point.geometry.type).toBe('Point');
-    expect(point.geometry.coordinates[1]).toBeGreaterThan(46.01);
-    expect(core.cursorFeature(sampledFeature(), null)).toBeNull();
-  });
-
-  it('places an unsampled track\'s point by share of the line', () => {
-    const feature = sampledFeature();
-    delete feature.properties.slope;
-
-    const point = core.cursorFeature(feature, 0);
-
-    expect(point.properties.index).toBe(0);
-    expect(core.cursorSourceData(point).features).toEqual([point]);
-    expect(core.cursorSourceData(null).features).toEqual([]);
-  });
-});
-
 describe('readPayload', () => {
   it('reads a json_script block, and null for a missing or broken one', () => {
     document.body.innerHTML =
@@ -375,13 +308,32 @@ function recordedFeature() {
   };
 }
 
+/** The day's rows as the payload carries them, over recordedFeature(). */
+function recordedRows() {
+  return [
+    { kind: 'climb', from: 0, to: 43, point_from: 0, point_to: 1 },
+    { kind: 'lift', from: 44, to: 87, point_from: 1, point_to: 2 },
+    { kind: 'descent', from: 88, to: 131, point_from: 2, point_to: 3 },
+    { kind: 'stop', from: 131, to: 131, point_from: 3, point_to: 3, lon: 7.0, lat: 46.03, along_m: 3300 },
+  ];
+}
+
 describe('the day on the map (SNOW-1545)', () => {
-  it('draws each stop as a point', () => {
-    const data = core.stopSourceData(recordedFeature());
-    expect(data.features).toHaveLength(1);
-    expect(data.features[0].geometry.coordinates).toEqual([7.0, 46.03]);
-    expect(core.stopSourceData(sampledFeature()).features).toEqual([]);
-  });
+  /** A map that records what is added to it. */
+  function recordingMap() {
+    const added = {};
+    const layers = [];
+    return {
+      added,
+      layers,
+      getSource: (id) => added[id],
+      addSource: (id, source) => { added[id] = source; },
+      addLayer: (layer) => layers.push(layer),
+      hasImage: () => true,
+      addImage: vi.fn(),
+      getStyle: () => ({ layers: [] }),
+    };
+  }
 
   it('draws each ride as the map page does, a line and two stations', () => {
     const data = core.liftSourceData(recordedFeature());
@@ -390,138 +342,188 @@ describe('the day on the map (SNOW-1545)', () => {
     expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
   });
 
-  it('installs the lift, stop and highlight layers with the route', () => {
-    const added = {};
-    const layers = [];
-    const map = {
-      getSource: (id) => added[id],
-      addSource: (id, source) => { added[id] = source; },
-      addLayer: (layer) => layers.push(layer.id),
-      hasImage: () => true,
-      addImage: vi.fn(),
-      getStyle: () => ({ layers: [] }),
-    };
+  it('installs the lift and highlight layers with the route, and no stops', () => {
+    const map = recordingMap();
 
     const sources = core.installRoute(map, recordedFeature());
 
-    expect(added[sources.lifts].data.features).toHaveLength(3);
-    expect(added[core.STOPS_SOURCE].data.features).toHaveLength(1);
-    expect(added[core.HIGHLIGHT_SOURCE].data.features).toEqual([]);
-    expect(layers).toContain(core.ROUTE_PREFIX + '-lift');
-    expect(layers).toContain(core.STOPS_SOURCE);
+    expect(map.added[sources.lifts].data.features).toHaveLength(3);
+    expect(map.added[core.HIGHLIGHT_SOURCE].data.features).toEqual([]);
+    const ids = map.layers.map((layer) => layer.id);
+    expect(ids).toContain(core.ROUTE_PREFIX + '-lift');
+    expect(map.layers.some((layer) => layer.type === 'circle' && /stop/.test(layer.id))).toBe(false);
+    // The legs alone: no changeover dots or labels, the start and finish kept.
+    expect(ids).not.toContain(core.ROUTE_PREFIX + '-transitions');
+    expect(ids).not.toContain(core.ROUTE_PREFIX + '-transition-labels');
+    expect(ids).toContain(core.ROUTE_PREFIX + '-endpoints');
+    // The highlight is drawn over the route, and the playhead's mark over it.
+    expect(ids.at(-2)).toBe(core.HIGHLIGHT_SOURCE);
+    expect(ids.at(-1)).toBe(core.MARK_SOURCE);
   });
 
-  it('draws the stops as amber rings in a circle layer of their own', () => {
-    const added = {};
-    const layers = [];
-    const map = {
-      getSource: (id) => added[id],
-      addSource: (id, source) => { added[id] = source; },
-      addLayer: (layer) => layers.push(layer),
-      hasImage: () => true,
-      addImage: vi.fn(),
-      getStyle: () => ({ layers: [] }),
-    };
-
-    core.installRoute(map, recordedFeature());
-
-    expect(core.STOPS_SOURCE).toBe('explorer-route-stops');
-    expect(added['explorer-route-stops'].type).toBe('geojson');
-    const stops = layers.find((layer) => layer.id === 'explorer-route-stops');
-    expect(stops.type).toBe('circle');
-    expect(stops.source).toBe('explorer-route-stops');
-    expect(stops.paint['circle-stroke-color']).toBe('#d97706');
-    expect(core.STOP_COLOUR).toBe('#d97706');
-    // The highlight is drawn over everything else.
-    expect(layers.slice(-2).map((layer) => layer.id))
-      .toEqual([core.HIGHLIGHT_SOURCE, core.HIGHLIGHT_SOURCE + '-point']);
-  });
-
-  it('highlights a row\'s stretch of the line', () => {
+  it('highlights a leg\'s stretch of the line', () => {
     const data = core.highlightData(recordedFeature(), { kind: 'lift', point_from: 1, point_to: 2 });
     expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
   });
 
-  it('highlights a stop at its place', () => {
-    const data = core.highlightData(recordedFeature(), { kind: 'stop', lon: 7.0, lat: 46.03 });
-    expect(data.features[0].geometry).toEqual({ type: 'Point', coordinates: [7.0, 46.03] });
-  });
-
-  it('clears with no row, and ignores a row that does not slice the line', () => {
+  it('highlights nothing for a stop, no row, or a row that does not slice the line', () => {
+    expect(core.highlightData(recordedFeature(), recordedRows()[3]).features).toEqual([]);
     expect(core.highlightData(recordedFeature(), null).features).toEqual([]);
     expect(core.highlightData(recordedFeature(), { kind: 'climb', point_from: 3, point_to: 9 }).features).toEqual([]);
     expect(core.highlightData(recordedFeature(), { kind: 'climb' }).features).toEqual([]);
   });
 });
 
-describe('the breakdown\'s rows (SNOW-1545)', () => {
-  /** @returns {HTMLElement} Three row buttons. */
-  function list() {
-    const root = document.createElement('section');
-    root.innerHTML = [0, 1, 2]
-      .map((i) => `<button type="button" aria-pressed="false" data-leg-index="${i}"></button>`)
-      .join('');
-    document.body.appendChild(root);
-    return root;
-  }
-
-  const ROWS = [{ kind: 'climb' }, { kind: 'lift' }, { kind: 'stop' }];
-
-  it('selects the pressed row and marks it pressed', () => {
-    const root = list();
-    const onSelect = vi.fn();
-    core.bindLegList(root, ROWS, onSelect);
-
-    root.querySelectorAll('button')[1].click();
-
-    expect(onSelect).toHaveBeenLastCalledWith(ROWS[1]);
-    const pressed = Array.from(root.querySelectorAll('button')).map((b) => b.getAttribute('aria-pressed'));
-    expect(pressed).toEqual(['false', 'true', 'false']);
+describe('finding the leg under a tap', () => {
+  it('finds the leg a profile segment falls in, never a stop', () => {
+    const rows = recordedRows();
+    expect(core.legAtSegment(rows, 0)).toBe(rows[0]);
+    expect(core.legAtSegment(rows, 60)).toBe(rows[1]);
+    expect(core.legAtSegment(rows, 131)).toBe(rows[2]);
+    expect(core.legAtSegment(rows, 500)).toBeNull();
+    expect(core.legAtSegment(rows, null)).toBeNull();
   });
 
-  it('moves the selection to another row, and clears on a second press', () => {
-    const root = list();
-    const onSelect = vi.fn();
-    core.bindLegList(root, ROWS, onSelect);
-    const buttons = root.querySelectorAll('button');
-
-    buttons[0].click();
-    buttons[2].click();
-    expect(onSelect).toHaveBeenLastCalledWith(ROWS[2]);
-    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
-
-    buttons[2].click();
-    expect(onSelect).toHaveBeenLastCalledWith(null);
-    expect(buttons[2].getAttribute('aria-pressed')).toBe('false');
+  it('finds the leg a stretch of the line falls in, the later one past a shared vertex', () => {
+    const rows = recordedRows();
+    expect(core.legAtLineSegment(rows, 0)).toBe(rows[0]);
+    expect(core.legAtLineSegment(rows, 1)).toBe(rows[1]);
+    expect(core.legAtLineSegment(rows, 2)).toBe(rows[2]);
+    expect(core.legAtLineSegment(rows, 3)).toBeNull();
+    expect(core.legAtLineSegment(rows, null)).toBeNull();
   });
 
-  it('unbinds', () => {
-    const root = list();
-    const onSelect = vi.fn();
-    const unbind = core.bindLegList(root, ROWS, onSelect);
-    unbind();
-
-    root.querySelector('button').click();
-
-    expect(onSelect).not.toHaveBeenCalled();
+  it('takes the stretch nearest a tap, measured to the line between its ends', () => {
+    const points = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 400, y: 0 }];
+    // Mid-way along a long straight lift, far from either station.
+    expect(core.nearestSegment(points, { x: 200, y: 6 }, 16)).toBe(1);
+    expect(core.nearestSegment(points, { x: 4, y: 3 }, 16)).toBe(0);
+    expect(core.nearestSegment(points, { x: 200, y: 40 }, 16)).toBeNull();
+    expect(core.nearestSegment([{ x: 0, y: 0 }], { x: 0, y: 0 }, 16)).toBeNull();
   });
 });
 
-describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', () => {
+describe('the selected leg', () => {
+  it('selects a leg, moves to another, and clears on a second tap', () => {
+    const rows = recordedRows();
+    const onChange = vi.fn();
+    const selection = core.createLegSelection(onChange);
+
+    selection.select(rows[0]);
+    selection.select(rows[2]);
+    selection.select(rows[2]);
+
+    expect(onChange.mock.calls.map((call) => call[0])).toEqual([rows[0], rows[2], null]);
+    expect(selection.current()).toBeNull();
+  });
+
+  it('clears from the card\'s ×, and says nothing when nothing is selected', () => {
+    const rows = recordedRows();
+    const onChange = vi.fn();
+    const selection = core.createLegSelection(onChange);
+
+    selection.clear();
+    selection.select(rows[1]);
+    selection.clear();
+
+    expect(onChange.mock.calls.map((call) => call[0])).toEqual([rows[1], null]);
+  });
+
+  it('shows the selected leg\'s card and hides the hint, and the hint again with none', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <p data-explorer-leg-hint></p>
+      <div data-leg-card="0" hidden></div>
+      <div data-leg-card="2" hidden></div>`;
+
+    core.showLegCard(root, 2);
+    const shown = () => Array.from(root.querySelectorAll('[data-leg-card]')).map((c) => !c.hidden);
+    expect(shown()).toEqual([false, true]);
+    expect(root.querySelector('[data-explorer-leg-hint]').hidden).toBe(true);
+
+    core.showLegCard(root, null);
+    expect(shown()).toEqual([false, false]);
+    expect(root.querySelector('[data-explorer-leg-hint]').hidden).toBe(false);
+  });
+
+  it('passes a tap on the profile\'s lane on as the segment under it', () => {
+    const lane = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const view = { indexAt: (clientX) => (clientX < 50 ? 0 : 1) };
+    const onIndex = vi.fn();
+    const unbind = core.bindProfilePick(view, lane, onIndex);
+
+    lane.dispatchEvent(new MouseEvent('click', { clientX: 80 }));
+    unbind();
+    lane.dispatchEvent(new MouseEvent('click', { clientX: 10 }));
+
+    expect(onIndex.mock.calls).toEqual([[1]]);
+  });
+});
+
+describe('the legs from the keyboard', () => {
+  it('steps leg by leg, skipping stops, and starts at either end', () => {
+    const rows = recordedRows();
+    expect(core.stepLeg(rows, null, 1)).toBe(rows[0]);
+    expect(core.stepLeg(rows, null, -1)).toBe(rows[2]);
+    expect(core.stepLeg(rows, rows[0], 1)).toBe(rows[1]);
+    expect(core.stepLeg(rows, rows[2], 1)).toBe(rows[2]);
+    expect(core.stepLeg(rows, rows[1], -1)).toBe(rows[0]);
+    expect(core.stepLeg([], null, 1)).toBeNull();
+  });
+
+  it('makes the lane focusable, steps on the arrows and clears on Escape', () => {
+    const rows = recordedRows();
+    const lane = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const seen = [];
+    const selection = core.createLegSelection((row) => seen.push(row));
+    const unbind = core.bindProfileKeys(lane, rows, selection, 'Elevation profile');
+    const press = (key) => lane.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+
+    expect(lane.getAttribute('tabindex')).toBe('0');
+    expect(lane.getAttribute('aria-label')).toBe('Elevation profile');
+    press('ArrowRight');
+    press('ArrowRight');
+    press('ArrowLeft');
+    press('Escape');
+    unbind();
+    press('ArrowRight');
+
+    expect(seen).toEqual([rows[0], rows[1], rows[0], null]);
+  });
+});
+
+describe('Download GPX', () => {
+  it('saves the file the browser holds under its own name', () => {
+    const created = vi.fn(() => 'blob:route');
+    const revoked = vi.fn();
+    URL.createObjectURL = created;
+    URL.revokeObjectURL = revoked;
+    const clicks = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      clicks.push({ href: this.href, download: this.download });
+    });
+    const file = new File(['<gpx/>'], 'day.gpx', { type: 'application/gpx+xml' });
+
+    expect(core.saveFile(file, document)).toBe(true);
+    expect(core.saveFile(null, document)).toBe(false);
+
+    expect(created).toHaveBeenCalledWith(file);
+    expect(clicks).toEqual([{ href: 'blob:route', download: 'day.gpx' }]);
+    expect(document.querySelector('a[download]')).toBeNull();
+    click.mockRestore();
+  });
+});
+
+describe('a leg highlighted on the map and the profile (SNOW-1545)', () => {
   const PROFILE_STRINGS = {
     'unit-m': '%(value)s m',
     'unit-km': '%(value)s km',
     'lane-label': 'Elevation profile of %(name)s',
   };
 
-  /** @returns {{list: HTMLElement, view: object, map: object, source: object}} */
+  /** @returns {{view: object, map: object, source: object, profileRoot: HTMLElement}} */
   function setUp() {
     const feature = recordedFeature();
-    const rows = [
-      { kind: 'climb', from: 0, to: 43, point_from: 0, point_to: 1 },
-      { kind: 'lift', from: 44, to: 87, point_from: 1, point_to: 2 },
-      { kind: 'stop', from: 131, to: 131, point_from: 3, point_to: 3, lon: 7.0, lat: 46.03, along_m: 3300 },
-    ];
     const profileRoot = document.createElement('div');
     profileRoot.innerHTML = `
       <div class="relative"><svg data-route-rail-lane></svg></div>
@@ -530,7 +532,7 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
     document.body.appendChild(profileRoot);
     const view = self.pwaRouteProfile.mount(profileRoot, PROFILE_STRINGS);
     const read = self.pwaRouteProfile.read(feature);
-    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, 'Day', read.lifts, read.stops);
+    view.draw(read.profile, read.legs, read.sampleCount, read.spanM, 'Day', read.lifts, []);
 
     const source = { setData: vi.fn() };
     const map = {
@@ -541,13 +543,7 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
       jumpTo: vi.fn(),
       panTo: vi.fn(),
     };
-    const list = document.createElement('section');
-    list.innerHTML = rows
-      .map((_, i) => `<button type="button" aria-pressed="false" data-leg-index="${i}"></button>`)
-      .join('');
-    document.body.appendChild(list);
-    core.bindLegList(list, rows, (row) => core.highlightRow(map, view, feature, row));
-    return { list, view, map, source, profileRoot };
+    return { view, map, source, profileRoot, feature };
   }
 
   /** Whether anything moved the camera. */
@@ -555,10 +551,16 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
     return ['fitBounds', 'easeTo', 'flyTo', 'jumpTo', 'panTo'].some((name) => map[name].mock.calls.length);
   }
 
-  it('a line row sets its stretch of the line and bands the profile', () => {
-    const { list, map, source, profileRoot } = setUp();
+  it('draws no pause marks on the profile', () => {
+    const { profileRoot } = setUp();
+    expect(profileRoot.querySelectorAll('[data-route-profile-stop]')).toHaveLength(0);
+  });
 
-    list.querySelectorAll('button')[1].click();
+  it('sets the leg\'s stretch of the line and bands the profile, the camera still', () => {
+    const { view, map, source, profileRoot, feature } = setUp();
+    const selection = core.createLegSelection((row) => core.highlightRow(map, view, feature, row));
+
+    selection.select(recordedRows()[1]);
 
     const data = source.setData.mock.calls.at(-1)[0];
     expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
@@ -567,28 +569,15 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
     expect(cameraMoved(map)).toBe(false);
   });
 
-  it('a stop row sets a Point and marks its pause mark active', () => {
-    const { list, map, source, profileRoot } = setUp();
+  it('a second tap on the leg clears the map and the profile', () => {
+    const { view, map, source, profileRoot, feature } = setUp();
+    const selection = core.createLegSelection((row) => core.highlightRow(map, view, feature, row));
+    const leg = recordedRows()[0];
 
-    list.querySelectorAll('button')[2].click();
-
-    const data = source.setData.mock.calls.at(-1)[0];
-    expect(data.features[0].geometry).toEqual({ type: 'Point', coordinates: [7.0, 46.03] });
-    expect(cameraMoved(map)).toBe(false);
-    const marks = profileRoot.querySelectorAll('[data-route-profile-stop]');
-    expect(marks).toHaveLength(1);
-    expect(marks[0].hasAttribute('data-active')).toBe(true);
-  });
-
-  it('a second tap on the row clears the map and the profile', () => {
-    const { list, source, profileRoot } = setUp();
-    const stop = list.querySelectorAll('button')[2];
-
-    stop.click();
-    stop.click();
+    selection.select(leg);
+    selection.select(leg);
 
     expect(source.setData.mock.calls.at(-1)[0].features).toEqual([]);
-    expect(profileRoot.querySelector('[data-route-profile-stop][data-active]')).toBeNull();
     expect(profileRoot.querySelector('[data-route-profile-highlight]')).toBeNull();
   });
 
@@ -598,5 +587,132 @@ describe('a breakdown row highlighted on the map and the profile (SNOW-1545)', (
     core.highlightRow(null, view, recordedFeature(), { kind: 'climb', from: 0, to: 43 });
 
     expect(profileRoot.querySelector('path.route-profile-highlight')).not.toBeNull();
+  });
+});
+
+describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
+  const blocks = [
+    { kind: 'lift', start_s: 0, duration_s: 600, leg: 0, from: 0, to: 9, point_from: 0, point_to: 10 },
+    { kind: 'stop', start_s: 600, duration_s: 300, leg: null, from: 10, to: 10, point_from: 10, point_to: 10 },
+    { kind: 'descent', start_s: 900, duration_s: 900, leg: 1, from: 10, to: 19, point_from: 10, point_to: 20 },
+  ];
+
+  it('finds the block under a second of the day', () => {
+    expect(core.blockAt(blocks, 0)).toBe(0);
+    expect(core.blockAt(blocks, 599)).toBe(0);
+    expect(core.blockAt(blocks, 600)).toBe(1);
+    expect(core.blockAt(blocks, 1350)).toBe(2);
+    expect(core.blockAt(blocks, 99999)).toBe(2);
+    expect(core.blockAt([], 10)).toBe(-1);
+  });
+
+  it('moves evenly through a leg and holds still at a stop', () => {
+    expect(core.positionAt(blocks[0], 300)).toEqual({ segment: 4.5, vertex: 5 });
+    expect(core.positionAt(blocks[1], 700)).toEqual({ segment: 10, vertex: 10 });
+    expect(core.positionAt(blocks[2], 1800)).toEqual({ segment: 19, vertex: 20 });
+  });
+
+  it('puts a fractional vertex between its two points', () => {
+    const line = [[7, 46], [7.2, 46.2], [7.4, 46]];
+    expect(core.pointOnLine(line, 0.5)).toEqual([7.1, 46.1]);
+    expect(core.pointOnLine(line, 9)).toEqual([7.4, 46]);
+    expect(core.pointOnLine(line, -1)).toBeNull();
+    expect(core.pointOnLine([], 0)).toBeNull();
+  });
+
+  it('makes one map mark, or none', () => {
+    expect(core.markData([7, 46]).features).toHaveLength(1);
+    expect(core.markData(null).features).toHaveLength(0);
+  });
+
+  it('reads elapsed time beside Play and clock time on the ticks', () => {
+    expect(core.elapsedLabel(0)).toBe('0:00');
+    expect(core.elapsedLabel(8340)).toBe('2:19');
+    expect(core.clockLabel(37117, 0)).toBe('10:19');
+    expect(core.clockLabel(37117, 27726)).toBe('18:01');
+  });
+
+  it('ticks the start, each whole hour clear of the ends, and the end', () => {
+    const ticks = core.timelineTicks(37117, 27726, 1);
+    expect(ticks.map((t) => t.label)).toEqual([
+      '10:19', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:01',
+    ]);
+    expect(ticks[0].at).toBe(0);
+    expect(ticks.at(-1).at).toBe(1);
+    const narrow = core.timelineTicks(37117, 27726, 2).map((t) => t.label);
+    expect(narrow).toEqual(['10:19', '12:00', '14:00', '16:00', '18:01']);
+    expect(core.timelineTicks(0, 0, 1)).toEqual([]);
+  });
+
+  it('draws a rect per block, a stop lower and hatched by kind', () => {
+    document.body.innerHTML = '<svg viewBox="0 0 1000 30"><pattern><rect/></pattern></svg>';
+    const svg = document.querySelector('svg');
+    const rects = core.drawTimeline(svg, blocks, 1800);
+    expect(rects).toHaveLength(3);
+    expect(rects.map((r) => r.getAttribute('data-kind'))).toEqual(['lift', 'stop', 'descent']);
+    expect(rects[1].getAttribute('x')).toBe('333.3');
+    expect(rects[1].getAttribute('height')).toBe('22');
+    // Drawn again, it replaces its blocks and leaves the pattern alone.
+    core.drawTimeline(svg, blocks, 1800);
+    expect(svg.querySelectorAll('[data-timeline-block]')).toHaveLength(3);
+    expect(svg.querySelectorAll('pattern rect')).toHaveLength(1);
+  });
+
+  it('shows a stop card or a leg card, never both, and the hint with neither', () => {
+    document.body.innerHTML = `<div id="root">
+      <div data-leg-card="0" hidden></div><div data-stop-card="1" hidden></div>
+      <p data-explorer-leg-hint></p></div>`;
+    const root = document.getElementById('root');
+    const leg = root.querySelector('[data-leg-card]');
+    const stop = root.querySelector('[data-stop-card]');
+    const hint = root.querySelector('[data-explorer-leg-hint]');
+    core.showCard(root, { stop: 1 });
+    expect([leg.hidden, stop.hidden, hint.hidden]).toEqual([true, false, true]);
+    core.showCard(root, { leg: 0 });
+    expect([leg.hidden, stop.hidden, hint.hidden]).toEqual([false, true, true]);
+    core.showCard(root, null);
+    expect([leg.hidden, stop.hidden, hint.hidden]).toEqual([true, true, false]);
+  });
+
+  it('plays the day through, pauses at the end and starts again from it', () => {
+    const frames = [];
+    const states = [];
+    let queued = null;
+    const playback = core.createPlayback({
+      totalS: 1800,
+      playMs: 1000,
+      onFrame: (t) => frames.push(t),
+      onState: (on) => states.push(on),
+      raf: (cb) => {
+        queued = cb;
+        return 1;
+      },
+      cancel: () => {
+        queued = null;
+      },
+    });
+    const tick = (now) => {
+      const cb = queued;
+      queued = null;
+      cb(now);
+    };
+
+    playback.play();
+    tick(0);
+    tick(500);
+    expect(frames).toEqual([0, 900]);
+    playback.toggle();
+    expect(playback.playing()).toBe(false);
+    playback.toggle();
+    tick(2000);
+    tick(3000);
+    expect(frames.at(-1)).toBe(1800);
+    expect(playback.playing()).toBe(false);
+    expect(states).toEqual([true, false, true, false]);
+    playback.play();
+    tick(0);
+    expect(frames.at(-1)).toBe(0);
+    playback.reset();
+    expect(playback.playing()).toBe(false);
   });
 });

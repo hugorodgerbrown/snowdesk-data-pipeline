@@ -318,6 +318,9 @@ def upload(request: HttpRequest) -> HttpResponse:
         {
             "analysis": analysis,
             "payload": analysis.payload,
+            # The day header's title, when the file names no track: the
+            # file's own name, without its extension.
+            "file_name": (upload_file.name or "").rsplit(".", 1)[0],
             # SNOW-1543: the 3D switch's elevation tiles, for everyone.
             "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
         },

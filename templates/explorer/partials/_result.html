@@ -2,130 +2,163 @@
 {% comment %}
 templates/explorer/partials/_result.html — one GPX file, drawn (SNOW-1540).
 
-The upload's answer, swapped into landing.html's #explorer-result. On a
-phone it is one column, the map first in source order and the rest
-scrolling below it; from md up, the map and the profile take the left
-column and the panel the right.
+The upload's answer, swapped into landing.html's #explorer-result. One
+column at every width, as Hugo's mockup (23 Nov 2026) lays it out:
+
+    the day        partials/_day_header.html: the file's name, the date,
+                   distance and time, and the key: lifts, climbs and
+                   descents in their colours, with heights and speeds
+    the map        the route in its legs, with the profile under it, and on
+                   a recorded day the timeline: the legs and the stops by
+                   the clock, with Play
+    the leg        the selected leg's or stop's card (partials/_leg_card.html,
+                   partials/_stop_card.html), or a line saying how to pick one
+    the actions    Download GPX and Open this route in Snowdesk
+
+A tap on a leg, on the map, the profile or the timeline, selects it:
+static/js/explorer.js highlights it on all three and shows its card; a tap
+on it again, or on the card's ×, clears it. A stop is selected from the
+timeline: its card shows, and a dot marks it on the map and a line on the
+profile. Play runs the day in about 30 seconds, a dot moving along the map
+and the profile, the card following the leg or stop it is on, the readout
+beside it the time since the start. The camera never moves.
 
 The map follows the trip page's (trips/partials/_trip_map.html): a canvas
 with an explicit height, because MapLibre measures its container on
-construction, on Snowdesk's basemap and with no layers. static/js/explorer.js
-draws the route on it as the map draws a route (route_drawing_core.js), in
-its legs at every zoom, and the profile under it (route_profile.js);
-scrubbing the profile moves a point along the line.
-
-SNOW-1545: the first card adds "Your day" (partials/_day_summary.html) and
-a card of its own lists the day row by row (partials/_leg_list.html), each
-row a button explorer.js highlights the stretch of on the map and the
-profile. An untimed file's rows are its climbs and descents.
+construction, on Snowdesk's basemap and with no layers.
 
 The payload is a json_script block, parsed and never executed, so the CSP
 needs no exception for it. It is the only copy of the track: nothing is
 stored (apps/explorer/services/analyse.py).
 
-The CTA, "Open this route in Snowdesk" (SNOW-1542), is a submit button on
-landing.html's drop-zone form (``form="explorer-form"``), so the file the
-browser still holds is posted again — to /open-in-snowdesk/, which holds the
-parsed track in the session the two hosts share, counts the click on the
-explorer's fivebar site and redirects to Snowdesk's map, where the route is
-drawn and can be saved. Nothing is carried over until it is pressed. On a
-phone it is fixed to the foot of the viewport so it stays in view while the
-page scrolls; from md up it sits in the panel.
+Download GPX saves the file the browser still holds, in script: nothing
+is sent. "Open this route in Snowdesk" (SNOW-1542) is a submit button on
+landing.html's drop-zone form (``form="explorer-form"``), so that file is
+posted again, to /open-in-snowdesk/, which holds the parsed track in the
+session the two hosts share and redirects to Snowdesk's map.
 
 The 3D | 2D switch and the compass (SNOW-1543) are /map/'s own partials,
 in the same glass capsule: rendered hidden under the map, and handed to
-MapLibre by explorer.js as a control under its +/−, so they sit in the
-map's top-right corner as on /map/'s right-hand column. explorer_3d.js and
-map_compass.js drive them; the switch's lines go to the toast below it,
-never to /map/'s.
+MapLibre by explorer.js as a control under its +/−. explorer_3d.js and
+map_compass.js drive them; the switch's lines go to the toast below it.
 
 Context:
     analysis     : apps.explorer.services.analyse.Analysis.
     payload      : analysis.payload, for the json_script block.
+    file_name    : str — the uploaded file's name, for the day header.
     dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
-<div
-    class="grid gap-4 pb-20 md:grid-cols-[minmax(0,1fr)_20rem] md:pb-0 mb-6"
-    data-explorer-layout
-    data-testid="explorer-result"
->
-    <div class="min-w-0" data-explorer-main>
-        {% card padding="p-0" extra="overflow-hidden" %}
-        {# SNOW-1334's map-surface-light keeps MapLibre's controls light in #}
-        {# dark mode, as on every other map surface.                          #}
-        <div
-            id="explorer-map"
-            data-explorer-map
-            data-payload="explorer-payload"
-            class="map-surface-light h-80 w-full border-b border-border bg-tag md:h-[28rem]"
-            role="img"
-            aria-label='{% trans "Map of your GPX route" %}'
-            data-testid="explorer-map"
-        >
-        </div>
-        {# SNOW-1543: MapLibre's control corner takes this, so it carries   #}
-        {# maplibregl-ctrl; map-surface-light keeps it light as the map's. #}
-        <div
-            class="maplibregl-ctrl map-surface-light flex flex-col items-center gap-2"
-            data-explorer-map-controls
-            data-testid="explorer-map-controls"
-            hidden
-        >
-            <div class="map-control-group">
-                {% include "public/partials/_map_view_toggle.html" with dem_tile_url=dem_tile_url only %}
-            </div>
-            {% include "public/partials/_map_compass.html" only %}
-        </div>
-        <div class="px-4.5 pt-3.5 pb-2.5" data-explorer-profile data-testid="explorer-profile">
-            {% include "includes/_route_profile.html" with height_class="h-24" only %}
-        </div>
-        {% endcard %}
+<div class="mx-auto mb-6 flex w-full max-w-4xl flex-col gap-4" data-explorer-layout data-testid="explorer-result">
+    {% card padding="p-4.5" %}
+    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name only %}
+    {% endcard %}
+    {% card padding="p-0" extra="overflow-hidden" %}
+    {# SNOW-1334's map-surface-light keeps MapLibre's controls light in #}
+    {# dark mode, as on every other map surface.                          #}
+    <div
+        id="explorer-map"
+        data-explorer-map
+        data-payload="explorer-payload"
+        class="map-surface-light h-80 w-full border-b border-border bg-tag md:h-[28rem]"
+        role="img"
+        aria-label='{% trans "Map of your GPX route" %}'
+        data-testid="explorer-map"
+    >
     </div>
-    <aside class="flex min-w-0 flex-col gap-4" data-explorer-panel>
-        {% card padding="p-4.5" %}
-        <h2 class="text-base font-semibold text-text-1 text-balance" data-testid="explorer-route-name">
-            {% if analysis.name %}
-                {{ analysis.name }}
-            {% else %}
-                {% trans "Your route" %}
-            {% endif %}
-        </h2>
-        <p class="mt-1 font-mono text-meta text-text-2" data-testid="explorer-figures">
-            {% include "includes/_route_meta_line.html" with distance_km=analysis.distance_km ascent_m=analysis.ascent_m descent_m=analysis.descent_m only %}
-        </p>
-        {# SNOW-1545: what the day added up to.                              #}
-        {% include "explorer/partials/_day_summary.html" with timed=analysis.timed day=analysis.day only %}
-        {% if analysis.outside_supported_area %}
-            <div class="mt-3" data-testid="explorer-outside-area">
-                {% trans "This route is outside the supported area" as outside_heading %}
-                {% trans "It is drawn on the map, but Snowdesk's map and its forecasts cover the Alps only." as outside_body %}
-                {% include "includes/_callout.html" with kind="warning" heading=outside_heading body=outside_body %}
+    {# SNOW-1543: MapLibre's control corner takes this, so it carries   #}
+    {# maplibregl-ctrl; map-surface-light keeps it light as the map's. #}
+    <div
+        class="maplibregl-ctrl map-surface-light flex flex-col items-center gap-2"
+        data-explorer-map-controls
+        data-testid="explorer-map-controls"
+        hidden
+    >
+        <div class="map-control-group">
+            {% include "public/partials/_map_view_toggle.html" with dem_tile_url=dem_tile_url only %}
+        </div>
+        {% include "public/partials/_map_compass.html" only %}
+    </div>
+    <div class="px-4.5 pt-3.5 pb-2.5" data-explorer-profile data-testid="explorer-profile">
+        {% include "includes/_route_profile.html" with height_class="h-28" only %}
+    </div>
+    {% if analysis.timeline %}
+        <div class="border-t border-border px-4.5 pt-2.5 pb-3" data-explorer-timeline data-testid="explorer-timeline">
+            <div class="flex items-center justify-between gap-3 text-summary text-text-2">
+                <span class="flex items-center gap-2.5">
+                    {% trans "Play" as play_label %}
+                    {% include "includes/_button.html" with label=play_label button_type="button" variant="secondary" size="compact" data_action="play" %}
+                    <span class="tabular-nums text-text-1" data-explorer-elapsed data-testid="explorer-elapsed">0:00 /
+                        {{ analysis.day.total_hm.hours }}:{{ analysis.day.total_hm.minutes }}</span>
+                </span>
+                <span data-testid="explorer-stopped">
+                    {% if analysis.stops %}
+                        {% blocktrans trimmed count stops=analysis.stops|length %}
+                            {{ stops }} stop
+                        {% plural %}
+                            {{ stops }} stops
+                        {% endblocktrans %}
+                        {% if analysis.stopped_hm %}
+                            · {% include "explorer/partials/_hm.html" with hm=analysis.stopped_hm only %}
+                        {% endif %}
+                    {% endif %}
+                </span>
             </div>
-        {% endif %}
-        {% endcard %}
-        {% if analysis.breakdown %}
-            {# SNOW-1545: the day row by row; a row highlights its stretch. #}
-            {% card padding="p-4.5" %}
-            {% include "explorer/partials/_leg_list.html" with rows=analysis.breakdown only %}
-            {% endcard %}
-        {% endif %}
+            <svg
+                class="mt-1.5 block h-7 w-full cursor-pointer"
+                viewBox="0 0 1000 30"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label='{% trans "The day by the clock: legs in their colours, stops hatched. Tap one to select it." %}'
+                data-explorer-timeline-bar
+            >
+                <defs>
+                    <pattern
+                        id="explorer-timeline-hatch"
+                        width="6"
+                        height="6"
+                        patternUnits="userSpaceOnUse"
+                        patternTransform="rotate(45)"
+                    >
+                        <rect class="explorer-timeline-hatch-ground" width="6" height="6" />
+                        <rect class="explorer-timeline-hatch-line" width="2.2" height="6" />
+                    </pattern>
+                </defs>
+                <line
+                    class="explorer-timeline-head"
+                    y1="0"
+                    y2="30"
+                    vector-effect="non-scaling-stroke"
+                    visibility="hidden"
+                    data-explorer-timeline-head
+                />
+            </svg>
+            <div class="relative mt-1 h-4 text-caption tabular-nums text-text-3" data-explorer-timeline-ticks></div>
+        </div>
+    {% endif %}
+    {% endcard %}
+    {% if analysis.legs %}
         {% card padding="p-4.5" %}
-        <h2 class="text-base font-semibold text-text-1">{% trans "Plan it on Snowdesk" %}</h2>
-        <p class="mt-1 text-summary text-text-2 leading-prose">
-            {% trans "See the avalanche forecast, the slope angles and the weather for the Alps on Snowdesk's map." %}
-        </p>
-        <div
-            class="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card px-4 py-3 md:static md:z-auto md:mt-3 md:border-0 md:bg-transparent md:p-0"
-            data-explorer-cta
-            data-testid="explorer-cta"
-        >
-            {% trans "Open this route in Snowdesk" as cta_label %}
-            {% url "open_in_snowdesk" as cta_action %}
-            {% include "includes/_button.html" with label=cta_label form_id="explorer-form" form_action=cta_action variant="primary" full_width=True %}
+        <div data-explorer-legs data-testid="explorer-legs">
+            <p class="text-summary text-text-2" data-explorer-leg-hint data-testid="explorer-leg-hint">
+                {% trans "Tap a leg or a stop on the map, the profile or the timeline to see it here." %}
+            </p>
+            {% for index, row in analysis.legs %}
+                {% include "explorer/partials/_leg_card.html" with row=row index=index only %}
+            {% endfor %}
+            {% for index, stop in analysis.stops %}
+                {% include "explorer/partials/_stop_card.html" with stop=stop index=index only %}
+            {% endfor %}
         </div>
         {% endcard %}
-    </aside>
+    {% endif %}
+    <div class="grid grid-cols-2 gap-3" data-explorer-actions data-testid="explorer-cta">
+        {% trans "Download GPX" as download_label %}
+        {% include "includes/_button.html" with label=download_label button_type="button" variant="secondary" data_action="download-gpx" full_width=True %}
+        {% trans "Open in Snowdesk" as cta_label %}
+        {% url "open_in_snowdesk" as cta_action %}
+        {% include "includes/_button.html" with label=cta_label form_id="explorer-form" form_action=cta_action variant="primary" full_width=True %}
+    </div>
 </div>
 {# SNOW-1543: the 3D view's lines: why it is unavailable, where it stops, #}
 {# and the slow-frame prompt. Shown and hidden by explorer_3d.js.        #}

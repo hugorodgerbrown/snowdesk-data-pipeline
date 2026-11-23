@@ -502,6 +502,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Largest .gpx the GPX Explorer analyses (bytes)",
     ),
     SettingSpec(
+        "EXPLORER_MIN_LEG_HEIGHT_M",
+        validator=positive_number,
+        note="Height a climb or descent needs to be its own GPX Explorer leg (m)",
+    ),
+    SettingSpec(
         "TRIP_SHARE_MAX_AGE_DAYS",
         validator=positive_int,
         note="How long a trip-share link outlives the trip's own date (days)",

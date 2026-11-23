@@ -1304,112 +1304,145 @@ ROUTE_TIME_LINE_VARIANTS: tuple[dict[str, Any], ...] = (
     },
 )
 
+
 # SNOW-1545: the GPX Explorer's day summary and breakdown, with the
 # Verbier day's shape (illustrative figures).
-EXPLORER_DAY_SUMMARY_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "Recorded — lifts, total and moving time, both speeds",
-        "context": {
+def _explorer_day(**figures: Any) -> SimpleNamespace:
+    """Return a stand-in ``Analysis`` for the explorer's day header."""
+    return SimpleNamespace(
+        **{
+            "name": "suuntoapp-DownhillSkiing-2026-03-13T09-18-26Z",
             "timed": True,
-            "day": {
-                "rides": 4,
-                "lift_gain_m": 1840,
-                "total_hm": {"hours": "6", "minutes": "40"},
-                "moving_hm": {"hours": "3", "minutes": "55"},
-                "ascent_m_per_h": 380.0,
-                "descent_km_per_h": 34.2,
-            },
+            "started_at": datetime.datetime(2026, 3, 13, 9, 18, tzinfo=datetime.UTC),
+            "distance_km": 35.1,
+            "outside_supported_area": False,
+            "day": {"rides": 4, "total_hm": {"hours": "7", "minutes": "42"}},
+            "key": [
+                {"kind": "lift", "count": 4, "height_m": 1952, "speed": None},
+                {"kind": "climb", "count": 5, "height_m": 863, "speed": 549.0},
+                {"kind": "descent", "count": 7, "height_m": 3938, "speed": 11.2},
+            ],
+            **figures,
+        }
+    )
+
+
+EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Recorded — the file's track name, and the key",
+        "context": {"analysis": _explorer_day(), "file_name": ""},
+    },
+    {
+        "caption": "No track name — the file's own name",
+        "context": {"analysis": _explorer_day(name=""), "file_name": "bruson"},
+    },
+    {
+        "caption": "No times — distance and heights, no speeds",
+        "context": {
+            "analysis": _explorer_day(
+                timed=False,
+                started_at=None,
+                day=None,
+                key=[
+                    {"kind": "climb", "count": 2, "height_m": 640, "speed": None},
+                    {"kind": "descent", "count": 3, "height_m": 1210, "speed": None},
+                ],
+            ),
+            "file_name": "",
         },
     },
     {
-        "caption": "Recorded on foot — no lift, no descent speed",
+        "caption": "Outside the supported area",
         "context": {
-            "timed": True,
-            "day": {
-                "rides": 0,
-                "lift_gain_m": 0,
-                "total_hm": {"hours": "4", "minutes": "25"},
-                "moving_hm": {"hours": "2", "minutes": "11"},
-                "ascent_m_per_h": 410.0,
-                "descent_km_per_h": None,
-            },
+            "analysis": _explorer_day(name="Lyngen", outside_supported_area=True),
+            "file_name": "",
         },
-    },
-    {
-        "caption": "No times — the one-line note",
-        "context": {"timed": False, "day": None},
     },
 )
 
 
-def _leg_row(kind: str, **figures: Any) -> dict[str, Any]:
-    """Return one breakdown row for the component library."""
+EXPLORER_STOP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A stop — how long, and when",
+        "context": {
+            "stop": {
+                "duration_hm": {"hours": "0", "minutes": "46"},
+                "started": "17:10",
+                "ended": "17:56",
+            },
+            "index": 27,
+            "shown": True,
+        },
+    },
+)
+
+
+def _leg(kind: str, number: int, **figures: Any) -> dict[str, Any]:
+    """Return one leg row for the component library."""
     return {
         "kind": kind,
-        "distance_m": 0.0,
+        "number": number,
         "distance_km": 0.0,
         "ascent_m": 0.0,
         "descent_m": 0.0,
-        "ele_from": None,
-        "ele_to": None,
         "duration_hm": None,
         "moving_hm": None,
-        "moving_s": None,
         "speed": None,
         **figures,
     }
 
 
-_LEG_ROWS_RECORDED = (
-    _leg_row(
-        "lift",
-        ascent_m=690.0,
-        ele_from=1520,
-        ele_to=2210,
-        duration_hm={"hours": "0", "minutes": "06"},
-    ),
-    _leg_row(
-        "descent",
-        distance_m=4100.0,
-        distance_km=4.1,
-        descent_m=690.0,
-        moving_hm={"hours": "0", "minutes": "07"},
-        moving_s=432,
-        speed=34.2,
-    ),
-    _leg_row("stop", ele_from=2730, duration_hm={"hours": "0", "minutes": "48"}),
-    _leg_row(
-        "climb",
-        distance_m=2300.0,
-        distance_km=2.3,
-        ascent_m=410.0,
-        moving_hm={"hours": "1", "minutes": "05"},
-        moving_s=3900,
-        speed=378.0,
-    ),
-    # GPS drift inside a pause: length, but no moving minute — "—".
-    _leg_row("descent", distance_m=850.0, distance_km=0.9, descent_m=190.0, moving_s=0),
-)
-
-EXPLORER_LEG_LIST_VARIANTS: tuple[dict[str, Any], ...] = (
+EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Recorded — a lift, a descent, a stop, a climb, and a "
-        "descent with no moving time ('—')",
-        "context": {"rows": _LEG_ROWS_RECORDED},
-    },
-    {
-        "caption": "A long day — the rows after six under '+ N more'",
-        "context": {"rows": _LEG_ROWS_RECORDED * 3},
-    },
-    {
-        "caption": "No times — climbs and descents with their distance",
+        "caption": "A descent — its drop, distance, moving time and speed",
         "context": {
-            "rows": (
-                _leg_row("climb", distance_m=2600.0, distance_km=2.6, ascent_m=620.0),
-                _leg_row(
-                    "descent", distance_m=3100.0, distance_km=3.1, descent_m=640.0
-                ),
-            )
+            "row": _leg(
+                "descent",
+                1,
+                distance_km=2.7,
+                descent_m=466.0,
+                moving_hm={"hours": "0", "minutes": "06"},
+                speed=26.8,
+            ),
+            "index": 0,
+            "shown": True,
+        },
+    },
+    {
+        "caption": "A climb — its gain and vertical metres an hour",
+        "context": {
+            "row": _leg(
+                "climb",
+                3,
+                distance_km=2.3,
+                ascent_m=410.0,
+                moving_hm={"hours": "1", "minutes": "05"},
+                speed=378.0,
+            ),
+            "index": 6,
+            "shown": True,
+        },
+    },
+    {
+        "caption": "A lift — its gain and its ride, no speed",
+        "context": {
+            "row": _leg(
+                "lift",
+                1,
+                distance_km=2.8,
+                ascent_m=644.0,
+                duration_hm={"hours": "0", "minutes": "07"},
+            ),
+            "index": 2,
+            "shown": True,
+        },
+    },
+    {
+        "caption": "No times — the distance alone",
+        "context": {
+            "row": _leg("descent", 2, distance_km=3.1, descent_m=640.0),
+            "index": 1,
+            "shown": True,
         },
     },
 )

@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from pytest_django.fixtures import Settings
 
 from apps.explorer.services.analyse import analyse_gpx, outside_supported_area
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
@@ -209,16 +210,13 @@ class TestDayBreakdown:
     def test_the_payload_rows_carry_the_highlight_indices(
         self, verbier_gpx: bytes
     ) -> None:
-        """Each wire row has its two index pairs; a stop its place too."""
+        """Each wire row has its two index pairs."""
         analysis = analyse_gpx(verbier_gpx)
 
         wire = analysis.payload["breakdown"]
         assert len(wire) == len(analysis.breakdown)
         for row in wire:
             assert {"kind", "from", "to", "point_from", "point_to"} <= set(row)
-        stop = next(row for row in wire if row["kind"] == "stop")
-        assert {"lon", "lat", "along_m"} <= set(stop)
-        assert "moving_s" not in stop
 
     def test_an_untimed_file_carries_no_timed_keys(self) -> None:
         """No times: no rides, no summary, rows from the legs with no time."""
@@ -233,6 +231,115 @@ class TestDayBreakdown:
         assert analysis.breakdown
         assert {row["kind"] for row in analysis.breakdown} <= {"climb", "descent"}
         assert all(row["duration_s"] is None for row in analysis.breakdown)
+        assert analysis.started_at is None
+
+    def test_the_legs_are_numbered_through_the_day(self, verbier_gpx: bytes) -> None:
+        """One count, whatever the kind: Leg 1, Leg 2, Leg 3."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        numbers = [row["number"] for row in analysis.breakdown]
+        assert numbers == list(range(1, len(analysis.breakdown) + 1))
+
+    def test_the_day_reads_as_lifts_and_runs(self, verbier_gpx: bytes) -> None:
+        """No stops, no climb or descent under the minimum, no two alike side by side."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        kinds = [row["kind"] for row in analysis.breakdown]
+        assert analysis.day is not None
+        assert "stop" not in kinds
+        assert kinds.count("lift") == analysis.day["rides"]
+        for row in analysis.breakdown:
+            if row["kind"] == "climb":
+                assert row["ascent_m"] >= 50
+            elif row["kind"] == "descent":
+                assert row["descent_m"] >= 50
+        for first, second in zip(kinds, kinds[1:], strict=False):
+            assert first == "lift" or first != second
+
+    def test_the_legs_keep_the_days_figures(self, verbier_gpx: bytes) -> None:
+        """Joining rows moves no metre and no second."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        total_s = sum(row["duration_s"] for row in analysis.breakdown)
+        hours, minutes = divmod(round(total_s / 60), 60)
+        assert analysis.day is not None
+        assert analysis.day["total_hm"] == {
+            "hours": str(hours),
+            "minutes": f"{minutes:02d}",
+        }
+
+    def test_the_legs_are_every_row(self, verbier_gpx: bytes) -> None:
+        """Each with its place in the payload's breakdown."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert len(analysis.legs) == len(analysis.breakdown)
+        for index, row in analysis.legs:
+            assert analysis.breakdown[index] is row
+        assert analysis.descents == sum(
+            1 for r in analysis.breakdown if r["kind"] == "descent"
+        )
+
+    def test_a_recorded_day_carries_its_date(self, verbier_gpx: bytes) -> None:
+        """When it started, for the day header."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert analysis.started_at is not None
+        assert analysis.started_at.date().isoformat() == "2026-03-13"
+
+    def test_the_key_sums_each_kind_of_leg(self, verbier_gpx: bytes) -> None:
+        """Lifts, climbs then descents: count, height and the day's speed."""
+        analysis = analyse_gpx(verbier_gpx)
+        assert analysis.day is not None
+
+        key = {entry["kind"]: entry for entry in analysis.key}
+
+        assert list(key) == ["lift", "climb", "descent"]
+        for kind, height in (
+            ("lift", "ascent_m"),
+            ("climb", "ascent_m"),
+            ("descent", "descent_m"),
+        ):
+            rows = [r for r in analysis.breakdown if r["kind"] == kind]
+            assert key[kind]["count"] == len(rows)
+            assert key[kind]["height_m"] == round(sum(r[height] for r in rows))
+        assert key["lift"]["count"] == 4
+        assert key["lift"]["speed"] is None
+        assert key["climb"]["speed"] == analysis.day["ascent_m_per_h"]
+        assert key["descent"]["speed"] == analysis.day["descent_km_per_h"]
+
+    def test_the_timeline_spans_the_day(self, verbier_gpx: bytes) -> None:
+        """Blocks end to end from 0, over the whole recorded time, in Alps time."""
+        analysis = analyse_gpx(verbier_gpx)
+        wire = analysis.payload["timeline"]
+
+        assert wire is not None
+        assert wire["clock_s"] == 10 * 3600 + 18 * 60 + 37
+        blocks = wire["blocks"]
+        assert blocks[0]["start_s"] == 0
+        for before, after in zip(blocks, blocks[1:], strict=False):
+            assert abs(after["start_s"] - before["start_s"] - before["duration_s"]) <= 1
+        assert wire["total_s"] // 60 == 7 * 60 + 42
+        legs = {b["leg"] for b in blocks if b["kind"] != "stop"}
+        assert legs == set(range(len(analysis.breakdown)))
+
+    def test_each_stop_reads_its_clock_in_alps_time(self, verbier_gpx: bytes) -> None:
+        """Strings, not datetimes: a template would show UTC."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        stops = analysis.stops
+
+        assert stops
+        assert all(analysis.timeline[i]["kind"] == "stop" for i, _ in stops)
+        assert ("17:10", "17:56") in [(s["started"], s["ended"]) for _, s in stops]
+        assert analysis.stopped_hm is not None
+
+    def test_an_untimed_file_has_no_timeline_or_stops(self) -> None:
+        """A plan has no clock to lay out."""
+        analysis = analyse_gpx(_gpx("single_track.gpx"))
+
+        assert analysis.payload["timeline"] is None
+        assert analysis.stops == []
+        assert analysis.stopped_hm is None
 
 
 class TestOutsideSupportedArea:
@@ -250,3 +357,18 @@ class TestOutsideSupportedArea:
         """A bbox that crosses the edge is flagged."""
         east = SUPPORTED_AREA_BOUNDS[2]
         assert outside_supported_area([east - 0.1, 46.0, east + 0.1, 46.1]) is True
+
+
+class TestMinLegHeightSetting:
+    """``EXPLORER_MIN_LEG_HEIGHT_M`` sets how small a leg may be (Hugo, 23 Nov)."""
+
+    def test_a_higher_minimum_makes_fewer_legs(
+        self, verbier_gpx: bytes, settings: Settings
+    ) -> None:
+        """Raised, more small climbs and descents join their neighbours."""
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 25.0
+        default = len(analyse_gpx(verbier_gpx).breakdown)
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 200.0
+        raised = len(analyse_gpx(verbier_gpx).breakdown)
+
+        assert raised < default

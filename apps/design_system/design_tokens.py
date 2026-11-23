@@ -60,8 +60,9 @@ from apps.design_system._component_fixtures import (
     DAY_STRIPS_VARIANTS,
     DAY_WINDOWS_VARIANTS,
     DOWNLOADS_INVENTORY_VARIANTS,
-    EXPLORER_DAY_SUMMARY_VARIANTS,
-    EXPLORER_LEG_LIST_VARIANTS,
+    EXPLORER_DAY_HEADER_VARIANTS,
+    EXPLORER_LEG_CARD_VARIANTS,
+    EXPLORER_STOP_CARD_VARIANTS,
     EYEBROW_VARIANTS,
     FAVOURITE_PROBLEM_VARIANTS,
     FORECAST_SOURCE_VARIANTS,
@@ -1070,8 +1071,8 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             # SNOW-994: a recorded route's lift ride — its line and
             # station rings on the map, its band on the profile.
             Token("--color-route-lift", "Route — lift ride", "#0d9488", None),
-            # SNOW-1545: a recorded day's stop — its swatch in the GPX
-            # Explorer's breakdown and its ring on the explorer's map.
+            # SNOW-1545: a recorded day's stop — its swatch and ring on the
+            # route surfaces that mark stops.
             Token("--color-route-stop", "Route — stop", "#d97706", None),
             # SNOW-1536: what an edit removes, on the profile and the map.
             Token("--color-route-cut", "Route edit — removed part", "#b42318", None),
@@ -2253,41 +2254,48 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="explorer-day-summary",
-        label="GPX Explorer day summary",
+        slug="explorer-day-header",
+        label="GPX Explorer day header",
         description=(
-            "The GPX Explorer's 'Your day' (SNOW-1545), under the route's "
-            "figures in the result's first card: on a recorded day, the "
-            "lifts ridden and the height they did ('4 lifts · 1,840 m by "
-            "lift'), the route panel's Time line (total and moving) and the "
-            "day's two speeds, each over moving time — vertical metres an "
-            "hour climbing and km/h descending (track/speeds.py). A file "
-            "with no times shows one line saying a recording shows more."
+            "The top of the GPX Explorer's result (Hugo, 23 Nov 2026): the "
+            "file's own track name, or its file name, and Start again; the "
+            "date, distance and time; then the map's key, a dot in each "
+            "kind's colour with its legs, their height and the day's speed."
         ),
         kind="components",
-        partial="explorer/partials/_day_summary.html",
-        variants=EXPLORER_DAY_SUMMARY_VARIANTS,
+        partial="explorer/partials/_day_header.html",
+        variants=EXPLORER_DAY_HEADER_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="explorer-leg-list",
-        label="GPX Explorer breakdown",
+        slug="explorer-leg-card",
+        label="GPX Explorer leg card",
         description=(
-            "The GPX Explorer's day, row by row (SNOW-1545, "
-            "track/day_breakdown.py): 'Lift · 0h06m  1,520 → 2,210 m', "
-            "'Descent · 690 m  4.1 km · 0h07m · 34 km/h', 'Stop · 0h48m  at "
-            "2,730 m', 'Climb · 410 m  1h05m · 380 m/h'. A climb's and a "
-            "descent's time is its moving time, which its speed is read "
-            "over. Each row is a button (explorer/partials/_leg_row.html) "
-            "that highlights its stretch on the map and the profile; the "
-            "first six show and the rest open under '+ N more' with no "
-            "script. The swatches are the drawing's colours — lift teal, "
-            "climb slate, descent fuchsia, stop amber (--color-route-stop) "
-            "— and a key under the list names them."
+            "One leg of the day, under the profile while it is selected "
+            "(Hugo's mockup, 23 Nov 2026): 'Leg 1 · Descent · 466 m', '2.7 km · "
+            "6 min · 27 km/h', with a × that clears it. Each lift, climb and "
+            "descent gets one, rendered hidden; static/js/explorer.js shows "
+            "the selected one. A climb's and a descent's time is its moving "
+            "time, a lift's its ride. The swatch is the leg's colour on the "
+            "map and the profile."
         ),
         kind="components",
-        partial="explorer/partials/_leg_list.html",
-        variants=EXPLORER_LEG_LIST_VARIANTS,
+        partial="explorer/partials/_leg_card.html",
+        variants=EXPLORER_LEG_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="explorer-stop-card",
+        label="GPX Explorer stop card",
+        description=(
+            "One stop of the day, under the profile while it is selected from "
+            "the timeline or reached by Play (Hugo, 23 Nov 2026): 'Stop · 46 "
+            "min', '17:10 to 17:56', on the Alps' clock, with a × that clears "
+            "it. Rendered hidden, one per stop, as the leg cards are."
+        ),
+        kind="components",
+        partial="explorer/partials/_stop_card.html",
+        variants=EXPLORER_STOP_CARD_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

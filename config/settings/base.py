@@ -1288,6 +1288,13 @@ EXPLORER_UPLOAD_MAX_BYTES = config(
     "EXPLORER_UPLOAD_MAX_BYTES", default=5 * 1024 * 1024, cast=int
 )
 
+# How far a climb or descent must go up or down, in metres, to be a leg of
+# its own on the explorer; a smaller one joins its neighbour
+# (apps.explorer.services.legs.simplify). Hugo, 23 Nov 2026: configurable.
+EXPLORER_MIN_LEG_HEIGHT_M = config(
+    "EXPLORER_MIN_LEG_HEIGHT_M", default=25.0, cast=float
+)
+
 # EXPLORER_FIVEBAR_DOMAIN, the explorer's fivebar site, is with FIVEBAR_DOMAIN
 # above: the CSP admits fivebar for either.
 
