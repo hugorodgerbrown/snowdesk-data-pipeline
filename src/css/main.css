@@ -1804,6 +1804,32 @@ a.season-day:focus-visible {
    the leg fills, or, for a stop, its pause mark in the stop's amber (a
    line at its place when the lane drew no mark). */
 .route-profile-highlight { fill: var(--color-text-1); fill-opacity: 0.18; }
+/* Hugo, 23 Nov 2026: the selected leg in its own colour, strong, and the
+   rest of the profile faded behind it, so the selection reads at a glance
+   (route_profile.js marks the lane `data-highlighting`). */
+.route-profile-highlight[data-kind="lift"]    { fill: var(--color-route-lift); fill-opacity: 0.6; }
+.route-profile-highlight[data-kind="climb"]   { fill: var(--color-route-rail-climb); fill-opacity: 0.55; }
+.route-profile-highlight[data-kind="descent"] { fill: var(--color-route-rail-descent); fill-opacity: 0.5; }
+.route-rail-lane[data-highlighting] .route-rail-leg,
+.route-rail-lane[data-highlighting] .route-rail-lift { opacity: 0.35; }
+/* The explorer's profile takes focus for its arrow keys; a tap must not
+   leave a ring round it (Hugo, 23 Nov 2026). The ring shows only after a
+   key press, until the next tap (explorer.js sets `data-keyed`). */
+[data-explorer-profile] .route-rail-lane:focus { outline: none; }
+[data-explorer-profile] .route-rail-lane[data-keyed]:focus {
+  outline: 2px solid var(--color-text-1);
+  outline-offset: 3px;
+}
+/* The day key in the header names the lifts, so the profile's own "Lift"
+   key would only push the leader band away from the profile. */
+[data-explorer-profile] [data-route-profile-lift-key] { display: none; }
+/* The band from the selected leg on the profile to its blocks on the
+   timeline (explorer.js; Hugo chose "selected leg only", 23 Nov 2026). */
+.explorer-leader[data-kind="lift"]    { color: var(--color-route-lift); }
+.explorer-leader[data-kind="climb"]   { color: var(--color-route-rail-climb); }
+.explorer-leader[data-kind="descent"] { color: var(--color-route-rail-descent); }
+.explorer-leader-band { fill: currentColor; fill-opacity: 0.14; }
+.explorer-leader-edge { stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .route-profile-highlight-line { stroke: var(--color-route-stop); stroke-width: 2; }
 /* The GPX Explorer's timeline (static/js/explorer_core.js `drawTimeline`):
    one rect per block, a leg in its colour and a stop hatched with the
@@ -1815,6 +1841,12 @@ a.season-day:focus-visible {
 .explorer-timeline-block[data-kind="descent"] { fill: var(--color-route-rail-descent); }
 .explorer-timeline-block[data-kind="stop"]    { fill: url(#explorer-timeline-hatch); fill-opacity: 1; }
 .explorer-timeline-block[data-dim] { opacity: 0.3; }
+.explorer-timeline-block[data-on] {
+  fill-opacity: 1;
+  stroke: var(--color-text-1);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
 .explorer-timeline-hatch-ground { fill: var(--color-card); }
 .explorer-timeline-hatch-line { fill: var(--color-text-3); }
 .explorer-timeline-head { stroke: var(--color-text-1); stroke-width: 2; }

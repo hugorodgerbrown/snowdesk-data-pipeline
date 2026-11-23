@@ -588,6 +588,18 @@ describe('a leg highlighted on the map and the profile (SNOW-1545)', () => {
 
     expect(profileRoot.querySelector('path.route-profile-highlight')).not.toBeNull();
   });
+
+  it('draws the leg in its own kind and fades the rest of the profile', () => {
+    const { view, profileRoot } = setUp();
+    const lane = profileRoot.querySelector('[data-route-rail-lane]');
+
+    core.highlightRow(null, view, recordedFeature(), { kind: 'climb', from: 0, to: 43 });
+    expect(profileRoot.querySelector('path.route-profile-highlight').getAttribute('data-kind')).toBe('climb');
+    expect(lane.hasAttribute('data-highlighting')).toBe(true);
+
+    core.highlightRow(null, view, recordedFeature(), null);
+    expect(lane.hasAttribute('data-highlighting')).toBe(false);
+  });
 });
 
 describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
@@ -618,6 +630,30 @@ describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
     expect(core.pointOnLine(line, 9)).toEqual([7.4, 46]);
     expect(core.pointOnLine(line, -1)).toBeNull();
     expect(core.pointOnLine([], 0)).toBeNull();
+  });
+
+  it('bands a leg from its stretch of the profile to its blocks on the timeline', () => {
+    const band = core.leaderBand({ from: 10, to: 19 }, 1, blocks, 20, 1800);
+    expect(band).toEqual({ top: [0.5, 1], bottom: [0.5, 1] });
+    expect(core.leaderBand({ from: 0, to: 9 }, 0, blocks, 20, 1800)).toEqual({
+      top: [0, 0.5],
+      bottom: [0, 600 / 1800],
+    });
+  });
+
+  it('spans every block of a leg that a folded stop split', () => {
+    const split = [
+      { kind: 'descent', start_s: 0, duration_s: 100, leg: 0 },
+      { kind: 'descent', start_s: 200, duration_s: 100, leg: 0 },
+    ];
+    expect(core.leaderBand({ from: 0, to: 9 }, 0, split, 10, 400).bottom).toEqual([0, 0.75]);
+  });
+
+  it('draws no band with no leg, no blocks of it, or no scale', () => {
+    expect(core.leaderBand(null, 0, blocks, 20, 1800)).toBeNull();
+    expect(core.leaderBand({ from: 0, to: 9 }, 7, blocks, 20, 1800)).toBeNull();
+    expect(core.leaderBand({ from: 0, to: 9 }, 0, blocks, 0, 1800)).toBeNull();
+    expect(core.leaderBand({ from: 0, to: 9 }, 0, blocks, 20, 0)).toBeNull();
   });
 
   it('makes one map mark, or none', () => {

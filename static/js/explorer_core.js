@@ -384,7 +384,7 @@
   function highlightRow(map, view, feature, row) {
     if (view) {
       if (!row) view.clearHighlight();
-      else view.highlight({ from: row.from, to: row.to });
+      else view.highlight({ from: row.from, to: row.to, kind: row.kind });
     }
     const source = map && map.getSource(HIGHLIGHT_SOURCE);
     if (!source) return;
@@ -683,6 +683,37 @@
   }
 
   /**
+   * The band from a leg's stretch on the profile down to its blocks on the
+   * timeline (Hugo, 23 Nov 2026: leader lines for the selected leg only).
+   *
+   * The profile spreads its segments evenly across its width
+   * (route_rail_core.js `legSpan`), so a leg's top edge is its segments'
+   * share of `sampleCount`; the bottom edge runs from its first block's
+   * start to its last block's end, in the day's seconds.
+   *
+   * @param {?{from: number, to: number}} row The selected leg, or null.
+   * @param {number} leg Its index in the breakdown.
+   * @param {Array<{start_s: number, duration_s: number, leg: ?number}>} blocks
+   * @param {number} sampleCount The profile's segments.
+   * @param {number} totalS The day's length, seconds.
+   * @returns {?{top: Array<number>, bottom: Array<number>}} Fractions of the
+   *   width, 0 to 1; null with no leg, no blocks of it or no scale.
+   */
+  function leaderBand(row, leg, blocks, sampleCount, totalS) {
+    if (!row || !(sampleCount > 0) || !(totalS > 0)) return null;
+    var mine = (blocks || []).filter(function (block) { return block.leg === leg; });
+    if (!mine.length) return null;
+    var start = Math.min.apply(null, mine.map(function (b) { return b.start_s; }));
+    var end = Math.max.apply(null, mine.map(function (b) { return b.start_s + b.duration_s; }));
+    /** @param {number} n */
+    var clamp = function (n) { return Math.min(Math.max(n, 0), 1); };
+    return {
+      top: [clamp(row.from / sampleCount), clamp((row.to + 1) / sampleCount)],
+      bottom: [clamp(start / totalS), clamp(end / totalS)],
+    };
+  }
+
+  /**
    * The timeline block under a second of the day: the last whose start is
    * at or before it.
    *
@@ -938,6 +969,7 @@
     PLAY_MS: PLAY_MS,
     showCard: showCard,
     blockAt: blockAt,
+    leaderBand: leaderBand,
     positionAt: positionAt,
     pointOnLine: pointOnLine,
     markData: markData,

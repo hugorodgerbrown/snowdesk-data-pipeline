@@ -122,6 +122,8 @@
   var held3d = false;
   /** Whether the current map is still loading on its way back into 3D. */
   var resuming3d = false;
+  /** The drawn profile's segment count, which places the leader band's top. */
+  var profileSamples = 0;
   /** The landing's blurred backdrop map, until a result replaces it. */
   var backdropMap = null;
 
@@ -211,6 +213,7 @@
     var view = self.pwaRouteProfile.mount(root, PROFILE_STRINGS);
     if (!view) return null;
     var read = self.pwaRouteProfile.read(feature);
+    profileSamples = read.sampleCount;
     view.draw(read.profile, read.legs, read.sampleCount, read.spanM, name, read.lifts, []);
     return view;
   }
@@ -245,12 +248,16 @@
       var row = selection.current();
       var leg = row ? rows.indexOf(row) : null;
       core.highlightRow(currentMap, view, payload.route, row);
+      // A stop has time but no stretch: every leg fades while it is on.
+      if (view && view.lane && stop !== null) view.lane.setAttribute('data-highlighting', '');
       if (cards) core.showCard(cards, row ? { leg: leg } : stop !== null ? { stop: stop } : null);
       rects.forEach(function (rect, i) {
         var on = (row && blocks[i].leg === leg) || stop === i;
         if ((row || stop !== null) && !on) rect.setAttribute('data-dim', '');
         else rect.removeAttribute('data-dim');
+        rect.toggleAttribute('data-on', !!on);
       });
+      drawLeader(row, leg);
       if (playhead) {
         setMark(core.pointOnLine(line, playhead.vertex));
         if (view) view.cursor(Math.round(playhead.segment));
@@ -261,6 +268,39 @@
         setMark(null);
         if (view) view.cursor(null);
       }
+    }
+
+    var leader = document.querySelector('[data-explorer-leader-band]');
+
+    /**
+     * Draw the band from the selected leg on the profile to its blocks on
+     * the timeline, or hide it with no leg selected.
+     *
+     * @param {?Object} row The selected leg.
+     * @param {?number} leg Its index in the breakdown.
+     */
+    function drawLeader(row, leg) {
+      if (!leader) return;
+      var band = tl && leg !== null
+        ? core.leaderBand(row, leg, blocks, profileSamples, tl.total_s)
+        : null;
+      if (!band) {
+        leader.setAttribute('visibility', 'hidden');
+        return;
+      }
+      var x = band.top.concat(band.bottom).map(function (f) { return (f * 1000).toFixed(1); });
+      leader.setAttribute('data-kind', row.kind);
+      var path = leader.querySelector('path');
+      if (path) {
+        path.setAttribute('d', 'M' + x[0] + ' 0 L' + x[1] + ' 0 L' + x[3] + ' 44 L' + x[2] + ' 44 Z');
+      }
+      var edges = leader.querySelectorAll('line');
+      [[x[0], x[2]], [x[1], x[3]]].forEach(function (pair, i) {
+        if (!edges[i]) return;
+        edges[i].setAttribute('x1', pair[0]);
+        edges[i].setAttribute('x2', pair[1]);
+      });
+      leader.setAttribute('visibility', 'visible');
     }
 
     var selection = core.createLegSelection(function (row) {
@@ -292,6 +332,17 @@
         if (row) selection.select(row);
       }));
       teardown.push(core.bindProfileKeys(view.lane, rows, selection, STRINGS['legs-keys']));
+      // The focus ring shows for the keyboard only (Tab or the arrows): a
+      // tap or a click leaves none.
+      var lane = view.lane;
+      var onKey = function () { lane.setAttribute('data-keyed', ''); };
+      var onPointer = function () { lane.removeAttribute('data-keyed'); };
+      document.addEventListener('keydown', onKey, true);
+      document.addEventListener('pointerdown', onPointer, true);
+      teardown.push(function () {
+        document.removeEventListener('keydown', onKey, true);
+        document.removeEventListener('pointerdown', onPointer, true);
+      });
     }
     if (cards) {
       var onClear = function (event) {
