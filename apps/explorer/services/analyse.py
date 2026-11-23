@@ -50,6 +50,8 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
+
 from apps.core.durations import split_hours_minutes
 from apps.explorer.services.legs import simplify, timeline
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
@@ -398,7 +400,7 @@ def analyse_gpx(raw: bytes) -> Analysis:
                 "moving_hm": _hm(row["moving_s"]),
                 "distance_km": round(row["distance_m"] / 1000, 1),
             }
-            for row in simplify(cut)
+            for row in simplify(cut, settings.EXPLORER_MIN_LEG_HEIGHT_M)
         ]
     )
     blocks = timeline(cut, rows) if summary is not None else []

@@ -663,8 +663,14 @@
    */
   function showCard(root, target) {
     let shown = false;
-    for (const [attr, key] of [['data-leg-card', 'leg'], ['data-stop-card', 'stop']]) {
-      const want = target && Number.isInteger(target[key]) ? String(target[key]) : null;
+    /** @type {Array<[string, 'leg' | 'stop']>} */
+    const kinds = [
+      ['data-leg-card', 'leg'],
+      ['data-stop-card', 'stop'],
+    ];
+    for (const [attr, key] of kinds) {
+      const index = target ? target[key] : undefined;
+      const want = Number.isInteger(index) ? String(index) : null;
       root.querySelectorAll('[' + attr + ']').forEach((card) => {
         const match = want !== null && card.getAttribute(attr) === want;
         /** @type {HTMLElement} */ (card).hidden = !match;

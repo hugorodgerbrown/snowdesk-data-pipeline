@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from pytest_django.fixtures import Settings
 
 from apps.explorer.services.analyse import analyse_gpx, outside_supported_area
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
@@ -356,3 +357,18 @@ class TestOutsideSupportedArea:
         """A bbox that crosses the edge is flagged."""
         east = SUPPORTED_AREA_BOUNDS[2]
         assert outside_supported_area([east - 0.1, 46.0, east + 0.1, 46.1]) is True
+
+
+class TestMinLegHeightSetting:
+    """``EXPLORER_MIN_LEG_HEIGHT_M`` sets how small a leg may be (Hugo, 23 Nov)."""
+
+    def test_a_higher_minimum_makes_fewer_legs(
+        self, verbier_gpx: bytes, settings: Settings
+    ) -> None:
+        """Raised, more small climbs and descents join their neighbours."""
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 50.0
+        default = len(analyse_gpx(verbier_gpx).breakdown)
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 200.0
+        raised = len(analyse_gpx(verbier_gpx).breakdown)
+
+        assert raised < default
