@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-23
 ---
 
 # Map page — functional specification
@@ -1117,8 +1117,8 @@ choice persists per-device.
 
 | Basemap | What it is | When you'd use it |
 |---------|------------|-------------------|
-| **OpenFreeMap** | The "Liberty" style — a general-purpose street/terrain map covering the whole Alps. | The default. The only basemap that covers all four countries, so the sensible choice for any cross-border view — and the only one on which the Italian outlines are drawn ([why](decisions/boundaries-follow-the-basemap.md)). |
-| **Swisstopo (CH)** | The official Swiss Federal Office of Topography winter basemap. | Detailed Swiss terrain — ski runs, contours, winter features — when you're focused on Switzerland. Covers CH only. |
+| **OpenFreeMap** | The "Liberty" style — a general-purpose street/terrain map covering the whole Alps. | A plain general map for any cross-border view, and the only one on which the region outlines past Switzerland are drawn ([why](decisions/boundaries-follow-the-basemap.md)). |
+| **Winter map** | swisstopo's winter basemap inside Switzerland, carried on across the Alps as OpenStreetMap in the same style, with our relief and contours ([why](decisions/the-winter-map-beyond-switzerland-is-restyled-osm.md)). Labelled "Swisstopo (CH)" until 23 Nov 2026. | The default. Ski runs, contours and winter features across the Alps, most detailed in Switzerland. |
 | **IGN (FR)** | IGN's "Plan IGN" vector style. | The French equivalent; blank outside France. |
 | **basemap.at (AT)** | Austria's national basemap. | The Austrian equivalent; blank outside Austria. |
 | _Swisstopo light_ | A lighter swisstopo style. | Available as a deployment-level default (`BASEMAP=swisstopo_light`); not surfaced as a picker option. |
