@@ -10,11 +10,10 @@
 # workflow's name, the required `Security audit` check is reported by THAT
 # file now.
 #
-# Docs-only PRs skip semgrep via the ``changes`` gate — a job-level skip
-# still reports a (skipped) check run that satisfies any ruleset requirement
-# (SNOW-481). The gitleaks scan is deliberately NOT gated: Markdown can leak
-# credentials just as well as code can, and the weekly cron plus push runs
-# are unaffected either way.
+# SNOW-1556: no ``changes`` gate. GitHub bills every job as at least one
+# whole minute, so a ten-second "Detect skippable diff" job cost a minute on
+# every run to skip semgrep on the few docs-only and release PRs. Running
+# it on those costs less than gating it on all the others.
 #
 # The cron run scans full history, so it can fail on a commit that no PR
 # ever touched — it went red for four consecutive Mondays before anyone
@@ -53,48 +52,9 @@ permissions:
   contents: read
 
 jobs:
-  changes:
-    name: Detect skippable diff
-    runs-on: ubuntu-latest
-    # The docs-only filter lists PR files via the REST API, which needs
-    # pull-requests:read on top of the default contents:read.
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      # "true" unless this pull request has nothing to test — docs-only, or
-      # a release PR whose only diff is VERSION; push and schedule runs skip
-      # the filter step and fall through to "true".
-      code: ${{ steps.filter.outputs.code || 'true' }}
-    steps:
-      - name: Check the PR diff for non-docs files
-        id: filter
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Fail open: an empty file list (API error) runs the full suite.
-          files="$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --paginate --jq '.[].filename')" || files=""
-          code=false
-          [ -n "$files" ] || code=true
-          while IFS= read -r f; do
-            case "$f" in
-              # `VERSION` alone is a release PR (bin/cut-release): the same
-              # tree main was tested on, plus the release ordinal. The push
-              # run on the merged commit tests it again, and that is the run
-              # the "Release branch" ruleset actually reads.
-              "" | *.md | docs/* | .claude/* | VERSION) ;;
-              *) code=true ;;
-            esac
-          done <<< "$files"
-          echo "skippable-diff filter -> code=$code"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-
   sast:
     name: SAST (semgrep)
     runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
 
     steps:
       - name: Check out the repository

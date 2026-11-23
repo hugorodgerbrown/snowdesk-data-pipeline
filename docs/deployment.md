@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-23
 ---
 
 # Deployment / path-to-live
@@ -34,7 +34,7 @@ force-pushes and deletion are blocked, so `release` can only ever move
 forward.
 
 The ruleset requires **only checks that report on a `main`-tip commit via a
-`push` trigger** (`Run tests`, `Static analysis (*)`, `Playwright smoke
+`push` trigger** (`Run tests`, `Static analysis`, `Playwright smoke
 tests`, `Security audit`, and the rest). A `pull_request`-only check —
 notably `Audit public pages` (Lighthouse, see
 [`lighthouse.yml`](../.github/workflows/lighthouse.yml)) — is deliberately
@@ -413,7 +413,7 @@ would report the omission. So it dispatches `release.yml` explicitly.
 `release.yml` keeps its `push:` trigger for a human pushing `release` by hand;
 only one of the two paths runs for any given release.
 
-### Why the release PR runs no tests
+### Why the release PR skips the Python suite
 
 A release PR's diff is one line of `VERSION`, on a tree `main` has already
 been tested on. Without a gate the same code would be tested three times: on
@@ -421,15 +421,17 @@ the push that merged the last feature PR, again on the release PR, and again
 on the push of the merged release commit.
 
 The middle run is the redundant one. The `Detect skippable diff` job in
-[`ci`](../.github/workflows/ci.yml), [`e2e`](../.github/workflows/e2e.yml),
-[`js`](../.github/workflows/js.yml),
-[`security-audit`](../.github/workflows/security-audit.yml) and
-[`lighthouse`](../.github/workflows/lighthouse.yml) treats a `VERSION`-only
-diff the way it already treats a docs-only one: the expensive jobs skip and
-report skipped check runs, which satisfies the "Main branch rules" ruleset
-exactly as it does for docs-only PRs today. A PR touching `VERSION` *and*
-anything else still runs the full suite — one non-ignored path in the diff is
-enough to set `code=true`.
+[`ci`](../.github/workflows/ci.yml) treats a `VERSION`-only diff the way it
+treats a docs-only one: `Static analysis` and `Run tests` skip and report
+skipped check runs, which satisfies the "Main branch rules" ruleset. A PR
+touching `VERSION` *and* anything else still runs the full suite — one
+non-ignored path in the diff is enough to set `code=true`.
+
+`e2e`, `js`, `security-audit` and `lighthouse` have no such gate since
+SNOW-1556, so they do run on a release PR. GitHub bills every job as at least
+one whole minute, so a gate job cost a minute on every run to save a few
+minutes on the rare docs-only or release PR; running those four on a release
+PR is the cheaper side of that trade.
 
 [`dependency-audit`](../.github/workflows/dependency-audit.yml) is the one
 inversion: it audits only when a diff touches a dependency file **or
