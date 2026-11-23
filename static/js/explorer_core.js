@@ -72,8 +72,7 @@
  *   stopSourceData(feature)      → the stops, a Point each (SNOW-1545)
  *   liftSourceData(feature)      → the rides and stations (SNOW-1545)
  *   highlightData(feature, row)  → a row's stretch, or a stop's place
- *   highlightBounds(data)        → [[w, s], [e, n]] round it, or null
- *   highlightRow(map, view, feature, row, padding?) → highlights both, or clears
+ *   highlightRow(map, view, feature, row) → highlights both, or clears
  *   bindLegList(root, rows, onSelect) → wires the breakdown's buttons
  */
 
@@ -403,38 +402,22 @@
   }
 
   /**
-   * The bounds round a highlight, for the map to fit, or null when there
-   * is nothing to fit (a stop is a point: the map pans to it instead).
-   *
-   * @param {FeatureCollection} data A `highlightData` result.
-   * @returns {?Array<Array<number>>}
-   */
-  function highlightBounds(data) {
-    const feature = data && data.features && data.features[0];
-    if (!feature || feature.geometry.type !== 'LineString') return null;
-    const coordinates = feature.geometry.coordinates;
-    const lons = coordinates.map((/** @type {Array<number>} */ c) => c[0]);
-    const lats = coordinates.map((/** @type {Array<number>} */ c) => c[1]);
-    return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
-  }
-
-  /**
    * Highlight one breakdown row on the map and the profile, or clear both
    * with a null row (SNOW-1545).
    *
    * A line row sets the highlight source to its stretch of the line and
-   * fits the map round it, and bands its segments on the profile; a stop
-   * row sets the source to its Point, pans to it, and marks its pause
-   * mark active on the profile.
+   * bands its segments on the profile; a stop row sets the source to its
+   * Point and marks its pause mark active on the profile. The camera never
+   * moves: the whole route stays on screen, and only the visitor zooms
+   * (Hugo, 23 Nov).
    *
    * @param {any} map A MapLibre map, or null before it has loaded.
    * @param {?{highlight: function(Object): void, clearHighlight: function(): void}} view
    *   The profile view, or null.
    * @param {?Object<string, any>} feature The payload's route Feature.
    * @param {?Object<string, any>} row A payload `breakdown` row; null clears.
-   * @param {number} [padding] Pixels round a fitted stretch.
    */
-  function highlightRow(map, view, feature, row, padding) {
+  function highlightRow(map, view, feature, row) {
     if (view) {
       if (!row) view.clearHighlight();
       else if (row.kind === 'stop') view.highlight({ stop: row });
@@ -442,14 +425,7 @@
     }
     const source = map && map.getSource(HIGHLIGHT_SOURCE);
     if (!source) return;
-    const data = highlightData(feature, row);
-    source.setData(data);
-    const bounds = highlightBounds(data);
-    if (bounds) {
-      map.fitBounds(bounds, { padding: padding || 40, maxZoom: 15 });
-    } else if (data.features.length) {
-      map.easeTo({ center: data.features[0].geometry.coordinates });
-    }
+    source.setData(highlightData(feature, row));
   }
 
   /**
@@ -679,7 +655,6 @@
     stopSourceData: stopSourceData,
     liftSourceData: liftSourceData,
     highlightData: highlightData,
-    highlightBounds: highlightBounds,
     highlightRow: highlightRow,
     bindLegList: bindLegList,
   });
