@@ -739,8 +739,6 @@ _TODAY_CARD_ROW: dict[str, Any] = {
     ],
     "new_snow": "20 cm new snow forecast.",
     "provenance": "SLF · released Sun 17:00 · valid to Mon 17:00",
-    "provider": "SLF",
-    "pdf_url": "#",
 }
 
 TODAY_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
