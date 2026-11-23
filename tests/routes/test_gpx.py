@@ -32,6 +32,7 @@ from apps.routes.services.gpx import (
     _simplify,
     parse_gpx,
 )
+from track.geo import haversine_m
 from track.lifts import ride_ranges_m
 from track.timing import stops
 
@@ -225,11 +226,12 @@ class TestVerbierDay:
         assert len(stops(parsed.timing, min_s=900)) == 6
         assert any(to - start == 403 for start, to in parsed.timing["gaps"])
 
-    def test_the_verbier_day_rode_four_lifts(self) -> None:
-        """Jumbo, Tortin, Chassoure and Lac des Vaux 1; nothing else (SNOW-994).
+    def test_the_verbier_day_rode_five_lifts(self) -> None:
+        """Jumbo, Tortin, Chassoure, Lac des Vaux 1, then down into Verbier.
 
-        The Jumbo is the 403 s dropout; the midday climb on foot (about
-        0.1 m/s vertical) and every descent are the skier's own.
+        SNOW-994 found the four rides up; the Jumbo is the 403 s dropout.
+        SNOW-1559 adds the last, a ride down to the village. The midday climb
+        on foot (about 0.1 m/s vertical) and every ski run are the skier's own.
         """
         raw = dict(recording_documents())["verbier-lift-served-day.gpx"]
         parsed = parse_gpx(raw)
@@ -241,6 +243,7 @@ class TestVerbierDay:
             [19467, 20109],
             [21313, 21718],
             [22055, 22234],
+            [22779, 23277],
         ]
         assert all(ride[2] is None for ride in rides)
         # SNOW-1546: every ride carries both stations.
@@ -250,8 +253,50 @@ class TestVerbierDay:
         assert parsed.ascent_m == pytest.approx(765.0, abs=1)
 
 
-def _lift_gpx() -> bytes:
+class TestBrusonDay:
+    """SNOW-1559: the Bruson day Hugo shared, with a ride down into Le Châble."""
+
+    def test_eight_rides_up_and_one_down(self) -> None:
+        """The fourth ride falls into Le Châble; no ski run is a ride."""
+        raw = dict(recording_documents())["bruson-lift-served-day.gpx"]
+        parsed = parse_gpx(raw)
+
+        assert parsed.timing is not None
+        rides = parsed.timing["lifts"]
+        assert [ride[:2] for ride in rides] == [
+            [0, 385],
+            [772, 1155],
+            [7778, 7938],
+            [9681, 10212],
+            [10318, 10871],
+            [10995, 11376],
+            [11594, 11924],
+            [14119, 14476],
+            [14575, 14910],
+        ]
+        heights: dict[float, float] = {
+            point[3]: point[2]
+            for point in parsed.points
+            if point[2] is not None and point[3] is not None
+        }
+        falls = [
+            ride[:2]
+            for ride in rides
+            if ride[0] in heights
+            and ride[1] in heights
+            and heights[ride[1]] < heights[ride[0]]
+        ]
+        assert falls == [[9681, 10212]]
+        # Its bottom station is in Le Châble, under a kilometre from the village.
+        assert haversine_m(rides[3][6], rides[3][5], 46.0806, 7.2117) < 1000.0
+
+
+def _lift_gpx(*, down: bool = False) -> bytes:
     """Build a timed GPX: a stand, a 300 s chair up 300 m, a run back down.
+
+    Args:
+        down: Ride the cabin 300 m down instead (SNOW-1559); the run after
+            it still goes down 300 m.
 
     Returns:
         Raw GPX bytes, one fix a second.
@@ -263,7 +308,7 @@ def _lift_gpx() -> bytes:
         fixes.append((north_m, ele))
     for _ in range(300):
         north_m += 4.0
-        ele += 1.0
+        ele += -1.0 if down else 1.0
         fixes.append((north_m, ele))
     for _ in range(60):
         fixes.append((north_m, ele))
@@ -335,6 +380,14 @@ class TestLiftRides:
     def test_the_rides_climb_is_left_out_and_the_descent_kept(self) -> None:
         """300 m up on the chair is not ascent; the 300 m run down is descent."""
         parsed = parse_gpx(_lift_gpx())
+        assert parsed.ascent_m == pytest.approx(0.0, abs=0.5)
+        assert parsed.descent_m == pytest.approx(300.0, abs=0.5)
+
+    def test_a_ride_down_is_left_out_of_the_descent(self) -> None:
+        """SNOW-1559: 300 m down in the cabin is not descent; the run is."""
+        parsed = parse_gpx(_lift_gpx(down=True))
+        assert parsed.timing is not None
+        assert [ride[:2] for ride in parsed.timing["lifts"]] == [[59, 359]]
         assert parsed.ascent_m == pytest.approx(0.0, abs=0.5)
         assert parsed.descent_m == pytest.approx(300.0, abs=0.5)
 

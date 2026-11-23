@@ -12,7 +12,8 @@ row's place in the payload's ``breakdown``) and hides the rest. Rendered
 here rather than built in script, so every word is translated.
 
 The number counts the legs through the day, whatever their kind
-(apps/explorer/services/analyse.py; Hugo, 23 Nov 2026). The height is a descent's drop and a lift's or a climb's gain. The time is a
+(apps/explorer/services/analyse.py; Hugo, 23 Nov 2026). The height is a descent's drop and a lift's or a climb's gain; a lift ridden down
+(SNOW-1559) reads its drop, "Leg 16 · Lift · 654 m down". The time is a
 climb's and a descent's MOVING time, which its speed is read over
 (track/speeds.py), and a lift's whole ride; a file with no times shows
 the distance alone. The swatch is the leg's colour on the map and the
@@ -35,7 +36,12 @@ Context:
     ></span>
     <div class="min-w-0 flex-1">
         <h3 class="text-base font-semibold text-text-1" data-testid="explorer-leg-title">
-            {% if row.kind == "lift" %}
+            {% if row.kind == "lift" and row.descent_m|default:0 > row.ascent_m|default:0 %}
+                {# SNOW-1559: a lift ridden down ("downloading") reads its drop. #}
+                {% blocktrans trimmed with number=row.number height=row.descent_m|floatformat:0|intcomma %}
+                    Leg {{ number }} · Lift · {{ height }} m down
+                {% endblocktrans %}
+            {% elif row.kind == "lift" %}
                 {% blocktrans trimmed with number=row.number height=row.ascent_m|default:0|floatformat:0|intcomma %}
                     Leg {{ number }} · Lift · {{ height }} m
                 {% endblocktrans %}

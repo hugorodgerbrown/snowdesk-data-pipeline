@@ -4,7 +4,7 @@ tests/explorer/test_analyse.py — one GPX file analysed in memory (SNOW-1540).
 Covers ``apps/explorer/services/analyse.py``: the payload the explorer's map
 and profile draw, the supported-area flag, the parse error passed through,
 and that nothing is written. SNOW-1545: on the Verbier day, the lift
-rides and the timing summary on the Feature, the day breakdown's four
+rides and the timing summary on the Feature, the day breakdown's five
 lift rows, and moving time agreeing with the summary; an untimed file
 carrying none of the timed keys. The terrain walk is patched to a recorded
 slope record where a test needs one; otherwise the autouse
@@ -168,17 +168,17 @@ class TestDayBreakdown:
         analysis = analyse_gpx(verbier_gpx)
 
         properties = analysis.payload["route"]["properties"]
-        assert len(properties["lift_ranges"]) == 4
+        assert len(properties["lift_ranges"]) == 5
         assert len(properties["timing_summary"]["stops"]) == 9
 
-    def test_four_lift_rows(self, verbier_gpx: bytes) -> None:
-        """Each of the day's four rides is one lift row."""
+    def test_five_lift_rows(self, verbier_gpx: bytes) -> None:
+        """Each of the day's five rides, four up and one down, is one lift row."""
         analysis = analyse_gpx(verbier_gpx)
 
         kinds = [row["kind"] for row in analysis.breakdown]
-        assert kinds.count("lift") == 4
+        assert kinds.count("lift") == 5
         assert analysis.day is not None
-        assert analysis.day["rides"] == 4
+        assert analysis.day["rides"] == 5
         assert analysis.timed is True
         assert analysis.payload["timed"] is True
 
@@ -193,7 +193,7 @@ class TestDayBreakdown:
         assert sum(row["moving_s"] for row in rows) == summary["moving_s"]
         assert sum(row["duration_s"] for row in rows) == summary["total_s"]
         assert analysis.day is not None
-        assert analysis.day["moving_hm"] == {"hours": "3", "minutes": "36"}
+        assert analysis.day["moving_hm"] == {"hours": "3", "minutes": "30"}
         assert analysis.day["total_hm"] == {"hours": "7", "minutes": "42"}
 
     def test_the_day_has_its_speeds_and_lift_gain(self, verbier_gpx: bytes) -> None:
@@ -302,7 +302,15 @@ class TestDayBreakdown:
             rows = [r for r in analysis.breakdown if r["kind"] == kind]
             assert key[kind]["count"] == len(rows)
             assert key[kind]["height_m"] == round(sum(r[height] for r in rows))
-        assert key["lift"]["count"] == 4
+        assert key["lift"]["count"] == 5
+        # SNOW-1559: the ride down into Verbier is a lift, so its drop is not
+        # in the descents' total.
+        (down,) = [
+            r
+            for r in analysis.breakdown
+            if r["kind"] == "lift" and r["descent_m"] > r["ascent_m"]
+        ]
+        assert down["descent_m"] > 500
         assert key["lift"]["speed"] is None
         assert key["climb"]["speed"] == analysis.day["ascent_m_per_h"]
         assert key["descent"]["speed"] == analysis.day["descent_km_per_h"]

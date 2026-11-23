@@ -53,6 +53,9 @@ EXPECTED = {
 # above, and the count is the source one because that is the figure a
 # re-export or a re-redaction would change.
 EXPECTED_RECORDINGS = {
+    # SNOW-1559: Hugo's Bruson day, with a gondola ridden down into Le
+    # Châble; committed with his consent (23 Nov 2026).
+    "bruson-lift-served-day.gpx": 8755,
     "verbier-lift-served-day.gpx": 7217,
 }
 
