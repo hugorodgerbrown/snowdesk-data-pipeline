@@ -8,13 +8,14 @@ committed SLF archive to pin the season's shape.
 from __future__ import annotations
 
 import datetime
+import re
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 from apps.bulletins.services import replay
-from apps.bulletins.services.alert_wording import hhmm
+from apps.bulletins.services.alert_wording import hhmm, weekday
 from apps.bulletins.services.alerts import ALERT_TZ
 from apps.bulletins.services.replay import region_issues, replay_archive, replay_region
 
@@ -86,10 +87,11 @@ def test_new_bulletin_schedule() -> None:
     """Every new bulletin: three messages, the night issue held to 06:30."""
     alerts = replay_region(RECORDS, source="SLF")
     sent = [a for a in alerts if a.sent]
-    assert all(a.title == "New avalanche bulletin" for a in sent)
+    # SNOW-1550: the push names the day and the place, then who and when.
     for alert in sent:
         released = hhmm(alert.published_at)
-        assert alert.body == f"Bulletin released at {released} by SLF."
+        assert alert.title == f"{weekday(alert.target_date)}'s avalanche bulletin"
+        assert alert.body.endswith(f" · SLF, {released}")
     assert sent[0].kind == "season_start"
     held = sent[2].delivered_at.astimezone(ALERT_TZ)
     assert (held.hour, held.minute) == (6, 30)
@@ -135,10 +137,9 @@ def test_committed_slf_season() -> None:
     alerts = replay_archive(source="SLF")
     sent = [a for a in alerts if a.sent]
     assert 150 <= len(sent) <= 260
-    # Cold (Hugo, 2026-11-12): who released it and when, nothing more.
-    assert all(a.title == "New avalanche bulletin" for a in sent)
-    assert all(a.body.startswith("Bulletin released at ") for a in sent)
-    assert all(a.body.endswith(" by SLF.") for a in sent)
+    # SNOW-1550: the day, the place, who released it and when.
+    assert all(a.title.endswith("'s avalanche bulletin") for a in sent)
+    assert all(re.search(r" · SLF, \d\d:\d\d$", a.body) for a in sent)
 
 
 @pytest.mark.usefixtures("_fakes")

@@ -6142,6 +6142,41 @@ function _postPushReceipt(receipt) {
   }
 }
 
+/**
+ * The body a bulletin push shows, its release time in the phone's own zone
+ * (SNOW-1550).
+ *
+ * The server writes the body with the time in the Alps' clock ("Verbier ·
+ * SLF, 17:00") and, when the body names a time, sends the body without it
+ * (``body_lead``) and the release instant (``issued_at``, ISO 8601). Here
+ * the time is written again in the device's zone, so a London reader sees
+ * 16:00. Anything missing or unparseable keeps the server's ``body``.
+ *
+ * @param {{body?: string, body_lead?: string, issued_at?: string}} payload
+ *   The push payload.
+ * @param {string} [timeZone] The zone to write the time in; the device's
+ *   own when omitted (tests pass one).
+ * @returns {string} The body to show.
+ */
+function _pushBody(payload, timeZone) {
+  const fallback = payload.body || '';
+  if (!payload.body_lead || !payload.issued_at) return fallback;
+  const released = new Date(payload.issued_at);
+  if (Number.isNaN(released.getTime())) return fallback;
+  try {
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      // The 24-hour clock the server writes ("17:00"), whatever the locale.
+      hourCycle: 'h23',
+      timeZone,
+    }).format(released);
+    return `${payload.body_lead}, ${time}`;
+  } catch (_err) {
+    return fallback;
+  }
+}
+
 self.addEventListener('push', (event) => {
   let payload = { title: 'Snowdesk', body: '', url: '/map/' };
   if (event.data) {
@@ -6158,7 +6193,7 @@ self.addEventListener('push', (event) => {
   _postTelemetry('pwa.push.received', { url: payload.url });
   const promise = self.registration
     .showNotification(payload.title, {
-      body: payload.body,
+      body: _pushBody(payload),
       icon: '/static/icons/pwa/icon-192.png',
       // SNOW-874: the badge is NOT a small icon — Android keeps only its
       // alpha channel and tints the result for the status bar. icon-192 has
