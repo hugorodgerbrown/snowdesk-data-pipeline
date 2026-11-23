@@ -19,10 +19,10 @@ recorded lines changed. If it cannot, or no map was restored, the job runs
 the full suite. The job is still named `Run tests`, so the required context
 reports exactly as before.
 
-`e2e.yml` also skips Playwright on a PR whose only changes are icons
-redrawn in place (`static/icons/**`, `static/favicon*.svg`, status
-`modified`). An added, removed or renamed icon still runs the journeys,
-because the pages and the service worker refer to icons by name.
+`e2e.yml` used to skip Playwright on a PR whose only changes were icons
+redrawn in place. SNOW-1556 removed that gate with the other one-job skip
+gates, because the gate job cost a billed minute on every run
+([why](ci-jobs-are-billed-by-the-whole-minute.md)).
 
 **Why.** A docstring fix ran all ~10,000 Python tests. Measured locally, the
 same docstring change under testmon selected 46 tests and took 18 seconds
