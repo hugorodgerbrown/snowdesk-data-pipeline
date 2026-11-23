@@ -141,13 +141,19 @@ Context:
                     data-state="idle"
                     data-testid="explorer-drop-zone"
                 >
-                    {% include "includes/_icon_route.html" with size=28 %}
+                    {# Draws itself while the file is read (main.css, explorer-busy-bar). #}
+                    {% include "includes/_icon_route.html" with size=28 svg_class="explorer-drop-icon" %}
                     <span class="text-base font-semibold text-text-1" data-explorer-drop-label>
                         {% trans "Drop a GPX file here" %}
                     </span>
-                    <span class="{% button_classes variant="accent" size="compact" %}" aria-hidden="true">
+                    <span
+                        class="explorer-drop-choose {% button_classes variant="accent" size="compact" %}"
+                        aria-hidden="true"
+                    >
                         {% trans "Choose a file" %}
                     </span>
+                    {# Stands in for the pill while the file is read (main.css). #}
+                    <span class="explorer-drop-busy" aria-hidden="true" data-testid="explorer-drop-busy"></span>
                     <span class="text-summary text-text-2">
                         {% blocktrans trimmed %}
                             Up to {{ max_upload_mb }} MB. No account needed.

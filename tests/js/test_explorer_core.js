@@ -135,6 +135,47 @@ describe('the landing\'s backdrop', () => {
   });
 });
 
+describe('the map\'s credits', () => {
+  /** A map whose container holds MapLibre's compact attribution, open. */
+  function mapWithCredits(compact) {
+    const container = document.createElement('div');
+    container.innerHTML = '<details class="maplibregl-ctrl-attrib" open></details>';
+    const credits = container.firstElementChild;
+    const handlers = {};
+    const map = {
+      getContainer: () => container,
+      on: vi.fn((type, fn) => { handlers[type] = fn; }),
+      off: vi.fn((type) => { delete handlers[type]; }),
+    };
+    const open = () => credits.classList.add('maplibregl-compact', 'maplibregl-compact-show');
+    if (compact) open();
+    return { map, credits, handlers, open };
+  }
+
+  it('folds them as soon as MapLibre opens them, then lets go', () => {
+    const { map, credits, handlers, open } = mapWithCredits(false);
+
+    core.collapseAttribution(map);
+    expect(Object.keys(handlers).sort()).toEqual(['sourcedata', 'styledata']);
+
+    open(); // the first source's metadata arrives
+    handlers.sourcedata();
+
+    expect(credits.classList.contains('maplibregl-compact-show')).toBe(false);
+    expect(handlers).toEqual({});
+  });
+
+  it('folds credits that are already open', () => {
+    const { map, credits, handlers } = mapWithCredits(true);
+
+    core.collapseAttribution(map);
+
+    expect(credits.classList.contains('maplibregl-compact')).toBe(true);
+    expect(credits.classList.contains('maplibregl-compact-show')).toBe(false);
+    expect(handlers).toEqual({});
+  });
+});
+
 describe('the drop zone', () => {
   it('lights while a file is over it and goes back when it leaves', () => {
     expect(core.nextDropState('idle', 'dragenter')).toBe('over');

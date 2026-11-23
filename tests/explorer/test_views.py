@@ -134,6 +134,19 @@ class TestLanding:
         assert response.status_code == 200
         assert 'data-testid="explorer-drop-zone"' in response.content.decode()
 
+    def test_the_drop_zone_shows_it_is_reading(self, explorer: Client) -> None:
+        """A glyph that draws itself and a bar, while the file is read.
+
+        Hugo, 23 Nov 2026: an upload needs something to show it is working.
+        main.css runs both while the drop zone is busy.
+        """
+        html = explorer.get("/").content.decode()
+
+        zone = html[html.index('data-testid="explorer-drop-zone"') :]
+        zone = zone[: zone.index("</label>")]
+        assert "explorer-drop-icon" in zone
+        assert 'data-testid="explorer-drop-busy"' in zone
+
     def test_the_card_sits_over_a_backdrop(self, explorer: Client) -> None:
         """A blurred map behind a narrow card with its heading, at rest."""
         html = explorer.get("/").content.decode()
@@ -1197,6 +1210,27 @@ class TestMinLegControl:
         )
         assert count is not None
         assert " ".join(count.group(1).split()) == f"{self._legs(html)} legs"
+
+    def test_a_step_shows_the_result_recalculating(self, explorer: Client) -> None:
+        """A bar over the map, the result faded, and "Recalculating…".
+
+        Hugo, 23 Nov 2026: a re-split needs something to show it is
+        working. explorer.js marks the page busy for the request.
+        """
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-result-busy"' in html
+        for hook in ("explorer-map", "explorer-profile", "explorer-timeline"):
+            tag = re.search(rf'<div[^>]*data-testid="{hook}"', html)
+            assert tag is not None
+            assert "data-explorer-dims" in tag.group(0), hook
+        busy = re.search(
+            r'data-testid="explorer-min-leg-busy"\s*>(.*?)</span>', html, re.DOTALL
+        )
+        assert busy is not None
+        assert busy.group(1).strip() == "Recalculating…"
 
     def test_a_visitor_sees_no_control(self, explorer: Client) -> None:
         """Signed out, the result has no control."""

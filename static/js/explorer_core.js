@@ -56,6 +56,7 @@
  *   drawingCollection(feature)   → the route, as the drawing reads it
  *   drawingSourceData(feature)   → the five sources' data, `sampled: false`
  *   installRoute(map, feature)   → adds the sources and the drawing's layers
+ *   collapseAttribution(map)     → starts the map's credits folded away
  *   nextDropState(state, event)  → the drop zone's next state
  *   dropLabel(state, strings)    → its label
  *   keepsFile(status)            → whether the input keeps its file (SNOW-1542)
@@ -411,6 +412,31 @@
       attributionControl: { compact: true },
       fadeDuration: 0,
     };
+  }
+
+  /**
+   * Start a map's compact attribution folded to its ⓘ (Hugo, 23 Nov 2026:
+   * open, it covered the map and did not look as if it could be hidden).
+   *
+   * MapLibre opens a compact attribution the first time it has credits to
+   * show, once a source's metadata arrives, and folds it on the first drag.
+   * This folds it as soon as it opens, the way that drag does, and then lets
+   * go, so a tap on the ⓘ still opens it.
+   *
+   * @param {{getContainer: function(): HTMLElement, on: function(string, Function): void, off: function(string, Function): void}} map
+   */
+  function collapseAttribution(map) {
+    var container = map.getContainer();
+    function fold() {
+      var credits = container.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact');
+      if (!credits) return;
+      credits.classList.remove('maplibregl-compact-show');
+      map.off('styledata', fold);
+      map.off('sourcedata', fold);
+    }
+    map.on('styledata', fold);
+    map.on('sourcedata', fold);
+    fold();
   }
 
   /**
@@ -942,6 +968,7 @@
     SWAPPED_ERROR_STATUSES: SWAPPED_ERROR_STATUSES,
     BACKDROP_VIEW: BACKDROP_VIEW,
     backdropOptions: backdropOptions,
+    collapseAttribution: collapseAttribution,
     readPayload: readPayload,
     fitBoundsFor: fitBoundsFor,
     maxBoundsFor: maxBoundsFor,

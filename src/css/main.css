@@ -1850,6 +1850,38 @@ a.season-day:focus-visible {
 .explorer-timeline-hatch-ground { fill: var(--color-card); }
 .explorer-timeline-hatch-line { fill: var(--color-text-3); }
 .explorer-timeline-head { stroke: var(--color-text-1); stroke-width: 2; }
+
+/* The GPX Explorer at work (Hugo, 23 Nov 2026: "something to show it's
+   working"). While a file is read, the drop zone's route glyph draws itself
+   and a progress track stands in for "Choose a file". While a staff
+   "Smallest leg" step re-splits the day, a bar runs along the foot of the
+   map and the map, profile, timeline and leg card fade. explorer.js sets
+   data-explorer-busy on [data-explorer] for the request; the drop zone's own
+   data-state="busy" covers the upload. Still, not moving, for a reader who
+   asks for reduced motion. */
+.explorer-busy-bar,
+.explorer-drop-busy { overflow: hidden; background: var(--color-accent-tint); }
+.explorer-busy-bar { position: absolute; inset-inline: 0; bottom: 0; height: 4px; visibility: hidden; }
+.explorer-drop-busy { position: relative; display: none; width: 10rem; height: 6px; margin-block: 13px; border-radius: 9999px; }
+.explorer-busy-bar::before,
+.explorer-drop-busy::before {
+  content: ""; position: absolute; inset-block: 0; left: 0; width: 35%;
+  border-radius: 9999px; background: var(--color-accent);
+}
+[data-explorer-drop][data-state="busy"] .explorer-drop-busy { display: block; }
+[data-explorer-drop][data-state="busy"] .explorer-drop-choose { display: none; }
+[data-explorer][data-explorer-busy] .explorer-busy-bar { visibility: visible; }
+[data-explorer-dims] { transition: opacity 0.2s; }
+[data-explorer][data-explorer-busy] [data-explorer-dims] { opacity: 0.45; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .explorer-busy-bar::before,
+  .explorer-drop-busy::before { animation: explorer-busy-slide 1.1s ease-in-out infinite; }
+  [data-explorer-drop][data-state="busy"] .explorer-drop-icon path {
+    stroke-dasharray: 40; animation: explorer-route-draw 1.4s ease-in-out infinite;
+  }
+}
+@keyframes explorer-busy-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@keyframes explorer-route-draw { from { stroke-dashoffset: 40; } 50% { stroke-dashoffset: 0; } to { stroke-dashoffset: -40; } }
 .route-profile-stop[data-active] {
   background: var(--color-route-stop);
   border-color: var(--color-route-stop);
