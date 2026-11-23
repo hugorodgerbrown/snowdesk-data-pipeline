@@ -112,6 +112,12 @@
   var currentMap = null;
   /** The last result's listeners, removed when the next one arrives. */
   var teardown = [];
+  /**
+   * The view to keep when the staff "Smallest leg" control re-splits the
+   * same file, or null.
+   * @type {?{center: Object, zoom: number, bearing: number, pitch: number}}
+   */
+  var heldCamera = null;
   /** The landing's blurred backdrop map, until a result replaces it. */
   var backdropMap = null;
 
@@ -389,11 +395,45 @@
     if (result) result.innerHTML = '';
     var input = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-input]'));
     if (input) input.value = '';
+    var minLeg = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-min-leg-input]'));
+    if (minLeg) minLeg.value = '';
     var root = document.querySelector('[data-explorer]');
     if (root) root.removeAttribute('data-explorer-state');
     var backdrop = document.querySelector('[data-explorer-backdrop]');
     if (backdrop && !backdropMap) drawBackdrop(/** @type {HTMLElement} */ (backdrop));
     (document.scrollingElement || document.documentElement).scrollTop = 0;
+  }
+
+  /**
+   * Bind the staff "Smallest leg" control (Hugo, 23 Nov 2026). A step
+   * posts the file the drop zone still holds again, with the new height,
+   * and the camera is kept for the redraw.
+   */
+  function bindMinLeg() {
+    var control = document.querySelector('[data-explorer-min-leg]');
+    var field = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-min-leg-input]'));
+    var input = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-input]'));
+    if (!control || !field || !input || !input.files || !input.files.length) return;
+    /** @param {Event} event */
+    function onClick(event) {
+      var button = /** @type {Element} */ (event.target).closest('[data-action="min-leg-step"]');
+      if (!button || !control || !field || !input) return;
+      var current = Number(control.getAttribute('data-explorer-min-leg'));
+      var next = core.nextMinLeg(current, Number(button.getAttribute('data-step')));
+      if (next === current) return;
+      field.value = String(next);
+      if (currentMap) {
+        heldCamera = {
+          center: currentMap.getCenter(),
+          zoom: currentMap.getZoom(),
+          bearing: currentMap.getBearing(),
+          pitch: currentMap.getPitch(),
+        };
+      }
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    control.addEventListener('click', onClick);
+    teardown.push(function () { control.removeEventListener('click', onClick); });
   }
 
   /** Bind the day header's Start again. */
@@ -501,6 +541,11 @@
       cooperativeGestures: true,
     });
     currentMap = map;
+    // A staff re-split keeps the view the last map had.
+    if (heldCamera) {
+      map.jumpTo(heldCamera);
+      heldCamera = null;
+    }
     // The winter style past the Swiss border, as on /map/: without it a
     // track in Chamonix or St Anton sits on a blank map. Off the flag, or
     // with the script absent, the map is the winter style alone.
@@ -566,6 +611,7 @@
     if (container) drawMap(/** @type {HTMLElement} */ (container), payload, selection);
     bindDownload();
     bindStartAgain();
+    bindMinLeg();
   }
 
   /** Bind the page, once. */
