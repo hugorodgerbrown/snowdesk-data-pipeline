@@ -26,6 +26,9 @@ Implements the account flow built around Django's TimestampSigner:
                             redirects to the validated ``?next=`` or
                             /map/?panel=favourites.
   settings_view       GET  — the account area's one page, /account/settings/.
+  time_zone_view      POST — save, fill or decline the account's time zone
+                            (SNOW-1551): the settings select, and the sign-in
+                            notice's fetch() actions.
   delete_account      POST — HTMX: hard-delete the account and redirect to the
                             account-deleted page.
   account_deleted_view
@@ -94,6 +97,7 @@ from .forms import (
     PasswordSignInForm,
     RegisterForm,
     SnowdeskSetPasswordForm,
+    TimeZoneForm,
 )
 from .identity import user_identity
 from .logging_utils import mask_email
@@ -109,6 +113,7 @@ from .services.email import (
     send_password_reset_email,
     send_verification_email,
 )
+from .services.time_zone import account_zone, set_zone, valid_zone
 from .services.token import (
     SALT_ACCOUNT_ACCESS,
     SALT_EMAIL_VERIFICATION,
@@ -477,6 +482,11 @@ def register_view(request: HttpRequest) -> HttpResponse:
     if name and not account.display_name:
         account.display_name = name
         account.save(update_fields=["display_name", "updated_at"])
+    # SNOW-1551: the browser's zone, for a new account or an existing one
+    # with none saved. A saved zone is the person's choice; never overwrite.
+    browser_zone: str = form.cleaned_data.get("time_zone", "")
+    if browser_zone and not account.time_zone:
+        set_zone(account, browser_zone)
 
     if account.is_verified:
         # Already verified — nothing to verify, and sending an email would
@@ -1222,16 +1232,138 @@ def settings_view(request: HttpRequest) -> HttpResponse:
         return redirect("accounts:sign_in")
 
     account = _get_account(request)
+    context = _settings_context(request, account)
+    context["time_zone_saved"] = request.GET.get(_TIME_ZONE_SAVED_PARAMETER) == "1"
+    return render(request, "accounts/settings.html", context)
+
+
+def _settings_context(
+    request: HttpRequest,
+    account: Account | None,
+    time_zone_form: TimeZoneForm | None = None,
+) -> dict[str, Any]:
+    """Build the settings page's context, shared with ``time_zone_view``.
+
+    Args:
+        request: The incoming request, from a signed-in user.
+        account: The user's Account, or None for staff without one.
+        time_zone_form: A bound form to re-render with its errors, or None
+            for one showing the saved zone.
+
+    Returns:
+        The context ``accounts/settings.html`` renders.
+
+    """
     context: dict[str, Any] = {
         "account": account,
         "connected_apps": _connected_app_rows(request.user),
     }
+    # SNOW-1551: the time-zone row, for a user with an Account. Blank reads
+    # as Swiss time, which is what the account is treated as until it is set.
+    if account is not None:
+        context["time_zone_form"] = time_zone_form or TimeZoneForm(
+            initial={"time_zone": account_zone(account).key}
+        )
     # SNOW-939: the Alerts group, flag-gated and only for a user with an
     # Account profile (the preferences live on it).
     if account is not None and alert_views.alerts_enabled(request):
         context["alerts"] = alert_views.alert_settings_context(request, account)
         context["vapid_public_key"] = VAPID_PUBLIC_KEY
-    return render(request, "accounts/settings.html", context)
+    return context
+
+
+# SNOW-1551: the query parameter ``time_zone_view`` redirects back with, so the
+# settings row can confirm the save. A parameter and not a flash, for the
+# reason ``apps/trips/views.py``'s ``_CREATED_PARAMETER`` gives: nothing on
+# the site renders ``django.contrib.messages``.
+_TIME_ZONE_SAVED_PARAMETER = "time_zone_saved"
+
+# The header static/js/account_time_zone.js sends, which selects the
+# status-code contract over the redirect-and-render one.
+_FETCH_HEADER_VALUE = "fetch"
+
+_TIME_ZONE_ACTIONS = frozenset({"set", "auto", "decline"})
+
+
+def _time_zone_fetch(account: Account, action: str, name: str | None) -> HttpResponse:
+    """Apply one notice action and answer with the fetch contract's status.
+
+    Args:
+        account: The signed-in account.
+        action: ``set``, ``auto`` or ``decline``; anything else is a 400.
+        name: The posted zone; one ``valid_zone`` refuses is a 400.
+
+    Returns:
+        ``204`` on success (an ``auto`` over a saved zone changes nothing),
+        else ``400`` with neither field changed.
+
+    """
+    zone = valid_zone(name)
+    if action not in _TIME_ZONE_ACTIONS or zone is None:
+        return HttpResponse(status=400)
+    if action == "set" or (action == "auto" and not account.time_zone):
+        set_zone(account, zone)
+    elif action == "decline":
+        account.time_zone_declined = zone
+        account.save(update_fields=["time_zone_declined", "updated_at"])
+    return HttpResponse(status=204)
+
+
+@require_POST
+def time_zone_view(request: HttpRequest) -> HttpResponse:
+    """
+    Save, fill or decline the signed-in account's time zone (SNOW-1551).
+
+    Takes ``action`` (``set``, ``auto`` or ``decline``) and ``time_zone``.
+    ``set`` saves the zone and clears any decline; ``auto`` saves it only
+    when none is saved; ``decline`` records the zone the reader chose to
+    keep theirs over, so the sign-in notice is not offered for it again.
+    Invalid input changes neither field.
+
+    Two contracts, chosen by the ``X-Requested-With: fetch`` header:
+
+    - **fetch** (the notice, ``static/js/account_time_zone.js``): ``204`` on
+      success, including an ``auto`` that finds a zone already saved;
+      ``400`` for an invalid zone or a missing or unknown action.
+    - **form** (the settings select, ``action=set``): a redirect to settings
+      confirming the save, or the settings page re-rendered with the form's
+      error and a ``400``.
+
+    Anonymous requests redirect to sign-in; a signed-in user with no Account
+    (staff) gets a ``400``, as there is nowhere to save a zone.
+
+    Args:
+        request: Incoming HTTP request.
+
+    Returns:
+        ``204``, a redirect, or a ``400`` response.
+
+    """
+    if not request.user.is_authenticated:
+        return redirect("accounts:sign_in")
+    account = _get_account(request)
+    if account is None:
+        return HttpResponse(status=400)
+
+    action = request.POST.get("action", "")
+    if request.headers.get("X-Requested-With") == _FETCH_HEADER_VALUE:
+        return _time_zone_fetch(account, action, request.POST.get("time_zone"))
+
+    form = TimeZoneForm(request.POST)
+    if action == "set" and form.is_valid():
+        set_zone(account, form.cleaned_data["time_zone"])
+        return redirect(
+            f"{reverse('accounts:settings')}?{_TIME_ZONE_SAVED_PARAMETER}=1"
+        )
+    if action != "set":
+        form.is_valid()
+        form.add_error(None, _lazy("That change could not be saved."))
+    return render(
+        request,
+        "accounts/settings.html",
+        _settings_context(request, account, time_zone_form=form),
+        status=400,
+    )
 
 
 def _connected_app_rows(user: UserType) -> list[dict[str, object]]:

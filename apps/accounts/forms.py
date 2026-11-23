@@ -5,16 +5,21 @@ Provides forms used in the account flow:
   - EmailForm: captures an email address for the standalone manage page
     (unauthenticated entry point).
   - RegisterForm: captures an email address (required) and an optional
-    display name for the standalone registration page (SNOW-430).
+    display name for the standalone registration page (SNOW-430), plus the
+    browser's time zone in a hidden field (SNOW-1551).
   - SnowdeskSetPasswordForm: Django's SetPasswordForm restyled with the
     account design tokens, for the credential-setup card (SNOW-431).
   - PasswordSignInForm: email + password for the password sign-in path
     (SNOW-431).
+  - TimeZoneForm: the settings page's time-zone select, every IANA zone
+    grouped by area (SNOW-1551).
 """
 
 from django import forms
 from django.contrib.auth.forms import SetPasswordForm
+from django.utils.translation import gettext_lazy as _
 
+from apps.accounts.services.time_zone import valid_zone, zone_groups
 from apps.public.templatetags.components import input_classes
 
 # Tailwind classes for the text inputs used across the account forms.
@@ -55,10 +60,25 @@ class RegisterForm(forms.Form):
         ),
     )
 
+    # SNOW-1551: filled by static/js/account_time_zone.js from the browser's
+    # Intl zone. Never asked of the person, so it can never fail the form.
+    time_zone = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={"data-browser-time-zone": ""}),
+    )
+
     def clean_email(self) -> str:
         """Normalise the email address to lowercase with whitespace stripped."""
         email: str = self.cleaned_data["email"]
         return email.lower().strip()
+
+    def clean_time_zone(self) -> str:
+        """Return the browser's zone when it is a known one, else ``""``.
+
+        Missing (no JavaScript) or invalid input is not an error: the
+        account is then treated as Swiss time and filled on a later visit.
+        """
+        return valid_zone(self.cleaned_data.get("time_zone")) or ""
 
     def clean_name(self) -> str:
         """Strip surrounding whitespace from the optional display name."""
@@ -157,3 +177,26 @@ class EmailForm(forms.Form):
         """Normalise the email address to lowercase with whitespace stripped."""
         email: str = self.cleaned_data["email"]
         return email.lower().strip()
+
+
+class TimeZoneForm(forms.Form):
+    """The settings page's time-zone select (SNOW-1551).
+
+    Every zone ``zoneinfo`` knows, as ``<optgroup>``s by area and labelled
+    by ``zone_label`` — no curated subset, so an unusual zone can be picked
+    and is shown selected once saved.
+    """
+
+    time_zone = forms.ChoiceField(
+        choices=zone_groups,
+        widget=forms.Select(attrs={"class": _INPUT_CLASSES}),
+    )
+
+    def clean_time_zone(self) -> str:
+        """Return the chosen zone, or raise when it is not a known one."""
+        zone = valid_zone(self.cleaned_data.get("time_zone"))
+        if zone is None:
+            raise forms.ValidationError(
+                _("Choose a time zone from the list."), code="invalid_time_zone"
+            )
+        return zone

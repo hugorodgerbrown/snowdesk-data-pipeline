@@ -12,6 +12,8 @@ This half is everything the user can change about the account itself:
     that starts the re-verification flow.
   - Passkeys — registered platform passkeys with delete buttons, and an
     "add passkey" button.
+  - Time zone (SNOW-1551) — the clock Snowdesk emails name times in, picked
+    from every zone zoneinfo knows; posts to accounts:time_zone.
   - Sign out (SNOW-616) — also in the nav disclosure; kept here because it
     is the control someone goes looking for on a borrowed device.
   - Theme — the three-way light/dark/system preference. Browser-local,
@@ -177,6 +179,56 @@ because the repository is the authority and the mock is a drawing:
                         {% url 'accounts:change_email' as change_email_href %}
                         {% include "includes/_button.html" with label=change_email_label href=change_email_href variant="ghost" size="compact" extra_classes="self-start whitespace-nowrap" %}
                     </div>
+
+                    {% comment %}
+                        SNOW-1551: Time zone — the clock Snowdesk emails name
+                        times in. Set from the browser at sign-up; changed
+                        here from every zone zoneinfo knows, grouped by area
+                        (TimeZoneForm). A plain form POST to
+                        accounts:time_zone, which redirects back with
+                        ?time_zone_saved=1 or re-renders this page with the
+                        error. Only for a user with an Account, where the
+                        zone is stored.
+                    {% endcomment %}
+                    {% if time_zone_form %}
+                        <form
+                            method="post"
+                            action="{% url 'accounts:time_zone' %}"
+                            class="flex flex-col gap-3 p-4"
+                            data-testid="settings-time-zone"
+                        >
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="set">
+                            <div class="min-w-0">
+                                <h3 class="text-sm font-semibold text-text-1">
+                                    <label
+                                        for="{{ time_zone_form.time_zone.id_for_label }}"
+                                    >{% trans "Time zone" %}</label>
+                                </h3>
+                                <p class="text-sm text-text-2">
+                                    {% trans "Times in Snowdesk emails are shown in this zone." %}
+                                </p>
+                            </div>
+                            {{ time_zone_form.time_zone }}
+                            {% if time_zone_form.errors %}
+                                <ul class="space-y-0.5">
+                                    {% for error in time_zone_form.non_field_errors %}
+                                        <li class="text-xs text-form-error">{{ error }}</li>
+                                    {% endfor %}
+                                    {% for error in time_zone_form.time_zone.errors %}
+                                        <li class="text-xs text-form-error">{{ error }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                            {% if time_zone_saved %}
+                                <p class="text-sm text-text-2" role="status" data-testid="time-zone-saved">
+                                    {% trans "Time zone saved." %}
+                                </p>
+                            {% endif %}
+                            {% trans "Save time zone" as save_time_zone_label %}
+                            {% include "includes/_button.html" with label=save_time_zone_label variant="ghost" size="compact" button_type="submit" extra_classes="self-start whitespace-nowrap" %}
+                        </form>
+                    {% endif %}
 
                     {% comment %}
                         Passkeys section — lists registered platform passkeys
