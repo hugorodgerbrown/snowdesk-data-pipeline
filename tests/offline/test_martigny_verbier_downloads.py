@@ -47,24 +47,6 @@ from tests.offline.fuzz import OfflineSubject
 # Every rollout flag that changes the map page, on for everyone.
 _FLAGS = ("map_beyond_switzerland", "map_3d", "map_modes", "route_drawing")
 
-# Ask for the update, apply it, and wait until the new worker is active —
-# the same steps test_update_keeps_downloaded_content.py takes. The deadline
-# is longer here: the map tops up its shared base layer as it boots, and the
-# old worker finishes that warm before the new one can take over.
-_APPLY_UPDATE_JS = """async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    await registration.update();
-    const next = registration.installing || registration.waiting;
-    if (!next) return 'no new worker';
-    const deadline = Date.now() + 180000;
-    while (next.state !== 'activated' && Date.now() < deadline) {
-        if (next.state === 'installed') next.postMessage({ type: 'SKIP_WAITING' });
-        if (next.state === 'redundant') return 'redundant';
-        await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    return next.state;
-}"""
-
 
 @pytest.fixture()
 def subject(django_db_blocker: Any, _load_offline_dataset: None) -> OfflineSubject:
@@ -135,8 +117,7 @@ def test_a_region_downloads_after_a_worker_update(
         "apps.public.context_processors",
     ):
         monkeypatch.setattr(f"{module}.served_cache_version", lambda: new)
-    state = page.evaluate(_APPLY_UPDATE_JS)
-    assert state == "activated", f"The {new} worker ended {state!r}, not activated."
+    offline_map_page.apply_worker_update(new)
     page.reload()
     page.wait_for_load_state("load")
     page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=20_000)
