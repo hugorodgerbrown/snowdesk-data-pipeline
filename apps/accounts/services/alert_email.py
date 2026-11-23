@@ -270,7 +270,9 @@ def send_alert_email(
         }
     reply_to = settings.ALERTS_REPLY_TO_EMAIL
     message = EmailMultiAlternatives(
-        subject=(subject or title) if rows else title,
+        # A place's label is the person's own text: one line, so a newline
+        # in a favourite's name can't make the header invalid.
+        subject=" ".join(((subject or title) if rows else title).split()),
         body=render_to_string("accounts/emails/bulletin_alert.txt", context),
         from_email=settings.ALERTS_FROM_EMAIL,
         to=[email],

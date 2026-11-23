@@ -212,6 +212,21 @@ class TestTheEmailNamesEachPlace:
         )
         assert "display: none" in html_of(message)
 
+    def test_a_label_with_a_newline_keeps_the_subject_on_one_line(self) -> None:
+        """A favourite's name is the person's text; the header stays valid."""
+        message = send_new(
+            AccountFactory.create(), subject="Monday's avalanche bulletin: Hut\nA"
+        )
+        assert message.subject == "Monday's avalanche bulletin: Hut A"
+
+    def test_a_label_is_escaped_in_the_html(self) -> None:
+        """Markup in a place's name renders as text, never as HTML."""
+        rows = two_rows()
+        rows[0] = {**rows[0], "label": '<b>Hut</b> & "Co"'}
+        html = html_of(send_new(AccountFactory.create(), rows=rows))
+        assert "<b>Hut</b>" not in html
+        assert "&lt;b&gt;Hut&lt;/b&gt; &amp;" in html
+
     def test_wordmark_and_mark(self, settings: Any) -> None:
         """The Snowdesk name and the app icon, by an absolute URL."""
         settings.SITE_BASE_URL = "https://snowdesk.example"
