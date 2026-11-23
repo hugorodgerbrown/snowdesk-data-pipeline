@@ -456,6 +456,38 @@ describe('the selected leg', () => {
   });
 });
 
+describe('the legs from the keyboard', () => {
+  it('steps leg by leg, skipping stops, and starts at either end', () => {
+    const rows = recordedRows();
+    expect(core.stepLeg(rows, null, 1)).toBe(rows[0]);
+    expect(core.stepLeg(rows, null, -1)).toBe(rows[2]);
+    expect(core.stepLeg(rows, rows[0], 1)).toBe(rows[1]);
+    expect(core.stepLeg(rows, rows[2], 1)).toBe(rows[2]);
+    expect(core.stepLeg(rows, rows[1], -1)).toBe(rows[0]);
+    expect(core.stepLeg([], null, 1)).toBeNull();
+  });
+
+  it('makes the lane focusable, steps on the arrows and clears on Escape', () => {
+    const rows = recordedRows();
+    const lane = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const seen = [];
+    const selection = core.createLegSelection((row) => seen.push(row));
+    const unbind = core.bindProfileKeys(lane, rows, selection, 'Elevation profile');
+    const press = (key) => lane.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+
+    expect(lane.getAttribute('tabindex')).toBe('0');
+    expect(lane.getAttribute('aria-label')).toBe('Elevation profile');
+    press('ArrowRight');
+    press('ArrowRight');
+    press('ArrowLeft');
+    press('Escape');
+    unbind();
+    press('ArrowRight');
+
+    expect(seen).toEqual([rows[0], rows[1], rows[0], null]);
+  });
+});
+
 describe('Download GPX', () => {
   it('saves the file the browser holds under its own name', () => {
     const created = vi.fn(() => 'blob:route');

@@ -42,7 +42,9 @@
  * tap on the selected leg clears it. A selection is highlighted on both
  * (`highlightRow`: its `point_from`..`point_to` stretch of the line, and a
  * band over its `from`..`to` segments) and its card is shown under the
- * profile (`showLegCard`). The camera never moves.
+ * profile (`showLegCard`). The camera never moves. From the keyboard the
+ * profile takes focus and the arrow keys move leg by leg
+ * (`bindProfileKeys`); Escape clears.
  *
  * ## Exports (frozen `self.pwaExplorerCore`)
  *
@@ -66,6 +68,8 @@
  *   createLegSelection(onChange) → the one selected leg
  *   showLegCard(root, index)     → shows a leg's card, or the hint
  *   bindProfilePick(view, lane, onIndex) → a tap on the profile
+ *   stepLeg(rows, current, step) → the leg the arrow keys move to
+ *   bindProfileKeys(lane, rows, selection, label) → the keyboard's way to the legs
  *   saveFile(file, doc)          → saves the file the browser holds
  */
 
@@ -555,6 +559,56 @@
   }
 
   /**
+   * The leg the arrow keys move to from the selected one: the next lift,
+   * climb or descent for `+1`, the previous for `-1`, the first or last
+   * when none is selected. Stops are skipped.
+   *
+   * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
+   * @param {?Object<string, any>} current The selected row, or null.
+   * @param {number} step +1 or -1.
+   * @returns {?Object<string, any>} The row to select, or null with no legs.
+   */
+  function stepLeg(rows, current, step) {
+    const legs = rows.filter((row) => row && row.kind !== 'stop');
+    if (!legs.length) return null;
+    const at = current ? legs.indexOf(current) : -1;
+    if (at === -1) return step > 0 ? legs[0] : legs[legs.length - 1];
+    return legs[Math.min(legs.length - 1, Math.max(0, at + step))];
+  }
+
+  /**
+   * Make the profile's lane the keyboard's way to the legs: it takes
+   * focus, the arrow keys move the selection leg by leg, and Escape
+   * clears it. The leg's card is announced as it changes.
+   *
+   * @param {Element} lane The profile view's lane.
+   * @param {Array<Object<string, any>>} rows The payload's `breakdown`.
+   * @param {{select: function(?Object<string, any>): void, clear: function(): void, current: function(): ?Object<string, any>}} selection
+   * @param {string} label The lane's accessible name, from the page's strings.
+   * @returns {function(): void} Unbinds the lane.
+   */
+  function bindProfileKeys(lane, rows, selection, label) {
+    lane.setAttribute('tabindex', '0');
+    if (label) lane.setAttribute('aria-label', label);
+    /** @param {Event} event */
+    function onKey(event) {
+      const key = /** @type {KeyboardEvent} */ (event).key;
+      if (key === 'Escape') {
+        selection.clear();
+        return;
+      }
+      const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1
+        : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const next = stepLeg(rows, selection.current(), step);
+      if (next && next !== selection.current()) selection.select(next);
+    }
+    lane.addEventListener('keydown', onKey);
+    return () => lane.removeEventListener('keydown', onKey);
+  }
+
+  /**
    * Save a file the browser holds, under its own name. Nothing is sent:
    * the link points at an object URL, released once it is followed.
    *
@@ -601,6 +655,8 @@
     createLegSelection: createLegSelection,
     showLegCard: showLegCard,
     bindProfilePick: bindProfilePick,
+    stepLeg: stepLeg,
+    bindProfileKeys: bindProfileKeys,
     saveFile: saveFile,
   });
 })();

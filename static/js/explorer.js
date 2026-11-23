@@ -56,6 +56,8 @@
  * `legAtLineSegment`); a tap on it again, or on its card's ×, clears it. The
  * selection is highlighted on the map and the profile (`highlightRow`) and
  * its card shown under the profile (`showLegCard`). The camera never moves.
+ * From the keyboard, the profile takes focus and the arrow keys step
+ * through the legs (`bindProfileKeys`).
  *
  * ## Download GPX
  *
@@ -78,6 +80,7 @@
     'drop-over': 'Drop it to see it on the map',
     'drop-busy': 'Reading your file…',
     'map-failed': "The map couldn't be loaded. The profile below is unaffected.",
+    'legs-keys': 'Elevation profile. Use the arrow keys to move from leg to leg.',
   });
 
   var PROFILE_STRINGS = self.pwaStrings.read('route-profile-strings-template', {
@@ -203,6 +206,7 @@
         var row = core.legAtSegment(rows, index);
         if (row) selection.select(row);
       }));
+      teardown.push(core.bindProfileKeys(view.lane, rows, selection, STRINGS['legs-keys']));
     }
     if (cards) {
       var onClear = function (event) {

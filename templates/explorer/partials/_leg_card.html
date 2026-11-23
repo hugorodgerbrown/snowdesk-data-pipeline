@@ -23,7 +23,12 @@ Context:
     index : int — its place in the payload's ``breakdown``.
     shown : bool — render it visible; the component library's only.
 {% endcomment %}
-<div class="flex items-start gap-3" data-leg-card="{{ index }}" data-testid="explorer-leg-card"{% if not shown %} hidden{% endif %}>
+<div
+    class="flex items-start gap-3"
+    data-leg-card="{{ index }}"
+    data-testid="explorer-leg-card"
+    {% if not shown %}hidden{% endif %}
+>
     <span
         class="mt-0.5 h-10 w-1.5 shrink-0 rounded-pill {% if row.kind == 'lift' %}bg-route-lift{% elif row.kind == 'climb' %}bg-route-rail-climb{% else %}bg-route-rail-descent{% endif %}"
         aria-hidden="true"
