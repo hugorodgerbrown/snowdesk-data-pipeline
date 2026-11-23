@@ -846,12 +846,12 @@ class TestClaimAndSettle:
         assert alert_ids == [davos.pk]
         assert delivered.message is not None
         assert [p.label for p in delivered.message.places] == ["Davos"]
-        # The row stores the push copy; the email keeps the cold copy until
-        # SNOW-1552 (SNOW-1550).
+        # The row stores the push copy; the email's heading is the push's
+        # title and its body who released it (SNOW-1552).
         assert davos.title == push["title"] == delivered.message.title
         assert push["body"].startswith("Davos · ")
-        assert title == "New avalanche bulletin"
-        assert body.startswith("Bulletin") and "Davos" not in body
+        assert title == push["title"]
+        assert body == "SLF"
         held.refresh_from_db()
         assert held.outcome == BulletinAlert.Outcome.PENDING and held.title == ""
 
