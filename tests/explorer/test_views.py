@@ -123,6 +123,37 @@ class TestLanding:
         assert response.status_code == 200
         assert 'data-testid="explorer-drop-zone"' in response.content.decode()
 
+    def test_the_card_sits_over_a_backdrop(self, explorer: Client) -> None:
+        """A blurred map behind a narrow card with its heading, at rest."""
+        html = explorer.get("/").content.decode()
+
+        main = re.search(r"<main([^>]*)>", html, re.DOTALL)
+        assert main is not None
+        assert 'data-explorer-state="landing"' in main.group(1)
+        backdrop = re.search(
+            r'<div([^>]*)data-testid="explorer-backdrop"', html, re.DOTALL
+        )
+        assert backdrop is not None
+        assert 'aria-hidden="true"' in backdrop.group(1)
+        assert "pointer-events-none" in backdrop.group(1)
+        assert "data-explorer-backdrop" in html
+        assert re.search(r"<h1[^>]*>\s*See your ski day on the Alps map\s*</h1>", html)
+        assert "max-w-md" in html
+        assert "Choose a file" in html
+
+    def test_the_backdrop_and_heading_go_with_a_result(self, explorer: Client) -> None:
+        """explorer.js's result state hides both (group-data variants)."""
+        html = explorer.get("/").content.decode()
+
+        backdrop = re.search(
+            r'<div([^>]*)data-testid="explorer-backdrop"', html, re.DOTALL
+        )
+        assert backdrop is not None
+        assert "group-data-[explorer-state=result]:hidden" in backdrop.group(1)
+        heading = html.index("See your ski day on the Alps map")
+        wrapper = html.rindex("<div", 0, heading)
+        assert "group-data-[explorer-state=result]:hidden" in html[wrapper:heading]
+
     def test_title_and_share_card(self, explorer: Client) -> None:
         """The title and the share card read "GPX Explorer by Snowdesk"."""
         html = explorer.get("/").content.decode()

@@ -33,6 +33,13 @@
  * (`map_beyond_switzerland.js`'s attach, with the page's
  * `[data-explorer]` carrying the same data-* URLs as /map/'s #map).
  *
+ * ## The backdrop
+ *
+ * Before any file is drawn, the landing's card sits over the same
+ * basemap, still and blurred, at Verbier (`backdropOptions`). The first
+ * drawn result removes it and sets `data-explorer-state="result"` on the
+ * page, which lays the result out above the card instead.
+ *
  * ## 3D and the compass (SNOW-1543)
  *
  * The result renders /map/'s 3D | 2D switch and compass hidden; each map
@@ -70,7 +77,7 @@
   // Server-translated copy (templates/explorer/_strings.html); the
   // literals are the English fallback.
   var STRINGS = self.pwaStrings.read('explorer-strings-template', {
-    'drop-idle': 'Drop a GPX file here, or choose one',
+    'drop-idle': 'Drop a GPX file here',
     'drop-over': 'Drop it to see it on the map',
     'drop-busy': 'Reading your file…',
     'map-failed': "The map couldn't be loaded. The profile below is unaffected.",
@@ -86,6 +93,8 @@
   var currentMap = null;
   /** The last result's cursor subscription and event listener. */
   var teardown = [];
+  /** The landing's blurred backdrop map, until a result replaces it. */
+  var backdropMap = null;
 
   /**
    * Bind the drop zone's drag-and-drop and its label.
@@ -197,6 +206,50 @@
   }
 
   /**
+   * Resolve Snowdesk's default basemap's style, from the page's catalogue.
+   *
+   * @param {?Element} root The page's `[data-explorer]` element.
+   * @returns {Promise<string|Object>} The style, or its URL, or ''.
+   */
+  async function resolveStyle(root) {
+    var styleCore = self.pwaBasemapStyleCore;
+    var basemap = styleCore && styleCore.resolveBasemap(
+      null,
+      core.readPayload(document, 'trip-basemaps'),
+      (root && root.getAttribute('data-default-basemap-key')) || '',
+    );
+    if (!basemap) return '';
+    try {
+      return await styleCore.resolveStyle(basemap.key, basemap.url);
+    } catch (_err) {
+      return basemap.url;
+    }
+  }
+
+  /**
+   * Draw the landing's still, blurred map behind the card. Without
+   * MapLibre or a style the backdrop stays the page's plain background.
+   *
+   * @param {HTMLElement} container The `[data-explorer-backdrop]` element.
+   */
+  async function drawBackdrop(container) {
+    if (typeof maplibregl === 'undefined') return;
+    var style = await resolveStyle(document.querySelector('[data-explorer]'));
+    if (!style || document.querySelector('[data-explorer][data-explorer-state="result"]')) return;
+    backdropMap = new maplibregl.Map(core.backdropOptions(container, style));
+  }
+
+  /** Lay the page out for a drawn result, dropping the backdrop. */
+  function showResultLayout() {
+    var root = document.querySelector('[data-explorer]');
+    if (root) root.setAttribute('data-explorer-state', 'result');
+    if (backdropMap) {
+      backdropMap.remove();
+      backdropMap = null;
+    }
+  }
+
+  /**
    * Draw the map, once its style resolves.
    *
    * @param {HTMLElement} container The `[data-explorer-map]` element.
@@ -208,20 +261,7 @@
       return;
     }
     var root = document.querySelector('[data-explorer]');
-    var styleCore = self.pwaBasemapStyleCore;
-    var basemap = styleCore && styleCore.resolveBasemap(
-      null,
-      core.readPayload(document, 'trip-basemaps'),
-      (root && root.getAttribute('data-default-basemap-key')) || '',
-    );
-    var style = basemap ? basemap.url : '';
-    if (basemap && styleCore) {
-      try {
-        style = await styleCore.resolveStyle(basemap.key, basemap.url);
-      } catch (_err) {
-        style = basemap.url;
-      }
-    }
+    var style = await resolveStyle(root);
     var feature = payload.route;
     var map = new maplibregl.Map({
       container: container,
@@ -306,6 +346,7 @@
     clearResult();
     var payload = core.readPayload(document, 'explorer-payload');
     if (!payload || !payload.route) return;
+    showResultLayout();
     var profile = document.querySelector('[data-explorer-profile]');
     var name = document.querySelector('[data-testid="explorer-route-name"]');
     var view = profile
@@ -320,6 +361,8 @@
   function init() {
     var form = document.querySelector('[data-explorer-form]');
     if (form) bindDropZone(/** @type {HTMLFormElement} */ (form));
+    var backdrop = document.querySelector('[data-explorer-backdrop]');
+    if (backdrop) drawBackdrop(/** @type {HTMLElement} */ (backdrop));
     var result = document.querySelector('[data-explorer-result]');
     if (result) {
       result.addEventListener('htmx:beforeSwap', allowErrorSwap);

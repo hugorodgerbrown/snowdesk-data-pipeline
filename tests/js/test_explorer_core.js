@@ -112,6 +112,27 @@ function legCoreLayers() {
   return layers.filter((layer) => /-leg-(climb|descent)$/.test(layer.id));
 }
 
+describe('the landing\'s backdrop', () => {
+  it('is a still view over Verbier', () => {
+    const container = document.createElement('div');
+    const options = core.backdropOptions(container, 'https://tiles.example/style.json');
+
+    expect(options.container).toBe(container);
+    expect(options.style).toBe('https://tiles.example/style.json');
+    expect(options.center).toEqual([7.2286, 46.0963]);
+    expect(options.zoom).toBe(12.2);
+    expect(options.interactive).toBe(false);
+    expect(options.keyboard).toBe(false);
+  });
+
+  it('hands out a copy of the centre, never the frozen one', () => {
+    const options = core.backdropOptions(document.createElement('div'), {});
+
+    options.center[0] = 0;
+    expect(core.BACKDROP_VIEW.center[0]).toBe(7.2286);
+  });
+});
+
 describe('the drop zone', () => {
   it('lights while a file is over it and goes back when it leaves', () => {
     expect(core.nextDropState('idle', 'dragenter')).toBe('over');
