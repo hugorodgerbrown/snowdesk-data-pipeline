@@ -1,0 +1,183 @@
+"""
+tests/explorer/test_legs.py — the explorer's cut of a day into legs.
+
+``apps.explorer.services.legs.simplify`` folds the stops in, joins like
+with like, and joins a climb or descent of under 50 m to its neighbour.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from apps.explorer.services.legs import MIN_LEG_HEIGHT_M, simplify
+
+
+def _rows(*specs: tuple[Any, ...]) -> list[dict[str, Any]]:
+    """Return breakdown rows, one per (kind, ascent, descent, seconds) spec.
+
+    Each row is 10 segments, 10 vertices and 100 m long, laid end to end,
+    with moving time equal to its time; a stop takes no segments.
+
+    Args:
+        *specs: (kind, ascent_m, descent_m, duration_s) per row.
+
+    Returns:
+        The rows, in order.
+
+    """
+    rows = []
+    at = 0
+    for kind, ascent, descent, seconds in specs:
+        length = 0 if kind == "stop" else 10
+        row = {
+            "kind": kind,
+            "from": at,
+            "to": at + max(length - 1, 0),
+            "point_from": at,
+            "point_to": at + length,
+            "from_m": at * 10.0,
+            "to_m": (at + length) * 10.0,
+            "distance_m": length * 10.0,
+            "ascent_m": float(ascent),
+            "descent_m": float(descent),
+            "ele_from": 2000.0,
+            "ele_to": 2000.0 + ascent - descent,
+            "duration_s": float(seconds),
+            "moving_s": None if kind in ("stop", "lift") else float(seconds),
+            "lift_kind": "gondola" if kind == "lift" else None,
+        }
+        if kind == "stop":
+            row.update({"lon": 7.0, "lat": 46.0, "along_m": at * 10.0})
+        rows.append(row)
+        at += length
+    return rows
+
+
+def _kinds(rows: list[dict[str, Any]]) -> list[str]:
+    """Return each row's kind, in order.
+
+    Args:
+        rows: Legs.
+
+    Returns:
+        Their kinds.
+
+    """
+    return [row["kind"] for row in rows]
+
+
+class TestSimplify:
+    """``simplify``: the breakdown as a reader would cut it."""
+
+    def test_a_stop_folds_into_the_leg_before_it(self) -> None:
+        """Its time joins as standing time, not moving time."""
+        legs = simplify(
+            _rows(("descent", 0, 300, 600), ("stop", 0, 0, 900), ("lift", 400, 0, 420))
+        )
+
+        assert _kinds(legs) == ["descent", "lift"]
+        assert legs[0]["duration_s"] == 1500
+        assert legs[0]["moving_s"] == 600
+        assert "lon" not in legs[0]
+
+    def test_a_stop_that_opens_the_day_folds_into_the_first_leg(self) -> None:
+        """There is no leg before it."""
+        legs = simplify(_rows(("stop", 0, 0, 300), ("descent", 0, 300, 600)))
+
+        assert _kinds(legs) == ["descent"]
+        assert legs[0]["duration_s"] == 900
+
+    def test_a_descent_split_by_a_stop_is_one_leg(self) -> None:
+        """Like joins like once the stop is gone, end to end."""
+        legs = simplify(
+            _rows(
+                ("descent", 0, 200, 300),
+                ("stop", 0, 0, 600),
+                ("descent", 5, 250, 400),
+            )
+        )
+
+        assert _kinds(legs) == ["descent"]
+        leg = legs[0]
+        assert (leg["from"], leg["to"]) == (0, 19)
+        assert (leg["point_from"], leg["point_to"]) == (0, 20)
+        assert leg["distance_m"] == 200
+        assert (leg["ascent_m"], leg["descent_m"]) == (5, 450)
+        assert (leg["duration_s"], leg["moving_s"]) == (1300, 700)
+        assert leg["ele_to"] == 2000 + 5 - 250
+
+    def test_two_lifts_side_by_side_stay_two(self) -> None:
+        """They are two rides."""
+        legs = simplify(_rows(("lift", 300, 0, 400), ("lift", 500, 0, 500)))
+
+        assert _kinds(legs) == ["lift", "lift"]
+
+    def test_a_small_climb_inside_a_descent_is_not_a_leg(self) -> None:
+        """The run either side of it joins up through it."""
+        legs = simplify(
+            _rows(
+                ("descent", 0, 400, 600),
+                ("climb", 2, 0, 60),
+                ("descent", 0, 300, 500),
+            )
+        )
+
+        assert _kinds(legs) == ["descent"]
+        assert legs[0]["descent_m"] == 700
+        assert legs[0]["ascent_m"] == 2
+
+    def test_a_small_climb_between_lifts_joins_the_lift_before(self) -> None:
+        """The walk from one lift to the next: no climb or descent beside it."""
+        legs = simplify(
+            _rows(("lift", 300, 0, 400), ("climb", 10, 0, 120), ("lift", 500, 0, 500))
+        )
+
+        assert _kinds(legs) == ["lift", "lift"]
+        assert legs[0]["ascent_m"] == 310
+        assert legs[0]["lift_kind"] == "gondola"
+
+    def test_a_small_leg_that_opens_the_day_joins_the_next(self) -> None:
+        """There is no leg before it."""
+        legs = simplify(_rows(("climb", 5, 0, 60), ("lift", 300, 0, 400)))
+
+        assert _kinds(legs) == ["lift"]
+        assert legs[0]["from"] == 0
+
+    def test_a_climb_of_the_minimum_height_is_a_leg(self) -> None:
+        """50 m up is enough to stand alone."""
+        legs = simplify(
+            _rows(
+                ("descent", 0, 400, 600),
+                ("climb", MIN_LEG_HEIGHT_M, 0, 900),
+                ("descent", 0, 300, 500),
+            )
+        )
+
+        assert _kinds(legs) == ["descent", "climb", "descent"]
+
+    def test_a_joined_pair_goes_the_way_it_went_further(self) -> None:
+        """A small descent and a small climb make a climb when up wins."""
+        legs = simplify(_rows(("descent", 0, 30, 60), ("climb", 45, 0, 300)))
+
+        assert _kinds(legs) == ["climb"]
+
+    def test_a_lone_small_leg_stays(self) -> None:
+        """A day of one small climb still has a leg to show."""
+        legs = simplify(_rows(("climb", 10, 0, 300)))
+
+        assert _kinds(legs) == ["climb"]
+
+    def test_an_untimed_day_keeps_no_time(self) -> None:
+        """Unknown times stay unknown when rows join."""
+        rows = _rows(("descent", 0, 200, 0), ("descent", 0, 200, 0))
+        for row in rows:
+            row["duration_s"] = row["moving_s"] = None
+
+        legs = simplify(rows)
+
+        assert legs[0]["duration_s"] is None
+        assert legs[0]["moving_s"] is None
+
+    def test_an_empty_day_has_no_legs(self) -> None:
+        """Nothing in, nothing out."""
+        assert simplify([]) == []

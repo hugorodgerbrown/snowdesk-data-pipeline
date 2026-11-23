@@ -25,6 +25,7 @@ from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
 from freezegun import freeze_time
@@ -877,23 +878,21 @@ class TestLegCards:
     def test_every_leg_has_a_hidden_card_indexed_into_the_payload(
         self, explorer: Client
     ) -> None:
-        """One card per lift, climb and descent, none for a stop."""
+        """One card per leg: the payload's breakdown holds legs only."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
         payload = _payload(html)
 
         indices = [int(i) for i in re.findall(r'data-leg-card="(\d+)"', html)]
-        expected = [
-            i for i, row in enumerate(payload["breakdown"]) if row["kind"] != "stop"
-        ]
-        assert indices == expected
-        assert any(row["kind"] == "stop" for row in payload["breakdown"])
+        assert indices == list(range(len(payload["breakdown"])))
+        assert all(row["kind"] != "stop" for row in payload["breakdown"])
         cards = re.findall(r'<div[^>]*data-leg-card="\d+"[^>]*>', html)
         assert all(" hidden" in card for card in cards)
         assert 'data-testid="explorer-leg-hint"' in html
 
     def test_the_first_descent_reads_as_the_mockup(self, explorer: Client) -> None:
-        """The card reads 'Descent 1 · 466 m' over '2.7 km · 6 min · 27 km/h'."""
+        """The card reads 'Leg 1 · Descent · 472 m' over 'km · time · km/h'."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        row = analyse_gpx(views.EXAMPLE_GPX.read_bytes()).breakdown[0]
 
         card = re.search(
             r'data-leg-card="0"(.*?)data-action="clear-leg"', html, re.DOTALL
@@ -906,8 +905,13 @@ class TestLegCards:
             r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
         )
         assert title is not None and meta is not None
-        assert " ".join(title.group(1).split()) == "Descent 1 · 466 m"
-        assert " ".join(meta.group(1).split()) == "2.7 km · 6 min · 27 km/h"
+        assert " ".join(title.group(1).split()) == (
+            f"Leg 1 · Descent · {round(row['descent_m']):,} m"
+        )
+        assert re.fullmatch(
+            rf"{row['distance_km']} km · \d+ min · {row['speed']:.0f} km/h",
+            " ".join(meta.group(1).split()),
+        )
 
     def test_a_lift_reads_its_gain_and_ride(self, explorer: Client) -> None:
         """A lift: its number, the height it gained, its distance and ride."""
@@ -920,31 +924,31 @@ class TestLegCards:
         )
         assert card is not None
         text = " ".join(re.sub(r"<[^>]+>", " ", card.group(1)).split())
-        assert f"Lift 1 · {round(row['ascent_m']):,} m" in text
+        assert f"Leg {row['number']} · Lift · {round(row['ascent_m']):,} m" in text
         assert "km/h" not in text and "m/h" not in text
 
-    def test_a_leg_with_length_but_no_time_shows_its_distance_alone(
-        self, explorer: Client
-    ) -> None:
-        """A stretch of drift inside a pause never reads "0h00m" or "0 min"."""
-        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
-        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
-        still = [
-            i
-            for i, row in analysis.legs
-            if row["kind"] in ("climb", "descent")
-            and row["distance_m"] > 0
-            and row["moving_hm"] is None
-        ]
-        assert still, "the Verbier day has a stretch with length but no time"
+    def test_a_leg_with_length_but_no_time_shows_its_distance_alone(self) -> None:
+        """A climb walked inside a pause has no moving time: no "0 min"."""
+        html = render_to_string(
+            "explorer/partials/_leg_card.html",
+            {
+                "index": 2,
+                "row": {
+                    "kind": "climb",
+                    "number": 3,
+                    "ascent_m": 94.0,
+                    "descent_m": 0.0,
+                    "distance_km": 0.7,
+                    "moving_hm": None,
+                    "duration_hm": None,
+                    "speed": None,
+                },
+            },
+        )
 
-        for index in still:
-            card = re.search(rf'data-leg-card="{index}"(.*?)</p>', html, re.DOTALL)
-            assert card is not None
-            meta = card.group(1).rsplit(">", 1)[-1]
-            assert re.fullmatch(r"[\d.]+ km", " ".join(meta.split()))
-        assert "0h00m" not in html
-        assert not re.search(r"(?<!\d)0 min", html)
+        meta = re.search(r'data-testid="explorer-leg-meta">(.*?)</p>', html, re.DOTALL)
+        assert meta is not None
+        assert " ".join(meta.group(1).split()) == "0.7 km"
 
     def test_an_untimed_file_has_climbs_and_descents_only(
         self, explorer: Client
@@ -952,7 +956,9 @@ class TestLegCards:
         """No times: climbs and descents, and their distance alone."""
         html = _post(explorer, {"gpx": _file()}).content.decode()
 
-        titles = re.findall(r'data-testid="explorer-leg-title">\s*(\w+)', html)
+        titles = re.findall(
+            r'data-testid="explorer-leg-title">\s*Leg \d+ · (\w+)', html
+        )
         assert titles and set(titles) <= {"Climb", "Descent"}
         assert (
             " min"

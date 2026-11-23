@@ -209,16 +209,13 @@ class TestDayBreakdown:
     def test_the_payload_rows_carry_the_highlight_indices(
         self, verbier_gpx: bytes
     ) -> None:
-        """Each wire row has its two index pairs; a stop its place too."""
+        """Each wire row has its two index pairs."""
         analysis = analyse_gpx(verbier_gpx)
 
         wire = analysis.payload["breakdown"]
         assert len(wire) == len(analysis.breakdown)
         for row in wire:
             assert {"kind", "from", "to", "point_from", "point_to"} <= set(row)
-        stop = next(row for row in wire if row["kind"] == "stop")
-        assert {"lon", "lat", "along_m"} <= set(stop)
-        assert "moving_s" not in stop
 
     def test_an_untimed_file_carries_no_timed_keys(self) -> None:
         """No times: no rides, no summary, rows from the legs with no time."""
@@ -235,28 +232,46 @@ class TestDayBreakdown:
         assert all(row["duration_s"] is None for row in analysis.breakdown)
         assert analysis.started_at is None
 
-    def test_each_leg_is_numbered_within_its_kind(self, verbier_gpx: bytes) -> None:
-        """Each leg is numbered within its kind; a stop has no number."""
+    def test_the_legs_are_numbered_through_the_day(self, verbier_gpx: bytes) -> None:
+        """One count, whatever the kind: Leg 1, Leg 2, Leg 3."""
         analysis = analyse_gpx(verbier_gpx)
 
-        for kind in ("lift", "climb", "descent"):
-            numbers = [
-                row["number"] for row in analysis.breakdown if row["kind"] == kind
-            ]
-            assert numbers == list(range(1, len(numbers) + 1))
-        stops = [row for row in analysis.breakdown if row["kind"] == "stop"]
-        assert stops and all(row["number"] is None for row in stops)
+        numbers = [row["number"] for row in analysis.breakdown]
+        assert numbers == list(range(1, len(analysis.breakdown) + 1))
 
-    def test_the_legs_are_every_row_but_the_stops(self, verbier_gpx: bytes) -> None:
+    def test_the_day_reads_as_lifts_and_runs(self, verbier_gpx: bytes) -> None:
+        """No stops, no climb or descent under 50 m, no two alike side by side."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        kinds = [row["kind"] for row in analysis.breakdown]
+        assert "stop" not in kinds
+        assert kinds.count("lift") == analysis.day["rides"]
+        for row in analysis.breakdown:
+            if row["kind"] == "climb":
+                assert row["ascent_m"] >= 50
+            elif row["kind"] == "descent":
+                assert row["descent_m"] >= 50
+        for first, second in zip(kinds, kinds[1:], strict=False):
+            assert first == "lift" or first != second
+
+    def test_the_legs_keep_the_days_figures(self, verbier_gpx: bytes) -> None:
+        """Joining rows moves no metre and no second."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        total_s = sum(row["duration_s"] for row in analysis.breakdown)
+        hours, minutes = divmod(round(total_s / 60), 60)
+        assert analysis.day["total_hm"] == {
+            "hours": str(hours),
+            "minutes": f"{minutes:02d}",
+        }
+
+    def test_the_legs_are_every_row(self, verbier_gpx: bytes) -> None:
         """Each with its place in the payload's breakdown."""
         analysis = analyse_gpx(verbier_gpx)
 
-        assert [row["kind"] for _, row in analysis.legs].count("stop") == 0
+        assert len(analysis.legs) == len(analysis.breakdown)
         for index, row in analysis.legs:
             assert analysis.breakdown[index] is row
-        assert len(analysis.legs) == sum(
-            1 for r in analysis.breakdown if r["kind"] != "stop"
-        )
         assert analysis.descents == sum(
             1 for r in analysis.breakdown if r["kind"] == "descent"
         )

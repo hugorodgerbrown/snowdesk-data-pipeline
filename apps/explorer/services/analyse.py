@@ -32,9 +32,10 @@ teal and a pause mark at each stop. The payload carries the rows, in the
 profile's segment indices and the map's vertex indices, for the
 breakdown's highlight.
 
-Each lift, climb and descent row is numbered within its kind
-("Descent 3"), the name the leg card under the profile gives it; stops
-are not numbered, since the page no longer marks them.
+The breakdown is then cut into legs
+(``apps.explorer.services.legs.simplify``): a stop folds into the leg it
+interrupts, like joins like, and a climb or descent of under 50 m joins
+its neighbour. Each leg is numbered in the day's order ("Leg 3").
 
 The track's bounds are then checked against the map's supported area
 (``apps.regions.services.basemap_tiles.SUPPORTED_AREA_BOUNDS``). A track
@@ -49,6 +50,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from apps.core.durations import split_hours_minutes
+from apps.explorer.services.legs import simplify
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
 from apps.routes.services.drawn import MAX_DRAWN_DISTANCE_M
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
@@ -120,15 +122,13 @@ class Analysis:
 
     @property
     def legs(self) -> list[tuple[int, dict[str, Any]]]:
-        """Return the rows a visitor can select, each with its payload index.
+        """Return the legs a visitor can select, each with its payload index.
 
-        Every row but the stops: the page selects legs only. The index is
-        the row's place in the payload's ``breakdown``, which the page's
-        script reads off each leg card.
+        The breakdown holds legs only (``legs.simplify`` folds the stops
+        in). The index is the row's place in the payload's ``breakdown``,
+        which the page's script reads off each leg card.
         """
-        return [
-            (i, row) for i, row in enumerate(self.breakdown) if row["kind"] != "stop"
-        ]
+        return list(enumerate(self.breakdown))
 
 
 def outside_supported_area(bounds: list[float]) -> bool:
@@ -232,24 +232,19 @@ def _day(rows: list[dict[str, Any]], summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def _numbered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return the rows, each lift, climb and descent numbered within its kind.
+    """Return the legs, each numbered in the day's order ("Leg 3").
+
+    One count through the day, whatever the kind (Hugo, 23 Nov 2026):
+    numbering each kind on its own read "Lift 1, Descent 2, Climb 2".
 
     Args:
-        rows: The day's breakdown rows, in order.
+        rows: The day's legs, in order.
 
     Returns:
-        The same rows, each with a ``number`` (1 for its kind's first),
-        and None for a stop.
+        The same rows, each with a ``number``, 1 for the first.
 
     """
-    counts: dict[str, int] = {}
-    numbered = []
-    for row in rows:
-        number = None
-        if row["kind"] != "stop":
-            number = counts[row["kind"]] = counts.get(row["kind"], 0) + 1
-        numbered.append({**row, "number": number})
-    return numbered
+    return [{**row, "number": i} for i, row in enumerate(rows, start=1)]
 
 
 def _start(parsed: ParsedRoute) -> tuple[float, float] | None:
@@ -334,12 +329,14 @@ def analyse_gpx(raw: bytes) -> Analysis:
                 "moving_hm": _hm(row["moving_s"]),
                 "distance_km": round(row["distance_m"] / 1000, 1),
             }
-            for row in day_breakdown(
-                parsed.points,
-                render,
-                samples=slope_samples,
-                timing=parsed.timing,
-                summary=summary,
+            for row in simplify(
+                day_breakdown(
+                    parsed.points,
+                    render,
+                    samples=slope_samples,
+                    timing=parsed.timing,
+                    summary=summary,
+                )
             )
         ]
     )
