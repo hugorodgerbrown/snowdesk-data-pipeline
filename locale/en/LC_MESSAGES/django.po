@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-22 19:31+0000\n"
+"POT-Creation-Date: 2026-11-23 14:38+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2396,15 +2396,6 @@ msgstr ""
 msgid "Choose basemap"
 msgstr ""
 
-msgid "3D view"
-msgstr ""
-
-msgid "3D"
-msgstr ""
-
-msgid "2D"
-msgstr ""
-
 msgid "Layers"
 msgstr ""
 
@@ -2782,6 +2773,9 @@ msgstr ""
 msgid ""
 "Switch the base map, choose what is drawn over it, and set how strongly the "
 "danger colours show."
+msgstr ""
+
+msgid "3D"
 msgstr ""
 
 msgid ""
@@ -3981,6 +3975,12 @@ msgstr ""
 msgid "Below %%(max)s m"
 msgstr ""
 
+msgid "3D view"
+msgstr ""
+
+msgid "2D"
+msgstr ""
+
 #, python-format
 msgid "Zoom level %(zoom)s, enlarged"
 msgstr ""
@@ -4680,7 +4680,7 @@ msgstr ""
 msgid "OpenFreeMap"
 msgstr ""
 
-msgid "Swisstopo (CH)"
+msgid "Winter map"
 msgstr ""
 
 msgid "IGN (FR)"
@@ -7090,8 +7090,9 @@ msgstr ""
 
 msgid ""
 "Basemap is the map underneath everything else, and the one row with no "
-"switch: there is always one, and you pick which. OpenFreeMap covers the "
-"whole area; the national mapping-agency maps &mdash; Swisstopo (CH), IGN "
+"switch: there is always one, and you pick which. OpenFreeMap and the Winter "
+"map cover the whole area. The Winter map is drawn for ski touring, with the "
+"most detail in Switzerland. The national mapping-agency maps &mdash; IGN "
 "(FR) and basemap.at (AT) &mdash; carry far more detail for their own country "
 "and are blank outside it, so switching to one is a choice to look closely at "
 "one place."
@@ -10094,7 +10095,11 @@ msgstr ""
 msgid "Up to %(max_upload_mb)s MB. No account needed."
 msgstr ""
 
-msgid "No file? Try a day in Verbier →"
+#, python-format
+msgid ""
+"No file? <a href=\"%(example_url)s\" download class=\"font-medium text-"
+"accent hover:underline\" data-explorer-example data-testid=\"explorer-"
+"example\">Download a day in Verbier</a>, then drop it above."
 msgstr ""
 
 msgid "Your day"

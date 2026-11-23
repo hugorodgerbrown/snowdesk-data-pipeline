@@ -2947,7 +2947,7 @@ UGC_PANEL_GROUP_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Named group, with its rows",
         "context": {
-            "label": "Swisstopo (CH)",
+            "label": "Winter map",
             "total": "18.2 MB",
             "basemap_key": "swisstopo_winter",
             "rows_template": "public/partials/_ugc_panel_group_demo_rows.html",

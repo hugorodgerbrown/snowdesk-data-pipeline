@@ -297,7 +297,7 @@
     'row-weather': 'Weather',
 
     'basemap-openfreemap_liberty': 'OpenFreeMap',
-    'basemap-swisstopo_winter': 'Swisstopo (CH)',
+    'basemap-swisstopo_winter': 'Winter map',
     'basemap-swisstopo_light': 'Swisstopo light (CH)',
     'basemap-ign_plan': 'IGN (FR)',
     'basemap-basemap_at': 'basemap.at (AT)',

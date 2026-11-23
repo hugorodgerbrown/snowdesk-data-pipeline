@@ -379,21 +379,28 @@ def map_page(request: HttpRequest) -> HttpResponse:
 # i18n pass picks them up. Presentation, not config — lives here rather
 # than in settings so the picker UI stays close to the view that renders it.
 #
-# Every label names the organisation publishing the map. SNOW-831 renamed
-# the first entry from "Standard", which named nothing: it said only that
-# it was the default, which the picker already shows by selecting it.
+# Every label names the organisation publishing the map, except the winter
+# map. SNOW-831 renamed the first entry from "Standard", which named nothing:
+# it said only that it was the default, which the picker already shows by
+# selecting it. The winter map was "Swisstopo (CH)" until 23 Nov 2026 (Hugo):
+# past the border it is OpenStreetMap in swisstopo's winter style (SNOW-1460),
+# so it covers the Alps and is no one publisher's map. Its sources are named
+# in the attribution.
 # The basemap the map_beyond_switzerland flag draws past the border
 # (SNOW-1460; BASEMAP_KEY in static/js/beyond_switzerland_core.js).
 BEYOND_SWITZERLAND_BASEMAP = "swisstopo_winter"
 
 _BASEMAP_LABELS: dict[str, Promise] = {
     "openfreemap_liberty": _("OpenFreeMap"),
+    # The winter map: swisstopo's inside Switzerland, carried on across the
+    # Alps (SNOW-1460, docs/decisions/the-winter-map-beyond-switzerland-is-
+    # restyled-osm.md), so it takes no country suffix.
+    "swisstopo_winter": _("Winter map"),
     # National mapping-agency basemaps. Each covers only its own country
     # (blank elsewhere), so labels carry the ISO country suffix to set the
     # expectation. ``swisstopo_light`` stays in BASEMAP_STYLES as a BASEMAP=
     # env override but is intentionally omitted here so it no longer appears
     # in the picker.
-    "swisstopo_winter": _("Swisstopo (CH)"),
     "ign_plan": _("IGN (FR)"),
     "basemap_at": _("basemap.at (AT)"),
 }
