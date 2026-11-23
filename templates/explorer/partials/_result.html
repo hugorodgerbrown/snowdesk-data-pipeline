@@ -10,14 +10,16 @@ column at every width, as Hugo's mockup (23 Nov 2026) lays it out:
                    descents in their colours, with heights and speeds
     the map        the route in its legs, with the profile under it, and on
                    a recorded day the timeline: the legs and the stops by
-                   the clock, with Play
+                   the clock, and Play under it
     the leg        the selected leg's or stop's card (partials/_leg_card.html,
                    partials/_stop_card.html), or a line saying how to pick one
     the actions    Download GPX and Open this route in Snowdesk
 
 A tap on a leg, on the map, the profile or the timeline, selects it:
 static/js/explorer.js highlights it on all three and shows its card; a tap
-on it again, or on the card's ×, clears it. A stop is selected from the
+on it again, or on the card's ×, clears it. The selected leg is drawn in
+its colour and everything else fades, and a band joins its stretch of the
+profile to its blocks on the timeline (Hugo, 23 Nov 2026). A stop is selected from the
 timeline: its card shows, and a dot marks it on the map and a line on the
 profile. Play runs the day in about 30 seconds, a dot moving along the map
 and the profile, the card following the leg or stop it is on, the readout
@@ -79,33 +81,34 @@ Context:
         </div>
         {% include "public/partials/_map_compass.html" only %}
     </div>
-    <div class="px-4.5 pt-3.5 pb-2.5" data-explorer-profile data-testid="explorer-profile">
+    <div class="px-4.5 pt-3.5 pb-1" data-explorer-profile data-testid="explorer-profile">
         {% include "includes/_route_profile.html" with height_class="h-28" only %}
     </div>
     {% if analysis.timeline %}
-        <div class="border-t border-border px-4.5 pt-2.5 pb-3" data-explorer-timeline data-testid="explorer-timeline">
-            <div class="flex items-center justify-between gap-3 text-summary text-text-2">
-                <span class="flex items-center gap-2.5">
-                    {% trans "Play" as play_label %}
-                    {% include "includes/_button.html" with label=play_label button_type="button" variant="secondary" size="compact" data_action="play" %}
-                    <span class="tabular-nums text-text-1" data-explorer-elapsed data-testid="explorer-elapsed">0:00 /
-                        {{ analysis.day.total_hm.hours }}:{{ analysis.day.total_hm.minutes }}</span>
-                </span>
-                <span data-testid="explorer-stopped">
-                    {% if analysis.stops %}
-                        {% blocktrans trimmed count stops=analysis.stops|length %}
-                            {{ stops }} stop
-                        {% plural %}
-                            {{ stops }} stops
-                        {% endblocktrans %}
-                        {% if analysis.stopped_hm %}
-                            · {% include "explorer/partials/_hm.html" with hm=analysis.stopped_hm only %}
-                        {% endif %}
-                    {% endif %}
-                </span>
-            </div>
+        {# Profile, leader band, bar, clock ticks, then Play under them all #}
+        {# (Hugo, 23 Nov 2026). No rule between profile and bar: the band  #}
+        {# crosses that gap.                                               #}
+        <div class="px-4.5 pb-3" data-explorer-timeline data-testid="explorer-timeline">
+            {# The band from the selected leg on the profile above down to its #}
+            {# blocks on the bar below (Hugo, 23 Nov 2026: the selected leg    #}
+            {# only). explorer.js draws it; nothing shows until a leg is. It   #}
+            {# reaches up behind the profile's km labels to the lane's foot.   #}
             <svg
-                class="mt-1.5 block h-7 w-full cursor-pointer"
+                class="pointer-events-none relative -mt-5 block h-11 w-full"
+                viewBox="0 0 1000 44"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                data-explorer-leader
+                data-testid="explorer-leader"
+            >
+                <g class="explorer-leader" visibility="hidden" data-explorer-leader-band>
+                    <path class="explorer-leader-band" d="" />
+                    <line class="explorer-leader-edge" y1="0" y2="44" />
+                    <line class="explorer-leader-edge" y1="0" y2="44" />
+                </g>
+            </svg>
+            <svg
+                class="block h-7 w-full cursor-pointer"
                 viewBox="0 0 1000 30"
                 preserveAspectRatio="none"
                 role="img"
@@ -134,6 +137,26 @@ Context:
                 />
             </svg>
             <div class="relative mt-1 h-4 text-caption tabular-nums text-text-3" data-explorer-timeline-ticks></div>
+            <div class="mt-2.5 flex items-center justify-between gap-3 text-summary text-text-2">
+                <span class="flex items-center gap-2.5">
+                    {% trans "Play" as play_label %}
+                    {% include "includes/_button.html" with label=play_label button_type="button" variant="secondary" size="compact" data_action="play" %}
+                    <span class="tabular-nums text-text-1" data-explorer-elapsed data-testid="explorer-elapsed">0:00 /
+                        {{ analysis.day.total_hm.hours }}:{{ analysis.day.total_hm.minutes }}</span>
+                </span>
+                <span data-testid="explorer-stopped">
+                    {% if analysis.stops %}
+                        {% blocktrans trimmed count stops=analysis.stops|length %}
+                            {{ stops }} stop
+                        {% plural %}
+                            {{ stops }} stops
+                        {% endblocktrans %}
+                        {% if analysis.stopped_hm %}
+                            · {% include "explorer/partials/_hm.html" with hm=analysis.stopped_hm only %}
+                        {% endif %}
+                    {% endif %}
+                </span>
+            </div>
         </div>
     {% endif %}
     {% if show_min_leg %}

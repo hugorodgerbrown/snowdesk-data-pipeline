@@ -908,6 +908,26 @@ class TestTimeline:
         assert stopped is not None
         assert " ".join(stopped.group(1).split()).startswith(f"{len(stops)} stops")
 
+    def test_the_leader_band_then_the_bar_then_play(self, explorer: Client) -> None:
+        """Profile, leader band, bar and ticks, and Play under them all.
+
+        Hugo, 23 Nov 2026: Play moved below the timeline, and no rule
+        between the profile and the timeline, which the band crosses.
+        """
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        order = [
+            html.index('data-testid="explorer-profile"'),
+            html.index('data-testid="explorer-leader"'),
+            html.index("data-explorer-timeline-bar"),
+            html.index("data-explorer-timeline-ticks"),
+            html.index('data-action="play"'),
+        ]
+        assert order == sorted(order)
+        timeline = re.search(r"<div[^>]*data-explorer-timeline[\s>][^>]*>", html)
+        assert timeline is not None
+        assert "border-t" not in timeline.group(0)
+
     def test_a_stop_card_reads_its_length_and_clock(self, explorer: Client) -> None:
         """'Stop · 46 min' over '17:10 to 17:56', in Alps time."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
