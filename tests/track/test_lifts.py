@@ -272,6 +272,26 @@ class TestJoin:
         track.move(200, speed=4.0, climb_rate=-1.0, heading_deg=90.0).stand(60)
         assert len(detect_lifts(track.points)) == 2
 
+    def test_a_short_ride_down_with_a_stop_is_timed_on_the_move(self) -> None:
+        """SNOW-1559: two 60 s halves and a 100 s stop are still one ride.
+
+        Timed end to end, 480 m in 220 s is under the speed band; the
+        stop is left out of the time.
+        """
+        track = _Track().stand(60).move(60, speed=4.0, climb_rate=-1.0)
+        track.stand(100).move(60, speed=4.0, climb_rate=-1.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 280]]
+
+    def test_a_run_straight_off_a_lift_keeps_the_lift(self) -> None:
+        """SNOW-1559: a ride up and an unsteady run down are not one candidate."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.stand(15)
+        for _ in range(5):
+            track.move(20, speed=6.3, climb_rate=-1.0)
+            track.move(20, speed=2.7, climb_rate=-1.0)
+        track.stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 260]]
+
     def test_a_stop_between_two_rides_up_is_left_alone(self) -> None:
         """The standstill join is for rides down; rides up are as before."""
         track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)

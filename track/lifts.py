@@ -34,7 +34,9 @@ skier "downloads" a gondola into the valley at the end of a day. Read over
 * its chord is at least ``STRAIGHTNESS_MIN`` of its path: a lift runs on
   a cable, and a skin track zigzags.
 
-Every step a lift-like window covers is on a ride. A **signal gap** (two
+Climbs and falls are read in two passes, so a lift up and a run straight
+down off it never make one candidate. Every step a lift-like window covers
+is on a ride. A **signal gap** (two
 consecutive fixes more than ``GAP_S`` apart: a cabin's metal shell cuts
 the GPS) is lift-like on its own when the speed and climb it implies fit
 the same band; the Verbier Jumbo is one 403 s gap, 644 m up. A gap counts
@@ -59,7 +61,8 @@ mid-line does not read as unsteady.
 day it stands for two minutes, mostly out of signal, above the village.
 Two descending candidates at most ``HALT_S`` apart, whose facing ends are
 within ``HALT_M`` of each other (it did not move), join when the joined
-run stays straight. The join needs two candidates that each passed the
+run stays straight, and its speed is read over the time it moved. The
+join needs two candidates that each passed the
 speed tests, so a gap down on its own is still never a ride. Rides up are
 read exactly as before.
 
@@ -200,7 +203,7 @@ def _fits(
     climb_m: float,
     seconds: float,
     *,
-    either_way: bool = True,
+    direction: int = 1,
 ) -> bool:
     """Return whether one stretch moves the way a lift does.
 
@@ -209,8 +212,7 @@ def _fits(
         path_m: Distance along its fixes.
         climb_m: Height gained end to end; negative for a fall.
         seconds: Time it took.
-        either_way: Whether a fall counts as well as a climb (SNOW-1559);
-            False for a signal gap, which counts going up only.
+        direction: 1 to look for a climb, -1 for a fall (SNOW-1559).
 
     Returns:
         True when its speed, straightness and climb rate all fit.
@@ -219,7 +221,7 @@ def _fits(
     if seconds <= 0 or path_m <= 0:
         return False
     speed = chord_m / seconds
-    climb = abs(climb_m) if either_way else climb_m
+    climb = climb_m * direction
     return (
         SPEED_MIN_MS <= speed <= SPEED_MAX_MS
         and chord_m / path_m >= STRAIGHTNESS_MIN
@@ -247,12 +249,15 @@ def _gap_fits(first: Point, following: Point) -> bool:
         chord,
         following[2] - first[2],
         following[3] - first[3],
-        either_way=False,
     )
 
 
 def _window_fits(
-    fixes: list[Point], cumulative: list[float], start: int, end: int
+    fixes: list[Point],
+    cumulative: list[float],
+    start: int,
+    end: int,
+    direction: int,
 ) -> bool:
     """Return whether the window from fix ``start`` to fix ``end`` is lift-like.
 
@@ -261,6 +266,7 @@ def _window_fits(
         cumulative: Its along-track distances.
         start: The window's first fix.
         end: Its last.
+        direction: 1 for a climb, -1 for a fall.
 
     Returns:
         True when it is long enough to judge and fits the bands.
@@ -277,15 +283,23 @@ def _window_fits(
         cumulative[end] - cumulative[start],
         last[2] - first[2],
         seconds,
+        direction=direction,
     )
 
 
-def _lift_steps(fixes: list[Point], cumulative: list[float]) -> list[bool]:
+def _lift_steps(
+    fixes: list[Point], cumulative: list[float], direction: int = 1
+) -> list[bool]:
     """Return, per step ``i → i + 1``, whether it is on a lift.
+
+    Climbs and falls are read in separate passes (SNOW-1559), so a lift
+    up and a straight run down straight after it never make one
+    candidate whose net height cancels out.
 
     Args:
         fixes: ``[lon, lat, ele, t]``, one per second at most.
         cumulative: Their along-track distances.
+        direction: 1 for steps on a ride up, -1 for a ride down.
 
     Returns:
         ``len(fixes) - 1`` flags.
@@ -297,7 +311,10 @@ def _lift_steps(fixes: list[Point], cumulative: list[float]) -> list[bool]:
     flagged_to = 0
     for start in range(count - 1):
         if fixes[start + 1][3] - fixes[start][3] > GAP_S:
-            on_lift[start] = _gap_fits(fixes[start], fixes[start + 1])
+            # A gap counts going up only.
+            on_lift[start] = direction == 1 and _gap_fits(
+                fixes[start], fixes[start + 1]
+            )
             continue
         # The window: the first fix WINDOW_S on, never across a gap.
         end = max(end, start + 1)
@@ -307,7 +324,7 @@ def _lift_steps(fixes: list[Point], cumulative: list[float]) -> list[bool]:
             and fixes[end + 1][3] - fixes[end][3] <= GAP_S
         ):
             end += 1
-        if _window_fits(fixes, cumulative, start, end):
+        if _window_fits(fixes, cumulative, start, end, direction):
             # Each step flagged once however many windows cover it.
             for step in range(max(start, flagged_to), end):
                 on_lift[step] = True
@@ -502,6 +519,30 @@ def _steady(fixes: list[Point], run: list[int]) -> bool:
     return spread / mean <= DOWN_STEADINESS_MAX
 
 
+def _moving_s(fixes: list[Point], run: list[int]) -> float:
+    """Return the seconds of a run spent moving, a standstill left out.
+
+    SNOW-1559: a ride down joined across a halt (``_halted``) is judged on
+    its speed while the cabin moved, so a stop mid-line does not pull it
+    under ``SPEED_MIN_MS``. A step across a signal gap, or slower than
+    ``STATION_SPEED_MS``, is the halt.
+
+    Args:
+        fixes: The series.
+        run: ``[first fix, last fix]``.
+
+    Returns:
+        The seconds in its moving steps.
+
+    """
+    moving = 0.0
+    for step in range(run[0], run[1]):
+        seconds = fixes[step + 1][3] - fixes[step][3]
+        if seconds <= GAP_S and _step_speed(fixes, step) >= STATION_SPEED_MS:
+            moving += seconds
+    return moving
+
+
 def _is_ride(fixes: list[Point], cumulative: list[float], run: list[int]) -> bool:
     """Return whether a candidate run is a whole lift ride.
 
@@ -521,7 +562,8 @@ def _is_ride(fixes: list[Point], cumulative: list[float], run: list[int]) -> boo
     climb = last[2] - first[2]
     if abs(climb) < CLIMB_MIN_M:
         return False
-    seconds = last[3] - first[3]
+    # A ride up is timed end to end, as before; a ride down on the move.
+    seconds = last[3] - first[3] if climb > 0 else _moving_s(fixes, run)
     path = cumulative[run[1]] - cumulative[run[0]]
     return (
         seconds > 0
@@ -549,8 +591,15 @@ def detect_lifts(points: Sequence[Point]) -> list[list[Any]]:
     if len(fixes) < 2:
         return []
     cumulative = cumulative_distances([list(fix) for fix in fixes])
-    runs = _merged(
-        fixes, cumulative, _trimmed(fixes, _runs(_lift_steps(fixes, cumulative)))
+    # SNOW-1559: rides up and rides down are found apart, then interleaved.
+    runs = sorted(
+        run
+        for direction in (1, -1)
+        for run in _merged(
+            fixes,
+            cumulative,
+            _trimmed(fixes, _runs(_lift_steps(fixes, cumulative, direction))),
+        )
     )
     rides: list[list[Any]] = []
     for run in runs:

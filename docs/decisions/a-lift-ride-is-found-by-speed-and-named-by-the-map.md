@@ -26,8 +26,10 @@ gap, or slower than 1 m/s, are left out). On the days measured a cabin
 read 0.03–0.06 and a skier 0.31–0.40, so a straight schuss at lift speed
 is not taken for a lift. Two falling candidates are joined across a
 standstill of up to 180 s whose two ends are within 30 m of each other,
-when the joined run is still straight: a cabin stopped mid-line, often
-out of signal. A bridged gap stays up-only, since a gap has no speeds to
+when the joined run is still straight, and its speed is then read over
+the time it moved: a cabin stopped mid-line, often out of signal. Climbs
+and falls are found in separate passes, so a lift up and a straight run
+down off it never merge into one candidate. A bridged gap stays up-only, since a gap has no speeds to
 test for steadiness.
 
 The rides are stored on `Route.timing` as
