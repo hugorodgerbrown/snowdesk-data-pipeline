@@ -38,6 +38,8 @@ Rule 1 exemption (docs/management-commands.md): with no ``--email`` the
 command does nothing but say how to use it. Any default listing would show
 who was sent what, and the output lands in the command register, readable
 in the admin and over MCP (Hugo, 2026-11-12: no personal data by default).
+With ``--email`` the operator has named the person, so the report shows
+that account's message, including the places its push names (SNOW-1550).
 
 Countdown exemption: a resend reads one account's rows, not a growable
 queryset.
