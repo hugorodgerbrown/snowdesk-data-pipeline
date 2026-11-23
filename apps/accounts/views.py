@@ -1220,6 +1220,11 @@ def settings_view(request: HttpRequest) -> HttpResponse:
                            host its codes go to, listed under Account with a
                            Disconnect control each. Built here rather than
                            in the template so the queries are visible.
+        time_zone_form   — the time-zone select (SNOW-1551), the saved zone
+                           selected (Zurich when none); absent without an
+                           Account.
+        time_zone_saved  — True after ``time_zone_view`` redirected back
+                           from a save, so the row confirms it.
 
     Args:
         request: Incoming HTTP request.
@@ -1261,9 +1266,11 @@ def _settings_context(
     # SNOW-1551: the time-zone row, for a user with an Account. Blank reads
     # as Swiss time, which is what the account is treated as until it is set.
     if account is not None:
-        context["time_zone_form"] = time_zone_form or TimeZoneForm(
-            initial={"time_zone": account_zone(account).key}
-        )
+        if time_zone_form is None:
+            time_zone_form = TimeZoneForm(
+                initial={"time_zone": account_zone(account).key}
+            )
+        context["time_zone_form"] = time_zone_form
     # SNOW-939: the Alerts group, flag-gated and only for a user with an
     # Account profile (the preferences live on it).
     if account is not None and alert_views.alerts_enabled(request):
