@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 10:01+0000\n"
+"POT-Creation-Date: 2026-11-23 22:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -48,6 +48,9 @@ msgstr ""
 msgid "This is how a bulletin alert will look on this device."
 msgstr ""
 
+msgid "Choose a time zone from the list."
+msgstr ""
+
 msgid "Every new bulletin"
 msgstr ""
 
@@ -76,6 +79,13 @@ msgid "Your Snowdesk email address is changing"
 msgstr ""
 
 msgid "Alerts stopped reaching one of your devices"
+msgstr ""
+
+#, python-format
+msgid "%(value)s is not a known time zone."
+msgstr ""
+
+msgid "Other"
 msgstr ""
 
 msgid "Access your account — Snowdesk"
@@ -455,6 +465,27 @@ msgstr ""
 msgid "Something went wrong."
 msgstr ""
 
+msgid "Your device is in a different time zone."
+msgstr ""
+
+msgid "Use it for Snowdesk emails?"
+msgstr ""
+
+msgid "Update"
+msgstr ""
+
+#, python-format
+msgid "Keep %(zone)s time"
+msgstr ""
+
+#, python-format
+msgid "Your device is on %%(zone)s time."
+msgstr ""
+
+#, python-format
+msgid "Use %%(zone)s time for Snowdesk emails?"
+msgstr ""
+
 msgid "Create your account — Snowdesk"
 msgstr ""
 
@@ -556,6 +587,18 @@ msgid "Account email"
 msgstr ""
 
 msgid "Change email"
+msgstr ""
+
+msgid "Time zone"
+msgstr ""
+
+msgid "Times in Snowdesk emails are shown in this zone."
+msgstr ""
+
+msgid "Time zone saved."
+msgstr ""
+
+msgid "Save time zone"
 msgstr ""
 
 msgid "Passkeys"
@@ -9970,9 +10013,6 @@ msgstr ""
 msgid "· %(snow)s cm new snow"
 msgstr ""
 
-msgid "Other"
-msgstr ""
-
 msgid "Pick another day"
 msgstr ""
 
@@ -10076,7 +10116,7 @@ msgstr ""
 msgid "Go to the homepage"
 msgstr ""
 
-msgid "Drop a GPX file here, or choose one"
+msgid "Drop a GPX file here"
 msgstr ""
 
 msgid "Drop it to see it on the map"
@@ -10086,6 +10126,15 @@ msgid "Reading your file…"
 msgstr ""
 
 msgid "The map couldn't be loaded. The profile below is unaffected."
+msgstr ""
+
+msgid "Elevation profile. Use the arrow keys to move from leg to leg."
+msgstr ""
+
+msgid "Play"
+msgstr ""
+
+msgid "Pause"
 msgstr ""
 
 msgid "GPX Explorer by Snowdesk"
@@ -10099,87 +10148,29 @@ msgid ""
 "profile. No account needed."
 msgstr ""
 
+msgid "See your ski day on the Alps map"
+msgstr ""
+
+msgid ""
+"Lifts, climbs, descents and stops, with your speeds and the slope under "
+"every turn."
+msgstr ""
+
+msgid "Choose a file"
+msgstr ""
+
 #, python-format
 msgid "Up to %(max_upload_mb)s MB. No account needed."
 msgstr ""
 
-msgid "No file? Try a day in Verbier →"
-msgstr ""
-
-msgid "Your day"
-msgstr ""
-
 #, python-format
-msgid "%(rides)s lift · %(gain)s m by lift"
-msgid_plural "%(rides)s lifts · %(gain)s m by lift"
-msgstr[0] ""
-msgstr[1] ""
-
-#, python-format
-msgid "↑ %(speed)s m/h climbing"
-msgstr ""
-
-#, python-format
-msgid "↓ %(speed)s km/h descending"
-msgstr ""
-
-msgid "Speeds are over moving time: stops and lifts are left out."
-msgstr ""
-
 msgid ""
-"This file has no times, so it shows climbs and descents only. A recording "
-"from your watch or phone shows lifts, stops and speeds too."
+"No file? <a href=\"%(example_url)s\" download class=\"font-medium text-"
+"accent hover:underline\" data-explorer-example data-testid=\"explorer-"
+"example\">Download a day in Verbier</a>, then drop it above."
 msgstr ""
 
-msgctxt "a day cut into lifts, climbs, descents and stops"
-msgid "Breakdown"
-msgstr ""
-
-#, python-format
-msgid "+ %(more)s more"
-msgid_plural "+ %(more)s more"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Lift ride"
-msgstr ""
-
-msgid "Climb on foot"
-msgstr ""
-
-msgid "Stop (10 min or more)"
-msgstr ""
-
-#, python-format
-msgid "Lift · %(hours)sh%(minutes)sm"
-msgstr ""
-
-msgctxt "a ski lift ridden on a route"
-msgid "Lift"
-msgstr ""
-
-#, python-format
-msgid "Stop · %(hours)sh%(minutes)sm"
-msgstr ""
-
-msgctxt "a stop of ten minutes or more on a route"
-msgid "Stop"
-msgstr ""
-
-#, python-format
-msgid "Climb · %(height)s m"
-msgstr ""
-
-#, python-format
-msgid "Descent · %(height)s m"
-msgstr ""
-
-#, python-format
-msgid "%(low)s → %(high)s m"
-msgstr ""
-
-#, python-format
-msgid "at %(height)s m"
+msgid "Start again"
 msgstr ""
 
 #, python-format
@@ -10187,14 +10178,29 @@ msgid "%(km)s km"
 msgstr ""
 
 #, python-format
+msgid "%(count)s lift"
+msgid_plural "%(count)s lifts"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "%(count)s climb"
+msgid_plural "%(count)s climbs"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "%(count)s descent"
+msgid_plural "%(count)s descents"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
 msgid "%(speed)s m/h"
 msgstr ""
 
 #, python-format
 msgid "%(speed)s km/h"
-msgstr ""
-
-msgid "Map of your GPX route"
 msgstr ""
 
 msgid "This route is outside the supported area"
@@ -10205,15 +10211,52 @@ msgid ""
 "only."
 msgstr ""
 
-msgid "Plan it on Snowdesk"
+#, python-format
+msgid "%(minutes)s min"
+msgstr ""
+
+#, python-format
+msgid "%(hours)sh %(minutes)sm"
+msgstr ""
+
+#, python-format
+msgid "Leg %(number)s · Lift · %(height)s m"
+msgstr ""
+
+#, python-format
+msgid "Leg %(number)s · Climb · %(height)s m"
+msgstr ""
+
+#, python-format
+msgid "Leg %(number)s · Descent · %(height)s m"
+msgstr ""
+
+msgid "Map of your GPX route"
+msgstr ""
+
+#, python-format
+msgid "%(stops)s stop"
+msgid_plural "%(stops)s stops"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
+"The day by the clock: legs in their colours, stops hatched. Tap one to "
+"select it."
 msgstr ""
 
 msgid ""
-"See the avalanche forecast, the slope angles and the weather for the Alps on "
-"Snowdesk's map."
+"Tap a leg or a stop on the map, the profile or the timeline to see it here."
 msgstr ""
 
-msgid "Open this route in Snowdesk"
+msgid "Open in Snowdesk"
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+#, python-format
+msgid "%(started)s to %(ended)s"
 msgstr ""
 
 #, python-format
@@ -11265,6 +11308,10 @@ msgstr ""
 msgid "%%(ground)s, falling skier's right, then left"
 msgstr ""
 
+msgctxt "a ski lift ridden on a route"
+msgid "Lift"
+msgstr ""
+
 #, python-format
 msgid "%%(lift)s · %%(kind)s"
 msgstr ""
@@ -11442,10 +11489,6 @@ msgid "Some changes couldn't be saved and won't be retried."
 msgstr ""
 
 msgid "A route drawn offline under another account was discarded."
-msgstr ""
-
-#, python-format
-msgid "%(provider)s bulletin"
 msgstr ""
 
 msgid "Show on the map"
