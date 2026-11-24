@@ -2,8 +2,8 @@
 tests/bulletins/services/test_alert_wording.py — The words of an alert.
 
 Each test builds A1 states directly and checks the title, body and link a
-reader would see: the push names the day and places (SNOW-1550), the email
-keeps the cold copy.
+reader would see: the push names the day and places (SNOW-1550), and the
+email names them in its subject and gives each a row (SNOW-1552).
 """
 
 from __future__ import annotations
@@ -15,19 +15,22 @@ import pytest
 
 from apps.bulletins.services.alert_wording import (
     PlaceAlert,
+    RegionAlert,
     Release,
     alert_message,
     aspect_summary,
-    cold_copy,
     elevation_phrase,
+    email_preheader,
+    email_rows,
+    email_subject,
     headline,
+    lead_problem_type,
     new_snow,
     place_order,
     place_phrase,
     provider_name,
     provider_phrase,
     release_instant,
-    release_line,
     trend,
 )
 from apps.bulletins.services.bulletin_change import (
@@ -290,46 +293,189 @@ class TestPushMessage:
             alert_message([], TODAY)
 
 
-class TestEmailStaysCold:
-    """The email keeps the 12 Nov cold copy until SNOW-1552."""
+class TestEmail:
+    """The email names the day and every place (SNOW-1552)."""
 
-    def test_email_copy_is_cold(self) -> None:
-        """The message's email copy is cold_copy's, whatever the push says."""
+    def test_subject_with_one_place(self) -> None:
+        """One place: the push title and the place."""
+        places = [place(None, state(), releases=(SLF_17,))]
+        assert email_subject(places) == "Saturday's avalanche bulletin: Verbier"
+
+    def test_subject_with_two_places(self) -> None:
+        """Two places: both named, in place_order."""
+        places = [
+            place(None, state("moderate"), label="Val d'Hérens"),
+            place(None, state("considerable"), label="Verbier"),
+        ]
+        assert email_subject(places) == (
+            "Saturday's avalanche bulletin: Verbier, Val d'Hérens"
+        )
+
+    def test_subject_with_five_places(self) -> None:
+        """Past two places, the rest are counted."""
+        places = [
+            place(None, state("moderate"), label=n)
+            for n in ("Verbier", "Andermatt", "Zinal", "Engelberg", "Davos")
+        ]
+        assert email_subject(places) == (
+            "Saturday's avalanche bulletin: Andermatt, Davos +3 more"
+        )
+
+    def test_row_for_a_rated_place(self) -> None:
+        """A rated place: its level, lead problem with where, and its move."""
+        (row,) = email_rows(
+            [place(state("moderate"), state("considerable", problems=(WIND,)))]
+        )
+        assert row == {
+            "label": "Verbier",
+            "level": 3,
+            "figure": "3",
+            "word": "Considerable",
+            "problem": "Wind slab on N, NE, E above 2,400 m",
+            "trend": "up from Moderate",
+            "level_class": "considerable",
+        }
+
+    def test_row_for_an_unrated_place(self) -> None:
+        """No rating: no figure, no colour key, no problem."""
+        (row,) = email_rows([place(None, state(""))])
+        assert row["level"] == 0
+        assert row["figure"] == ""
+        assert row["word"] == "No rating"
+        assert row["problem"] == ""
+        assert row["trend"] == ""
+        assert row["level_class"] == ""
+
+    def test_row_for_a_sub_level(self) -> None:
+        """A sub-level shows in the figure; the move within the level too."""
+        (row,) = email_rows(
+            [place(state("considerable", "-"), state("considerable", "+"))]
+        )
+        assert row["figure"] == "3+"
+        assert row["word"] == "Considerable"
+        assert row["trend"] == "up from 3−"
+
+    def test_row_names_the_first_of_several_problems(self) -> None:
+        """Several problems: the first in the bulletin's order leads."""
+        (row,) = email_rows([place(None, state("considerable", problems=(WET, WIND)))])
+        assert row["problem"] == "Wet snow on S"
+
+    def test_row_names_the_bulletins_lead_problem(self) -> None:
+        """The bulletin's lead type wins over the state's A–Z order."""
+        weak = ProblemState("persistent_weak_layers", ("N",))
+        lead = replace(
+            place(None, state("considerable", problems=(weak, WIND))),
+            lead_problem="wind_slab",
+        )
+        (row,) = email_rows([lead])
+        assert row["problem"] == "Wind slab on N, NE, E above 2,400 m"
+
+    def test_lead_problem_type_reads_the_render_model(self) -> None:
+        """The first hazard the render model lists; neutral ones are skipped."""
+        render_model = {
+            "traits": [
+                {"problems": [{"problem_type": "no_distinct_avalanche_problem"}]},
+                {
+                    "problems": [
+                        {"problem_type": "wind_slab"},
+                        {"problem_type": "persistent_weak_layers"},
+                    ]
+                },
+            ]
+        }
+        assert lead_problem_type(render_model) == "wind_slab"
+        assert lead_problem_type({"traits": []}) == ""
+        assert lead_problem_type(None) == ""
+
+    def test_a_trip_across_regions_has_a_row_per_region(self) -> None:
+        """Each region its own row, chip and move; the subject names it once."""
+        moderate = summarise_change(state("low"), state("moderate"))
+        high = summarise_change(None, state("high", problems=(WIND,)))
+        trip = replace(
+            place(None, state("moderate"), label="Haute Route"),
+            on_trip=True,
+            regions=(
+                RegionAlert("Verbier", moderate),
+                RegionAlert("Arolla", high, lead_problem="wind_slab"),
+            ),
+        )
+        rows = email_rows([trip, place(None, state("low"), label="Zinal")])
+        assert [(r["label"], r["level_class"], r["trend"]) for r in rows] == [
+            ("Haute Route · Verbier", "moderate", "up from Low"),
+            ("Haute Route · Arolla", "high", ""),
+            ("Zinal", "low", ""),
+        ]
+        assert rows[1]["problem"] == "Wind slab on N, NE, E above 2,400 m"
+        assert email_subject([trip]) == "Saturday's avalanche bulletin: Haute Route"
+
+    def test_a_place_across_regions_ranks_by_its_highest(self) -> None:
+        """place_order ranks a multi-region place by its most dangerous region."""
+        crossing = replace(
+            place(None, state("low"), label="Zz route"),
+            regions=(
+                RegionAlert("A", summarise_change(None, state("low"))),
+                RegionAlert("B", summarise_change(None, state("high"))),
+            ),
+        )
+        considerable = place(None, state("considerable"), label="Aa")
+        ordered = sorted([considerable, crossing], key=place_order)
+        assert [p.label for p in ordered] == ["Zz route", "Aa"]
+        assert place_phrase([considerable, crossing]) == "Zz route, Aa"
+
+    def test_every_place_has_a_row_in_order(self) -> None:
+        """Every place is listed, highest danger first."""
+        rows = email_rows(
+            [
+                place(None, state("moderate"), label=n)
+                for n in ("Verbier", "Andermatt", "Zinal")
+            ]
+            + [place(None, state("high"), label="Davos")]
+        )
+        assert [r["label"] for r in rows] == ["Davos", "Andermatt", "Verbier", "Zinal"]
+
+    def test_preheader_leads_with_the_first_place(self) -> None:
+        """The preview names the first place in order, its level and move."""
+        rows = email_rows(
+            [
+                place(state("moderate"), state("moderate"), label="Val d'Hérens"),
+                place(state("moderate"), state("considerable"), label="Verbier"),
+            ]
+        )
+        assert email_preheader(rows, "SLF released it at 16:00.") == (
+            "Considerable (3) in Verbier, up from Moderate. SLF released it at 16:00."
+        )
+
+    def test_preheader_leaves_out_no_change(self) -> None:
+        """No change, or nothing to compare, names no move."""
+        held = email_rows([place(state("moderate"), state("moderate"))])
+        assert email_preheader(held, "") == "Moderate (2) in Verbier."
+        unrated = email_rows([place(None, state(""))])
+        assert email_preheader(unrated, "Released by SLF.") == (
+            "No rating in Verbier. Released by SLF."
+        )
+
+    def test_message_carries_the_email_copy(self) -> None:
+        """alert_message fills the email's heading, provider, subject and rows."""
+        places = [place(state("moderate"), state("considerable"), releases=(SLF_17,))]
+        msg = alert_message(places, TODAY)
+        assert msg.email_title == "Saturday's avalanche bulletin"
+        assert msg.email_body == "SLF"
+        assert msg.email_subject == "Saturday's avalanche bulletin: Verbier"
+        assert list(msg.email_rows) == email_rows(places)
+        assert msg.email_day == "Saturday"
+
+    def test_message_with_no_known_provider_names_none(self) -> None:
+        """No provider known: the email names nobody."""
+        msg = alert_message([place(None, state(), releases=())], TODAY)
+        assert msg.email_body == ""
+
+    def test_email_day_is_the_earliest(self) -> None:
+        """The button's day is the earliest day any place is for."""
         msg = alert_message(
-            [place(state("moderate"), state("considerable"), releases=(SLF_17,))],
+            [place(None, state(), day=TOMORROW), place(None, state(), day=TODAY)],
             TODAY,
         )
-        assert (msg.email_title, msg.email_body) == cold_copy([SLF_17])
-        assert "Verbier" not in msg.email_title + msg.email_body
-
-    def test_cold_copy_is_the_title_and_release_line(self) -> None:
-        """cold_copy gives the fixed title and who released it (SNOW-1496)."""
-        assert cold_copy([SLF_17]) == (
-            "New avalanche bulletin",
-            "Bulletin released at 17:00 by SLF.",
-        )
-        assert cold_copy([SLF_17, Release("ALBINA", at(17, 5))]) == (
-            "New avalanche bulletin",
-            "Bulletins released by SLF and ALBINA.",
-        )
-
-    def test_release_line_rules(self) -> None:
-        """The email's release line keeps its own time rules."""
-        assert (
-            release_line([SLF_17, Release("ALBINA", at(17))])
-            == "Bulletins released at 17:00 by SLF and ALBINA."
-        )
-        assert release_line([SLF_17, Release("SLF", at(8))]) == (
-            "Bulletins released by SLF."
-        )
-        assert (
-            release_line(
-                [Release("METEOFRANCE", at(16)), SLF_17, Release("ALBINA", at(17, 5))]
-            )
-            == "Bulletins released by SLF, ALBINA and Météo-France."
-        )
-        assert release_line([Release("", at(17))]) == "New bulletin."
-        assert release_line([]) == "New bulletin."
+        assert msg.email_day == "Friday"
 
 
 class TestPagePhrases:

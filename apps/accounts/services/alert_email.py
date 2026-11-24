@@ -25,27 +25,62 @@ so answering an alert reaches the feedback mailbox; and every alert carries
 a "Tell me what you think" link to /feedback/ whose ``from`` is the page
 the alert opens. Empty (the default) adds no Reply-To, and
 a reply goes to the From:.
+
+SNOW-1552: the email names the day and every place. Its subject is
+``alert_wording.email_subject``'s, a hidden preheader writes the inbox
+preview (``alert_wording.email_preheader``), and each place has a row with
+its level as an EAWS-coloured chip, its lead problem and what changed. The
+release time is written in the account's zone (``account_zone``, SNOW-1551)
+with the Alps' clock after it when the two differ, and in the Alps' clock
+alone while no zone is saved. Every message carries a fresh
+``X-Entity-Ref-ID`` so Gmail never threads two issues together. A call
+with no ``rows`` (a delivery task queued before SNOW-1552) renders the
+earlier email: the title as subject, the body, "Open the bulletin".
 """
 
 from __future__ import annotations
 
+import datetime
 import logging
+import uuid
+from typing import Any
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.http import urlencode
+from django.utils.translation import gettext as _
 
 from apps.accounts.logging_utils import mask_email
 from apps.accounts.models import Account
+from apps.accounts.services.time_zone import account_zone, valid_zone
 from apps.accounts.services.token import (
     SALT_ALERT_UNSUBSCRIBE,
     generate_token,
     verify_token,
 )
+from apps.bulletins.services.alert_wording import ALERT_TZ, email_preheader
 
 logger = logging.getLogger(__name__)
+
+# The chip each danger level is drawn in: (fill, ink). The EAWS palette
+# mirrored from src/css/main.css @theme (--color-eaws-<level> and
+# --color-eaws-<level>-fg); an email cannot read the stylesheet, so the
+# values are copied here, the one place the email keeps them. An unrated
+# place takes --color-tag and --color-text-2.
+CHIP_COLOURS: dict[str, tuple[str, str]] = {
+    "low": ("#ccff66", "#1a1916"),
+    "moderate": ("#ffff00", "#1a1916"),
+    "considerable": ("#ff9900", "#1a1916"),
+    "high": ("#ff0000", "#ffffff"),
+    "very_high": ("#820100", "#ffffff"),
+}
+UNRATED_CHIP: tuple[str, str] = ("#f5f3ef", "#6b6860")
+
+# The Snowdesk mark shown beside the wordmark: the production app icon.
+MARK_PATH = "icons/pwa/icon-192.png"
 
 
 def _absolute(path: str) -> str:
@@ -95,8 +130,89 @@ def unsubscribe_url(account: Account) -> str:
     )
 
 
+def _hhmm(moment: datetime.datetime) -> str:
+    """Return ``moment`` as "17:00" on its own clock."""
+    return moment.strftime("%H:%M")
+
+
+def release_lines(account: Account, provider: str, released_at: str) -> tuple[str, str]:
+    """
+    Write who released an alert and when, in the account's time.
+
+    Args:
+        account: The recipient.
+        provider: Who released it ("SLF", "SLF and ALBINA"), or "" when
+            no provider is known.
+        released_at: The one release instant, ISO 8601, or "" when the
+            bulletins name no single time.
+
+    Returns:
+        ``(line, preview)``. The line is "Released by SLF at 16:00 your
+        time (17:00 in the Alps)" for a zone whose clock differs from the
+        Alps', "… at 17:00 your time" for one that agrees, "… at 17:00 Alps
+        time" while no zone is saved, and "Released by SLF and ALBINA" with
+        no single time. The preview is the inbox's shorter sentence ("SLF
+        released it at 16:00."). Both are "" when no provider is known.
+
+    """
+    if not provider:
+        return "", ""
+    if not released_at:
+        return (
+            _("Released by %(provider)s") % {"provider": provider},
+            _("Released by %(provider)s.") % {"provider": provider},
+        )
+    instant = datetime.datetime.fromisoformat(released_at)
+    alps = _hhmm(instant.astimezone(ALERT_TZ))
+    if valid_zone(account.time_zone) is None:
+        values = {"provider": provider, "time": alps}
+        return (
+            _("Released by %(provider)s at %(time)s Alps time") % values,
+            _("%(provider)s released it at %(time)s.") % values,
+        )
+    local = _hhmm(instant.astimezone(account_zone(account)))
+    values = {"provider": provider, "time": local, "alps": alps}
+    line = (
+        _("Released by %(provider)s at %(time)s your time") % values
+        if local == alps
+        else _("Released by %(provider)s at %(time)s your time (%(alps)s in the Alps)")
+        % values
+    )
+    return line, _("%(provider)s released it at %(time)s.") % values
+
+
+def _chip_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    Return the email's rows with each chip's text and colours added.
+
+    Args:
+        rows: ``alert_wording.email_rows`` dicts.
+
+    Returns:
+        Copies carrying ``chip`` ("3 Considerable", "No rating"),
+        ``chip_bg`` and ``chip_fg``.
+
+    """
+    out = []
+    for row in rows:
+        bg, fg = CHIP_COLOURS.get(str(row.get("level_class", "")), UNRATED_CHIP)
+        figure = row.get("figure", "")
+        chip = f"{figure} {row.get('word', '')}" if figure else row.get("word", "")
+        out.append({**row, "chip": chip, "chip_bg": bg, "chip_fg": fg})
+    return out
+
+
 def send_alert_email(
-    account: Account, title: str, body: str, url: str, *, force: bool = False
+    account: Account,
+    title: str,
+    body: str,
+    url: str,
+    *,
+    force: bool = False,
+    rows: list[dict[str, Any]] | None = None,
+    subject: str = "",
+    released_at: str = "",
+    day: str = "",
 ) -> bool:
     """
     Render and send one alert email for ``account``, now.
@@ -108,12 +224,18 @@ def send_alert_email(
 
     Args:
         account: The recipient, with ``user`` loaded.
-        title: The alert's title, used as the subject.
-        body: The alert's body.
+        title: The email's heading ("Monday's avalanche bulletin"); with no
+            ``rows``, the subject too.
+        body: Who released it ("SLF"); with no ``rows``, the body paragraph.
         url: The site-relative link the alert opens.
         force: Send even when the account turned alert email off. An
             operator's explicit resend (SNOW-1493) sets it; an unverified
             or empty address is still never emailed.
+        rows: One ``alert_wording.email_rows`` dict per place (SNOW-1552).
+            None or empty renders the email from before SNOW-1552.
+        subject: The subject naming the places; ``title`` when empty.
+        released_at: The one release instant, ISO 8601, or "".
+        day: The weekday the button names ("Monday").
 
     Returns:
         True only when the mail backend accepted the message.
@@ -125,7 +247,7 @@ def send_alert_email(
     if not email or not account.is_verified:
         return False
     unsubscribe = unsubscribe_url(account)
-    context = {
+    context: dict[str, Any] = {
         "title": title,
         "body": body,
         "open_url": _absolute(url),
@@ -137,9 +259,20 @@ def send_alert_email(
             reverse("feedback:feedback") + "?" + urlencode({"from": url})
         ),
     }
+    if rows:
+        line, preview = release_lines(account, body, released_at)
+        context |= {
+            "rows": _chip_rows(rows),
+            "release_line": line,
+            "preheader": email_preheader(rows, preview),
+            "day": day,
+            "mark_url": _absolute(static(MARK_PATH)),
+        }
     reply_to = settings.ALERTS_REPLY_TO_EMAIL
     message = EmailMultiAlternatives(
-        subject=title,
+        # A place's label is the person's own text: one line, so a newline
+        # in a favourite's name can't make the header invalid.
+        subject=" ".join(((subject or title) if rows else title).split()),
         body=render_to_string("accounts/emails/bulletin_alert.txt", context),
         from_email=settings.ALERTS_FROM_EMAIL,
         to=[email],
@@ -147,6 +280,9 @@ def send_alert_email(
         headers={
             "List-Unsubscribe": f"<{unsubscribe}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            # A fresh id per message: Gmail threads by subject, and this
+            # keeps two issues with one subject apart (SNOW-1552).
+            "X-Entity-Ref-ID": uuid.uuid4().hex,
         },
     )
     message.attach_alternative(

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 22:18+0000\n"
+"POT-Creation-Date: 2026-11-23 23:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -61,6 +61,30 @@ msgid "Only when this account has no push device"
 msgstr ""
 
 msgid "Always, as well as push"
+msgstr ""
+
+#, python-format
+msgid "Released by %(provider)s"
+msgstr ""
+
+#, python-format
+msgid "Released by %(provider)s."
+msgstr ""
+
+#, python-format
+msgid "Released by %(provider)s at %(time)s Alps time"
+msgstr ""
+
+#, python-format
+msgid "%(provider)s released it at %(time)s."
+msgstr ""
+
+#, python-format
+msgid "Released by %(provider)s at %(time)s your time"
+msgstr ""
+
+#, python-format
+msgid "Released by %(provider)s at %(time)s your time (%(alps)s in the Alps)"
 msgstr ""
 
 msgid "Your Snowdesk account link"
@@ -241,7 +265,8 @@ msgid ""
 "Licensed under CC BY 4.0"
 msgstr ""
 
-msgid "Open the bulletin"
+#, python-format
+msgid "See %(day)s's bulletins"
 msgstr ""
 
 msgid "You get this because bulletin alerts are on for your Snowdesk places."
@@ -251,6 +276,13 @@ msgid "Change what you get"
 msgstr ""
 
 msgid "Tell me what you think"
+msgstr ""
+
+msgid "Open the bulletin"
+msgstr ""
+
+#, python-format
+msgid "See %(day)s's bulletins:"
 msgstr ""
 
 msgid "Open the bulletin:"
@@ -902,34 +934,24 @@ msgstr ""
 msgid "%(cm)d cm new snow forecast."
 msgstr ""
 
-msgid "New bulletin."
-msgstr ""
-
-#, python-format
-msgid "Bulletin released at %(time)s by %(provider)s."
-msgstr ""
-
-#, python-format
-msgid "Bulletins released at %(time)s by %(providers)s."
-msgstr ""
-
-#, python-format
-msgid "Bulletins released by %(provider)s."
-msgstr ""
-
-#, python-format
-msgid "Bulletins released by %(providers)s."
-msgstr ""
-
-msgid "New avalanche bulletin"
-msgstr ""
-
 #, python-format
 msgid "%(places)s +%(count)d more"
 msgstr ""
 
 #, python-format
 msgid "%(day)s's avalanche bulletin"
+msgstr ""
+
+#, python-format
+msgid "%(title)s: %(places)s"
+msgstr ""
+
+#, python-format
+msgid "%(level)s in %(place)s, %(trend)s."
+msgstr ""
+
+#, python-format
+msgid "%(level)s in %(place)s."
 msgstr ""
 
 msgid "new snow"
