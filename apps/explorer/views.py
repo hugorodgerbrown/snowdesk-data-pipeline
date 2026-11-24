@@ -16,6 +16,11 @@ apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
   (``apps.routes.services.pending_uploads``), then a redirect to Snowdesk's
   map, where the route is drawn and can be saved. Counted as the
   ``explorer.cta_clicked`` goal.
+* ``download_trimmed`` — SNOW-1560: the result's "Download trimmed GPX".
+  Once a visitor has removed the day's first or last leg, the file the
+  browser holds is no longer the one drawn, so Download posts it again,
+  with the window the page kept, and the trimmed file comes back as an
+  attachment. Nothing is kept.
 * ``go_to_snowdesk`` — the card's link on to Snowdesk's map, counted as a
   fivebar goal on the explorer's own site and redirected. The result no
   longer links to it (SNOW-1542's button replaced the link); kept so an
@@ -26,6 +31,12 @@ main site's URL names do not reverse here. The two absolute links back to
 snowdesk.info — the map and the privacy policy — are reversed against
 ``ROOT_URLCONF`` and joined to ``SITE_BASE_URL``, so staging links to
 staging.
+
+SNOW-1560: the result's "Remove from the route" drops the day's first or
+last leg. The page keeps the window of time left in the drop zone form's
+hidden ``trim_*`` fields, so every post of the file (the upload, the
+hand-off and the trimmed download) carries it, and each cuts the file to it
+first (``_trim``, ``apps.explorer.services.trim``).
 
 Nothing is saved by analysing a file (``apps.explorer.services.analyse``).
 Only the button carries the parsed track over, and only into the session,
@@ -38,6 +49,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import datetime
+from pathlib import PurePath
 from typing import Any
 
 from django.conf import settings
@@ -49,6 +62,7 @@ from django.http import (
 )
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.http import content_disposition_header
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 from django_ratelimit.decorators import ratelimit
@@ -57,6 +71,7 @@ from apps.analytics import fivebar
 from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.explorer.services.analyse import analyse_gpx
+from apps.explorer.services.trim import trim_gpx
 from apps.public.map_shared import (
     map_beyond_switzerland_contours_enabled,
     map_beyond_switzerland_enabled,
@@ -82,6 +97,17 @@ UPLOAD_RATE = "10/m"
 # and the largest height it may ask for, in metres.
 MIN_LEG_FIELD = "min_leg_m"
 MIN_LEG_MAX_M = 500.0
+
+# SNOW-1560: the window the result's "Remove from the route" keeps, as ISO
+# instants, and how many legs it took off each end, for the day header.
+TRIM_FROM_FIELD = "trim_from"
+TRIM_TO_FIELD = "trim_to"
+TRIM_START_LEGS_FIELD = "trim_start_legs"
+TRIM_END_LEGS_FIELD = "trim_end_legs"
+TRIM_MAX_LEGS = 999
+
+# The trimmed download's type, as the example day's.
+GPX_CONTENT_TYPE = "application/gpx+xml"
 
 _ERROR_TEMPLATE = "explorer/partials/_error.html"
 
@@ -324,7 +350,8 @@ def upload(request: HttpRequest) -> HttpResponse:
 
     min_leg_m = _min_leg_m(request)
     try:
-        analysis = analyse_gpx(upload_file.read(), min_leg_m)
+        raw, trim = _trim(request, upload_file.read())
+        analysis = analyse_gpx(raw, min_leg_m)
     except GPXParseError as exc:
         # The parser's message is logged, never shown: it carries expat's
         # internals and, for a rejected entity, the payload's own text.
@@ -352,8 +379,85 @@ def upload(request: HttpRequest) -> HttpResponse:
             "min_leg_m": settings.EXPLORER_MIN_LEG_HEIGHT_M
             if min_leg_m is None
             else min_leg_m,
+            # SNOW-1560: what was trimmed, and whether the first and last
+            # legs may go: a recorded day with two legs or more.
+            "trim": trim,
+            "trimmable": analysis.timed and len(analysis.breakdown) >= 2,
         },
     )
+
+
+def _parse_instant(value: str) -> datetime | None:
+    """Return an ISO 8601 instant with an offset, or None.
+
+    Args:
+        value: The posted string.
+
+    Returns:
+        The aware datetime, or None for "", a malformed value or one with
+        no offset.
+
+    """
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+def _leg_count(value: str) -> int | None:
+    """Return a posted count of trimmed legs, or None.
+
+    Args:
+        value: The posted string.
+
+    Returns:
+        A whole number from 0 to ``TRIM_MAX_LEGS``, or None.
+
+    """
+    try:
+        count = int(value)
+    except ValueError:
+        return None
+    return count if 0 <= count <= TRIM_MAX_LEGS else None
+
+
+def _trim(request: HttpRequest, raw: bytes) -> tuple[bytes, dict[str, Any]]:
+    """Cut a posted file to the window its trim fields name (SNOW-1560).
+
+    The page fills the four ``TRIM_*`` fields when a visitor removes the
+    day's first or last leg. All four must be good — two instants with an
+    offset, the first before the second, and two counts from 0 to
+    ``TRIM_MAX_LEGS`` — or the file is left whole, as it is with none.
+
+    Args:
+        request: A POST carrying the file.
+        raw: The file's bytes.
+
+    Returns:
+        The bytes to analyse, and ``{"start_legs", "end_legs",
+        "trimmed"}`` for the day header and the Download button.
+
+    Raises:
+        GPXParseError: When the window is good but the file is not a GPX
+            document, or the window leaves under two points
+            (``trim_gpx``).
+
+    """
+    untrimmed: dict[str, Any] = {"start_legs": 0, "end_legs": 0, "trimmed": False}
+    start = _parse_instant(request.POST.get(TRIM_FROM_FIELD, ""))
+    end = _parse_instant(request.POST.get(TRIM_TO_FIELD, ""))
+    start_legs = _leg_count(request.POST.get(TRIM_START_LEGS_FIELD, ""))
+    end_legs = _leg_count(request.POST.get(TRIM_END_LEGS_FIELD, ""))
+    if start is None or end is None or start_legs is None or end_legs is None:
+        return raw, untrimmed
+    if not start < end:
+        return raw, untrimmed
+    return trim_gpx(raw, start, end), {
+        "start_legs": start_legs,
+        "end_legs": end_legs,
+        "trimmed": True,
+    }
 
 
 def _min_leg_m(request: HttpRequest) -> float | None:
@@ -461,7 +565,9 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
         )
 
     try:
-        parsed = parse_gpx(upload_file.read())
+        # SNOW-1560: the route as drawn, with any trimmed legs left off.
+        raw, _trimmed = _trim(request, upload_file.read())
+        parsed = parse_gpx(raw)
     except GPXParseError as exc:
         # Logged, never shown — the same rule ``upload`` keeps.
         logger.info("Explorer hand-off rejected: %s", exc)
@@ -474,6 +580,72 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
     stash_pending_upload(request.session, parsed, upload_file.name or "")
     _send_goal(request, "explorer.cta_clicked")
     return HttpResponseRedirect(f"{_site_url('public:map')}?{DEEP_LINK_PARAM}=1")
+
+
+@require_POST
+@ratelimit(key=_upload_rate_limit_key, rate=UPLOAD_RATE, block=False)
+def download_trimmed(request: HttpRequest) -> HttpResponse:
+    """Send the drawn file back trimmed, as an attachment (SNOW-1560).
+
+    The result's "Download trimmed GPX" is a submit button on the drop
+    zone's form, as "Open in Snowdesk" is, so the file and the hidden trim
+    fields are posted here. Validated as ``open_in_snowdesk`` is, cheapest
+    first — rate, presence, size, then parse — and cut by ``_trim``; the
+    trimmed bytes must still parse (``parse_gpx``) before they are sent.
+
+    A failure renders the landing page with the one message in its result
+    area, at the failure's status, as the hand-off does.
+
+    Errors:
+        400 — no file; not a GPX file we can read.
+        413 — the file exceeds ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
+        429 — rate limit exceeded (> 10 a minute per IP).
+
+    Args:
+        request: The incoming multipart POST.
+
+    Returns:
+        The trimmed file, named ``<stem>-trimmed.gpx``, or the landing page
+        with an error.
+
+    """
+    if getattr(request, "limited", False):
+        return _landing(
+            request, _("Too many files at once. Wait a minute, then try again."), 429
+        )
+
+    upload_file = request.FILES.get(UPLOAD_FIELD)
+    if upload_file is None:
+        return _landing(request, _("Choose a GPX file to see it on the map."), 400)
+
+    limit = settings.EXPLORER_UPLOAD_MAX_BYTES
+    if upload_file.size is not None and upload_file.size > limit:
+        logger.info("Explorer download rejected: size=%s > %s", upload_file.size, limit)
+        return _landing(
+            request,
+            _("That file is larger than %(mb)s MB. Try a shorter recording.")
+            % {"mb": limit // (1024 * 1024)},
+            413,
+        )
+
+    try:
+        raw, _trimmed = _trim(request, upload_file.read())
+        parse_gpx(raw)
+    except GPXParseError as exc:
+        # Logged, never shown — the same rule ``upload`` keeps.
+        logger.info("Explorer download rejected: %s", exc)
+        return _landing(
+            request,
+            _("That file isn't a GPX track we can read. Choose another file."),
+            400,
+        )
+
+    stem = PurePath(upload_file.name or "").stem or "route"
+    response = HttpResponse(raw, content_type=GPX_CONTENT_TYPE)
+    response["Content-Disposition"] = content_disposition_header(
+        as_attachment=True, filename=f"{stem}-trimmed.gpx"
+    )
+    return response
 
 
 @require_safe

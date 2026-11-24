@@ -23,6 +23,11 @@ keeps the file on the input after a drawn result, so that submit still has
 it. A failed hand-off re-renders this page with ``error_message`` in the
 result area.
 
+SNOW-1560: the form carries four hidden ``trim_*`` fields, the window of
+time the result's "Remove from the route" leaves and the legs it took off
+each end, so a re-post of the file draws, hands over or downloads the
+trimmed day. Start again empties them.
+
 SNOW-1555: "No file? Download a day in Verbier" saves the canonical
 lift-served day (``example/verbier-ski-day.gpx``) for the visitor to drop
 here, so the sample teaches the upload rather than skipping it.
@@ -171,6 +176,14 @@ Context:
                 {# and posts the same file again; the server ignores it from   #}
                 {# anyone else (apps/explorer/views.py, _min_leg_m).           #}
                 <input type="hidden" name="min_leg_m" value="" data-explorer-min-leg-input>
+                {# SNOW-1560: the window "Remove from the route" leaves, and the #}
+                {# legs it took off each end. explorer.js fills them; every post #}
+                {# of the file (the upload, Open in Snowdesk and the trimmed      #}
+                {# download) carries them (apps/explorer/views.py, _trim).        #}
+                <input type="hidden" name="trim_from" value="" data-explorer-trim-input="from">
+                <input type="hidden" name="trim_to" value="" data-explorer-trim-input="to">
+                <input type="hidden" name="trim_start_legs" value="" data-explorer-trim-input="startLegs">
+                <input type="hidden" name="trim_end_legs" value="" data-explorer-trim-input="endLegs">
                 {# Read out, not shown: the drop zone's own label already says #}
                 {# "Reading your file…" while busy (pwaExplorerCore.dropLabel). #}
                 <p
