@@ -19,10 +19,20 @@ climb's and a descent's MOVING time, which its speed is read over
 the distance alone. The swatch is the leg's colour on the map and the
 profile.
 
+SNOW-1560: on a recorded day of two legs or more (``trimmable``), the
+first and last legs' cards carry "Remove from the route"
+(``data-action="remove-leg"``, ``data-trim-end`` "start" or "end"), which
+explorer.js turns into a window of time and posts with the file again. A
+middle leg's card says why it has none. An untimed file has neither: a
+leg can only be cut away by its time.
+
 Context:
-    row   : dict — one Analysis.breakdown row: a lift, climb or descent.
-    index : int — its place in the payload's ``breakdown``.
-    shown : bool — render it visible; the component library's only.
+    row       : dict — one Analysis.breakdown row: a lift, climb or descent.
+    index     : int — its place in the payload's ``breakdown``.
+    shown     : bool — render it visible; the component library's only.
+    trimmable : bool — a recorded day of two legs or more (SNOW-1560).
+    first     : bool — this is the day's first leg.
+    last      : bool — this is the day's last leg.
 {% endcomment %}
 <div
     class="flex items-start gap-3"
@@ -72,6 +82,23 @@ Context:
                 {% endif %}
             {% endif %}
         </p>
+        {% if trimmable %}
+            {% if first or last %}
+                <button
+                    type="button"
+                    class="mt-2.5 {% button_classes variant="destructive" size="compact" %}"
+                    data-action="remove-leg"
+                    data-trim-end="{% if first %}start{% else %}end{% endif %}"
+                    data-testid="explorer-remove-leg"
+                >
+                    {% trans "Remove from the route" %}
+                </button>
+            {% else %}
+                <p class="mt-2 text-caption text-text-3" data-testid="explorer-trim-hint">
+                    {% trans "Only the first or last leg can be removed" %}
+                </p>
+            {% endif %}
+        {% endif %}
     </div>
     {% trans "Close" as leg_close_label %}
     <button

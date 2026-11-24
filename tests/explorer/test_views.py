@@ -5,7 +5,8 @@ Covers ``apps/explorer/views.py`` through the test client, on the explorer's
 host: the landing page and its metadata, the upload fragment and every way
 it fails, the link on to Snowdesk and its fivebar goal, the "Open this route
 in Snowdesk" hand-off and every way it fails (SNOW-1542), the day summary,
-the breakdown's rows and the example day (SNOW-1545), and the header
+the breakdown's rows and the example day (SNOW-1545), the first or last
+leg trimmed and the trimmed download (SNOW-1560), and the header
 the explorer shares with the main site. The terrain walk answers None here
 (the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
 terrain model's coverage.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -35,6 +37,7 @@ from waffle.testutils import override_flag
 from apps.explorer import views
 from apps.explorer.middleware import EXPLORER_URLCONF
 from apps.explorer.services.analyse import analyse_gpx
+from apps.explorer.services.trim import trim_gpx
 from apps.routes.models import Route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import (
@@ -1298,3 +1301,356 @@ class TestMinLegControl:
         html = explorer.get("/").content.decode()
 
         assert 'name="min_leg_m"' in html
+
+
+DOWNLOAD_URL = "/download/"
+
+
+def _verbier_window(*, start_legs: int = 0, end_legs: int = 0) -> dict[str, str]:
+    """Return the trim fields the page posts for the Verbier day.
+
+    The window the page's ``trimWindow`` works out: from the first block of
+    the first leg kept to the end of the last block of the last leg kept,
+    counted from the payload's ``started_at``.
+
+    Args:
+        start_legs: Legs taken off the start.
+        end_legs: Legs taken off the end.
+
+    Returns:
+        The four ``trim_*`` fields.
+
+    """
+    payload = analyse_gpx(views.EXAMPLE_GPX.read_bytes()).payload
+    started_at = datetime.fromisoformat(payload["started_at"])
+    blocks = payload["timeline"]["blocks"]
+    last_leg = len(payload["breakdown"]) - 1 - end_legs
+    first = next(b for b in blocks if b["leg"] == start_legs)
+    last = [b for b in blocks if b["leg"] == last_leg][-1]
+    start = started_at + timedelta(seconds=first["start_s"])
+    end = started_at + timedelta(seconds=last["start_s"] + last["duration_s"])
+    return {
+        "trim_from": start.isoformat(),
+        "trim_to": end.isoformat(),
+        "trim_start_legs": str(start_legs),
+        "trim_end_legs": str(end_legs),
+    }
+
+
+def _leg_cards(html: str) -> list[str]:
+    """Return each leg card's markup, in order."""
+    return re.findall(
+        r'(<div\s+class="[^"]*"\s+data-leg-card=.*?data-action="clear-leg")',
+        html,
+        re.DOTALL,
+    )
+
+
+def _cta(html: str) -> str:
+    """Return the result's actions row."""
+    cta = re.search(r'data-testid="explorer-cta"\s*>(.*?)</div>', html, re.DOTALL)
+    assert cta is not None
+    return cta.group(1)
+
+
+@pytest.mark.django_db
+class TestTrim:
+    """SNOW-1560: the first or last leg removed, undone and downloaded."""
+
+    def test_the_drop_zone_form_carries_the_trim_fields(self, explorer: Client) -> None:
+        """Four hidden fields travel with every post of the file."""
+        html = explorer.get("/").content.decode()
+
+        for name in ("trim_from", "trim_to", "trim_start_legs", "trim_end_legs"):
+            assert re.search(rf'<input\s+type="hidden"\s+name="{name}"', html)
+
+    def test_the_first_and_last_legs_offer_remove(self, explorer: Client) -> None:
+        """Remove on the ends, the hint in between, on a recorded day."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        cards = _leg_cards(html)
+        assert len(cards) == len(_payload(html)["breakdown"]) > 2
+        assert 'data-trim-end="start"' in cards[0]
+        assert 'data-trim-end="end"' in cards[-1]
+        for card in (cards[0], cards[-1]):
+            assert 'data-action="remove-leg"' in card
+            assert "Remove from the route" in card
+            assert "explorer-trim-hint" not in card
+        for card in cards[1:-1]:
+            assert 'data-action="remove-leg"' not in card
+            assert "Only the first or last leg can be removed" in card
+
+    def test_an_untimed_file_offers_no_remove(self, explorer: Client) -> None:
+        """A leg is cut away by its time, so a plan has neither."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        assert 'data-action="remove-leg"' not in html
+        assert "explorer-trim-hint" not in html
+
+    def test_a_single_leg_card_offers_no_remove(self) -> None:
+        """Not trimmable: the card renders as before."""
+        html = render_to_string(
+            "explorer/partials/_leg_card.html",
+            {"index": 0, "row": {"kind": "descent", "number": 1}, "first": True},
+        )
+
+        assert "remove-leg" not in html
+        assert "explorer-trim-hint" not in html
+
+    def test_an_untrimmed_result_has_no_undo_and_the_script_download(
+        self, explorer: Client
+    ) -> None:
+        """Nothing trimmed: no line, no Undo, and Download GPX saves in script."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-trimmed"' not in html
+        assert 'data-action="undo-trim"' not in html
+        assert 'data-action="download-gpx"' in _cta(html)
+        assert "/download/" not in _cta(html)
+
+    def test_a_trimmed_upload_draws_the_day_without_its_ends(
+        self, explorer: Client
+    ) -> None:
+        """One leg off each end: two fewer legs, a later start, an earlier end."""
+        whole = _payload(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+
+        html = _post(
+            explorer,
+            {"gpx": _verbier_file(), **_verbier_window(start_legs=1, end_legs=1)},
+        ).content.decode()
+
+        trimmed = _payload(html)
+        assert len(trimmed["breakdown"]) == len(whole["breakdown"]) - 2
+        assert trimmed["started_at"] > whole["started_at"]
+        assert trimmed["timeline"]["total_s"] < whole["timeline"]["total_s"]
+
+    def test_a_staff_re_split_keeps_the_trim(self, explorer: Client) -> None:
+        """Staff's smallest leg and the window, both applied to one post."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+        window = _verbier_window(start_legs=1)
+        trimmed = _payload(
+            _post(explorer, {"gpx": _verbier_file(), **window}).content.decode()
+        )
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), **window, "min_leg_m": "200"}
+        ).content.decode()
+
+        assert 'data-explorer-min-leg="200"' in html
+        assert 'data-action="undo-trim"' in html
+        resplit = _payload(html)
+        assert resplit["started_at"] == trimmed["started_at"]
+        assert len(resplit["breakdown"]) < len(trimmed["breakdown"])
+
+    @pytest.mark.parametrize(
+        ("start_legs", "end_legs", "expected"),
+        [
+            (1, 0, "1 leg trimmed from the start"),
+            (2, 0, "2 legs trimmed from the start"),
+            (0, 1, "1 leg trimmed from the end"),
+            (2, 1, "2 legs trimmed from the start · 1 leg trimmed from the end"),
+        ],
+    )
+    def test_the_day_header_says_what_was_trimmed(
+        self, explorer: Client, start_legs: int, end_legs: int, expected: str
+    ) -> None:
+        """Counted from each end, pluralised, with Undo."""
+        html = _post(
+            explorer,
+            {
+                "gpx": _verbier_file(),
+                **_verbier_window(start_legs=start_legs, end_legs=end_legs),
+            },
+        ).content.decode()
+
+        line = re.search(
+            r'data-testid="explorer-trimmed"\s*>\s*<span>(.*?)</span>', html, re.DOTALL
+        )
+        assert line is not None
+        assert " ".join(line.group(1).split()) == expected
+        assert 'data-action="undo-trim"' in html
+
+    def test_a_trimmed_result_downloads_through_the_form(
+        self, explorer: Client
+    ) -> None:
+        """Download trimmed GPX submits the drop zone's form to /download/."""
+        html = _post(
+            explorer, {"gpx": _verbier_file(), **_verbier_window(start_legs=1)}
+        ).content.decode()
+
+        cta = _cta(html)
+        download = re.search(
+            r'<button\s+type="submit"([^>]*)>\s*Download trimmed GPX', cta
+        )
+        assert download is not None
+        assert 'form="explorer-form"' in download.group(1)
+        assert 'formaction="/download/"' in download.group(1)
+        assert 'data-action="download-gpx"' not in cta
+        assert cta.index("Download trimmed GPX") < cta.index("Open in Snowdesk")
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"trim_from": "2026-03-13T10:00:00", "trim_to": "2026-03-13T15:00:00"},
+            {"trim_from": "not-a-date"},
+            {"trim_from": "2026-03-13T15:00:00+00:00"},
+            {"trim_start_legs": "-1"},
+            {"trim_end_legs": "1000"},
+            {"trim_start_legs": "one"},
+            {"trim_to": ""},
+        ],
+    )
+    def test_bad_trim_fields_leave_the_file_whole(
+        self, explorer: Client, fields: dict[str, str]
+    ) -> None:
+        """A naive or malformed instant, from after to, or a bad count."""
+        whole = _payload(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+        posted = {**_verbier_window(start_legs=1), **fields}
+        if fields.get("trim_from", "").startswith("2026-03-13T15"):
+            posted["trim_to"] = "2026-03-13T10:00:00+00:00"
+
+        html = _post(explorer, {"gpx": _verbier_file(), **posted}).content.decode()
+
+        assert _payload(html)["breakdown"] == whole["breakdown"]
+        assert 'data-testid="explorer-trimmed"' not in html
+
+    def test_a_window_that_leaves_no_route_is_a_400(self, explorer: Client) -> None:
+        """Under two points left: the file's one clear message."""
+        response = _post(
+            explorer,
+            {
+                "gpx": _verbier_file(),
+                "trim_from": "2020-01-01T00:00:00+00:00",
+                "trim_to": "2020-01-02T00:00:00+00:00",
+                "trim_start_legs": "1",
+                "trim_end_legs": "0",
+            },
+        )
+
+        assert response.status_code == 400
+        _assert_nothing_drawn(response.content.decode())
+
+    def test_open_in_snowdesk_carries_the_trimmed_route(self, explorer: Client) -> None:
+        """The hand-off stashes the day as drawn, without its trimmed ends."""
+        window = _verbier_window(start_legs=1, end_legs=1)
+
+        response = explorer.post(OPEN_URL, {"gpx": _verbier_file(), **window})
+
+        assert response.status_code == 302
+        upload = pending_upload(explorer.session)
+        assert upload is not None
+        expected = parse_gpx(
+            trim_gpx(
+                views.EXAMPLE_GPX.read_bytes(),
+                datetime.fromisoformat(window["trim_from"]),
+                datetime.fromisoformat(window["trim_to"]),
+            )
+        )
+        assert upload.parsed == expected
+        assert upload.source_filename == "verbier.gpx"
+
+
+@pytest.mark.django_db
+class TestDownloadTrimmed:
+    """SNOW-1560: /download/ sends the posted file back, trimmed."""
+
+    def test_sends_the_trimmed_file_as_an_attachment(self, explorer: Client) -> None:
+        """Named after the file, typed as GPX, starting at the window."""
+        window = _verbier_window(start_legs=1)
+
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file(), **window})
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/gpx+xml"
+        assert response["Content-Disposition"] == (
+            'attachment; filename="verbier-trimmed.gpx"'
+        )
+        parsed = parse_gpx(response.content)
+        assert parsed.started_at is not None
+        assert parsed.started_at >= datetime.fromisoformat(window["trim_from"])
+        assert parsed.name == analyse_gpx(views.EXAMPLE_GPX.read_bytes()).name
+
+    @pytest.mark.parametrize("name", ['a"b\r\nX-Evil: y.gpx', "réseau.gpx"])
+    def test_a_hostile_or_accented_name_is_one_safe_header(
+        self, explorer: Client, name: str
+    ) -> None:
+        """Quotes, line breaks and accents never break the header."""
+        upload = _verbier_file()
+        upload.name = name
+
+        response = explorer.post(
+            DOWNLOAD_URL, {"gpx": upload, **_verbier_window(start_legs=1)}
+        )
+
+        assert response.status_code == 200
+        header = response["Content-Disposition"]
+        assert "\r" not in header
+        assert "\n" not in header
+        assert header.startswith("attachment; filename")
+        assert "X-Evil" not in response.headers
+
+    def test_a_window_with_no_legs_counted_is_no_trim(self, explorer: Client) -> None:
+        """Both counts 0: the file whole, and no trimmed header or label."""
+        window = {**_verbier_window(start_legs=1), "trim_start_legs": "0"}
+
+        html = _post(explorer, {"gpx": _verbier_file(), **window}).content.decode()
+
+        assert 'data-action="undo-trim"' not in html
+        assert "Download trimmed GPX" not in html
+
+    def test_with_no_window_it_sends_the_file_whole(self, explorer: Client) -> None:
+        """Nothing to cut: the same bytes back."""
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file()})
+
+        assert response.status_code == 200
+        assert response.content == views.EXAMPLE_GPX.read_bytes()
+
+    def test_keeps_nothing(self, explorer: Client) -> None:
+        """No pending upload, no route."""
+        explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file(), **_verbier_window()})
+
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
+        assert not Route.objects.exists()
+
+    def test_a_bad_file_is_a_400_page(self, explorer: Client) -> None:
+        """The landing page, with the message in its result area."""
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _file("malformed.gpx")})
+
+        assert response.status_code == 400
+        assert 'data-testid="explorer-error"' in response.content.decode()
+
+    def test_no_file_is_a_400(self, explorer: Client) -> None:
+        """A submit with nothing on the input."""
+        response = explorer.post(DOWNLOAD_URL, {})
+
+        assert response.status_code == 400
+        assert _NO_FILE in response.content.decode()
+
+    def test_an_oversized_file_is_a_413_unparsed(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The size cap is checked before the parser sees a byte."""
+        settings.EXPLORER_UPLOAD_MAX_BYTES = 1024 * 1024
+        big = SimpleUploadedFile("big.gpx", b"x" * (1024 * 1024 + 1))
+        with patch("apps.explorer.views.parse_gpx") as parse:
+            response = explorer.post(DOWNLOAD_URL, {"gpx": big})
+
+        assert response.status_code == 413
+        parse.assert_not_called()
+
+    def test_the_ip_rate_limit_is_a_429(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The eleventh in a minute from one IP is refused."""
+        settings.RATELIMIT_ENABLE = True
+        with freeze_time("2026-11-21 12:00:30+00:00"):
+            for _ in range(10):
+                assert explorer.post(DOWNLOAD_URL, {}).status_code == 400
+
+            response = explorer.post(DOWNLOAD_URL, {"gpx": _file()})
+
+        assert response.status_code == 429
+
+    def test_get_is_not_allowed(self, explorer: Client) -> None:
+        """A download of a posted file is a POST."""
+        assert explorer.get(DOWNLOAD_URL).status_code == 405

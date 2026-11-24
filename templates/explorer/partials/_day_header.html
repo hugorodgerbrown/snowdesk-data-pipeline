@@ -19,9 +19,15 @@ day's speed for them (track/speeds.py).
 Start again clears the result and puts the empty page, with its drop
 zone, back (static/js/explorer.js, ``data-action="start-again"``).
 
+SNOW-1560: once the first or last leg has been removed, a line under the
+key says how many legs were trimmed from each end, with Undo
+(``data-action="undo-trim"``), which puts the last removed leg back.
+
 Context:
     analysis  : apps.explorer.services.analyse.Analysis.
     file_name : str — the uploaded file's name, without its extension.
+    trim      : dict or None — ``{"start_legs", "end_legs", "trimmed"}``
+                (apps/explorer/views.py, _trim).
 {% endcomment %}
 <header class="flex flex-col gap-1" data-explorer-day data-testid="explorer-day">
     <div class="flex items-start justify-between gap-3">
@@ -85,6 +91,33 @@ Context:
             </li>
         {% endfor %}
     </ul>
+    {% if trim.trimmed %}
+        <p
+            class="mt-2 inline-flex flex-wrap items-center gap-x-2 self-start rounded-pill bg-accent-tint px-3 py-1 text-summary text-accent"
+            data-testid="explorer-trimmed"
+        >
+            <span>
+                {% if trim.start_legs %}
+                    {% blocktrans trimmed count legs=trim.start_legs %}
+                        {{ legs }} leg trimmed from the start
+                    {% plural %}
+                        {{ legs }} legs trimmed from the start
+                    {% endblocktrans %}
+                {% endif %}
+                {% if trim.start_legs and trim.end_legs %}·{% endif %}
+                {% if trim.end_legs %}
+                    {% blocktrans trimmed count legs=trim.end_legs %}
+                        {{ legs }} leg trimmed from the end
+                    {% plural %}
+                        {{ legs }} legs trimmed from the end
+                    {% endblocktrans %}
+                {% endif %}
+            </span>
+            <button type="button" class="font-semibold hover:underline" data-action="undo-trim">
+                {% trans "Undo" %}
+            </button>
+        </p>
+    {% endif %}
     {% if analysis.outside_supported_area %}
         <div class="mt-3" data-testid="explorer-outside-area">
             {% trans "This route is outside the supported area" as outside_heading %}

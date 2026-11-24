@@ -14,6 +14,9 @@
  * no stops, and a leg picked from the profile or the map, highlighted on
  * both with its card shown, the camera still.
  *
+ * SNOW-1560: the first or last leg trimmed, Undo, the trimmed download
+ * and the trim kept through a re-post and dropped for a new file.
+ *
  * Hugo, 23 Nov 2026: the day's timeline of legs and stops, a stop's card,
  * and Play, which runs the day through in PLAY_MS with a dot on the map.
  *
@@ -801,5 +804,188 @@ describe('the staff smallest-leg control (Hugo, 23 Nov 2026)', () => {
     expect(core.nextMinLeg(0, -5)).toBe(0);
     expect(core.nextMinLeg(core.MIN_LEG_MAX_M, 5)).toBe(core.MIN_LEG_MAX_M);
     expect(core.nextMinLeg(Number.NaN, 5)).toBe(5);
+  });
+});
+
+describe('trimming the first or last leg (SNOW-1560)', () => {
+  const START = '2026-03-13T09:00:00+00:00';
+  // Three legs, a stop between the first two: 0–600 s, stop to 900 s,
+  // 900–1500 s (in two blocks round a stop), 1500–2100 s.
+  const rows = [{ kind: 'lift' }, { kind: 'descent' }, { kind: 'lift' }];
+  const blocks = [
+    { start_s: 0, duration_s: 600, leg: 0 },
+    { start_s: 600, duration_s: 300, leg: null },
+    { start_s: 900, duration_s: 200, leg: 1 },
+    { start_s: 1100, duration_s: 100, leg: null },
+    { start_s: 1200, duration_s: 300, leg: 1 },
+    { start_s: 1500, duration_s: 600, leg: 2 },
+  ];
+  const iso = (s) => new Date(Date.parse(START) + s * 1000).toISOString();
+
+  it('removes the first leg from the second leg\'s first block', () => {
+    expect(core.trimWindow(rows, blocks, START, null, 'start')).toEqual({
+      from: iso(900),
+      to: iso(2100),
+    });
+  });
+
+  it('removes the last leg to the second-to-last leg\'s last block', () => {
+    expect(core.trimWindow(rows, blocks, START, null, 'end')).toEqual({
+      from: iso(0),
+      to: iso(1500),
+    });
+  });
+
+  it('keeps the side it is not cutting from the window in force', () => {
+    const current = { from: '2026-03-13T08:00:00.000Z', to: '2026-03-13T18:00:00.000Z' };
+
+    expect(core.trimWindow(rows, blocks, START, current, 'start')).toEqual({
+      from: iso(900),
+      to: current.to,
+    });
+    expect(core.trimWindow(rows, blocks, START, current, 'end')).toEqual({
+      from: current.from,
+      to: iso(1500),
+    });
+  });
+
+  it('refuses with one leg left, no timeline or no start', () => {
+    expect(core.trimWindow([rows[0]], [blocks[0]], START, null, 'start')).toBeNull();
+    expect(core.trimWindow(rows, [], START, null, 'end')).toBeNull();
+    expect(core.trimWindow(rows, blocks, null, null, 'start')).toBeNull();
+    expect(core.trimWindow(rows, blocks, 'not a date', null, 'start')).toBeNull();
+    expect(core.trimWindow(rows, blocks, START, null, 'middle')).toBeNull();
+    expect(core.trimWindow(rows, [blocks[1]], START, null, 'start')).toBeNull();
+  });
+
+  /** The drop zone's form, with its file input and hidden fields. */
+  function form() {
+    document.body.innerHTML = `
+      <form id="explorer-form">
+        <input type="file" name="gpx" data-explorer-input>
+        <input type="hidden" name="min_leg_m" value="">
+        <input type="hidden" name="trim_from" value="" data-explorer-trim-input="from">
+        <input type="hidden" name="trim_to" value="" data-explorer-trim-input="to">
+        <input type="hidden" name="trim_start_legs" value="" data-explorer-trim-input="startLegs">
+        <input type="hidden" name="trim_end_legs" value="" data-explorer-trim-input="endLegs">
+      </form>`;
+    const el = document.getElementById('explorer-form');
+    const field = (key) => el.querySelector(`[data-explorer-trim-input="${key}"]`);
+    const trim = core.createTrim({
+      from: field('from'),
+      to: field('to'),
+      startLegs: field('startLegs'),
+      endLegs: field('endLegs'),
+    });
+    const posted = () => Object.fromEntries(
+      [...new FormData(el).entries()].filter(([name]) => name.startsWith('trim_')),
+    );
+    return { el, trim, posted, input: el.querySelector('[data-explorer-input]') };
+  }
+
+  const EMPTY = { trim_from: '', trim_to: '', trim_start_legs: '', trim_end_legs: '' };
+
+  it('writes each removal to the fields the form posts, and Undo steps back', () => {
+    const { trim, posted } = form();
+    expect(trim.isTrimmed()).toBe(false);
+    expect(posted()).toEqual(EMPTY);
+
+    const first = core.trimWindow(rows, blocks, START, trim.state(), 'start');
+    expect(trim.remove(first, 'start')).toBe(true);
+    expect(trim.isTrimmed()).toBe(true);
+    expect(posted()).toEqual({
+      trim_from: iso(900),
+      trim_to: iso(2100),
+      trim_start_legs: '1',
+      trim_end_legs: '0',
+    });
+
+    // The redrawn day: its blocks count from its own, later start.
+    const later = iso(900);
+    const second = core.trimWindow(rows.slice(1), [
+      { start_s: 0, duration_s: 200, leg: 0 },
+      { start_s: 200, duration_s: 100, leg: null },
+      { start_s: 300, duration_s: 300, leg: 0 },
+      { start_s: 600, duration_s: 600, leg: 1 },
+    ], later, trim.state(), 'end');
+    expect(trim.remove(second, 'end')).toBe(true);
+    expect(posted()).toEqual({
+      trim_from: iso(900),
+      trim_to: iso(1500),
+      trim_start_legs: '1',
+      trim_end_legs: '1',
+    });
+
+    expect(trim.undo()).toBe(true);
+    expect(posted().trim_end_legs).toBe('0');
+    expect(posted().trim_to).toBe(iso(2100));
+    expect(trim.undo()).toBe(true);
+    expect(posted()).toEqual(EMPTY);
+    expect(trim.isTrimmed()).toBe(false);
+    expect(trim.undo()).toBe(false);
+  });
+
+  it('changes nothing when there is no window to cut to', () => {
+    const { trim, posted } = form();
+
+    expect(trim.remove(null, 'start')).toBe(false);
+    expect(trim.remove({ from: iso(0), to: iso(1) }, 'middle')).toBe(false);
+    expect(posted()).toEqual(EMPTY);
+    expect(trim.undo()).toBe(false);
+  });
+
+  it('the trimmed download submits the form with the window', () => {
+    // Download trimmed GPX is a submit button on this form (form="explorer-form",
+    // formaction /download/), so what the form holds is what is posted.
+    const { el, trim } = form();
+    trim.remove(core.trimWindow(rows, blocks, START, null, 'end'), 'end');
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.setAttribute('form', 'explorer-form');
+    button.setAttribute('formaction', '/download/');
+    document.body.appendChild(button);
+    let sent = null;
+    el.addEventListener('submit', (event) => {
+      event.preventDefault();
+      sent = Object.fromEntries(new FormData(el).entries());
+    });
+
+    button.click();
+
+    expect(sent).toMatchObject({ trim_to: iso(1500), trim_end_legs: '1' });
+  });
+
+  it('Start again forgets the trim and its Undo', () => {
+    const { trim, posted } = form();
+    trim.remove(core.trimWindow(rows, blocks, START, null, 'start'), 'start');
+
+    trim.clear();
+
+    expect(posted()).toEqual(EMPTY);
+    expect(trim.undo()).toBe(false);
+  });
+
+  it('a re-post keeps the trim, and a file chosen afresh clears it', () => {
+    const { el, trim, posted, input } = form();
+    const fresh = core.bindFreshFile(input, () => trim.clear());
+    const posts = [];
+    el.addEventListener('change', () => posts.push(posted()));
+    trim.remove(core.trimWindow(rows, blocks, START, null, 'start'), 'start');
+
+    // The staff "Smallest leg" step, Remove and Undo all re-post this way.
+    el.querySelector('[name="min_leg_m"]').value = '40';
+    fresh.repost();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].trim_start_legs).toBe('1');
+    expect(trim.isTrimmed()).toBe(true);
+
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(posts[1]).toEqual(EMPTY);
+    expect(trim.isTrimmed()).toBe(false);
+
+    fresh.unbind();
+    trim.remove(core.trimWindow(rows, blocks, START, null, 'start'), 'start');
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(trim.isTrimmed()).toBe(true);
   });
 });

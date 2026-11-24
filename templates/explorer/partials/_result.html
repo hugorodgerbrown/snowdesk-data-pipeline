@@ -34,7 +34,12 @@ needs no exception for it. It is the only copy of the track: nothing is
 stored (apps/explorer/services/analyse.py).
 
 Download GPX saves the file the browser still holds, in script: nothing
-is sent. "Open this route in Snowdesk" (SNOW-1542) is a submit button on
+is sent. Once a leg has been removed (SNOW-1560) that file is no longer the
+day drawn, so the button reads "Download trimmed GPX" and submits the
+drop-zone form to /download/ instead, which sends the file back trimmed.
+
+A recorded day's first and last leg cards carry "Remove from the route",
+and the day header what was trimmed, with Undo (SNOW-1560). "Open this route in Snowdesk" (SNOW-1542) is a submit button on
 landing.html's drop-zone form (``form="explorer-form"``), so that file is
 posted again, to /open-in-snowdesk/, which holds the parsed track in the
 session the two hosts share and redirects to Snowdesk's map.
@@ -49,11 +54,14 @@ Context:
     payload      : analysis.payload, for the json_script block.
     file_name    : str — the uploaded file's name, for the day header.
     dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
+    trim         : dict — what was trimmed (apps/explorer/views.py, _trim).
+    trimmable    : bool — a recorded day of two legs or more, whose first
+                   and last legs may be removed (SNOW-1560).
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
 <div class="mx-auto mb-6 flex w-full max-w-4xl flex-col gap-4" data-explorer-layout data-testid="explorer-result">
     {% card padding="p-4.5" %}
-    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name only %}
+    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name trim=trim only %}
     {% endcard %}
     {% card padding="p-0" extra="overflow-hidden" %}
     {# SNOW-1334's map-surface-light keeps MapLibre's controls light in #}
@@ -222,7 +230,7 @@ Context:
                 {% trans "Tap a leg or a stop on the map, the profile or the timeline to see it here." %}
             </p>
             {% for index, row in analysis.legs %}
-                {% include "explorer/partials/_leg_card.html" with row=row index=index only %}
+                {% include "explorer/partials/_leg_card.html" with row=row index=index trimmable=trimmable first=forloop.first last=forloop.last only %}
             {% endfor %}
             {% for index, stop in analysis.stops %}
                 {% include "explorer/partials/_stop_card.html" with stop=stop index=index only %}
@@ -231,8 +239,14 @@ Context:
         {% endcard %}
     {% endif %}
     <div class="grid grid-cols-2 gap-3" data-explorer-actions data-testid="explorer-cta">
-        {% trans "Download GPX" as download_label %}
-        {% include "includes/_button.html" with label=download_label button_type="button" variant="secondary" data_action="download-gpx" full_width=True %}
+        {% if trim.trimmed %}
+            {% trans "Download trimmed GPX" as download_label %}
+            {% url "download_trimmed" as download_action %}
+            {% include "includes/_button.html" with label=download_label form_id="explorer-form" form_action=download_action variant="secondary" full_width=True %}
+        {% else %}
+            {% trans "Download GPX" as download_label %}
+            {% include "includes/_button.html" with label=download_label button_type="button" variant="secondary" data_action="download-gpx" full_width=True %}
+        {% endif %}
         {% trans "Open in Snowdesk" as cta_label %}
         {% url "open_in_snowdesk" as cta_action %}
         {% include "includes/_button.html" with label=cta_label form_id="explorer-form" form_action=cta_action variant="primary" full_width=True %}
