@@ -1424,6 +1424,24 @@ class TestTrim:
         assert trimmed["started_at"] > whole["started_at"]
         assert trimmed["timeline"]["total_s"] < whole["timeline"]["total_s"]
 
+    def test_a_staff_re_split_keeps_the_trim(self, explorer: Client) -> None:
+        """Staff's smallest leg and the window, both applied to one post."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+        window = _verbier_window(start_legs=1)
+        trimmed = _payload(
+            _post(explorer, {"gpx": _verbier_file(), **window}).content.decode()
+        )
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), **window, "min_leg_m": "200"}
+        ).content.decode()
+
+        assert 'data-explorer-min-leg="200"' in html
+        assert 'data-action="undo-trim"' in html
+        resplit = _payload(html)
+        assert resplit["started_at"] == trimmed["started_at"]
+        assert len(resplit["breakdown"]) < len(trimmed["breakdown"])
+
     @pytest.mark.parametrize(
         ("start_legs", "end_legs", "expected"),
         [
