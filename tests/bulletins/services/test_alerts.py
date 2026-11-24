@@ -15,11 +15,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core import mail
+from django.core.mail import EmailMultiAlternatives
 from freezegun import freeze_time
 
 from apps.accounts.models import Account
 from apps.bulletins.models import BulletinAlert, RegionDayRating
 from apps.bulletins.services import alerts
+from apps.bulletins.services.alert_wording import weekday
 from apps.bulletins.services.alerts import (
     ALERT_TZ,
     account_places,
@@ -335,9 +337,12 @@ class TestEvaluateAndDeliver:
         with patch.object(alerts, "dispatch_push", return_value=OK) as push:
             run = deliver(evaluate_account(account, NOW))
         assert run.message is not None
-        assert run.message.title == "New avalanche bulletin"
+        # SNOW-1550: the push names tomorrow (a Saturday) and the place.
+        assert run.message.title == "Saturday's avalanche bulletin"
+        assert run.message.body.startswith("Verbier · ")
         assert run.message.url == "/today/"
         push.assert_called_once()
+        assert push.call_args.args[1]["title"] == "Saturday's avalanche bulletin"
         # Tomorrow's bulletin goes at normal urgency, topic its day (SNOW-1495).
         delivery = push.call_args.kwargs["delivery"]
         assert delivery.urgency == "normal"
@@ -368,7 +373,7 @@ class TestEvaluateAndDeliver:
         (row,) = run.rows
         assert row.decision.kind == "update"
         assert run.message is not None
-        assert run.message.title == "New avalanche bulletin"
+        assert run.message.title == "Saturday's avalanche bulletin"
 
     @pytest.mark.parametrize(
         ("mode", "told"),
@@ -838,12 +843,17 @@ class TestClaimAndSettle:
         worker = MagicMock()
         with patch.object(alerts, "_worker_deliver_alert", worker):
             delivered = deliver(run)
-        _, alert_ids, _, _push, title, _body, _ = worker.enqueue.call_args.args
+        _, alert_ids, _, push, title, body, _ = worker.enqueue.call_args.args
         davos = BulletinAlert.objects.get(account=account, region=other)
         assert alert_ids == [davos.pk]
         assert delivered.message is not None
         assert [p.label for p in delivered.message.places] == ["Davos"]
-        assert davos.title == title == delivered.message.title
+        # The row stores the push copy; the email's heading is the push's
+        # title and its body who released it (SNOW-1552).
+        assert davos.title == push["title"] == delivered.message.title
+        assert push["body"].startswith("Davos · ")
+        assert title == push["title"]
+        assert body == "SLF"
         held.refresh_from_db()
         assert held.outcome == BulletinAlert.Outcome.PENDING and held.title == ""
 
@@ -1027,6 +1037,50 @@ class TestClaimAndSettle:
         assert kept.outcome == BulletinAlert.Outcome.FAILED
         assert taken.outcome == BulletinAlert.Outcome.PENDING
         assert taken.updated_at == claim + datetime.timedelta(minutes=40)
+
+    def test_a_delivered_email_names_each_place(self, follower: tuple) -> None:
+        """deliver queues the email's rows, subject and day (SNOW-1552)."""
+        account, region = follower
+        publish(region, TOMORROW, render("considerable", [WIND_RM]))
+        deliver(evaluate_account(account, NOW))
+        (message,) = mail.outbox
+        day = weekday(TOMORROW)
+        assert message.subject == f"{day}'s avalanche bulletin: Verbier"
+        assert "Verbier: 3 Considerable" in message.body
+        assert f"See {day}'s bulletins:" in message.body
+        assert message.extra_headers["X-Entity-Ref-ID"]
+
+    def test_email_names_the_bulletins_lead_problem(self, follower: tuple) -> None:
+        """The lead is the bulletin's first problem, not the state's A–Z first."""
+        account, region = follower
+        weak = {"problem_type": "persistent_weak_layers", "aspects": ["N"]}
+        publish(region, TOMORROW, render("considerable", [WIND_RM, weak]))
+        deliver(evaluate_account(account, NOW))
+        (message,) = mail.outbox
+        assert "  Wind slab on N above 2,400 m" in message.body.splitlines()
+        assert "Persistent weak layers" not in message.body
+
+    def test_a_task_queued_before_snow_1552_sends_the_old_email(
+        self, follower: tuple
+    ) -> None:
+        """The old signature: title as subject, body, "Open the bulletin"."""
+        account, region = follower
+        row = hold(account, region, "fp-old-task")
+        alerts._worker_deliver_alert.call(
+            account.pk,
+            [row.pk],
+            row.updated_at.isoformat(),
+            {},
+            "New avalanche bulletin",
+            "Bulletin released at 17:00 by SLF.",
+            "/today/",
+        )
+        (message,) = mail.outbox
+        assert message.subject == "New avalanche bulletin"
+        assert "Bulletin released at 17:00 by SLF." in message.body
+        assert "Open the bulletin:" in message.body
+        row.refresh_from_db()
+        assert row.outcome == BulletinAlert.Outcome.SENT and row.sent_email
 
 
 @pytest.mark.django_db
@@ -1223,6 +1277,24 @@ class TestTripAcrossRegions:
         logged = BulletinAlert.objects.filter(account=account, target_date=TOMORROW)
         assert {row.region_id for row in logged} == {first.pk, second.pk}
 
+    def test_email_gives_each_region_a_row(self, crossing: tuple) -> None:
+        """Moderate and High: a row and chip per region, the trip named once."""
+        account, first, second = crossing
+        TripFactory.create(created_by=account.user, date=TOMORROW, name="Haute Route")
+        publish(first, TOMORROW, render("moderate"))
+        publish(second, TOMORROW, render("high"))
+        with patch.object(alerts, "track_regions", return_value=[first, second]):
+            deliver(evaluate_account(account, NOW))
+        (message,) = mail.outbox
+        assert message.subject == (
+            f"{weekday(TOMORROW)}'s avalanche bulletin: Haute Route"
+        )
+        assert "Haute Route · Verbier: 2 Moderate" in message.body
+        assert "Haute Route · Arolla: 4 High" in message.body
+        assert isinstance(message, EmailMultiAlternatives)
+        html = str(message.alternatives[0][0])
+        assert "background: #ffff00" in html and "background: #ff0000" in html
+
     def test_a_change_in_either_region_fires(self, crossing: tuple) -> None:
         """Only the second region moved: the trip is still told."""
         account, first, second = crossing
@@ -1305,7 +1377,7 @@ class TestTripAcrossRegions:
                 account=account, region=first, target_date=TOMORROW
             )
             assert row.outcome == BulletinAlert.Outcome.SENT
-            assert row.title == "New avalanche bulletin"
+            assert row.title == "Saturday's avalanche bulletin"
             # Told now: the next run is quiet.
             assert evaluate_account(account, NOW).message is None
 

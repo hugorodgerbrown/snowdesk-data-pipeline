@@ -371,6 +371,10 @@ TEMPLATES = [
                 # pwa-user-id meta tag the mutation queue reads as its
                 # principal — never the sequential auth.User PK.
                 "apps.accounts.context_processors.pwa_user_identity",
+                # SNOW-1551: injects ACCOUNT_TIME_ZONE, the once-per-sign-in
+                # time-zone notice's context. Lazy; reading it marks the
+                # session, so only base.html's include uses it up.
+                "apps.accounts.context_processors.account_time_zone",
                 # Exposes SITE_BASE_URL for absolute-URL construction in OG tags.
                 # SNOW-791: injects WEATHER_ICON_DIR so the weather partials and
                 # the map layer resolve icon paths against the active set.
@@ -1286,6 +1290,13 @@ EXPLORER_AT_PATH = config("EXPLORER_AT_PATH", default=False, cast=bool)
 # setting so the public, signed-out page can be tuned on its own.
 EXPLORER_UPLOAD_MAX_BYTES = config(
     "EXPLORER_UPLOAD_MAX_BYTES", default=5 * 1024 * 1024, cast=int
+)
+
+# How far a climb or descent must go up or down, in metres, to be a leg of
+# its own on the explorer; a smaller one joins its neighbour
+# (apps.explorer.services.legs.simplify). Hugo, 23 Nov 2026: configurable.
+EXPLORER_MIN_LEG_HEIGHT_M = config(
+    "EXPLORER_MIN_LEG_HEIGHT_M", default=25.0, cast=float
 )
 
 # EXPLORER_FIVEBAR_DOMAIN, the explorer's fivebar site, is with FIVEBAR_DOMAIN

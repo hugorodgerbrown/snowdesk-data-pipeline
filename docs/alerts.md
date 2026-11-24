@@ -2,7 +2,7 @@
 name: alerts
 description: Bulletin alerts — send_bulletin_alerts, BulletinAlert, notify_when, trip_places, the Today page /today/, today_target, bulletin_alerts flag
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-11-23
 ---
 
 # Bulletin alerts
@@ -25,7 +25,7 @@ admin rather than in code. The scheduled sender is behind the
 | Words | One title and body for every alert: a bulletin is out, from whom, when | `apps/bulletins/services/alert_wording.py` — `alert_message` |
 | Run | Per account: evaluate every place, one message, deliver, log | `alerts.evaluate_account`, `alerts.deliver`; `send_bulletin_alerts` |
 | Log | One `BulletinAlert` row per (account, region, day, state). The previous row is the "last told" state, so the log *is* the change memory | `apps/bulletins/models.py::BulletinAlert` |
-| Email | Sent from `ALERTS_FROM_EMAIL` via a django-tasks worker, with one-click `List-Unsubscribe`; Reply-To is `ALERTS_REPLY_TO_EMAIL` when set (the feedback inbox), and the footer links `/feedback/` (SNOW-1503) | `apps/accounts/services/alert_email.py` |
+| Email | Sent from `ALERTS_FROM_EMAIL` via a django-tasks worker, with one-click `List-Unsubscribe` and a fresh `X-Entity-Ref-ID` (SNOW-1552); Reply-To is `ALERTS_REPLY_TO_EMAIL` when set (the feedback inbox), and the footer links `/feedback/` (SNOW-1503) | `apps/accounts/services/alert_email.py` |
 | Landing | Every alert lands on the Today page, `/today/`: a card per place, A–Z, with the detail; tomorrow once any followed place has it (SNOW-1497). `/today/<day>/` takes that day as today; `/alerts/<day>/` redirects there. The same cards open over the map as the Today card (SNOW-1507): a tapped alert with the app open on the map opens it there | `apps/public/alert_views.py` (`today`, `today_sheet_partial`, `alerts_day`), `apps/public/today_body.py`, `alerts.today_target`, `public/today.html`, `public/partials/_today_body.html`, `static/js/sw.js` (`notificationclick`) |
 | Since strip | A ledger at the top of the region body (Hugo, 2026-11-18): "Since Friday", the direction (▲ ▼ ▸◂) and both days' danger tiles, always both; then one row per problem that came, changed or went, tagged "New", "Conditions changed" (one constant-width tag whatever moved, SNOW-1530) or "Gone". It points at the bulletin below and leaves aspects, elevations and levels in words to it. The tiles read the render model, so SLF's neutral "=" shows as it does on the problem cards, while the state folds it into no sub-rating for the comparison | `templates/includes/_since_strip.html`, `public.bulletin_panels._since_strip` (`_since_rows`, `_since_direction`, `_since_tile`) |
 | Region switch | "Alerts for this region" at the foot of every region's bulletin, signed in (SNOW-1498): on when a place in the region has alerts on; on switches them on or pins the region, off switches them off and deletes nothing. Never touches `notify_when` | `favourites.services.set_region_alerts`, `region_alert_switch`; `favourites:region_alerts`; `public/partials/_region_alerts_switch.html` |
@@ -87,17 +87,50 @@ admin rather than in code. The scheduled sender is behind the
   (Hugo, 2026-11-16, after SLF's unscheduled morning update went untold).
   A reissue a reader could not tell apart (same fingerprint) never sends,
   and neither does one whose logged state can no longer be read.
-- **Cold (Hugo, 2026-11-12).** Every alert reads the same, whatever
-  fired: the title "New avalanche bulletin", the body "Bulletin released
-  at 17:00 by SLF." (`release_line`, the bulletins' `source` and
-  `issued_at` in Europe/Zurich). Several providers are joined in a fixed
-  order (SLF, ALBINA, Météo-France); bulletins released at different
-  times drop the time ("Bulletins released by SLF and ALBINA."). A
-  reissue reads the same with its own time. No place, level or count is
-  named. The email carries the same words. The earlier detailed wordings
-  (SNOW-1332's open door, SNOW-1356's level and move, the "Bulletins for
-  your N places" bundle) said too little to act on and too much to
-  ignore; the bundle also miscounted a region followed under two names.
+- **The push names the day and the places (Hugo, 2026-11-22, SNOW-1550).**
+  The title is "Monday's avalanche bulletin", by the earliest day any
+  place in the message is for. The body names two places, then "+N
+  more", then who released them: "Verbier, Val d'Hérens +3 more · SLF,
+  17:00" (`alert_wording.push_copy`). Places are named in `place_order`:
+  a saved trip's day first, then the highest danger, then A–Z. The time
+  is named only for one provider at one time; several providers, or one
+  at several times, name only who ("SLF and Météo-France"). The server
+  writes the time in Europe/Zurich and sends the instant as `issued_at`
+  with the body's `body_lead`; the service worker (`_pushBody`) rewrites
+  it in the phone's own zone, 24-hour. A reissue reads the same with its
+  own time. The danger level stays off the push.
+- **The email names the day and every place (SNOW-1552).** The subject
+  is "Monday's avalanche bulletin: Verbier, Val d'Hérens", two places then
+  "+N more" in `place_order` (`alert_wording.email_subject`). A hidden
+  preheader writes the inbox preview, led by the first place in that
+  order: "Considerable (3) in Verbier, up from Moderate. SLF released it
+  at 16:00." (`email_preheader`). The email opens with the Snowdesk mark
+  and name, the title and "Released by SLF at 16:00 your time (17:00 in
+  the Alps)", then one row per place (`email_rows`): its level as a chip
+  in the EAWS colour (`CHIP_COLOURS` in `alert_email.py`), its lead
+  problem with where it is, and its move (`trend`). The lead problem is
+  the first the stored bulletin lists (`lead_problem_type`, read from the
+  render model, since `BulletinState` sorts its problems by type). A trip
+  crossing several regions is one place in the subject but a row per
+  region that fired, "Haute Route · Arolla", each with its own chip
+  (`PlaceAlert.regions`), and it is ordered by its most dangerous region. The button "See Monday's bulletins" opens `/today/`;
+  the footer keeps "Change what you get", "Stop alert emails" and "Tell
+  me what you think".
+- **The email's clock.** The release time is written in the account's
+  zone (`account_zone`, SNOW-1551), with the Alps' time after it when the
+  two clocks differ ("16:00 your time (17:00 in the Alps)"), "your time"
+  alone when they agree, and "17:00 Alps time" while the account has no
+  zone saved. With several providers, or one at several times, it names
+  who and not when, as the push does.
+- **One email per issue.** Every alert email carries a fresh
+  `X-Entity-Ref-ID`, and the subject carries the day and places, so Gmail
+  never threads two issues into one conversation. Before SNOW-1552 every
+  email had the subject "New avalanche bulletin" and Gmail folded each
+  new one behind "Show quoted text". A delivery task queued before
+  SNOW-1552 carries no rows and still sends that earlier email.
+- **No places in command output.** `send_bulletin_alerts` prints each
+  message's title, never its body, because the body names a person's
+  places and the output lands in the command register.
 - **The landing page.** Every alert opens the Today page, `/today/`
   (SNOW-1497; `/alerts/<latest day>/` before it), which applies the alert's
   own rule — the next day once any followed place has its bulletin — and
@@ -161,9 +194,16 @@ admin rather than in code. The scheduled sender is behind the
 
 `resend_bulletin_alert --email <address> --commit` sends an account's last
 delivered message again, by its own channels or by `--channel`, without
-touching the send log (SNOW-1493). It sends today's wording, from
-`alert_wording.cold_copy` over the message's bulletins, not the text stored
-when the alert first went (SNOW-1496), and keeps the stored landing url. It runs from the ops tools, so an
+touching the send log (SNOW-1493). It sends today's wording, not the text
+stored when the alert first went (SNOW-1496), and keeps the stored landing
+url. The push copy is built from the account's places **as they are now**
+for each day of the message: its pins with that day's trips folded in, as
+a send builds them; a region no current place covers (a removed favourite,
+a deleted trip) is named by the region (SNOW-1550). The email is built
+from the same current places and labels (SNOW-1552): its subject names
+them and each has a row with the level and lead problem its send-log row
+recorded. A resend has no day before to compare with, so its rows name no
+move. It runs from the ops tools, so an
 operator can test delivery or make up for an alert that never showed. See
 [`management-commands.md`](management-commands.md).
 

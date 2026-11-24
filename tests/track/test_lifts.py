@@ -3,7 +3,8 @@ tests/track/test_lifts.py — Tests for track.lifts (SNOW-994).
 
 Every rule a ride is found by, on synthetic tracks built here one fix a
 second: the speed band's two ends, the straightness floor, the 40 m climb,
-a descent and a skin climb that are not rides, a signal gap that is one
+a ride down held steady and a run that is not (SNOW-1559), a skin
+climb that is not a ride, a signal gap that is one
 and one that is not, two candidates joined across a short slow-down, and
 the station-to-station ends, and the station anchors each ride carries
 (SNOW-1546). Then the metres mapping — on a thinned line, each end placed
@@ -123,7 +124,7 @@ class _Track:
 
 
 class TestSpeedBand:
-    """A ride's ground speed lies between 2.5 and 7 m/s."""
+    """A ride's ground speed lies between 2 and 7 m/s."""
 
     def test_a_chair_at_4_m_s_is_a_ride(self) -> None:
         """A steady climbing chair is found, station to station."""
@@ -131,14 +132,19 @@ class TestSpeedBand:
         assert _times(detect_lifts(track.points)) == [[60, 360]]
 
     def test_the_bottom_of_the_band_counts(self) -> None:
-        """Just over 2.5 m/s is still a lift."""
+        """Just over 2 m/s is still a lift."""
         track = _Track().stand(60)
         track.move(300, speed=SPEED_MIN_MS + 0.05, climb_rate=0.5).stand(60)
         assert _times(detect_lifts(track.points)) == [[60, 360]]
 
-    def test_below_the_band_is_not(self) -> None:
-        """2.3 m/s uphill is a fast skinner, not a lift."""
+    def test_a_drag_at_2_3_m_s_is_a_ride(self) -> None:
+        """SNOW-1561: the Bruson drag, 2.3 m/s and 0.5 m/s up, straight."""
         track = _Track().stand(60).move(300, speed=2.3, climb_rate=0.5).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 360]]
+
+    def test_below_the_band_is_not(self) -> None:
+        """1.8 m/s uphill is under the band, however straight."""
+        track = _Track().stand(60).move(300, speed=1.8, climb_rate=0.5).stand(60)
         assert detect_lifts(track.points) == []
 
     def test_the_top_of_the_band_counts(self) -> None:
@@ -174,9 +180,18 @@ class TestShape:
         track.move(40, speed=4.0, climb_rate=(CLIMB_MIN_M + 2) / 40).stand(60)
         assert _times(detect_lifts(track.points)) == [[60, 100]]
 
-    def test_a_straight_descent_is_not_a_ride(self) -> None:
-        """A schuss at lift speed goes down, not up."""
-        track = _Track().stand(60).move(300, speed=6.0, climb_rate=-1.5).stand(60)
+    def test_a_steady_fall_is_a_ride_down(self) -> None:
+        """SNOW-1559: a cabin held at 4 m/s on the way down is a ride."""
+        track = _Track().stand(60).move(300, speed=4.0, climb_rate=-1.5).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 360]]
+
+    def test_a_fall_whose_speed_swings_is_not_a_ride(self) -> None:
+        """SNOW-1559: the same line skied, speed swinging ±40%, is a run."""
+        track = _Track().stand(60)
+        for _ in range(8):
+            track.move(20, speed=4.5 * 1.4, climb_rate=-1.5)
+            track.move(20, speed=4.5 * 0.6, climb_rate=-1.5)
+        track.stand(60)
         assert detect_lifts(track.points) == []
 
     def test_a_skin_climb_is_not_a_ride(self) -> None:
@@ -199,6 +214,12 @@ class TestSignalGap:
         track = _Track().stand(60).gap(403, north_m=2800.0, climb_m=640.0)
         track.stand(60)
         assert _times(detect_lifts(track.points)) == [[60, 463]]
+
+    def test_a_gap_down_is_not_a_ride(self) -> None:
+        """SNOW-1559: a gap has no speeds to test for steadiness, so stays up-only."""
+        track = _Track().stand(60).gap(403, north_m=2800.0, climb_m=-640.0)
+        track.stand(60)
+        assert detect_lifts(track.points) == []
 
     def test_a_gap_standing_still_is_not(self) -> None:
         """A long gap in one place is a lost signal at lunch."""
@@ -230,6 +251,57 @@ class TestJoin:
         rides = detect_lifts(track.points)
         assert len(rides) == 2
         assert rides[0][:2] == [60, 260]
+
+    def test_a_cabin_stopped_on_the_way_down_joins(self) -> None:
+        """SNOW-1559: 100 s stood still mid-line is one ride down."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=-1.0)
+        track.stand(100).move(200, speed=4.0, climb_rate=-1.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 560]]
+
+    def test_a_long_stop_on_the_way_down_parts_the_rides(self) -> None:
+        """Beyond ``HALT_S`` the two falls stay two."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=-1.0)
+        track.stand(300).move(200, speed=4.0, climb_rate=-1.0).stand(60)
+        assert len(detect_lifts(track.points)) == 2
+
+    def test_a_walk_between_two_falls_parts_them(self) -> None:
+        """Ends further apart than ``HALT_M`` are two places, not one cabin."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=-1.0)
+        track.move(60, speed=0.8).move(200, speed=4.0, climb_rate=-1.0).stand(60)
+        assert len(detect_lifts(track.points)) == 2
+
+    def test_a_dog_leg_on_the_way_down_parts_the_rides(self) -> None:
+        """A stop between two falls at right angles is two lifts."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=-1.0)
+        track.stand(100)
+        track.move(200, speed=4.0, climb_rate=-1.0, heading_deg=90.0).stand(60)
+        assert len(detect_lifts(track.points)) == 2
+
+    def test_a_short_ride_down_with_a_stop_is_timed_on_the_move(self) -> None:
+        """SNOW-1559: two 60 s halves and a 100 s stop are still one ride.
+
+        Timed end to end, 480 m in 220 s is under the speed band; the
+        stop is left out of the time.
+        """
+        track = _Track().stand(60).move(60, speed=4.0, climb_rate=-1.0)
+        track.stand(100).move(60, speed=4.0, climb_rate=-1.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 280]]
+
+    def test_a_run_straight_off_a_lift_keeps_the_lift(self) -> None:
+        """SNOW-1559: a ride up and an unsteady run down are not one candidate."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.stand(15)
+        for _ in range(5):
+            track.move(20, speed=6.3, climb_rate=-1.0)
+            track.move(20, speed=2.7, climb_rate=-1.0)
+        track.stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 260]]
+
+    def test_a_stop_between_two_rides_up_is_left_alone(self) -> None:
+        """The standstill join is for rides down; rides up are as before."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.stand(100).move(200, speed=4.0, climb_rate=1.0).stand(60)
+        assert len(detect_lifts(track.points)) == 2
 
 
 class TestAnchors:
@@ -270,7 +342,7 @@ class TestAnchors:
         gpx.parse_gpx(dict(recording_documents())["verbier-lift-served-day.gpx"])
 
         series, rides = seen[0]
-        assert len(rides) == 4
+        assert len(rides) == 5
         by_time: dict[int, list[Any]] = {}
         for fix in series:
             by_time.setdefault(int(fix[3]), fix)
@@ -439,3 +511,19 @@ class TestPositionAt:
         """No clock to read."""
         assert position_at([[7.0, 46.0, 1000.0]], 0) is None
         assert position_at([], 0) is None
+
+
+class TestEndsAtTheTop:
+    """SNOW-1561: a ride up ends at its top, not in the run down off it."""
+
+    def test_a_tail_down_past_the_noise_is_cut(self) -> None:
+        """A window into the run still climbs on balance; its tail goes."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.move(20, speed=6.0, climb_rate=-1.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 260]]
+
+    def test_station_noise_under_the_tolerance_stays(self) -> None:
+        """A metre's dip at the top is the height's noise, not a run."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.move(2, speed=4.0, climb_rate=-0.5).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 262]]

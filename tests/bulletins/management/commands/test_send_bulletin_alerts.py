@@ -75,7 +75,9 @@ def test_dry_run_writes_nothing(follower: Account) -> None:
     """Without --commit the run reports and writes nothing."""
     out = run()
     assert "[READ-ONLY]" in out
-    assert "New avalanche bulletin" in out
+    assert "'s avalanche bulletin" in out
+    # The body names the account's places: never written to the register.
+    assert " · " not in out
     assert not BulletinAlert.objects.exists()
     tally = CommandRun.objects.latest("id").counts
     assert tally["accounts"] == 1

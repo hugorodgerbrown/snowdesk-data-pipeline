@@ -6,8 +6,11 @@ A drop zone. A file dropped on it, or chosen through it, is posted by htmx
 to ``partials/upload/`` and the answer is swapped into #explorer-result
 above it: the map, the profile and the panel (partials/_result.html), or
 one clear message (partials/_error.html). The result comes first in source
-order, so on a phone the map is at the top once a file is shown, and the
-drop zone stays below it for the next file.
+order, so on a phone the map is at the top once a file is shown. Once a
+file is drawn the drop zone's card is hidden (Hugo, 23 Nov 2026: a filled
+map wants no drop zone under it); the day header's "Start again" clears
+the result and shows it again. The form stays in the page, hidden, because
+"Open in Snowdesk" submits it.
 
 htmx swaps no 4xx by default; static/js/explorer.js lets the upload's
 400, 413 and 429 through, because each of them IS the error fragment.
@@ -19,6 +22,11 @@ and ``enctype``, which htmx's own ``hx-post`` does not read. explorer.js
 keeps the file on the input after a drawn result, so that submit still has
 it. A failed hand-off re-renders this page with ``error_message`` in the
 result area.
+
+SNOW-1560: the form carries four hidden ``trim_*`` fields, the window of
+time the result's "Remove from the route" leaves and the legs it took off
+each end, so a re-post of the file draws, hands over or downloads the
+trimmed day. Start again empties them.
 
 SNOW-1555: "No file? Download a day in Verbier" saves the canonical
 lift-served day (``example/verbier-ski-day.gpx``) for the visitor to drop
@@ -45,7 +53,7 @@ Context:
                           or "" (SNOW-1542).
     (and base.html's)
 {% endcomment %}
-{% load i18n static %}
+{% load i18n static components %}
 {% block page_meta %}
     {% trans "GPX Explorer by Snowdesk" as page_title %}
     {% trans "Drop a GPX file to see it on Snowdesk's Alps map, with its elevation profile. No account needed." as page_description %}
@@ -59,8 +67,9 @@ Context:
 {% endblock extra_head %}
 {% block content %}
     <main
-        class="flex-1 w-full px-4 py-4 md:py-6"
+        class="group relative flex w-full flex-1 flex-col"
         data-explorer
+        data-explorer-state="landing"
         data-default-basemap-key="{{ default_basemap_key }}"
         {# The winter style past the Swiss border (SNOW-1460), with the same #}
         {# data-* URLs as /map/'s #map (public/partials/_map_embed.html);    #}
@@ -80,74 +89,129 @@ Context:
             data-dem-tile-url="{{ map_3d_dem_tile_url }}"
         {% endif %}
     >
-        <h1 class="sr-only">{% trans "GPX Explorer by Snowdesk" %}</h1>
-        <div id="explorer-result" data-explorer-result aria-live="polite">
-            {% if error_message %}
-                {% include "explorer/partials/_error.html" with message=error_message only %}
-            {% endif %}
-        </div>
-        {# The drop zone. A <label> round the file input, so a click or a   #}
-        {# keypress anywhere on it opens the picker with no script at all;  #}
-        {# explorer.js adds the drag-and-drop and posts on change.          #}
-        <form
-            id="explorer-form"
-            method="post"
-            enctype="multipart/form-data"
-            class="mx-auto max-w-narrow"
-            hx-post="{% url 'upload' %}"
-            hx-encoding="multipart/form-data"
-            hx-trigger="change"
-            hx-target="#explorer-result"
-            hx-swap="innerHTML"
-            hx-indicator="#explorer-indicator"
-            data-explorer-form
+        {# The backdrop: the basemap, still and blurred, behind the card until #}
+        {# a file is drawn (explorer.js, backdropOptions). Scenery only, so    #}
+        {# hidden from assistive tech and from the pointer; the attribution    #}
+        {# stays sharp because only the canvas is blurred.                     #}
+        <div
+            class="pointer-events-none absolute inset-0 overflow-hidden group-data-[explorer-state=result]:hidden"
+            aria-hidden="true"
+            data-testid="explorer-backdrop"
         >
-            {% csrf_token %}
-            <label
-                class="flex cursor-pointer flex-col items-center gap-2 rounded-card border-2 border-dashed border-border bg-card px-6 py-10 text-center hover:border-text-3 data-[state=over]:border-accent data-[state=over]:bg-tag"
-                data-explorer-drop
-                data-state="idle"
-                data-testid="explorer-drop-zone"
+            {# h-full, not inset-0: MapLibre makes its container position: relative. #}
+            <div class="h-full w-full [&_canvas]:blur-[3px]" data-explorer-backdrop></div>
+            <div class="absolute inset-0 bg-bg/40"></div>
+        </div>
+        <div class="relative flex flex-1 flex-col items-center justify-center gap-4 px-4 py-6 group-data-[explorer-state=result]:justify-start group-data-[explorer-state=result]:py-4 md:group-data-[explorer-state=result]:py-6">
+            <div
+                id="explorer-result"
+                class="w-full max-w-md empty:hidden group-data-[explorer-state=result]:max-w-none"
+                data-explorer-result
+                aria-live="polite"
             >
-                {% include "includes/_icon_route.html" with size=28 %}
-                <span class="text-base font-semibold text-text-1" data-explorer-drop-label>
-                    {% trans "Drop a GPX file here, or choose one" %}
-                </span>
-                <span class="text-summary text-text-2">
+                {% if error_message %}
+                    {% include "explorer/partials/_error.html" with message=error_message only %}
+                {% endif %}
+            </div>
+            {% card padding="p-5" extra="w-full max-w-md shadow-glass group-data-[explorer-state=result]:hidden" %}
+            <div>
+                <h1 class="text-xl font-bold leading-tight text-text-1">
+                    {% trans "See your ski day on the Alps map" %}
+                </h1>
+                <p class="mt-1.5 text-summary leading-prose text-text-2">
+                    {% trans "Lifts, climbs, descents and stops, with your speeds and the slope under every turn." %}
+                </p>
+            </div>
+            {# The drop zone. A <label> round the file input, so a click or a #}
+            {# keypress anywhere on it opens the picker with no script at all; #}
+            {# explorer.js adds the drag-and-drop and posts on change. The     #}
+            {# "Choose a file" pill is the label's, not a second control.      #}
+            <form
+                id="explorer-form"
+                method="post"
+                enctype="multipart/form-data"
+                class="mt-4"
+                hx-post="{% url 'upload' %}"
+                hx-encoding="multipart/form-data"
+                hx-trigger="change"
+                hx-target="#explorer-result"
+                hx-swap="innerHTML"
+                hx-indicator="#explorer-indicator"
+                data-explorer-form
+            >
+                {% csrf_token %}
+                <label
+                    class="flex cursor-pointer flex-col items-center gap-2 rounded-card border-2 border-dashed border-border-strong bg-tag px-4 py-6 text-center hover:border-text-3 data-[state=over]:border-accent data-[state=over]:bg-card"
+                    data-explorer-drop
+                    data-state="idle"
+                    data-testid="explorer-drop-zone"
+                >
+                    {# Draws itself while the file is read (main.css, explorer-busy-bar). #}
+                    {% include "includes/_icon_route.html" with size=28 svg_class="explorer-drop-icon" %}
+                    <span class="text-base font-semibold text-text-1" data-explorer-drop-label>
+                        {% trans "Drop a GPX file here" %}
+                    </span>
+                    <span
+                        class="explorer-drop-choose {% button_classes variant="accent" size="compact" %}"
+                        aria-hidden="true"
+                    >
+                        {% trans "Choose a file" %}
+                    </span>
+                    {# Stands in for the pill while the file is read (main.css). #}
+                    <span class="explorer-drop-busy" aria-hidden="true" data-testid="explorer-drop-busy"></span>
+                    <span class="text-summary text-text-2">
+                        {% blocktrans trimmed %}
+                            Up to {{ max_upload_mb }} MB. No account needed.
+                        {% endblocktrans %}
+                    </span>
+                    <input
+                        type="file"
+                        name="gpx"
+                        accept=".gpx, application/gpx+xml"
+                        class="sr-only"
+                        data-explorer-input
+                    >
+                </label>
+                {# Staff only: the result's "Smallest leg" control fills it in #}
+                {# and posts the same file again; the server ignores it from   #}
+                {# anyone else (apps/explorer/views.py, _min_leg_m).           #}
+                <input type="hidden" name="min_leg_m" value="" data-explorer-min-leg-input>
+                {# SNOW-1560: the window "Remove from the route" leaves, and the #}
+                {# legs it took off each end. explorer.js fills them; every post #}
+                {# of the file (the upload, Open in Snowdesk and the trimmed      #}
+                {# download) carries them (apps/explorer/views.py, _trim).        #}
+                <input type="hidden" name="trim_from" value="" data-explorer-trim-input="from">
+                <input type="hidden" name="trim_to" value="" data-explorer-trim-input="to">
+                <input type="hidden" name="trim_start_legs" value="" data-explorer-trim-input="startLegs">
+                <input type="hidden" name="trim_end_legs" value="" data-explorer-trim-input="endLegs">
+                {# Read out, not shown: the drop zone's own label already says #}
+                {# "Reading your file…" while busy (pwaExplorerCore.dropLabel). #}
+                <p
+                    id="explorer-indicator"
+                    class="htmx-indicator sr-only"
+                    role="status"
+                >
+                    {% trans "Reading your file…" %}
+                </p>
+            </form>
+            {# SNOW-1555: the example day, for a visitor with no file to hand: #}
+            {# the canonical Verbier recording, saved to their disk so that     #}
+            {# they drop it here and learn the upload.                          #}
+            <p class="mt-3 rounded-sm border border-border bg-card px-3 py-2.5 text-center text-summary text-text-2">
+                <span>
+                    {% url "example" as example_url %}
                     {% blocktrans trimmed %}
-                        Up to {{ max_upload_mb }} MB. No account needed.
+                        No file? <a
+                            href="{{ example_url }}"
+                            download
+                            class="font-medium text-accent hover:underline"
+                            data-explorer-example
+                            data-testid="explorer-example">Download a day in Verbier</a>, then drop it above.
                     {% endblocktrans %}
                 </span>
-                <input
-                    type="file"
-                    name="gpx"
-                    accept=".gpx, application/gpx+xml"
-                    class="sr-only"
-                    data-explorer-input
-                >
-            </label>
-            <p
-                id="explorer-indicator"
-                class="htmx-indicator mt-2 text-center text-summary text-text-2"
-                role="status"
-            >
-                {% trans "Reading your file…" %}
             </p>
-        </form>
-        {# SNOW-1555: the example day, for a visitor with no file to hand: #}
-        {# the canonical Verbier recording, saved to their disk so that     #}
-        {# they drop it here and learn the upload.                          #}
-        <p class="mx-auto mt-3 max-w-narrow text-center text-summary text-text-2">
-            {% url "example" as example_url %}
-            {% blocktrans trimmed %}
-                No file? <a
-                    href="{{ example_url }}"
-                    download
-                    class="font-medium text-accent hover:underline"
-                    data-explorer-example
-                    data-testid="explorer-example">Download a day in Verbier</a>, then drop it above.
-            {% endblocktrans %}
-        </p>
+            {% endcard %}
+        </div>
     </main>
     {% include "trips/partials/_trip_basemaps.html" %}
     {% include "includes/_route_profile_strings.html" %}
@@ -167,8 +231,6 @@ Context:
     <script defer src="{% static 'js/basemap_style_core.js' %}"></script>
     <script defer src="{% static 'js/route_rail_core.js' %}"></script>
     <script defer src="{% static 'js/route_profile.js' %}"></script>
-    <script defer src="{% static 'js/route_cursor_core.js' %}"></script>
-    <script defer src="{% static 'js/route_cursor_map_core.js' %}"></script>
     {% if map_beyond_switzerland %}
         <script defer src="{% static 'js/swisstopo_extent.js' %}"></script>
         <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>

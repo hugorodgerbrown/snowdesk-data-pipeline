@@ -5,7 +5,8 @@ Covers ``apps/explorer/views.py`` through the test client, on the explorer's
 host: the landing page and its metadata, the upload fragment and every way
 it fails, the link on to Snowdesk and its fivebar goal, the "Open this route
 in Snowdesk" hand-off and every way it fails (SNOW-1542), the day summary,
-the breakdown's rows and the example day (SNOW-1545), and the header
+the breakdown's rows and the example day (SNOW-1545), the first or last
+leg trimmed and the trimmed download (SNOW-1560), and the header
 the explorer shares with the main site. The terrain walk answers None here
 (the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
 terrain model's coverage.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -25,6 +27,7 @@ from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
 from freezegun import freeze_time
@@ -34,6 +37,7 @@ from waffle.testutils import override_flag
 from apps.explorer import views
 from apps.explorer.middleware import EXPLORER_URLCONF
 from apps.explorer.services.analyse import analyse_gpx
+from apps.explorer.services.trim import trim_gpx
 from apps.routes.models import Route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import (
@@ -41,6 +45,7 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
 )
 from apps.trips.models import Trip
+from tests.factories import UserFactory
 
 _HOST = "gpx.example.test"
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
@@ -71,6 +76,15 @@ def _explorer_host(settings: Settings) -> Iterator[None]:
 def explorer() -> Client:
     """Return a client on the explorer's host."""
     return Client(HTTP_HOST=_HOST)
+
+
+def _route_name(html: str) -> str:
+    """Return the day header's title text."""
+    name = re.search(
+        r'data-testid="explorer-route-name"\s*>\s*(.*?)\s*</h2>', html, re.DOTALL
+    )
+    assert name is not None
+    return name.group(1)
 
 
 def _file(name: str = "single_track.gpx") -> SimpleUploadedFile:
@@ -122,6 +136,51 @@ class TestLanding:
 
         assert response.status_code == 200
         assert 'data-testid="explorer-drop-zone"' in response.content.decode()
+
+    def test_the_drop_zone_shows_it_is_reading(self, explorer: Client) -> None:
+        """A glyph that draws itself and a bar, while the file is read.
+
+        Hugo, 23 Nov 2026: an upload needs something to show it is working.
+        main.css runs both while the drop zone is busy.
+        """
+        html = explorer.get("/").content.decode()
+
+        zone = html[html.index('data-testid="explorer-drop-zone"') :]
+        zone = zone[: zone.index("</label>")]
+        assert "explorer-drop-icon" in zone
+        assert 'data-testid="explorer-drop-busy"' in zone
+
+    def test_the_card_sits_over_a_backdrop(self, explorer: Client) -> None:
+        """A blurred map behind a narrow card with its heading, at rest."""
+        html = explorer.get("/").content.decode()
+
+        main = re.search(r"<main([^>]*)>", html, re.DOTALL)
+        assert main is not None
+        assert 'data-explorer-state="landing"' in main.group(1)
+        backdrop = re.search(
+            r'<div([^>]*)data-testid="explorer-backdrop"', html, re.DOTALL
+        )
+        assert backdrop is not None
+        assert 'aria-hidden="true"' in backdrop.group(1)
+        assert "pointer-events-none" in backdrop.group(1)
+        assert "data-explorer-backdrop" in html
+        assert re.search(r"<h1[^>]*>\s*See your ski day on the Alps map\s*</h1>", html)
+        assert "max-w-md" in html
+        assert "Choose a file" in html
+
+    def test_the_backdrop_and_heading_go_with_a_result(self, explorer: Client) -> None:
+        """explorer.js's result state hides both (group-data variants)."""
+        html = explorer.get("/").content.decode()
+
+        backdrop = re.search(
+            r'<div([^>]*)data-testid="explorer-backdrop"', html, re.DOTALL
+        )
+        assert backdrop is not None
+        assert "group-data-[explorer-state=result]:hidden" in backdrop.group(1)
+        heading = html.index("See your ski day on the Alps map")
+        card = html.rindex("shadow-glass", 0, heading)
+        tag = html[html.rindex("<", 0, card) : html.index(">", card)]
+        assert "group-data-[explorer-state=result]:hidden" in tag
 
     def test_title_and_share_card(self, explorer: Client) -> None:
         """The title and the share card read "GPX Explorer by Snowdesk"."""
@@ -388,24 +447,44 @@ class TestUpload:
 
 @pytest.mark.django_db
 class TestResultLayout:
-    """The result's CTA and its phone and desktop layouts."""
+    """The result as Hugo's mockup lays it out: one column, in order."""
 
     def _html(self, explorer: Client) -> str:
         """Return a drawn result's markup."""
-        return _post(explorer, {"gpx": _file()}).content.decode()
+        return _post(explorer, {"gpx": _verbier_file()}).content.decode()
 
     def test_the_cta_submits_the_drop_zones_form(self, explorer: Client) -> None:
-        """SNOW-1542: the CTA re-posts the held file to /open-in-snowdesk/."""
+        """SNOW-1542: Open in Snowdesk re-posts the held file to /open-in-snowdesk/."""
         html = self._html(explorer)
 
         cta = re.search(r'data-testid="explorer-cta"\s*>(.*?)</div>', html, re.DOTALL)
         assert cta is not None
-        assert "<button" in cta.group(1)
-        assert 'type="submit"' in cta.group(1)
-        assert 'form="explorer-form"' in cta.group(1)
-        assert 'formaction="/open-in-snowdesk/"' in cta.group(1)
-        assert "Open this route in Snowdesk" in cta.group(1)
+        submit = re.search(
+            r'<button\s+type="submit"(.*?)</button>', cta.group(1), re.DOTALL
+        )
+        assert submit is not None
+        assert 'form="explorer-form"' in submit.group(1)
+        assert 'formaction="/open-in-snowdesk/"' in submit.group(1)
+        assert "Open in Snowdesk" in submit.group(1)
         assert "href=" not in cta.group(1)
+
+    def test_download_gpx_sits_beside_it_and_sends_nothing(
+        self, explorer: Client
+    ) -> None:
+        """Download GPX is a plain button the page's script saves the file from."""
+        html = self._html(explorer)
+
+        cta = re.search(r'data-testid="explorer-cta"\s*>(.*?)</div>', html, re.DOTALL)
+        assert cta is not None
+        download = re.search(
+            r'<button\s+type="button"([^>]*)>\s*Download GPX', cta.group(1)
+        )
+        assert download is not None
+        assert 'data-action="download-gpx"' in download.group(1)
+        assert "form=" not in download.group(1)
+        assert cta.group(1).index("Download GPX") < cta.group(1).index(
+            "Open in Snowdesk"
+        )
 
     def test_the_form_it_submits_posts_a_file(self, explorer: Client) -> None:
         """The landing form carries what a plain multipart submit needs."""
@@ -417,27 +496,28 @@ class TestResultLayout:
         assert 'method="post"' in form.group(1)
         assert 'enctype="multipart/form-data"' in form.group(1)
 
-    def test_the_cta_stays_in_view_on_a_phone(self, explorer: Client) -> None:
-        """Below md the CTA is fixed to the viewport's foot; from md, in flow."""
+    def test_day_map_profile_leg_then_actions(self, explorer: Client) -> None:
+        """One column: the day, the map, the profile, the leg, the actions."""
         html = self._html(explorer)
 
-        cta = re.search(r'class="([^"]*)"\s+data-explorer-cta', html)
-        assert cta is not None
-        classes = cta.group(1).split()
-        assert {"fixed", "bottom-0", "md:static"} <= set(classes)
+        order = [
+            'data-testid="explorer-day"',
+            "data-explorer-map",
+            "data-explorer-profile",
+            "data-explorer-legs",
+            'data-testid="explorer-cta"',
+        ]
+        positions = [html.index(marker) for marker in order]
+        assert positions == sorted(positions)
+        assert "md:grid-cols" not in html
+        assert "data-explorer-panel" not in html
 
-    def test_the_map_comes_first_in_source_order(self, explorer: Client) -> None:
-        """On a phone the map is at the top, the panel below it."""
+    def test_the_old_breakdown_list_is_gone(self, explorer: Client) -> None:
+        """No row list beside the map: the profile and the leg card carry it."""
         html = self._html(explorer)
 
-        assert html.index("data-explorer-map") < html.index("data-explorer-panel")
-        assert html.index("data-explorer-map") < html.index("data-explorer-cta")
-
-    def test_the_desktop_grid_has_two_columns(self, explorer: Client) -> None:
-        """From md the map and profile take the left column, the panel the right."""
-        html = self._html(explorer)
-
-        assert "md:grid-cols-[minmax(0,1fr)_20rem]" in html
+        assert "data-explorer-breakdown" not in html
+        assert "data-leg-index" not in html
 
 
 def _csp_sources(response: Any, directive: str) -> set[str]:
@@ -727,70 +807,293 @@ def _verbier_file() -> SimpleUploadedFile:
     return SimpleUploadedFile("verbier.gpx", views.EXAMPLE_GPX.read_bytes())
 
 
+def _payload(html: str) -> dict[str, Any]:
+    """Return a result's json_script payload."""
+    script = re.search(
+        r'<script id="explorer-payload" type="application/json">(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert script is not None
+    payload: dict[str, Any] = json.loads(script.group(1))
+    return payload
+
+
 @pytest.mark.django_db
-class TestDayBreakdown:
-    """SNOW-1545: a recorded day's summary and its rows, rendered."""
+class TestDayHeader:
+    """The day at the top of the result (Hugo's mockup, 23 Nov 2026)."""
 
-    def test_a_recorded_day_renders_its_summary(self, explorer: Client) -> None:
-        """The lifts, the Time line and the two speeds."""
-        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
-
-        assert 'data-testid="explorer-day-summary"' in html
-        assert "4 lifts ·" in html
-        assert "m by lift" in html
-        assert "7h42m total · 3h36m" in html
-        assert 'data-testid="explorer-day-speeds"' in html
-        assert 'data-testid="explorer-untimed-note"' not in html
-
-    def test_every_row_is_a_button_indexed_into_the_payload(
+    def test_a_recorded_day_takes_its_title_from_the_file(
         self, explorer: Client
     ) -> None:
-        """One ``data-leg-index`` button per payload row, in order."""
-        response = _post(explorer, {"gpx": _verbier_file()})
-        html = response.content.decode()
-
-        script = re.search(
-            r'<script id="explorer-payload" type="application/json">(.*?)</script>',
-            html,
-            re.DOTALL,
-        )
-        assert script is not None
-        payload = json.loads(script.group(1))
-        indices = [int(i) for i in re.findall(r'data-leg-index="(\d+)"', html)]
-        assert indices == list(range(len(payload["breakdown"])))
-        kinds = re.findall(r'data-leg-kind="(\w+)"', html)
-        assert kinds == [row["kind"] for row in payload["breakdown"]]
-        assert kinds.count("lift") == 4
-        assert "+ " in html and " more" in html
-
-    def test_a_row_with_length_but_no_time_reads_a_dash(self, explorer: Client) -> None:
-        """A stretch of drift inside a pause reads "—", never "0h00m"."""
+        """The track's own name, then its date, distance and time."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
         analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
 
-        still = [
-            index
-            for index, row in enumerate(analysis.breakdown)
-            if row["kind"] in ("climb", "descent")
-            and row["distance_m"] > 0
-            and row["moving_s"] < 30
+        assert analysis.name
+        assert _route_name(html) == analysis.name
+        assert "A day in" not in html
+        figures = re.search(
+            r'data-testid="explorer-figures">(.*?)</p>', html, re.DOTALL
+        )
+        assert figures is not None
+        assert " ".join(figures.group(1).split()) == "13 March 2026 · 35.1 km · 7h 42m"
+
+    def test_a_track_with_no_name_takes_the_files_name(self, explorer: Client) -> None:
+        """No track name: the uploaded file's name, without its extension."""
+        body = re.sub(rb"<name>.*?</name>", b"", _verbier_file().read(), flags=re.S)
+        upload = SimpleUploadedFile("bruson-tuesday.gpx", body)
+
+        html = _post(explorer, {"gpx": upload}).content.decode()
+
+        assert _route_name(html) == "bruson-tuesday"
+
+    def test_the_day_key_counts_each_kind_with_height_and_speed(
+        self, explorer: Client
+    ) -> None:
+        """A dot, a count, a height and a speed per kind, as on the map."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        key = {
+            kind: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+            for kind, text in re.findall(
+                r'data-testid="explorer-key-(\w+)">(.*?)</li>', html, re.DOTALL
+            )
+        }
+        expected = {}
+        for entry in analyse_gpx(views.EXAMPLE_GPX.read_bytes()).key:
+            unit = "m/h" if entry["kind"] == "climb" else "km/h"
+            speed = "" if entry["speed"] is None else f" · {entry['speed']:,.0f} {unit}"
+            expected[entry["kind"]] = (
+                f"{entry['count']} {entry['kind']}s {entry['height_m']:,} m{speed}"
+            )
+        assert key == expected
+        assert set(key) == {"lift", "climb", "descent"}
+        assert key["lift"].endswith(" m")
+        assert "bg-route-lift" in html
+        assert "bg-route-rail-climb" in html
+        assert "bg-route-rail-descent" in html
+
+    def test_a_result_offers_start_again(self, explorer: Client) -> None:
+        """Start again, beside the title, takes the page back to empty."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-action="start-again"' in html
+        assert "Start again" in html
+
+    def test_an_untimed_file_has_no_date_time_or_lifts(self, explorer: Client) -> None:
+        """A plan, not a day: its distance alone, and no lifts in its key."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        figures = re.search(
+            r'data-testid="explorer-figures">(.*?)</p>', html, re.DOTALL
+        )
+        assert figures is not None
+        assert re.fullmatch(r"[\d.]+ km", " ".join(figures.group(1).split()))
+        assert 'data-testid="explorer-key-lift"' not in html
+
+
+@pytest.mark.django_db
+class TestTimeline:
+    """The day's moving time and stops, with Play (Hugo, 23 Nov 2026)."""
+
+    def test_a_recorded_day_draws_its_timeline_and_stops(
+        self, explorer: Client
+    ) -> None:
+        """The bar, Play, the elapsed readout and a card per stop."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        payload = _payload(html)
+
+        assert 'data-testid="explorer-timeline"' in html
+        assert 'data-action="play"' in html
+        elapsed = re.search(
+            r'data-testid="explorer-elapsed"[^>]*>(.*?)<', html, re.DOTALL
+        )
+        assert elapsed is not None
+        assert " ".join(elapsed.group(1).split()) == "0:00 / 7:42"
+        stops = [
+            i
+            for i, b in enumerate(payload["timeline"]["blocks"])
+            if b["kind"] == "stop"
         ]
-        assert still, "the Verbier day has a stretch with length but no time"
-        buttons = re.findall(r'data-leg-index="(\d+)".*?</button>', html, re.DOTALL)
-        assert len(buttons) == len(analysis.breakdown)
-        for index in still:
-            button = re.search(
-                rf'data-leg-index="{index}"(.*?)</button>', html, re.DOTALL
+        cards = [int(i) for i in re.findall(r'data-stop-card="(\d+)"', html)]
+        assert cards == stops
+        stopped = re.search(
+            r'data-testid="explorer-stopped"[^>]*>(.*?)</', html, re.DOTALL
+        )
+        assert stopped is not None
+        assert " ".join(stopped.group(1).split()).startswith(f"{len(stops)} stops")
+
+    def test_the_leader_band_then_the_bar_then_play(self, explorer: Client) -> None:
+        """Profile, leader band, bar and ticks, and Play under them all.
+
+        Hugo, 23 Nov 2026: Play moved below the timeline, and no rule
+        between the profile and the timeline, which the band crosses.
+        """
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        order = [
+            html.index('data-testid="explorer-profile"'),
+            html.index('data-testid="explorer-leader"'),
+            html.index("data-explorer-timeline-bar"),
+            html.index("data-explorer-timeline-ticks"),
+            html.index('data-action="play"'),
+        ]
+        assert order == sorted(order)
+        timeline = re.search(r"<div[^>]*data-explorer-timeline[\s>][^>]*>", html)
+        assert timeline is not None
+        assert "border-t" not in timeline.group(0)
+
+    def test_a_stop_card_reads_its_length_and_clock(self, explorer: Client) -> None:
+        """'Stop · 46 min' over '17:10 to 17:56', in Alps time."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        titles = [
+            " ".join(t.split())
+            for t in re.findall(
+                r'data-testid="explorer-stop-title">(.*?)</h3>', html, re.DOTALL
             )
-            assert button is not None
-            time = re.search(
-                r'data-testid="explorer-leg-time">\s*(.*?)\s*</span>',
-                button.group(1),
-                re.DOTALL,
+        ]
+        metas = [
+            " ".join(m.split())
+            for m in re.findall(
+                r'data-testid="explorer-stop-meta">(.*?)</p>', html, re.DOTALL
             )
-            assert time is not None
-            assert time.group(1) == "&mdash;"
-        assert "0h00m" not in html
+        ]
+        assert "Stop · 46 min" in titles
+        assert "17:10 to 17:56" in metas
+
+    def test_an_untimed_file_has_no_timeline(self, explorer: Client) -> None:
+        """No times, no timeline and no Play."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        assert 'data-testid="explorer-timeline"' not in html
+        assert 'data-action="play"' not in html
+        assert _payload(html)["timeline"] is None
+
+
+@pytest.mark.django_db
+class TestLegCards:
+    """The leg under the profile (Hugo's mockup, 23 Nov 2026)."""
+
+    def test_every_leg_has_a_hidden_card_indexed_into_the_payload(
+        self, explorer: Client
+    ) -> None:
+        """One card per leg: the payload's breakdown holds legs only."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        payload = _payload(html)
+
+        indices = [int(i) for i in re.findall(r'data-leg-card="(\d+)"', html)]
+        assert indices == list(range(len(payload["breakdown"])))
+        assert all(row["kind"] != "stop" for row in payload["breakdown"])
+        cards = re.findall(r'<div[^>]*data-leg-card="\d+"[^>]*>', html)
+        assert all(" hidden" in card for card in cards)
+        assert 'data-testid="explorer-leg-hint"' in html
+
+    def test_the_first_descent_reads_as_the_mockup(self, explorer: Client) -> None:
+        """The card reads 'Leg 1 · Descent · 472 m' over 'km · time · km/h'."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        row = analyse_gpx(views.EXAMPLE_GPX.read_bytes()).breakdown[0]
+
+        card = re.search(
+            r'data-leg-card="0"(.*?)data-action="clear-leg"', html, re.DOTALL
+        )
+        assert card is not None
+        title = re.search(
+            r'data-testid="explorer-leg-title">(.*?)</h3>', card.group(1), re.DOTALL
+        )
+        meta = re.search(
+            r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
+        )
+        assert title is not None and meta is not None
+        assert " ".join(title.group(1).split()) == (
+            f"Leg 1 · Descent · {round(row['descent_m']):,} m"
+        )
+        assert re.fullmatch(
+            rf"{row['distance_km']} km · \d+ min · {row['speed']:.0f} km/h",
+            " ".join(meta.group(1).split()),
+        )
+
+    def test_a_lift_reads_its_gain_and_ride(self, explorer: Client) -> None:
+        """A lift: its number, the height it gained, its distance and ride."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+        index, row = next((i, r) for i, r in analysis.legs if r["kind"] == "lift")
+
+        card = re.search(
+            rf'data-leg-card="{index}"(.*?)data-action="clear-leg"', html, re.DOTALL
+        )
+        assert card is not None
+        text = " ".join(re.sub(r"<[^>]+>", " ", card.group(1)).split())
+        assert f"Leg {row['number']} · Lift · {round(row['ascent_m']):,} m" in text
+        assert "km/h" not in text and "m/h" not in text
+
+    def test_a_lift_ridden_down_reads_its_drop(self, explorer: Client) -> None:
+        """SNOW-1559: 'Leg N · Lift · H m down' over its distance and ride alone."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+        index, row = next(
+            (i, r)
+            for i, r in analysis.legs
+            if r["kind"] == "lift" and r["descent_m"] > r["ascent_m"]
+        )
+
+        card = re.search(
+            rf'data-leg-card="{index}"(.*?)data-action="clear-leg"', html, re.DOTALL
+        )
+        assert card is not None
+        title = re.search(
+            r'data-testid="explorer-leg-title">(.*?)</h3>', card.group(1), re.DOTALL
+        )
+        meta = re.search(
+            r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
+        )
+        assert title is not None and meta is not None
+        assert " ".join(title.group(1).split()) == (
+            f"Leg {row['number']} · Lift · {round(row['descent_m']):,} m down"
+        )
+        assert re.fullmatch(
+            rf"{row['distance_km']} km · (\d+ min|\d+h \d+m)",
+            " ".join(meta.group(1).split()),
+        )
+
+    def test_a_leg_with_length_but_no_time_shows_its_distance_alone(self) -> None:
+        """A climb walked inside a pause has no moving time: no "0 min"."""
+        html = render_to_string(
+            "explorer/partials/_leg_card.html",
+            {
+                "index": 2,
+                "row": {
+                    "kind": "climb",
+                    "number": 3,
+                    "ascent_m": 94.0,
+                    "descent_m": 0.0,
+                    "distance_km": 0.7,
+                    "moving_hm": None,
+                    "duration_hm": None,
+                    "speed": None,
+                },
+            },
+        )
+
+        meta = re.search(r'data-testid="explorer-leg-meta">(.*?)</p>', html, re.DOTALL)
+        assert meta is not None
+        assert " ".join(meta.group(1).split()) == "0.7 km"
+
+    def test_an_untimed_file_has_climbs_and_descents_only(
+        self, explorer: Client
+    ) -> None:
+        """No times: climbs and descents, and their distance alone."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        titles = re.findall(
+            r'data-testid="explorer-leg-title">\s*Leg \d+ · (\w+)', html
+        )
+        assert titles and set(titles) <= {"Climb", "Descent"}
+        assert (
+            " min"
+            not in html.split("data-explorer-legs", 1)[1].split("explorer-cta")[0]
+        )
 
     def test_the_lift_drawing_loads_before_the_profile(self, explorer: Client) -> None:
         """route_lifts_core.js is read by the profile and the drawing."""
@@ -800,17 +1103,12 @@ class TestDayBreakdown:
         assert lifts < html.index("js/route_drawing_core.js")
         assert lifts < html.index("js/route_profile.js")
 
-    def test_an_untimed_file_says_a_recording_shows_more(
-        self, explorer: Client
-    ) -> None:
-        """No times: the note, the legs as rows, and no lifts or speeds."""
-        html = _post(explorer, {"gpx": _file()}).content.decode()
+    def test_the_cursor_modules_are_no_longer_loaded(self, explorer: Client) -> None:
+        """The profile selects legs, so it places no point on the line."""
+        html = explorer.get("/").content.decode()
 
-        assert 'data-testid="explorer-untimed-note"' in html
-        assert 'data-testid="explorer-day-speeds"' not in html
-        assert 'data-leg-kind="lift"' not in html
-        assert 'data-leg-kind="stop"' not in html
-        assert 'data-leg-kind="climb"' in html
+        assert "js/route_cursor_core.js" not in html
+        assert "js/route_cursor_map_core.js" not in html
 
 
 @pytest.mark.django_db
@@ -849,7 +1147,7 @@ class TestExample:
 
         for marker in _RESULT_MARKERS:
             assert marker in html
-        assert "4 lifts ·" in html
+        assert 'data-testid="explorer-key-lift"' in html
         assert 'formaction="/open-in-snowdesk/"' in html
 
     def test_sends_the_example_opened_goal(self, explorer: Client) -> None:
@@ -885,3 +1183,474 @@ class TestExample:
 
         assert response.status_code == 400
         assert pending_upload(explorer.session) is None
+
+
+@pytest.mark.django_db
+class TestMinLegControl:
+    """Staff tune the smallest leg live (Hugo, 23 Nov 2026)."""
+
+    def _legs(self, html: str) -> int:
+        """Return how many legs the result's payload carries."""
+        return len(_payload(html)["breakdown"])
+
+    def test_staff_see_the_control_at_the_default(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """'Smallest leg' at the setting's height, with the leg count."""
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 25.0
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-explorer-min-leg="25"' in html
+        value = re.search(
+            r'data-testid="explorer-min-leg-value"\s*>(.*?)</span>', html, re.DOTALL
+        )
+        assert value is not None
+        assert " ".join(value.group(1).split()) == "25 m"
+        count = re.search(
+            r'data-testid="explorer-min-leg-count">(.*?)</span>', html, re.DOTALL
+        )
+        assert count is not None
+        assert " ".join(count.group(1).split()) == f"{self._legs(html)} legs"
+
+    def test_a_step_shows_the_result_recalculating(self, explorer: Client) -> None:
+        """A bar over the map, the result faded, and "Recalculating…".
+
+        Hugo, 23 Nov 2026: a re-split needs something to show it is
+        working. explorer.js marks the page busy for the request.
+        """
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-result-busy"' in html
+        for hook in ("explorer-map", "explorer-profile", "explorer-timeline"):
+            tag = re.search(rf'<div[^>]*data-testid="{hook}"', html)
+            assert tag is not None
+            assert "data-explorer-dims" in tag.group(0), hook
+        busy = re.search(
+            r'data-testid="explorer-min-leg-busy"\s*>(.*?)</span>', html, re.DOTALL
+        )
+        assert busy is not None
+        assert busy.group(1).strip() == "Recalculating…"
+
+    def test_a_visitor_sees_no_control(self, explorer: Client) -> None:
+        """Signed out, the result has no control."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-min-leg"' not in html
+
+    def test_a_signed_in_non_staff_user_sees_no_control(self, explorer: Client) -> None:
+        """A Snowdesk account that is not staff gets the visitor's page."""
+        explorer.force_login(UserFactory.create(is_staff=False))
+
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-min-leg"' not in html
+
+    def test_staff_re_split_the_file_with_their_height(self, explorer: Client) -> None:
+        """A larger smallest leg joins more legs, and the control shows it."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+        default = self._legs(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), "min_leg_m": "200"}
+        ).content.decode()
+
+        assert self._legs(html) < default
+        assert 'data-explorer-min-leg="200"' in html
+
+    @pytest.mark.parametrize("value", ["abc", "-5", "501", ""])
+    def test_a_bad_height_falls_back_to_the_setting(
+        self, explorer: Client, settings: Settings, value: str
+    ) -> None:
+        """Not a number from 0 to 500: the setting's height."""
+        settings.EXPLORER_MIN_LEG_HEIGHT_M = 25.0
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), "min_leg_m": value}
+        ).content.decode()
+
+        assert 'data-explorer-min-leg="25"' in html
+
+    def test_a_visitors_height_is_ignored(self, explorer: Client) -> None:
+        """Only staff can change the split."""
+        default = self._legs(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), "min_leg_m": "200"}
+        ).content.decode()
+
+        assert self._legs(html) == default
+
+    def test_staff_are_not_rate_limited(self, explorer: Client) -> None:
+        """Stepping the control re-posts the file; ten a minute would stop it."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+
+        statuses = [
+            _post(explorer, {"gpx": _file(), "min_leg_m": str(5 * i)}).status_code
+            for i in range(12)
+        ]
+
+        assert statuses == [200] * 12
+
+    def test_the_drop_zone_form_carries_the_field(self, explorer: Client) -> None:
+        """The landing's form has the hidden field the control fills in."""
+        html = explorer.get("/").content.decode()
+
+        assert 'name="min_leg_m"' in html
+
+
+DOWNLOAD_URL = "/download/"
+
+
+def _verbier_window(*, start_legs: int = 0, end_legs: int = 0) -> dict[str, str]:
+    """Return the trim fields the page posts for the Verbier day.
+
+    The window the page's ``trimWindow`` works out: from the first block of
+    the first leg kept to the end of the last block of the last leg kept,
+    counted from the payload's ``started_at``.
+
+    Args:
+        start_legs: Legs taken off the start.
+        end_legs: Legs taken off the end.
+
+    Returns:
+        The four ``trim_*`` fields.
+
+    """
+    payload = analyse_gpx(views.EXAMPLE_GPX.read_bytes()).payload
+    started_at = datetime.fromisoformat(payload["started_at"])
+    blocks = payload["timeline"]["blocks"]
+    last_leg = len(payload["breakdown"]) - 1 - end_legs
+    first = next(b for b in blocks if b["leg"] == start_legs)
+    last = [b for b in blocks if b["leg"] == last_leg][-1]
+    start = started_at + timedelta(seconds=first["start_s"])
+    end = started_at + timedelta(seconds=last["start_s"] + last["duration_s"])
+    return {
+        "trim_from": start.isoformat(),
+        "trim_to": end.isoformat(),
+        "trim_start_legs": str(start_legs),
+        "trim_end_legs": str(end_legs),
+    }
+
+
+def _leg_cards(html: str) -> list[str]:
+    """Return each leg card's markup, in order."""
+    return re.findall(
+        r'(<div\s+class="[^"]*"\s+data-leg-card=.*?data-action="clear-leg")',
+        html,
+        re.DOTALL,
+    )
+
+
+def _cta(html: str) -> str:
+    """Return the result's actions row."""
+    cta = re.search(r'data-testid="explorer-cta"\s*>(.*?)</div>', html, re.DOTALL)
+    assert cta is not None
+    return cta.group(1)
+
+
+@pytest.mark.django_db
+class TestTrim:
+    """SNOW-1560: the first or last leg removed, undone and downloaded."""
+
+    def test_the_drop_zone_form_carries_the_trim_fields(self, explorer: Client) -> None:
+        """Four hidden fields travel with every post of the file."""
+        html = explorer.get("/").content.decode()
+
+        for name in ("trim_from", "trim_to", "trim_start_legs", "trim_end_legs"):
+            assert re.search(rf'<input\s+type="hidden"\s+name="{name}"', html)
+
+    def test_the_first_and_last_legs_offer_remove(self, explorer: Client) -> None:
+        """Remove on the ends, the hint in between, on a recorded day."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        cards = _leg_cards(html)
+        assert len(cards) == len(_payload(html)["breakdown"]) > 2
+        assert 'data-trim-end="start"' in cards[0]
+        assert 'data-trim-end="end"' in cards[-1]
+        for card in (cards[0], cards[-1]):
+            assert 'data-action="remove-leg"' in card
+            assert "Remove from the route" in card
+            assert "explorer-trim-hint" not in card
+        for card in cards[1:-1]:
+            assert 'data-action="remove-leg"' not in card
+            assert "Only the first or last leg can be removed" in card
+
+    def test_an_untimed_file_offers_no_remove(self, explorer: Client) -> None:
+        """A leg is cut away by its time, so a plan has neither."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        assert 'data-action="remove-leg"' not in html
+        assert "explorer-trim-hint" not in html
+
+    def test_a_single_leg_card_offers_no_remove(self) -> None:
+        """Not trimmable: the card renders as before."""
+        html = render_to_string(
+            "explorer/partials/_leg_card.html",
+            {"index": 0, "row": {"kind": "descent", "number": 1}, "first": True},
+        )
+
+        assert "remove-leg" not in html
+        assert "explorer-trim-hint" not in html
+
+    def test_an_untrimmed_result_has_no_undo_and_the_script_download(
+        self, explorer: Client
+    ) -> None:
+        """Nothing trimmed: no line, no Undo, and Download GPX saves in script."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-testid="explorer-trimmed"' not in html
+        assert 'data-action="undo-trim"' not in html
+        assert 'data-action="download-gpx"' in _cta(html)
+        assert "/download/" not in _cta(html)
+
+    def test_a_trimmed_upload_draws_the_day_without_its_ends(
+        self, explorer: Client
+    ) -> None:
+        """One leg off each end: two fewer legs, a later start, an earlier end."""
+        whole = _payload(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+
+        html = _post(
+            explorer,
+            {"gpx": _verbier_file(), **_verbier_window(start_legs=1, end_legs=1)},
+        ).content.decode()
+
+        trimmed = _payload(html)
+        assert len(trimmed["breakdown"]) == len(whole["breakdown"]) - 2
+        assert trimmed["started_at"] > whole["started_at"]
+        assert trimmed["timeline"]["total_s"] < whole["timeline"]["total_s"]
+
+    def test_a_staff_re_split_keeps_the_trim(self, explorer: Client) -> None:
+        """Staff's smallest leg and the window, both applied to one post."""
+        explorer.force_login(UserFactory.create(is_staff=True))
+        window = _verbier_window(start_legs=1)
+        trimmed = _payload(
+            _post(explorer, {"gpx": _verbier_file(), **window}).content.decode()
+        )
+
+        html = _post(
+            explorer, {"gpx": _verbier_file(), **window, "min_leg_m": "200"}
+        ).content.decode()
+
+        assert 'data-explorer-min-leg="200"' in html
+        assert 'data-action="undo-trim"' in html
+        resplit = _payload(html)
+        assert resplit["started_at"] == trimmed["started_at"]
+        assert len(resplit["breakdown"]) < len(trimmed["breakdown"])
+
+    @pytest.mark.parametrize(
+        ("start_legs", "end_legs", "expected"),
+        [
+            (1, 0, "1 leg trimmed from the start"),
+            (2, 0, "2 legs trimmed from the start"),
+            (0, 1, "1 leg trimmed from the end"),
+            (2, 1, "2 legs trimmed from the start · 1 leg trimmed from the end"),
+        ],
+    )
+    def test_the_day_header_says_what_was_trimmed(
+        self, explorer: Client, start_legs: int, end_legs: int, expected: str
+    ) -> None:
+        """Counted from each end, pluralised, with Undo."""
+        html = _post(
+            explorer,
+            {
+                "gpx": _verbier_file(),
+                **_verbier_window(start_legs=start_legs, end_legs=end_legs),
+            },
+        ).content.decode()
+
+        line = re.search(
+            r'data-testid="explorer-trimmed"\s*>\s*<span>(.*?)</span>', html, re.DOTALL
+        )
+        assert line is not None
+        assert " ".join(line.group(1).split()) == expected
+        assert 'data-action="undo-trim"' in html
+
+    def test_a_trimmed_result_downloads_through_the_form(
+        self, explorer: Client
+    ) -> None:
+        """Download trimmed GPX submits the drop zone's form to /download/."""
+        html = _post(
+            explorer, {"gpx": _verbier_file(), **_verbier_window(start_legs=1)}
+        ).content.decode()
+
+        cta = _cta(html)
+        download = re.search(
+            r'<button\s+type="submit"([^>]*)>\s*Download trimmed GPX', cta
+        )
+        assert download is not None
+        assert 'form="explorer-form"' in download.group(1)
+        assert 'formaction="/download/"' in download.group(1)
+        assert 'data-action="download-gpx"' not in cta
+        assert cta.index("Download trimmed GPX") < cta.index("Open in Snowdesk")
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"trim_from": "2026-03-13T10:00:00", "trim_to": "2026-03-13T15:00:00"},
+            {"trim_from": "not-a-date"},
+            {"trim_from": "2026-03-13T15:00:00+00:00"},
+            {"trim_start_legs": "-1"},
+            {"trim_end_legs": "1000"},
+            {"trim_start_legs": "one"},
+            {"trim_to": ""},
+        ],
+    )
+    def test_bad_trim_fields_leave_the_file_whole(
+        self, explorer: Client, fields: dict[str, str]
+    ) -> None:
+        """A naive or malformed instant, from after to, or a bad count."""
+        whole = _payload(_post(explorer, {"gpx": _verbier_file()}).content.decode())
+        posted = {**_verbier_window(start_legs=1), **fields}
+        if fields.get("trim_from", "").startswith("2026-03-13T15"):
+            posted["trim_to"] = "2026-03-13T10:00:00+00:00"
+
+        html = _post(explorer, {"gpx": _verbier_file(), **posted}).content.decode()
+
+        assert _payload(html)["breakdown"] == whole["breakdown"]
+        assert 'data-testid="explorer-trimmed"' not in html
+
+    def test_a_window_that_leaves_no_route_is_a_400(self, explorer: Client) -> None:
+        """Under two points left: the file's one clear message."""
+        response = _post(
+            explorer,
+            {
+                "gpx": _verbier_file(),
+                "trim_from": "2020-01-01T00:00:00+00:00",
+                "trim_to": "2020-01-02T00:00:00+00:00",
+                "trim_start_legs": "1",
+                "trim_end_legs": "0",
+            },
+        )
+
+        assert response.status_code == 400
+        _assert_nothing_drawn(response.content.decode())
+
+    def test_open_in_snowdesk_carries_the_trimmed_route(self, explorer: Client) -> None:
+        """The hand-off stashes the day as drawn, without its trimmed ends."""
+        window = _verbier_window(start_legs=1, end_legs=1)
+
+        response = explorer.post(OPEN_URL, {"gpx": _verbier_file(), **window})
+
+        assert response.status_code == 302
+        upload = pending_upload(explorer.session)
+        assert upload is not None
+        expected = parse_gpx(
+            trim_gpx(
+                views.EXAMPLE_GPX.read_bytes(),
+                datetime.fromisoformat(window["trim_from"]),
+                datetime.fromisoformat(window["trim_to"]),
+            )
+        )
+        assert upload.parsed == expected
+        assert upload.source_filename == "verbier.gpx"
+
+
+@pytest.mark.django_db
+class TestDownloadTrimmed:
+    """SNOW-1560: /download/ sends the posted file back, trimmed."""
+
+    def test_sends_the_trimmed_file_as_an_attachment(self, explorer: Client) -> None:
+        """Named after the file, typed as GPX, starting at the window."""
+        window = _verbier_window(start_legs=1)
+
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file(), **window})
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/gpx+xml"
+        assert response["Content-Disposition"] == (
+            'attachment; filename="verbier-trimmed.gpx"'
+        )
+        parsed = parse_gpx(response.content)
+        assert parsed.started_at is not None
+        assert parsed.started_at >= datetime.fromisoformat(window["trim_from"])
+        assert parsed.name == analyse_gpx(views.EXAMPLE_GPX.read_bytes()).name
+
+    @pytest.mark.parametrize("name", ['a"b\r\nX-Evil: y.gpx', "réseau.gpx"])
+    def test_a_hostile_or_accented_name_is_one_safe_header(
+        self, explorer: Client, name: str
+    ) -> None:
+        """Quotes, line breaks and accents never break the header."""
+        upload = _verbier_file()
+        upload.name = name
+
+        response = explorer.post(
+            DOWNLOAD_URL, {"gpx": upload, **_verbier_window(start_legs=1)}
+        )
+
+        assert response.status_code == 200
+        header = response["Content-Disposition"]
+        assert "\r" not in header
+        assert "\n" not in header
+        assert header.startswith("attachment; filename")
+        assert "X-Evil" not in response.headers
+
+    def test_a_window_with_no_legs_counted_is_no_trim(self, explorer: Client) -> None:
+        """Both counts 0: the file whole, and no trimmed header or label."""
+        window = {**_verbier_window(start_legs=1), "trim_start_legs": "0"}
+
+        html = _post(explorer, {"gpx": _verbier_file(), **window}).content.decode()
+
+        assert 'data-action="undo-trim"' not in html
+        assert "Download trimmed GPX" not in html
+
+    def test_with_no_window_it_sends_the_file_whole(self, explorer: Client) -> None:
+        """Nothing to cut: the same bytes back."""
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file()})
+
+        assert response.status_code == 200
+        assert response.content == views.EXAMPLE_GPX.read_bytes()
+
+    def test_keeps_nothing(self, explorer: Client) -> None:
+        """No pending upload, no route."""
+        explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file(), **_verbier_window()})
+
+        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
+        assert not Route.objects.exists()
+
+    def test_a_bad_file_is_a_400_page(self, explorer: Client) -> None:
+        """The landing page, with the message in its result area."""
+        response = explorer.post(DOWNLOAD_URL, {"gpx": _file("malformed.gpx")})
+
+        assert response.status_code == 400
+        assert 'data-testid="explorer-error"' in response.content.decode()
+
+    def test_no_file_is_a_400(self, explorer: Client) -> None:
+        """A submit with nothing on the input."""
+        response = explorer.post(DOWNLOAD_URL, {})
+
+        assert response.status_code == 400
+        assert _NO_FILE in response.content.decode()
+
+    def test_an_oversized_file_is_a_413_unparsed(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The size cap is checked before the parser sees a byte."""
+        settings.EXPLORER_UPLOAD_MAX_BYTES = 1024 * 1024
+        big = SimpleUploadedFile("big.gpx", b"x" * (1024 * 1024 + 1))
+        with patch("apps.explorer.views.parse_gpx") as parse:
+            response = explorer.post(DOWNLOAD_URL, {"gpx": big})
+
+        assert response.status_code == 413
+        parse.assert_not_called()
+
+    def test_the_ip_rate_limit_is_a_429(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """The eleventh in a minute from one IP is refused."""
+        settings.RATELIMIT_ENABLE = True
+        with freeze_time("2026-11-21 12:00:30+00:00"):
+            for _ in range(10):
+                assert explorer.post(DOWNLOAD_URL, {}).status_code == 400
+
+            response = explorer.post(DOWNLOAD_URL, {"gpx": _file()})
+
+        assert response.status_code == 429
+
+    def test_get_is_not_allowed(self, explorer: Client) -> None:
+        """A download of a posted file is a POST."""
+        assert explorer.get(DOWNLOAD_URL).status_code == 405

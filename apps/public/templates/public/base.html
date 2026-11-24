@@ -272,6 +272,13 @@ extra_js        : scripts loaded at end of <body>. Used by
         {% if PWA_FIRST_LAUNCH %}
             {% include "includes/_pwa_first_launch.html" with places=PWA_FIRST_LAUNCH.places %}
         {% endif %}
+        {# SNOW-1551: "Use London time for Snowdesk emails?", once per    #}
+        {# sign-in, for a reader with an Account. Reading ACCOUNT_TIME_ZONE #}
+        {# marks the session, so only this include uses it up. Hidden; the #}
+        {# partial loads account_time_zone.js, which decides.              #}
+        {% if ACCOUNT_TIME_ZONE %}
+            {% include "accounts/partials/_time_zone_notice.html" with saved_zone=ACCOUNT_TIME_ZONE.saved_zone declined_zone=ACCOUNT_TIME_ZONE.declined_zone saved_label=ACCOUNT_TIME_ZONE.saved_label only %}
+        {% endif %}
         {# SNOW-375: terminal Reset Required overlay. Hidden by default;   #}
         {# revealed by static/js/db.js when an IndexedDB migration throws #}
         {# or the DB refuses to open. The CTA calls the SNOW-378          #}

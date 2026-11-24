@@ -2,7 +2,7 @@
 name: push-notifications
 description: Web Push — VAPID keypair and Render secret, /_push-demo/, Declarative Web Push, inactive_at, delivery receipts and retired devices
 status: current
-last-reviewed: 2026-11-14
+last-reviewed: 2026-11-23
 ---
 
 # Web Push notifications
@@ -68,6 +68,20 @@ releases, so treat any future field addition (`app_badge`, `silent`,
 `SW` subscriptions are unaffected — they still get the plain
 `{title, body, url}` shape the existing service worker `push` handler
 parses.
+
+### The release time in a declarative body
+
+An alert's body names its release time — "Verbier · SLF, 17:00" — and the
+server writes it in the Alps' clock. On an `SW` device `sw.js` rewrites it in
+the phone's own zone from the payload's `body_lead` and `issued_at`
+(SNOW-1550). A declarative push never runs `sw.js`, so that rewrite cannot
+reach it. Instead `_build_wire_payload` writes the declarative body as
+`"{body_lead}, HH:MM"` with the `issued_at` instant in the account's saved
+zone, `apps.accounts.services.time_zone.account_zone(sub.account)`
+(SNOW-1551): a 17:00 Zurich release reads 16:00 for a `Europe/London`
+account, and 17:00 for an account with no zone saved. A subscription with no
+account, or a payload without both `body_lead` and an aware `issued_at`,
+keeps `body` as the caller wrote it. `SW` payloads are untouched.
 
 ### Browser support for Declarative Web Push
 

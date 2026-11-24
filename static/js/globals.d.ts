@@ -477,6 +477,7 @@ interface Window {
       demTileUrl?: string;
       maplibre?: any;
       routePrefix?: string;
+      resume3d?: boolean;
     }) => () => void;
   };
   /** static/js/swisstopo_extent.js — the swisstopo extent and the detailed-relief outline as frozen rings: EXTENT, EXTENT_BBOX, DETAILED_RELIEF, DETAILED_RELIEF_BBOX (SNOW-1460; in the map bundle since SNOW-1478). */

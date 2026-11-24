@@ -11,8 +11,8 @@ docs/decisions/the-sheet-is-the-page.md). Moved here from
 One card per name a place is followed by, per region it covers, A–Z, with
 that day's danger tile, level and how it moved since the day before, the
 avalanche problems with their aspects and heights, the forecast new snow,
-the provider and when it released the bulletin, and links to the map (or
-the trip, SNOW-947) and the provider's own bulletin.
+the provider and when it released the bulletin, and a link to the map (or
+the trip, SNOW-947).
 
 Which day: ``as_of`` is taken as today. With no choice it is today until
 any followed place has tomorrow's bulletin (the evening release), then
@@ -243,8 +243,6 @@ def _card(
         problems=_problems(bulletin),
         new_snow=new_snow(alerts_service.forecast_new_snow(region, day, today)),
         provenance=_provenance(bulletin),
-        provider=provider_name(bulletin.source),
-        pdf_url=bulletin.pdf_url,
     )
     return card
 

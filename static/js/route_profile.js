@@ -586,7 +586,11 @@
      * its pause mark, marked active, or a line across the lane at its
      * metres when none was drawn. A second call replaces the first.
      *
-     * @param {?{from?: number, to?: number, stop?: {along_m: number}}} target
+     * A stretch with a `kind` (lift, climb or descent) is drawn in that
+     * kind's colour, and the lane is marked `data-highlighting` so the
+     * other fills fade (src/css/main.css; Hugo, 23 Nov 2026).
+     *
+     * @param {?{from?: number, to?: number, kind?: string, stop?: {along_m: number}}} target
      */
     function highlight(target) {
       clearHighlight();
@@ -626,17 +630,22 @@
         box,
       );
       if (!band.legs.length) return;
-      lane.appendChild(svgEl('path', {
+      /** @type {Object<string, string>} */
+      var attrs = {
         d: band.legs[0].d,
         'data-route-profile-highlight': '',
         class: 'route-profile-highlight',
         'pointer-events': 'none',
-      }));
+      };
+      if (target.kind) attrs['data-kind'] = target.kind;
+      lane.appendChild(svgEl('path', attrs));
+      lane.setAttribute('data-highlighting', '');
     }
 
     /** Remove the highlight's mark, if any (SNOW-1545). */
     function clearHighlight() {
       lane.querySelectorAll('[data-route-profile-highlight]').forEach(function (el) { el.remove(); });
+      lane.removeAttribute('data-highlighting');
       stopMarks.forEach(function (mark) { mark.el.removeAttribute('data-active'); });
     }
 

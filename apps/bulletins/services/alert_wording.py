@@ -8,13 +8,21 @@ renders a season of them so the copy can be read in sequence.
 
 The rules:
 
-- **Cold (Hugo, 2026-11-12).** Every alert reads "New avalanche bulletin",
-  then who released it and when: "Bulletin released at 17:00 by SLF." The
-  time is dropped when the bulletins behind it were released at different
-  times. A reissue reads the same, with its own time. A single place, a
-  bundle and a trip all read alike: the earlier detailed and bundled
-  wordings (SNOW-1332, SNOW-1356) said too little to act on and too much
-  to ignore.
+- **Push names the day and places (Hugo, 2026-11-22, SNOW-1550).** The
+  title is "Monday's avalanche bulletin", by the earliest day any place is
+  for; the body names two places then "+N more", in :func:`place_order`
+  (trip days first, then the highest danger, then A–Z), then who released
+  it: "Verbier, Val d'Hérens +3 more · SLF, 17:00". The time is named only
+  for one provider at one time, and the phone rewrites it in its own zone
+  from ``issued_at`` (``sw.js``); the server writes it in the Alps' clock.
+  The danger level stays off the push.
+- **Email names each place (SNOW-1552).** The subject is the push's title
+  and places ("Monday's avalanche bulletin: Verbier, Val d'Hérens"), by
+  :func:`email_subject`; the email lists every place on a row of its own
+  (:func:`email_rows`) with its level, lead problem and what changed, and
+  its inbox preview leads with the first place (:func:`email_preheader`).
+  The release time is written in the reader's zone by
+  ``apps/accounts/services/alert_email.py``.
 - **One message per person per run.** :func:`alert_message` takes every
   place that fired for an account and makes one message of them.
 - **Every alert opens the landing page.** ``/today/`` (SNOW-1497) lists every
@@ -35,7 +43,7 @@ from __future__ import annotations
 import datetime
 import logging
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from django.urls import reverse
@@ -45,6 +53,7 @@ from django.utils.translation import gettext as _
 from apps.bulletins.services.bulletin_change import (
     CLOCKWISE_ASPECTS,
     DANGER_NUMBER,
+    NEUTRAL_PROBLEMS,
     BulletinChange,
     BulletinState,
     ProblemMove,
@@ -73,6 +82,22 @@ class Release:
 
 
 @dataclass(frozen=True)
+class RegionAlert:
+    """
+    One region that fired within a place, with what moved there.
+
+    A trip crossing several regions is one place with one of these per
+    region (docs/decisions/a-route-carries-the-regions-it-crosses.md), so
+    the email can give each region its own row (SNOW-1552).
+    """
+
+    name: str
+    change: BulletinChange
+    # The EAWS type of the bulletin's lead problem (:func:`lead_problem_type`).
+    lead_problem: str = ""
+
+
+@dataclass(frozen=True)
 class PlaceAlert:
     """One place that fired in a run, with what moved there."""
 
@@ -89,20 +114,58 @@ class PlaceAlert:
     # and urgency are set by (SNOW-1495, ``push_delivery.py``).
     valid_to: datetime.datetime | None = None
     on_trip: bool = False
+    # The EAWS type of the lead problem of the first region's bulletin
+    # (:func:`lead_problem_type`); "" when unknown (SNOW-1552).
+    lead_problem: str = ""
+    # Every region that fired, in the rows' order; ``change`` is the
+    # first's. Empty, or one, for a place covering one region.
+    regions: tuple[RegionAlert, ...] = ()
 
 
 @dataclass(frozen=True)
 class AlertMessage:
-    """The title, body and link of one notification."""
+    """
+    The words and link of one notification, for push and for email.
+
+    ``title`` and ``body`` are the push (SNOW-1550); ``body_lead`` is the
+    body without its time and ``issued_at`` the release instant, ISO 8601,
+    set only when the body names a time, so the phone can write that time
+    in its own zone (the email writes it in the reader's, SNOW-1552).
+
+    The email's (SNOW-1552): ``email_title`` is its heading ("Monday's
+    avalanche bulletin"), ``email_body`` who released it ("SLF", empty
+    when no provider is known), ``email_subject`` the subject naming the
+    places, ``email_rows`` one JSON-safe dict per place (:func:`email_rows`)
+    and ``email_day`` the weekday its button names.
+    """
 
     title: str
     body: str
     url: str
     places: tuple[PlaceAlert, ...] = field(default=())
+    body_lead: str = ""
+    issued_at: str = ""
+    email_title: str = ""
+    email_body: str = ""
+    email_subject: str = ""
+    email_rows: tuple[dict[str, str | int], ...] = ()
+    email_day: str = ""
 
     def as_push(self) -> dict[str, str]:
-        """Return the ``{title, body, url}`` payload ``enqueue_push`` takes."""
-        return {"title": self.title, "body": self.body, "url": self.url}
+        """
+        Return the payload ``enqueue_push`` takes.
+
+        Returns:
+            ``title``, ``body`` and ``url``, plus ``body_lead`` and
+            ``issued_at`` when the body names a time. Every value is a
+            string, so the payload stays task-serialisable.
+
+        """
+        payload = {"title": self.title, "body": self.body, "url": self.url}
+        if self.issued_at:
+            payload["body_lead"] = self.body_lead
+            payload["issued_at"] = self.issued_at
+        return payload
 
 
 # ---------------------------------------------------------------------------
@@ -403,7 +466,7 @@ def change_sentences(change: BulletinChange) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# The message: cold (Hugo, 2026-11-12)
+# Providers, times and trends
 # ---------------------------------------------------------------------------
 
 # How each provider is named in a message, in the order a message lists them.
@@ -499,67 +562,297 @@ def new_snow(cm: float | None) -> str:
     return _("%(cm)d cm new snow forecast.") % {"cm": round(cm)}
 
 
-def release_line(releases: list[Release]) -> str:
+# ---------------------------------------------------------------------------
+# The push: the day and the places (Hugo, 2026-11-22, SNOW-1550)
+# ---------------------------------------------------------------------------
+
+# The most places a push names before "+N more".
+PUSH_NAMED_PLACES = 2
+
+
+def place_order(place: PlaceAlert) -> tuple[bool, int, int, str]:
     """
-    Write who released the bulletins an alert is for, and when.
+    Sort key for the places a message names (Hugo, 2026-11-22).
+
+    Places on a saved trip that day come first, then the highest danger
+    (level, then sub-rating), then A–Z. A place crossing several regions
+    ranks by its most dangerous region (SNOW-1552).
 
     Args:
-        releases: Every bulletin behind the alert.
+        place: A place that fired.
 
     Returns:
-        "Bulletin released at 17:00 by SLF." for one provider at one time;
-        "Bulletins released by SLF and ALBINA." for several providers, and
-        "Bulletins released by SLF." for one provider at several times: the
-        time is named only when every bulletin shares it. "New bulletin."
-        when no provider is known.
+        The key: ascending order puts the place to name first first.
 
     """
+    level, sub = max(
+        (r.change.current.rank for r in place.regions),
+        default=place.change.current.rank,
+    )
+    return (not place.on_trip, -level, -sub, place.label.casefold())
+
+
+def place_phrase(places: list[PlaceAlert]) -> str:
+    """
+    Name the places a push is for ("Verbier, Val d'Hérens +3 more").
+
+    Args:
+        places: The places, at least one, in any order.
+
+    Returns:
+        Up to ``PUSH_NAMED_PLACES`` labels in :func:`place_order`, then
+        "+N more" for the rest.
+
+    """
+    ordered = sorted(places, key=place_order)
+    named = ", ".join(p.label for p in ordered[:PUSH_NAMED_PLACES])
+    rest = len(ordered) - PUSH_NAMED_PLACES
+    if rest <= 0:
+        return named
+    return _("%(places)s +%(count)d more") % {"places": named, "count": rest}
+
+
+def _provider_names(releases: list[Release]) -> list[str]:
+    """Return the providers behind an alert, in ``PROVIDER_NAMES`` order."""
     sources = {r.source for r in releases if r.source}
     names = [provider_name(s) for s in PROVIDER_NAMES if s in sources]
-    names += sorted(provider_name(s) for s in sources if s not in PROVIDER_NAMES)
-    times = {hhmm(r.issued_at) for r in releases if r.issued_at is not None}
-    if not names:
-        return _("New bulletin.")
-    if len(names) == 1:
-        joined = names[0]
-    else:
-        joined = _("%(head)s and %(tail)s") % {
-            "head": ", ".join(names[:-1]),
-            "tail": names[-1],
-        }
-    if len(times) == 1 and len(names) == 1:
-        (time,) = times
-        return _("Bulletin released at %(time)s by %(provider)s.") % {
-            "time": time,
-            "provider": joined,
-        }
-    if len(times) == 1:
-        (time,) = times
-        return _("Bulletins released at %(time)s by %(providers)s.") % {
-            "time": time,
-            "providers": joined,
-        }
-    if len(names) == 1:
-        return _("Bulletins released by %(provider)s.") % {"provider": joined}
-    return _("Bulletins released by %(providers)s.") % {"providers": joined}
+    return names + sorted(provider_name(s) for s in sources if s not in PROVIDER_NAMES)
 
 
-def cold_copy(releases: list[Release]) -> tuple[str, str]:
+def release_instant(releases: list[Release]) -> datetime.datetime | None:
     """
-    Write the title and body every alert carries.
+    Return the one release time a push names, or None.
 
-    The alert worker and ``resend_bulletin_alert`` both call this, so a
-    resend reads exactly as a new alert does today, whatever wording was
-    stored when it first went (SNOW-1496).
+    A time is named only for one provider whose bulletins all share it
+    (SNOW-1550): with several providers, or one at several times, the push
+    names who released them and not when.
 
     Args:
         releases: Every bulletin behind the alert.
 
     Returns:
-        ``("New avalanche bulletin", <release_line>)``.
+        The earliest ``issued_at`` when one provider released at one
+        minute, otherwise None.
 
     """
-    return _("New avalanche bulletin"), release_line(releases)
+    if len(_provider_names(releases)) != 1:
+        return None
+    moments = [r.issued_at for r in releases if r.issued_at is not None]
+    if not moments or len({hhmm(m) for m in moments}) != 1:
+        return None
+    return min(moments)
+
+
+def provider_phrase(releases: list[Release]) -> str:
+    """
+    Name who released an alert's bulletins ("SLF", "SLF and Météo-France").
+
+    Args:
+        releases: Every bulletin behind the alert.
+
+    Returns:
+        The providers joined with commas and "and", or "New bulletin" when
+        none is known.
+
+    """
+    names = _provider_names(releases)
+    if not names:
+        return _("New bulletin")
+    if len(names) == 1:
+        return names[0]
+    return _("%(head)s and %(tail)s") % {
+        "head": ", ".join(names[:-1]),
+        "tail": names[-1],
+    }
+
+
+def push_title(places: list[PlaceAlert]) -> str:
+    """
+    Return "Monday's avalanche bulletin", by the earliest day a place is for.
+
+    Args:
+        places: The places, at least one.
+
+    Returns:
+        The title.
+
+    """
+    day = min(p.target_date for p in places)
+    return _("%(day)s's avalanche bulletin") % {"day": weekday(day)}
+
+
+def push_copy(places: list[PlaceAlert]) -> tuple[str, str, str, str]:
+    """
+    Write the push's title and body (SNOW-1550).
+
+    Args:
+        places: The places, at least one.
+
+    Returns:
+        ``(title, body, body_lead, issued_at)``: the body is the lead plus
+        ", 17:00" in the Alps' clock when a time is named; ``issued_at`` is
+        that release, ISO 8601, or "" when the body names no time.
+
+    """
+    releases = [r for p in places for r in p.releases]
+    lead = f"{place_phrase(places)} · {provider_phrase(releases)}"
+    instant = release_instant(releases)
+    if instant is None:
+        return push_title(places), lead, lead, ""
+    return push_title(places), f"{lead}, {hhmm(instant)}", lead, instant.isoformat()
+
+
+# ---------------------------------------------------------------------------
+# The email: the day, and a row per place (SNOW-1552)
+# ---------------------------------------------------------------------------
+
+
+def email_subject(places: list[PlaceAlert]) -> str:
+    """
+    Return "Monday's avalanche bulletin: Verbier, Val d'Hérens".
+
+    The day is the push's (:func:`push_title`), and the places are named
+    as the push names them (:func:`place_phrase`): two, then "+N more".
+    The day in the subject keeps one issue from threading into another.
+
+    Args:
+        places: The places, at least one.
+
+    Returns:
+        The subject.
+
+    """
+    return _("%(title)s: %(places)s") % {
+        "title": push_title(places),
+        "places": place_phrase(places),
+    }
+
+
+def lead_problem_type(render_model: dict[str, Any] | None) -> str:
+    """
+    Return the EAWS type of a bulletin's lead problem.
+
+    The lead problem is the first one the bulletin lists, in its own
+    trait and problem order, the rule ``apps/public/bulletin_panels.py``
+    uses for its lead problem card. ``BulletinState`` sorts its problems by
+    type, so the order has to come from the render model.
+
+    Args:
+        render_model: A stored ``Bulletin.render_model``, or None.
+
+    Returns:
+        The first problem type that names a hazard, or "" for none.
+
+    """
+    for trait in (render_model or {}).get("traits") or []:
+        for problem in trait.get("problems") or []:
+            problem_type = problem.get("problem_type") or ""
+            if problem_type and problem_type not in NEUTRAL_PROBLEMS:
+                return str(problem_type)
+    return ""
+
+
+def lead_problem(state: BulletinState, lead_type: str = "") -> str:
+    """
+    Write a state's lead problem and where it is ("Wind slab on N above 2,400 m").
+
+    Args:
+        state: A bulletin state.
+        lead_type: The bulletin's lead problem type (:func:`lead_problem_type`).
+            When empty, or not among the state's problems, the state's
+            first problem stands in.
+
+    Returns:
+        The capitalised problem name and :func:`where` it is, or "" when the
+        state names no problem.
+
+    """
+    if not state.problems:
+        return ""
+    first = state.problem(lead_type) if lead_type else None
+    first = first or state.problems[0]
+    return problem_name(first.problem_type, capital=True) + where(first)
+
+
+def _email_row(
+    label: str, change: BulletinChange, lead_type: str
+) -> dict[str, str | int]:
+    """Return one email row: a place, or one region of a place crossing several."""
+    current = change.current
+    return {
+        "label": label,
+        "level": current.level,
+        "figure": level_figure(current),
+        "word": level_word(current),
+        "problem": lead_problem(current, lead_type),
+        "trend": trend(change),
+        "level_class": current.rating if current.level else "",
+    }
+
+
+def email_rows(places: list[PlaceAlert]) -> list[dict[str, str | int]]:
+    """
+    Return the alert email's rows, the places in :func:`place_order`.
+
+    A place is one row; a place crossing several regions is a row per
+    region, labelled "<place> · <region>", in its own order, as the
+    landing page gives it a card per region. Every value is a string or an
+    int, so the rows travel through the delivery task's JSON arguments as
+    they are.
+
+    Args:
+        places: The places, at least one.
+
+    Returns:
+        Per row: ``label``; ``level`` (1–5, 0 unrated); ``figure``
+        ("3+", "" unrated); ``word`` ("Considerable", "No rating");
+        ``problem`` (:func:`lead_problem`); ``trend`` (:func:`trend`);
+        and ``level_class``, the EAWS key the chip's colour is looked up by
+        ("considerable", "" unrated).
+
+    """
+    rows: list[dict[str, str | int]] = []
+    for place in sorted(places, key=place_order):
+        if len(place.regions) > 1:
+            rows.extend(
+                _email_row(f"{place.label} · {r.name}", r.change, r.lead_problem)
+                for r in place.regions
+            )
+        else:
+            rows.append(_email_row(place.label, place.change, place.lead_problem))
+    return rows
+
+
+def email_preheader(rows: list[dict[str, str | int]], release_line: str) -> str:
+    """
+    Write the inbox preview line, led by the first place in order.
+
+    "Considerable (3) in Verbier, up from Moderate. SLF released it at 16:00."
+    The level's move is named only when it went up or down; "no change"
+    and nothing to compare against leave it out.
+
+    Args:
+        rows: The email's rows (:func:`email_rows`), at least one.
+        release_line: Who released it and when, as a sentence, or "".
+
+    Returns:
+        The preview line.
+
+    """
+    first = rows[0]
+    word, figure = str(first["word"]), str(first["figure"])
+    values = {
+        "level": f"{word} ({figure})" if figure else word,
+        "place": first["label"],
+        "trend": first["trend"],
+    }
+    moved = bool(first["trend"]) and first["trend"] != _("no change")
+    lead = (
+        _("%(level)s in %(place)s, %(trend)s.") % values
+        if moved
+        else _("%(level)s in %(place)s.") % values
+    )
+    return f"{lead} {release_line}".strip()
 
 
 def landing_url() -> str:
@@ -582,9 +875,10 @@ def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessag
     """
     Render every place that fired for one account into one message.
 
-    Every alert reads the same, whatever fired: "New avalanche bulletin",
-    then who released it and when. The detail lives on the page it opens
-    (Hugo, 2026-11-12). A reissue says the same, with its own time.
+    The push names the day and the places, then who released them and
+    when (SNOW-1550); the email names the day and the places in its subject
+    and gives every place a row (SNOW-1552). The rest of the detail lives
+    on the page it opens. A reissue says the same, with its own time.
 
     Args:
         places: The places, at least one.
@@ -600,10 +894,18 @@ def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessag
     """
     if not places:
         raise ValueError("alert_message needs at least one place")
-    title, body = cold_copy([r for p in places for r in p.releases])
+    title, body, lead, issued_at = push_copy(places)
+    releases = [r for p in places for r in p.releases]
     return AlertMessage(
         title=title,
         body=body,
         url=landing_url(),
         places=tuple(places),
+        body_lead=lead,
+        issued_at=issued_at,
+        email_title=title,
+        email_body=provider_phrase(releases) if _provider_names(releases) else "",
+        email_subject=email_subject(places),
+        email_rows=tuple(email_rows(places)),
+        email_day=weekday(min(p.target_date for p in places)),
     )

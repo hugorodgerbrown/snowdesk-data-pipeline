@@ -1,0 +1,112 @@
+{% load i18n humanize components %}
+{% comment %}
+templates/explorer/partials/_leg_card.html — one leg of the day, shown under
+the profile while it is selected (Hugo's mockup, 23 Nov 2026).
+
+    ▌ Leg 1 · Descent · 472 m                             ×
+    ▌ 2.7 km · 6 min · 27 km/h
+
+Every lift, climb and descent gets one, rendered hidden;
+static/js/explorer.js shows the selected leg's (``data-leg-card``, the
+row's place in the payload's ``breakdown``) and hides the rest. Rendered
+here rather than built in script, so every word is translated.
+
+The number counts the legs through the day, whatever their kind
+(apps/explorer/services/analyse.py; Hugo, 23 Nov 2026). The height is a descent's drop and a lift's or a climb's gain; a lift ridden down
+(SNOW-1559) reads its drop, "Leg 16 · Lift · 654 m down". The time is a
+climb's and a descent's MOVING time, which its speed is read over
+(track/speeds.py), and a lift's whole ride; a file with no times shows
+the distance alone. The swatch is the leg's colour on the map and the
+profile.
+
+SNOW-1560: on a recorded day of two legs or more (``trimmable``), the
+first and last legs' cards carry "Remove from the route"
+(``data-action="remove-leg"``, ``data-trim-end`` "start" or "end"), which
+explorer.js turns into a window of time and posts with the file again. A
+middle leg's card says why it has none. An untimed file has neither: a
+leg can only be cut away by its time.
+
+Context:
+    row       : dict — one Analysis.breakdown row: a lift, climb or descent.
+    index     : int — its place in the payload's ``breakdown``.
+    shown     : bool — render it visible; the component library's only.
+    trimmable : bool — a recorded day of two legs or more (SNOW-1560).
+    first     : bool — this is the day's first leg.
+    last      : bool — this is the day's last leg.
+{% endcomment %}
+<div
+    class="flex items-start gap-3"
+    data-leg-card="{{ index }}"
+    data-testid="explorer-leg-card"
+    {% if not shown %}hidden{% endif %}
+>
+    <span
+        class="mt-0.5 h-10 w-1.5 shrink-0 rounded-pill {% if row.kind == 'lift' %}bg-route-lift{% elif row.kind == 'climb' %}bg-route-rail-climb{% else %}bg-route-rail-descent{% endif %}"
+        aria-hidden="true"
+    ></span>
+    <div class="min-w-0 flex-1">
+        <h3 class="text-base font-semibold text-text-1" data-testid="explorer-leg-title">
+            {% if row.kind == "lift" and row.descent_m|default:0 > row.ascent_m|default:0 %}
+                {# SNOW-1559: a lift ridden down ("downloading") reads its drop. #}
+                {% blocktrans trimmed with number=row.number height=row.descent_m|floatformat:0|intcomma %}
+                    Leg {{ number }} · Lift · {{ height }} m down
+                {% endblocktrans %}
+            {% elif row.kind == "lift" %}
+                {% blocktrans trimmed with number=row.number height=row.ascent_m|default:0|floatformat:0|intcomma %}
+                    Leg {{ number }} · Lift · {{ height }} m
+                {% endblocktrans %}
+            {% elif row.kind == "climb" %}
+                {% blocktrans trimmed with number=row.number height=row.ascent_m|default:0|floatformat:0|intcomma %}
+                    Leg {{ number }} · Climb · {{ height }} m
+                {% endblocktrans %}
+            {% else %}
+                {% blocktrans trimmed with number=row.number height=row.descent_m|default:0|floatformat:0|intcomma %}
+                    Leg {{ number }} · Descent · {{ height }} m
+                {% endblocktrans %}
+            {% endif %}
+        </h3>
+        <p class="mt-0.5 text-summary text-text-2" data-testid="explorer-leg-meta">
+            {% blocktrans trimmed with km=row.distance_km %}{{ km }} km{% endblocktrans %}
+            {% if row.kind == "lift" and row.duration_hm %}
+                · {% include "explorer/partials/_hm.html" with hm=row.duration_hm only %}
+            {% elif row.kind != "lift" and row.moving_hm %}
+                · {% include "explorer/partials/_hm.html" with hm=row.moving_hm only %}
+            {% endif %}
+            {% if row.kind != "lift" and row.speed is not None %}
+                ·
+                {% if row.kind == "climb" %}
+                    {% blocktrans trimmed with speed=row.speed|floatformat:0|intcomma %}{{ speed }}
+                        m/h{% endblocktrans %}
+                {% else %}
+                    {% blocktrans trimmed with speed=row.speed|floatformat:0 %}{{ speed }} km/h{% endblocktrans %}
+                {% endif %}
+            {% endif %}
+        </p>
+        {% if trimmable %}
+            {% if first or last %}
+                <button
+                    type="button"
+                    class="mt-2.5 {% button_classes variant="destructive" size="compact" %}"
+                    data-action="remove-leg"
+                    data-trim-end="{% if first %}start{% else %}end{% endif %}"
+                    data-testid="explorer-remove-leg"
+                >
+                    {% trans "Remove from the route" %}
+                </button>
+            {% else %}
+                <p class="mt-2 text-caption text-text-3" data-testid="explorer-trim-hint">
+                    {% trans "Only the first or last leg can be removed" %}
+                </p>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% trans "Close" as leg_close_label %}
+    <button
+        type="button"
+        data-action="clear-leg"
+        aria-label="{{ leg_close_label }}"
+        class="{% icon_button_classes extra='-mr-2 -mt-1.5' %}"
+    >
+        {% include "includes/_icon_close.html" only %}
+    </button>
+</div>

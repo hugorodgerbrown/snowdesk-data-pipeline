@@ -14,6 +14,9 @@ Keys:
     drop-over   : while a file is dragged over it.
     drop-busy   : while the file is being read.
     map-failed  : MapLibre could not load; the profile is still drawn.
+    legs-keys   : the profile's name for the keyboard, which steps leg by leg.
+    play        : the timeline's button, paused.
+    pause       : the timeline's button, playing.
 
 The 3D view's lines (SNOW-1543) are a second template,
 explorer-3d-strings-template, read by static/js/explorer_3d.js through
@@ -32,10 +35,13 @@ map-view-strings-template), so the translations are shared:
     keep-3d     : the prompt's button that stays in 3D.
 {% endcomment %}
 <template id="explorer-strings-template">
-    <span data-string="drop-idle">{% trans "Drop a GPX file here, or choose one" %}</span>
+    <span data-string="drop-idle">{% trans "Drop a GPX file here" %}</span>
     <span data-string="drop-over">{% trans "Drop it to see it on the map" %}</span>
     <span data-string="drop-busy">{% trans "Reading your file…" %}</span>
     <span data-string="map-failed">{% trans "The map couldn't be loaded. The profile below is unaffected." %}</span>
+    <span data-string="legs-keys">{% trans "Elevation profile. Use the arrow keys to move from leg to leg." %}</span>
+    <span data-string="play">{% trans "Play" %}</span>
+    <span data-string="pause">{% trans "Pause" %}</span>
 </template>
 <template id="explorer-3d-strings-template">
     <span data-string="why-zoom">{% trans "Zoom in to see 3D" %}</span>

@@ -1,0 +1,14 @@
+{% load i18n %}
+{% comment %}
+templates/explorer/partials/_hm.html — a span of time as the explorer reads
+it: "6 min" under an hour, "7h 42m" from an hour up.
+
+Context:
+    hm : dict — ``apps.core.durations.split_hours_minutes``'s answer,
+         ``{"hours", "minutes"}``, the minutes zero-padded.
+{% endcomment %}
+{% if hm.hours == "0" %}
+    {% blocktrans trimmed with minutes=hm.minutes|add:0 %}{{ minutes }} min{% endblocktrans %}
+{% else %}
+    {% blocktrans trimmed with hours=hm.hours minutes=hm.minutes %}{{ hours }}h {{ minutes }}m{% endblocktrans %}
+{% endif %}

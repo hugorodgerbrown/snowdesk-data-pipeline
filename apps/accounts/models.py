@@ -27,6 +27,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.aaguids import lookup as _aaguid_lookup
+from apps.accounts.services.time_zone import validate_zone
 from apps.core.models import BaseModel
 
 if TYPE_CHECKING:
@@ -245,6 +246,25 @@ class Account(BaseModel):
             "When alerts were last turned on. A day that began before this "
             "is announced; one already under way is recorded silently."
         ),
+    )
+
+    # SNOW-1551: the zone the account's emails name times in, set from the
+    # browser at sign-up and changeable in settings. Blank means "not known
+    # yet": apps.accounts.services.time_zone.account_zone reads it as Swiss
+    # time, and the next visit fills it from the browser.
+    time_zone = models.CharField(
+        max_length=64,
+        blank=True,
+        validators=[validate_zone],
+        help_text="IANA time zone for this account's emails. Blank: Swiss time.",
+    )
+    # The zone the reader last answered "Keep" for, so the sign-in notice is
+    # not offered for it again. Cleared whenever a zone is set.
+    time_zone_declined = models.CharField(
+        max_length=64,
+        blank=True,
+        validators=[validate_zone],
+        help_text="Browser zone the reader declined to switch to.",
     )
 
     objects = AccountManager()
