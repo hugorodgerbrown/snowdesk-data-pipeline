@@ -1358,6 +1358,14 @@ EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "file_name": "",
         },
     },
+    {
+        "caption": "Trimmed — legs off the start and the end, with Undo (SNOW-1560)",
+        "context": {
+            "analysis": _explorer_day(),
+            "file_name": "",
+            "trim": {"start_legs": 2, "end_legs": 1, "trimmed": True},
+        },
+    },
 )
 
 
@@ -1457,6 +1465,38 @@ EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "row": _leg("descent", 2, distance_km=3.1, descent_m=640.0),
             "index": 1,
             "shown": True,
+        },
+    },
+    {
+        "caption": "The day's first leg — Remove from the route (SNOW-1560)",
+        "context": {
+            "row": _leg(
+                "lift",
+                1,
+                distance_km=1.4,
+                ascent_m=330.0,
+                duration_hm={"hours": "0", "minutes": "07"},
+            ),
+            "index": 0,
+            "shown": True,
+            "trimmable": True,
+            "first": True,
+        },
+    },
+    {
+        "caption": "A middle leg — why it has no Remove (SNOW-1560)",
+        "context": {
+            "row": _leg(
+                "descent",
+                4,
+                distance_km=2.7,
+                descent_m=466.0,
+                moving_hm={"hours": "0", "minutes": "06"},
+                speed=26.8,
+            ),
+            "index": 3,
+            "shown": True,
+            "trimmable": True,
         },
     },
 )

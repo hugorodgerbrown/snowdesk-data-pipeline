@@ -2260,7 +2260,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The top of the GPX Explorer's result (Hugo, 23 Nov 2026): the "
             "file's own track name, or its file name, and Start again; the "
             "date, distance and time; then the map's key, a dot in each "
-            "kind's colour with its legs, their height and the day's speed."
+            "kind's colour with its legs, their height and the day's speed. "
+            "Once the first or last leg is removed (SNOW-1560), a line says "
+            "how many legs were trimmed from each end, with Undo."
         ),
         kind="components",
         partial="explorer/partials/_day_header.html",
@@ -2277,7 +2279,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "descent gets one, rendered hidden; static/js/explorer.js shows "
             "the selected one. A climb's and a descent's time is its moving "
             "time, a lift's its ride. The swatch is the leg's colour on the "
-            "map and the profile."
+            "map and the profile. On a recorded day of two legs or more "
+            "(SNOW-1560) the first and last legs carry 'Remove from the "
+            "route', and a middle leg says only the ends can go."
         ),
         kind="components",
         partial="explorer/partials/_leg_card.html",
