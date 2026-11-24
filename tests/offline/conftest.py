@@ -1,5 +1,5 @@
 """
-tests/offline/conftest.py — fixtures for the weekly offline-maps assurance
+tests/offline/conftest.py — fixtures for the offline-maps assurance
 suite.
 
 This directory is deliberately NOT ``tests/e2e/``. That suite is a capped,
@@ -7,8 +7,8 @@ per-PR smoke alarm (``bin/e2e-lint``, ``docs/client-side-tests.md``) and
 these tests are the opposite of every rule it enforces: they are long, they
 download several hundred real tiles from a live origin, and they take
 minutes rather than seconds. Putting them there would either blow the cap
-or force the assertions to shrink until they proved nothing. They run on a
-weekly cron instead — ``tox -e offline``.
+or force the assertions to shrink until they proved nothing. They run on release PRs
+instead — ``tox -e offline``.
 
 The three things that make this suite different from every other browser
 test in the repo:
@@ -179,7 +179,7 @@ def subject(
 
 
 # The fixed subject: Martigny-Verbier on the Swisstopo winter map. A test
-# whose assertion needs something the weekly draw does not guarantee (every
+# whose assertion needs something the fuzzed draw does not guarantee (every
 # feature flag's surface, a weather sheet inside the area) uses this instead
 # of ``subject``.
 MARTIGNY_VERBIER_REGION_ID = "CH-4115"

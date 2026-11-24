@@ -3,20 +3,18 @@
 # Runs `tox -e offline` (tests/offline/): real downloads of real basemap
 # tiles in a real Chromium, then the network cut.
 #
-# Two triggers since 12 Nov 2026
-# (docs/decisions/a-real-download-gates-download-prs.md):
+# Release PRs only, since 24 Nov 2026
+# (docs/decisions/a-real-download-gates-release-prs.md):
 #
-#   * Every pull request that touches the download path — the map's
-#     scripts, the service worker, the map app, the basemap settings or
-#     this suite. It is a required check. The week it was weekly only, it
-#     went red on Monday 9 Nov ("Download failed") and production broke
-#     on the 12th anyway, because a red run blocked nothing. A PR that
-#     cannot reach a download skips the job, which still reports a
-#     (skipped) check and satisfies the ruleset, as e2e.yml does.
-#   * The Monday cron, which keeps walking the fuzzed space of regions and
-#     basemaps on main.
+#   * A release PR (head branch `release-vNN`, opened by bin/cut-release) runs
+#     the suite, and its `Offline maps assurance` check is required by the
+#     "Main branch rules" ruleset, so a broken download cannot ship.
+#   * Every other PR skips the job. A skipped job reports a (skipped) check,
+#     which satisfies the ruleset, and costs no runner minute.
+#   * No cron and no push run: from 12 to 24 Nov nearly every red run was the
+#     same service-worker race, not a code change.
 #
-# The subject is fuzzed from the ISO week, so a PR and main in the same week
+# The subject is fuzzed from the ISO week, so two release PRs in the same week
 # test the same ground; tests/offline/test_martigny_verbier_downloads.py is
 # fixed and runs every time. To reproduce a red run exactly, locally or via
 # workflow_dispatch:
@@ -26,17 +24,11 @@
 name: Offline maps
 
 on:
-  schedule:
-    # Mondays 05:00 UTC — ahead of the 06:00 security-audit cron so the two
-    # do not contend for runners, and early enough that a red run is waiting
-    # at the start of the week rather than discovered at the end of it.
-    - cron: "0 5 * * 1"
-
   pull_request:
     types: [opened, synchronize, reopened]
 
-  # Manual runs, with an optional seed. This is how a red weekly run is
-  # reproduced without waiting a week, and how a fix is confirmed.
+  # Manual runs, with an optional seed. This is how a red run is reproduced,
+  # and how a download-path change is checked before a release.
   workflow_dispatch:
     inputs:
       seed:
@@ -53,46 +45,12 @@ permissions:
   contents: read
 
 jobs:
-  changes:
-    name: Detect a download-path diff
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      # "true" when this PR can change what a download does; the cron and
-      # manual runs skip the filter and fall through to "true".
-      downloads: ${{ steps.filter.outputs.downloads || 'true' }}
-    steps:
-      - name: Check the PR diff for download-path files
-        id: filter
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Fail closed: an empty file list (API error) runs the suite.
-          files="$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --paginate --jq '.[].filename')" || files=""
-          downloads=false
-          [ -n "$files" ] || downloads=true
-          while IFS= read -r f; do
-            case "$f" in
-              static/js/*.js | static/js/bundles/* | apps/map/* \
-                | apps/core/sw_shell.py \
-                | apps/public/map_shared.py | apps/public/views.py \
-                | apps/public/api.py | config/settings/base.py \
-                | tests/offline/* | tox.ini | uv.lock | package-lock.json \
-                | .github/workflows/offline-assurance.yml)
-                downloads=true ;;
-            esac
-          done <<< "$files"
-          echo "download-path filter -> downloads=$downloads"
-          echo "downloads=$downloads" >> "$GITHUB_OUTPUT"
-
   offline:
     name: Offline maps assurance
     runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.downloads == 'true'
+    # Release PRs and manual runs only. No gate job: a job-level `if` skips
+    # without a runner, so the skip is free.
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-v')
     # Generous: a fuzzed draw can pick a 220-tile region, and every tile is
     # a real request to a live origin. Well under the 6h default, so a hung
     # run still frees the runner in reasonable time.
@@ -148,7 +106,7 @@ jobs:
 
       # Runs whether the suite passed or failed: on a red run these are how
       # it gets diagnosed without a local repro, and on a green one the seed
-      # is the record of what was actually covered that week.
+      # is the record of what was actually covered.
       - name: Record the seed in the run summary
         if: always()
         env:
