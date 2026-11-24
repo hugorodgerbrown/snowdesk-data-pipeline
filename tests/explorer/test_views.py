@@ -923,7 +923,7 @@ class TestTimeline:
             r'data-testid="explorer-stopped"[^>]*>(.*?)</', html, re.DOTALL
         )
         assert stopped is not None
-        assert " ".join(stopped.group(1).split()).startswith(f"{len(stops)} stops")
+        assert " ".join(stopped.group(1).split()).startswith(f"Skip {len(stops)} stops")
 
     def test_the_leader_band_then_the_bar_then_play(self, explorer: Client) -> None:
         """Profile, leader band, bar and ticks, and Play under them all.
@@ -970,6 +970,7 @@ class TestTimeline:
 
         assert 'data-testid="explorer-timeline"' not in html
         assert 'data-action="play"' not in html
+        assert 'data-action="skip-stops"' not in html
         assert _payload(html)["timeline"] is None
 
 
@@ -1773,3 +1774,52 @@ class TestLegStripAndDayFold:
 
         assert html.count('class="explorer-leader-edge"') == 2
         assert '<path class="explorer-leader-edge"' in html
+
+
+@pytest.mark.django_db
+class TestSkipStops:
+    """Hugo, 24 Nov 2026: a toggle that squeezes the stops and skips them."""
+
+    def _toggle(self, html: str) -> str:
+        """Return the Skip stops button's markup."""
+        found = re.search(
+            r'<button[^>]*data-action="skip-stops".*?</button>', html, re.DOTALL
+        )
+        assert found is not None
+        return found.group(0)
+
+    def test_the_toggle_sits_after_play_and_starts_off(self, explorer: Client) -> None:
+        """One toggle, at the right of the Play row, not pressed."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert html.count('data-action="skip-stops"') == 1
+        assert html.index('data-action="play"') < html.index('data-action="skip-stops"')
+        toggle = self._toggle(html)
+        assert 'type="button"' in toggle
+        assert 'aria-pressed="false"' in toggle
+        assert "aria-pressed:bg-accent-tint" in toggle
+
+    def test_a_phone_reads_skip_stops_and_a_desktop_names_them(
+        self, explorer: Client
+    ) -> None:
+        """The figures are for a desktop; a phone has room for the words alone."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        stops = sum(
+            1 for b in _payload(html)["timeline"]["blocks"] if b["kind"] == "stop"
+        )
+
+        toggle = self._toggle(html)
+        phone = re.search(r'<span class="sm:hidden">(.*?)</span>', toggle, re.DOTALL)
+        assert phone is not None
+        assert phone.group(1).strip() == "Skip stops"
+        desktop = re.search(
+            r'<span class="max-sm:hidden"[^>]*>(.*?)</span>', toggle, re.DOTALL
+        )
+        assert desktop is not None
+        assert " ".join(desktop.group(1).split()).startswith(f"Skip {stops} stops ·")
+
+    def test_the_toggle_draws_the_skip_glyph(self, explorer: Client) -> None:
+        """Two chevrons pointing on, from includes/_icon_skip.html."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'd="m13 6 6 6-6 6"' in self._toggle(html)

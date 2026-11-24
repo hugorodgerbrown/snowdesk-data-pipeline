@@ -70,6 +70,16 @@
  * map and the profile, the card follows the leg or stop it is on, and the
  * readout beside Play is the time since the start.
  *
+ * ## Skip stops (Hugo, 24 Nov 2026)
+ *
+ * The toggle at the right of the Play row squeezes the timeline's stops
+ * to slivers, the legs widening to fill the bar, with a short animation
+ * (`animateSqueeze`), so the day without its stops shows before Play.
+ * Play then runs the legs back to back and the readout counts moving
+ * time. The ticks and the leader band follow the squeezed bar. A stop's
+ * sliver can still be tapped. The toggle is off at first and kept across
+ * results (`skipStops`).
+ *
  * ## Download GPX
  *
  * Saves the file the drop zone's input still holds (`saveFile`). Nothing
@@ -152,6 +162,10 @@
   var backdropMap = null;
   /** A phone's leg strip opened to two lines, kept across results. */
   var legsOpen = false;
+  /** Skip stops (Hugo, 24 Nov 2026): on or off, kept across results. */
+  var skipStops = false;
+  /** How long the timeline takes to squeeze its stops or let them out. */
+  var SQUEEZE_MS = 320;
 
   /** SNOW-1560: the trim, kept across results in the form's hidden fields. */
   var trim = core.createTrim({
@@ -321,6 +335,8 @@
     }
 
     var leader = document.querySelector('[data-explorer-leader-band]');
+    /** Where a second of the day sits on the bar, 0 to 1, as it is laid out. */
+    var barAt = null;
 
     /**
      * Draw the band from the selected leg on the profile to its blocks on
@@ -332,7 +348,7 @@
     function drawLeader(row, leg) {
       if (!leader) return;
       var band = tl && leg !== null
-        ? core.leaderBand(row, leg, blocks, profileSamples, tl.total_s)
+        ? core.leaderBand(row, leg, blocks, profileSamples, tl.total_s, barAt)
         : null;
       if (!band) {
         leader.setAttribute('visibility', 'hidden');
@@ -417,6 +433,11 @@
 
     var playback = tl ? bindTimeline(tl, {
       onRects: function (drawn) { rects = drawn; },
+      onLayout: function (at) {
+        barAt = at;
+        var row = selection.current();
+        drawLeader(row, row ? rows.indexOf(row) : null);
+      },
       onPick: function (i) {
         playback.pause();
         playhead = null;
@@ -453,7 +474,8 @@
    * Draw the timeline and bind its taps, its ticks and Play.
    *
    * @param {{clock_s: number, total_s: number, blocks: Array<Object>}} tl The payload's timeline.
-   * @param {{onRects: function(Array<Element>): void, onPick: function(number): void, onFrame: function(number): void}} hooks
+   * @param {{onRects: function(Array<Element>): void, onLayout: function(function(number): number): void,
+   *   onPick: function(number): void, onFrame: function(number): void}} hooks
    * @returns {?Object} The playback, or null with no timeline on the page.
    */
   function bindTimeline(tl, hooks) {
@@ -463,22 +485,84 @@
     var head = svg.querySelector('[data-explorer-timeline-head]');
     var button = root.querySelector('[data-action="play"]');
     var readout = root.querySelector('[data-explorer-elapsed]');
-    var total = ' / ' + core.elapsedLabel(tl.total_s);
-    var rects = core.drawTimeline(svg, tl.blocks, tl.total_s);
+    var skip = root.querySelector('[data-action="skip-stops"]');
+    var blocks = tl.blocks;
+    var barPx = svg.getBoundingClientRect().width;
+    var byClock = core.timelineLayout(blocks, tl.total_s, null);
+    var squeezed = core.timelineLayout(blocks, tl.total_s, core.squeezedStopWidth(barPx));
+    var movingS = core.movingSeconds(blocks, tl.total_s);
+    var lastLegEnd = core.lastLegEnd(blocks);
+    var squeeze = skipStops ? 1 : 0;
+    var layout = core.mixLayout(byClock, squeezed, squeeze);
+    var rects = core.drawTimeline(svg, blocks, tl.total_s, layout);
     if (head) svg.appendChild(head);
     hooks.onRects(rects);
 
+    /** @param {number} t @returns {number} Where `t` sits on the bar, 0 to 1. */
+    var barAt = function (t) { return core.timelineX(layout, blocks, t) / 1000; };
+    /** @param {number} t @returns {string} The readout at `t`. */
+    var label = function (t) {
+      return skipStops
+        ? core.elapsedLabel(core.movingSeconds(blocks, t)) + ' / ' + core.elapsedLabel(movingS)
+        : core.elapsedLabel(t) + ' / ' + core.elapsedLabel(tl.total_s);
+    };
+
     var ticks = root.querySelector('[data-explorer-timeline-ticks]');
-    if (ticks) {
-      var narrow = svg.getBoundingClientRect().width < 600;
-      core.timelineTicks(tl.clock_s, tl.total_s, narrow ? 2 : 1).forEach(function (tick) {
-        var label = document.createElement('span');
-        label.className = 'absolute';
-        label.style.left = (tick.at * 100) + '%';
-        label.style.transform = tick.at === 0 ? 'none' : tick.at === 1 ? 'translateX(-100%)' : 'translateX(-50%)';
-        label.textContent = tick.label;
-        ticks.appendChild(label);
+    var narrow = barPx < 600;
+    function drawTicks() {
+      if (!ticks) return;
+      ticks.textContent = '';
+      core.timelineTicks(tl.clock_s, tl.total_s, narrow ? 2 : 1, barAt).forEach(function (tick) {
+        var span = document.createElement('span');
+        span.className = 'absolute';
+        span.style.left = (tick.at * 100) + '%';
+        span.style.transform = tick.at === 0 ? 'none' : tick.at === 1 ? 'translateX(-100%)' : 'translateX(-50%)';
+        span.textContent = tick.label;
+        ticks.appendChild(span);
       });
+    }
+
+    /** @param {number} t Put the head and the readout at `t`. */
+    function showAt(t) {
+      if (head) {
+        var x = String(barAt(t) * 1000);
+        head.setAttribute('x1', x);
+        head.setAttribute('x2', x);
+        head.setAttribute('visibility', 'visible');
+      }
+      if (readout) readout.textContent = label(t);
+    }
+
+    /** Lay the bar out at the squeeze, 0 by the clock to 1 squeezed. */
+    function place() {
+      layout = core.mixLayout(byClock, squeezed, squeeze);
+      core.placeTimeline(rects, layout);
+      drawTicks();
+      if (head && head.getAttribute('visibility') === 'visible') showAt(playback.time());
+      hooks.onLayout(barAt);
+    }
+
+    var frameId = 0;
+    /** Squeeze the stops, or let them out, over SQUEEZE_MS. */
+    function animateSqueeze(target) {
+      cancelAnimationFrame(frameId);
+      var from = squeeze;
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        squeeze = target;
+        place();
+        return;
+      }
+      var started = null;
+      var step = function (now) {
+        if (started === null) started = now;
+        var f = Math.min((now - started) / SQUEEZE_MS, 1);
+        var eased = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+        squeeze = from + (target - from) * eased;
+        place();
+        if (f < 1) frameId = requestAnimationFrame(step);
+      };
+      frameId = requestAnimationFrame(step);
     }
 
     var onClick = function (event) {
@@ -490,15 +574,18 @@
 
     var playback = core.createPlayback({
       totalS: tl.total_s,
+      // The head crosses the bar in PLAY_MS either way: skipping, the
+      // legs' seconds fill it and each stop is jumped.
+      step: function (t, ms) {
+        if (!skipStops) return t + (ms * tl.total_s) / core.PLAY_MS;
+        // By moving time, so a frame that crosses a stop keeps its share.
+        var at = core.clockAtMoving(blocks, core.movingSeconds(blocks, t) + (ms * movingS) / core.PLAY_MS);
+        return at === null ? tl.total_s : at;
+      },
       onFrame: function (t) {
-        if (head) {
-          var x = String((t / tl.total_s) * 1000);
-          head.setAttribute('x1', x);
-          head.setAttribute('x2', x);
-          head.setAttribute('visibility', 'visible');
-        }
-        if (readout) readout.textContent = core.elapsedLabel(t) + total;
-        hooks.onFrame(t);
+        showAt(t);
+        // A day that ends in a stop ends, skipping, on its last leg.
+        hooks.onFrame(skipStops ? Math.min(t, lastLegEnd) : t);
       },
       onState: function (playing) {
         if (button) button.textContent = playing ? STRINGS.pause : STRINGS.play;
@@ -506,10 +593,40 @@
     });
     var onPlay = function () { playback.toggle(); };
     if (button) button.addEventListener('click', onPlay);
+
+    /** Show the toggle's state: pressed, and the bar marked for the CSS. */
+    function showSkip() {
+      if (skip) skip.setAttribute('aria-pressed', String(skipStops));
+      svg.toggleAttribute('data-skip-stops', skipStops);
+    }
+    var onSkip = function () {
+      skipStops = !skipStops;
+      showSkip();
+      if (skipStops) {
+        var t = playback.time();
+        var next = core.skipStop(blocks, t);
+        // Paused in a stop, or Play on one: on to the next leg.
+        if (next !== t) {
+          playback.seek(next);
+          if (head && head.getAttribute('visibility') === 'visible') hooks.onFrame(Math.min(next, lastLegEnd));
+        }
+      }
+      if (head && head.getAttribute('visibility') === 'visible') showAt(playback.time());
+      else if (readout) readout.textContent = label(0);
+      animateSqueeze(skipStops ? 1 : 0);
+    };
+    if (skip) skip.addEventListener('click', onSkip);
+    showSkip();
+    drawTicks();
+    if (readout) readout.textContent = label(0);
+    hooks.onLayout(barAt);
+
     teardown.push(function () {
       playback.pause();
+      cancelAnimationFrame(frameId);
       svg.removeEventListener('click', onClick);
       if (button) button.removeEventListener('click', onPlay);
+      if (skip) skip.removeEventListener('click', onSkip);
     });
     return playback;
   }

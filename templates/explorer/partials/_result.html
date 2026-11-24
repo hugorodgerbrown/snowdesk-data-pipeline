@@ -191,18 +191,31 @@ Context:
                         data-testid="explorer-elapsed"
                     >00h00m / {{ analysis.timeline_length }}</span>
                 </span>
-                <span data-testid="explorer-stopped">
-                    {% if analysis.stops %}
-                        {% blocktrans trimmed count stops=analysis.stops|length %}
-                            {{ stops }} stop
-                        {% plural %}
-                            {{ stops }} stops
-                        {% endblocktrans %}
-                        {% if analysis.stopped_hm %}
-                            · {% include "explorer/partials/_hm.html" with hm=analysis.stopped_hm only %}
-                        {% endif %}
-                    {% endif %}
-                </span>
+                {# Skip stops (Hugo, 24 Nov 2026): squeezes the stops on the bar #}
+                {# to slivers and plays the legs back to back. A desktop names  #}
+                {# what it skips; a phone has room for "Skip stops" alone.      #}
+                {% if analysis.stops %}
+                    <button
+                        type="button"
+                        class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border border-border bg-card px-3 py-2 text-summary text-text-2 transition-colors hover:text-text-1 aria-pressed:border-transparent aria-pressed:bg-accent-tint aria-pressed:font-semibold aria-pressed:text-accent"
+                        aria-pressed="false"
+                        data-action="skip-stops"
+                        data-testid="explorer-skip-stops"
+                    >
+                        {% include "includes/_icon_skip.html" with size=14 only %}
+                        <span class="sm:hidden">{% trans "Skip stops" %}</span>
+                        <span class="max-sm:hidden" data-testid="explorer-stopped">
+                            {% blocktrans trimmed count stops=analysis.stops|length %}
+                                Skip {{ stops }} stop
+                            {% plural %}
+                                Skip {{ stops }} stops
+                            {% endblocktrans %}
+                            {% if analysis.stopped_hm %}
+                                · {% include "explorer/partials/_hm.html" with hm=analysis.stopped_hm only %}
+                            {% endif %}
+                        </span>
+                    </button>
+                {% endif %}
             </div>
         </div>
     {% endif %}

@@ -1840,6 +1840,8 @@ a.season-day:focus-visible {
 .explorer-timeline-block[data-kind="climb"]   { fill: var(--color-route-rail-climb); }
 .explorer-timeline-block[data-kind="descent"] { fill: var(--color-route-rail-descent); }
 .explorer-timeline-block[data-kind="stop"]    { fill: url(#explorer-timeline-hatch); fill-opacity: 1; }
+/* Skip stops: a squeezed stop is a sliver too thin for the hatch. */
+[data-skip-stops] .explorer-timeline-block[data-kind="stop"] { fill: var(--color-text-3); }
 .explorer-timeline-block[data-dim] { opacity: 0.3; }
 .explorer-timeline-block[data-on] { fill-opacity: 1; }
 .explorer-timeline-hatch-ground { fill: var(--color-card); }

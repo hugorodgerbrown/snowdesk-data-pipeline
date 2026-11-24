@@ -660,6 +660,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("share", "Share", 17, why="the design's row-action glyph size"),
     _icon(
+        "skip",
+        "Skip stops — the GPX Explorer's toggle beside Play",
+        16,
+    ),
+    _icon(
         "slope",
         "Steep terrain — the slope and terrain-filter layer, and Terrain mode",
         18,
