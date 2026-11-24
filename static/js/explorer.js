@@ -164,9 +164,16 @@
       input.files = files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    form.addEventListener('htmx:beforeRequest', function () { step('request'); });
+    // The page is at work for the whole request: the drop zone on the
+    // landing card, or a staff re-split's fade and bar on the result.
+    var root = document.querySelector('[data-explorer]');
+    form.addEventListener('htmx:beforeRequest', function () {
+      step('request');
+      if (root) root.setAttribute('data-explorer-busy', '');
+    });
     form.addEventListener('htmx:afterRequest', function (event) {
       step('settle');
+      if (root) root.removeAttribute('data-explorer-busy');
       // SNOW-1542: a drawn result's "Open this route in Snowdesk" submits
       // this form, so a drawn result keeps the file. After a failure the
       // same file chosen again must still post, so it is cleared.
@@ -569,6 +576,7 @@
     var style = await resolveStyle(document.querySelector('[data-explorer]'));
     if (!style || document.querySelector('[data-explorer][data-explorer-state="result"]')) return;
     backdropMap = new maplibregl.Map(core.backdropOptions(container, style));
+    core.collapseAttribution(backdropMap);
   }
 
   /** Lay the page out for a drawn result, dropping the backdrop. */
@@ -606,6 +614,7 @@
       cooperativeGestures: true,
     });
     currentMap = map;
+    core.collapseAttribution(map);
     // A staff re-split keeps the view the last map had. In 3D the camera
     // goes back once the relief is on (below), past the flat pitch ceiling.
     var camera = heldCamera;
