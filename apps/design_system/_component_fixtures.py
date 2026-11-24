@@ -1468,7 +1468,7 @@ EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        "caption": "The day's first leg — Remove from the route (SNOW-1560)",
+        "caption": "The day's first leg — Delete this leg, Delete all other legs",
         "context": {
             "row": _leg(
                 "lift",
@@ -1481,10 +1481,12 @@ EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "shown": True,
             "trimmable": True,
             "first": True,
+            "before": 0,
+            "after": 17,
         },
     },
     {
-        "caption": "A middle leg — why it has no Remove (SNOW-1560)",
+        "caption": "A middle leg — Delete previous legs, Delete subsequent legs",
         "context": {
             "row": _leg(
                 "descent",
@@ -1497,6 +1499,8 @@ EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "index": 3,
             "shown": True,
             "trimmable": True,
+            "before": 3,
+            "after": 14,
         },
     },
 )
