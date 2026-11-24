@@ -226,7 +226,7 @@ describe('#region-readout with no ?d=', () => {
 
     selectRegion();
 
-    expect(document.querySelector('.region-readout-swatch').style.background)
+    expect(document.querySelector('.region-readout-swatch').style.backgroundColor)
       .toBe('transparent');
   });
 
