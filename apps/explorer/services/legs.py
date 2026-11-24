@@ -20,6 +20,11 @@ nothing changes:
    less than ``MIN_LEG_HEIGHT_M`` joins its neighbour: the climb or
    descent beside it where there is one, the lift beside it otherwise. A
    joined climb and descent become whichever way the pair went further.
+   One exception (Hugo, 24 Nov 2026): a run down from one lift to the
+   next, with no climb or descent beside it, is a leg of its own once it
+   drops ``MIN_RUN_BETWEEN_LIFTS_M``, however short. Folded into a lift,
+   it vanished from the timeline while the profile still drew it. The
+   walk between two lifts, and a few metres of drift, still fold in.
 
 Every figure is a sum of the rows joined, so the day's totals (distance,
 height, moving time, total time) are what the breakdown's were.
@@ -40,6 +45,29 @@ logger = logging.getLogger(__name__)
 #: How far a climb or a descent must go up or down to be a leg of its own,
 #: by default. The explorer passes ``settings.EXPLORER_MIN_LEG_HEIGHT_M``.
 MIN_LEG_HEIGHT_M = 25.0
+
+#: How far a run down between two lifts must drop to stay a leg of its
+#: own, whatever ``MIN_LEG_HEIGHT_M`` is (Hugo, 24 Nov 2026).
+MIN_RUN_BETWEEN_LIFTS_M = 10.0
+
+
+def _run_between_lifts(rows: list[dict[str, Any]], i: int) -> bool:
+    """Return whether row ``i`` is a run down with only lifts beside it.
+
+    Args:
+        rows: The day's rows, with no stops.
+        i: The row's index.
+
+    Returns:
+        True for a descent of at least ``MIN_RUN_BETWEEN_LIFTS_M`` whose
+        neighbours, on both sides where it has them, are lifts.
+
+    """
+    row = rows[i]
+    if row["kind"] != "descent" or _height(row) < MIN_RUN_BETWEEN_LIFTS_M:
+        return False
+    neighbours = [rows[j] for j in (i - 1, i + 1) if 0 <= j < len(rows)]
+    return bool(neighbours) and all(n["kind"] == "lift" for n in neighbours)
 
 
 def _add(first: float | None, second: float | None) -> float | None:
@@ -200,7 +228,9 @@ def _join_smallest(rows: list[dict[str, Any]], min_height_m: float) -> bool:
     small = [
         (_height(row), i)
         for i, row in enumerate(rows)
-        if row["kind"] != "lift" and _height(row) < min_height_m
+        if row["kind"] != "lift"
+        and _height(row) < min_height_m
+        and not _run_between_lifts(rows, i)
     ]
     if not small or len(rows) < 2:
         return False
