@@ -1475,7 +1475,7 @@ rather than repeated.
 >   ([`decisions/bounded-offline-read-paths.md`](decisions/bounded-offline-read-paths.md)).
 >   Part B runs the first two. The third has no comfortable manual
 >   recipe — a throttling profile with an enormous latency approximates it
->   — and is the weekly suite's `blackhole` mode
+>   — and is the offline suite's `blackhole` mode
 >   ([`offline-assurance.md`](offline-assurance.md)).
 > - **"No network requests" proves nothing under DevTools Offline.** The
 >   browser blocks everything, so zero is guaranteed whatever the app

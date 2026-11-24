@@ -1,11 +1,16 @@
 ---
 name: a-real-download-gates-download-prs
 description: Why tests/offline (tox -e offline, real downloads in Chromium) gates download-path PRs; fixed Martigny-Verbier test
-status: current
-last-reviewed: 2026-11-12
+status: historical
+last-reviewed: 2026-11-24
 ---
 
 # A real download gates every PR that touches downloads
+
+> **Superseded on 2026-11-24** by
+> [a-real-download-gates-release-prs](a-real-download-gates-release-prs.md).
+> The suite now runs on release PRs only, with no cron. What follows is the
+> gate as it was.
 
 **Decision.** `.github/workflows/offline-assurance.yml` runs `tox -e offline`
 on every pull request whose diff can change what a download does:
