@@ -165,13 +165,23 @@ def _serialise(root: "Element", namespaces: dict[str, str]) -> bytes:
     # file's own mapping is the one in force. (``tostring``'s
     # ``default_namespace`` would refuse the unqualified ``lat`` and
     # ``lon`` attributes.)
+    # The registry is put back as it was afterwards: an uploaded file can
+    # declare any number of prefixes, and none of them may outlive its own
+    # request in the worker's memory.
     with _SERIALISE_LOCK:
-        for prefix, uri in namespaces.items():
-            if not _RESERVED_PREFIX.match(prefix):
-                ElementTree.register_namespace(prefix, uri)
-        written: bytes = ElementTree.tostring(
-            root, encoding="UTF-8", xml_declaration=True
-        )
+        # The stdlib keeps no public way to undo ``register_namespace``.
+        registry: dict[str, str] = vars(ElementTree)["_namespace_map"]
+        saved = dict(registry)
+        try:
+            for prefix, uri in namespaces.items():
+                if not _RESERVED_PREFIX.match(prefix):
+                    ElementTree.register_namespace(prefix, uri)
+            written: bytes = ElementTree.tostring(
+                root, encoding="UTF-8", xml_declaration=True
+            )
+        finally:
+            registry.clear()
+            registry.update(saved)
     return written
 
 
@@ -216,6 +226,11 @@ def _remove_children(root: "Element", doomed: Callable[["Element"], bool]) -> in
 
 def trim_gpx(raw: bytes, start: datetime, end: datetime) -> bytes:
     """Return a GPX file with the points outside ``[start, end]`` removed.
+
+    Every other element, attribute and extension is written back. Two
+    things are not: XML comments, which the parser drops, and namespace
+    declarations nothing in the document uses, which the serialiser drops.
+    Neither carries a recording's data.
 
     Args:
         raw: The file's bytes.

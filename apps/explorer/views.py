@@ -451,7 +451,9 @@ def _trim(request: HttpRequest, raw: bytes) -> tuple[bytes, dict[str, Any]]:
     end_legs = _leg_count(request.POST.get(TRIM_END_LEGS_FIELD, ""))
     if start is None or end is None or start_legs is None or end_legs is None:
         return raw, untrimmed
-    if not start < end:
+    # A window with no leg counted off either end is no trim: the page
+    # blanks its fields then, so only a crafted post sends one.
+    if not start < end or start_legs + end_legs == 0:
         return raw, untrimmed
     return trim_gpx(raw, start, end), {
         "start_legs": start_legs,

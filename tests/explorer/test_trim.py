@@ -100,6 +100,22 @@ def test_keeps_the_namespace_prefixes_and_declaration() -> None:
     assert after.source_point_count < parsed.source_point_count
 
 
+def test_leaves_the_namespace_registry_as_it_found_it() -> None:
+    """An upload's prefixes do not outlive it in the worker's memory."""
+    # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+    from xml.etree import ElementTree  # noqa: PLC0415, S405
+
+    raw = (_FIXTURES / "timed_track.gpx").read_bytes()
+    parsed = parse_gpx(raw)
+    assert parsed.started_at is not None
+    assert parsed.finished_at is not None
+    before = dict(vars(ElementTree)["_namespace_map"])
+
+    trim_gpx(raw, parsed.started_at + timedelta(minutes=1), parsed.finished_at)
+
+    assert dict(vars(ElementTree)["_namespace_map"]) == before
+
+
 def test_an_unnamespaced_file_stays_unnamespaced() -> None:
     """A file with no xmlns is written back with none."""
     raw = (

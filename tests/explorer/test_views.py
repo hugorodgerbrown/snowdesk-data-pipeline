@@ -1552,6 +1552,34 @@ class TestDownloadTrimmed:
         assert parsed.started_at >= datetime.fromisoformat(window["trim_from"])
         assert parsed.name == analyse_gpx(views.EXAMPLE_GPX.read_bytes()).name
 
+    @pytest.mark.parametrize("name", ['a"b\r\nX-Evil: y.gpx', "réseau.gpx"])
+    def test_a_hostile_or_accented_name_is_one_safe_header(
+        self, explorer: Client, name: str
+    ) -> None:
+        """Quotes, line breaks and accents never break the header."""
+        upload = _verbier_file()
+        upload.name = name
+
+        response = explorer.post(
+            DOWNLOAD_URL, {"gpx": upload, **_verbier_window(start_legs=1)}
+        )
+
+        assert response.status_code == 200
+        header = response["Content-Disposition"]
+        assert "\r" not in header
+        assert "\n" not in header
+        assert header.startswith("attachment; filename")
+        assert "X-Evil" not in response.headers
+
+    def test_a_window_with_no_legs_counted_is_no_trim(self, explorer: Client) -> None:
+        """Both counts 0: the file whole, and no trimmed header or label."""
+        window = {**_verbier_window(start_legs=1), "trim_start_legs": "0"}
+
+        html = _post(explorer, {"gpx": _verbier_file(), **window}).content.decode()
+
+        assert 'data-action="undo-trim"' not in html
+        assert "Download trimmed GPX" not in html
+
     def test_with_no_window_it_sends_the_file_whole(self, explorer: Client) -> None:
         """Nothing to cut: the same bytes back."""
         response = explorer.post(DOWNLOAD_URL, {"gpx": _verbier_file()})
