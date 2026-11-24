@@ -187,6 +187,20 @@ class Analysis:
         ]
 
     @property
+    def timeline_length(self) -> str:
+        """Return the timed day's length as the readout beside Play reads it.
+
+        Returns:
+            "HH:MM:SS", or "" for an untimed file.
+
+        """
+        timeline = self.payload.get("timeline")
+        if not timeline:
+            return ""
+        hours, rest = divmod(int(timeline["total_s"]), 3600)
+        return f"{hours:02d}:{rest // 60:02d}:{rest % 60:02d}"
+
+    @property
     def stopped_hm(self) -> dict[str, str] | None:
         """Return the day's time stopped, for the timeline's heading."""
         return _hm(sum(block["duration_s"] for _, block in self.stops) or None)

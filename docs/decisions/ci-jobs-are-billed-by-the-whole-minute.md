@@ -2,7 +2,7 @@
 name: ci-jobs-are-billed-by-the-whole-minute
 description: Why CI runs few jobs: Actions minutes, per-job rounding, one-job lint guards and static analysis, no skip gates, no CodeQL
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-11-24
 ---
 
 # CI jobs are billed by the whole minute
@@ -13,7 +13,8 @@ under a minute run as steps or tox envs inside one job, not as matrix legs:
 `lint`, `mypy` and `django-checks`, and the JS workflow runs Vitest and the
 type check together. A separate "Detect skippable diff" job is kept only
 where it gates minutes of work on most runs that skip (`ci.yml`'s Python
-suite, `offline-assurance.yml`) (SNOW-1556). CodeQL does not run: code
+suite) (SNOW-1556). `offline-assurance.yml` needs none: it runs only on
+release PRs, which a job-level `if` decides without a runner. CodeQL does not run: code
 scanning on a private repository needs the paid GitHub Code Security add-on,
 which has been off since 19 November 2026, so a CodeQL workflow could only
 fail and bill minutes (SNOW-1557). Turning Code Security on is the moment to

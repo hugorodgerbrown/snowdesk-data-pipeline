@@ -88,7 +88,9 @@
  *
  * ## Start again
  *
- * The day header's button clears the result, the file, the trim and the
+ * The day header's button asks first, in the browser's own dialog, as
+ * the file on the page goes with it (Hugo, 24 Nov 2026). Confirmed, it
+ * clears the result, the file, the trim and the
  * page's result state, and draws the blurred backdrop again, so the empty
  * page and its drop zone are back.
  */
@@ -111,6 +113,7 @@
     'legs-keys': 'Elevation profile. Use the arrow keys to move from leg to leg.',
     play: 'Play',
     pause: 'Pause',
+    'start-again-confirm': 'Start again? This removes your GPX file from the page, along with any legs you have trimmed. The file on your device is not affected.',
   });
 
   var PROFILE_STRINGS = self.pwaStrings.read('route-profile-strings-template', {
@@ -367,9 +370,12 @@
       }));
       teardown.push(core.bindProfileKeys(view.lane, rows, selection, STRINGS['legs-keys']));
       // The focus ring shows for the keyboard only (Tab or the arrows): a
-      // tap or a click leaves none.
+      // tap or a click leaves none, and nor does a shortcut such as a
+      // screenshot's (Hugo, 24 Nov 2026).
       var lane = view.lane;
-      var onKey = function () { lane.setAttribute('data-keyed', ''); };
+      var onKey = function (event) {
+        if (core.movesFocus(event)) lane.setAttribute('data-keyed', '');
+      };
       var onPointer = function () { lane.removeAttribute('data-keyed'); };
       document.addEventListener('keydown', onKey, true);
       document.addEventListener('pointerdown', onPointer, true);
@@ -582,8 +588,11 @@
   function bindStartAgain() {
     var button = document.querySelector('[data-action="start-again"]');
     if (!button) return;
-    button.addEventListener('click', startAgain);
-    teardown.push(function () { button.removeEventListener('click', startAgain); });
+    function onClick() {
+      if (core.confirmStartAgain(STRINGS['start-again-confirm'])) startAgain();
+    }
+    button.addEventListener('click', onClick);
+    teardown.push(function () { button.removeEventListener('click', onClick); });
   }
 
   /**

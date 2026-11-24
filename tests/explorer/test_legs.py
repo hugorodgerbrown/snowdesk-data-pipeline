@@ -137,6 +137,26 @@ class TestSimplify:
         assert legs[0]["ascent_m"] == 310
         assert legs[0]["lift_kind"] == "gondola"
 
+    def test_a_short_run_down_between_lifts_is_a_leg(self) -> None:
+        """Hugo, 24 Nov 2026: the 29 m run between two Bruson lifts."""
+        legs = simplify(
+            _rows(
+                ("lift", 500, 0, 400), ("descent", 0, 29, 120), ("lift", 500, 0, 500)
+            ),
+            min_height_m=50,
+        )
+
+        assert _kinds(legs) == ["lift", "descent", "lift"]
+        assert legs[1]["descent_m"] == 29
+
+    def test_drift_between_lifts_still_folds_in(self) -> None:
+        """A few metres down between two stations is not a run."""
+        legs = simplify(
+            _rows(("lift", 500, 0, 400), ("descent", 0, 4, 60), ("lift", 500, 0, 500))
+        )
+
+        assert _kinds(legs) == ["lift", "lift"]
+
     def test_a_small_leg_that_opens_the_day_joins_the_next(self) -> None:
         """There is no leg before it."""
         legs = simplify(_rows(("climb", 5, 0, 60), ("lift", 300, 0, 400)))

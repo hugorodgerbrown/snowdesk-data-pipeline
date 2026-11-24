@@ -1,7 +1,7 @@
 # `tests/offline/` — offline-maps assurance
 
-Not the e2e suite. This one downloads real tiles, runs on every PR that
-touches the download path, and weekly. Read [`docs/offline-assurance.md`](../../docs/offline-assurance.md)
+Not the e2e suite. This one downloads real tiles, runs on every release PR
+and on a manual dispatch. Read [`docs/offline-assurance.md`](../../docs/offline-assurance.md)
 before adding to it — the design decisions, the proxy's three modes, the
 fuzzing contract and the two measurement caveats are all there.
 
