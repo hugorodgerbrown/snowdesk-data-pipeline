@@ -88,6 +88,7 @@
  *   createTrim(fields)           → the trim's state, its Undo and its fields
  *   bindFreshFile(input, onFresh) → tells a newly chosen file from a re-post
  *   confirmStartAgain(message)   → whether the visitor confirms Start again
+ *   movesFocus(event)            → whether a key press is keyboard navigation
  *
  * ## Trimming the first or last leg (SNOW-1560)
  *
@@ -1159,6 +1160,22 @@
     return self.confirm(message);
   }
 
+  /** The keys that move about the page, and so show the focus ring. */
+  const FOCUS_KEYS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+
+  /**
+   * Whether a key press is the keyboard moving about the page, so the
+   * profile's focus ring should show (Hugo, 24 Nov 2026). A shortcut
+   * held with Cmd, Ctrl or Alt, such as a screenshot's, is not.
+   *
+   * @param {KeyboardEvent} event
+   * @returns {boolean}
+   */
+  function movesFocus(event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    return FOCUS_KEYS.has(event.key);
+  }
+
   self.pwaExplorerCore = Object.freeze({
     ROUTE_PREFIX: ROUTE_PREFIX,
     MAP_PICK_TOLERANCE_PX: MAP_PICK_TOLERANCE_PX,
@@ -1208,5 +1225,6 @@
     createTrim: createTrim,
     bindFreshFile: bindFreshFile,
     confirmStartAgain: confirmStartAgain,
+    movesFocus: movesFocus,
   });
 })();

@@ -1015,3 +1015,22 @@ describe('confirmStartAgain', () => {
     }
   });
 });
+
+describe('movesFocus', () => {
+  const core = self.pwaExplorerCore;
+  const key = (init) => new KeyboardEvent('keydown', init);
+
+  it('shows the ring for Tab and the arrows', () => {
+    expect(core.movesFocus(key({ key: 'Tab' }))).toBe(true);
+    expect(core.movesFocus(key({ key: 'Tab', shiftKey: true }))).toBe(true);
+    expect(core.movesFocus(key({ key: 'ArrowRight' }))).toBe(true);
+  });
+
+  it('leaves it off for a shortcut or any other key', () => {
+    expect(core.movesFocus(key({ key: '4', metaKey: true, shiftKey: true }))).toBe(false);
+    expect(core.movesFocus(key({ key: 'Shift', shiftKey: true }))).toBe(false);
+    expect(core.movesFocus(key({ key: 'Meta', metaKey: true }))).toBe(false);
+    expect(core.movesFocus(key({ key: 'c', ctrlKey: true }))).toBe(false);
+    expect(core.movesFocus(key({ key: 'a' }))).toBe(false);
+  });
+});
