@@ -41,14 +41,17 @@
  * and `legAtLineSegment` its leg. Either goes to one `createLegSelection`: a second
  * tap on the selected leg clears it. A selection is highlighted on both
  * (`highlightRow`: its `point_from`..`point_to` stretch of the line, and a
- * band over its `from`..`to` segments) and its card is shown under the
+ * band over its `from`..`to` segments). On the map, as on the profile and
+ * the timeline, the selected leg keeps its kind's colour, drawn wider on a
+ * white edge, and the rest of the route fades (`fadeRoute`, Hugo, 24 Nov).
+ * Its card is shown under the
  * profile (`showLegCard`). The camera never moves. From the keyboard the
  * profile takes focus and the arrow keys move leg by leg
  * (`bindProfileKeys`); Escape clears.
  *
  * ## Exports (frozen `self.pwaExplorerCore`)
  *
- *   ROUTE_PREFIX, HIGHLIGHT_SOURCE, HIGHLIGHT_COLOUR, MAP_PICK_TOLERANCE_PX
+ *   ROUTE_PREFIX, HIGHLIGHT_SOURCE, MARK_COLOUR, LEG_COLOURS, MAP_PICK_TOLERANCE_PX
  *   SWAPPED_ERROR_STATUSES       — the upload's statuses that carry a fragment
  *   readPayload(doc, id)         → the parsed json_script payload, or null
  *   fitBoundsFor(bounds)         → [[w, s], [e, n]], or null
@@ -63,6 +66,8 @@
  *   liftSourceData(feature)      → the rides and stations (SNOW-1545)
  *   highlightData(feature, row)  → a leg's stretch of the line
  *   highlightRow(map, view, feature, row) → highlights both, or clears
+ *   fadeRoute(map, faded)        → fades the route under a selection, or restores it
+ *   scaledOpacity(value, factor) → an opacity, or its expression, scaled
  *   legAtSegment(rows, index)    → the leg under a profile segment
  *   legAtLineSegment(rows, i)    → the leg a stretch of the line falls in
  *   nearestSegment(points, tap, tolerance) → the stretch nearest a tap
@@ -116,11 +121,36 @@
   /** SNOW-1545: the source a selected leg's highlight is drawn from. */
   const HIGHLIGHT_SOURCE = 'explorer-route-highlight';
 
-  /** Mirrors `--color-text-1`: the highlight's ink, over every leg colour. */
-  const HIGHLIGHT_COLOUR = '#1a1916';
+  /** The white edge a selected leg is drawn on, under HIGHLIGHT_SOURCE. */
+  const HIGHLIGHT_HALO = HIGHLIGHT_SOURCE + '-halo';
+
+  /** Mirrors `--color-text-1`: the ink of the playhead's dot and a stop's mark. */
+  const MARK_COLOUR = '#1a1916';
+
+  /**
+   * Each kind's colour, as the drawing paints its legs and lifts: a selected
+   * leg is drawn in its own (Hugo, 24 Nov 2026). Mirrors `--color-route-lift`,
+   * `--color-route-rail-climb` and `--color-route-rail-descent`.
+   */
+  const LEG_COLOURS = Object.freeze({ lift: '#0d9488', climb: '#64748b', descent: '#c026d3' });
+
+  /** How strongly the rest of the route shows while a leg is selected. */
+  const FADE_OPACITY = 0.3;
+
+  /** The opacity paint properties a faded layer scales, by layer type. */
+  const FADED_PAINT = Object.freeze({
+    line: ['line-opacity'],
+    circle: ['circle-opacity', 'circle-stroke-opacity'],
+  });
+
+  /** Each map's opacities from before the fade: [layer id, property, value]. */
+  const unfaded = new WeakMap();
 
   /** The source the playhead's dot, or a selected stop's mark, is drawn from. */
   const MARK_SOURCE = 'explorer-route-mark';
+
+  /** The layers the selection draws itself, which never fade. */
+  const DAY_LAYER_IDS = [HIGHLIGHT_HALO, HIGHLIGHT_SOURCE, MARK_SOURCE];
 
   /** How long Play takes over the whole day, in milliseconds. */
   const PLAY_MS = 30000;
@@ -315,21 +345,37 @@
   }
 
   /**
-   * The selected leg's highlight, a dark line over the drawing's layers.
+   * The selected leg's highlight over the drawing's layers: the leg in its
+   * kind's colour, solid and wider than the route, on a white edge.
    *
    * @returns {Array<Object<string, any>>}
    */
   function dayLayers() {
+    const layout = { 'line-cap': 'round', 'line-join': 'round' };
     return [
+      {
+        id: HIGHLIGHT_HALO,
+        type: 'line',
+        source: HIGHLIGHT_SOURCE,
+        layout: layout,
+        paint: {
+          'line-color': '#ffffff',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 8, 12, 11, 16, 15],
+        },
+      },
       {
         id: HIGHLIGHT_SOURCE,
         type: 'line',
         source: HIGHLIGHT_SOURCE,
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        layout: layout,
         paint: {
-          'line-color': HIGHLIGHT_COLOUR,
-          'line-opacity': 0.55,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 5, 12, 8, 16, 12],
+          'line-color': [
+            'match', ['get', 'kind'],
+            'lift', LEG_COLOURS.lift,
+            'climb', LEG_COLOURS.climb,
+            LEG_COLOURS.descent,
+          ],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 4, 12, 6, 16, 9],
         },
       },
       {
@@ -340,7 +386,7 @@
         source: MARK_SOURCE,
         paint: {
           'circle-radius': 7,
-          'circle-color': HIGHLIGHT_COLOUR,
+          'circle-color': MARK_COLOUR,
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 3,
         },
@@ -410,6 +456,68 @@
     const source = map && map.getSource(HIGHLIGHT_SOURCE);
     if (!source) return;
     source.setData(highlightData(feature, row));
+    fadeRoute(map, Boolean(row));
+  }
+
+  /**
+   * An opacity scaled by `factor`: a number, or the numeric outputs of a
+   * `step`, `case` or `interpolate` expression, whose zoom input must stay
+   * at the top level. Unset is MapLibre's default of 1; any other
+   * expression is returned as it is.
+   *
+   * @param {any} value The paint property's value.
+   * @param {number} factor The scale.
+   * @returns {any}
+   */
+  function scaledOpacity(value, factor) {
+    if (value === undefined || value === null) return factor;
+    if (typeof value === 'number') return value * factor;
+    if (!Array.isArray(value)) return value;
+    const out = value.slice();
+    const scale = (/** @type {number} */ i) => { out[i] = scaledOpacity(out[i], factor); };
+    if (out[0] === 'step') {
+      for (let i = 2; i < out.length; i += 2) scale(i);
+    } else if (out[0] === 'case') {
+      for (let i = 2; i < out.length - 1; i += 2) scale(i);
+      scale(out.length - 1);
+    } else if (out[0] === 'interpolate') {
+      for (let i = 4; i < out.length; i += 2) scale(i);
+    }
+    return out;
+  }
+
+  /**
+   * Fade the route's own layers while a leg is selected, or put back the
+   * opacities they had before (Hugo, 24 Nov 2026: one rule on the map, the
+   * profile and the timeline). The selection's layers never fade.
+   *
+   * @param {any} map A MapLibre map, or null.
+   * @param {boolean} faded Whether a leg is selected.
+   */
+  function fadeRoute(map, faded) {
+    if (!map || typeof map.getStyle !== 'function') return;
+    const saved = unfaded.get(map);
+    if (!faded) {
+      if (!saved) return;
+      for (const [id, property, value] of saved) {
+        if (map.getLayer(id)) map.setPaintProperty(id, property, value);
+      }
+      unfaded.delete(map);
+      return;
+    }
+    if (saved) return;
+    const style = map.getStyle();
+    /** @type {Array<[string, string, any]>} */
+    const before = [];
+    for (const layer of (style && style.layers) || []) {
+      if (!layer.id.startsWith(ROUTE_PREFIX) || DAY_LAYER_IDS.includes(layer.id)) continue;
+      for (const property of FADED_PAINT[/** @type {'line'|'circle'} */ (layer.type)] || []) {
+        const value = map.getPaintProperty(layer.id, property);
+        before.push([layer.id, property, value]);
+        map.setPaintProperty(layer.id, property, scaledOpacity(value, FADE_OPACITY));
+      }
+    }
+    unfaded.set(map, before);
   }
 
   /**
@@ -1193,7 +1301,12 @@
     dropLabel: dropLabel,
     keepsFile: keepsFile,
     HIGHLIGHT_SOURCE: HIGHLIGHT_SOURCE,
-    HIGHLIGHT_COLOUR: HIGHLIGHT_COLOUR,
+    HIGHLIGHT_HALO: HIGHLIGHT_HALO,
+    MARK_COLOUR: MARK_COLOUR,
+    LEG_COLOURS: LEG_COLOURS,
+    FADE_OPACITY: FADE_OPACITY,
+    fadeRoute: fadeRoute,
+    scaledOpacity: scaledOpacity,
     liftSourceData: liftSourceData,
     highlightData: highlightData,
     highlightRow: highlightRow,
