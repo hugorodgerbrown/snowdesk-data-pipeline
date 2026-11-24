@@ -256,8 +256,11 @@ class TestVerbierDay:
 class TestBrusonDay:
     """SNOW-1559: the Bruson day Hugo shared, with a ride down into Le Châble."""
 
-    def test_eight_rides_up_and_one_down(self) -> None:
-        """The fourth ride falls into Le Châble; no ski run is a ride."""
+    def test_nine_rides_up_and_one_down(self) -> None:
+        """The fifth ride falls into Le Châble; no ski run is a ride.
+
+        The third is the drag Hugo spotted (SNOW-1561), at 2.2 to 2.4 m/s.
+        """
         raw = dict(recording_documents())["bruson-lift-served-day.gpx"]
         parsed = parse_gpx(raw)
 
@@ -265,8 +268,9 @@ class TestBrusonDay:
         rides = parsed.timing["lifts"]
         assert [ride[:2] for ride in rides] == [
             [0, 385],
-            [772, 1155],
-            [7778, 7938],
+            [772, 1168],
+            [1287, 1537],
+            [7778, 7940],
             [9681, 10212],
             [10318, 10871],
             [10995, 11376],
@@ -288,7 +292,7 @@ class TestBrusonDay:
         ]
         assert falls == [[9681, 10212]]
         # Its bottom station is in Le Châble, under a kilometre from the village.
-        assert haversine_m(rides[3][6], rides[3][5], 46.0806, 7.2117) < 1000.0
+        assert haversine_m(rides[4][6], rides[4][5], 46.0806, 7.2117) < 1000.0
 
 
 def _lift_gpx(*, down: bool = False) -> bytes:

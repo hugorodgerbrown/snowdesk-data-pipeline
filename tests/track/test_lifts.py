@@ -124,7 +124,7 @@ class _Track:
 
 
 class TestSpeedBand:
-    """A ride's ground speed lies between 2.5 and 7 m/s."""
+    """A ride's ground speed lies between 2 and 7 m/s."""
 
     def test_a_chair_at_4_m_s_is_a_ride(self) -> None:
         """A steady climbing chair is found, station to station."""
@@ -132,14 +132,19 @@ class TestSpeedBand:
         assert _times(detect_lifts(track.points)) == [[60, 360]]
 
     def test_the_bottom_of_the_band_counts(self) -> None:
-        """Just over 2.5 m/s is still a lift."""
+        """Just over 2 m/s is still a lift."""
         track = _Track().stand(60)
         track.move(300, speed=SPEED_MIN_MS + 0.05, climb_rate=0.5).stand(60)
         assert _times(detect_lifts(track.points)) == [[60, 360]]
 
-    def test_below_the_band_is_not(self) -> None:
-        """2.3 m/s uphill is a fast skinner, not a lift."""
+    def test_a_drag_at_2_3_m_s_is_a_ride(self) -> None:
+        """SNOW-1561: the Bruson drag, 2.3 m/s and 0.5 m/s up, straight."""
         track = _Track().stand(60).move(300, speed=2.3, climb_rate=0.5).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 360]]
+
+    def test_below_the_band_is_not(self) -> None:
+        """1.8 m/s uphill is under the band, however straight."""
+        track = _Track().stand(60).move(300, speed=1.8, climb_rate=0.5).stand(60)
         assert detect_lifts(track.points) == []
 
     def test_the_top_of_the_band_counts(self) -> None:
@@ -506,3 +511,19 @@ class TestPositionAt:
         """No clock to read."""
         assert position_at([[7.0, 46.0, 1000.0]], 0) is None
         assert position_at([], 0) is None
+
+
+class TestEndsAtTheTop:
+    """SNOW-1561: a ride up ends at its top, not in the run down off it."""
+
+    def test_a_tail_down_past_the_noise_is_cut(self) -> None:
+        """A window into the run still climbs on balance; its tail goes."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.move(20, speed=6.0, climb_rate=-1.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 260]]
+
+    def test_station_noise_under_the_tolerance_stays(self) -> None:
+        """A metre's dip at the top is the height's noise, not a run."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.move(2, speed=4.0, climb_rate=-0.5).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 262]]
