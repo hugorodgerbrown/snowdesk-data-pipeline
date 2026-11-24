@@ -836,7 +836,7 @@
    */
   function elapsedLabel(seconds) {
     const total = Math.floor(Math.max(seconds, 0));
-    const pad = (n) => String(n).padStart(2, '0');
+    const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
     return pad(Math.floor(total / 3600)) + ':' + pad(Math.floor(total / 60) % 60) + ':' + pad(total % 60);
   }
 
