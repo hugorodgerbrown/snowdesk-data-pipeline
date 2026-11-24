@@ -83,6 +83,24 @@
  *   drawTimeline(svg, blocks, totalS)   → the timeline's blocks, drawn
  *   createPlayback(options)      → the day played in PLAY_MS
  *   nextMinLeg(current, step)    → the staff "Smallest leg" control's next value
+ *   trimWindow(rows, blocks, startedAt, current, end) → the window left once
+ *                                  the first or last leg goes (SNOW-1560)
+ *   createTrim(fields)           → the trim's state, its Undo and its fields
+ *   bindFreshFile(input, onFresh) → tells a newly chosen file from a re-post
+ *
+ * ## Trimming the first or last leg (SNOW-1560)
+ *
+ * "Remove from the route" on the first or last leg's card cuts the day to
+ * the window of time the other legs span (`trimWindow`): from the start
+ * of the second leg's first block, or to the end of the second-to-last
+ * leg's last block. The timeline's seconds count from the drawn file's
+ * own start (`payload.started_at`), which a trim moves, so the window is
+ * worked out afresh from each result and the side not being cut is kept
+ * from the window before. `createTrim` holds the window and the legs
+ * taken off each end, with an Undo stack of whole states, and writes
+ * them to the drop zone form's hidden `trim_*` fields; the page then
+ * posts the file again. A file chosen afresh clears it
+ * (`bindFreshFile`), and so does Start again.
  */
 
 // @ts-check
@@ -962,6 +980,168 @@
     return Math.min(Math.max(next, 0), MIN_LEG_MAX_M);
   }
 
+  /**
+   * @typedef {{start_s: number, duration_s: number, leg: ?number}} TimelineBlock
+   * @typedef {{from: ?string, to: ?string}} TrimSpan
+   * @typedef {{from: ?string, to: ?string, startLegs: number, endLegs: number}} TrimState
+   */
+
+  /**
+   * The window of time left once the day's first or last leg is removed
+   * (SNOW-1560).
+   *
+   * @param {Array<Object>} rows The payload's `breakdown`: the legs.
+   * @param {Array<TimelineBlock>} blocks The payload's timeline blocks,
+   *   each with its leg's index in `rows` (null for a stop).
+   * @param {?string} startedAt The payload's `started_at`, which the
+   *   blocks' seconds count from.
+   * @param {?TrimSpan} current The window in force, or null: its other
+   *   side is kept.
+   * @param {'start'|'end'} end Which end's leg goes.
+   * @returns {?{from: string, to: string}} The next window, as ISO
+   *   instants; null with one leg left, no timeline or no start.
+   */
+  function trimWindow(rows, blocks, startedAt, current, end) {
+    if (!Array.isArray(rows) || rows.length < 2) return null;
+    if (!Array.isArray(blocks) || !blocks.length || !startedAt) return null;
+    const t0 = Date.parse(startedAt);
+    if (!Number.isFinite(t0)) return null;
+    /** @param {number} s */
+    const at = (s) => new Date(t0 + s * 1000).toISOString();
+    const legs = blocks.filter((block) => block.leg !== null && block.leg !== undefined);
+    if (!legs.length) return null;
+    const last = blocks[blocks.length - 1];
+    const span = {
+      from: (current && current.from) || at(blocks[0].start_s),
+      to: (current && current.to) || at(last.start_s + last.duration_s),
+    };
+    if (end === 'start') {
+      const first = legs.find((block) => /** @type {number} */ (block.leg) >= 1);
+      if (!first) return null;
+      return { from: at(first.start_s), to: span.to };
+    }
+    if (end === 'end') {
+      const keep = rows.length - 2;
+      const kept = legs.filter((block) => /** @type {number} */ (block.leg) <= keep);
+      if (!kept.length) return null;
+      const final = kept[kept.length - 1];
+      return { from: span.from, to: at(final.start_s + final.duration_s) };
+    }
+    return null;
+  }
+
+  /** @returns {TrimState} */
+  function untrimmed() {
+    return { from: null, to: null, startLegs: 0, endLegs: 0 };
+  }
+
+  /**
+   * The trim's state (SNOW-1560): the window, the legs taken off each
+   * end, and an Undo stack of whole states, written to the drop zone
+   * form's hidden fields on every change.
+   *
+   * @param {{from?: ?HTMLInputElement, to?: ?HTMLInputElement, startLegs?: ?HTMLInputElement, endLegs?: ?HTMLInputElement}} fields
+   */
+  function createTrim(fields) {
+    let state = untrimmed();
+    /** @type {Array<TrimState>} */
+    let stack = [];
+
+    function isTrimmed() {
+      return state.startLegs + state.endLegs > 0;
+    }
+
+    function write() {
+      const on = isTrimmed();
+      /** @type {Array<[keyof TrimState, string]>} */
+      const values = [
+        ['from', on ? state.from || '' : ''],
+        ['to', on ? state.to || '' : ''],
+        ['startLegs', on ? String(state.startLegs) : ''],
+        ['endLegs', on ? String(state.endLegs) : ''],
+      ];
+      for (const [key, value] of values) {
+        const field = fields[key];
+        if (field) field.value = value;
+      }
+    }
+
+    return {
+      /**
+       * Take one more leg off an end, to the window `trimWindow` gave.
+       *
+       * @param {?{from: string, to: string}} next The window.
+       * @param {'start'|'end'} end Which end.
+       * @returns {boolean} False, and nothing changed, with no window.
+       */
+      remove(next, end) {
+        if (!next || (end !== 'start' && end !== 'end')) return false;
+        stack.push(state);
+        state = {
+          from: next.from,
+          to: next.to,
+          startLegs: state.startLegs + (end === 'start' ? 1 : 0),
+          endLegs: state.endLegs + (end === 'end' ? 1 : 0),
+        };
+        write();
+        return true;
+      },
+      /**
+       * Put the last removed leg back.
+       *
+       * @returns {boolean} False with nothing to undo.
+       */
+      undo() {
+        const previous = stack.pop();
+        if (!previous) return false;
+        state = previous;
+        write();
+        return true;
+      },
+      /** Forget the trim and its Undo, and empty the fields. */
+      clear() {
+        state = untrimmed();
+        stack = [];
+        write();
+      },
+      /** @returns {TrimState} A copy of the state in force. */
+      state() {
+        return Object.assign({}, state);
+      },
+      isTrimmed: isTrimmed,
+    };
+  }
+
+  /**
+   * Tell a file the visitor chose from the page posting the same file
+   * again (SNOW-1560): a new file must not inherit the last one's trim.
+   *
+   * @param {HTMLInputElement} input The drop zone's file input.
+   * @param {function(): void} onFresh Called on a change the page did not make.
+   * @returns {{repost: function(): void, unbind: function(): void}} `repost`
+   *   posts the file again, through the form's `change`, without onFresh.
+   */
+  function bindFreshFile(input, onFresh) {
+    let reposting = false;
+    const onChange = () => {
+      if (!reposting) onFresh();
+    };
+    input.addEventListener('change', onChange);
+    return {
+      repost() {
+        reposting = true;
+        try {
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        } finally {
+          reposting = false;
+        }
+      },
+      unbind() {
+        input.removeEventListener('change', onChange);
+      },
+    };
+  }
+
   self.pwaExplorerCore = Object.freeze({
     ROUTE_PREFIX: ROUTE_PREFIX,
     MAP_PICK_TOLERANCE_PX: MAP_PICK_TOLERANCE_PX,
@@ -1007,5 +1187,8 @@
     createPlayback: createPlayback,
     MIN_LEG_MAX_M: MIN_LEG_MAX_M,
     nextMinLeg: nextMinLeg,
+    trimWindow: trimWindow,
+    createTrim: createTrim,
+    bindFreshFile: bindFreshFile,
   });
 })();

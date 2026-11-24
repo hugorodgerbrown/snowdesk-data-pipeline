@@ -75,11 +75,22 @@
  * Saves the file the drop zone's input still holds (`saveFile`). Nothing
  * is sent.
  *
+ * ## Remove from the route, and Undo (SNOW-1560)
+ *
+ * A recorded day's first and last leg cards carry "Remove from the
+ * route", and the day header, once trimmed, Undo. Either works out the
+ * next state (`pwaExplorerCore.trimWindow`, `createTrim`), writes it to
+ * the drop zone form's hidden `trim_*` fields and posts the file again,
+ * the camera held as the staff "Smallest leg" step holds it
+ * (`holdCamera`). A file chosen afresh starts untrimmed (`bindFreshFile`).
+ * Once trimmed, Download is a submit to /download/, rendered so by the
+ * server.
+ *
  * ## Start again
  *
- * The day header's button clears the result, the file and the page's
- * result state, and draws the blurred backdrop again, so the empty page
- * and its drop zone are back.
+ * The day header's button clears the result, the file, the trim and the
+ * page's result state, and draws the blurred backdrop again, so the empty
+ * page and its drop zone are back.
  */
 
 (function () {
@@ -126,6 +137,19 @@
   var profileSamples = 0;
   /** The landing's blurred backdrop map, until a result replaces it. */
   var backdropMap = null;
+  /** SNOW-1560: the trim, kept across results in the form's hidden fields. */
+  var trim = core.createTrim({
+    from: /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-trim-input="from"]')),
+    to: /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-trim-input="to"]')),
+    startLegs: /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-trim-input="startLegs"]')),
+    endLegs: /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-trim-input="endLegs"]')),
+  });
+  /**
+   * Posts the file the drop zone holds again, without clearing the trim;
+   * set once the input is bound.
+   * @type {function(): void}
+   */
+  var repost = function () {};
 
   /**
    * Bind the drop zone's drag-and-drop and its label.
@@ -138,6 +162,9 @@
     var label = form.querySelector('[data-explorer-drop-label]');
     if (!zone || !input) return;
     var state = 'idle';
+    // SNOW-1560: a file the visitor chooses starts untrimmed; the page's
+    // own re-posts keep the trim.
+    repost = core.bindFreshFile(input, function () { trim.clear(); }).repost;
 
     function step(event) {
       state = core.nextDropState(state, event);
@@ -459,6 +486,7 @@
     if (input) input.value = '';
     var minLeg = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-min-leg-input]'));
     if (minLeg) minLeg.value = '';
+    trim.clear();
     heldCamera = null;
     held3d = false;
     var root = document.querySelector('[data-explorer]');
@@ -492,20 +520,62 @@
         /** @type {HTMLButtonElement} */ (step).disabled = true;
       });
       control.setAttribute('aria-busy', 'true');
-      // Still 3D if an earlier step's map is on its way back into it.
-      held3d = held3d || resuming3d || document.documentElement.dataset.mapView === '3d';
-      if (currentMap) {
-        heldCamera = {
-          center: currentMap.getCenter(),
-          zoom: currentMap.getZoom(),
-          bearing: currentMap.getBearing(),
-          pitch: currentMap.getPitch(),
-        };
-      }
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      holdCamera();
+      repost();
     }
     control.addEventListener('click', onClick);
     teardown.push(function () { control.removeEventListener('click', onClick); });
+  }
+
+  /** Keep the map's view, and its 3D, for the redraw a re-post brings. */
+  function holdCamera() {
+    // Still 3D if an earlier step's map is on its way back into it.
+    held3d = held3d || resuming3d || document.documentElement.dataset.mapView === '3d';
+    if (currentMap) {
+      heldCamera = {
+        center: currentMap.getCenter(),
+        zoom: currentMap.getZoom(),
+        bearing: currentMap.getBearing(),
+        pitch: currentMap.getPitch(),
+      };
+    }
+  }
+
+  /**
+   * Bind "Remove from the route" and Undo (SNOW-1560). Each writes the
+   * trim's next state to the form's hidden fields and posts the file
+   * again, the camera held.
+   *
+   * @param {Object} payload The upload's payload.
+   */
+  function bindTrim(payload) {
+    var layout = document.querySelector('[data-explorer-layout]');
+    var input = /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-input]'));
+    if (!layout || !input || !input.files || !input.files.length) return;
+    var blocks = payload.timeline && Array.isArray(payload.timeline.blocks) ? payload.timeline.blocks : [];
+    /** @param {Event} event */
+    function onClick(event) {
+      var target = /** @type {Element} */ (event.target);
+      var button = target.closest && target.closest('[data-action="remove-leg"], [data-action="undo-trim"]');
+      if (!button) return;
+      var changed;
+      if (button.getAttribute('data-action') === 'undo-trim') {
+        changed = trim.undo();
+      } else {
+        var end = button.getAttribute('data-trim-end') === 'end' ? 'end' : 'start';
+        changed = trim.remove(
+          core.trimWindow(payload.breakdown || [], blocks, payload.started_at, trim.state(), end),
+          end,
+        );
+      }
+      if (!changed) return;
+      // One re-post at a time: the swap brings fresh, enabled buttons.
+      /** @type {HTMLButtonElement} */ (button).disabled = true;
+      holdCamera();
+      repost();
+    }
+    layout.addEventListener('click', onClick);
+    teardown.push(function () { layout.removeEventListener('click', onClick); });
   }
 
   /** Bind the day header's Start again. */
@@ -697,6 +767,7 @@
     bindDownload();
     bindStartAgain();
     bindMinLeg();
+    bindTrim(payload);
   }
 
   /** Bind the page, once. */
