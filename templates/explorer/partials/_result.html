@@ -155,8 +155,12 @@ Context:
                 <span class="flex items-center gap-2.5">
                     {% trans "Play" as play_label %}
                     {% include "includes/_button.html" with label=play_label button_type="button" variant="secondary" size="compact" data_action="play" %}
-                    <span class="tabular-nums text-text-1" data-explorer-elapsed data-testid="explorer-elapsed">0:00 /
-                        {{ analysis.day.total_hm.hours }}:{{ analysis.day.total_hm.minutes }}</span>
+                    {# Time since the start, HH:MM:SS (Hugo, 24 Nov 2026) #}
+                    <span
+                        class="tabular-nums text-text-1"
+                        data-explorer-elapsed
+                        data-testid="explorer-elapsed"
+                    >00:00:00 / {{ analysis.timeline_length }}</span>
                 </span>
                 <span data-testid="explorer-stopped">
                     {% if analysis.stops %}
