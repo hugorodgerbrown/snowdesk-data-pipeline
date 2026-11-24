@@ -497,15 +497,15 @@ class TestResultLayout:
         assert 'method="post"' in form.group(1)
         assert 'enctype="multipart/form-data"' in form.group(1)
 
-    def test_day_map_profile_leg_then_actions(self, explorer: Client) -> None:
-        """One column: the day, the map, the profile, the leg, the actions."""
+    def test_day_map_leg_profile_then_actions(self, explorer: Client) -> None:
+        """One column: the day, the map, the leg, the profile, the actions."""
         html = self._html(explorer)
 
         order = [
             'data-testid="explorer-day"',
             "data-explorer-map",
-            "data-explorer-profile",
             "data-explorer-legs",
+            "data-explorer-profile",
             'data-testid="explorer-cta"',
         ]
         positions = [html.index(marker) for marker in order]
@@ -911,7 +911,7 @@ class TestTimeline:
         assert elapsed is not None
         total_s = payload["timeline"]["total_s"]
         assert total_s // 60 == 7 * 60 + 42
-        assert elapsed.group(1) == (f"00:00:00 / 07:42:{total_s % 60:02d}")
+        assert elapsed.group(1) == "00h00m / 07h42m"
         stops = [
             i
             for i, b in enumerate(payload["timeline"]["blocks"])
@@ -952,11 +952,11 @@ class TestTimeline:
         titles = [
             " ".join(t.split())
             for t in re.findall(
-                r'data-testid="explorer-stop-title">(.*?)</h3>', html, re.DOTALL
+                r'data-testid="explorer-stop-title">(.*?)</span>', html, re.DOTALL
             )
         ]
         metas = [
-            " ".join(m.split())
+            _words(m)
             for m in re.findall(
                 r'data-testid="explorer-stop-meta">(.*?)</p>', html, re.DOTALL
             )
@@ -1001,7 +1001,7 @@ class TestLegCards:
         )
         assert card is not None
         title = re.search(
-            r'data-testid="explorer-leg-title">(.*?)</h3>', card.group(1), re.DOTALL
+            r'data-testid="explorer-leg-title">(.*?)</span>', card.group(1), re.DOTALL
         )
         meta = re.search(
             r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
@@ -1012,7 +1012,7 @@ class TestLegCards:
         )
         assert re.fullmatch(
             rf"{row['distance_km']} km · \d+ min · {row['speed']:.0f} km/h",
-            " ".join(meta.group(1).split()),
+            _words(meta.group(1)),
         )
 
     def test_a_lift_reads_its_gain_and_ride(self, explorer: Client) -> None:
@@ -1044,7 +1044,7 @@ class TestLegCards:
         )
         assert card is not None
         title = re.search(
-            r'data-testid="explorer-leg-title">(.*?)</h3>', card.group(1), re.DOTALL
+            r'data-testid="explorer-leg-title">(.*?)</span>', card.group(1), re.DOTALL
         )
         meta = re.search(
             r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
@@ -1055,7 +1055,7 @@ class TestLegCards:
         )
         assert re.fullmatch(
             rf"{row['distance_km']} km · (\d+ min|\d+h \d+m)",
-            " ".join(meta.group(1).split()),
+            _words(meta.group(1)),
         )
 
     def test_a_leg_with_length_but_no_time_shows_its_distance_alone(self) -> None:
@@ -1079,7 +1079,7 @@ class TestLegCards:
 
         meta = re.search(r'data-testid="explorer-leg-meta">(.*?)</p>', html, re.DOTALL)
         assert meta is not None
-        assert " ".join(meta.group(1).split()) == "0.7 km"
+        assert _words(meta.group(1)) == "0.7 km"
 
     def test_an_untimed_file_has_climbs_and_descents_only(
         self, explorer: Client
@@ -1091,10 +1091,8 @@ class TestLegCards:
             r'data-testid="explorer-leg-title">\s*Leg \d+ · (\w+)', html
         )
         assert titles and set(titles) <= {"Climb", "Descent"}
-        assert (
-            " min"
-            not in html.split("data-explorer-legs", 1)[1].split("explorer-cta")[0]
-        )
+        strip = html.split("data-explorer-legs", 1)[1].split("explorer-profile")[0]
+        assert " min" not in _words(strip)
 
     def test_the_lift_drawing_loads_before_the_profile(self, explorer: Client) -> None:
         """route_lifts_core.js is read by the profile and the drawing."""
@@ -1338,6 +1336,16 @@ def _verbier_window(*, start_legs: int = 0, end_legs: int = 0) -> dict[str, str]
     }
 
 
+def _words(fragment: str) -> str:
+    """Return a leg card fragment's words, tags dropped, as the line reads.
+
+    The meta's leading "·" joins it to the title on one line; it is
+    dropped here, as it is on a phone's second line.
+    """
+    text = " ".join(re.sub(r"<[^>]+>", " ", fragment).split())
+    return text.removeprefix("· ")
+
+
 def _leg_cards(html: str) -> list[str]:
     """Return each leg card's markup, in order."""
     return re.findall(
@@ -1356,7 +1364,7 @@ def _cta(html: str) -> str:
 
 @pytest.mark.django_db
 class TestTrim:
-    """SNOW-1560: the first or last leg removed, undone and downloaded."""
+    """SNOW-1560: legs trimmed from the ends, undone and downloaded."""
 
     def test_the_drop_zone_form_carries_the_trim_fields(self, explorer: Client) -> None:
         """Four hidden fields travel with every post of the file."""
@@ -1365,38 +1373,72 @@ class TestTrim:
         for name in ("trim_from", "trim_to", "trim_start_legs", "trim_end_legs"):
             assert re.search(rf'<input\s+type="hidden"\s+name="{name}"', html)
 
-    def test_the_first_and_last_legs_offer_remove(self, explorer: Client) -> None:
-        """Remove on the ends, the hint in between, on a recorded day."""
+    def test_the_ends_offer_this_leg_and_all_others(self, explorer: Client) -> None:
+        """The first and last legs: Delete this leg, Delete all other legs."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
 
         cards = _leg_cards(html)
-        assert len(cards) == len(_payload(html)["breakdown"]) > 2
-        assert 'data-trim-end="start"' in cards[0]
-        assert 'data-trim-end="end"' in cards[-1]
-        for card in (cards[0], cards[-1]):
-            assert 'data-action="remove-leg"' in card
-            assert "Remove from the route" in card
-            assert "explorer-trim-hint" not in card
-        for card in cards[1:-1]:
-            assert 'data-action="remove-leg"' not in card
-            assert "Only the first or last leg can be removed" in card
+        count = len(_payload(html)["breakdown"])
+        assert len(cards) == count > 2
+        for index, card in ((0, cards[0]), (count - 1, cards[-1])):
+            assert re.findall(r'data-trim="(\w+)"', card) == ["self", "others"]
+            assert f'data-leg="{index}"' in card
+            assert "Delete this leg" in card
+            assert "Delete all other legs" in card
+            assert "Delete previous legs" not in card
+            others = re.search(r'data-trim="others".*?</button>', card, re.DOTALL)
+            assert others is not None
+            assert _words(others.group(0)).endswith(
+                f"Delete all other legs {count - 1}"
+            )
 
-    def test_an_untimed_file_offers_no_remove(self, explorer: Client) -> None:
-        """A leg is cut away by its time, so a plan has neither."""
-        html = _post(explorer, {"gpx": _file()}).content.decode()
+    def test_a_middle_leg_offers_previous_and_subsequent(
+        self, explorer: Client
+    ) -> None:
+        """A middle leg can be isolated: its menu counts what each removes."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
 
-        assert 'data-action="remove-leg"' not in html
+        cards = _leg_cards(html)
+        count = len(cards)
+        for index, card in enumerate(cards[1:-1], start=1):
+            assert re.findall(r'data-trim="(\w+)"', card) == ["before", "after"]
+            before = re.search(r'data-trim="before".*?</button>', card, re.DOTALL)
+            after = re.search(r'data-trim="after".*?</button>', card, re.DOTALL)
+            assert before is not None and after is not None
+            assert _words(before.group(0)).endswith(f"Delete previous legs {index}")
+            assert _words(after.group(0)).endswith(
+                f"Delete subsequent legs {count - 1 - index}"
+            )
+            assert "Delete this leg" not in card
+        assert "Only the first or last leg can be removed" not in html
         assert "explorer-trim-hint" not in html
 
-    def test_a_single_leg_card_offers_no_remove(self) -> None:
-        """Not trimmable: the card renders as before."""
+    def test_each_leg_menu_has_its_own_ids(self, explorer: Client) -> None:
+        """The ⋯ trigger's aria-controls names its own menu."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        menus = re.findall(r'aria-controls="(explorer-leg-menu-\d+)"', html)
+        assert len(menus) == len(_leg_cards(html))
+        assert len(set(menus)) == len(menus)
+        for menu in menus:
+            assert f'id="{menu}"' in html
+
+    def test_an_untimed_file_offers_no_edits(self, explorer: Client) -> None:
+        """A leg is cut away by its time, so a plan has no ⋯ menu."""
+        html = _post(explorer, {"gpx": _file()}).content.decode()
+
+        assert 'data-action="trim-legs"' not in html
+        assert "explorer-leg-menu-" not in html
+
+    def test_a_single_leg_card_offers_no_edits(self) -> None:
+        """Not trimmable: the card renders with no menu."""
         html = render_to_string(
             "explorer/partials/_leg_card.html",
             {"index": 0, "row": {"kind": "descent", "number": 1}, "first": True},
         )
 
-        assert "remove-leg" not in html
-        assert "explorer-trim-hint" not in html
+        assert "trim-legs" not in html
+        assert "data-overflow-menu" not in html
 
     def test_an_untrimmed_result_has_no_undo_and_the_script_download(
         self, explorer: Client
@@ -1655,3 +1697,73 @@ class TestDownloadTrimmed:
     def test_get_is_not_allowed(self, explorer: Client) -> None:
         """A download of a posted file is a POST."""
         assert explorer.get(DOWNLOAD_URL).status_code == 405
+
+
+@pytest.mark.django_db
+class TestLegStripAndDayFold:
+    """Hugo, 24 Nov 2026: the leg strip under the map, the phone's day fold."""
+
+    def test_the_leg_strip_sits_between_the_map_and_the_profile(
+        self, explorer: Client
+    ) -> None:
+        """Map, then the strip, then the profile, in one card."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        map_at = html.index('data-testid="explorer-map"')
+        strip_at = html.index('data-testid="explorer-legs"')
+        profile_at = html.index('data-testid="explorer-profile"')
+        assert map_at < strip_at < profile_at
+        strip = re.search(r'<div[^>]*data-testid="explorer-legs"', html, re.DOTALL)
+        assert strip is not None
+        assert "h-13" in strip.group(0)
+        assert "max-sm:data-[open]:h-17" in strip.group(0)
+
+    def test_every_leg_card_has_the_phone_chevron_and_the_desktop_close(
+        self, explorer: Client
+    ) -> None:
+        """The chevron shows on a phone only, the × from sm up."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        for card in _leg_cards(html):
+            assert 'data-action="expand-legs"' in card
+            assert 'aria-expanded="false"' in card
+
+    def test_the_speed_is_on_the_phone_second_line(self, explorer: Client) -> None:
+        """A descent's speed is hidden on a phone until the strip opens."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        speed = re.search(
+            r'<span\s+class="([^"]*)"\s+data-testid="explorer-leg-speed"', html
+        )
+        assert speed is not None
+        assert "max-sm:hidden" in speed.group(1)
+        assert "max-sm:group-data-[open]/strip:inline" in speed.group(1)
+
+    def test_the_day_folds_with_start_again_inside(self, explorer: Client) -> None:
+        """A chevron opens the key and the phone's Start again."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        day = html[
+            html.index('data-testid="explorer-day"') : html.index(
+                'data-testid="explorer-map"'
+            )
+        ]
+        assert 'data-action="toggle-day"' in day
+        assert 'aria-controls="explorer-day-detail"' in day
+        detail = day[day.index('id="explorer-day-detail"') :]
+        assert 'data-testid="explorer-day-key"' in detail
+        assert day.count('data-action="start-again"') == 2
+        assert 'data-action="start-again"' in detail
+
+    def test_the_leg_menu_script_loads(self, explorer: Client) -> None:
+        """The ⋯ menu's delegated script, before the explorer's own."""
+        html = explorer.get("/").content.decode()
+
+        assert html.index("js/overflow_menu.js") < html.index("js/explorer.js")
+
+    def test_the_leader_edges_are_paths(self, explorer: Client) -> None:
+        """The band's edges are curves, so paths, not lines."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert html.count('class="explorer-leader-edge"') == 2
+        assert '<path class="explorer-leader-edge"' in html

@@ -1829,7 +1829,7 @@ a.season-day:focus-visible {
 .explorer-leader[data-kind="climb"]   { color: var(--color-route-rail-climb); }
 .explorer-leader[data-kind="descent"] { color: var(--color-route-rail-descent); }
 .explorer-leader-band { fill: currentColor; fill-opacity: 0.14; }
-.explorer-leader-edge { stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.explorer-leader-edge { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .route-profile-highlight-line { stroke: var(--color-route-stop); stroke-width: 2; }
 /* The GPX Explorer's timeline (static/js/explorer_core.js `drawTimeline`):
    one rect per block, a leg in its colour and a stop hatched with the

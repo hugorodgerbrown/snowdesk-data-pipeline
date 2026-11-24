@@ -8,11 +8,11 @@ column at every width, as Hugo's mockup (23 Nov 2026) lays it out:
     the day        partials/_day_header.html: the file's name, the date,
                    distance and time, and the key: lifts, climbs and
                    descents in their colours, with heights and speeds
-    the map        the route in its legs, with the profile under it, and on
-                   a recorded day the timeline: the legs and the stops by
-                   the clock, and Play under it
-    the leg        the selected leg's or stop's card (partials/_leg_card.html,
-                   partials/_stop_card.html), or a line saying how to pick one
+    the map        the route in its legs; under it the leg strip, one line
+                   holding the selected leg or stop (partials/_leg_card.html,
+                   partials/_stop_card.html) or how to pick one; then the
+                   profile and, on a recorded day, the timeline: the legs
+                   and the stops by the clock, and Play under it
     the actions    Download GPX and Open this route in Snowdesk
 
 A tap on a leg, on the map, the profile or the timeline, selects it:
@@ -38,8 +38,10 @@ is sent. Once a leg has been removed (SNOW-1560) that file is no longer the
 day drawn, so the button reads "Download trimmed GPX" and submits the
 drop-zone form to /download/ instead, which sends the file back trimmed.
 
-A recorded day's first and last leg cards carry "Remove from the route",
-and the day header what was trimmed, with Undo (SNOW-1560). "Open this route in Snowdesk" (SNOW-1542) is a submit button on
+A recorded day's leg cards carry the edits in a ⋯ menu (SNOW-1560; Hugo,
+24 Nov 2026): the first or last leg's "Delete this leg" and "Delete all
+other legs", a middle leg's "Delete previous legs" and "Delete subsequent
+legs"; the day header says what was trimmed, with Undo. "Open this route in Snowdesk" (SNOW-1542) is a submit button on
 landing.html's drop-zone form (``form="explorer-form"``), so that file is
 posted again, to /open-in-snowdesk/, which holds the parsed track in the
 session the two hosts share and redirects to Snowdesk's map.
@@ -55,8 +57,8 @@ Context:
     file_name    : str — the uploaded file's name, for the day header.
     dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
     trim         : dict — what was trimmed (apps/explorer/views.py, _trim).
-    trimmable    : bool — a recorded day of two legs or more, whose first
-                   and last legs may be removed (SNOW-1560).
+    trimmable    : bool — a recorded day of two legs or more, whose legs
+                   carry the ⋯ edits (SNOW-1560).
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
 <div class="mx-auto mb-6 flex w-full max-w-4xl flex-col gap-4" data-explorer-layout data-testid="explorer-result">
@@ -95,6 +97,32 @@ Context:
         </div>
         {% include "public/partials/_map_compass.html" only %}
     </div>
+    {% if analysis.legs %}
+        {# The leg strip (Hugo, 24 Nov 2026): one line of fixed height  #}
+        {# between the map and the profile, so nothing under it moves   #}
+        {# while Play runs. On a phone its chevron opens it to two lines #}
+        {# (data-open), and it stays open, at that height, until closed. #}
+        <div
+            class="group/strip relative h-13 border-b border-border pr-1 pl-4 max-sm:data-[open]:h-17"
+            data-explorer-dims
+            data-explorer-legs
+            data-testid="explorer-legs"
+        >
+            <p
+                class="flex h-full items-center truncate text-summary text-text-3"
+                data-explorer-leg-hint
+                data-testid="explorer-leg-hint"
+            >
+                {% trans "Tap a leg on the map, the profile or the timeline" %}
+            </p>
+            {% for index, row in analysis.legs %}
+                {% include "explorer/partials/_leg_card.html" with row=row index=index trimmable=trimmable first=forloop.first last=forloop.last before=forloop.counter0 after=forloop.revcounter0 only %}
+            {% endfor %}
+            {% for index, stop in analysis.stops %}
+                {% include "explorer/partials/_stop_card.html" with stop=stop index=index only %}
+            {% endfor %}
+        </div>
+    {% endif %}
     <div class="px-4.5 pt-3.5 pb-1" data-explorer-dims data-explorer-profile data-testid="explorer-profile">
         {% include "includes/_route_profile.html" with height_class="h-28" only %}
     </div>
@@ -117,8 +145,8 @@ Context:
             >
                 <g class="explorer-leader" visibility="hidden" data-explorer-leader-band>
                     <path class="explorer-leader-band" d="" />
-                    <line class="explorer-leader-edge" y1="0" y2="44" />
-                    <line class="explorer-leader-edge" y1="0" y2="44" />
+                    <path class="explorer-leader-edge" d="" />
+                    <path class="explorer-leader-edge" d="" />
                 </g>
             </svg>
             <svg
@@ -155,12 +183,13 @@ Context:
                 <span class="flex items-center gap-2.5">
                     {% trans "Play" as play_label %}
                     {% include "includes/_button.html" with label=play_label button_type="button" variant="secondary" size="compact" data_action="play" %}
-                    {# Time since the start, HH:MM:SS (Hugo, 24 Nov 2026) #}
+                    {# Time since the start, "01h33m / 04h33m", in the fixed-width #}
+                    {# face so it never changes width during Play (Hugo, 24 Nov).  #}
                     <span
-                        class="tabular-nums text-text-1"
+                        class="font-mono text-summary tabular-nums text-text-1"
                         data-explorer-elapsed
                         data-testid="explorer-elapsed"
-                    >00:00:00 / {{ analysis.timeline_length }}</span>
+                    >00h00m / {{ analysis.timeline_length }}</span>
                 </span>
                 <span data-testid="explorer-stopped">
                     {% if analysis.stops %}
@@ -227,21 +256,6 @@ Context:
         </div>
     {% endif %}
     {% endcard %}
-    {% if analysis.legs %}
-        {% card padding="p-4.5" %}
-        <div data-explorer-dims data-explorer-legs data-testid="explorer-legs">
-            <p class="text-summary text-text-2" data-explorer-leg-hint data-testid="explorer-leg-hint">
-                {% trans "Tap a leg or a stop on the map, the profile or the timeline to see it here." %}
-            </p>
-            {% for index, row in analysis.legs %}
-                {% include "explorer/partials/_leg_card.html" with row=row index=index trimmable=trimmable first=forloop.first last=forloop.last only %}
-            {% endfor %}
-            {% for index, stop in analysis.stops %}
-                {% include "explorer/partials/_stop_card.html" with stop=stop index=index only %}
-            {% endfor %}
-        </div>
-        {% endcard %}
-    {% endif %}
     <div class="grid grid-cols-2 gap-3" data-explorer-actions data-testid="explorer-cta">
         {% if trim.trimmed %}
             {% trans "Download trimmed GPX" as download_label %}

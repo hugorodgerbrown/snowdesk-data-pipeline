@@ -713,16 +713,30 @@ describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
     expect(core.leaderBand({ from: 0, to: 9 }, 0, blocks, 20, 0)).toBeNull();
   });
 
+  it('curves the leader band\'s edges from the profile down to the timeline', () => {
+    const paths = core.leaderPaths(['100.0', '200.0', '400.0', '600.0'], 44);
+
+    expect(paths.edges).toEqual([
+      'M100.0 0 C100.0 22 400.0 22 400.0 44',
+      'M200.0 0 C200.0 22 600.0 22 600.0 44',
+    ]);
+    expect(paths.band).toBe(
+      'M100.0 0 L200.0 0 C200.0 22 600.0 22 600.0 44 L400.0 44 C400.0 22 100.0 22 100.0 0 Z',
+    );
+  });
+
   it('makes one map mark, or none', () => {
     expect(core.markData([7, 46]).features).toHaveLength(1);
     expect(core.markData(null).features).toHaveLength(0);
   });
 
-  it('reads elapsed time as HH:MM:SS beside Play, and clock time on the ticks', () => {
-    expect(core.elapsedLabel(0)).toBe('00:00:00');
-    expect(core.elapsedLabel(8340.6)).toBe('02:19:00');
-    expect(core.elapsedLabel(16427)).toBe('04:33:47');
-    expect(core.elapsedLabel(-3)).toBe('00:00:00');
+  it('reads elapsed time as 00h00m beside Play, and clock time on the ticks', () => {
+    expect(core.elapsedLabel(0)).toBe('00h00m');
+    expect(core.elapsedLabel(8340.6)).toBe('02h19m');
+    expect(core.elapsedLabel(16427)).toBe('04h33m');
+    expect(core.elapsedLabel(-3)).toBe('00h00m');
+    // One width all day, so the fixed-width readout never jumps.
+    expect(new Set([0, 59, 3599, 36000, 86399].map((t) => core.elapsedLabel(t).length)).size).toBe(1);
     expect(core.clockLabel(37117, 0)).toBe('10:19');
     expect(core.clockLabel(37117, 27726)).toBe('18:01');
   });
@@ -873,6 +887,47 @@ describe('trimming the first or last leg (SNOW-1560)', () => {
     expect(core.trimWindow(rows, [blocks[1]], START, null, 'start')).toBeNull();
   });
 
+  it('keeps the run of legs each menu edit names, and only from the ends', () => {
+    expect(core.trimKeep('self', 0, 5)).toEqual({ from: 1, to: 4 });
+    expect(core.trimKeep('self', 4, 5)).toEqual({ from: 0, to: 3 });
+    expect(core.trimKeep('others', 0, 5)).toEqual({ from: 0, to: 0 });
+    expect(core.trimKeep('others', 4, 5)).toEqual({ from: 4, to: 4 });
+    expect(core.trimKeep('others', 2, 5)).toEqual({ from: 2, to: 2 });
+    expect(core.trimKeep('before', 2, 5)).toEqual({ from: 2, to: 4 });
+    expect(core.trimKeep('after', 2, 5)).toEqual({ from: 0, to: 2 });
+  });
+
+  it('refuses an edit that cuts the middle, keeps everything or nothing', () => {
+    expect(core.trimKeep('self', 2, 5)).toBeNull();
+    expect(core.trimKeep('before', 0, 5)).toBeNull();
+    expect(core.trimKeep('after', 4, 5)).toBeNull();
+    expect(core.trimKeep('others', 0, 1)).toBeNull();
+    expect(core.trimKeep('before', 5, 5)).toBeNull();
+    expect(core.trimKeep('before', 1.5, 5)).toBeNull();
+    expect(core.trimKeep('middle', 2, 5)).toBeNull();
+  });
+
+  it('spans the kept legs, holding an end it does not cut', () => {
+    // Keep the middle leg alone: from its first block to its last.
+    expect(core.keepWindow(rows, blocks, START, null, 1, 1)).toEqual({
+      from: iso(900),
+      to: iso(1500),
+    });
+    const current = { from: '2026-03-13T08:00:00.000Z', to: '2026-03-13T18:00:00.000Z' };
+    expect(core.keepWindow(rows, blocks, START, current, 1, 2)).toEqual({
+      from: iso(900),
+      to: current.to,
+    });
+    expect(core.keepWindow(rows, blocks, START, current, 0, 1)).toEqual({
+      from: current.from,
+      to: iso(1500),
+    });
+    expect(core.keepWindow(rows, blocks, START, null, 0, 2)).toBeNull();
+    expect(core.keepWindow(rows, blocks, START, null, 2, 1)).toBeNull();
+    expect(core.keepWindow(rows, blocks, START, null, 0, 3)).toBeNull();
+    expect(core.keepWindow(rows, [], START, null, 1, 1)).toBeNull();
+  });
+
   /** The drop zone's form, with its file input and hidden fields. */
   function form() {
     document.body.innerHTML = `
@@ -938,6 +993,25 @@ describe('trimming the first or last leg (SNOW-1560)', () => {
     expect(posted()).toEqual(EMPTY);
     expect(trim.isTrimmed()).toBe(false);
     expect(trim.undo()).toBe(false);
+  });
+
+  it('cuts several legs in one step, and one Undo puts them all back', () => {
+    const { trim, posted } = form();
+    const keep = core.trimKeep('others', 1, rows.length);
+
+    expect(trim.cut(core.keepWindow(rows, blocks, START, trim.state(), keep.from, keep.to), 1, 1))
+      .toBe(true);
+    expect(posted()).toEqual({
+      trim_from: iso(900),
+      trim_to: iso(1500),
+      trim_start_legs: '1',
+      trim_end_legs: '1',
+    });
+    expect(trim.undo()).toBe(true);
+    expect(posted()).toEqual(EMPTY);
+    expect(trim.cut({ from: iso(0), to: iso(1) }, 0, 0)).toBe(false);
+    expect(trim.cut({ from: iso(0), to: iso(1) }, -1, 2)).toBe(false);
+    expect(trim.cut(null, 1, 0)).toBe(false);
   });
 
   it('changes nothing when there is no window to cut to', () => {

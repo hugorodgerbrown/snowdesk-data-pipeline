@@ -1,0 +1,80 @@
+{% load i18n %}
+{% comment %}
+templates/explorer/partials/_leg_menu_items.html — the edits in a leg's ⋯
+menu (partials/_leg_card.html; Hugo, 24 Nov 2026).
+
+The first or last leg:   Delete this leg · Delete all other legs
+A middle leg:            Delete previous legs · Delete subsequent legs
+
+Each is ``data-action="trim-legs"`` with ``data-trim`` naming the edit;
+static/js/explorer.js works out the legs it keeps
+(``pwaExplorerCore.trimKeep``), writes the window to the drop zone form
+and posts the file again. Every edit cuts from the ends, so the route
+stays one piece, and one Undo puts back all the legs one edit took. The
+figure beside an item is how many legs it removes.
+
+Context (from includes/_overflow_menu.html's include of the leg card's):
+    index  : int — the leg's place in the breakdown.
+    first  : bool — the day's first leg.
+    last   : bool — the day's last leg.
+    before : int — the legs before it.
+    after  : int — the legs after it.
+{% endcomment %}
+{% if first or last %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-action="trim-legs"
+            data-trim="self"
+            data-leg="{{ index }}"
+            data-testid="explorer-trim-self"
+            class="flex w-full cursor-pointer items-center justify-between gap-4 px-3 py-2 text-left text-sm text-status-error-text hover:bg-status-error-bg"
+        >
+            {% trans "Delete this leg" %}
+        </button>
+    </li>
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-action="trim-legs"
+            data-trim="others"
+            data-leg="{{ index }}"
+            data-testid="explorer-trim-others"
+            class="flex w-full cursor-pointer items-center justify-between gap-4 px-3 py-2 text-left text-sm text-status-error-text hover:bg-status-error-bg"
+        >
+            {% trans "Delete all other legs" %}
+            <span class="tabular-nums text-text-3">{{ before|add:after }}</span>
+        </button>
+    </li>
+{% else %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-action="trim-legs"
+            data-trim="before"
+            data-leg="{{ index }}"
+            data-testid="explorer-trim-before"
+            class="flex w-full cursor-pointer items-center justify-between gap-4 px-3 py-2 text-left text-sm text-status-error-text hover:bg-status-error-bg"
+        >
+            {% trans "Delete previous legs" %}
+            <span class="tabular-nums text-text-3">{{ before }}</span>
+        </button>
+    </li>
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-action="trim-legs"
+            data-trim="after"
+            data-leg="{{ index }}"
+            data-testid="explorer-trim-after"
+            class="flex w-full cursor-pointer items-center justify-between gap-4 px-3 py-2 text-left text-sm text-status-error-text hover:bg-status-error-bg"
+        >
+            {% trans "Delete subsequent legs" %}
+            <span class="tabular-nums text-text-3">{{ after }}</span>
+        </button>
+    </li>
+{% endif %}
