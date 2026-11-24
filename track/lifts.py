@@ -30,7 +30,8 @@ skier "downloads" a gondola into the valley at the end of a day. Read over
 * it climbs or falls at least ``CLIMB_RATE_MIN_MS`` (not a traverse);
 * its ground speed (chord over time) lies in ``SPEED_MIN_MS`` to
   ``SPEED_MAX_MS`` — a skinner manages 0.5 m/s, a skier going up does not
-  exist, and a chair, a gondola or a drag runs at 2.5 to 7;
+  exist, and a chair, a gondola or a drag runs at 2 to 7 (a drag at
+  2.2 to 2.4 on the Bruson day, SNOW-1561);
 * its chord is at least ``STRAIGHTNESS_MIN`` of its path: a lift runs on
   a cable, and a skin track zigzags.
 
@@ -113,7 +114,7 @@ WINDOW_S = 30
 # or one cut short by a signal gap) is too short to judge.
 _WINDOW_SHARE_MIN = 0.5
 # Ground speed, metres a second, a lift runs at.
-SPEED_MIN_MS = 2.5
+SPEED_MIN_MS = 2.0
 SPEED_MAX_MS = 7.0
 # A ride's chord over its path: a lift runs straight up its cable.
 STRAIGHTNESS_MIN = 0.97
@@ -139,6 +140,11 @@ MERGE_S = 30
 # A step at a ride's either end slower than this, metres a second, is the
 # skier still in the station: a window reaching into the ride flags it.
 STATION_SPEED_MS = 1.0
+
+#: How far a ride's end may sit below its top (or a ride down's above its
+#: bottom) before the tail is cut back to it, metres: past a station's
+#: height noise (SNOW-1561).
+EXTREME_TOLERANCE_M = 3.0
 
 # Decimal places a ride's metres are written to.
 _METRE_PRECISION = 1
@@ -370,7 +376,53 @@ def _step_speed(fixes: list[Point], step: int) -> float:
     return _distance_m(fixes[step], fixes[step + 1]) / seconds
 
 
-def _trimmed(fixes: list[Point], runs: list[list[int]]) -> list[list[int]]:
+def _to_extremes(
+    fixes: list[Point], first: int, last: int, direction: int
+) -> tuple[int, int]:
+    """Return a run cut back to its lowest and highest fixes, past noise.
+
+    A window reaching from a lift's top into the run down off it still
+    climbs on balance, so it flags the first seconds of the run, and they
+    move too fast for the station trim (SNOW-1561). A ride up ends at its
+    highest fix and starts at its lowest (a ride down the other way
+    round), so a tail that gives back more than ``EXTREME_TOLERANCE_M``
+    beyond that fix is cut. Less is the height's own noise at a station.
+
+    Args:
+        fixes: The series.
+        first: The run's first fix.
+        last: Its last.
+        direction: 1 for a ride up, -1 for a ride down.
+
+    Returns:
+        ``(first, last)``, cut back where a tail went the other way.
+
+    """
+    heights = [
+        (fixes[i][2] * direction, i)
+        for i in range(first, last + 1)
+        if _is_number(fixes[i][2])
+    ]
+    if not heights:
+        return first, last
+    top, top_at = max(heights)
+    bottom, bottom_at = min(heights)
+    if (
+        _is_number(fixes[last][2])
+        and fixes[last][2] * direction < top - EXTREME_TOLERANCE_M
+    ):
+        last = top_at
+    if (
+        _is_number(fixes[first][2])
+        and fixes[first][2] * direction > bottom + EXTREME_TOLERANCE_M
+    ):
+        first = bottom_at
+    return first, last
+
+
+def _trimmed(
+    fixes: list[Point], runs: list[list[int]], direction: int = 1
+) -> list[list[int]]:
     """Return runs with their station ends cut off.
 
     A window straddling a ride's start reads as lift-like while its first
@@ -378,9 +430,13 @@ def _trimmed(fixes: list[Point], runs: list[list[int]]) -> list[list[int]]:
     loses the steps at either end slower than ``STATION_SPEED_MS``, which
     leaves its ends on the fixes where the ride left and reached a station.
 
+    It is also cut back to its lowest and highest fixes where a tail
+    went the other way (``_to_extremes``, SNOW-1561).
+
     Args:
         fixes: The series.
         runs: ``[first fix, last fix]`` runs.
+        direction: 1 for rides up, -1 for rides down.
 
     Returns:
         The trimmed runs; a run left with no step is dropped.
@@ -388,6 +444,7 @@ def _trimmed(fixes: list[Point], runs: list[list[int]]) -> list[list[int]]:
     """
     trimmed: list[list[int]] = []
     for first, last in runs:
+        first, last = _to_extremes(fixes, first, last, direction)
         while first < last and _step_speed(fixes, first) < STATION_SPEED_MS:
             first += 1
         while last > first and _step_speed(fixes, last - 1) < STATION_SPEED_MS:
@@ -598,7 +655,9 @@ def detect_lifts(points: Sequence[Point]) -> list[list[Any]]:
         for run in _merged(
             fixes,
             cumulative,
-            _trimmed(fixes, _runs(_lift_steps(fixes, cumulative, direction))),
+            _trimmed(
+                fixes, _runs(_lift_steps(fixes, cumulative, direction)), direction
+            ),
         )
     )
     rides: list[list[Any]] = []
