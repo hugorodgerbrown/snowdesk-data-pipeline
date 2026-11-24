@@ -75,11 +75,21 @@
  * Saves the file the drop zone's input still holds (`saveFile`). Nothing
  * is sent.
  *
- * ## Remove from the route, and Undo (SNOW-1560)
+ * ## The leg strip (Hugo, 24 Nov 2026)
  *
- * A recorded day's first and last leg cards carry "Remove from the
- * route", and the day header, once trimmed, Undo. Either works out the
- * next state (`pwaExplorerCore.trimWindow`, `createTrim`), writes it to
+ * The selected leg or stop sits on one line between the map and the
+ * profile, in a strip of fixed height, so Play moves nothing under it. On
+ * a phone its chevron opens it to two lines and it stays so, from leg to
+ * leg and result to result (`setLegsOpen`); there is no × there, so a tap
+ * on the map away from the route clears the selection.
+ *
+ * ## Trimming legs, and Undo (SNOW-1560; Hugo, 24 Nov 2026)
+ *
+ * A recorded day's leg cards carry their edits in a ⋯ menu: the first or
+ * last leg's "Delete this leg" and "Delete all other legs", a middle
+ * leg's "Delete previous legs" and "Delete subsequent legs"; the day
+ * header, once trimmed, carries Undo. Each works out the next state
+ * (`pwaExplorerCore.trimKeep`, `keepWindow`, `createTrim`), writes it to
  * the drop zone form's hidden `trim_*` fields and posts the file again,
  * the camera held as the staff "Smallest leg" step holds it
  * (`holdCamera`). A file chosen afresh starts untrimmed (`bindFreshFile`).
@@ -140,6 +150,9 @@
   var profileSamples = 0;
   /** The landing's blurred backdrop map, until a result replaces it. */
   var backdropMap = null;
+  /** A phone's leg strip opened to two lines, kept across results. */
+  var legsOpen = false;
+
   /** SNOW-1560: the trim, kept across results in the form's hidden fields. */
   var trim = core.createTrim({
     from: /** @type {HTMLInputElement|null} */ (document.querySelector('[data-explorer-trim-input="from"]')),
@@ -327,15 +340,11 @@
       }
       var x = band.top.concat(band.bottom).map(function (f) { return (f * 1000).toFixed(1); });
       leader.setAttribute('data-kind', row.kind);
-      var path = leader.querySelector('path');
-      if (path) {
-        path.setAttribute('d', 'M' + x[0] + ' 0 L' + x[1] + ' 0 L' + x[3] + ' 44 L' + x[2] + ' 44 Z');
-      }
-      var edges = leader.querySelectorAll('line');
-      [[x[0], x[2]], [x[1], x[3]]].forEach(function (pair, i) {
-        if (!edges[i]) return;
-        edges[i].setAttribute('x1', pair[0]);
-        edges[i].setAttribute('x2', pair[1]);
+      var paths = core.leaderPaths(x, 44);
+      var outline = leader.querySelector('.explorer-leader-band');
+      if (outline) outline.setAttribute('d', paths.band);
+      leader.querySelectorAll('.explorer-leader-edge').forEach(function (edge, i) {
+        if (paths.edges[i]) edge.setAttribute('d', paths.edges[i]);
       });
       leader.setAttribute('visibility', 'visible');
     }
@@ -384,16 +393,23 @@
         document.removeEventListener('pointerdown', onPointer, true);
       });
     }
+    /** Clear the leg or the stop, and pause Play. */
+    function clearAll() {
+      if (playback) playback.pause();
+      playhead = null;
+      stop = null;
+      if (selection.current()) selection.clear();
+      else render();
+    }
     if (cards) {
+      // A phone's strip keeps its two lines from one result to the next
+      // (Hugo, 24 Nov 2026): a trim re-renders it.
+      setLegsOpen(cards, legsOpen);
       var onClear = function (event) {
         var target = /** @type {Element} */ (event.target);
-        if (target.closest && target.closest('[data-action="clear-leg"]')) {
-          if (playback) playback.pause();
-          playhead = null;
-          stop = null;
-          if (selection.current()) selection.clear();
-          else render();
-        }
+        if (!target.closest) return;
+        if (target.closest('[data-action="clear-leg"]')) clearAll();
+        else if (target.closest('[data-action="expand-legs"]')) setLegsOpen(cards, !legsOpen);
       };
       cards.addEventListener('click', onClear);
       teardown.push(function () { cards.removeEventListener('click', onClear); });
@@ -415,7 +431,22 @@
         render();
       },
     }) : null;
-    return selection;
+    return { select: selection.select, current: selection.current, clear: clearAll };
+  }
+
+  /**
+   * Open or close a phone's leg strip to two lines (Hugo, 24 Nov 2026),
+   * and remember it for the next result.
+   *
+   * @param {Element} strip The `[data-explorer-legs]` strip.
+   * @param {boolean} open Two lines, or one.
+   */
+  function setLegsOpen(strip, open) {
+    legsOpen = open;
+    strip.toggleAttribute('data-open', open);
+    strip.querySelectorAll('[data-action="expand-legs"]').forEach(function (button) {
+      button.setAttribute('aria-expanded', String(open));
+    });
   }
 
   /**
@@ -548,9 +579,9 @@
   }
 
   /**
-   * Bind "Remove from the route" and Undo (SNOW-1560). Each writes the
-   * trim's next state to the form's hidden fields and posts the file
-   * again, the camera held.
+   * Bind the leg menu's edits and Undo (SNOW-1560; Hugo, 24 Nov 2026).
+   * Each writes the trim's next state to the form's hidden fields and
+   * posts the file again, the camera held.
    *
    * @param {Object} payload The upload's payload.
    */
@@ -562,16 +593,22 @@
     /** @param {Event} event */
     function onClick(event) {
       var target = /** @type {Element} */ (event.target);
-      var button = target.closest && target.closest('[data-action="remove-leg"], [data-action="undo-trim"]');
+      var button = target.closest && target.closest('[data-action="trim-legs"], [data-action="undo-trim"]');
       if (!button) return;
       var changed;
       if (button.getAttribute('data-action') === 'undo-trim') {
         changed = trim.undo();
       } else {
-        var end = button.getAttribute('data-trim-end') === 'end' ? 'end' : 'start';
-        changed = trim.remove(
-          core.trimWindow(payload.breakdown || [], blocks, payload.started_at, trim.state(), end),
-          end,
+        var rows = payload.breakdown || [];
+        var keep = core.trimKeep(
+          button.getAttribute('data-trim') || '',
+          Number(button.getAttribute('data-leg')),
+          rows.length,
+        );
+        changed = !!keep && trim.cut(
+          core.keepWindow(rows, blocks, payload.started_at, trim.state(), keep.from, keep.to),
+          keep.from,
+          rows.length - 1 - keep.to,
         );
       }
       if (!changed) return;
@@ -584,12 +621,29 @@
     teardown.push(function () { layout.removeEventListener('click', onClick); });
   }
 
-  /** Bind the day header's Start again. */
+  /**
+   * Bind the day header's Start again: beside the title from `sm` up, and
+   * in the phone's fold.
+   */
   function bindStartAgain() {
-    var button = document.querySelector('[data-action="start-again"]');
-    if (!button) return;
     function onClick() {
       if (core.confirmStartAgain(STRINGS['start-again-confirm'])) startAgain();
+    }
+    document.querySelectorAll('[data-action="start-again"]').forEach(function (button) {
+      button.addEventListener('click', onClick);
+      teardown.push(function () { button.removeEventListener('click', onClick); });
+    });
+  }
+
+  /** Bind the phone's day fold: its chevron opens the key and Start again. */
+  function bindDayToggle() {
+    var day = document.querySelector('[data-explorer-day]');
+    var button = day && day.querySelector('[data-action="toggle-day"]');
+    if (!day || !button) return;
+    function onClick() {
+      var open = !day.hasAttribute('data-open');
+      day.toggleAttribute('data-open', open);
+      /** @type {Element} */ (button).setAttribute('aria-expanded', String(open));
     }
     button.addEventListener('click', onClick);
     teardown.push(function () { button.removeEventListener('click', onClick); });
@@ -608,7 +662,10 @@
     var projected = coordinates.map(function (c) { return map.project([c[0], c[1]]); });
     var segment = core.nearestSegment(projected, point, core.MAP_PICK_TOLERANCE_PX);
     var row = core.legAtLineSegment(payload.breakdown || [], segment);
+    // A tap away from the route clears the selection: a phone's strip has
+    // no × (Hugo, 24 Nov 2026).
     if (row) selection.select(row);
+    else selection.clear();
   }
 
   /** Bind Download GPX to the file the drop zone still holds. */
@@ -775,6 +832,7 @@
     if (container) drawMap(/** @type {HTMLElement} */ (container), payload, selection);
     bindDownload();
     bindStartAgain();
+    bindDayToggle();
     bindMinLeg();
     bindTrim(payload);
   }

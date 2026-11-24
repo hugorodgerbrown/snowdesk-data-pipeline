@@ -1,4 +1,4 @@
-{% load i18n humanize %}
+{% load i18n humanize components %}
 {% comment %}
 templates/explorer/partials/_day_header.html — the GPX Explorer's day, at
 the top of the result (Hugo's mockup, 23 Nov 2026).
@@ -19,6 +19,13 @@ day's speed for them (track/speeds.py).
 Start again clears the result and puts the empty page, with its drop
 zone, back (static/js/explorer.js, ``data-action="start-again"``).
 
+On a phone the panel folds (Hugo, 24 Nov 2026): the title runs the full
+width over the date line, and the chevron at the end of that line
+(``data-action="toggle-day"``) opens the key, with Start again under it.
+So Start again is rendered twice, beside the title from ``sm`` up and in
+the fold below it; the trim line and the outside-area warning show
+folded or not.
+
 SNOW-1560: once the first or last leg has been removed, a line under the
 key says how many legs were trimmed from each end, with Undo
 (``data-action="undo-trim"``), which puts the last removed leg back.
@@ -29,7 +36,7 @@ Context:
     trim      : dict or None — ``{"start_legs", "end_legs", "trimmed"}``
                 (apps/explorer/views.py, _trim).
 {% endcomment %}
-<header class="flex flex-col gap-1" data-explorer-day data-testid="explorer-day">
+<header class="group/day flex flex-col gap-1" data-explorer-day data-testid="explorer-day">
     <div class="flex items-start justify-between gap-3">
         <h2
             class="min-w-0 break-words text-base font-semibold text-text-1 text-balance"
@@ -44,53 +51,74 @@ Context:
             {% endif %}
         </h2>
         {% trans "Start again" as start_again_label %}
-        {% include "includes/_button.html" with label=start_again_label button_type="button" variant="secondary" size="compact" data_action="start-again" extra_classes="shrink-0 -mt-1" %}
+        {% include "includes/_button.html" with label=start_again_label button_type="button" variant="secondary" size="compact" data_action="start-again" extra_classes="shrink-0 -mt-1 max-sm:hidden" %}
     </div>
-    <p class="text-summary text-text-2" data-testid="explorer-figures">
-        {% if analysis.started_at %}{{ analysis.started_at|date:"j F Y" }} ·{% endif %}
-        {% blocktrans trimmed with km=analysis.distance_km %}{{ km }} km{% endblocktrans %}
-        {% if analysis.day.total_hm %}
-            · {% include "explorer/partials/_hm.html" with hm=analysis.day.total_hm only %}
-        {% endif %}
-    </p>
-    <ul
-        class="mt-2 flex flex-col gap-1.5 text-summary sm:flex-row sm:flex-wrap sm:gap-x-7"
-        data-testid="explorer-day-key"
+    <div class="flex items-center justify-between gap-2">
+        <p class="text-summary text-text-2" data-testid="explorer-figures">
+            {% if analysis.started_at %}{{ analysis.started_at|date:"j F Y" }} ·{% endif %}
+            {% blocktrans trimmed with km=analysis.distance_km %}{{ km }} km{% endblocktrans %}
+            {% if analysis.day.total_hm %}
+                · {% include "explorer/partials/_hm.html" with hm=analysis.day.total_hm only %}
+            {% endif %}
+        </p>
+        {% trans "Show the day's breakdown" as day_toggle_label %}
+        <button
+            type="button"
+            data-action="toggle-day"
+            aria-expanded="false"
+            aria-controls="explorer-day-detail"
+            aria-label="{{ day_toggle_label }}"
+            class="{% icon_button_classes extra='-my-2 -mr-2.5 shrink-0 sm:hidden' %}"
+            data-testid="explorer-day-toggle"
+        >
+            {% include "includes/_icon_chevron.html" with svg_class="transition-transform group-data-[open]/day:rotate-180" only %}
+        </button>
+    </div>
+    <div
+        id="explorer-day-detail"
+        class="flex flex-col max-sm:hidden max-sm:group-data-[open]/day:flex"
+        data-testid="explorer-day-detail"
     >
-        {% for entry in analysis.key %}
-            <li class="flex items-center gap-2 whitespace-nowrap" data-testid="explorer-key-{{ entry.kind }}">
-                <span
-                    class="h-2.5 w-2.5 shrink-0 rounded-pill {% if entry.kind == 'lift' %}bg-route-lift{% elif entry.kind == 'climb' %}bg-route-rail-climb{% else %}bg-route-rail-descent{% endif %}"
-                    aria-hidden="true"
-                ></span>
-                <span class="text-text-1">
-                    {% if entry.kind == "lift" %}
-                        {% blocktrans trimmed count count=entry.count %}{{ count }} lift{% plural %}{{ count }}
-                            lifts{% endblocktrans %}
-                    {% elif entry.kind == "climb" %}
-                        {% blocktrans trimmed count count=entry.count %}{{ count }} climb{% plural %}{{ count }}
-                            climbs{% endblocktrans %}
-                    {% else %}
-                        {% blocktrans trimmed count count=entry.count %}{{ count }} descent{% plural %}{{ count }}
-                            descents{% endblocktrans %}
-                    {% endif %}
-                </span>
-                <span class="text-text-2">
-                    {% blocktrans trimmed with height=entry.height_m|intcomma %}{{ height }} m{% endblocktrans %}
-                    {% if entry.speed is not None %}
-                        ·
-                        {% if entry.kind == "climb" %}
-                            {% blocktrans trimmed with speed=entry.speed|floatformat:0|intcomma %}{{ speed }}
-                                m/h{% endblocktrans %}
+        <ul
+            class="mt-2 flex flex-col gap-1.5 text-summary sm:flex-row sm:flex-wrap sm:gap-x-7"
+            data-testid="explorer-day-key"
+        >
+            {% for entry in analysis.key %}
+                <li class="flex items-center gap-2 whitespace-nowrap" data-testid="explorer-key-{{ entry.kind }}">
+                    <span
+                        class="h-2.5 w-2.5 shrink-0 rounded-pill {% if entry.kind == 'lift' %}bg-route-lift{% elif entry.kind == 'climb' %}bg-route-rail-climb{% else %}bg-route-rail-descent{% endif %}"
+                        aria-hidden="true"
+                    ></span>
+                    <span class="text-text-1">
+                        {% if entry.kind == "lift" %}
+                            {% blocktrans trimmed count count=entry.count %}{{ count }} lift{% plural %}{{ count }}
+                                lifts{% endblocktrans %}
+                        {% elif entry.kind == "climb" %}
+                            {% blocktrans trimmed count count=entry.count %}{{ count }} climb{% plural %}{{ count }}
+                                climbs{% endblocktrans %}
                         {% else %}
-                            {% blocktrans trimmed with speed=entry.speed|floatformat:0 %}{{ speed }}
-                                km/h{% endblocktrans %}
+                            {% blocktrans trimmed count count=entry.count %}{{ count }} descent{% plural %}{{ count }}
+                                descents{% endblocktrans %}
                         {% endif %}
-                    {% endif %}
-                </span>
-            </li>
-        {% endfor %}
-    </ul>
+                    </span>
+                    <span class="text-text-2">
+                        {% blocktrans trimmed with height=entry.height_m|intcomma %}{{ height }} m{% endblocktrans %}
+                        {% if entry.speed is not None %}
+                            ·
+                            {% if entry.kind == "climb" %}
+                                {% blocktrans trimmed with speed=entry.speed|floatformat:0|intcomma %}{{ speed }}
+                                    m/h{% endblocktrans %}
+                            {% else %}
+                                {% blocktrans trimmed with speed=entry.speed|floatformat:0 %}{{ speed }}
+                                    km/h{% endblocktrans %}
+                            {% endif %}
+                        {% endif %}
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+        {% include "includes/_button.html" with label=start_again_label button_type="button" variant="secondary" size="compact" data_action="start-again" extra_classes="mt-3.5 self-start sm:hidden" %}
+    </div>
     {% if trim.trimmed %}
         <p
             class="mt-2 inline-flex flex-wrap items-center gap-x-2 self-start rounded-pill bg-accent-tint px-3 py-1 text-summary text-accent"

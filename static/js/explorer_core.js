@@ -78,11 +78,12 @@
  *   bindProfileKeys(lane, rows, selection, label) → the keyboard's way to the legs
  *   saveFile(file, doc)          → saves the file the browser holds
  *   showCard(root, target)       → shows a leg's or a stop's card, or the hint
+ *   leaderPaths(x, height)       → the leader band's curved outline and edges
  *   blockAt(blocks, t)           → the timeline block at a second of the day
  *   positionAt(block, t)         → where on the profile and the line it is
  *   pointOnLine(coordinates, v)  → the [lon, lat] at a fractional vertex
  *   markData(point)              → the map's playhead or stop mark
- *   elapsedLabel(seconds)        → "02:19:05", time since the start beside Play
+ *   elapsedLabel(seconds)        → "02h19m", time since the start beside Play
  *   clockLabel(clockS, offsetS)  → "12:38"
  *   timelineTicks(clockS, totalS, step) → the hour ticks under the timeline
  *   drawTimeline(svg, blocks, totalS)   → the timeline's blocks, drawn
@@ -90,6 +91,9 @@
  *   nextMinLeg(current, step)    → the staff "Smallest leg" control's next value
  *   trimWindow(rows, blocks, startedAt, current, end) → the window left once
  *                                  the first or last leg goes (SNOW-1560)
+ *   trimKeep(action, index, count) → the legs an edit in the leg's ⋯ menu keeps
+ *   keepWindow(rows, blocks, startedAt, current, keepFrom, keepTo) → the
+ *                                  window those legs span
  *   createTrim(fields)           → the trim's state, its Undo and its fields
  *   bindFreshFile(input, onFresh) → tells a newly chosen file from a re-post
  *   confirmStartAgain(message)   → whether the visitor confirms Start again
@@ -108,6 +112,16 @@
  * them to the drop zone form's hidden `trim_*` fields; the page then
  * posts the file again. A file chosen afresh clears it
  * (`bindFreshFile`), and so does Start again.
+ *
+ * ## Isolating a leg (Hugo, 24 Nov 2026)
+ *
+ * The leg's ⋯ menu offers more than one leg at a time: the first or last
+ * leg's "Delete this leg" and "Delete all other legs", and a middle leg's
+ * "Delete previous legs" and "Delete subsequent legs". Each keeps one run
+ * of legs (`trimKeep`), so the route is always cut from its ends and stays
+ * one piece; `keepWindow` turns that run into a window of time, and
+ * `createTrim().cut` takes however many legs it drops off each end in one
+ * step, so one Undo puts them all back.
  */
 
 // @ts-check
@@ -837,6 +851,32 @@
   }
 
   /**
+   * The leader band's outline and its two edges as SVG paths, each edge an
+   * S-curve from the profile down to the timeline (Hugo, 24 Nov 2026: the
+   * curved band reads better than straight lines). Both ends of a curve
+   * leave vertically, so the band meets the profile and the bar square on.
+   *
+   * @param {Array<number>} x The band's x positions, 0 to 1000: the top's
+   *   left and right, then the bottom's left and right.
+   * @param {number} height The leader's height in its viewBox.
+   * @returns {{band: string, edges: Array<string>}} Path data.
+   */
+  function leaderPaths(x, height) {
+    const mid = height / 2;
+    /** @param {number|string} top @param {number|string} bottom */
+    const down = (top, bottom) => 'C' + top + ' ' + mid + ' ' + bottom + ' ' + mid + ' ' + bottom + ' ' + height;
+    /** @param {number|string} bottom @param {number|string} top */
+    const up = (bottom, top) => 'C' + bottom + ' ' + mid + ' ' + top + ' ' + mid + ' ' + top + ' 0';
+    return {
+      band: 'M' + x[0] + ' 0 L' + x[1] + ' 0 ' + down(x[1], x[3]) + ' L' + x[2] + ' ' + height + ' ' + up(x[2], x[0]) + ' Z',
+      edges: [
+        'M' + x[0] + ' 0 ' + down(x[0], x[2]),
+        'M' + x[1] + ' 0 ' + down(x[1], x[3]),
+      ],
+    };
+  }
+
+  /**
    * The band from a leg's stretch on the profile down to its blocks on the
    * timeline (Hugo, 23 Nov 2026: leader lines for the selected leg only).
    *
@@ -936,16 +976,18 @@
   }
 
   /**
-   * Time since the day's start, as the readout beside Play shows it: a
-   * stopwatch in clock format, to the second (Hugo, 24 Nov 2026).
+   * Time since the day's start, as the readout beside Play shows it:
+   * hours and minutes, both two digits, so in the fixed-width face the
+   * readout never changes width during Play (Hugo, 24 Nov 2026: seconds
+   * are pointless and made it jump).
    *
    * @param {number} seconds
-   * @returns {string} "HH:MM:SS".
+   * @returns {string} "HHhMMm", such as "01h33m".
    */
   function elapsedLabel(seconds) {
     const total = Math.floor(Math.max(seconds, 0));
     const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
-    return pad(Math.floor(total / 3600)) + ':' + pad(Math.floor(total / 60) % 60) + ':' + pad(total % 60);
+    return pad(Math.floor(total / 3600)) + 'h' + pad(Math.floor(total / 60) % 60) + 'm';
   }
 
   /**
@@ -1114,32 +1156,80 @@
    *   instants; null with one leg left, no timeline or no start.
    */
   function trimWindow(rows, blocks, startedAt, current, end) {
+    const count = Array.isArray(rows) ? rows.length : 0;
+    if (end === 'start') return keepWindow(rows, blocks, startedAt, current, 1, count - 1);
+    if (end === 'end') return keepWindow(rows, blocks, startedAt, current, 0, count - 2);
+    return null;
+  }
+
+  /**
+   * The run of legs an edit in the leg's ⋯ menu keeps (Hugo, 24 Nov
+   * 2026). Every edit cuts from the ends, so what is left is one piece.
+   *
+   * @param {string} action "self" (the first or last leg goes), "others"
+   *   (every other leg goes), "before" (the legs before it go) or "after"
+   *   (the legs after it go).
+   * @param {number} index The leg's place in the breakdown.
+   * @param {number} count How many legs the day has.
+   * @returns {?{from: number, to: number}} The first and last legs kept;
+   *   null for an edit that keeps nothing, removes nothing, or would cut
+   *   the middle out of the day.
+   */
+  function trimKeep(action, index, count) {
+    if (!Number.isInteger(index) || !Number.isInteger(count)) return null;
+    if (count < 2 || index < 0 || index >= count) return null;
+    const last = count - 1;
+    /** @type {?{from: number, to: number}} */
+    let keep = null;
+    if (action === 'self' && index === 0) keep = { from: 1, to: last };
+    else if (action === 'self' && index === last) keep = { from: 0, to: last - 1 };
+    else if (action === 'others') keep = { from: index, to: index };
+    else if (action === 'before') keep = { from: index, to: last };
+    else if (action === 'after') keep = { from: 0, to: index };
+    if (!keep || (keep.from === 0 && keep.to === last)) return null;
+    return keep;
+  }
+
+  /**
+   * The window of time a run of legs spans (Hugo, 24 Nov 2026): from the
+   * first kept leg's first block to the last kept leg's last block. An
+   * end that is not cut keeps the window in force there, or the day's own
+   * start or end.
+   *
+   * @param {Array<Object>} rows The payload's `breakdown`: the legs.
+   * @param {Array<TimelineBlock>} blocks The payload's timeline blocks.
+   * @param {?string} startedAt The payload's `started_at`.
+   * @param {?TrimSpan} current The window in force, or null.
+   * @param {number} keepFrom The first leg kept, an index in `rows`.
+   * @param {number} keepTo The last leg kept.
+   * @returns {?{from: string, to: string}} The window, as ISO instants;
+   *   null when the run is not a strict part of the day, or there is no
+   *   timeline or no start.
+   */
+  function keepWindow(rows, blocks, startedAt, current, keepFrom, keepTo) {
     if (!Array.isArray(rows) || rows.length < 2) return null;
+    if (!Number.isInteger(keepFrom) || !Number.isInteger(keepTo)) return null;
+    if (keepFrom < 0 || keepTo >= rows.length || keepFrom > keepTo) return null;
+    if (keepFrom === 0 && keepTo === rows.length - 1) return null;
     if (!Array.isArray(blocks) || !blocks.length || !startedAt) return null;
     const t0 = Date.parse(startedAt);
     if (!Number.isFinite(t0)) return null;
     /** @param {number} s */
     const at = (s) => new Date(t0 + s * 1000).toISOString();
-    const legs = blocks.filter((block) => block.leg !== null && block.leg !== undefined);
-    if (!legs.length) return null;
+    const kept = blocks.filter((block) => block.leg !== null && block.leg !== undefined
+      && /** @type {number} */ (block.leg) >= keepFrom
+      && /** @type {number} */ (block.leg) <= keepTo);
+    if (!kept.length) return null;
     const last = blocks[blocks.length - 1];
-    const span = {
-      from: (current && current.from) || at(blocks[0].start_s),
-      to: (current && current.to) || at(last.start_s + last.duration_s),
+    const final = kept[kept.length - 1];
+    return {
+      from: keepFrom > 0
+        ? at(kept[0].start_s)
+        : (current && current.from) || at(blocks[0].start_s),
+      to: keepTo < rows.length - 1
+        ? at(final.start_s + final.duration_s)
+        : (current && current.to) || at(last.start_s + last.duration_s),
     };
-    if (end === 'start') {
-      const first = legs.find((block) => /** @type {number} */ (block.leg) >= 1);
-      if (!first) return null;
-      return { from: at(first.start_s), to: span.to };
-    }
-    if (end === 'end') {
-      const keep = rows.length - 2;
-      const kept = legs.filter((block) => /** @type {number} */ (block.leg) <= keep);
-      if (!kept.length) return null;
-      const final = kept[kept.length - 1];
-      return { from: span.from, to: at(final.start_s + final.duration_s) };
-    }
-    return null;
   }
 
   /** @returns {TrimState} */
@@ -1187,13 +1277,28 @@
        * @returns {boolean} False, and nothing changed, with no window.
        */
       remove(next, end) {
-        if (!next || (end !== 'start' && end !== 'end')) return false;
+        if (end !== 'start' && end !== 'end') return false;
+        return this.cut(next, end === 'start' ? 1 : 0, end === 'end' ? 1 : 0);
+      },
+      /**
+       * Take any number of legs off either end in one step, to the window
+       * `keepWindow` gave (Hugo, 24 Nov 2026): one Undo puts them all back.
+       *
+       * @param {?{from: string, to: string}} next The window.
+       * @param {number} startLegs Legs taken off the start.
+       * @param {number} endLegs Legs taken off the end.
+       * @returns {boolean} False, and nothing changed, with no window or
+       *   no leg taken off.
+       */
+      cut(next, startLegs, endLegs) {
+        if (!next || !Number.isInteger(startLegs) || !Number.isInteger(endLegs)) return false;
+        if (startLegs < 0 || endLegs < 0 || startLegs + endLegs === 0) return false;
         stack.push(state);
         state = {
           from: next.from,
           to: next.to,
-          startLegs: state.startLegs + (end === 'start' ? 1 : 0),
-          endLegs: state.endLegs + (end === 'end' ? 1 : 0),
+          startLegs: state.startLegs + startLegs,
+          endLegs: state.endLegs + endLegs,
         };
         write();
         return true;
@@ -1324,6 +1429,7 @@
     showCard: showCard,
     blockAt: blockAt,
     leaderBand: leaderBand,
+    leaderPaths: leaderPaths,
     positionAt: positionAt,
     pointOnLine: pointOnLine,
     markData: markData,
@@ -1335,6 +1441,8 @@
     MIN_LEG_MAX_M: MIN_LEG_MAX_M,
     nextMinLeg: nextMinLeg,
     trimWindow: trimWindow,
+    trimKeep: trimKeep,
+    keepWindow: keepWindow,
     createTrim: createTrim,
     bindFreshFile: bindFreshFile,
     confirmStartAgain: confirmStartAgain,

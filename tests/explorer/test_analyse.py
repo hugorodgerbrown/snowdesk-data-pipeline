@@ -334,7 +334,7 @@ class TestDayBreakdown:
         for before, after in zip(blocks, blocks[1:], strict=False):
             assert abs(after["start_s"] - before["start_s"] - before["duration_s"]) <= 1
         assert wire["total_s"] // 60 == 7 * 60 + 42
-        assert analysis.timeline_length == f"07:42:{wire['total_s'] % 60:02d}"
+        assert analysis.timeline_length == "07h42m"
         legs = {b["leg"] for b in blocks if b["kind"] != "stop"}
         assert legs == set(range(len(analysis.breakdown)))
 

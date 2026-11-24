@@ -1,10 +1,13 @@
 {% load i18n components %}
 {% comment %}
 templates/explorer/partials/_stop_card.html — one stop of the day, shown
-under the profile while it is selected (Hugo, 23 Nov 2026).
+in the leg strip between the map and the profile while it is selected
+(Hugo, 23 and 24 Nov 2026).
 
-    ▌ Stop · 46 min                                       ×
-    ▌ 17:11 to 17:56
+    ▌ Stop · 46 min · 17:11 to 17:56                       ×
+
+One line, as a leg's (partials/_leg_card.html), and two on a phone with
+the strip opened. A stop has no edits, so no ⋯.
 
 A stop is selected from the timeline under the profile, or reached by
 Play. Every stop gets one, rendered hidden; static/js/explorer.js shows the
@@ -20,32 +23,36 @@ Context:
     shown : bool — render it visible; the component library's only.
 {% endcomment %}
 <div
-    class="flex items-start gap-3"
+    class="flex h-full items-center gap-2"
     data-stop-card="{{ index }}"
     data-testid="explorer-stop-card"
     {% if not shown %}hidden{% endif %}
 >
-    <span class="mt-0.5 h-10 w-1.5 shrink-0 rounded-pill bg-text-3" aria-hidden="true"></span>
-    <div class="min-w-0 flex-1">
-        <h3 class="text-base font-semibold text-text-1" data-testid="explorer-stop-title">
+    <span
+        class="h-6 w-1.5 shrink-0 rounded-pill bg-text-3 max-sm:group-data-[open]/strip:h-10"
+        aria-hidden="true"
+    ></span>
+    <p class="ml-1 min-w-0 flex-1 truncate text-base tabular-nums max-sm:text-summary max-sm:group-data-[open]/strip:flex max-sm:group-data-[open]/strip:flex-col">
+        <span class="font-semibold text-text-1" data-testid="explorer-stop-title">
             {% if stop.duration_hm %}
                 {% trans "Stop" %} · {% include "explorer/partials/_hm.html" with hm=stop.duration_hm only %}
             {% else %}
                 {% trans "Stop" %}
             {% endif %}
-        </h3>
-        <p class="mt-0.5 text-summary text-text-2" data-testid="explorer-stop-meta">
+        </span>
+        <span class="text-text-2" data-testid="explorer-stop-meta">
+            <span class="max-sm:group-data-[open]/strip:hidden">·</span>
             {% blocktrans trimmed with started=stop.started ended=stop.ended %}
                 {{ started }} to {{ ended }}
             {% endblocktrans %}
-        </p>
-    </div>
+        </span>
+    </p>
     {% trans "Close" as stop_close_label %}
     <button
         type="button"
         data-action="clear-leg"
         aria-label="{{ stop_close_label }}"
-        class="{% icon_button_classes extra='-mr-2 -mt-1.5' %}"
+        class="{% icon_button_classes extra='shrink-0 max-sm:hidden' %}"
     >
         {% include "includes/_icon_close.html" only %}
     </button>
