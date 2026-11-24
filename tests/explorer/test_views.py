@@ -952,13 +952,13 @@ class TestTimeline:
         titles = [
             " ".join(t.split())
             for t in re.findall(
-                r'data-testid="explorer-stop-title">(.*?)</span>', html, re.DOTALL
+                r'data-testid="explorer-stop-title"\s*>(.*?)</span>', html, re.DOTALL
             )
         ]
         metas = [
             _words(m)
             for m in re.findall(
-                r'data-testid="explorer-stop-meta">(.*?)</p>', html, re.DOTALL
+                r'data-testid="explorer-stop-meta"\s*>(.*?)</p>', html, re.DOTALL
             )
         ]
         assert "Stop · 46 min" in titles
@@ -1001,10 +1001,12 @@ class TestLegCards:
         )
         assert card is not None
         title = re.search(
-            r'data-testid="explorer-leg-title">(.*?)</span>', card.group(1), re.DOTALL
+            r'data-testid="explorer-leg-title"\s*>(.*?)</span>',
+            card.group(1),
+            re.DOTALL,
         )
         meta = re.search(
-            r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
+            r'data-testid="explorer-leg-meta"\s*>(.*?)</p>', card.group(1), re.DOTALL
         )
         assert title is not None and meta is not None
         assert " ".join(title.group(1).split()) == (
@@ -1044,10 +1046,12 @@ class TestLegCards:
         )
         assert card is not None
         title = re.search(
-            r'data-testid="explorer-leg-title">(.*?)</span>', card.group(1), re.DOTALL
+            r'data-testid="explorer-leg-title"\s*>(.*?)</span>',
+            card.group(1),
+            re.DOTALL,
         )
         meta = re.search(
-            r'data-testid="explorer-leg-meta">(.*?)</p>', card.group(1), re.DOTALL
+            r'data-testid="explorer-leg-meta"\s*>(.*?)</p>', card.group(1), re.DOTALL
         )
         assert title is not None and meta is not None
         assert " ".join(title.group(1).split()) == (
@@ -1077,7 +1081,9 @@ class TestLegCards:
             },
         )
 
-        meta = re.search(r'data-testid="explorer-leg-meta">(.*?)</p>', html, re.DOTALL)
+        meta = re.search(
+            r'data-testid="explorer-leg-meta"\s*>(.*?)</p>', html, re.DOTALL
+        )
         assert meta is not None
         assert _words(meta.group(1)) == "0.7 km"
 
@@ -1088,7 +1094,7 @@ class TestLegCards:
         html = _post(explorer, {"gpx": _file()}).content.decode()
 
         titles = re.findall(
-            r'data-testid="explorer-leg-title">\s*Leg \d+ · (\w+)', html
+            r'data-testid="explorer-leg-title"\s*>\s*Leg \d+ · (\w+)', html
         )
         assert titles and set(titles) <= {"Climb", "Descent"}
         strip = html.split("data-explorer-legs", 1)[1].split("explorer-profile")[0]
