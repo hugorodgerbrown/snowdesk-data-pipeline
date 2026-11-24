@@ -759,7 +759,7 @@ describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
     const rects = core.drawTimeline(svg, blocks, 1800);
     expect(rects).toHaveLength(3);
     expect(rects.map((r) => r.getAttribute('data-kind'))).toEqual(['lift', 'stop', 'descent']);
-    expect(rects[1].getAttribute('x')).toBe('333.3');
+    expect(rects[1].getAttribute('x')).toBe('333.33');
     expect(rects[1].getAttribute('height')).toBe('22');
     // Drawn again, it replaces its blocks and leaves the pattern alone.
     core.drawTimeline(svg, blocks, 1800);
@@ -823,6 +823,135 @@ describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
     expect(frames.at(-1)).toBe(0);
     playback.reset();
     expect(playback.playing()).toBe(false);
+  });
+});
+
+describe('Skip stops (Hugo, 24 Nov 2026)', () => {
+  // 600 s of lift, a 300 s stop, 900 s of descent: 1500 s moving in 1800.
+  const blocks = [
+    { kind: 'lift', start_s: 0, duration_s: 600, leg: 0 },
+    { kind: 'stop', start_s: 600, duration_s: 300, leg: null },
+    { kind: 'descent', start_s: 900, duration_s: 900, leg: 1 },
+  ];
+
+  it('lays the bar out by the clock with no stop width', () => {
+    const clock = core.timelineLayout(blocks, 1800, null);
+    [[0, 1000 / 3], [1000 / 3, 1000 / 6], [500, 500]].forEach(([x, w], i) => {
+      expect(clock[i].x).toBeCloseTo(x);
+      expect(clock[i].w).toBeCloseTo(w);
+    });
+  });
+
+  it('squeezes each stop to its width and shares the rest among the legs', () => {
+    const layout = core.timelineLayout(blocks, 1800, 10);
+    expect(layout[1].w).toBe(10);
+    expect(layout[0].w).toBeCloseTo((990 * 600) / 1500);
+    expect(layout[2].w).toBeCloseTo((990 * 900) / 1500);
+    expect(layout[2].x + layout[2].w).toBeCloseTo(1000);
+    expect(layout[1].x).toBeCloseTo(layout[0].w);
+  });
+
+  it('stays by the clock when the stops leave the legs no room, or there are no legs', () => {
+    expect(core.timelineLayout(blocks, 1800, 1000)).toEqual(core.timelineLayout(blocks, 1800, null));
+    const stopsOnly = [{ kind: 'stop', start_s: 0, duration_s: 60, leg: null }];
+    expect(core.timelineLayout(stopsOnly, 60, 4)[0].w).toBeCloseTo(1000);
+  });
+
+  it('works out a squeezed stop as about two pixels, gap included', () => {
+    expect(core.SQUEEZED_STOP_PX).toBe(2);
+    expect(core.squeezedStopWidth(500)).toBeCloseTo(4 + 1.5);
+    expect(core.squeezedStopWidth(0)).toBeCloseTo(2 + 1.5);
+  });
+
+  it('mixes two layouts for the animation', () => {
+    const a = [{ x: 0, w: 100 }];
+    const b = [{ x: 50, w: 10 }];
+    expect(core.mixLayout(a, b, 0)).toEqual(a);
+    expect(core.mixLayout(a, b, 1)).toEqual(b);
+    expect(core.mixLayout(a, b, 0.5)).toEqual([{ x: 25, w: 55 }]);
+  });
+
+  it('moves the drawn blocks to a layout, leaving the gap', () => {
+    document.body.innerHTML = '<svg viewBox="0 0 1000 30"></svg>';
+    const svg = document.querySelector('svg');
+    const rects = core.drawTimeline(svg, blocks, 1800);
+    core.placeTimeline(rects, core.timelineLayout(blocks, 1800, 10));
+    expect(rects[1].getAttribute('width')).toBe('8.50');
+    expect(Number(rects[2].getAttribute('x'))).toBeCloseTo(396 + 10, 1);
+  });
+
+  it('puts a second of the day on the bar in its block', () => {
+    const clock = core.timelineLayout(blocks, 1800, null);
+    expect(core.timelineX(clock, blocks, 900)).toBeCloseTo(500);
+    const squeezed = core.timelineLayout(blocks, 1800, 10);
+    // Halfway through the stop is halfway across its sliver.
+    expect(core.timelineX(squeezed, blocks, 750)).toBeCloseTo(396 + 5);
+    expect(core.timelineX(squeezed, blocks, 1800)).toBeCloseTo(1000);
+    expect(core.timelineX(squeezed, [], 10)).toBe(0);
+  });
+
+  it('moves a second in a stop on to the next leg, and leaves a leg alone', () => {
+    expect(core.skipStop(blocks, 300)).toBe(300);
+    expect(core.skipStop(blocks, 600)).toBe(900);
+    expect(core.skipStop(blocks, 899)).toBe(900);
+    expect(core.skipStop(blocks, 900)).toBe(900);
+    const twoStops = [
+      { kind: 'lift', start_s: 0, duration_s: 10 },
+      { kind: 'stop', start_s: 10, duration_s: 10 },
+      { kind: 'stop', start_s: 20, duration_s: 10 },
+      { kind: 'climb', start_s: 30, duration_s: 10 },
+    ];
+    expect(core.skipStop(twoStops, 12)).toBe(30);
+  });
+
+  it('counts the legs\' seconds only', () => {
+    expect(core.movingSeconds(blocks, 0)).toBe(0);
+    expect(core.movingSeconds(blocks, 750)).toBe(600);
+    expect(core.movingSeconds(blocks, 1800)).toBe(1500);
+  });
+
+  it('ticks the hours where the squeezed bar puts them, dropping crowded ones', () => {
+    const at = (offset) => offset / 27726;
+    expect(core.timelineTicks(37117, 27726, 1, at)).toEqual(core.timelineTicks(37117, 27726, 1));
+    // Every hour squeezed into the first twentieth: only the ends are left.
+    const crowded = core.timelineTicks(37117, 27726, 1, (offset) => offset / (27726 * 20));
+    expect(crowded.map((t) => t.label)).toEqual(['10:19', '18:01']);
+  });
+
+  it('draws the leader band\'s foot where the bar puts the leg', () => {
+    const band = core.leaderBand({ from: 10, to: 19 }, 1, blocks, 20, 1800, (t) => t / 3600);
+    expect(band.bottom).toEqual([0.25, 0.5]);
+  });
+
+  it('plays with a step of its own, and seeks', () => {
+    let queued = null;
+    const frames = [];
+    const playback = core.createPlayback({
+      totalS: 1800,
+      onFrame: (t) => frames.push(t),
+      step: (t, ms) => core.skipStop(blocks, t + ms),
+      raf: (cb) => {
+        queued = cb;
+        return 1;
+      },
+      cancel: () => {
+        queued = null;
+      },
+    });
+    const tick = (now) => {
+      const cb = queued;
+      queued = null;
+      cb(now);
+    };
+    playback.seek(500);
+    playback.play();
+    tick(0);
+    tick(150);
+    expect(frames).toEqual([500, 900]);
+    expect(playback.time()).toBe(900);
+    playback.seek(5000);
+    expect(playback.time()).toBe(1800);
+    playback.pause();
   });
 });
 

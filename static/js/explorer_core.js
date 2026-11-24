@@ -86,7 +86,15 @@
  *   elapsedLabel(seconds)        → "02h19m", time since the start beside Play
  *   clockLabel(clockS, offsetS)  → "12:38"
  *   timelineTicks(clockS, totalS, step) → the hour ticks under the timeline
- *   drawTimeline(svg, blocks, totalS)   → the timeline's blocks, drawn
+ *   drawTimeline(svg, blocks, totalS, layout) → the timeline's blocks, drawn
+ *   timelineLayout(blocks, totalS, stopW) → each block's x and width, by the
+ *                                  clock or with the stops squeezed
+ *   squeezedStopWidth(barPx)     → a squeezed stop's width, in viewBox units
+ *   mixLayout(from, to, f)       → a layout part way between two
+ *   placeTimeline(rects, layout) → moves the drawn blocks to a layout
+ *   timelineX(layout, blocks, t) → where a second of the day falls on the bar
+ *   skipStop(blocks, t)          → a second in a stop moved on to its end
+ *   movingSeconds(blocks, t)     → the legs' seconds up to a second of the day
  *   createPlayback(options)      → the day played in PLAY_MS
  *   nextMinLeg(current, step)    → the staff "Smallest leg" control's next value
  *   trimWindow(rows, blocks, startedAt, current, end) → the window left once
@@ -122,6 +130,16 @@
  * one piece; `keepWindow` turns that run into a window of time, and
  * `createTrim().cut` takes however many legs it drops off each end in one
  * step, so one Undo puts them all back.
+ *
+ * ## Skip stops (Hugo, 24 Nov 2026)
+ *
+ * The toggle beside Play squeezes every stop on the timeline to a sliver
+ * about SQUEEZED_STOP_PX wide and widens the legs to fill the bar
+ * (`timelineLayout` with a stop width), so the day without its stops shows
+ * before Play. The clock ticks follow the legs (`timelineTicks`' `at`).
+ * Play then runs the legs back to back (`skipStop`), the head crossing the
+ * bar in PLAY_MS as before, and the readout counts moving time
+ * (`movingSeconds`) to match the squeezed bar.
  */
 
 // @ts-check
@@ -890,10 +908,12 @@
    * @param {Array<{start_s: number, duration_s: number, leg: ?number}>} blocks
    * @param {number} sampleCount The profile's segments.
    * @param {number} totalS The day's length, seconds.
+   * @param {function(number): number} [at] Where a second of the day falls
+   *   on the bar, 0 to 1, as the timeline is laid out; by the clock if left out.
    * @returns {?{top: Array<number>, bottom: Array<number>}} Fractions of the
    *   width, 0 to 1; null with no leg, no blocks of it or no scale.
    */
-  function leaderBand(row, leg, blocks, sampleCount, totalS) {
+  function leaderBand(row, leg, blocks, sampleCount, totalS, at) {
     if (!row || !(sampleCount > 0) || !(totalS > 0)) return null;
     var mine = (blocks || []).filter(function (block) { return block.leg === leg; });
     if (!mine.length) return null;
@@ -903,7 +923,7 @@
     var clamp = function (n) { return Math.min(Math.max(n, 0), 1); };
     return {
       top: [clamp(row.from / sampleCount), clamp((row.to + 1) / sampleCount)],
-      bottom: [clamp(start / totalS), clamp(end / totalS)],
+      bottom: at ? [clamp(at(start)), clamp(at(end))] : [clamp(start / totalS), clamp(end / totalS)],
     };
   }
 
@@ -1009,43 +1029,178 @@
    * @param {number} clockS The start, in seconds past local midnight.
    * @param {number} totalS The day's length.
    * @param {number} stepH Hours between ticks: 1, or 2 when narrow.
-   * @returns {Array<{at: number, label: string}>} `at` is a share of the day, 0 to 1.
+   * @param {function(number): number} [at] Where a second after the start
+   *   falls on the bar, 0 to 1; by the clock if left out. With the stops
+   *   squeezed, a tick too close to the one before it is dropped too.
+   * @returns {Array<{at: number, label: string}>} `at` is a share of the bar, 0 to 1.
    */
-  function timelineTicks(clockS, totalS, stepH) {
+  function timelineTicks(clockS, totalS, stepH, at) {
     if (!(totalS > 0)) return [];
-    const clear = totalS * 0.06 * stepH;
+    const place = at || ((/** @type {number} */ offset) => offset / totalS);
+    const clear = 0.06 * stepH;
     const ticks = [{ at: 0, label: clockLabel(clockS, 0) }];
+    let last = 0;
     for (let h = Math.ceil(clockS / 3600); h * 3600 < clockS + totalS; h++) {
       if (h % stepH) continue;
       const offset = h * 3600 - clockS;
-      if (offset > clear && totalS - offset > clear) {
-        ticks.push({ at: offset / totalS, label: clockLabel(clockS, offset) });
+      const x = place(offset);
+      if (x > clear && 1 - x > clear && x - last >= clear) {
+        ticks.push({ at: x, label: clockLabel(clockS, offset) });
+        last = x;
       }
     }
     ticks.push({ at: 1, label: clockLabel(clockS, totalS) });
     return ticks;
   }
 
+  /** The gap between two blocks on the timeline, in its viewBox units. */
+  const BLOCK_GAP = 1.5;
+
+  /**
+   * A squeezed stop's drawn width, in pixels (Hugo, 24 Nov 2026: "down to
+   * a single pixel (ish)").
+   */
+  const SQUEEZED_STOP_PX = 2;
+
+  /**
+   * A squeezed stop's width in the timeline's 1000-wide viewBox, gap
+   * included, for a bar `barPx` wide on screen.
+   *
+   * @param {number} barPx The bar's width on screen.
+   * @returns {number} Viewbox units.
+   */
+  function squeezedStopWidth(barPx) {
+    return (SQUEEZED_STOP_PX * 1000) / (barPx > 0 ? barPx : 1000) + BLOCK_GAP;
+  }
+
+  /**
+   * Each block's place on the timeline, 0 to 1000. By the clock with no
+   * `stopW`; with one, every stop is `stopW` wide and the legs share the
+   * rest by their seconds (Skip stops). A day with no legs, or too many
+   * stops to fit, stays by the clock.
+   *
+   * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
+   * @param {number} totalS The day's length.
+   * @param {?number} [stopW] A squeezed stop's width, or null.
+   * @returns {Array<{x: number, w: number}>} In the blocks' order.
+   */
+  function timelineLayout(blocks, totalS, stopW) {
+    let moving = 0;
+    let stops = 0;
+    blocks.forEach((block) => {
+      if (block.kind === 'stop') stops++;
+      else moving += block.duration_s;
+    });
+    const width = stopW && stopW > 0 ? stopW : 0;
+    const room = 1000 - stops * width;
+    if (!width || !(moving > 0) || !(room > 0)) {
+      const scale = totalS > 0 ? 1000 / totalS : 0;
+      return blocks.map((block) => ({ x: block.start_s * scale, w: block.duration_s * scale }));
+    }
+    let x = 0;
+    return blocks.map((block) => {
+      const w = block.kind === 'stop' ? width : (block.duration_s * room) / moving;
+      const place = { x: x, w: w };
+      x += w;
+      return place;
+    });
+  }
+
+  /**
+   * A layout part way from one to another, for the squeeze's animation.
+   *
+   * @param {Array<{x: number, w: number}>} from
+   * @param {Array<{x: number, w: number}>} to
+   * @param {number} f 0 is `from`, 1 is `to`.
+   * @returns {Array<{x: number, w: number}>}
+   */
+  function mixLayout(from, to, f) {
+    return from.map((a, i) => ({ x: a.x + (to[i].x - a.x) * f, w: a.w + (to[i].w - a.w) * f }));
+  }
+
+  /**
+   * Move the drawn blocks to a layout, each a little narrower than its
+   * place so a gap shows between two.
+   *
+   * @param {Array<Element>} rects The blocks' rects, as `drawTimeline` drew them.
+   * @param {Array<{x: number, w: number}>} layout
+   */
+  function placeTimeline(rects, layout) {
+    rects.forEach((rect, i) => {
+      rect.setAttribute('x', layout[i].x.toFixed(2));
+      rect.setAttribute('width', Math.max(layout[i].w - BLOCK_GAP, 1.5).toFixed(2));
+    });
+  }
+
+  /**
+   * Where a second of the day falls on the bar, 0 to 1000, in a layout: in
+   * its block, at its share of the block's seconds.
+   *
+   * @param {Array<{x: number, w: number}>} layout
+   * @param {Array<{start_s: number, duration_s: number}>} blocks
+   * @param {number} t Seconds since the day's start.
+   * @returns {number}
+   */
+  function timelineX(layout, blocks, t) {
+    const i = blockAt(blocks, t);
+    if (i < 0) return 0;
+    const block = blocks[i];
+    const f = block.duration_s > 0 ? Math.min(Math.max((t - block.start_s) / block.duration_s, 0), 1) : 0;
+    return layout[i].x + f * layout[i].w;
+  }
+
+  /**
+   * A second of the day with the stops skipped: one inside a stop moves on
+   * to the stop's end, the next leg's start.
+   *
+   * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
+   * @param {number} t Seconds since the day's start.
+   * @returns {number}
+   */
+  function skipStop(blocks, t) {
+    let next = t;
+    for (let i = blockAt(blocks, next); i >= 0 && i < blocks.length; i++) {
+      const block = blocks[i];
+      const end = block.start_s + block.duration_s;
+      if (block.kind !== 'stop' || next >= end) break;
+      next = end;
+    }
+    return next;
+  }
+
+  /**
+   * The legs' seconds from the day's start up to `t`: the time the readout
+   * counts while the stops are skipped.
+   *
+   * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
+   * @param {number} t Seconds since the day's start.
+   * @returns {number}
+   */
+  function movingSeconds(blocks, t) {
+    return blocks.reduce((sum, block) => {
+      if (block.kind === 'stop') return sum;
+      return sum + Math.min(Math.max(t - block.start_s, 0), block.duration_s);
+    }, 0);
+  }
+
   /**
    * Draw the timeline's blocks into its SVG (a 1000-wide viewBox): a leg in
-   * its colour, a stop hatched (`.explorer-timeline-block`, main.css).
+   * its colour, a stop hatched (`.explorer-timeline-block`, main.css), at
+   * their places in `layout`, or by the clock.
    *
    * @param {Element} svg The `[data-explorer-timeline-bar]` element.
    * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
    * @param {number} totalS The day's length.
+   * @param {Array<{x: number, w: number}>} [layout] From `timelineLayout`.
    * @returns {Array<Element>} The block rects, in the blocks' order.
    */
-  function drawTimeline(svg, blocks, totalS) {
+  function drawTimeline(svg, blocks, totalS, layout) {
     const ns = 'http://www.w3.org/2000/svg';
     svg.querySelectorAll('[data-timeline-block]').forEach((el) => el.remove());
-    return blocks.map((block, i) => {
+    const rects = blocks.map((block, i) => {
       const rect = svg.ownerDocument.createElementNS(ns, 'rect');
-      const x = (block.start_s / totalS) * 1000;
-      const w = Math.max((block.duration_s / totalS) * 1000 - 1.5, 1.5);
       const stop = block.kind === 'stop';
-      rect.setAttribute('x', x.toFixed(1));
       rect.setAttribute('y', stop ? '4' : '0');
-      rect.setAttribute('width', w.toFixed(1));
       rect.setAttribute('height', stop ? '22' : '30');
       rect.setAttribute('rx', '2');
       rect.setAttribute('class', 'explorer-timeline-block');
@@ -1054,22 +1209,30 @@
       svg.appendChild(rect);
       return rect;
     });
+    placeTimeline(rects, layout || timelineLayout(blocks, totalS, null));
+    return rects;
   }
 
   /**
    * The day played back, `totalS` seconds in `playMs` milliseconds, one
    * frame at a time. Play from the end starts again; the end pauses.
    *
+   * `step`, if given, works out each frame's second from the last one and
+   * the milliseconds between them, in place of the even `totalS / playMs`:
+   * Skip stops paces the legs alone and jumps each stop.
+   *
    * @param {{totalS: number, playMs?: number, onFrame: function(number): void,
    *   onState?: function(boolean): void, raf?: function(FrameRequestCallback): number,
-   *   cancel?: function(number): void}} options
+   *   cancel?: function(number): void, step?: function(number, number): number}} options
    * @returns {{play: function(): void, pause: function(): void, toggle: function(): void,
-   *   playing: function(): boolean, reset: function(): void}}
+   *   playing: function(): boolean, reset: function(): void, time: function(): number,
+   *   seek: function(number): void}}
    */
   function createPlayback(options) {
     const raf = options.raf || ((cb) => requestAnimationFrame(cb));
     const cancel = options.cancel || ((id) => cancelAnimationFrame(id));
     const rate = options.totalS / (options.playMs || PLAY_MS);
+    const step = options.step || ((/** @type {number} */ at, /** @type {number} */ ms) => at + ms * rate);
     let t = 0;
     let playing = false;
     /** @type {?number} */
@@ -1078,7 +1241,7 @@
     /** @param {number} now */
     function frame(now) {
       if (!playing) return;
-      if (last !== null) t = Math.min(t + (now - last) * rate, options.totalS);
+      t = Math.min(step(t, last === null ? 0 : now - last), options.totalS);
       last = now;
       options.onFrame(t);
       if (t >= options.totalS) {
@@ -1114,6 +1277,13 @@
       reset() {
         pause();
         t = 0;
+      },
+      time() {
+        return t;
+      },
+      /** @param {number} at */
+      seek(at) {
+        t = Math.min(Math.max(at, 0), options.totalS);
       },
     };
   }
@@ -1437,6 +1607,14 @@
     clockLabel: clockLabel,
     timelineTicks: timelineTicks,
     drawTimeline: drawTimeline,
+    SQUEEZED_STOP_PX: SQUEEZED_STOP_PX,
+    squeezedStopWidth: squeezedStopWidth,
+    timelineLayout: timelineLayout,
+    mixLayout: mixLayout,
+    placeTimeline: placeTimeline,
+    timelineX: timelineX,
+    skipStop: skipStop,
+    movingSeconds: movingSeconds,
     createPlayback: createPlayback,
     MIN_LEG_MAX_M: MIN_LEG_MAX_M,
     nextMinLeg: nextMinLeg,
