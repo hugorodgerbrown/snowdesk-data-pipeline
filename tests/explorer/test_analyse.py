@@ -232,6 +232,7 @@ class TestDayBreakdown:
         assert {row["kind"] for row in analysis.breakdown} <= {"climb", "descent"}
         assert all(row["duration_s"] is None for row in analysis.breakdown)
         assert analysis.started_at is None
+        assert analysis.payload["started_at"] is None
 
     def test_the_legs_are_numbered_through_the_day(self, verbier_gpx: bytes) -> None:
         """One count, whatever the kind: Leg 1, Leg 2, Leg 3."""
@@ -285,6 +286,12 @@ class TestDayBreakdown:
 
         assert analysis.started_at is not None
         assert analysis.started_at.date().isoformat() == "2026-03-13"
+
+    def test_the_payload_carries_the_start_in_utc(self, verbier_gpx: bytes) -> None:
+        """SNOW-1560: what the timeline counts from, for the page's trim."""
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert analysis.payload["started_at"] == "2026-03-13T09:18:37+00:00"
 
     def test_the_key_sums_each_kind_of_leg(self, verbier_gpx: bytes) -> None:
         """Lifts, climbs then descents: count, height and the day's speed."""

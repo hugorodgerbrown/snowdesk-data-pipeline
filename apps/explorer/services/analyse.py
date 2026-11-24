@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -89,7 +89,8 @@ class Analysis:
         payload: What the page's ``json_script`` carries for the map and
             the profile: ``route`` (a LineString Feature), ``bounds``,
             ``max_bounds``, ``outside_supported_area``, and (SNOW-1545)
-            ``timed`` and ``breakdown``, the rows.
+            ``timed`` and ``breakdown``, the rows, and (SNOW-1560)
+            ``started_at``, the recording's start in ISO UTC or None.
         timed: SNOW-1545 — whether the file carried times, so lifts,
             stops, moving time and speeds could be read.
         breakdown: The day's rows (``track.day_breakdown``), each with
@@ -433,6 +434,9 @@ def analyse_gpx(raw: bytes, min_leg_height_m: float | None = None) -> Analysis:
             "timed": summary is not None,
             "breakdown": [_wire_row(row) for row in rows],
             "timeline": _timeline_wire(blocks, parsed.started_at),
+            # SNOW-1560: the instant the timeline's seconds count from, so
+            # the page can turn a leg's blocks into a window to trim to.
+            "started_at": _iso_utc(parsed.started_at),
         },
         timed=summary is not None,
         breakdown=tuple(rows),
@@ -440,6 +444,19 @@ def analyse_gpx(raw: bytes, min_leg_height_m: float | None = None) -> Analysis:
         started_at=parsed.started_at,
         timeline=tuple(blocks),
     )
+
+
+def _iso_utc(moment: datetime | None) -> str | None:
+    """Return an instant as an ISO 8601 string in UTC, or None.
+
+    Args:
+        moment: An aware datetime, or None for an untimed file.
+
+    Returns:
+        ``"2026-03-13T09:18:37+00:00"``, or None.
+
+    """
+    return None if moment is None else moment.astimezone(UTC).isoformat()
 
 
 def _timeline_wire(
