@@ -95,6 +95,8 @@
  *   timelineX(layout, blocks, t) → where a second of the day falls on the bar
  *   skipStop(blocks, t)          → a second in a stop moved on to its end
  *   movingSeconds(blocks, t)     → the legs' seconds up to a second of the day
+ *   clockAtMoving(blocks, m)     → the second of the day at a moving time
+ *   lastLegEnd(blocks)           → where the day's last leg ends
  *   createPlayback(options)      → the day played in PLAY_MS
  *   nextMinLeg(current, step)    → the staff "Smallest leg" control's next value
  *   trimWindow(rows, blocks, startedAt, current, end) → the window left once
@@ -1184,6 +1186,40 @@
   }
 
   /**
+   * The second of the day at which the legs have run `moving` seconds: in
+   * the leg that holds it, so a moving time at a stop's start falls at the
+   * next leg's start. Null once the legs are done.
+   *
+   * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
+   * @param {number} moving The legs' seconds since the day's start.
+   * @returns {?number}
+   */
+  function clockAtMoving(blocks, moving) {
+    let sum = 0;
+    for (const block of blocks) {
+      if (block.kind === 'stop') continue;
+      if (moving < sum + block.duration_s) return block.start_s + Math.max(moving - sum, 0);
+      sum += block.duration_s;
+    }
+    return null;
+  }
+
+  /**
+   * Where the day's last leg ends, in seconds since its start: the end of
+   * Play with the stops skipped, ahead of any stop the day ends in.
+   *
+   * @param {Array<{kind: string, start_s: number, duration_s: number}>} blocks
+   * @returns {number} 0 with no legs.
+   */
+  function lastLegEnd(blocks) {
+    let end = 0;
+    blocks.forEach((block) => {
+      if (block.kind !== 'stop') end = Math.max(end, block.start_s + block.duration_s);
+    });
+    return end;
+  }
+
+  /**
    * Draw the timeline's blocks into its SVG (a 1000-wide viewBox): a leg in
    * its colour, a stop hatched (`.explorer-timeline-block`, main.css), at
    * their places in `layout`, or by the clock.
@@ -1615,6 +1651,8 @@
     timelineX: timelineX,
     skipStop: skipStop,
     movingSeconds: movingSeconds,
+    clockAtMoving: clockAtMoving,
+    lastLegEnd: lastLegEnd,
     createPlayback: createPlayback,
     MIN_LEG_MAX_M: MIN_LEG_MAX_M,
     nextMinLeg: nextMinLeg,

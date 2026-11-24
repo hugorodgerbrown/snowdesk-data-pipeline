@@ -904,6 +904,22 @@ describe('Skip stops (Hugo, 24 Nov 2026)', () => {
     expect(core.skipStop(twoStops, 12)).toBe(30);
   });
 
+  it('maps a moving time back to the clock, past the stops', () => {
+    expect(core.clockAtMoving(blocks, 0)).toBe(0);
+    // 500 s in, 150 more: across the stop, and the remainder is kept.
+    expect(core.clockAtMoving(blocks, core.movingSeconds(blocks, 500) + 150)).toBe(950);
+    // At the stop's start it is the next leg's start.
+    expect(core.clockAtMoving(blocks, 600)).toBe(900);
+    expect(core.clockAtMoving(blocks, 1500)).toBeNull();
+  });
+
+  it('finds the last leg\'s end, ahead of a stop the day ends in', () => {
+    expect(core.lastLegEnd(blocks)).toBe(1800);
+    const endsStopped = blocks.concat([{ kind: 'stop', start_s: 1800, duration_s: 600 }]);
+    expect(core.lastLegEnd(endsStopped)).toBe(1800);
+    expect(core.lastLegEnd([])).toBe(0);
+  });
+
   it('counts the legs\' seconds only', () => {
     expect(core.movingSeconds(blocks, 0)).toBe(0);
     expect(core.movingSeconds(blocks, 750)).toBe(600);

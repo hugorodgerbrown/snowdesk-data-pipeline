@@ -491,6 +491,7 @@
     var byClock = core.timelineLayout(blocks, tl.total_s, null);
     var squeezed = core.timelineLayout(blocks, tl.total_s, core.squeezedStopWidth(barPx));
     var movingS = core.movingSeconds(blocks, tl.total_s);
+    var lastLegEnd = core.lastLegEnd(blocks);
     var squeeze = skipStops ? 1 : 0;
     var layout = core.mixLayout(byClock, squeezed, squeeze);
     var rects = core.drawTimeline(svg, blocks, tl.total_s, layout);
@@ -577,11 +578,14 @@
       // legs' seconds fill it and each stop is jumped.
       step: function (t, ms) {
         if (!skipStops) return t + (ms * tl.total_s) / core.PLAY_MS;
-        return core.skipStop(blocks, core.skipStop(blocks, t) + (ms * movingS) / core.PLAY_MS);
+        // By moving time, so a frame that crosses a stop keeps its share.
+        var at = core.clockAtMoving(blocks, core.movingSeconds(blocks, t) + (ms * movingS) / core.PLAY_MS);
+        return at === null ? tl.total_s : at;
       },
       onFrame: function (t) {
         showAt(t);
-        hooks.onFrame(t);
+        // A day that ends in a stop ends, skipping, on its last leg.
+        hooks.onFrame(skipStops ? Math.min(t, lastLegEnd) : t);
       },
       onState: function (playing) {
         if (button) button.textContent = playing ? STRINGS.pause : STRINGS.play;
@@ -604,7 +608,7 @@
         // Paused in a stop, or Play on one: on to the next leg.
         if (next !== t) {
           playback.seek(next);
-          if (head && head.getAttribute('visibility') === 'visible') hooks.onFrame(next);
+          if (head && head.getAttribute('visibility') === 'visible') hooks.onFrame(Math.min(next, lastLegEnd));
         }
       }
       if (head && head.getAttribute('visibility') === 'visible') showAt(playback.time());
