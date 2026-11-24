@@ -400,9 +400,22 @@ describe('the day on the map (SNOW-1545)', () => {
     expect(ids).not.toContain(core.ROUTE_PREFIX + '-transitions');
     expect(ids).not.toContain(core.ROUTE_PREFIX + '-transition-labels');
     expect(ids).toContain(core.ROUTE_PREFIX + '-endpoints');
-    // The highlight is drawn over the route, and the playhead's mark over it.
-    expect(ids.at(-2)).toBe(core.HIGHLIGHT_SOURCE);
-    expect(ids.at(-1)).toBe(core.MARK_SOURCE);
+    // The highlight is drawn over the route on its white edge, and the
+    // playhead's mark over both.
+    expect(ids.slice(-3)).toEqual([core.HIGHLIGHT_HALO, core.HIGHLIGHT_SOURCE, core.MARK_SOURCE]);
+  });
+
+  it('draws the selected leg in its own kind\'s colour, with no ink over it', () => {
+    const map = recordingMap();
+    core.installRoute(map, recordedFeature());
+
+    const highlight = map.layers.find((layer) => layer.id === core.HIGHLIGHT_SOURCE);
+    const colour = highlight.paint['line-color'];
+    expect(colour.slice(0, 2)).toEqual(['match', ['get', 'kind']]);
+    expect(colour).toContain(core.LEG_COLOURS.lift);
+    expect(colour).toContain(core.LEG_COLOURS.climb);
+    expect(colour.at(-1)).toBe(core.LEG_COLOURS.descent);
+    expect(highlight.paint['line-opacity']).toBeUndefined();
   });
 
   it('highlights a leg\'s stretch of the line', () => {
@@ -1032,5 +1045,79 @@ describe('movesFocus', () => {
     expect(core.movesFocus(key({ key: 'Meta', metaKey: true }))).toBe(false);
     expect(core.movesFocus(key({ key: 'c', ctrlKey: true }))).toBe(false);
     expect(core.movesFocus(key({ key: 'a' }))).toBe(false);
+  });
+});
+
+describe('fading the route under a selection (Hugo, 24 Nov 2026)', () => {
+  /** A map holding a few of the route's layers, and the selection's own. */
+  function styledMap() {
+    const paint = {
+      'explorer-route-leg-casing': { 'line-opacity': 0.55 },
+      'explorer-route-leg-descent': { 'line-opacity': ['step', ['zoom'], 1, 13, ['case', ['==', ['get', 'sampled'], true], 0, 1]] },
+      'explorer-route-lift-stations': { 'circle-opacity': undefined, 'circle-stroke-opacity': 0.8 },
+      'explorer-route-endpoints': {},
+      [core.HIGHLIGHT_HALO]: { 'line-opacity': 1 },
+      [core.HIGHLIGHT_SOURCE]: { 'line-opacity': 1 },
+      [core.MARK_SOURCE]: { 'circle-opacity': 1 },
+      'basemap-roads': { 'line-opacity': 1 },
+    };
+    const types = { 'explorer-route-lift-stations': 'circle', 'explorer-route-endpoints': 'symbol', [core.MARK_SOURCE]: 'circle' };
+    return {
+      paint,
+      getStyle: () => ({ layers: Object.keys(paint).map((id) => ({ id, type: types[id] || 'line' })) }),
+      getLayer: (id) => (id in paint ? { id } : undefined),
+      getPaintProperty: (id, property) => paint[id][property],
+      setPaintProperty: vi.fn((id, property, value) => { paint[id][property] = value; }),
+    };
+  }
+
+  it('scales a number, an unset default and the outputs of a zoom step', () => {
+    expect(core.scaledOpacity(0.5, 0.3)).toBeCloseTo(0.15);
+    expect(core.scaledOpacity(undefined, 0.3)).toBe(0.3);
+    expect(core.scaledOpacity(['step', ['zoom'], 1, 13, ['case', ['get', 'sampled'], 0, 1]], 0.5))
+      .toEqual(['step', ['zoom'], 0.5, 13, ['case', ['get', 'sampled'], 0, 0.5]]);
+    expect(core.scaledOpacity(['interpolate', ['linear'], ['zoom'], 6, 1, 12, 0.5], 0.5))
+      .toEqual(['interpolate', ['linear'], ['zoom'], 6, 0.5, 12, 0.25]);
+  });
+
+  it('fades the route\'s lines and stations, never the selection or the basemap', () => {
+    const map = styledMap();
+
+    core.fadeRoute(map, true);
+
+    expect(map.paint['explorer-route-leg-casing']['line-opacity']).toBeCloseTo(0.55 * core.FADE_OPACITY);
+    expect(map.paint['explorer-route-leg-descent']['line-opacity'][2]).toBe(core.FADE_OPACITY);
+    expect(map.paint['explorer-route-lift-stations']['circle-opacity']).toBe(core.FADE_OPACITY);
+    expect(map.paint[core.HIGHLIGHT_SOURCE]['line-opacity']).toBe(1);
+    expect(map.paint[core.HIGHLIGHT_HALO]['line-opacity']).toBe(1);
+    expect(map.paint[core.MARK_SOURCE]['circle-opacity']).toBe(1);
+    expect(map.paint['basemap-roads']['line-opacity']).toBe(1);
+  });
+
+  it('fades once however often a leg is picked, and puts every opacity back on clear', () => {
+    const map = styledMap();
+    const before = JSON.parse(JSON.stringify(map.paint));
+
+    core.fadeRoute(map, true);
+    core.fadeRoute(map, true);
+    core.fadeRoute(map, false);
+
+    expect(map.paint['explorer-route-leg-casing']['line-opacity']).toBe(0.55);
+    expect(map.paint['explorer-route-leg-descent']).toEqual(before['explorer-route-leg-descent']);
+    expect(map.paint['explorer-route-lift-stations']['circle-opacity']).toBeUndefined();
+    core.fadeRoute(map, false);
+    expect(map.setPaintProperty).toHaveBeenCalledTimes(8);
+  });
+
+  it('fades the route when a leg is highlighted and restores it when cleared', () => {
+    const map = styledMap();
+    const source = { setData: vi.fn() };
+    map.getSource = (id) => (id === core.HIGHLIGHT_SOURCE ? source : null);
+
+    core.highlightRow(map, null, recordedFeature(), recordedRows()[1]);
+    expect(map.paint['explorer-route-leg-casing']['line-opacity']).toBeCloseTo(0.55 * core.FADE_OPACITY);
+
+    core.highlightRow(map, null, recordedFeature(), null);
+    expect(map.paint['explorer-route-leg-casing']['line-opacity']).toBe(0.55);
   });
 });
