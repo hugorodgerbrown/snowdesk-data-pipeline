@@ -204,6 +204,7 @@ class TestLanding:
 
         assert 'id="explorer-strings-template"' in html
         assert 'data-string="drop-over"' in html
+        assert 'data-string="start-again-confirm"' in html
         assert 'id="route-profile-strings-template"' in html
 
     def test_loads_htmx_and_the_explorer_modules(self, explorer: Client) -> None:
@@ -906,11 +907,11 @@ class TestTimeline:
 
         assert 'data-testid="explorer-timeline"' in html
         assert 'data-action="play"' in html
-        elapsed = re.search(
-            r'data-testid="explorer-elapsed"[^>]*>(.*?)<', html, re.DOTALL
-        )
+        elapsed = re.search(r'data-testid="explorer-elapsed"[^>]*>(.*?)<', html)
         assert elapsed is not None
-        assert " ".join(elapsed.group(1).split()) == "0:00 / 7:42"
+        total_s = payload["timeline"]["total_s"]
+        assert total_s // 60 == 7 * 60 + 42
+        assert elapsed.group(1) == (f"00:00:00 / 07:42:{total_s % 60:02d}")
         stops = [
             i
             for i, b in enumerate(payload["timeline"]["blocks"])

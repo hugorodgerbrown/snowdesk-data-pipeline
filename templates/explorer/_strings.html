@@ -17,6 +17,7 @@ Keys:
     legs-keys   : the profile's name for the keyboard, which steps leg by leg.
     play        : the timeline's button, paused.
     pause       : the timeline's button, playing.
+    start-again-confirm : the browser dialog Start again asks with first.
 
 The 3D view's lines (SNOW-1543) are a second template,
 explorer-3d-strings-template, read by static/js/explorer_3d.js through
@@ -42,6 +43,9 @@ map-view-strings-template), so the translations are shared:
     <span data-string="legs-keys">{% trans "Elevation profile. Use the arrow keys to move from leg to leg." %}</span>
     <span data-string="play">{% trans "Play" %}</span>
     <span data-string="pause">{% trans "Pause" %}</span>
+    <span
+        data-string="start-again-confirm"
+    >{% trans "Start again? This removes your GPX file from the page, along with any legs you have trimmed. The file on your device is not affected." %}</span>
 </template>
 <template id="explorer-3d-strings-template">
     <span data-string="why-zoom">{% trans "Zoom in to see 3D" %}</span>

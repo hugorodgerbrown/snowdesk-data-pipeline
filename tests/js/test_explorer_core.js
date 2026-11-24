@@ -705,9 +705,11 @@ describe('the timeline and Play (Hugo, 23 Nov 2026)', () => {
     expect(core.markData(null).features).toHaveLength(0);
   });
 
-  it('reads elapsed time beside Play and clock time on the ticks', () => {
-    expect(core.elapsedLabel(0)).toBe('0:00');
-    expect(core.elapsedLabel(8340)).toBe('2:19');
+  it('reads elapsed time as HH:MM:SS beside Play, and clock time on the ticks', () => {
+    expect(core.elapsedLabel(0)).toBe('00:00:00');
+    expect(core.elapsedLabel(8340.6)).toBe('02:19:00');
+    expect(core.elapsedLabel(16427)).toBe('04:33:47');
+    expect(core.elapsedLabel(-3)).toBe('00:00:00');
     expect(core.clockLabel(37117, 0)).toBe('10:19');
     expect(core.clockLabel(37117, 27726)).toBe('18:01');
   });
@@ -987,5 +989,29 @@ describe('trimming the first or last leg (SNOW-1560)', () => {
     trim.remove(core.trimWindow(rows, blocks, START, null, 'start'), 'start');
     input.dispatchEvent(new Event('change', { bubbles: true }));
     expect(trim.isTrimmed()).toBe(true);
+  });
+});
+
+describe('confirmStartAgain', () => {
+  const core = self.pwaExplorerCore;
+
+  it("asks with the browser's dialog and follows the answer", () => {
+    const ask = vi.spyOn(self, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    expect(core.confirmStartAgain('Start again?')).toBe(false);
+    expect(core.confirmStartAgain('Start again?')).toBe(true);
+    expect(ask).toHaveBeenCalledWith('Start again?');
+
+    ask.mockRestore();
+  });
+
+  it('goes ahead where the browser has no dialog', () => {
+    const saved = self.confirm;
+    self.confirm = undefined;
+    try {
+      expect(core.confirmStartAgain('Start again?')).toBe(true);
+    } finally {
+      self.confirm = saved;
+    }
   });
 });

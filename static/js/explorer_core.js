@@ -77,7 +77,7 @@
  *   positionAt(block, t)         → where on the profile and the line it is
  *   pointOnLine(coordinates, v)  → the [lon, lat] at a fractional vertex
  *   markData(point)              → the map's playhead or stop mark
- *   elapsedLabel(seconds)        → "2:19"
+ *   elapsedLabel(seconds)        → "02:19:05", time since the start beside Play
  *   clockLabel(clockS, offsetS)  → "12:38"
  *   timelineTicks(clockS, totalS, step) → the hour ticks under the timeline
  *   drawTimeline(svg, blocks, totalS)   → the timeline's blocks, drawn
@@ -87,6 +87,7 @@
  *                                  the first or last leg goes (SNOW-1560)
  *   createTrim(fields)           → the trim's state, its Undo and its fields
  *   bindFreshFile(input, onFresh) → tells a newly chosen file from a re-post
+ *   confirmStartAgain(message)   → whether the visitor confirms Start again
  *
  * ## Trimming the first or last leg (SNOW-1560)
  *
@@ -826,14 +827,16 @@
   }
 
   /**
-   * Time since the day's start, as the readout beside Play shows it.
+   * Time since the day's start, as the readout beside Play shows it: a
+   * stopwatch in clock format, to the second (Hugo, 24 Nov 2026).
    *
    * @param {number} seconds
-   * @returns {string} "h:mm".
+   * @returns {string} "HH:MM:SS".
    */
   function elapsedLabel(seconds) {
-    const minutes = Math.floor(Math.max(seconds, 0) / 60);
-    return Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0');
+    const total = Math.floor(Math.max(seconds, 0));
+    const pad = (n) => String(n).padStart(2, '0');
+    return pad(Math.floor(total / 3600)) + ':' + pad(Math.floor(total / 60) % 60) + ':' + pad(total % 60);
   }
 
   /**
@@ -1142,6 +1145,20 @@
     };
   }
 
+  /**
+   * Ask, with the browser's own dialog, before Start again clears the
+   * day (Hugo, 24 Nov 2026): it throws away the file on the page and any
+   * trim, which only the visitor's copy can bring back.
+   *
+   * @param {string} message The dialog's text.
+   * @returns {boolean} True to go ahead; also true where the browser has
+   *   no `confirm` to ask with.
+   */
+  function confirmStartAgain(message) {
+    if (typeof self.confirm !== 'function') return true;
+    return self.confirm(message);
+  }
+
   self.pwaExplorerCore = Object.freeze({
     ROUTE_PREFIX: ROUTE_PREFIX,
     MAP_PICK_TOLERANCE_PX: MAP_PICK_TOLERANCE_PX,
@@ -1190,5 +1207,6 @@
     trimWindow: trimWindow,
     createTrim: createTrim,
     bindFreshFile: bindFreshFile,
+    confirmStartAgain: confirmStartAgain,
   });
 })();
