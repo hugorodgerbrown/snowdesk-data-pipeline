@@ -2273,15 +2273,18 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="explorer-leg-card",
         label="GPX Explorer leg card",
         description=(
-            "One leg of the day, under the profile while it is selected "
-            "(Hugo's mockup, 23 Nov 2026): 'Leg 1 · Descent · 466 m', '2.7 km · "
-            "6 min · 27 km/h', with a × that clears it. Each lift, climb and "
-            "descent gets one, rendered hidden; static/js/explorer.js shows "
-            "the selected one. A climb's and a descent's time is its moving "
-            "time, a lift's its ride. The swatch is the leg's colour on the "
-            "map and the profile. On a recorded day of two legs or more "
-            "(SNOW-1560) the first and last legs carry 'Remove from the "
-            "route', and a middle leg says only the ends can go."
+            "One leg of the day, on one line between the map and the profile "
+            "while it is selected (Hugo, 24 Nov 2026): 'Leg 1 · Descent · "
+            "466 m · 2.7 km · 6 min', with a × that clears it on a desktop. "
+            "On a phone a chevron opens a second line with the speed. Each "
+            "lift, climb and descent gets one, rendered hidden; "
+            "static/js/explorer.js shows the selected one. A climb's and a "
+            "descent's time is its moving time, a lift's its ride. The "
+            "swatch is the leg's colour on the map and the profile. On a "
+            "recorded day of two legs or more a ⋯ menu holds the edits: the "
+            "first or last leg's 'Delete this leg' and 'Delete all other "
+            "legs', a middle leg's 'Delete previous legs' and 'Delete "
+            "subsequent legs'."
         ),
         kind="components",
         partial="explorer/partials/_leg_card.html",
@@ -2292,9 +2295,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="explorer-stop-card",
         label="GPX Explorer stop card",
         description=(
-            "One stop of the day, under the profile while it is selected from "
-            "the timeline or reached by Play (Hugo, 23 Nov 2026): 'Stop · 46 "
-            "min', '17:10 to 17:56', on the Alps' clock, with a × that clears "
+            "One stop of the day, on one line between the map and the profile "
+            "while it is selected from the timeline or reached by Play (Hugo, "
+            "24 Nov 2026): 'Stop · 46 min · 17:10 to 17:56', on the Alps' "
+            "clock, with a × that clears "
             "it. Rendered hidden, one per stop, as the leg cards are."
         ),
         kind="components",
