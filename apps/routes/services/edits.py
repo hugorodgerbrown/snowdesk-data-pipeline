@@ -69,6 +69,18 @@ figures re-derived from them:
 before thinning, and the kept points are not that file's. The original
 keeps it, and a Restore puts it back.
 
+## A tour is edited as a route is (SNOW-1562)
+
+A tour is a ``Trip`` carrying a Route's recorded fields under the same
+names (``track_render.Recording``), so the cut and the Restore are the
+same for it. ``edit_recording`` and ``restore_recording`` take the model
+and a primary key the caller has already authorised; ``edit_route`` and
+``restore_route`` are the owner-scoped Route entry points over them, and
+``apps.trips`` holds the organiser-scoped tour ones. A Trip stores its
+``duration`` rather than deriving it, so its cut writes that too. The
+terrain walk is enqueued through the function the caller passes, because
+this app may not import the trips app's sampler.
+
 ## Locking
 
 The row is read and written under ``select_for_update`` inside one
@@ -82,17 +94,22 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from django.db import transaction
+from django.db import models, transaction
 
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
-from apps.routes.services.track_render import interim_render, lift_ranges_of
+from apps.routes.services.track_render import (
+    Recording,
+    interim_render,
+    lift_ranges_of,
+)
 from track.render import build_track_render, is_current
 from track.terrain_heights import climb_totals, has_terrain_heights, terrain_points
 from track.timing import strip_time
@@ -128,14 +145,14 @@ class EditResult:
     """What an edit or a Restore did.
 
     Attributes:
-        route: The route, as written.
+        route: The route (or tour, SNOW-1562), as written.
         previous_kept: The window it was before, ``[from_m, to_m]`` in
             metres along the original's points — what Undo sends back as
             ``kept``.
 
     """
 
-    route: Route
+    route: Any
     previous_kept: list[float]
 
 
@@ -164,7 +181,7 @@ def _bounds(points: list[list[Any]]) -> list[float]:
     return [min(longitudes), min(latitudes), max(longitudes), max(latitudes)]
 
 
-def snapshot(route: Route) -> dict[str, Any]:
+def snapshot(route: Recording) -> dict[str, Any]:
     """Return the ``Route.original`` a first edit writes for ``route``.
 
     Every field an edit rewrites, as it is now, plus the length of the
@@ -200,7 +217,7 @@ def snapshot(route: Route) -> dict[str, Any]:
     }
 
 
-def kept_window(route: Route) -> list[float]:
+def kept_window(route: Recording) -> list[float]:
     """Return the stretch of its original a route now is, in metres.
 
     Args:
@@ -216,7 +233,7 @@ def kept_window(route: Route) -> list[float]:
     return [0.0, line_length_m(route.points)]
 
 
-def is_trimmed(route: Route) -> bool:
+def is_trimmed(route: Recording) -> bool:
     """Return whether a route is now less than its original.
 
     An edited route restored to the whole line keeps its ``original``
@@ -257,7 +274,7 @@ def _finite(value: Any) -> float:
 
 
 def requested_window(
-    route: Route,
+    route: Recording,
     original: dict[str, Any],
     *,
     side: str | None = None,
@@ -317,7 +334,7 @@ def _is_whole(window: list[float], length_m: float) -> bool:
 
 
 def _interim(
-    route: Route,
+    route: Recording,
     original: dict[str, Any],
     window: list[float],
     lifts: list[dict[str, Any]] | None = None,
@@ -367,7 +384,7 @@ def _interim(
 
 
 def _cut_fields(
-    route: Route, original: dict[str, Any], window: list[float]
+    route: Recording, original: dict[str, Any], window: list[float]
 ) -> dict[str, Any]:
     """Return the field values a cut to ``window`` writes.
 
@@ -460,17 +477,136 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _write(route: Route, fields: dict[str, Any]) -> None:
-    """Write ``fields`` onto ``route`` and save exactly those columns."""
+def _write(route: models.Model, fields: dict[str, Any]) -> None:
+    """Write ``fields`` onto ``route`` and save exactly those columns.
+
+    A Route derives its ``duration`` from the two timestamps; a Trip
+    stores one (SNOW-995), so a tour's is written beside them (SNOW-1562).
+    """
+    if not isinstance(route, Route) and "started_at" in fields:
+        started, finished = fields["started_at"], fields["finished_at"]
+        fields = {
+            **fields,
+            "duration": finished - started if started and finished else None,
+        }
     for name, value in fields.items():
         setattr(route, name, value)
     route.save(update_fields=[*fields, "updated_at"])
 
 
-def _needs_walk(route: Route) -> bool:
+def _needs_walk(route: Recording) -> bool:
     """Return whether a written route's terrain must be walked again."""
     samples = route.slope_samples
     return not (isinstance(samples, dict) and "heights" in samples)
+
+
+def edit_recording(
+    model: type[models.Model],
+    pk: Any,
+    *,
+    enqueue_walk: Callable[[Any], None],
+    side: str | None = None,
+    cut_m: Any = None,
+    kept: Any = None,
+) -> EditResult:
+    """Cut one recording — a Route or a tour — to the window an edit asks for.
+
+    The caller has authorised ``pk`` already (SNOW-1562): ``edit_route``
+    scopes it to the route's owner, and a tour's edit to its organiser.
+
+    Args:
+        model: ``Route`` or ``Trip``.
+        pk: The row's primary key.
+        enqueue_walk: Queues the kept line's terrain walk, after the
+            commit: the model's own sampler.
+        side: ``"start"`` or ``"end"``, with ``cut_m``.
+        cut_m: Where the cut falls, metres along the line as it is now.
+        kept: ``[from_m, to_m]`` along the original, instead of the two.
+
+    Returns:
+        The ``EditResult``. A window that is the whole original restores
+        it, as Restore does: the live fields come back from ``original``,
+        which is kept, with ``kept`` set to the whole line.
+
+    Raises:
+        model.DoesNotExist: When there is no such row.
+        RouteEditError: When the edit cannot be made.
+
+    """
+    with transaction.atomic():
+        route = model._default_manager.select_for_update().get(pk=pk)
+        previous = kept_window(route)  # type: ignore[arg-type]
+        original = route.original or snapshot(route)  # type: ignore[attr-defined, arg-type]
+        window = requested_window(
+            route,  # type: ignore[arg-type]
+            original,
+            side=side,
+            cut_m=cut_m,
+            kept=kept,
+        )
+        if _is_whole(window, float(original["length_m"])):
+            if route.original is None:  # type: ignore[attr-defined]
+                raise RouteEditError("the edit removes nothing")
+            fields = _restored_fields(original)
+        else:
+            try:
+                fields = _cut_fields(route, original, window)  # type: ignore[arg-type]
+            except TrimError as exc:
+                raise RouteEditError(str(exc)) from exc
+        _write(route, fields)
+
+    logger.info(
+        "Recording edited: %s pk=%s kept=%.1f-%.1f of %.1f m",
+        model.__name__,
+        pk,
+        window[0],
+        window[1],
+        float(original["length_m"]),
+    )
+    # After the commit, never inside it — see enqueue_route_slope_sampling.
+    if _needs_walk(route):  # type: ignore[arg-type]
+        enqueue_walk(route)
+    return EditResult(route=route, previous_kept=previous)
+
+
+def restore_recording(
+    model: type[models.Model], pk: Any, *, enqueue_walk: Callable[[Any], None]
+) -> EditResult:
+    """Put one edited recording back as it was first stored (SNOW-1562).
+
+    ``edit_recording`` with the whole original as the kept window, so a
+    Restore keeps ``original`` and a second one rewrites the same fields.
+
+    Args:
+        model: ``Route`` or ``Trip``.
+        pk: The row's primary key, already authorised by the caller.
+        enqueue_walk: As ``edit_recording``'s.
+
+    Returns:
+        The ``EditResult``; ``previous_kept`` is the window Undo returns to.
+
+    Raises:
+        model.DoesNotExist: When there is no such row.
+        RouteEditError: When it was never edited.
+
+    """
+    original = (
+        model._default_manager.filter(pk=pk).values_list("original", flat=True).get()
+    )
+    if original is None:
+        raise RouteEditError("the route has not been edited")
+    return edit_recording(
+        model,
+        pk,
+        enqueue_walk=enqueue_walk,
+        kept=[0.0, float(original["length_m"])],
+    )
+
+
+def _owned_route_pk(user: "User", uuid: UUID) -> int:
+    """Return the pk of one of ``user``'s routes, or raise ``DoesNotExist``."""
+    pk: int = Route.objects.for_user(user).values_list("pk", flat=True).get(uuid=uuid)
+    return pk
 
 
 def edit_route(
@@ -491,50 +627,25 @@ def edit_route(
         kept: ``[from_m, to_m]`` along the original, instead of the two.
 
     Returns:
-        The ``EditResult``. A window that is the whole original restores
-        it, as Restore does: the live fields come back from ``original``,
-        which is kept, with ``kept`` set to the whole line.
+        The ``EditResult``; see ``edit_recording``.
 
     Raises:
         Route.DoesNotExist: When the uuid is not this user's route.
         RouteEditError: When the edit cannot be made.
 
     """
-    with transaction.atomic():
-        route = Route.objects.for_user(user).select_for_update().get(uuid=uuid)
-        previous = kept_window(route)
-        original = route.original or snapshot(route)
-        window = requested_window(route, original, side=side, cut_m=cut_m, kept=kept)
-        if _is_whole(window, float(original["length_m"])):
-            if route.original is None:
-                raise RouteEditError("the edit removes nothing")
-            fields = _restored_fields(original)
-        else:
-            try:
-                fields = _cut_fields(route, original, window)
-            except TrimError as exc:
-                raise RouteEditError(str(exc)) from exc
-        _write(route, fields)
-
-    logger.info(
-        "Route edited: user=%s uuid=%s kept=%.1f-%.1f of %.1f m",
-        user.pk,
-        route.uuid,
-        window[0],
-        window[1],
-        float(original["length_m"]),
+    return edit_recording(
+        Route,
+        _owned_route_pk(user, uuid),
+        enqueue_walk=enqueue_route_slope_sampling,
+        side=side,
+        cut_m=cut_m,
+        kept=kept,
     )
-    # After the commit, never inside it — see enqueue_route_slope_sampling.
-    if _needs_walk(route):
-        enqueue_route_slope_sampling(route)
-    return EditResult(route=route, previous_kept=previous)
 
 
 def restore_route(user: "User", uuid: UUID) -> EditResult:
     """Put one of the user's edited routes back as it was first stored.
-
-    ``edit_route`` with the whole original as the kept window, so a
-    Restore keeps ``original`` and a second one rewrites the same fields.
 
     Args:
         user: The route's owner.
@@ -548,12 +659,8 @@ def restore_route(user: "User", uuid: UUID) -> EditResult:
         RouteEditError: When the route was never edited.
 
     """
-    original = (
-        Route.objects.for_user(user)
-        .filter(uuid=uuid)
-        .values_list("original", flat=True)
-        .get()
+    return restore_recording(
+        Route,
+        _owned_route_pk(user, uuid),
+        enqueue_walk=enqueue_route_slope_sampling,
     )
-    if original is None:
-        raise RouteEditError("the route has not been edited")
-    return edit_route(user, uuid, kept=[0.0, float(original["length_m"])])

@@ -43,6 +43,15 @@ render together, so an edit landing during the fetch is never undone.
 The route's ``original`` (``apps.routes.services.edits``) holds a copy of
 the timing record from before any edit, and its rides are named too, so
 a Restore does not bring back a ride still waiting for its kind.
+
+## A tour's rides (SNOW-1562)
+
+A tour is a ``Trip`` with a Route's recorded fields under the same names,
+so its rides are named the same way: ``name_lifts`` and ``run_lift_kinds``
+take the model, ``enqueue_lift_kinds`` the task to queue. The Route task,
+``resolve_lift_kinds``, keeps its name and its ``route_pk`` argument so a
+task already queued still runs; the tour's task lives in
+``apps.trips.services.lift_kinds``, since this app may not import that one.
 """
 
 from __future__ import annotations
@@ -56,7 +65,7 @@ from typing import Any
 import mapbox_vector_tile
 import requests
 from django.conf import settings
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 from django_tasks import task
 
@@ -563,7 +572,7 @@ def named_timing(
     return {**timing, "lifts": lifts, "lifts_checked": True}
 
 
-def _render_for(route: Route) -> dict[str, Any] | None:
+def _render_for(route: Any) -> dict[str, Any] | None:
     """Return the render to store with a route's newly named rides.
 
     Built afresh (``render_of``) in the ordinary case. An edited route
@@ -597,7 +606,7 @@ def _render_for(route: Route) -> dict[str, Any] | None:
     if not interim:
         return render_of(route)
     ranges = lift_ranges_of(route.points, route.timing)
-    wired = [dict(entry) for entry in render["lift_ranges"]]  # type: ignore[index]
+    wired = [dict(entry) for entry in render["lift_ranges"]]
     # The interim render's rides were cut from the edited line, the named
     # ones from the timed points; the two counts can differ (a ride shorter
     # than a sample on the cut line wires to nothing). Pairing them by
@@ -606,21 +615,23 @@ def _render_for(route: Route) -> dict[str, Any] | None:
     if len(wired) == len(ranges):
         for entry, ride in zip(wired, ranges, strict=True):
             entry["kind"] = ride["kind"]
-    return {**render, "lift_ranges": wired}  # type: ignore[dict-item]
+    return {**render, "lift_ranges": wired}
 
 
-def name_route_lifts(route_pk: int, lookup: _Lookup) -> str:
-    """Name one route's rides and store them with its render.
+def name_lifts(model: type[models.Model], pk: Any, lookup: _Lookup) -> str:
+    """Name one recording's rides and store them with its render.
 
     Args:
-        route_pk: The route's primary key.
+        model: ``Route``, or ``Trip`` for a tour (SNOW-1562).
+        pk: The row's primary key.
         lookup: The run's tiles.
 
     Returns:
         ``"named"``, ``"checked"`` when nothing was waiting, or ``"gone"``.
 
     """
-    route = Route.objects.filter(pk=route_pk).first()
+    manager = model._default_manager
+    route: Any = manager.filter(pk=pk).first()
     if route is None:
         return "gone"
     # The tiles are read outside the lock, from the row as it is now; the
@@ -633,7 +644,7 @@ def name_route_lifts(route_pk: int, lookup: _Lookup) -> str:
         named_timing(route.original.get("points"), route.original.get("timing"), lookup)
     lookup.hold()
     with transaction.atomic():
-        route = Route.objects.select_for_update().filter(pk=route_pk).first()
+        route = manager.select_for_update().filter(pk=pk).first()
         if route is None:
             return "gone"
         timing = named_timing(route.points, route.timing, lookup)
@@ -650,18 +661,65 @@ def name_route_lifts(route_pk: int, lookup: _Lookup) -> str:
         route.timing = timing
         route.original = original
         route.track_render = _render_for(route)
-        Route.objects.filter(pk=route_pk).update(
+        manager.filter(pk=pk).update(
             timing=route.timing,
             original=route.original,
             track_render=route.track_render,
             updated_at=timezone.now(),
         )
     logger.info(
-        "route lift kinds named: pk=%s kinds=%s",
-        route_pk,
+        "lift kinds named: %s pk=%s kinds=%s",
+        model.__name__,
+        pk,
         [ride[2] for ride in (timing or {}).get("lifts") or []],
     )
     return "named"
+
+
+def name_route_lifts(route_pk: int, lookup: _Lookup) -> str:
+    """Name one route's rides and store them with its render.
+
+    Args:
+        route_pk: The route's primary key.
+        lookup: The run's tiles.
+
+    Returns:
+        ``name_lifts``' answer.
+
+    """
+    return name_lifts(Route, route_pk, lookup)
+
+
+def run_lift_kinds(model: type[models.Model], pk: Any) -> str | None:
+    """Name a stored recording's rides from the map: a task's whole body.
+
+    Args:
+        model: ``Route``, or ``Trip`` for a tour (SNOW-1562).
+        pk: The row's primary key.
+
+    Returns:
+        ``name_lifts``' answer; None when the breaker held the tiles closed
+        and every ride stays unknown.
+
+    """
+    if backing_off(LIFT_TILES):
+        logger.info(
+            "%s pk=%s: lift tiles backing off; kinds left unknown",
+            model.__name__,
+            pk,
+        )
+
+        def refuse(url: str) -> bytes | None:
+            """Answer every tile as unavailable while the breaker is open."""
+            raise LiftTileError(f"backing off {url}")
+
+        def refuse_json(url: str) -> Any:
+            """Answer the TileJSON as unavailable while the breaker is open."""
+            raise requests.RequestException(f"backing off {url}")
+
+        name_lifts(model, pk, _Lookup(refuse, refuse_json))
+        return None
+    return name_lifts(model, pk, _Lookup(fetch_tile, _fetch_json))
 
 
 @task()
@@ -672,24 +730,10 @@ def resolve_lift_kinds(route_pk: int) -> str | None:
         route_pk: Primary key of the ``Route``.
 
     Returns:
-        ``name_route_lifts``' answer, kept on the task result; None when
-        the breaker held the tiles closed and every ride stays unknown.
+        ``run_lift_kinds``' answer, kept on the task result.
 
     """
-    if backing_off(LIFT_TILES):
-        logger.info("route pk=%s: lift tiles backing off; kinds left unknown", route_pk)
-
-        def refuse(url: str) -> bytes | None:
-            """Answer every tile as unavailable while the breaker is open."""
-            raise LiftTileError(f"backing off {url}")
-
-        def refuse_json(url: str) -> Any:
-            """Answer the TileJSON as unavailable while the breaker is open."""
-            raise requests.RequestException(f"backing off {url}")
-
-        name_route_lifts(route_pk, _Lookup(refuse, refuse_json))
-        return None
-    return name_route_lifts(route_pk, _Lookup(fetch_tile, _fetch_json))
+    return run_lift_kinds(Route, route_pk)
 
 
 # The task asks two outside tile hosts.
@@ -713,28 +757,33 @@ def needs_lift_kinds(timing: dict[str, Any] | None) -> bool:
     )
 
 
-def enqueue_lift_kinds(route: Route) -> None:
-    """Enqueue ``resolve_lift_kinds`` for a route once its row has committed.
+def enqueue_lift_kinds(route: Any, worker: Any = None) -> None:
+    """Enqueue a lift-naming task for a recording once its row has committed.
 
-    Only for a route with rides still to name. On commit, never inside the
+    Only for a row with rides still to name. On commit, never inside the
     transaction, for ``enqueue_route_slope_sampling``'s reason: the inline
     backend would fetch tiles holding the row's lock. A failure to enqueue
     is logged, not raised: the upload has committed, and its rides draw as
     a plain "Lift".
 
     Args:
-        route: The stored route.
+        route: The stored Route, or a tour (SNOW-1562).
+        worker: The task to queue with the row's pk; ``resolve_lift_kinds``
+            by default, the tour's task for a Trip.
 
     """
     if not needs_lift_kinds(route.timing):
         return
     pk = route.pk
+    task_to_queue = worker if worker is not None else resolve_lift_kinds
 
     def enqueue() -> None:
         """Enqueue the task; logged rather than raised on failure."""
         try:
-            resolve_lift_kinds.enqueue(pk)
+            task_to_queue.enqueue(pk)
         except Exception:  # noqa: BLE001 — broad catch intentional: any backend failure must not fail a committed upload
-            logger.exception("lift kinds enqueue failed: route pk=%s", pk)
+            logger.exception(
+                "lift kinds enqueue failed: %s pk=%s", type(route).__name__, pk
+            )
 
     transaction.on_commit(enqueue)

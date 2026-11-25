@@ -130,8 +130,10 @@ class TestCreateTripSnapshot:
         )
 
         assert trip.duration == datetime.timedelta(hours=6)
-        assert not hasattr(trip, "started_at")
-        assert not hasattr(trip, "finished_at")
+        # SNOW-1562: a Trip has the fields now, for a tour; a plan leaves
+        # them null.
+        assert trip.started_at is None
+        assert trip.finished_at is None
 
     def test_the_snapshot_survives_the_route_being_renamed(self) -> None:
         """A trip stays what its organiser shared."""

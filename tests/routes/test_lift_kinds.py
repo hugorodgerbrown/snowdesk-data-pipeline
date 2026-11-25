@@ -39,13 +39,15 @@ from apps.routes.services.lift_kinds import (
     enqueue_lift_kinds,
     fetch_tile,
     match_kind,
+    name_lifts,
     name_route_lifts,
     named_timing,
     needs_lift_kinds,
     resolve_lift_kinds,
 )
 from apps.routes.services.track_render import render_of
-from tests.factories import RouteFactory
+from apps.trips.models import Trip
+from tests.factories import RouteFactory, TripFactory
 from track.geo import EARTH_RADIUS_M
 
 pytestmark = pytest.mark.django_db
@@ -704,3 +706,37 @@ class TestUpload:
         ):
             route, _ = upload_route(UserFactory.create(), raw)
         enqueue.assert_called_once_with(route)
+
+
+class TestTourParity:
+    """SNOW-1562: a tour's rides are named as its twin route's are."""
+
+    def test_a_tour_is_named_as_its_route(self) -> None:
+        """Same recording, same tiles: the same timing and the same render."""
+        tiles = _Tiles(swisstopo=[_swisstopo("chair_lift", [BOTTOM, TOP])])
+        route = RouteFactory.create(points=_timed_line(), timing=_waiting())
+        tour = TripFactory.create(tour=True, points=_timed_line(), timing=_waiting())
+
+        assert name_route_lifts(route.pk, tiles.lookup()) == "named"
+        assert name_lifts(Trip, tour.pk, tiles.lookup()) == "named"
+
+        route.refresh_from_db()
+        tour.refresh_from_db()
+        assert tour.timing == route.timing
+        assert tour.track_render is not None
+        assert route.track_render is not None
+        assert tour.track_render["lift_ranges"] == route.track_render["lift_ranges"]
+
+    def test_a_gone_tour_is_gone(self) -> None:
+        """A tour deleted before its task ran is not an error."""
+        assert name_lifts(Trip, 0, _Tiles().lookup()) == "gone"
+
+    def test_the_enqueue_takes_the_tours_task(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """The worker passed is the one queued, with the tour's pk."""
+        tour = TripFactory.create(tour=True, points=_timed_line(), timing=_waiting())
+        worker = MagicMock()
+        with django_capture_on_commit_callbacks(execute=True):
+            enqueue_lift_kinds(tour, worker)
+        worker.enqueue.assert_called_once_with(tour.pk)

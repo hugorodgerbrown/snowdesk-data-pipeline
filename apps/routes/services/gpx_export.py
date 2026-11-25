@@ -50,8 +50,14 @@ the kept part with the whole file. The ``<desc>`` says it was edited, how
 many of the points stored at upload were kept, and states the source
 count against those, not against the cut.
 
-Everything here is pure: it takes a ``Route`` and returns a string. Nothing
-writes to disk, and the admin action that calls it streams the result.
+**A tour exports as a route does** (SNOW-1562). A tour is a ``Trip``
+carrying the recorded fields a Route carries (``track_render.Recording``),
+so the same document is built for it, named for the trip and described as
+a tour; it has no ``source`` and is read as an upload.
+
+Everything here is pure: it takes a ``Route`` or a tour and returns a
+string. Nothing writes to disk, and the admin action that calls it streams
+the result.
 """
 
 from __future__ import annotations
@@ -68,10 +74,10 @@ from typing import TYPE_CHECKING, Any
 # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 from xml.sax.saxutils import escape
 
+from apps.routes.services.track_render import Recording, recording_label
+
 if TYPE_CHECKING:
     from datetime import datetime
-
-    from apps.routes.models import Route
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +111,7 @@ def _timestamp(value: "datetime | None") -> str:
     return value.strftime(_TIME_FORMAT)
 
 
-def _is_timed(route: "Route") -> bool:
+def _is_timed(route: Recording) -> bool:
     """Return whether every stored point carries its own time (SNOW-751).
 
     Args:
@@ -121,7 +127,7 @@ def _is_timed(route: "Route") -> bool:
 
 
 def _edited_parts(
-    route: "Route", original: dict[str, Any], *, timed: bool
+    route: Recording, original: dict[str, Any], *, timed: bool
 ) -> list[str]:
     """Return the ``<desc>`` sentences an upload its owner cut adds (SNOW-1536).
 
@@ -151,7 +157,7 @@ def _edited_parts(
     return parts
 
 
-def _describe(route: "Route") -> str:
+def _describe(route: Recording) -> str:
     """Return the ``<desc>`` text that keeps the file from passing as the upload.
 
     Three claims, each of which a reader would otherwise have to know from
@@ -175,15 +181,18 @@ def _describe(route: "Route") -> str:
     original = route.original if is_trimmed(route) else None
     edited = original is not None
     edited_note = " Its owner has since removed its start or its end." if edited else ""
-    if route.source == "SKI_TOUR":
+    # A tour has no ``source``: it was an upload (SNOW-1562).
+    source = getattr(route, "source", "GPX")
+    noun = "route" if hasattr(route, "source") else "tour"
+    if source == "SKI_TOUR":
         # SNOW-1278: a copy of an SAC tour's line, credited to its source.
         return (
             f"Copied in Snowdesk (route {route.uuid}) from SAC ski tour "
-            f"{route.ski_tour_uuid}, as swisstopo publishes it (© swisstopo). "
+            f"{getattr(route, "ski_tour_uuid", None)}, as swisstopo publishes it (© swisstopo). "
             "Heights are the terrain model's wherever it covers the route; "
             f"there are no recorded heights or timestamps.{edited_note}"
         )
-    if route.source == "DRAWN":
+    if source == "DRAWN":
         # SNOW-1255: there was never a file, so the upload's three claims do
         # not apply. What a reader needs instead is where the heights came
         # from — the points carry none of their own.
@@ -194,7 +203,7 @@ def _describe(route: "Route") -> str:
             f"no recorded heights or timestamps.{edited_note}"
         )
     parts = [
-        f"Reconstituted from Snowdesk stored points (route {route.uuid}).",
+        f"Reconstituted from Snowdesk stored points ({noun} {route.uuid}).",
         "The uploaded file was parsed and discarded at ingest; this is not it.",
     ]
     stored_count = route.point_count
@@ -226,7 +235,7 @@ def _describe(route: "Route") -> str:
     return " ".join(parts)
 
 
-def _export_points(route: "Route") -> list[list[float | None]]:
+def _export_points(route: Recording) -> list[list[float | None]]:
     """Return the points to write for one route.
 
     An upload's stored points, verbatim — the reconstitution this module's
@@ -246,7 +255,7 @@ def _export_points(route: "Route") -> list[list[float | None]]:
 
     """
     # A tour's copy has no recorded heights either (SNOW-1278).
-    if route.source not in ("DRAWN", "SKI_TOUR"):
+    if getattr(route, "source", "GPX") not in ("DRAWN", "SKI_TOUR"):
         stored: list[list[float | None]] = route.points
         return stored
     # Imported here: terrain_heights imports the slope sampler, which
@@ -256,7 +265,7 @@ def _export_points(route: "Route") -> list[list[float | None]]:
     return terrain_points(route.points, route.slope_samples)
 
 
-def build_gpx(route: "Route") -> str:
+def build_gpx(route: Recording) -> str:
     """Render one stored route as a GPX 1.1 document.
 
     Args:
@@ -267,7 +276,7 @@ def build_gpx(route: "Route") -> str:
         The GPX document as a string, ready to be encoded UTF-8.
 
     """
-    label = route.name or route.source_filename or f"route-{route.uuid}"
+    label = recording_label(route) or f"route-{route.uuid}"
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<gpx version="1.1" creator="{escape(_CREATOR)}"',
@@ -320,7 +329,7 @@ def build_gpx(route: "Route") -> str:
     return "\n".join(lines)
 
 
-def gpx_filename(route: "Route") -> str:
+def gpx_filename(route: Recording) -> str:
     """Return a filesystem-safe download name for one route's export.
 
     Built from the route's own label so a staff member downloading several
@@ -335,7 +344,7 @@ def gpx_filename(route: "Route") -> str:
         A name ending in ``.gpx``.
 
     """
-    label = route.name or route.source_filename or ""
+    label = recording_label(route)
     safe = "".join(
         character if character.isalnum() or character in "-_" else "-"
         for character in label
