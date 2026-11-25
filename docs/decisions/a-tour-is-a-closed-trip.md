@@ -76,6 +76,11 @@ tour" and "when did it end" in one column.
   `make_tours`**, which copies each into a tour through the same
   `write_tour` and deletes the route. A route behind a live share, the
   example among them, stays a route so its link keeps working.
-- **The GPX Explorer's pending upload** still saves a Route on its Save,
-  whatever the file holds; carrying a timed file across as a tour is not
-  part of SNOW-1562.
+- **The GPX Explorer's pending upload follows the same rule.** A
+  carried-over track with times is saved as a tour by
+  `claim_pending_upload`, which is handed `create_tour` by
+  `route_upload_claim` (`apps.routes.services` does not import `apps.trips`); the
+  session entry is taken inside the tour's transaction, after the trips
+  cap's locked re-check, so a Save refused at the cap keeps it, as a route's
+  does. Its Save reads "Save tour", and a saved one lands the reader on
+  Trips.

@@ -19,7 +19,13 @@ route_list:
   the entry survives ``login()``, so the row is still there with its Save.
 
 route_upload_claim:
-  200 with the new owned row, one Route written, the entry dropped;
+  200 with the new owned row, one Route written, the entry dropped (an
+    untimed track);
+  SNOW-1562, a track with times: one tour and no Route, answered with
+    _tour_uploaded.html, the entry dropped; at the trips cap 409 with
+    _trip_limit.html, nothing written and the entry kept, though the
+    routes cap is full; the pending row's Save and the map feature say it
+    will be a tour;
   403 signed out, 400 without HTMX, 405 on GET, 404 with nothing pending,
     409 with _route_limit.html at the cap (the entry kept), 429 when
     rate-limited.
@@ -45,7 +51,8 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
     stash_pending_upload,
 )
-from tests.factories import RouteFactory, RouteShareFactory, UserFactory
+from apps.trips.models import Trip
+from tests.factories import RouteFactory, RouteShareFactory, TripFactory, UserFactory
 
 FIXTURES = Path(__file__).parent / "fixtures"
 HTMX_HEADERS: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
@@ -58,8 +65,12 @@ CLAIM_URL = "/routes/partials/upload/claim/"
 _TERRAIN_KEYS = ("slope", "legs", "fall_line", "lift_ranges", "terrain")
 
 
-def _stash(client: Client, fixture: str = "timed_track.gpx") -> None:
-    """Seat a pending upload in the test client's session."""
+def _stash(client: Client, fixture: str = "single_track.gpx") -> None:
+    """Seat a pending upload in the test client's session.
+
+    Untimed by default: since SNOW-1562 a track with times is saved as a
+    tour, which ``TestRouteUploadClaimTour`` covers.
+    """
     session = client.session
     stash_pending_upload(
         session, parse_gpx((FIXTURES / fixture).read_bytes()), "ride.gpx"
@@ -284,3 +295,84 @@ class TestRouteUploadClaim:
             response = client.post(CLAIM_URL, **HTMX_HEADERS)
         assert response.status_code == 429
         assert not Route.objects.exists()
+
+
+@pytest.mark.django_db
+class TestRouteUploadClaimTour:
+    """Saving a carried-over track with times makes a tour (SNOW-1562)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_walk(self) -> Any:
+        """Keep the tour's terrain walk from calling out."""
+        with patch("apps.trips.services.slope._worker_sample_trip_slopes") as walk:
+            yield walk
+
+    def test_a_timed_track_is_saved_as_a_tour(self, client: Client) -> None:
+        """One tour, no Route, the tour's answer, and the entry dropped."""
+        user = UserFactory.create()
+        client.force_login(user)
+        _stash(client, "timed_track.gpx")
+
+        response = client.post(CLAIM_URL, **HTMX_HEADERS)
+
+        assert response.status_code == 200
+        tour = Trip.objects.tours().get(created_by=user)
+        assert not Route.objects.for_user(user).exists()
+        assert f'data-upload-tour="{tour.uuid}"' in response.content.decode()
+        assert tour.started_at is not None
+        assert pending_upload(client.session) is None
+
+    def test_the_routes_cap_does_not_hold_a_tour(
+        self, client: Client, settings: Any
+    ) -> None:
+        """A full routes allowance is not asked."""
+        settings.ROUTES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        RouteFactory.create(user=user)
+        client.force_login(user)
+        _stash(client, "timed_track.gpx")
+
+        assert client.post(CLAIM_URL, **HTMX_HEADERS).status_code == 200
+        assert Trip.objects.tours().filter(created_by=user).count() == 1
+
+    def test_at_the_trips_cap_nothing_is_written_and_the_entry_stays(
+        self, client: Client, settings: Any
+    ) -> None:
+        """409 with the trip-limit message; no tour, no Route."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        TripFactory.create(created_by=user, route=None)
+        client.force_login(user)
+        _stash(client, "timed_track.gpx")
+
+        response = client.post(CLAIM_URL, **HTMX_HEADERS)
+
+        assert response.status_code == 409
+        assert 'data-testid="trip-limit"' in response.content.decode()
+        assert Trip.objects.filter(created_by=user).count() == 1
+        assert not Route.objects.for_user(user).exists()
+        assert pending_upload(client.session) is not None
+
+    def test_the_row_and_the_feature_say_it_will_be_a_tour(
+        self, client: Client
+    ) -> None:
+        """The pending row's Save reads "Save tour"; the feature is marked."""
+        client.force_login(UserFactory.create())
+        _stash(client, "timed_track.gpx")
+
+        body = client.get(LIST_URL, **HTMX_HEADERS).content.decode()
+        (feature,) = _upload_features(client.get(GEOJSON_URL))
+
+        assert "Save tour" in body
+        assert feature["properties"]["saves_as_tour"] is True
+
+    def test_an_untimed_track_keeps_save_route(self, client: Client) -> None:
+        """No times, no tour: the Save and the feature are as they were."""
+        client.force_login(UserFactory.create())
+        _stash(client)
+
+        body = client.get(LIST_URL, **HTMX_HEADERS).content.decode()
+        (feature,) = _upload_features(client.get(GEOJSON_URL))
+
+        assert "Save route" in body
+        assert "saves_as_tour" not in feature["properties"]

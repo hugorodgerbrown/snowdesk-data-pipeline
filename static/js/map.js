@@ -11231,14 +11231,18 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = ROUTE_CLAIM_CTA_CLASS;
-      button.textContent = MAP_STRINGS['route-save'];
+      // SNOW-1562: a carried-over track with times is saved as a tour.
+      const keys = self.pwaRouteUploadCore
+        ? self.pwaRouteUploadCore.saveStringKeys(props)
+        : { save: 'route-save', limit: 'route-save-limit' };
+      button.textContent = MAP_STRINGS[keys.save];
       button.addEventListener('click', function () {
         // Disabled for the duration: the claim writes a row, and a second
         // tap while the first is in flight would write a second copy.
         button.disabled = true;
         window.pwaShare
           .claim(claimUrl, routeCsrfToken())
-          .then(function () {
+          .then(function (html) {
             window.pwaTelemetry?.emit('map.route.claimed', {});
             // `claimed` for the same reason routes.js's panel claim sets
             // it (SNOW-910): this copy may have beaten the sharer's
@@ -11253,13 +11257,17 @@
             // describes a pending route that no longer exists as such, so
             // it closes; the refetch above redraws it as an owned line.
             window.pwaRouteRail?.close();
+            // SNOW-1562: saved as a tour, so the reader lands on Trips.
+            if (self.pwaRouteUploadCore?.answeredTour(html)) {
+              window.pwaSavedPanel?.openAt('trips');
+            }
           })
           .catch(function (resp) {
             button.disabled = false;
             const status = resp && resp.status;
             button.textContent =
               status === 409
-                ? MAP_STRINGS['route-save-limit']
+                ? MAP_STRINGS[keys.limit]
                 : MAP_STRINGS['route-save-failed'];
           });
       });

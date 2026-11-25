@@ -42,6 +42,7 @@ copies the line, time-free, as a plan made from a route does.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -393,6 +394,7 @@ def write_tour(
     name: str,
     crossed_regions: list[str] | None,
     lock_cap: bool = True,
+    inside_transaction: Callable[[], None] | None = None,
 ) -> Trip:
     """Write one tour, its meeting point and its organiser's row (SNOW-1562).
 
@@ -414,6 +416,10 @@ def write_tour(
         lock_cap: Re-check the trips cap under the user row's lock. A
             conversion of an existing route passes False: it is not new
             data, and is tallied instead.
+        inside_transaction: Called inside the transaction, after the cap's
+            re-check and before any row is written, so what it does commits
+            or rolls back with the tour. A pending upload's Save takes its
+            session entry here; raising stops the write.
 
     Returns:
         The tour.
@@ -432,6 +438,8 @@ def write_tour(
     with transaction.atomic():
         if lock_cap:
             _locked_cap_recheck(user)
+        if inside_transaction is not None:
+            inside_transaction()
         meeting_point = Location.objects.create(
             latitude=meeting_latitude,
             longitude=meeting_longitude,
@@ -455,7 +463,13 @@ def write_tour(
     return trip
 
 
-def create_tour(user: "User", parsed: "ParsedRoute", source_filename: str = "") -> Trip:
+def create_tour(
+    user: "User",
+    parsed: "ParsedRoute",
+    source_filename: str = "",
+    *,
+    inside_transaction: Callable[[], None] | None = None,
+) -> Trip:
     """Make a tour from an uploaded GPX with times (SNOW-1562).
 
     No Route is written: the trips cap is checked, never the routes cap,
@@ -467,6 +481,10 @@ def create_tour(user: "User", parsed: "ParsedRoute", source_filename: str = "") 
         parsed: The parsed file; ``started_at`` must be set.
         source_filename: The file's name, the label when the GPX names
             none.
+        inside_transaction: Passed to ``write_tour``: run inside its
+            transaction, before the tour is written. The GPX Explorer's
+            pending upload takes its session entry here, so a Save refused
+            at the cap leaves the entry in place.
 
     Returns:
         The tour.
@@ -501,6 +519,7 @@ def create_tour(user: "User", parsed: "ParsedRoute", source_filename: str = "") 
         },
         name=parsed.name or source_filename,
         crossed_regions=crossed,
+        inside_transaction=inside_transaction,
     )
     logger.info(
         "Tour created: user=%s uuid=%s points=%d/%d",

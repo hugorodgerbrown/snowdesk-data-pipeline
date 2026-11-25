@@ -24,6 +24,12 @@ The claim:
     NoPendingUpload;
   a Save refused at the cap leaves the entry in the stored row too.
 
+claim_pending_upload with the tour writer (SNOW-1562):
+  a track with times writes one tour and no Route, and drops the entry; an
+    untimed one is still a Route; a Save refused at the trips cap's locked
+    re-check leaves the entry in the stored row; two overlapping Saves
+    write one tour.
+
 A real database ``SessionStore`` is saved and reloaded, so every read here
 goes through the serializer production uses rather than a dict that would
 hold a datetime the real session cannot.
@@ -52,7 +58,9 @@ from apps.routes.services.pending_uploads import (
     stash_pending_upload,
 )
 from apps.routes.services.routes import RouteLimitReached
-from tests.factories import RouteFactory, UserFactory
+from apps.trips.models import Trip
+from apps.trips.services.trips import TripLimitReached, create_tour
+from tests.factories import RouteFactory, TripFactory, UserFactory
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -324,3 +332,82 @@ class TestClaim:
 
         assert Route.objects.for_user(user).count() == 1
         assert pending_upload(SessionStore(session_key=stored.session_key)) is not None
+
+
+@pytest.mark.django_db
+class TestClaimAsATour:
+    """Given the tour writer, a track with times is saved as a tour (SNOW-1562)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_walk(self) -> Any:
+        """Keep the tour's terrain walk from calling out."""
+        with patch("apps.trips.services.slope._worker_sample_trip_slopes") as walk:
+            yield walk
+
+    def test_writes_one_tour_and_no_route(self) -> None:
+        """A tour on the claimer's account, the entry dropped."""
+        user = UserFactory.create()
+        parsed = _parsed()
+        session = SessionStore()
+        stash_pending_upload(session, parsed, "ride.gpx")
+
+        tour = claim_pending_upload(user, session, save_tour=create_tour)
+
+        assert isinstance(tour, Trip)
+        assert tour.is_tour
+        assert tour.points == parsed.points
+        assert not Route.objects.for_user(user).exists()
+        assert pending_upload(session) is None
+
+    def test_an_untimed_track_is_still_a_route(self) -> None:
+        """No times: save_parsed_route, as before."""
+        user = UserFactory.create()
+        session = SessionStore()
+        stash_pending_upload(session, _parsed("single_track.gpx"), "ride.gpx")
+
+        with patch("apps.routes.services.routes.enqueue_route_slope_sampling"):
+            saved = claim_pending_upload(user, session, save_tour=create_tour)
+
+        assert isinstance(saved, Route)
+        assert not Trip.objects.exists()
+
+    def test_a_refused_save_keeps_the_stored_entry(self, settings: Any) -> None:
+        """At the trips cap the take is rolled back with the tour."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        TripFactory.create(created_by=user, route=None)
+        stored = SessionStore()
+        stash_pending_upload(stored, _parsed(), "")
+        stored.save()
+        session = SessionStore(session_key=stored.session_key)
+
+        # Past the unlocked check, so the locked re-check inside the
+        # transaction (the same count, called second) is what refuses it.
+        with (
+            patch(
+                "apps.trips.services.trips._assert_under_cap",
+                side_effect=[None, TripLimitReached("at the cap")],
+            ),
+            pytest.raises(TripLimitReached),
+        ):
+            claim_pending_upload(user, session, save_tour=create_tour)
+
+        assert Trip.objects.filter(created_by=user).count() == 1
+        assert pending_upload(SessionStore(session_key=stored.session_key)) is not None
+
+    def test_two_overlapping_saves_write_one_tour(self) -> None:
+        """The second Save finds the entry gone, and writes nothing."""
+        user = UserFactory.create()
+        stored = SessionStore()
+        stash_pending_upload(stored, _parsed(), "ride.gpx")
+        stored.save()
+        first = SessionStore(session_key=stored.session_key)
+        second = SessionStore(session_key=stored.session_key)
+        assert pending_upload(second) is not None
+
+        claim_pending_upload(user, first, save_tour=create_tour)
+        with pytest.raises(NoPendingUpload):
+            claim_pending_upload(user, second, save_tour=create_tour)
+
+        assert Trip.objects.filter(created_by=user).count() == 1
+        assert pending_upload(second) is None

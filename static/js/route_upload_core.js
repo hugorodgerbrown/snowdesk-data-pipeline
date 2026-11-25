@@ -31,6 +31,8 @@
  *   consume(search)           → {present, search}: the arrival, and the query
  *                               string with the parameter removed
  *   saveUrlsFor(props, urls)  → {claim, signin} for a pending feature
+ *   answeredTour(html)        → whether a Save's answer is a tour (SNOW-1562)
+ *   saveStringKeys(props)     → {save, limit}: the Save's MAP_STRINGS keys
  */
 
 // @ts-check
@@ -97,7 +99,37 @@
     };
   }
 
+  /**
+   * Whether a Save's answer is a tour (SNOW-1562): routes:upload_claim
+   * answers trips/partials/_tour_uploaded.html, marked `data-upload-tour`,
+   * for a track with times.
+   *
+   * @param {unknown} html The answer's body.
+   * @returns {boolean}
+   */
+  function answeredTour(html) {
+    return typeof html === 'string' && html.indexOf('data-upload-tour') !== -1;
+  }
+
+  /**
+   * The MAP_STRINGS keys a pending feature's Save reads (SNOW-1562): a
+   * carried-over track with times (`saves_as_tour`) is saved as a tour,
+   * under the trips cap, and its button and its at-cap line say so.
+   *
+   * @param {?Object} props The pending feature's properties.
+   * @returns {{save: string, limit: string}}
+   */
+  function saveStringKeys(props) {
+    const p = props || {};
+    const tour = p.saves_as_tour === true || p.saves_as_tour === 'true';
+    return tour
+      ? { save: 'tour-save', limit: 'tour-save-limit' }
+      : { save: 'route-save', limit: 'route-save-limit' };
+  }
+
   self.pwaRouteUploadCore = Object.freeze({
+    answeredTour: answeredTour,
+    saveStringKeys: saveStringKeys,
     PARAM: PARAM,
     UPLOAD_TOKEN: UPLOAD_TOKEN,
     consume: consume,

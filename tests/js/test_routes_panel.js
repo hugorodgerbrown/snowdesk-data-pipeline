@@ -1145,6 +1145,51 @@ describe('a claim the server refused', () => {
   });
 });
 
+describe('a carried-over track saved as a tour (SNOW-1562)', () => {
+  /**
+   * Save the pending upload's row, the server answering with `body`.
+   *
+   * @param {string} body The claim's answer.
+   */
+  function claimAnswering(body) {
+    btn.click();
+    const rows = sheet.querySelector('[data-routes-rows]');
+    rows.innerHTML = `<ul><li id="route-upload-pending">
+      <form data-row-claimed hx-post="/routes/partials/upload/claim/"
+            hx-target="#route-upload-pending" hx-swap="outerHTML"></form>
+    </li></ul>`;
+    const xhr = { responseText: body };
+    document.dispatchEvent(
+      new CustomEvent('htmx:beforeRequest', {
+        detail: { xhr: xhr, elt: rows.querySelector('[data-row-claimed]') },
+      }),
+    );
+    // The swap takes the form out of the page before the request ends.
+    rows.querySelector('#route-upload-pending').remove();
+    document.dispatchEvent(
+      new CustomEvent('htmx:afterRequest', { detail: { xhr: xhr, successful: true } }),
+    );
+  }
+
+  it('shows the tour card, which offers Trips, and still tells the map', () => {
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
+
+    claimAnswering('<ul data-upload-tour="abc"><li></li></ul>');
+
+    expect(sheet.textContent).toContain('Tour saved!');
+    expect(sheet.querySelector('[data-saved-go="trips"]')).not.toBeNull();
+    expect(changed).toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', changed);
+  });
+
+  it('leaves a route\'s Save to the list', () => {
+    claimAnswering('<li id="route-abc"></li>');
+
+    expect(sheet.textContent).not.toContain('Tour saved!');
+  });
+});
+
 describe('a route claimed from the map popup', () => {
   // The rail's Save (static/js/map.js's buildRouteClaimCta) claims with a
   // plain fetch, so none of the HTMX mark-pairs above ever see it. A panel

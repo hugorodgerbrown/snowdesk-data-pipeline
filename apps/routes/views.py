@@ -423,6 +423,10 @@ def _upload_feature(draft: Route) -> dict[str, Any]:
     )
     for key in _UPLOAD_UNSAVED_KEYS:
         feature["properties"].pop(key, None)
+    # SNOW-1562: a track with times is saved as a tour, so the rail's Save
+    # says so.
+    if draft.started_at is not None:
+        feature["properties"]["saves_as_tour"] = True
     return feature
 
 
@@ -1648,11 +1652,18 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
     most, and the claim reads it from there, so nothing a caller types can
     reach another visitor's.
 
+    SNOW-1562: a track with times is saved as a tour, under Trips, and no
+    Route is written; the answer is then ``trips/partials/_tour_uploaded.html``,
+    the answer route_create gives a timed upload, which static/js/routes.js
+    and map.js read to send the reader to Trips.
+
     Errors:
         400 — non-HTMX request.
         403 — anonymous request.
         404 — the session holds no live pending upload.
-        409 — the user is at ``settings.ROUTES_MAX_PER_USER``.
+        409 — the user is at ``settings.ROUTES_MAX_PER_USER``, or, for a
+            track with times, at ``settings.TRIPS_MAX_PER_USER``
+            (``_trip_limit.html``).
         429 — rate limit exceeded (> 20 saves/min per user).
 
     Args:
@@ -1673,12 +1684,23 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
         )
 
     try:
-        route = claim_pending_upload(request.user, request.session)
+        saved = claim_pending_upload(
+            request.user, request.session, save_tour=create_tour
+        )
     except NoPendingUpload:
         return HttpResponse("Route not found.", status=404)
     except RouteLimitReached:
         logger.info("Upload claim blocked: user=%s hit the cap", request.user.pk)
         return render(request, "routes/partials/_route_limit.html", {}, status=409)
+    except TripLimitReached:
+        logger.info("Upload claim blocked: user=%s hit the trips cap", request.user.pk)
+        return render(request, "trips/partials/_trip_limit.html", {}, status=409)
+
+    # SNOW-1562: a track with times was saved as a tour, under Trips, and
+    # answers as route_create's timed upload does.
+    if not isinstance(saved, Route):
+        return render(request, "trips/partials/_tour_uploaded.html", {"trip": saved})
+    route = saved
 
     # ``sharing_enabled`` for the reason ``route_share_claim`` gives: the
     # map panel is the only surface that posts here.

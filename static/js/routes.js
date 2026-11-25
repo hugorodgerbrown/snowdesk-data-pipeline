@@ -1296,6 +1296,31 @@
     detail.shouldSwap = true;
   });
 
+  // SNOW-1562: a carried-over track with times is saved as a TOUR, and the
+  // Save answers what route_create answers a timed upload
+  // (trips/partials/_tour_uploaded.html). Nothing joined the routes list,
+  // so the panel body becomes the tour's card, which offers Trips, as a
+  // timed upload's does. The claim watcher below still announces the
+  // change, which takes the pending line off the map.
+  //
+  // Marked before the request, as row_removed.js marks it: the swap has
+  // taken the form out of the page by the time the request ends.
+  document.addEventListener('htmx:beforeRequest', function (event) {
+    const detail = event.detail || {};
+    const elt = detail.elt;
+    if (!detail.xhr || !elt || !elt.closest) return;
+    detail.xhr.snowdeskPanelClaim = !!elt.closest('[data-row-claimed]') && sheet.contains(elt);
+  });
+  document.addEventListener('htmx:afterRequest', function (event) {
+    const detail = event.detail || {};
+    if (!detail.successful || !detail.xhr || !detail.xhr.snowdeskPanelClaim) return;
+    if (!uploadedTour(detail.xhr.responseText)) return;
+    const tourTemplate = document.getElementById('route-tour-confirmation-template');
+    if (!(tourTemplate instanceof HTMLTemplateElement)) return;
+    sheet.replaceChildren();
+    sheet.appendChild(tourTemplate.content.cloneNode(true));
+  });
+
   // ---------------------------------------------------------------------------
   // A shared route claimed from the panel (SNOW-764).
   //
