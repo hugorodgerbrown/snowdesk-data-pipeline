@@ -1356,6 +1356,42 @@ class TripFactory(factory.django.DjangoModelFactory[Trip]):
         # relation rather than a union that happens to include created_by.
         without_organiser = factory.Trait(organiser_participation=False)
 
+        # SNOW-1562: a tour made from a timed upload — closed at its finish,
+        # with the recording on the row and no source route.
+        tour = factory.Trait(
+            route=None,
+            points=factory.LazyFunction(
+                lambda: [
+                    [7.4, 46.1, 1500.0, 0],
+                    [7.41, 46.11, 1550.0, 3600],
+                    [7.42, 46.12, 1600.0, 7200],
+                ]
+            ),
+            timing=factory.LazyFunction(
+                lambda: {
+                    "v": 1,
+                    "grain": {
+                        "radius_m": 30,
+                        "pause_s": 120,
+                        "join_s": 120,
+                        "gap_s": 60,
+                    },
+                    "paused_s": 1200,
+                    "pauses": [[3000, 4200, 7.41, 46.11]],
+                    "gaps": [],
+                }
+            ),
+            started_at=datetime.datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
+            finished_at=datetime.datetime(2026, 3, 13, 11, 0, tzinfo=UTC),
+            closed_at=datetime.datetime(2026, 3, 13, 11, 0, tzinfo=UTC),
+            date=datetime.date(2026, 3, 13),
+            start_time=datetime.time(10, 0),
+            duration=datetime.timedelta(hours=2),
+            gpx_element="TRK",
+            gpx_creator="Suunto",
+            source_point_count=3,
+        )
+
     created_by = factory.SubFactory(UserFactory)
     route = factory.SubFactory(RouteFactory)
     meeting_point = factory.SubFactory(

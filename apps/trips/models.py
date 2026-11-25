@@ -17,6 +17,14 @@ their own copy (``RouteShare``); a trip is the opposite — everyone on it is
 meeting each other, at one place, at one time, so they belong on the same
 row. See ``docs/decisions/a-trip-is-one-object-with-a-roster.md``.
 
+**A tour is a closed trip** (SNOW-1562). A trip with ``closed_at`` set
+records a day that was skied; one with it null is a plan. The kind is
+derived, never stored. A tour made from an uploaded GPX with times carries
+the recording on its own row (``timing``, ``started_at``,
+``finished_at``, ``gpx_creator``, ``gpx_element``, ``source_point_count``
+and ``original``, named and typed as ``Route``'s are), so it is no Route
+at all. See ``docs/decisions/a-tour-is-a-closed-trip.md``.
+
 The mutating entry points live in ``apps/trips/services/trips.py``.
 """
 
@@ -30,6 +38,7 @@ from django.utils import timezone
 
 from apps.core.durations import split_hours_minutes
 from apps.core.models import BaseModel
+from apps.routes.models import Route
 
 if TYPE_CHECKING:
     import datetime
@@ -107,6 +116,27 @@ class TripQuerySet(models.QuerySet["Trip"]):
 
         """
         return self.filter(date__lt=on).order_by("-date", "-start_time")
+
+    def plans(self) -> "TripQuerySet":
+        """Return the trips still to be skied: ``closed_at`` null (SNOW-1562).
+
+        Returns:
+            Filtered queryset, in the caller's order.
+
+        """
+        return self.filter(closed_at__isnull=True)
+
+    def tours(self) -> "TripQuerySet":
+        """Return the trips that were skied: ``closed_at`` set, latest first.
+
+        A tour is a closed trip (SNOW-1562); the Trips list reads them as a
+        history, so the most recent day comes first.
+
+        Returns:
+            Filtered queryset, ordered most recent first.
+
+        """
+        return self.filter(closed_at__isnull=False).order_by("-date", "-start_time")
 
     def shared(self) -> "TripQuerySet":
         """Return trips whose share link works right now.
@@ -342,6 +372,85 @@ class Trip(BaseModel):
         ),
     )
 
+    # --- The tour (SNOW-1562) -----------------------------------------------
+    #
+    # A tour is a trip with ``closed_at`` set. One made from an uploaded GPX
+    # with times keeps the recording here, in the fields a recorded Route
+    # keeps it in and under the same names, so the route services that read
+    # a recording (the GPX export, the edit, the lift naming) read a tour
+    # as they read a route. A plan leaves all of them null or blank: a plan
+    # is never a recording (``_snapshot_of`` strips the times).
+    closed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When the day this trip was for ended. Set means the trip is a "
+            "TOUR, a record of a day skied; null means it is a PLAN. A tour "
+            "made from an uploaded GPX closes at the recording's finish."
+        ),
+    )
+    timing = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "A tour's recording: pauses, signal gaps and lift rides as "
+            "offsets on the points' t, in Route.timing's shape "
+            "(track/timing.py). Null for a plan and for an untimed tour."
+        ),
+    )
+    started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "A tour's first recorded point's own <time>, as on a Route. "
+            "Null for a plan."
+        ),
+    )
+    finished_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "A tour's last recorded point's own <time>. Null on the same "
+            "condition as started_at; the pair is read together."
+        ),
+    )
+    gpx_creator = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=(
+            "The uploaded GPX root's creator attribute, the device or app "
+            "that recorded the tour, as Route.gpx_creator. Blank for a plan."
+        ),
+    )
+    gpx_element = models.CharField(
+        max_length=3,
+        choices=Route.GpxElement.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "Which GPX element a tour's points came from, as "
+            "Route.gpx_element. Blank for a plan."
+        ),
+    )
+    source_point_count = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "How many coordinates the tour's uploaded file carried before "
+            "simplification, as Route.source_point_count. Null for a plan."
+        ),
+    )
+    original = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The tour before its organiser first removed its start or its "
+            "end, in Route.original's shape (apps/routes/services/edits.py). "
+            "Null means never edited."
+        ),
+    )
+
     # --- Sharing (SNOW-821) ------------------------------------------------
     #
     # ONE LINK PER TRIP, and the token lives here rather than on a TripShare
@@ -402,6 +511,18 @@ class Trip(BaseModel):
         return self.share_token is not None and (
             self.share_expires_at is not None and self.share_expires_at > timezone.now()
         )
+
+    @property
+    def is_tour(self) -> bool:
+        """Whether this trip is a tour, a record of a day skied (SNOW-1562).
+
+        Derived from ``closed_at``, never stored a second time.
+
+        Returns:
+            True when ``closed_at`` is set.
+
+        """
+        return self.closed_at is not None
 
     @property
     def distance_km(self) -> float:
