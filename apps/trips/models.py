@@ -279,6 +279,16 @@ class Trip(BaseModel):
             "park, who has the rope. Plain text, auto-escaped on render."
         ),
     )
+    # SNOW-1563: the after-the-day write-up, kept apart from ``description``,
+    # which is the organiser's note to the group before it.
+    notes = models.TextField(
+        blank=True,
+        help_text=(
+            "Trip notes: the organiser's write-up of how the day went, added "
+            "from the plan's day onward. Submitting them closes the plan. "
+            "Plain text, auto-escaped on render."
+        ),
+    )
     points = models.JSONField(
         help_text=(
             "Snapshot of the route's simplified track as [[lon, lat, ele], "

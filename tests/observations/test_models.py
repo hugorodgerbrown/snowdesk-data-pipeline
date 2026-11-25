@@ -35,6 +35,7 @@ from tests.factories import (
     FieldObservationFactory,
     LocationFactory,
     MicroRegionFactory,
+    TripFactory,
     UserFactory,
 )
 from track.geo import haversine_km
@@ -745,3 +746,21 @@ class TestNearPointSharesDistanceWorkPerLocation:
         )
 
         assert result.count() == 0
+
+
+@pytest.mark.django_db
+class TestTheTrip:
+    """SNOW-1563: an observation may name the trip it was added to."""
+
+    def test_none_by_default(self) -> None:
+        assert FieldObservationFactory.create().trip is None
+
+    def test_it_outlives_a_deleted_trip(self) -> None:
+        trip = TripFactory.create()
+        observation = FieldObservationFactory.create(trip=trip)
+
+        trip.delete()
+
+        observation.refresh_from_db()
+        assert observation.trip is None
+        assert list(trip.__class__.objects.all()) == []

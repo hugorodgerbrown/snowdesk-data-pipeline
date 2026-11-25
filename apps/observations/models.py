@@ -523,6 +523,22 @@ class FieldObservation(BaseModel):
         ),
     )
 
+    # SNOW-1563: the trip this was filed from, through its Trip notes sheet.
+    # SET_NULL, so a linked observation stays an ordinary map observation
+    # if the trip is deleted.
+    trip = models.ForeignKey(
+        "trips.Trip",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="observations",
+        help_text=(
+            "The trip this observation was added to from its Trip notes, "
+            "or null. Set at submission only; the observation is an "
+            "ordinary map observation either way."
+        ),
+    )
+
     objects = FieldObservationManager()
 
     class Meta(BaseModel.Meta):
