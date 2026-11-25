@@ -14,6 +14,8 @@
 # whole minute, so a ten-second "Detect skippable diff" job cost a minute on
 # every run to skip this one on the few docs-only and release PRs. Running
 # it on those costs less than gating it on all the others.
+# A release PR is the exception: the job-level `if` below skips it by
+# branch name, which needs no gate job and no runner.
 #
 # The Playwright binary cache is keyed on uv.lock so a new cache entry
 # is created only when the Playwright package version changes.  Cache misses
@@ -51,6 +53,12 @@ jobs:
   e2e:
     name: Playwright smoke tests
     runs-on: ubuntu-latest
+    # A release PR (head branch `release-vNN`, from bin/cut-release) skips
+    # this job: its tree is the main commit already tested, plus VERSION and
+    # DEPLOY_STEPS. A job-level `if` skips without a runner, and the skipped
+    # check run still satisfies the ruleset (docs/deployment.md, "Why the
+    # release PR skips the test suites").
+    if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-v')
 
     steps:
       - name: Check out the repository
