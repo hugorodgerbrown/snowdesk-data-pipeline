@@ -1,0 +1,68 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_upload_form.html — Upload GPX into a trip (SNOW-1563).
+
+One ``<input type="file">`` in a small multipart form posting to
+trips:upload. Choosing a file posts it (``hx-trigger="change"``); the file
+becomes the trip's line, with its times when it has them, and the plan
+stays open. The input is hidden: the Upload GPX button opens its picker
+(static/js/trips_panel.js, ``data-action="trip-upload-pick"``), as the
+Trips row's menu item does for the copy of this form it carries.
+
+Two places, one form:
+
+  * THE TRIP NOTES SHEET (trips/partials/_trip_notes_sheet.html), its GPX
+    row: the answer is this partial again, swapped over itself, saying
+    which file the line now comes from (``uploaded_name``).
+  * THE TRIPS ROW'S MENU (trips/partials/_trip_row_menu_items.html,
+    ``menu=True``): the menu item is the button, and nothing is swapped;
+    trips_panel.js says how it went in a toast.
+
+Either way trips:upload answers ``HX-Trigger: trip-line-changed``, which
+static/js/map.js reads to draw the new line.
+
+Context:
+    trip          : Trip — the plan or tour, the organiser's.
+    menu          : bool — the Trips row's menu copy; default False.
+    uploaded_name : str  — the file just uploaded, in the answer; optional.
+{% endcomment %}
+<form
+    hx-post="{% url 'trips:upload' trip.uuid %}"
+    hx-encoding="multipart/form-data"
+    hx-trigger="change"
+    {% if menu %}hx-swap="none"{% else %}hx-target="this" hx-swap="outerHTML"{% endif %}
+    data-trip-upload-form="{{ trip.uuid }}"
+    {% if menu %}role="none"{% else %}class="grid gap-2"{% endif %}
+>
+    {% csrf_token %}
+    <input
+        type="file"
+        name="file"
+        accept=".gpx, application/gpx+xml"
+        hidden
+        data-trip-upload-input
+    >
+    {% if menu %}
+        <button
+            type="button"
+            role="menuitem"
+            data-action="trip-upload-pick"
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_route.html" with size=16 only %}
+            {% trans "Upload GPX" %}
+        </button>
+    {% else %}
+        {% if uploaded_name %}
+            <p class="text-sm text-text-2" data-trip-upload-done>
+                {% blocktrans trimmed with name=uploaded_name %}The line now comes from {{ name }}.{% endblocktrans %}
+            </p>
+        {% else %}
+            <p class="text-sm text-text-2">{% trans "Replace the line with the track you skied." %}</p>
+        {% endif %}
+        <div>
+            {% trans "Upload GPX" as upload_label %}
+            {% include "includes/_button.html" with label=upload_label button_type="button" variant="secondary" size="compact" data_action="trip-upload-pick" only %}
+        </div>
+    {% endif %}
+</form>

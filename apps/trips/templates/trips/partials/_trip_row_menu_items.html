@@ -31,9 +31,25 @@ trip's link is the organiser's.
 
   * Plan a trip links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan.
+
+TRIP NOTES AND UPLOAD GPX LEAD (SNOW-1563), the organiser's, on a plan from
+its day onward (``trip.takes_notes``, hung on the row by the view) and on
+every tour:
+
+  Plan: Add trip notes → Upload GPX → Share → Rename → Delete.
+  Tour: Edit trip notes → Upload GPX → Plan a trip → Share → Edit route →
+        Rename → Delete.
+
+  * Add / Edit trip notes (``data-trip-panel-notes``) opens the Trip notes
+    sheet (static/js/trips_panel.js).
+  * Upload GPX is trips/partials/_trip_upload_form.html's menu copy: the
+    item opens the file picker and the file posts to trips:upload.
+
+Before a plan's day neither shows, and its menu is as it was.
   * Edit route opens the map on the tour (``?trip=<uuid>``), whose route
     panel holds the edit, as a route's does.
 {% endcomment %}
+{% blocktrans trimmed with name=label asvar notes_aria_label %}Trip notes for {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar plan_aria_label %}Plan a trip from {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit route of {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar share_aria_label %}Share {{ name }}{% endblocktrans %}
@@ -42,6 +58,26 @@ trip's link is the organiser's.
 {% blocktrans trimmed with name=label asvar delete_confirm %}
     Delete {{ name }}? It is deleted for everyone on it.
 {% endblocktrans %}
+{% if trip.takes_notes %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-trip-panel-notes="{% url 'trips:notes' trip.uuid %}"
+            data-trip-uuid="{{ trip.uuid }}"
+            aria-label="{{ notes_aria_label }}"
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_pencil.html" only %}
+            {% if trip.is_tour %}
+                {% trans "Edit trip notes" %}
+            {% else %}
+                {% trans "Add trip notes" %}
+            {% endif %}
+        </button>
+    </li>
+    <li role="none">{% include "trips/partials/_trip_upload_form.html" with trip=trip menu=True %}</li>
+{% endif %}
 {% if trip.is_tour %}
     <li role="none">
         <a

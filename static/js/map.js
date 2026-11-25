@@ -3916,6 +3916,9 @@
   // for every visit that did not arrive on a trip link, which is almost all
   // of them — and the guard the styledata handler reads.
   let tripRouteGeojsonCache = null;
+  // SNOW-1563: where that collection was read from, so Trip notes and
+  // Upload GPX can have it read again.
+  let tripRouteFetchUrl = null;
 
   /**
    * Register the meeting-point icon, once.
@@ -4242,6 +4245,7 @@
     if (!route) return;
 
     installTripRouteLayers(collection);
+    tripRouteFetchUrl = url;
 
     // Frame it. The snapshot's own bbox, flat as it is stored and nested
     // as fitBounds wants it — the same reshape trip_map.js makes.
@@ -11502,6 +11506,36 @@
       }
       activateRoute(feature, { frame: false });
     });
+
+    // SNOW-1563: Trip notes submitted (the plan may now be a tour), a GPX
+    // uploaded into the trip (a new line) or an observation filed for it
+    // replayed (its list): read the arrival's trip again,
+    // redraw its line and, if its panel is open, reopen the panel on it.
+    // trips:notes and trips:upload name the trip; another trip's is not
+    // the one drawn here, and an arrival by link (no uuid URL) has none.
+    const refreshTripRoute = async (event) => {
+      const trip = event.detail && event.detail.trip;
+      if (!tripRouteFetchUrl || !trip || !tripRouteFetchUrl.includes(String(trip))) return;
+      let collection = null;
+      try {
+        const response = await fetch(tripRouteFetchUrl, { credentials: 'same-origin' });
+        if (!response.ok) return;
+        collection = await response.json();
+      } catch (err) {
+        return;
+      }
+      const route = ((collection && collection.features) || []).find(
+        (f) => f && f.properties && f.properties.kind === 'route',
+      );
+      if (!route) return;
+      const wasOpen = !!window.pwaRouteRail?.isOpen?.() && !!routeCursorTarget?.trip;
+      replaceTripRouteFeature(route);
+      if (wasOpen) activateTripRoute();
+    };
+    document.addEventListener('trip-notes-saved', refreshTripRoute);
+    document.addEventListener('trip-line-changed', refreshTripRoute);
+    // A queued report filed for the trip has replayed (trips_panel.js).
+    document.addEventListener('snowdesk:trip-observations-changed', refreshTripRoute);
 
     // SNOW-1019: a reader dragging the map is not to be fought by a pan
     // that keeps the cursor in view (keepRouteCursorInView).

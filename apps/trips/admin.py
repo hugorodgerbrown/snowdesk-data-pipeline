@@ -71,6 +71,8 @@ class TripAdmin(admin.ModelAdmin):
         "start_time",
         "name",
         "description",
+        # SNOW-1563: the trip notes.
+        "notes",
         "points",
         "crossed_regions",
         "bounds",

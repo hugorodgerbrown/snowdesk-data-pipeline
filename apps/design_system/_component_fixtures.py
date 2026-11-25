@@ -2319,6 +2319,9 @@ def _panel_trip(
         viewer_organises=organises,
         # SNOW-1562: a tour.
         is_tour=tour,
+        # SNOW-1563: Trip notes lead the organiser's menu, on a tour or a
+        # plan from its day (every fixture plan is dated in November).
+        takes_notes=organises,
     )
 
 
@@ -2349,6 +2352,65 @@ TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
 TRIP_SECTION_HEADING_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Plans", "context": {"kind": "plans", "text": "Plans"}},
     {"caption": "Tours", "context": {"kind": "tours", "text": "Tours"}},
+)
+
+
+# Trip notes ------------------------------------------------------------------
+# SNOW-1563: the Trip notes sheet and its observation row.
+_TRIP_NOTES_OBSERVATIONS = [
+    {"label": "Fresh wind slab · 3,050 m", "latitude": 46.1, "longitude": 7.4},
+    {"label": "Whumpfing · 2,780 m", "latitude": 46.11, "longitude": 7.41},
+]
+
+
+def _notes_trip(notes: str) -> Any:
+    """Build the trip stand-in the library's Trip notes sheet is on."""
+    import uuid as uuid_module
+
+    return SimpleNamespace(
+        uuid=uuid_module.UUID(int=51),
+        display_name="Pigne d'Arolla",
+        date=datetime.date(2026, 11, 8),
+        notes=notes,
+    )
+
+
+TRIP_NOTES_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "On the day: Notes, two observations, Upload GPX",
+        "solo": True,
+        "context": {
+            "trip": _notes_trip("Cold, wind-packed above 2,800 m."),
+            "observations": _TRIP_NOTES_OBSERVATIONS,
+            "notes_max_length": 5000,
+        },
+    },
+    {
+        "caption": "Nothing filled in yet",
+        "solo": True,
+        "context": {
+            "trip": _notes_trip(""),
+            "observations": [],
+            "notes_max_length": 5000,
+        },
+    },
+)
+
+TRIP_OBSERVATION_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "With its elevation",
+        "context": {"observation": _TRIP_NOTES_OBSERVATIONS[0]},
+    },
+    {
+        "caption": "Elevation not known yet",
+        "context": {
+            "observation": {
+                "label": "Shooting cracks",
+                "latitude": 46.1,
+                "longitude": 7.4,
+            }
+        },
+    },
 )
 
 

@@ -120,6 +120,14 @@
  *     occurs via HTMX) — kept as a harmless no-op rather than removed,
  *     since a future HTMX-driven swap of #report-sheet would still want it.
  *
+ * A report filed for a trip (SNOW-1563). ``window.pwaReportSheet.openForm``
+ * takes an optional ``{trip}``, a trip's uuid: the form's GET carries it as
+ * ``trip``, report_form renders it as a hidden input, and so it rides in the
+ * queued body like every other field. Every submit dispatches
+ * ``snowdesk:report-submitted`` with ``{trip}`` (null without one). That is
+ * all this module knows of trips: the Trip notes sheet that asks for the
+ * form (static/js/trips_panel.js) listens for itself.
+ *
  * map.js is unchanged — the snowdesk:locate-request listener already does a
  * plain getCurrentPosition; report.js drives the place-picker via the
  * global MAP.
@@ -196,6 +204,11 @@
   });
   const closeSheet = controller.close;
   const showToast = window.MapSheet.toast;
+
+  // SNOW-1563: the trip the open form is filed for, or null. Set by
+  // openForm, read by loadForm, dropped when the sheet closes or opens
+  // any other way.
+  let reportTrip = null;
 
 
   /**
@@ -285,6 +298,7 @@
     if (accuracy != null) params.set('accuracy', accuracy);
     if (gpsLat != null) params.set('gps_lat', gpsLat);
     if (gpsLon != null) params.set('gps_lon', gpsLon);
+    if (reportTrip) params.set('trip', reportTrip);
     return htmx.ajax('GET', FORM_URL + '?' + params.toString(), {
       target: '#report-sheet',
       swap: 'innerHTML',
@@ -347,6 +361,11 @@
       return;
     }
     window.pwaMutationQueue.enqueue(operation).catch(function () {});
+
+    // SNOW-1563: say a report was filed, and for which trip, if any.
+    document.dispatchEvent(new CustomEvent('snowdesk:report-submitted', {
+      detail: { trip: params.get('trip') || null },
+    }));
 
     // Optimistic confirmation — clone the template embedded in the form
     // partial rather than waiting for the queued mutation to replay.
@@ -682,6 +701,7 @@
    * @returns {void}
    */
   function openSheet() {
+    reportTrip = null;
     sheet.removeAttribute('data-report-direct');
     controller.open();
     if (showListPanel()) return;
@@ -701,9 +721,14 @@
    * form has no Saved tabs, and the reader's own reports are in Saved. The
    * mark goes when the list opens (openSheet) or the sheet closes.
    *
+   * SNOW-1563: ``options.trip``, a trip's uuid, files the report for that
+   * trip (the Trip notes sheet's + Add observation).
+   *
+   * @param {{trip?: ?string}} [options]
    * @returns {void}
    */
-  function openForm() {
+  function openForm(options) {
+    reportTrip = (options && options.trip) || null;
     sheet.setAttribute('data-report-direct', '');
     controller.open();
     if (IS_ELIGIBLE) startReportFlow();
@@ -721,7 +746,9 @@
   // The mark is a direct open's only; a closed sheet carries none.
   if (typeof MutationObserver === 'function') {
     new MutationObserver(function () {
-      if (sheet.hidden) sheet.removeAttribute('data-report-direct');
+      if (!sheet.hidden) return;
+      sheet.removeAttribute('data-report-direct');
+      reportTrip = null;
     }).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
   }
 
@@ -747,8 +774,10 @@
   // window.pwaMapOverlays. Frozen, like every other window.pwa* bridge.
   //
   // SNOW-1485: ``reportAt`` is the hold bar's Report (static/js/map_hold.js).
+  // SNOW-1563: ``openForm`` is the Trip notes sheet's + Add observation.
   window.pwaReportSheet = Object.freeze({
     open: openSheet,
+    openForm: openForm,
     close: closeSheet,
     isOpen: controller.isOpen,
     reportAt: reportAt,
@@ -768,6 +797,7 @@
    * @returns {void}
    */
   function reportAt(lat, lon) {
+    reportTrip = null;
     if (!IS_ELIGIBLE) {
       openSheet();
       return;

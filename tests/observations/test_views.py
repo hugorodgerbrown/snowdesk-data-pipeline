@@ -19,6 +19,11 @@ Covers:
                   observed_at (SNOW-420) — valid client instant is stored;
                   absent → falls back to timezone.now default; malformed,
                   too-far-future, or too-old → 400 with no row created.
+  trip (SNOW-1563) — report_form with a trip renders the hidden input and
+                  without it (or with a malformed one) renders none;
+                  report_submit with a trip the reporter is on links every
+                  row; an unknown or malformed uuid is 400 and a trip the
+                  reporter is not on is 403, writing nothing.
   observation_list (SNOW-658)
                 — non-HTMX → 400; anonymous → 403; unverified → 403;
                   empty state; the user's own rows, newest first; another
@@ -46,11 +51,13 @@ from waffle.testutils import override_flag
 
 from apps.locations.models import Location
 from apps.observations.models import FieldObservation
+from apps.trips.models import TripParticipant
 from tests.factories import (
     AccountFactory,
     FieldObservationFactory,
     LocationFactory,
     MicroRegionFactory,
+    TripFactory,
     UserFactory,
 )
 
@@ -1617,3 +1624,77 @@ class TestObservationDelete:
         assert response.status_code == 200
         assert not FieldObservation.objects.filter(uuid=observation.uuid).exists()
         assert Location.objects.filter(pk=mont_fort.pk).exists()
+
+
+# ---------------------------------------------------------------------------
+# The optional trip (SNOW-1563)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestReportTrip:
+    """A report added from a Trip notes sheet carries its trip."""
+
+    def _post(self, client: Client, trip: str) -> Any:
+        """POST a two-type GPS report naming ``trip``."""
+        with patch("apps.observations.views.region_for_point", return_value=None):
+            return client.post(
+                SUBMIT_URL,
+                {
+                    "lat": "46.1",
+                    "lon": "7.1",
+                    "location_source": FieldObservation.LOCATION_SOURCE.GPS,
+                    "observation_type": ["WHUMPFING", "WIND_SLAB"],
+                    "trip": trip,
+                },
+                **HTMX_HEADERS,
+            )
+
+    def test_the_form_carries_the_trip(self, client: Client) -> None:
+        trip = TripFactory.create()
+        client.force_login(_verified_user())
+
+        body = client.get(f"{FORM_URL}?trip={trip.uuid}", **HTMX_HEADERS).content
+
+        assert f'name="trip" value="{trip.uuid}"'.encode() in body
+
+    def test_without_one_there_is_no_trip_input(self, client: Client) -> None:
+        client.force_login(_verified_user())
+
+        plain = client.get(FORM_URL, **HTMX_HEADERS).content
+        malformed = client.get(f"{FORM_URL}?trip=nope", **HTMX_HEADERS).content
+
+        assert b'name="trip"' not in plain
+        assert b'name="trip"' not in malformed
+
+    def test_a_trip_the_reporter_is_on_links_every_row(self, client: Client) -> None:
+        user = _verified_user()
+        trip = TripFactory.create()
+        TripParticipant.objects.create(trip=trip, user=user)
+        client.force_login(user)
+
+        response = self._post(client, str(trip.uuid))
+
+        assert response.status_code == 200
+        rows = FieldObservation.objects.filter(user=user)
+        assert rows.count() == 2
+        assert {row.trip_id for row in rows} == {trip.pk}
+
+    @pytest.mark.parametrize(
+        "value", ["not-a-uuid", "00000000-0000-0000-0000-000000000001"]
+    )
+    def test_a_malformed_or_unknown_trip_is_400(
+        self, client: Client, value: str
+    ) -> None:
+        client.force_login(_verified_user())
+
+        assert self._post(client, value).status_code == 400
+        assert not FieldObservation.objects.exists()
+
+    def test_a_trip_the_reporter_is_not_on_is_403(self, client: Client) -> None:
+        client.force_login(_verified_user())
+
+        response = self._post(client, str(TripFactory.create().uuid))
+
+        assert response.status_code == 403
+        assert not FieldObservation.objects.exists()

@@ -1,0 +1,80 @@
+{% load i18n components %}
+{% comment %}
+trips/partials/_trip_notes_sheet.html — the Trip notes sheet (SNOW-1563).
+
+The body trips:notes answers to a GET, swapped into #trip-notes-sheet
+(public/partials/_trips_surface.html) by static/js/trips_panel.js. Opened
+by a plan's Add trip notes and a tour's Edit trip notes, from its route
+panel or its Trips row. A FORM PANEL (docs/design-system.md, interaction
+principle 6): a task, so no detents and no drag-to-close.
+
+Three parts, all optional:
+
+  * NOTES, how the day went. Kept on this device while the sheet is open
+    (sessionStorage, by the trip's uuid), so adding an observation, which
+    swaps this sheet for the report form, loses nothing.
+  * OBSERVATIONS, the ones filed for this trip
+    (trips/partials/_trip_observations.html), and + Add observation, which
+    opens the ordinary report form with the trip on it. Each is written
+    when it is filed.
+  * GPX: Upload GPX (trips/partials/_trip_upload_form.html), written when
+    the file is chosen.
+
+CANCEL discards only the unsaved Notes and leaves a plan open: the
+observations and the file are already saved. SUBMIT saves the notes and
+closes a plan, which makes it a tour, even with nothing filled in; on a
+tour it saves the notes and the tour stays one.
+
+Context:
+    trip              : Trip — the organiser's, from a plan's day or a tour.
+    observations      : list[dict] — apps.trips.views.trip_observation_rows.
+    notes_max_length  : int — the Notes box's limit.
+{% endcomment %}
+{% trans "Trip notes" as trip_notes_title %}
+{% include "includes/_sheet_header.html" with title=trip_notes_title icon_template="includes/_icon_pencil.html" close_action="dismiss" title_class="text-lg font-semibold" %}
+<div
+    class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-1 pb-2"
+    data-trip-notes-body="{{ trip.uuid }}"
+>
+    <p class="truncate text-sm text-text-2">{{ trip.display_name }} · {{ trip.date|date:"D j M" }}</p>
+    <form
+        id="trip-notes-form"
+        hx-post="{% url 'trips:notes' trip.uuid %}"
+        hx-swap="none"
+        data-trip-notes-form="{{ trip.uuid }}"
+        class="grid gap-2"
+    >
+        {% csrf_token %}
+        {% trans "Notes" as notes_label %}
+        {% include "includes/_eyebrow.html" with text=notes_label tag="label" only %}
+        <textarea
+            name="notes"
+            rows="4"
+            maxlength="{{ notes_max_length }}"
+            aria-label="{{ notes_label }}"
+            placeholder="{% trans 'How did the day go?' %}"
+            data-trip-notes-text
+            class="{% input_classes %}"
+        >{{ trip.notes }}</textarea>
+    </form>
+    <section class="grid gap-2" aria-labelledby="trip-notes-observations-heading">
+        {% trans "Observations" as observations_label %}
+        {% include "includes/_eyebrow.html" with text=observations_label tag="h3" heading_id="trip-notes-observations-heading" only %}
+        {% include "trips/partials/_trip_observations.html" with observations=observations only %}
+        <div>
+            {% trans "+ Add observation" as add_observation_label %}
+            {% include "includes/_button.html" with label=add_observation_label button_type="button" variant="secondary" size="compact" data_action="trip-notes-add-observation" only %}
+        </div>
+    </section>
+    <section class="grid gap-2" aria-labelledby="trip-notes-gpx-heading">
+        {% trans "GPX" as gpx_label %}
+        {% include "includes/_eyebrow.html" with text=gpx_label tag="h3" heading_id="trip-notes-gpx-heading" only %}
+        {% include "trips/partials/_trip_upload_form.html" with trip=trip %}
+    </section>
+</div>
+<div class="flex flex-none justify-end gap-2 border-t border-border pt-3">
+    {% trans "Cancel" as cancel_label %}
+    {% include "includes/_button.html" with label=cancel_label button_type="button" variant="ghost" size="compact" data_action="trip-notes-cancel" only %}
+    {% trans "Submit" as submit_label %}
+    {% include "includes/_button.html" with label=submit_label size="compact" form_id="trip-notes-form" only %}
+</div>

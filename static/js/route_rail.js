@@ -133,6 +133,16 @@
  * rows come from `urls.terrain`, and the edit panel posts to `urls.edit` /
  * `urls.restore` (static/js/route_edit.js).
  *
+ * TRIP NOTES (SNOW-1563). A trip's feature may carry `urls.notes`, the
+ * organiser's Trip notes endpoint, on a plan from its day and on a tour.
+ * A plan then shows Add trip notes under the header, and a tour Edit trip
+ * notes; both open the Trip notes sheet through window.pwaTripNotes
+ * (static/js/trips_panel.js), keyed by the trip's uuid, read off that URL.
+ * A tour shows its `notes` and its `observations` too, one row each
+ * (trips/partials/_trip_observation_row.html, cloned from
+ * #route-rail-observation-template), a press on a row focusing the map on
+ * it (window.pwaRowFocus.reveal).
+ *
  * A BOTTOM SHEET ON A PHONE (SNOW-1099). Below 640px the rail is a sheet
  * with detents (window.MapSheet.bindDetents, bound on the first open), and
  * each detent reveals one more layer (2026-10-18; re-cut 2026-10-31):
@@ -261,6 +271,13 @@
   var restoreRow = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-edited]'));
   var renameInput = rail.querySelector('[data-row-rename-input]');
   var claimEl = rail.querySelector('[data-route-rail-claim]');
+  // SNOW-1563: a trip's notes, under the header.
+  var tripNotesEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-trip-notes]'));
+  var tourNotesEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-tour-notes]'));
+  var tourNotesTextEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-tour-notes-text]'));
+  var tourObservationsEl = rail.querySelector('[data-route-rail-tour-observations]');
+  var tripNotesAddEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-trip-notes-add]'));
+  var tripNotesEditEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-trip-notes-edit]'));
   var hintEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-hint]'));
   // SNOW-1146: the terrain data — every figure behind the point, FULL's on
   // a phone and opened in the card from sm up — the rows it reads, and the
@@ -534,6 +551,64 @@
   }
 
   /**
+   * One observation's row in a tour's list, cloned from its template.
+   *
+   * @param {{label?: string, latitude?: number, longitude?: number}} row
+   * @returns {?Node}
+   */
+  function observationRow(row) {
+    var template = document.getElementById('route-rail-observation-template');
+    if (!(template instanceof HTMLTemplateElement)) return null;
+    var fragment = /** @type {DocumentFragment} */ (template.content.cloneNode(true));
+    var button = fragment.querySelector('[data-trip-observation]');
+    var label = fragment.querySelector('[data-trip-observation-label]');
+    if (!button) return null;
+    button.setAttribute('data-latitude', String(row.latitude));
+    button.setAttribute('data-longitude', String(row.longitude));
+    if (label) label.textContent = row.label || '';
+    return fragment;
+  }
+
+  /**
+   * Fill a trip's notes under the header (SNOW-1563): a plan's Add trip
+   * notes, or a tour's notes, observations and Edit trip notes.
+   *
+   * @param {Object} props The trip feature's properties.
+   */
+  function fillTripNotes(props) {
+    if (!tripNotesEl) return;
+    var tour = current.tripTour;
+    var canWrite = !!current.urls.notes;
+    var notes = tour && props.notes ? String(props.notes) : '';
+    var rows = tour ? self.pwaRouteProfile.readJson(props.observations) || [] : [];
+    if (tourNotesTextEl) {
+      tourNotesTextEl.textContent = notes;
+      tourNotesTextEl.hidden = !notes;
+    }
+    if (tourObservationsEl) {
+      var nodes = [];
+      for (var i = 0; i < rows.length; i += 1) {
+        var node = observationRow(rows[i]);
+        if (node) nodes.push(node);
+      }
+      tourObservationsEl.replaceChildren.apply(tourObservationsEl, nodes);
+    }
+    var showTour = tour && (!!notes || rows.length > 0);
+    if (tourNotesEl) tourNotesEl.hidden = !showTour;
+    if (tripNotesAddEl) tripNotesAddEl.hidden = tour || !canWrite;
+    if (tripNotesEditEl) tripNotesEditEl.hidden = !tour || !canWrite;
+    tripNotesEl.hidden = !showTour && !canWrite;
+  }
+
+  /** Open the Trip notes sheet on the open trip (SNOW-1563). */
+  function openTripNotes() {
+    var url = current.urls.notes || '';
+    var match = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(url);
+    if (!url || !match || !window.pwaTripNotes) return;
+    window.pwaTripNotes.open(url, match[0]);
+  }
+
+  /**
    * Seat a pending share's Save control, or empty the slot.
    *
    * @param {?Node} node The control map.js built, or null.
@@ -602,7 +677,8 @@
       edited: props.edited === true || props.edited === 'true',
       // SNOW-1562: a tour, its panel driven by the URLs its feature carries.
       tripTour: props.trip_kind === 'tour',
-      urls: (props.trip_kind === 'tour' && self.pwaRouteProfile.readJson(props.urls)) || {},
+      // SNOW-1563: a plan's too, which carry Trip notes alone.
+      urls: self.pwaRouteProfile.readJson(props.urls) || {},
     };
     currentFeature = feature;
     // A pending share carries the same slope record as an owned route
@@ -675,6 +751,7 @@
       }
     }
     fillMenu();
+    fillTripNotes(props);
     // SNOW-1278: a SAC tour not yet saved has a Save of its own too.
     // SNOW-1303: a copy of one — saved, or a share not yet claimed — keeps
     // SAC's facts and guide above whatever control the share brings.
@@ -1305,6 +1382,23 @@
     }
     if (target.closest('[data-route-rail-share]')) {
       share();
+      return;
+    }
+    // SNOW-1563: Add / Edit trip notes, and a tour's observation rows.
+    if (target.closest('[data-action="route-rail-trip-notes"]')) {
+      openTripNotes();
+      return;
+    }
+    var observation = target.closest('[data-trip-observation]');
+    if (observation) {
+      var lat = parseFloat(observation.getAttribute('data-latitude') || '');
+      var lon = parseFloat(observation.getAttribute('data-longitude') || '');
+      if (window.pwaRowFocus && !isNaN(lat) && !isNaN(lon)) {
+        window.pwaRowFocus.reveal({
+          overlay: window.pwaCommunityReportsOverlay,
+          coordinates: [lon, lat],
+        });
+      }
       return;
     }
     if (target.closest('[data-route-rail-delete]')) {

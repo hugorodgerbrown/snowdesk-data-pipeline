@@ -13,7 +13,8 @@ apps.trips.models.Trip:
   upcoming()/past() split on the trip's own date, and a trip dated today
     counts as upcoming;
   plans()/tours() split on closed_at, tours most recent first, and
-    is_tour is the row-level twin (SNOW-1562).
+    is_tour is the row-level twin (SNOW-1562);
+  notes is blank by default, and a trip lists its observations (SNOW-1563).
 
   share_is_live is asserted equivalent to shared(), the pair being the
     Python and SQL statements of one predicate.
@@ -35,6 +36,7 @@ from freezegun import freeze_time
 from apps.trips.models import Trip, TripParticipant
 from tests.factories import (
     DRIFTING_TRACK,
+    FieldObservationFactory,
     RouteFactory,
     TripFactory,
     TripParticipantFactory,
@@ -337,3 +339,18 @@ class TestTripClimb:
         trip = TripFactory.create(ascent_m=850.0, descent_m=1100.0, slope_samples=None)
 
         assert trip.climb == (850.0, 1100.0)
+
+
+@pytest.mark.django_db
+class TestTripNotes:
+    """SNOW-1563: the trip's notes and the observations added to it."""
+
+    def test_notes_are_blank_by_default(self) -> None:
+        assert TripFactory.create().notes == ""
+
+    def test_a_trip_lists_its_observations(self) -> None:
+        trip = TripFactory.create()
+        linked = FieldObservationFactory.create(trip=trip)
+        FieldObservationFactory.create()
+
+        assert list(trip.observations.all()) == [linked]

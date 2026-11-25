@@ -367,10 +367,16 @@ interface Window {
   /** SNOW-1485: reportAt opens the report form at a held point. */
   pwaReportSheet: {
     open(): void;
+    /** SNOW-1563: straight to the form, perhaps filed for a trip. */
+    openForm(options?: { trip?: string | null }): void;
     close(): void;
     isOpen(): boolean;
     reportAt(lat: number, lon: number): void;
   };
+  /** SNOW-1563: the Trip notes sheet (static/js/trips_panel.js). */
+  pwaTripNotes: { open(url: string, uuid: string): void; close(): void; isOpen(): boolean };
+  /** map.js: the field observations overlay's bridge, for pwaRowFocus.reveal. */
+  pwaCommunityReportsOverlay: any;
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,
    *  for map_basemap_downloads.js, map_region_download.js and the frame
    *  roundel (SNOW-1518: open and toggle go through Saved › Downloads). */

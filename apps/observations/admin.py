@@ -62,6 +62,8 @@ class FieldObservationAdmin(admin.ModelAdmin):
         "observed_at",
         "observation_type",
         "submission",
+        # SNOW-1563: the trip it was added to, if any.
+        "trip",
         "created_at",
         "updated_at",
     ]

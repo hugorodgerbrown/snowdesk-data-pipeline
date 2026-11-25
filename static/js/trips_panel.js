@@ -46,6 +46,40 @@
  *   - Every listener is delegated on the sheet, because its body is
  *     replaced on every open.
  *
+ *   - TRIP NOTES (SNOW-1563). The organiser's menu leads with Add trip notes
+ *     (Edit trip notes on a tour) and Upload GPX, on a plan from its day and
+ *     on every tour. Add / Edit trip notes opens the Trip notes sheet,
+ *     #trip-notes-sheet, a form panel whose body trips:notes answers
+ *     (trips/partials/_trip_notes_sheet.html), read on every open. The
+ *     route panel opens it too, through window.pwaTripNotes.open(url, uuid)
+ *     (static/js/route_rail.js).
+ *       Notes  — kept in sessionStorage under the trip's uuid as they are
+ *                typed, and put back on the next open, so adding an
+ *                observation (which swaps this sheet for the report form)
+ *                loses nothing. Submit and Cancel clear the draft; Cancel
+ *                discards nothing else, because the observations and the
+ *                file were saved when they were added.
+ *       + Add observation — the ordinary report form, with the trip on it
+ *                (window.pwaReportSheet.openForm({trip})). When that report
+ *                sheet closes, its confirmation read or the form abandoned,
+ *                the Trip notes sheet opens again on the same trip, its
+ *                draft restored and its list re-read. report.js's
+ *                `snowdesk:report-submitted` names the trip a report was
+ *                filed for; nothing in the observation code knows this
+ *                sheet exists.
+ *       Upload GPX — in the sheet and in the row's menu, a button that opens
+ *                the hidden file input of trips/partials/_trip_upload_form.html;
+ *                choosing a file posts it to trips:upload. The menu's copy
+ *                swaps nothing and says how it went in a toast.
+ *       Submit — trips:notes answers `HX-Trigger: trip-notes-saved`; the
+ *                sheet closes. static/js/map.js reads the trip again on that
+ *                and on Upload GPX's `trip-line-changed`.
+ *     Each observation row in the sheet focuses the map on it.
+ *       A queued report that replays later (`snowdesk:reports-changed`)
+ *                reads the open sheet again, its draft kept, and announces
+ *                `snowdesk:trip-observations-changed` with the trip, which
+ *                map.js reads the trip again on.
+ *
  *   - SIGNED OUT, A SIGN-IN PROMPT (SNOW-1518). The sheet renders for every
  *     reader, so Saved shows all five tabs; for a visitor
  *     (`data-trips-eligible="false"` on the rows container) the rows are the
@@ -75,6 +109,11 @@
     'meta-ascent': '%(km)skm · %(ascent)sm ↑',
     'signin-prompt': 'Sign in to see your trips.',
     'signin-cta': 'Sign in',
+    'notes-load-failed': "Trip notes couldn't be opened — check your connection.",
+    'notes-failed': "Your trip notes couldn't be saved. Try again.",
+    'notes-saved': 'Trip notes saved.',
+    'upload-done': 'The line now comes from your file.',
+    'upload-failed': "That file couldn't be used. It must be a .gpx file.",
   };
   const STRINGS = window.pwaStrings
     ? window.pwaStrings.read('trips-strings-template', FALLBACKS)
@@ -377,6 +416,258 @@
   // A deleted trip's row has swapped out; re-read the list, whose empty
   // state only a fresh response carries.
   window.pwaRowRemoved?.watch('[data-trips-rows]', loadRows);
+
+  // ---------------------------------------------------------------------
+  // SNOW-1563: Upload GPX and the Trip notes sheet.
+  // ---------------------------------------------------------------------
+
+  /**
+   * Upload GPX's button: open its form's file picker. Delegated on the
+   * document, because the button is in the Trips row's menu and in the
+   * Trip notes sheet, both re-rendered.
+   *
+   * @param {Element} target The clicked element.
+   * @returns {boolean} Whether this click was an Upload GPX.
+   */
+  function handleUploadPick(target) {
+    const button = target.closest('[data-action="trip-upload-pick"]');
+    const form = button ? button.closest('[data-trip-upload-form]') : null;
+    const input = /** @type {HTMLInputElement|null} */ (
+      form ? form.querySelector('[data-trip-upload-input]') : null
+    );
+    if (!input) return false;
+    input.value = '';
+    input.click();
+    return true;
+  }
+
+  document.addEventListener('click', function (event) {
+    const target = event.target;
+    if (target instanceof Element) handleUploadPick(target);
+  });
+
+  // The menu's copy swaps nothing, so a toast says how it went; the
+  // sheet's copy answers itself, re-rendered, and speaks only on failure.
+  document.addEventListener('htmx:afterRequest', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail || {};
+    const elt = detail.elt instanceof Element ? detail.elt : null;
+    const form = elt ? elt.closest('[data-trip-upload-form]') : null;
+    if (!form) return;
+    const inMenu = form.getAttribute('hx-swap') === 'none';
+    if (!detail.successful) toast(STRINGS['upload-failed']);
+    else if (inMenu) toast(STRINGS['upload-done']);
+  });
+
+  const notesFound = document.getElementById('trip-notes-sheet');
+  const notesSheet = notesFound || document.createElement('div');
+  const DRAFT_PREFIX = 'snowdesk:trip-notes:';
+  /** @type {{url: string, uuid: string}|null} The trip the sheet is on. */
+  let notesTrip = null;
+  /** @type {{url: string, uuid: string}|null} Reopened when the report closes. */
+  let returnTo = null;
+
+  const notesController = notesFound
+    ? window.MapSheet.attach(notesFound, {
+      onTeardown: function () {
+        notesSheet.replaceChildren();
+      },
+    })
+    : null;
+
+  /**
+   * The trip's draft Notes, or null when none is kept.
+   *
+   * @param {string} uuid
+   * @returns {string|null}
+   */
+  function readDraft(uuid) {
+    try {
+      return window.sessionStorage.getItem(DRAFT_PREFIX + uuid);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /**
+   * Keep, or with null forget, the trip's draft Notes.
+   *
+   * @param {string} uuid
+   * @param {string|null} text
+   */
+  function writeDraft(uuid, text) {
+    try {
+      if (text === null) window.sessionStorage.removeItem(DRAFT_PREFIX + uuid);
+      else window.sessionStorage.setItem(DRAFT_PREFIX + uuid, text);
+    } catch (err) {
+      // Storage refused (private mode, full): the draft lives in the box.
+    }
+  }
+
+  /** @returns {HTMLTextAreaElement|null} The sheet's Notes box. */
+  function notesBox() {
+    return notesSheet.querySelector('[data-trip-notes-text]');
+  }
+
+  /** Put the kept draft back in the Notes box, once the body has loaded. */
+  function restoreDraft() {
+    const box = notesBox();
+    if (!box || !notesTrip) return;
+    const draft = readDraft(notesTrip.uuid);
+    if (draft !== null) box.value = draft;
+  }
+
+  /**
+   * Open the Trip notes sheet on one trip: read its body from trips:notes.
+   *
+   * Deferred past the click that asked for it, so the click-outside close
+   * every sheet has (map_sheet.js) does not read the opening tap as one
+   * outside the sheet it has just opened.
+   *
+   * @param {string} url trips:notes for the trip.
+   * @param {string} uuid The trip's uuid, which keys its draft.
+   */
+  function openNotes(url, uuid) {
+    if (!notesController || !url || !uuid) return;
+    setTimeout(function () {
+      notesTrip = { url: url, uuid: uuid };
+      notesController.open();
+      if (typeof htmx === 'undefined') return;
+      htmx
+        .ajax('GET', url, { target: notesSheet, swap: 'innerHTML' })
+        .then(restoreDraft, function () {});
+    }, 0);
+  }
+
+  /** Close the Trip notes sheet, keeping the draft. */
+  function closeNotes() {
+    if (notesController) notesController.close();
+  }
+
+  // The menu's Add / Edit trip notes.
+  sheet.addEventListener('click', function (event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const control = target.closest('[data-trip-panel-notes]');
+    if (!control) return;
+    openNotes(
+      control.getAttribute('data-trip-panel-notes') || '',
+      control.getAttribute('data-trip-uuid') || '',
+    );
+  });
+
+  notesSheet.addEventListener('input', function (event) {
+    const target = event.target;
+    if (!(target instanceof Element) || !notesTrip) return;
+    if (!target.matches('[data-trip-notes-text]')) return;
+    writeDraft(notesTrip.uuid, /** @type {HTMLTextAreaElement} */ (target).value);
+  });
+
+  notesSheet.addEventListener('click', function (event) {
+    const target = event.target;
+    if (!(target instanceof Element) || !notesTrip) return;
+    if (target.closest('[data-action="trip-notes-cancel"]')) {
+      writeDraft(notesTrip.uuid, null);
+      closeNotes();
+      return;
+    }
+    if (target.closest('[data-action="trip-notes-add-observation"]')) {
+      const box = notesBox();
+      if (box) writeDraft(notesTrip.uuid, box.value);
+      const trip = notesTrip;
+      const reports = window.pwaReportSheet;
+      if (!reports || typeof reports.openForm !== 'function') return;
+      // Deferred, as openNotes is, past the click-outside close.
+      setTimeout(function () {
+        returnTo = trip;
+        reports.openForm({ trip: trip.uuid });
+      }, 0);
+      return;
+    }
+    const row = target.closest('[data-trip-observation]');
+    if (row && window.pwaRowFocus) {
+      const lat = parseFloat(row.getAttribute('data-latitude') || '');
+      const lon = parseFloat(row.getAttribute('data-longitude') || '');
+      if (!isNaN(lat) && !isNaN(lon)) {
+        window.pwaRowFocus.reveal({
+          overlay: window.pwaCommunityReportsOverlay,
+          coordinates: [lon, lat],
+        });
+      }
+    }
+  });
+
+  // Submit answered: the draft is spent and the sheet closes.
+  document.addEventListener('trip-notes-saved', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail || {};
+    const uuid = detail.trip || (notesTrip && notesTrip.uuid) || '';
+    if (uuid) writeDraft(uuid, null);
+    closeNotes();
+    toast(STRINGS['notes-saved']);
+  });
+
+  // A failed Submit keeps the sheet and the draft; a failed open closes it.
+  document.addEventListener('htmx:responseError', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail || {};
+    if (detail.target === notesSheet) {
+      toast(STRINGS['notes-load-failed']);
+      closeNotes();
+      return;
+    }
+    const elt = detail.elt instanceof Element ? detail.elt : null;
+    if (elt && elt.closest('[data-trip-notes-form]')) toast(STRINGS['notes-failed']);
+  });
+
+  // A report filed for a trip names it; if it came from this sheet's + Add
+  // observation, it is where the sheet goes back to.
+  /** @type {string|null} The trip the last report was filed for. */
+  let filedFor = null;
+
+  document.addEventListener('snowdesk:report-submitted', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail || {};
+    if (returnTo && detail.trip && detail.trip !== returnTo.uuid) returnTo = null;
+    filedFor = detail.trip || null;
+  });
+
+  // A queued report has replayed (mutation_queue.js): the observation now
+  // exists, which it may not have when the sheet reopened on the report's
+  // close — offline, or a slow POST. Read the open sheet again, its Notes
+  // draft kept, and ask map.js to read the trip a report was filed for
+  // again, so a tour's panel lists it too.
+  document.addEventListener('snowdesk:reports-changed', function () {
+    if (notesController && notesController.isOpen() && notesTrip && typeof htmx !== 'undefined') {
+      const trip = notesTrip;
+      const box = notesBox();
+      if (box) writeDraft(trip.uuid, box.value);
+      htmx
+        .ajax('GET', trip.url, { target: notesSheet, swap: 'innerHTML' })
+        .then(restoreDraft, function () {});
+    }
+    const uuid = filedFor || (notesTrip && notesTrip.uuid) || null;
+    if (uuid) {
+      document.dispatchEvent(
+        new CustomEvent('snowdesk:trip-observations-changed', { detail: { trip: uuid } }),
+      );
+    }
+  });
+
+  // The report sheet closing: back to the trip's notes.
+  const reportSheet = document.getElementById('report-sheet');
+  if (reportSheet && typeof MutationObserver === 'function') {
+    new MutationObserver(function () {
+      if (!reportSheet.hidden || !returnTo) return;
+      const trip = returnTo;
+      returnTo = null;
+      openNotes(trip.url, trip.uuid);
+    }).observe(reportSheet, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  window.pwaTripNotes = Object.freeze({
+    open: openNotes,
+    close: closeNotes,
+    isOpen: function () {
+      return !!notesController && notesController.isOpen();
+    },
+  });
 
   window.pwaTripsSheet = Object.freeze({
     open: open,

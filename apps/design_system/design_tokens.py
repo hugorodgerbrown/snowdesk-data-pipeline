@@ -133,6 +133,8 @@ from apps.design_system._component_fixtures import (
     TOAST_BANNER_VARIANTS,
     TOAST_VARIANTS,
     TODAY_CARD_VARIANTS,
+    TRIP_NOTES_SHEET_VARIANTS,
+    TRIP_OBSERVATION_ROW_VARIANTS,
     TRIP_PANEL_ROWS_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
@@ -2617,7 +2619,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "their Tours, most recent first (SNOW-1562), on the shared UGC "
             "row. The name links to the trip; an organiser's plan has the "
             "\u2026 menu of Share, Rename and Delete, a participant's none; "
-            "a tour's leads with Plan a trip and adds Edit route."
+            "a tour's leads with Plan a trip and adds Edit route. From a "
+            "plan's day, and on a tour, the organiser's menu leads with Add "
+            "(or Edit) trip notes and Upload GPX (SNOW-1563)."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
@@ -2635,6 +2639,36 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_section_heading.html",
         variants=TRIP_SECTION_HEADING_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-notes-sheet",
+        label="Trip notes sheet",
+        description=(
+            "How the day went (SNOW-1563): a form panel opened by a plan's "
+            "Add trip notes, from its day, and a tour's Edit trip notes. "
+            "Notes, the observations filed for the trip with + Add "
+            "observation, and Upload GPX, all optional; Cancel discards "
+            "only unsaved Notes, and Submit closes a plan, which makes it a "
+            "tour."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_notes_sheet.html",
+        variants=TRIP_NOTES_SHEET_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-observation-row",
+        label="Trip observation row",
+        description=(
+            "One observation filed for a trip (SNOW-1563), in the Trip "
+            "notes sheet and a tour's route panel: its glyph and label, "
+            "the type and its elevation once known. A press focuses the "
+            "map on it."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_observation_row.html",
+        variants=TRIP_OBSERVATION_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -105,7 +105,17 @@ class TestTourFeature:
 
         urls = _feature(client, tour)["properties"]["urls"]
 
-        assert set(urls) == {"terrain", "gpx", "plan", "share", "edit", "restore"}
+        assert set(urls) == {
+            "terrain",
+            "gpx",
+            "plan",
+            "share",
+            "edit",
+            "restore",
+            # SNOW-1563: Edit trip notes and Upload GPX.
+            "notes",
+            "upload",
+        }
         assert urls["edit"] == reverse("trips:edit_route", args=[tour.uuid])
         assert urls["plan"] == f"{reverse('trips:new')}?trip={tour.uuid}"
 
@@ -120,7 +130,11 @@ class TestTourFeature:
         assert set(urls) == {"terrain", "gpx", "plan"}
 
     def test_a_plans_feature_is_unchanged(self, client: Client) -> None:
-        plan = TripFactory.create()
+        # SNOW-1563: a plan before its day; from it, Trip notes add ``urls``
+        # (tests/trips/test_trip_notes_views.py).
+        plan = TripFactory.create(
+            date=timezone.localdate() + datetime.timedelta(days=2)
+        )
         client.force_login(plan.created_by)
 
         props = _feature(client, plan)["properties"]

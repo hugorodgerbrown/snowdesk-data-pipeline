@@ -24,6 +24,15 @@
  *     trips:new?route=<uuid> with its name and meta line (pending shares,
  *     which carry no uuid, skipped); no routes, one item to the Routes tab
  *     (data-saved-go="routes"); a failed read, one line saying so.
+ *   - SNOW-1563, Trip notes: the menu's Upload GPX opens its form's file
+ *     picker; Add trip notes opens the Trip notes sheet on trips:notes; the
+ *     Notes draft is kept in sessionStorage by the trip's uuid and put back
+ *     on the next open, and Cancel and Submit forget it; + Add observation
+ *     opens the report form for the trip, and the report sheet closing
+ *     opens the Trip notes sheet again, its draft restored; a queued report
+ *     replaying later (snowdesk:reports-changed) reads the open sheet again,
+ *     draft kept, and asks the map to read the trip again, and with the
+ *     sheet closed leaves the sheet alone.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +51,8 @@ const NEW_URL = '/trips/new/';
 
 document.body.innerHTML = `
   <div id="trips-sheet" hidden></div>
+  <div id="trip-notes-sheet" hidden></div>
+  <div id="report-sheet" hidden></div>
   <div id="map-sheet-toast" class="hidden"><span data-toast-body></span></div>
   <input type="hidden" name="csrfmiddlewaretoken" value="tok">
   <template id="trips-strings-template">
@@ -341,5 +352,179 @@ describe("the +, a picker of the reader's routes", () => {
     await settle();
 
     expect(picker().textContent).toBe("Your routes couldn't be loaded.");
+  });
+});
+
+describe('Trip notes (SNOW-1563)', () => {
+  const NOTES_URL = `/trips/partials/${UUID}/notes/`;
+  const notesSheet = document.getElementById('trip-notes-sheet');
+  const reportSheet = document.getElementById('report-sheet');
+  const BODY = `
+    <form data-trip-notes-form="${UUID}"><textarea data-trip-notes-text>Saved text</textarea></form>
+    <button type="button" data-action="trip-notes-add-observation">+ Add observation</button>
+    <button type="button" data-action="trip-notes-cancel">Cancel</button>`;
+
+  /** Answer every htmx GET into the Trip notes sheet with its body. */
+  function answerNotes() {
+    globalThis.htmx.ajax.mockImplementation((method, url, opts) => {
+      if (opts && opts.target === notesSheet) opts.target.innerHTML = BODY;
+      return Promise.resolve();
+    });
+  }
+
+  /** @returns {HTMLTextAreaElement} The Notes box. */
+  const box = () => notesSheet.querySelector('[data-trip-notes-text]');
+
+  /** Type into the Notes box, as a reader does. */
+  function type(text) {
+    box().value = text;
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /** Open the sheet through the route panel's bridge and let it load. */
+  async function openNotes() {
+    window.pwaTripNotes.open(NOTES_URL, UUID);
+    await settle();
+    await settle();
+  }
+
+  beforeEach(() => {
+    answerNotes();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    window.pwaTripNotes.close();
+    globalThis.htmx.ajax.mockImplementation(() => Promise.resolve());
+    delete window.pwaReportSheet;
+  });
+
+  it("the menu's Upload GPX opens its file picker", () => {
+    window.pwaTripsSheet.open();
+    rows().innerHTML = `
+      <form data-trip-upload-form="${UUID}" hx-swap="none">
+        <input type="file" name="file" hidden data-trip-upload-input>
+        <button type="button" role="menuitem" data-action="trip-upload-pick">Upload GPX</button>
+      </form>`;
+    const input = rows().querySelector('[data-trip-upload-input]');
+    const pick = vi.spyOn(input, 'click');
+
+    rows().querySelector('[data-action="trip-upload-pick"]').click();
+
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
+
+  it("the menu's Add trip notes opens the sheet on trips:notes", async () => {
+    window.pwaTripsSheet.open();
+    rows().innerHTML = `<button type="button" data-trip-panel-notes="${NOTES_URL}"
+      data-trip-uuid="${UUID}">Add trip notes</button>`;
+
+    rows().querySelector('[data-trip-panel-notes]').click();
+    await settle();
+
+    expect(notesSheet.hidden).toBe(false);
+    const call = globalThis.htmx.ajax.mock.calls.at(-1);
+    expect(call[0]).toBe('GET');
+    expect(call[1]).toBe(NOTES_URL);
+    expect(call[2].target).toBe(notesSheet);
+  });
+
+  it('keeps the draft and restores it on the next open', async () => {
+    await openNotes();
+    type('Deep powder below the col');
+    window.pwaTripNotes.close();
+
+    await openNotes();
+
+    expect(box().value).toBe('Deep powder below the col');
+    expect(sessionStorage.getItem(`snowdesk:trip-notes:${UUID}`)).toBe(
+      'Deep powder below the col',
+    );
+  });
+
+  it('opens on the saved notes when no draft is kept', async () => {
+    await openNotes();
+    expect(box().value).toBe('Saved text');
+  });
+
+  it('Cancel forgets the draft and closes the sheet', async () => {
+    await openNotes();
+    type('Not this');
+
+    notesSheet.querySelector('[data-action="trip-notes-cancel"]').click();
+
+    expect(notesSheet.hidden).toBe(true);
+    expect(sessionStorage.getItem(`snowdesk:trip-notes:${UUID}`)).toBeNull();
+  });
+
+  it('Submit, answered, forgets the draft and closes the sheet', async () => {
+    await openNotes();
+    type('Good day');
+
+    notesSheet.querySelector('form').dispatchEvent(
+      new CustomEvent('trip-notes-saved', { bubbles: true, detail: { trip: UUID } }),
+    );
+
+    expect(notesSheet.hidden).toBe(true);
+    expect(sessionStorage.getItem(`snowdesk:trip-notes:${UUID}`)).toBeNull();
+  });
+
+  it('reads the open sheet again, draft kept, when a queued report replays', async () => {
+    const seen = vi.fn();
+    document.addEventListener('snowdesk:trip-observations-changed', seen);
+    await openNotes();
+    type('Typed before the replay');
+    globalThis.htmx.ajax.mockClear();
+
+    document.dispatchEvent(new CustomEvent('snowdesk:reports-changed'));
+    await settle();
+
+    document.removeEventListener('snowdesk:trip-observations-changed', seen);
+    expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
+    const call = globalThis.htmx.ajax.mock.calls[0];
+    expect(call[1]).toBe(NOTES_URL);
+    expect(call[2].target).toBe(notesSheet);
+    expect(box().value).toBe('Typed before the replay');
+    expect(seen.mock.calls[0][0].detail).toEqual({ trip: UUID });
+  });
+
+  it('leaves a closed sheet alone when a report replays', async () => {
+    await openNotes();
+    window.pwaTripNotes.close();
+    globalThis.htmx.ajax.mockClear();
+
+    document.dispatchEvent(new CustomEvent('snowdesk:reports-changed'));
+    await settle();
+
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
+    expect(notesSheet.hidden).toBe(true);
+    expect(notesSheet.childElementCount).toBe(0);
+  });
+
+  it('reopens, draft restored, once a report for the trip closes', async () => {
+    const openForm = vi.fn(() => {
+      reportSheet.hidden = false;
+    });
+    window.pwaReportSheet = { openForm: openForm };
+    await openNotes();
+    type('Before the observation');
+
+    notesSheet.querySelector('[data-action="trip-notes-add-observation"]').click();
+    await settle();
+    expect(openForm).toHaveBeenCalledWith({ trip: UUID });
+    window.pwaTripNotes.close();
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:report-submitted', { detail: { trip: UUID } }),
+    );
+    globalThis.htmx.ajax.mockClear();
+
+    reportSheet.hidden = true;
+    await settle();
+    await settle();
+    await settle();
+
+    expect(notesSheet.hidden).toBe(false);
+    expect(globalThis.htmx.ajax.mock.calls.at(-1)[1]).toBe(NOTES_URL);
+    expect(box().value).toBe('Before the observation');
   });
 });

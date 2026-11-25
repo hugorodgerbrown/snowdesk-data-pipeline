@@ -242,6 +242,17 @@ class TestHelpPage:
         assert "becomes a tour, listed under Trips" in tours
         assert "A file with no times becomes a route." in tours
 
+    def test_routes_topic_explains_trip_notes(self, client: Client) -> None:
+        """Closing a plan with trip notes, and Upload GPX (SNOW-1563)."""
+        body = client.get(reverse("public:help")).content.decode()
+        notes = body.split('data-testid="help-routes-trip-notes"', 1)[1].split(
+            "</p>", 1
+        )[0]
+        assert "Add trip notes" in notes
+        assert "Upload GPX" in notes
+        assert "Submit" in notes
+        assert "closes the plan" in notes
+
     def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:
         """The map's help mode points its Trips row at the one topic."""
         body = client.get(reverse("public:map")).content.decode()

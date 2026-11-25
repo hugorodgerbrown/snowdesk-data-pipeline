@@ -33,6 +33,15 @@ create_tour (SNOW-1562):
 create_trip from a tour (SNOW-1562): the plan's line is time-free and it
   carries no recording; a participant may plan from it; a stranger or a
   plan is not found.
+
+Trip notes and Upload GPX (SNOW-1563):
+  notes_open: a tour always, a plan from its Zurich day onward;
+  submit_trip_notes closes a plan with every field empty, keeps a tour's
+    closed_at, is refused before the day and for anyone but the organiser;
+  replace_trip_line, timed, keeps every point's t, the timing and the two
+    ends; untimed clears them; neither closes the plan, and both drop the
+    old terrain and edit, re-stamp the render and queue the walk (the
+    lift naming for a timed file only).
 """
 
 from __future__ import annotations
@@ -51,12 +60,17 @@ from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.trips import (
     TripLimitReached,
+    TripNotesTooEarly,
     create_tour,
     create_trip,
     delete_trip,
     delete_trip_instance,
     delete_trips_for_user,
+    notes_open,
+    organised_open_trip,
     rename_trip,
+    replace_trip_line,
+    submit_trip_notes,
     update_trip,
 )
 from tests.factories import (
@@ -828,3 +842,157 @@ class TestDeleteATour:
         )
         delete_trip(route.user, plan.uuid)
         assert Route.objects.filter(pk=route.pk).exists()
+
+
+def _untimed_gpx() -> bytes:
+    """Return a four-point track with no times (SNOW-1563)."""
+    points = "".join(
+        f'<trkpt lat="{46.2 + index * 0.01:.4f}" lon="7.1000">'
+        f"<ele>{1500 + index * 40:.1f}</ele></trkpt>"
+        for index in range(4)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<gpx version="1.1" creator="planner" '
+        'xmlns="http://www.topografix.com/GPX/1/1">'
+        f"<trk><name>Planned</name><trkseg>{points}</trkseg></trk></gpx>"
+    ).encode()
+
+
+_TODAY = datetime.date(2026, 3, 14)
+
+
+@pytest.mark.django_db
+class TestNotesOpen:
+    """SNOW-1563: when Add trip notes and Upload GPX are offered."""
+
+    def test_a_plan_from_its_day_onward(self) -> None:
+        assert notes_open(TripFactory.create(date=_TODAY), _TODAY)
+        assert notes_open(
+            TripFactory.create(date=_TODAY), _TODAY + datetime.timedelta(1)
+        )
+        assert not notes_open(
+            TripFactory.create(date=_TODAY + datetime.timedelta(1)), _TODAY
+        )
+
+    def test_a_tour_always(self) -> None:
+        tour = TripFactory.create(tour=True, date=_TODAY + datetime.timedelta(5))
+        assert notes_open(tour, _TODAY)
+
+
+@pytest.mark.django_db
+class TestSubmitTripNotes:
+    """SNOW-1563: Submit saves the notes and closes a plan."""
+
+    def test_it_closes_a_plan_with_every_field_empty(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate() - datetime.timedelta(1))
+
+        trip = submit_trip_notes(plan.created_by, plan.uuid, "   ")
+
+        assert trip.notes == ""
+        assert trip.closed_at is not None
+        assert Trip.objects.tours().filter(pk=plan.pk).exists()
+
+    def test_it_saves_the_notes(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate())
+
+        trip = submit_trip_notes(plan.created_by, plan.uuid, " Wind slab above 3000 m ")
+
+        assert trip.notes == "Wind slab above 3000 m"
+
+    def test_edit_on_a_tour_keeps_closed_at(self) -> None:
+        tour = TripFactory.create(tour=True)
+        closed_at = tour.closed_at
+
+        trip = submit_trip_notes(tour.created_by, tour.uuid, "Edited")
+
+        trip.refresh_from_db()
+        assert trip.notes == "Edited"
+        assert trip.closed_at == closed_at
+
+    def test_a_future_plan_is_refused(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate() + datetime.timedelta(3))
+
+        with pytest.raises(TripNotesTooEarly):
+            submit_trip_notes(plan.created_by, plan.uuid, "Too soon")
+
+        plan.refresh_from_db()
+        assert plan.closed_at is None
+        assert plan.notes == ""
+
+    def test_a_non_organiser_is_refused(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate())
+        joiner = UserFactory.create()
+        TripParticipant.objects.create(trip=plan, user=joiner)
+
+        with pytest.raises(Trip.DoesNotExist):
+            submit_trip_notes(joiner, plan.uuid, "Not mine")
+
+        plan.refresh_from_db()
+        assert plan.closed_at is None
+
+
+@pytest.mark.django_db
+class TestReplaceTripLine:
+    """SNOW-1563: Upload GPX makes the file the trip's line."""
+
+    def test_a_timed_file_keeps_its_times(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate(), slope_samples={"x": 1})
+        parsed = parse_gpx(_timed_gpx(start="2026-03-14T08:00:00Z"))
+
+        with (
+            patch(_SLOPE_WORKER) as walk,
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds") as lifts,
+        ):
+            trip = replace_trip_line(plan, parsed)
+
+        assert trip.points == parsed.points
+        assert all(len(point) == 4 for point in trip.points)
+        assert trip.timing == parsed.timing
+        assert trip.started_at == parsed.started_at
+        assert trip.finished_at == parsed.finished_at
+        assert trip.duration == datetime.timedelta(hours=1)
+        assert trip.gpx_creator == "Suunto app"
+        assert trip.slope_samples is None
+        assert trip.track_render is not None
+        assert trip.closed_at is None
+        walk.enqueue.assert_called_once_with(trip.pk)
+        lifts.assert_called_once_with(trip)
+
+    def test_an_untimed_file_clears_them(self) -> None:
+        tour = TripFactory.create(tour=True)
+        tour.original = {"points": tour.points, "kept": [0, 1]}
+        tour.save(update_fields=["original"])
+        closed_at = tour.closed_at
+        parsed = parse_gpx(_untimed_gpx())
+
+        with (
+            patch(_SLOPE_WORKER),
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds") as lifts,
+        ):
+            trip = replace_trip_line(tour, parsed)
+
+        assert all(len(point) == 3 for point in trip.points)
+        assert trip.timing is None
+        assert trip.started_at is None
+        assert trip.finished_at is None
+        assert trip.duration is None
+        assert trip.gpx_element == ""
+        assert trip.original is None
+        assert trip.distance_m == parsed.distance_m
+        assert trip.closed_at == closed_at
+        lifts.assert_not_called()
+
+    def test_it_never_closes_a_plan(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate())
+        with patch(_SLOPE_WORKER):
+            replace_trip_line(plan, parse_gpx(_untimed_gpx()))
+        plan.refresh_from_db()
+        assert plan.closed_at is None
+
+    def test_the_upload_is_the_organisers_from_the_day(self) -> None:
+        plan = TripFactory.create(date=timezone.localdate() + datetime.timedelta(1))
+        with pytest.raises(TripNotesTooEarly):
+            organised_open_trip(plan.created_by, plan.uuid)
+        with pytest.raises(Trip.DoesNotExist):
+            organised_open_trip(UserFactory.create(), plan.uuid)
