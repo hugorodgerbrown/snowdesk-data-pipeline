@@ -36,7 +36,9 @@
  *      2026; window.pwaMapHold.place, static/js/map_hold.js): the map
  *      cleared to the basemap and a bar with Place pin and Cancel, no pin
  *      yet. Place pin drops the pin in the middle of the map in view, and
- *      createAt shows the create form there (cloned from
+ *      the bar becomes Cancel and Save pin; the reader moves the map under
+ *      the pin, then Save pin calls createAt, which shows the create form
+ *      there (cloned from
  *      #favourite-create-template, which carries a real {% csrf_token %}
  *      rendered server-side — there is no per-request form-load endpoint
  *      here, unlike report_form_url) and arms PlacePicker.activate() on it,
@@ -384,16 +386,17 @@
    * Placing is two operations (Hugo, 25 Nov 2026): drop the pin, then
    * fine-tune it by moving the map. window.pwaMapHold.place
    * (static/js/map_hold.js) shows Place pin and Cancel over the cleared
-   * map, with no pin yet; Place pin calls back with the point and the form
-   * opens there through createAt, the picker armed on it. On a page with
-   * no placing step the pin goes in the middle of the map.
+   * map, with no pin yet; Place pin drops the pin and the bar becomes
+   * Cancel and Save pin, which calls back with the point. The form opens
+   * there through createAt, the picker armed on it. On a page with no
+   * placing step the pin goes in the middle of the map.
    *
    * @returns {void}
    */
   function startCreateFlow() {
     const step = window.pwaMapHold;
     if (step) {
-      step.place({ onPlaced: createAt });
+      step.place({ onPlaced: createAt, cta: 'favourite' });
       return;
     }
     const map = getMap();

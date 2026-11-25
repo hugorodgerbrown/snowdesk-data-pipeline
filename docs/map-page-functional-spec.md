@@ -361,11 +361,16 @@ users so they can be used independently:
 
 - **Who can use it.** Signed-in, email-verified users. It requires a
   location, placed in two steps (Hugo, 25 Nov 2026): on a map cleared to
-  the basemap, a small bar offers **Place pin** and Cancel; Place pin drops
-  the pin in the middle of the map in view, and while the form is open the
-  map still moves under the pin to set the point exactly. The device's
-  position is never used. A hold on the map is the first step already
-  done. From a trip's notes, the map is framed on the trip's line first.
+  the basemap, a small bar offers **Place pin** and Cancel. Place pin drops
+  the pin in the middle of the map in view, and the bar becomes Cancel and
+  **Add observation** (**Save pin** for a favourite); the reader moves the
+  map under the pin to set it, and the step carries no label. The CTA opens
+  the form there, the pin still shown above it (on a phone the form stops
+  at half the screen to leave it room), and while the form is open the map
+  still moves under the pin. Cancel or Escape at either stage puts the map
+  back. The device's position is never used. A hold on the map is the
+  first step already done; its Report or Save pin opens the form with the
+  pin kept the same way. From a trip's notes, the map is framed on the trip's line first.
   The report records the source as `MANUAL`, stamps the observation time,
   and best-effort resolves the point to a micro-region. A favourite is
   placed the same way.

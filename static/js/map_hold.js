@@ -53,19 +53,27 @@
  * Placing is two operations: first drop the pin, then fine-tune it by
  * moving the map. The same bar opens with another body
  * (``#map-place-bar-template``, includes/_map_hold_bar.html with
- * ``mode="place"``): Place pin and Cancel, over a map cleared to the
- * basemap (PlacementFocus) with NO pin on it. Place pin drops the pin at
- * the middle of the map left in view (PlacePicker armed, the bar as its
- * ``occludedBy``), reads the point under it and hands that over with
- * ``options.onPlaced(lat, lon)``; the receiving sheet opens its form there,
- * placed, and arms PlacePicker again, so the map still moves under the pin
- * until the form is sent. Cancel, the ×, Escape and a click outside put
- * the camera back as it was and call ``options.onCancel``. Nothing here
- * ever asks for the device's position: the pin goes where the reader
- * drops it. ``options.frame`` ([west, south, east, north]) frames that box
- * first, through window.pwaMapFocus.bounds: a trip's line, so a trip's
- * observation is placed where it happened. The camera restored on Cancel
- * is the one before that framing.
+ * ``mode="place"``), in two stages:
+ *   1. DROP — Cancel and Place pin, over a map cleared to the basemap
+ *      (PlacementFocus) with NO pin on it.
+ *   2. PLACED — Place pin drops the pin in the middle of the map left in
+ *      view (PlacePicker armed, the bar as its ``occludedBy``), and the
+ *      bar's row becomes Cancel and ONE task CTA named for the flow
+ *      (``options.cta``: ``'observation'`` → Add observation,
+ *      ``'favourite'`` → Save pin). Nothing is handed over yet: the reader
+ *      sees the pin land and moves the map under it. The step is not
+ *      labelled.
+ * The CTA hands the point under the pin over with
+ * ``options.onPlaced(lat, lon)``; the receiving sheet opens its form
+ * there, placed, and arms PlacePicker again with the form as
+ * ``occludedBy``, so the pin stays in view above it and the map still
+ * moves under the pin until the form is sent. Cancel, Escape and a click
+ * outside, at either stage, put the camera back as it was and call
+ * ``options.onCancel``. Nothing here ever asks for the device's position:
+ * the pin goes where the reader drops it. ``options.frame`` ([west, south,
+ * east, north]) frames that box first, through window.pwaMapFocus.bounds:
+ * a trip's line, so a trip's observation is placed where it happened. The
+ * camera restored on Cancel is the one before that framing.
  *
  * Loaded from static/js/bundles/map_surfaces.txt after place_picker.js and
  * map_sheet.js, before favourites.js and report.js. The map does not exist
@@ -91,6 +99,7 @@
    *   camera: { center: [number, number], zoom: number, bearing: number, pitch: number },
    *   lat: number|null,
    *   lon: number|null,
+   *   cta?: 'observation'|'favourite',
    *   onPlaced?: (lat: number, lon: number) => void,
    *   onCancel?: () => void,
    * }} HoldSession
@@ -183,6 +192,7 @@
    *   onPlaced: (lat: number, lon: number) => void,
    *   onCancel?: () => void,
    *   frame?: ?number[],
+   *   cta?: 'observation'|'favourite',
    * }} options
    * @returns {boolean} Whether the step opened; false with no map, or with
    *   a hold or a placement already under way.
@@ -196,10 +206,12 @@
       camera: snapshotCamera(map),
       lat: null,
       lon: null,
+      cta: options.cta === 'favourite' ? 'favourite' : 'observation',
       onPlaced: options.onPlaced,
       onCancel: options.onCancel,
     };
     bar.replaceChildren(placeTemplate.content.cloneNode(true));
+    showStage('drop');
     controller.open();
     window.PlacementFocus?.enter();
     const frame = options.frame;
@@ -208,14 +220,28 @@
   }
 
   /**
-   * Place pin: drop the pin in the middle of the map left in view, read
-   * the point under it, and hand that to the step's ``onPlaced``.
+   * Show one row of the placing bar's buttons and hide the others.
+   *
+   * @param {string} stage ``drop``, ``observation`` or ``favourite``.
+   * @returns {void}
+   */
+  function showStage(stage) {
+    bar.querySelectorAll('[data-place-stage]').forEach(function (row) {
+      /** @type {HTMLElement} */ (row).hidden = row.getAttribute('data-place-stage') !== stage;
+    });
+  }
+
+  /**
+   * Place pin: drop the pin in the middle of the map left in view, and
+   * turn the bar's row into Cancel and the flow's CTA. The point is read
+   * on every pan; nothing is handed over until the CTA.
    *
    * @returns {void}
    */
   function dropPin() {
     const current = session;
-    if (!current || !current.onPlaced) return;
+    if (!current || !current.onPlaced || current.lat != null) return;
+    showStage(current.cta || 'observation');
     window.PlacePicker?.activate({
       occludedBy: bar,
       onChange: function (lat, lon) {
@@ -223,11 +249,22 @@
         current.lon = lon;
       },
     });
+  }
+
+  /**
+   * The CTA: hand the point under the pin to the step's ``onPlaced``,
+   * leaving the camera where the reader fine-tuned it.
+   *
+   * @returns {void}
+   */
+  function confirmPin() {
+    const current = session;
+    if (!current || !current.onPlaced) return;
     const lat = current.lat;
     const lon = current.lon;
+    if (lat == null || lon == null) return;
     const onPlaced = current.onPlaced;
     end('handoff');
-    if (lat == null || lon == null) return;
     onPlaced(lat, lon);
   }
 
@@ -270,10 +307,16 @@
   bar.addEventListener('click', function (event) {
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target || !target.closest || !session) return;
-    // Place pin, the placing step's: stopPropagation for the reason below.
+    // Place pin and the placing step's CTA: stopPropagation, for the
+    // reason above.
     if (target.closest('[data-action="place-pin"]')) {
       event.stopPropagation();
       dropPin();
+      return;
+    }
+    if (target.closest('[data-action="place-confirm"]')) {
+      event.stopPropagation();
+      confirmPin();
       return;
     }
     const button = target.closest('[data-hold-action]');

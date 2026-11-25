@@ -192,13 +192,15 @@ describe('the add CTA, through the placing step (Hugo, 25 Nov 2026)', () => {
     sheet.querySelector('[data-panel-add]').click();
 
     expect(place).toHaveBeenCalledOnce();
+    // Once the pin is down, the bar's CTA is Save pin.
+    expect(place.mock.calls[0][0].cta).toBe('favourite');
     expect(sheet.querySelector('#favourite-create-form')).toBeNull();
     expect(window.PlacePicker.activate).not.toHaveBeenCalled();
     expect(fixes).not.toHaveBeenCalled();
     document.removeEventListener('snowdesk:locate-request', fixes);
   });
 
-  it('Place pin opens the create form there, the picker armed on it', () => {
+  it("the step's Save pin opens the create form there, the pin still shown on it", () => {
     const place = stubStep();
     btn.click();
     sheet.querySelector('[data-panel-add]').click();

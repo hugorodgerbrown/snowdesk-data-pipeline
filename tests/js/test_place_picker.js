@@ -22,6 +22,11 @@
  * The projection is flat (SCALE pixels per degree, north-up) so expected
  * latitudes can be worked out by hand.
  *
+ * Since 25 Nov 2026 the strip the pin is lifted into starts at the date
+ * row's foot (#map-utility-cluster) where the row floats over the map, and
+ * the sheet is marked ``data-place-pin-over`` while the pin is placed over
+ * it (static/css/map.css caps a card's height by it on a phone).
+ *
  * The module reads the bare global `MAP` (declared at the top of
  * static/js/map.js in production), which resolves through the global scope
  * chain to `globalThis.MAP` here.
@@ -186,6 +191,31 @@ describe('activate() pin lift', () => {
     picker.activate({ onChange: () => {}, occludedBy: sheet });
 
     expect(liftPx()).toBe(0);
+  });
+
+  it("keeps the pin below the date row's foot on a phone", () => {
+    // The date row floats over the map's top 66px: the strip in view is
+    // y=166 to y=400 (the sheet's top), so the pin belongs at y=283 —
+    // 217px above the centre (500), not behind the row.
+    const row = document.createElement('div');
+    row.id = 'map-utility-cluster';
+    document.body.appendChild(row);
+    setRect(row, { top: 116, left: 12, width: 376, height: 50 });
+    dockSheet(500);
+
+    picker.activate({ onChange: () => {}, occludedBy: sheet });
+
+    expect(liftPx()).toBe(217);
+  });
+
+  it('marks the sheet it is placed over, until deactivate()', () => {
+    dockSheet(500);
+
+    picker.activate({ onChange: () => {}, occludedBy: sheet });
+    expect(sheet.hasAttribute('data-place-pin-over')).toBe(true);
+
+    picker.deactivate();
+    expect(sheet.hasAttribute('data-place-pin-over')).toBe(false);
   });
 });
 

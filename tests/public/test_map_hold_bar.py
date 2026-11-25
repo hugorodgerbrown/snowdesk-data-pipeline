@@ -93,16 +93,40 @@ def test_the_scripts_load_between_the_picker_and_the_sheets(client: Client) -> N
 
 
 @pytest.mark.django_db
-def test_the_placing_step_is_place_pin_and_cancel(client: Client) -> None:
-    """Two buttons, Cancel then Place pin, and no instructions or ×."""
+def test_the_placing_step_is_place_pin_then_the_flows_cta(client: Client) -> None:
+    """Cancel and Place pin, then Cancel and one CTA per flow; no line or ×."""
     client.force_login(UserFactory.create())
     body = _template(_map_page(client), "map-place-bar-template")
 
-    labels = [
-        re.sub(r"\s+", " ", label).strip()
-        for label in re.findall(r"<button[^>]*>(.*?)</button>", body, re.S)
+    stages = re.findall(r'data-place-stage="(\w+)"', body)
+    assert stages == ["drop", "observation", "favourite"]
+    rows = {
+        stage: [
+            re.sub(r"\s+", " ", label).strip()
+            for label in re.findall(r"<button[^>]*>(.*?)</button>", row, re.S)
+        ]
+        for stage, row in re.findall(
+            r'data-place-stage="(\w+)"[^>]*>(.*?)</div>', body, re.S
+        )
+    }
+    assert rows == {
+        "drop": ["Cancel", "Place pin"],
+        "observation": ["Cancel", "Add observation"],
+        "favourite": ["Cancel", "Save pin"],
+    }
+    # Only the drop row shows until the pin is down.
+    assert re.findall(r'data-place-stage="(\w+)"\s+hidden', body) == [
+        "observation",
+        "favourite",
     ]
-    assert labels == ["Cancel", "Place pin"]
-    assert re.findall(r'data-action="([\w-]+)"', body) == ["dismiss", "place-pin"]
+    assert re.findall(r'data-action="([\w-]+)"', body) == [
+        "dismiss",
+        "place-pin",
+        "dismiss",
+        "place-confirm",
+        "dismiss",
+        "place-confirm",
+    ]
     assert "Move the map" not in body
+    assert "Adjust pin" not in body
     assert "data-hold-action" not in body

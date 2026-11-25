@@ -37,6 +37,14 @@
  * point rather than changing it, which is also what makes a mid-flow lift
  * change safe: the map slides, the chosen coordinate does not.
  *
+ * On a phone the date row (#map-utility-cluster) floats over the top of
+ * the map, so the strip the pin is lifted into starts at the row's foot,
+ * not the map's top: the report form is tall enough to reach the row, and
+ * a pin lifted behind it could not be seen (Hugo, 25 Nov 2026: "I haven't
+ * placed the pin anywhere"). The sheet is marked ``data-place-pin-over``
+ * while the pin is placed over it, and static/css/map.css caps a card's
+ * height on a phone by it, so there is always a strip of map left.
+ *
  * Exposes window.PlacePicker with three methods:
  *
  *   activate({ onChange, recenterTo, occludedBy })
@@ -159,14 +167,32 @@
       centreY <= sheetRect.bottom;
     if (!covered) return 0;
 
-    // Height of the map above the sheet's top edge, clamped into the map:
-    // a sheet taller than the map itself leaves nothing visible, and the
-    // clamp keeps the lift at most half the map's height.
-    const visibleHeight = Math.min(
-      Math.max(sheetRect.top - mapRect.top, 0),
-      mapRect.height,
-    );
-    return (mapRect.height - visibleHeight) / 2;
+    // The strip of map still in view: from the date row's foot (on a
+    // phone it floats over the top of the map, and a pin lifted behind it
+    // is a pin nobody sees) or the map's top, down to the sheet's top
+    // edge, clamped into the map. The pin goes in the middle of it; a
+    // sheet that leaves no strip pins it at the strip's top, and the lift
+    // is never more than half the map's height.
+    const top = Math.max(mapRect.top, rowFoot(mapRect));
+    const bottom = Math.min(Math.max(sheetRect.top, top), mapRect.bottom);
+    return Math.max(centreY - (top + bottom) / 2, 0);
+  }
+
+  /**
+   * The foot of the date row (#map-utility-cluster) where it floats over
+   * the top of the map, or the map's own top where it does not.
+   *
+   * @param {DOMRect} mapRect
+   * @returns {number}
+   */
+  function rowFoot(mapRect) {
+    const row = document.getElementById('map-utility-cluster');
+    if (!row || row.hidden) return mapRect.top;
+    const rect = row.getBoundingClientRect();
+    if (!rect.height || rect.bottom <= mapRect.top || rect.top >= mapRect.top + mapRect.height / 2) {
+      return mapRect.top;
+    }
+    return rect.bottom;
   }
 
   /**
@@ -263,6 +289,10 @@
 
       changeHandler = (options && options.onChange) || null;
       occluder = (options && options.occludedBy) || null;
+      // Marks the sheet the pin is placed over, so static/css/map.css can
+      // keep a tall form (the report form) short enough on a phone to
+      // leave the pin a strip of map above it.
+      if (occluder) occluder.setAttribute('data-place-pin-over', '');
 
       // Clear the map down to the basemap before anything moves, so the
       // overlays are already gone by the time recenterTo pans — the user
@@ -302,6 +332,7 @@
       unobserveLayout();
       active = false;
       changeHandler = null;
+      if (occluder) occluder.removeAttribute('data-place-pin-over');
       occluder = null;
       // Lift 0 also writes basePadding straight back, restoring whatever
       // padding the map had before the placement started.

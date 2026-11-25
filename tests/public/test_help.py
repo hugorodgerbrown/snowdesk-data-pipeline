@@ -248,9 +248,11 @@ class TestHelpPage:
         location = body.split('data-testid="help-observations-location"', 1)[1]
         location = location.split("</p>", 1)[0]
         assert "Place pin" in location
+        assert "Add observation" in location
         assert "never used" in location
         assert "GPS" not in location
         assert "tap Place pin to drop it" in body
+        assert "then tap Save pin to name it" in body
 
     def test_routes_topic_explains_trip_notes(self, client: Client) -> None:
         """Closing a plan with trip notes, and Upload GPX (SNOW-1563)."""

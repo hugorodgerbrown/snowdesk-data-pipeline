@@ -53,15 +53,18 @@
  *      you see" (openForm) or the Trip notes sheet's + Add observation
  *      (openForm({trip, frame, onCancel})) opens the placing step;
  *      ``frame`` (the trip's bounds) frames the map first.
- *   2. Place pin drops the pin in the middle of the map in view and hands
- *      the point back; the form loads there, placed (``placed=1``,
- *      ``location_source=MANUAL``), with no where row.
- *   3. Once the form is in, PlacePicker is armed on the point with the
- *      sheet as ``occludedBy``, so moving the map under the pin keeps
- *      fine-tuning the form's lat/lon until it is sent.
+ *   2. Place pin drops the pin in the middle of the map in view, and the
+ *      bar becomes Cancel and Add observation; moving the map under the
+ *      pin fine-tunes it.
+ *   3. Add observation hands the point back; the form loads there, placed
+ *      (``placed=1``, ``location_source=MANUAL``), with no where row.
+ *      PlacePicker is armed on the point as the sheet opens, with the sheet
+ *      as ``occludedBy``, so the pin stays in view above the form and
+ *      moving the map under it keeps fine-tuning the form's lat/lon until
+ *      it is sent.
  * Cancel on the bar puts the map back and leaves the report unfiled. A
- * hold on the map (reportAt) is step 2 already done, and goes straight to
- * 3. The server still accepts the GPS and GPS_REFINED sources an older
+ * hold on the map (reportAt) is step 2 already done; its Report goes
+ * straight to 3. The server still accepts the GPS and GPS_REFINED sources an older
  * page or a queued replay may send.
  *
  * Flow when not eligible:
@@ -231,13 +234,13 @@
    * Arm the place-picker on a placed form's point: the pin over the map
    * left in view above the sheet, every pan writing the form's lat/lon.
    *
-   * @param {number} lat
-   * @param {number} lon
+   * @param {?[number, number]} recenterTo [lon, lat] to put under the pin,
+   *   or null to keep the point already there.
    * @returns {void}
    */
-  function armPicker(lat, lon) {
+  function armPicker(recenterTo) {
     window.PlacePicker?.activate({
-      recenterTo: [lon, lat],
+      recenterTo: recenterTo || undefined,
       occludedBy: sheet,
       onChange: writeFormCoords,
     });
@@ -661,10 +664,10 @@
 
   /** Open the report form at a placed point, the picker armed on it.
    *
-   * The end of every way in: the placing step's Place pin, and the hold
-   * bar's Report. The picker is armed once the form is in, and not
-   * before: opening the sheet closes whatever else is up, and their
-   * teardowns disarm the picker.
+   * The end of every way in: the placing step's Add observation, and the
+   * hold bar's Report. The picker is armed as soon as the sheet is open,
+   * and not before: opening the sheet closes whatever else is up, and
+   * their teardowns disarm the picker.
    *
    * @param {number} lat
    * @param {number} lon
@@ -679,10 +682,14 @@
     sheet.setAttribute('data-report-direct', '');
     controller.open();
     reportTrip = trip || null;
+    // Armed at once, so the pin the reader placed never leaves the map
+    // while the form loads; armed again once it is in, with no recentre,
+    // so a pan made during the load is the point the form carries.
+    armPicker([lon, lat]);
     const loaded = loadForm(lat, lon);
     if (loaded && typeof loaded.then === 'function') {
       loaded.then(function () {
-        if (!sheet.hidden && document.getElementById('report-form')) armPicker(lat, lon);
+        if (!sheet.hidden && document.getElementById('report-form')) armPicker(null);
       }, function () {});
     }
   }
@@ -852,8 +859,9 @@
   /** Start a report: the placing step, then the form where the pin went.
    *
    * window.pwaMapHold.place (static/js/map_hold.js) shows Place pin and
-   * Cancel over the cleared map; Place pin calls back with the point, and
-   * the form opens there (openPlaced). On a page with no placing step the
+   * Cancel over the cleared map; Place pin drops the pin and the bar
+   * becomes Cancel and Add observation, which calls back with the point,
+   * and the form opens there (openPlaced). On a page with no placing step the
    * pin goes in the middle of the map, which is still the reader's choice
    * of view and never their position.
    *
@@ -868,7 +876,12 @@
     };
     const step = window.pwaMapHold;
     if (step) {
-      step.place({ onPlaced: placed, onCancel: opts.onCancel, frame: opts.frame || null });
+      step.place({
+        onPlaced: placed,
+        onCancel: opts.onCancel,
+        frame: opts.frame || null,
+        cta: 'observation',
+      });
       return;
     }
     const map = window.snowdeskMapState && window.snowdeskMapState.map;

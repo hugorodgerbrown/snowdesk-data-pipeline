@@ -34,8 +34,10 @@
  *
  * The placing step (window.pwaMapHold.place, Hugo 25 Nov 2026), on the same
  * bar: no pin before Place pin and the map cleared down; Place pin arms the
- * picker clear of the bar and hands the point under the pin to onPlaced,
- * leaving the camera; Cancel restores the camera and calls onCancel; a
+ * picker clear of the bar, shows the pin and hands nothing over, and the
+ * bar becomes Cancel and the flow's CTA; the CTA hands the point under the
+ * pin to onPlaced, leaving the camera; Cancel or Escape, before or after
+ * the pin is down, restores the camera and calls onCancel; a
  * frame is framed first, and Cancel restores the camera from before it; a
  * hold while the step is open is ignored, and a step while a hold is open
  * does not start.
@@ -64,8 +66,18 @@ document.body.innerHTML = `
   </template>
   <template id="map-place-bar-template">
     <div>
-      <button type="button" data-action="dismiss">Cancel</button>
-      <button type="button" data-action="place-pin">Place pin</button>
+      <div data-place-stage="drop">
+        <button type="button" data-action="dismiss">Cancel</button>
+        <button type="button" data-action="place-pin">Place pin</button>
+      </div>
+      <div data-place-stage="observation" hidden>
+        <button type="button" data-action="dismiss">Cancel</button>
+        <button type="button" data-action="place-confirm">Add observation</button>
+      </div>
+      <div data-place-stage="favourite" hidden>
+        <button type="button" data-action="dismiss">Cancel</button>
+        <button type="button" data-action="place-confirm">Save pin</button>
+      </div>
     </div>
   </template>
   <div id="other-sheet" hidden tabindex="-1" data-overlay></div>
@@ -485,21 +497,82 @@ describe('the placing step', () => {
     expect(onPlaced).not.toHaveBeenCalled();
   });
 
-  it('drops the pin with the picker armed and hands the point over', () => {
+  /** The bar's row of buttons in view. */
+  const shownStage = () => bar.querySelector('[data-place-stage]:not([hidden])');
+
+  it('Place pin drops a visible pin clear of the bar, and hands nothing over yet', () => {
     const activate = vi.spyOn(window.PlacePicker, 'activate');
     const onPlaced = vi.fn();
-    window.pwaMapHold.place({ onPlaced });
+    window.pwaMapHold.place({ onPlaced, cta: 'observation' });
     map.pan(0.5, -0.25);
 
     bar.querySelector('[data-action="place-pin"]').click();
 
     expect(activate).toHaveBeenCalledOnce();
     expect(activate.mock.calls[0][0].occludedBy).toBe(bar);
+    expect(activate.mock.calls[0][0].recenterTo).toBeUndefined();
+    expect(pin.hidden).toBe(false);
+    expect(bar.hidden).toBe(false);
+    expect(onPlaced).not.toHaveBeenCalled();
+    expect(map.jumpTo).not.toHaveBeenCalled();
+    activate.mockRestore();
+  });
+
+  it.each([
+    ['observation', 'Add observation'],
+    ['favourite', 'Save pin'],
+  ])('once the pin is down, the bar is Cancel and the %s CTA', (cta, label) => {
+    window.pwaMapHold.place({ onPlaced: vi.fn(), cta });
+    expect(shownStage().getAttribute('data-place-stage')).toBe('drop');
+
+    bar.querySelector('[data-action="place-pin"]').click();
+
+    const buttons = [...shownStage().querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttons).toEqual(['Cancel', label]);
+  });
+
+  it('the CTA hands over the point under the pin after a pan, leaving the camera', () => {
+    const onPlaced = vi.fn();
+    window.pwaMapHold.place({ onPlaced, cta: 'observation' });
+    bar.querySelector('[data-action="place-pin"]').click();
+    map.pan(0.5, -0.25);
+
+    shownStage().querySelector('[data-action="place-confirm"]').click();
+
     expect(onPlaced).toHaveBeenCalledOnce();
     expect(onPlaced).toHaveBeenCalledWith(45.75, 7.5);
     expect(bar.hidden).toBe(true);
     expect(map.jumpTo).not.toHaveBeenCalled();
-    activate.mockRestore();
+  });
+
+  it('Cancel after the pin is down puts the map back and hands nothing over', () => {
+    const onPlaced = vi.fn();
+    const onCancel = vi.fn();
+    window.pwaMapHold.place({ onPlaced, onCancel, cta: 'favourite' });
+    bar.querySelector('[data-action="place-pin"]').click();
+    map.pan(0.5, -0.25);
+
+    shownStage().querySelector('[data-action="dismiss"]').click();
+
+    expect(bar.hidden).toBe(true);
+    expect(pin.hidden).toBe(true);
+    expect(window.PlacePicker.isActive()).toBe(false);
+    expect(map.camera.center).toEqual({ lng: 7, lat: 46 });
+    expect(focus.active).toBe(false);
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onPlaced).not.toHaveBeenCalled();
+  });
+
+  it('Escape after the pin is down does the same', () => {
+    const onCancel = vi.fn();
+    window.pwaMapHold.place({ onPlaced: vi.fn(), onCancel });
+    bar.querySelector('[data-action="place-pin"]').click();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(pin.hidden).toBe(true);
+    expect(map.camera.center).toEqual({ lng: 7, lat: 46 });
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it('Cancel puts the map back and drops nothing', () => {

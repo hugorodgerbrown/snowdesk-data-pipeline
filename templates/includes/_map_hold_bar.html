@@ -24,12 +24,21 @@ over to: the Places pin for Save pin (the star until SNOW-1521), the
 binoculars for Report.
 
 THE PLACING STEP (Hugo, 25 Nov 2026) is the same bar with ``mode="place"``,
-rendered into ``<template id="map-place-bar-template">``: the first of the
-two operations a point placed from a panel's + takes. Place pin (the
-primary CTA, includes/_button.html) drops the pin in the middle of the map
-in view, and the form that opens then lets the reader move the map under
-it; Cancel (``data-action="dismiss"``) puts the map back as it was. No line
-of instructions and no × — the two buttons are the bar.
+rendered into ``<template id="map-place-bar-template">``: how a point
+placed from a panel's + starts. Placing is two operations, and the bar has
+a row of buttons for each, one shown at a time (``data-place-stage``):
+
+  drop        Cancel and Place pin (the primary CTA, includes/_button.html),
+              over a map cleared to the basemap with no pin on it. Place
+              pin drops the pin in the middle of the map in view.
+  observation Cancel and Add observation, once the pin is down: the reader
+  favourite   moves the map under it to fine-tune, then the CTA, named for
+              the flow (Save pin for a favourite), opens the form there.
+
+static/js/map_hold.js shows ``drop`` first and swaps to the row the caller
+named (``place({ cta })``). No line of instructions and no × — the two
+buttons are the bar, and the fine-tune step is not labelled. Cancel
+(``data-action="dismiss"``) puts the map back as it was at either stage.
 
 Parameters:
     mode : str — ``"place"`` for the placing step; omitted for the hold.
@@ -37,9 +46,31 @@ Parameters:
 {% if mode == "place" %}
     {% trans "Place pin" as place_pin_label %}
     {% trans "Cancel" as cancel_label %}
-    <div class="grid grid-cols-2 gap-2" role="group" aria-label="{{ place_pin_label }}">
+    {% trans "Add observation" as add_observation_label %}
+    {% trans "Save pin" as save_pin_label %}
+    <div class="grid grid-cols-2 gap-2" role="group" aria-label="{{ place_pin_label }}" data-place-stage="drop">
         {% include "includes/_button.html" with label=cancel_label button_type="button" variant="secondary" size="compact" full_width=True data_action="dismiss" only %}
         {% include "includes/_button.html" with label=place_pin_label button_type="button" size="compact" full_width=True data_action="place-pin" only %}
+    </div>
+    <div
+        class="grid grid-cols-2 gap-2"
+        role="group"
+        aria-label="{{ add_observation_label }}"
+        data-place-stage="observation"
+        hidden
+    >
+        {% include "includes/_button.html" with label=cancel_label button_type="button" variant="secondary" size="compact" full_width=True data_action="dismiss" only %}
+        {% include "includes/_button.html" with label=add_observation_label button_type="button" size="compact" full_width=True data_action="place-confirm" only %}
+    </div>
+    <div
+        class="grid grid-cols-2 gap-2"
+        role="group"
+        aria-label="{{ save_pin_label }}"
+        data-place-stage="favourite"
+        hidden
+    >
+        {% include "includes/_button.html" with label=cancel_label button_type="button" variant="secondary" size="compact" full_width=True data_action="dismiss" only %}
+        {% include "includes/_button.html" with label=save_pin_label button_type="button" size="compact" full_width=True data_action="place-confirm" only %}
     </div>
 {% else %}
     <div class="flex flex-col gap-3">
