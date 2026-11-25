@@ -11507,8 +11507,9 @@
       activateRoute(feature, { frame: false });
     });
 
-    // SNOW-1563: Trip notes submitted (the plan may now be a tour) or a GPX
-    // uploaded into the trip (a new line): read the arrival's trip again,
+    // SNOW-1563: Trip notes submitted (the plan may now be a tour), a GPX
+    // uploaded into the trip (a new line) or an observation filed for it
+    // replayed (its list): read the arrival's trip again,
     // redraw its line and, if its panel is open, reopen the panel on it.
     // trips:notes and trips:upload name the trip; another trip's is not
     // the one drawn here, and an arrival by link (no uuid URL) has none.
@@ -11533,6 +11534,8 @@
     };
     document.addEventListener('trip-notes-saved', refreshTripRoute);
     document.addEventListener('trip-line-changed', refreshTripRoute);
+    // A queued report filed for the trip has replayed (trips_panel.js).
+    document.addEventListener('snowdesk:trip-observations-changed', refreshTripRoute);
 
     // SNOW-1019: a reader dragging the map is not to be fought by a pan
     // that keeps the cursor in view (keepRouteCursorInView).

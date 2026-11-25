@@ -29,7 +29,10 @@
  *     Notes draft is kept in sessionStorage by the trip's uuid and put back
  *     on the next open, and Cancel and Submit forget it; + Add observation
  *     opens the report form for the trip, and the report sheet closing
- *     opens the Trip notes sheet again, its draft restored.
+ *     opens the Trip notes sheet again, its draft restored; a queued report
+ *     replaying later (snowdesk:reports-changed) reads the open sheet again,
+ *     draft kept, and asks the map to read the trip again, and with the
+ *     sheet closed leaves the sheet alone.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -464,6 +467,38 @@ describe('Trip notes (SNOW-1563)', () => {
 
     expect(notesSheet.hidden).toBe(true);
     expect(sessionStorage.getItem(`snowdesk:trip-notes:${UUID}`)).toBeNull();
+  });
+
+  it('reads the open sheet again, draft kept, when a queued report replays', async () => {
+    const seen = vi.fn();
+    document.addEventListener('snowdesk:trip-observations-changed', seen);
+    await openNotes();
+    type('Typed before the replay');
+    globalThis.htmx.ajax.mockClear();
+
+    document.dispatchEvent(new CustomEvent('snowdesk:reports-changed'));
+    await settle();
+
+    document.removeEventListener('snowdesk:trip-observations-changed', seen);
+    expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
+    const call = globalThis.htmx.ajax.mock.calls[0];
+    expect(call[1]).toBe(NOTES_URL);
+    expect(call[2].target).toBe(notesSheet);
+    expect(box().value).toBe('Typed before the replay');
+    expect(seen.mock.calls[0][0].detail).toEqual({ trip: UUID });
+  });
+
+  it('leaves a closed sheet alone when a report replays', async () => {
+    await openNotes();
+    window.pwaTripNotes.close();
+    globalThis.htmx.ajax.mockClear();
+
+    document.dispatchEvent(new CustomEvent('snowdesk:reports-changed'));
+    await settle();
+
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
+    expect(notesSheet.hidden).toBe(true);
+    expect(notesSheet.childElementCount).toBe(0);
   });
 
   it('reopens, draft restored, once a report for the trip closes', async () => {

@@ -75,6 +75,10 @@
  *                sheet closes. static/js/map.js reads the trip again on that
  *                and on Upload GPX's `trip-line-changed`.
  *     Each observation row in the sheet focuses the map on it.
+ *       A queued report that replays later (`snowdesk:reports-changed`)
+ *                reads the open sheet again, its draft kept, and announces
+ *                `snowdesk:trip-observations-changed` with the trip, which
+ *                map.js reads the trip again on.
  *
  *   - SIGNED OUT, A SIGN-IN PROMPT (SNOW-1518). The sheet renders for every
  *     reader, so Saved shows all five tabs; for a visitor
@@ -615,9 +619,35 @@
 
   // A report filed for a trip names it; if it came from this sheet's + Add
   // observation, it is where the sheet goes back to.
+  /** @type {string|null} The trip the last report was filed for. */
+  let filedFor = null;
+
   document.addEventListener('snowdesk:report-submitted', function (event) {
     const detail = /** @type {CustomEvent} */ (event).detail || {};
     if (returnTo && detail.trip && detail.trip !== returnTo.uuid) returnTo = null;
+    filedFor = detail.trip || null;
+  });
+
+  // A queued report has replayed (mutation_queue.js): the observation now
+  // exists, which it may not have when the sheet reopened on the report's
+  // close — offline, or a slow POST. Read the open sheet again, its Notes
+  // draft kept, and ask map.js to read the trip a report was filed for
+  // again, so a tour's panel lists it too.
+  document.addEventListener('snowdesk:reports-changed', function () {
+    if (notesController && notesController.isOpen() && notesTrip && typeof htmx !== 'undefined') {
+      const trip = notesTrip;
+      const box = notesBox();
+      if (box) writeDraft(trip.uuid, box.value);
+      htmx
+        .ajax('GET', trip.url, { target: notesSheet, swap: 'innerHTML' })
+        .then(restoreDraft, function () {});
+    }
+    const uuid = filedFor || (notesTrip && notesTrip.uuid) || null;
+    if (uuid) {
+      document.dispatchEvent(
+        new CustomEvent('snowdesk:trip-observations-changed', { detail: { trip: uuid } }),
+      );
+    }
   });
 
   // The report sheet closing: back to the trip's notes.
