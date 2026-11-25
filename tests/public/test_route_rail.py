@@ -351,10 +351,27 @@ class TestTheActionsAreAMenu:
 
         items = re.findall(r"<li\b[^>]*>", menu.group(0))
         assert "data-route-rail-owner" not in items[0]
-        assert all("data-route-rail-owner" in item for item in items[1:])
-        assert menu.group(0).index("Centre on route") < menu.group(0).index(
-            "Plan a trip"
+        # A trip's Open the trip follows it, for everyone on the trip.
+        assert "data-route-rail-trip-page-item" in items[1]
+        assert "data-route-rail-owner" not in items[1]
+        assert all("data-route-rail-owner" in item for item in items[2:])
+        assert (
+            menu.group(0).index("Centre on route")
+            < menu.group(0).index("Open the trip")
+            < menu.group(0).index("Plan a trip")
         )
+
+    def test_open_the_trip_is_hidden_until_a_trip_opens(self, client: Client) -> None:
+        """Hugo, 2026-11-25: route_rail.js shows it for a trip's page_url."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+
+        item = re.search(
+            r"<li\b[^>]*data-route-rail-trip-page-item[^>]*>", menu.group(0)
+        )
+        assert item is not None
+        assert "hidden" in item.group(0)
+        assert "data-route-rail-trip-page" in menu.group(0)
 
     def test_the_order_is_the_routes_rows(self, client: Client) -> None:
         """Plan a trip → Share → Rename → Delete (SNOW-1095)."""

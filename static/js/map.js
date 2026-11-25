@@ -4133,6 +4133,37 @@
   // The tour's Save control, seated in the panel's claim slot.
   let tourRouteClaim = null;
 
+  // The gap a framed line keeps from the open route panel's edge, px.
+  const FRAME_PANEL_CLEARANCE = 24;
+
+  /**
+   * Reserve the map's own controls in a fit's padding, in place: the date
+   * row where it is a band along the foot (a desktop's, with the scrubber)
+   * and the roundel column down the left. Measured, and only while shown:
+   * on a phone an open route sheet hides both, and its own top is
+   * reserved by paddingClearingRail.
+   *
+   * @param {{top: number, right: number, bottom: number, left: number}} padding
+   * @param {DOMRect} canvas The map container's box.
+   * @returns {void}
+   */
+  const reserveMapChrome = (padding, canvas) => {
+    const shown = (el) => {
+      if (!el || !el.getBoundingClientRect) return null;
+      if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true })) return null;
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 ? box : null;
+    };
+    const dateRow = shown(document.getElementById('map-date-row'));
+    if (dateRow && dateRow.top > canvas.top + canvas.height / 2) {
+      reserveFitEdge(padding, 'bottom', 'top', canvas.bottom - dateRow.top, canvas.height);
+    }
+    const column = shown(document.getElementById('map-saved-rail'));
+    if (column && column.left < canvas.left + canvas.width / 2) {
+      reserveFitEdge(padding, 'left', 'right', column.right - canvas.left, canvas.width);
+    }
+  };
+
   /**
    * Frame a route's whole line, centred in the map the route panel leaves
    * visible (Hugo, 2026-10-31): what selecting a route does, a saved one
@@ -4141,13 +4172,31 @@
    * (SNOW-972: a route's own marks have minzooms a cap would starve).
    *
    * @param {?number[]} bounds The line's [west, south, east, north].
+   * @param {{bottom?: number}} [options] ``bottom``: px an overlay covers
+   *   at the map's foot, reserved beyond the panel's own.
    * @returns {void}
    */
-  const frameRouteLine = (bounds) => {
+  const frameRouteLine = (bounds, { bottom = 0 } = {}) => {
     if (!map || !Array.isArray(bounds) || bounds.length !== 4) return;
     if (!bounds.every((n) => Number.isFinite(n))) return;
+    const padding = paddingClearingRail();
+    const container = map.getContainer ? map.getContainer() : null;
+    const canvas = container ? container.getBoundingClientRect() : null;
+    if (canvas && canvas.height > 0 && canvas.width > 0) {
+      // A trip arrival's banner covers the foot (showTripRoute).
+      if (bottom > 0) reserveFitEdge(padding, 'bottom', 'top', bottom, canvas.height);
+      reserveMapChrome(padding, canvas);
+      // paddingClearingRail reserves the panel to its very edge, which put
+      // an end of the line half under it: a margin beyond it, too.
+      if (routePanelBottom(canvas) !== null) {
+        reserveFitEdge(padding, 'top', 'bottom', FRAME_PANEL_CLEARANCE, canvas.height);
+      }
+      if (routeSheetTop() !== null) {
+        reserveFitEdge(padding, 'bottom', 'top', FRAME_PANEL_CLEARANCE, canvas.height);
+      }
+    }
     map.fitBounds([[bounds[0], bounds[1]], [bounds[2], bounds[3]]], {
-      padding: beyondCameraPadding(paddingClearingRail()),
+      padding: beyondCameraPadding(padding),
       duration: 400,
     });
   };
@@ -4244,26 +4293,32 @@
     await showTripRoute(url);
   };
 
-  // The trip page the arrival banner's CTA leads to, for the trip drawn
-  // now. One listener reads it, so a second trip opened from Saved does not
-  // leave the first one's page behind on the button.
+  // The trip page the arrival banner's CTA leads to. Bound once, read at
+  // click time, so the button always leads to the trip drawn now.
   let tripPageUrl = null;
-  // The CTA's server-rendered label, "Back to the trip": right for an
-  // arrival from the trip's page, which is where it goes back to.
-  let tripArrivalCtaLabel = null;
+  let tripBannerBound = false;
 
   /**
-   * Draw one trip's route, frame it and say which trip it is.
+   * Draw one trip's route and frame it, then name it — in the trip's
+   * banner on an arrival, in its panel from Saved.
    *
    * The arrival's whole effect (openTripDeepLink), and what a Trips row in
-   * Saved asks for through window.pwaTripOpener: the same line, the same
-   * framing and the same banner, without a page load. A trip already drawn
-   * is taken off first, so the map shows one trip at a time.
+   * Saved asks for through window.pwaTripOpener, with no page load. A trip
+   * already drawn is taken off first, so the map shows one trip at a time.
+   *
+   * FROM SAVED THE TRIP'S PANEL OPENS (Hugo, 2026-11-25): the panel a tap
+   * on the line opens (``options.openPanel``, map.js's activateTripRoute),
+   * with its menu, its Trip notes and Open the trip. Not the banner as
+   * well: one object sheet at a time (interaction principle 7), and the
+   * panel already names the trip and leads to its page.
+   *
+   * FRAMED AS A ROUTE IS (frameRouteLine): clear of the search pill, the
+   * map's controls and the open panel, and on an arrival of the banner
+   * too. It was a bare 40px fit, which drew a line's ends under the search
+   * pill and the banner.
    *
    * @param {string} url The trip's geojson endpoint.
-   * @param {{ctaLabel?: ?string}} [options] ``ctaLabel`` relabels the
-   *   banner's CTA ("Open the trip" from Saved, where there is nothing to
-   *   go back to); the arrival keeps the server-rendered one.
+   * @param {{openPanel?: ?function(): void}} [options]
    * @returns {Promise<boolean>} Whether the trip was drawn.
    */
   const showTripRoute = async (url, options = {}) => {
@@ -4288,37 +4343,49 @@
     installTripRouteLayers(collection);
     tripRouteFetchUrl = url;
 
-    // Frame it. The snapshot's own bbox, flat as it is stored and nested
-    // as fitBounds wants it — the same reshape trip_map.js makes.
-    const bounds = route.properties.bounds;
-    if (Array.isArray(bounds) && bounds.length === 4) {
-      map.fitBounds(
-        [[bounds[0], bounds[1]], [bounds[2], bounds[3]]],
-        { padding: 40 },
-      );
+    const banner = document.getElementById('trip-arrival-banner');
+    const bounds = parseRouteProperty(route.properties.bounds);
+    if (options.openPanel) {
+      if (banner) banner.classList.add('hidden');
+      // Opened first: the fit measures the panel it has to clear.
+      options.openPanel();
+      frameRouteLine(bounds);
+      return true;
     }
 
     // Say which trip this is. Without this the arrival is an unexplained
     // line: the trip is in no panel and has no popup, by choice.
-    const banner = document.getElementById('trip-arrival-banner');
     const title = document.getElementById('trip-arrival-banner-title');
     const back = document.getElementById('trip-arrival-back');
-    if (!banner || !title) return true;
-    // textContent, never innerHTML: the name is organiser-authored.
-    title.textContent = route.properties.name || '';
-    tripPageUrl = route.properties.page_url || null;
-    if (back) {
-      if (tripArrivalCtaLabel === null) {
-        tripArrivalCtaLabel = (back.textContent || '').trim();
+    if (banner && title) {
+      // textContent, never innerHTML: the name is organiser-authored.
+      title.textContent = route.properties.name || '';
+      tripPageUrl = route.properties.page_url || null;
+      if (back && !tripBannerBound) {
+        tripBannerBound = true;
         back.addEventListener('click', () => {
           if (tripPageUrl) location.href = tripPageUrl;
         });
       }
-      back.textContent = options.ctaLabel || tripArrivalCtaLabel;
-      back.hidden = !tripPageUrl;
+      if (back) back.hidden = !tripPageUrl;
+      banner.classList.remove('hidden');
     }
-    banner.classList.remove('hidden');
+    frameRouteLine(bounds, { bottom: tripBannerReach(banner) });
     return true;
+  };
+
+  /**
+   * How far the trip banner reaches up from the map's foot, px, or 0.
+   *
+   * @param {?HTMLElement} banner
+   * @returns {number}
+   */
+  const tripBannerReach = (banner) => {
+    const container = map && map.getContainer ? map.getContainer() : null;
+    if (!banner || banner.classList.contains('hidden') || !container) return 0;
+    const box = banner.getBoundingClientRect();
+    if (!(box.height > 0)) return 0;
+    return Math.max(0, container.getBoundingClientRect().bottom - box.top);
   };
 
   // SNOW-1290: the "On the ground" layer. A field report is a pin in its
@@ -11722,8 +11789,8 @@
     openTripDeepLink();
 
     // Hugo, 2026-11-25: a Trips row in Saved opens the trip ON THE MAP
-    // (static/js/trips_panel.js), as the arrival above does, with no page
-    // load. The address bar is left alone, as an arrival leaves it once
+    // (static/js/trips_panel.js), drawn and framed as the arrival above
+    // draws it, with its panel open, and with no page load. The address bar is left alone, as an arrival leaves it once
     // stripped and as a route opened from Saved leaves it: a trip on the
     // map is transient. Published here, with the arrival, because the
     // style has to be ready for the source it adds.
@@ -11737,7 +11804,8 @@
         const link = core ? core.read('?trip=' + encodeURIComponent(String(uuid || ''))) : null;
         const url = link ? core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES) : null;
         if (!url) return Promise.resolve(false);
-        return showTripRoute(url, { ctaLabel: MAP_STRINGS['trip-open-cta'] });
+        // Its panel, as a tap on its line opens it.
+        return showTripRoute(url, { openPanel: activateTripRoute });
       },
     });
 

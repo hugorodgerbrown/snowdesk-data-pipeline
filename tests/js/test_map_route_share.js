@@ -338,9 +338,10 @@ describe('arriving on a share link frames the route', () => {
 
   it('reserves the room the panel takes at the top (SNOW-1068)', () => {
     // The panel's bottom edge, 252px below the map's top: the top padding
-    // grows from 60 to that, and the foot keeps the 40 every fit has.
+    // grows from 60 to that and 24 beyond it, so the line's end clears the
+    // panel, and the foot keeps the 40 every fit has.
     expect(arrivalFits[0][1].padding).toEqual({
-      top: 252, right: 40, bottom: 40, left: 40,
+      top: 276, right: 40, bottom: 40, left: 40,
     });
   });
 

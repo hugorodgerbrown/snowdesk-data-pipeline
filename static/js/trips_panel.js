@@ -31,8 +31,9 @@
  *     `/map/?trip=<uuid>`, so a middle-click, a new tab or a page with no
  *     JavaScript is the ordinary arrival; a plain click is taken here: the
  *     sheet closes and window.pwaTripOpener (static/js/map.js) draws the
- *     trip, frames it and shows its banner, whose CTA is the trip's page,
- *     with no page load. A trip that cannot be read says so in a toast.
+ *     trip, frames it and opens its panel, the one a tap on its line
+ *     opens, whose menu has Open the trip, with no page load. A trip that
+ *     cannot be read says so in a toast.
  *     With no opener (the map has not booted) the link is followed.
  *   - A TOUR'S ROW (SNOW-1562) leads with Plan a trip (a link to
  *     trips:new?trip=<uuid>) and, for its organiser, adds Edit route (a link

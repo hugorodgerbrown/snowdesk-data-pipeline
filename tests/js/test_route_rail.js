@@ -58,6 +58,7 @@ document.body.innerHTML = `
           <div data-overflow-menu>
             <ul role="menu">
               <li><button role="menuitem" data-route-rail-centre>Centre on route</button></li>
+              <li data-route-rail-trip-page-item hidden><a role="menuitem" data-route-rail-trip-page>Open the trip</a></li>
               <li data-route-rail-owner aria-hidden="true"></li>
               <li data-route-rail-owner><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
               <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share</button></li>
@@ -1226,6 +1227,35 @@ describe('a tour (SNOW-1562)', () => {
     expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toBe(
       `/trips/new/?route=${UUID}`,
     );
+  });
+});
+
+describe('Open the trip (Hugo, 2026-11-25)', () => {
+  const PAGE = '/trips/99999999-8888-7777-6666-555555555555/';
+
+  it("follows Centre on route on a plan's panel, linking to its page", () => {
+    window.pwaRouteRail.open(feature({ uuid: undefined, page_url: PAGE }));
+
+    expect(visibleMenuItems()).toEqual(['Centre on route', 'Open the trip']);
+    expect(rail.querySelector('[data-route-rail-trip-page]').getAttribute('href')).toBe(PAGE);
+  });
+
+  it("keeps a tour's actions in their order after it", () => {
+    window.pwaRouteRail.open(feature({
+      uuid: undefined,
+      page_url: PAGE,
+      trip_kind: 'tour',
+      urls: { plan: '/trips/new/?trip=x', share: '/trips/x/share/' },
+    }));
+
+    expect(visibleMenuItems()).toEqual(['Centre on route', 'Open the trip', 'Plan a trip', 'Share']);
+  });
+
+  it('is gone for a route, which has no page', () => {
+    window.pwaRouteRail.open(feature({ uuid: undefined, page_url: PAGE }));
+    window.pwaRouteRail.open(feature());
+
+    expect(visibleMenuItems()).not.toContain('Open the trip');
   });
 });
 

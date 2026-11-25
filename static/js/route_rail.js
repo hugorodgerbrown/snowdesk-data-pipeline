@@ -133,6 +133,11 @@
  * rows come from `urls.terrain`, and the edit panel posts to `urls.edit` /
  * `urls.restore` (static/js/route_edit.js).
  *
+ * OPEN THE TRIP (Hugo, 2026-11-25). A trip's feature carries `page_url`,
+ * its page; the menu then shows Open the trip under Centre on route, for
+ * a plan or a tour and for everyone on it. A Trips row in Saved opens the
+ * trip in this panel, so this is the way on to its page.
+ *
  * TRIP NOTES (SNOW-1563). A trip's feature may carry `urls.notes`, the
  * organiser's Trip notes endpoint, on a plan from its day and on a tour.
  * A plan then shows Add trip notes under the header, and a tour Edit trip
@@ -264,6 +269,12 @@
     : null;
   var actionsEl = rail.querySelector('[data-route-rail-actions]');
   var planTripEl = rail.querySelector('[data-route-rail-plan-trip]');
+  // A trip's way on to its page (Open the trip), shown for a feature with
+  // a `page_url`.
+  var tripPageItem = /** @type {HTMLElement|null} */ (
+    rail.querySelector('[data-route-rail-trip-page-item]')
+  );
+  var tripPageEl = rail.querySelector('[data-route-rail-trip-page]');
   var renameEl = rail.querySelector('[data-route-rename]');
   // SNOW-1536: the edit's two items, and Restore original's row.
   var editEl = /** @type {HTMLButtonElement|null} */ (rail.querySelector('[data-route-rail-edit]'));
@@ -318,7 +329,7 @@
   /** The open route's readProfile result, for the cursor's point on it. */
   var currentProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, tripTour: false, urls: {} };
+  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, tripTour: false, urls: {}, pageUrl: '' };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -407,6 +418,8 @@
    * saved, with no uuid, keep Centre alone.
    */
   function fillMenu() {
+    if (tripPageItem) tripPageItem.hidden = !current.pageUrl;
+    if (tripPageEl && current.pageUrl) tripPageEl.setAttribute('href', current.pageUrl);
     if (current.tripTour) {
       fillTourMenu();
       return;
@@ -679,6 +692,8 @@
       tripTour: props.trip_kind === 'tour',
       // SNOW-1563: a plan's too, which carry Trip notes alone.
       urls: self.pwaRouteProfile.readJson(props.urls) || {},
+      // A trip's page, for Open the trip (Hugo, 2026-11-25).
+      pageUrl: typeof props.page_url === 'string' ? props.page_url : '',
     };
     currentFeature = feature;
     // A pending share carries the same slope record as an owned route

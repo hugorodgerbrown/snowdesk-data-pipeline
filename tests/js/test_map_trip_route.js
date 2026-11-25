@@ -125,7 +125,7 @@ function stubMapLibre() {
     hasImage: () => true,
     addImage: () => {},
     triggerRepaint: () => {},
-    fitBounds: () => {},
+    fitBounds: vi.fn(),
     easeTo: () => {},
     flyTo: () => {},
     getZoom: () => 12,
@@ -253,6 +253,13 @@ describe('the trip an arrival draws', () => {
     expect(sources.get('trip-route-legs').data.features).toHaveLength(2);
   });
 
+  it('is framed as a route is, clear of the search pill (frameRouteLine)', () => {
+    const [box, opts] = mapStub.fitBounds.mock.calls[0];
+    expect(box).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+    expect(opts.duration).toBe(400);
+    expect(opts.padding.top).toBeGreaterThanOrEqual(60);
+  });
+
   it('stays out of the routes overlay', () => {
     expect([...layers.keys()].some((id) => id.startsWith('routes-'))).toBe(false);
   });
@@ -342,17 +349,15 @@ describe('an edited tour (SNOW-1562)', () => {
 describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
   const OTHER = '7539ca52-2138-4119-87d3-2ba5d1a7f677';
 
-  it('draws, frames and names the trip without a page load', async () => {
+  it('draws and frames the trip and opens its panel, with no banner or page load', async () => {
     mapStub.getStyle = () => ({
       layers: [...layers.keys()].map((id) => ({ id })),
       sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
     });
     document.body.insertAdjacentHTML('beforeend', `
-      <div id="trip-arrival-banner" class="hidden">
+      <div id="trip-arrival-banner">
         <p id="trip-arrival-banner-title"></p>
-        <button id="trip-arrival-back">
-          Back to the trip
-        </button>
+        <button id="trip-arrival-back">Back to the trip</button>
       </div>`);
     const other = {
       ...TRIP_FC,
@@ -371,6 +376,7 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     };
     fetch.mockImplementationOnce(() => Promise.resolve({ ok: true, json: () => Promise.resolve(other) }));
     const fitBounds = vi.spyOn(mapStub, 'fitBounds');
+    rail.reset();
     const path = location.pathname + location.search;
 
     const drawn = await window.pwaTripOpener.open(OTHER);
@@ -380,13 +386,16 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     // The first trip's line is replaced, not drawn over.
     const names = sources.get('trip-route').data.features.map((f) => f.properties.name);
     expect(names).toEqual(['Dawn patrol']);
-    expect(fitBounds).toHaveBeenCalledWith([[7.1, 46.1], [7.2, 46.2]], { padding: 40 });
-    expect(document.getElementById('trip-arrival-banner').classList.contains('hidden')).toBe(false);
-    expect(document.getElementById('trip-arrival-banner-title').textContent).toBe('Dawn patrol');
-    // Nothing to go back to: the CTA opens the trip's page.
-    const cta = document.getElementById('trip-arrival-back');
-    expect(cta.textContent).toBe('Open the trip');
-    expect(cta.hidden).toBe(false);
+    // The trip's own panel, as a tap on its line opens it, page_url and all.
+    expect(rail.last().feature.properties.name).toBe('Dawn patrol');
+    expect(rail.last().feature.properties.page_url).toBe(`/trips/${OTHER}/`);
+    // Framed as a route is: clear of the search pill, animated.
+    const [box, opts] = fitBounds.mock.calls.at(-1);
+    expect(box).toEqual([[7.1, 46.1], [7.2, 46.2]]);
+    expect(opts.duration).toBe(400);
+    expect(opts.padding.top).toBeGreaterThanOrEqual(60);
+    // One object sheet at a time: the panel, not the banner too.
+    expect(document.getElementById('trip-arrival-banner').classList.contains('hidden')).toBe(true);
     expect(location.pathname + location.search).toBe(path);
   });
 
