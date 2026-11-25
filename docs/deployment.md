@@ -454,12 +454,23 @@ inversion: it audits only when a diff touches a dependency file **or
 Every other PR reports that check as skipped (SNOW-1209, see
 [the decision](decisions/dependency-audits-run-on-a-schedule-not-on-every-pr.md)).
 
-The other two runs both earn their place. `strict_required_status_checks_policy`
-is `false`, so a PR can merge without being current with `main`, which makes
-the push run the first test of the actually-merged state. And the push run on
-the merged release commit produces the check runs the "Release branch" ruleset
-reads when `release-sync.yml` advances `release` — skipping those would leave
-every production release gated on nothing.
+The first run earns its place. `strict_required_status_checks_policy` is
+`false`, so a PR can merge without being current with `main`, which makes the
+push run the first test of the actually-merged state.
+
+The third run, on the merged release commit, skips when it can prove the
+code was tested. [`bin/ci-release-already-tested`](../bin/ci-release-already-tested)
+answers "tested" only for a push to `main` of a one-parent commit that changes
+`VERSION` and at most `DEPLOY_STEPS`, whose parent's latest `Static analysis`,
+`Run tests`, `Playwright smoke tests` and `JS unit tests and type check` runs
+all concluded `success`. `Static analysis` and `Run tests` then skip through
+`Detect skippable diff`; the e2e and JS jobs skip their steps and report
+success. A failed, cancelled, skipped or unfinished parent run, or any API
+error, means the suites run as before. So the "Release branch" ruleset still
+reads a check that stands for a full green run of the same code, and
+`release-sync.yml` advances `release` in about a minute instead of the
+eleven a full run took on v81. `Security audit`, `Secret scan (gitleaks)` and
+`Run lint guards` still run on the release commit.
 
 ### Why the sync waits by retrying the ref update
 

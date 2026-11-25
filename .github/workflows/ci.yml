@@ -51,15 +51,18 @@ jobs:
     name: Detect skippable diff
     runs-on: ubuntu-latest
     # The docs-only filter lists PR files via the REST API, which needs
-    # pull-requests:read on top of the default contents:read.
+    # pull-requests:read on top of the default contents:read; the release
+    # check reads the parent commit's check runs, which needs checks:read.
     permissions:
       contents: read
       pull-requests: read
+      checks: read
     outputs:
-      # "true" unless this pull request has nothing to test — docs-only, or
-      # a release PR whose only diff is VERSION and DEPLOY_STEPS; push runs
-      # skip the filter step and fall through to "true".
-      code: ${{ steps.filter.outputs.code || 'true' }}
+      # "true" unless there is nothing to test: a docs-only PR, a release PR
+      # whose only diff is VERSION and DEPLOY_STEPS, or the merged release
+      # commit on main when main's previous commit passed both jobs (see
+      # bin/ci-release-already-tested). Anything else falls through to "true".
+      code: ${{ steps.filter.outputs.code || (steps.tested.outputs.tested == 'true' && 'false') || 'true' }}
       # "true" for a release PR (bin/cut-release): its diff is VERSION and
       # DEPLOY_STEPS and nothing else. `Run tests` then runs only the test
       # that reads DEPLOY_STEPS; see the test job.
@@ -97,6 +100,20 @@ jobs:
           echo "skippable-diff filter -> code=$code release=$release"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the release check
+        if: github.event_name == 'push'
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: bin/ci-release-already-tested
+          sparse-checkout-cone-mode: false
+
+      - name: Is this a merged release whose code main already tested?
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/ci-release-already-tested "Static analysis" "Run tests"
 
   # SNOW-1556: formatting, lint, mypy and the Django checks run as ONE job.
   # Each takes well under a minute, and GitHub bills every job as at least

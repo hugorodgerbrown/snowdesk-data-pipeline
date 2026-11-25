@@ -60,29 +60,47 @@ jobs:
     # check run still satisfies the ruleset (docs/deployment.md, "Why the
     # release PR skips the test suites").
     if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'release-v')
+    permissions:
+      contents: read
+      checks: read # bin/ci-release-already-tested reads the parent's checks
 
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
 
+      # A merged release commit changes only VERSION and DEPLOY_STEPS. When
+      # main's previous commit passed this job, the steps below skip and the
+      # job reports success without re-testing the same code
+      # (bin/ci-release-already-tested). Step-level, not a gate job: a gate
+      # job would bill a minute on every run (SNOW-1556).
+      - name: Is this a merged release whose code main already tested?
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/ci-release-already-tested "JS unit tests and type check"
+
       # tox is a Python tool (drives `npm ci && npm run test:js`), so both
       # runtimes are required — Python for tox itself, Node for Vitest.
       - name: Set up Python (3.14)
+        if: steps.tested.outputs.tested != 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
       - name: Set up Node (22)
+        if: steps.tested.outputs.tested != 'true'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       - name: Create .env
+        if: steps.tested.outputs.tested != 'true'
         run: |
           echo "SECRET_KEY=ci-js-secret-key" > .env
           echo "DJANGO_SETTINGS_MODULE=config.settings.development" >> .env
 
       - name: Install tox and run the js and js-types envs
+        if: steps.tested.outputs.tested != 'true'
         run: |
           pip install tox tox-uv
           tox -e js,js-types
