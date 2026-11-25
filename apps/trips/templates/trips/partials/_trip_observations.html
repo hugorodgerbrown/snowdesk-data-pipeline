@@ -1,0 +1,43 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_observations.html — the observations filed for a trip
+(SNOW-1563).
+
+The Trip notes sheet's Observations list (trips/partials/_trip_notes_sheet.html):
+one row per observation the group filed from the sheet's + Add
+observation, oldest first, each labelled "Wind slab · 3,050 m" — the type,
+and the elevation once it is known — by
+``apps.trips.views.trip_observation_rows``, which a tour's route panel reads
+too (static/js/route_rail.js), so the two lists read alike.
+
+EACH ROW FOCUSES THE MAP on its observation (``data-trip-observation``,
+static/js/trips_panel.js): an observation filed for a trip is an ordinary
+one on the map, and the row is how to find it there.
+
+Nothing at all when there are none: the + Add observation below the list
+says what the section is for.
+
+Context:
+    observations : list[dict] — ``label``, ``latitude``, ``longitude``.
+{% endcomment %}
+{% if observations %}
+    <ul class="grid gap-1" data-trip-observations>
+        {% for observation in observations %}
+            <li>
+                <button
+                    type="button"
+                    data-trip-observation
+                    data-latitude="{{ observation.latitude|stringformat:'f' }}"
+                    data-longitude="{{ observation.longitude|stringformat:'f' }}"
+                    class="hover-affordance flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-sm text-text-1"
+                >
+                    <span
+                        class="flex-none text-text-2"
+                        aria-hidden="true"
+                    >{% include "includes/_icon_observation.html" with size=16 only %}</span>
+                    <span class="min-w-0 truncate">{{ observation.label }}</span>
+                </button>
+            </li>
+        {% endfor %}
+    </ul>
+{% endif %}

@@ -38,6 +38,9 @@ The four SNOW-1562 endpoints are a tour's route panel's, the twins of
 JSON or a download to a plain ``fetch()``, so outside ``partials/`` as
 those are.
 
+The two SNOW-1563 fragments are the Trip notes sheet's: ``notes/`` renders
+and submits it, and ``upload/`` is its Upload GPX.
+
 The ``partials/`` prefix marks the HTMX fragment endpoints
 (``@require_htmx``); the pages sit outside it because they are navigations
 and not fragments.
@@ -109,6 +112,16 @@ urlpatterns = [
         "partials/<uuid:uuid>/leave/",
         views.trip_leave,
         name="leave",
+    ),
+    path(
+        "partials/<uuid:uuid>/notes/",
+        views.trip_notes,
+        name="notes",
+    ),
+    path(
+        "partials/<uuid:uuid>/upload/",
+        views.trip_upload,
+        name="upload",
     ),
     path(
         "partials/<uuid:uuid>/save-route/",

@@ -89,7 +89,7 @@ from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
+from django.utils.formats import date_format, number_format
 from django.utils.http import urlencode
 from django.utils.translation import gettext
 from django.views.decorators.http import (
@@ -109,6 +109,7 @@ from apps.locations.services.what3words import fill_what3words, what3words_map_u
 from apps.regions.services.track_regions import track_regions
 from apps.routes.models import Route
 from apps.routes.services.edits import EditResult, RouteEditError
+from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.routes import RouteLimitReached
@@ -137,10 +138,16 @@ from apps.trips.services.trip_weather import (
     nearest_weather,
 )
 from apps.trips.services.trips import (
+    NOTES_MAX_LENGTH,
     TripLimitReached,
+    TripNotesTooEarly,
     create_trip,
     delete_trip,
+    notes_open,
+    organised_open_trip,
     rename_trip,
+    replace_trip_line,
+    submit_trip_notes,
     update_trip,
 )
 from apps.weather.services.weather_display import ForecastPanelDay
@@ -230,6 +237,13 @@ _ADDRESS_LOOKUP_RATE = "60/m"
 # (apps.routes.views._EDIT_RATE): each is a write and a terrain walk.
 _TOUR_EDIT_RATE = "30/m"
 _TOUR_EDIT_REJECTED_MESSAGE = "That edit could not be made to this tour."
+
+# SNOW-1563: Upload GPX's one answer to a file that is not GPX, fixed for
+# the reason ``apps.routes.views._GPX_REJECTED_MESSAGE`` is.
+_GPX_REJECTED_MESSAGE = (
+    "That file could not be read as GPX. It must be a valid .gpx file "
+    "containing a track or a route."
+)
 
 
 def _trip_map_payload(trip: Trip) -> dict[str, Any]:
@@ -598,6 +612,34 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
+    """Return what Trip notes add to a trip's route Feature (SNOW-1563).
+
+    A tour carries its notes and the observations filed for it, which its
+    panel lists, for everyone on it; a link-holder's Feature carries
+    neither, as it carries no URL: who filed what is the group's. The organiser's
+    endpoints ride in ``urls``: merged into a tour's, and alone on a plan
+    from its day, where they are what shows Add trip notes.
+
+    Args:
+        trip: The trip.
+        viewer: The participant asking by uuid, or None for a link-holder.
+
+    Returns:
+        The properties, perhaps none.
+
+    """
+    properties: dict[str, Any] = {}
+    if trip.is_tour and viewer is not None:
+        properties["notes"] = trip.notes
+        properties["observations"] = trip_observation_rows(trip)
+    urls = _notes_urls(trip, viewer)
+    if urls:
+        tour_urls = _tour_urls(trip, viewer) if trip.is_tour else {}
+        properties["urls"] = {**tour_urls, **urls}
+    return properties
+
+
 def _trip_route_collection(
     trip: Trip, page_url: str, viewer: Any = None
 ) -> dict[str, Any]:
@@ -672,6 +714,9 @@ def _trip_route_collection(
                         if trip.is_tour and viewer is not None
                         else {}
                     ),
+                    # SNOW-1563: the organiser's Trip notes endpoints, on a
+                    # plan from its day and on a tour.
+                    **_trip_notes_properties(trip, viewer),
                 },
             },
             {
@@ -2348,8 +2393,10 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
     "…" menu of Share, Rename and Delete, all three organiser-scoped
     endpoints; a participant's plan has none and opens the trip's page. A
     tour's menu is Plan a trip, Share, Edit route, Rename and Delete for
-    its organiser, and Plan a trip and Share for a participant
-    (``trips/partials/_trip_row_menu_items.html``).
+    its organiser, and a participant's one action is Plan a trip
+    (``trips/partials/_trip_row_menu_items.html``). SNOW-1563: the
+    organiser's menu leads with Add trip notes (Edit trip notes on a tour)
+    and Upload GPX, on a plan from its day and on every tour.
 
     Errors:
         400 — non-HTMX request.
@@ -2384,6 +2431,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         # Hung on the instance for the row, as the list's other per-row
         # facts are (``_attach_meeting_addresses``): it decides the menu.
         trip.viewer_organises = trip.created_by_id == request.user.pk  # type: ignore[attr-defined]
+        # SNOW-1563: Add / Edit trip notes and Upload GPX lead it.
+        trip.takes_notes = trip.viewer_organises and notes_open(trip)  # type: ignore[attr-defined]
     return render(
         request,
         "trips/partials/_trip_panel_rows.html",
@@ -2430,6 +2479,7 @@ def trip_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
         return HttpResponse("Trip not found.", status=404)
 
     trip.viewer_organises = True  # type: ignore[attr-defined]
+    trip.takes_notes = notes_open(trip)  # type: ignore[attr-defined]
     return render(request, "trips/partials/_trip_panel_row.html", {"trip": trip})
 
 
@@ -2646,3 +2696,222 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
         logger.info("Tour restore rejected: user=%s %s", request.user.pk, exc)
         return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
     return _tour_edited_response(request, result)
+
+
+# ---------------------------------------------------------------------------
+# Trip notes and Upload GPX (SNOW-1563)
+# ---------------------------------------------------------------------------
+#
+# From a plan's day onward its organiser may write how the day went (the
+# Trip notes sheet, trips/partials/_trip_notes_sheet.html) and put the
+# track they skied on it (Upload GPX). Submit closes the plan, which makes
+# it a tour; Upload GPX never does. Both are the organiser's: a participant
+# is answered 403 and anyone off the roster 404, and a plan whose day has
+# not come 403.
+
+
+def trip_observation_rows(trip: Trip) -> list[dict[str, Any]]:
+    """Return the observations filed for a trip, as its lists show them.
+
+    One row per observation, oldest first: its label, "Wind slab ·
+    3,050 m" (the type, and the elevation once it is known), and where it
+    is, so a row can focus the map on it. The Trip notes sheet renders
+    them through ``trips/partials/_trip_observations.html`` and a tour's
+    route Feature carries them for its panel, so the two cannot disagree.
+
+    Args:
+        trip: The trip.
+
+    Returns:
+        ``[{"label", "latitude", "longitude"}, ...]``.
+
+    """
+    rows = []
+    observations = trip.observations.select_related("location").order_by(
+        "observed_at", "id"
+    )
+    for observation in observations:
+        label = observation.get_observation_type_display()
+        location = observation.location
+        if location.elevation_m is not None:
+            label = gettext("%(type)s · %(elevation)s m") % {
+                "type": label,
+                "elevation": number_format(
+                    round(location.elevation_m), force_grouping=True
+                ),
+            }
+        rows.append(
+            {
+                "label": label,
+                "latitude": location.latitude,
+                "longitude": location.longitude,
+            }
+        )
+    return rows
+
+
+def _notes_urls(trip: Trip, viewer: Any) -> dict[str, str]:
+    """Return the Trip notes endpoints the viewer may call on a trip.
+
+    The organiser's, on a tour or on a plan from its day: none otherwise,
+    which is what keeps Add trip notes off a plan before its day.
+
+    Args:
+        trip: The trip.
+        viewer: The requesting user, or None.
+
+    Returns:
+        ``{"notes", "upload"}``, or ``{}``.
+
+    """
+    if viewer is None or trip.created_by_id != viewer.pk or not notes_open(trip):
+        return {}
+    return {
+        "notes": reverse("trips:notes", args=[trip.uuid]),
+        "upload": reverse("trips:upload", args=[trip.uuid]),
+    }
+
+
+def _organised_open_trip_or_refusal(
+    request: HttpRequest, uuid: UUID
+) -> Trip | HttpResponse:
+    """Return the organiser's trip that takes notes now, or the refusal.
+
+    Args:
+        request: The request.
+        uuid: The trip's uuid.
+
+    Returns:
+        The trip, or the refusal: 403 anonymous, for a participant or for
+        a plan whose day has not come, 404 off the roster.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    try:
+        return organised_open_trip(request.user, uuid)
+    except Trip.DoesNotExist:
+        on_it = Trip.objects.for_user(request.user).filter(uuid=uuid).exists()
+        if on_it:
+            return HttpResponse("Only the organiser can do that.", status=403)
+        return HttpResponse("Trip not found.", status=404)
+    except TripNotesTooEarly:
+        return HttpResponse("Trip notes open on the day of the trip.", status=403)
+
+
+@require_htmx
+@require_http_methods(["GET", "POST"])
+@ratelimit(key="user", rate=_TRIP_WRITE_RATE, method="POST", block=False)
+def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
+    """Render the Trip notes sheet, or submit it.
+
+    GET answers the sheet's body (``trips/partials/_trip_notes_sheet.html``):
+    the Notes box, the observations filed for the trip with + Add
+    observation, Upload GPX, and Cancel and Submit. POST is Submit: it saves
+    the notes and closes a plan, which makes it a tour, even with nothing
+    written (``submit_trip_notes``). It answers an empty 200 with
+    ``HX-Trigger: trip-notes-saved``, so static/js/trips_panel.js closes
+    the sheet and the map reads the trip again.
+
+    Errors:
+        400 — non-HTMX request, or notes over ``NOTES_MAX_LENGTH``.
+        403 — anonymous, a participant, or a plan whose day has not come.
+        404 — not a trip this user is on.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming HTMX request; a POST carries ``notes``.
+        uuid: The trip's uuid.
+
+    Returns:
+        The sheet's body, an empty 200, or an error.
+
+    """
+    trip = _organised_open_trip_or_refusal(request, uuid)
+    if isinstance(trip, HttpResponse):
+        return trip
+    if request.method == "GET":
+        return render(
+            request,
+            "trips/partials/_trip_notes_sheet.html",
+            {
+                "trip": trip,
+                "observations": trip_observation_rows(trip),
+                "notes_max_length": NOTES_MAX_LENGTH,
+            },
+        )
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before submitting again.", status=429
+        )
+    notes = request.POST.get("notes", "")
+    if len(notes) > NOTES_MAX_LENGTH:
+        return HttpResponse(
+            f"Trip notes are limited to {NOTES_MAX_LENGTH} characters.", status=400
+        )
+    submit_trip_notes(request.user, uuid, notes)  # type: ignore[arg-type]
+    response = HttpResponse("")
+    response["HX-Trigger"] = json.dumps({"trip-notes-saved": {"trip": str(uuid)}})
+    return response
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate="10/m", block=False)
+def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
+    """Replace a trip's line with an uploaded GPX: Upload GPX.
+
+    The Trip notes sheet's Upload GPX and the Trips row's menu item post
+    the file here (``trips/partials/_trip_upload_form.html``). The checks
+    are ``routes:create``'s, in its order: a file, then
+    ``ROUTE_UPLOAD_MAX_BYTES``, then ``parse_gpx``. The file becomes the
+    trip's line (``replace_trip_line``), with its times when it has them,
+    and the plan stays open. Answers the sheet's GPX row, re-rendered,
+    with ``HX-Trigger: trip-line-changed``, so the map draws the new line.
+
+    Errors:
+        400 — non-HTMX request, no file, or a file that is not GPX.
+        403 — anonymous, a participant, or a plan whose day has not come.
+        404 — not a trip this user is on.
+        413 — the file exceeds ``settings.ROUTE_UPLOAD_MAX_BYTES``.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming multipart HTMX POST, the file in ``file``.
+        uuid: The trip's uuid.
+
+    Returns:
+        Rendered ``trips/partials/_trip_upload_form.html``, or an error.
+
+    """
+    trip = _organised_open_trip_or_refusal(request, uuid)
+    if isinstance(trip, HttpResponse):
+        return trip
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before uploading again.", status=429
+        )
+    upload = request.FILES.get("file")
+    if upload is None:
+        return HttpResponse("A .gpx file is required.", status=400)
+    if upload.size is not None and upload.size > settings.ROUTE_UPLOAD_MAX_BYTES:
+        return HttpResponse(
+            f"That file is too large — the limit is "
+            f"{settings.ROUTE_UPLOAD_MAX_BYTES} bytes.",
+            status=413,
+        )
+    try:
+        parsed = parse_gpx(upload.read())
+    except GPXParseError as exc:
+        # Logged, never returned: the parser's message carries internals
+        # (see apps.routes.views.route_create).
+        logger.info("Trip upload rejected: user=%s %s", request.user.pk, exc)
+        return HttpResponse(_GPX_REJECTED_MESSAGE, status=400)
+    trip = replace_trip_line(trip, parsed)
+    response = render(
+        request,
+        "trips/partials/_trip_upload_form.html",
+        {"trip": trip, "uploaded_name": upload.name or ""},
+    )
+    response["HX-Trigger"] = json.dumps({"trip-line-changed": {"trip": str(uuid)}})
+    return response

@@ -108,7 +108,11 @@ class TestTripPanelList:
         assert labels == ["Today", "Tomorrow", "Later", "Yesterday", "Long ago"]
 
     def test_an_organisers_row_has_share_rename_delete(self, client: Client) -> None:
-        trip = TripFactory.create(name="Rosablanche")
+        # Before its day: from it, Trip notes lead the menu (SNOW-1563,
+        # tests/trips/test_trip_notes_views.py).
+        trip = TripFactory.create(
+            name="Rosablanche", date=timezone.localdate() + datetime.timedelta(days=2)
+        )
         client.force_login(trip.created_by)
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
@@ -214,6 +218,9 @@ class TestTripPanelPlansAndTours:
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
         assert _items(content, tour.uuid) == [
+            # SNOW-1563: Trip notes and Upload GPX lead.
+            "Edit trip notes",
+            "Upload GPX",
             "Plan a trip",
             "Share",
             "Edit route",
@@ -261,7 +268,9 @@ class TestTripPanelPlansAndTours:
         assert f'data-trip-panel-share="{tour.uuid}"' not in content
 
     def test_a_plans_menu_is_unchanged(self, client: Client) -> None:
-        trip = TripFactory.create()
+        trip = TripFactory.create(
+            date=timezone.localdate() + datetime.timedelta(days=2)
+        )
         client.force_login(trip.created_by)
         content = client.get(LIST_URL, **_HTMX).content.decode()
         assert _items(content, trip.uuid) == ["Share", "Rename", "Delete"]

@@ -67,11 +67,11 @@ from apps.trips.services.trips import (
     delete_trip_instance,
     delete_trips_for_user,
     notes_open,
+    organised_open_trip,
     rename_trip,
     replace_trip_line,
     submit_trip_notes,
     update_trip,
-    upload_trip_line,
 )
 from tests.factories import (
     LocationFactory,
@@ -992,8 +992,7 @@ class TestReplaceTripLine:
 
     def test_the_upload_is_the_organisers_from_the_day(self) -> None:
         plan = TripFactory.create(date=timezone.localdate() + datetime.timedelta(1))
-        parsed = parse_gpx(_untimed_gpx())
         with pytest.raises(TripNotesTooEarly):
-            upload_trip_line(plan.created_by, plan.uuid, parsed)
+            organised_open_trip(plan.created_by, plan.uuid)
         with pytest.raises(Trip.DoesNotExist):
-            upload_trip_line(UserFactory.create(), plan.uuid, parsed)
+            organised_open_trip(UserFactory.create(), plan.uuid)

@@ -576,8 +576,11 @@ def notes_open(trip: Trip, today: "datetime.date | None" = None) -> bool:
     return trip.date <= day
 
 
-def _organised_open_trip(user: "User", uuid: UUID) -> Trip:
+def organised_open_trip(user: "User", uuid: UUID) -> Trip:
     """Return one of the organiser's trips that takes notes now.
+
+    What Submit and Upload GPX both write to: the organiser's, from a
+    plan's day onward, and any tour of theirs.
 
     Args:
         user: The organiser.
@@ -618,7 +621,7 @@ def submit_trip_notes(user: "User", uuid: UUID, notes: str) -> Trip:
 
     """
     with transaction.atomic():
-        trip = _organised_open_trip(user, uuid)
+        trip = organised_open_trip(user, uuid)
         trip.notes = notes.strip()[:NOTES_MAX_LENGTH]
         fields = ["notes", "updated_at"]
         if trip.closed_at is None:
@@ -696,25 +699,6 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
     if timed:
         enqueue_tour_lift_kinds(trip)
     return trip
-
-
-def upload_trip_line(user: "User", uuid: UUID, parsed: "ParsedRoute") -> Trip:
-    """Replace one of the organiser's open trips' line with a file.
-
-    Args:
-        user: The organiser.
-        uuid: The trip's uuid.
-        parsed: The parsed file.
-
-    Returns:
-        The trip.
-
-    Raises:
-        Trip.DoesNotExist: When ``user`` organised no trip with that uuid.
-        TripNotesTooEarly: When it is a plan whose day has not come.
-
-    """
-    return replace_trip_line(_organised_open_trip(user, uuid), parsed)
 
 
 # ---------------------------------------------------------------------------

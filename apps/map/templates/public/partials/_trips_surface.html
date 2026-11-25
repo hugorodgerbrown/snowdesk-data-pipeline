@@ -31,6 +31,13 @@ trips_panel.js asks the server for nothing. The rows container says which
 (public/partials/_trips_panel_rows.html: ``data-trips-eligible`` and
 ``data-signin-url``).
 
+SNOW-1563: THE TRIP NOTES SHEET, #trip-notes-sheet, is here too: a form
+panel docked left, beside the route panel whose Add trip notes opens it,
+its body trips:notes's (trips/partials/_trip_notes_sheet.html), read by
+trips_panel.js on every open. A plan's or tour's Add / Edit trip notes and
+Upload GPX reach it from the Trips rows and from the route panel
+(static/js/route_rail.js, through window.pwaTripNotes).
+
 Context expected:
   favourites_eligible  — bool: the reader is signed in.
   favourites_signin_url — the sign-in page, for the visitor's prompt.
@@ -39,6 +46,9 @@ Context expected:
 {# SNOW-1481: a Saved sheet, docked left like the other three; SNOW-1486: #}
 {# the phone card at half or full, as they are.                           #}
 {% include "includes/_overlay_sheet.html" with id="trips-sheet" aria_label=trips_title scroll_body=True side="left" detents="peek,half,full" initial="half" card=True %}
+{# SNOW-1563: the Trip notes sheet, a form panel: no detents. #}
+{% trans "Trip notes" as trip_notes_title %}
+{% include "includes/_overlay_sheet.html" with id="trip-notes-sheet" aria_label=trip_notes_title scroll_body=True side="left" %}
 <template id="trips-sheet-template">
     {% trans "Plan a trip" as trips_add_label %}
     {% trans "Trips you organised or joined." as trips_context_line %}
@@ -56,6 +66,12 @@ Context expected:
     <span data-string="picker-untitled">{% trans "Untitled route" %}</span>
     <span data-string="signin-prompt">{% trans "Sign in to see your trips." %}</span>
     <span data-string="signin-cta">{% trans "Sign in" %}</span>
+    {# SNOW-1563: the Trip notes sheet and Upload GPX. #}
+    <span data-string="notes-load-failed">{% trans "Trip notes couldn't be opened — check your connection." %}</span>
+    <span data-string="notes-failed">{% trans "Your trip notes couldn't be saved. Try again." %}</span>
+    <span data-string="notes-saved">{% trans "Trip notes saved." %}</span>
+    <span data-string="upload-done">{% trans "The line now comes from your file." %}</span>
+    <span data-string="upload-failed">{% trans "That file couldn't be used. It must be a .gpx file." %}</span>
     {# The routes list's meta-line msgids, byte for byte (see        #}
     {# includes/_route_rail.html), read by route_rail_core.js's      #}
     {# formatMetaLine: the distance, and the ascent when known.      #}
