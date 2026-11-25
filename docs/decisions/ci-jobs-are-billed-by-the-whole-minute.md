@@ -2,7 +2,7 @@
 name: ci-jobs-are-billed-by-the-whole-minute
 description: Why CI runs few jobs: Actions minutes, per-job rounding, one-job lint guards and static analysis, no skip gates, no CodeQL
 status: current
-last-reviewed: 2026-11-24
+last-reviewed: 2026-11-25
 ---
 
 # CI jobs are billed by the whole minute
@@ -31,7 +31,9 @@ on the rare docs-only or release PR.
 **Trade-off.** One job reports one check, so a failing guard shows as a red
 `Run lint guards` and the log names which env failed. tox runs every env in
 the list even after one fails, so a single run still reports every failure.
-Docs-only and release PRs now run e2e, JS, semgrep and Lighthouse.
+Docs-only PRs now run e2e, JS, semgrep and Lighthouse. Release PRs skip
+e2e, JS and Lighthouse with a job-level `if` on the `release-v` branch name,
+which costs no runner ([how](../deployment.md#why-the-release-pr-skips-the-test-suites)).
 
 **How to apply.** Before adding a job or a matrix leg, add a step or a tox env
 to an existing job instead, unless the work needs its own runner or takes

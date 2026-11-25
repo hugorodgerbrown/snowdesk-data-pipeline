@@ -29,11 +29,13 @@ writable remote beyond the local bare repo they make for themselves.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "cut-release"
 
@@ -554,3 +556,102 @@ def test_deploy_steps_file_is_header_only_without_steps(repo: Path) -> None:
 
     lines = [line for line in body.splitlines() if line.strip()]
     assert lines and all(line.startswith("#") for line in lines)
+
+
+# A release PR is the main commit already tested, plus VERSION and
+# DEPLOY_STEPS. CI recognises it in two ways: ci.yml's `Detect skippable
+# diff` reads the PR's file list, and the e2e, JS and Lighthouse jobs read
+# the head branch name. When SNOW-1192 added DEPLOY_STEPS to the release
+# commit, nothing tied the file list to the gate, so every release PR ran
+# the whole Python suite again. These tests hold the script and the
+# workflows to each other.
+
+WORKFLOWS = SCRIPT.parents[1] / ".github" / "workflows"
+
+
+def _committed_paths() -> set[str]:
+    """Return the paths the release commit writes, read from the script."""
+    return set(
+        re.findall(
+            r'git update-index (?:--add )?--cacheinfo "100644,\$\{\w+\},(\w+)"',
+            SCRIPT.read_text(encoding="utf-8"),
+        )
+    )
+
+
+def _run_ci_filter(tmp_path: Path, files: list[str]) -> dict[str, str]:
+    """Run ci.yml's skippable-diff filter against a stubbed PR file list.
+
+    Args:
+        tmp_path: Scratch directory for the stub ``gh`` and the output file.
+        files: The paths the stubbed pull request changes.
+
+    Returns:
+        The step's outputs, as written to ``GITHUB_OUTPUT``.
+
+    """
+    workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    step = next(
+        s for s in workflow["jobs"]["changes"]["steps"] if s.get("id") == "filter"
+    )
+    script = re.sub(r"\$\{\{[^}]*\}\}", "x", step["run"])
+    stub = tmp_path / "bin" / "gh"
+    stub.parent.mkdir()
+    listing = tmp_path / "files.txt"
+    listing.write_text("".join(f"{f}\n" for f in files), encoding="utf-8")
+    stub.write_text(f'#!{BASH}\ncat "{listing}"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    output = tmp_path / "github_output"
+    output.touch()
+    subprocess.run(  # noqa: S603 - absolute bash, script read from our own workflow
+        [BASH, "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+        env={"PATH": f"{stub.parent}:/usr/bin:/bin", "GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return dict(
+        line.split("=", 1) for line in output.read_text(encoding="utf-8").split()
+    )
+
+
+def test_release_commit_writes_version_and_deploy_steps() -> None:
+    """The release commit writes exactly the two files the CI gate expects."""
+    assert _committed_paths() == {"VERSION", "DEPLOY_STEPS"}
+
+
+def test_ci_treats_the_release_diff_as_a_release(tmp_path: Path) -> None:
+    """The release PR's files skip static analysis and select the release run."""
+    outputs = _run_ci_filter(tmp_path, sorted(_committed_paths()))
+    assert outputs == {"code": "false", "release": "true"}
+
+
+def test_ci_runs_everything_when_a_release_diff_carries_code(
+    tmp_path: Path,
+) -> None:
+    """One code file beside VERSION makes it an ordinary PR again."""
+    outputs = _run_ci_filter(tmp_path, ["DEPLOY_STEPS", "VERSION", "apps/x.py"])
+    assert outputs == {"code": "true", "release": "false"}
+
+
+def test_ci_does_not_call_deploy_steps_alone_a_release(tmp_path: Path) -> None:
+    """DEPLOY_STEPS without a VERSION bump is not a release PR."""
+    outputs = _run_ci_filter(tmp_path, ["DEPLOY_STEPS"])
+    assert outputs == {"code": "false", "release": "false"}
+
+
+@pytest.mark.parametrize("name", ["e2e.yml", "js.yml", "lighthouse.yml"])
+def test_browser_and_js_jobs_skip_the_release_branch(name: str) -> None:
+    """Each job skips a PR from the branch the script names, and only that."""
+    branch_prefix = re.search(
+        r'^BRANCH="([\w-]+)\$\{NEXT\}"$',
+        SCRIPT.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert branch_prefix is not None
+    workflow = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    (job,) = workflow["jobs"].values()
+    assert job["if"] == (
+        "github.event_name != 'pull_request' || "
+        f"!startsWith(github.head_ref, '{branch_prefix.group(1)}')"
+    )

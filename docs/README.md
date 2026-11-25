@@ -195,7 +195,7 @@ Read these when working in the relevant area:
 | Offline-maps assurance (tests/offline/, `tox -e offline`, the recording proxy, the fuzz seed) | [`docs/offline-assurance.md`](offline-assurance.md) |
 | Manual testing scenarios | [`docs/testing-scenarios.md`](testing-scenarios.md) |
 | Existing in-house packages to reuse | [`docs/useful-repos.md`](useful-repos.md) |
-| Path to live (staging/production branch split, releases) | [`docs/deployment.md`](deployment.md) |
+| Path to live (staging/production branch split, releases, bin/cut-release, why a release PR and the merged release commit skip the test suites, bin/ci-release-already-tested) | [`docs/deployment.md`](deployment.md) |
 | Why pip-audit and npm audit run daily and on dependency changes, not on every PR (dependency-audit.yml, the required `Security audit` check as a skip, VERSION runs the runtime gate only, the `dependency-audit` issue, the `bin/npm-audit` ignore list) | [`docs/decisions/dependency-audits-run-on-a-schedule-not-on-every-pr.md`](decisions/dependency-audits-run-on-a-schedule-not-on-every-pr.md) |
 | Linear workflow (full lifecycle) | [`docs/linear-workflow.md`](linear-workflow.md) |
 | Why AGENTS.md holds the shared rules and CLAUDE.md imports it (@AGENTS.md, the 32 KiB Codex limit, `## Code Review Rules`, this index as the docs-lint router) | [`docs/decisions/agents-md-is-the-rulebook.md`](decisions/agents-md-is-the-rulebook.md) |

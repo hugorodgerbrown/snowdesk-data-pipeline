@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-11-25
 ---
 
 # Deployment / path-to-live
@@ -413,25 +413,39 @@ would report the omission. So it dispatches `release.yml` explicitly.
 `release.yml` keeps its `push:` trigger for a human pushing `release` by hand;
 only one of the two paths runs for any given release.
 
-### Why the release PR skips the Python suite
+### Why the release PR skips the test suites
 
-A release PR's diff is one line of `VERSION`, on a tree `main` has already
-been tested on. Without a gate the same code would be tested three times: on
-the push that merged the last feature PR, again on the release PR, and again
-on the push of the merged release commit.
+A release PR's diff is `VERSION` and `DEPLOY_STEPS`, on a tree `main` has
+already been tested on. Without a gate the same code would be tested three
+times: on the push that merged the last feature PR, again on the release PR,
+and again on the push of the merged release commit.
 
-The middle run is the redundant one. The `Detect skippable diff` job in
-[`ci`](../.github/workflows/ci.yml) treats a `VERSION`-only diff the way it
-treats a docs-only one: `Static analysis` and `Run tests` skip and report
-skipped check runs, which satisfies the "Main branch rules" ruleset. A PR
-touching `VERSION` *and* anything else still runs the full suite — one
-non-ignored path in the diff is enough to set `code=true`.
+The middle run is the redundant one, so a release PR skips it:
 
-`e2e`, `js`, `security-audit` and `lighthouse` have no such gate since
-SNOW-1556, so they do run on a release PR. GitHub bills every job as at least
-one whole minute, so a gate job cost a minute on every run to save a few
-minutes on the rare docs-only or release PR; running those four on a release
-PR is the cheaper side of that trade.
+- **Python.** The `Detect skippable diff` job in
+  [`ci`](../.github/workflows/ci.yml) sets `release=true` when the diff is
+  `VERSION` plus at most `DEPLOY_STEPS`. `Static analysis` skips, and
+  `Run tests` runs one file, `tests/core/test_remote_commands.py`, because its
+  check that every deploy step can be run remotely is the only test that reads
+  either file (v61 shipped two steps that could not be). A PR touching
+  `VERSION` *and* anything else runs the full suite. From SNOW-1192, when
+  `DEPLOY_STEPS` joined the release commit, until 25 November 2026 the gate
+  knew only `VERSION`, so every release PR ran the whole suite again;
+  `tests/bin/test_cut_release.py` now holds the gate to the files
+  `bin/cut-release` commits.
+- **Browser, JS and Lighthouse.** [`e2e`](../.github/workflows/e2e.yml),
+  [`js`](../.github/workflows/js.yml) and
+  [`lighthouse`](../.github/workflows/lighthouse.yml) skip a PR whose head
+  branch starts `release-v`, with a job-level `if`. That needs no gate job and
+  no runner, so it costs nothing on the PRs that do run them
+  ([why that matters](decisions/ci-jobs-are-billed-by-the-whole-minute.md)).
+  It trusts the branch name, as `Offline maps assurance` does; the push run on
+  the merged commit runs `e2e` and `js` in full whatever the branch was called.
+
+A skipped job still reports a check run, which satisfies the "Main branch
+rules" ruleset. `Offline maps assurance` is the one suite that runs *only* on
+a release PR ([why](decisions/a-real-download-gates-release-prs.md)).
+`security-audit` still runs.
 
 [`dependency-audit`](../.github/workflows/dependency-audit.yml) is the one
 inversion: it audits only when a diff touches a dependency file **or
@@ -440,12 +454,23 @@ inversion: it audits only when a diff touches a dependency file **or
 Every other PR reports that check as skipped (SNOW-1209, see
 [the decision](decisions/dependency-audits-run-on-a-schedule-not-on-every-pr.md)).
 
-The other two runs both earn their place. `strict_required_status_checks_policy`
-is `false`, so a PR can merge without being current with `main`, which makes
-the push run the first test of the actually-merged state. And the push run on
-the merged release commit produces the check runs the "Release branch" ruleset
-reads when `release-sync.yml` advances `release` — skipping those would leave
-every production release gated on nothing.
+The first run earns its place. `strict_required_status_checks_policy` is
+`false`, so a PR can merge without being current with `main`, which makes the
+push run the first test of the actually-merged state.
+
+The third run, on the merged release commit, skips when it can prove the
+code was tested. [`bin/ci-release-already-tested`](../bin/ci-release-already-tested)
+answers "tested" only for a push to `main` of a one-parent commit that changes
+`VERSION` and at most `DEPLOY_STEPS`, whose parent's latest `Static analysis`,
+`Run tests`, `Playwright smoke tests` and `JS unit tests and type check` runs
+all concluded `success`. `Static analysis` and `Run tests` then skip through
+`Detect skippable diff`; the e2e and JS jobs skip their steps and report
+success. A failed, cancelled, skipped or unfinished parent run, or any API
+error, means the suites run as before. So the "Release branch" ruleset still
+reads a check that stands for a full green run of the same code, and
+`release-sync.yml` advances `release` in about a minute instead of the
+eleven a full run took on v81. `Security audit`, `Secret scan (gitleaks)` and
+`Run lint guards` still run on the release commit.
 
 ### Why the sync waits by retrying the ref update
 
