@@ -16,10 +16,16 @@ keeps the order every row's has, Share, Rename, Delete
 (trips/partials/_trip_row_menu_items.html), through includes/_overflow_menu.html
 as the row's ``actions_template``, which receives this include's context.
 
+A TOUR'S ROW HAS A MENU FOR EVERYONE ON IT (SNOW-1562): Plan a trip and
+Share for a participant, and the organiser's Plan a trip, Share, Edit route,
+Rename and Delete (trips/partials/_trip_row_menu_items.html). Only the
+organiser's is renameable.
+
 Context:
-    trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date`` and
-           ``start_time`` loaded, and ``viewer_organises`` hung on it by the
-           view: whether the reader organised it, which decides the menu.
+    trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
+           ``start_time``, ``closed_at`` and the share pair loaded, and
+           ``viewer_organises`` hung on it by the view: whether the reader
+           organised it, which decides the menu.
 {% endcomment %}
 {% with uuid=trip.uuid|stringformat:"s" %}
     {% firstof "trip-"|add:uuid as row_dom_id %}
@@ -31,6 +37,10 @@ Context:
         {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
             {{ name }}{% endblocktrans %}
         {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta renameable=True rename_label=rename_label actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
+    {% elif trip.is_tour %}
+        {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
+            {{ name }}{% endblocktrans %}
+        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% else %}
         {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta %}
     {% endif %}

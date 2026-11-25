@@ -78,6 +78,7 @@ yours" from "doesn't exist".
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -88,7 +89,9 @@ from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.http import urlencode
+from django.utils.translation import gettext
 from django.views.decorators.http import (
     require_GET,
     require_http_methods,
@@ -99,11 +102,15 @@ from django_ratelimit.decorators import ratelimit
 from apps.accounts.identity import attest_principal
 from apps.core.coordinates import parse_coordinates
 from apps.core.decorators import require_htmx
+from apps.core.durations import split_hours_minutes
 from apps.core.http import client_ip
 from apps.ingest.public import convert_to_3wa
 from apps.locations.services.what3words import fill_what3words, what3words_map_url
 from apps.regions.services.track_regions import track_regions
 from apps.routes.models import Route
+from apps.routes.services.edits import EditResult, RouteEditError
+from apps.routes.services.gpx_export import build_gpx, gpx_filename
+from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.routes import RouteLimitReached
 from apps.routes.services.track_render import current_render
 from apps.trips.forms import TripForm
@@ -123,6 +130,7 @@ from apps.trips.services.shares import (
     mint_trip_share,
     revoke_trip_share,
 )
+from apps.trips.services.tours import edit_tour, restore_tour
 from apps.trips.services.trip_weather import (
     TripWeather,
     meeting_point_weather,
@@ -136,6 +144,7 @@ from apps.trips.services.trips import (
     update_trip,
 )
 from apps.weather.services.weather_display import ForecastPanelDay
+from track.timing_summary import timing_summary
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -216,6 +225,11 @@ _TRIP_WRITE_RATE = "20/m"
 # steadily asks about twice a second at most. Sixty a minute leaves that
 # room and stops a script walking the endpoint as a free geocoder.
 _ADDRESS_LOOKUP_RATE = "60/m"
+
+# SNOW-1562: a tour's edit and Restore, at the route edit's budget
+# (apps.routes.views._EDIT_RATE): each is a write and a terrain walk.
+_TOUR_EDIT_RATE = "30/m"
+_TOUR_EDIT_REJECTED_MESSAGE = "That edit could not be made to this tour."
 
 
 def _trip_map_payload(trip: Trip) -> dict[str, Any]:
@@ -473,7 +487,120 @@ def _map_deep_link(parameter: str, value: str) -> str:
     return f"{reverse('public:map')}?{urlencode({parameter: value})}"
 
 
-def _trip_route_collection(trip: Trip, page_url: str) -> dict[str, Any]:
+def _tour_eyebrow(trip: Trip) -> str:
+    """Return a tour's kind line, "Tour · Sat 14 Mar" (SNOW-1562).
+
+    Args:
+        trip: A tour.
+
+    Returns:
+        The translated line, the day in the reader's locale.
+
+    """
+    return gettext("Tour · %(date)s") % {"date": date_format(trip.date, "D j M")}
+
+
+def _tour_time_line(trip: Trip) -> str:
+    """Return a tour's Time line, "4h25m total · 2h11m moving", or "".
+
+    Worked out on read from the recording (``track.timing_summary``), as
+    a recorded route's is, so the trip page and the route panel agree.
+
+    Args:
+        trip: A tour.
+
+    Returns:
+        The translated line, or "" for a tour with no timing record.
+
+    """
+    summary = timing_summary(trip.points, trip.timing)
+    if summary is None:
+        return ""
+
+    def spell(seconds: float | None) -> str:
+        """Spell seconds as the panel does, "4h25m" or "41m"."""
+        parts = split_hours_minutes(datetime.timedelta(seconds=seconds or 0)) or {
+            "hours": "",
+            "minutes": "0",
+        }
+        if parts["hours"]:
+            return f"{parts['hours']}h{parts['minutes']}m"
+        return f"{parts['minutes']}m"
+
+    return gettext("%(total)s total · %(moving)s moving") % {
+        "total": spell(summary.get("total_s")),
+        "moving": spell(summary.get("moving_s")),
+    }
+
+
+def _tour_urls(trip: Trip, viewer: Any) -> dict[str, str]:
+    """Return the endpoints a tour's route panel calls, by who is looking.
+
+    SNOW-1562. The route panel (static/js/route_rail.js) and the edit panel
+    (static/js/route_edit.js) switch to a tour's endpoints by these URLs
+    alone, so a tour is never addressed by a route's uuid. Every
+    participant may read the terrain rows, download the GPX and plan the
+    day again; only the organiser shares, edits and restores.
+
+    Args:
+        trip: A tour.
+        viewer: The requesting user.
+
+    Returns:
+        ``{name: url}``.
+
+    """
+    uuid = trip.uuid
+    urls = {
+        "terrain": reverse("trips:terrain", args=[uuid]),
+        "gpx": reverse("trips:gpx", args=[uuid]),
+        "plan": f"{reverse('trips:new')}?{urlencode({'trip': str(uuid)})}",
+    }
+    if viewer is not None and trip.created_by_id == viewer.pk:
+        urls["share"] = reverse("trips:share_create", args=[uuid])
+        urls["edit"] = reverse("trips:edit_route", args=[uuid])
+        urls["restore"] = reverse("trips:restore_route", args=[uuid])
+    return urls
+
+
+def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
+    """Return what a tour's route Feature adds to a plan's (SNOW-1562).
+
+    The recording's own facts, in the names a recorded route's Feature
+    carries them (apps/routes/views.py ``_route_feature``), so the route
+    panel reads the Time line, the lift rides, the stops and the terrain
+    figures off a tour as it does off a route. Never a route ``uuid`` and
+    never ``provenance``: a tour is not a route, and its eyebrow is
+    ``tour_label``.
+
+    Args:
+        trip: A tour.
+        render: Its ``current_render``.
+
+    Returns:
+        The properties.
+
+    """
+    duration = trip.duration
+    return {
+        "trip_kind": "tour",
+        "tour_date": trip.date.isoformat(),
+        "tour_label": _tour_eyebrow(trip),
+        "edited": trip.original is not None,
+        "duration_s": int(duration.total_seconds()) if duration is not None else None,
+        **{key: render[key] for key in ("lift_ranges", "terrain") if key in render},
+        **(
+            {"timing_summary": summary}
+            if (summary := timing_summary(trip.points, trip.timing)) is not None
+            else {}
+        ),
+        **({"lifts_pending": True} if needs_lift_kinds(trip.timing) else {}),
+    }
+
+
+def _trip_route_collection(
+    trip: Trip, page_url: str, viewer: Any = None
+) -> dict[str, Any]:
     """Build the FeatureCollection the MAP draws for a trip (SNOW-828).
 
     The same two geometries ``_trip_map_payload`` describes, in the shape
@@ -496,10 +623,16 @@ def _trip_route_collection(trip: Trip, page_url: str) -> dict[str, Any]:
     address the trip differently (uuid for a participant, token for a
     link-holder) and a link-holder must never be handed the uuid.
 
+    SNOW-1562: a TOUR's route Feature carries its recording too
+    (``_tour_properties``), and, for a participant addressing it by uuid,
+    the endpoints its panel calls (``_tour_urls``). A link-holder's
+    collection carries no URL: every one of them is uuid-addressed.
+
     Args:
         trip: The trip to describe.
         page_url: Where the map's banner links back to — the surface the
             viewer arrived from, addressed as that viewer may address it.
+        viewer: The participant asking by uuid, or None for a link-holder.
 
     Returns:
         A JSON-serialisable GeoJSON FeatureCollection.
@@ -533,6 +666,12 @@ def _trip_route_collection(trip: Trip, page_url: str) -> dict[str, Any]:
                     "ascent_m": ascent_m,
                     "descent_m": descent_m,
                     **drawing,
+                    **(_tour_properties(trip, render) if trip.is_tour else {}),
+                    **(
+                        {"urls": _tour_urls(trip, viewer)}
+                        if trip.is_tour and viewer is not None
+                        else {}
+                    ),
                 },
             },
             {
@@ -551,7 +690,7 @@ def _trip_route_collection(trip: Trip, page_url: str) -> dict[str, Any]:
 
 
 def _trip_route_response(
-    trip: Trip, page_url: str, *, cache_control: str = "no-store"
+    trip: Trip, page_url: str, *, cache_control: str = "no-store", viewer: Any = None
 ) -> JsonResponse:
     """Answer one trip's route as GeoJSON.
 
@@ -570,12 +709,13 @@ def _trip_route_response(
         page_url: The banner's link back, as ``_trip_route_collection``
             takes it.
         cache_control: The ``Cache-Control`` value to answer with.
+        viewer: The participant asking by uuid, or None (SNOW-1562).
 
     Returns:
         A JsonResponse carrying the FeatureCollection.
 
     """
-    response = JsonResponse(_trip_route_collection(trip, page_url))
+    response = JsonResponse(_trip_route_collection(trip, page_url, viewer))
     response["Cache-Control"] = cache_control
     return response
 
@@ -863,6 +1003,10 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
             else None
         ),
         "edit_form": edit_form,
+        # SNOW-1562: a tour's kind line and its Time line, for the header;
+        # empty for a plan, which keeps "Your trip" / "Marta's trip".
+        "tour_eyebrow": _tour_eyebrow(trip) if trip.is_tour else "",
+        "tour_time_line": _tour_time_line(trip) if trip.is_tour else "",
         # SNOW-1215: the edit form is the Plan page's form, week and all.
         **(_plan_context(edit_form, trip) if edit_form is not None else {}),
         # Only the organiser's page wires the share controls, so only it
@@ -880,6 +1024,21 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Full pages
 # ---------------------------------------------------------------------------
+
+
+def _source_label(source: Route | Trip) -> str:
+    """Return a plan's source's own label: a route's, or a tour's (SNOW-1562).
+
+    Args:
+        source: The Route, or the tour, a plan is drawn from.
+
+    Returns:
+        Its name, falling back to a route's file or a tour's route name.
+
+    """
+    if isinstance(source, Trip):
+        return source.display_name
+    return source.name or source.source_filename
 
 
 @require_GET
@@ -901,8 +1060,12 @@ def trip_new(request: HttpRequest) -> HttpResponse:
     never set, so it would send visitors to Django's own
     ``/accounts/login/`` and a 404.
 
+    SNOW-1562: ``?trip=<uuid>`` plans from a TOUR the reader is on,
+    organised or joined, instead of a route; the plan is time-free.
+
     Errors:
-        404 — no ``route`` parameter, or one that is not this user's.
+        404 — no ``route`` parameter, or one that is not this user's; a
+              ``trip`` that is not a tour this user is on.
 
     Args:
         request: The incoming GET request.
@@ -914,10 +1077,17 @@ def trip_new(request: HttpRequest) -> HttpResponse:
     if not request.user.is_authenticated:
         return redirect("accounts:sign_in")
 
-    raw_uuid = request.GET.get("route", "")
+    route: Route | Trip
+    raw_tour = request.GET.get("trip", "")
     try:
-        route = Route.objects.for_user(request.user).get(uuid=UUID(raw_uuid))
-    except (ValueError, Route.DoesNotExist) as exc:
+        if raw_tour:
+            # SNOW-1562: Plan a trip from a tour the reader is on. The plan
+            # copies its line time-free (``_snapshot_of``).
+            route = Trip.objects.for_user(request.user).tours().get(uuid=UUID(raw_tour))
+        else:
+            raw_uuid = request.GET.get("route", "")
+            route = Route.objects.for_user(request.user).get(uuid=UUID(raw_uuid))
+    except (ValueError, Route.DoesNotExist, Trip.DoesNotExist) as exc:
         raise Http404("No such route.") from exc
 
     first = route.points[0] if route.points else [0.0, 0.0]
@@ -935,7 +1105,7 @@ def trip_new(request: HttpRequest) -> HttpResponse:
         },
         # SNOW-1215: the route's name is the trip name's placeholder, not
         # its value — a trip left unnamed is called after its route.
-        route_name=route.name or route.source_filename,
+        route_name=_source_label(route),
     )
     return render(
         request,
@@ -943,6 +1113,9 @@ def trip_new(request: HttpRequest) -> HttpResponse:
         {
             "form": form,
             "route": route,
+            # SNOW-1562: which hidden field names the source.
+            "route_uuid": "" if isinstance(route, Trip) else str(route.uuid),
+            "tour_uuid": str(route.uuid) if isinstance(route, Trip) else "",
             "picker_payload": _picker_payload(
                 route.points,
                 route.bounds,
@@ -1094,11 +1267,15 @@ def trip_create(request: HttpRequest) -> HttpResponse:
             status=429,
         )
 
-    raw_uuid = request.POST.get("route", "")
+    # SNOW-1562: a plan is drawn from a route, or from a tour (``tour``).
+    raw_tour = request.POST.get("tour", "")
+    raw_uuid = raw_tour or request.POST.get("route", "")
     try:
-        route_uuid = UUID(raw_uuid)
+        source_uuid = UUID(raw_uuid)
     except ValueError:
         return HttpResponse("A route is required.", status=400)
+    route_uuid = None if raw_tour else source_uuid
+    tour_uuid = source_uuid if raw_tour else None
 
     form = TripForm(request.POST, earliest_date=timezone.localdate())
     if not form.is_valid():
@@ -1107,15 +1284,20 @@ def trip_create(request: HttpRequest) -> HttpResponse:
         # organiser with the bare coordinate fields this control exists to
         # replace. Owner-scoped, and tolerant of a route that has since
         # gone: a missing payload costs the map, not the form.
-        route = Route.objects.for_user(request.user).filter(uuid=route_uuid).first()
+        route: Route | Trip | None = (
+            Trip.objects.for_user(request.user).tours().filter(uuid=source_uuid).first()
+            if raw_tour
+            else Route.objects.for_user(request.user).filter(uuid=source_uuid).first()
+        )
         if route is not None:
-            form.name_after(route.name or route.source_filename)
+            form.name_after(_source_label(route))
         return render(
             request,
             "trips/partials/_trip_form.html",
             {
                 "form": form,
-                "route_uuid": raw_uuid,
+                "route_uuid": "" if raw_tour else raw_uuid,
+                "tour_uuid": raw_tour,
                 "picker_payload": _submitted_picker_payload(
                     request,
                     route.points if route else [],
@@ -1133,6 +1315,7 @@ def trip_create(request: HttpRequest) -> HttpResponse:
         trip = create_trip(
             request.user,
             route_uuid=route_uuid,
+            tour_uuid=tour_uuid,
             date=form.cleaned_data["date"],
             start_time=form.cleaned_data["start_time"],
             name=form.cleaned_data["name"],
@@ -1140,7 +1323,7 @@ def trip_create(request: HttpRequest) -> HttpResponse:
             latitude=form.cleaned_data["latitude"],
             longitude=form.cleaned_data["longitude"],
         )
-    except Route.DoesNotExist:
+    except Route.DoesNotExist, Trip.DoesNotExist:
         return HttpResponse("Route not found.", status=404)
     except TripLimitReached:
         logger.info("Trip create blocked: user=%s hit the cap", request.user.pk)
@@ -1629,6 +1812,7 @@ def trip_route_geojson(request: HttpRequest, uuid: UUID) -> JsonResponse:
             trip,
             reverse("trips:detail", args=[trip.uuid]),
             cache_control="private, no-cache",
+            viewer=request.user,
         ),
         request,
     )
@@ -2155,14 +2339,17 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
     """Render the reader's trips for the installed phone app's Saved tab.
 
     Loaded over HTMX by ``static/js/trips_panel.js`` into the Trips sheet's
-    rows. The same agenda ``trip_list`` reads — scoped by participation,
-    upcoming soonest first (a trip dated today counts as upcoming) and then
-    past, most recent first — as one list, because the panel is a list of
-    rows rather than a page of sections.
+    rows. Scoped by participation, as ``trip_list`` is, in two sections
+    since SNOW-1562: Plans — upcoming soonest first (a trip dated today
+    counts as upcoming) and then past, most recent first — and then Tours,
+    the closed trips, most recent first.
 
-    Each row is ``includes/_ugc_panel_row.html``. An organiser's row has the
+    Each row is ``includes/_ugc_panel_row.html``. An organiser's plan has the
     "…" menu of Share, Rename and Delete, all three organiser-scoped
-    endpoints; a participant's row has none and opens the trip's page.
+    endpoints; a participant's plan has none and opens the trip's page. A
+    tour's menu is Plan a trip, Share, Edit route, Rename and Delete for
+    its organiser, and Plan a trip and Share for a participant
+    (``trips/partials/_trip_row_menu_items.html``).
 
     Errors:
         400 — non-HTMX request.
@@ -2179,17 +2366,30 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         return HttpResponse("Authentication required.", status=403)
 
     today = timezone.localdate()
-    fields = ("uuid", "name", "route_name", "date", "start_time", "created_by_id")
+    fields = (
+        "uuid",
+        "name",
+        "route_name",
+        "date",
+        "start_time",
+        "created_by_id",
+        # SNOW-1562: the kind, and a participant's Share of a live link.
+        "closed_at",
+        "share_token",
+        "share_expires_at",
+    )
     trips = Trip.objects.for_user(request.user).only(*fields)
-    agenda = list(trips.upcoming(today)) + list(trips.past(today))
-    for trip in agenda:
+    plans = trips.plans()
+    agenda = list(plans.upcoming(today)) + list(plans.past(today))
+    tours = list(trips.tours())
+    for trip in agenda + tours:
         # Hung on the instance for the row, as the list's other per-row
         # facts are (``_attach_meeting_addresses``): it decides the menu.
         trip.viewer_organises = trip.created_by_id == request.user.pk  # type: ignore[attr-defined]
     return render(
         request,
         "trips/partials/_trip_panel_rows.html",
-        {"trips": agenda},
+        {"plans": agenda, "tours": tours},
     )
 
 
@@ -2233,3 +2433,218 @@ def trip_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
 
     trip.viewer_organises = True  # type: ignore[attr-defined]
     return render(request, "trips/partials/_trip_panel_row.html", {"trip": trip})
+
+
+# ---------------------------------------------------------------------------
+# A tour's route panel (SNOW-1562)
+# ---------------------------------------------------------------------------
+#
+# The route panel's four reads and writes for a tour, mirroring the route
+# ones in apps.routes.views (``route_terrain``, ``route_gpx``,
+# ``route_edit``, ``route_restore``) in method, shape and answer, so
+# static/js/route_rail.js and route_edit.js switch to them by URL alone.
+# PARTICIPANT-scoped reads, ORGANISER-scoped writes: a participant asking
+# to edit is answered 403, a stranger 404, so nobody off the roster learns
+# the tour exists.
+
+
+def _participant_tour(request: HttpRequest, uuid: UUID) -> Trip | None:
+    """Return the tour ``uuid`` when the requesting user is on it, else None.
+
+    Args:
+        request: The request, its user signed in.
+        uuid: The tour's uuid.
+
+    Returns:
+        The tour, or None.
+
+    """
+    return (
+        Trip.objects.for_user(request.user)  # type: ignore[arg-type]
+        .tours()
+        .filter(uuid=uuid)
+        .first()
+    )
+
+
+@require_GET
+def trip_terrain(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return a tour's terrain rows, for its route panel's terrain data.
+
+    ``routes:terrain``'s twin: the stored render's ``rows``, one per
+    segment, with no coordinate. Any participant.
+
+    Errors:
+        403 — anonymous request.
+        404 — not a tour this user is on.
+
+    Args:
+        request: The incoming GET request.
+        uuid: The tour's uuid.
+
+    Returns:
+        ``{"rows": [...]}``.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    tour = _participant_tour(request, uuid)
+    if tour is None:
+        return JsonResponse({"error": "not_found"}, status=404)
+    response = JsonResponse({"rows": current_render(tour).get("rows", [])})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@require_GET
+def trip_gpx(request: HttpRequest, uuid: UUID) -> HttpResponse:
+    """Download a tour as a ``.gpx``, its points carrying their times.
+
+    ``routes:gpx``'s twin, through the same ``build_gpx``. Any participant.
+
+    Errors:
+        403 — anonymous request.
+        404 — not a tour this user is on.
+
+    Args:
+        request: The incoming GET request.
+        uuid: The tour's uuid.
+
+    Returns:
+        A GPX attachment.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    tour = _participant_tour(request, uuid)
+    if tour is None:
+        raise Http404("Not found.")
+    response = HttpResponse(
+        build_gpx(tour).encode("utf-8"), content_type="application/gpx+xml"
+    )
+    response["Content-Disposition"] = f'attachment; filename="{gpx_filename(tour)}"'
+    response["Cache-Control"] = "private, no-store"
+    logger.info("Tour downloaded as GPX: uuid=%s user=%s", tour.uuid, request.user.pk)
+    return response
+
+
+def _tour_edited_response(request: HttpRequest, result: EditResult) -> JsonResponse:
+    """Answer a tour's edit or Restore: its route Feature, re-read.
+
+    ``apps.routes.views._edited_response``'s twin: the Feature the map
+    draws for the tour as it now is, with ``previous_kept`` for Undo.
+
+    Args:
+        request: The request, for the viewer's URLs.
+        result: The service's ``EditResult``.
+
+    Returns:
+        The JsonResponse.
+
+    """
+    tour = Trip.objects.select_related("meeting_point").get(pk=result.route.pk)
+    collection = _trip_route_collection(
+        tour, reverse("trips:detail", args=[tour.uuid]), request.user
+    )
+    feature = collection["features"][0]
+    return JsonResponse({**feature, "previous_kept": result.previous_kept})
+
+
+def _tour_write_refusal(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Answer a write to a tour the user does not organise: 403 or 404.
+
+    Args:
+        request: The request.
+        uuid: The tour's uuid.
+
+    Returns:
+        403 for a participant, 404 for anyone off the roster.
+
+    """
+    if _participant_tour(request, uuid) is not None:
+        return JsonResponse({"error": "organiser_only"}, status=403)
+    return JsonResponse({"error": "not_found"}, status=404)
+
+
+@require_POST
+@ratelimit(key="user", rate=_TOUR_EDIT_RATE, block=False)
+def trip_edit_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Remove the start or the end of one of the organiser's tours.
+
+    ``routes:edit``'s twin, body and answer alike: ``{"side", "cut_m"}`` or
+    ``{"kept"}`` in, the tour's route Feature with ``previous_kept`` out.
+    Not ``@require_htmx``: the caller is the edit panel's ``fetch``.
+
+    Errors:
+        400 — the body is not JSON, or not an edit this tour can take.
+        403 — anonymous, or a participant who is not the organiser.
+        404 — not a tour this user is on.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The tour's uuid.
+
+    Returns:
+        A JsonResponse.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+    try:
+        body = json.loads(request.body or b"null")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
+    try:
+        result = edit_tour(
+            request.user,
+            uuid,
+            side=body.get("side"),
+            cut_m=body.get("cut_m"),
+            kept=body.get("kept"),
+        )
+    except Trip.DoesNotExist:
+        return _tour_write_refusal(request, uuid)
+    except RouteEditError as exc:
+        logger.info("Tour edit rejected: user=%s %s", request.user.pk, exc)
+        return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
+    return _tour_edited_response(request, result)
+
+
+@require_POST
+@ratelimit(key="user", rate=_TOUR_EDIT_RATE, block=False)
+def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Put one of the organiser's edited tours back as it was first stored.
+
+    ``routes:restore``'s twin.
+
+    Errors:
+        400 — the tour has not been edited.
+        403 — anonymous, or a participant who is not the organiser.
+        404 — not a tour this user is on.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The tour's uuid.
+
+    Returns:
+        A JsonResponse.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+    try:
+        result = restore_tour(request.user, uuid)
+    except Trip.DoesNotExist:
+        return _tour_write_refusal(request, uuid)
+    except RouteEditError as exc:
+        logger.info("Tour restore rejected: user=%s %s", request.user.pk, exc)
+        return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
+    return _tour_edited_response(request, result)

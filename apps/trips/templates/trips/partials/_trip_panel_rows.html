@@ -5,20 +5,37 @@ Trips list (SNOW-1479).
 
 Rendered by apps.trips.views.trip_panel_list and swapped into the Trips
 sheet's [data-trips-rows] (public/partials/_trips_surface.html) by
-static/js/trips_panel.js. Upcoming trips first, soonest first (a trip dated
-today is upcoming), then past trips, most recent first — trip_list's
-agenda, as one list. One row each, trips/partials/_trip_panel_row.html.
+static/js/trips_panel.js. TWO SECTIONS since SNOW-1562, each under its own
+heading (trips/partials/_trip_section_heading.html): Plans — upcoming
+first, soonest first (a trip dated today is upcoming), then past, most
+recent first — and then Tours, the days that were skied, most recent
+first. A section with no rows has no heading. One row each,
+trips/partials/_trip_panel_row.html.
 
 Context:
-    trips : list[Trip] — the reader's trips, organised or joined, in order.
+    plans : list[Trip] — the reader's plans, organised or joined, in order.
+    tours : list[Trip] — the reader's tours, most recent first.
 {% endcomment %}
 <div data-testid="trip-panel-list">
-    <ul class="flex flex-col">
-        {% for trip in trips %}
-            {% include "trips/partials/_trip_panel_row.html" with trip=trip %}
-        {% endfor %}
-    </ul>
-    {% if not trips %}
+    {% if plans %}
+        {% trans "Plans" as plans_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="plans" text=plans_heading only %}
+        <ul class="flex flex-col" data-testid="trip-panel-plans">
+            {% for trip in plans %}
+                {% include "trips/partials/_trip_panel_row.html" with trip=trip %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if tours %}
+        {% trans "Tours" as tours_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="tours" text=tours_heading only %}
+        <ul class="flex flex-col" data-testid="trip-panel-tours">
+            {% for trip in tours %}
+                {% include "trips/partials/_trip_panel_row.html" with trip=trip %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if not plans and not tours %}
         <p class="py-2 text-sm text-text-2" data-testid="trip-panel-empty">
             {% trans "No trips yet. Plan one from a route with +." %}
         </p>

@@ -46,8 +46,10 @@ Context:
                    : _trip_when.html's; see apps/trips/views.py
                      ``_plan_context``.
     route_uuid     : str, optional — the source route. Set on the CREATE path.
+    tour_uuid      : str, optional — the source tour instead (SNOW-1562),
+                     on the CREATE path from a tour's Plan a trip.
     trip_uuid      : str, optional — the trip being edited. Set on the EDIT
-                     path. Exactly one of the two is ever set.
+                     path. Exactly one of the three is ever set.
     cancel_url     : str, optional — where Cancel goes. Omitted on the edit
                      path, where the form is already on the trip's page.
     picker_payload : dict — the meeting picker's route line, bounds and
@@ -71,6 +73,7 @@ Context:
 >
     {% csrf_token %}
     {% if route_uuid %}<input type="hidden" name="route" value="{{ route_uuid }}">{% endif %}
+    {% if tour_uuid %}<input type="hidden" name="tour" value="{{ tour_uuid }}">{% endif %}
     {% if form.non_field_errors %}
         <ul class="space-y-0.5" data-testid="trip-form-errors">
             {% for error in form.non_field_errors %}<li class="text-xs text-form-error">{{ error }}</li>{% endfor %}
