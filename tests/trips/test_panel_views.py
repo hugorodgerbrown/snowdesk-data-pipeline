@@ -223,23 +223,42 @@ class TestTripPanelPlansAndTours:
         assert f"/trips/new/?trip={tour.uuid}" in content
         assert f'href="{reverse("public:map")}?trip={tour.uuid}"' in content
 
-    def test_a_participants_tour_menu(self, client: Client) -> None:
+    def test_a_participants_tour_row_is_one_bare_icon(self, client: Client) -> None:
+        """One action, so no "…" menu: Plan a trip as an icon (rule 5)."""
         tour = TripFactory.create(tour=True, name="Pigne")
         joiner = UserFactory.create()
         join_trip(joiner, tour)
         client.force_login(joiner)
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
-        assert _items(content, tour.uuid) == ["Plan a trip"]
+        row = content.split(f'id="trip-{tour.uuid}"', 1)[1].split("</li>", 1)[0]
 
-        # No Share even with a live link: a participant on a plan has none.
-        tour.share_token = "tok123"
-        tour.share_expires_at = timezone.now() + datetime.timedelta(days=1)
-        tour.save(update_fields=["share_token", "share_expires_at"])
-        content = client.get(LIST_URL, **_HTMX).content.decode()
-        assert _items(content, tour.uuid) == ["Plan a trip"]
-        assert "/trips/s/tok123/" not in content
+        assert f'id="trip-actions-menu-{tour.uuid}"' not in content
+        assert "data-overflow-menu" not in row
+        assert 'role="menuitem"' not in row
+        icon = re.search(r"<a\b[^>]*data-trip-panel-plan[^>]*>", row)
+        assert icon
+        assert f'href="/trips/new/?trip={tour.uuid}"' in icon.group(0)
+        assert 'aria-label="Plan a trip from Pigne"' in icon.group(0)
         assert "data-row-renameable" not in content
+
+    def test_a_participant_has_no_share_even_with_a_live_link(
+        self, client: Client
+    ) -> None:
+        """As a participant on a plan has none."""
+        tour = TripFactory.create(
+            tour=True,
+            share_token="tok123",
+            share_expires_at=timezone.now() + datetime.timedelta(days=1),
+        )
+        joiner = UserFactory.create()
+        join_trip(joiner, tour)
+        client.force_login(joiner)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert "/trips/s/tok123/" not in content
+        assert f'data-trip-panel-share="{tour.uuid}"' not in content
 
     def test_a_plans_menu_is_unchanged(self, client: Client) -> None:
         trip = TripFactory.create()
