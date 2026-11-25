@@ -4297,6 +4297,8 @@
   // click time, so the button always leads to the trip drawn now.
   let tripPageUrl = null;
   let tripBannerBound = false;
+  // Bumped by every showTripRoute; see the guard at its top.
+  let tripShowGeneration = 0;
 
   /**
    * Draw one trip's route and frame it, then name it — in the trip's
@@ -4319,9 +4321,14 @@
    *
    * @param {string} url The trip's geojson endpoint.
    * @param {{openPanel?: ?function(): void}} [options]
-   * @returns {Promise<boolean>} Whether the trip was drawn.
+   * @returns {Promise<boolean>} False when the trip could not be read;
+   *   true when it was drawn, or when a later request superseded it.
    */
   const showTripRoute = async (url, options = {}) => {
+    // Only the latest request may draw: on a slow connection an earlier
+    // trip's answer (a second pick from Saved, or a ?trip= arrival still
+    // loading) must not land over the one picked last.
+    const generation = ++tripShowGeneration;
     let collection = null;
     try {
       const response = await fetch(url, { credentials: 'same-origin' });
@@ -4330,6 +4337,8 @@
     } catch (err) {
       return false;
     }
+    // Superseded: not a failure to report (no toast), just not drawn.
+    if (generation !== tripShowGeneration) return true;
 
     const features = (collection && collection.features) || [];
     const route = features.find(

@@ -406,4 +406,28 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     expect(await window.pwaTripOpener.open('')).toBe(false);
     expect(sources.get('trip-route').data.features[0].properties.name).toBe('Dawn patrol');
   });
+
+  it('lets only the latest pick draw when an earlier answer lands last', async () => {
+    const named = (name) => ({
+      ...TRIP_FC,
+      features: [
+        { ...TRIP_FC.features[0], properties: { ...TRIP_FC.features[0].properties, name } },
+        TRIP_FC.features[1],
+      ],
+    });
+    let releaseSlow;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseSlow = () => resolve({ ok: true, json: () => Promise.resolve(named('Slow A')) });
+    }));
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: true, json: () => Promise.resolve(named('Fast B')) }));
+
+    const first = window.pwaTripOpener.open(OTHER);
+    expect(await window.pwaTripOpener.open(OTHER)).toBe(true);
+    releaseSlow();
+    // Superseded, not failed: no toast for A, and B stays drawn.
+    expect(await first).toBe(true);
+    const names = sources.get('trip-route').data.features.map((f) => f.properties.name);
+    expect(names).toEqual(['Fast B']);
+    expect(rail.last().feature.properties.name).toBe('Fast B');
+  });
 });
