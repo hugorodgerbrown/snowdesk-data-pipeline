@@ -123,6 +123,16 @@
  * `snowdesk:connectivity-changed`. Closing the rail, opening another route
  * and Escape all cancel an open edit first.
  *
+ * A TOUR (SNOW-1562). A tour's feature (apps/trips/views.py
+ * `_tour_properties`) carries `trip_kind: "tour"`, its kind line
+ * (`tour_label`, "Tour · Fri 13 Mar", server-translated) and `urls`, the
+ * endpoints its panel may call, and never a route uuid. The menu is then
+ * driven by those URLs alone (`fillTourMenu`): Plan a trip, Share, and
+ * for the organiser Edit route and Restore original, each item shown only
+ * when its URL came; Rename and Delete stay on the Trips row. The terrain
+ * rows come from `urls.terrain`, and the edit panel posts to `urls.edit` /
+ * `urls.restore` (static/js/route_edit.js).
+ *
  * A BOTTOM SHEET ON A PHONE (SNOW-1099). Below 640px the rail is a sheet
  * with detents (window.MapSheet.bindDetents, bound on the first open), and
  * each detent reveals one more layer (2026-10-18; re-cut 2026-10-31):
@@ -291,7 +301,7 @@
   /** The open route's readProfile result, for the cursor's point on it. */
   var currentProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false };
+  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, tripTour: false, urls: {} };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -380,6 +390,10 @@
    * saved, with no uuid, keep Centre alone.
    */
   function fillMenu() {
+    if (current.tripTour) {
+      fillTourMenu();
+      return;
+    }
     var owned = !!current.uuid;
     if (actionsEl) actionsEl.hidden = false;
     rail.querySelectorAll('[data-route-rail-owner]').forEach(function (item) {
@@ -394,6 +408,42 @@
     }
     if (renameEl) renameEl.setAttribute('data-route-rename', current.uuid);
     if (restoreRow) restoreRow.hidden = !current.edited;
+    paintEditItems();
+  }
+
+  /**
+   * Fit the menu to an open tour (SNOW-1562): each owner item shows only
+   * when the tour's feature carried the URL it calls, so a participant
+   * sees Plan a trip (and, with nothing else, Centre on route) and the
+   * organiser Plan a trip, Share, Edit route and Restore original. Rename
+   * and Delete are the Trips row's.
+   */
+  function fillTourMenu() {
+    var urls = current.urls;
+    if (actionsEl) actionsEl.hidden = false;
+    /** @type {Array<[string, boolean]>} */
+    var shown = [
+      ['[data-route-rail-plan-trip]', !!urls.plan],
+      ['[data-route-rail-share]', !!urls.share],
+      ['[data-route-rail-edit]', !!urls.edit],
+      ['[data-route-rail-restore]', !!urls.restore && current.edited],
+      ['[data-route-rename]', false],
+      ['[data-route-rail-delete]', false],
+    ];
+    var rules = rail.querySelectorAll('li[data-route-rail-owner][aria-hidden="true"]');
+    rail.querySelectorAll('li[data-route-rail-owner]').forEach(function (item) {
+      var li = /** @type {HTMLElement} */ (item);
+      if (li.getAttribute('aria-hidden') === 'true') return;
+      var visible = false;
+      shown.forEach(function (entry) {
+        if (li.querySelector(entry[0])) visible = entry[1];
+      });
+      li.hidden = !visible;
+    });
+    // The first rule sits under Centre on route, the second over the edit.
+    if (rules[0]) /** @type {HTMLElement} */ (rules[0]).hidden = !urls.plan && !urls.share;
+    if (rules[1]) /** @type {HTMLElement} */ (rules[1]).hidden = !urls.edit;
+    if (planTripEl && urls.plan) planTripEl.setAttribute('href', urls.plan);
     paintEditItems();
   }
 
@@ -441,7 +491,8 @@
    * on the line now moves the cut.
    */
   function startEdit() {
-    if (!current.uuid || !currentFeature || !window.pwaRouteEdit || !online()) return;
+    var editable = !!current.uuid || (current.tripTour && !!current.urls.edit);
+    if (!editable || !currentFeature || !window.pwaRouteEdit || !online()) return;
     var index = cursor ? cursor.state().index : null;
     if (!window.pwaRouteEdit.start({ feature: currentFeature, index: index })) return;
     if (cursor) cursor.setIndex(null);
@@ -549,6 +600,9 @@
       name: props.name || STRINGS.untitled,
       // SNOW-1536: offers Restore original.
       edited: props.edited === true || props.edited === 'true',
+      // SNOW-1562: a tour, its panel driven by the URLs its feature carries.
+      tripTour: props.trip_kind === 'tour',
+      urls: (props.trip_kind === 'tour' && self.pwaRouteProfile.readJson(props.urls)) || {},
     };
     currentFeature = feature;
     // A pending share carries the same slope record as an owned route
@@ -589,7 +643,12 @@
     // Nested properties may arrive JSON-encoded (a feature MapLibre handed
     // back); route_profile.js's one reader parses them.
     var readJson = self.pwaRouteProfile.readJson;
-    if (eyebrowEl) eyebrowEl.textContent = railCore.eyebrow(readJson(props.provenance), STRINGS);
+    if (eyebrowEl) {
+      // SNOW-1562: a tour names its day, in the server's own words.
+      eyebrowEl.textContent = current.tripTour && props.tour_label
+        ? String(props.tour_label)
+        : railCore.eyebrow(readJson(props.provenance), STRINGS);
+    }
     fillTimeLine(railCore.formatTimeLine(
       { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
       STRINGS,
@@ -797,6 +856,8 @@
    * @returns {string}
    */
   function terrainUrl() {
+    // SNOW-1562: a tour's rows, from the URL its feature carries.
+    if (current.tripTour) return current.urls.terrain || '';
     if (current.uuid && TERRAIN_URL_TEMPLATE) {
       return TERRAIN_URL_TEMPLATE.replace(NIL_UUID, encodeURIComponent(current.uuid));
     }
@@ -1180,9 +1241,15 @@
    * 3D link while the map is in 3D (sharedUrl).
    */
   function share() {
-    if (!current.uuid || !SHARE_URL_TEMPLATE || !window.pwaShare) return;
+    // SNOW-1562: a tour's Share mints the trip's link, the organiser's.
+    var endpoint = current.tripTour
+      ? current.urls.share || ''
+      : current.uuid && SHARE_URL_TEMPLATE
+        ? SHARE_URL_TEMPLATE.replace('__UUID__', current.uuid)
+        : '';
+    if (!endpoint || !window.pwaShare) return;
     window.pwaShare
-      .createShare(SHARE_URL_TEMPLATE.replace('__UUID__', current.uuid), csrfToken())
+      .createShare(endpoint, csrfToken())
       .then(function (url) {
         window.pwaTelemetry?.emit('map.route.shared', {});
         return window.pwaShare.shareOrCopy(sharedUrl(url));
@@ -1249,7 +1316,13 @@
       return;
     }
     if (target.closest('[data-route-rail-restore]')) {
-      if (window.pwaRouteEdit && current.uuid && online()) window.pwaRouteEdit.restore(current.uuid);
+      if (!window.pwaRouteEdit || !online()) return;
+      // SNOW-1562: a tour restores through its own URL.
+      if (current.tripTour && current.urls.restore) {
+        window.pwaRouteEdit.restore('', current.urls);
+      } else if (current.uuid) {
+        window.pwaRouteEdit.restore(current.uuid);
+      }
       return;
     }
     // A placed point hides the title the rename edits, so it clears first.

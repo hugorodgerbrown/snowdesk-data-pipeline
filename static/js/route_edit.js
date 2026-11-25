@@ -49,7 +49,12 @@
  *   active()                 — whether it is open
  *   moveCutToIndex(index)    — move the cut to a segment, as a tap on the
  *                              route's line does
- *   restore(uuid)            — put an edited route's original back
+ *   restore(uuid, urls?)     — put an edited route's original back
+ *
+ * A TOUR (SNOW-1562) is addressed by URL, never by a route uuid: its
+ * feature carries `urls.edit` and `urls.restore` (apps/trips/views.py
+ * `_tour_urls`), which `start` and `restore` use in place of the route
+ * endpoints' templates. The writes answer the same Feature shape.
  */
 
 (function routeEditInit() {
@@ -103,7 +108,7 @@
   /**
    * The open edit, or null.
    *
-   * @type {?{uuid: string, name: string, coordinates: Array, profile: object,
+   * @type {?{uuid: string, editUrl: string, name: string, coordinates: Array, profile: object,
    *   sampleCount: number, spanM: number, lineM: number,
    *   changeovers: Array, side: 'start'|'end', boundary: number,
    *   snapped: ?{boundary: number, kind: string}, busy: boolean}}
@@ -111,6 +116,24 @@
   var edit = null;
   /** The pointer dragging the cut, or null. */
   var dragId = null;
+
+  /**
+   * The edit and Restore endpoints for one route or tour (SNOW-1562).
+   *
+   * @param {string} uuid A route's uuid, or '' for a tour.
+   * @param {?{edit?: string, restore?: string}} [urls] A tour's own URLs.
+   * @returns {{edit: string, restore: string}} '' where there is none.
+   */
+  function endpointsFor(uuid, urls) {
+    if (urls && (urls.edit || urls.restore)) {
+      return { edit: urls.edit || '', restore: urls.restore || '' };
+    }
+    var id = encodeURIComponent(uuid || '');
+    return {
+      edit: uuid && EDIT_URL_TEMPLATE ? EDIT_URL_TEMPLATE.replace(NIL_UUID, id) : '',
+      restore: uuid && RESTORE_URL_TEMPLATE ? RESTORE_URL_TEMPLATE.replace(NIL_UUID, id) : '',
+    };
+  }
 
   /** @returns {string} The CSRF token the route panel rendered. */
   function csrfToken() {
@@ -303,7 +326,12 @@
     var core = self.pwaRouteEditCore;
     var feature = context && context.feature;
     var props = (feature && feature.properties) || {};
-    if (!core || !view || !props.uuid || !self.pwaRouteProfile) return false;
+    // SNOW-1562: a tour has no uuid; its feature carries its edit URL.
+    var tourUrls = props.trip_kind === 'tour' && self.pwaRouteProfile
+      ? self.pwaRouteProfile.readJson(props.urls) || null
+      : null;
+    var editUrl = endpointsFor(props.uuid ? String(props.uuid) : '', tourUrls).edit;
+    if (!core || !view || !editUrl || !self.pwaRouteProfile) return false;
     var read = self.pwaRouteProfile.read(feature);
     // Too short to keep MIN_KEPT_M from either end: nothing to offer.
     if (!core.canEdit(read.sampleCount, read.profile.distanceM) || !read.profile.hasElevation) {
@@ -318,7 +346,8 @@
       read.sampleCount,
     );
     edit = {
-      uuid: String(props.uuid),
+      uuid: props.uuid ? String(props.uuid) : '',
+      editUrl: editUrl,
       name: name,
       coordinates: coordinates,
       profile: read.profile,
@@ -401,12 +430,12 @@
   /**
    * Put the route back to a window of its original: the toast's Undo.
    *
-   * @param {string} uuid
+   * @param {string} editUrl The route's or tour's edit endpoint.
    * @param {Array<number>} kept
    */
-  function undo(uuid, kept) {
-    if (!EDIT_URL_TEMPLATE || !Array.isArray(kept)) return;
-    post(EDIT_URL_TEMPLATE.replace(NIL_UUID, encodeURIComponent(uuid)), { kept: kept })
+  function undo(editUrl, kept) {
+    if (!editUrl || !Array.isArray(kept)) return;
+    post(editUrl, { kept: kept })
       .then(function (answer) { landed(answer.feature); })
       .catch(function () { toast(STRINGS['edit-failed']); });
   }
@@ -415,19 +444,19 @@
    * The toast after a write, with its Undo.
    *
    * @param {string} message
-   * @param {string} uuid
+   * @param {string} editUrl Where Undo posts.
    * @param {Array<number>} kept The window Undo returns to.
    */
-  function toastWithUndo(message, uuid, kept) {
+  function toastWithUndo(message, editUrl, kept) {
     toast(message, {
       label: STRINGS.undo,
-      onPress: function () { undo(uuid, kept); },
+      onPress: function () { undo(editUrl, kept); },
     });
   }
 
   /** Remove the part the panel shows. */
   function apply() {
-    if (!edit || edit.busy || !EDIT_URL_TEMPLATE || !online()) return;
+    if (!edit || edit.busy || !edit.editUrl || !online()) return;
     var current = edit;
     current.busy = true;
     paint();
@@ -435,13 +464,13 @@
       side: current.side,
       cut_m: self.pwaRouteEditCore.cutMetres(current.boundary, current.lineM),
     };
-    post(EDIT_URL_TEMPLATE.replace(NIL_UUID, encodeURIComponent(current.uuid)), body)
+    post(current.editUrl, body)
       .then(function (answer) {
         if (edit === current) cancel();
         landed(answer.feature);
         toastWithUndo(
           STRINGS[current.side === 'start' ? 'removed-start' : 'removed-end'],
-          current.uuid,
+          current.editUrl,
           answer.previous_kept,
         );
       })
@@ -455,14 +484,23 @@
   /**
    * Put an edited route's original back: the menu's Restore original.
    *
-   * @param {string} uuid
+   * @param {string} uuid A route's uuid, or '' for a tour.
+   * @param {?{edit?: string, restore?: string}|string} [urls] A tour's
+   *   own URLs (SNOW-1562), or its Restore URL alone.
    */
-  function restore(uuid) {
-    if (!uuid || !RESTORE_URL_TEMPLATE || !online()) return;
-    post(RESTORE_URL_TEMPLATE.replace(NIL_UUID, encodeURIComponent(uuid)), null)
+  function restore(uuid, urls) {
+    var given = typeof urls === 'string' ? { restore: urls } : urls || null;
+    var endpoints = endpointsFor(uuid, given);
+    if (!endpoints.restore || !online()) return;
+    post(endpoints.restore, null)
       .then(function (answer) {
         landed(answer.feature);
-        toastWithUndo(STRINGS.restored, uuid, answer.previous_kept);
+        // Undo posts to the edit endpoint: the route's, or the tour's own
+        // URL off the Feature the Restore answered.
+        var props = (answer.feature && answer.feature.properties) || {};
+        var answered = self.pwaRouteProfile ? self.pwaRouteProfile.readJson(props.urls) : null;
+        var editUrl = endpoints.edit || (answered && answered.edit) || '';
+        toastWithUndo(STRINGS.restored, editUrl, answer.previous_kept);
       })
       .catch(function () { toast(STRINGS['edit-failed']); });
   }

@@ -17,6 +17,9 @@
  * closing the route all end the edit. The map draws the removed part as
  * its own dashed line.
  *
+ * SNOW-1562: a tour cuts, restores and undoes through the URLs its
+ * feature carries, and a participant, given none, is offered neither.
+ *
  * The markup is the hooks of templates/includes/_route_rail.html and
  * _route_edit_panel.html; tests/public/test_route_rail.py holds the
  * partials to them.
@@ -512,5 +515,63 @@ describe('the map', () => {
 
     window.pwaRouteEdit.cancel();
     expect(data.features).toHaveLength(0);
+  });
+});
+
+describe('a tour (SNOW-1562)', () => {
+  const TOUR = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const URLS = {
+    plan: `/trips/new/?trip=${TOUR}`,
+    edit: `/trips/${TOUR}/edit-route/`,
+    restore: `/trips/${TOUR}/restore-route/`,
+  };
+
+  /**
+   * A tour's route Feature: no uuid, and the URLs its panel calls.
+   *
+   * @param {object} [overrides]
+   * @returns {object}
+   */
+  function tour(overrides = {}) {
+    return feature({ uuid: undefined, trip_kind: 'tour', urls: URLS, ...overrides });
+  }
+
+  it('cuts through the tour\'s own edit URL, and undoes through it', async () => {
+    const fetchMock = answer({ ...tour({ edited: true }), previous_kept: [0, 1000] });
+    window.pwaRouteRail.open(tour());
+    rail.querySelector('[data-route-rail-edit]').click();
+    layOutLane();
+    window.pwaRouteEdit.moveCutToIndex(20);
+
+    applyButton.click();
+    await settle();
+    toasts.at(-1).options.action.onPress();
+    await settle();
+
+    expect(fetchMock.mock.calls[0][0]).toBe(URLS.edit);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ side: 'start', cut_m: 500 });
+    expect(fetchMock.mock.calls[1][0]).toBe(URLS.edit);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ kept: [0, 1000] });
+  });
+
+  it('restores through the tour\'s own URL, and undoes through its edit URL', async () => {
+    const fetchMock = answer({ ...tour({ edited: true }), previous_kept: [100, 900] });
+    window.pwaRouteRail.open(tour({ edited: true }));
+
+    rail.querySelector('[data-route-rail-restore]').click();
+    await settle();
+    toasts.at(-1).options.action.onPress();
+    await settle();
+
+    expect(fetchMock.mock.calls[0][0]).toBe(URLS.restore);
+    expect(fetchMock.mock.calls[1][0]).toBe(URLS.edit);
+  });
+
+  it('offers a participant, with no edit URL, neither item', () => {
+    window.pwaRouteRail.open(tour({ edited: true, urls: { plan: URLS.plan } }));
+
+    expect(rail.querySelector('[data-route-rail-edit]').closest('li').hidden).toBe(true);
+    expect(rail.querySelector('[data-route-rail-edited]').hidden).toBe(true);
+    expect(window.pwaRouteEdit.start({ feature: tour({ urls: { plan: URLS.plan } }) })).toBe(false);
   });
 });

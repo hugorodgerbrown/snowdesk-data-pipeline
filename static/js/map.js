@@ -3986,6 +3986,33 @@
   };
 
   /**
+   * Put an edited tour's route Feature in place of the drawn one (SNOW-1562).
+   *
+   * The cache the panel opens from, and the line's sources, re-installed
+   * from it: the shared drawing's install is guarded on its source, so the
+   * trip's layers are taken down first and drawn again from the new line.
+   *
+   * @param {Object} feature The Feature trips:edit_route answered.
+   */
+  const replaceTripRouteFeature = (feature) => {
+    if (!tripRouteGeojsonCache) return;
+    const next = {
+      ...tripRouteGeojsonCache,
+      features: (tripRouteGeojsonCache.features || []).map(
+        (f) => (f && f.properties && f.properties.kind === 'route' ? feature : f),
+      ),
+    };
+    const style = map.getStyle ? map.getStyle() : null;
+    ((style && style.layers) || []).forEach((layer) => {
+      if (layer.id.startsWith('trip-route')) map.removeLayer(layer.id);
+    });
+    Object.keys((style && style.sources) || {}).forEach((id) => {
+      if (id.startsWith('trip-route') || id === TRIP_MEETING_SOURCE) map.removeSource(id);
+    });
+    installTripRouteLayers(next);
+  };
+
+  /**
    * The trip's route feature, as the trips endpoint sent it, or null.
    *
    * What a tap on the trip's line opens the route panel with (SNOW-1213):
@@ -11447,6 +11474,14 @@
     // edit also announces (snowdesk:routes-changed) redraws the layers.
     document.addEventListener('snowdesk:route-edited', (event) => {
       const feature = event.detail && event.detail.feature;
+      // SNOW-1562: a tour's edit answers the trip's route Feature. It
+      // replaces the arrival's cached copy and the line drawn from it, and
+      // the panel reopens on it, as a route's does.
+      if (feature && feature.properties && feature.properties.trip_kind === 'tour') {
+        replaceTripRouteFeature(feature);
+        activateTripRoute();
+        return;
+      }
       const uuid = feature && feature.properties && feature.properties.uuid;
       if (!uuid) return;
       if (routesGeojsonCache && Array.isArray(routesGeojsonCache.features)) {
