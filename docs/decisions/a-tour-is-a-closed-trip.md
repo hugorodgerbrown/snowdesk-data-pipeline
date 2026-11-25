@@ -1,0 +1,81 @@
+---
+name: a-tour-is-a-closed-trip
+description: Tour vs plan — a tour is a Trip with closed_at set, from a GPX with times; the recording copied on, never a Route; create_tour, make_tours
+status: current
+last-reviewed: 2026-11-25
+---
+
+# A tour is a closed trip
+
+## Decision
+
+**A tour is a `Trip` with `closed_at` set: a day that was skied.** A plan
+is a `Trip` with `closed_at` null: a route on a day still to come, or one
+that passed without anyone saying it was skied. `Trip.objects.tours()` and
+`.plans()` split them, and Saved › Trips lists them as two sections, Plans
+then Tours (SNOW-1562).
+
+Four rules follow, each held in code:
+
+- **An uploaded GPX with times is a tour, never a Route.** `route_create`
+  parses the file first; a recording with a start time goes to
+  `apps.trips.services.trips.create_tour`, an untimed file to
+  `save_parsed_route` as before. So a timed upload counts against the
+  trips cap and never the routes cap.
+- **The recording is copied onto the trip, in Route's own field names**
+  (`timing`, `started_at`, `finished_at`, `gpx_element`, `gpx_creator`,
+  `source_point_count`, `original`), with its timed `points`. There is no
+  link to a Route: `Trip.route` stays provenance only, and a tour has none.
+- **The route services run over either.** `Recording`
+  (`apps/routes/services/track_render.py`) is the shape a Route and a tour
+  share, and the GPX export, the start/end edit, Restore original and the
+  lift naming take it. `apps.routes` may not import `apps.trips`, so a
+  tour's entry points (`edit_tour`, `restore_tour`,
+  `resolve_trip_lift_kinds`) live in `apps/trips/services/tours.py`.
+- **`closed_at` is the recording's `finished_at`.** The tour's `date` and
+  `start_time` are its start in Swiss wall-clock (`Europe/Zurich`), as a
+  plan's are what its organiser typed.
+
+## Why
+
+**Because a recording is a day, not a line.** A Route is something you
+might ski: it has no day, and a plan gives it one. A file with times in it
+says when it was skied, which is what a trip is; listing it under Routes
+put the one thing a reader knows best about it — the day — nowhere.
+
+**Because a copy, not a link (Hugo, 25 November 2026).** The scope first
+proposed a `Trip.recording` foreign key to a hidden Route, so one row held
+the line and the trip pointed at it. Hugo chose the duplicate copy instead:
+the tour carries the recording itself, in the same fields. That keeps one
+rule for every trip — the snapshot is copied and never re-read
+([a-trip-is-one-object-with-a-roster](a-trip-is-one-object-with-a-roster.md))
+— and keeps Routes free of rows a reader cannot see. A hidden Route would
+need a `lines()` filter on every Routes surface and the routes cap, and
+deleting a tour would have to reach across to delete it.
+
+**Because the same field names make the route code reusable as it is.**
+Naming the tour's fields as Route's means `build_gpx`, `edit_recording`
+and `name_lifts` read a tour without a branch for it; the `Recording`
+protocol is the whole of the generalisation.
+
+**Because `closed_at` is a moment, not a flag.** It answers "is this a
+tour" and "when did it end" in one column.
+
+## Consequences
+
+- **A plan made from a tour is time-free.** `create_trip(tour_uuid=…)` takes
+  the tour as its source, and `_snapshot_of` strips each point's `t`, so the
+  plan carries the line and none of the day it was recorded.
+- **A tour's write endpoints are its organiser's alone.** Everyone on a tour
+  may read its terrain and its GPX (`trips:terrain`, `trips:gpx`); only the
+  organiser may edit or restore it (`trips:edit_route`,
+  `trips:restore_route`), and a participant is refused 403. The route
+  panel is driven by the `urls` the tour's Feature carries, so it offers
+  nothing the viewer may not do.
+- **Routes uploaded with times before SNOW-1562 are moved by
+  `make_tours`**, which copies each into a tour through the same
+  `write_tour` and deletes the route. A route behind a live share, the
+  example among them, stays a route so its link keeps working.
+- **The GPX Explorer's pending upload** still saves a Route on its Save,
+  whatever the file holds; carrying a timed file across as a tour is not
+  part of SNOW-1562.

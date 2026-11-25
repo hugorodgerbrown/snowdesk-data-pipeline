@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-11-24
+last-reviewed: 2026-11-25
 ---
 
 # Glossary — domain terms to code symbols
@@ -170,6 +170,8 @@ L3 is deliberately skipped. All in `apps/regions/models.py`.
 | Term | Meaning | Code |
 |------|---------|------|
 | Trip | A route the organiser already owns, on a named day, meeting somewhere at a stated time (SNOW-819). One row with a roster, never a thing that gets copied — everyone on it is meeting each other, so they belong on the same row ([why](decisions/a-trip-is-one-object-with-a-roster.md)) | `Trip` in `apps/trips/models.py`; `create_trip` in `apps/trips/services/trips.py` |
+| Plan | A trip still to be skied: a route on a day, `closed_at` null. Listed under Plans in Saved › Trips, upcoming then past (SNOW-1562) | `Trip.objects.plans()` in `apps/trips/models.py` |
+| Tour | A day that was skied: a trip with `closed_at` set, made from an uploaded GPX with times and carrying its recording in Route's field names. Listed under Tours in Saved › Trips, most recent first; never a Route (SNOW-1562, [why](decisions/a-tour-is-a-closed-trip.md)) | `Trip.closed_at`, `Trip.is_tour`, `Trip.objects.tours()`; `create_tour` / `write_tour` in `apps/trips/services/trips.py`; `apps/trips/services/tours.py`; `make_tours` |
 | Trip snapshot | The route geometry and figures COPIED onto a `Trip` at creation and never re-read — `points`, `bounds`, `distance_m`, `ascent_m`, `descent_m`, `duration`, `point_count`, `route_name`. It is what makes a trip survive the organiser renaming, re-uploading or deleting the route it came from | `Trip.points` and siblings; `_SNAPSHOT_FIELDS` in `apps/trips/services/trips.py` |
 | Organiser | The account that created a trip. Derived from `Trip.created_by`, never a second column on the roster row — they hold a `TripParticipant` row like everybody else, so "everyone on this trip" is one relation | `Trip.created_by`; `is_organiser` in `apps/trips/views.py` |
 | TripParticipant | One account that has SAVED one trip. `(trip, user)` is unique, and the organiser's row is written at creation. Written by "Save this trip" and removed by "Remove from my trips" (SNOW-848 relabelled SNOW-822's join/leave); no surface states how many rows a trip has, or whose ([why](decisions/a-trip-is-one-object-with-a-roster.md)) | `TripParticipant` in `apps/trips/models.py` |

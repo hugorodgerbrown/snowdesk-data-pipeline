@@ -25,6 +25,9 @@ Covers:
     opened the Map-weather (SNOW-573) and Slope-angle (SNOW-691) topics to
     everyone, and SNOW-749's downloads paragraphs ship ungated after its
     own ``download_sync`` flag was dropped on query cost.
+  * The Routes topic is "Routes, plans and tours" (SNOW-1562): it says a
+    file with times becomes a tour under Trips, keeps its anchor, and the
+    map's help mode sends Trips to it.
   * The bulletin-guide cross-link is present in the page content.
   * The footer and top nav (both rendered on the homepage) independently
     link to /help/.
@@ -223,6 +226,27 @@ class TestHelpPage:
         assert 'data-testid="help-routes-editing"' in body
         assert ROUTE_EDITOR_URL in body
         assert 'rel="noopener"' in body
+
+    def test_routes_topic_is_routes_plans_and_tours(self, client: Client) -> None:
+        """One topic tells a route, a plan and a tour apart (SNOW-1562).
+
+        The upload decides between a route and a tour for the reader, so
+        the topic says which file becomes which, and keeps its anchor so
+        the links into it still land.
+        """
+        body = client.get(reverse("public:help")).content.decode()
+        assert "Routes, plans and tours" in body
+        assert 'id="help-topic-routes"' in body
+        assert 'data-testid="help-routes-kinds"' in body
+        tours = body.split('data-testid="help-routes-tours"', 1)[1].split("</p>", 1)[0]
+        assert "becomes a tour, listed under Trips" in tours
+        assert "A file with no times becomes a route." in tours
+
+    def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:
+        """The map's help mode points its Trips row at the one topic."""
+        body = client.get(reverse("public:map")).content.decode()
+        trips = body.split('data-control="#trips-btn"', 1)[1].split("</li>", 1)[0]
+        assert 'data-topic="help-topic-routes"' in trips
 
     @pytest.mark.parametrize("testid", LAYERS_GROUP_TESTIDS)
     def test_layers_panel_covers_every_menu_group(

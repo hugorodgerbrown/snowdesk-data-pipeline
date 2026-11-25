@@ -1,5 +1,6 @@
 {% comment %}
-apps/public/templates/public/help/_topic_routes.html — "Routes" panel body.
+apps/public/templates/public/help/_topic_routes.html — "Routes, plans and
+tours" panel body.
 
 Content partial for the help page; included via the body_template
 parameter of includes/_collapsible_panel.html. Documents the fourth UGC
@@ -24,6 +25,12 @@ public/partials/_resort_why_it_matters.html already uses &mdash; so a
 translator can move the link within the sentence instead of reassembling
 fragments. The URL is a context variable and NOT part of the msgid:
 changing where we point must not invalidate every translation.
+SNOW-1562: ONE TOPIC FOR THE THREE. A route is a line, a plan is a route
+on a day, and a tour is a day that was skied; an uploaded file with times
+in it becomes a tour, under Trips, and never a route. The three are told
+apart here, in the first paragraphs, because the upload decides between
+them for the reader. The anchor stays ``help-topic-routes`` so every link
+to it still lands, the Trips row in the map's help mode among them.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
@@ -32,6 +39,22 @@ changing where we point must not invalidate every translation.
             Routes are your own tracks, drawn on the map beside the avalanche picture. Sign in, open the routes button
             on the right of the map, and upload a .gpx file containing a track or a route &mdash; the kind of file a GPS
             watch, a planning tool or a touring app exports.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-routes-kinds">
+        {% blocktrans trimmed %}
+            Three things share this panel&apos;s shape. A route is a line: where you might go, with no day attached. A
+            plan is a route on a day: plan a trip from a route&apos;s row, and the trip gets the bulletin and the
+            weather for that day and anyone you invite. A tour is a day that was skied: the track you recorded, with its
+            times.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-routes-tours">
+        {% blocktrans trimmed %}
+            The file decides which you get. A .gpx with times in it &mdash; a recording from a watch or a phone &mdash;
+            becomes a tour, listed under Trips beside your plans, dated the day it was recorded and counted against your
+            trips rather than your routes. A file with no times becomes a route. You can plan a new trip from a tour,
+            and that plan keeps the line but not the times.
         {% endblocktrans %}
     </p>
     {% with editor_url="https://gpx.studio/" %}
@@ -50,11 +73,10 @@ changing where we point must not invalidate every translation.
     {% endwith %}
     <p class="mb-3 last:mb-0" data-testid="help-routes-panel">
         {% blocktrans trimmed %}
-            The panel lists everything you have uploaded, each row with its distance and, where the file recorded them,
-            its ascent, its descent and how long the recording ran. The button at the end of a row opens the things you
-            can do with it &mdash; plan a trip, share it, rename it or remove it. The "Show on the map" switch at the
-            foot of the panel, or the Routes row in the layers menu &mdash; one setting, two places &mdash; draws them
-            all as lines.
+            The Routes panel lists your routes, each row with its distance and, where the file recorded them, its ascent
+            and its descent. The button at the end of a row opens the things you can do with it &mdash; plan a trip,
+            share it, rename it or remove it. The "Show on the map" switch at the foot of the panel, or the Routes row
+            in the layers menu &mdash; one setting, two places &mdash; draws them all as lines.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-popup">
