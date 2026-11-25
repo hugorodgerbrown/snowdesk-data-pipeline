@@ -423,6 +423,24 @@ class TestTheActionsAreAMenu:
 
         assert re.search(r"<div\s+data-route-rail-claim\s+hidden", rail)
 
+    def test_the_trip_notes_slot_ships_hidden(self, client: Client) -> None:
+        """SNOW-1563: Add / Edit trip notes and a tour's list, filled by JS."""
+        body = _home(client)
+        rail = _rail(body)
+
+        assert re.search(r"<div\s+data-route-rail-trip-notes\s+hidden", rail)
+        for hook in (
+            "data-route-rail-tour-notes-text",
+            "data-route-rail-tour-observations",
+            "data-route-rail-trip-notes-add",
+            "data-route-rail-trip-notes-edit",
+        ):
+            assert hook in rail
+        assert "Add trip notes" in rail
+        assert "Edit trip notes" in rail
+        assert 'data-action="route-rail-trip-notes"' in rail
+        assert 'id="route-rail-observation-template"' in body
+
     def test_the_rename_input_is_capped_at_the_name_column(
         self, client: Client
     ) -> None:

@@ -113,6 +113,14 @@ A PENDING SHARE'S SAVE SITS HERE. `[data-route-rail-claim]` holds the
 for a pending share only: a recipient lands on the rail, and a Save one
 menu press away is a Save most recipients would never find.
 
+TRIP NOTES (SNOW-1563) SIT BELOW IT. `[data-route-rail-trip-notes]` is
+filled by static/js/route_rail.js from a trip's feature: on a plan from
+its day, for its organiser, the Add trip notes button (the feature's
+``urls.notes``); on a tour, its notes and the observations filed for it,
+each row focusing the map on its observation, and for the organiser Edit
+trip notes. Both buttons open the Trip notes sheet through
+window.pwaTripNotes (static/js/trips_panel.js). Hidden for a route.
+
 TICK LABELS AND THE POINT'S READOUT ARE HTML, NOT SVG. The lane is
 stretched to the rail's width with `preserveAspectRatio="none"`, and SVG
 text and circles scale with its viewBox, so a label or a dot drawn inside
@@ -225,6 +233,21 @@ Context:
         {# A pending share's Save — filled by static/js/route_rail.js with   #}
         {# the control map.js builds, and hidden for an owned route.         #}
         <div data-route-rail-claim hidden></div>
+        {# SNOW-1563: a trip's notes — filled by static/js/route_rail.js.  #}
+        <div data-route-rail-trip-notes hidden class="grid gap-2 pt-2">
+            <div data-route-rail-tour-notes hidden class="grid gap-1.5">
+                <p data-route-rail-tour-notes-text class="whitespace-pre-line text-sm leading-prose text-text-1"></p>
+                <ul data-route-rail-tour-observations class="grid gap-1"></ul>
+            </div>
+            <div data-route-rail-trip-notes-add hidden>
+                {% trans "Add trip notes" as add_trip_notes_label %}
+                {% include "includes/_button.html" with label=add_trip_notes_label button_type="button" size="compact" data_action="route-rail-trip-notes" only %}
+            </div>
+            <div data-route-rail-trip-notes-edit hidden>
+                {% trans "Edit trip notes" as edit_trip_notes_label %}
+                {% include "includes/_button.html" with label=edit_trip_notes_label button_type="button" variant="secondary" size="compact" data_action="route-rail-trip-notes" only %}
+            </div>
+        </div>
     </div>
     {# The profile and, until a point is placed, how to read one. HALF,  #}
     {# where a tap on a route opens the phone sheet, reaches below them   #}
@@ -319,6 +342,11 @@ Context:
     </form>
     {# Server-translated copy for static/js/route_rail.js — makemessages #}
     {# never scans static/js (see static/js/i18n_strings.js).           #}
+    {# SNOW-1563: one observation in a tour's list, cloned by             #}
+    {# route_rail.js: the Trip notes sheet's row, empty.                  #}
+    <template id="route-rail-observation-template">
+        {% include "trips/partials/_trip_observation_row.html" only %}
+    </template>
     <template id="route-rail-strings-template">
         <span data-string="unit-m">{% blocktrans %}%(value)s m{% endblocktrans %}</span>
         <span data-string="unit-km">{% blocktrans %}%(value)s km{% endblocktrans %}</span>

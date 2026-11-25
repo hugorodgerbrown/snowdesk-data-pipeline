@@ -1,0 +1,32 @@
+{% comment %}
+trips/partials/_trip_observation_row.html — one observation filed for a trip
+(SNOW-1563).
+
+A row of trips/partials/_trip_observations.html (the Trip notes sheet) and,
+empty, the template static/js/route_rail.js clones for each row of a
+tour's list (includes/_route_rail.html). The observation's glyph and its
+label, "Fresh wind slab · 3,050 m"; a press focuses the map on it
+(``data-trip-observation``, its coordinates on ``data-latitude`` /
+``data-longitude``).
+
+Context:
+    observation : dict — ``label``, ``latitude``, ``longitude``; absent in
+                  the rail's template, which route_rail.js fills.
+{% endcomment %}
+<li>
+    <button
+        type="button"
+        data-trip-observation
+        {% if observation %}
+            data-latitude="{{ observation.latitude|stringformat:'f' }}"
+            data-longitude="{{ observation.longitude|stringformat:'f' }}"
+        {% endif %}
+        class="hover-affordance flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left text-sm text-text-1"
+    >
+        <span
+            class="flex-none text-text-2"
+            aria-hidden="true"
+        >{% include "includes/_icon_observation.html" with size=16 only %}</span>
+        <span data-trip-observation-label class="min-w-0 truncate">{{ observation.label }}</span>
+    </button>
+</li>

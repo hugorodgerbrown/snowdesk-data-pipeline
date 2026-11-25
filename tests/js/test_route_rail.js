@@ -18,6 +18,11 @@
  * SNOW-1562: a tour, addressed by the URLs its feature carries — its
  * eyebrow, its menu for the organiser and a participant, and its Share.
  *
+ * SNOW-1563: Trip notes — a plan's Add trip notes from its day (its
+ * feature's `urls.notes`), opening the Trip notes sheet by the trip's uuid;
+ * a tour's notes and one row per observation filed for it, a row focusing
+ * the map; none of it on a route.
+ *
  * The markup below is the hooks of templates/includes/_route_rail.html;
  * tests/public/test_route_rail.py holds the partial itself to them.
  */
@@ -65,6 +70,18 @@ document.body.innerHTML = `
         <button type="button" data-route-rail-close aria-label="Close the route profile"></button>
         <p data-route-rail-meta></p>
         <div data-route-rail-claim hidden></div>
+        <div data-route-rail-trip-notes hidden>
+          <div data-route-rail-tour-notes hidden>
+            <p data-route-rail-tour-notes-text></p>
+            <ul data-route-rail-tour-observations></ul>
+          </div>
+          <div data-route-rail-trip-notes-add hidden>
+            <button type="button" data-action="route-rail-trip-notes">Add trip notes</button>
+          </div>
+          <div data-route-rail-trip-notes-edit hidden>
+            <button type="button" data-action="route-rail-trip-notes">Edit trip notes</button>
+          </div>
+        </div>
       </div>
       <div>
         <svg data-route-rail-lane></svg>
@@ -81,6 +98,9 @@ document.body.innerHTML = `
     </section>
   </div>
   <div id="other-sheet" data-overlay hidden></div>
+  <template id="route-rail-observation-template">
+    <li><button type="button" data-trip-observation><span data-trip-observation-label></span></button></li>
+  </template>
 `;
 
 // jsdom has no ResizeObserver. A stub that records each observed element
@@ -1206,5 +1226,105 @@ describe('a tour (SNOW-1562)', () => {
     expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toBe(
       `/trips/new/?route=${UUID}`,
     );
+  });
+});
+
+describe('Trip notes (SNOW-1563)', () => {
+  const TRIP = '99999999-8888-7777-6666-555555555555';
+  const NOTES = `/trips/partials/${TRIP}/notes/`;
+  const UPLOAD = `/trips/partials/${TRIP}/upload/`;
+  const notesEl = () => rail.querySelector('[data-route-rail-trip-notes]');
+  const addEl = () => rail.querySelector('[data-route-rail-trip-notes-add]');
+  const editEl = () => rail.querySelector('[data-route-rail-trip-notes-edit]');
+  const tourEl = () => rail.querySelector('[data-route-rail-tour-notes]');
+
+  /**
+   * A trip's feature: a plan's, or a tour's with `trip_kind`.
+   *
+   * @param {object} props
+   * @returns {object}
+   */
+  function trip(props) {
+    return feature({ uuid: undefined, ...props });
+  }
+
+  afterEach(() => {
+    delete window.pwaTripNotes;
+    delete window.pwaRowFocus;
+  });
+
+  it("shows a plan's Add trip notes when its feature carries the URL", () => {
+    window.pwaRouteRail.open(trip({ urls: { notes: NOTES, upload: UPLOAD } }));
+
+    expect(notesEl().hidden).toBe(false);
+    expect(addEl().hidden).toBe(false);
+    expect(editEl().hidden).toBe(true);
+    expect(tourEl().hidden).toBe(true);
+  });
+
+  it('shows nothing for a plan before its day, nor for a route', () => {
+    window.pwaRouteRail.open(trip({}));
+    expect(notesEl().hidden).toBe(true);
+
+    window.pwaRouteRail.open(feature());
+    expect(notesEl().hidden).toBe(true);
+  });
+
+  it('opens the Trip notes sheet on the trip', () => {
+    const open = vi.fn();
+    window.pwaTripNotes = { open };
+    window.pwaRouteRail.open(trip({ urls: JSON.stringify({ notes: NOTES, upload: UPLOAD }) }));
+
+    addEl().querySelector('button').click();
+
+    expect(open).toHaveBeenCalledWith(NOTES, TRIP);
+  });
+
+  it("lists a tour's notes and each observation, with Edit trip notes", () => {
+    window.pwaRouteRail.open(trip({
+      trip_kind: 'tour',
+      notes: 'Deep and cold',
+      observations: [
+        { label: 'Fresh wind slab · 3,050 m', latitude: 46.1, longitude: 7.4 },
+        { label: 'Whumpfing', latitude: 46.2, longitude: 7.5 },
+      ],
+      urls: { notes: NOTES, upload: UPLOAD },
+    }));
+
+    expect(tourEl().hidden).toBe(false);
+    expect(rail.querySelector('[data-route-rail-tour-notes-text]').textContent).toBe('Deep and cold');
+    const labels = [...rail.querySelectorAll('[data-trip-observation-label]')].map(
+      (el) => el.textContent,
+    );
+    expect(labels).toEqual(['Fresh wind slab · 3,050 m', 'Whumpfing']);
+    expect(editEl().hidden).toBe(false);
+    expect(addEl().hidden).toBe(true);
+  });
+
+  it("shows a participant the tour's list, with no Edit trip notes", () => {
+    window.pwaRouteRail.open(trip({
+      trip_kind: 'tour',
+      notes: '',
+      observations: [{ label: 'Whumpfing', latitude: 46.2, longitude: 7.5 }],
+      urls: { plan: '/trips/new/' },
+    }));
+
+    expect(tourEl().hidden).toBe(false);
+    expect(rail.querySelector('[data-route-rail-tour-notes-text]').hidden).toBe(true);
+    expect(editEl().hidden).toBe(true);
+  });
+
+  it('focuses the map on an observation row', () => {
+    const reveal = vi.fn();
+    window.pwaRowFocus = { reveal };
+    window.pwaRouteRail.open(trip({
+      trip_kind: 'tour',
+      observations: [{ label: 'Whumpfing', latitude: 46.2, longitude: 7.5 }],
+    }));
+
+    rail.querySelector('[data-trip-observation]').click();
+
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(reveal.mock.calls[0][0].coordinates).toEqual([7.5, 46.2]);
   });
 });

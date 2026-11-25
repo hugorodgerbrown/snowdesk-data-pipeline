@@ -403,3 +403,17 @@ class TestTheTourPanel:
         props = response.json()["features"][0]["properties"]
         assert "notes" not in props
         assert "observations" not in props
+
+
+class TestTheSheetOnTheMap:
+    """The map page carries the Trip notes sheet, a form panel."""
+
+    def test_it_is_an_empty_form_panel(self, client: Client) -> None:
+        client.force_login(UserFactory.create())
+
+        html = client.get(reverse("public:map")).content.decode()
+
+        tag = re.search(r'<[^>]*id="trip-notes-sheet"[^>]*>', html)
+        assert tag is not None
+        assert "data-detents" not in tag.group(0)
+        assert 'data-string="notes-failed"' in html
