@@ -30,3 +30,21 @@ await sharp('<source-screenshot>.png')
 
 `tests/public/test_og_image.py` locks the binding spec (1200×630, opaque,
 < 300 KB) against the committed file.
+
+## `og-explorer.jpg`
+
+The GPX Explorer's share card (gpx.snowdesk.info), referenced by the
+`og:image` / `twitter:image` tags in
+[`templates/explorer/base.html`](../../templates/explorer/base.html).
+
+**What it shows:** the Verbier example day (`example/verbier-ski-day.gpx`)
+drawn by the explorer on the swisstopo winter map, with the map controls
+hidden, beside the headline "See your ski day on the Alps map" and the leg
+colour key (lift `#0d9488`, climb `#64748b`, descent `#c026d3`, as in
+`src/css/main.css`).
+
+**Provenance:** a 2× screenshot of the drawn map, composed into a 1200×630
+card in a headless browser and saved as a progressive JPEG at quality 85
+(about 180 KB). A JPEG rather than a palette PNG: quantising the map to the
+colours a PNG needs to stay under 300 KB lost the leg colours.
+`tests/public/test_og_image.py` holds it to the same spec as `og-default.png`.

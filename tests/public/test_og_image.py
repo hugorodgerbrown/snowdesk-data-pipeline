@@ -102,3 +102,21 @@ def test_og_image_is_opaque(og_image_path: Path) -> None:
 def test_og_image_under_size_budget(og_image_path: Path) -> None:
     """The card stays under the 300 KB unfurl budget."""
     assert og_image_path.stat().st_size < MAX_BYTES
+
+
+# SNOW-1540's explorer has a card of its own: the Verbier example day on the
+# winter map (static/social/README.md). A JPEG, as a map render quantised to a
+# palette small enough for the budget lost its leg colours.
+EXPLORER_CARD = "og-explorer.jpg"
+
+
+def test_explorer_card_meets_the_same_spec() -> None:
+    """The explorer's card is a 1200×630 opaque JPEG under 300 KB."""
+    from PIL import Image
+
+    path = Path(settings.STATICFILES_DIRS[0]) / "social" / EXPLORER_CARD
+    with Image.open(path) as image:
+        assert image.format == "JPEG"
+        assert image.size == (EXPECTED_WIDTH, EXPECTED_HEIGHT)
+        assert image.mode == "RGB"
+    assert path.stat().st_size < MAX_BYTES
