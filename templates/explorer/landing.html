@@ -51,15 +51,26 @@ Context:
     max_upload_mb       : EXPLORER_UPLOAD_MAX_BYTES in MB, for the hint.
     error_message       : str — an open-in-Snowdesk failure's one sentence,
                           or "" (SNOW-1542).
+    page_title, page_description : the search title and snippet.
+    structured_data_json: the WebApplication JSON-LD, already escaped.
     (and base.html's)
 {% endcomment %}
 {% load i18n static components %}
+{# The search title and snippet are the view's PAGE_TITLE and            #}
+{# PAGE_DESCRIPTION, so the JSON-LD below reads the same description.   #}
 {% block page_meta %}
-    {% trans "GPX Explorer by Snowdesk" as page_title %}
-    {% trans "Drop a GPX file to see it on Snowdesk's Alps map, with its elevation profile. No account needed." as page_description %}
     {% include "includes/_page_meta.html" with title=page_title description=page_description url=canonical_url %}
 {% endblock page_meta %}
 {% block extra_head %}
+    {# One URL for the page, whatever query string a link adds (?utm_…), #}
+    {# as the bulletin and weather pages declare theirs.                  #}
+    <link rel="canonical" href="{{ canonical_url }}">
+    {# schema.org WebApplication, built and escaped by the view's          #}
+    {# _structured_data ("</" → "<\/"), so it is safe unescaped here.     #}
+    <script type="application/ld+json" nonce="{{ request.csp_nonce }}">
+        {# nosemgrep: generic.html-templates.security.var-in-script-tag.var-in-script-tag,python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe #}
+        {{ structured_data_json|safe }}
+    </script>
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
     {# SNOW-1543: the 3D switch's and compass's look, shared with /map/ #}
     {# without the rest of map.css.                                       #}

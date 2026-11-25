@@ -32,6 +32,7 @@ import pytest
 from django.conf import settings
 from django.test import Client
 from django.urls import reverse
+from pytest_django.fixtures import Settings
 
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
@@ -377,3 +378,27 @@ class TestOgType:
             html = client.get(url).content.decode()
             head = html.split("</head>")[0]
             assert head.count('property="og:type"') == 1, f"{label}: duplicate og:type"
+
+
+class TestStagingIsNoindex:
+    """Off production every page is noindex, so staging never competes."""
+
+    def test_staging_pages_are_noindex(
+        self, client: Client, sharing_pages: dict[str, str], settings: Settings
+    ) -> None:
+        """On staging, every sharing page carries one robots noindex tag."""
+        settings.SITE_ENVIRONMENT = "staging"
+        for label, url in sharing_pages.items():
+            head = client.get(url).content.decode().split("</head>")[0]
+            assert head.count('<meta name="robots" content="noindex') == 1, (
+                f"{label}: not noindex on staging"
+            )
+
+    def test_production_pages_stay_indexable(
+        self, client: Client, sharing_pages: dict[str, str], settings: Settings
+    ) -> None:
+        """On production, only the pages that ask for noindex carry it."""
+        settings.SITE_ENVIRONMENT = "production"
+        for label in ("home", "map", "resort", "bulletin"):
+            html = client.get(sharing_pages[label]).content.decode()
+            assert 'name="robots"' not in html, f"{label}: noindex on production"
