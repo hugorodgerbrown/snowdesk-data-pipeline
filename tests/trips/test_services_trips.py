@@ -49,6 +49,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.test import override_settings
@@ -83,6 +84,15 @@ from tests.factories import (
 
 _DATE = datetime.date(2026, 3, 14)
 _TIME = datetime.time(7, 30)
+
+
+def _zurich_today() -> datetime.date:
+    """Return today as the trip notes gate counts it, in Europe/Zurich.
+
+    Not the UTC day: between 23:00 and midnight UTC the two differ, and a
+    plan for "tomorrow" in UTC is already today in Switzerland.
+    """
+    return timezone.localdate(timezone=ZoneInfo("Europe/Zurich"))
 
 
 @pytest.mark.django_db
@@ -885,7 +895,7 @@ class TestSubmitTripNotes:
     """SNOW-1563: Submit saves the notes and closes a plan."""
 
     def test_it_closes_a_plan_with_every_field_empty(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate() - datetime.timedelta(1))
+        plan = TripFactory.create(date=_zurich_today() - datetime.timedelta(1))
 
         trip = submit_trip_notes(plan.created_by, plan.uuid, "   ")
 
@@ -894,7 +904,7 @@ class TestSubmitTripNotes:
         assert Trip.objects.tours().filter(pk=plan.pk).exists()
 
     def test_it_saves_the_notes(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate())
+        plan = TripFactory.create(date=_zurich_today())
 
         trip = submit_trip_notes(plan.created_by, plan.uuid, " Wind slab above 3000 m ")
 
@@ -911,7 +921,7 @@ class TestSubmitTripNotes:
         assert trip.closed_at == closed_at
 
     def test_a_future_plan_is_refused(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate() + datetime.timedelta(3))
+        plan = TripFactory.create(date=_zurich_today() + datetime.timedelta(3))
 
         with pytest.raises(TripNotesTooEarly):
             submit_trip_notes(plan.created_by, plan.uuid, "Too soon")
@@ -921,7 +931,7 @@ class TestSubmitTripNotes:
         assert plan.notes == ""
 
     def test_a_non_organiser_is_refused(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate())
+        plan = TripFactory.create(date=_zurich_today())
         joiner = UserFactory.create()
         TripParticipant.objects.create(trip=plan, user=joiner)
 
@@ -937,7 +947,7 @@ class TestReplaceTripLine:
     """SNOW-1563: Upload GPX makes the file the trip's line."""
 
     def test_a_timed_file_keeps_its_times(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate(), slope_samples={"x": 1})
+        plan = TripFactory.create(date=_zurich_today(), slope_samples={"x": 1})
         parsed = parse_gpx(_timed_gpx(start="2026-03-14T08:00:00Z"))
 
         with (
@@ -984,14 +994,14 @@ class TestReplaceTripLine:
         lifts.assert_not_called()
 
     def test_it_never_closes_a_plan(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate())
+        plan = TripFactory.create(date=_zurich_today())
         with patch(_SLOPE_WORKER):
             replace_trip_line(plan, parse_gpx(_untimed_gpx()))
         plan.refresh_from_db()
         assert plan.closed_at is None
 
     def test_the_upload_is_the_organisers_from_the_day(self) -> None:
-        plan = TripFactory.create(date=timezone.localdate() + datetime.timedelta(1))
+        plan = TripFactory.create(date=_zurich_today() + datetime.timedelta(1))
         with pytest.raises(TripNotesTooEarly):
             organised_open_trip(plan.created_by, plan.uuid)
         with pytest.raises(Trip.DoesNotExist):
