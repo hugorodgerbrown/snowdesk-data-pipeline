@@ -3371,6 +3371,10 @@ MAP_HOLD_BAR_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "After a hold on the map: fine-tune, then Save pin or Report",
         "context": {},
     },
+    {
+        "caption": "The placing step a panel's + starts with: Place pin or Cancel",
+        "context": {"mode": "place"},
+    },
 )
 
 ROW_DISCLOSURE_VARIANTS: tuple[dict[str, Any], ...] = (

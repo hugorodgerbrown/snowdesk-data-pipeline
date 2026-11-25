@@ -23,27 +23,45 @@ the camera. The two buttons are the panel add button's outlined shape
 over to: the Places pin for Save pin (the star until SNOW-1521), the
 binoculars for Report.
 
-No parameters: every string is this partial's own.
+THE PLACING STEP (Hugo, 25 Nov 2026) is the same bar with ``mode="place"``,
+rendered into ``<template id="map-place-bar-template">``: the first of the
+two operations a point placed from a panel's + takes. Place pin (the
+primary CTA, includes/_button.html) drops the pin in the middle of the map
+in view, and the form that opens then lets the reader move the map under
+it; Cancel (``data-action="dismiss"``) puts the map back as it was. No line
+of instructions and no × — the two buttons are the bar.
+
+Parameters:
+    mode : str — ``"place"`` for the placing step; omitted for the hold.
 {% endcomment %}
-<div class="flex flex-col gap-3">
-    {% trans "Move the map to fine-tune." as hold_bar_line %}
-    {% include "includes/_sheet_header.html" with title=hold_bar_line close_action="dismiss" title_class="text-sm font-normal" %}
-    <div class="grid grid-cols-2 gap-2">
-        <button
-            type="button"
-            data-hold-action="save-pin"
-            class='{% button_classes variant="secondary" size="compact" full_width=True %} hover-affordance inline-flex h-11.5 items-center justify-center gap-1.5'
-        >
-            {% include "includes/_icon_pin.html" with size=18 only %}
-            {% trans "Save pin" %}
-        </button>
-        <button
-            type="button"
-            data-hold-action="report"
-            class='{% button_classes variant="secondary" size="compact" full_width=True %} hover-affordance inline-flex h-11.5 items-center justify-center gap-1.5'
-        >
-            {% include "includes/_icon_observation.html" with size=18 only %}
-            {% trans "Report" %}
-        </button>
+{% if mode == "place" %}
+    {% trans "Place pin" as place_pin_label %}
+    {% trans "Cancel" as cancel_label %}
+    <div class="grid grid-cols-2 gap-2" role="group" aria-label="{{ place_pin_label }}">
+        {% include "includes/_button.html" with label=cancel_label button_type="button" variant="secondary" size="compact" full_width=True data_action="dismiss" only %}
+        {% include "includes/_button.html" with label=place_pin_label button_type="button" size="compact" full_width=True data_action="place-pin" only %}
     </div>
-</div>
+{% else %}
+    <div class="flex flex-col gap-3">
+        {% trans "Move the map to fine-tune." as hold_bar_line %}
+        {% include "includes/_sheet_header.html" with title=hold_bar_line close_action="dismiss" title_class="text-sm font-normal" %}
+        <div class="grid grid-cols-2 gap-2">
+            <button
+                type="button"
+                data-hold-action="save-pin"
+                class='{% button_classes variant="secondary" size="compact" full_width=True %} hover-affordance inline-flex h-11.5 items-center justify-center gap-1.5'
+            >
+                {% include "includes/_icon_pin.html" with size=18 only %}
+                {% trans "Save pin" %}
+            </button>
+            <button
+                type="button"
+                data-hold-action="report"
+                class='{% button_classes variant="secondary" size="compact" full_width=True %} hover-affordance inline-flex h-11.5 items-center justify-center gap-1.5'
+            >
+                {% include "includes/_icon_observation.html" with size=18 only %}
+                {% trans "Report" %}
+            </button>
+        </div>
+    </div>
+{% endif %}

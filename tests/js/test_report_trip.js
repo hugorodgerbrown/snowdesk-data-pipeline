@@ -5,7 +5,8 @@
  * The Trip notes sheet's + Add observation opens the ordinary report form
  * through window.pwaReportSheet.openForm({trip}). What is worth asserting:
  *
- *   - the form's GET carries the trip's uuid as ``trip``, so report_form
+ *   - the form's GET (once the placing step's Place pin is pressed, the
+ *     step stubbed) carries the trip's uuid as ``trip``, so report_form
  *     renders the hidden input the queued body then carries (asserted
  *     server-side, in tests/observations/test_views.py);
  *   - a form opened any other way carries none, even after one that did;
@@ -46,11 +47,9 @@ function lastFormParams() {
   return new URLSearchParams(url.slice(url.indexOf('?') + 1));
 }
 
-/** Answer the pending fix request, so the form loads. */
+/** Press Place pin on the stubbed placing step, so the form loads. */
 function emitFix() {
-  document.dispatchEvent(
-    new CustomEvent('snowdesk:geolocate', { detail: { lat: 46.1, lon: 7.2, accuracy: 10 } }),
-  );
+  window.pwaMapHold.place.mock.calls.at(-1)[0].onPlaced(46.1, 7.2);
 }
 
 /**
@@ -74,6 +73,8 @@ function fileReport(trip) {
 
 beforeEach(() => {
   globalThis.htmx.ajax.mockClear();
+  // The placing step (static/js/map_hold.js), its own file's to test.
+  window.pwaMapHold = { place: vi.fn(() => true), isActive: () => false };
   window.pwaMutationQueue = { enqueue: vi.fn(() => Promise.resolve()) };
   window.pwaDb = { isResetRequired: () => false };
 });
@@ -82,6 +83,7 @@ afterEach(() => {
   window.pwaReportSheet.close();
   delete window.pwaMutationQueue;
   delete window.pwaDb;
+  delete window.pwaMapHold;
   sheet.replaceChildren();
 });
 
@@ -91,7 +93,7 @@ describe('openForm({trip})', () => {
     emitFix();
 
     expect(lastFormParams().get('trip')).toBe(TRIP);
-    expect(lastFormParams().get('location_source')).toBe('GPS');
+    expect(lastFormParams().get('location_source')).toBe('MANUAL');
   });
 
   it('sends none without one, even after a form that had one', () => {

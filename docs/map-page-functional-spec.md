@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-11-25
 ---
 
 # Map page — functional specification
@@ -348,7 +348,7 @@ users. They are shown as reference, not as authoritative geography.
 
 ### 3.3 Field observations & community reports
 
-A **field observation** is a one-tap, GPS-gated hazard report a user
+A **field observation** is a hazard report a user places by hand and
 files from the map while out in the terrain — "I heard whumpfing here",
 "I saw shooting cracks here". Recognised signal types are whumpfing,
 pinwheels, wind striations, fractures, and shooting cracks. These are the
@@ -360,10 +360,15 @@ users so they can be used independently:
 **Submission — the "Report" flow:**
 
 - **Who can use it.** Signed-in, email-verified users. It requires a
-  location: the report captures the device GPS fix (which the user can
-  refine by dragging the pin) or a manually-placed point, records how the
-  location was determined, stamps the observation time, and best-effort
-  resolves the point to a micro-region.
+  location, placed in two steps (Hugo, 25 Nov 2026): on a map cleared to
+  the basemap, a small bar offers **Place pin** and Cancel; Place pin drops
+  the pin in the middle of the map in view, and while the form is open the
+  map still moves under the pin to set the point exactly. The device's
+  position is never used. A hold on the map is the first step already
+  done. From a trip's notes, the map is framed on the trip's line first.
+  The report records the source as `MANUAL`, stamps the observation time,
+  and best-effort resolves the point to a micro-region. A favourite is
+  placed the same way.
 - **When.** A report can be filed offline — it is queued and replays when
   connectivity returns, stamped with the time the user actually observed
   the signal, not the time it eventually uploads.
@@ -813,9 +818,8 @@ mountains waiting on a cold GPS lock, which is the situation the map is
 most used in. A locate that cannot succeed should cost the user five
 seconds and end in a button, not fifteen seconds and end in silence.
 
-The same budget governs the `snowdesk:locate-request` path the field-report
-flow uses, so that sheet reaches its MANUAL "move the map to set your
-location" state promptly instead of holding "Finding your location…".
+The field-report flow no longer asks for a fix: a report is placed by
+hand (section 3.3).
 
 **A first visit lands on:** a clean map, with the tour offered once it
 settles (`#map-tour-offer`, answer persisted under
@@ -1266,8 +1270,8 @@ resort pins, other people's reports, existing favourites, and any open
 popup all disappear. The instant the pin is submitted or the flow is
 cancelled, every layer returns exactly as it was — an overlay the visitor
 had switched off stays off. This applies to all three placement flows:
-adding a favourite, filing a field observation (from the point at which
-you start setting the location by hand, or refine a GPS fix), and the
+adding a favourite, filing a field observation (from the placing step's
+bar until the form is sent or cancelled), and the
 staff Edit-resorts tool (from dropping the draft pin until Save or
 Cancel).
 

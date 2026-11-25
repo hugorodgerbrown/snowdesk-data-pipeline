@@ -14,7 +14,7 @@ SNOW-1485: the hold test drops the pin by holding a finger on the map,
 which needs MapLibre's real canvas and real touch events (sent through a
 Chromium CDP session; Playwright's touchscreen only taps).
 
-Scenario: P14, P14b, 12c
+Scenario: P14, P14b, 12c, 12d
 """
 
 from __future__ import annotations
@@ -112,15 +112,15 @@ def test_signed_in_add_flow_creates_favourite(
     page = favourites_page.page
     _navigate_home(page, favourites_page.live_server_url)
 
-    # SNOW-1520: the rail's Places roundel opens Saved › Places; + drops a pin.
+    # Saved › Places' + opens the placing step; Place pin drops the pin.
     page.click("#favourite-add-btn")
     page.locator("[data-panel-add]:visible").click()
+    page.click('#map-hold-bar [data-action="place-pin"]')
     page.wait_for_selector("#favourite-create-form")
     page.wait_for_selector("#map-place-pin:not([hidden])")
 
-    # MAP.setCenter fires the same 'moveend' a real pan would, without
-    # depending on WebGL frame timing. The pin never moves; the map under
-    # it does — SNOW-475's place-picker, not a draggable marker.
+    # MAP.setCenter fires the 'moveend' a real pan would; the map moves
+    # under the still pin (SNOW-475's place-picker).
     page.evaluate("() => MAP.setCenter([7.6, 46.2])")
     page.wait_for_function(
         "() => { "
@@ -180,6 +180,7 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
 
     page.click("#favourite-add-btn")
     page.locator("[data-panel-add]:visible").click()
+    page.click('#map-hold-bar [data-action="place-pin"]')
     page.wait_for_selector("#favourite-create-form")
     new_pin = _card_box(page, "#favourite-sheet")
     assert new_pin["height"] < half

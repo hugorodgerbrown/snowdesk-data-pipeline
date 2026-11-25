@@ -47,6 +47,26 @@
  * hold reaches the map as before. A hold while the picker is already armed
  * (a pin being placed from a panel) is ignored.
  *
+ * THE PLACING STEP (Hugo, 25 Nov 2026). A point placed from a panel's +
+ * (Saved › Observations, the Trip notes sheet's + Add observation, Saved ›
+ * Places) starts here too, through ``window.pwaMapHold.place(options)``.
+ * Placing is two operations: first drop the pin, then fine-tune it by
+ * moving the map. The same bar opens with another body
+ * (``#map-place-bar-template``, includes/_map_hold_bar.html with
+ * ``mode="place"``): Place pin and Cancel, over a map cleared to the
+ * basemap (PlacementFocus) with NO pin on it. Place pin drops the pin at
+ * the middle of the map left in view (PlacePicker armed, the bar as its
+ * ``occludedBy``), reads the point under it and hands that over with
+ * ``options.onPlaced(lat, lon)``; the receiving sheet opens its form there,
+ * placed, and arms PlacePicker again, so the map still moves under the pin
+ * until the form is sent. Cancel, the ×, Escape and a click outside put
+ * the camera back as it was and call ``options.onCancel``. Nothing here
+ * ever asks for the device's position: the pin goes where the reader
+ * drops it. ``options.frame`` ([west, south, east, north]) frames that box
+ * first, through window.pwaMapFocus.bounds: a trip's line, so a trip's
+ * observation is placed where it happened. The camera restored on Cancel
+ * is the one before that framing.
+ *
  * Loaded from static/js/bundles/map_surfaces.txt after place_picker.js and
  * map_sheet.js, before favourites.js and report.js. The map does not exist
  * when this runs (the map bundle loads after the surfaces), so it binds once
@@ -61,6 +81,9 @@
   const template = /** @type {HTMLTemplateElement|null} */ (
     document.getElementById('map-hold-bar-template')
   );
+  const placeTemplate = /** @type {HTMLTemplateElement|null} */ (
+    document.getElementById('map-place-bar-template')
+  );
   if (!core || !bar || !template || !window.MapSheet) return;
 
   /**
@@ -68,6 +91,8 @@
    *   camera: { center: [number, number], zoom: number, bearing: number, pitch: number },
    *   lat: number|null,
    *   lon: number|null,
+   *   onPlaced?: (lat: number, lon: number) => void,
+   *   onCancel?: () => void,
    * }} HoldSession
    */
 
@@ -105,7 +130,10 @@
     // (layers and padding back) before the camera moves below, and its call
     // back into end() finds no session.
     if (controller.isOpen()) controller.close();
+    // The placing step cleared the map itself, with no picker to undo it.
+    window.PlacementFocus?.exit();
     if (reason === 'cancel' && boundMap) restoreCamera(boundMap, ending.camera);
+    if (reason === 'cancel' && ending.onCancel) ending.onCancel();
   }
 
   /**
@@ -130,6 +158,80 @@
   }
 
   /**
+   * The camera now, with the point in the middle of the map's container
+   * (not ``getCenter()``: see the header, step 2).
+   *
+   * @param {any} map
+   * @returns {HoldSession['camera']}
+   */
+  function snapshotCamera(map) {
+    const box = map.getContainer();
+    const centre = map.unproject([box.clientWidth / 2, box.clientHeight / 2]);
+    return {
+      center: [centre.lng, centre.lat],
+      zoom: map.getZoom(),
+      bearing: map.getBearing(),
+      pitch: map.getPitch(),
+    };
+  }
+
+  /**
+   * The placing step: open the bar on Place pin and Cancel, over a map
+   * cleared to the basemap, with no pin yet.
+   *
+   * @param {{
+   *   onPlaced: (lat: number, lon: number) => void,
+   *   onCancel?: () => void,
+   *   frame?: ?number[],
+   * }} options
+   * @returns {boolean} Whether the step opened; false with no map, or with
+   *   a hold or a placement already under way.
+   */
+  function place(options) {
+    const map = boundMap || getMap();
+    if (!map || session || !placeTemplate || !options || !options.onPlaced) return false;
+    if (window.PlacePicker && window.PlacePicker.isActive()) return false;
+    boundMap = map;
+    session = {
+      camera: snapshotCamera(map),
+      lat: null,
+      lon: null,
+      onPlaced: options.onPlaced,
+      onCancel: options.onCancel,
+    };
+    bar.replaceChildren(placeTemplate.content.cloneNode(true));
+    controller.open();
+    window.PlacementFocus?.enter();
+    const frame = options.frame;
+    if (Array.isArray(frame) && frame.length === 4) window.pwaMapFocus?.bounds(frame);
+    return true;
+  }
+
+  /**
+   * Place pin: drop the pin in the middle of the map left in view, read
+   * the point under it, and hand that to the step's ``onPlaced``.
+   *
+   * @returns {void}
+   */
+  function dropPin() {
+    const current = session;
+    if (!current || !current.onPlaced) return;
+    window.PlacePicker?.activate({
+      occludedBy: bar,
+      onChange: function (lat, lon) {
+        current.lat = lat;
+        current.lon = lon;
+      },
+    });
+    const lat = current.lat;
+    const lon = current.lon;
+    const onPlaced = current.onPlaced;
+    end('handoff');
+    if (lat == null || lon == null) return;
+    onPlaced(lat, lon);
+  }
+
+  /**
    * A hold happened at ``point`` (container pixels): drop the pin there.
    *
    * @param {{ x: number, y: number }} point
@@ -141,15 +243,8 @@
     if (window.PlacePicker && window.PlacePicker.isActive()) return;
 
     const at = map.unproject([point.x, point.y]);
-    const box = map.getContainer();
-    const centre = map.unproject([box.clientWidth / 2, box.clientHeight / 2]);
     session = {
-      camera: {
-        center: [centre.lng, centre.lat],
-        zoom: map.getZoom(),
-        bearing: map.getBearing(),
-        pitch: map.getPitch(),
-      },
+      camera: snapshotCamera(map),
       lat: at.lat,
       lon: at.lng,
     };
@@ -174,8 +269,15 @@
   // find the button outside it and close the sheet it has just opened.
   bar.addEventListener('click', function (event) {
     const target = /** @type {HTMLElement} */ (event.target);
-    const button = target && target.closest && target.closest('[data-hold-action]');
-    if (!button || !session) return;
+    if (!target || !target.closest || !session) return;
+    // Place pin, the placing step's: stopPropagation for the reason below.
+    if (target.closest('[data-action="place-pin"]')) {
+      event.stopPropagation();
+      dropPin();
+      return;
+    }
+    const button = target.closest('[data-hold-action]');
+    if (!button) return;
     event.stopPropagation();
     const action = button.getAttribute('data-hold-action');
     const lat = session.lat;
@@ -184,6 +286,13 @@
     if (lat == null || lon == null) return;
     if (action === 'save-pin') window.pwaFavouritesSheet?.createAt(lat, lon);
     else if (action === 'report') window.pwaReportSheet?.reportAt(lat, lon);
+  });
+
+  window.pwaMapHold = Object.freeze({
+    place: place,
+    isActive: function () {
+      return session !== null;
+    },
   });
 
   const detector = core.createDetector({ onHold: startHold });

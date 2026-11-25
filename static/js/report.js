@@ -43,44 +43,26 @@
  * inverted roundel — is painted by static/js/saved_panel.js with the other
  * two Saved roundels', not here: one painter keeps them from disagreeing.
  *
- * Flow when eligible (authenticated):
- *   1. User taps the floating #report-btn, or [data-panel-add] in Saved ›
- *      Observations.
- *   2. We reuse the page's single geolocation source — SNOW-328's MapLibre
- *      GeolocateControl, owned by map.js — by dispatching
- *      ``snowdesk:locate-request`` and awaiting the position it broadcasts on
- *      ``snowdesk:geolocate`` (or ``snowdesk:geolocate-error``).
- *
- * Location-source state machine (eligible path). Both branches below use
- * the shared place-picker (SNOW-475 — static/js/place_picker.js) rather
- * than a draggable marker, which on touch screens is occluded by the
- * dragging finger: a pin fixed at the map's viewport centre, with the
- * coordinate read live from MAP.getCenter() as the user pans underneath it.
- *
- *   GPS path (fix obtained):
- *     snowdesk:geolocate → loadForm(lat, lon, accuracy, 'GPS', gpsLat, gpsLon)
- *     Form renders with "Using current GPS location" + Move pin button.
- *     Move pin → the placing row replaces the tiles (SNOW-1295) and
- *       PlacePicker.activate({ recenterTo: [lon, lat], onChange })
- *       re-centres the map on the current point and writes hidden lat/lon +
- *       location_source=GPS_REFINED on every pan (keep gps_*).
- *
- *   MANUAL path (GPS denied/unavailable):
- *     snowdesk:geolocate-error → loadForm(null, null, null, 'MANUAL')
- *     Form renders with "GPS not available — move the map to set your
- *     location". Problem buttons start disabled; PlacePicker.activate()
- *     reveals the centre pin and its immediate onChange call — the centre
- *     is always a valid coordinate — writes the form's coords and enables
- *     the buttons right away, no separate "tap to place" step needed.
- *
- *   Safety-net timeout (20 s with no GPS answer):
- *     Route into MANUAL path rather than closing the sheet. SNOW-682 put a
- *     five-second budget on the answer itself (map_geolocate.js), so in
- *     practice this net now only catches a control that never replies at
- *     all — a map bundle that failed to boot, say. It is deliberately not
- *     retuned to match: it guards a DIFFERENT failure (no answer arriving)
- *     from the one that budget bounds (an answer taking too long), and the
- *     gap between the two is what makes it a net.
+ * Flow when eligible (authenticated) — PLACE, THEN FINE-TUNE (Hugo,
+ * 25 Nov 2026). Every report placed by hand starts with the shared placing
+ * step (window.pwaMapHold.place, static/js/map_hold.js): the map cleared
+ * to the basemap and a small bar with Place pin and Cancel, no pin on the
+ * map yet. Nothing asks for the device's position, and the pin is never
+ * put at it: the reader drops it.
+ *   1. [data-panel-add] in Saved › Observations, a region's "Report what
+ *      you see" (openForm) or the Trip notes sheet's + Add observation
+ *      (openForm({trip, frame, onCancel})) opens the placing step;
+ *      ``frame`` (the trip's bounds) frames the map first.
+ *   2. Place pin drops the pin in the middle of the map in view and hands
+ *      the point back; the form loads there, placed (``placed=1``,
+ *      ``location_source=MANUAL``), with no where row.
+ *   3. Once the form is in, PlacePicker is armed on the point with the
+ *      sheet as ``occludedBy``, so moving the map under the pin keeps
+ *      fine-tuning the form's lat/lon until it is sent.
+ * Cancel on the bar puts the map back and leaves the report unfiled. A
+ * hold on the map (reportAt) is step 2 already done, and goes straight to
+ * 3. The server still accepts the GPS and GPS_REFINED sources an older
+ * page or a queued replay may send.
  *
  * Flow when not eligible:
  *   Authenticated but unverified (data-report-unverified) → the panel shows
@@ -109,8 +91,8 @@
  *     htmx:responseError → showToast. The POST no longer goes through HTMX, so
  *     this only ever fires for the form-load GET. That GET targets
  *     #report-sheet (not #report-form, which does not exist yet), so the
- *     handler keys off the sheet target to surface a toast and reset the sheet
- *     rather than stalling on "Finding your location…" (SNOW-477).
+ *     handler keys off the sheet target to surface a toast and close the sheet
+ *     rather than leaving it empty (SNOW-477).
  *
  *   Cleanup:
  *     Sheet close, or the optimistic confirmation render on submit, calls
@@ -128,9 +110,7 @@
  * all this module knows of trips: the Trip notes sheet that asks for the
  * form (static/js/trips_panel.js) listens for itself.
  *
- * map.js is unchanged — the snowdesk:locate-request listener already does a
- * plain getCurrentPosition; report.js drives the place-picker via the
- * global MAP.
+ * Nothing here reads the device's position or listens for a fix.
  */
 
 (function () {
@@ -161,7 +141,6 @@
     // SNOW-661: the same list, painted from the last response this device
     // stored, when the request fails and there IS something cached.
     'list-cached': 'Showing your saved reports — last updated %(time)s.',
-    locating: 'Finding your location…',
   });
 
   const esc = self.pwaStrings.escapeHtml;
@@ -249,25 +228,18 @@
   }
 
   /**
-   * Write location_source into the report form's hidden input.
-   * @param {string} source — 'GPS', 'GPS_REFINED', or 'MANUAL'
+   * Arm the place-picker on a placed form's point: the pin over the map
+   * left in view above the sheet, every pan writing the form's lat/lon.
+   *
+   * @param {number} lat
+   * @param {number} lon
+   * @returns {void}
    */
-  function writeFormLocationSource(source) {
-    const form = document.getElementById('report-form');
-    if (!form) return;
-    const input = form.querySelector('input[name="location_source"]');
-    if (input) input.value = source;
-  }
-
-  /**
-   * Enable every type tile in the report form (SNOW-1289: checkboxes).
-   * Called after a MANUAL pin is placed to unblock submission.
-   */
-  function enableProblemButtons() {
-    const form = document.getElementById('report-form');
-    if (!form) return;
-    form.querySelectorAll('input[name="observation_type"]').forEach(function (input) {
-      input.removeAttribute('disabled');
+  function armPicker(lat, lon) {
+    window.PlacePicker?.activate({
+      recenterTo: [lon, lat],
+      occludedBy: sheet,
+      onChange: writeFormCoords,
     });
   }
 
@@ -276,28 +248,18 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * Fire an HTMX GET to FORM_URL with the given params and swap #report-sheet.
-   * @param {number|null} lat
-   * @param {number|null} lon
-   * @param {number|null} accuracy
-   * @param {string} locationSource — 'GPS', 'GPS_REFINED', or 'MANUAL'
-   * @param {number|null} gpsLat — raw device fix latitude (null on MANUAL path)
-   * @param {number|null} gpsLon — raw device fix longitude (null on MANUAL path)
-   * @param {boolean} [placed] — SNOW-1485: the point was placed by a hold on
-   *   the map; sends ``placed=1``, so the form leaves out its Move pin row.
+   * Fire an HTMX GET to FORM_URL for a point already placed, and swap
+   * #report-sheet. Always MANUAL and ``placed=1``: the reader dropped the
+   * pin, so the form has no where row, and its lat/lon are the pin's.
+   * @param {number} lat
+   * @param {number} lon
    * @returns {Promise<any>} resolves once the request has completed and the
-   *   swap has settled — htmx.ajax()'s own promise. The MANUAL onError
-   *   branch chains off this so PlacePicker.activate() only writes into the
-   *   form once it actually exists in the DOM.
+   *   swap has settled — htmx.ajax()'s own promise.
    */
-  function loadForm(lat, lon, accuracy, locationSource, gpsLat, gpsLon, placed) {
-    const params = new URLSearchParams({ location_source: locationSource });
-    if (placed) params.set('placed', '1');
-    if (lat != null) params.set('lat', lat);
-    if (lon != null) params.set('lon', lon);
-    if (accuracy != null) params.set('accuracy', accuracy);
-    if (gpsLat != null) params.set('gps_lat', gpsLat);
-    if (gpsLon != null) params.set('gps_lon', gpsLon);
+  function loadForm(lat, lon) {
+    const params = new URLSearchParams({ location_source: 'MANUAL', placed: '1' });
+    params.set('lat', String(lat));
+    params.set('lon', String(lon));
     if (reportTrip) params.set('trip', reportTrip);
     return htmx.ajax('GET', FORM_URL + '?' + params.toString(), {
       target: '#report-sheet',
@@ -421,8 +383,8 @@
 
     // The form-load GET (loadForm) targets #report-sheet, and at that point
     // #report-form does not exist yet, so the elt-based check below never
-    // matches it. Handle it explicitly (SNOW-477): surface a toast and reset
-    // the sheet so it doesn't stall on "Finding your location…". A generic
+    // matches it. Handle it explicitly (SNOW-477): surface a toast and close
+    // the sheet rather than leave it empty. A generic
     // message is friendlier here than the raw 403 body.
     const isFormLoad = target === sheet || (target && target.id === 'report-sheet');
     if (isFormLoad) {
@@ -439,102 +401,6 @@
       (detail.xhr && detail.xhr.responseText) ||
       STRINGS.generic;
     showToast(message);
-  });
-
-  // ---------------------------------------------------------------------------
-  // Refine-location handler (delegated so it survives HTMX form swaps).
-  // ---------------------------------------------------------------------------
-
-  /**
-   * SNOW-1295: show the form's placing row in place of its "where" row and
-   * its tiles, or the other way round. The tiles fill most of a phone, so
-   * while the reporter moves the map the sheet shrinks to one line and a
-   * Done button, and place_picker.js's ResizeObserver lifts the pin into
-   * the map left in view.
-   *
-   * @param {boolean} placing
-   * @returns {void}
-   */
-  function showPlacing(placing) {
-    const form = document.getElementById('report-form');
-    if (!form) return;
-    form.querySelector('[data-report-placing]')?.toggleAttribute('hidden', !placing);
-    form.querySelector('[data-report-where]')?.toggleAttribute('hidden', placing);
-    form.querySelector('[data-report-what]')?.toggleAttribute('hidden', placing);
-  }
-
-  /** Note where placing started, so Done can tell whether the pin moved.
-   * @param {string} from - "lat,lon" before placing, or '' with no point yet.
-   */
-  function notePlaceFrom(from) {
-    const form = document.getElementById('report-form');
-    if (form) form.dataset.placeFrom = from;
-  }
-
-  /** After Done, say the point is the reader's own once the pin has moved:
-   * the GPS wording and the matched region described where placing began.
-   */
-  function markPlaced() {
-    const form = document.getElementById('report-form');
-    if (!form) return;
-    const lat = /** @type {HTMLInputElement|null} */ (form.querySelector('input[name="lat"]'));
-    const lon = /** @type {HTMLInputElement|null} */ (form.querySelector('input[name="lon"]'));
-    if (!lat || !lon || !lat.value || !lon.value) return;
-    // About a metre: the picker's first call writes the map centre back,
-    // which can differ from the fix in its last digits without a pan.
-    const [fromLat, fromLon] = (form.dataset.placeFrom || '').split(',').map(parseFloat);
-    if (
-      Math.abs(parseFloat(lat.value) - fromLat) < 1e-5 &&
-      Math.abs(parseFloat(lon.value) - fromLon) < 1e-5
-    ) return;
-    const text = /** @type {HTMLElement|null} */ (form.querySelector('[data-report-where-text]'));
-    if (text && text.dataset.placedLabel) text.textContent = text.dataset.placedLabel;
-  }
-
-  document.addEventListener('click', function (event) {
-    const target = /** @type {HTMLElement} */ (event.target);
-    if (!target || !target.closest) return;
-
-    // Done: the pin is where it should be. The coords the picker wrote stay
-    // in the form; the map gets its layers back and the tiles return.
-    if (target.closest('[data-action="place-done"]')) {
-      markPlaced();
-      window.PlacePicker?.deactivate();
-      enableProblemButtons();
-      showPlacing(false);
-      return;
-    }
-
-    const refineBtn = target.closest('[data-action="refine-location"]');
-    if (!refineBtn) return;
-
-    const form = document.getElementById('report-form');
-    if (!form) return;
-    const latInput = form.querySelector('input[name="lat"]');
-    const lonInput = form.querySelector('input[name="lon"]');
-    if (!latInput || !lonInput) return;
-
-    const lat = parseFloat(latInput.value);
-    const lon = parseFloat(lonInput.value);
-    const fixed = !isNaN(lat) && !isNaN(lon);
-    const wasGps = /** @type {HTMLInputElement|null} */ (
-      form.querySelector('input[name="location_source"]')
-    )?.value !== 'MANUAL';
-
-    // Re-centre the map on the current point (a GPS fix, or a pin placed
-    // before) and arm the place-picker; every pan writes updated coords —
-    // GPS_REFINED when they started from a fix (the raw gps_lat/gps_lon
-    // hidden inputs stay unchanged), MANUAL when they never had one.
-    notePlaceFrom(fixed ? latInput.value + ',' + lonInput.value : '');
-    showPlacing(true);
-    window.PlacePicker?.activate({
-      recenterTo: fixed ? [lon, lat] : undefined,
-      occludedBy: sheet,
-      onChange: function (la, lo) {
-        writeFormCoords(la, lo);
-        writeFormLocationSource(wasGps ? 'GPS_REFINED' : 'MANUAL');
-      },
-    });
   });
 
   // ---------------------------------------------------------------------------
@@ -558,17 +424,6 @@
       }
     }
   });
-
-  // ---------------------------------------------------------------------------
-  // Geolocation (via SNOW-328's GeolocateControl) → HTMX
-  //
-  // We don't call navigator.geolocation here. On tap we ask map.js's control
-  // for a fix (snowdesk:locate-request) and wait for the position it
-  // broadcasts (snowdesk:geolocate) or the error (snowdesk:geolocate-error).
-  // ---------------------------------------------------------------------------
-
-  // Guard against re-entrant taps while a fix is pending.
-  let locating = false;
 
   // SNOW-658: ``SHEET_HEADER_HTML`` lived here — an HTML-string
   // reimplementation of templates/includes/_sheet_header.html (SNOW-474) for
@@ -712,27 +567,31 @@
     else paintGate(sheet);
   }
 
-  /** Open the sheet straight on the report form, no list before it.
+  /** Start a report straight away, with no list before it.
    *
-   * SNOW-1291: what a region's "Report what you see" does (the binoculars
-   * did too under SNOW-1481, until SNOW-1515 sent them to the list). The
-   * sheet is marked ``data-report-direct``, so
-   * static/js/saved_panel.js does not read it as Saved › Observations: the
-   * form has no Saved tabs, and the reader's own reports are in Saved. The
-   * mark goes when the list opens (openSheet) or the sheet closes.
+   * SNOW-1291: what a region's "Report what you see" does. Through the
+   * placing step (startReportFlow): the form opens once the pin is placed,
+   * marked ``data-report-direct``, so static/js/saved_panel.js does not
+   * read it as Saved › Observations. A reader who cannot report gets the
+   * gate, in the sheet, at once.
    *
    * SNOW-1563: ``options.trip``, a trip's uuid, files the report for that
-   * trip (the Trip notes sheet's + Add observation).
+   * trip (the Trip notes sheet's + Add observation); ``options.frame``
+   * frames the map on the trip's line first, and ``options.onCancel`` runs
+   * if the placing is cancelled.
    *
-   * @param {{trip?: ?string}} [options]
+   * @param {{trip?: ?string, frame?: ?number[], onCancel?: function(): void}} [options]
    * @returns {void}
    */
   function openForm(options) {
-    reportTrip = (options && options.trip) || null;
-    sheet.setAttribute('data-report-direct', '');
-    controller.open();
-    if (IS_ELIGIBLE) startReportFlow();
-    else paintGate(sheet);
+    if (!IS_ELIGIBLE) {
+      reportTrip = null;
+      sheet.setAttribute('data-report-direct', '');
+      controller.open();
+      paintGate(sheet);
+      return;
+    }
+    startReportFlow(options);
   }
 
   // SNOW-1515: the roundel opens Saved › Observations for everyone — the
@@ -786,9 +645,9 @@
   /** Open the report form straight at a point already placed.
    *
    * SNOW-1485: Report on the hold bar. The reader held the map and
-   * fine-tuned the spot, so there is no fix to wait for and no placing to
-   * do: the form loads at the point as MANUAL with ``placed=1``, which
-   * leaves out its Move pin row, and opens on the tiles. A visitor who
+   * fine-tuned the spot, so the placing step is done: the form loads at
+   * the point as MANUAL with ``placed=1`` and opens on the tiles, the
+   * picker armed again so a further pan still moves the point. A visitor who
    * cannot report gets Saved › Observations and its gate, as the binoculars
    * give them.
    *
@@ -797,14 +656,35 @@
    * @returns {void}
    */
   function reportAt(lat, lon) {
-    reportTrip = null;
+    openPlaced(lat, lon, null);
+  }
+
+  /** Open the report form at a placed point, the picker armed on it.
+   *
+   * The end of every way in: the placing step's Place pin, and the hold
+   * bar's Report. The picker is armed once the form is in, and not
+   * before: opening the sheet closes whatever else is up, and their
+   * teardowns disarm the picker.
+   *
+   * @param {number} lat
+   * @param {number} lon
+   * @param {?string} trip The trip the report is filed for, or null.
+   * @returns {void}
+   */
+  function openPlaced(lat, lon, trip) {
     if (!IS_ELIGIBLE) {
       openSheet();
       return;
     }
     sheet.setAttribute('data-report-direct', '');
     controller.open();
-    loadForm(lat, lon, null, 'MANUAL', null, null, true);
+    reportTrip = trip || null;
+    const loaded = loadForm(lat, lon);
+    if (loaded && typeof loaded.then === 'function') {
+      loaded.then(function () {
+        if (!sheet.hidden && document.getElementById('report-form')) armPicker(lat, lon);
+      }, function () {});
+    }
   }
 
   // SNOW-658: "Report an observation" — what the roundel itself used to do.
@@ -814,8 +694,8 @@
   // dismissal asks ``sheet.contains(event.target)`` from a DOCUMENT listener,
   // which runs after this one — and by then this handler has replaced the
   // sheet's body, so the button that was clicked is detached and no longer
-  // "inside" anything. The sheet would close itself the instant the locating
-  // state appeared, with nothing on screen to explain it.
+  // "inside" anything. The placing step's bar would close the instant it
+  // opened, with nothing on screen to explain it.
   //
   // The trade-off: this hides the click from EVERY document-level listener,
   // not just that one (map_basemap_picker.js's outside-click close,
@@ -969,74 +849,32 @@
     return core ? core.formatStamp(isoValue) : '';
   }
 
-  /** Ask the map for a fix and load the report form from whatever comes back.
+  /** Start a report: the placing step, then the form where the pin went.
    *
-   * Unchanged from the flow the roundel used to run directly (SNOW-658 only
-   * moved its trigger into the panel): GPS path, MANUAL path, and the
-   * twenty-second safety net that routes into MANUAL rather than leaving the
-   * sheet stuck on "Finding your location…".
+   * window.pwaMapHold.place (static/js/map_hold.js) shows Place pin and
+   * Cancel over the cleared map; Place pin calls back with the point, and
+   * the form opens there (openPlaced). On a page with no placing step the
+   * pin goes in the middle of the map, which is still the reader's choice
+   * of view and never their position.
    *
+   * @param {{trip?: ?string, frame?: ?number[], onCancel?: function(): void}} [options]
    * @returns {void}
    */
-  function startReportFlow() {
-    if (locating) return;
-    locating = true;
-
-    // Replace the panel with a locating state so the tap feels responsive
-    // while the control acquires a fix.
-    sheet.innerHTML =
-      '<p class="py-4 text-center text-sm text-text-2">' + esc(STRINGS.locating) + '</p>';
-
-    function cleanup() {
-      locating = false;
-      clearTimeout(timer);
-      document.removeEventListener('snowdesk:geolocate', onLocate);
-      document.removeEventListener('snowdesk:geolocate-error', onError);
+  function startReportFlow(options) {
+    const opts = options || {};
+    const trip = opts.trip || null;
+    const placed = function (/** @type {number} */ lat, /** @type {number} */ lon) {
+      openPlaced(lat, lon, trip);
+    };
+    const step = window.pwaMapHold;
+    if (step) {
+      step.place({ onPlaced: placed, onCancel: opts.onCancel, frame: opts.frame || null });
+      return;
     }
-
-    function onLocate(event) {
-      cleanup();
-      const d = event.detail || {};
-      // GPS path: pass the fix as both the report coords and the raw GPS fix.
-      loadForm(d.lat, d.lon, d.accuracy, 'GPS', d.lat, d.lon);
-    }
-
-    function onError() {
-      cleanup();
-      // MANUAL path: load the form in "move the map" state — do NOT close
-      // the sheet or show an error toast. Once the swap settles, arm the
-      // place-picker: its immediate onChange call (the centre is always a
-      // valid coordinate) writes the form's coords and location_source
-      // straight away, and enableProblemButtons() unblocks submission —
-      // no separate "tap to place" step, unlike the old marker flow.
-      loadForm(null, null, null, 'MANUAL', null, null).then(function () {
-        // SNOW-1295: no fix, so placing comes first — the tiles wait behind
-        // Done, with the map and the pin in view.
-        notePlaceFrom('');
-        showPlacing(true);
-        window.PlacePicker?.activate({
-          occludedBy: sheet,
-          onChange: function (la, lo) {
-            writeFormCoords(la, lo);
-            writeFormLocationSource('MANUAL');
-          },
-        });
-        enableProblemButtons();
-      });
-    }
-
-    document.addEventListener('snowdesk:geolocate', onLocate);
-    document.addEventListener('snowdesk:geolocate-error', onError);
-
-    // Safety net: if the control never answers (failed to initialise, or the
-    // device hangs without a fix), route into the MANUAL path rather than
-    // leaving the sheet stuck on "Finding…".
-    const timer = setTimeout(function () {
-      onError();
-    }, 20000);
-
-    // Ask SNOW-328's GeolocateControl (owned by map.js) for a fresh fix.
-    document.dispatchEvent(new CustomEvent('snowdesk:locate-request'));
+    const map = window.snowdeskMapState && window.snowdeskMapState.map;
+    if (!map) return;
+    const centre = map.getCenter();
+    placed(centre.lat, centre.lng);
   }
 
   // ---------------------------------------------------------------------------

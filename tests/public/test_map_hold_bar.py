@@ -7,6 +7,9 @@ Covers:
   - Its body, includes/_map_hold_bar.html, is in a ``<template>`` for
     static/js/map_hold.js to clone: the line, the ×, Save pin and Report,
     with the Places pin and the binoculars (SNOW-1521).
+  - The placing step's body (``mode="place"``, Hugo 25 Nov 2026) is in its
+    own ``<template>``: Cancel and the primary Place pin, and no line of
+    instructions.
   - Both scripts load on the page, the core before the binding, and both
     after place_picker.js and before report.js and favourites.js.
 """
@@ -87,3 +90,19 @@ def test_the_scripts_load_between_the_picker_and_the_sheets(client: Client) -> N
         < scripts.index("report")
         < scripts.index("favourites")
     )
+
+
+@pytest.mark.django_db
+def test_the_placing_step_is_place_pin_and_cancel(client: Client) -> None:
+    """Two buttons, Cancel then Place pin, and no instructions or ×."""
+    client.force_login(UserFactory.create())
+    body = _template(_map_page(client), "map-place-bar-template")
+
+    labels = [
+        re.sub(r"\s+", " ", label).strip()
+        for label in re.findall(r"<button[^>]*>(.*?)</button>", body, re.S)
+    ]
+    assert labels == ["Cancel", "Place pin"]
+    assert re.findall(r'data-action="([\w-]+)"', body) == ["dismiss", "place-pin"]
+    assert "Move the map" not in body
+    assert "data-hold-action" not in body

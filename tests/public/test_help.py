@@ -242,6 +242,16 @@ class TestHelpPage:
         assert "becomes a tour, listed under Trips" in tours
         assert "A file with no times becomes a route." in tours
 
+    def test_placing_a_report_or_pin_is_two_steps(self, client: Client) -> None:
+        """Place pin, then move the map; never the device's position."""
+        body = client.get(reverse("public:help")).content.decode()
+        location = body.split('data-testid="help-observations-location"', 1)[1]
+        location = location.split("</p>", 1)[0]
+        assert "Place pin" in location
+        assert "never used" in location
+        assert "GPS" not in location
+        assert "tap Place pin to drop it" in body
+
     def test_routes_topic_explains_trip_notes(self, client: Client) -> None:
         """Closing a plan with trip notes, and Upload GPX (SNOW-1563)."""
         body = client.get(reverse("public:help")).content.decode()

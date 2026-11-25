@@ -15,8 +15,9 @@ Three parts, all optional:
     swaps this sheet for the report form, loses nothing.
   * OBSERVATIONS, the ones filed for this trip
     (trips/partials/_trip_observations.html), and + Add observation, which
-    opens the ordinary report form with the trip on it. Each is written
-    when it is filed.
+    opens the ordinary report flow with the trip on it, the map framed on
+    the trip's line (``data-trip-bounds``) for the pin to be placed. Each
+    is written when it is filed.
   * GPX: Upload GPX (trips/partials/_trip_upload_form.html), written when
     the file is chosen.
 
@@ -35,6 +36,7 @@ Context:
 <div
     class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-1 pb-2"
     data-trip-notes-body="{{ trip.uuid }}"
+    data-trip-bounds="{{ trip.bounds|join:',' }}"
 >
     <p class="truncate text-sm text-text-2">{{ trip.display_name }} · {{ trip.date|date:"D j M" }}</p>
     <form

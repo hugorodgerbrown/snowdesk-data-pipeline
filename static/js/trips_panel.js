@@ -59,8 +59,11 @@
  *                loses nothing. Submit and Cancel clear the draft; Cancel
  *                discards nothing else, because the observations and the
  *                file were saved when they were added.
- *       + Add observation — the ordinary report form, with the trip on it
- *                (window.pwaReportSheet.openForm({trip})). When that report
+ *       + Add observation — the ordinary report flow, with the trip on it
+ *                (window.pwaReportSheet.openForm({trip, frame, onCancel})):
+ *                the placing step over the trip's line (``frame``, the
+ *                sheet's ``data-trip-bounds``), then the report form;
+ *                cancelling the placing comes back here. When that report
  *                sheet closes, its confirmation read or the form abandoned,
  *                the Trip notes sheet opens again on the same trip, its
  *                draft restored and its list re-read. report.js's
@@ -508,6 +511,19 @@
     return notesSheet.querySelector('[data-trip-notes-text]');
   }
 
+  /**
+   * The open trip's box, [west, south, east, north], off the sheet's body
+   * (``data-trip-bounds``), or null.
+   *
+   * @returns {number[]|null}
+   */
+  function tripFrame() {
+    const body = notesSheet.querySelector('[data-trip-bounds]');
+    const raw = body ? body.getAttribute('data-trip-bounds') || '' : '';
+    const box = raw.split(',').map(Number);
+    return box.length === 4 && box.every(Number.isFinite) ? box : null;
+  }
+
   /** Put the kept draft back in the Notes box, once the body has loaded. */
   function restoreDraft() {
     const box = notesBox();
@@ -576,10 +592,21 @@
       const trip = notesTrip;
       const reports = window.pwaReportSheet;
       if (!reports || typeof reports.openForm !== 'function') return;
+      const frame = tripFrame();
       // Deferred, as openNotes is, past the click-outside close.
       setTimeout(function () {
         returnTo = trip;
-        reports.openForm({ trip: trip.uuid });
+        reports.openForm({
+          trip: trip.uuid,
+          // The placing step frames the trip's line first, so the pin goes
+          // where it happened.
+          frame: frame,
+          // Cancelled before the pin was placed: back to the notes.
+          onCancel: function () {
+            returnTo = null;
+            openNotes(trip.url, trip.uuid);
+          },
+        });
       }, 0);
       return;
     }

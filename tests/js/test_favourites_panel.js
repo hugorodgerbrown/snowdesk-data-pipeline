@@ -23,6 +23,10 @@
  *     "You have no saved favourites yet." would be a wrong statement about
  *     the user's own data;
  *
+ *   - the add CTA starts the placing step (window.pwaMapHold.place,
+ *     stubbed): no form and no pin until Place pin, then the create form
+ *     at the point with the picker armed on it (Hugo, 25 Nov 2026);
+ *
  *   - SNOW-1479: Saved → Places loads favourites:places (online only, no
  *     cache); since SNOW-1481 it is the sheet's only list. Places' header +
  *     carries data-panel-add like the foot's, so it drops a pin. A followed
@@ -168,8 +172,51 @@ describe('tapping the roundel opens the panel, not the create form', () => {
   });
 });
 
-describe('the add CTA', () => {
-  it('shows the create form and arms the place-picker at the map centre', () => {
+describe('the add CTA, through the placing step (Hugo, 25 Nov 2026)', () => {
+  /** A stand-in placing step (static/js/map_hold.js's own tests cover it). */
+  function stubStep() {
+    window.pwaMapHold = { place: vi.fn(() => true), isActive: () => false };
+    return window.pwaMapHold.place;
+  }
+
+  afterEach(() => {
+    delete window.pwaMapHold;
+  });
+
+  it('opens the placing step, with no form, no pin and no fix asked for', () => {
+    const place = stubStep();
+    const fixes = vi.fn();
+    document.addEventListener('snowdesk:locate-request', fixes);
+    btn.click();
+
+    sheet.querySelector('[data-panel-add]').click();
+
+    expect(place).toHaveBeenCalledOnce();
+    expect(sheet.querySelector('#favourite-create-form')).toBeNull();
+    expect(window.PlacePicker.activate).not.toHaveBeenCalled();
+    expect(fixes).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:locate-request', fixes);
+  });
+
+  it('Place pin opens the create form there, the picker armed on it', () => {
+    const place = stubStep();
+    btn.click();
+    sheet.querySelector('[data-panel-add]').click();
+
+    place.mock.calls[0][0].onPlaced(46.3, 7.4);
+
+    const form = sheet.querySelector('#favourite-create-form');
+    expect(form).not.toBeNull();
+    expect(form.querySelector('[name="lat"]').value).toBe('46.3');
+    expect(form.querySelector('[name="lon"]').value).toBe('7.4');
+    const options = window.PlacePicker.activate.mock.calls[0][0];
+    expect(options.recenterTo).toEqual([7.4, 46.3]);
+    expect(options.occludedBy).toBe(sheet);
+    options.onChange(46.35, 7.45);
+    expect(form.querySelector('[name="lat"]').value).toBe('46.35');
+  });
+
+  it('with no placing step on the page, shows the form at the map centre', () => {
     btn.click();
     sheet.querySelector('[data-panel-add]').click();
 

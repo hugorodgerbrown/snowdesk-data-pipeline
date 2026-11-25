@@ -585,6 +585,19 @@ pages redirect into the map's sheets.
 | 7 | On a desktop, right-click the map | The same bar opens at once |
 | 8 | Signed out, hold and press either button | The same sign-in prompt as the star and the binoculars give |
 
+### Scenario 12d: Place a report or a pin in two steps
+
+**Goal**: Verify a report or a pin placed from a panel's + is dropped first and fine-tuned after, and never put at the device's position (Hugo, 25 Nov 2026).
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Signed in and verified, open Saved › Observations and tap + | The map clears to the basemap with no pin on it; a small bar shows **Cancel** and **Place pin**; no location is asked for |
+| 2 | Pan the map, then press **Cancel** | The bar closes and the map goes back to where it was, with its layers; no form opens |
+| 3 | Tap + again, pan to a spot and press **Place pin** | The pin drops in the middle of the map in view and the report form opens on the tiles, with no Move pin row |
+| 4 | With the form open, pan the map a little, tick a tile and press Share | The pin stays still while the map moves; the report is filed where the pin ended up |
+| 5 | Open Saved › Places, tap +, press **Place pin**, pan, then Save | The same bar; the new-pin form opens with the pin dropped, and the pin is saved where the map left it |
+| 6 | From a trip's Trip notes sheet, press **+ Add observation** | The map frames the trip's line first, then shows the same bar |
+
 ### Scenario 13: Delete the account from settings
 
 **Goal**: Verify the "Delete account" control hard-deletes the account.

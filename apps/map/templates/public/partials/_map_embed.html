@@ -2724,6 +2724,11 @@ Optional context:
 <template id="map-hold-bar-template">
     {% include "includes/_map_hold_bar.html" %}
 </template>
+{# The placing step a panel's + starts with: Place pin and Cancel, on the #}
+{# same bar (static/js/map_hold.js, window.pwaMapHold.place).              #}
+<template id="map-place-bar-template">
+    {% include "includes/_map_hold_bar.html" with mode="place" %}
+</template>
 {# map.js's season-timelapse transport, search dropdown and custom-area     #}
 {# framing overlay.                                                          #}
 {#                                                                           #}

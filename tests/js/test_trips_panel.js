@@ -28,7 +28,9 @@
  *     picker; Add trip notes opens the Trip notes sheet on trips:notes; the
  *     Notes draft is kept in sessionStorage by the trip's uuid and put back
  *     on the next open, and Cancel and Submit forget it; + Add observation
- *     opens the report form for the trip, and the report sheet closing
+ *     opens the report flow for the trip, framed on the trip's box
+ *     (data-trip-bounds), cancelling the placing comes back to the notes,
+ *     and the report sheet closing
  *     opens the Trip notes sheet again, its draft restored; a queued report
  *     replaying later (snowdesk:reports-changed) reads the open sheet again,
  *     draft kept, and asks the map to read the trip again, and with the
@@ -360,6 +362,7 @@ describe('Trip notes (SNOW-1563)', () => {
   const notesSheet = document.getElementById('trip-notes-sheet');
   const reportSheet = document.getElementById('report-sheet');
   const BODY = `
+    <div data-trip-notes-body="${UUID}" data-trip-bounds="7.4,46.1,7.5,46.2"></div>
     <form data-trip-notes-form="${UUID}"><textarea data-trip-notes-text>Saved text</textarea></form>
     <button type="button" data-action="trip-notes-add-observation">+ Add observation</button>
     <button type="button" data-action="trip-notes-cancel">Cancel</button>`;
@@ -501,6 +504,39 @@ describe('Trip notes (SNOW-1563)', () => {
     expect(notesSheet.childElementCount).toBe(0);
   });
 
+  it("+ Add observation frames the trip's line for the placing step", async () => {
+    const openForm = vi.fn();
+    window.pwaReportSheet = { openForm: openForm };
+    await openNotes();
+
+    notesSheet.querySelector('[data-action="trip-notes-add-observation"]').click();
+    await settle();
+
+    expect(openForm).toHaveBeenCalledOnce();
+    const options = openForm.mock.calls[0][0];
+    expect(options.trip).toBe(UUID);
+    expect(options.frame).toEqual([7.4, 46.1, 7.5, 46.2]);
+  });
+
+  it('comes back to the notes, draft kept, when the placing is cancelled', async () => {
+    const openForm = vi.fn();
+    window.pwaReportSheet = { openForm: openForm };
+    await openNotes();
+    type('Kept through a cancel');
+    notesSheet.querySelector('[data-action="trip-notes-add-observation"]').click();
+    await settle();
+    window.pwaTripNotes.close();
+    globalThis.htmx.ajax.mockClear();
+
+    openForm.mock.calls[0][0].onCancel();
+    await settle();
+    await settle();
+
+    expect(notesSheet.hidden).toBe(false);
+    expect(globalThis.htmx.ajax.mock.calls.at(-1)[1]).toBe(NOTES_URL);
+    expect(box().value).toBe('Kept through a cancel');
+  });
+
   it('reopens, draft restored, once a report for the trip closes', async () => {
     const openForm = vi.fn(() => {
       reportSheet.hidden = false;
@@ -511,7 +547,7 @@ describe('Trip notes (SNOW-1563)', () => {
 
     notesSheet.querySelector('[data-action="trip-notes-add-observation"]').click();
     await settle();
-    expect(openForm).toHaveBeenCalledWith({ trip: UUID });
+    expect(openForm).toHaveBeenCalledWith(expect.objectContaining({ trip: UUID }));
     window.pwaTripNotes.close();
     document.dispatchEvent(
       new CustomEvent('snowdesk:report-submitted', { detail: { trip: UUID } }),
