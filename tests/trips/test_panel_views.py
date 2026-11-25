@@ -10,7 +10,11 @@ mode:
     order; a participant's row has no menu and links to the trip;
   - rename: 400 without HTMX, 403 for a visitor, 404 for another user's
     trip, and the row re-rendered with the new name;
-  - delete with ``?panel=1``: an empty 200 with no ``HX-Redirect``.
+  - delete with ``?panel=1``: an empty 200 with no ``HX-Redirect``;
+  - SNOW-1562: Plans (upcoming then past) and then Tours (most recent
+    first), each under its heading; a tour's organiser menu is Plan a trip,
+    Share, Edit route, Rename, Delete; a participant's is Plan a trip and,
+    with a live link, Share; a plan's menu is unchanged.
 """
 
 from __future__ import annotations
@@ -137,6 +141,130 @@ class TestTripPanelList:
         client.force_login(UserFactory.create())
         content = client.get(LIST_URL, **_HTMX).content.decode()
         assert 'data-testid="trip-panel-empty"' in content
+
+
+def _items(content: str, uuid: object) -> list[str]:
+    """Return every menu item's words in a row's menu, links included."""
+    menu = re.search(
+        r'<ul\s+id="trip-actions-menu-%s"\s+role="menu".*?</ul>' % uuid, content, re.S
+    )
+    assert menu
+    return [
+        " ".join(re.sub(r"<[^>]+>", " ", item).split())
+        for item in re.findall(
+            r'<(?:a|button)\b[^>]*role="menuitem"[^>]*>(.*?)</(?:a|button)>',
+            menu.group(0),
+            re.S,
+        )
+    ]
+
+
+@pytest.mark.django_db
+class TestTripPanelPlansAndTours:
+    """SNOW-1562: two sections, and a tour's menu."""
+
+    def test_plans_then_tours_each_under_its_heading(self, client: Client) -> None:
+        reader = UserFactory.create()
+        today = timezone.localdate()
+        TripFactory.create(created_by=reader, name="Next week", date=today)
+        TripFactory.create(
+            created_by=reader, name="Last week", date=today - datetime.timedelta(7)
+        )
+        TripFactory.create(
+            created_by=reader,
+            tour=True,
+            name="Old tour",
+            date=today - datetime.timedelta(30),
+        )
+        TripFactory.create(
+            created_by=reader,
+            tour=True,
+            name="New tour",
+            date=today - datetime.timedelta(2),
+        )
+        client.force_login(reader)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        plans_at = content.index('data-testid="trip-panel-section-plans"')
+        tours_at = content.index('data-testid="trip-panel-section-tours"')
+        assert plans_at < tours_at
+        labels = re.findall(
+            r'data-testid="trip-panel-row-label"[^>]*>([^<]*)<', content
+        )
+        assert [label.strip() for label in labels] == [
+            "Next week",
+            "Last week",
+            "New tour",
+            "Old tour",
+        ]
+        assert "text-status-info-text" in content
+        assert "text-status-success-text" in content
+
+    def test_no_tours_no_tours_heading(self, client: Client) -> None:
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+        assert 'data-testid="trip-panel-section-tours"' not in content
+
+    def test_an_organisers_tour_menu(self, client: Client) -> None:
+        tour = TripFactory.create(tour=True, name="Pigne")
+        client.force_login(tour.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _items(content, tour.uuid) == [
+            "Plan a trip",
+            "Share",
+            "Edit route",
+            "Rename",
+            "Delete",
+        ]
+        assert f"/trips/new/?trip={tour.uuid}" in content
+        assert f'href="{reverse("public:map")}?trip={tour.uuid}"' in content
+
+    def test_a_participants_tour_row_is_one_bare_icon(self, client: Client) -> None:
+        """One action, so no "…" menu: Plan a trip as an icon (rule 5)."""
+        tour = TripFactory.create(tour=True, name="Pigne")
+        joiner = UserFactory.create()
+        join_trip(joiner, tour)
+        client.force_login(joiner)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+        row = content.split(f'id="trip-{tour.uuid}"', 1)[1].split("</li>", 1)[0]
+
+        assert f'id="trip-actions-menu-{tour.uuid}"' not in content
+        assert "data-overflow-menu" not in row
+        assert 'role="menuitem"' not in row
+        icon = re.search(r"<a\b[^>]*data-trip-panel-plan[^>]*>", row)
+        assert icon
+        assert f'href="/trips/new/?trip={tour.uuid}"' in icon.group(0)
+        assert 'aria-label="Plan a trip from Pigne"' in icon.group(0)
+        assert "data-row-renameable" not in content
+
+    def test_a_participant_has_no_share_even_with_a_live_link(
+        self, client: Client
+    ) -> None:
+        """As a participant on a plan has none."""
+        tour = TripFactory.create(
+            tour=True,
+            share_token="tok123",
+            share_expires_at=timezone.now() + datetime.timedelta(days=1),
+        )
+        joiner = UserFactory.create()
+        join_trip(joiner, tour)
+        client.force_login(joiner)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert "/trips/s/tok123/" not in content
+        assert f'data-trip-panel-share="{tour.uuid}"' not in content
+
+    def test_a_plans_menu_is_unchanged(self, client: Client) -> None:
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+        assert _items(content, trip.uuid) == ["Share", "Rename", "Delete"]
 
 
 @pytest.mark.django_db

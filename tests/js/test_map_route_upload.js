@@ -10,7 +10,8 @@
  *   - the arrival is consumed: `route_upload` leaves the address bar and
  *     every other parameter stays;
  *   - the route is framed and opened on the rail, as a share link's is;
- *   - the rail's Save posts to routes:upload_claim, not the share claim.
+ *   - the rail's Save posts to routes:upload_claim, not the share claim;
+ *   - a Save answered with a tour (SNOW-1562) opens Saved at Trips.
  *
  * The pure halves (the strip, the URL choice) are
  * tests/js/test_route_upload_core.js's. Booting map.js follows
@@ -275,5 +276,24 @@ describe('the carried-over route on the rail', () => {
       '/routes/partials/share/upload/claim/',
       expect.anything(),
     );
+  });
+});
+
+describe('a Save that made a tour (SNOW-1562)', () => {
+  it('lands the reader on Trips', async () => {
+    const openAt = vi.fn();
+    window.pwaSavedPanel = { openAt };
+    globalThis.fetch.mockImplementation(() => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(EMPTY_FC),
+      text: () => Promise.resolve('<ul data-upload-tour="abc"><li></li></ul>'),
+    }));
+    const button = arrivalOpens[0].options.claim;
+    button.disabled = false;
+
+    button.click();
+
+    await vi.waitFor(() => expect(openAt).toHaveBeenCalledWith('trips'));
+    delete window.pwaSavedPanel;
   });
 });

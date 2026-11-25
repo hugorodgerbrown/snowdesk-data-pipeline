@@ -11,6 +11,9 @@ Covers the trip half of the terrain record:
     trip made from a just-uploaded route sees;
   - ``_worker_sample_trip_slopes``: the write, the one-column save, and a
     trip deleted between the enqueue and the run being an expected race;
+  - ``_walk_and_store`` (SNOW-1562): a walk of a line the tour no longer
+    holds — edited, or the row gone — is dropped, and one of the line as
+    it stands is stored;
   - ``_trip_map_payload``: the two keys the page draws from, each omitted
     entirely rather than nulled for a trip nothing has sampled.
 
@@ -35,6 +38,7 @@ from django.utils import timezone
 from apps.trips.models import Trip
 from apps.trips.services.shares import mint_trip_share
 from apps.trips.services.slope import (
+    _walk_and_store,
     _worker_sample_trip_slopes,
     backfill_trip_slopes_task,
     enqueue_trip_slope_sampling,
@@ -277,6 +281,54 @@ class TestWorkerSampleTripSlopes:
 
         # No exception is the assertion.
         _worker_sample_trip_slopes.func(pk)
+
+    def test_a_walk_of_a_tour_since_edited_is_dropped(self) -> None:
+        """SNOW-1562: an edit during the walk wins; the walk is not stored."""
+        tour = TripFactory.create(tour=True, points=MERIDIAN_TRACK, slope_samples=None)
+        render = tour.track_render
+        edited = [[7.0, 46.005, 1100.0], [7.0, 46.01, 1200.0]]
+        Trip.objects.filter(pk=tour.pk).update(points=edited)
+        with (
+            patch(
+                "apps.routes.services.slope_segments.load_grid", return_value=_grid()
+            ),
+            patch("track.slope_samples.sample_slope", return_value=_known(34.0)),
+        ):
+            # ``tour`` still holds the line as it was when the walk began.
+            outcome = _walk_and_store(tour)
+
+        tour.refresh_from_db()
+        assert outcome == "stale"
+        assert tour.points == edited
+        assert tour.slope_samples is None
+        assert tour.track_render == render
+
+    def test_a_walk_of_the_tour_as_it_stands_is_stored(self) -> None:
+        """SNOW-1562: the line unchanged under the lock, the walk lands."""
+        tour = TripFactory.create(tour=True, points=MERIDIAN_TRACK, slope_samples=None)
+        with (
+            patch(
+                "apps.routes.services.slope_segments.load_grid", return_value=_grid()
+            ),
+            patch("track.slope_samples.sample_slope", return_value=_known(34.0)),
+        ):
+            outcome = _walk_and_store(tour)
+
+        tour.refresh_from_db()
+        assert outcome == "sampled"
+        assert tour.slope_samples is not None
+
+    def test_a_walk_of_a_trip_since_deleted_is_dropped(self) -> None:
+        """No row to compare with is a stale walk, not an error."""
+        trip = TripFactory.create(points=MERIDIAN_TRACK, slope_samples=None)
+        Trip.objects.filter(pk=trip.pk).delete()
+        with (
+            patch(
+                "apps.routes.services.slope_segments.load_grid", return_value=_grid()
+            ),
+            patch("track.slope_samples.sample_slope", return_value=_known(34.0)),
+        ):
+            assert _walk_and_store(trip) == "stale"
 
 
 @pytest.mark.django_db

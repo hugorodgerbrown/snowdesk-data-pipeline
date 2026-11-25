@@ -32,10 +32,17 @@ partial draws the site's one chevron and it points DOWN at rest, so
 ``rotate-90`` turns it to point back the way this link goes. One glyph,
 one source.
 
+A TOUR SAYS WHAT IT IS (SNOW-1562). A tour is a day that was skied, so its
+kind line is "Tour · Sat 14 Mar" in place of the attribution, and the
+recording's Time line ("4h25m total · 2h11m moving") sits under the title.
+
 Context:
     trip            : Trip — read for the title and ``share_is_live``.
     organiser_label : str — how the organiser is named.
     is_organiser    : bool — whether the reader wrote it.
+    tour_eyebrow    : str — a tour's kind line; "" for a plan.
+    tour_time_line  : str — a tour's Time line; "" for a plan or an
+                      untimed tour.
 {% endcomment %}
 {% if request.user.is_authenticated %}
     <a
@@ -47,7 +54,9 @@ Context:
         {% trans "Your trips" %}
     </a>
 {% endif %}
-{% if is_organiser %}
+{% if tour_eyebrow %}
+    {% firstof tour_eyebrow as trip_eyebrow %}
+{% elif is_organiser %}
     {% trans "Your trip" as trip_eyebrow %}
 {% else %}
     {% blocktrans trimmed with name=organiser_label asvar trip_eyebrow %}
@@ -58,6 +67,9 @@ Context:
 {% trans "Untitled trip" as untitled_trip %}
 {% firstof trip.display_name untitled_trip as trip_heading %}
 {% include "includes/_page_title.html" with text=trip_heading class_extra="mb-1" data_testid="trip-heading" %}
+{% if tour_time_line %}
+    <p class="text-summary text-text-2" data-testid="trip-time-line">{{ tour_time_line }}</p>
+{% endif %}
 {% if trip.share_is_live %}
     <p class="text-summary text-text-3" data-testid="trip-share-note">
         {% trans "Shared trip · anyone with the link can save it" %}

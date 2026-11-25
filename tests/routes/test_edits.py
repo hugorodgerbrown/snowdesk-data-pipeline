@@ -40,6 +40,12 @@ readers of an edited route: the GPX export is the kept line and says it
   a trip planned after the edit snapshots it and one planned before keeps
   its own; a share claimed before keeps its copy and one claimed after
   copies the kept line.
+
+edit_recording / restore_recording (SNOW-1562): a tour (a Trip carrying a
+  Route's recorded fields) is cut and restored exactly as its twin route
+  is, its stored duration follows its times, the walk goes to the sampler
+  the caller passes, and editing one tour leaves a second tour made from
+  the same file unchanged.
 """
 
 from __future__ import annotations
@@ -58,16 +64,19 @@ from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.edits import (
     MIN_KEPT_M,
     RouteEditError,
+    edit_recording,
     edit_route,
     is_trimmed,
     kept_window,
+    restore_recording,
     restore_route,
 )
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx
 from apps.routes.services.shares import claim_route_share, create_route_share
+from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
-from tests.factories import RouteFactory, UserFactory
+from tests.factories import RouteFactory, TripFactory, UserFactory
 from track.render import is_current
 from track.terrain_heights import terrain_points
 from track.trim import cut_line, cut_profile, line_length_m
@@ -780,3 +789,87 @@ class TestReadersOfAnEditedRoute:
 
         assert copy.points == route.points
         assert copy.distance_m == route.distance_m
+
+
+def _tour_like(route: Route) -> Trip:
+    """Return a tour holding exactly ``route``'s recorded fields (SNOW-1562)."""
+    return TripFactory.create(
+        tour=True,
+        points=json.loads(json.dumps(route.points)),
+        point_count=route.point_count,
+        distance_m=route.distance_m,
+        ascent_m=route.ascent_m,
+        descent_m=route.descent_m,
+        bounds=route.bounds,
+        timing=json.loads(json.dumps(route.timing)),
+        started_at=route.started_at,
+        finished_at=route.finished_at,
+        source_point_count=route.source_point_count,
+    )
+
+
+class TestTourParity:
+    """SNOW-1562: a tour is edited as its twin route is."""
+
+    _FIELDS = (
+        "points",
+        "point_count",
+        "distance_m",
+        "ascent_m",
+        "descent_m",
+        "bounds",
+        "timing",
+        "started_at",
+        "finished_at",
+        "source_point_count",
+        "original",
+    )
+
+    def test_a_cut_writes_what_the_routes_cut_writes(self) -> None:
+        """Same fields in, same fields out; the duration follows the times."""
+        route = _timed_route()
+        tour = _tour_like(route)
+        walks: list[Any] = []
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+        result = edit_recording(
+            Trip, tour.pk, enqueue_walk=walks.append, side="start", cut_m=300.0
+        )
+
+        route.refresh_from_db()
+        tour.refresh_from_db()
+        for field in self._FIELDS:
+            assert getattr(tour, field) == getattr(route, field), field
+        assert tour.duration == route.duration
+        assert result.route.pk == tour.pk
+        assert [walked.pk for walked in walks] == [tour.pk]
+
+    def test_restore_puts_the_tour_back(self) -> None:
+        """Restore rewrites the original's fields, as the route's does."""
+        route = _timed_route()
+        tour = _tour_like(route)
+        before = [list(point) for point in tour.points]
+        edit_recording(
+            Trip, tour.pk, enqueue_walk=lambda _: None, side="end", cut_m=300.0
+        )
+
+        restore_recording(Trip, tour.pk, enqueue_walk=lambda _: None)
+
+        tour.refresh_from_db()
+        assert tour.points == before
+        assert tour.duration == timedelta(minutes=10)
+
+    def test_editing_one_tour_leaves_its_twin(self) -> None:
+        """Two tours made from one file are two rows: a cut reaches one."""
+        route = _timed_route()
+        first, second = _tour_like(route), _tour_like(route)
+        before = [list(point) for point in second.points]
+
+        edit_recording(
+            Trip, first.pk, enqueue_walk=lambda _: None, side="start", cut_m=300.0
+        )
+
+        second.refresh_from_db()
+        assert second.points == before
+        assert second.original is None

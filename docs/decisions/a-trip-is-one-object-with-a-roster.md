@@ -2,7 +2,7 @@
 name: a-trip-is-one-object-with-a-roster
 description: Trip is one row with a TripParticipant roster, never copied per person; the geometry is a snapshot and the meeting point a per-trip Location
 status: current
-last-reviewed: 2026-10-21
+last-reviewed: 2026-11-25
 ---
 
 # A trip is one object with a roster
@@ -25,6 +25,11 @@ Four rules follow from it, and each is enforced in code:
   never re-read through `Trip.route`. That FK is provenance only.
 - **The meeting point is a `Location` minted for that trip alone**, with no
   name, no kind, and `on_delete=PROTECT`.
+
+Since SNOW-1562 a trip is a **plan** or a **tour**: a tour is a trip with
+`closed_at` set, made from an uploaded GPX with times, its recording copied
+onto it under the same snapshot rule. See
+[a-tour-is-a-closed-trip](a-tour-is-a-closed-trip.md).
 
 ## Why
 

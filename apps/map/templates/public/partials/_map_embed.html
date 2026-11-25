@@ -2931,6 +2931,8 @@ Optional context:
     {# separating it from the generic failure: a user at the cap who is told #}
     {# only "that couldn't be saved" will retry the identical action.        #}
     <span data-string="route-save">{% trans "Save route" %}</span>
+    {# SNOW-1562: the Save on a carried-over track with times, which becomes a tour. #}
+    <span data-string="tour-save">{% trans "Save tour" %}</span>
     <span data-string="route-save-signin">{% trans "Sign in to save this route" %}</span>
     <span
         data-string="route-example-note"
@@ -2939,6 +2941,7 @@ Optional context:
     <span
         data-string="route-save-limit"
     >{% trans "You've reached your saved-route limit. Delete one to save this." %}</span>
+    <span data-string="tour-save-limit">{% trans "You've reached your trips limit. Delete one to save this." %}</span>
 </template>
 {# SNOW-658: the four overlay roundels' shared "…and its overlay is on the #}
 {# map right now" label (static/js/map_roundel_overlay_state.js). ONE       #}

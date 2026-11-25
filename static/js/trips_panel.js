@@ -25,7 +25,11 @@
  *       Delete — an HTMX form with hx-confirm, posting with ?panel=1 so the
  *                answer is an empty 200; the row swaps out and
  *                row_removed.js tells this module to re-read the list.
- *     A participant's row has no menu: its name links to the trip.
+ *     A participant's plan has no menu: its name links to the trip.
+ *   - A TOUR'S ROW (SNOW-1562) leads with Plan a trip (a link to
+ *     trips:new?trip=<uuid>) and, for its organiser, adds Edit route (a link
+ *     to the map on the tour). Both are plain links, so nothing here
+ *     handles them; a participant has no Share, as on a plan.
  *   - THE + IS A ROUTE PICKER (public/partials/_trip_route_picker.html). A
  *     trip is planned from one of the reader's own routes, so opening the
  *     menu reads routes:geojson (owner-scoped: a shared route the reader

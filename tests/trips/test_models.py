@@ -11,7 +11,9 @@ apps.trips.models.Trip:
   for_user() returns trips the user is ON, not trips they created —
     a joined trip is present and an unrelated one is absent;
   upcoming()/past() split on the trip's own date, and a trip dated today
-    counts as upcoming.
+    counts as upcoming;
+  plans()/tours() split on closed_at, tours most recent first, and
+    is_tour is the row-level twin (SNOW-1562).
 
   share_is_live is asserted equivalent to shared(), the pair being the
     Python and SQL statements of one predicate.
@@ -154,6 +156,38 @@ class TestTripUpcomingAndPast:
         old = TripFactory.create(date=datetime.date(2026, 1, 5))
         recent = TripFactory.create(date=datetime.date(2026, 3, 19))
         assert list(Trip.objects.past(today)) == [recent, old]
+
+
+@pytest.mark.django_db
+class TestPlansAndTours:
+    """A tour is a closed trip; a plan is an open one (SNOW-1562)."""
+
+    def test_plans_are_the_open_trips(self) -> None:
+        """closed_at null is a plan, whatever the date."""
+        plan = TripFactory.create()
+        TripFactory.create(tour=True)
+        assert list(Trip.objects.plans()) == [plan]
+
+    def test_tours_are_the_closed_trips_most_recent_first(self) -> None:
+        """A history reads backwards."""
+        TripFactory.create()
+        old = TripFactory.create(tour=True, date=datetime.date(2026, 1, 5))
+        recent = TripFactory.create(tour=True, date=datetime.date(2026, 3, 1))
+        assert list(Trip.objects.tours()) == [recent, old]
+
+    def test_is_tour_matches_tours(self) -> None:
+        """The property and the queryset state one predicate."""
+        plan = TripFactory.create()
+        tour = TripFactory.create(tour=True)
+        assert plan.is_tour is False
+        assert tour.is_tour is True
+        assert {trip.is_tour for trip in Trip.objects.tours()} == {True}
+
+    def test_a_tour_with_no_route_still_names_itself(self) -> None:
+        """A tour has no source route; its own name and day label it."""
+        tour = TripFactory.create(tour=True, name="Pigne")
+        assert tour.route is None
+        assert tour.to_string() == "Pigne — 2026-03-13 10:00"
 
 
 @freeze_time("2026-01-10T09:00:00+00:00")

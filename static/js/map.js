@@ -3986,6 +3986,33 @@
   };
 
   /**
+   * Put an edited tour's route Feature in place of the drawn one (SNOW-1562).
+   *
+   * The cache the panel opens from, and the line's sources, re-installed
+   * from it: the shared drawing's install is guarded on its source, so the
+   * trip's layers are taken down first and drawn again from the new line.
+   *
+   * @param {Object} feature The Feature trips:edit_route answered.
+   */
+  const replaceTripRouteFeature = (feature) => {
+    if (!tripRouteGeojsonCache) return;
+    const next = {
+      ...tripRouteGeojsonCache,
+      features: (tripRouteGeojsonCache.features || []).map(
+        (f) => (f && f.properties && f.properties.kind === 'route' ? feature : f),
+      ),
+    };
+    const style = map.getStyle ? map.getStyle() : null;
+    ((style && style.layers) || []).forEach((layer) => {
+      if (layer.id.startsWith('trip-route')) map.removeLayer(layer.id);
+    });
+    Object.keys((style && style.sources) || {}).forEach((id) => {
+      if (id.startsWith('trip-route') || id === TRIP_MEETING_SOURCE) map.removeSource(id);
+    });
+    installTripRouteLayers(next);
+  };
+
+  /**
    * The trip's route feature, as the trips endpoint sent it, or null.
    *
    * What a tap on the trip's line opens the route panel with (SNOW-1213):
@@ -11204,14 +11231,18 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = ROUTE_CLAIM_CTA_CLASS;
-      button.textContent = MAP_STRINGS['route-save'];
+      // SNOW-1562: a carried-over track with times is saved as a tour.
+      const keys = self.pwaRouteUploadCore
+        ? self.pwaRouteUploadCore.saveStringKeys(props)
+        : { save: 'route-save', limit: 'route-save-limit' };
+      button.textContent = MAP_STRINGS[keys.save];
       button.addEventListener('click', function () {
         // Disabled for the duration: the claim writes a row, and a second
         // tap while the first is in flight would write a second copy.
         button.disabled = true;
         window.pwaShare
           .claim(claimUrl, routeCsrfToken())
-          .then(function () {
+          .then(function (html) {
             window.pwaTelemetry?.emit('map.route.claimed', {});
             // `claimed` for the same reason routes.js's panel claim sets
             // it (SNOW-910): this copy may have beaten the sharer's
@@ -11226,13 +11257,17 @@
             // describes a pending route that no longer exists as such, so
             // it closes; the refetch above redraws it as an owned line.
             window.pwaRouteRail?.close();
+            // SNOW-1562: saved as a tour, so the reader lands on Trips.
+            if (self.pwaRouteUploadCore?.answeredTour(html)) {
+              window.pwaSavedPanel?.openAt('trips');
+            }
           })
           .catch(function (resp) {
             button.disabled = false;
             const status = resp && resp.status;
             button.textContent =
               status === 409
-                ? MAP_STRINGS['route-save-limit']
+                ? MAP_STRINGS[keys.limit]
                 : MAP_STRINGS['route-save-failed'];
           });
       });
@@ -11447,6 +11482,14 @@
     // edit also announces (snowdesk:routes-changed) redraws the layers.
     document.addEventListener('snowdesk:route-edited', (event) => {
       const feature = event.detail && event.detail.feature;
+      // SNOW-1562: a tour's edit answers the trip's route Feature. It
+      // replaces the arrival's cached copy and the line drawn from it, and
+      // the panel reopens on it, as a route's does.
+      if (feature && feature.properties && feature.properties.trip_kind === 'tour') {
+        replaceTripRouteFeature(feature);
+        activateTripRoute();
+        return;
+      }
       const uuid = feature && feature.properties && feature.properties.uuid;
       if (!uuid) return;
       if (routesGeojsonCache && Array.isArray(routesGeojsonCache.features)) {

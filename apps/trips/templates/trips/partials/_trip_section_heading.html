@@ -1,0 +1,22 @@
+{% comment %}
+trips/partials/_trip_section_heading.html — the Plans or the Tours heading
+on the Saved tab's Trips list (SNOW-1562).
+
+The eyebrow's shape (includes/_eyebrow.html: mono, uppercase, wide
+tracking), in the section's own colour so the two kinds read apart at a
+glance: Plans in the info blue, Tours in the success green — a day still
+to come, and one that was skied. Status tokens only, never a raw palette.
+Its own partial rather than ``_eyebrow.html`` with a colour class added,
+because that partial fixes ``text-text-3`` and two text colours on one
+element leave the winner to the stylesheet's order.
+
+Context:
+    kind : str — "plans" or "tours".
+    text : str — the heading's copy, translated by the caller.
+{% endcomment %}
+<h3
+    class="pb-1 pt-2 font-mono text-xs font-medium uppercase tracking-widest {% if kind == 'tours' %}text-status-success-text{% else %}text-status-info-text{% endif %}"
+    data-testid="trip-panel-section-{{ kind }}"
+>
+    {{ text }}
+</h3>

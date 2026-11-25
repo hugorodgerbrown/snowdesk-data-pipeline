@@ -15,6 +15,9 @@
  * use), the rail outliving a sheet opened over it, Delete confirming
  * before it posts, and Share handing on the 3d/ link in 3D (SNOW-1450).
  *
+ * SNOW-1562: a tour, addressed by the URLs its feature carries — its
+ * eyebrow, its menu for the organiser and a participant, and its Share.
+ *
  * The markup below is the hooks of templates/includes/_route_rail.html;
  * tests/public/test_route_rail.py holds the partial itself to them.
  */
@@ -1119,5 +1122,89 @@ describe('Share (SNOW-1450)', () => {
     await vi.waitFor(() => expect(shareOrCopy).toHaveBeenCalled());
 
     expect(shareOrCopy).toHaveBeenCalledWith(LINK);
+  });
+});
+
+describe('a tour (SNOW-1562)', () => {
+  const TOUR = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const ORGANISER_URLS = {
+    terrain: `/trips/${TOUR}/terrain.json`,
+    gpx: `/trips/${TOUR}/tour.gpx`,
+    plan: `/trips/new/?trip=${TOUR}`,
+    share: `/trips/${TOUR}/share/`,
+    edit: `/trips/${TOUR}/edit-route/`,
+    restore: `/trips/${TOUR}/restore-route/`,
+  };
+
+  /**
+   * A tour's route Feature: no uuid, its kind line and its URLs.
+   *
+   * @param {object} urls What the feature's `urls` carries.
+   * @returns {object}
+   */
+  function tour(urls) {
+    return feature({
+      uuid: undefined,
+      kind: 'route',
+      trip_kind: 'tour',
+      tour_label: 'Tour · Fri 13 Mar',
+      urls,
+    });
+  }
+
+  it('names its day in the eyebrow', () => {
+    window.pwaRouteRail.open(tour(ORGANISER_URLS));
+
+    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Tour · Fri 13 Mar');
+  });
+
+  it('offers the organiser Plan a trip and Share, and no Rename or Delete', () => {
+    window.pwaRouteRail.open(tour(ORGANISER_URLS));
+
+    expect(visibleMenuItems()).toEqual(['Centre on route', 'Plan a trip', 'Share']);
+    expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toBe(
+      ORGANISER_URLS.plan,
+    );
+  });
+
+  it('offers a participant Plan a trip alone', () => {
+    const { terrain, gpx, plan } = ORGANISER_URLS;
+    window.pwaRouteRail.open(tour({ terrain, gpx, plan }));
+
+    expect(visibleMenuItems()).toEqual(['Centre on route', 'Plan a trip']);
+  });
+
+  it('reads the URLs when MapLibre hands them back JSON-encoded', () => {
+    window.pwaRouteRail.open(tour(JSON.stringify(ORGANISER_URLS)));
+
+    expect(visibleMenuItems()).toEqual(['Centre on route', 'Plan a trip', 'Share']);
+  });
+
+  it('mints its link from the tour\'s own Share URL', async () => {
+    const createShare = vi.fn(() => Promise.resolve('https://snowdesk.info/trips/s/tok/'));
+    const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
+    vi.stubGlobal('pwaShare', { createShare, shareOrCopy });
+    window.pwaRouteRail.open(tour(ORGANISER_URLS));
+
+    rail.querySelector('[data-route-rail-share]').click();
+    await vi.waitFor(() => expect(shareOrCopy).toHaveBeenCalled());
+
+    expect(createShare).toHaveBeenCalledWith(ORGANISER_URLS.share, 'tok');
+  });
+
+  it('gives a route opened after it its own menu back', () => {
+    window.pwaRouteRail.open(tour({ plan: ORGANISER_URLS.plan }));
+    window.pwaRouteRail.open(feature());
+
+    expect(visibleMenuItems()).toEqual([
+      'Centre on route',
+      'Plan a trip',
+      'Share',
+      'Rename',
+      'Delete',
+    ]);
+    expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toBe(
+      `/trips/new/?route=${UUID}`,
+    );
   });
 });

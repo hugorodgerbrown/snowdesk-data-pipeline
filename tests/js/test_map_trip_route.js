@@ -16,6 +16,9 @@
  *   - THE POINT. The first tap places the point where it landed, as on a
  *     saved route, though the routes overlay is off.
  *
+ * SNOW-1562: an edited tour's answered Feature replaces the drawn line and
+ * reopens the panel on it.
+ *
  * Booting map.js in jsdom follows tests/js/test_map_route_leg_layers.js's
  * pattern — see its header.
  */
@@ -300,5 +303,38 @@ describe('a tap on the trip\'s line', () => {
 
   it('gives the leader line a screen point with the routes overlay off', () => {
     expect(window.pwaRouteCursorMap.point()).not.toBeNull();
+  });
+});
+
+describe('an edited tour (SNOW-1562)', () => {
+  it('redraws the line from the answered Feature and reopens the panel on it', () => {
+    // The real map lists what it holds; the stub's empty style would leave
+    // the old layers up and the install guarded off.
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    rail.reset();
+    const edited = {
+      ...TRIP_FC.features[0],
+      geometry: {
+        type: 'LineString',
+        coordinates: [[7.0, 46.005, 2100], [7.0, 46.01, 1900]],
+      },
+      properties: {
+        ...TRIP_FC.features[0].properties,
+        name: 'Saturday tour, cut',
+        trip_kind: 'tour',
+        edited: true,
+      },
+    };
+
+    document.dispatchEvent(new CustomEvent('snowdesk:route-edited', { detail: { feature: edited } }));
+
+    const drawn = sources.get('trip-route').data.features;
+    expect(drawn.map((f) => f.properties.name)).toEqual(['Saturday tour, cut']);
+    expect(sources.get('trip-meeting').data.features).toHaveLength(1);
+    expect(layers.has('trip-route-meeting')).toBe(true);
+    expect(rail.last().feature.properties.name).toBe('Saturday tour, cut');
   });
 });

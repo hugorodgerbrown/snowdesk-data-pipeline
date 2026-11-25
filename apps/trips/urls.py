@@ -28,6 +28,15 @@ URL structure:
   trips/<uuid>/share/revoke/         POST — null the token
   trips/s/<token>/                   GET  — the public page behind the link
   trips/s/<token>/route.geojson      GET  — the same route, for a link-holder
+  trips/<uuid>/terrain.json          GET  — a tour's terrain rows (SNOW-1562)
+  trips/<uuid>/tour.gpx              GET  — a tour as a .gpx
+  trips/<uuid>/edit-route/           POST — cut a tour's start or end
+  trips/<uuid>/restore-route/        POST — put the tour back
+
+The four SNOW-1562 endpoints are a tour's route panel's, the twins of
+``routes:terrain``, ``routes:gpx``, ``routes:edit`` and ``routes:restore``:
+JSON or a download to a plain ``fetch()``, so outside ``partials/`` as
+those are.
 
 The ``partials/`` prefix marks the HTMX fragment endpoints
 (``@require_htmx``); the pages sit outside it because they are navigations
@@ -135,6 +144,26 @@ urlpatterns = [
         "<uuid:uuid>/route.geojson",
         views.trip_route_geojson,
         name="route_geojson",
+    ),
+    path(
+        "<uuid:uuid>/terrain.json",
+        views.trip_terrain,
+        name="terrain",
+    ),
+    path(
+        "<uuid:uuid>/tour.gpx",
+        views.trip_gpx,
+        name="gpx",
+    ),
+    path(
+        "<uuid:uuid>/edit-route/",
+        views.trip_edit_route,
+        name="edit_route",
+    ),
+    path(
+        "<uuid:uuid>/restore-route/",
+        views.trip_restore_route,
+        name="restore_route",
     ),
     path(
         "what3words/",

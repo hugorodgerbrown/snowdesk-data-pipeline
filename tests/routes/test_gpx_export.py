@@ -7,7 +7,9 @@ can be read straight back in by the project's own parser. A timed route
 (SNOW-751) writes each point's own time and round-trips to the same
 offsets; an untimed one's export is pinned byte for byte. Since SNOW-1536
 an edited route says it was edited and states its source count against
-the points stored at upload rather than the kept part.
+the points stored at upload rather than the kept part. Since SNOW-1562 a
+tour (a Trip carrying a Route's recorded fields) exports as its twin route
+does, named for the trip and described as a tour.
 """
 
 from __future__ import annotations
@@ -23,7 +25,13 @@ from apps.routes.models import Route
 from apps.routes.services.edits import edit_route, restore_route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
-from tests.factories import DRIFTING_TRACK, RouteFactory, drifting_track_record
+from apps.trips.models import Trip
+from tests.factories import (
+    DRIFTING_TRACK,
+    RouteFactory,
+    TripFactory,
+    drifting_track_record,
+)
 from track.trim import line_length_m
 
 pytestmark = pytest.mark.django_db
@@ -347,3 +355,46 @@ class TestBuildGpxForASkiTour:
         parsed = parse_gpx(build_gpx(route).encode("utf-8"))
 
         assert all(point[2] is not None for point in parsed.points)
+
+
+class TestBuildGpxForATour:
+    """SNOW-1562: a tour's export is its twin route's, named for the trip."""
+
+    def _pair(self) -> tuple[Route, Trip]:
+        """Return a timed route and a tour holding the same recording."""
+        route = RouteFactory.create(timed=True, name="Pigne")
+        tour = TripFactory.create(
+            tour=True,
+            name="Pigne",
+            points=route.points,
+            started_at=route.started_at,
+            finished_at=route.finished_at,
+            source_point_count=route.source_point_count,
+        )
+        return route, tour
+
+    def test_the_track_is_the_twin_routes(self) -> None:
+        """Every point and time written is the route's."""
+        route, tour = self._pair()
+        track = build_gpx(route).split("<trk>", 1)[1]
+        assert build_gpx(tour).split("<trk>", 1)[1] == track
+
+    def test_it_is_described_as_a_tour(self) -> None:
+        """The desc names the tour, not a route the reader has not got."""
+        _, tour = self._pair()
+        gpx = build_gpx(tour)
+        assert f"(tour {tour.uuid})" in gpx
+        assert "(route " not in gpx
+
+    def test_round_trips_as_a_timed_track(self) -> None:
+        """A tour downloaded uploads again as a timed track."""
+        _, tour = self._pair()
+        parsed = parse_gpx(build_gpx(tour).encode())
+        assert parsed.started_at == tour.started_at
+
+    def test_the_filename_is_the_trips_name(self) -> None:
+        """Named for the trip, falling back to its route's name."""
+        _, tour = self._pair()
+        assert gpx_filename(tour) == "Pigne.gpx"
+        unnamed = TripFactory.create(tour=True, name="", route_name="Col de Mille")
+        assert gpx_filename(unnamed) == "Col-de-Mille.gpx"

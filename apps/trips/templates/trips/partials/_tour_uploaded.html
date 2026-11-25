@@ -1,0 +1,26 @@
+{% load i18n map_focus %}
+{% comment %}
+trips/partials/_tour_uploaded.html — the answer to an upload that became a
+tour (SNOW-1562).
+
+routes:create answers this, rather than a route row, for a GPX with times:
+what was skied is a tour, listed under Trips, and no Route was written. It
+is the shared UGC row (includes/_ugc_panel_row.html), as the route row is,
+carrying the two things static/js/routes.js reads off an upload's
+response — the bbox as ``data-row-focus`` and one line as
+``data-row-notice`` — and ``data-upload-tour`` on its wrapper, which tells
+routes.js to show the tour's confirmation and point the reader at Trips.
+It is read, never swapped into the page.
+
+Context:
+    trip : Trip — the tour just made.
+{% endcomment %}
+{% with uuid=trip.uuid|stringformat:"s" %}
+    {% focus_target trip.bounds.0 trip.bounds.1 trip.bounds.2 trip.bounds.3 as row_focus_target %}
+    {% blocktrans trimmed with name=trip.display_name asvar row_focus_label %}Zoom to {{ name }}{% endblocktrans %}
+    {% blocktrans trimmed with day=trip.date|date:"D j M" asvar row_meta %}Tour · {{ day }}{% endblocktrans %}
+    {% trans "Saved as a tour under Trips." as row_notice %}
+    <ul data-upload-tour="{{ uuid }}">
+        {% include "includes/_ugc_panel_row.html" with row_id="tour-"|add:uuid label=trip.display_name label_testid="tour-uploaded-label" meta=row_meta notice=row_notice focus_target=row_focus_target focus_label=row_focus_label %}
+    </ul>
+{% endwith %}

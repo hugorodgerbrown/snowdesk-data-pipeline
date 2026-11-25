@@ -6,7 +6,8 @@
  * GPX Explorer: the arrival read and stripped from the query string, and the
  * choice between the share Save and the upload Save. Both are functions of a
  * string and a few URLs, so they are asserted here with no map and no
- * browser (docs/client-side-tests.md).
+ * browser (docs/client-side-tests.md). SNOW-1562 adds the tour answer and
+ * the tour Save's string keys.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -95,5 +96,25 @@ describe('saveUrlsFor', () => {
     expect(core.saveUrlsFor({ token: 'tok' }, none)).toEqual({ claim: null, signin: null });
     expect(core.saveUrlsFor({}, URLS).claim).toBeNull();
     expect(core.saveUrlsFor(null, URLS).claim).toBeNull();
+  });
+});
+
+describe('a carried-over track with times (SNOW-1562)', () => {
+  it('reads the tour answer off the Save\'s body', () => {
+    expect(core.answeredTour('<ul data-upload-tour="abc"><li></li></ul>')).toBe(true);
+    expect(core.answeredTour('<li id="route-abc"></li>')).toBe(false);
+    expect(core.answeredTour(undefined)).toBe(false);
+  });
+
+  it('names the tour Save and its limit for a feature that saves as a tour', () => {
+    expect(core.saveStringKeys({ upload: true, saves_as_tour: true }))
+      .toEqual({ save: 'tour-save', limit: 'tour-save-limit' });
+    expect(core.saveStringKeys({ upload: true, saves_as_tour: 'true' }).save).toBe('tour-save');
+  });
+
+  it('keeps the route Save otherwise', () => {
+    expect(core.saveStringKeys({ upload: true }))
+      .toEqual({ save: 'route-save', limit: 'route-save-limit' });
+    expect(core.saveStringKeys(null).save).toBe('route-save');
   });
 });

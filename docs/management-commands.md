@@ -1,8 +1,8 @@
 ---
 name: management-commands
-description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*
+description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-11-25
 ---
 
 # Management commands
@@ -1480,6 +1480,36 @@ under a lock. Tallies `routes`, `trips`, `tours`, `already_queued` and
 ```bash
 uv run python manage.py rebuild_track_renders            # preview
 uv run python manage.py rebuild_track_renders --commit   # enqueue
+```
+
+### `make_tours` — turn stored routes with times into tours
+
+SNOW-1562. Since that ticket an uploaded GPX with times is a tour (a `Trip`
+with `closed_at` set, under Trips) and never a Route. This moves each
+route uploaded before it, `started_at` set, across: one tour per route
+through `write_tour`, the write `create_tour` makes, carrying the route's
+track, recording, terrain record, edit (`original`) and crossed regions,
+then deletes the route, all in one transaction per row. The tour is a
+copy, not a link to the route
+([why](decisions/a-tour-is-a-closed-trip.md)).
+
+Nothing is asked of an outside host: the terrain record and the named lift
+kinds come across with the row, and a tour whose route was never walked or
+named has the walk and the naming queued, as an upload does. It runs inline
+for that reason — a few inserts per row — and is not `mcp_runnable`.
+
+Skips, and keeps, a route behind a share that can still be claimed (the
+welcome card's example among them) and one with no finish time. The trips
+cap is not enforced: an owner it pushes over `TRIPS_MAX_PER_USER` is
+converted and counted once. Tallies `converted`, `skipped`,
+`over_cap_owners` and `failed`, zeros included; any failure exits
+non-zero and leaves that route in place for the next run. A rerun
+converts nothing new. Run once on each environment after SNOW-1562
+deploys.
+
+```bash
+uv run python manage.py make_tours            # preview
+uv run python manage.py make_tours --commit   # convert
 ```
 
 ### `sync_waffle_switches` — reconcile waffle.Switch rows to the manifest

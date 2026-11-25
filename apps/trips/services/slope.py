@@ -41,6 +41,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from django.db import transaction
 from django_tasks import task
 
 from apps.core.command_tasks import (
@@ -101,11 +102,21 @@ def _worker_sample_trip_slopes(trip_pk: int) -> None:
 def _walk_and_store(trip: Trip) -> str:
     """Walk one trip's snapshot and store it; both workers' shared body.
 
+    SNOW-1562: A TOUR'S LINE MAY HAVE MOVED DURING THE WALK. Its organiser
+    can remove its start or its end (``apps.trips.services.tours``), and a
+    walk takes seconds to minutes, so an edit, an Undo or a Restore can
+    land while one is under way. So, as
+    ``apps.routes.services.slope_segments._walk_and_store`` does for a
+    route, the row is locked and its points read again before the write,
+    and a walk of points that are no longer the row's is dropped: the edit
+    enqueued a walk of its own line.
+
     Args:
         trip: The trip, loaded.
 
     Returns:
-        ``"sampled"``, or ``"unanswered"`` when the walk learned nothing.
+        ``"sampled"``, ``"unanswered"`` when the walk learned nothing, or
+        ``"stale"`` when the trip's line changed while it was walked.
 
     """
     samples = build_slope_samples(trip.points, f"trip pk={trip.pk}")
@@ -114,8 +125,24 @@ def _walk_and_store(trip: Trip) -> str:
         # run that learned nothing leaves true.
         return "unanswered"
 
-    # SNOW-1309: the record and its render, written together.
-    store_terrain(trip, samples)
+    with transaction.atomic():
+        stored = (
+            Trip.objects.select_for_update()
+            .filter(pk=trip.pk)
+            .values_list("points", flat=True)
+            .first()
+        )
+        # The walk read the geometry alone, so a line whose times were
+        # re-based but which did not move keeps its walk.
+        if stored is None or not same_geometry(stored, trip.points):
+            logger.info(
+                "trip pk=%s changed or went while its terrain was walked; "
+                "the walk is dropped",
+                trip.pk,
+            )
+            return "stale"
+        # SNOW-1309: the record and its render, written together.
+        store_terrain(trip, samples)
     logger.info(
         "trip slopes sampled: pk=%s uuid=%s segments=%d unknown=%d",
         trip.pk,
@@ -181,7 +208,7 @@ def backfill_trip_slopes_task(
         unsurveyed: Fill in a partly unsurveyed record too.
 
     Returns:
-        ``"copied"``, ``"sampled"`` or ``"unanswered"``, kept on the task
+        ``"copied"``, ``"sampled"``, ``"unanswered"`` or ``"stale"``, kept on the task
         result, or None when the trip no longer needed filling in or it
         needed a walk while the tile origin's breaker was open.
 

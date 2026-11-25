@@ -86,7 +86,10 @@ logger = logging.getLogger(__name__)
 
 
 class Tracked(Protocol):
-    """What the builder reads off a Route, a Trip or a draft Route."""
+    """What the builder reads off a Route, a Trip or a draft Route.
+
+    ``Recording`` below adds what the recording services read (SNOW-1562).
+    """
 
     pk: Any
     points: Any
@@ -94,6 +97,47 @@ class Tracked(Protocol):
     ascent_m: Any
     descent_m: Any
     track_render: dict[str, Any] | None
+
+
+class Recording(Tracked, Protocol):
+    """A Tracked row that may hold a recording: a Route, or a tour (SNOW-1562).
+
+    A tour is a ``Trip`` carrying the recorded fields a Route carries,
+    under the same names, so the services that read a recording — the GPX
+    export, the edit and the lift naming — take either. What differs (a
+    Route's ``source`` and ``source_filename``) is read with a default.
+    """
+
+    uuid: Any
+    name: str
+    timing: dict[str, Any] | None
+    started_at: Any
+    finished_at: Any
+    original: dict[str, Any] | None
+    point_count: int
+    source_point_count: int | None
+    bounds: Any
+    distance_m: float
+    crossed_regions: Any
+
+
+def recording_label(obj: Recording) -> str:
+    """Return a recording's own label: a Route's name or file, a tour's name.
+
+    Args:
+        obj: A Route, or a Trip.
+
+    Returns:
+        The name, the file's name, or a trip's source route's name; "" when
+        it has none.
+
+    """
+    return (
+        obj.name
+        or getattr(obj, "source_filename", "")
+        or getattr(obj, "route_name", "")
+        or ""
+    )
 
 
 def lift_ranges_of(

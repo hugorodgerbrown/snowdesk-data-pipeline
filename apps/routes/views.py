@@ -5,7 +5,8 @@ Five HTMX-only fragment views backing the GPX upload half of SNOW-684 and
 the sharing half of SNOW-764:
 
 - ``route_create`` (POST) — multipart upload of a ``.gpx``; parses it,
-  stores a Route, returns the route-row partial. The uploaded file is read
+  stores a Route, returns the route-row partial. A file with times becomes
+  a tour under Trips instead, and no Route (SNOW-1562). The uploaded file is read
   into memory, parsed and discarded — nothing is written to disk (see
   ``docs/decisions/gpx-uploads-are-parsed-not-stored.md``).
 - ``route_rename`` (POST) — owner-checked rename, returns the updated
@@ -112,6 +113,7 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.http import (
     Http404,
     HttpRequest,
@@ -146,7 +148,7 @@ from apps.routes.services.edits import (
 )
 from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.example import example_share
-from apps.routes.services.gpx import GPXParseError
+from apps.routes.services.gpx import GPXParseError, ParsedRoute, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.map_3d_grant import seat_map_3d_grant
@@ -160,9 +162,10 @@ from apps.routes.services.pending_uploads import (
 )
 from apps.routes.services.routes import (
     RouteLimitReached,
+    TrackImport,
     create_drawn_route,
     delete_route,
-    upload_route,
+    save_parsed_route,
 )
 from apps.routes.services.shares import (
     SHARE_FOLLOW_GROUP,
@@ -185,6 +188,7 @@ from apps.routes.services.ski_tours import (
 )
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
+from apps.trips.services.trips import TripLimitReached, create_tour
 from track.timing_summary import timing_summary
 
 logger = logging.getLogger(__name__)
@@ -419,6 +423,10 @@ def _upload_feature(draft: Route) -> dict[str, Any]:
     )
     for key in _UPLOAD_UNSAVED_KEYS:
         feature["properties"].pop(key, None)
+    # SNOW-1562: a track with times is saved as a tour, so the rail's Save
+    # says so.
+    if draft.started_at is not None:
+        feature["properties"]["saves_as_tour"] = True
     return feature
 
 
@@ -611,6 +619,35 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _tour_created(
+    request: HttpRequest, user: User, parsed: ParsedRoute, source_filename: str
+) -> HttpResponse:
+    """Make a tour from a timed upload and answer its row (SNOW-1562).
+
+    The answer is ``trips/partials/_tour_uploaded.html``: the tour's bbox
+    as ``data-row-focus`` and its line as ``data-row-notice``, the two
+    things static/js/routes.js reads off an upload's response, plus
+    ``data-upload-tour``, which tells it the line went to Trips. At the
+    trips cap it is ``_trip_limit.html`` at 409, as trips:create answers.
+
+    Args:
+        request: The upload request.
+        user: Its signed-in user, the tour's organiser.
+        parsed: The parsed file, with times.
+        source_filename: The file's name, the label when the GPX has none.
+
+    Returns:
+        The tour's row, or the limit at 409.
+
+    """
+    try:
+        trip = create_tour(user, parsed, source_filename=source_filename)
+    except TripLimitReached:
+        logger.info("Tour create blocked: user=%s hit the trips cap", user.pk)
+        return render(request, "trips/partials/_trip_limit.html", {}, status=409)
+    return render(request, "trips/partials/_tour_uploaded.html", {"trip": trip})
+
+
 @require_htmx
 @require_POST
 @ratelimit(key="user", rate="10/m", block=False)
@@ -635,6 +672,11 @@ def route_create(request: HttpRequest) -> HttpResponse:
     is for; note Django's own ``DATA_UPLOAD_MAX_MEMORY_SIZE`` governs the
     request body as a whole and is a separate, larger backstop.
 
+    SNOW-1562: the file is parsed FIRST, because what it holds decides
+    which cap applies. A file with times becomes a tour under Trips
+    (``_tour_created``) and counts against ``settings.TRIPS_MAX_PER_USER``
+    alone; a file without is a route, as it always was.
+
     When the user has reached ``settings.ROUTES_MAX_PER_USER``, renders
     ``_route_limit.html`` at HTTP 409 rather than creating a row — a cap is
     a permanent failure (only deleting a route clears it), so 409 and not
@@ -643,7 +685,8 @@ def route_create(request: HttpRequest) -> HttpResponse:
     Errors:
         400 — non-HTMX request; no file supplied; unparseable GPX.
         403 — anonymous request.
-        409 — the user has reached ``settings.ROUTES_MAX_PER_USER``.
+        409 — the user has reached ``settings.ROUTES_MAX_PER_USER`` (an
+              untimed file) or ``settings.TRIPS_MAX_PER_USER`` (a timed one).
         413 — the upload exceeds ``settings.ROUTE_UPLOAD_MAX_BYTES``.
         429 — rate limit exceeded (> 10 uploads/min per user).
 
@@ -682,9 +725,7 @@ def route_create(request: HttpRequest) -> HttpResponse:
         )
 
     try:
-        route, track_import = upload_route(
-            request.user, upload.read(), source_filename=upload.name or ""
-        )
+        parsed = parse_gpx(upload.read())
     except GPXParseError as exc:
         # The parser's own message is logged, never returned. It carries
         # internals a caller has no use for — expat's line/column detail,
@@ -693,9 +734,21 @@ def route_create(request: HttpRequest) -> HttpResponse:
         # diagnosis lives in the log.
         logger.info("Route upload rejected: user=%s %s", request.user.pk, exc)
         return HttpResponse(_GPX_REJECTED_MESSAGE, status=400)
+
+    # SNOW-1562: a GPX with times is what was skied, so it becomes a TOUR
+    # under Trips and no Route at all. The trips cap is the one it counts
+    # against; the routes cap is never consulted for it.
+    if parsed.started_at is not None:
+        return _tour_created(request, request.user, parsed, upload.name or "")
+
+    try:
+        route = save_parsed_route(
+            request.user, parsed, source_filename=upload.name or ""
+        )
     except RouteLimitReached:
         logger.info("Route create blocked: user=%s hit the cap", request.user.pk)
         return render(request, "routes/partials/_route_limit.html", {}, status=409)
+    track_import = TrackImport(count=parsed.track_count, position=parsed.track_position)
 
     # SNOW-996: say which track of a multi-track file this is. Only here —
     # route_list re-renders the same row with no such context, so the line
@@ -1599,11 +1652,18 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
     most, and the claim reads it from there, so nothing a caller types can
     reach another visitor's.
 
+    SNOW-1562: a track with times is saved as a tour, under Trips, and no
+    Route is written; the answer is then ``trips/partials/_tour_uploaded.html``,
+    the answer route_create gives a timed upload, which static/js/routes.js
+    and map.js read to send the reader to Trips.
+
     Errors:
         400 — non-HTMX request.
         403 — anonymous request.
         404 — the session holds no live pending upload.
-        409 — the user is at ``settings.ROUTES_MAX_PER_USER``.
+        409 — the user is at ``settings.ROUTES_MAX_PER_USER``, or, for a
+            track with times, at ``settings.TRIPS_MAX_PER_USER``
+            (``_trip_limit.html``).
         429 — rate limit exceeded (> 20 saves/min per user).
 
     Args:
@@ -1624,12 +1684,23 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
         )
 
     try:
-        route = claim_pending_upload(request.user, request.session)
+        saved = claim_pending_upload(
+            request.user, request.session, save_tour=create_tour
+        )
     except NoPendingUpload:
         return HttpResponse("Route not found.", status=404)
     except RouteLimitReached:
         logger.info("Upload claim blocked: user=%s hit the cap", request.user.pk)
         return render(request, "routes/partials/_route_limit.html", {}, status=409)
+    except TripLimitReached:
+        logger.info("Upload claim blocked: user=%s hit the trips cap", request.user.pk)
+        return render(request, "trips/partials/_trip_limit.html", {}, status=409)
+
+    # SNOW-1562: a track with times was saved as a tour, under Trips, and
+    # answers as route_create's timed upload does.
+    if not isinstance(saved, Route):
+        return render(request, "trips/partials/_tour_uploaded.html", {"trip": saved})
+    route = saved
 
     # ``sharing_enabled`` for the reason ``route_share_claim`` gives: the
     # map panel is the only surface that posts here.

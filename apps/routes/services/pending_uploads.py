@@ -21,7 +21,10 @@ Four concerns, in the order an entry travels through them:
 - ``draft_pending_route`` — the entry as an UNSAVED Route, so the map layer
   and the panel row are built by the code that builds a saved one.
 - ``claim_pending_upload`` — the Save: one Route on the account, then the
-  entry is dropped.
+  entry is dropped. A track with times is a tour since SNOW-1562, so its
+  Save writes a tour through the writer the caller passes
+  (``apps.trips.services.trips.create_tour``) under the trips cap alone,
+  and no Route.
 
 **Why the session, and why only the parsed track.** It is the pending-share
 precedent (``shares.py``;
@@ -47,6 +50,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -364,7 +368,12 @@ def _take_stored_entry(session: "SessionBase", entry_id: str) -> bool:
     return True
 
 
-def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
+def claim_pending_upload(
+    user: "User",
+    session: "SessionBase",
+    *,
+    save_tour: Callable[..., Any] | None = None,
+) -> Any:
     """Save the session's pending upload to the user's account, once.
 
     The cheap unlocked cap check first, as every route write makes it.
@@ -375,23 +384,39 @@ def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
     after the commit. A Save refused at the cap rolls the take back, so the
     route stays on the map to try again after a delete.
 
+    A TRACK WITH TIMES IS A TOUR (SNOW-1562). Given ``save_tour``, a parsed
+    upload with ``started_at`` set is written by it instead, and the routes
+    cap is never asked. ``save_tour`` is called as ``create_tour`` is —
+    ``(user, parsed, source_filename=…, inside_transaction=…)`` — and takes
+    the entry inside its own transaction, after the trips cap's locked
+    re-check, so a Save refused at that cap leaves the entry as the route
+    path does. Passed in, because this package does not reach into
+    ``apps.trips``.
+
     Args:
         user: The authenticated user saving it.
         session: The request's session.
+        save_tour: The tour writer, ``create_tour``; without it a timed
+            upload is saved as a Route.
 
     Returns:
-        The newly created Route.
+        The newly created Route, or the tour ``save_tour`` returned.
 
     Raises:
         NoPendingUpload: When the session holds no live pending upload, or
             an overlapping Save has already taken it.
         apps.routes.services.routes.RouteLimitReached: When ``user`` is
             already at ``settings.ROUTES_MAX_PER_USER``.
+        apps.trips.services.trips.TripLimitReached: Raised by ``save_tour``
+            for a timed upload when ``user`` is at the trips cap.
 
     """
     upload = pending_upload(session)
     if upload is None:
         raise NoPendingUpload("No pending upload in this session.")
+
+    if save_tour is not None and upload.parsed.started_at is not None:
+        return _claim_as_tour(user, session, upload, save_tour)
 
     _assert_under_cap(user)
     with transaction.atomic():
@@ -404,3 +429,45 @@ def claim_pending_upload(user: "User", session: "SessionBase") -> Route:
     drop_pending_upload(session)
     logger.info("Pending upload saved: user=%s uuid=%s", user.pk, route.uuid)
     return route
+
+
+def _claim_as_tour(
+    user: "User",
+    session: "SessionBase",
+    upload: PendingUpload,
+    save_tour: Callable[..., Any],
+) -> Any:
+    """Save a pending upload with times as a tour (SNOW-1562).
+
+    Args:
+        user: The authenticated user saving it.
+        session: The request's session.
+        upload: The live entry.
+        save_tour: The tour writer, ``create_tour``.
+
+    Returns:
+        The tour.
+
+    Raises:
+        NoPendingUpload: When an overlapping Save took the entry first.
+
+    """
+
+    def take() -> None:
+        """Take the entry inside the tour's transaction, or stop the write."""
+        if not _take_stored_entry(session, upload.entry_id):
+            raise NoPendingUpload("The pending upload was already saved.")
+
+    try:
+        tour = save_tour(
+            user,
+            upload.parsed,
+            source_filename=upload.source_filename,
+            inside_transaction=take,
+        )
+    except NoPendingUpload:
+        drop_pending_upload(session)
+        raise
+    drop_pending_upload(session)
+    logger.info("Pending upload saved as a tour: user=%s uuid=%s", user.pk, tour.uuid)
+    return tour

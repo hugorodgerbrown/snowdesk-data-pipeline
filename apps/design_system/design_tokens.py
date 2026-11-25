@@ -135,6 +135,7 @@ from apps.design_system._component_fixtures import (
     TODAY_CARD_VARIANTS,
     TRIP_PANEL_ROWS_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
+    TRIP_SECTION_HEADING_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
     UGC_PANEL_VARIANTS,
@@ -2612,14 +2613,28 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Trips list",
         description=(
             "The installed phone app's Saved → Trips (SNOW-1479): the "
-            "reader's trips, upcoming soonest first and then past, on the "
-            "shared UGC row. The name links to the trip; an organiser's row "
-            "has the \u2026 menu of Share, Rename and Delete, a participant's "
-            "none."
+            "reader's Plans, upcoming soonest first and then past, then "
+            "their Tours, most recent first (SNOW-1562), on the shared UGC "
+            "row. The name links to the trip; an organiser's plan has the "
+            "\u2026 menu of Share, Rename and Delete, a participant's none; "
+            "a tour's leads with Plan a trip and adds Edit route."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
         variants=TRIP_PANEL_ROWS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-section-heading",
+        label="Trips list section heading",
+        description=(
+            "The Plans and Tours headings on Saved → Trips (SNOW-1562): the "
+            "eyebrow's shape in the section's status colour, Plans in the "
+            "info blue and Tours in the success green."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_section_heading.html",
+        variants=TRIP_SECTION_HEADING_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

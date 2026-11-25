@@ -168,6 +168,25 @@ Context expected:
 <template id="route-failed-row-template">
     {% include "includes/_ugc_panel_row.html" with label=pending_route_label label_testid="route-pending-row-label" meta=failed_route_meta actions_template="public/partials/_route_failed_row_actions.html" only %}
 </template>
+{# SNOW-1562: a file with times became a tour, listed under Trips and not #}
+{# here; this card says so, and its button switches Saved to Trips.        #}
+<template id="route-tour-confirmation-template">
+    <div data-sheet-fit class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto py-4 text-center">
+        <div class="text-4xl text-status-low-text" aria-hidden="true">✓</div>
+        <p class="text-base font-medium text-text-1">{% trans "Tour saved!" %}</p>
+        <p class="text-sm text-text-2">
+            {% trans "Your file has times, so it is a tour of the day you skied. Find it under Trips." %}
+        </p>
+        <button
+            type="button"
+            data-saved-go="trips"
+            data-testid="route-tour-confirmation-trips"
+            class="rounded-tag border border-text-3/30 px-4 py-2 text-sm font-medium text-text-2 transition-colors hover:border-text-2 hover:text-text-1"
+        >
+            {% trans "Open Trips" %}
+        </button>
+    </div>
+</template>
 <template id="route-confirmation-template">
     {# `min-h-0 flex-1 overflow-y-auto` — the sheet is scroll_body=True, so #}
     {# every body rendered into it owns its own scroll region rather than   #}
@@ -252,6 +271,10 @@ Context expected:
         data-string="upload-limit"
     >{% trans "You've reached your saved-route limit. Delete one to upload another." %}</span>
     <span data-string="upload-failed">{% trans "That route couldn't be uploaded. Try again." %}</span>
+    {# SNOW-1562: a file with times becomes a tour, which the trips cap counts. #}
+    <span
+        data-string="upload-trip-limit"
+    >{% trans "That file has times, so it becomes a tour, and you've reached your trip limit. Delete a trip to upload it." %}</span>
     {# SNOW-764: the two outcomes of Share that need words. The other two   #}
     {# deliberately say nothing — a share sheet that opened is on screen    #}
     {# and needs no announcement, and a user who cancelled it declined, so  #}
