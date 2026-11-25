@@ -90,7 +90,10 @@ class TestTourFeature:
 
     def test_lift_ranges_ride_along(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
-        tour.track_render = {**tour.track_render, "lift_ranges": [{"kind": None}]}
+        tour.track_render = {
+            **(tour.track_render or {}),
+            "lift_ranges": [{"kind": None}],
+        }
         tour.save(update_fields=["track_render"])
         client.force_login(tour.created_by)
 
