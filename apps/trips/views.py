@@ -2373,10 +2373,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "date",
         "start_time",
         "created_by_id",
-        # SNOW-1562: the kind, and a participant's Share of a live link.
+        # SNOW-1562: the kind.
         "closed_at",
-        "share_token",
-        "share_expires_at",
     )
     trips = Trip.objects.for_user(request.user).only(*fields)
     plans = trips.plans()

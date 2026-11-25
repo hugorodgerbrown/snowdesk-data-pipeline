@@ -2317,10 +2317,8 @@ def _panel_trip(
         date=datetime.date(2026, 11, day),
         start_time=datetime.time(8, 0),
         viewer_organises=organises,
-        # SNOW-1562: a tour, and a participant's Share of a live link.
+        # SNOW-1562: a tour.
         is_tour=tour,
-        share_is_live=False,
-        share_token=None,
     )
 
 

@@ -16,14 +16,14 @@ keeps the order every row's has, Share, Rename, Delete
 (trips/partials/_trip_row_menu_items.html), through includes/_overflow_menu.html
 as the row's ``actions_template``, which receives this include's context.
 
-A TOUR'S ROW HAS A MENU FOR EVERYONE ON IT (SNOW-1562): Plan a trip and
-Share for a participant, and the organiser's Plan a trip, Share, Edit route,
-Rename and Delete (trips/partials/_trip_row_menu_items.html). Only the
-organiser's is renameable.
+A TOUR'S ROW HAS A MENU FOR EVERYONE ON IT (SNOW-1562): Plan a trip for a
+participant, and the organiser's Plan a trip, Share, Edit route, Rename and
+Delete (trips/partials/_trip_row_menu_items.html). A participant has no
+Share, as on a plan. Only the organiser's is renameable.
 
 Context:
     trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
-           ``start_time``, ``closed_at`` and the share pair loaded, and
+           ``start_time`` and ``closed_at`` loaded, and
            ``viewer_organises`` hung on it by the view: whether the reader
            organised it, which decides the menu.
 {% endcomment %}

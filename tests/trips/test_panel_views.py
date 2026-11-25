@@ -232,12 +232,13 @@ class TestTripPanelPlansAndTours:
         content = client.get(LIST_URL, **_HTMX).content.decode()
         assert _items(content, tour.uuid) == ["Plan a trip"]
 
+        # No Share even with a live link: a participant on a plan has none.
         tour.share_token = "tok123"
         tour.share_expires_at = timezone.now() + datetime.timedelta(days=1)
         tour.save(update_fields=["share_token", "share_expires_at"])
         content = client.get(LIST_URL, **_HTMX).content.decode()
-        assert _items(content, tour.uuid) == ["Plan a trip", "Share"]
-        assert 'data-trip-panel-share-link="/trips/s/tok123/"' in content
+        assert _items(content, tour.uuid) == ["Plan a trip"]
+        assert "/trips/s/tok123/" not in content
         assert "data-row-renameable" not in content
 
     def test_a_plans_menu_is_unchanged(self, client: Client) -> None:

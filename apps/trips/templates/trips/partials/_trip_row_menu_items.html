@@ -23,16 +23,15 @@ interaction principle 4). Destructive last, behind the rule.
     for everyone on it.
 A TOUR'S MENU (SNOW-1562) is the routes row's order with the tour's own
 item where a route's edit sits: Plan a trip → Share → Edit route → Rename
-→ rule → Delete for its organiser, and Plan a trip → Share for a
-participant, the two that need no organiser.
+→ rule → Delete for its organiser, and Plan a trip alone for a
+participant, the one that needs no organiser. A participant has no Share,
+as a participant on a plan has none: minting or rotating the trip's link
+is the organiser's.
 
   * Plan a trip links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan.
   * Edit route opens the map on the tour (``?trip=<uuid>``), whose route
     panel holds the edit, as a route's does.
-  * A participant's Share hands on the tour's live link
-    (``data-trip-panel-share-link``); minting or rotating one is the
-    organiser's, so with no live link there is no Share to offer.
 {% endcomment %}
 {% blocktrans trimmed with name=label asvar plan_aria_label %}Plan a trip from {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar edit_aria_label %}Edit route of {{ name }}{% endblocktrans %}
@@ -56,22 +55,7 @@ participant, the two that need no organiser.
         </a>
     </li>
 {% endif %}
-{% if not trip.viewer_organises %}
-    {% if trip.share_is_live %}
-        <li role="none">
-            <button
-                type="button"
-                role="menuitem"
-                data-trip-panel-share-link="{% url 'trips:share_page' trip.share_token %}"
-                aria-label="{{ share_aria_label }}"
-                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-            >
-                {% include "includes/_icon_share.html" only %}
-                {% trans "Share" %}
-            </button>
-        </li>
-    {% endif %}
-{% else %}
+{% if trip.viewer_organises %}
     <li role="none">
         <button
             type="button"

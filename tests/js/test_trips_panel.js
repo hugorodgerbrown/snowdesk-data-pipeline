@@ -14,8 +14,6 @@
  *   - Share mints the trip's link at the uuid on the control, from the URL
  *     template on the rows container, and only the clipboard and failure
  *     outcomes speak;
- *   - a participant's Share of a tour (SNOW-1562) hands on the live link
- *     the row carries, minting nothing;
  *   - Rename hands row_rename_commit.js the trips:rename template with
  *     ``__UUID__`` in it, and the row's own uuid attribute;
  *   - a Delete that swapped its row out re-reads the list, whose empty state
@@ -187,34 +185,6 @@ describe("an organiser's Share", () => {
 
     expect(window.pwaShare.shareOrCopy).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledWith("That couldn't be shared. Try again.");
-  });
-});
-
-describe("a participant's Share of a tour (SNOW-1562)", () => {
-  it('hands on the live link as it is, minting nothing', async () => {
-    const createShare = vi.fn();
-    const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
-    window.pwaShare = { createShare, shareOrCopy };
-    window.pwaTripsSheet.open();
-    rows().innerHTML = '<button data-trip-panel-share-link="/trips/s/tok123/">Share</button>';
-
-    rows().querySelector('[data-trip-panel-share-link]').click();
-    await settle();
-
-    expect(createShare).not.toHaveBeenCalled();
-    expect(shareOrCopy).toHaveBeenCalledWith(`${window.location.origin}/trips/s/tok123/`);
-  });
-
-  it('says so when the link was copied instead', async () => {
-    const toast = vi.spyOn(window.MapSheet, 'toast');
-    window.pwaShare = { createShare: vi.fn(), shareOrCopy: () => Promise.resolve('copied') };
-    window.pwaTripsSheet.open();
-    rows().innerHTML = '<button data-trip-panel-share-link="/trips/s/tok123/">Share</button>';
-
-    rows().querySelector('[data-trip-panel-share-link]').click();
-    await settle();
-
-    expect(toast).toHaveBeenCalledWith('Link copied.');
   });
 });
 

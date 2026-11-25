@@ -28,9 +28,8 @@
  *     A participant's plan has no menu: its name links to the trip.
  *   - A TOUR'S ROW (SNOW-1562) leads with Plan a trip (a link to
  *     trips:new?trip=<uuid>) and, for its organiser, adds Edit route (a link
- *     to the map on the tour). A participant's Share hands on the tour's
- *     LIVE link as it is (`data-trip-panel-share-link`), minting nothing:
- *     minting or rotating a link is the organiser's.
+ *     to the map on the tour). Both are plain links, so nothing here
+ *     handles them; a participant has no Share, as on a plan.
  *   - THE + IS A ROUTE PICKER (public/partials/_trip_route_picker.html). A
  *     trip is planned from one of the reader's own routes, so opening the
  *     menu reads routes:geojson (owner-scoped: a shared route the reader
@@ -183,24 +182,6 @@
   }
 
   /**
-   * Hand a live link on as it is: a participant's Share of a tour.
-   *
-   * @param {string} path The link, root-relative.
-   */
-  function shareLink(path) {
-    const share = window.pwaShare;
-    if (!path || !share) return;
-    Promise.resolve(share.shareOrCopy(new URL(path, window.location.origin).href))
-      .then(function (/** @type {string} */ outcome) {
-        if (outcome === 'copied') toast(STRINGS['share-copied']);
-        else if (outcome === 'failed') toast(STRINGS['share-failed']);
-      })
-      .catch(function () {
-        toast(STRINGS['share-failed']);
-      });
-  }
-
-  /**
    * A row's Share: mint the link, then hand it to the platform.
    *
    * @param {MouseEvent} event
@@ -208,11 +189,6 @@
    */
   function handleShare(event) {
     const target = /** @type {Element} */ (event.target);
-    const linked = target.closest('[data-trip-panel-share-link]');
-    if (linked) {
-      shareLink(linked.getAttribute('data-trip-panel-share-link') || '');
-      return true;
-    }
     const control = target.closest('[data-trip-panel-share]');
     if (!control) return false;
     const uuid = control.getAttribute('data-trip-panel-share') || '';
