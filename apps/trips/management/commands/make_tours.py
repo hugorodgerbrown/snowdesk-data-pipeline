@@ -35,8 +35,9 @@ in ``over_cap_owners``; they cannot add another trip until they delete one.
   no ``closed_at`` — a plan.
 
 Idempotent: a converted route is gone, so a second run finds only the
-skipped ones. Inline, not on the task runner: it makes no outside call and
-each row is a few inserts, so a run over the whole estate is seconds.
+skipped ones. Inline, not on the task runner (the rule 7 exemption, also
+stated at the loop): it makes no outside call, the estate is a handful of
+rows, and each is one transaction of a few inserts, so a run takes seconds.
 
 Usage:
     # Preview — lists each route and what would happen, writing nothing.
@@ -213,8 +214,20 @@ class Command(RegisteredCommand):
         commit: bool = options["commit"]
         verbosity: int = options["verbosity"]
 
-        candidates = Route.objects.filter(started_at__isnull=False).only(
-            "id", "uuid", "user", "name", "source_filename", *_COPIED_FIELDS
+        # The user rides along for write_tour, and crossed_regions for the
+        # copy, so a row costs no lazy load beyond its own inserts.
+        candidates = (
+            Route.objects.filter(started_at__isnull=False)
+            .select_related("user")
+            .only(
+                "id",
+                "uuid",
+                "user",
+                "name",
+                "source_filename",
+                "crossed_regions",
+                *_COPIED_FIELDS,
+            )
         )
         shared = set(
             RouteShare.objects.active()
@@ -232,6 +245,10 @@ class Command(RegisteredCommand):
         # Owner pk -> trips organised once the run is done. Keys only.
         organised: dict[int, int] = {}
         outcomes = {"converted": 0, "skipped": 0, "failed": 0}
+        # Rule 7 exempt (AGENTS.md, management command design): inline, not
+        # through enqueue_each. It makes no outside call, the estate is a
+        # handful of rows, and each row is one transaction of a few inserts
+        # and a delete, so a whole run takes seconds.
         for route in iterate_rows(
             self,
             candidates,
