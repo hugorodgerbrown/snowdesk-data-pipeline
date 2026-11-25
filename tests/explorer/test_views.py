@@ -164,7 +164,9 @@ class TestLanding:
         assert 'aria-hidden="true"' in backdrop.group(1)
         assert "pointer-events-none" in backdrop.group(1)
         assert "data-explorer-backdrop" in html
-        assert re.search(r"<h1[^>]*>\s*See your ski day on the Alps map\s*</h1>", html)
+        assert re.search(
+            r"<h1[^>]*>\s*See your ski day or tour on the Alps map\s*</h1>", html
+        )
         assert "max-w-md" in html
         assert "Choose a file" in html
 
@@ -177,7 +179,7 @@ class TestLanding:
         )
         assert backdrop is not None
         assert "group-data-[explorer-state=result]:hidden" in backdrop.group(1)
-        heading = html.index("See your ski day on the Alps map")
+        heading = html.index("See your ski day or tour on the Alps map")
         card = html.rindex("shadow-glass", 0, heading)
         tag = html[html.rindex("<", 0, card) : html.index(">", card)]
         assert "group-data-[explorer-state=result]:hidden" in tag
@@ -197,6 +199,39 @@ class TestLanding:
         assert "Alps ski tours" in title
         assert len(title) <= 60
         assert len(description) <= 155
+
+    def test_share_card_is_the_explorers_own(self, explorer: Client) -> None:
+        """og:image and twitter:image are the explorer's card, not the danger map."""
+        html = explorer.get("/").content.decode()
+
+        assert re.search(
+            r'property="og:image" content="[^"]*og-explorer[^"]*\.jpg"', html
+        )
+        assert re.search(
+            r'name="twitter:image" content="[^"]*og-explorer[^"]*\.jpg"', html
+        )
+        assert 'property="og:image:alt"' in html
+        assert "og-default" not in html
+
+    def test_about_section_describes_the_tool(self, explorer: Client) -> None:
+        """Below the fold, crawlable text says what it does and answers the FAQs."""
+        html = explorer.get("/").content.decode()
+        main_end = html.index("</main>")
+        about = html.index('data-testid="explorer-about"')
+
+        assert about > main_end
+        assert "A GPX viewer built for ski days and ski tours" in html
+        assert "How do I get a GPX file from my watch or app?" in html
+        assert "Does it work outside the Alps?" in html
+        assert "Can I edit the route?" in html
+
+    def test_about_section_hides_once_a_file_is_drawn(self, explorer: Client) -> None:
+        """The section is <main>'s sibling and carries the result-state ~ hide."""
+        html = explorer.get("/").content.decode()
+        about = html.index('data-testid="explorer-about"')
+        tag = html[html.rindex("<section", 0, about) : html.index(">", about)]
+
+        assert "[[data-explorer-state=result]~&]:hidden" in tag
 
     def test_canonical_link_ignores_the_query_string(self, explorer: Client) -> None:
         """A link with ?utm_source still declares the bare landing URL."""

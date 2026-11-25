@@ -28,6 +28,10 @@ time the result's "Remove from the route" leaves and the legs it took off
 each end, so a re-post of the file draws, hands over or downloads the
 trimmed day. Start again empties them.
 
+Below the fold, partials/_about.html says in words what the tool does,
+for a reader deciding whether to drop a file and for search, which sees
+nothing of the map. It is hidden once a file is drawn.
+
 SNOW-1555: "No file? Download a day in Verbier" saves the canonical
 lift-served day (``example/verbier-ski-day.gpx``) for the visitor to drop
 here, so the sample teaches the upload rather than skipping it.
@@ -77,8 +81,10 @@ Context:
     <link rel="stylesheet" href="{% static 'css/map_view_controls.css' %}">
 {% endblock extra_head %}
 {% block content %}
+    {# min-h-svh: the drop card keeps the first screen to itself, and the #}
+    {# "about" section below starts under the fold.                        #}
     <main
-        class="group relative flex w-full flex-1 flex-col"
+        class="group relative flex min-h-svh w-full flex-1 flex-col"
         data-explorer
         data-explorer-state="landing"
         data-default-basemap-key="{{ default_basemap_key }}"
@@ -127,7 +133,7 @@ Context:
             {% card padding="p-5" extra="w-full max-w-md shadow-glass group-data-[explorer-state=result]:hidden" %}
             <div>
                 <h1 class="text-xl font-bold leading-tight text-text-1">
-                    {% trans "See your ski day on the Alps map" %}
+                    {% trans "See your ski day or tour on the Alps map" %}
                 </h1>
                 <p class="mt-1.5 text-summary leading-prose text-text-2">
                     {% trans "Lifts, climbs, descents and stops, with your speeds and the slope under every turn." %}
@@ -224,6 +230,7 @@ Context:
             {% endcard %}
         </div>
     </main>
+    {% include "explorer/partials/_about.html" %}
     {% include "trips/partials/_trip_basemaps.html" %}
     {% include "includes/_route_profile_strings.html" %}
     {% include "explorer/_strings.html" %}

@@ -1,0 +1,86 @@
+{% load i18n components %}
+{% comment %}
+templates/explorer/partials/_about.html — what the GPX Explorer does, in words.
+
+The landing page's first screen is a drop zone over a blurred map, which a
+search engine reads as one sentence. This section, below the fold, says
+what the tool does and answers the questions people search for ("how do I
+export a GPX from Strava", "does it work outside the Alps") in crawlable,
+server-rendered text. Every claim in it is one the explorer keeps: the leg
+split (apps/explorer/services/legs.py), the speeds (track/speeds.py), the
+2D/3D winter map (SNOW-1543), the out-of-area flag and the first/last-leg
+trim (SNOW-1560).
+
+It is the landing page's sibling of <main>, so the `~` variant hides it once
+explorer.js sets data-explorer-state="result" on <main>, and Start again,
+which removes the attribute, shows it again.
+
+Context: none.
+{% endcomment %}
+<section
+    class="border-t border-border px-4 py-10 [[data-explorer-state=result]~&]:hidden"
+    aria-labelledby="explorer-about-heading"
+    data-testid="explorer-about"
+>
+    <div class="mx-auto flex w-full max-w-3xl flex-col gap-8">
+        <div class="flex flex-col gap-2">
+            <h2 id="explorer-about-heading" class="text-lg font-semibold leading-tight text-text-1">
+                {% trans "A GPX viewer built for ski days and ski tours" %}
+            </h2>
+            <p class="text-sm leading-prose text-text-2">
+                {% trans "GPX Explorer reads the track from your watch or app and splits it the way you skied it." %}
+            </p>
+        </div>
+        <ul class="grid gap-3 md:grid-cols-3">
+            <li>
+                {% card padding="p-4" extra="h-full" %}
+                <h3 class="text-sm font-semibold text-text-1">{% trans "Lifts, climbs and descents" %}</h3>
+                <p class="mt-1 text-sm leading-prose text-text-2">
+                    {% trans "Every leg of the day is told apart, numbered and timed, with the stops folded in." %}
+                </p>
+                {% endcard %}
+            </li>
+            <li>
+                {% card padding="p-4" extra="h-full" %}
+                <h3 class="text-sm font-semibold text-text-1">{% trans "Speeds that mean something" %}</h3>
+                <p class="mt-1 text-sm leading-prose text-text-2">
+                    {% trans "Climbs in vertical metres per hour, descents in km/h, both over moving time." %}
+                </p>
+                {% endcard %}
+            </li>
+            <li>
+                {% card padding="p-4" extra="h-full" %}
+                <h3 class="text-sm font-semibold text-text-1">{% trans "A winter map of the Alps" %}</h3>
+                <p class="mt-1 text-sm leading-prose text-text-2">
+                    {% trans "Your track on a winter topographic map, with its elevation profile, in 2D or 3D." %}
+                </p>
+                {% endcard %}
+            </li>
+        </ul>
+        <div class="flex flex-col gap-3">
+            <h2 class="text-lg font-semibold leading-tight text-text-1">{% trans "Questions" %}</h2>
+            <dl class="flex flex-col divide-y divide-border">
+                <div class="flex flex-col gap-1 py-3">
+                    <dt class="text-sm font-semibold text-text-1">
+                        {% trans "How do I get a GPX file from my watch or app?" %}
+                    </dt>
+                    <dd class="text-sm leading-prose text-text-2">
+                        {% trans "On Strava's website, open the activity, choose the ⋯ menu, then Export GPX. In Garmin Connect, open the activity, choose the gear menu, then Export to GPX. Most other watch and tracking apps have an export or share option on the activity that saves a .gpx file." %}
+                    </dd>
+                </div>
+                <div class="flex flex-col gap-1 py-3">
+                    <dt class="text-sm font-semibold text-text-1">{% trans "Does it work outside the Alps?" %}</dt>
+                    <dd class="text-sm leading-prose text-text-2">
+                        {% trans "It draws any GPX track, and tells you when the track is outside the Alps, the area the map covers." %}
+                    </dd>
+                </div>
+                <div class="flex flex-col gap-1 py-3">
+                    <dt class="text-sm font-semibold text-text-1">{% trans "Can I edit the route?" %}</dt>
+                    <dd class="text-sm leading-prose text-text-2">
+                        {% trans "You can remove the first or last leg, such as the walk to the lift, and download the trimmed GPX." %}
+                    </dd>
+                </div>
+            </dl>
+        </div>
+    </div>
+</section>

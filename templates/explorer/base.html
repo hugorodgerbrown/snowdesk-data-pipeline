@@ -42,11 +42,17 @@ Context:
         <link rel="icon" type="image/svg+xml" href="{% static SITE_FAVICON %}">
         {% block page_meta %}{% endblock page_meta %}
         <meta property="og:site_name" content="{% trans 'GPX Explorer by Snowdesk' %}">
-        <meta property="og:image" content="{{ SITE_BASE_URL }}{% static 'social/og-default.png' %}">
+        {# The explorer's own card (static/social/README.md), not the main  #}
+        {# site's danger map: a ski day drawn on the winter map.            #}
+        <meta property="og:image" content="{{ SITE_BASE_URL }}{% static 'social/og-explorer.jpg' %}">
         <meta property="og:image:width" content="1200">
         <meta property="og:image:height" content="630">
+        <meta
+            property="og:image:alt"
+            content="{% trans 'A ski day in Verbier drawn on the winter map of the Alps, its lifts, climbs and descents in colour' %}"
+        >
         <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:image" content="{{ SITE_BASE_URL }}{% static 'social/og-default.png' %}">
+        <meta name="twitter:image" content="{{ SITE_BASE_URL }}{% static 'social/og-explorer.jpg' %}">
         <meta name="theme-color" content="{{ PWA_THEME_COLOR }}">
         {% include "includes/_fivebar_tag.html" with domain=explorer_fivebar_domain %}
         {% include "includes/theme_head.html" %}
