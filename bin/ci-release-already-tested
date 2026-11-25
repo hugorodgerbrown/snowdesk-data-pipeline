@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# bin/ci-release-already-tested — tell a CI job whether the commit it is about
+# to test is a merged release whose code `main` has already tested.
+#
+# Merging a release PR (bin/cut-release) puts one commit on `main` that
+# changes `VERSION` and `DEPLOY_STEPS` and nothing else. Its code is the code
+# of the commit before it, which the push run on `main` has already tested in
+# full, and the release PR ran the one test that reads `DEPLOY_STEPS`.
+# Running the suites again only re-proves the same code, and it delays the
+# production deploy, because release-sync.yml waits for these checks.
+#
+# The answer is "tested" only when ALL of these hold, and "not tested" on any
+# doubt, including an API error, so a failure here costs minutes, never a gap:
+#
+#   * the run is a push to `main`;
+#   * the commit has exactly one parent (a squash merge, as release PRs are);
+#   * it changes `VERSION`, and nothing besides `VERSION` and `DEPLOY_STEPS`;
+#   * on the parent commit, the latest check run of every name passed as an
+#     argument concluded `success`. A failed, cancelled, skipped or unfinished
+#     run means "not tested", and the caller runs as normal.
+#
+# A job that is told "tested" skips its work and still reports its check, so
+# the "Release branch" ruleset is satisfied by a check that stands for the
+# parent's green run (docs/deployment.md, "Why the release PR skips the test
+# suites").
+#
+# Usage, from a workflow step with `checks: read` and an `id`:
+#   bin/ci-release-already-tested "Run tests" "Static analysis"
+#
+# Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA and
+# GH_TOKEN, which Actions sets, and writes `tested=true|false` to
+# GITHUB_OUTPUT (stdout when unset).
+
+set -uo pipefail
+
+answer() {
+    echo "release-already-tested -> $1: $2"
+    echo "tested=$1" >>"${GITHUB_OUTPUT:-/dev/stdout}"
+    exit 0
+}
+
+if [[ $# -eq 0 ]]; then
+    echo "Usage: $0 CHECK_NAME [CHECK_NAME ...]" >&2
+    exit 64 # EX_USAGE
+fi
+
+[[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/main ]] ||
+    answer false "not a push to main"
+
+commit="repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}"
+
+parents="$(gh api "$commit" --jq '.parents | length')" ||
+    answer false "could not read the commit"
+[[ "$parents" == 1 ]] || answer false "the commit has ${parents} parents"
+
+files="$(gh api "$commit" --jq '.files[].filename')" ||
+    answer false "could not list the commit's files"
+grep -qx VERSION <<<"$files" || answer false "the commit does not change VERSION"
+if grep -qvxE 'VERSION|DEPLOY_STEPS' <<<"$files"; then
+    answer false "the commit changes more than VERSION and DEPLOY_STEPS"
+fi
+
+parent="$(gh api "$commit" --jq '.parents[0].sha')" ||
+    answer false "could not read the parent"
+
+for name in "$@"; do
+    conclusions="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/commits/${parent}/check-runs" \
+        -f check_name="$name" -f filter=latest \
+        --jq '.check_runs[] | .conclusion // "pending"')" ||
+        answer false "could not read '${name}' on ${parent}"
+    [[ -n "$conclusions" ]] || answer false "'${name}' never ran on ${parent}"
+    if grep -qvx success <<<"$conclusions"; then
+        answer false "'${name}' on ${parent} is not green ($(tr '\n' ' ' <<<"$conclusions"))"
+    fi
+done
+
+answer true "release commit; ${parent} passed: $*"
