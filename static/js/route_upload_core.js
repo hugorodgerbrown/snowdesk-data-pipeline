@@ -112,11 +112,22 @@
   }
 
   /**
+   * The pending feature's one property a Save's copy reads (SNOW-1562).
+   * `saves_as_tour` arrives as `'true'` when MapLibre hands the feature back
+   * with its properties stringified.
+   *
+   * @typedef {Object} PendingSaveProps
+   * @property {boolean|string} [saves_as_tour] The track has times, so its
+   *   Save makes a tour (apps/routes/views.py `_upload_feature`).
+   */
+
+  /**
    * The MAP_STRINGS keys a pending feature's Save reads (SNOW-1562): a
    * carried-over track with times (`saves_as_tour`) is saved as a tour,
    * under the trips cap, and its button and its at-cap line say so.
    *
-   * @param {?Object} props The pending feature's properties.
+   * @param {PendingSaveProps|null|undefined} props The pending feature's
+   *   properties.
    * @returns {{save: string, limit: string}}
    */
   function saveStringKeys(props) {
