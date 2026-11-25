@@ -25,7 +25,7 @@ never implies Snowdesk judges a route safe.
 The map itself is public/map.html. A request to / that carries map query
 parameters never reaches this template — views.home 301s it to /map/.
 {% endcomment %}
-{% load i18n static components %}
+{% load i18n static components site_urls %}
 
 {% block page_meta %}
     {% trans "Snowdesk · Know your line, stay avi-savvy." as page_title %}
@@ -180,6 +180,19 @@ parameters never reaches this template — views.home 301s it to /map/.
                             Switzerland today.
                         {% endblocktrans %}
                     </p>
+                    {# A recorded day, not a plan: the GPX Explorer reads it as lifts, #}
+                    {# climbs and descents (Hugo, 25 Nov 2026). No line where the     #}
+                    {# explorer is not served.                                        #}
+                    {% explorer_url as explorer_href %}
+                    {% if explorer_href %}
+                        <p class="mt-3 text-sm leading-prose text-text-2" data-testid="home-explorer-link">
+                            {% blocktrans trimmed %}
+                                Just want to see a recorded ski day? <a
+                                    href="{{ explorer_href }}"
+                                    class="font-medium text-accent hover:underline">Drop the GPX in GPX Explorer →</a>
+                            {% endblocktrans %}
+                        </p>
+                    {% endif %}
                 </div>
             </section>
 

@@ -13,7 +13,7 @@ from django.urls import reverse, set_urlconf
 from pytest_django.fixtures import Settings
 
 from apps.explorer.middleware import EXPLORER_URLCONF
-from apps.public.templatetags.site_urls import site_url
+from apps.public.templatetags.site_urls import explorer_url, site_url
 
 
 class TestSiteUrl:
@@ -51,3 +51,30 @@ class TestSiteUrl:
         ).render(Context({}))
 
         assert html == reverse("public:today")
+
+
+class TestExplorerUrl:
+    """Where the main site's links to the GPX Explorer point."""
+
+    def test_is_the_explorer_host_on_the_site_scheme(self, settings: Settings) -> None:
+        """With EXPLORER_HOST set it is that host's root, on SITE_BASE_URL's scheme."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        settings.EXPLORER_HOST = " GPX.Snowdesk.Example "
+        settings.EXPLORER_AT_PATH = True
+
+        assert explorer_url() == "https://gpx.snowdesk.example/"
+
+    def test_is_the_gpx_path_where_the_site_serves_it(self, settings: Settings) -> None:
+        """With no host and EXPLORER_AT_PATH on, it is /gpx/ on SITE_BASE_URL."""
+        settings.SITE_BASE_URL = "https://staging.snowdesk.example/"
+        settings.EXPLORER_HOST = ""
+        settings.EXPLORER_AT_PATH = True
+
+        assert explorer_url() == "https://staging.snowdesk.example/gpx/"
+
+    def test_is_empty_where_nothing_serves_it(self, settings: Settings) -> None:
+        """With neither setting there is no explorer to link to."""
+        settings.EXPLORER_HOST = ""
+        settings.EXPLORER_AT_PATH = False
+
+        assert explorer_url() == ""

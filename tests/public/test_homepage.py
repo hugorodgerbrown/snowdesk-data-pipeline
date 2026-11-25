@@ -36,6 +36,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
+from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
 from apps.bulletins.models import Bulletin, RegionDayRating
@@ -100,6 +101,59 @@ class TestHomepage:
         body = client.get(reverse("public:home")).content.decode()
         assert "each avalanche problem names" not in body
         assert "No score and no verdict" in body
+
+
+class TestExplorerLinks:
+    """The links from snowdesk.info to the GPX Explorer (25 Nov 2026)."""
+
+    @pytest.fixture(autouse=True)
+    def _explorer_host(self, settings: Settings) -> None:
+        """Serve the explorer on its own host, as production does."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        settings.EXPLORER_HOST = "gpx.snowdesk.example"
+
+    def test_footer_links_to_the_explorer(self, client: Client) -> None:
+        """The footer names GPX Explorer, after Feedback, before the legal links."""
+        content = client.get("/").content.decode()
+
+        footer = content[content.index('data-testid="site-footer"') :]
+        link = re.search(
+            r"<a [^>]*site-footer-explorer[^>]*>\s*GPX Explorer</a>", footer
+        )
+        assert link is not None
+        assert 'href="https://gpx.snowdesk.example/"' in link.group()
+        assert footer.index(">Feedback<") < link.start()
+        assert link.end() < footer.index(">Terms of Service<")
+
+    def test_routes_card_offers_the_explorer(self, client: Client) -> None:
+        """Under the routes card's copy, one line sends a recorded day there."""
+        content = client.get("/").content.decode()
+
+        line = content[content.index('data-testid="home-explorer-link"') :]
+        line = line[: line.index("</p>")]
+        assert "Just want to see a recorded ski day?" in line
+        assert 'href="https://gpx.snowdesk.example/"' in line
+        assert "Drop the GPX in GPX Explorer" in line
+
+    def test_no_links_where_the_explorer_is_not_served(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """With no explorer to point at, neither link renders."""
+        settings.EXPLORER_HOST = ""
+        settings.EXPLORER_AT_PATH = False
+
+        content = client.get("/").content.decode()
+
+        assert "site-footer-explorer" not in content
+        assert "home-explorer-link" not in content
+
+    def test_help_menu_copy_leaves_it_out(self) -> None:
+        """The "?" menu's legal-only line (without_help) has no explorer link."""
+        html = render_to_string(
+            "public/_site_footer_links.html", {"without_help": True}
+        )
+
+        assert "GPX Explorer" not in html
 
 
 class TestHomepage3dBranding:
