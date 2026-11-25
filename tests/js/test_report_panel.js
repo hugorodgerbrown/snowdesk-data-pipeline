@@ -11,10 +11,16 @@
  * tap back: it started a report, in a sheet marked `data-report-direct`.
  * SNOW-1515 reversed that: the binoculars open Saved › Observations, and
  * the direct form is the hold bar's Report and a region's "Report what you
- * see". tests/js/test_report_location_flow.js still covers the
- * location state machine that CTA starts; this file covers the panel around
- * it, and mirrors tests/js/test_favourites_panel.js, which is the same
- * treatment applied to the other roundel in the same ticket.
+ * see". This file covers the panel, and mirrors
+ * tests/js/test_favourites_panel.js, which is the same treatment applied to
+ * the other roundel in the same ticket.
+ *
+ * PLACE, THEN FINE-TUNE (Hugo, 25 Nov 2026). Every way to start a report by
+ * hand goes through the placing step, window.pwaMapHold.place, stubbed here
+ * (its own behaviour is tests/js/test_map_hold.js's): no fix is ever asked
+ * for, and the form opens placed — MANUAL, ``placed=1`` — at the point
+ * Place pin hands back, with the picker armed on it so a pan still moves
+ * the point. tests/js/test_report_place_flow.js has that flow end to end.
  *
  * SNOW-886 adds the create's own share of the same behaviour: filing a
  * report switches the community-reports layer on and puts the camera on
@@ -133,54 +139,48 @@ beforeEach(() => {
   overlay = { show: vi.fn(), hide: vi.fn(), isEnabled: vi.fn(() => false) };
   window.pwaCommunityReportsOverlay = overlay;
   window.PlacePicker = { activate: vi.fn(), deactivate: vi.fn() };
+  window.pwaMapHold = { place: vi.fn(() => true), isActive: () => false };
 });
 
+/** The onPlaced the last placing step was handed. */
+function lastPlaced() {
+  return window.pwaMapHold.place.mock.calls.at(-1)[0].onPlaced;
+}
+
 afterEach(() => {
-  // `locating` is module-private and one-way until the control answers —
-  // settle any pending fix so a later test is not wedged. Harmless when
-  // nothing is pending: no listener is attached.
-  document.dispatchEvent(
-    new CustomEvent('snowdesk:geolocate', { detail: { lat: 0, lon: 0 } }),
-  );
   delete window.pwaCommunityReportsOverlay;
   delete window.PlacePicker;
+  delete window.pwaMapHold;
   sheet.hidden = true;
   sheet.replaceChildren();
 });
 
-describe('Saved › Observations opens the panel, not the location flow', () => {
+describe('Saved › Observations opens the panel, not the placing step', () => {
   it('opens the sheet on the list body', () => {
     openPanel();
 
     expect(sheet.hidden).toBe(false);
     expect(rows()).not.toBeNull();
-    expect(sheet.textContent).not.toContain('Finding your location');
+    expect(window.pwaMapHold.place).not.toHaveBeenCalled();
   });
 
-  it('asks the map for no fix at all until the CTA is tapped', () => {
+  it('starts the placing step from the add button, and asks for no fix', () => {
     const seen = [];
     const handler = () => seen.push(true);
     document.addEventListener('snowdesk:locate-request', handler);
 
     openPanel();
-    expect(seen).toHaveLength(0);
-
     sheet.querySelector('[data-panel-add]').click();
-    expect(seen).toHaveLength(1);
 
+    expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
+    expect(seen).toHaveLength(0);
     document.removeEventListener('snowdesk:locate-request', handler);
   });
 
   it("starts a report from the app header's + too (SNOW-1479)", () => {
-    const seen = [];
-    const handler = () => seen.push(true);
-    document.addEventListener('snowdesk:locate-request', handler);
-
     openPanel();
     sheet.querySelector('[data-testid="saved-add-roundel"]').click();
-    expect(seen).toHaveLength(1);
-
-    document.removeEventListener('snowdesk:locate-request', handler);
+    expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
   });
 
   it('loads the rows from observations:list, into the rows container', () => {
@@ -488,19 +488,13 @@ describe('framing a report from its row', () => {
 
 
 describe('the binoculars roundel (SNOW-1515)', () => {
-  it('opens Saved › Observations, with no fix asked for and no mark', () => {
-    const seen = [];
-    const handler = () => seen.push(true);
-    document.addEventListener('snowdesk:locate-request', handler);
-
+  it('opens Saved › Observations, with no placing and no mark', () => {
     btn.click();
 
     expect(sheet.hidden).toBe(false);
     expect(rows()).not.toBeNull();
-    expect(seen).toHaveLength(0);
+    expect(window.pwaMapHold.place).not.toHaveBeenCalled();
     expect(sheet.hasAttribute('data-report-direct')).toBe(false);
-    expect(sheet.textContent).not.toContain('Finding your location');
-    document.removeEventListener('snowdesk:locate-request', handler);
   });
 
   it('loads the rows, as Saved › Observations does', () => {
@@ -511,16 +505,10 @@ describe('the binoculars roundel (SNOW-1515)', () => {
   });
 
   it("starts a report from the list's add button", () => {
-    const seen = [];
-    const handler = () => seen.push(true);
-    document.addEventListener('snowdesk:locate-request', handler);
-
     btn.click();
     sheet.querySelector('[data-panel-add]').click();
 
-    expect(seen).toHaveLength(1);
-    expect(sheet.textContent).toContain('Finding your location');
-    document.removeEventListener('snowdesk:locate-request', handler);
+    expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
   });
 
   it('closes on a second tap', async () => {
@@ -532,23 +520,20 @@ describe('the binoculars roundel (SNOW-1515)', () => {
 });
 
 describe('"Report what you see" in a region sheet (SNOW-1291)', () => {
-  it('still opens the form directly, marked not Saved', () => {
-    const seen = [];
-    const handler = () => seen.push(true);
-    document.addEventListener('snowdesk:locate-request', handler);
+  it('places the pin, then opens the form directly, marked not Saved', () => {
     const trigger = document.createElement('button');
     trigger.setAttribute('data-action', 'open-report');
     document.body.appendChild(trigger);
 
     trigger.click();
+    expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
+    expect(sheet.hidden).toBe(true);
+    lastPlaced()(46.1, 7.2);
 
     expect(sheet.hidden).toBe(false);
-    expect(seen).toHaveLength(1);
     expect(rows()).toBeNull();
-    expect(sheet.textContent).toContain('Finding your location');
     expect(sheet.hasAttribute('data-report-direct')).toBe(true);
     trigger.remove();
-    document.removeEventListener('snowdesk:locate-request', handler);
   });
 
   it('leaves the panel unmarked when Saved opens it after', () => {
@@ -704,87 +689,6 @@ describe('filing a report shows it on the map (SNOW-886)', () => {
   });
 });
 
-describe('placing the pin before saying what it was (SNOW-1295)', () => {
-  /** The rendered form's three blocks, in the shape _report_form.html gives them. */
-  function renderForm(source = 'GPS', lat = '46.1', lon = '7.2') {
-    sheet.hidden = false;
-    sheet.innerHTML = `
-      <form id="report-form" action="/partials/report/submit/">
-        <input type="hidden" name="lat" value="${lat}">
-        <input type="hidden" name="lon" value="${lon}">
-        <input type="hidden" name="location_source" value="${source}">
-        <div data-report-where>
-          <span data-report-where-text data-placed-label="Placed where you put the pin.">Using current GPS location</span>
-          <button type="button" data-action="refine-location">Move pin</button>
-        </div>
-        <div data-report-placing hidden><button type="button" data-action="place-done">Done</button></div>
-        <div data-report-what>
-          <input type="checkbox" name="observation_type" value="WHUMPFING" ${lat ? '' : 'disabled'}>
-        </div>
-      </form>`;
-    return {
-      where: sheet.querySelector('[data-report-where]'),
-      placing: sheet.querySelector('[data-report-placing]'),
-      what: sheet.querySelector('[data-report-what]'),
-    };
-  }
-
-  it('Move pin swaps the tiles for the placing row, so the map shows', () => {
-    const { where, placing, what } = renderForm();
-    sheet.querySelector('[data-action="refine-location"]').click();
-
-    expect(placing.hidden).toBe(false);
-    expect(where.hidden).toBe(true);
-    expect(what.hidden).toBe(true);
-    const options = window.PlacePicker.activate.mock.calls[0][0];
-    expect(options.recenterTo).toEqual([7.2, 46.1]);
-    expect(options.occludedBy).toBe(sheet);
-    // A pan from a GPS fix is a refinement of it.
-    options.onChange(46.2, 7.3);
-    expect(sheet.querySelector('input[name="lat"]').value).toBe('46.2');
-    expect(sheet.querySelector('input[name="location_source"]').value).toBe('GPS_REFINED');
-  });
-
-  it('Done brings the tiles back, keeps the coords and gives the map its layers back', () => {
-    const { where, placing, what } = renderForm('MANUAL', '', '');
-    sheet.querySelector('[data-action="refine-location"]').click();
-    window.PlacePicker.activate.mock.calls[0][0].onChange(46.3, 7.4);
-    sheet.querySelector('[data-action="place-done"]').click();
-
-    expect(placing.hidden).toBe(true);
-    expect(where.hidden).toBe(false);
-    expect(what.hidden).toBe(false);
-    expect(window.PlacePicker.deactivate).toHaveBeenCalled();
-    expect(sheet.querySelector('input[name="lat"]').value).toBe('46.3');
-    // A report that never had a fix stays MANUAL, and can now be shared.
-    expect(sheet.querySelector('input[name="location_source"]').value).toBe('MANUAL');
-    expect(sheet.querySelector('input[name="observation_type"]').disabled).toBe(false);
-  });
-
-  it('Done after a move says the point is where the reader put the pin', () => {
-    const { where } = renderForm();
-    sheet.querySelector('[data-action="refine-location"]').click();
-    window.PlacePicker.activate.mock.calls[0][0].onChange(46.2, 7.3);
-    sheet.querySelector('[data-action="place-done"]').click();
-
-    expect(where.querySelector('[data-report-where-text]').textContent).toBe(
-      'Placed where you put the pin.',
-    );
-  });
-
-  it('Done without a move keeps the GPS wording', () => {
-    const { where } = renderForm();
-    sheet.querySelector('[data-action="refine-location"]').click();
-    // The picker's immediate call writes the centre, which is the fix itself.
-    window.PlacePicker.activate.mock.calls[0][0].onChange(46.1, 7.2);
-    sheet.querySelector('[data-action="place-done"]').click();
-
-    expect(where.querySelector('[data-report-where-text]').textContent).toBe(
-      'Using current GPS location',
-    );
-  });
-});
-
 describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
   it('requests the form at the point, MANUAL and placed=1, with lat then lon', () => {
     window.pwaReportSheet.reportAt(46.25, 7.5);
@@ -813,20 +717,42 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
     expect(sheet.hasAttribute('data-report-direct')).toBe(true);
     expect(rows()).toBeNull();
     expect(seen).toHaveLength(0);
-    // Straight to the tiles: no placing row is armed.
-    expect(window.PlacePicker.activate).not.toHaveBeenCalled();
+    expect(window.pwaMapHold.place).not.toHaveBeenCalled();
     document.removeEventListener('snowdesk:locate-request', handler);
   });
 
-  it("the list's add button still sends no placed flag", () => {
+  it('keeps the pin armed on the form, so a pan still moves the point', async () => {
+    globalThis.htmx.ajax.mockImplementationOnce(() => {
+      sheet.innerHTML = `<form id="report-form">
+        <input type="hidden" name="lat" value="46.25"><input type="hidden" name="lon" value="7.5">
+      </form>`;
+      return Promise.resolve();
+    });
+
+    window.pwaReportSheet.reportAt(46.25, 7.5);
+    await settle();
+
+    expect(window.PlacePicker.activate).toHaveBeenCalledOnce();
+    const options = window.PlacePicker.activate.mock.calls[0][0];
+    expect(options.recenterTo).toEqual([7.5, 46.25]);
+    expect(options.occludedBy).toBe(sheet);
+    options.onChange(46.3, 7.55);
+    expect(sheet.querySelector('input[name="lat"]').value).toBe('46.3');
+    expect(sheet.querySelector('input[name="lon"]').value).toBe('7.55');
+  });
+
+  it("the list's add button opens the form placed where the pin went", () => {
     btn.click();
     sheet.querySelector('[data-panel-add]').click();
     globalThis.htmx.ajax.mockClear();
-    document.dispatchEvent(
-      new CustomEvent('snowdesk:geolocate', { detail: { lat: 46.1, lon: 7.2, accuracy: 5 } }),
-    );
-    const url = globalThis.htmx.ajax.mock.calls[0][1];
-    expect(new URL(url, 'http://test').searchParams.has('placed')).toBe(false);
+
+    lastPlaced()(46.1, 7.2);
+
+    const query = new URL(globalThis.htmx.ajax.mock.calls[0][1], 'http://test').searchParams;
+    expect(query.get('placed')).toBe('1');
+    expect(query.get('location_source')).toBe('MANUAL');
+    expect(query.get('lat')).toBe('46.1');
+    expect(query.get('lon')).toBe('7.2');
   });
 
   it('stays on the frozen bridge', () => {
@@ -858,6 +784,7 @@ describe("the binoculars' open state (SNOW-1516)", () => {
     document.body.appendChild(trigger);
 
     trigger.click();
+    lastPlaced()(46.1, 7.2);
     await settle();
 
     expect(sheet.hasAttribute('data-report-direct')).toBe(true);

@@ -32,12 +32,17 @@
  * which on touch screens is occluded by the dragging finger:
  *   1. Tap #favourite-add-btn — opens Saved on Places (static/js/
  *      saved_panel.js, which owns the star's click since SNOW-1481); tap
- *      [data-panel-add] inside it to show the create form (cloned from
+ *      [data-panel-add] inside it to start the placing step (Hugo, 25 Nov
+ *      2026; window.pwaMapHold.place, static/js/map_hold.js): the map
+ *      cleared to the basemap and a bar with Place pin and Cancel, no pin
+ *      yet. Place pin drops the pin in the middle of the map in view, and
+ *      createAt shows the create form there (cloned from
  *      #favourite-create-template, which carries a real {% csrf_token %}
  *      rendered server-side — there is no per-request form-load endpoint
- *      here, unlike report_form_url), seeded from the map's current centre,
- *      and arm PlacePicker.activate() so the fixed centre pin appears and
- *      the form's coords track every pan.
+ *      here, unlike report_form_url) and arms PlacePicker.activate() on it,
+ *      so moving the map under the pin keeps fine-tuning it. A hold on the
+ *      map's Save pin enters at createAt too. The pin is never put at the
+ *      device's position.
  *   2. writeCreateCoords (PlacePicker's onChange) keeps the form's hidden
  *      lat/lon inputs in sync with the map centre.
  *   3. Save is intercepted (SNOW-479) and routed through
@@ -374,24 +379,27 @@
     });
   }
 
-  /** Show the create form seeded from the map centre and arm the place-picker.
+  /** Start a pin: the placing step, then the create form where it went.
+   *
+   * Placing is two operations (Hugo, 25 Nov 2026): drop the pin, then
+   * fine-tune it by moving the map. window.pwaMapHold.place
+   * (static/js/map_hold.js) shows Place pin and Cancel over the cleared
+   * map, with no pin yet; Place pin calls back with the point and the form
+   * opens there through createAt, the picker armed on it. On a page with
+   * no placing step the pin goes in the middle of the map.
+   *
    * @returns {void}
    */
   function startCreateFlow() {
+    const step = window.pwaMapHold;
+    if (step) {
+      step.place({ onPlaced: createAt });
+      return;
+    }
     const map = getMap();
     if (!map) return;
-    // SNOW-475: show the create form immediately, seeded from the map's
-    // current centre, then arm the shared place-picker so the fixed centre
-    // pin appears and writeCreateCoords tracks every pan.
     const centre = map.getCenter();
-    showCreateForm(centre.lat, centre.lng);
-    // occludedBy: the sheet is measured so the pin is lifted clear of it
-    // (SNOW-538) — activate() re-seeds the coords from the pin's real
-    // position, correcting the map-centre seed above.
-    window.PlacePicker?.activate({
-      onChange: writeCreateCoords,
-      occludedBy: sheet,
-    });
+    createAt(centre.lat, centre.lng);
   }
 
   // SNOW-658: "Add a favourite" — what the roundel itself used to do.

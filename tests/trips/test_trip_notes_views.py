@@ -174,6 +174,9 @@ class TestTripNotesSheet:
         assert "Cancel" in html
         assert "Submit" in html
         assert f'hx-post="{_notes_url(plan)}"' in html
+        # The box the placing step frames for + Add observation.
+        bounds = ",".join(str(value) for value in plan.bounds)
+        assert f'data-trip-bounds="{bounds}"' in html
 
 
 class TestTripNotesSubmit:
