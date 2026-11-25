@@ -16,7 +16,9 @@
  *     updates the form's lat/lon;
  *   - Cancel loads nothing and puts the camera back;
  *   - from the Trip notes sheet, openForm({trip, frame}) frames the trip's
- *     box before the step, and carries the trip on the form's GET.
+ *     box before the step, carries the trip on the form's GET, and keeps
+ *     the trip's line drawn (``keepTripLine``) while placing and with the
+ *     form open; a report with no trip clears it away.
  *
  * The fake map is a flat north-up projection, as test_map_hold.js's.
  */
@@ -281,6 +283,35 @@ describe('starting a report', () => {
 });
 
 describe('from the Trip notes sheet', () => {
+  it("keeps the trip's line drawn while placing and once the form is open", async () => {
+    window.PlacementFocus.enter.mockClear();
+    const activate = vi.spyOn(window.PlacePicker, 'activate');
+    window.pwaReportSheet.openForm({ trip: TRIP, frame: [7.4, 46.1, 7.5, 46.2] });
+
+    expect(window.PlacementFocus.enter).toHaveBeenCalledWith({ keepTripLine: true });
+    dropPin();
+    confirm();
+    await settle();
+
+    expect(activate.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const [options] of activate.mock.calls) expect(options.keepTripLine).toBe(true);
+    activate.mockRestore();
+  });
+
+  it("clears the trip's line away for a report with no trip", async () => {
+    window.PlacementFocus.enter.mockClear();
+    const activate = vi.spyOn(window.PlacePicker, 'activate');
+    window.pwaReportSheet.openForm();
+
+    expect(window.PlacementFocus.enter).toHaveBeenCalledWith({ keepTripLine: false });
+    dropPin();
+    confirm();
+    await settle();
+
+    for (const [options] of activate.mock.calls) expect(options.keepTripLine).toBe(false);
+    activate.mockRestore();
+  });
+
   it("frames the trip's line before the placing step, and files for the trip", async () => {
     const frame = [7.4, 46.1, 7.5, 46.2];
     window.pwaMapFocus = {

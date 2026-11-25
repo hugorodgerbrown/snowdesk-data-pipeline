@@ -242,6 +242,8 @@
     window.PlacePicker?.activate({
       recenterTo: recenterTo || undefined,
       occludedBy: sheet,
+      // A report filed for a trip keeps the trip's line drawn under the pin.
+      keepTripLine: !!reportTrip,
       onChange: writeFormCoords,
     });
   }
@@ -881,6 +883,8 @@
         onCancel: opts.onCancel,
         frame: opts.frame || null,
         cta: 'observation',
+        // A trip's observation is placed on the trip's line: keep it drawn.
+        keepTripLine: !!trip,
       });
       return;
     }

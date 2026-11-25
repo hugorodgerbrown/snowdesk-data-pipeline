@@ -73,7 +73,10 @@
  * the pin goes where the reader drops it. ``options.frame`` ([west, south,
  * east, north]) frames that box first, through window.pwaMapFocus.bounds:
  * a trip's line, so a trip's observation is placed where it happened. The
- * camera restored on Cancel is the one before that framing.
+ * camera restored on Cancel is the one before that framing. With
+ * ``options.keepTripLine`` that line stays drawn while everything else is
+ * cleared (PlacementFocus.enter's option, passed on to PlacePicker); the
+ * receiving form keeps it the same way.
  *
  * Loaded from static/js/bundles/map_surfaces.txt after place_picker.js and
  * map_sheet.js, before favourites.js and report.js. The map does not exist
@@ -100,6 +103,7 @@
    *   lat: number|null,
    *   lon: number|null,
    *   cta?: 'observation'|'favourite',
+   *   keepTripLine?: boolean,
    *   onPlaced?: (lat: number, lon: number) => void,
    *   onCancel?: () => void,
    * }} HoldSession
@@ -193,6 +197,7 @@
    *   onCancel?: () => void,
    *   frame?: ?number[],
    *   cta?: 'observation'|'favourite',
+   *   keepTripLine?: boolean,
    * }} options
    * @returns {boolean} Whether the step opened; false with no map, or with
    *   a hold or a placement already under way.
@@ -207,13 +212,14 @@
       lat: null,
       lon: null,
       cta: options.cta === 'favourite' ? 'favourite' : 'observation',
+      keepTripLine: !!options.keepTripLine,
       onPlaced: options.onPlaced,
       onCancel: options.onCancel,
     };
     bar.replaceChildren(placeTemplate.content.cloneNode(true));
     showStage('drop');
     controller.open();
-    window.PlacementFocus?.enter();
+    window.PlacementFocus?.enter({ keepTripLine: session.keepTripLine });
     const frame = options.frame;
     if (Array.isArray(frame) && frame.length === 4) window.pwaMapFocus?.bounds(frame);
     return true;
@@ -244,6 +250,7 @@
     showStage(current.cta || 'observation');
     window.PlacePicker?.activate({
       occludedBy: bar,
+      keepTripLine: current.keepTripLine,
       onChange: function (lat, lon) {
         current.lat = lat;
         current.lon = lon;

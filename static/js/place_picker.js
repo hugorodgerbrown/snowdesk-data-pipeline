@@ -47,7 +47,7 @@
  *
  * Exposes window.PlacePicker with three methods:
  *
- *   activate({ onChange, recenterTo, occludedBy })
+ *   activate({ onChange, recenterTo, occludedBy, keepTripLine })
  *     Clears the map down to the basemap (window.PlacementFocus.enter() —
  *     static/js/map_placement_focus.js), reveals the pin and starts
  *     tracking the coordinate under it. onChange(lat, lon)
@@ -59,6 +59,8 @@
  *     GPS-refine flow so the pin starts on the GPS fix rather than wherever
  *     the map already was. occludedBy (optional element) is the sheet the
  *     pin must stay clear of; omit it and the pin stays at the centre.
+ *     keepTripLine (optional) leaves the trip's line drawn while the rest
+ *     of the map is cleared: an observation placed from a trip's notes.
  *
  *   deactivate()
  *     Hides the pin, stops tracking, and restores every layer the map was
@@ -276,6 +278,9 @@
      *   to move under the pin before the first onChange read.
      * @param {HTMLElement} [options.occludedBy] — the sheet the pin must
      *   stay clear of; without it the pin stays at the map's centre.
+     * @param {boolean} [options.keepTripLine] — leave the trip's line drawn
+     *   (PlacementFocus.enter's option): an observation placed from a
+     *   trip's notes.
      */
     activate: function activate(options) {
       const map = getMap();
@@ -297,7 +302,7 @@
       // Clear the map down to the basemap before anything moves, so the
       // overlays are already gone by the time recenterTo pans — the user
       // never sees the choropleth slide across the screen on its way out.
-      window.PlacementFocus?.enter();
+      window.PlacementFocus?.enter({ keepTripLine: !!(options && options.keepTripLine) });
 
       // Measure and place the pin before recentring: with the padding in
       // place, setCenter puts its coordinate under the pin rather than at
