@@ -367,11 +367,26 @@ interface Window {
   /** SNOW-1485: reportAt opens the report form at a held point. */
   pwaReportSheet: {
     open(): void;
-    /** SNOW-1563: straight to the form, perhaps filed for a trip. */
-    openForm(options?: { trip?: string | null }): void;
+    /** SNOW-1563: start a report, perhaps filed for a trip: the placing
+     *  step (framed on ``frame`` first), then the form. */
+    openForm(options?: {
+      trip?: string | null;
+      frame?: number[] | null;
+      onCancel?: () => void;
+    }): void;
     close(): void;
     isOpen(): boolean;
     reportAt(lat: number, lon: number): void;
+  };
+  /** static/js/map_hold.js — the placing step (Place pin, Cancel) a panel's
+   *  + starts with: place({onPlaced, onCancel, frame}). */
+  pwaMapHold?: {
+    place(options: {
+      onPlaced: (lat: number, lon: number) => void;
+      onCancel?: () => void;
+      frame?: number[] | null;
+    }): boolean;
+    isActive(): boolean;
   };
   /** SNOW-1563: the Trip notes sheet (static/js/trips_panel.js). */
   pwaTripNotes: { open(url: string, uuid: string): void; close(): void; isOpen(): boolean };

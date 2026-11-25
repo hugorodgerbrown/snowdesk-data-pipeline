@@ -2884,7 +2884,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "renders #map-hold-bar empty with this body in a template, and "
             "static/js/map_hold.js clones it on each hold. The buttons are "
             "the panel add button's outlined shape, each with the glyph of "
-            "the roundel it hands over to."
+            "the roundel it hands over to. The same bar is the placing step "
+            "a panel's + starts with (mode=place): Cancel and the primary "
+            "Place pin, over a map cleared to the basemap with no pin yet."
         ),
         kind="components",
         partial="includes/_map_hold_bar.html",

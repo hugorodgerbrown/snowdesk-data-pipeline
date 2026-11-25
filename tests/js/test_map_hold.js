@@ -31,6 +31,14 @@
  *   - a right-click is a hold, and the contextmenu a long touch sends is
  *     not a second one;
  *   - a hold while a pin is already being placed is ignored.
+ *
+ * The placing step (window.pwaMapHold.place, Hugo 25 Nov 2026), on the same
+ * bar: no pin before Place pin and the map cleared down; Place pin arms the
+ * picker clear of the bar and hands the point under the pin to onPlaced,
+ * leaving the camera; Cancel restores the camera and calls onCancel; a
+ * frame is framed first, and Cancel restores the camera from before it; a
+ * hold while the step is open is ignored, and a step while a hold is open
+ * does not start.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +60,12 @@ document.body.innerHTML = `
       <button type="button" data-action="dismiss" aria-label="Close">x</button>
       <button type="button" data-hold-action="save-pin">Save pin</button>
       <button type="button" data-hold-action="report">Report</button>
+    </div>
+  </template>
+  <template id="map-place-bar-template">
+    <div>
+      <button type="button" data-action="dismiss">Cancel</button>
+      <button type="button" data-action="place-pin">Place pin</button>
     </div>
   </template>
   <div id="other-sheet" hidden tabindex="-1" data-overlay></div>
@@ -448,5 +462,88 @@ describe('Save pin and Report hand over the fine-tuned point', () => {
 
     expect(seen).toHaveLength(0);
     document.removeEventListener('click', listener);
+  });
+});
+
+describe('the placing step', () => {
+  const pin = document.getElementById('map-place-pin');
+
+  afterEach(() => {
+    delete window.pwaMapFocus;
+  });
+
+  it('opens the bar over a cleared map with no pin yet', () => {
+    const onPlaced = vi.fn();
+
+    expect(window.pwaMapHold.place({ onPlaced })).toBe(true);
+
+    expect(bar.hidden).toBe(false);
+    expect(bar.querySelector('[data-action="place-pin"]')).not.toBeNull();
+    expect(pin.hidden).toBe(true);
+    expect(window.PlacePicker.isActive()).toBe(false);
+    expect(focus.active).toBe(true);
+    expect(onPlaced).not.toHaveBeenCalled();
+  });
+
+  it('drops the pin with the picker armed and hands the point over', () => {
+    const activate = vi.spyOn(window.PlacePicker, 'activate');
+    const onPlaced = vi.fn();
+    window.pwaMapHold.place({ onPlaced });
+    map.pan(0.5, -0.25);
+
+    bar.querySelector('[data-action="place-pin"]').click();
+
+    expect(activate).toHaveBeenCalledOnce();
+    expect(activate.mock.calls[0][0].occludedBy).toBe(bar);
+    expect(onPlaced).toHaveBeenCalledOnce();
+    expect(onPlaced).toHaveBeenCalledWith(45.75, 7.5);
+    expect(bar.hidden).toBe(true);
+    expect(map.jumpTo).not.toHaveBeenCalled();
+    activate.mockRestore();
+  });
+
+  it('Cancel puts the map back and drops nothing', () => {
+    const onPlaced = vi.fn();
+    const onCancel = vi.fn();
+    window.pwaMapHold.place({ onPlaced, onCancel });
+    map.pan(0.5, -0.25);
+
+    bar.querySelector('[data-action="dismiss"]').click();
+
+    expect(bar.hidden).toBe(true);
+    expect(map.camera.center).toEqual({ lng: 7, lat: 46 });
+    expect(focus.active).toBe(false);
+    expect(pin.hidden).toBe(true);
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onPlaced).not.toHaveBeenCalled();
+  });
+
+  it('frames a box first, and Cancel restores the camera before it', () => {
+    window.pwaMapFocus = {
+      bounds: vi.fn(() => {
+        map.camera.center = { lng: 7.45, lat: 46.15 };
+      }),
+    };
+    window.pwaMapHold.place({ onPlaced: vi.fn(), frame: [7.4, 46.1, 7.5, 46.2] });
+
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.4, 46.1, 7.5, 46.2]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(map.camera.center).toEqual({ lng: 7, lat: 46 });
+  });
+
+  it('ignores a hold while it is open', () => {
+    const activate = vi.spyOn(window.PlacePicker, 'activate');
+    window.pwaMapHold.place({ onPlaced: vi.fn() });
+
+    hold(300, 200);
+
+    expect(activate).not.toHaveBeenCalled();
+    expect(bar.querySelector('[data-hold-action]')).toBeNull();
+    activate.mockRestore();
+  });
+
+  it('does not start while a hold is open', () => {
+    hold(300, 200);
+    expect(window.pwaMapHold.place({ onPlaced: vi.fn() })).toBe(false);
   });
 });
