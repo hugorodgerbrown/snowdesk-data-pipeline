@@ -1,6 +1,6 @@
 ---
 name: a-tour-is-a-closed-trip
-description: Tour vs plan — a tour is a Trip with closed_at set, from a GPX with times; the recording copied on, never a Route; create_tour, make_tours
+description: Tour vs plan — a Trip with closed_at set, from a timed GPX or closed by trip notes; never a Route; create_tour, submit_trip_notes
 status: current
 last-reviewed: 2026-11-25
 ---
@@ -84,3 +84,30 @@ tour" and "when did it end" in one column.
   cap's locked re-check, so a Save refused at the cap keeps it, as a route's
   does. Its Save reads "Save tour", and a saved one lands the reader on
   Trips.
+
+## Closed by trip notes (SNOW-1563)
+
+A plan becomes a tour a second way: **its organiser submits trip notes.**
+From the plan's day onward (judged in Europe/Zurich, as a tour's day is),
+the plan's route panel and its Trips row offer Add trip notes, which opens
+the Trip notes sheet (`trips:notes`). Submit saves `Trip.notes` and sets
+`closed_at` to the moment of the submit, even with nothing written
+(`submit_trip_notes`). A tour's Edit trip notes is the same sheet and
+leaves `closed_at` as it was.
+
+- **Notes are not the description.** `Trip.description` is the organiser's
+  note to the group before the day; `Trip.notes` is how it went.
+- **Upload GPX never closes.** `trips:upload` rewrites the trip's line from
+  a file (`replace_trip_line`): a timed file keeps its times and recording
+  fields, an untimed one clears them, and either way `original` is reset
+  and the slope walk queued again. Closing stays the act of Submit, so a
+  file chosen to check the line does not end the plan by accident.
+- **Observations are linked, not owned.** `FieldObservation.trip` is a
+  nullable `SET_NULL` key, set only when the report was filed from the
+  sheet's + Add observation, and only for a reporter on the trip
+  (`create_observations`). Deleting the trip leaves each an ordinary
+  observation on the map.
+- **Cancel keeps the plan open** and discards only unsaved notes, because
+  observations and an uploaded file are written when they are added. The
+  draft is kept in `sessionStorage` by the trip's uuid while the sheet is
+  away for an observation.
