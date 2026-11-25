@@ -50,12 +50,11 @@ from __future__ import annotations
 
 import datetime
 import logging
-from typing import cast
-from uuid import UUID, uuid4
+from typing import Any, cast
+from uuid import UUID
 
 import waffle
 from django.contrib.auth.models import User
-from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -67,10 +66,14 @@ from django_ratelimit.decorators import ratelimit
 from apps.accounts.models import user_is_verified
 from apps.core.coordinates import parse_coordinates, validate_accuracy_radius_km
 from apps.core.decorators import require_htmx
-from apps.locations.models import Location
 from apps.observations.models import TYPE_FAMILY, FieldObservation
-from apps.observations.services.observations import delete_observation
+from apps.observations.services.observations import (
+    NotOnTrip,
+    create_observations,
+    delete_observation,
+)
 from apps.regions.services.point_match import region_for_point
+from apps.trips.models import Trip
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +181,76 @@ def _parse_observed_at(raw: str | None) -> datetime.datetime | None | object:
     return parsed
 
 
+def _uuid_or_none(raw: str | None) -> UUID | None:
+    """Return ``raw`` as a UUID, or None when absent or malformed.
+
+    Args:
+        raw: The request value.
+
+    Returns:
+        The UUID, or None.
+
+    """
+    if not raw:
+        return None
+    try:
+        return UUID(raw)
+    except ValueError:
+        return None
+
+
+def _trip_from(raw: str | None) -> tuple[Trip | None, HttpResponse | None]:
+    """Read a report's optional ``trip`` uuid (SNOW-1563).
+
+    Whether the reporter is on it is checked at the write
+    (``create_observations``), which answers 403; here only its shape and
+    its existence: a malformed uuid, or one that names no trip, is 400.
+
+    Args:
+        raw: The POSTed value, or None.
+
+    Returns:
+        ``(trip, None)``, ``(None, None)`` when absent, or ``(None,
+        response)`` to answer instead.
+
+    """
+    if not raw:
+        return None, None
+    uuid = _uuid_or_none(raw)
+    trip = Trip.objects.filter(uuid=uuid).first() if uuid is not None else None
+    if trip is None:
+        return None, HttpResponse("A valid trip is required.", status=400)
+    return trip, None
+
+
+def _write_report(
+    user: User, raw_trip: str | None, **report: Any
+) -> HttpResponse | None:
+    """Write one report through ``create_observations``, with its trip.
+
+    SNOW-1563: ``trip`` is the optional uuid a report added from a Trip
+    notes sheet carries. Malformed or unknown is 400; a trip the reporter
+    is not on is 403, which ``create_observations`` decides at the write.
+
+    Args:
+        user: The reporter.
+        raw_trip: The POSTed ``trip``, or None.
+        report: ``create_observations``' keyword arguments.
+
+    Returns:
+        None once written, or the response to answer instead.
+
+    """
+    trip, refusal = _trip_from(raw_trip)
+    if refusal is not None:
+        return refusal
+    try:
+        create_observations(user, trip=trip, **report)
+    except NotOnTrip:
+        return HttpResponse("You are not on that trip.", status=403)
+    return None
+
+
 def _parse_accuracy_radius_km(accuracy_m_str: str | None) -> float | None:
     """Convert an optional ``accuracy_m`` POST value (metres) to kilometres.
 
@@ -221,6 +294,10 @@ def report_form(request: HttpRequest) -> HttpResponse:
     pin the reader has just placed. ``placed`` is True only for that exact
     value, and the template then leaves out the Move pin row.
 
+    SNOW-1563: ``trip`` is the uuid of the trip whose Trip notes sheet the
+    report was opened from. The form carries it as a hidden field, so the
+    queued submission sends it with the rest.
+
     Args:
         request: The incoming HTMX GET request.
 
@@ -257,6 +334,11 @@ def report_form(request: HttpRequest) -> HttpResponse:
 
     placed = request.GET.get("placed") == "1"
 
+    # SNOW-1563: a report added from a Trip notes sheet carries its trip
+    # through the form to the submit, as a hidden field. A value that is
+    # not a uuid is dropped here; the submit checks the rest.
+    trip_uuid = _uuid_or_none(request.GET.get("trip"))
+
     return render(
         request,
         "observations/partials/_report_form.html",
@@ -270,6 +352,7 @@ def report_form(request: HttpRequest) -> HttpResponse:
             "gps_lat": gps_lat,
             "gps_lon": gps_lon,
             "placed": placed,
+            "trip_uuid": trip_uuid,
             "families": _form_families(),
             "submit_url": reverse("observations:report_submit"),
         },
@@ -290,6 +373,8 @@ def report_submit(request: HttpRequest) -> HttpResponse:
       ``OBSERVATION_TYPE.values`` (400 when none, or when any is not
       recognised — the report is rejected whole, never half saved).
     - Rate-limited to 5 submissions per minute per IP (429 on excess).
+    - SNOW-1563: an optional ``trip`` uuid links every row to that trip;
+      malformed or unknown is 400, one the reporter is not on is 403.
 
     On success, creates one row per type — one submission, one Location,
     one ``observed_at`` — and returns ``_report_confirmation.html``.
@@ -363,44 +448,22 @@ def report_submit(request: HttpRequest) -> HttpResponse:
     # Best-effort region resolution — no region-required rejection.
     region = region_for_point(lat, lon)
 
-    # The Location this observation happened at (SNOW-709). Minted per
-    # report rather than matched against an existing one: exact float
-    # equality on a user coordinate is a false economy, and wrongly merging
-    # two reports into one place is worse than an extra row. Locations are
-    # *shared* by curation — an observation pinned to a curated Mont Fort —
-    # not by automatic dedup.
-    #
-    # No elevation: an observation shows no forecast panel, and
-    # resolving one would put an Open-Meteo call on the report path.
-    #
     # _auth_gate above guarantees an authenticated User; cast narrows for mypy.
-    create_kwargs: dict[str, object] = {
-        "user": cast(User, request.user),
-        "region": region,
-        "accuracy_radius_km": accuracy_radius_km,
-        "gps_latitude": gps_lat,
-        "gps_longitude": gps_lon,
-        "location_source": location_source,
-        # One submission and one instant for every row of the report, so the
-        # map and the region panel can put it back together (SNOW-1289).
-        "submission": uuid4(),
-        "observed_at": (
-            observed_at
-            if isinstance(observed_at, datetime.datetime)
-            else timezone.now()
-        ),
-    }
-
-    # The Location and its observation are one write (SNOW-1228): a failed
-    # observation insert must not leave an orphan Location behind, which
-    # Location.objects.active() would then fetch weather for. Nothing in
-    # the block does I/O — the region was resolved above.
-    with transaction.atomic():
-        create_kwargs["location"] = Location.objects.create(latitude=lat, longitude=lon)
-        for observation_type in observation_types:
-            FieldObservation.objects.create(
-                observation_type=observation_type, **create_kwargs
-            )
+    refusal = _write_report(
+        cast(User, request.user),
+        request.POST.get("trip"),
+        location=(lat, lon),
+        # Past the sentinel check, a datetime or None (the model's now).
+        instant=cast(datetime.datetime | None, observed_at),
+        types=observation_types,
+        region=region,
+        accuracy_radius_km=accuracy_radius_km,
+        gps_latitude=gps_lat,
+        gps_longitude=gps_lon,
+        location_source=location_source,
+    )
+    if refusal is not None:
+        return refusal
 
     logger.info(
         "FieldObservation created: user=%s region=%s types=%s source=%s",

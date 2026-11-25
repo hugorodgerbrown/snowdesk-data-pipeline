@@ -1,6 +1,7 @@
 """
-apps/observations/migrations/0013_fieldobservation_trip.py — an observation's
-trip (SNOW-1563).
+apps/observations/migrations/0013_fieldobservation_trip.py — its trip.
+
+SNOW-1563.
 
 ``FieldObservation.trip``, the trip an observation was added to from its
 Trip notes sheet. Nullable, ``SET_NULL``: every existing observation has

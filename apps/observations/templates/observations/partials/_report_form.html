@@ -28,6 +28,8 @@ Context:
     location_source : str — one of GPS, GPS_REFINED, MANUAL.
     gps_lat         : float | None — raw device GPS latitude (None on MANUAL path).
     gps_lon         : float | None — raw device GPS longitude (None on MANUAL path).
+    trip_uuid       : UUID | None — the trip whose Trip notes sheet opened the
+                      report (SNOW-1563), carried as a hidden ``trip`` field.
     placed          : bool — True when the form was opened from a hold on the map
                       (``placed=1``, SNOW-1485). The pin was just placed there,
                       so the Move pin row is left out; × and hold again redoes it.
@@ -60,6 +62,8 @@ Context:
     <input type="hidden" name="location_source" value="{{ location_source }}">
     {% if gps_lat is not None %}<input type="hidden" name="gps_lat" value="{{ gps_lat }}">{% endif %}
     {% if gps_lon is not None %}<input type="hidden" name="gps_lon" value="{{ gps_lon }}">{% endif %}
+    {# SNOW-1563: the trip a report from a Trip notes sheet is added to. #}
+    {% if trip_uuid %}<input type="hidden" name="trip" value="{{ trip_uuid }}">{% endif %}
 
     {% trans "New observation" as report_form_title %}
     {# SNOW-1523: the observation roundel's binoculars, as every roundel's #}

@@ -1,5 +1,10 @@
 """
-apps/observations/services/observations.py — deleting field observations.
+apps/observations/services/observations.py — writing field observations.
+
+``create_observations`` (SNOW-1563) is the report's write, moved out of
+``report_submit``: one row per type, sharing one submission, one Location
+and one instant, and optionally the trip the report was added to from its
+Trip notes sheet, which the reporter must be on.
 
 Provides ``delete_observation_instance`` (one row, already loaded),
 ``delete_observation`` (one of a user's own rows, by uuid) and
@@ -17,19 +22,91 @@ signal.
 
 from __future__ import annotations
 
+import datetime
 import logging
-from typing import TYPE_CHECKING
-from uuid import UUID
+from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
 
 from django.db import transaction
+from django.utils import timezone
 
+from apps.locations.models import Location
 from apps.locations.services.orphans import delete_location_if_orphaned
 from apps.observations.models import FieldObservation
+from apps.trips.models import Trip
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
 logger = logging.getLogger(__name__)
+
+
+class NotOnTrip(Exception):
+    """Raised when a report names a trip its reporter is not on (SNOW-1563)."""
+
+
+def create_observations(
+    user: "User",
+    *,
+    location: tuple[float, float],
+    instant: datetime.datetime | None,
+    types: list[str],
+    trip: Trip | None = None,
+    **fields: Any,
+) -> list[FieldObservation]:
+    """Write one report: one row per type, one Location, one instant.
+
+    The rows share a submission, the ``Location`` minted for the report and
+    ``instant``, so the map and the region panel can put the report back
+    together (SNOW-1289). The Location and its rows are one write
+    (SNOW-1228): a failed insert leaves no orphan Location behind. Nothing
+    in the block does I/O; the caller resolves the region first.
+
+    The Location is minted per report rather than matched (SNOW-709): exact
+    float equality on a user coordinate is a false economy, and wrongly
+    merging two reports into one place is worse than an extra row. It has
+    no elevation: an observation shows no forecast panel, and resolving one
+    would put an Open-Meteo call on the report path.
+
+    SNOW-1563: ``trip`` links every row to the trip whose Trip notes sheet
+    the report was added from. The reporter must be on it, checked here at
+    the write rather than trusted from the caller.
+
+    Args:
+        user: The reporter.
+        location: The report's ``(latitude, longitude)``.
+        instant: When it was observed; now when None.
+        types: ``OBSERVATION_TYPE`` values, already validated, one row each.
+        trip: The trip it was added to, or None.
+        fields: The rest of each row, as ``FieldObservation`` takes them
+            (``region``, ``location_source``, the GPS fix, the accuracy).
+
+    Returns:
+        The rows, in ``types``' order.
+
+    Raises:
+        NotOnTrip: When ``trip`` is given and ``user`` is not on it.
+
+    """
+    if trip is not None and not Trip.objects.for_user(user).filter(pk=trip.pk).exists():
+        raise NotOnTrip(f"User {user.pk} is not on trip {trip.uuid}.")
+    submission = uuid4()
+    stamp = instant if instant is not None else timezone.now()
+    latitude, longitude = location
+    with transaction.atomic():
+        place = Location.objects.create(latitude=latitude, longitude=longitude)
+        return [
+            FieldObservation.objects.create(
+                user=user,
+                location=place,
+                observed_at=stamp,
+                submission=submission,
+                observation_type=observation_type,
+                trip=trip,
+                **fields,
+            )
+            for observation_type in types
+        ]
 
 
 def delete_observation_instance(observation: FieldObservation) -> None:

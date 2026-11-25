@@ -1,10 +1,15 @@
 """
-tests/observations/services/test_observations.py — the observation delete service.
+tests/observations/services/test_observations.py — the observation services.
 
 Covers ``delete_observation_instance``, ``delete_observation`` and
 ``delete_observations_for_user``: each removes the report and erases the
 anonymous ``Location`` it minted, except where that location is curated or
 still referenced, and the two halves commit together (SNOW-1170).
+
+``create_observations`` (SNOW-1563): one row per type sharing one
+submission, Location and instant; with no trip or with one the reporter is
+on, every row is linked; a reporter not on the trip raises and nothing is
+written.
 """
 
 from __future__ import annotations
@@ -18,10 +23,13 @@ import pytest
 from apps.locations.models import Location
 from apps.observations.models import FieldObservation
 from apps.observations.services.observations import (
+    NotOnTrip,
+    create_observations,
     delete_observation,
     delete_observation_instance,
     delete_observations_for_user,
 )
+from apps.trips.models import TripParticipant
 from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
@@ -167,3 +175,57 @@ class TestDeletionIsAllOrNothing:
 
         assert FieldObservation.objects.filter(pk=observation_pk).exists()
         assert Location.objects.filter(pk=location_pk).exists()
+
+
+_TYPES = ["WHUMPFING", "WIND_SLAB", "POWDER"]
+
+
+def _write(user: Any, **kwargs: Any) -> list[FieldObservation]:
+    """Write one three-type report at a fixed place."""
+    return create_observations(
+        user,
+        location=(46.1, 7.1),
+        instant=None,
+        types=_TYPES,
+        location_source=FieldObservation.LOCATION_SOURCE.GPS,
+        **kwargs,
+    )
+
+
+@pytest.mark.django_db
+class TestCreateObservations:
+    """SNOW-1563: the report's write, with an optional trip."""
+
+    def test_one_submission_location_and_instant(self) -> None:
+        rows = _write(UserFactory.create())
+
+        assert [row.observation_type for row in rows] == _TYPES
+        assert len({row.submission for row in rows}) == 1
+        assert len({row.location_id for row in rows}) == 1
+        assert len({row.observed_at for row in rows}) == 1
+        assert all(row.trip is None for row in rows)
+
+    def test_every_type_is_linked_to_the_trip(self) -> None:
+        trip = TripFactory.create()
+
+        rows = _write(trip.created_by, trip=trip)
+
+        assert {row.trip_id for row in rows} == {trip.pk}
+        assert trip.observations.count() == 3
+
+    def test_a_participant_may_link_one(self) -> None:
+        trip = TripFactory.create()
+        joiner = UserFactory.create()
+        TripParticipant.objects.create(trip=trip, user=joiner)
+
+        assert _write(joiner, trip=trip)[0].trip == trip
+
+    def test_a_reporter_not_on_the_trip_raises_and_writes_nothing(self) -> None:
+        trip = TripFactory.create()
+        locations = Location.objects.count()
+
+        with pytest.raises(NotOnTrip):
+            _write(UserFactory.create(), trip=trip)
+
+        assert not FieldObservation.objects.exists()
+        assert Location.objects.count() == locations
