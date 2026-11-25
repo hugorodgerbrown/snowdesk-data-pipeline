@@ -7,7 +7,9 @@ Covers:
                  over ROUTE_UPLOAD_MAX_BYTES → 413 (and never parsed);
                  a non-GPX body → 400; a waypoint-only .gpx → 400;
                  at ROUTES_MAX_PER_USER → 409 with the limit partial;
-                 rate-limited → 429.
+                 rate-limited → 429; SNOW-1562: a file with times is a
+                 tour and no Route, never counted against the routes cap,
+                 and 409 with the trips limit at TRIPS_MAX_PER_USER.
   route_rename — owner renames; another user's uuid → 404 (no existence
                  oracle); an unknown uuid → 404; name over max_length →
                  400; anonymous → 403; non-HTMX → 400.
@@ -55,15 +57,18 @@ from django.utils import timezone
 from waffle.testutils import override_flag
 
 from apps.core.freshness import DEFAULT_MAX_AGE_SECONDS
+from apps.locations.models import Location
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.gpx import parse_gpx
+from apps.trips.models import Trip
 from tests.factories import (
     DRIFTING_TRACK,
     RouteFactory,
     RouteShareFactory,
     SkiTourFactory,
+    TripFactory,
     UserFactory,
     drifting_track_record,
 )
@@ -398,6 +403,79 @@ class TestRouteCreateCap:
         assert response.status_code == 409
         assert Route.objects.for_user(user).count() == 1
         assert "limit" in response.content.decode().lower()
+
+
+@pytest.mark.django_db
+class TestRouteCreateTour:
+    """SNOW-1562: a GPX with times becomes a tour under Trips, not a route."""
+
+    def test_an_untimed_file_is_a_route(self, client: Client) -> None:
+        """No times, no tour: the route it always was."""
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(CREATE_URL, {"file": _upload()}, **HTMX_HEADERS)
+
+        assert response.status_code == 200
+        assert Route.objects.for_user(user).count() == 1
+        assert not Trip.objects.filter(created_by=user).exists()
+        assert "data-upload-tour" not in response.content.decode()
+
+    def test_a_timed_file_is_a_tour_and_no_route(self, client: Client) -> None:
+        """The answer is the tour's row, its bbox and its line on it."""
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 200
+        tour = Trip.objects.get(created_by=user)
+        assert tour.is_tour
+        assert not Route.objects.for_user(user).exists()
+        body = response.content.decode()
+        assert f'data-upload-tour="{tour.uuid}"' in body
+        assert "data-row-focus" in body
+        assert "Saved as a tour under Trips." in body
+
+    def test_the_routes_cap_is_never_consulted(
+        self, client: Client, settings: Any
+    ) -> None:
+        """An owner at the routes cap still gets a tour."""
+        settings.ROUTES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 200
+        assert Trip.objects.filter(created_by=user).count() == 1
+
+    def test_at_the_trips_cap_it_is_409_and_nothing_is_written(
+        self, client: Client, settings: Any
+    ) -> None:
+        """The trips limit partial, and no trip, route or Location."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user)
+        before = (Trip.objects.count(), Route.objects.count(), Location.objects.count())
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 409
+        assert 'data-testid="trip-limit"' in response.content.decode()
+        assert (
+            Trip.objects.count(),
+            Route.objects.count(),
+            Location.objects.count(),
+        ) == before
 
 
 @pytest.mark.django_db

@@ -79,6 +79,12 @@
  *   than in place of them. The add CTA is still removed: uploading needs
  *   an account.
  *
+ * SNOW-1562: A GPX WITH TIMES BECOMES A TOUR. route_create then answers the
+ * tour's row (trips/partials/_tour_uploaded.html, `data-upload-tour`), and
+ * the panel shows #route-tour-confirmation-template, whose button opens
+ * Saved → Trips, in place of the route's card. A 409 whose body is the trips
+ * limit says so, rather than naming the routes limit.
+ *
  * NO MAP STATE, still. Unlike favourites.js this module never reads
  * window.snowdeskMapState: a route's geometry comes out of the uploaded
  * file, so there is no place-picker to arm and no map centre to seed a
@@ -187,6 +193,8 @@
     'upload-too-large': 'That file is too large to upload.',
     'upload-limit': "You've reached your saved-route limit. Remove one to upload another.",
     'upload-failed': "That route couldn't be uploaded. Try again.",
+    'upload-trip-limit':
+      "That file has times, so it becomes a tour, and you've reached your trip limit. Delete a trip to upload it.",
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
     'failed-invalid': "The line couldn't be saved as a route. Edit it and try again.",
@@ -726,6 +734,25 @@
     return window.pwaRowFocus.parse(row.getAttribute('data-row-focus'));
   }
 
+  /** Whether route_create's answer is a tour rather than a route (SNOW-1562).
+   *
+   * A GPX with times becomes a tour, and route_create answers
+   * trips/partials/_tour_uploaded.html, whose wrapper carries
+   * `data-upload-tour`. Parsed as uploadedBounds parses, and never swapped in.
+   *
+   * @param {string} html route_create's response body.
+   * @returns {boolean}
+   */
+  function uploadedTour(html) {
+    if (!html) return false;
+    try {
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      return !!parsed.querySelector('[data-upload-tour]');
+    } catch (err) {
+      return false;
+    }
+  }
+
   /** Read the import line off route_create's row, or '' when there is none.
    *
    * SNOW-996: when the file held more than one track the row carries one
@@ -796,6 +823,18 @@
     })
       .then(function (resp) {
         if (!resp.ok) {
+          // SNOW-1562: a 409 for a file with times is the TRIPS cap, which
+          // the body names (trips/partials/_trip_limit.html).
+          if (resp.status === 409) {
+            return resp.text().then(function (body) {
+              showToast(
+                body.indexOf('data-testid="trip-limit"') !== -1
+                  ? STRINGS['upload-trip-limit']
+                  : uploadFailureMessage(resp.status),
+              );
+              return null;
+            });
+          }
           showToast(uploadFailureMessage(resp.status));
           return null;
         }
@@ -829,6 +868,18 @@
         // Either failure branch above — a refusal, or a request that never
         // arrived — has already toasted and returned nothing.
         if (html === null || html === undefined) return;
+
+        // SNOW-1562: a file with times became a tour, under Trips. Its card
+        // says so and offers the Trips tab; the routes layer has nothing
+        // new to draw, so there is no announcement and no reveal.
+        if (uploadedTour(html)) {
+          const tourTemplate = document.getElementById('route-tour-confirmation-template');
+          if (tourTemplate instanceof HTMLTemplateElement) {
+            sheet.replaceChildren();
+            sheet.appendChild(tourTemplate.content.cloneNode(true));
+          }
+          return;
+        }
 
         const bounds = uploadedBounds(html);
 

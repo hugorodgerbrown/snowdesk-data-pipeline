@@ -186,9 +186,10 @@ def _describe(route: Recording) -> str:
     noun = "route" if hasattr(route, "source") else "tour"
     if source == "SKI_TOUR":
         # SNOW-1278: a copy of an SAC tour's line, credited to its source.
+        sac_uuid = getattr(route, "ski_tour_uuid", None)
         return (
             f"Copied in Snowdesk (route {route.uuid}) from SAC ski tour "
-            f"{getattr(route, "ski_tour_uuid", None)}, as swisstopo publishes it (© swisstopo). "
+            f"{sac_uuid}, as swisstopo publishes it (© swisstopo). "
             "Heights are the terrain model's wherever it covers the route; "
             f"there are no recorded heights or timestamps.{edited_note}"
         )

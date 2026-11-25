@@ -95,6 +95,12 @@ document.body.innerHTML = `
           data-route-list-url="${LIST_URL}"
           data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
   <div id="route-sheet" hidden></div>
+  <template id="route-tour-confirmation-template">
+    <div>
+      <p>Tour saved!</p>
+      <button type="button" data-saved-go="trips">Open Trips</button>
+    </div>
+  </template>
   <template id="route-confirmation-template">
     <div>
       <p>Route saved!</p>
@@ -615,6 +621,33 @@ describe('uploading a chosen file', () => {
     expect(sheet.textContent).toContain('Route saved!');
   });
 
+  it('says a file with times became a tour, under Trips (SNOW-1562)', async () => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: () =>
+          Promise.resolve(
+            '<ul data-upload-tour="t-1"><li><button type="button" ' +
+              'data-row-focus="6.1,45.9,6.3,46.1">Pigne</button></li></ul>',
+          ),
+      }),
+    );
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
+    btn.click();
+
+    choose(gpxFile());
+    await settleUpload();
+
+    expect(sheet.textContent).toContain('Tour saved!');
+    expect(sheet.querySelector('[data-saved-go="trips"]')).not.toBeNull();
+    // The routes layer has nothing new: no announcement, no reveal.
+    expect(changed).not.toHaveBeenCalled();
+    expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', changed);
+  });
+
   it('says which track a multi-track file imported (SNOW-996)', async () => {
     // The row is never swapped in, so the card is the only place its
     // import line can reach the user.
@@ -738,13 +771,19 @@ describe('an upload the server refuses', () => {
    * @param {number} status The status route_create answers with.
    * @returns {Promise<void>}
    */
-  async function uploadFailing(status) {
-    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: status }));
+  async function uploadFailing(status, body = '') {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({ ok: false, status: status, text: () => Promise.resolve(body) }),
+    );
     btn.click();
     choose(gpxFile());
-    await Promise.resolve();
-    await Promise.resolve();
+    await settleUpload();
   }
+
+  it('names the trips cap on a 409 for a file with times (SNOW-1562)', async () => {
+    await uploadFailing(409, '<div id="trip-form" data-testid="trip-limit">limit</div>');
+    expect(toastText()).toContain('trip limit');
+  });
 
   it('tells the user to pick another file on 400', async () => {
     await uploadFailing(400);

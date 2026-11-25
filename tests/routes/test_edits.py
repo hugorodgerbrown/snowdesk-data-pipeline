@@ -74,8 +74,8 @@ from apps.routes.services.edits import (
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx
 from apps.routes.services.shares import claim_route_share, create_route_share
-from apps.trips.services.trips import create_trip
 from apps.trips.models import Trip
+from apps.trips.services.trips import create_trip
 from tests.factories import RouteFactory, TripFactory, UserFactory
 from track.render import is_current
 from track.terrain_heights import terrain_points

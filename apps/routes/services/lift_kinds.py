@@ -51,7 +51,7 @@ so its rides are named the same way: ``name_lifts`` and ``run_lift_kinds``
 take the model, ``enqueue_lift_kinds`` the task to queue. The Route task,
 ``resolve_lift_kinds``, keeps its name and its ``route_pk`` argument so a
 task already queued still runs; the tour's task lives in
-``apps.trips.services.lift_kinds``, since this app may not import that one.
+``apps.trips.services.tours``, since this app may not import that one.
 """
 
 from __future__ import annotations

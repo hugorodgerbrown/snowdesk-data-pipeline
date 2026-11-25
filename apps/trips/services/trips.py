@@ -2,9 +2,9 @@
 apps/trips/services/trips.py — creating, editing and deleting a Trip.
 
 The mutating entry points ``apps/trips/views.py`` calls: ``create_trip``,
-``update_trip``, ``delete_trip``, and the account-erasure counterpart
-``delete_trips_for_user``, both built on ``delete_trip_instance``, the
-one-row delete ``TripAdmin`` shares.
+``create_tour`` (SNOW-1562), ``update_trip``, ``delete_trip``, and the
+account-erasure counterpart ``delete_trips_for_user``, both built on
+``delete_trip_instance``, the one-row delete ``TripAdmin`` shares.
 
 **The snapshot is copied here and nowhere else.** ``create_trip`` reads the
 source ``Route``'s geometry and derived figures once, writes them onto the
@@ -26,6 +26,17 @@ point, which is the real defect).
 
 The per-user cap is ``settings.TRIPS_MAX_PER_USER``, enforced by the pair
 below.
+
+**A tour is a closed trip** (SNOW-1562). ``create_tour`` makes one from an
+uploaded GPX with times: no Route is written, the trips cap is the one
+that counts, and the recording — every point's ``t``, the timing record,
+the two ends and the file's provenance — lands on the trip itself. The day
+and the meeting time are the recording's start in Europe/Zurich
+wall-clock, and it closes at the recording's finish. ``write_tour`` is the
+write both it and ``make_tours`` use, so a converted route and an upload
+become the same row. A tour is the one trip whose line may change after
+it is made — its organiser may edit it — which is why a plan made from one
+copies the line, time-free, as a plan made from a route does.
 """
 
 from __future__ import annotations
@@ -33,6 +44,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -45,12 +57,16 @@ from apps.routes.models import Route
 from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.slope import enqueue_trip_slope_sampling
+from apps.trips.services.tours import enqueue_tour_lift_kinds
 from track.timing import strip_time
 
 if TYPE_CHECKING:
     import datetime
 
     from django.contrib.auth.models import User
+
+    from apps.routes.services.gpx import ParsedRoute
+    from apps.routes.services.track_render import Tracked
 
 logger = logging.getLogger(__name__)
 
@@ -94,14 +110,18 @@ _SNAPSHOT_FIELDS = (
 )
 
 
-def _snapshot_of(route: Route) -> dict[str, Any]:
+def _snapshot_of(route: "Tracked") -> dict[str, Any]:
     """Return the ``_SNAPSHOT_FIELDS`` values a trip copies from ``route``.
 
     ``points`` is time-free (SNOW-751): a trip is a plan, so a timed
     route's recorded ``t`` stays on the route, as its start and finish do.
+    The source may be a tour (SNOW-1562): a plan made from one copies its
+    line the same way, and none of the recorded fields beside it
+    (``timing``, ``started_at``, ``finished_at``, the file's provenance,
+    ``original``) are in ``_SNAPSHOT_FIELDS``, so a plan carries none.
 
     Args:
-        route: The trip's source route.
+        route: The trip's source: a Route, or a tour.
 
     Returns:
         One value per ``_SNAPSHOT_FIELDS`` name.
@@ -193,7 +213,7 @@ def _locked_cap_recheck(user: "User") -> None:
 
 
 def _meeting_coordinates(
-    route: Route,
+    route: "Tracked",
     latitude: float | None,
     longitude: float | None,
 ) -> tuple[float, float]:
@@ -224,7 +244,8 @@ def _meeting_coordinates(
 
     if not route.points:
         raise ValueError(
-            f"Route {route.uuid} has no coordinates to place a meeting point at."
+            f"{type(route).__name__} {route.pk} has no coordinates to place a "
+            "meeting point at."
         )
     first = route.points[0]
     return float(first[1]), float(first[0])
@@ -233,7 +254,8 @@ def _meeting_coordinates(
 def create_trip(
     user: "User",
     *,
-    route_uuid: UUID,
+    route_uuid: UUID | None = None,
+    tour_uuid: UUID | None = None,
     date: "datetime.date",
     start_time: "datetime.time",
     name: str = "",
@@ -241,7 +263,11 @@ def create_trip(
     latitude: float | None = None,
     longitude: float | None = None,
 ) -> Trip:
-    """Create a trip from one of the given user's own routes.
+    """Create a trip from one of the user's own routes, or from a tour they are on.
+
+    SNOW-1562: ``tour_uuid`` plans the day again from a tour the user is
+    on, organised or joined; the plan copies its line time-free, and has no
+    source route. Exactly one of ``route_uuid`` and ``tour_uuid`` is given.
 
     Owner-scoped by the lookup and not by a check afterwards: a uuid that
     is not this user's raises ``Route.DoesNotExist``, which the view turns
@@ -257,6 +283,8 @@ def create_trip(
     Args:
         user: The authenticated organiser.
         route_uuid: The source Route's uuid. Must belong to ``user``.
+        tour_uuid: The source tour's uuid, instead. Must be a tour ``user``
+            is on.
         date: The day of the trip — wall-clock at the meeting point.
         start_time: The meeting time — likewise wall-clock.
         name: The organiser's label for the trip. Defaults to "".
@@ -271,6 +299,8 @@ def create_trip(
     Raises:
         Route.DoesNotExist: When no route with that uuid belongs to
             ``user``.
+        Trip.DoesNotExist: When no tour with that uuid is one ``user`` is
+            on.
         TripLimitReached: When the user already organises
             ``settings.TRIPS_MAX_PER_USER`` trips.
         ValueError: When the meeting point can be neither given nor
@@ -279,7 +309,18 @@ def create_trip(
     """
     _assert_under_cap(user)
 
-    route = Route.objects.for_user(user).get(uuid=route_uuid)
+    source: Route | Trip
+    if tour_uuid is not None:
+        source = Trip.objects.for_user(user).tours().get(uuid=tour_uuid)
+        source_route: Route | None = None
+        source_name = source.display_name
+    elif route_uuid is not None:
+        source_route = Route.objects.for_user(user).get(uuid=route_uuid)
+        source = source_route
+        source_name = source_route.name
+    else:
+        raise ValueError("A trip is planned from a route or a tour.")
+    route = source
     meeting_latitude, meeting_longitude = _meeting_coordinates(
         route, latitude, longitude
     )
@@ -307,13 +348,13 @@ def create_trip(
         )
         trip = Trip.objects.create(
             created_by=user,
-            route=route,
+            route=source_route,
             meeting_point=meeting_point,
             date=date,
             start_time=start_time,
             name=name[:_NAME_MAX_LENGTH],
             description=description,
-            route_name=route.name[:_NAME_MAX_LENGTH],
+            route_name=source_name[:_NAME_MAX_LENGTH],
             crossed_regions=crossed,
             # SNOW-1309: with the snapshot's render, built from the
             # snapshot itself.
@@ -331,11 +372,146 @@ def create_trip(
     enqueue_trip_slope_sampling(trip)
 
     logger.info(
-        "Trip created: user=%s uuid=%s route=%s",
+        "Trip created: user=%s uuid=%s from %s %s",
         user.pk,
         trip.uuid,
-        route.uuid,
+        type(source).__name__,
+        source.uuid,
     )
+    return trip
+
+
+# The day a tour was skied is read in the Alps' own wall-clock, as every
+# trip's date and meeting time are: the recording's instant, converted once.
+_TOUR_ZONE = ZoneInfo("Europe/Zurich")
+
+
+def write_tour(
+    user: "User",
+    fields: dict[str, Any],
+    *,
+    name: str,
+    crossed_regions: list[str] | None,
+    lock_cap: bool = True,
+) -> Trip:
+    """Write one tour, its meeting point and its organiser's row (SNOW-1562).
+
+    The one write ``create_tour`` and ``make_tours`` share. One transaction
+    holds the cap's re-check, the meeting point's ``Location``, the trip
+    and the participant row, so a failure in any leaves none of them.
+
+    Args:
+        user: The organiser.
+        fields: The tour's track and recording: ``points`` (timed),
+            ``bounds``, ``distance_m``, ``ascent_m``, ``descent_m``,
+            ``point_count``, ``source_point_count``, ``timing``,
+            ``started_at``, ``finished_at``, ``gpx_element``,
+            ``gpx_creator``, and optionally ``slope_samples`` and
+            ``original``.
+        name: The tour's label.
+        crossed_regions: The regions the track crosses, resolved by the
+            caller outside the transaction.
+        lock_cap: Re-check the trips cap under the user row's lock. A
+            conversion of an existing route passes False: it is not new
+            data, and is tallied instead.
+
+    Returns:
+        The tour.
+
+    Raises:
+        TripLimitReached: When ``lock_cap`` and the user is at the cap.
+
+    """
+    started_at = fields["started_at"]
+    finished_at = fields["finished_at"]
+    local_start = started_at.astimezone(_TOUR_ZONE)
+    meeting_latitude, meeting_longitude = (
+        float(fields["points"][0][1]),
+        float(fields["points"][0][0]),
+    )
+    with transaction.atomic():
+        if lock_cap:
+            _locked_cap_recheck(user)
+        meeting_point = Location.objects.create(
+            latitude=meeting_latitude,
+            longitude=meeting_longitude,
+        )
+        trip = Trip.objects.create(
+            created_by=user,
+            route=None,
+            meeting_point=meeting_point,
+            date=local_start.date(),
+            start_time=local_start.time().replace(microsecond=0, tzinfo=None),
+            name=name[:_NAME_MAX_LENGTH],
+            route_name=name[:_NAME_MAX_LENGTH],
+            crossed_regions=crossed_regions,
+            closed_at=finished_at,
+            duration=finished_at - started_at if finished_at else None,
+            # The render is built from the recording, its rides placed on
+            # the timed points (SNOW-994), as an upload's is.
+            **stamped_fields({"slope_samples": None, **fields}),
+        )
+        TripParticipant.objects.create(trip=trip, user=user)
+    return trip
+
+
+def create_tour(user: "User", parsed: "ParsedRoute", source_filename: str = "") -> Trip:
+    """Make a tour from an uploaded GPX with times (SNOW-1562).
+
+    No Route is written: the trips cap is checked, never the routes cap,
+    and the recording lands on the trip. The terrain walk and the lift
+    naming are queued after the commit, as an upload's are.
+
+    Args:
+        user: The uploader, who becomes the organiser.
+        parsed: The parsed file; ``started_at`` must be set.
+        source_filename: The file's name, the label when the GPX names
+            none.
+
+    Returns:
+        The tour.
+
+    Raises:
+        TripLimitReached: When the user already organises
+            ``settings.TRIPS_MAX_PER_USER`` trips.
+        ValueError: When the file carries no times.
+
+    """
+    if parsed.started_at is None or not parsed.points:
+        raise ValueError("A tour needs a recording with times.")
+    _assert_under_cap(user)
+    # Outside the transaction, as an upload's is: no geometry walk holds a lock.
+    crossed = resolve_track_regions(strip_time(parsed.points))
+    trip = write_tour(
+        user,
+        {
+            "points": parsed.points,
+            "bounds": parsed.bounds,
+            "distance_m": parsed.distance_m,
+            "ascent_m": parsed.ascent_m,
+            "descent_m": parsed.descent_m,
+            "point_count": parsed.point_count,
+            "source_point_count": parsed.source_point_count,
+            "timing": parsed.timing,
+            "started_at": parsed.started_at,
+            "finished_at": parsed.finished_at,
+            # The parser names the GPX tag; the field stores it upper case.
+            "gpx_element": parsed.element.upper(),
+            "gpx_creator": parsed.creator,
+        },
+        name=parsed.name or source_filename,
+        crossed_regions=crossed,
+    )
+    logger.info(
+        "Tour created: user=%s uuid=%s points=%d/%d",
+        user.pk,
+        trip.uuid,
+        parsed.point_count,
+        parsed.source_point_count,
+    )
+    # After the commit, never inside it — see enqueue_trip_slope_sampling.
+    enqueue_trip_slope_sampling(trip)
+    enqueue_tour_lift_kinds(trip)
     return trip
 
 

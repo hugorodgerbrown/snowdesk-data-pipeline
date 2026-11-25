@@ -20,11 +20,24 @@ update_trip:
 
 delete_trip / delete_trips_for_user:
   sweep the minted Location, leave a curated one alone, and are
-    organiser-scoped.
+    organiser-scoped; a tour goes with its roster and meeting point, and a
+    plan's delete leaves its source route (SNOW-1562).
+
+create_tour (SNOW-1562):
+  the day and start are Zurich wall-clock (a UTC instant across midnight);
+  closed at the finish, the recording on the row, the points keep t;
+  the meeting point is the first point; no Route is written; the walk and
+    the lift naming are queued; an untimed file is refused; at the trips
+    cap nothing is written; a failure after the insert rolls it all back.
+
+create_trip from a tour (SNOW-1562): the plan's line is time-free and it
+  carries no recording; a participant may plan from it; a stranger or a
+  plan is not found.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 from unittest.mock import patch
 
@@ -34,9 +47,11 @@ from django.utils import timezone
 
 from apps.locations.models import Location
 from apps.routes.models import Route
+from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.trips import (
     TripLimitReached,
+    create_tour,
     create_trip,
     delete_trip,
     delete_trip_instance,
@@ -634,3 +649,182 @@ class TestCreateTripCrossedRegions:
         trip.refresh_from_db()
 
         assert trip.crossed_regions == ["CH-1"]
+
+
+def _timed_gpx(start: str = "2026-03-13T23:30:00Z", name: str = "Pigne") -> bytes:
+    """Return a timed four-point track starting at ``start`` (SNOW-1562).
+
+    The default is 23:30 UTC, which is 00:30 the next day in Zurich, so a
+    test reading the tour's date sees the wall-clock day, not the UTC one.
+    """
+    base = datetime.datetime.fromisoformat(start)
+    points = "".join(
+        f'<trkpt lat="{46.0 + index * 0.01:.4f}" lon="7.0000">'
+        f"<ele>{1000 + index * 50:.1f}</ele>"
+        f"<time>{(base + datetime.timedelta(minutes=20 * index)):%Y-%m-%dT%H:%M:%SZ}</time>"
+        "</trkpt>"
+        for index in range(4)
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<gpx version="1.1" creator="Suunto app" '
+        'xmlns="http://www.topografix.com/GPX/1/1">'
+        f"<trk><name>{name}</name><trkseg>{points}</trkseg></trk></gpx>"
+    ).encode()
+
+
+@pytest.mark.django_db
+class TestCreateTour:
+    """SNOW-1562: a GPX with times becomes a tour, and no Route."""
+
+    def _parsed(self, **kwargs: str) -> ParsedRoute:
+        """Return the timed track, parsed."""
+        return parse_gpx(_timed_gpx(**kwargs))
+
+    def test_the_day_and_time_are_zurich_wall_clock(self) -> None:
+        """23:30 UTC on the 13th is 00:30 on the 14th in Zurich."""
+        user = UserFactory.create()
+        tour = create_tour(user, self._parsed())
+        assert tour.date == datetime.date(2026, 3, 14)
+        assert tour.start_time == datetime.time(0, 30)
+
+    def test_it_is_closed_at_the_recordings_finish(self) -> None:
+        """A tour is a closed trip, and its recording is on the row."""
+        parsed = self._parsed()
+        tour = create_tour(UserFactory.create(), parsed)
+        assert tour.is_tour
+        assert tour.closed_at == parsed.finished_at
+        assert tour.started_at == parsed.started_at
+        assert tour.duration == datetime.timedelta(hours=1)
+        assert tour.gpx_element == "TRK"
+        assert tour.gpx_creator == "Suunto app"
+        assert tour.name == "Pigne"
+        assert tour.route is None
+
+    def test_the_points_keep_their_time(self) -> None:
+        """Unlike a plan's snapshot, a tour's line is the recording."""
+        tour = create_tour(UserFactory.create(), self._parsed())
+        assert [point[3] for point in tour.points] == [0, 1200, 2400, 3600]
+
+    def test_the_meeting_point_is_the_first_point(self) -> None:
+        """Minted for this tour alone, at the start of the track."""
+        tour = create_tour(UserFactory.create(), self._parsed())
+        assert tour.meeting_point.latitude == pytest.approx(46.0)
+        assert tour.meeting_point.longitude == pytest.approx(7.0)
+        assert tour.meeting_point.name == ""
+
+    def test_no_route_is_written_and_the_organiser_is_on_it(self) -> None:
+        """No Route row; one participant row, the organiser's."""
+        user = UserFactory.create()
+        tour = create_tour(user, self._parsed())
+        assert Route.objects.count() == 0
+        assert list(tour.participants.values_list("user_id", flat=True)) == [user.pk]
+
+    def test_the_walk_and_the_lift_naming_are_queued(self) -> None:
+        """After the commit, as an upload's are."""
+        with (
+            patch("apps.trips.services.trips.enqueue_trip_slope_sampling") as walk,
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds") as lifts,
+        ):
+            tour = create_tour(UserFactory.create(), self._parsed())
+        walk.assert_called_once_with(tour)
+        lifts.assert_called_once_with(tour)
+
+    def test_an_untimed_file_is_refused(self) -> None:
+        """A file with no times is a route, never a tour."""
+        parsed = dataclasses.replace(self._parsed(), started_at=None)
+        with pytest.raises(ValueError):
+            create_tour(UserFactory.create(), parsed)
+
+    @override_settings(TRIPS_MAX_PER_USER=1)
+    def test_at_the_trips_cap_it_writes_nothing(self) -> None:
+        """Refused, with no trip, no Location and no participant row."""
+        user = UserFactory.create()
+        TripFactory.create(created_by=user)
+        before = (Trip.objects.count(), Location.objects.count())
+        with pytest.raises(TripLimitReached):
+            create_tour(user, self._parsed())
+        assert (Trip.objects.count(), Location.objects.count()) == before
+
+    def test_a_failure_after_the_insert_rolls_everything_back(self) -> None:
+        """One transaction: no trip, meeting point or participant survives."""
+        before = (
+            Trip.objects.count(),
+            Location.objects.count(),
+            TripParticipant.objects.count(),
+        )
+        with (
+            patch(
+                "apps.trips.services.trips.TripParticipant.objects.create",
+                side_effect=RuntimeError("boom"),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            create_tour(UserFactory.create(), self._parsed())
+        assert (
+            Trip.objects.count(),
+            Location.objects.count(),
+            TripParticipant.objects.count(),
+        ) == before
+
+
+@pytest.mark.django_db
+class TestPlanFromATour:
+    """SNOW-1562: Plan a trip from a tour gives a time-free plan."""
+
+    def test_the_plan_copies_the_line_without_its_times(self) -> None:
+        """A plan is never a recording."""
+        tour = TripFactory.create(tour=True, name="Pigne")
+        plan = create_trip(
+            tour.created_by, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
+        )
+        assert all(len(point) == 3 for point in plan.points)
+        assert plan.timing is None
+        assert plan.started_at is None
+        assert plan.closed_at is None
+        assert plan.route is None
+        assert plan.route_name == "Pigne"
+
+    def test_a_participant_may_plan_from_it(self) -> None:
+        """Being on the tour is enough to plan the day again."""
+        tour = TripFactory.create(tour=True)
+        joiner = UserFactory.create()
+        tour.participants.create(user=joiner)
+        plan = create_trip(joiner, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME)
+        assert plan.created_by == joiner
+
+    def test_a_stranger_or_a_plan_is_not_found(self) -> None:
+        """Only a tour the user is on."""
+        tour = TripFactory.create(tour=True)
+        with pytest.raises(Trip.DoesNotExist):
+            create_trip(
+                UserFactory.create(), tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
+            )
+        plan = TripFactory.create()
+        with pytest.raises(Trip.DoesNotExist):
+            create_trip(
+                plan.created_by, tour_uuid=plan.uuid, date=_DATE, start_time=_TIME
+            )
+
+
+@pytest.mark.django_db
+class TestDeleteATour:
+    """SNOW-1562: deleting a tour removes it, its roster and its meeting point."""
+
+    def test_the_tour_its_participants_and_meeting_point_go(self) -> None:
+        """Nothing of it is left."""
+        tour = TripFactory.create(tour=True)
+        location_pk = tour.meeting_point.pk
+        delete_trip(tour.created_by, tour.uuid)
+        assert not Trip.objects.filter(pk=tour.pk).exists()
+        assert not TripParticipant.objects.filter(trip_id=tour.pk).exists()
+        assert not Location.objects.filter(pk=location_pk).exists()
+
+    def test_deleting_a_plan_leaves_its_route(self) -> None:
+        """A plan's source route is the organiser's own; it stays."""
+        route = RouteFactory.create()
+        plan = create_trip(
+            route.user, route_uuid=route.uuid, date=_DATE, start_time=_TIME
+        )
+        delete_trip(route.user, plan.uuid)
+        assert Route.objects.filter(pk=route.pk).exists()

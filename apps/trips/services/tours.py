@@ -1,5 +1,5 @@
 """
-apps/trips/services/tours.py — what a tour's recording does after it is made (SNOW-1562).
+apps/trips/services/tours.py — a tour's recording, after it is made (SNOW-1562).
 
 A tour is a ``Trip`` with ``closed_at`` set, and one made from an uploaded
 GPX with times carries the recording a Route carries, in the same fields
