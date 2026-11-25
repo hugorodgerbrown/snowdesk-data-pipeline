@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-25
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -1205,6 +1205,7 @@ joined, and one observation.
 | 4 | Tap the + on Places | **New pin** opens, only as tall as its field and Save, so the map and the pin stay in view. There is no Cancel; × cancels. Its handle does not drag |
 | 5 | Tap the **Routes** tab, then its + | The Find / Create / Upload menu opens. The recorded route's row shows its date; a route you shared says **Shared** |
 | 6 | Tap the **Trips** tab | Upcoming trips, soonest first, then past ones. Your own trip's row has a "…" with Share, Rename and Delete; the joined trip's row has none |
+| 6a | Tap the joined trip's name, then reopen Trips and tap your own trip's name | Each time Saved closes and the map draws that trip's line, framed, with the trip banner naming it and **Open the trip**; the page does not reload, the address stays on the map, and the second trip replaces the first. **Open the trip** opens the trip's page. A middle-click or a long-press "open in new tab" on a name opens `/map/?trip=<uuid>`, which arrives the same way |
 | 7 | Rename your trip from its "…", then Delete it and confirm | The new name shows at once; after Delete the row goes and the list re-reads |
 | 8 | Tap the + on Trips | A menu headed **Plan a trip from** lists your routes; each opens the trip form for that route |
 | 9 | Tap the **Observations** tab | The observation's row has a "…" holding Delete alone; the + starts a report |

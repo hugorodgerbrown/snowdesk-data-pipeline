@@ -4005,6 +4005,20 @@
         (f) => (f && f.properties && f.properties.kind === 'route' ? feature : f),
       ),
     };
+    removeTripRouteLayers();
+    installTripRouteLayers(next);
+  };
+
+  /**
+   * Take the drawn trip's layers and sources off the map, if any are on it.
+   *
+   * The shared drawing's install is guarded on its source, so a line drawn
+   * again — an edited tour (replaceTripRouteFeature) or another trip opened
+   * from Saved (showTripRoute) — is taken down first.
+   *
+   * @returns {void}
+   */
+  const removeTripRouteLayers = () => {
     const style = map.getStyle ? map.getStyle() : null;
     ((style && style.layers) || []).forEach((layer) => {
       if (layer.id.startsWith('trip-route')) map.removeLayer(layer.id);
@@ -4012,7 +4026,6 @@
     Object.keys((style && style.sources) || {}).forEach((id) => {
       if (id.startsWith('trip-route') || id === TRIP_MEETING_SOURCE) map.removeSource(id);
     });
-    installTripRouteLayers(next);
   };
 
   /**
@@ -4228,22 +4241,50 @@
 
     const url = core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES);
     if (!url) return;
+    await showTripRoute(url);
+  };
 
+  // The trip page the arrival banner's CTA leads to, for the trip drawn
+  // now. One listener reads it, so a second trip opened from Saved does not
+  // leave the first one's page behind on the button.
+  let tripPageUrl = null;
+  // The CTA's server-rendered label, "Back to the trip": right for an
+  // arrival from the trip's page, which is where it goes back to.
+  let tripArrivalCtaLabel = null;
+
+  /**
+   * Draw one trip's route, frame it and say which trip it is.
+   *
+   * The arrival's whole effect (openTripDeepLink), and what a Trips row in
+   * Saved asks for through window.pwaTripOpener: the same line, the same
+   * framing and the same banner, without a page load. A trip already drawn
+   * is taken off first, so the map shows one trip at a time.
+   *
+   * @param {string} url The trip's geojson endpoint.
+   * @param {{ctaLabel?: ?string}} [options] ``ctaLabel`` relabels the
+   *   banner's CTA ("Open the trip" from Saved, where there is nothing to
+   *   go back to); the arrival keeps the server-rendered one.
+   * @returns {Promise<boolean>} Whether the trip was drawn.
+   */
+  const showTripRoute = async (url, options = {}) => {
     let collection = null;
     try {
       const response = await fetch(url, { credentials: 'same-origin' });
-      if (!response.ok) return;
+      if (!response.ok) return false;
       collection = await response.json();
     } catch (err) {
-      return;
+      return false;
     }
 
     const features = (collection && collection.features) || [];
     const route = features.find(
       (f) => f && f.properties && f.properties.kind === 'route',
     );
-    if (!route) return;
+    if (!route) return false;
 
+    // Another trip's panel would be about the line just taken down.
+    if (routeCursorTarget && routeCursorTarget.trip) window.pwaRouteRail?.close?.();
+    removeTripRouteLayers();
     installTripRouteLayers(collection);
     tripRouteFetchUrl = url;
 
@@ -4262,18 +4303,22 @@
     const banner = document.getElementById('trip-arrival-banner');
     const title = document.getElementById('trip-arrival-banner-title');
     const back = document.getElementById('trip-arrival-back');
-    if (!banner || !title) return;
+    if (!banner || !title) return true;
     // textContent, never innerHTML: the name is organiser-authored.
     title.textContent = route.properties.name || '';
-    const pageUrl = route.properties.page_url;
-    if (back && pageUrl) {
-      back.addEventListener('click', () => {
-        location.href = pageUrl;
-      });
-    } else if (back) {
-      back.hidden = true;
+    tripPageUrl = route.properties.page_url || null;
+    if (back) {
+      if (tripArrivalCtaLabel === null) {
+        tripArrivalCtaLabel = (back.textContent || '').trim();
+        back.addEventListener('click', () => {
+          if (tripPageUrl) location.href = tripPageUrl;
+        });
+      }
+      back.textContent = options.ctaLabel || tripArrivalCtaLabel;
+      back.hidden = !tripPageUrl;
     }
     banner.classList.remove('hidden');
+    return true;
   };
 
   // SNOW-1290: the "On the ground" layer. A field report is a pin in its
@@ -11675,6 +11720,26 @@
     // the style is ready to take the source it adds. NOT awaited, since it
     // fetches and nothing below may wait on a network round trip.
     openTripDeepLink();
+
+    // Hugo, 2026-11-25: a Trips row in Saved opens the trip ON THE MAP
+    // (static/js/trips_panel.js), as the arrival above does, with no page
+    // load. The address bar is left alone, as an arrival leaves it once
+    // stripped and as a route opened from Saved leaves it: a trip on the
+    // map is transient. Published here, with the arrival, because the
+    // style has to be ready for the source it adds.
+    window.pwaTripOpener = Object.freeze({
+      /**
+       * @param {string} uuid The trip's uuid.
+       * @returns {Promise<boolean>} Whether the trip was drawn.
+       */
+      open: (uuid) => {
+        const core = self.pwaTripDeepLinkCore;
+        const link = core ? core.read('?trip=' + encodeURIComponent(String(uuid || ''))) : null;
+        const url = link ? core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES) : null;
+        if (!url) return Promise.resolve(false);
+        return showTripRoute(url, { ctaLabel: MAP_STRINGS['trip-open-cta'] });
+      },
+    });
 
     // Double-click zooms to the region — a single click only selects it —
     // and prevents the default map double-click zoom so we control the target.

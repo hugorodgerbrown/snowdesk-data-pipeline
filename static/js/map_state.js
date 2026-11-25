@@ -561,6 +561,9 @@ const MAP_STRINGS = self.pwaStrings.read('map-strings-template', {
   // the trips cap.
   'tour-save': 'Save tour',
   'tour-save-limit': "You've reached your trips limit. Delete one to save this.",
+  // The trip banner's CTA when a Trips row in Saved opened the trip on the
+  // map: there is no trip page to go "back" to, as an arrival has.
+  'trip-open-cta': 'Open the trip',
 });
 
 // basemap.at ships an ESRI ArcGIS VectorTileServer style whose vector source

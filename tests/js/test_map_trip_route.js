@@ -338,3 +338,63 @@ describe('an edited tour (SNOW-1562)', () => {
     expect(rail.last().feature.properties.name).toBe('Saturday tour, cut');
   });
 });
+
+describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
+  const OTHER = '7539ca52-2138-4119-87d3-2ba5d1a7f677';
+
+  it('draws, frames and names the trip without a page load', async () => {
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="trip-arrival-banner" class="hidden">
+        <p id="trip-arrival-banner-title"></p>
+        <button id="trip-arrival-back">
+          Back to the trip
+        </button>
+      </div>`);
+    const other = {
+      ...TRIP_FC,
+      features: [
+        {
+          ...TRIP_FC.features[0],
+          properties: {
+            ...TRIP_FC.features[0].properties,
+            name: 'Dawn patrol',
+            page_url: `/trips/${OTHER}/`,
+            bounds: [7.1, 46.1, 7.2, 46.2],
+          },
+        },
+        TRIP_FC.features[1],
+      ],
+    };
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: true, json: () => Promise.resolve(other) }));
+    const fitBounds = vi.spyOn(mapStub, 'fitBounds');
+    const path = location.pathname + location.search;
+
+    const drawn = await window.pwaTripOpener.open(OTHER);
+
+    expect(drawn).toBe(true);
+    expect(fetch).toHaveBeenLastCalledWith(`/trips/${OTHER}/route.geojson`, { credentials: 'same-origin' });
+    // The first trip's line is replaced, not drawn over.
+    const names = sources.get('trip-route').data.features.map((f) => f.properties.name);
+    expect(names).toEqual(['Dawn patrol']);
+    expect(fitBounds).toHaveBeenCalledWith([[7.1, 46.1], [7.2, 46.2]], { padding: 40 });
+    expect(document.getElementById('trip-arrival-banner').classList.contains('hidden')).toBe(false);
+    expect(document.getElementById('trip-arrival-banner-title').textContent).toBe('Dawn patrol');
+    // Nothing to go back to: the CTA opens the trip's page.
+    const cta = document.getElementById('trip-arrival-back');
+    expect(cta.textContent).toBe('Open the trip');
+    expect(cta.hidden).toBe(false);
+    expect(location.pathname + location.search).toBe(path);
+  });
+
+  it('answers false for a trip it cannot read, and draws nothing new', async () => {
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) }));
+
+    expect(await window.pwaTripOpener.open(OTHER)).toBe(false);
+    expect(await window.pwaTripOpener.open('')).toBe(false);
+    expect(sources.get('trip-route').data.features[0].properties.name).toBe('Dawn patrol');
+  });
+});

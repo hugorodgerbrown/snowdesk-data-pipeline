@@ -113,10 +113,12 @@ Parameters (passed via {% include … with … %}):
                 rather than rendered here (see `js_filled` below). It
                 says which basemap to land ON, never where to land, so
                 it never turns a `<span>` into a `<button>` on its own.
-  label_href    (string, optional) — the row's own page (SNOW-1479). The
-                label is then a real link to it rather than an inert span:
-                the Saved tab's Trips list, whose row opens the trip. A row
-                passes this or a focus target, not both.
+  label_href    (string, optional) — where the row's item opens
+                (SNOW-1479). The label is then a real link to it rather
+                than an inert span: the Saved tab's Trips list, whose row
+                links to the map on the trip (``/map/?trip=<uuid>``) and
+                whose plain click static/js/trips_panel.js takes in place.
+                A row passes this or a focus target, not both.
   label_size    (string, optional) — the name's type token, `text-label` by
                 default. Places passes `text-sm` (SNOW-1479), so a dropped
                 pin's name matches the resort rows in the same card.

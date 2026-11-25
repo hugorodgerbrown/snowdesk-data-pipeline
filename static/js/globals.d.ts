@@ -390,6 +390,10 @@ interface Window {
   };
   /** SNOW-1563: the Trip notes sheet (static/js/trips_panel.js). */
   pwaTripNotes: { open(url: string, uuid: string): void; close(): void; isOpen(): boolean };
+  /** map.js: draw a trip on the map, framed, with its banner, as a
+   *  ``?trip=<uuid>`` arrival does; a Trips row in Saved opens it. Absent
+   *  until the map's style has loaded. Resolves whether it was drawn. */
+  pwaTripOpener?: { open(uuid: string): Promise<boolean> };
   /** map.js: the field observations overlay's bridge, for pwaRowFocus.reveal. */
   pwaCommunityReportsOverlay: any;
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,

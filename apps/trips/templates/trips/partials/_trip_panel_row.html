@@ -5,13 +5,22 @@ trips/partials/_trip_panel_row.html — one row of the Saved tab's Trips list
 
 Looped over by trips/partials/_trip_panel_rows.html, and answered alone by
 apps.trips.views.trip_rename after a rename. The shared UGC row
-(includes/_ugc_panel_row.html): the trip's name is a link to its page, and
-the meta line is its day and start time, "Sat 14 Nov · 08:00".
+(includes/_ugc_panel_row.html): the trip's name is a link to the map on
+the trip, ``/map/?trip=<uuid>``, and the meta line is its day and start
+time, "Sat 14 Nov · 08:00".
+
+THE NAME OPENS THE TRIP ON THE MAP, NOT ITS PAGE (Hugo, 2026-11-25): a
+plan's row and a tour's alike. static/js/trips_panel.js takes a plain
+click and asks map.js to draw the trip in place (window.pwaTripOpener),
+so the reader never leaves the map; the href is the same arrival as a
+real link, for a middle-click, a new tab or a page with no JavaScript.
+The trip's page is one tap on from the map, the arrival banner's CTA.
 
 AN ORGANISER'S ROW HAS THE "…" MENU and a participant's has none. Share,
 Rename and Delete are all organiser-scoped (trips:share_create,
 trips:rename, trips:delete), so a trip someone else organised has nothing
-to put in a menu; its row opens the trip, where Remove lives. The menu
+to put in a menu; its row opens the trip on the map, whose banner leads
+to the trip's page, where Remove lives. The menu
 keeps the order every row's has, Share, Rename, Delete
 (trips/partials/_trip_row_menu_items.html), through includes/_overflow_menu.html
 as the row's ``actions_template``, which receives this include's context.
@@ -34,7 +43,8 @@ Context:
     {% firstof "trip-"|add:uuid as row_dom_id %}
     {% blocktrans trimmed with day=trip.date|date:"D j M" time=trip.start_time|time:"H:i" asvar row_meta %}{{ day }} ·
         {{ time }}{% endblocktrans %}
-    {% url 'trips:detail' uuid=trip.uuid as trip_url %}
+    {% url 'public:map' as map_url %}
+    {% firstof map_url|add:"?trip="|add:uuid as trip_url %}
     {% if trip.viewer_organises %}
         {% trans "Trip name" as rename_label %}
         {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
