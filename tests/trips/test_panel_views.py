@@ -7,7 +7,8 @@ mode:
     participation; upcoming soonest first (today included), then past, most
     recent first;
   - an organiser's row has the "…" menu of Share, Rename, Delete in that
-    order; a participant's row has no menu and links to the trip;
+    order; a participant's row has no menu; every row's name links to the
+    map on the trip (``/map/?trip=<uuid>``), never the trip's page;
   - rename: 400 without HTMX, 403 for a visitor, 404 for another user's
     trip, and the row re-rendered with the new name;
   - delete with ``?panel=1``: an empty 200 with no ``HX-Redirect``;
@@ -123,7 +124,7 @@ class TestTripPanelList:
         assert f'hx-post="/trips/partials/{trip.uuid}/delete/?panel=1"' in content
         assert "data-row-renameable" in content
 
-    def test_a_participants_row_has_no_menu_and_opens_the_trip(
+    def test_a_participants_row_has_no_menu_and_opens_the_trip_on_the_map(
         self, client: Client
     ) -> None:
         trip = TripFactory.create(name="Mont Fort")
@@ -137,9 +138,35 @@ class TestTripPanelList:
         assert "data-row-renameable" not in content
         assert re.search(
             r'<a\s+href="%s"\s+data-row-label'
-            % re.escape(reverse("trips:detail", kwargs={"uuid": trip.uuid})),
+            % re.escape(f"{reverse('public:map')}?trip={trip.uuid}"),
             content,
         )
+
+    @pytest.mark.parametrize(
+        ("tour", "organiser"),
+        [(False, True), (False, False), (True, True), (True, False)],
+        ids=["organised-plan", "joined-plan", "organised-tour", "joined-tour"],
+    )
+    def test_every_rows_name_links_to_the_map_not_the_trip_page(
+        self, client: Client, tour: bool, organiser: bool
+    ) -> None:
+        """Hugo, 2026-11-25: a row opens its trip on the map, plan or tour."""
+        trip = TripFactory.create(tour=tour, name="Mont Fort")
+        reader = trip.created_by
+        if not organiser:
+            reader = UserFactory.create()
+            join_trip(reader, trip)
+        client.force_login(reader)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        label = re.search(
+            r'<a\s+href="([^"]*)"\s+data-row-label\s+data-testid="trip-panel-row-label"',
+            content,
+        )
+        assert label
+        assert label.group(1) == f"{reverse('public:map')}?trip={trip.uuid}"
+        assert reverse("trips:detail", kwargs={"uuid": trip.uuid}) not in content
 
     def test_no_trips_says_how_to_plan_one(self, client: Client) -> None:
         client.force_login(UserFactory.create())

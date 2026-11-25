@@ -25,7 +25,16 @@
  *       Delete — an HTMX form with hx-confirm, posting with ?panel=1 so the
  *                answer is an empty 200; the row swaps out and
  *                row_removed.js tells this module to re-read the list.
- *     A participant's plan has no menu: its name links to the trip.
+ *     A participant's plan has no menu.
+ *   - EVERY ROW'S NAME OPENS THE TRIP ON THE MAP (Hugo, 2026-11-25), a
+ *     plan's and a tour's alike. The name is a real link to
+ *     `/map/?trip=<uuid>`, so a middle-click, a new tab or a page with no
+ *     JavaScript is the ordinary arrival; a plain click is taken here: the
+ *     sheet closes and window.pwaTripOpener (static/js/map.js) draws the
+ *     trip, frames it and opens its panel, the one a tap on its line
+ *     opens, whose menu has Open the trip, with no page load. A trip that
+ *     cannot be read says so in a toast.
+ *     With no opener (the map has not booted) the link is followed.
  *   - A TOUR'S ROW (SNOW-1562) leads with Plan a trip (a link to
  *     trips:new?trip=<uuid>) and, for its organiser, adds Edit route (a link
  *     to the map on the tour). Both are plain links, so nothing here
@@ -112,6 +121,7 @@
     'meta-ascent': '%(km)skm · %(ascent)sm ↑',
     'signin-prompt': 'Sign in to see your trips.',
     'signin-cta': 'Sign in',
+    'open-failed': "That trip couldn't be opened — check your connection.",
     'notes-load-failed': "Trip notes couldn't be opened — check your connection.",
     'notes-failed': "Your trip notes couldn't be saved. Try again.",
     'notes-saved': 'Trip notes saved.',
@@ -271,6 +281,45 @@
     });
   }
 
+  /**
+   * A row's name: open the trip on the map, in place.
+   *
+   * Only a plain primary click; a modified one (a new tab, a new window)
+   * is the link's, and so is every click while the map has no opener.
+   *
+   * @param {MouseEvent} event
+   * @returns {boolean} Whether this click was on a row's name.
+   */
+  function handleOpen(event) {
+    const target = /** @type {Element} */ (event.target);
+    const link = target.closest('[data-trips-rows] a[data-row-label]');
+    if (!(link instanceof HTMLAnchorElement)) return false;
+    const opener = window.pwaTripOpener;
+    const modified = event.button !== 0 || event.metaKey || event.ctrlKey
+      || event.shiftKey || event.altKey;
+    if (!opener || modified || event.defaultPrevented) return true;
+    let uuid = '';
+    try {
+      uuid = new URL(link.href, window.location.href).searchParams.get('trip') || '';
+    } catch (err) {
+      uuid = '';
+    }
+    if (!uuid) return true;
+    event.preventDefault();
+    // Closed first, as a route's row closes its sheet: on a phone the sheet
+    // covers the map the trip is drawn on.
+    close();
+    opener.open(uuid).then(
+      function (/** @type {boolean} */ drawn) {
+        if (!drawn) toast(STRINGS['open-failed']);
+      },
+      function () {
+        toast(STRINGS['open-failed']);
+      },
+    );
+    return true;
+  }
+
   // Bumped on every picker open, so a slow reply to an earlier one is
   // dropped rather than painted over a later one.
   let pickerRequest = 0;
@@ -400,6 +449,7 @@
     if (!(target instanceof Element)) return;
     if (handlePicker(event)) return;
     if (handleShare(event)) return;
+    if (handleOpen(event)) return;
     handleRename(event);
   });
 

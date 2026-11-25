@@ -18,6 +18,10 @@
  *     ``__UUID__`` in it, and the row's own uuid attribute;
  *   - a Delete that swapped its row out re-reads the list, whose empty state
  *     only a fresh response carries;
+ *   - a plain click on a row's name opens the trip ON THE MAP through
+ *     window.pwaTripOpener with the link's uuid, closes the sheet and does
+ *     not navigate; a modified click, or no opener, is the link's own; a
+ *     trip that cannot be read says so;
  *   - the bridge, window.pwaTripsSheet, is frozen and opens and closes;
  *   - the header's + opens a picker of the reader's own routes, read from
  *     routes:geojson on every open: one link per route to
@@ -198,6 +202,74 @@ describe("an organiser's Share", () => {
 
     expect(window.pwaShare.shareOrCopy).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledWith("That couldn't be shared. Try again.");
+  });
+});
+
+describe("a row's name opens the trip on the map", () => {
+  const rowLink = () => {
+    rows().innerHTML = `<a href="/map/?trip=${UUID}" data-row-label>Mont Fort</a>`;
+    return rows().querySelector('a[data-row-label]');
+  };
+  // Whether the module took the click, read once it has bubbled past the
+  // sheet; the default is then stopped, because jsdom cannot navigate.
+  const press = (link, init = {}) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init });
+    let taken = null;
+    document.addEventListener('click', (e) => {
+      taken = e.defaultPrevented;
+      e.preventDefault();
+    }, { once: true });
+    link.dispatchEvent(event);
+    return { defaultPrevented: taken };
+  };
+
+  afterEach(() => {
+    delete window.pwaTripOpener;
+  });
+
+  it("asks the map for the trip at the link's uuid, with no navigation", async () => {
+    const open = vi.fn(() => Promise.resolve(true));
+    window.pwaTripOpener = { open };
+    const toast = vi.spyOn(window.MapSheet, 'toast');
+    window.pwaTripsSheet.open();
+
+    const event = press(rowLink());
+    await settle();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(open).toHaveBeenCalledWith(UUID);
+    // Closed, so the line is not drawn behind the sheet on a phone.
+    expect(window.pwaTripsSheet.isOpen()).toBe(false);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('says so when the trip could not be read', async () => {
+    window.pwaTripOpener = { open: () => Promise.resolve(false) };
+    const toast = vi.spyOn(window.MapSheet, 'toast');
+    window.pwaTripsSheet.open();
+
+    press(rowLink());
+    await settle();
+
+    expect(toast).toHaveBeenCalledWith("That trip couldn't be opened — check your connection.");
+  });
+
+  it('leaves a modified click to the link: a new tab or window', () => {
+    const open = vi.fn(() => Promise.resolve(true));
+    window.pwaTripOpener = { open };
+    window.pwaTripsSheet.open();
+
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) {
+      expect(press(rowLink(), init).defaultPrevented).toBe(false);
+    }
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('follows the link while the map has no opener', () => {
+    window.pwaTripsSheet.open();
+
+    expect(press(rowLink()).defaultPrevented).toBe(false);
+    expect(window.pwaTripsSheet.isOpen()).toBe(true);
   });
 });
 

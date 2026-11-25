@@ -1076,6 +1076,22 @@ all — the community-reports feed is anonymised and carries no identifier a
 row could name — so the gesture means the same thing on all three rather
 than more on one.
 
+**Saved › Trips** does the same for a trip (Hugo, 2026-11-25): a row's
+name, a plan's or a tour's, opens the trip **on the map** rather than on
+its page. In one tap Saved closes, the trip's line is drawn, and the
+trip's panel opens: the one a tap on the line opens, with its menu and
+its Trip notes. The line is framed as a route's is, clear of the search
+pill and the panel. There is no page load, the address bar stays on the
+map, and the trip banner does not show as well (one object sheet at a
+time). A trip already drawn gives way to it, so the map shows one trip at
+a time. The panel's menu has **Open the trip**, under Centre on route,
+for anyone on the trip: the way to the trip's page. The name is still a
+real link to `/map/?trip=<uuid>`, so a middle-click or a new tab is an
+ordinary arrival, which shows the banner with **Back to the trip** and is
+framed the same way, clear of the banner too. A trip that cannot be read
+says so in a toast (`static/js/trips_panel.js`, `window.pwaTripOpener` in
+`static/js/map.js`).
+
 ## 3.8 Overlay roundel state — is it on the map right now?
 
 Each of the overlay roundels — downloads, field observations and, since

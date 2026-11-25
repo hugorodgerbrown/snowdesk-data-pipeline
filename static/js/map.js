@@ -4005,6 +4005,20 @@
         (f) => (f && f.properties && f.properties.kind === 'route' ? feature : f),
       ),
     };
+    removeTripRouteLayers();
+    installTripRouteLayers(next);
+  };
+
+  /**
+   * Take the drawn trip's layers and sources off the map, if any are on it.
+   *
+   * The shared drawing's install is guarded on its source, so a line drawn
+   * again — an edited tour (replaceTripRouteFeature) or another trip opened
+   * from Saved (showTripRoute) — is taken down first.
+   *
+   * @returns {void}
+   */
+  const removeTripRouteLayers = () => {
     const style = map.getStyle ? map.getStyle() : null;
     ((style && style.layers) || []).forEach((layer) => {
       if (layer.id.startsWith('trip-route')) map.removeLayer(layer.id);
@@ -4012,7 +4026,6 @@
     Object.keys((style && style.sources) || {}).forEach((id) => {
       if (id.startsWith('trip-route') || id === TRIP_MEETING_SOURCE) map.removeSource(id);
     });
-    installTripRouteLayers(next);
   };
 
   /**
@@ -4120,6 +4133,37 @@
   // The tour's Save control, seated in the panel's claim slot.
   let tourRouteClaim = null;
 
+  // The gap a framed line keeps from the open route panel's edge, px.
+  const FRAME_PANEL_CLEARANCE = 24;
+
+  /**
+   * Reserve the map's own controls in a fit's padding, in place: the date
+   * row where it is a band along the foot (a desktop's, with the scrubber)
+   * and the roundel column down the left. Measured, and only while shown:
+   * on a phone an open route sheet hides both, and its own top is
+   * reserved by paddingClearingRail.
+   *
+   * @param {{top: number, right: number, bottom: number, left: number}} padding
+   * @param {DOMRect} canvas The map container's box.
+   * @returns {void}
+   */
+  const reserveMapChrome = (padding, canvas) => {
+    const shown = (el) => {
+      if (!el || !el.getBoundingClientRect) return null;
+      if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true })) return null;
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 ? box : null;
+    };
+    const dateRow = shown(document.getElementById('map-date-row'));
+    if (dateRow && dateRow.top > canvas.top + canvas.height / 2) {
+      reserveFitEdge(padding, 'bottom', 'top', canvas.bottom - dateRow.top, canvas.height);
+    }
+    const column = shown(document.getElementById('map-saved-rail'));
+    if (column && column.left < canvas.left + canvas.width / 2) {
+      reserveFitEdge(padding, 'left', 'right', column.right - canvas.left, canvas.width);
+    }
+  };
+
   /**
    * Frame a route's whole line, centred in the map the route panel leaves
    * visible (Hugo, 2026-10-31): what selecting a route does, a saved one
@@ -4128,13 +4172,31 @@
    * (SNOW-972: a route's own marks have minzooms a cap would starve).
    *
    * @param {?number[]} bounds The line's [west, south, east, north].
+   * @param {{bottom?: number}} [options] ``bottom``: px an overlay covers
+   *   at the map's foot, reserved beyond the panel's own.
    * @returns {void}
    */
-  const frameRouteLine = (bounds) => {
+  const frameRouteLine = (bounds, { bottom = 0 } = {}) => {
     if (!map || !Array.isArray(bounds) || bounds.length !== 4) return;
     if (!bounds.every((n) => Number.isFinite(n))) return;
+    const padding = paddingClearingRail();
+    const container = map.getContainer ? map.getContainer() : null;
+    const canvas = container ? container.getBoundingClientRect() : null;
+    if (canvas && canvas.height > 0 && canvas.width > 0) {
+      // A trip arrival's banner covers the foot (showTripRoute).
+      if (bottom > 0) reserveFitEdge(padding, 'bottom', 'top', bottom, canvas.height);
+      reserveMapChrome(padding, canvas);
+      // paddingClearingRail reserves the panel to its very edge, which put
+      // an end of the line half under it: a margin beyond it, too.
+      if (routePanelBottom(canvas) !== null) {
+        reserveFitEdge(padding, 'top', 'bottom', FRAME_PANEL_CLEARANCE, canvas.height);
+      }
+      if (routeSheetTop() !== null) {
+        reserveFitEdge(padding, 'bottom', 'top', FRAME_PANEL_CLEARANCE, canvas.height);
+      }
+    }
     map.fitBounds([[bounds[0], bounds[1]], [bounds[2], bounds[3]]], {
-      padding: beyondCameraPadding(paddingClearingRail()),
+      padding: beyondCameraPadding(padding),
       duration: 400,
     });
   };
@@ -4228,52 +4290,111 @@
 
     const url = core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES);
     if (!url) return;
+    await showTripRoute(url);
+  };
 
+  // The trip page the arrival banner's CTA leads to. Bound once, read at
+  // click time, so the button always leads to the trip drawn now.
+  let tripPageUrl = null;
+  let tripBannerBound = false;
+  // Bumped by every showTripRoute; see the guard at its top.
+  let tripShowGeneration = 0;
+
+  /**
+   * Draw one trip's route and frame it, then name it — in the trip's
+   * banner on an arrival, in its panel from Saved.
+   *
+   * The arrival's whole effect (openTripDeepLink), and what a Trips row in
+   * Saved asks for through window.pwaTripOpener, with no page load. A trip
+   * already drawn is taken off first, so the map shows one trip at a time.
+   *
+   * FROM SAVED THE TRIP'S PANEL OPENS (Hugo, 2026-11-25): the panel a tap
+   * on the line opens (``options.openPanel``, map.js's activateTripRoute),
+   * with its menu, its Trip notes and Open the trip. Not the banner as
+   * well: one object sheet at a time (interaction principle 7), and the
+   * panel already names the trip and leads to its page.
+   *
+   * FRAMED AS A ROUTE IS (frameRouteLine): clear of the search pill, the
+   * map's controls and the open panel, and on an arrival of the banner
+   * too. It was a bare 40px fit, which drew a line's ends under the search
+   * pill and the banner.
+   *
+   * @param {string} url The trip's geojson endpoint.
+   * @param {{openPanel?: ?function(): void}} [options]
+   * @returns {Promise<boolean>} False when the trip could not be read;
+   *   true when it was drawn, or when a later request superseded it.
+   */
+  const showTripRoute = async (url, options = {}) => {
+    // Only the latest request may draw: on a slow connection an earlier
+    // trip's answer (a second pick from Saved, or a ?trip= arrival still
+    // loading) must not land over the one picked last.
+    const generation = ++tripShowGeneration;
     let collection = null;
     try {
       const response = await fetch(url, { credentials: 'same-origin' });
-      if (!response.ok) return;
+      if (!response.ok) return false;
       collection = await response.json();
     } catch (err) {
-      return;
+      return false;
     }
+    // Superseded: not a failure to report (no toast), just not drawn.
+    if (generation !== tripShowGeneration) return true;
 
     const features = (collection && collection.features) || [];
     const route = features.find(
       (f) => f && f.properties && f.properties.kind === 'route',
     );
-    if (!route) return;
+    if (!route) return false;
 
+    // Another trip's panel would be about the line just taken down.
+    if (routeCursorTarget && routeCursorTarget.trip) window.pwaRouteRail?.close?.();
+    removeTripRouteLayers();
     installTripRouteLayers(collection);
     tripRouteFetchUrl = url;
 
-    // Frame it. The snapshot's own bbox, flat as it is stored and nested
-    // as fitBounds wants it — the same reshape trip_map.js makes.
-    const bounds = route.properties.bounds;
-    if (Array.isArray(bounds) && bounds.length === 4) {
-      map.fitBounds(
-        [[bounds[0], bounds[1]], [bounds[2], bounds[3]]],
-        { padding: 40 },
-      );
+    const banner = document.getElementById('trip-arrival-banner');
+    const bounds = parseRouteProperty(route.properties.bounds);
+    if (options.openPanel) {
+      if (banner) banner.classList.add('hidden');
+      // Opened first: the fit measures the panel it has to clear.
+      options.openPanel();
+      frameRouteLine(bounds);
+      return true;
     }
 
     // Say which trip this is. Without this the arrival is an unexplained
     // line: the trip is in no panel and has no popup, by choice.
-    const banner = document.getElementById('trip-arrival-banner');
     const title = document.getElementById('trip-arrival-banner-title');
     const back = document.getElementById('trip-arrival-back');
-    if (!banner || !title) return;
-    // textContent, never innerHTML: the name is organiser-authored.
-    title.textContent = route.properties.name || '';
-    const pageUrl = route.properties.page_url;
-    if (back && pageUrl) {
-      back.addEventListener('click', () => {
-        location.href = pageUrl;
-      });
-    } else if (back) {
-      back.hidden = true;
+    if (banner && title) {
+      // textContent, never innerHTML: the name is organiser-authored.
+      title.textContent = route.properties.name || '';
+      tripPageUrl = route.properties.page_url || null;
+      if (back && !tripBannerBound) {
+        tripBannerBound = true;
+        back.addEventListener('click', () => {
+          if (tripPageUrl) location.href = tripPageUrl;
+        });
+      }
+      if (back) back.hidden = !tripPageUrl;
+      banner.classList.remove('hidden');
     }
-    banner.classList.remove('hidden');
+    frameRouteLine(bounds, { bottom: tripBannerReach(banner) });
+    return true;
+  };
+
+  /**
+   * How far the trip banner reaches up from the map's foot, px, or 0.
+   *
+   * @param {?HTMLElement} banner
+   * @returns {number}
+   */
+  const tripBannerReach = (banner) => {
+    const container = map && map.getContainer ? map.getContainer() : null;
+    if (!banner || banner.classList.contains('hidden') || !container) return 0;
+    const box = banner.getBoundingClientRect();
+    if (!(box.height > 0)) return 0;
+    return Math.max(0, container.getBoundingClientRect().bottom - box.top);
   };
 
   // SNOW-1290: the "On the ground" layer. A field report is a pin in its
@@ -11675,6 +11796,27 @@
     // the style is ready to take the source it adds. NOT awaited, since it
     // fetches and nothing below may wait on a network round trip.
     openTripDeepLink();
+
+    // Hugo, 2026-11-25: a Trips row in Saved opens the trip ON THE MAP
+    // (static/js/trips_panel.js), drawn and framed as the arrival above
+    // draws it, with its panel open, and with no page load. The address bar is left alone, as an arrival leaves it once
+    // stripped and as a route opened from Saved leaves it: a trip on the
+    // map is transient. Published here, with the arrival, because the
+    // style has to be ready for the source it adds.
+    window.pwaTripOpener = Object.freeze({
+      /**
+       * @param {string} uuid The trip's uuid.
+       * @returns {Promise<boolean>} Whether the trip was drawn.
+       */
+      open: (uuid) => {
+        const core = self.pwaTripDeepLinkCore;
+        const link = core ? core.read('?trip=' + encodeURIComponent(String(uuid || ''))) : null;
+        const url = link ? core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES) : null;
+        if (!url) return Promise.resolve(false);
+        // Its panel, as a tap on its line opens it.
+        return showTripRoute(url, { openPanel: activateTripRoute });
+      },
+    });
 
     // Double-click zooms to the region — a single click only selects it —
     // and prevents the default map double-click zoom so we control the target.

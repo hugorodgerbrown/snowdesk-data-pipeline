@@ -125,7 +125,7 @@ function stubMapLibre() {
     hasImage: () => true,
     addImage: () => {},
     triggerRepaint: () => {},
-    fitBounds: () => {},
+    fitBounds: vi.fn(),
     easeTo: () => {},
     flyTo: () => {},
     getZoom: () => 12,
@@ -253,6 +253,13 @@ describe('the trip an arrival draws', () => {
     expect(sources.get('trip-route-legs').data.features).toHaveLength(2);
   });
 
+  it('is framed as a route is, clear of the search pill (frameRouteLine)', () => {
+    const [box, opts] = mapStub.fitBounds.mock.calls[0];
+    expect(box).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+    expect(opts.duration).toBe(400);
+    expect(opts.padding.top).toBeGreaterThanOrEqual(60);
+  });
+
   it('stays out of the routes overlay', () => {
     expect([...layers.keys()].some((id) => id.startsWith('routes-'))).toBe(false);
   });
@@ -336,5 +343,91 @@ describe('an edited tour (SNOW-1562)', () => {
     expect(sources.get('trip-meeting').data.features).toHaveLength(1);
     expect(layers.has('trip-route-meeting')).toBe(true);
     expect(rail.last().feature.properties.name).toBe('Saturday tour, cut');
+  });
+});
+
+describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
+  const OTHER = '7539ca52-2138-4119-87d3-2ba5d1a7f677';
+
+  it('draws and frames the trip and opens its panel, with no banner or page load', async () => {
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="trip-arrival-banner">
+        <p id="trip-arrival-banner-title"></p>
+        <button id="trip-arrival-back">Back to the trip</button>
+      </div>`);
+    const other = {
+      ...TRIP_FC,
+      features: [
+        {
+          ...TRIP_FC.features[0],
+          properties: {
+            ...TRIP_FC.features[0].properties,
+            name: 'Dawn patrol',
+            page_url: `/trips/${OTHER}/`,
+            bounds: [7.1, 46.1, 7.2, 46.2],
+          },
+        },
+        TRIP_FC.features[1],
+      ],
+    };
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: true, json: () => Promise.resolve(other) }));
+    const fitBounds = vi.spyOn(mapStub, 'fitBounds');
+    rail.reset();
+    const path = location.pathname + location.search;
+
+    const drawn = await window.pwaTripOpener.open(OTHER);
+
+    expect(drawn).toBe(true);
+    expect(fetch).toHaveBeenLastCalledWith(`/trips/${OTHER}/route.geojson`, { credentials: 'same-origin' });
+    // The first trip's line is replaced, not drawn over.
+    const names = sources.get('trip-route').data.features.map((f) => f.properties.name);
+    expect(names).toEqual(['Dawn patrol']);
+    // The trip's own panel, as a tap on its line opens it, page_url and all.
+    expect(rail.last().feature.properties.name).toBe('Dawn patrol');
+    expect(rail.last().feature.properties.page_url).toBe(`/trips/${OTHER}/`);
+    // Framed as a route is: clear of the search pill, animated.
+    const [box, opts] = fitBounds.mock.calls.at(-1);
+    expect(box).toEqual([[7.1, 46.1], [7.2, 46.2]]);
+    expect(opts.duration).toBe(400);
+    expect(opts.padding.top).toBeGreaterThanOrEqual(60);
+    // One object sheet at a time: the panel, not the banner too.
+    expect(document.getElementById('trip-arrival-banner').classList.contains('hidden')).toBe(true);
+    expect(location.pathname + location.search).toBe(path);
+  });
+
+  it('answers false for a trip it cannot read, and draws nothing new', async () => {
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) }));
+
+    expect(await window.pwaTripOpener.open(OTHER)).toBe(false);
+    expect(await window.pwaTripOpener.open('')).toBe(false);
+    expect(sources.get('trip-route').data.features[0].properties.name).toBe('Dawn patrol');
+  });
+
+  it('lets only the latest pick draw when an earlier answer lands last', async () => {
+    const named = (name) => ({
+      ...TRIP_FC,
+      features: [
+        { ...TRIP_FC.features[0], properties: { ...TRIP_FC.features[0].properties, name } },
+        TRIP_FC.features[1],
+      ],
+    });
+    let releaseSlow;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseSlow = () => resolve({ ok: true, json: () => Promise.resolve(named('Slow A')) });
+    }));
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: true, json: () => Promise.resolve(named('Fast B')) }));
+
+    const first = window.pwaTripOpener.open(OTHER);
+    expect(await window.pwaTripOpener.open(OTHER)).toBe(true);
+    releaseSlow();
+    // Superseded, not failed: no toast for A, and B stays drawn.
+    expect(await first).toBe(true);
+    const names = sources.get('trip-route').data.features.map((f) => f.properties.name);
+    expect(names).toEqual(['Fast B']);
+    expect(rail.last().feature.properties.name).toBe('Fast B');
   });
 });

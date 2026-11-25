@@ -241,6 +241,9 @@ class TestHelpPage:
         tours = body.split('data-testid="help-routes-tours"', 1)[1].split("</p>", 1)[0]
         assert "becomes a tour, listed under Trips" in tours
         assert "A file with no times becomes a route." in tours
+        # A Trips row opens the trip on the map, its page one tap on.
+        assert "Saved &rsaquo; Trips and the map shows its line" in tours
+        assert "with its panel open; Open the trip" in tours
 
     def test_placing_a_report_or_pin_is_two_steps(self, client: Client) -> None:
         """Place pin, then move the map; never the device's position."""
