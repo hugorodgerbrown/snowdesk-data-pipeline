@@ -37,6 +37,15 @@ write both it and ``make_tours`` use, so a converted route and an upload
 become the same row. A tour is the one trip whose line may change after
 it is made — its organiser may edit it — which is why a plan made from one
 copies the line, time-free, as a plan made from a route does.
+
+**Trip notes close a plan** (SNOW-1563). From a plan's day onward its
+organiser may write how the day went: ``submit_trip_notes`` saves them and
+closes the plan, which makes it a tour, even with nothing written. A tour's
+notes are edited the same way and it stays closed. ``replace_trip_line``
+is Upload GPX: the file becomes the trip's line, its times and recording
+kept when it has them, and it never closes the plan. Both are the
+organiser's alone, and refused on a plan whose day has not come
+(``TripNotesTooEarly``).
 """
 
 from __future__ import annotations
@@ -50,6 +59,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 
 from apps.locations.models import Location
 from apps.locations.services.orphans import delete_location_if_orphaned
@@ -532,6 +542,179 @@ def create_tour(
     enqueue_trip_slope_sampling(trip)
     enqueue_tour_lift_kinds(trip)
     return trip
+
+
+# ---------------------------------------------------------------------------
+# Trip notes and Upload GPX (SNOW-1563)
+# ---------------------------------------------------------------------------
+
+# Trip notes are a write-up, not a document: long enough for a day's account.
+NOTES_MAX_LENGTH = 5000
+
+
+class TripNotesTooEarly(Exception):
+    """Raised when a plan's notes or GPX are asked for before its day."""
+
+
+def notes_open(trip: Trip, today: "datetime.date | None" = None) -> bool:
+    """Return whether a trip takes notes and a GPX now (SNOW-1563).
+
+    A tour always does: that is Edit trip notes. A plan does from its own
+    day onward, the day as Switzerland counts it, as a tour's is.
+
+    Args:
+        trip: The trip.
+        today: The day to judge by; today in Europe/Zurich by default.
+
+    Returns:
+        True when Add trip notes and Upload GPX are offered.
+
+    """
+    if trip.closed_at is not None:
+        return True
+    day = today if today is not None else timezone.localdate(timezone=_TOUR_ZONE)
+    return trip.date <= day
+
+
+def _organised_open_trip(user: "User", uuid: UUID) -> Trip:
+    """Return one of the organiser's trips that takes notes now.
+
+    Args:
+        user: The organiser.
+        uuid: The trip's uuid.
+
+    Returns:
+        The trip.
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` organised no trip with that uuid.
+        TripNotesTooEarly: When it is a plan whose day has not come.
+
+    """
+    trip = Trip.objects.get(uuid=uuid, created_by=user)
+    if not notes_open(trip):
+        raise TripNotesTooEarly(f"Trip {uuid} is a plan for {trip.date}.")
+    return trip
+
+
+def submit_trip_notes(user: "User", uuid: UUID, notes: str) -> Trip:
+    """Save a trip's notes, closing it if it is still a plan (SNOW-1563).
+
+    Submit on the Trip notes sheet. Every field on the sheet is optional,
+    so blank notes close a plan too. A tour keeps the ``closed_at`` it had:
+    Edit trip notes changes the words and nothing else.
+
+    Args:
+        user: The organiser.
+        uuid: The trip's uuid.
+        notes: The notes, trimmed and cut to ``NOTES_MAX_LENGTH``.
+
+    Returns:
+        The trip, a tour now.
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` organised no trip with that uuid.
+        TripNotesTooEarly: When it is a plan whose day has not come.
+
+    """
+    with transaction.atomic():
+        trip = _organised_open_trip(user, uuid)
+        trip.notes = notes.strip()[:NOTES_MAX_LENGTH]
+        fields = ["notes", "updated_at"]
+        if trip.closed_at is None:
+            trip.closed_at = timezone.now()
+            fields.append("closed_at")
+        trip.save(update_fields=fields)
+    logger.info(
+        "Trip notes submitted: user=%s uuid=%s closed=%s",
+        user.pk,
+        uuid,
+        "closed_at" in fields,
+    )
+    return trip
+
+
+def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
+    """Make an uploaded GPX the trip's line (SNOW-1563, Upload GPX).
+
+    The snapshot is rewritten from the file. A file with times keeps them:
+    every point's ``t``, the timing record, the two ends, the length and
+    the file's provenance, so the tour shows its Time line as any tour
+    does. A file without them clears all of those. Either way the edit's
+    ``original`` goes, since it described the old line, and the terrain
+    record with it: the render is re-stamped from the new line at once,
+    and the walk and, for a timed file, the lift naming are queued after
+    the commit. It never closes a plan, and the day, the time and the
+    meeting point stay as they were.
+
+    Args:
+        trip: The trip, already authorised.
+        parsed: The parsed file.
+
+    Returns:
+        The trip, re-read.
+
+    """
+    started, finished = parsed.started_at, parsed.finished_at
+    timed = started is not None
+    # Outside the transaction, as an upload's is: no geometry walk holds a lock.
+    crossed = resolve_track_regions(strip_time(parsed.points))
+    fields: dict[str, Any] = {
+        "points": parsed.points if timed else strip_time(parsed.points),
+        "bounds": parsed.bounds,
+        "distance_m": parsed.distance_m,
+        "ascent_m": parsed.ascent_m,
+        "descent_m": parsed.descent_m,
+        "point_count": parsed.point_count,
+        "source_point_count": parsed.source_point_count if timed else None,
+        "timing": parsed.timing if timed else None,
+        "started_at": started,
+        "finished_at": finished if timed else None,
+        "duration": (
+            finished - started if started is not None and finished is not None else None
+        ),
+        "gpx_element": parsed.element.upper() if timed else "",
+        "gpx_creator": parsed.creator if timed else "",
+        "crossed_regions": crossed,
+        "original": None,
+        "slope_samples": None,
+    }
+    stamped = stamped_fields(fields)
+    with transaction.atomic():
+        Trip.objects.select_for_update().filter(pk=trip.pk).update(
+            **stamped, updated_at=timezone.now()
+        )
+    trip.refresh_from_db()
+    logger.info(
+        "Trip line replaced: uuid=%s timed=%s points=%d",
+        trip.uuid,
+        timed,
+        parsed.point_count,
+    )
+    # After the commit, never inside it — see enqueue_trip_slope_sampling.
+    enqueue_trip_slope_sampling(trip)
+    if timed:
+        enqueue_tour_lift_kinds(trip)
+    return trip
+
+
+def upload_trip_line(user: "User", uuid: UUID, parsed: "ParsedRoute") -> Trip:
+    """Replace one of the organiser's open trips' line with a file.
+
+    Args:
+        user: The organiser.
+        uuid: The trip's uuid.
+        parsed: The parsed file.
+
+    Returns:
+        The trip.
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` organised no trip with that uuid.
+        TripNotesTooEarly: When it is a plan whose day has not come.
+
+    """
+    return replace_trip_line(_organised_open_trip(user, uuid), parsed)
 
 
 # ---------------------------------------------------------------------------
