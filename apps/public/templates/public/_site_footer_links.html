@@ -21,14 +21,21 @@ Parameters (passed via {% include … with … %}):
                               menu is help already and lists Send
                               feedback, so the line keeps only the
                               legal links and the release.
+
+GPX Explorer sits after Feedback and before the legal links (Hugo, 25 Nov
+2026), a link from every page of snowdesk.info to gpx.snowdesk.info so
+search finds the explorer through the main site. It is a product name, so
+it is not translated, and it is left out where the explorer is not served
+({% explorer_url %} is ""), and from the "?" menu's legal-only copy.
 {% endcomment %}
-{% load i18n feedback_tags %}
+{% load i18n feedback_tags site_urls %}
 <p>
     {% url 'public:help' as help_url %}
     {% url 'public:terms_of_service' as terms_url %}
     {% url 'public:privacy' as privacy_url %}
     {% url 'public:colophon' as colophon_url %}
     {% feedback_url as feedback_url %}
+    {% explorer_url as explorer_href %}
     {% if without_help %}
         {% blocktrans trimmed %}
             <a class="underline hover:text-text-2" href="{{ terms_url }}">Terms of Service</a>
@@ -42,7 +49,14 @@ Parameters (passed via {% include … with … %}):
             <a class="underline hover:text-text-2" href="{{ help_url }}">Help</a>
             &middot;
             <a class="underline hover:text-text-2" href="{{ feedback_url }}">Feedback</a>
+        {% endblocktrans %}
+        {% if explorer_href %}
             &middot;
+            <a class="underline hover:text-text-2" href="{{ explorer_href }}" data-testid="site-footer-explorer"
+            >GPX Explorer</a>
+        {% endif %}
+        &middot;
+        {% blocktrans trimmed %}
             <a class="underline hover:text-text-2" href="{{ terms_url }}">Terms of Service</a>
             &middot;
             <a class="underline hover:text-text-2" href="{{ privacy_url }}">Privacy Policy</a>
