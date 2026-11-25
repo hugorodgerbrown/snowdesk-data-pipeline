@@ -47,6 +47,7 @@ size cap checked before the parser sees a byte.
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from datetime import datetime
@@ -63,7 +64,7 @@ from django.http import (
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.http import content_disposition_header
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 from django.views.decorators.http import require_POST, require_safe
 from django_ratelimit.decorators import ratelimit
 
@@ -110,6 +111,16 @@ TRIM_MAX_LEGS = 999
 GPX_CONTENT_TYPE = "application/gpx+xml"
 
 _ERROR_TEMPLATE = "explorer/partials/_error.html"
+
+# The landing page's search title and snippet. They name what people type —
+# "GPX viewer", "Alps", "ski tour" — beside the product's name, and stay
+# within the ~60 and ~155 characters a search result shows whole. The
+# description is the JSON-LD's too, so the two cannot disagree.
+PAGE_TITLE = gettext_lazy("GPX Explorer: free GPX viewer for Alps ski tours | Snowdesk")
+PAGE_DESCRIPTION = gettext_lazy(
+    "See your ski tour or ski day on a winter map of the Alps. Drop a GPX file "
+    "for its lifts, climbs and descents, speeds and elevation profile."
+)
 
 # SNOW-1545: the example day — the canonical lift-served recording, which
 # the lift and stop detection are calibrated on (track/lifts.py).
@@ -185,6 +196,52 @@ def _page_context(request: HttpRequest) -> dict[str, Any]:
         "explorer_fivebar_domain": settings.EXPLORER_FIVEBAR_DOMAIN,
         "max_upload_mb": settings.EXPLORER_UPLOAD_MAX_BYTES // (1024 * 1024),
     }
+
+
+def _structured_data(canonical_url: str) -> str:
+    """Return the landing page's schema.org ``WebApplication`` as JSON-LD.
+
+    Tells a search engine what the page is (a free, browser-based GPX
+    viewer) and who publishes it (Snowdesk, on the main site), which the
+    one-page explorer cannot say through links of its own. ``</`` is
+    escaped as ``apps.public.views._serialise_json_ld`` does, so no string
+    can close the script tag.
+
+    Args:
+        canonical_url: The page's absolute URL.
+
+    Returns:
+        A JSON string safe to render unescaped inside the script tag.
+
+    """
+    payload = {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "@id": f"{canonical_url}#app",
+        "name": "GPX Explorer",
+        "alternateName": str(_("GPX Explorer by Snowdesk")),
+        "url": canonical_url,
+        "description": str(PAGE_DESCRIPTION),
+        "applicationCategory": "SportsApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript and WebGL",
+        "inLanguage": settings.LANGUAGE_CODE,
+        "isAccessibleForFree": True,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CHF"},
+        "featureList": [
+            str(_("View a GPX track on a winter topographic map of the Alps")),
+            str(_("Split a ski day into lifts, climbs, descents and stops")),
+            str(_("Climbing speed in m/h and descent speed in km/h")),
+            str(_("Elevation profile and timeline of the day")),
+            str(_("Trim the first or last leg and download the GPX")),
+        ],
+        "publisher": {
+            "@type": "Organization",
+            "name": "Snowdesk",
+            "url": settings.SITE_BASE_URL.rstrip("/") + "/",
+        },
+    }
+    return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
 
 def _beyond_switzerland_context(request: HttpRequest) -> dict[str, Any]:
@@ -276,15 +333,19 @@ def _landing(
         The full page.
 
     """
+    page = _page_context(request)
     return render(
         request,
         "explorer/landing.html",
         {
-            **_page_context(request),
+            **page,
             **_beyond_switzerland_context(request),
             "basemaps": dict(settings.BASEMAP_STYLES),
             "default_basemap_key": settings.BASEMAP,
             "error_message": error_message,
+            "page_title": PAGE_TITLE,
+            "page_description": PAGE_DESCRIPTION,
+            "structured_data_json": _structured_data(page["canonical_url"]),
         },
         status=status,
     )

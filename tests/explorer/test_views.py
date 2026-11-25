@@ -183,14 +183,60 @@ class TestLanding:
         assert "group-data-[explorer-state=result]:hidden" in tag
 
     def test_title_and_share_card(self, explorer: Client) -> None:
-        """The title and the share card read "GPX Explorer by Snowdesk"."""
+        """The title and snippet name the product and what people search for."""
+        html = explorer.get("/").content.decode()
+        title = str(views.PAGE_TITLE)
+        description = str(views.PAGE_DESCRIPTION)
+
+        assert f"<title>{title}</title>" in html
+        assert f'<meta property="og:title" content="{title}">' in html
+        assert f'<meta name="twitter:title" content="{title}">' in html
+        assert f'<meta name="description" content="{description}">' in html
+        assert f'<meta property="og:url" content="http://{_HOST}/">' in html
+        assert "GPX viewer" in title
+        assert "Alps ski tours" in title
+        assert len(title) <= 60
+        assert len(description) <= 155
+
+    def test_canonical_link_ignores_the_query_string(self, explorer: Client) -> None:
+        """A link with ?utm_source still declares the bare landing URL."""
+        html = explorer.get("/?utm_source=forum").content.decode()
+
+        assert f'<link rel="canonical" href="http://{_HOST}/">' in html
+
+    def test_production_landing_is_indexable(self, explorer: Client) -> None:
+        """The production landing page carries no robots noindex tag."""
         html = explorer.get("/").content.decode()
 
-        assert "<title>GPX Explorer by Snowdesk" in html
-        assert '<meta property="og:title" content="GPX Explorer by Snowdesk">' in html
-        assert '<meta name="twitter:title" content="GPX Explorer by Snowdesk">' in html
-        assert '<meta name="description" content="Drop a GPX file' in html
-        assert f'<meta property="og:url" content="http://{_HOST}/">' in html
+        assert 'name="robots"' not in html
+
+    def test_structured_data_is_a_free_web_application(self, explorer: Client) -> None:
+        """The JSON-LD names a free WebApplication published by Snowdesk."""
+        html = explorer.get("/").content.decode()
+        match = re.search(
+            r'<script type="application/ld\+json"[^>]*>(.*?)</script>', html, re.S
+        )
+        assert match is not None
+        data = json.loads(match.group(1))
+
+        assert data["@type"] == "WebApplication"
+        assert data["url"] == f"http://{_HOST}/"
+        assert data["description"] == str(views.PAGE_DESCRIPTION)
+        assert data["isAccessibleForFree"] is True
+        assert data["offers"]["price"] == "0"
+        assert data["publisher"] == {
+            "@type": "Organization",
+            "name": "Snowdesk",
+            "url": "https://snowdesk.info/",
+        }
+
+    def test_structured_data_cannot_close_its_script_tag(self) -> None:
+        """A "</" in any string is escaped, so the tag cannot be ended early."""
+        with patch.object(views, "PAGE_DESCRIPTION", "</script><b>"):
+            payload = views._structured_data("https://gpx.example/")
+
+        assert "</" not in payload
+        assert json.loads(payload)["description"] == "</script><b>"
 
     def test_footer_links_to_the_privacy_policy(self, explorer: Client) -> None:
         """The footer links to the policy's GPX Explorer section on snowdesk.info."""

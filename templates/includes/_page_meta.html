@@ -32,6 +32,8 @@ noindex      (optional, default False) Set True to emit
              here rather than in the calling page because this partial is
              the ONE emitter for head metadata, and a second emitter is
              how a page ends up with two conflicting robots directives.
+             Off production (SITE_ENVIRONMENT other than "production") it
+             is emitted on every page, whatever this parameter says.
 
              `noindex` and `sharing` are INDEPENDENT, and the combination
              that looks contradictory is the one that matters: a tokenised
@@ -87,7 +89,13 @@ don't vary per page, so they don't belong in a per-page emitter.
 {# `is True` rather than a truthiness test, matching `sharing`'s own note #}
 {# below: an omitted `noindex` resolves to the empty string, and a page   #}
 {# that acquired one by accident must stay indexable.                     #}
-{% if noindex is True %}<meta name="robots" content="noindex, nofollow">{% endif %}
+{# Off production (staging) every page is noindex too: staging serves   #}
+{# the same pages, the GPX Explorer among them at /gpx/, and an indexed  #}
+{# copy would compete with production's. SITE_ENVIRONMENT comes from the #}
+{# site_environment context processor and is "production" by default.   #}
+{% if noindex is True or SITE_ENVIRONMENT and SITE_ENVIRONMENT != "production" %}
+    <meta name="robots" content="noindex, nofollow">
+{% endif %}
 <meta property="og:url" content="{% if url %}{{ url }}{% else %}{{ SITE_BASE_URL }}{{ request.path }}{% endif %}">
 <meta property="og:type" content="{% firstof og_type 'website' %}">
 {% if og_type == "article" %}
