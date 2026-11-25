@@ -683,10 +683,7 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
         "slope_samples": None,
     }
     stamped = stamped_fields(fields)
-    with transaction.atomic():
-        Trip.objects.select_for_update().filter(pk=trip.pk).update(
-            **stamped, updated_at=timezone.now()
-        )
+    Trip.objects.filter(pk=trip.pk).update(**stamped, updated_at=timezone.now())
     trip.refresh_from_db()
     logger.info(
         "Trip line replaced: uuid=%s timed=%s points=%d",

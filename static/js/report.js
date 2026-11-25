@@ -764,7 +764,7 @@
     const target = /** @type {HTMLElement} */ (event.target);
     if (!target || !target.closest) return;
     if (!target.closest('[data-action="open-report"]')) return;
-    openForm({});
+    openForm();
   });
 
   // SNOW-803: the sheet-level bridge, read by static/js/map.js to honour a
