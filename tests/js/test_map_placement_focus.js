@@ -32,6 +32,7 @@ const SOURCES = {
   resorts: { type: 'geojson' },
   favourites: { type: 'geojson' },
   'rest-zones': { type: 'geojson' },
+  'trip-route': { type: 'geojson' },
 };
 
 const BASEMAP_LAYER_IDS = ['snowdesk-offline-fallback-bg', 'water', 'roads', 'hillshade-layer'];
@@ -44,6 +45,8 @@ const OVERLAY_LAYER_IDS = [
   'resorts-label',
   'favourites-pin',
   'favourites-label',
+  'trip-route-line',
+  'trip-route-meeting',
 ];
 
 /**
@@ -74,6 +77,8 @@ function makeMap(initialVisibility = {}) {
     { id: 'favourites-label', source: 'favourites' },
     { id: 'rest-zones-fill', source: 'rest-zones' },
     { id: 'rest-zones-line', source: 'rest-zones' },
+    { id: 'trip-route-line', source: 'trip-route' },
+    { id: 'trip-route-meeting', source: 'trip-route' },
   ];
   // Methods read through `map` rather than closing over the initial
   // objects, so a test can swap out `map.visibility` / `map.layers`
@@ -352,5 +357,43 @@ describe('the wildlife rest zones', () => {
 
     expect(visibilityOf(map, REST)).toEqual([undefined, undefined]);
     expect(map.visibility['regions-fill']).toBe('none');
+  });
+});
+
+describe("the trip's line, when asked (Hugo, 25 Nov 2026)", () => {
+  // An observation placed from a trip's notes is placed on the trip's line.
+  const TRIP = ['trip-route-line', 'trip-route-meeting'];
+
+  it('is hidden with the rest by default', () => {
+    focus.enter();
+
+    expect(visibilityOf(map, TRIP)).toEqual(['none', 'none']);
+  });
+
+  it('stays drawn with keepTripLine, and everything else is cleared', () => {
+    focus.enter({ keepTripLine: true });
+
+    expect(visibilityOf(map, TRIP)).toEqual([undefined, undefined]);
+    expect(map.visibility['regions-fill']).toBe('none');
+    expect(map.visibility['favourites-pin']).toBe('none');
+  });
+
+  it('stays drawn through a basemap swap, and the rest is re-hidden', () => {
+    focus.enter({ keepTripLine: true });
+    map.visibility = {};
+
+    document.dispatchEvent(new CustomEvent('snowdesk:basemap-changed'));
+
+    expect(visibilityOf(map, TRIP)).toEqual([undefined, undefined]);
+    expect(map.visibility['regions-fill']).toBe('none');
+  });
+
+  it('is hidden again by the next placement that does not ask', () => {
+    focus.enter({ keepTripLine: true });
+    focus.exit();
+
+    focus.enter();
+
+    expect(visibilityOf(map, TRIP)).toEqual(['none', 'none']);
   });
 });

@@ -19,8 +19,9 @@
  * hand goes through the placing step, window.pwaMapHold.place, stubbed here
  * (its own behaviour is tests/js/test_map_hold.js's): no fix is ever asked
  * for, and the form opens placed — MANUAL, ``placed=1`` — at the point
- * Place pin hands back, with the picker armed on it so a pan still moves
- * the point. tests/js/test_report_place_flow.js has that flow end to end.
+ * the step's Add observation hands back, with the picker armed on it as
+ * the sheet opens (and again once the form is in) so the pin stays shown
+ * and a pan still moves the point. tests/js/test_report_place_flow.js has that flow end to end.
  *
  * SNOW-886 adds the create's own share of the same behaviour: filing a
  * report switches the community-reports layer on and puts the camera on
@@ -173,6 +174,8 @@ describe('Saved › Observations opens the panel, not the placing step', () => {
     sheet.querySelector('[data-panel-add]').click();
 
     expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
+    // Once the pin is down, the bar's CTA is Add observation.
+    expect(window.pwaMapHold.place.mock.calls[0][0].cta).toBe('observation');
     expect(seen).toHaveLength(0);
     document.removeEventListener('snowdesk:locate-request', handler);
   });
@@ -730,13 +733,20 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
     });
 
     window.pwaReportSheet.reportAt(46.25, 7.5);
-    await settle();
-
+    // Armed on the point as the sheet opens, so the pin never leaves the
+    // map while the form loads...
     expect(window.PlacePicker.activate).toHaveBeenCalledOnce();
     const options = window.PlacePicker.activate.mock.calls[0][0];
     expect(options.recenterTo).toEqual([7.5, 46.25]);
     expect(options.occludedBy).toBe(sheet);
-    options.onChange(46.3, 7.55);
+    await settle();
+
+    // ...and again once it is in, keeping the point a pan has moved it to.
+    expect(window.PlacePicker.activate).toHaveBeenCalledTimes(2);
+    const again = window.PlacePicker.activate.mock.calls[1][0];
+    expect(again.recenterTo).toBeUndefined();
+    expect(again.occludedBy).toBe(sheet);
+    again.onChange(46.3, 7.55);
     expect(sheet.querySelector('input[name="lat"]').value).toBe('46.3');
     expect(sheet.querySelector('input[name="lon"]').value).toBe('7.55');
   });

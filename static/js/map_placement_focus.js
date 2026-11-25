@@ -9,10 +9,12 @@
  *
  * Exposes ``window.PlacementFocus`` with three methods:
  *
- *   enter()     Snapshot each overlay layer's current ``visibility`` and
+ *   enter(options)
+ *               Snapshot each overlay layer's current ``visibility`` and
  *               hide them all. Idempotent — a second call while already
  *               focused is a no-op, so the original (pre-focus) snapshot is
- *               never clobbered by a re-arm.
+ *               never clobbered by a re-arm. ``options.keepTripLine``
+ *               leaves the trip's line drawn (below).
  *   exit()      Restore every snapshotted layer to its pre-focus
  *               visibility. Idempotent, and safe to call having never
  *               entered.
@@ -25,6 +27,16 @@
  * where someone may not go is exactly what placing something needs (Hugo,
  * 3 Nov 2026). Their layers are left out of the snapshot, so their own
  * switch keeps deciding whether they are drawn.
+ *
+ * The trip's line, when asked
+ * ----------------------------
+ * An observation placed from a trip's notes is placed where it happened on
+ * the trip (Hugo, 25 Nov 2026): the placing step frames the trip's line,
+ * and the line has to stay drawn for that framing to mean anything.
+ * ``enter({ keepTripLine: true })`` leaves every ``trip-route*`` layer
+ * (static/js/map.js's trip line, its legs, slope colours, cursor and
+ * meeting point) out of the snapshot. Only that flow asks: every other
+ * placement still clears the trip away with the rest.
  *
  * Which layers count as "over the basemap"
  * ----------------------------------------
@@ -74,10 +86,20 @@
    */
   let snapshot = null;
 
+  /** Whether the placement in progress keeps the trip's line drawn, so a
+   * basemap swap mid-placement re-hides the same set. @type {boolean}
+   */
+  let keepingTripLine = false;
+
   /** Overlay layers no placement hides — see "The one exception" above.
    * @type {ReadonlySet<string>}
    */
   const ALWAYS_SHOWN = new Set(['rest-zones-fill', 'rest-zones-line']);
+
+  /** The prefix of every layer of the trip's line (static/js/map.js), kept
+   * on request — see "The trip's line, when asked" above.
+   */
+  const TRIP_LINE_PREFIX = 'trip-route';
 
   /** Return the global MAP object if available, else null. Guards against
    * the case where map.js has not yet initialised.
@@ -94,9 +116,10 @@
    * the style loads), so a placement armed against a half-booted map
    * degrades to "hide nothing" rather than throwing.
    * @param {maplibregl.Map} map
+   * @param {boolean} keepTripLine Whether the trip's line stays drawn.
    * @returns {string[]}
    */
-  function overlayLayerIds(map) {
+  function overlayLayerIds(map, keepTripLine) {
     let style;
     try {
       style = map.getStyle();
@@ -108,7 +131,9 @@
     const ids = [];
     for (const layer of style.layers) {
       const source = sources[layer.source];
-      if (source && source.type === 'geojson' && !ALWAYS_SHOWN.has(layer.id)) ids.push(layer.id);
+      if (!source || source.type !== 'geojson' || ALWAYS_SHOWN.has(layer.id)) continue;
+      if (keepTripLine && layer.id.startsWith(TRIP_LINE_PREFIX)) continue;
+      ids.push(layer.id);
     }
     return ids;
   }
@@ -130,11 +155,12 @@
    * 'visible'), so the snapshot normalises undefined to 'visible' — that
    * value is what exit() writes back, which is equivalent to the default.
    * @param {maplibregl.Map} map
+   * @param {boolean} keepTripLine Whether the trip's line stays drawn.
    * @returns {Object<string, string>}
    */
-  function hideOverlays(map) {
+  function hideOverlays(map, keepTripLine) {
     const previous = {};
-    for (const layerId of overlayLayerIds(map)) {
+    for (const layerId of overlayLayerIds(map, keepTripLine)) {
       let prior;
       try {
         prior = map.getLayoutProperty(layerId, 'visibility');
@@ -183,12 +209,15 @@
   window.PlacementFocus = {
     /** Hide every app overlay, remembering what was visible. No-op when
      * already focused or when the map isn't up yet.
+     * @param {{ keepTripLine?: boolean }} [options] ``keepTripLine`` leaves
+     *   the trip's line drawn.
      */
-    enter: function enter() {
+    enter: function enter(options) {
       if (snapshot !== null) return;
       const map = getMap();
       if (!map) return;
-      snapshot = hideOverlays(map);
+      keepingTripLine = !!(options && options.keepTripLine);
+      snapshot = hideOverlays(map, keepingTripLine);
       announce(true);
     },
 
@@ -225,7 +254,7 @@
     if (snapshot === null) return;
     const map = getMap();
     if (!map) return;
-    snapshot = hideOverlays(map);
+    snapshot = hideOverlays(map, keepingTripLine);
     // The re-install map.js just did announced the overlays as drawn (it
     // fires this event at the end of that work), and the line above has
     // hidden them again — so say so, or the rings come back mid-placement

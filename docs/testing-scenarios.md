@@ -593,10 +593,13 @@ pages redirect into the map's sheets.
 |------|--------|-----------------|
 | 1 | Signed in and verified, open Saved › Observations and tap + | The map clears to the basemap with no pin on it; a small bar shows **Cancel** and **Place pin**; no location is asked for |
 | 2 | Pan the map, then press **Cancel** | The bar closes and the map goes back to where it was, with its layers; no form opens |
-| 3 | Tap + again, pan to a spot and press **Place pin** | The pin drops in the middle of the map in view and the report form opens on the tiles, with no Move pin row |
-| 4 | With the form open, pan the map a little, tick a tile and press Share | The pin stays still while the map moves; the report is filed where the pin ended up |
-| 5 | Open Saved › Places, tap +, press **Place pin**, pan, then Save | The same bar; the new-pin form opens with the pin dropped, and the pin is saved where the map left it |
-| 6 | From a trip's Trip notes sheet, press **+ Add observation** | The map frames the trip's line first, then shows the same bar |
+| 3 | Tap + again, pan to a spot and press **Place pin** | The pin drops, visibly, in the middle of the map in view; no form opens; the bar becomes **Cancel** and **Add observation**, with no line of instructions |
+| 4 | Pan the map, then press **Cancel** | The pin goes, the bar closes and the map goes back to where it was before step 3's +; no form opens |
+| 5 | Tap +, press **Place pin**, pan a little, then press **Add observation** | The report form opens on the tiles, with no Move pin row, and the pin is still shown on the map above it (on a phone the form stops at half the screen) |
+| 6 | With the form open, pan the map a little, tick a tile and press Save | The pin stays still while the map moves; the report is filed where the pin ended up |
+| 7 | Open Saved › Places, tap +, press **Place pin**, pan, press **Save pin**, then Save | The same bar, its CTA **Save pin**; the new-pin form opens with the pin still shown, and the pin is saved where the map left it |
+| 8 | From a trip's Trip notes sheet, press **+ Add observation** | The map frames the trip's line first, then shows the same bar; Place pin, then Add observation, opens the form with the pin shown |
+| 9 | Hold the map, then press **Report** (or **Save pin**) | The form opens with the pin still shown above it |
 
 ### Scenario 13: Delete the account from settings
 

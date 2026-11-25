@@ -14,6 +14,9 @@ SNOW-1485: the hold test drops the pin by holding a finger on the map,
 which needs MapLibre's real canvas and real touch events (sent through a
 Chromium CDP session; Playwright's touchscreen only taps).
 
+The add flow drops the pin with Place pin and opens the form from the
+bar's Save pin, the pin still shown (Hugo, 25 Nov 2026).
+
 Scenario: P14, P14b, 12c, 12d
 """
 
@@ -112,15 +115,15 @@ def test_signed_in_add_flow_creates_favourite(
     page = favourites_page.page
     _navigate_home(page, favourites_page.live_server_url)
 
-    # Saved › Places' + opens the placing step; Place pin drops the pin.
+    # Saved › Places' +, Place pin (the pin drops), then Save pin: the form.
     page.click("#favourite-add-btn")
     page.locator("[data-panel-add]:visible").click()
     page.click('#map-hold-bar [data-action="place-pin"]')
+    page.click('#map-hold-bar [data-action="place-confirm"]:visible')
     page.wait_for_selector("#favourite-create-form")
     page.wait_for_selector("#map-place-pin:not([hidden])")
 
-    # MAP.setCenter fires the 'moveend' a real pan would; the map moves
-    # under the still pin (SNOW-475's place-picker).
+    # MAP.setCenter fires a real pan's 'moveend'; the map moves under the pin.
     page.evaluate("() => MAP.setCenter([7.6, 46.2])")
     page.wait_for_function(
         "() => { "
@@ -181,6 +184,7 @@ def test_phone_sheets_are_one_card(favourites_page: FavouritesPage) -> None:
     page.click("#favourite-add-btn")
     page.locator("[data-panel-add]:visible").click()
     page.click('#map-hold-bar [data-action="place-pin"]')
+    page.click('#map-hold-bar [data-action="place-confirm"]:visible')
     page.wait_for_selector("#favourite-create-form")
     new_pin = _card_box(page, "#favourite-sheet")
     assert new_pin["height"] < half

@@ -7420,6 +7420,16 @@ body.map-framing #map-legend {
         height: auto;
     }
 
+    /* A card the place pin is placed over (static/js/place_picker.js marks
+       it `data-place-pin-over` while the pin is armed) stops at half the
+       screen, so the pin always has a strip of map above it to sit in and
+       the reader can still move the map under it. The report form is
+       taller than that, and scrolls inside; the New pin form is shorter,
+       and this changes nothing for it. */
+    [data-sheet-card][data-place-pin-over] {
+        max-height: min(var(--map-sheet-room), 50dvh);
+    }
+
     /* The "?" menu is the same card. It sits inside #map, but is fixed to
        the viewport so its insets are the sheets'; as tall as its rows,
        never past the date row, and scrolling inside past that. Its header

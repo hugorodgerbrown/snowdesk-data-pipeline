@@ -9,12 +9,16 @@
  *
  *   - starting a report opens the placing step and asks for no fix: no
  *     ``snowdesk:locate-request``, no pin on the map, no form yet;
- *   - Place pin loads the form placed — MANUAL, ``placed=1`` — at the point
- *     under the pin, and once the form is in the picker is armed on it, so
- *     a pan still updates the form's lat/lon;
+ *   - Place pin shows the pin and the Add observation CTA and loads
+ *     nothing; the CTA loads the form placed — MANUAL, ``placed=1`` — at
+ *     the point under the pin, and the pin stays shown with the picker
+ *     armed while the form loads and once it is in, so a pan still
+ *     updates the form's lat/lon;
  *   - Cancel loads nothing and puts the camera back;
  *   - from the Trip notes sheet, openForm({trip, frame}) frames the trip's
- *     box before the step, and carries the trip on the form's GET.
+ *     box before the step, carries the trip on the form's GET, and keeps
+ *     the trip's line drawn (``keepTripLine``) while placing and with the
+ *     form open; a report with no trip clears it away.
  *
  * The fake map is a flat north-up projection, as test_map_hold.js's.
  */
@@ -36,8 +40,18 @@ document.body.innerHTML = `
   <template id="map-hold-bar-template"><div></div></template>
   <template id="map-place-bar-template">
     <div>
-      <button type="button" data-action="dismiss">Cancel</button>
-      <button type="button" data-action="place-pin">Place pin</button>
+      <div data-place-stage="drop">
+        <button type="button" data-action="dismiss">Cancel</button>
+        <button type="button" data-action="place-pin">Place pin</button>
+      </div>
+      <div data-place-stage="observation" hidden>
+        <button type="button" data-action="dismiss">Cancel</button>
+        <button type="button" data-action="place-confirm">Add observation</button>
+      </div>
+      <div data-place-stage="favourite" hidden>
+        <button type="button" data-action="dismiss">Cancel</button>
+        <button type="button" data-action="place-confirm">Save pin</button>
+      </div>
     </div>
   </template>
   <button id="report-btn" data-saved-choice="observations"
@@ -134,6 +148,13 @@ await import('../../static/js/report.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** The placing bar's row of buttons in view. */
+const shownStage = () => bar.querySelector('[data-place-stage]:not([hidden])');
+/** Place pin. */
+const dropPin = () => bar.querySelector('[data-action="place-pin"]').click();
+/** The bar's CTA, once the pin is down. */
+const confirm = () => shownStage().querySelector('[data-action="place-confirm"]').click();
+
 /** The form GETs htmx was asked for. */
 function formLoads() {
   return globalThis.htmx.ajax.mock.calls.filter((call) => String(call[1]).startsWith(FORM_URL));
@@ -169,11 +190,25 @@ describe('starting a report', () => {
     expect(locateRequests).toHaveLength(0);
   });
 
-  it('Place pin opens the form placed, MANUAL, at the point under the pin', async () => {
+  it('Place pin shows the pin and the Add observation CTA, and loads no form yet', () => {
     window.pwaReportSheet.openForm();
-    map.pan(0.5, -0.25);
 
     bar.querySelector('[data-action="place-pin"]').click();
+
+    expect(pin.hidden).toBe(false);
+    expect(window.PlacePicker.isActive()).toBe(true);
+    expect(bar.hidden).toBe(false);
+    expect(shownStage().getAttribute('data-place-stage')).toBe('observation');
+    expect(sheet.hidden).toBe(true);
+    expect(formLoads()).toHaveLength(0);
+  });
+
+  it('Add observation opens the form placed, MANUAL, at the point under the pin', async () => {
+    window.pwaReportSheet.openForm();
+    dropPin();
+    map.pan(0.5, -0.25);
+
+    confirm();
     await settle();
 
     expect(bar.hidden).toBe(true);
@@ -187,17 +222,52 @@ describe('starting a report', () => {
     expect(locateRequests).toHaveLength(0);
   });
 
-  it('keeps the pin armed on the form, so a pan updates its coordinates', async () => {
+  it('keeps the pin shown while the form loads and once it is in', async () => {
     window.pwaReportSheet.openForm();
-    bar.querySelector('[data-action="place-pin"]').click();
+    dropPin();
+
+    confirm();
+    expect(pin.hidden).toBe(false);
+    expect(window.PlacePicker.isActive()).toBe(true);
     await settle();
 
-    expect(window.PlacePicker.isActive()).toBe(true);
     expect(pin.hidden).toBe(false);
+    expect(window.PlacePicker.isActive()).toBe(true);
+    expect(sheet.hasAttribute('data-place-pin-over')).toBe(true);
     map.pan(0.1, 0.2);
+    expect(sheet.querySelector('input[name="lat"]').value).toBe(String(46 + 0.2));
+    expect(sheet.querySelector('input[name="lon"]').value).toBe(String(7 + 0.1));
+  });
+
+  it('a pan made while the form loads is the point the form carries', async () => {
+    // The form lands a tick after the GET, as a real round trip's does.
+    const answer = globalThis.htmx.ajax.getMockImplementation();
+    globalThis.htmx.ajax.mockImplementationOnce((method, url) =>
+      new Promise((resolve) => setTimeout(resolve, 0)).then(() => answer(method, url)),
+    );
+    window.pwaReportSheet.openForm();
+    dropPin();
+    confirm();
+    expect(sheet.querySelector('#report-form')).toBeNull();
+
+    map.pan(0.1, 0.2);
+    await settle();
 
     expect(sheet.querySelector('input[name="lat"]').value).toBe(String(46 + 0.2));
     expect(sheet.querySelector('input[name="lon"]').value).toBe(String(7 + 0.1));
+  });
+
+  it('Cancel once the pin is down loads no form and puts the map back', () => {
+    window.pwaReportSheet.openForm();
+    dropPin();
+    map.pan(0.5, -0.25);
+
+    shownStage().querySelector('[data-action="dismiss"]').click();
+
+    expect(bar.hidden).toBe(true);
+    expect(pin.hidden).toBe(true);
+    expect(formLoads()).toHaveLength(0);
+    expect(map.camera.center).toEqual({ lng: 7, lat: 46 });
   });
 
   it('Cancel loads no form and puts the map back', () => {
@@ -213,6 +283,35 @@ describe('starting a report', () => {
 });
 
 describe('from the Trip notes sheet', () => {
+  it("keeps the trip's line drawn while placing and once the form is open", async () => {
+    window.PlacementFocus.enter.mockClear();
+    const activate = vi.spyOn(window.PlacePicker, 'activate');
+    window.pwaReportSheet.openForm({ trip: TRIP, frame: [7.4, 46.1, 7.5, 46.2] });
+
+    expect(window.PlacementFocus.enter).toHaveBeenCalledWith({ keepTripLine: true });
+    dropPin();
+    confirm();
+    await settle();
+
+    expect(activate.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const [options] of activate.mock.calls) expect(options.keepTripLine).toBe(true);
+    activate.mockRestore();
+  });
+
+  it("clears the trip's line away for a report with no trip", async () => {
+    window.PlacementFocus.enter.mockClear();
+    const activate = vi.spyOn(window.PlacePicker, 'activate');
+    window.pwaReportSheet.openForm();
+
+    expect(window.PlacementFocus.enter).toHaveBeenCalledWith({ keepTripLine: false });
+    dropPin();
+    confirm();
+    await settle();
+
+    for (const [options] of activate.mock.calls) expect(options.keepTripLine).toBe(false);
+    activate.mockRestore();
+  });
+
   it("frames the trip's line before the placing step, and files for the trip", async () => {
     const frame = [7.4, 46.1, 7.5, 46.2];
     window.pwaMapFocus = {
@@ -225,8 +324,12 @@ describe('from the Trip notes sheet', () => {
 
     expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith(frame);
     expect(bar.hidden).toBe(false);
-    bar.querySelector('[data-action="place-pin"]').click();
+    dropPin();
+    expect(pin.hidden).toBe(false);
+    expect(formLoads()).toHaveLength(0);
+    confirm();
     await settle();
+    expect(pin.hidden).toBe(false);
     const query = new URL(formLoads()[0][1], 'http://test').searchParams;
     expect(query.get('trip')).toBe(TRIP);
     expect(query.get('lat')).toBe('46.15');
