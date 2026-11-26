@@ -23,11 +23,13 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from defusedxml import ElementTree as DefusedET
 from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import HttpResponse
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.test import Client
 from django.urls import NoReverseMatch, reverse
 from freezegun import freeze_time
@@ -38,6 +40,7 @@ from apps.explorer import views
 from apps.explorer.middleware import EXPLORER_URLCONF
 from apps.explorer.services.analyse import analyse_gpx
 from apps.explorer.services.trim import trim_gpx
+from apps.public.site_environment import PWAEnvironmentIdentity
 from apps.routes.models import Route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import (
@@ -1904,3 +1907,43 @@ class TestSkipStops:
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
 
         assert 'd="m13 6 6 6-6 6"' in self._toggle(html)
+
+
+@pytest.mark.django_db
+class TestHostRootFiles:
+    """SNOW-1564: the explorer host's own robots.txt, sitemap and favicon."""
+
+    def test_robots_lets_crawlers_read_the_page(self, explorer: Client) -> None:
+        """robots.txt allows the page, skips the form-only paths, names the sitemap."""
+        response = explorer.get("/robots.txt")
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "text/plain; charset=utf-8"
+        assert response["Cache-Control"] == "public, max-age=300"
+        lines = response.content.decode().splitlines()
+        assert "Allow: /" in lines
+        for path in ("/partials/", "/download/", "/open-in-snowdesk/", "/go/", "/csp/"):
+            assert f"Disallow: {path}" in lines
+        assert f"Sitemap: http://{_HOST}/sitemap.xml" in lines
+
+    def test_sitemap_lists_the_landing_page(self, explorer: Client) -> None:
+        """sitemap.xml is a urlset whose one <loc> is the landing on this host."""
+        response = explorer.get("/sitemap.xml")
+
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/xml"
+        assert response["Cache-Control"] == "public, max-age=86400"
+        root = DefusedET.fromstring(response.content)
+        ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        locs = [loc.text for loc in root.findall("sm:url/sm:loc", ns)]
+        assert locs == [f"http://{_HOST}/"]
+
+    def test_favicon_redirects_to_the_pages_icon(self, explorer: Client) -> None:
+        """favicon.ico is a cached 302 to the SVG the page names in its <head>."""
+        response = explorer.get("/favicon.ico")
+
+        assert response.status_code == 302
+        assert response["Location"] == static(
+            PWAEnvironmentIdentity.from_settings().favicon
+        )
+        assert response["Cache-Control"] == "public, max-age=86400"

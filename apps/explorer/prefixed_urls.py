@@ -9,6 +9,11 @@ it. Because the routes are included, not re-rooted, ``{% url %}`` on
 the explorer's pages reverses to ``/gpx/…`` and the main site's
 ``ROOT_URLCONF`` reverses as it always does. See
 docs/decisions/the-explorer-is-a-host-routed-app.md.
+
+SNOW-1564: it mounts ``page_patterns`` only, not the host-root files
+(robots.txt, sitemap.xml, favicon.ico). Under ``/gpx/`` they would mean
+nothing to a crawler, and the staging host's own root serves the main
+site's.
 """
 
 from django.urls import URLPattern, URLResolver, include, path
@@ -19,7 +24,7 @@ from apps.explorer.middleware import EXPLORER_PATH
 urlpatterns: list[URLPattern | URLResolver] = [
     path(
         f"{EXPLORER_PATH}/",
-        include(explorer_urls.urlpatterns),
+        include(explorer_urls.page_patterns),
     ),
 ]
 
