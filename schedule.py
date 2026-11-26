@@ -125,12 +125,25 @@ The scheduler is started by the ``run_scheduler`` management command::
 which is the ``startCommand`` for the ``snowdesk-scheduler`` Render
 Background Worker (see ``render.yaml``).
 
+Child processes (SNOW-1565)
+---------------------------
+Every job runs its command in a child process, ``python manage.py <command>``,
+through ``run_command_in_child``, not in-process with ``call_command``. The
+scheduler lives for days, and CPython rarely hands freed memory back to the
+OS, so one large job used to raise the worker's footprint for good and the
+next one stacked on top: on 26 Nov 2026 that ran it out of memory. A child's
+memory is returned when it exits. The child inherits the worker's
+environment, so ``SNOWDESK_INVOKED_VIA=SCHEDULER`` still marks its run in the
+command register. The waffle switch is read here, in the parent, so a paused
+job starts no process
+([why](docs/decisions/scheduled-jobs-run-in-child-processes.md)).
+
 Import safety
 -------------
 This module is imported before ``django.setup()`` completes in some test
-contexts, so **no Django symbols are imported at module level**.
-``call_command`` is imported lazily inside each job function, which is safe
-because Django's app registry is always fully loaded by the time
+contexts, so **no Django symbols are imported at module level**. The switch
+check and ``run_command_in_child`` import what they need lazily, which is
+safe because Django's app registry is always fully loaded by the time
 APScheduler fires a job (the entry point is a management command, so
 ``setup()`` runs first).
 
@@ -145,7 +158,12 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
+import subprocess
+import sys
+from collections import deque
 from collections.abc import Callable
+from pathlib import Path
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -154,6 +172,81 @@ logger = logging.getLogger(__name__)
 
 # The prefix of every job's waffle switch (SNOW-1201).
 SWITCH_PREFIX = "schedule_"
+
+# The project's manage.py, beside this module; a child runs from its folder.
+MANAGE_PY = Path(__file__).resolve().parent / "manage.py"
+
+# How much of a failed child's stderr goes into the error (SNOW-1565). All
+# of it reaches the worker log as it is written; this is only the summary.
+STDERR_TAIL_LINES = 40
+
+
+class ScheduledCommandFailed(RuntimeError):
+    """A scheduled command's child process exited non-zero (SNOW-1565).
+
+    Raised to APScheduler, which logs it at ERROR as it logged an in-process
+    ``CommandError``, so an alarm such as ``check_ingest`` still reaches
+    Sentry with the command's own message, from the stderr tail.
+    """
+
+    def __init__(self, command: str, returncode: int, stderr_tail: str) -> None:
+        """Hold the command, its exit code and the last lines of its stderr."""
+        self.command = command
+        self.returncode = returncode
+        self.stderr_tail = stderr_tail
+        super().__init__(
+            f"{command} exited {returncode}:\n{stderr_tail}"
+            if stderr_tail
+            else f"{command} exited {returncode}"
+        )
+
+
+def run_command_in_child(name: str, *args: str) -> None:
+    """Run management command ``name`` in a child process (SNOW-1565).
+
+    The child is ``python manage.py name *args`` with this process's
+    environment. Its stdout goes straight to the worker's; its stderr is
+    written through line by line as it arrives, and the last
+    ``STDERR_TAIL_LINES`` lines are kept for the error.
+
+    Args:
+        name: The management command.
+        *args: Its arguments, as on a command line.
+
+    Raises:
+        ScheduledCommandFailed: The child exited non-zero with any code but
+            ``REPORTED_RETURNCODE``. That code means a ``ReportedCommandError``,
+            already logged at ERROR where it started, so it is logged here at
+            WARNING and not raised (SNOW-1425: one Sentry event a failure).
+
+    """
+    from apps.core.command_errors import (  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
+        REPORTED_RETURNCODE,
+    )
+
+    argv = [sys.executable, str(MANAGE_PY), name, *args]
+    tail: deque[str] = deque(maxlen=STDERR_TAIL_LINES)
+    with subprocess.Popen(  # noqa: S603 — argv is this interpreter, our manage.py and a command name from this module, never user input
+        argv,
+        cwd=MANAGE_PY.parent,
+        env=os.environ.copy(),
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+    ) as child:
+        assert child.stderr is not None  # noqa: S101 — narrows the type; stderr=PIPE always sets it
+        for line in child.stderr:
+            sys.stderr.write(line)
+            sys.stderr.flush()
+            tail.append(line)
+        returncode = child.wait()
+    if returncode == 0:
+        return
+    stderr_tail = "".join(tail).rstrip()
+    if returncode == REPORTED_RETURNCODE:
+        logger.warning("schedule: %s failed: %s", name, stderr_tail)
+        return
+    raise ScheduledCommandFailed(name, returncode, stderr_tail)
 
 
 def switch_name(job_id: str) -> str:
@@ -200,116 +293,70 @@ def switched(job_id: str, func: Callable[[], None]) -> Callable[[], None]:
 
 
 def _run_fetch_bulletins() -> None:
-    """Invoke the ``fetch_bulletins`` management command for all sources.
+    """Run the ``fetch_bulletins`` management command for all sources.
 
     A ``ReportedCommandError`` (every source failure already logged at ERROR)
-    is logged here at WARNING and not re-raised, so APScheduler does not log
-    it a second time. Any other exception reaches APScheduler as before.
+    exits with ``REPORTED_RETURNCODE``, which ``run_command_in_child`` logs at
+    WARNING and does not raise, so APScheduler does not log it a second time
+    (SNOW-1425). Any other failure reaches APScheduler as before.
     """
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
-    from apps.core.command_errors import (  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-        ReportedCommandError,
-    )
-
     logger.info("schedule: firing fetch_bulletins")
-    try:
-        call_command(
-            "fetch_bulletins",
-            "--source",
-            "SLF",
-            "ALBINA",
-            "METEOFRANCE",
-            "--commit",
-        )
-    except ReportedCommandError as exc:
-        # Each source failure was logged at ERROR where it started; letting
-        # APScheduler log the job's exception too would file another Sentry
-        # event for the same failure (SNOW-1425). The run is still recorded
-        # FAILED in the command register.
-        logger.warning("schedule: fetch_bulletins failed: %s", exc)
+    run_command_in_child(
+        "fetch_bulletins",
+        "--source",
+        "SLF",
+        "ALBINA",
+        "METEOFRANCE",
+        "--commit",
+    )
 
 
 def _run_send_bulletin_alerts() -> None:
     """Invoke the ``send_bulletin_alerts`` management command."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing send_bulletin_alerts")
-    call_command("send_bulletin_alerts", "--commit")
+    run_command_in_child("send_bulletin_alerts", "--commit")
 
 
 def _run_fetch_weather() -> None:
     """Invoke the ``fetch_weather`` management command for every active location."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing fetch_weather")
-    call_command("fetch_weather", "--commit")
+    run_command_in_child("fetch_weather", "--commit")
 
 
 def _run_backfill_weather() -> None:
     """Invoke ``backfill_weather`` for one budgeted sweep (SNOW-1245)."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing backfill_weather")
-    call_command("backfill_weather", "--commit")
+    run_command_in_child("backfill_weather", "--commit")
 
 
 def _run_mirror_reference_data() -> None:
     """Invoke ``mirror_reference_data``: the estate into the service (SNOW-1271)."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing mirror_reference_data")
-    call_command("mirror_reference_data", "--commit")
+    run_command_in_child("mirror_reference_data", "--commit")
 
 
 def _run_import_ski_tours() -> None:
     """Invoke ``import_ski_tours``: swisstopo's lines into the service (SNOW-1276)."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing import_ski_tours")
-    call_command("import_ski_tours", "--commit")
+    run_command_in_child("import_ski_tours", "--commit")
 
 
 def _run_import_rest_zones() -> None:
     """Invoke ``import_rest_zones``: FOEN's rest zones into the service (SNOW-1263)."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing import_rest_zones")
-    call_command("import_rest_zones", "--commit")
+    run_command_in_child("import_rest_zones", "--commit")
 
 
 def _run_purge_request_logs() -> None:
     """Invoke ``purge_request_logs`` to enforce the RequestLog retention window."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing purge_request_logs")
-    call_command("purge_request_logs", "--commit")
+    run_command_in_child("purge_request_logs", "--commit")
 
 
 def _run_fill_what3words() -> None:
     """Invoke ``fill_what3words`` to address any location still without one."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing fill_what3words")
-    call_command("fill_what3words", "--commit")
+    run_command_in_child("fill_what3words", "--commit")
 
 
 def _run_reconcile_slope_samples() -> None:
@@ -317,14 +364,11 @@ def _run_reconcile_slope_samples() -> None:
 
     Runs the two slope backfill commands — routes, then trips. SAC's
     tours are the service's own job since SNOW-1316
-    (``_run_render_ski_tours``). Each raises ``CommandError`` when any row failed;
+    (``_run_render_ski_tours``). Each exits non-zero, which
+    ``run_command_in_child`` raises, when any row failed;
     every later pass must still run after a failed one, so the first error
     is held and re-raised once all have run.
     """
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing reconcile_slope_samples")
     first_error: Exception | None = None
     for command in (
@@ -332,7 +376,7 @@ def _run_reconcile_slope_samples() -> None:
         "backfill_trip_slope_samples",
     ):
         try:
-            call_command(command, "--commit")
+            run_command_in_child(command, "--commit")
         except Exception as exc:  # noqa: BLE001 — broad catch intentional: one pass failing must not skip the other; re-raised below
             logger.exception("schedule: %s failed", command)
             if first_error is None:
@@ -343,12 +387,8 @@ def _run_reconcile_slope_samples() -> None:
 
 def _run_render_ski_tours() -> None:
     """Invoke ``render_ski_tours --commit``: walk and draw tours once (SNOW-1316)."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing render_ski_tours")
-    call_command("render_ski_tours", "--commit")
+    run_command_in_child("render_ski_tours", "--commit")
 
 
 def _run_check_resort_locations() -> None:
@@ -357,49 +397,35 @@ def _run_check_resort_locations() -> None:
     SNOW-885. Writes nothing — it only asks whether any geocoded resort has
     no location link, which means a resort page rendering no Forecasts
     section with nothing anywhere reporting it. A non-zero exit is the point:
-    the ``CommandError`` it raises on a non-empty answer surfaces in the
-    worker log, which is the alarm.
+    on a non-empty answer the child exits non-zero, and the
+    ``ScheduledCommandFailed`` raised here, carrying its message, surfaces in
+    the worker log, which is the alarm.
     """
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing link_resort_locations --check")
-    call_command("link_resort_locations", "--check")
+    run_command_in_child("link_resort_locations", "--check")
 
 
 def _run_check_ingest() -> None:
     """Invoke ``check_ingest``: raise when any scheduled feed is red (SNOW-1423).
 
-    Writes nothing. A red feed raises ``CommandError``, which reaches the
+    Writes nothing. A red feed exits non-zero, raised here as
+    ``ScheduledCommandFailed`` with the command's message, which reaches the
     worker log and Sentry; that error is the alert.
     """
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing check_ingest")
-    call_command("check_ingest")
+    run_command_in_child("check_ingest")
 
 
 def _run_purge_expired_oauth_tokens() -> None:
     """Invoke ``purge_expired_oauth_tokens`` to delete expired OAuth tokens."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing purge_expired_oauth_tokens")
-    call_command("purge_expired_oauth_tokens", "--commit")
+    run_command_in_child("purge_expired_oauth_tokens", "--commit")
 
 
 def _run_prune_command_runs() -> None:
     """Invoke ``prune_command_runs`` to keep the run register small (SNOW-1189)."""
-    from django.core.management import (
-        call_command,  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
-    )
-
     logger.info("schedule: firing prune_command_runs")
-    call_command("prune_command_runs", "--commit")
+    run_command_in_child("prune_command_runs", "--commit")
 
 
 def build_scheduler() -> BlockingScheduler:

@@ -7,8 +7,12 @@ Covers:
   - The jobs have the expected IDs, one per wrapped command in
     ``schedule.py``.
   - Their ``CronTrigger``s have the correct non-default field expressions.
-  - Firing each job's callable invokes ``call_command`` with the expected
-    arguments.
+  - Firing each job's callable invokes ``run_command_in_child`` with the
+    expected arguments.
+  - ``run_command_in_child`` starts ``manage.py`` in a child process, streams
+    its stderr, and turns its exit code into a return, a WARNING or
+    ``ScheduledCommandFailed`` (SNOW-1565); one test runs a real command and
+    reads its row in the command register.
   - Each job runs only while its ``schedule_<job id>`` switch is on, and
     runs when the switch is missing (SNOW-1201).
 """
@@ -86,7 +90,7 @@ def test_send_bulletin_alerts_runs_hourly_at_ten_past(jobs: dict) -> None:
 
 def test_send_bulletin_alerts_commits() -> None:
     """Firing the job sends with --commit."""
-    with mock.patch("django.core.management.call_command") as mock_cc:
+    with mock.patch("schedule.run_command_in_child") as mock_cc:
         schedule_module._run_send_bulletin_alerts()
     mock_cc.assert_called_once_with("send_bulletin_alerts", "--commit")
 
@@ -100,7 +104,7 @@ def test_backfill_weather_runs_hourly_at_twenty_past(jobs: dict) -> None:
 
 def test_backfill_weather_commits() -> None:
     """The scheduled sweep persists, at its default budget."""
-    with mock.patch("django.core.management.call_command") as mock_cc:
+    with mock.patch("schedule.run_command_in_child") as mock_cc:
         schedule_module._run_backfill_weather()
     mock_cc.assert_called_once_with("backfill_weather", "--commit")
 
@@ -114,7 +118,7 @@ def test_mirror_reference_data_runs_hourly_at_forty_past(jobs: dict) -> None:
 
 def test_mirror_reference_data_commits() -> None:
     """Firing the job runs the mirror with --commit."""
-    with mock.patch("django.core.management.call_command") as mock_cc:
+    with mock.patch("schedule.run_command_in_child") as mock_cc:
         schedule_module._run_mirror_reference_data()
     mock_cc.assert_called_once_with("mirror_reference_data", "--commit")
 
@@ -129,7 +133,7 @@ def test_import_ski_tours_runs_weekly_on_monday_morning(jobs: dict) -> None:
 
 def test_import_ski_tours_commits() -> None:
     """Firing the job runs the import with --commit."""
-    with mock.patch("django.core.management.call_command") as mock_cc:
+    with mock.patch("schedule.run_command_in_child") as mock_cc:
         schedule_module._run_import_ski_tours()
     mock_cc.assert_called_once_with("import_ski_tours", "--commit")
 
@@ -150,14 +154,14 @@ def test_prune_command_runs_runs_daily_after_the_purges(jobs: dict) -> None:
 
 def test_prune_command_runs_commits() -> None:
     """The scheduled run passes --commit; a dry run would change nothing."""
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_prune_command_runs()
     mock_cc.assert_called_once_with("prune_command_runs", "--commit")
 
 
 def test_purge_expired_oauth_tokens_commits() -> None:
     """The scheduled run passes --commit; a dry run would delete nothing."""
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_purge_expired_oauth_tokens()
     mock_cc.assert_called_once_with("purge_expired_oauth_tokens", "--commit")
 
@@ -180,7 +184,7 @@ def test_check_resort_locations_calls_the_check_mode() -> None:
     The one job here that writes nothing. Firing the linker's write path on
     a schedule is exactly what PR #758 took out of the deploy.
     """
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_check_resort_locations()
     mock_cc.assert_called_once_with("link_resort_locations", "--check")
 
@@ -194,7 +198,7 @@ def test_check_ingest_runs_hourly_at_fifty_past(jobs: dict) -> None:
 
 def test_check_ingest_calls_the_command_with_no_flags() -> None:
     """It writes nothing, so there is no --commit to pass (SNOW-1423)."""
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_check_ingest()
     mock_cc.assert_called_once_with("check_ingest")
 
@@ -225,7 +229,7 @@ def test_reconcile_slope_samples_commits_every_backfill_uncapped() -> None:
 
     A cap would let unsampleable newest rows starve older candidates.
     """
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_reconcile_slope_samples()
     assert mock_cc.call_args_list == [
         mock.call("backfill_route_slope_samples", "--commit"),
@@ -242,7 +246,7 @@ def test_render_ski_tours_runs_after_the_detector(jobs: dict) -> None:
 
 def test_render_ski_tours_commits() -> None:
     """The service's tour render runs with --commit and no cap."""
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_render_ski_tours()
     mock_cc.assert_called_once_with("render_ski_tours", "--commit")
 
@@ -252,7 +256,7 @@ def test_reconcile_slope_samples_runs_the_trip_pass_after_a_route_failure() -> N
     from django.core.management.base import CommandError
 
     with mock.patch(
-        "django.core.management.call_command",
+        "schedule.run_command_in_child",
         autospec=True,
         side_effect=[CommandError("route pass failed"), None],
     ) as mock_cc:
@@ -308,13 +312,8 @@ def test_fetch_bulletins_hour_field_is_wildcard(jobs: dict) -> None:
 
 
 def test_fetch_bulletins_calls_call_command() -> None:
-    """Firing the fetch_bulletins job invokes call_command with the correct args.
-
-    ``call_command`` is imported lazily inside ``_run_fetch_bulletins``, so the
-    patch target is ``django.core.management.call_command`` rather than a local
-    name inside the schedule module.
-    """
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    """Firing the fetch_bulletins job runs the command with the correct args."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         # Call the private job function directly so we don't need to start the
         # scheduler.
         schedule_module._run_fetch_bulletins()
@@ -362,7 +361,7 @@ def test_fetch_weather_calls_call_command() -> None:
     and write nothing, which is the failure mode a read-only default is
     supposed to protect against everywhere except here.
     """
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_fetch_weather()
 
     mock_cc.assert_called_once_with("fetch_weather", "--commit")
@@ -376,7 +375,7 @@ def test_purge_request_logs_calls_call_command() -> None:
     would go on being enforced by nobody — which is the exact defect this
     job was added to fix.
     """
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_purge_request_logs()
 
     mock_cc.assert_called_once_with("purge_request_logs", "--commit")
@@ -410,7 +409,7 @@ def test_import_rest_zones_runs_weekly_after_the_ski_import(jobs: dict) -> None:
 
 def test_import_rest_zones_commits() -> None:
     """Firing the job runs the import with --commit."""
-    with mock.patch("django.core.management.call_command") as mock_cc:
+    with mock.patch("schedule.run_command_in_child") as mock_cc:
         schedule_module._run_import_rest_zones()
     mock_cc.assert_called_once_with("import_rest_zones", "--commit")
 
@@ -440,13 +439,13 @@ def test_each_job_obeys_its_own_switch(jobs: dict, job_id: str) -> None:
     from waffle.models import Switch
 
     switch = Switch.objects.create(name=f"schedule_{job_id}", active=False)
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         jobs[job_id].func()
     mock_cc.assert_not_called()
 
     switch.active = True
     switch.save()
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         jobs[job_id].func()
     # Called, not called once: reconcile_slope_samples runs two commands.
     assert mock_cc.called
@@ -471,10 +470,171 @@ def test_a_missing_switch_runs_the_job_and_warns(
     jobs: dict, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A deploy that races the sync must never stop ingest."""
-    with mock.patch("django.core.management.call_command", autospec=True) as mock_cc:
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         jobs["fetch_bulletins"].func()
     mock_cc.assert_called_once()
     assert "schedule_fetch_bulletins is missing" in caplog.text
+
+
+class _FakeChild:
+    """A stand-in for ``subprocess.Popen`` with a scripted stderr and exit."""
+
+    def __init__(self, stderr_lines: list[str], returncode: int) -> None:
+        """Hold the lines the child writes and the code it exits with."""
+        self.stderr = iter(stderr_lines)
+        self._returncode = returncode
+
+    def wait(self) -> int:
+        """Return the scripted exit code."""
+        return self._returncode
+
+    def __enter__(self) -> _FakeChild:
+        """Popen is used as a context manager."""
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        """Nothing to close."""
+
+
+def _popen(stderr_lines: list[str], returncode: int) -> mock.MagicMock:
+    """Patch target for ``subprocess.Popen`` returning one ``_FakeChild``."""
+    return mock.MagicMock(return_value=_FakeChild(stderr_lines, returncode))
+
+
+class TestRunCommandInChild:
+    """run_command_in_child runs a command in its own process (SNOW-1565)."""
+
+    def test_runs_manage_py_with_this_interpreter_and_environment(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The argv is this Python, our manage.py, the command and its args."""
+        import sys  # noqa: PLC0415 — test-local import
+
+        monkeypatch.setenv("SNOWDESK_INVOKED_VIA", "SCHEDULER")
+        popen = _popen([], 0)
+        with mock.patch("schedule.subprocess.Popen", popen):
+            schedule_module.run_command_in_child("check_ingest", "--commit")
+
+        argv = popen.call_args.args[0]
+        assert argv[0] == sys.executable
+        assert argv[1].endswith("manage.py")
+        assert argv[1] == str(schedule_module.MANAGE_PY)
+        assert argv[2:] == ["check_ingest", "--commit"]
+        assert popen.call_args.kwargs["env"]["SNOWDESK_INVOKED_VIA"] == "SCHEDULER"
+
+    def test_exit_zero_returns(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A clean exit logs nothing at WARNING or above."""
+        with (
+            mock.patch("schedule.subprocess.Popen", _popen([], 0)),
+            caplog.at_level(logging.DEBUG, logger="schedule"),
+        ):
+            schedule_module.run_command_in_child("check_ingest")
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+    def test_the_reported_code_logs_a_warning_and_returns(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Exit 3 is a ReportedCommandError: WARNING, not raised (SNOW-1425)."""
+        lines = ["CommandError: One or more sources failed — ALBINA: x\n"]
+        with (
+            mock.patch("schedule.subprocess.Popen", _popen(lines, 3)),
+            caplog.at_level(logging.DEBUG, logger="schedule"),
+        ):
+            schedule_module.run_command_in_child("fetch_bulletins")
+
+        records = [r for r in caplog.records if r.name == "schedule"]
+        assert [r.levelno for r in records] == [logging.WARNING]
+        assert "ALBINA" in caplog.text
+
+    def test_any_other_code_raises_with_the_stderr_tail(self) -> None:
+        """Exit 1 raises ScheduledCommandFailed carrying the command's message."""
+        lines = ["CommandError: 2 feeds are red: SLF, ALBINA\n"]
+        with (
+            mock.patch("schedule.subprocess.Popen", _popen(lines, 1)),
+            pytest.raises(schedule_module.ScheduledCommandFailed) as excinfo,
+        ):
+            schedule_module.run_command_in_child("check_ingest")
+
+        assert excinfo.value.command == "check_ingest"
+        assert excinfo.value.returncode == 1
+        assert "2 feeds are red" in str(excinfo.value)
+
+    def test_stderr_is_written_through_and_only_the_tail_is_kept(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Every stderr line reaches the worker; the error keeps the last 40."""
+        lines = [f"line {n}\n" for n in range(100)]
+        with (
+            mock.patch("schedule.subprocess.Popen", _popen(lines, 1)),
+            pytest.raises(schedule_module.ScheduledCommandFailed) as excinfo,
+        ):
+            schedule_module.run_command_in_child("check_ingest")
+
+        assert capsys.readouterr().err == "".join(lines)
+        kept = excinfo.value.stderr_tail.splitlines()
+        assert len(kept) == schedule_module.STDERR_TAIL_LINES == 40
+        assert kept[0] == "line 60"
+        assert kept[-1] == "line 99"
+
+    def test_stderr_is_written_as_it_arrives(self) -> None:
+        """A line is written through before the child has finished."""
+        written: list[str] = []
+
+        def lines() -> Any:
+            """Yield one line, then check it was written before the next."""
+            yield "first\n"
+            assert written == ["first\n"]
+            yield "second\n"
+
+        child = _FakeChild([], 0)
+        child.stderr = lines()
+        fake_stderr = mock.MagicMock()
+        fake_stderr.write.side_effect = written.append
+        with (
+            mock.patch("schedule.subprocess.Popen", return_value=child),
+            mock.patch("schedule.sys.stderr", fake_stderr),
+        ):
+            schedule_module.run_command_in_child("check_ingest")
+
+        assert written == ["first\n", "second\n"]
+
+
+@pytest.mark.django_db
+def test_a_real_child_run_is_registered_as_a_scheduler_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """A real command run in a child lands in the register as SCHEDULER.
+
+    The in-memory test database is copied to a file the child can open, with
+    ``tests/scheduler_child_settings.py`` pointing it there.
+    ``prune_command_runs`` without ``--commit`` writes nothing but its own
+    run row, which is read back from that file.
+    """
+    import sqlite3  # noqa: PLC0415 — test-local import
+
+    from django.db import connection  # noqa: PLC0415 — test-local import
+
+    from apps.core.models import CommandRun  # noqa: PLC0415 — test-local import
+
+    if connection.vendor != "sqlite":
+        pytest.skip("copies the SQLite test database for the child")
+    child_db = tmp_path / "child.sqlite3"
+    connection.ensure_connection()
+    with sqlite3.connect(child_db) as target:
+        connection.connection.backup(target)
+    monkeypatch.setenv("SNOWDESK_TEST_CHILD_DB", str(child_db))
+    monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "tests.scheduler_child_settings")
+    monkeypatch.setenv("SNOWDESK_INVOKED_VIA", "SCHEDULER")
+
+    schedule_module.run_command_in_child("prune_command_runs")
+
+    table = CommandRun._meta.db_table
+    with sqlite3.connect(child_db) as copy:
+        rows = copy.execute(
+            f"SELECT invoked_via, exit_code FROM {table} WHERE command = ?",  # noqa: S608 — the table name is the model's own, not input
+            ("prune_command_runs",),
+        ).fetchall()
+    assert rows == [("SCHEDULER", 0)]
 
 
 class TestFetchBulletinsJobReportsOnce:
@@ -483,12 +643,10 @@ class TestFetchBulletinsJobReportsOnce:
     def test_reported_failure_is_logged_at_warning_and_swallowed(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A ReportedCommandError never reaches APScheduler's ERROR log."""
-        from apps.core.command_errors import ReportedCommandError  # noqa: PLC0415 — mirrors the job's lazy import
-
-        failure = ReportedCommandError("One or more sources failed — ALBINA: x")
+        """A ReportedCommandError's exit never reaches APScheduler's ERROR log."""
+        lines = ["CommandError: One or more sources failed — ALBINA: x\n"]
         with (
-            mock.patch("django.core.management.call_command", side_effect=failure),
+            mock.patch("schedule.subprocess.Popen", _popen(lines, 3)),
             caplog.at_level(logging.DEBUG, logger="schedule"),
         ):
             schedule_module._run_fetch_bulletins()
@@ -499,15 +657,13 @@ class TestFetchBulletinsJobReportsOnce:
         ]
         assert "ALBINA" in caplog.text
 
-    def test_any_other_exception_still_reaches_the_scheduler(self) -> None:
-        """A plain CommandError, or anything else, is re-raised as before."""
-        from django.core.management.base import CommandError  # noqa: PLC0415 — test-local import
-
+    def test_any_other_exit_still_reaches_the_scheduler(self) -> None:
+        """A plain CommandError's exit, or anything else, is raised."""
+        lines = ["CommandError: bad arguments\n"]
         with (
-            mock.patch(
-                "django.core.management.call_command",
-                side_effect=CommandError("bad arguments"),
+            mock.patch("schedule.subprocess.Popen", _popen(lines, 1)),
+            pytest.raises(
+                schedule_module.ScheduledCommandFailed, match="bad arguments"
             ),
-            pytest.raises(CommandError, match="bad arguments"),
         ):
             schedule_module._run_fetch_bulletins()
