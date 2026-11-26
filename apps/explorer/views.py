@@ -25,6 +25,10 @@ apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
   fivebar goal on the explorer's own site and redirected. The result no
   longer links to it (SNOW-1542's button replaced the link); kept so an
   address already handed out still lands.
+* ``robots`` and ``sitemap`` — SNOW-1564: the explorer host's own
+  robots.txt and one-page sitemap. Search engines treat gpx.snowdesk.info
+  as its own site, so it answers the files every site is asked for. Its
+  favicon.ico is the main site's ``serve_favicon``.
 
 Served only under the explorer's URL conf (``apps.explorer.urls``), so the
 main site's URL names do not reverse here. The two absolute links back to
@@ -63,6 +67,7 @@ from django.http import (
 )
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.html import escape
 from django.utils.http import content_disposition_header
 from django.utils.translation import gettext as _, gettext_lazy
 from django.views.decorators.http import require_POST, require_safe
@@ -727,3 +732,66 @@ def go_to_snowdesk(request: HttpRequest) -> HttpResponse:
     if not is_speculative(request):
         _send_goal(request, "explorer.cta_clicked")
     return HttpResponseRedirect(_site_url("public:map"))
+
+
+# SNOW-1564: what robots.txt asks crawlers to skip — the addresses that only
+# answer the page's own forms and fragments, and the CSP report endpoint.
+_ROBOTS_DISALLOW = ("/partials/", "/download/", "/open-in-snowdesk/", "/go/", "/csp/")
+
+
+@require_safe
+def robots(request: HttpRequest) -> HttpResponse:
+    """Serve the explorer host's ``/robots.txt`` (SNOW-1564).
+
+    The page is open to every crawler. The form-only addresses are
+    disallowed, and the ``Sitemap:`` line is on the request's own host,
+    not ``SITE_BASE_URL``, which is the main site's. Cached as briefly as
+    the main site's robots (``apps.public.views.serve_robots``).
+
+    Args:
+        request: The incoming request, on the explorer's host.
+
+    Returns:
+        The ``text/plain`` robots body.
+
+    """
+    lines = [
+        "# GPX Explorer by Snowdesk: see a GPX ski day or tour on a map of the Alps.",
+        "",
+        "User-agent: *",
+        "Allow: /",
+        *(f"Disallow: {path}" for path in _ROBOTS_DISALLOW),
+        "",
+        f"Sitemap: {request.build_absolute_uri(reverse('sitemap'))}",
+        "",
+    ]
+    response = HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
+    response["Cache-Control"] = "public, max-age=300"
+    return response
+
+
+@require_safe
+def sitemap(request: HttpRequest) -> HttpResponse:
+    """Serve the explorer host's ``/sitemap.xml``: its one page (SNOW-1564).
+
+    Built by hand rather than with ``django.contrib.sitemaps``: there is one
+    page and no queryset. The ``<loc>`` is the landing page's absolute URL
+    on the request's host, as its canonical link is (``_page_context``).
+
+    Args:
+        request: The incoming request, on the explorer's host.
+
+    Returns:
+        The ``application/xml`` urlset, held by the edge for a day.
+
+    """
+    loc = escape(request.build_absolute_uri(reverse("landing")))
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{loc}</loc></url>\n"
+        "</urlset>\n"
+    )
+    response = HttpResponse(body, content_type="application/xml")
+    response["Cache-Control"] = "public, max-age=86400"
+    return response

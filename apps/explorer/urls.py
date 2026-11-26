@@ -12,16 +12,25 @@ The error handlers are the main site's. Their full-site 403 and 404 pages
 render the main nav, which does not reverse here, and they fall back to
 the context-free standalone page when a render fails (apps/public/errors.py),
 which is what the explorer then shows.
+
+SNOW-1564: the routes come in two lists. ``page_patterns`` are the
+explorer's pages and posts, which staging also mounts under ``/gpx/``
+(``apps.explorer.prefixed_urls``). ``host_root_patterns`` are the files a
+crawler or browser asks a host's root for (robots.txt, sitemap.xml,
+favicon.ico): they mean something only at the root of the explorer's own
+host, so ``/gpx/robots.txt`` stays a 404 and the staging root keeps the
+main site's.
 """
 
 from django.urls import URLPattern, URLResolver, include, path
 
 from apps.explorer import views
+from apps.public.views import serve_favicon
 
 # No app_name: this is a ROOT URL conf, never include()d, so its names are
 # reversed bare (`{% url "landing" %}`), not as `explorer:landing`.
 
-urlpatterns: list[URLPattern | URLResolver] = [
+page_patterns: list[URLPattern | URLResolver] = [
     path("", views.landing, name="landing"),
     path("partials/upload/", views.upload, name="upload"),
     # SNOW-1555: the example day, downloaded for the visitor to drop.
@@ -37,6 +46,17 @@ urlpatterns: list[URLPattern | URLResolver] = [
     # at the path it has on the main site.
     path("csp/", include("csp.urls")),
 ]
+
+# SNOW-1564: only at the root of the explorer's own host, never under /gpx/.
+host_root_patterns: list[URLPattern | URLResolver] = [
+    path("robots.txt", views.robots, name="robots"),
+    path("sitemap.xml", views.sitemap, name="sitemap"),
+    # The main site's view: a 302 to the environment's SVG favicon, which
+    # the explorer's pages already name in their <head>.
+    path("favicon.ico", serve_favicon, name="favicon_ico"),
+]
+
+urlpatterns: list[URLPattern | URLResolver] = [*page_patterns, *host_root_patterns]
 
 handler400 = "apps.public.errors.bad_request"
 handler403 = "apps.public.errors.permission_denied"

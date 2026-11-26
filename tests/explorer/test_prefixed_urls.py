@@ -90,3 +90,20 @@ def test_off_by_default_gpx_is_not_the_explorer(
     response = client.get("/gpx/")
 
     assert 'data-testid="explorer-drop-zone"' not in response.content.decode()
+
+
+@pytest.mark.django_db
+class TestHostRootFilesStayAtTheRoot:
+    """SNOW-1564: the explorer host's root files are not mounted under /gpx/."""
+
+    @pytest.mark.parametrize("path", ["robots.txt", "sitemap.xml", "favicon.ico"])
+    def test_not_under_gpx(self, client: Client, path: str) -> None:
+        """/gpx/<file> is a 404: it means nothing to a crawler there."""
+        assert client.get(f"/gpx/{path}").status_code == 404
+
+    def test_the_staging_roots_robots_is_the_main_sites(self, client: Client) -> None:
+        """/robots.txt on the staging host is still the main site's."""
+        body = client.get("/robots.txt").content.decode()
+
+        assert "Sitemap: https://staging.example.test/sitemap.xml" in body
+        assert "Disallow: /admin/" in body
