@@ -829,9 +829,11 @@
     // back); route_profile.js's one reader parses them.
     var readJson = self.pwaRouteProfile.readJson;
     if (eyebrowEl) {
-      // SNOW-1562: a tour names its day, in the server's own words.
-      eyebrowEl.textContent = current.tripTour && props.tour_label
-        ? String(props.tour_label)
+      // SNOW-1562: a tour names its day, in the server's own words; a
+      // plan does too ("Plan · Sat 14 Mar"), so it never reads as a route.
+      var tripLabel = current.tripTour ? props.tour_label : props.plan_label;
+      eyebrowEl.textContent = tripLabel
+        ? String(tripLabel)
         : railCore.eyebrow(readJson(props.provenance), STRINGS);
     }
     fillTimeLine(railCore.formatTimeLine(

@@ -88,6 +88,16 @@ class TestTourFeature:
         assert "uuid" not in props
         assert "provenance" not in props
 
+    def test_a_plan_names_its_day_too(self, client: Client) -> None:
+        plan = TripFactory.create()
+        client.force_login(plan.created_by)
+
+        props = _feature(client, plan)["properties"]
+
+        assert props["plan_label"].startswith("Plan · ")
+        assert "tour_label" not in props
+        assert "trip_kind" not in props
+
     def test_lift_ranges_ride_along(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
         tour.track_render = {

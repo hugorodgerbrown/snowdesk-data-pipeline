@@ -1189,6 +1189,12 @@ describe('a tour (SNOW-1562)', () => {
     expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Tour · Fri 13 Mar');
   });
 
+  it('names a plan\'s day in the eyebrow, not "Route"', () => {
+    window.pwaRouteRail.open(feature({ uuid: undefined, kind: 'route', plan_label: 'Plan · Sat 14 Mar' }));
+
+    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Plan · Sat 14 Mar');
+  });
+
   it('offers the organiser Plan a trip and Share, and no Rename or Delete', () => {
     window.pwaRouteRail.open(tour(ORGANISER_URLS));
 

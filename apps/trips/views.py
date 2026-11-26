@@ -512,6 +512,22 @@ def _tour_eyebrow(trip: Trip) -> str:
     return gettext("Tour · %(date)s") % {"date": date_format(trip.date, "D j M")}
 
 
+def _plan_eyebrow(trip: Trip) -> str:
+    """Return a plan's kind line, "Plan · Sat 14 Mar".
+
+    The trip panel names a plan as it names a tour (``_tour_eyebrow``),
+    so a plan opened on the map no longer reads as a bare route.
+
+    Args:
+        trip: A plan.
+
+    Returns:
+        The translated line, the day in the reader's locale.
+
+    """
+    return gettext("Plan · %(date)s") % {"date": date_format(trip.date, "D j M")}
+
+
 def _tour_time_line(trip: Trip) -> str:
     """Return a tour's Time line, "4h25m total · 2h11m moving", or "".
 
@@ -710,7 +726,11 @@ def _trip_route_collection(
                     "ascent_m": ascent_m,
                     "descent_m": descent_m,
                     **drawing,
-                    **(_tour_properties(trip, render) if trip.is_tour else {}),
+                    **(
+                        _tour_properties(trip, render)
+                        if trip.is_tour
+                        else {"plan_label": _plan_eyebrow(trip)}
+                    ),
                     **(
                         {"urls": _tour_urls(trip, viewer)}
                         if trip.is_tour and viewer is not None
