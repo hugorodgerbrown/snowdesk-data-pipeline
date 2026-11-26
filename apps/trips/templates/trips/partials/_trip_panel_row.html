@@ -16,22 +16,20 @@ click and asks map.js to draw the trip in place and open its panel
 the same arrival as a real link, for a middle-click, a new tab or a page
 with no JavaScript. The trip's page is the panel's Open the trip.
 
-AN ORGANISER'S ROW HAS THE "…" MENU and a participant's has none. Share,
-Rename and Delete are all organiser-scoped (trips:share_create,
-trips:rename, trips:delete), so a trip someone else organised has nothing
-to put in a menu; its row opens the trip on the map, whose panel's
-Open the trip leads to the trip's page, where Remove lives. The menu
-keeps the order every row's has, Share, Rename, Delete
-(trips/partials/_trip_row_menu_items.html), through includes/_overflow_menu.html
-as the row's ``actions_template``, which receives this include's context.
+EVERY ROW HAS AN ACTION FOR EVERYONE ON IT: Add observation, on a plan or
+a tour and on any day (Hugo, 2026-11-26). How the actions are drawn
+follows interaction principle 5: one action is a bare icon, two or more a
+"…" menu (trips/partials/_trip_row_menu_items.html, which holds the order).
 
-A TOUR'S ROW HAS AN ACTION FOR EVERYONE ON IT (SNOW-1562). The organiser's
-is the "…" menu, Plan a trip, Share, Edit route, Rename and Delete
-(trips/partials/_trip_row_menu_items.html). A participant's one action,
-Plan a trip, is a bare icon (trips/partials/_tour_row_plan_action.html):
-one action in a row is never a menu of one (interaction principle 5). A
-participant has no Share, as on a plan. Only the organiser's is
-renameable.
+  * The organiser's row: the "…" menu, Add observation, Add / Edit trip
+    notes, Upload GPX, then a tour's Plan a trip, Share, a tour's Edit
+    route, Rename and Delete. Only the organiser's is renameable.
+  * A participant's tour: the "…" menu, Add observation and Plan a trip.
+  * A participant's plan: Add observation alone, a bare icon
+    (trips/partials/_trip_row_observe_action.html).
+
+A participant has no Share: minting or rotating the trip's link is the
+organiser's. Remove lives on the trip's page, the panel's Open the trip.
 
 Context:
     trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
@@ -51,9 +49,12 @@ Context:
             {{ name }}{% endblocktrans %}
         {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta renameable=True rename_label=rename_label actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% elif trip.is_tour %}
-        {# One action, so a bare icon, not a "…" (interaction principle 5). #}
-        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="trips/partials/_tour_row_plan_action.html" %}
+        {# Add observation and Plan a trip: two, so a "…" (principle 5). #}
+        {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
+            {{ name }}{% endblocktrans %}
+        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% else %}
-        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta %}
+        {# Add observation alone: one, so a bare icon (principle 5). #}
+        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="trips/partials/_trip_row_observe_action.html" %}
     {% endif %}
 {% endwith %}

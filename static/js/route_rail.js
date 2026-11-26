@@ -139,14 +139,29 @@
  * trip in this panel, so this is the way on to its page.
  *
  * TRIP NOTES (SNOW-1563). A trip's feature may carry `urls.notes`, the
- * organiser's Trip notes endpoint, on a plan from its day and on a tour.
- * A plan then shows Add trip notes under the header, and a tour Edit trip
- * notes; both open the Trip notes sheet through window.pwaTripNotes
- * (static/js/trips_panel.js), keyed by the trip's uuid, read off that URL.
- * A tour shows its `notes` and its `observations` too, one row each
- * (trips/partials/_trip_observation_row.html, cloned from
- * #route-rail-observation-template), a press on a row focusing the map on
- * it (window.pwaRowFocus.reveal).
+ * organiser's Trip notes endpoint, on any trip of theirs and on any day
+ * (Hugo, 2026-11-26: no date gate). A plan then shows Add trip notes under
+ * the header, and a tour Edit trip notes; both open the Trip notes sheet
+ * through window.pwaTripNotes (static/js/trips_panel.js), keyed by the
+ * trip's uuid, read off that URL. A trip shows its `notes` and its
+ * `observations` too, one row each (trips/partials/_trip_observation_row.html,
+ * cloned from #route-rail-observation-template), a press on a row focusing
+ * the map on it (window.pwaRowFocus.reveal).
+ *
+ * ADD OBSERVATION (Hugo, 2026-11-26). A trip's feature carries `trip_uuid`
+ * for everyone on it, organiser or participant, and its `bounds`. The
+ * panel then shows Add observation beside the trip notes CTA, which opens
+ * the ordinary report flow with the trip on it, as the Trip notes sheet's
+ * + Add observation does: window.pwaReportSheet.openForm({trip, frame,
+ * onCancel}), Place pin framed on the trip's line, which stays drawn
+ * (keepTripLine). The panel closes for the placing, and comes back when
+ * the placing is cancelled or the report sheet closes, its confirmation
+ * read or the form abandoned: `snowdesk:trip-panel-return` with
+ * `{trip}` asks map.js to read the trip again and open its panel, so the
+ * list holds what was filed. A report still queued lists itself once it
+ * replays (trips_panel.js's `snowdesk:trip-observations-changed`).
+ * `addObservation()` on the bridge is the same press, for the Trips row's
+ * Add observation.
  *
  * A BOTTOM SHEET ON A PHONE (SNOW-1099). Below 640px the rail is a sheet
  * with detents (window.MapSheet.bindDetents, bound on the first open), and
@@ -180,6 +195,9 @@
  *                    `claim` is a pending share's Save control
  *   close()        — hide it and drop its cursor
  *   isOpen()       — whether it is showing
+ *   addObservation()
+ *                  — the open trip's Add observation; false when no trip
+ *                    is open or the report flow is missing
  *   cursorPoint()  — the panel's bottom edge below the cursor line (a
  *                    phone sheet's top edge), viewport px, or null; the
  *                    leader line's stop
@@ -289,6 +307,10 @@
   var tourObservationsEl = rail.querySelector('[data-route-rail-tour-observations]');
   var tripNotesAddEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-trip-notes-add]'));
   var tripNotesEditEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-trip-notes-edit]'));
+  // Hugo, 2026-11-26: Add observation, for anyone on the trip.
+  var tripObserveEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-trip-observe]'));
+  /** @type {?string} The trip whose panel the report flow returns to. */
+  var returnTrip = null;
   var hintEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-hint]'));
   // SNOW-1146: the terrain data — every figure behind the point, FULL's on
   // a phone and opened in the card from sm up — the rows it reads, and the
@@ -329,7 +351,7 @@
   /** The open route's readProfile result, for the cursor's point on it. */
   var currentProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, tripTour: false, urls: {}, pageUrl: '' };
+  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -583,8 +605,9 @@
   }
 
   /**
-   * Fill a trip's notes under the header (SNOW-1563): a plan's Add trip
-   * notes, or a tour's notes, observations and Edit trip notes.
+   * Fill a trip's notes under the header (SNOW-1563): its notes and
+   * observations, Add observation for anyone on it, and the organiser's
+   * Add trip notes on a plan or Edit trip notes on a tour.
    *
    * @param {Object} props The trip feature's properties.
    */
@@ -592,8 +615,9 @@
     if (!tripNotesEl) return;
     var tour = current.tripTour;
     var canWrite = !!current.urls.notes;
-    var notes = tour && props.notes ? String(props.notes) : '';
-    var rows = tour ? self.pwaRouteProfile.readJson(props.observations) || [] : [];
+    var canObserve = !!current.tripUuid;
+    var notes = props.notes ? String(props.notes) : '';
+    var rows = self.pwaRouteProfile.readJson(props.observations) || [];
     if (tourNotesTextEl) {
       tourNotesTextEl.textContent = notes;
       tourNotesTextEl.hidden = !notes;
@@ -606,11 +630,77 @@
       }
       tourObservationsEl.replaceChildren.apply(tourObservationsEl, nodes);
     }
-    var showTour = tour && (!!notes || rows.length > 0);
-    if (tourNotesEl) tourNotesEl.hidden = !showTour;
+    var showList = !!notes || rows.length > 0;
+    if (tourNotesEl) tourNotesEl.hidden = !showList;
+    if (tripObserveEl) tripObserveEl.hidden = !canObserve;
     if (tripNotesAddEl) tripNotesAddEl.hidden = tour || !canWrite;
     if (tripNotesEditEl) tripNotesEditEl.hidden = !tour || !canWrite;
-    tripNotesEl.hidden = !showTour && !canWrite;
+    tripNotesEl.hidden = !showList && !canWrite && !canObserve;
+  }
+
+  /**
+   * Ask map.js to read a trip again and open its panel on it.
+   *
+   * @param {string} uuid The trip's uuid.
+   */
+  function returnToTrip(uuid) {
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:trip-panel-return', { detail: { trip: uuid } }),
+    );
+  }
+
+  /**
+   * Add observation (Hugo, 2026-11-26): the report flow with the open
+   * trip on it, framed on its line, coming back to this panel.
+   *
+   * @returns {boolean} Whether the flow started.
+   */
+  function addObservation() {
+    var uuid = current.tripUuid;
+    var reports = window.pwaReportSheet;
+    if (rail.hidden || !uuid || !reports || typeof reports.openForm !== 'function') return false;
+    var frame = current.bounds;
+    // The panel gives the map to the placing step; it is opened again on
+    // the way back, read afresh.
+    close();
+    // Deferred past the click, as the Trip notes sheet's is, so the
+    // click-outside close every sheet has does not take it.
+    setTimeout(function () {
+      returnTrip = uuid;
+      reports.openForm({
+        trip: uuid,
+        frame: frame,
+        onCancel: function () {
+          returnTrip = null;
+          returnToTrip(uuid);
+        },
+      });
+    }, 0);
+    return true;
+  }
+
+  // The report sheet closing, after a report or with the form abandoned:
+  // back to the trip's panel.
+  var reportSheet = document.getElementById('report-sheet');
+  if (reportSheet && typeof MutationObserver === 'function') {
+    new MutationObserver(function () {
+      if (!reportSheet.hidden || !returnTrip) return;
+      var uuid = returnTrip;
+      returnTrip = null;
+      returnToTrip(uuid);
+    }).observe(reportSheet, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  /**
+   * A box [west, south, east, north] of four finite numbers, or null.
+   *
+   * @param {*} value
+   * @returns {?number[]}
+   */
+  function validBounds(value) {
+    if (!Array.isArray(value) || value.length !== 4) return null;
+    var box = value.map(Number);
+    return box.every(Number.isFinite) ? box : null;
   }
 
   /** Open the Trip notes sheet on the open trip (SNOW-1563). */
@@ -692,6 +782,10 @@
       tripTour: props.trip_kind === 'tour',
       // SNOW-1563: a plan's too, which carry Trip notes alone.
       urls: self.pwaRouteProfile.readJson(props.urls) || {},
+      // Hugo, 2026-11-26: the trip, for Add observation, and its box,
+      // which the placing step frames.
+      tripUuid: typeof props.trip_uuid === 'string' && props.trip_uuid ? props.trip_uuid : null,
+      bounds: validBounds(self.pwaRouteProfile.readJson(props.bounds)),
       // A trip's page, for Open the trip (Hugo, 2026-11-25).
       pageUrl: typeof props.page_url === 'string' ? props.page_url : '',
     };
@@ -735,9 +829,11 @@
     // back); route_profile.js's one reader parses them.
     var readJson = self.pwaRouteProfile.readJson;
     if (eyebrowEl) {
-      // SNOW-1562: a tour names its day, in the server's own words.
-      eyebrowEl.textContent = current.tripTour && props.tour_label
-        ? String(props.tour_label)
+      // SNOW-1562: a tour names its day, in the server's own words; a
+      // plan does too ("Plan · Sat 14 Mar"), so it never reads as a route.
+      var tripLabel = current.tripTour ? props.tour_label : props.plan_label;
+      eyebrowEl.textContent = tripLabel
+        ? String(tripLabel)
         : railCore.eyebrow(readJson(props.provenance), STRINGS);
     }
     fillTimeLine(railCore.formatTimeLine(
@@ -1399,7 +1495,12 @@
       share();
       return;
     }
-    // SNOW-1563: Add / Edit trip notes, and a tour's observation rows.
+    // Hugo, 2026-11-26: Add observation, for anyone on the trip.
+    if (target.closest('[data-action="route-rail-trip-observe"]')) {
+      addObservation();
+      return;
+    }
+    // SNOW-1563: Add / Edit trip notes, and a trip's observation rows.
     if (target.closest('[data-action="route-rail-trip-notes"]')) {
       openTripNotes();
       return;
@@ -1519,6 +1620,8 @@
     open: open,
     close: close,
     isOpen: function () { return !rail.hidden; },
+    // Hugo, 2026-11-26: the open trip's Add observation, for the Trips row.
+    addObservation: addObservation,
     cursor: function () { return cursor; },
     // SNOW-1230: which route is open, for the example walkthrough — a
     // pending share's token (null for an owned route) and how many

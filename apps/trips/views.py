@@ -140,11 +140,9 @@ from apps.trips.services.trip_weather import (
 from apps.trips.services.trips import (
     NOTES_MAX_LENGTH,
     TripLimitReached,
-    TripNotesTooEarly,
     create_trip,
     delete_trip,
-    notes_open,
-    organised_open_trip,
+    organised_trip,
     rename_trip,
     replace_trip_line,
     submit_trip_notes,
@@ -514,6 +512,22 @@ def _tour_eyebrow(trip: Trip) -> str:
     return gettext("Tour · %(date)s") % {"date": date_format(trip.date, "D j M")}
 
 
+def _plan_eyebrow(trip: Trip) -> str:
+    """Return a plan's kind line, "Plan · Sat 14 Mar".
+
+    The trip panel names a plan as it names a tour (``_tour_eyebrow``),
+    so a plan opened on the map no longer reads as a bare route.
+
+    Args:
+        trip: A plan.
+
+    Returns:
+        The translated line, the day in the reader's locale.
+
+    """
+    return gettext("Plan · %(date)s") % {"date": date_format(trip.date, "D j M")}
+
+
 def _tour_time_line(trip: Trip) -> str:
     """Return a tour's Time line, "4h25m total · 2h11m moving", or "".
 
@@ -615,11 +629,14 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
 def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
     """Return what Trip notes add to a trip's route Feature (SNOW-1563).
 
-    A tour carries its notes and the observations filed for it, which its
-    panel lists, for everyone on it; a link-holder's Feature carries
-    neither, as it carries no URL: who filed what is the group's. The organiser's
-    endpoints ride in ``urls``: merged into a tour's, and alone on a plan
-    from its day, where they are what shows Add trip notes.
+    For everyone on the trip, plan or tour: ``trip_uuid``, which the
+    panel's Add observation files the report for (Hugo, 2026-11-26), and
+    the trip's notes and the observations filed for it, which its panel
+    lists. A link-holder's Feature carries none of them, as it carries no
+    URL: who filed what is the group's, and a link-holder is not on the
+    trip. The organiser's endpoints ride in ``urls``, on any day: merged
+    into a tour's, and alone on a plan, where they are what shows Add trip
+    notes.
 
     Args:
         trip: The trip.
@@ -630,7 +647,8 @@ def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
 
     """
     properties: dict[str, Any] = {}
-    if trip.is_tour and viewer is not None:
+    if viewer is not None:
+        properties["trip_uuid"] = str(trip.uuid)
         properties["notes"] = trip.notes
         properties["observations"] = trip_observation_rows(trip)
     urls = _notes_urls(trip, viewer)
@@ -708,14 +726,19 @@ def _trip_route_collection(
                     "ascent_m": ascent_m,
                     "descent_m": descent_m,
                     **drawing,
-                    **(_tour_properties(trip, render) if trip.is_tour else {}),
+                    **(
+                        _tour_properties(trip, render)
+                        if trip.is_tour
+                        else {"plan_label": _plan_eyebrow(trip)}
+                    ),
                     **(
                         {"urls": _tour_urls(trip, viewer)}
                         if trip.is_tour and viewer is not None
                         else {}
                     ),
-                    # SNOW-1563: the organiser's Trip notes endpoints, on a
-                    # plan from its day and on a tour.
+                    # SNOW-1563: the trip's uuid, notes and observations
+                    # for everyone on it; the organiser's Trip notes
+                    # endpoints on any trip of theirs.
                     **_trip_notes_properties(trip, viewer),
                 },
             },
@@ -2389,14 +2412,14 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
     counts as upcoming) and then past, most recent first — and then Tours,
     the closed trips, most recent first.
 
-    Each row is ``includes/_ugc_panel_row.html``. An organiser's plan has the
-    "…" menu of Share, Rename and Delete, all three organiser-scoped
-    endpoints; a participant's plan has none and opens the trip's page. A
-    tour's menu is Plan a trip, Share, Edit route, Rename and Delete for
-    its organiser, and a participant's one action is Plan a trip
-    (``trips/partials/_trip_row_menu_items.html``). SNOW-1563: the
-    organiser's menu leads with Add trip notes (Edit trip notes on a tour)
-    and Upload GPX, on a plan from its day and on every tour.
+    Each row is ``includes/_ugc_panel_row.html``, its actions in
+    ``trips/partials/_trip_row_menu_items.html``. Every row leads with Add
+    observation, for anyone on the trip; the organiser's "…" menu follows
+    it with Add trip notes (Edit trip notes on a tour) and Upload GPX on
+    any day (Hugo, 2026-11-26), then a tour's Plan a trip, Share, a tour's
+    Edit route, Rename and Delete. A participant's plan has Add
+    observation alone, a bare icon; a participant's tour has Add
+    observation and Plan a trip, a "…" menu (interaction principle 5).
 
     Errors:
         400 — non-HTMX request.
@@ -2431,8 +2454,6 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         # Hung on the instance for the row, as the list's other per-row
         # facts are (``_attach_meeting_addresses``): it decides the menu.
         trip.viewer_organises = trip.created_by_id == request.user.pk  # type: ignore[attr-defined]
-        # SNOW-1563: Add / Edit trip notes and Upload GPX lead it.
-        trip.takes_notes = trip.viewer_organises and notes_open(trip)  # type: ignore[attr-defined]
     return render(
         request,
         "trips/partials/_trip_panel_rows.html",
@@ -2479,7 +2500,6 @@ def trip_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
         return HttpResponse("Trip not found.", status=404)
 
     trip.viewer_organises = True  # type: ignore[attr-defined]
-    trip.takes_notes = notes_open(trip)  # type: ignore[attr-defined]
     return render(request, "trips/partials/_trip_panel_row.html", {"trip": trip})
 
 
@@ -2702,12 +2722,12 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
 # Trip notes and Upload GPX (SNOW-1563)
 # ---------------------------------------------------------------------------
 #
-# From a plan's day onward its organiser may write how the day went (the
+# On any day, plan or tour, the organiser may write how the day went (the
 # Trip notes sheet, trips/partials/_trip_notes_sheet.html) and put the
-# track they skied on it (Upload GPX). Submit closes the plan, which makes
-# it a tour; Upload GPX never does. Both are the organiser's: a participant
-# is answered 403 and anyone off the roster 404, and a plan whose day has
-# not come 403.
+# track they skied on it (Upload GPX). Submit closes a plan, which makes it
+# a tour, and so does a timed GPX; an untimed one only replaces the line.
+# Both are the organiser's: a participant is answered 403 and anyone off
+# the roster 404. There is no date gate (Hugo, 2026-11-26).
 
 
 def trip_observation_rows(trip: Trip) -> list[dict[str, Any]]:
@@ -2753,8 +2773,8 @@ def trip_observation_rows(trip: Trip) -> list[dict[str, Any]]:
 def _notes_urls(trip: Trip, viewer: Any) -> dict[str, str]:
     """Return the Trip notes endpoints the viewer may call on a trip.
 
-    The organiser's, on a tour or on a plan from its day: none otherwise,
-    which is what keeps Add trip notes off a plan before its day.
+    The organiser's, on any trip of theirs, plan or tour, on any day
+    (Hugo, 2026-11-26): none for anyone else.
 
     Args:
         trip: The trip.
@@ -2764,7 +2784,7 @@ def _notes_urls(trip: Trip, viewer: Any) -> dict[str, str]:
         ``{"notes", "upload"}``, or ``{}``.
 
     """
-    if viewer is None or trip.created_by_id != viewer.pk or not notes_open(trip):
+    if viewer is None or trip.created_by_id != viewer.pk:
         return {}
     return {
         "notes": reverse("trips:notes", args=[trip.uuid]),
@@ -2772,31 +2792,27 @@ def _notes_urls(trip: Trip, viewer: Any) -> dict[str, str]:
     }
 
 
-def _organised_open_trip_or_refusal(
-    request: HttpRequest, uuid: UUID
-) -> Trip | HttpResponse:
-    """Return the organiser's trip that takes notes now, or the refusal.
+def _organised_trip_or_refusal(request: HttpRequest, uuid: UUID) -> Trip | HttpResponse:
+    """Return the organiser's trip, plan or tour, or the refusal.
 
     Args:
         request: The request.
         uuid: The trip's uuid.
 
     Returns:
-        The trip, or the refusal: 403 anonymous, for a participant or for
-        a plan whose day has not come, 404 off the roster.
+        The trip, or the refusal: 403 anonymous or for a participant, 404
+        off the roster.
 
     """
     if not request.user.is_authenticated:
         return HttpResponse("Authentication required.", status=403)
     try:
-        return organised_open_trip(request.user, uuid)
+        return organised_trip(request.user, uuid)
     except Trip.DoesNotExist:
         on_it = Trip.objects.for_user(request.user).filter(uuid=uuid).exists()
         if on_it:
             return HttpResponse("Only the organiser can do that.", status=403)
         return HttpResponse("Trip not found.", status=404)
-    except TripNotesTooEarly:
-        return HttpResponse("Trip notes open on the day of the trip.", status=403)
 
 
 @require_htmx
@@ -2815,7 +2831,7 @@ def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
 
     Errors:
         400 — non-HTMX request, or notes over ``NOTES_MAX_LENGTH``.
-        403 — anonymous, a participant, or a plan whose day has not come.
+        403 — anonymous, or a participant.
         404 — not a trip this user is on.
         429 — rate limit exceeded.
 
@@ -2827,7 +2843,7 @@ def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
         The sheet's body, an empty 200, or an error.
 
     """
-    trip = _organised_open_trip_or_refusal(request, uuid)
+    trip = _organised_trip_or_refusal(request, uuid)
     if isinstance(trip, HttpResponse):
         return trip
     if request.method == "GET":
@@ -2865,13 +2881,14 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
     the file here (``trips/partials/_trip_upload_form.html``). The checks
     are ``routes:create``'s, in its order: a file, then
     ``ROUTE_UPLOAD_MAX_BYTES``, then ``parse_gpx``. The file becomes the
-    trip's line (``replace_trip_line``), with its times when it has them,
-    and the plan stays open. Answers the sheet's GPX row, re-rendered,
+    trip's line (``replace_trip_line``), with its times when it has them;
+    a timed file closes a plan, which makes it a tour, and an untimed one
+    leaves it open. Answers the sheet's GPX row, re-rendered,
     with ``HX-Trigger: trip-line-changed``, so the map draws the new line.
 
     Errors:
         400 — non-HTMX request, no file, or a file that is not GPX.
-        403 — anonymous, a participant, or a plan whose day has not come.
+        403 — anonymous, or a participant.
         404 — not a trip this user is on.
         413 — the file exceeds ``settings.ROUTE_UPLOAD_MAX_BYTES``.
         429 — rate limit exceeded.
@@ -2884,7 +2901,7 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
         Rendered ``trips/partials/_trip_upload_form.html``, or an error.
 
     """
-    trip = _organised_open_trip_or_refusal(request, uuid)
+    trip = _organised_trip_or_refusal(request, uuid)
     if isinstance(trip, HttpResponse):
         return trip
     if getattr(request, "limited", False):

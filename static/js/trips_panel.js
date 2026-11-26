@@ -25,7 +25,8 @@
  *       Delete — an HTMX form with hx-confirm, posting with ?panel=1 so the
  *                answer is an empty 200; the row swaps out and
  *                row_removed.js tells this module to re-read the list.
- *     A participant's plan has no menu.
+ *     A participant's plan has Add observation alone, a bare icon; a
+ *     participant's tour a "…" of Add observation and Plan a trip.
  *   - EVERY ROW'S NAME OPENS THE TRIP ON THE MAP (Hugo, 2026-11-25), a
  *     plan's and a tour's alike. The name is a real link to
  *     `/map/?trip=<uuid>`, so a middle-click, a new tab or a page with no
@@ -35,10 +36,17 @@
  *     opens, whose menu has Open the trip, with no page load. A trip that
  *     cannot be read says so in a toast.
  *     With no opener (the map has not booted) the link is followed.
- *   - A TOUR'S ROW (SNOW-1562) leads with Plan a trip (a link to
- *     trips:new?trip=<uuid>) and, for its organiser, adds Edit route (a link
+ *   - A TOUR'S ROW (SNOW-1562) has Plan a trip (a link to
+ *     trips:new?trip=<uuid>) and, for its organiser, Edit route (a link
  *     to the map on the tour). Both are plain links, so nothing here
  *     handles them; a participant has no Share, as on a plan.
+ *   - EVERY ROW LEADS WITH ADD OBSERVATION (Hugo, 2026-11-26), for anyone
+ *     on the trip: a menu item, or a participant's plan's one bare icon
+ *     (`data-trip-panel-observe`). It is the trip panel's own Add
+ *     observation: the sheet closes, the trip opens on the map with its
+ *     panel (window.pwaTripOpener), and the panel starts the report flow
+ *     (window.pwaRouteRail.addObservation), so the pin is placed on the
+ *     trip's line and the reader comes back to the panel.
  *   - THE + IS A ROUTE PICKER (public/partials/_trip_route_picker.html). A
  *     trip is planned from one of the reader's own routes, so opening the
  *     menu reads routes:geojson (owner-scoped: a shared route the reader
@@ -55,9 +63,9 @@
  *   - Every listener is delegated on the sheet, because its body is
  *     replaced on every open.
  *
- *   - TRIP NOTES (SNOW-1563). The organiser's menu leads with Add trip notes
- *     (Edit trip notes on a tour) and Upload GPX, on a plan from its day and
- *     on every tour. Add / Edit trip notes opens the Trip notes sheet,
+ *   - TRIP NOTES (SNOW-1563). The organiser's menu follows Add observation
+ *     with Add trip notes (Edit trip notes on a tour) and Upload GPX, on
+ *     any trip and any day (Hugo, 2026-11-26: no date gate). Add / Edit trip notes opens the Trip notes sheet,
  *     #trip-notes-sheet, a form panel whose body trips:notes answers
  *     (trips/partials/_trip_notes_sheet.html), read on every open. The
  *     route panel opens it too, through window.pwaTripNotes.open(url, uuid)
@@ -320,6 +328,34 @@
     return true;
   }
 
+  /**
+   * A row's Add observation: open the trip on the map, then its panel's
+   * Add observation.
+   *
+   * @param {MouseEvent} event
+   * @returns {boolean} Whether this click was an Add observation.
+   */
+  function handleObserve(event) {
+    const target = /** @type {Element} */ (event.target);
+    const control = target.closest('[data-trip-panel-observe]');
+    if (!control) return false;
+    const uuid = control.getAttribute('data-trip-panel-observe') || '';
+    const opener = window.pwaTripOpener;
+    if (!uuid || !opener) return true;
+    close();
+    opener.open(uuid).then(
+      function (/** @type {boolean} */ drawn) {
+        const rail = window.pwaRouteRail;
+        if (!drawn) toast(STRINGS['open-failed']);
+        else if (rail && typeof rail.addObservation === 'function') rail.addObservation();
+      },
+      function () {
+        toast(STRINGS['open-failed']);
+      },
+    );
+    return true;
+  }
+
   // Bumped on every picker open, so a slow reply to an earlier one is
   // dropped rather than painted over a later one.
   let pickerRequest = 0;
@@ -449,6 +485,7 @@
     if (!(target instanceof Element)) return;
     if (handlePicker(event)) return;
     if (handleShare(event)) return;
+    if (handleObserve(event)) return;
     if (handleOpen(event)) return;
     handleRename(event);
   });

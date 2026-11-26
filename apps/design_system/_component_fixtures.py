@@ -2303,8 +2303,9 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # Trips list ------------------------------------------------------------------
-# SNOW-1479: the Saved tab's Trips rows — an organiser's row with its "…"
-# (Share, Rename, Delete) and a participant's with none.
+# SNOW-1479: the Saved tab's Trips rows — an organiser's row with its "…",
+# a participant's tour with a "…" of Add observation and Plan a trip, and a
+# participant's plan with Add observation as a bare icon.
 def _panel_trip(
     name: str, uuid_int: int, organises: bool, day: int, *, tour: bool = False
 ) -> Any:
@@ -2319,9 +2320,6 @@ def _panel_trip(
         viewer_organises=organises,
         # SNOW-1562: a tour.
         is_tour=tour,
-        # SNOW-1563: Trip notes lead the organiser's menu, on a tour or a
-        # plan from its day (every fixture plan is dated in November).
-        takes_notes=organises,
     )
 
 

@@ -11629,9 +11629,11 @@
     });
 
     // SNOW-1563: Trip notes submitted (the plan may now be a tour), a GPX
-    // uploaded into the trip (a new line) or an observation filed for it
-    // replayed (its list): read the arrival's trip again,
-    // redraw its line and, if its panel is open, reopen the panel on it.
+    // uploaded into the trip (a new line; a timed one makes it a tour) or
+    // an observation filed for it replayed (its list): read the arrival's
+    // trip again, redraw its line and, if its panel is open, reopen the
+    // panel on it. The panel's Add observation coming back reopens it
+    // whether or not it is open.
     // trips:notes and trips:upload name the trip; another trip's is not
     // the one drawn here, and an arrival by link (no uuid URL) has none.
     const refreshTripRoute = async (event) => {
@@ -11651,12 +11653,16 @@
       if (!route) return;
       const wasOpen = !!window.pwaRouteRail?.isOpen?.() && !!routeCursorTarget?.trip;
       replaceTripRouteFeature(route);
-      if (wasOpen) activateTripRoute();
+      if (wasOpen || event.type === 'snowdesk:trip-panel-return') activateTripRoute();
     };
     document.addEventListener('trip-notes-saved', refreshTripRoute);
     document.addEventListener('trip-line-changed', refreshTripRoute);
     // A queued report filed for the trip has replayed (trips_panel.js).
     document.addEventListener('snowdesk:trip-observations-changed', refreshTripRoute);
+    // Hugo, 2026-11-26: the panel's Add observation is done, filed or
+    // cancelled (route_rail.js): the panel opens again on the trip, read
+    // afresh, so its list holds what was filed.
+    document.addEventListener('snowdesk:trip-panel-return', refreshTripRoute);
 
     // SNOW-1019: a reader dragging the map is not to be fought by a pan
     // that keeps the cursor in view (keepRouteCursorInView).

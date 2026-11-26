@@ -22,7 +22,8 @@ Covers:
   trip (SNOW-1563) — report_form with a trip renders the hidden input and
                   without it (or with a malformed one) renders none;
                   report_submit with a trip the reporter is on links every
-                  row; an unknown or malformed uuid is 400 and a trip the
+                  row, a participant's on a future plan too; an unknown or
+                  malformed uuid is 400 and a trip the
                   reporter is not on is 403, writing nothing.
   observation_list (SNOW-658)
                 — non-HTMX → 400; anonymous → 403; unverified → 403;
@@ -1679,6 +1680,22 @@ class TestReportTrip:
         rows = FieldObservation.objects.filter(user=user)
         assert rows.count() == 2
         assert {row.trip_id for row in rows} == {trip.pk}
+
+    def test_a_participant_files_one_on_a_future_plan(self, client: Client) -> None:
+        """The trip panel's Add observation: anyone on it, any day (Hugo)."""
+        user = _verified_user()
+        trip = TripFactory.create(date=timezone.localdate() + timedelta(days=30))
+        TripParticipant.objects.create(trip=trip, user=user)
+        client.force_login(user)
+
+        response = self._post(client, str(trip.uuid))
+
+        assert response.status_code == 200
+        assert set(
+            FieldObservation.objects.filter(user=user).values_list("trip", flat=True)
+        ) == {trip.pk}
+        trip.refresh_from_db()
+        assert trip.closed_at is None
 
     @pytest.mark.parametrize(
         "value", ["not-a-uuid", "00000000-0000-0000-0000-000000000001"]

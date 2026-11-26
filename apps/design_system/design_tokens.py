@@ -2617,11 +2617,13 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The installed phone app's Saved → Trips (SNOW-1479): the "
             "reader's Plans, upcoming soonest first and then past, then "
             "their Tours, most recent first (SNOW-1562), on the shared UGC "
-            "row. The name links to the trip; an organiser's plan has the "
-            "\u2026 menu of Share, Rename and Delete, a participant's none; "
-            "a tour's leads with Plan a trip and adds Edit route. From a "
-            "plan's day, and on a tour, the organiser's menu leads with Add "
-            "(or Edit) trip notes and Upload GPX (SNOW-1563)."
+            "row. The name opens the trip on the map. Every row leads with "
+            "Add observation, for anyone on the trip: the organiser's "
+            "\u2026 menu follows it with Add (or Edit) trip notes and Upload "
+            "GPX on any day, then a tour's Plan a trip, Share, a tour's Edit "
+            "route, Rename and Delete; a participant's tour is a \u2026 of Add "
+            "observation and Plan a trip, and a participant's plan a bare Add "
+            "observation icon (interaction principle 5)."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
@@ -2646,7 +2648,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Trip notes sheet",
         description=(
             "How the day went (SNOW-1563): a form panel opened by a plan's "
-            "Add trip notes, from its day, and a tour's Edit trip notes. "
+            "Add trip notes, on any day, and a tour's Edit trip notes. "
             "Notes, the observations filed for the trip with + Add "
             "observation, and Upload GPX, all optional; Cancel discards "
             "only unsaved Notes, and Submit closes a plan, which makes it a "

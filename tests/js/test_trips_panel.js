@@ -22,6 +22,11 @@
  *     window.pwaTripOpener with the link's uuid, closes the sheet and does
  *     not navigate; a modified click, or no opener, is the link's own; a
  *     trip that cannot be read says so;
+ *   - a row's Add observation (a menu item, or a participant's plan's bare
+ *     icon) closes the sheet, opens the trip on the map with its panel and
+ *     starts the panel's Add observation (window.pwaRouteRail
+ *     .addObservation); a trip that cannot be read says so and starts
+ *     nothing (Hugo, 2026-11-26);
  *   - the bridge, window.pwaTripsSheet, is frozen and opens and closes;
  *   - the header's + opens a picker of the reader's own routes, read from
  *     routes:geojson on every open: one link per route to
@@ -270,6 +275,52 @@ describe("a row's name opens the trip on the map", () => {
 
     expect(press(rowLink()).defaultPrevented).toBe(false);
     expect(window.pwaTripsSheet.isOpen()).toBe(true);
+  });
+});
+
+describe("a row's Add observation (Hugo, 2026-11-26)", () => {
+  const control = (kind) => {
+    rows().innerHTML = kind === 'icon'
+      ? `<button type="button" data-trip-panel-observe="${UUID}"></button>`
+      : `<ul role="menu"><li role="none"><button type="button" role="menuitem" data-trip-panel-observe="${UUID}">Add observation</button></li></ul>`;
+    return rows().querySelector('[data-trip-panel-observe]');
+  };
+
+  afterEach(() => {
+    delete window.pwaTripOpener;
+    delete window.pwaRouteRail;
+  });
+
+  it.each(['menu', 'icon'])(
+    "opens the trip on the map, then its panel's Add observation (%s)",
+    async (kind) => {
+      const open = vi.fn(() => Promise.resolve(true));
+      const addObservation = vi.fn(() => true);
+      window.pwaTripOpener = { open };
+      window.pwaRouteRail = { addObservation };
+      window.pwaTripsSheet.open();
+
+      control(kind).click();
+      await settle();
+
+      expect(window.pwaTripsSheet.isOpen()).toBe(false);
+      expect(open).toHaveBeenCalledWith(UUID);
+      expect(addObservation).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('says so, and starts nothing, when the trip could not be read', async () => {
+    const addObservation = vi.fn();
+    window.pwaTripOpener = { open: () => Promise.resolve(false) };
+    window.pwaRouteRail = { addObservation };
+    const toast = vi.spyOn(window.MapSheet, 'toast');
+    window.pwaTripsSheet.open();
+
+    control('menu').click();
+    await settle();
+
+    expect(addObservation).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("That trip couldn't be opened — check your connection.");
   });
 });
 

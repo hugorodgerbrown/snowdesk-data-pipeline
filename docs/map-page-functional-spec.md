@@ -1092,6 +1092,35 @@ framed the same way, clear of the banner too. A trip that cannot be read
 says so in a toast (`static/js/trips_panel.js`, `window.pwaTripOpener` in
 `static/js/map.js`).
 
+**Every trip action, on any day, from the trip itself** (Hugo,
+2026-11-26). A trip's panel, plan or tour, past or future, has a row of
+compact buttons under its header: **Add observation** for anyone on the
+trip, organiser or participant, and beside it the organiser's **Add trip
+notes** (a plan) or **Edit trip notes** (a tour). There is no date gate.
+Add observation is the report flow with the trip on it, as the Trip notes
+sheet's + Add observation is: the panel closes, the map frames the trip's
+line, which stays drawn, and Place pin, then Add observation, opens the
+form. Cancelling the placing, or closing the report sheet after Save or
+without it, opens the trip's panel again, read afresh, so its list shows
+the observation (one still queued lists itself once it is sent). The
+panel lists the trip's notes and the observations filed for it, on a plan
+as on a tour. A link-holder's panel has none of this.
+
+The trip's row in Saved › Trips offers the same, leading its actions:
+**Add observation**, then the organiser's Add or Edit trip notes and
+Upload GPX, then the row's own order (a tour's Plan a trip, Share, a
+tour's Edit route, Rename, Delete). A participant's tour has a "…" of Add
+observation and Plan a trip; a participant's plan has Add observation
+alone, as a bare icon (interaction principle 5). The row's Add
+observation opens the trip on the map with its panel, then starts the
+panel's Add observation.
+
+Submitting trip notes makes a plan a tour, on any day, and so does
+uploading a GPX **with times** into it: a recording has happened, so the
+same trip is now a tour, dated by the recording's start. A GPX without
+times only replaces the line, and a plan never carries times
+([why](decisions/a-tour-is-a-closed-trip.md#no-date-gate-hugo-2026-11-26)).
+
 ## 3.8 Overlay roundel state — is it on the map right now?
 
 Each of the overlay roundels — downloads, field observations and, since

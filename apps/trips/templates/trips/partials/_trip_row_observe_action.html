@@ -1,0 +1,33 @@
+{% load i18n components %}
+{% comment %}
+trips/partials/_trip_row_observe_action.html — a plan participant's one row
+action, Add observation, as a bare icon (Hugo, 2026-11-26).
+
+includes/_ugc_panel_row.html's ``actions_template`` slot, reached from
+trips/partials/_trip_panel_row.html for a plan the reader is on but did
+not organise. Trip notes, Upload GPX, Share, Rename and Delete are the
+organiser's, and a plan has no Plan a trip, so Add observation is the only
+thing a participant can do with the row: one action in a row is a bare
+icon, never a "…" menu holding one item (docs/design-system.md,
+interaction principle 5). Every other row's menu leads with the same item
+(trips/partials/_trip_row_menu_items.html).
+
+``data-trip-panel-observe`` asks static/js/trips_panel.js to open the trip
+on the map, its panel open, and to start that panel's Add observation. The
+icon is the one the menu item carries; its accessible name says what it
+does and to which trip, since a list holds many.
+
+Context:
+    trip  : Trip — the plan, read for ``uuid``.
+    label : str — its display name, for the accessible name.
+{% endcomment %}
+{% blocktrans trimmed with name=label asvar observe_aria_label %}Add an observation to {{ name }}{% endblocktrans %}
+<button
+    type="button"
+    data-trip-panel-observe="{{ trip.uuid }}"
+    aria-label="{{ observe_aria_label }}"
+    title="{% trans 'Add observation' %}"
+    class="{% icon_button_classes %}"
+>
+    {% include "includes/_icon_observation.html" with size=17 only %}
+</button>
