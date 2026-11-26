@@ -254,11 +254,12 @@ class TestHelpPage:
         assert 'id="help-topic-routes"' in body
         assert 'data-testid="help-routes-kinds"' in body
         tours = body.split('data-testid="help-routes-tours"', 1)[1].split("</p>", 1)[0]
-        assert "becomes a tour, listed under Trips" in tours
-        assert "A file with no times becomes a route." in tours
-        # A Trips row opens the trip on the map, its page one tap on.
-        assert "Saved &rsaquo; Trips and the map shows its line" in tours
-        assert "with its panel open; Open the trip" in tours
+        assert "line never has times" in tours
+        assert "upload a GPX with times to it" in tours
+        assert "on any day" in tours
+        assert "becomes a tour straight away" in tours
+        assert "a\n            file with no times becomes a route" not in tours
+        assert "file with no times becomes a route" in " ".join(tours.split())
 
     def test_placing_a_report_or_pin_is_two_steps(self, client: Client) -> None:
         """Place pin, then move the map; never the device's position."""
@@ -272,16 +273,19 @@ class TestHelpPage:
         assert "tap Place pin to drop it" in body
         assert "then tap Save pin to name it" in body
 
-    def test_routes_topic_explains_trip_notes(self, client: Client) -> None:
-        """Closing a plan with trip notes, and Upload GPX (SNOW-1563)."""
+    def test_routes_topic_offers_every_trip_action(self, client: Client) -> None:
+        """Every trip action on any day, from the trip's panel (2026-11-26)."""
         body = client.get(reverse("public:help")).content.decode()
         notes = body.split('data-testid="help-routes-trip-notes"', 1)[1].split(
             "</p>", 1
         )[0]
-        assert "Add trip notes" in notes
+        notes = " ".join(notes.split())
+        assert "Add observation" in notes
+        assert "anyone on the trip can add one" in notes
         assert "Upload GPX" in notes
-        assert "Submit" in notes
-        assert "closes the plan" in notes
+        assert "organiser" in notes
+        assert "Open the trip" in notes
+        assert "day onward" not in body
 
     def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:
         """The map's help mode points its Trips row at the one topic."""

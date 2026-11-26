@@ -35,40 +35,33 @@ to it still lands, the Trips row in the map's help mode among them.
 {% endcomment %}
 {% load i18n site_urls %}
 <div class="text-sm leading-prose text-text-2">
-    <p class="mb-3 last:mb-0">
-        {% blocktrans trimmed %}
-            Routes are your own tracks, drawn on the map beside the avalanche picture. Sign in, open the routes button
-            on the right of the map, and upload a .gpx file containing a track or a route &mdash; the kind of file a GPS
-            watch, a planning tool or a touring app exports.
-        {% endblocktrans %}
-    </p>
+    {# Hugo signed off this wording on 2026-11-26 (help doc "Routes, plans  #}
+    {# and tours"): every trip action on any day, from the trip itself.   #}
     <p class="mb-3 last:mb-0" data-testid="help-routes-kinds">
         {% blocktrans trimmed %}
-            Three things share this panel&apos;s shape. A route is a line: where you might go, with no day attached. A
-            plan is a route on a day: plan a trip from a route&apos;s row, and the trip gets the bulletin and the
-            weather for that day and anyone you invite. A tour is a day that was skied: the track you recorded, with its
-            times.
+            A route is a line: where you could go, with no day attached. Draw one on the map, save one from the SAC
+            library, or upload a .gpx file. Your routes are under Saved &rsaquo; Routes.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-tours">
         {% blocktrans trimmed %}
-            The file decides which you get. A .gpx with times in it &mdash; a recording from a watch or a phone &mdash;
-            becomes a tour, listed under Trips beside your plans, dated the day it was recorded and counted against your
-            trips rather than your routes. A file with no times becomes a route. You can plan a new trip from a tour,
-            and that plan keeps the line but not the times. Tap a plan or a tour in Saved &rsaquo; Trips and the map
-            shows its line with its panel open; Open the trip, in the panel&apos;s &hellip; menu, goes to the
-            trip&apos;s own page.
+            A trip is a route on a day, with its own copy of the line, so changing the route later never changes a trip.
+            Your trips are under Saved &rsaquo; Trips, as Plans and Tours. A plan has not happened yet, and its line
+            never has times. A tour happened, and can have the times you recorded. A plan becomes a tour when you upload
+            a GPX with times to it, or write its trip notes and Submit, on any day: fill a trip in early or catch up
+            weeks later. The same trip can start as a smoothed SAC route and end as the track you skied. A .gpx with
+            times uploaded from Saved &rsaquo; Routes becomes a tour straight away, dated the day it was recorded; a
+            file with no times becomes a route.
         {% endblocktrans %}
     </p>
-    {# SNOW-1563: closing a plan with trip notes, and Upload GPX. #}
     <p class="mb-3 last:mb-0" data-testid="help-routes-trip-notes">
         {% blocktrans trimmed %}
-            From a plan&apos;s day onward, its panel and its &hellip; menu have Add trip notes. Write how the day went,
-            add the observations you made with + Add observation, and use Upload GPX to put the track you skied in place
-            of the planned line; if the file has times, the tour shows them. All three are optional. Submit closes the
-            plan and moves it to Tours, even with nothing filled in; Cancel throws away only the notes you have not
-            submitted, because observations and the file are saved as you add them. A tour&apos;s &hellip; menu has Edit
-            trip notes, to change them later.
+            Tap a trip in Saved &rsaquo; Trips, or its line on the map, and its panel opens on the map. Add observation
+            places a pin on the trip&apos;s line and files what you saw against the trip; anyone on the trip can add
+            one. Trip notes, for how the day went, and Upload GPX, to swap the planned line for the track you recorded,
+            are the organiser&apos;s. The panel&apos;s &hellip; menu has Centre on route, Open the trip, Plan a trip,
+            Share and Edit route. Plan a trip works from any route or tour and copies the line without its times, so you
+            can do the same tour again.
         {% endblocktrans %}
     </p>
     {# Edit route trims a route; GPX Explorer only looks at a file. No     #}
