@@ -1,8 +1,8 @@
 ---
 name: a-tour-is-a-closed-trip
-description: Tour vs plan — a Trip with closed_at set, from a timed GPX or closed by trip notes; never a Route; create_tour, submit_trip_notes
+description: Tour vs plan — a Trip with closed_at set, by a timed GPX or trip notes, on any day; never a Route; create_tour, replace_trip_line
 status: current
-last-reviewed: 2026-11-25
+last-reviewed: 2026-11-26
 ---
 
 # A tour is a closed trip
@@ -88,8 +88,9 @@ tour" and "when did it end" in one column.
 ## Closed by trip notes (SNOW-1563)
 
 A plan becomes a tour a second way: **its organiser submits trip notes.**
-From the plan's day onward (judged in Europe/Zurich, as a tour's day is),
-the plan's route panel and its Trips row offer Add trip notes, which opens
+From the plan's day onward (judged in Europe/Zurich, as a tour's day is;
+the gate is gone since 26 November 2026, below), the plan's route panel
+and its Trips row offer Add trip notes, which opens
 the Trip notes sheet (`trips:notes`). Submit saves `Trip.notes` and sets
 `closed_at` to the moment of the submit, even with nothing written
 (`submit_trip_notes`). A tour's Edit trip notes is the same sheet and
@@ -97,7 +98,8 @@ leaves `closed_at` as it was.
 
 - **Notes are not the description.** `Trip.description` is the organiser's
   note to the group before the day; `Trip.notes` is how it went.
-- **Upload GPX never closes.** `trips:upload` rewrites the trip's line from
+- **Upload GPX never closes** (superseded on 26 November 2026, below: a
+  timed file closes a plan). `trips:upload` rewrites the trip's line from
   a file (`replace_trip_line`): a timed file keeps its times and recording
   fields, an untimed one clears them, and either way `original` is reset
   and the slope walk queued again. Closing stays the act of Submit, so a
@@ -111,3 +113,30 @@ leaves `closed_at` as it was.
   observations and an uploaded file are written when they are added. The
   draft is kept in `sessionStorage` by the trip's uuid while the sheet is
   away for an observation.
+
+## No date gate (Hugo, 2026-11-26)
+
+Hugo, verbatim: "burying functionality within complex state machines is an
+anti-pattern… You're filling things in in advance, or backfilling old data
+because you forgot. Trust the user, and stop trying to be clever."
+
+- **Every trip action is offered on any day.** Trip notes and Upload GPX
+  are the organiser's on any trip of theirs, plan or tour, past or future;
+  `notes_open`, `TripNotesTooEarly` and the 403 for a future plan are
+  gone, and `organised_trip` is the one lookup. Submitting notes on a
+  future plan makes it a tour; that is the user's call.
+- **A timed GPX makes a trip a tour, and a plan never carries times.**
+  Hugo: "a plan that has times in the GPX is de facto a tour… A GPX can't
+  have dates into the future, so it must have happened in the past." Upload
+  GPX with times into a plan closes it, stamped as a tour made from an
+  upload is (`write_tour`): `closed_at` is the recording's finish, and the
+  day and meeting time are its start in Europe/Zurich. It is the same trip,
+  before and after: a plan may start from an SAC route and end with the
+  GPX of the day. An untimed file only replaces the line, and a plan stays
+  a plan. Every path that makes a plan strips times (`_snapshot_of`, from a
+  route, timed or not, and from a tour).
+- **Add observation is on the trip itself, for anyone on it.** The trip's
+  panel has Add observation beside the organiser's trip notes CTA, and the
+  Trips row leads with it; a participant may file an observation for the
+  trip (`create_observations` checks `Trip.objects.for_user`), but not
+  write its notes. The flow comes back to the trip's panel, read afresh.

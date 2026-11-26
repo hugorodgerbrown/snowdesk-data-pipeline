@@ -129,8 +129,8 @@ class TestTourFeature:
 
         assert set(urls) == {"terrain", "gpx", "plan"}
 
-    def test_a_plans_feature_is_unchanged(self, client: Client) -> None:
-        # SNOW-1563: a plan before its day; from it, Trip notes add ``urls``
+    def test_a_plans_feature_has_no_tour_facts(self, client: Client) -> None:
+        # Its ``urls`` are Trip notes alone, on any day
         # (tests/trips/test_trip_notes_views.py).
         plan = TripFactory.create(
             date=timezone.localdate() + datetime.timedelta(days=2)
@@ -140,7 +140,7 @@ class TestTourFeature:
         props = _feature(client, plan)["properties"]
 
         assert "trip_kind" not in props
-        assert "urls" not in props
+        assert set(props["urls"]) == {"notes", "upload"}
         assert "timing_summary" not in props
 
     def test_a_link_holder_gets_no_urls(self, client: Client) -> None:

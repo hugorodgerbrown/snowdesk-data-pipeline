@@ -18,10 +18,16 @@
  * SNOW-1562: a tour, addressed by the URLs its feature carries — its
  * eyebrow, its menu for the organiser and a participant, and its Share.
  *
- * SNOW-1563: Trip notes — a plan's Add trip notes from its day (its
+ * SNOW-1563: Trip notes — a plan's Add trip notes on any day (its
  * feature's `urls.notes`), opening the Trip notes sheet by the trip's uuid;
- * a tour's notes and one row per observation filed for it, a row focusing
+ * a trip's notes and one row per observation filed for it, a row focusing
  * the map; none of it on a route.
+ *
+ * Hugo, 2026-11-26: Add observation, for anyone on the trip (its feature's
+ * `trip_uuid`): the report flow with the trip and its box, the panel
+ * closed for the placing and asked back (`snowdesk:trip-panel-return`) on
+ * a cancel or when the report sheet closes; a participant sees it without
+ * the trip notes CTA.
  *
  * The markup below is the hooks of templates/includes/_route_rail.html;
  * tests/public/test_route_rail.py holds the partial itself to them.
@@ -76,6 +82,9 @@ document.body.innerHTML = `
             <p data-route-rail-tour-notes-text></p>
             <ul data-route-rail-tour-observations></ul>
           </div>
+          <div data-route-rail-trip-observe hidden>
+            <button type="button" data-action="route-rail-trip-observe">Add observation</button>
+          </div>
           <div data-route-rail-trip-notes-add hidden>
             <button type="button" data-action="route-rail-trip-notes">Add trip notes</button>
           </div>
@@ -99,6 +108,7 @@ document.body.innerHTML = `
     </section>
   </div>
   <div id="other-sheet" data-overlay hidden></div>
+  <div id="report-sheet" hidden></div>
   <template id="route-rail-observation-template">
     <li><button type="button" data-trip-observation><span data-trip-observation-label></span></button></li>
   </template>
@@ -1292,7 +1302,7 @@ describe('Trip notes (SNOW-1563)', () => {
     expect(tourEl().hidden).toBe(true);
   });
 
-  it('shows nothing for a plan before its day, nor for a route', () => {
+  it('shows nothing for a link-holder\'s plan, nor for a route', () => {
     window.pwaRouteRail.open(trip({}));
     expect(notesEl().hidden).toBe(true);
 
@@ -1356,5 +1366,137 @@ describe('Trip notes (SNOW-1563)', () => {
 
     expect(reveal).toHaveBeenCalledTimes(1);
     expect(reveal.mock.calls[0][0].coordinates).toEqual([7.5, 46.2]);
+  });
+});
+
+describe('Add observation on the trip panel (Hugo, 2026-11-26)', () => {
+  const TRIP = '99999999-8888-7777-6666-555555555555';
+  const NOTES = `/trips/partials/${TRIP}/notes/`;
+  const BOUNDS = [7.4, 46.1, 7.41, 46.11];
+  const observeEl = () => rail.querySelector('[data-route-rail-trip-observe]');
+  const addEl = () => rail.querySelector('[data-route-rail-trip-notes-add]');
+  const editEl = () => rail.querySelector('[data-route-rail-trip-notes-edit]');
+  const reportSheet = document.getElementById('report-sheet');
+
+  /**
+   * A trip's feature, as trips:route_geojson answers it for someone on it.
+   *
+   * @param {object} props
+   * @returns {object}
+   */
+  function trip(props) {
+    return feature({ uuid: undefined, trip_uuid: TRIP, bounds: BOUNDS, ...props });
+  }
+
+  /** @returns {Array<string>} Each `snowdesk:trip-panel-return`'s trip. */
+  function watchReturns() {
+    const returns = [];
+    document.addEventListener('snowdesk:trip-panel-return', (event) => {
+      returns.push(event.detail.trip);
+    });
+    return returns;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    reportSheet.hidden = true;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete window.pwaReportSheet;
+    window.pwaRouteRail.close();
+  });
+
+  it("shows the organiser's plan Add observation beside Add trip notes", () => {
+    window.pwaRouteRail.open(trip({ urls: { notes: NOTES } }));
+
+    expect(observeEl().hidden).toBe(false);
+    expect(addEl().hidden).toBe(false);
+    expect(observeEl().parentElement).toBe(addEl().parentElement);
+  });
+
+  it('shows a participant Add observation but no trip notes', () => {
+    window.pwaRouteRail.open(trip({ trip_kind: 'tour', urls: { plan: '/trips/new/' } }));
+
+    expect(rail.querySelector('[data-route-rail-trip-notes]').hidden).toBe(false);
+    expect(observeEl().hidden).toBe(false);
+    expect(addEl().hidden).toBe(true);
+    expect(editEl().hidden).toBe(true);
+  });
+
+  it('shows neither on a route, nor for a link-holder', () => {
+    window.pwaRouteRail.open(feature());
+    expect(observeEl().hidden).toBe(true);
+
+    window.pwaRouteRail.open(trip({ trip_uuid: undefined }));
+    expect(observeEl().hidden).toBe(true);
+  });
+
+  it('opens the report flow with the trip and its frame, the panel closed', () => {
+    const openForm = vi.fn();
+    window.pwaReportSheet = { openForm };
+    window.pwaRouteRail.open(trip({ trip_kind: 'tour' }));
+
+    observeEl().querySelector('button').click();
+    vi.runAllTimers();
+
+    expect(window.pwaRouteRail.isOpen()).toBe(false);
+    expect(openForm).toHaveBeenCalledTimes(1);
+    const options = openForm.mock.calls[0][0];
+    expect(options.trip).toBe(TRIP);
+    expect(options.frame).toEqual(BOUNDS);
+    expect(typeof options.onCancel).toBe('function');
+  });
+
+  it('reads JSON-encoded bounds, as MapLibre hands them back', () => {
+    const openForm = vi.fn();
+    window.pwaReportSheet = { openForm };
+    window.pwaRouteRail.open(trip({ bounds: JSON.stringify(BOUNDS) }));
+
+    window.pwaRouteRail.addObservation();
+    vi.runAllTimers();
+
+    expect(openForm.mock.calls[0][0].frame).toEqual(BOUNDS);
+  });
+
+  it('comes back to the panel when the placing is cancelled', () => {
+    const returns = watchReturns();
+    const openForm = vi.fn();
+    window.pwaReportSheet = { openForm };
+    window.pwaRouteRail.open(trip({}));
+
+    window.pwaRouteRail.addObservation();
+    vi.runAllTimers();
+    openForm.mock.calls[0][0].onCancel();
+
+    expect(returns).toEqual([TRIP]);
+  });
+
+  it('comes back to the panel when the report sheet closes, once', async () => {
+    vi.useRealTimers();
+    const returns = watchReturns();
+    window.pwaReportSheet = { openForm: vi.fn() };
+    window.pwaRouteRail.open(trip({}));
+
+    window.pwaRouteRail.addObservation();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    reportSheet.hidden = false;
+    await Promise.resolve();
+    expect(returns).toEqual([]);
+    reportSheet.hidden = true;
+    await Promise.resolve();
+    reportSheet.hidden = false;
+    reportSheet.hidden = true;
+    await Promise.resolve();
+
+    expect(returns).toEqual([TRIP]);
+  });
+
+  it('does nothing with no report flow on the page', () => {
+    window.pwaRouteRail.open(trip({}));
+
+    expect(window.pwaRouteRail.addObservation()).toBe(false);
+    expect(window.pwaRouteRail.isOpen()).toBe(true);
   });
 });

@@ -110,8 +110,9 @@
  * ``trip``, report_form renders it as a hidden input, and so it rides in the
  * queued body like every other field. Every submit dispatches
  * ``snowdesk:report-submitted`` with ``{trip}`` (null without one). That is
- * all this module knows of trips: the Trip notes sheet that asks for the
- * form (static/js/trips_panel.js) listens for itself.
+ * all this module knows of trips: the Trip notes sheet and the trip panel
+ * that ask for the form (static/js/trips_panel.js, static/js/route_rail.js)
+ * listen for themselves.
  *
  * Nothing here reads the device's position or listens for a fix.
  */

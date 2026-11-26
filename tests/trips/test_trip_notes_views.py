@@ -3,26 +3,32 @@ tests/trips/test_trip_notes_views.py — Trip notes and Upload GPX (SNOW-1563).
 
 apps/trips/views.py:
 
+No date gate (Hugo, 2026-11-26): every trip of the organiser's, plan or
+tour, past or future, takes notes and a GPX.
+
 trip_notes:
-  GET and POST are 400 on a plain request, 403 for a participant and for a
-    plan whose day has not come, 404 off the roster, and 200 on the day
-    and for a tour;
+  GET and POST are 400 on a plain request, 403 for a participant, 404 off
+    the roster, and 200 for a plan on any day and for a tour, a future
+    plan's Submit closing it;
   GET renders the sheet — Notes, the trip's observations, + Add
     observation, Upload GPX, Cancel and Submit;
   POST closes a plan with nothing filled in, keeps a tour closed, and
     refuses notes over the limit.
 
 trip_upload: no file 400, over the limit 413, not GPX 400, a timed and an
-  untimed file 200 with ``HX-Trigger: trip-line-changed``, a future plan
-  403, a participant 403.
+  untimed file 200 with ``HX-Trigger: trip-line-changed``; a timed file
+  makes a future plan a tour, listed under Tours with ``trip_kind`` tour,
+  an untimed one leaves it a plan; a participant 403.
 
-The plan's Add trip notes: the route Feature's ``urls`` carry notes and
-  upload from the plan's day and not before; the Trips row's menu leads
-  with Add trip notes and Upload GPX from the day, in the plan's order and
-  the tour's.
+The trip's actions: the route Feature's ``urls`` carry notes and upload
+  for the organiser on any day, and ``trip_uuid`` for everyone on the trip,
+  not for a link-holder; the Trips row leads with Add observation, then
+  the organiser's Add trip notes and Upload GPX, in the plan's order and
+  the tour's; a participant's tour is a "…" of Add observation and Plan a
+  trip, and a participant's plan a bare Add observation icon.
 
-The tour panel: the tour's Feature lists each observation filed for it,
-  with its notes.
+The trip panel: a tour's and a plan's Feature list each observation filed
+  for it, with its notes.
 """
 
 from __future__ import annotations
@@ -33,7 +39,6 @@ import re
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -58,14 +63,10 @@ _WALK = "apps.trips.services.slope._worker_sample_trip_slopes"
 _FIXTURES = Path(__file__).parent.parent / "routes" / "fixtures"
 
 
-def _today() -> datetime.date:
-    """Return today in Switzerland, the day a plan's notes open on."""
-    return timezone.localdate(timezone=ZoneInfo("Europe/Zurich"))
-
-
 def _plan(days: int = 0, **fields: Any) -> Trip:
     """Return a plan dated ``days`` from today."""
-    return TripFactory.create(date=_today() + datetime.timedelta(days=days), **fields)
+    day = timezone.localdate() + datetime.timedelta(days=days)
+    return TripFactory.create(date=day, **fields)
 
 
 def _upload(name: str) -> SimpleUploadedFile:
@@ -131,20 +132,21 @@ class TestTripNotesAccess:
         response = client.get(_notes_url(_plan()), **_HTMX)
         assert response.status_code == 403
 
-    @pytest.mark.parametrize("method", ["get", "post"])
-    def test_a_future_plan_is_403(self, client: Client, method: str) -> None:
-        plan = _plan(days=1)
-        client.force_login(plan.created_by)
-        response = getattr(client, method)(_notes_url(plan), **_HTMX)
-        assert response.status_code == 403
-        plan.refresh_from_db()
-        assert plan.closed_at is None
-
-    @pytest.mark.parametrize("days", [0, -3])
-    def test_on_and_after_the_day_is_200(self, client: Client, days: int) -> None:
+    @pytest.mark.parametrize("days", [30, 0, -3])
+    def test_a_plan_on_any_day_is_200(self, client: Client, days: int) -> None:
         plan = _plan(days=days)
         client.force_login(plan.created_by)
         assert client.get(_notes_url(plan), **_HTMX).status_code == 200
+
+    def test_a_future_plans_submit_closes_it(self, client: Client) -> None:
+        plan = _plan(days=30)
+        client.force_login(plan.created_by)
+
+        response = client.post(_notes_url(plan), {"notes": "Early"}, **_HTMX)
+
+        assert response.status_code == 200
+        plan.refresh_from_db()
+        assert plan.is_tour
 
     def test_a_tour_is_200(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
@@ -267,15 +269,36 @@ class TestTripUpload:
         assert f"The line now comes from {name}." in response.content.decode()
         plan.refresh_from_db()
         assert (plan.started_at is not None) is timed
-        assert plan.closed_at is None
+        # A recording makes the plan a tour; a line alone leaves it a plan.
+        assert plan.is_tour is timed
 
-    def test_a_future_plan_is_403(self, client: Client) -> None:
-        plan = _plan(days=1)
+    def test_a_timed_file_lists_a_future_plan_under_tours(self, client: Client) -> None:
+        plan = _plan(days=30)
         client.force_login(plan.created_by)
-        response = client.post(
-            _upload_url(plan), {"file": _upload("single_track.gpx")}, **_HTMX
-        )
-        assert response.status_code == 403
+
+        with patch(_WALK):
+            client.post(
+                _upload_url(plan), {"file": _upload("timed_track.gpx")}, **_HTMX
+            )
+
+        assert _feature(client, plan)["trip_kind"] == "tour"
+        html = client.get(reverse("trips:panel_list"), **_HTMX).content.decode()
+        assert 'data-testid="trip-panel-plans"' not in html
+        tours = html.split('data-testid="trip-panel-tours"')[1]
+        assert str(plan.uuid) in tours
+
+    def test_an_untimed_file_keeps_a_future_plan_a_plan(self, client: Client) -> None:
+        plan = _plan(days=30)
+        client.force_login(plan.created_by)
+
+        with patch(_WALK):
+            client.post(
+                _upload_url(plan), {"file": _upload("single_track.gpx")}, **_HTMX
+            )
+
+        assert "trip_kind" not in _feature(client, plan)
+        html = client.get(reverse("trips:panel_list"), **_HTMX).content.decode()
+        assert 'data-testid="trip-panel-tours"' not in html
 
     def test_a_participant_is_403(self, client: Client) -> None:
         plan = _plan()
@@ -288,28 +311,45 @@ class TestTripUpload:
         assert response.status_code == 403
 
 
-class TestAddTripNotes:
-    """Where Add trip notes shows: the route panel's and the Trips row's."""
+class TestTheTripsActions:
+    """Where each trip action shows: the route panel's and the Trips row's."""
 
-    def test_the_feature_carries_it_from_the_day(self, client: Client) -> None:
-        plan = _plan()
+    @pytest.mark.parametrize("days", [30, 0, -3])
+    def test_the_feature_carries_notes_on_any_day(
+        self, client: Client, days: int
+    ) -> None:
+        plan = _plan(days=days)
         client.force_login(plan.created_by)
 
-        urls = _feature(client, plan)["urls"]
+        props = _feature(client, plan)
 
-        assert urls == {"notes": _notes_url(plan), "upload": _upload_url(plan)}
+        assert props["urls"] == {"notes": _notes_url(plan), "upload": _upload_url(plan)}
+        assert props["trip_uuid"] == str(plan.uuid)
 
-    def test_not_before_the_day(self, client: Client) -> None:
-        plan = _plan(days=1)
-        client.force_login(plan.created_by)
-        assert "urls" not in _feature(client, plan)
-
-    def test_not_for_a_participant(self, client: Client) -> None:
-        plan = _plan()
+    def test_a_participant_has_the_trip_but_no_notes(self, client: Client) -> None:
+        plan = _plan(days=30)
         joiner = UserFactory.create()
         join_trip(joiner, plan)
         client.force_login(joiner)
-        assert "urls" not in _feature(client, plan)
+
+        props = _feature(client, plan)
+
+        assert "urls" not in props
+        # What the panel's Add observation files for and frames.
+        assert props["trip_uuid"] == str(plan.uuid)
+        assert props["bounds"] == plan.bounds
+
+    def test_a_link_holder_has_neither(self, client: Client) -> None:
+        _plan(
+            share_token="tok456",
+            share_expires_at=timezone.now() + datetime.timedelta(days=1),
+        )
+
+        response = client.get(reverse("trips:share_route_geojson", args=["tok456"]))
+
+        props = response.json()["features"][0]["properties"]
+        assert "trip_uuid" not in props
+        assert "urls" not in props
 
     def test_a_tours_urls_gain_them(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
@@ -327,32 +367,29 @@ class TestAddTripNotes:
         assert response.status_code == 200
         return response.content.decode()
 
-    def test_the_plan_menus_order_from_the_day(self, client: Client) -> None:
-        plan = _plan()
+    @pytest.mark.parametrize("days", [30, 0, -3])
+    def test_the_plan_menus_order_on_any_day(self, client: Client, days: int) -> None:
+        plan = _plan(days=days)
         client.force_login(plan.created_by)
 
-        assert _menu_labels(self._rows(client)) == [
+        html = self._rows(client)
+
+        assert _menu_labels(html) == [
+            "Add observation",
             "Add trip notes",
             "Upload GPX",
             "Share",
             "Rename",
             "Delete",
         ]
-
-    def test_the_plan_menu_before_the_day(self, client: Client) -> None:
-        plan = _plan(days=1)
-        client.force_login(plan.created_by)
-
-        html = self._rows(client)
-
-        assert _menu_labels(html) == ["Share", "Rename", "Delete"]
-        assert "Add trip notes" not in html
+        assert f'data-trip-panel-observe="{plan.uuid}"' in html
 
     def test_the_tour_menus_order(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
         client.force_login(tour.created_by)
 
         assert _menu_labels(self._rows(client)) == [
+            "Add observation",
             "Edit trip notes",
             "Upload GPX",
             "Plan a trip",
@@ -362,9 +399,49 @@ class TestAddTripNotes:
             "Delete",
         ]
 
+    def test_a_participants_tour_is_a_menu_of_two(self, client: Client) -> None:
+        tour = TripFactory.create(tour=True)
+        joiner = UserFactory.create()
+        join_trip(joiner, tour)
+        client.force_login(joiner)
+
+        html = self._rows(client)
+
+        assert _menu_labels(html) == ["Add observation", "Plan a trip"]
+        assert "data-overflow-trigger" in html
+        assert "data-row-rename" not in html
+
+    def test_a_participants_plan_is_a_bare_icon(self, client: Client) -> None:
+        plan = _plan(days=30)
+        joiner = UserFactory.create()
+        join_trip(joiner, plan)
+        client.force_login(joiner)
+
+        html = self._rows(client)
+
+        assert _menu_labels(html) == []
+        assert "data-overflow-trigger" not in html
+        assert f'data-trip-panel-observe="{plan.uuid}"' in html
+        assert "Add trip notes" not in html
+
 
 class TestTheTourPanel:
-    """A tour's Feature lists what was filed for it."""
+    """A trip's Feature lists what was filed for it, tour or plan."""
+
+    def test_a_plan_lists_its_observations_too(self, client: Client) -> None:
+        plan = _plan(days=30)
+        FieldObservationFactory.create(
+            trip=plan,
+            observation_type=FieldObservation.OBSERVATION_TYPE.WHUMPFING,
+            location=LocationFactory.create(anonymous=True, elevation_m=None),
+        )
+        client.force_login(plan.created_by)
+
+        props = _feature(client, plan)
+
+        assert [row["label"] for row in props["observations"]] == [
+            FieldObservation.OBSERVATION_TYPE.WHUMPFING.label
+        ]
 
     def test_it_lists_each_observation(self, client: Client) -> None:
         tour = TripFactory.create(tour=True, notes="Deep and cold")

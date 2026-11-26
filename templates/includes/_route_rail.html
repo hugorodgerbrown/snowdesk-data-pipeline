@@ -233,19 +233,31 @@ Context:
         {# A pending share's Save — filled by static/js/route_rail.js with   #}
         {# the control map.js builds, and hidden for an owned route.         #}
         <div data-route-rail-claim hidden></div>
-        {# SNOW-1563: a trip's notes — filled by static/js/route_rail.js.  #}
+        {# SNOW-1563: a trip's notes and observations — filled by          #}
+        {# static/js/route_rail.js. Its row of CTAs (Hugo, 2026-11-26): Add #}
+        {# observation for anyone on the trip, then Add / Edit trip notes   #}
+        {# for the organiser, on a plan or a tour and on any day. Compact  #}
+        {# buttons side by side, as the panel's one CTA was: labelled, so  #}
+        {# never a bare icon nor a "…"; Add observation is secondary so the #}
+        {# trip notes CTA of a plan stays the one primary.                  #}
         <div data-route-rail-trip-notes hidden class="grid gap-2 pt-2">
             <div data-route-rail-tour-notes hidden class="grid gap-1.5">
                 <p data-route-rail-tour-notes-text class="whitespace-pre-line text-sm leading-prose text-text-1"></p>
                 <ul data-route-rail-tour-observations class="grid gap-1"></ul>
             </div>
-            <div data-route-rail-trip-notes-add hidden>
-                {% trans "Add trip notes" as add_trip_notes_label %}
-                {% include "includes/_button.html" with label=add_trip_notes_label button_type="button" size="compact" data_action="route-rail-trip-notes" only %}
-            </div>
-            <div data-route-rail-trip-notes-edit hidden>
-                {% trans "Edit trip notes" as edit_trip_notes_label %}
-                {% include "includes/_button.html" with label=edit_trip_notes_label button_type="button" variant="secondary" size="compact" data_action="route-rail-trip-notes" only %}
+            <div class="flex flex-wrap items-center gap-2">
+                <div data-route-rail-trip-observe hidden>
+                    {% trans "Add observation" as add_observation_label %}
+                    {% include "includes/_button.html" with label=add_observation_label button_type="button" variant="secondary" size="compact" data_action="route-rail-trip-observe" only %}
+                </div>
+                <div data-route-rail-trip-notes-add hidden>
+                    {% trans "Add trip notes" as add_trip_notes_label %}
+                    {% include "includes/_button.html" with label=add_trip_notes_label button_type="button" size="compact" data_action="route-rail-trip-notes" only %}
+                </div>
+                <div data-route-rail-trip-notes-edit hidden>
+                    {% trans "Edit trip notes" as edit_trip_notes_label %}
+                    {% include "includes/_button.html" with label=edit_trip_notes_label button_type="button" variant="secondary" size="compact" data_action="route-rail-trip-notes" only %}
+                </div>
             </div>
         </div>
     </div>
