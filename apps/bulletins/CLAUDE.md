@@ -21,7 +21,9 @@ via the `fetch_bulletins` command.
   Per-season storage figures: `bin/measure-slf-sentinels`.
 - **ALBINA** (`apps/bulletins/services/albina_fetcher.py`) — EUREGIO
   avalanche.report CDN, no auth; per-day CAAML v6 JSON URLs for the AT-07,
-  IT-32-BZ, and IT-32-TN regions. 404 means "no bulletin".
+  IT-32-BZ, and IT-32-TN regions. 404 means "no bulletin". The default
+  start is at most 3 days back (SNOW-1566), so an off-season run does not
+  walk every day since the last spring bulletin.
 - **Météo-France** (`apps/bulletins/services/meteofrance_fetcher.py`,
   `apps/ingest/normalise/meteofrance/translator.py`) — DPBRA XML per massif behind an API key
   (`METEOFRANCE_API_KEY`), translated to the CAAML v6 shape that

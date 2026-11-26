@@ -19,11 +19,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from django.conf import settings
+from django.utils import timezone
 
 from apps.bulletins.models import Bulletin, PipelineRun
 from apps.bulletins.services.apply import apply_bulletin, count_outcome
@@ -43,6 +44,9 @@ from apps.ingest.public import (
 )
 
 logger = logging.getLogger(__name__)
+
+# How far back a routine run (no explicit start) re-checks ALBINA (SNOW-1566).
+ALBINA_ROUTINE_LOOKBACK_DAYS = 3
 
 
 def _process_albina_bulletin(
@@ -185,14 +189,20 @@ def run_albina_pipeline(
 
 def latest_albina_date() -> date | None:
     """
-    Return the most recent ``valid_from`` date of any ALBINA bulletin in the DB.
+    Return the ALBINA resume day: the latest valid_from day, at most 3 days back.
 
     Used by the management command to derive the default ``--start-date``
-    (resume from where the last run left off). Returns ``None`` when no
-    ALBINA bulletins exist yet.
+    (resume from where the last run left off), and by
+    ``settled.earliest_mutable_date``. The day is never earlier than
+    ``ALBINA_ROUTINE_LOOKBACK_DAYS`` before today (SNOW-1566): out of season
+    the newest ALBINA bulletin is months old, and resuming from it walked
+    every day since then on every scheduled run, 627 requests twice an hour
+    to find nothing. An explicit ``--start-date`` still walks any range.
+    Returns ``None`` when no ALBINA bulletins exist yet.
 
     Returns:
-        The latest ``valid_from.date()`` of any ALBINA bulletin, or ``None``.
+        The later of the latest ``valid_from.date()`` of any ALBINA bulletin
+        and ``ALBINA_ROUTINE_LOOKBACK_DAYS`` before today, or ``None``.
 
     """
     result = (
@@ -203,7 +213,8 @@ def latest_albina_date() -> date | None:
     )
     if result is None:
         return None
-    return result.date()
+    floor = timezone.localdate() - timedelta(days=ALBINA_ROUTINE_LOOKBACK_DAYS)
+    return max(result.date(), floor)
 
 
 def albina_stash_writer(records: list[dict[str, Any]], path: Path) -> int:

@@ -21,7 +21,9 @@ Defaults:
     re-issues) are re-fetched. The duplicates are ignored downstream.
     When the DB is empty this falls back to ``settings.SEASON_START_DATE``.
     For Météo-France the day is capped at yesterday (Paris), so each run
-    re-reads yesterday from the BRA archive (SNOW-1538).
+    re-reads yesterday from the BRA archive (SNOW-1538). For ALBINA it is
+    never more than 3 days back, so an off-season run does not walk every
+    day since the last bulletin of spring (SNOW-1566).
   * Météo-France reads a past day from the BRA archive on data.gouv.fr and
     today from the live DPBRA API; a ``--local-mirror`` run reads only the
     mirror, whatever the window.
@@ -113,7 +115,8 @@ class Command(RegisteredCommand):
         "any combination (case-insensitive). "
         "Start defaults to the latest bulletin's valid_from day per source, "
         "or settings.SEASON_START_DATE when the DB is empty; for meteofrance "
-        "it is at most yesterday, and past days come from the BRA archive. "
+        "it is at most yesterday, and past days come from the BRA archive; for "
+        "albina it is at most 3 days back. "
         "End is always today (UTC). Read-only unless --commit is passed."
     )
 
