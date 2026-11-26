@@ -276,6 +276,36 @@ class TestFetchBulletinsDateResolution:
         assert kwargs["end"] == date(2026, 4, 16)
         assert "from latest bulletin valid_from day" in capsys.readouterr().out
 
+    @patch(PATCH_ALBINA)
+    def test_albina_default_start_is_at_most_three_days_back(
+        self, mock_run: MagicMock
+    ) -> None:
+        """An off-season ALBINA run starts 3 days back, not in May (SNOW-1566)."""
+        mock_run.return_value = _make_successful_run()
+        BulletinFactory.create(
+            source=Bulletin.Source.ALBINA,
+            issued_at=datetime(2026, 5, 2, 15, 0, tzinfo=UTC),
+            valid_from=datetime(2026, 5, 2, 15, 0, tzinfo=UTC),
+            valid_to=datetime(2026, 5, 3, 15, 0, tzinfo=UTC),
+        )
+        today = date(2026, 11, 26)
+
+        with (
+            patch(
+                "apps.bulletins.management.commands.fetch_bulletins.timezone.localdate",
+                return_value=today,
+            ),
+            patch(
+                "apps.bulletins.services.albina_fetcher.timezone.localdate",
+                return_value=today,
+            ),
+        ):
+            call_command("fetch_bulletins", "--source", "albina")
+
+        _, kwargs = mock_run.call_args
+        assert kwargs["start"] == date(2026, 11, 23)
+        assert kwargs["end"] == today
+
     @patch(PATCH_SLF)
     def test_explicit_start_date(self, mock_run: MagicMock) -> None:
         """--start-date overrides the default; end is today."""

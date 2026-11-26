@@ -259,7 +259,7 @@ worker logs.
 
 | Job | Command | Cadence | Purpose |
 |-----|---------|---------|---------|
-| Bulletin ingestion | `fetch_bulletins --source slf albina meteofrance --commit` | `2,7 * * * *` (every hour at :02 and :07 UTC — off the top of the hour, SNOW-1380) | Fetches the latest bulletins from all three providers. Walks from each source's latest stored `valid_from` day up to today (UTC), so a missed run self-heals on the next invocation. Météo-France starts at yesterday at the latest and reads past days from the BRA archive (SNOW-1538). |
+| Bulletin ingestion | `fetch_bulletins --source slf albina meteofrance --commit` | `2,7 * * * *` (every hour at :02 and :07 UTC — off the top of the hour, SNOW-1380) | Fetches the latest bulletins from all three providers. Walks from each source's latest stored `valid_from` day up to today (UTC), so a missed run self-heals on the next invocation. Météo-France starts at yesterday at the latest and reads past days from the BRA archive (SNOW-1538). ALBINA starts no more than 3 days back, so an off-season run does not walk every day since spring (SNOW-1566). |
 | Weather ingestion | `fetch_weather --commit` | `0 0,6,12,18 * * *` (four times a day, on the hour UTC) | Fetches today's Open-Meteo forecast for every curated location, through the weather service (SNOW-1253). Four runs because a location has no live on-demand fetch behind its page render the way a bulletin region does — the scheduled batch is the only thing keeping today's row current. |
 | Weather history sweep | `backfill_weather --commit` | `20 * * * *` (hourly, at :20 UTC) | One budgeted sweep of the missing past `Weather` days, newest fortnight first (SNOW-1245). The budget is this hour's share of what `fetch_weather` leaves of Open-Meteo's free daily quota, so the two never throttle each other; each run resumes where the last stopped, and a run with nothing missing issues no request. Since SNOW-1399 it plans and enqueues one task per station-block, and a 429 or an outage (timeout, refused connection, 5xx) opens the `open-meteo` breaker. |
 | Reference-data mirror | `mirror_reference_data --commit` | `40 * * * *` (hourly, at :40 UTC) | Copies the curated places, passes and resorts into the reference-data service's `SourceLocation`, `SourcePass` and `SourceResort`, which the v2 data feeds serve (SNOW-1271). Hourly so an edit in the resort sheet or the map-admin overlays reaches the feed within the hour; database-only, and a run with nothing changed writes nothing. |
@@ -1923,6 +1923,7 @@ before — the status only stops the run register calling it a success
 #   - empty DB:     SEASON_START_DATE → today (first-run backstop)
 #   - meteofrance:  the start is at most yesterday (Paris); past days are
 #                   read from the BRA archive on data.gouv.fr (SNOW-1538)
+#   - albina:       the start is at most 3 days back (SNOW-1566)
 # Useful as a "what would happen?" probe before committing.
 uv run python manage.py fetch_bulletins --source slf
 uv run python manage.py fetch_bulletins --source albina

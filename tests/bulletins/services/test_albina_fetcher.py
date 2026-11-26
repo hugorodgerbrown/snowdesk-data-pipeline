@@ -6,7 +6,8 @@ since SNOW-1249):
   - run_albina_pipeline: dedup by bulletinID, date-range filtering,
     dry-run, force, HTTP error slot-skip, on_fetched callback.
   - latest_albina_date: returns None when no ALBINA bulletins; returns
-    the latest valid_from date otherwise.
+    the latest valid_from date otherwise, never more than 3 days back
+    (SNOW-1566).
   - the PDF URL a bulletin is stored with (the derivation itself, a pure
     helper, is tested in tests/ingest/normalise/test_albina.py since
     SNOW-1248).
@@ -304,8 +305,46 @@ class TestLatestEuregioDate:
             render_model={"source": "ALBINA", "version": 4},
             render_model_version=4,
         )
-        result = latest_albina_date()
+        with patch(
+            "apps.bulletins.services.albina_fetcher.timezone.localdate",
+            return_value=date(2026, 1, 16),
+        ):
+            result = latest_albina_date()
         assert result == date(2026, 1, 15)
+
+    def test_an_old_latest_bulletin_is_capped_at_three_days_back(self) -> None:
+        """Out of season the resume day is today minus 3, not May (SNOW-1566)."""
+        from tests.factories import BulletinFactory
+
+        BulletinFactory.create(
+            valid_from=datetime(2026, 5, 2, 16, tzinfo=UTC),
+            valid_to=datetime(2026, 5, 3, 16, tzinfo=UTC),
+            source=Bulletin.Source.ALBINA,
+            render_model={"source": "ALBINA", "version": 4},
+            render_model_version=4,
+        )
+        with patch(
+            "apps.bulletins.services.albina_fetcher.timezone.localdate",
+            return_value=date(2026, 11, 26),
+        ):
+            assert latest_albina_date() == date(2026, 11, 23)
+
+    def test_a_bulletin_exactly_three_days_back_is_kept(self) -> None:
+        """The boundary day itself is the resume day."""
+        from tests.factories import BulletinFactory
+
+        BulletinFactory.create(
+            valid_from=datetime(2026, 11, 23, 16, tzinfo=UTC),
+            valid_to=datetime(2026, 11, 24, 16, tzinfo=UTC),
+            source=Bulletin.Source.ALBINA,
+            render_model={"source": "ALBINA", "version": 4},
+            render_model_version=4,
+        )
+        with patch(
+            "apps.bulletins.services.albina_fetcher.timezone.localdate",
+            return_value=date(2026, 11, 26),
+        ):
+            assert latest_albina_date() == date(2026, 11, 23)
 
     def test_ignores_slf_bulletins(self) -> None:
         """Bulletins with source='SLF' are not considered."""
