@@ -474,9 +474,12 @@ class TestRunPipeline:
     @patch("apps.ingest.sources.slf.fetch_bulletin_page")
     def test_on_fetched_called_for_every_record(self, mock_fetch: MagicMock) -> None:
         """``on_fetched`` fires once per raw record in the page."""
-        mock_fetch.return_value = [
-            _make_raw_bulletin("a", "2025-03-15T08:00:00Z"),
-            _make_raw_bulletin("b", "2025-03-14T08:00:00Z"),
+        mock_fetch.side_effect = [
+            [
+                _make_raw_bulletin("a", "2025-03-15T08:00:00Z"),
+                _make_raw_bulletin("b", "2025-03-14T08:00:00Z"),
+            ],
+            [],
         ]
         seen: list[str] = []
 
@@ -501,7 +504,8 @@ class TestRunPipeline:
         mock_fetch.return_value = [
             _make_raw_bulletin("future", "2025-04-01T08:00:00Z"),  # newer-than-end
             _make_raw_bulletin("in-range", "2025-03-15T08:00:00Z"),
-            _make_raw_bulletin("too-old", "2025-03-13T08:00:00Z"),  # ends loop
+            # More than two days before the start, so it ends the loop.
+            _make_raw_bulletin("too-old", "2025-03-11T08:00:00Z"),
         ]
         seen: list[str] = []
 

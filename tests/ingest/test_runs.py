@@ -26,6 +26,7 @@ from apps.ingest.runs import (
     OUTCOME_DELEGATED,
     OUTCOME_DUPLICATE,
     OUTCOME_SKIPPED_NEWER,
+    OUTCOME_SKIPPED_OLDER,
     OUTCOME_SKIPPED_TENDENCY,
     PROVIDER_ALBINA,
     PROVIDER_METEOFRANCE,
@@ -77,11 +78,11 @@ class TestSlfWalk:
 
     @patch("apps.ingest.sources.slf.fetch_bulletin_page")
     def test_yields_the_window_and_counts_pages(self, page: MagicMock) -> None:
-        """Newer is an outcome, in-window a record, older stops the walk."""
+        """Newer is an outcome, in-window a record, past the slack stops the walk."""
         page.return_value = [
             _raw("new", "2026-01-16T08:00:00Z"),
             _raw("in", "2026-01-15T08:00:00Z"),
-            _raw("old", "2026-01-14T08:00:00Z"),
+            _raw("old", "2026-01-12T08:00:00Z"),
         ]
         seen: list[str] = []
         stats = FetchStats()
@@ -114,7 +115,7 @@ class TestSlfWalk:
         tendency = _raw("tendency", "2026-01-15T16:00:00Z")
         tendency["validTime"]["startTime"] = "2026-01-16T16:00:00Z"
         tendency["regions"] = [{"regionID": "CH-1122", "name": "Gruyère"}]
-        page.return_value = [day, tendency]
+        page.side_effect = [[day, tendency], []]
         seen: list[str] = []
 
         with caplog.at_level("INFO", logger="apps.ingest.runs"):
@@ -133,6 +134,7 @@ class TestSlfWalk:
         assert seen == ["day", "tendency"]
         assert "Skipping SLF tendency bulletin tendency for CH-1122" in caplog.text
 
+    @patch("apps.ingest.sources.slf.FIRST_PAGE_SIZE", 2)
     @patch("apps.ingest.sources.slf.PAGE_SIZE", 2)
     @patch("apps.ingest.sources.slf.fetch_bulletin_page")
     def test_an_identical_repeat_across_pages_is_a_duplicate(
@@ -155,6 +157,82 @@ class TestSlfWalk:
             "FetchOutcome",
         ]
         assert items[2] == FetchOutcome(OUTCOME_DUPLICATE)
+
+    @patch("apps.ingest.sources.slf.PAGE_SIZE", 8)
+    @patch("apps.ingest.sources.slf.FIRST_PAGE_SIZE", 2)
+    @patch("apps.ingest.sources.slf.fetch_bulletin_page")
+    def test_pages_start_small_and_double_up_to_the_cap(self, page: MagicMock) -> None:
+        """``limit`` counts issues: 2, then 4, then 8, then 8 (SNOW-1567)."""
+        in_window = _raw("in", "2026-01-15T08:00:00Z")
+        page.side_effect = [
+            [in_window] * 2,
+            [in_window] * 4,
+            [in_window] * 8,
+            [in_window] * 8,
+            [],
+        ]
+
+        list(fetch_bulletins(PROVIDER_SLF, DAY, DAY))
+
+        calls = [(c.args[1], c.args[2]) for c in page.call_args_list]
+        assert calls == [(2, 0), (4, 2), (8, 6), (8, 14), (8, 22)]
+
+    @patch("apps.ingest.sources.slf.fetch_bulletin_page")
+    def test_an_older_issue_within_the_slack_does_not_end_the_walk(
+        self, page: MagicMock
+    ) -> None:
+        """SLF can list an issue a day and a half out of order (SNOW-1567).
+
+        The 26 Nov list read 23 Nov 07:00 ahead of 24 Nov 16:00; the
+        in-window bulletin after the older one is still yielded.
+        """
+        page.side_effect = [
+            [
+                _raw("older", "2026-01-14T07:00:00Z"),
+                _raw("in", "2026-01-15T16:00:00Z"),
+            ],
+            [],
+        ]
+
+        items = list(fetch_bulletins(PROVIDER_SLF, DAY, DAY))
+
+        assert items[0] == FetchOutcome(OUTCOME_SKIPPED_OLDER)
+        assert isinstance(items[1], NormalisedBulletin)
+        assert items[1].bulletin_id == "in"
+
+    @patch("apps.ingest.sources.slf.FIRST_PAGE_SIZE", 1)
+    @patch("apps.ingest.sources.slf.fetch_bulletin_page")
+    def test_the_slack_holds_across_a_page_boundary(self, page: MagicMock) -> None:
+        """An older issue ending one page does not stop the next being read."""
+        page.side_effect = [
+            [_raw("older", "2026-01-14T07:00:00Z")],
+            [_raw("in", "2026-01-15T16:00:00Z")],
+        ]
+
+        items = list(fetch_bulletins(PROVIDER_SLF, DAY, DAY))
+
+        assert items[0] == FetchOutcome(OUTCOME_SKIPPED_OLDER)
+        assert isinstance(items[1], NormalisedBulletin)
+        assert page.call_count == 2
+
+    @patch("apps.ingest.sources.slf.fetch_bulletin_page")
+    def test_an_issue_past_the_slack_ends_the_walk_without_another_request(
+        self, page: MagicMock
+    ) -> None:
+        """More than two days before the start, the walk stops at once."""
+        page.side_effect = [
+            [
+                _raw("in", "2026-01-15T08:00:00Z"),
+                _raw("gone", "2026-01-12T16:00:00Z"),
+                _raw("never", "2026-01-15T09:00:00Z"),
+            ],
+        ]
+        stats = FetchStats()
+
+        items = list(fetch_bulletins(PROVIDER_SLF, DAY, DAY, stats=stats))
+
+        assert [getattr(item, "bulletin_id", None) for item in items] == ["in"]
+        assert stats.requests == 1
 
     @patch("apps.ingest.sources.slf.fetch_bulletin_page")
     def test_a_conflicting_repeat_raises(self, page: MagicMock) -> None:
