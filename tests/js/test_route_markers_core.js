@@ -64,6 +64,20 @@ describe('endpointsGeojson — which points get a marker', () => {
     expect(result.features[1].geometry.coordinates).toEqual([7.0, 46.02]);
   });
 
+  it('names its route by uuid, or a pending share by its token', () => {
+    // So the selected route's ends stay lit with it (2026-11-26).
+    const result = core.endpointsGeojson({
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', geometry: { type: 'LineString', coordinates: [[7, 46], [7, 46.01]] }, properties: { uuid: 'r-1' } },
+        { type: 'Feature', geometry: { type: 'LineString', coordinates: [[8, 46], [8, 46.01]] }, properties: { token: 'tok' } },
+      ],
+    });
+
+    expect(result.features.map((f) => f.properties.uuid || f.properties.token))
+      .toEqual(['r-1', 'r-1', 'tok', 'tok']);
+  });
+
   it('drops the elevation ordinate a route position carries', () => {
     const result = core.endpointsGeojson(
       routes([[7.0, 46.0, 1500], [7.0, 46.01, 1900]]),

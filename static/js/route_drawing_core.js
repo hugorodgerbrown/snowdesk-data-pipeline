@@ -60,6 +60,18 @@
  *   ensureMarkerImages(map)    — registers the start dot and finish flag
  *   styleTextFont(style)       — a font stack the style declares
  *   install(map, collection, options) — sources and every layer
+ *   SELECTION_FADE             — how strongly an unselected route shows
+ *   selectionPaint(layers, selection) — the opacities that light one
+ *                                route and dim the rest
+ *
+ * ## One route selected (Hugo, 2026-11-26)
+ *
+ * Selecting a route on the map lights it and dims every other route, as
+ * the GPX Explorer lights a leg and dims the rest of the day. It used to
+ * zoom to the route instead, which moved the map without making clear
+ * which line was the one: the others stayed as bright as it. The camera
+ * now stays put, and Centre on route, in the route panel's "…" menu, is
+ * the way in. `selectionPaint` answers the opacities; the map applies them.
  */
 
 // @ts-check
@@ -647,6 +659,92 @@
     return sources;
   }
 
+  /**
+   * How strongly a route that is not the selected one shows: the GPX
+   * Explorer's fade (explorer_core.js FADE_OPACITY), so the two read alike.
+   */
+  const SELECTION_FADE = 0.3;
+
+  /** The opacity paint properties a dimmed layer scales, by layer type. */
+  const SELECTION_PAINT = Object.freeze({
+    line: ['line-opacity'],
+    circle: ['circle-opacity', 'circle-stroke-opacity'],
+    symbol: ['icon-opacity', 'text-opacity'],
+  });
+
+  /**
+   * Whether an expression reads the zoom as its input: a zoom `step` or
+   * `interpolate` must stay the outermost expression, so the selection's
+   * `case` goes inside each of its outputs instead of round it.
+   *
+   * @param {any} value
+   * @returns {boolean}
+   */
+  function isZoomCurve(value) {
+    if (!Array.isArray(value)) return false;
+    const input = value[0] === 'step' ? value[1] : value[0] === 'interpolate' ? value[2] : null;
+    return Array.isArray(input) && input.length === 1 && input[0] === 'zoom';
+  }
+
+  /**
+   * One opacity, kept on the selected route's features and scaled by
+   * SELECTION_FADE on every other's.
+   *
+   * @param {any} value The layer's own opacity; unset is MapLibre's 1.
+   * @param {Array<any>|boolean} match True of the selected route's features.
+   * @returns {any}
+   */
+  function selectedOpacity(value, match) {
+    const base = value === undefined || value === null ? 1 : value;
+    if (isZoomCurve(base)) {
+      const out = base.slice();
+      // A step's outputs sit at 2, 4, …; an interpolate's at 4, 6, ….
+      const first = base[0] === 'step' ? 2 : 4;
+      for (let i = first; i < out.length; i += 2) out[i] = selectedOpacity(out[i], match);
+      return out;
+    }
+    const faded = typeof base === 'number' ? base * SELECTION_FADE : ['*', SELECTION_FADE, base];
+    if (match === false) return faded;
+    return ['case', match, base, faded];
+  }
+
+  /**
+   * The opacities that light the selected route and dim every other one.
+   *
+   * `selection` is what is open in the route panel:
+   *
+   *   - null: nothing. Every layer gets its own opacity back.
+   *   - `{uuid}` or `{token}`: a route in these layers, by the identity its
+   *     drawn features carry (route_legs_core.js `routeIdentity`; a pending
+   *     share has only the token). That route keeps its opacity and every
+   *     other is scaled by SELECTION_FADE.
+   *   - `{}`: a route drawn elsewhere, a trip's or a tour's. Every route
+   *     here is dimmed.
+   *
+   * @param {Array<{id: string, type: string, paint?: Object<string, any>}>} layers
+   *   The layer definitions as `lineLayers` and `markLayers` answered them,
+   *   so the opacity put back is the drawing's own.
+   * @param {?{uuid?: ?string, token?: ?string}} selection
+   * @returns {Array<[string, string, any]>} `[layer id, property, value]`
+   *   for `map.setPaintProperty`; an unset value puts MapLibre's default back.
+   */
+  function selectionPaint(layers, selection) {
+    /** @type {Array<any>|boolean} */
+    let match = false;
+    if (selection && selection.uuid) match = ['==', ['get', 'uuid'], String(selection.uuid)];
+    else if (selection && selection.token) match = ['==', ['get', 'token'], String(selection.token)];
+    /** @type {Array<[string, string, any]>} */
+    const out = [];
+    for (const layer of layers || []) {
+      const properties = SELECTION_PAINT[/** @type {'line'|'circle'|'symbol'} */ (layer.type)] || [];
+      for (const property of properties) {
+        const own = layer.paint ? layer.paint[property] : undefined;
+        out.push([layer.id, property, selection ? selectedOpacity(own, match) : own]);
+      }
+    }
+    return out;
+  }
+
   self.pwaRouteDrawingCore = Object.freeze({
     ROUTE_SLOPE_MINZOOM: ROUTE_SLOPE_MINZOOM,
     TRANSITION_MINZOOM: TRANSITION_MINZOOM,
@@ -664,5 +762,7 @@
     ensureMarkerImages: ensureMarkerImages,
     styleTextFont: styleTextFont,
     install: install,
+    SELECTION_FADE: SELECTION_FADE,
+    selectionPaint: selectionPaint,
   });
 })();

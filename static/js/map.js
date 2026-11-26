@@ -2999,6 +2999,61 @@
     return core && core.withDrawableLegs ? core.withDrawableLegs(merged) : merged;
   };
 
+  // ---- One route selected (Hugo, 2026-11-26) ----
+  //
+  // Selecting a route lights it and dims every other route, the GPX
+  // Explorer's rule (route_drawing_core.js `selectionPaint`). A tap no
+  // longer zooms to it: the camera stays where the reader put it, and
+  // Centre on route, in the panel's "…" menu, is the way in.
+  //
+  // The routes overlay's layer definitions, kept at install so the
+  // opacity a close puts back is the drawing's own.
+  let routeLayerDefs = [];
+  // What the route panel has open: null, `{uuid}`, `{token}` (a pending
+  // share), or `{}` for a trip's or a tour's line, which dims every saved
+  // route.
+  let selectedRoute = null;
+
+  /**
+   * Light the selected route and dim the rest, or put every route back.
+   *
+   * Called when a route is selected, when the panel closes and when the
+   * layers are installed again (a basemap swap drops them).
+   *
+   * @returns {void}
+   */
+  const paintRouteSelection = () => {
+    const drawing = self.pwaRouteDrawingCore;
+    if (!map || !drawing || typeof drawing.selectionPaint !== 'function') return;
+    if (typeof map.setPaintProperty !== 'function') return;
+    for (const [id, property, value] of drawing.selectionPaint(routeLayerDefs, selectedRoute)) {
+      if (map.getLayer(id)) map.setPaintProperty(id, property, value);
+    }
+  };
+
+  /**
+   * Record which route the panel opened on, and paint it.
+   *
+   * @param {{uuid?: ?string, token?: ?string, trip?: boolean, tour?: boolean}} identity
+   *   As bindRouteCursor takes it.
+   * @returns {void}
+   */
+  const selectRoute = (identity) => {
+    const other = identity.trip === true || identity.tour === true;
+    if (!other && identity.uuid) selectedRoute = { uuid: identity.uuid };
+    else if (!other && identity.token) selectedRoute = { token: identity.token };
+    else selectedRoute = {};
+    paintRouteSelection();
+  };
+
+  // The panel closing — its ×, Escape, a tap on the map — puts every
+  // route back.
+  document.addEventListener('snowdesk:route-rail-changed', () => {
+    if (!selectedRoute || (window.pwaRouteRail && window.pwaRouteRail.isOpen())) return;
+    selectedRoute = null;
+    paintRouteSelection();
+  });
+
   // Removes the map's subscription to the open route's cursor.
   let unsubscribeRouteCursor = null;
   // SNOW-1019: the open route the map follows the cursor of — its uuid,
@@ -3190,6 +3245,7 @@
   const bindRouteCursor = (identity) => {
     if (unsubscribeRouteCursor) unsubscribeRouteCursor();
     unsubscribeRouteCursor = null;
+    selectRoute(identity);
     routeCursorTarget = null;
     const cursor = window.pwaRouteRail?.cursor ? window.pwaRouteRail.cursor() : null;
     const trip = identity.trip === true;
@@ -3465,9 +3521,9 @@
   // The route panel's bullseye (Hugo, 2026-10-31): one control, two
   // behaviours, by what is in focus.
   //   - THE ROUTE ALONE (no point placed): frame the whole route, centred
-  //     in the map the panel leaves visible, exactly as selecting it does
-  //     (frameRouteLine) — so after the reader has moved the map, a tap
-  //     puts the route back.
+  //     in the map the panel leaves visible, as a share arrival does
+  //     (frameRouteLine). Since 2026-11-26 a tap on a route lights it and
+  //     leaves the camera alone, so this is the way in to it.
   //   - A POINT ON THE ROUTE: bring the point to the centre of the VISIBLE
   //     map (routeCentreRect) and zoom in to where the line is drawn in
   //     slope classes (ROUTE_SLOPE_MINZOOM, z14), when the map is further
@@ -3834,7 +3890,8 @@
     });
     map.addSource('routes-slopes', { type: 'geojson', data: routeSlopesFor(geojson) });
     map.addSource('route-lifts', { type: 'geojson', data: routeLiftsFor(geojson) });
-    for (const layer of drawing.lineLayers(drawingOptions)) map.addLayer(layer);
+    const lineLayerDefs = drawing.lineLayers(drawingOptions);
+    for (const layer of lineLayerDefs) map.addLayer(layer);
     // SNOW-1019: the route cursor on the map — the cursor index as a dot
     // on the open route's line. Its own source, filled from module state
     // by paintRouteCursor, so a basemap re-install repaints the current
@@ -3864,11 +3921,20 @@
       type: 'geojson',
       data: routeEndpointsFor(geojson),
     });
-    // The fits that frame a route — a share arrival (activateRoute) and a
-    // routes-panel row (pwaMapFocus) — have no cap, so the camera comes to
-    // rest far enough in for the transitions' minzoom. A tap frames
-    // nothing: the reader already chose the scale.
-    for (const layer of drawing.markLayers(drawingOptions)) map.addLayer(layer);
+    // The fits that frame a route — a share arrival (activateRoute), a
+    // routes-panel row (pwaMapFocus) and Centre on route — have no cap,
+    // so the camera comes to rest far enough in for the transitions'
+    // minzoom. A tap frames nothing (2026-11-26): the reader already
+    // chose the scale, and the route they tapped is lit.
+    const markLayerDefs = drawing.markLayers(drawingOptions);
+    for (const layer of markLayerDefs) map.addLayer(layer);
+    // A copy of each paint: what the map is handed is the map's to change.
+    routeLayerDefs = lineLayerDefs.concat(markLayerDefs).map(
+      (layer) => ({ id: layer.id, type: layer.type, paint: { ...(layer.paint || {}) } }),
+    );
+    // A basemap swap re-installs these with their own opacities: the
+    // selection is painted over them again.
+    paintRouteSelection();
     // The lines were just added on top of everything, so lift the pin
     // layers back over them — a favourite star or a report pin sitting on
     // a route must stay visible and stay tappable (MARKER_EXCLUSION_LAYERS
@@ -4166,9 +4232,9 @@
 
   /**
    * Frame a route's whole line, centred in the map the route panel leaves
-   * visible (Hugo, 2026-10-31): what selecting a route does, a saved one
-   * or an SAC tour, and what the panel's bullseye does with no point
-   * placed. It zooms in or out as the line needs; there is no cap
+   * visible (Hugo, 2026-10-31): what a share arrival and an SAC tour from
+   * Find a route do, and what Centre on route does with no point placed.
+   * A tap on a saved route no longer does (2026-11-26): it lights it. It zooms in or out as the line needs; there is no cap
    * (SNOW-972: a route's own marks have minzooms a cap would starve).
    *
    * @param {?number[]} bounds The line's [west, south, east, north].
@@ -9397,7 +9463,8 @@
      * its panel row and the same route framed by a share link come to rest
      * at the same scale. That is why SNOW-972 had to uncap BOTH: fixing
      * one alone would have made the other disagree with it. (A tap that
-     * opens a route frames it too, again since 2026-10-31.)
+     * opens a route lights it and leaves the camera alone, since
+     * 2026-11-26.)
      *
      * SNOW-973 SPLIT THE PADDING, and only the padding. A share arrival
      * leaves the route panel pinned top-left (SNOW-1068), so that fit reserves the
@@ -11452,9 +11519,10 @@
       ) || null;
     };
 
-    // SNOW-687: tapping a saved route opens its detail and frames the
-    // whole track (dropped 2026-10-02, restored 2026-10-31 — see the
-    // "SELECTING A ROUTE FRAMES IT" note below). SNOW-1018 CHANGED WHAT "ITS DETAIL" IS. A tap opens rail one
+    // SNOW-687: tapping a saved route opens its detail. It framed the
+    // whole track until 2026-10-02 and again from 2026-10-31; since
+    // 2026-11-26 it lights the route instead (the "A TAP DOES NOT FRAME"
+    // note below). SNOW-1018 CHANGED WHAT "ITS DETAIL" IS. A tap opens rail one
     // — the route's profile cut at its transitions, docked over the map's
     // foot — and ONLY the rail. The rail carries what the sheet's top half
     // used to: the name, the distance/ascent/descent figures and the
@@ -11473,7 +11541,7 @@
     //
     // Built with createElement, never innerHTML — everything on a route
     // feature that reaches the page is either user-supplied or ours.
-    const activateRoute = (feature, { frame = true } = {}) => {
+    const activateRoute = (feature, { frame = false } = {}) => {
       const props = feature.properties || {};
 
       // Handed the CACHED feature: the one MapLibre gave the tap is the
@@ -11501,13 +11569,15 @@
         ? { uuid: null, token: props.token || null }
         : { uuid: props.uuid || null, token: null });
 
-      // SELECTING A ROUTE FRAMES IT (Hugo, 2026-10-31), a tap included:
-      // the whole line, centred in the map the panel leaves visible, as
-      // the panel's bullseye does with no point placed. This reverses the
-      // 2026-10-02 rule that a tap left the camera alone; that rule left a
-      // second route, picked while the panel was open, unframed. A tap on
-      // the route ALREADY open places a point instead and never comes
-      // through here (tapOpenRoute). Only a Resume of the example
+      // A TAP DOES NOT FRAME (Hugo, 2026-11-26). It lights the route and
+      // dims the rest (bindRouteCursor → selectRoute), and the camera
+      // stays where the reader put it, as the GPX Explorer's selection
+      // does; Centre on route frames it on request. This reverses
+      // 2026-10-31's "selecting a route frames it, a tap included": the
+      // zoom moved the map without saying which line was the one, since
+      // every other route stayed as bright. What still frames is an
+      // arrival at a route the reader cannot see yet: a share link and
+      // the example walkthrough (`frame: true`). A Resume of the
       // walkthrough past its zoom step passes `frame: false`, to keep the
       // reader's close-up.
       //
