@@ -6,8 +6,10 @@ via the `fetch_bulletins` command.
 - **SLF** (`apps/bulletins/services/slf_fetcher.py`) — paginated CAAML list API,
   no auth, no date filter:
   `https://aws.slf.ch/api/bulletin-list/caaml/{lang}/json?limit={n}&offset={n}`.
-  Reverse-chronological; the pipeline pages until it passes the start-date
-  boundary. The base is `settings.SLF_API_BASE_URL`; a non-empty
+  Only roughly reverse-chronological (an issue can trail a newer one by
+  about a day and a half), so the pipeline pages until it is two days past
+  the start-date boundary. `limit` counts issues, about 2.3 MB each in
+  2026/27; the walk asks for 2, then doubles up to 50 (SNOW-1567). The base is `settings.SLF_API_BASE_URL`; a non-empty
   `SLF_API_LEGACY_URL` overrides it for every fetch (SNOW-900), and the
   CAAML shape is detected per response, never assumed from the URL
   (`detect_caaml_shape`, in `apps/ingest/normalise/slf.py`;

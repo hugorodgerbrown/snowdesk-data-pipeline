@@ -77,8 +77,17 @@ OUTCOME_DELEGATED = "delegated"
 # SLF's next-day tendency bulletin, held back until it has its own surface
 # (SNOW-1436; SNOW-999 replaces the skip with real handling).
 OUTCOME_SKIPPED_TENDENCY = "skipped_tendency"
+# An SLF bulletin issued before the window but within ``SLF_ORDER_SLACK`` of
+# its start: not stored, and not yet a reason to stop the walk (SNOW-1567).
+OUTCOME_SKIPPED_OLDER = "skipped_older"
 
 _ONE_DAY = timedelta(days=1)
+
+# SLF's list is only roughly newest-first: on 2026-11-26 offsets 2 to 5 read
+# 23 Nov 07:00, 22 Nov 16:00, 24 Nov 16:00 and 23 Nov 16:00, an older issue
+# ahead of a newer one by about a day and a half. The walk stops only at a
+# bulletin issued this long before the window's start (SNOW-1567).
+SLF_ORDER_SLACK = timedelta(days=2)
 
 # Météo-France's days — the issue day an archive file is filed under, the
 # day a bulletin covers, and "today" — are Paris days.
@@ -253,10 +262,14 @@ def _slf_item(
     never reads as a day rating (SNOW-1436). ``on_item`` has already seen
     it, so ``--stash`` still archives it.
 
+    A bulletin issued before the window but within ``SLF_ORDER_SLACK`` of
+    its start is a ``skipped_older`` outcome rather than the end of the
+    walk, because SLF's list is only roughly newest-first (SNOW-1567).
+
     Returns:
-        The bulletin, a skipped-newer, duplicate or skipped-tendency
-        outcome, or ``None`` once the walk has passed the start of the
-        window and should stop.
+        The bulletin, a skipped-newer, skipped-older, duplicate or
+        skipped-tendency outcome, or ``None`` once the walk is more than
+        ``SLF_ORDER_SLACK`` past the start of the window and should stop.
 
     Raises:
         KeyError: The bulletin has no usable timestamp or id; its JSON is
@@ -272,9 +285,11 @@ def _slf_item(
         issued_at = resolve_issued_at(raw)
         if issued_at >= range_end:
             return FetchOutcome(OUTCOME_SKIPPED_NEWER)
-        if issued_at < range_start:
+        if issued_at < range_start - SLF_ORDER_SLACK:
             logger.info("Passed start boundary at %s, stopping", issued_at.isoformat())
             return None
+        if issued_at < range_start:
+            return FetchOutcome(OUTCOME_SKIPPED_OLDER)
         bulletin_id: str = raw["bulletinID"]
         tendency = is_slf_tendency(raw)
     except KeyError:
@@ -301,9 +316,17 @@ def iter_slf(
 ) -> Iterator[Item]:
     """Page backwards through SLF's list API, yielding the window's bulletins.
 
-    The API is reverse-chronological and cannot filter by date, so the walk
-    skips bulletins issued after ``end`` and stops at the first one issued
-    before ``start``, or at a short page.
+    The API is roughly reverse-chronological and cannot filter by date, so
+    the walk skips bulletins issued after ``end`` and stops at the first one
+    issued more than ``SLF_ORDER_SLACK`` before ``start``, or at a short or
+    empty page.
+
+    A page's ``limit`` counts issues, each of which holds one bulletin per
+    region (about 130 in the 2026/27 export, ~2.3 MB). The first page asks
+    for ``FIRST_PAGE_SIZE`` issues and each further page doubles it, up to
+    ``PAGE_SIZE``, so a routine one-day run downloads a few issues rather
+    than fifty (SNOW-1567: fifty was 35 MB a run and ran the scheduler out
+    of memory) while a long backfill still reaches full pages quickly.
 
     Args:
         start: First date to include.
@@ -317,7 +340,8 @@ def iter_slf(
 
     Yields:
         ``NormalisedBulletin`` for each bulletin in the window,
-        ``FetchOutcome(OUTCOME_SKIPPED_NEWER)`` for each one after it, and
+        ``FetchOutcome(OUTCOME_SKIPPED_NEWER)`` for each one after it,
+        ``FetchOutcome(OUTCOME_SKIPPED_OLDER)`` for each one just before it,
         ``FetchOutcome(OUTCOME_DUPLICATE)`` for an identical repeat of one
         already met — ALBINA's precedent, applied to paging overlap — and
         ``FetchOutcome(OUTCOME_SKIPPED_TENDENCY)`` for a next-day tendency
@@ -334,9 +358,10 @@ def iter_slf(
     stats = stats if stats is not None else FetchStats()
     seen: dict[str, str] = {}
     offset = 0
+    limit = min(slf_source.FIRST_PAGE_SIZE, slf_source.PAGE_SIZE)
     while True:
         page = slf_source.fetch_bulletin_page(
-            slf_source.LANG, slf_source.PAGE_SIZE, offset, base_url=base_url
+            slf_source.LANG, limit, offset, base_url=base_url
         )
         stats.requests += 1
         if not page:
@@ -348,9 +373,10 @@ def iter_slf(
             if item is None:
                 return
             yield item
-        if len(page) < slf_source.PAGE_SIZE:
+        if len(page) < limit:
             return
-        offset += slf_source.PAGE_SIZE
+        offset += limit
+        limit = min(limit * 2, slf_source.PAGE_SIZE)
         if delay > 0:
             time.sleep(delay)
 

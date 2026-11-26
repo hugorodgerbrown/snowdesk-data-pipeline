@@ -56,7 +56,7 @@ from apps.ingest.public import (
 logger = logging.getLogger(__name__)
 
 # The SLF pipeline's own outcome: a bulletin already stored and not forced.
-# The walk's outcomes (skipped_newer, skipped_tendency) come from
+# The walk's outcomes (skipped_newer, skipped_older, skipped_tendency) come from
 # apps.ingest.public.
 _OUTCOME_SKIPPED_EXISTS = "skipped_exists"
 

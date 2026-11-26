@@ -33,6 +33,11 @@ from apps.ingest.normalise.slf import (
 logger = logging.getLogger(__name__)
 
 LANG = DEFAULT_LANG
+# The list API's ``limit`` counts issues, not bulletins: an issue of the
+# 2026/27 per-region export holds about 130 bulletins and weighs ~2.3 MB.
+# ``iter_slf`` starts at FIRST_PAGE_SIZE and doubles up to PAGE_SIZE
+# (SNOW-1567).
+FIRST_PAGE_SIZE = 2
 PAGE_SIZE = 50
 REQUEST_TIMEOUT = 30  # seconds
 
@@ -95,8 +100,9 @@ def fetch_bulletin_page(
 
     Args:
         lang: Language code ("en", "de", "fr", "it").
-        limit: Maximum number of bulletins to return.
-        offset: Number of bulletins to skip (for pagination).
+        limit: Maximum number of issues to return; each issue holds one
+            or more bulletins, so the flat list returned can be longer.
+        offset: Number of issues to skip (for pagination), like ``limit``.
         base_url: Override for the API base URL. Resolved by
             ``resolve_base_url``, so ``None`` picks up the legacy pin
             when one is set and the live API otherwise.
