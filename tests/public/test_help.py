@@ -104,11 +104,12 @@ ALWAYS_ON_MAP_SENTENCE_TESTIDS = [
     "help-map-report",
 ]
 
-# The route editor the Routes panel names, in one place so a change of
-# destination touches one line. The uploader cannot crop, split or join a
-# file and is not going to, so this is the only place a user is told where
-# that is done — the routes empty clause carries no link.
-ROUTE_EDITOR_URL = "https://gpx.studio/"
+# Where the Routes topic sends a reader to look at a .gpx before uploading
+# it: the GPX Explorer, on its own host as production serves it (Hugo,
+# 2026-11-26), the one route tool the help names. It draws a file and keeps nothing,
+# so the copy names Edit route for a trim and never claims it edits.
+EXPLORER_HOST = "gpx.snowdesk.example"
+ROUTE_EXPLORER_URL = f"https://{EXPLORER_HOST}/"
 
 
 _DETAILS = re.compile(r"<details\b[^>]*>", re.S)
@@ -213,19 +214,33 @@ class TestHelpPage:
         response = client.get(reverse("public:help"))
         assert f'data-testid="{testid}"'.encode() in response.content
 
-    def test_routes_panel_names_a_route_editor(self, client: Client) -> None:
-        """The Routes topic says where a .gpx is cropped or sliced.
+    @override_settings(
+        SITE_BASE_URL="https://snowdesk.example", EXPLORER_HOST=EXPLORER_HOST
+    )
+    def test_routes_panel_names_edit_route_and_the_explorer(
+        self, client: Client
+    ) -> None:
+        """The Routes topic says where a route is trimmed and a file looked at.
 
-        Snowdesk's uploader draws a file and nothing else. Naming one free
-        browser tool is the whole of the answer to "my track has the drive
-        home on the end of it", so the link is asserted rather than left to
-        the copy.
+        Edit route trims a route's ends; the GPX Explorer only draws a
+        file, so the paragraph links it for a look and claims no editing.
         """
-        response = client.get(reverse("public:help"))
-        body = response.content.decode()
-        assert 'data-testid="help-routes-editing"' in body
-        assert ROUTE_EDITOR_URL in body
-        assert 'rel="noopener"' in body
+        body = client.get(reverse("public:help")).content.decode()
+        paragraph = body[body.index('data-testid="help-routes-editing"') :]
+        paragraph = paragraph[: paragraph.index("</p>")]
+        assert "Edit route" in paragraph
+        link = re.search(r"<a [^>]*>GPX Explorer ↗</a>", paragraph)
+        assert link is not None
+        assert f'href="{ROUTE_EXPLORER_URL}"' in link.group()
+        assert 'target="_blank"' in link.group()
+        assert 'rel="noopener"' in link.group()
+        assert "gpx.studio" not in body
+
+    @override_settings(EXPLORER_HOST="", EXPLORER_AT_PATH=False)
+    def test_no_explorer_paragraph_where_it_is_not_served(self, client: Client) -> None:
+        """With no explorer to point at, the paragraph is left out."""
+        body = client.get(reverse("public:help")).content.decode()
+        assert 'data-testid="help-routes-editing"' not in body
 
     def test_routes_topic_is_routes_plans_and_tours(self, client: Client) -> None:
         """One topic tells a route, a plan and a tour apart (SNOW-1562).

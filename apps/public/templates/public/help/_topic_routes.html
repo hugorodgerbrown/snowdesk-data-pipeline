@@ -11,14 +11,15 @@ The two caps (settings.ROUTES_MAX_PER_USER, ROUTE_UPLOAD_MAX_BYTES) are
 described without their numbers on purpose: both are env-overridable, so
 a figure written here would be a claim this page cannot keep true.
 
-WHY IT NAMES AN EDITOR. The uploader takes a file and draws it; it has no
-way to crop, split or join one, and it never will &mdash; that is a route
-editor's job, not an avalanche site's. A device export is often not the
-file a user wants on the map (the drive home on the end of a recording, a
-week-long trip in one track), so the panel names a free browser tool that
-does it. The routes empty clause deliberately does NOT carry this link:
-it is two sentences telling a newcomer what to upload, and a tool
-recommendation belongs in the documentation rather than in the panel.
+WHERE A FILE IS TRIMMED, AND WHERE ONE IS LOOKED AT (Hugo, 2026-11-26).
+A route's Edit route trims its start or its end; the uploader crops,
+splits and joins nothing more. GPX Explorer (``{% explorer_url %}``, which
+follows ``EXPLORER_HOST`` per environment) draws a file and its profile
+and keeps nothing, so the copy names it for a look before an upload and
+never claims it edits. The paragraph is left out where the explorer is
+not served. The routes empty clause deliberately does NOT carry this
+link: it is two sentences telling a newcomer what to upload, and a tool
+belongs in the documentation rather than in the panel.
 
 The sentence is ONE msgid, anchor included &mdash; the shape
 public/partials/_resort_why_it_matters.html already uses &mdash; so a
@@ -32,7 +33,7 @@ apart here, in the first paragraphs, because the upload decides between
 them for the reader. The anchor stays ``help-topic-routes`` so every link
 to it still lands, the Trips row in the map's help mode among them.
 {% endcomment %}
-{% load i18n %}
+{% load i18n site_urls %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
@@ -70,20 +71,22 @@ to it still lands, the Trips row in the map's help mode among them.
             trip notes, to change them later.
         {% endblocktrans %}
     </p>
-    {% with editor_url="https://gpx.studio/" %}
+    {# Edit route trims a route; GPX Explorer only looks at a file. No     #}
+    {# paragraph where the explorer is not served (explorer_url is "").   #}
+    {% explorer_url as explorer_href %}
+    {% if explorer_href %}
         <p class="mb-3 last:mb-0" data-testid="help-routes-editing">
             {% blocktrans trimmed %}
-                The file you exported is not always the file you want on the map. <a
-                    href="{{ editor_url }}"
+                To trim the start or end of a route, use Edit route in its &hellip; menu. To look at a .gpx before you
+                upload it, open it in <a
+                    href="{{ explorer_href }}"
                     target="_blank"
                     rel="noopener"
-                    class="text-status-info-text underline">gpx.studio ↗</a> opens a .gpx in the browser and lets you
-                crop its ends, slice it into pieces, join two together or redraw a stretch, then export the result
-                &mdash; enough to take the drive home off a recorded track, or to cut a multi-day tour into a day each.
-                It is free and needs no account.
+                    class="text-status-info-text underline">GPX Explorer ↗</a>: it draws the track and its profile on
+                the same map, needs no account, and keeps nothing.
             {% endblocktrans %}
         </p>
-    {% endwith %}
+    {% endif %}
     <p class="mb-3 last:mb-0" data-testid="help-routes-panel">
         {% blocktrans trimmed %}
             The Routes panel lists your routes, each row with its distance and, where the file recorded them, its ascent
