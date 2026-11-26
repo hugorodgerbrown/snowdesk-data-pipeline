@@ -59,20 +59,24 @@ Context:
     data-route-restore-url-template="{% url 'routes:restore' uuid='00000000-0000-0000-0000-000000000000' %}"
     class="grid min-w-0 gap-y-3"
 >
-    <div class="flex items-center gap-4">
-        {% include "includes/_resort_tile.html" with kind="route_edit" only %}
-        <div class="min-w-0 flex-1">
-            {% include "includes/_eyebrow.html" with text=edit_eyebrow tag="p" only %}
-            <h2 data-route-edit-name class="break-words text-lg font-semibold leading-tight text-text-1"></h2>
+    {# The route sheet's header shape (2026-11-26): tile, kind line and × #}
+    {# on one row, the name at the panel's full width beneath.           #}
+    <div class="min-w-0">
+        <div class="flex h-7 items-center gap-3">
+            {% include "includes/_resort_tile.html" with kind="route_edit" size="sm" only %}
+            <div class="min-w-0 flex-1">
+                {% include "includes/_eyebrow.html" with text=edit_eyebrow tag="p" class_extra="truncate" only %}
+            </div>
+            <button
+                type="button"
+                data-route-edit-cancel
+                aria-label="{% trans 'Cancel the edit' %}"
+                class="{% icon_button_classes extra='-mr-3' %}"
+            >
+                {% include "includes/_icon_close.html" only %}
+            </button>
         </div>
-        <button
-            type="button"
-            data-route-edit-cancel
-            aria-label="{% trans 'Cancel the edit' %}"
-            class="{% icon_button_classes extra='-mr-3' %}"
-        >
-            {% include "includes/_icon_close.html" only %}
-        </button>
+        <h2 data-route-edit-name class="mt-0.5 break-words text-lg font-semibold leading-tight text-text-1"></h2>
     </div>
     <fieldset class="min-w-0">
         <legend class="sr-only">{% trans "Which end of the route to remove" %}</legend>

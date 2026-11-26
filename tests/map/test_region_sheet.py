@@ -124,10 +124,13 @@ def _render_model() -> dict[str, Any]:
 
 
 def _peek(content: str) -> str:
-    """Return the header row: from ``data-sheet-peek`` to the end of its ×."""
+    """Return the header: from ``data-sheet-peek`` to the end of its detail line.
+
+    The name and the breadcrumb sit under the row the × closes (2026-11-26).
+    """
     start = content.index("data-sheet-peek")
-    close = content.index('data-action="dismiss"', start)
-    return content[start : content.index("</button>", close)]
+    detail = content.index('data-testid="region-sheet-breadcrumb"', start)
+    return content[start : content.index("</p>", detail)]
 
 
 def _section_days(content: str) -> list[str]:
@@ -290,7 +293,7 @@ class TestPeek:
         assert "data-sheet-half" not in content
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, then the menu."""
+        """SNOW-1524: tile, kind label and the menu on one row; then name and detail."""
         region = MicroRegionFactory.create(name="Martigny-Verbier")
         _rated_today(region)
         peek = _peek(_get(client, _url(region.region_id.lower())).content.decode())
@@ -299,7 +302,7 @@ class TestPeek:
         name_at = peek.index("<h2")
         detail_at = peek.index('data-testid="region-sheet-breadcrumb"')
         menu_at = peek.index("data-overflow-menu")
-        assert tile_at < kind_at < name_at < detail_at < menu_at
+        assert tile_at < kind_at < menu_at < name_at < detail_at
         assert "Martigny-Verbier" in _text(peek[name_at:detail_at])
 
     def test_an_unrated_day_has_no_tile(self, client: Client) -> None:

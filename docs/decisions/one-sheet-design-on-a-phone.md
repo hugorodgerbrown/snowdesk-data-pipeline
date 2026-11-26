@@ -2,7 +2,7 @@
 name: one-sheet-design-on-a-phone
 description: One phone card for every map sheet — shared peek, fitted half, full under the date row, × closes; one object-sheet header; opens at half
 status: current
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-26
 ---
 
 # One sheet design on a phone
@@ -30,12 +30,18 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   The × shows on every phone: nothing in Saved is `.app-hidden`.
 - **One object-sheet header** (SNOW-1524). Every sheet opened by a tap
   on the map — region, resort, saved pin, your location, weather point,
-  rest zone and the route panel — draws the same header: a 36px tile with
-  the object's glyph (the region's danger tile, a weather point's
-  condition symbol, otherwise `includes/_resort_tile.html` with the
-  kind's glyph), the kind label above the name (`data-testid="sheet-kind"`),
-  the name as an `h2`, one line of detail, at most one action and then
-  the ×. One action is a bare icon; two or more are one "…" menu
+  rest zone and the route panel — draws the same header. Its top row is
+  a 28px tile with the object's glyph (the region's danger tile, a weather
+  point's condition symbol, otherwise `includes/_resort_tile.html` with
+  the kind's glyph; both tiles' `size="sm"`), the kind label
+  (`data-testid="sheet-kind"`), at most one action and then the ×; under
+  it, at the sheet's full width, the name as an `h2` and one line of
+  detail. Until 26 Nov 2026 the name sat in the top row between a 36px
+  tile and the controls, where a long SAC route name had about 225px of
+  a 400px panel and wrapped to three lines (Hugo: "very squashed up").
+  The row is 28px tall (`h-7`; the 44px controls overhang it) so the name
+  still ends inside the 80px peek. The route edit panel takes the same
+  shape. One action is a bare icon; two or more are one "…" menu
   (`includes/_overflow_menu.html`, design rule 5). So the region's pin and
   download roundels became its menu's Save and Download, beside a Share
   that hands over the region's evergreen page (`share_url`,

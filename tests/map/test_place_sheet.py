@@ -287,17 +287,17 @@ class TestResortPeek:
         assert "Data from" not in content
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, one action, ×."""
+        """SNOW-1524: tile, kind label, one action and × on one row; then name and detail."""
         resort = _resort(name_alt="Les 4 Vallées")
         peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
         major = resort.region.subregion.major
         assert (
             peek.index('data-testid="resort-tile"')
             < peek.index('data-testid="sheet-kind"')
-            < peek.index("<h2")
-            < peek.index('data-testid="place-sheet-detail"')
             < peek.index("data-resort-star")
             < peek.index('data-action="dismiss"')
+            < peek.index("<h2")
+            < peek.index('data-testid="place-sheet-detail"')
         )
         assert "Ski resort" in _text(peek[peek.index('data-testid="sheet-kind"') :])
         detail = peek[peek.index('data-testid="place-sheet-detail"') :]
@@ -415,7 +415,7 @@ class TestFavouritePeek:
         assert "data-row-remove" in content
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, the "…", ×."""
+        """SNOW-1524: tile, kind label, the "…" and × on one row; then name and detail."""
         region = MicroRegionFactory.create()
         favourite = FavouriteFactory.create(
             name="Lac des Vaux",
@@ -427,10 +427,10 @@ class TestFavouritePeek:
         assert (
             peek.index('data-testid="resort-tile"')
             < peek.index('data-testid="sheet-kind"')
-            < peek.index("<h2")
-            < peek.index('data-testid="place-sheet-detail"')
             < peek.index("data-overflow-menu")
             < peek.index('data-action="dismiss"')
+            < peek.index("<h2")
+            < peek.index('data-testid="place-sheet-detail"')
         )
         assert "Saved place" in _text(peek[peek.index('data-testid="sheet-kind"') :])
         detail = peek[peek.index('data-testid="place-sheet-detail"') :]

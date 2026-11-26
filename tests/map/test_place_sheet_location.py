@@ -178,7 +178,7 @@ class TestHeader:
     """SNOW-1524: the header every object sheet draws."""
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """Tile, kind label, title, one detail line, the star, then ×."""
+        """Tile, kind label, the star and × on one row; then title and detail."""
         client.force_login(UserFactory.create())
         region = MicroRegionFactory.create()
         content = _get(client, region=region).content.decode()
@@ -186,10 +186,10 @@ class TestHeader:
         assert (
             peek.index('data-testid="location-tile"')
             < peek.index('data-testid="sheet-kind"')
-            < peek.index('data-testid="location-title"')
-            < peek.index('data-testid="place-sheet-detail"')
             < peek.index("data-location-star")
             < peek.index('data-action="dismiss"')
+            < peek.index('data-testid="location-title"')
+            < peek.index('data-testid="place-sheet-detail"')
         )
         major = region.subregion.major
         assert _detail(content) == f"{major.name_en} · Switzerland"

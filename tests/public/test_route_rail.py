@@ -105,17 +105,22 @@ class TestTheRailShipsWithTheMap:
         assert 'data-testid="sheet-kind"' in eyebrow.group(0)
 
     def test_the_header_is_every_object_sheets(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, the menu, ×."""
+        """SNOW-1524: tile, kind label, the menu and × on one row; then name and detail.
+
+        2026-11-26: the name and its detail line moved under the row, at the
+        panel's full width, so a long SAC name no longer wraps to three lines
+        between the tile and the controls.
+        """
         rail = _rail(_home(client))
 
         assert 'data-testid="route-tile"' in rail
         assert (
             rail.index('data-testid="route-tile"')
             < rail.index('id="route-rail-eyebrow"')
-            < rail.index("data-route-rail-name")
-            < rail.index("data-route-rail-meta")
             < rail.index("data-overflow-menu")
             < rail.index("data-route-rail-close")
+            < rail.index("data-route-rail-name")
+            < rail.index("data-route-rail-meta")
         )
         title = re.search(r"<h2\b[^>]*data-route-rail-title[^>]*>", rail)
         assert title is not None

@@ -50,48 +50,18 @@ Context:
 {# One root, because map_region_sheet.js clones the template's first element. #}
 <div>
     <div data-sheet-peek data-sheet-drag>
-        <div class="flex items-center gap-4">
+        <div class="flex h-7 items-center gap-3">
             {# Always a tile — a region's shape, as its search row's is — with   #}
             {# the search row's "–" on a day with no rating (Hugo, 21 Oct).     #}
             {% if blank or not day_rating %}
-                {% include "includes/_danger_tile.html" with day_rating=None slot="rating" only %}
+                {% include "includes/_danger_tile.html" with day_rating=None slot="rating" size="sm" only %}
             {% else %}
-                {% include "includes/_danger_tile.html" with day_rating=day_rating slot="rating" testid="region-sheet-rating" only %}
+                {% include "includes/_danger_tile.html" with day_rating=day_rating slot="rating" testid="region-sheet-rating" size="sm" only %}
             {% endif %}
             <div class="min-w-0 flex-1">
                 {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
                 {% translate "Avalanche region" as region_kind %}
-                {% include "includes/_eyebrow.html" with tag="p" text=region_kind data_testid="sheet-kind" only %}
-                <h2
-                    class="truncate text-lg font-semibold leading-tight text-text-1"
-                    title="{{ region.name }}"
-                    data-region-sheet-slot="name"
-                >
-                    {{ region.name }}
-                </h2>
-                {# The one detail line (SNOW-1524): where the region is        #}
-                {# (SNOW-1234), led by "Not forecast" for a region no provider  #}
-                {# rates (SNOW-1196), so its "–" does not read as a day without #}
-                {# a bulletin. One truncated line, so a long sub-region name    #}
-                {# cannot grow the header.                                       #}
-                <p class="truncate text-sm text-text-2" data-testid="region-sheet-breadcrumb">
-                    {% if blank %}
-                        &nbsp;
-                    {% else %}
-                        {% if covered is False %}
-                            <span
-                                class="text-text-3"
-                                data-testid="region-sheet-not-forecast"
-                            >{% trans "Not forecast" %}</span>
-                            <span aria-hidden="true">·</span>
-                        {% endif %}
-                        {{ country_name }}
-                        <span aria-hidden="true">›</span>
-                        {{ region.subregion.major.name_en|default:region.subregion.major.name_native }}
-                        <span aria-hidden="true">›</span>
-                        {{ region.subregion.name_en|default:region.subregion.name_native }}
-                    {% endif %}
-                </p>
+                {% include "includes/_eyebrow.html" with tag="p" text=region_kind data_testid="sheet-kind" class_extra="truncate" only %}
             </div>
             {# Save, Download and Share: three actions, so one "…" menu        #}
             {# (design-system rule 5; SNOW-1524 replaced the pin and download  #}
@@ -106,6 +76,38 @@ Context:
             >
                 {% include "includes/_icon_close.html" only %}
             </button>
+        </div>
+        <div class="mt-0.5 min-w-0">
+            <h2
+                class="truncate text-lg font-semibold leading-tight text-text-1"
+                title="{{ region.name }}"
+                data-region-sheet-slot="name"
+            >
+                {{ region.name }}
+            </h2>
+            {# The one detail line (SNOW-1524): where the region is        #}
+            {# (SNOW-1234), led by "Not forecast" for a region no provider  #}
+            {# rates (SNOW-1196), so its "–" does not read as a day without #}
+            {# a bulletin. One truncated line, so a long sub-region name    #}
+            {# cannot grow the header.                                       #}
+            <p class="truncate text-sm text-text-2" data-testid="region-sheet-breadcrumb">
+                {% if blank %}
+                    &nbsp;
+                {% else %}
+                    {% if covered is False %}
+                        <span
+                            class="text-text-3"
+                            data-testid="region-sheet-not-forecast"
+                        >{% trans "Not forecast" %}</span>
+                        <span aria-hidden="true">·</span>
+                    {% endif %}
+                    {{ country_name }}
+                    <span aria-hidden="true">›</span>
+                    {{ region.subregion.major.name_en|default:region.subregion.major.name_native }}
+                    <span aria-hidden="true">›</span>
+                    {{ region.subregion.name_en|default:region.subregion.name_native }}
+                {% endif %}
+            </p>
         </div>
     </div>
 </div>

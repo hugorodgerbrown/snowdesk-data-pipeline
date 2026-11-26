@@ -336,8 +336,8 @@ class TestCard:
     def test_header_has_the_shared_anatomy(
         self, client: Client, resort_location: Location
     ) -> None:
-        """SNOW-1524: the symbol as the tile, the kind label, the name, the
-        day's condition as the one detail line, then the ×.
+        """SNOW-1524: the symbol as the tile, the kind label and the × on one
+        row; then the name and the day's condition as the one detail line.
         """
         html = client.get(
             _card_url(resort_location), {"date": TODAY.isoformat()}
@@ -345,9 +345,9 @@ class TestCard:
         assert (
             html.index('data-testid="weather-detail-icon"')
             < html.index('data-testid="sheet-kind"')
+            < html.index('data-action="dismiss"')
             < html.index('data-testid="weather-detail-heading"')
             < html.index('data-testid="weather-detail-condition"')
-            < html.index('data-action="dismiss"')
         )
         icon = re.search(r'<img\b[^>]*data-testid="weather-detail-icon"[^>]*>', html)
         assert icon is not None

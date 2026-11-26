@@ -124,18 +124,18 @@ Context:
         data-sheet-drag
         {% if kind == "favourite" %}id="place-sheet-row" data-row-renameable{% endif %}
     >
-        <div class="flex items-center gap-4">
+        <div class="flex h-7 items-center gap-3">
             {# A place leads with the round pin tile, as its search row does; #}
             {# the square danger tile is a region's (Hugo, 21 Oct).           #}
             {% if kind == "location" %}
                 {# The blue dot the reader tapped, as the map draws it. #}
                 <span
-                    class="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full bg-accent-tint"
+                    class="inline-flex h-7 w-7 flex-none items-center justify-center rounded-full bg-accent-tint"
                     aria-hidden="true"
                     data-testid="location-tile"
                 ><span class="location-tile-dot"></span></span>
             {% else %}
-                {% include "includes/_resort_tile.html" with kind=kind only %}
+                {% include "includes/_resort_tile.html" with kind=kind size="sm" only %}
             {% endif %}
             <div class="min-w-0 flex-1">
                 {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
@@ -146,58 +146,7 @@ Context:
                 {% else %}
                     {% translate "Saved place" as place_kind %}
                 {% endif %}
-                {% include "includes/_eyebrow.html" with tag="p" text=place_kind data_testid="sheet-kind" only %}
-                {% if kind == "location" %}
-                    {# The ground is the title: height · aspect · slope band. #}
-                    <h2
-                        class="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-lg font-semibold leading-tight text-text-1"
-                        data-testid="location-title"
-                    >
-                        {% if ground.height_m is not None %}
-                            <span>{{ ground.height_m|intcomma }}&nbsp;m</span>
-                            {% if ground.octant %}<span class="text-text-3" aria-hidden="true">·</span><span
-                                >{{ ground.octant }}</span>{% endif %}
-                            {% if ground.slope_band is not None %}
-                                <span class="text-text-3" aria-hidden="true">·</span>
-                                <span
-                                    class="slope-chip"
-                                    {% if ground.slope_class is not None %}
-                                        data-slope-class="{{ ground.slope_class }}"
-                                    {% endif %}
-                                    data-testid="location-slope"
-                                >{{ ground.slope_label }}</span>
-                            {% endif %}
-                        {% elif region %}
-                            <span class="truncate">{{ region.name }}</span>
-                        {% else %}
-                            <span class="truncate">{{ fix_lat|floatformat:4 }}, {{ fix_lon|floatformat:4 }}</span>
-                        {% endif %}
-                    </h2>
-                {% else %}
-                    <h2
-                        data-row-label
-                        class="truncate text-lg font-semibold leading-tight text-text-1"
-                        title="{{ label }}"
-                    >
-                        {{ label }}
-                    </h2>
-                {% endif %}
-                {% if kind == "favourite" %}
-                    {% trans "Favourite name" as rename_label %}
-                    <input
-                        type="text"
-                        data-row-rename-input
-                        hidden
-                        value="{{ name }}"
-                        maxlength="100"
-                        aria-label="{{ rename_label }}"
-                        class="-mx-1.5 w-full min-w-0 rounded-pill border border-accent bg-card px-1.5 py-0.5 text-lg font-semibold text-text-1 focus:outline-none"
-                    >
-                {% endif %}
-                {# The header's one detail line (SNOW-1524): where the place is. #}
-                {% if detail_line %}
-                    <p class="truncate text-sm text-text-2" data-testid="place-sheet-detail">{{ detail_line }}</p>
-                {% endif %}
+                {% include "includes/_eyebrow.html" with tag="p" text=place_kind data_testid="sheet-kind" class_extra="truncate" only %}
             </div>
             {% if kind == "resort" %}
                 {# The star and its sign-in link are glass roundels, the shape  #}
@@ -288,6 +237,59 @@ Context:
             >
                 {% include "includes/_icon_close.html" only %}
             </button>
+        </div>
+        <div class="mt-0.5 min-w-0">
+            {% if kind == "location" %}
+                {# The ground is the title: height · aspect · slope band. #}
+                <h2
+                    class="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-lg font-semibold leading-tight text-text-1"
+                    data-testid="location-title"
+                >
+                    {% if ground.height_m is not None %}
+                        <span>{{ ground.height_m|intcomma }}&nbsp;m</span>
+                        {% if ground.octant %}<span class="text-text-3" aria-hidden="true">·</span><span
+                            >{{ ground.octant }}</span>{% endif %}
+                        {% if ground.slope_band is not None %}
+                            <span class="text-text-3" aria-hidden="true">·</span>
+                            <span
+                                class="slope-chip"
+                                {% if ground.slope_class is not None %}
+                                    data-slope-class="{{ ground.slope_class }}"
+                                {% endif %}
+                                data-testid="location-slope"
+                            >{{ ground.slope_label }}</span>
+                        {% endif %}
+                    {% elif region %}
+                        <span class="truncate">{{ region.name }}</span>
+                    {% else %}
+                        <span class="truncate">{{ fix_lat|floatformat:4 }}, {{ fix_lon|floatformat:4 }}</span>
+                    {% endif %}
+                </h2>
+            {% else %}
+                <h2
+                    data-row-label
+                    class="truncate text-lg font-semibold leading-tight text-text-1"
+                    title="{{ label }}"
+                >
+                    {{ label }}
+                </h2>
+            {% endif %}
+            {% if kind == "favourite" %}
+                {% trans "Favourite name" as rename_label %}
+                <input
+                    type="text"
+                    data-row-rename-input
+                    hidden
+                    value="{{ name }}"
+                    maxlength="100"
+                    aria-label="{{ rename_label }}"
+                    class="-mx-1.5 w-full min-w-0 rounded-pill border border-accent bg-card px-1.5 py-0.5 text-lg font-semibold text-text-1 focus:outline-none"
+                >
+            {% endif %}
+            {# The header's one detail line (SNOW-1524): where the place is. #}
+            {% if detail_line %}
+                <p class="truncate text-sm text-text-2" data-testid="place-sheet-detail">{{ detail_line }}</p>
+            {% endif %}
         </div>
         {# SNOW-1422: Terrain's one row for the day, in the peek so a phone #}
         {# shows it without a drag; map.css shows it in Terrain only, in     #}

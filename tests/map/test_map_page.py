@@ -1523,8 +1523,9 @@ def test_object_sheets_open_at_half(sheet_id: str) -> None:
 
 @pytest.mark.django_db
 def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
-    """SNOW-1524: a tile, the "Wildlife rest zone" kind line, the name and
-    one detail line, then the ×, as every object sheet draws them.
+    """SNOW-1524: a tile, the "Wildlife rest zone" kind line and the × on
+    one row, then the name and one detail line under it (2026-11-26), as
+    every object sheet draws them.
     """
     with override_flag("route_drawing", active=True):
         content = Client().get(reverse("public:map")).content.decode()
@@ -1539,9 +1540,9 @@ def test_rest_zone_sheet_has_the_object_sheet_header() -> None:
     assert (
         body.index('data-testid="rest-zone-tile"')
         < body.index('data-testid="sheet-kind"')
+        < body.index('data-action="dismiss"')
         < body.index("data-rest-zone-name")
         < body.index('data-testid="rest-zone-detail"')
-        < body.index('data-action="dismiss"')
     )
 
 

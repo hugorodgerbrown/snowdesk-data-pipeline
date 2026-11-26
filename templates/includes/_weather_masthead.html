@@ -34,28 +34,40 @@ Context:
                     ``weather-masthead``; the sheet passes ``weather-detail``.
 {% endcomment %}
 {% firstof testid_prefix "weather-masthead" as prefix %}
-<header class="flex items-center gap-4" {% if not in_map %}data-testid="{{ prefix }}"{% endif %}>
-    {% if day %}
-        <img
-            src="{% weather_icon_url day.icon_filename %}"
-            class="h-9 w-9 flex-none"
-            alt="{{ day.condition_label }}"
-            data-testid="{{ prefix }}-icon"
-        >
-    {% elif in_map %}
-        {# A day with no reading keeps the sheet's tile (SNOW-1524): every #}
-        {# object sheet leads with one, of one size.                       #}
-        {% include "includes/_resort_tile.html" with kind="weather" only %}
-    {% endif %}
-    <div class="min-w-0 flex-1">
-        {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
-        {% translate "Weather point" as weather_kind %}
-        {% if in_map %}
-            {% include "includes/_eyebrow.html" with tag="p" text=weather_kind data_testid="sheet-kind" only %}
-        {% else %}
-            {% include "includes/_eyebrow.html" with tag="p" text=weather_kind data_testid=prefix|add:"-kind" only %}
-        {% endif %}
-        {% if in_map %}
+{% translate "Weather point" as weather_kind %}
+{% if in_map %}
+    {# The object sheet's header (SNOW-1524; 2026-11-26): the tile, the kind #}
+    {# line and the × on one row, then the name and the detail line at the  #}
+    {# sheet's full width, as every object sheet draws it.                  #}
+    <header class="min-w-0">
+        <div class="flex h-7 items-center gap-3">
+            {% if day %}
+                <img
+                    src="{% weather_icon_url day.icon_filename %}"
+                    class="h-7 w-7 flex-none"
+                    alt="{{ day.condition_label }}"
+                    data-testid="{{ prefix }}-icon"
+                >
+            {% else %}
+                {# A day with no reading keeps the sheet's tile (SNOW-1524): every #}
+                {# object sheet leads with one, of one size.                       #}
+                {% include "includes/_resort_tile.html" with kind="weather" size="sm" only %}
+            {% endif %}
+            <div class="min-w-0 flex-1">
+                {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
+                {% include "includes/_eyebrow.html" with tag="p" text=weather_kind data_testid="sheet-kind" class_extra="truncate" only %}
+            </div>
+            {% trans "Close" as weather_sheet_close_label %}
+            <button
+                type="button"
+                data-action="dismiss"
+                aria-label="{{ weather_sheet_close_label }}"
+                class="{% icon_button_classes extra='-mr-3' %}"
+            >
+                {% include "includes/_icon_close.html" only %}
+            </button>
+        </div>
+        <div class="mt-0.5 min-w-0">
             <h2
                 class="truncate text-lg font-semibold leading-tight text-text-1"
                 title="{{ heading }}"
@@ -73,7 +85,21 @@ Context:
                     {{ day.condition_label }}
                 </p>
             {% endif %}
-        {% else %}
+        </div>
+    </header>
+{% else %}
+    <header class="flex items-center gap-4" data-testid="{{ prefix }}">
+        {% if day %}
+            <img
+                src="{% weather_icon_url day.icon_filename %}"
+                class="h-9 w-9 flex-none"
+                alt="{{ day.condition_label }}"
+                data-testid="{{ prefix }}-icon"
+            >
+        {% endif %}
+        <div class="min-w-0 flex-1">
+            {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
+            {% include "includes/_eyebrow.html" with tag="p" text=weather_kind data_testid=prefix|add:"-kind" only %}
             <h1
                 class="text-2xl font-semibold leading-tight tracking-tight text-text-1"
                 data-testid="{{ prefix }}-heading"
@@ -83,17 +109,6 @@ Context:
                     >&middot; {{ location.elevation_m|floatformat:0 }}&nbsp;m</span>
                 {% endif %}
             </h1>
-        {% endif %}
-    </div>
-    {% if in_map %}
-        {% trans "Close" as weather_sheet_close_label %}
-        <button
-            type="button"
-            data-action="dismiss"
-            aria-label="{{ weather_sheet_close_label }}"
-            class="{% icon_button_classes extra='-mr-3' %}"
-        >
-            {% include "includes/_icon_close.html" only %}
-        </button>
-    {% endif %}
-</header>
+        </div>
+    </header>
+{% endif %}

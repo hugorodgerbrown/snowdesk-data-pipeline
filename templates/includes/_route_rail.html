@@ -190,30 +190,15 @@ Context:
     {# profile below it never drags, so a tap there still places a point. #}
     <div data-row-renameable data-sheet-drag class="min-w-0">
         {# The header every object sheet draws (SNOW-1524): the route's    #}
-        {# tile, the "Route" kind line above the name, the meta line as   #}
-        {# the one detail line, then the "…" menu and the ×. Centre on    #}
-        {# route is the menu's first item, so the row holds one action.   #}
-        <div class="flex items-center gap-4">
-            {% include "includes/_resort_tile.html" with kind="route" only %}
+        {# tile, the "Route" kind line, the "…" menu and the × on one row, #}
+        {# then the name and the meta line at the panel's full width       #}
+        {# (2026-11-26: a long SAC name squeezed between the tile and the  #}
+        {# controls wrapped to three lines). Centre on route is the menu's #}
+        {# first item, so the row holds one action.                        #}
+        <div class="flex h-7 items-center gap-3">
+            {% include "includes/_resort_tile.html" with kind="route" size="sm" only %}
             <div class="min-w-0 flex-1">
-                {% include "includes/_eyebrow.html" with text=route_rail_eyebrow tag="p" heading_id="route-rail-eyebrow" data_testid="sheet-kind" only %}
-                {# The route's name, wrapping only where it must (SNOW-1354: a  #}
-                {# long SAC name). A saved SAC copy's "SAC guide ↗" pill       #}
-                {# follows the name (route_rail.js).                            #}
-                <h2 data-route-rail-title class="break-words text-lg font-semibold leading-tight text-text-1">
-                    <span data-row-label data-route-rail-name></span>
-                </h2>
-                <input
-                    type="text"
-                    data-row-rename-input
-                    hidden
-                    maxlength="{{ route_name_max_length }}"
-                    aria-label="{% trans 'Route name' %}"
-                    class="w-full rounded-tag border border-border bg-card px-2 py-1 text-sm text-text-1"
-                >
-                {# The meta line, the header's one detail line: the route's,   #}
-                {# in the routes list's format. Filled by route_rail.js.       #}
-                <p data-route-rail-meta class="truncate text-sm text-text-2"></p>
+                {% include "includes/_eyebrow.html" with text=route_rail_eyebrow tag="p" heading_id="route-rail-eyebrow" data_testid="sheet-kind" class_extra="truncate" only %}
             </div>
             {# Every route has the menu: Centre on route is anyone's, and     #}
             {# route_rail.js hides the owner-only items for a route the       #}
@@ -229,6 +214,25 @@ Context:
             >
                 {% include "includes/_icon_close.html" only %}
             </button>
+        </div>
+        <div class="mt-0.5 min-w-0">
+            {# The route's name, wrapping only where it must (SNOW-1354: a  #}
+            {# long SAC name). A saved SAC copy's "SAC guide ↗" pill       #}
+            {# follows the name (route_rail.js).                            #}
+            <h2 data-route-rail-title class="break-words text-lg font-semibold leading-tight text-text-1">
+                <span data-row-label data-route-rail-name></span>
+            </h2>
+            <input
+                type="text"
+                data-row-rename-input
+                hidden
+                maxlength="{{ route_name_max_length }}"
+                aria-label="{% trans 'Route name' %}"
+                class="w-full rounded-tag border border-border bg-card px-2 py-1 text-sm text-text-1"
+            >
+            {# The meta line, the header's one detail line: the route's,   #}
+            {# in the routes list's format. Filled by route_rail.js.       #}
+            <p data-route-rail-meta class="truncate text-sm text-text-2"></p>
         </div>
         {# A pending share's Save — filled by static/js/route_rail.js with   #}
         {# the control map.js builds, and hidden for an owned route.         #}
