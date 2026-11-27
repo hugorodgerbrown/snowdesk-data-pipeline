@@ -16,6 +16,8 @@ Patches pywebpush.webpush to test several branches:
   - SNOW-1494: an SW push carries a receipt over the TTL actually sent; a
     counted push is counted, uncounted on failure, reports trusted, and
     retires a dead device; a declarative or uncounted push is not counted.
+  - SNOW-1576: an SW push carries the alert's ``level`` through; a
+    declarative push does not.
   - SNOW-311 caplog regression: log records contain pk=, never the account email.
 
 Also tests _worker_dispatch_push (SNOW-319):
@@ -271,6 +273,23 @@ class TestDispatchPush:
                 "navigate": "/somewhere",
             },
         }
+
+    def test_sw_payload_carries_the_level(self) -> None:
+        """SNOW-1576: an SW push carries ``level`` for sw.js to pick the icon."""
+        sub = PushSubscriptionFactory.create(mechanism=PushSubscription.Mechanism.SW)
+        payload = {"title": "Hi", "body": "Test", "url": "/today/", "level": 4}
+        sent = _build_wire_payload(sub, payload, DEFAULT_TTL_SECONDS)
+        assert sent["level"] == 4
+
+    def test_declarative_payload_does_not_carry_the_level(self) -> None:
+        """SNOW-1576: Apple's declarative shape has no icon, so no ``level``."""
+        sub = PushSubscriptionFactory.create(
+            mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        payload = {"title": "Hi", "body": "Test", "url": "/today/", "level": 4}
+        sent = _build_wire_payload(sub, payload, DEFAULT_TTL_SECONDS)
+        assert "level" not in sent
+        assert "level" not in sent["notification"]
 
 
 # ---------------------------------------------------------------------------
