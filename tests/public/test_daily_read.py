@@ -316,6 +316,28 @@ class TestProviders:
         assert [source for source, _ in read.providers] == [Bulletin.Source.SLF]
 
 
+class TestCountrySources:
+    """Which providers rated each country today."""
+
+    def test_sources_come_from_todays_bulletins(self) -> None:
+        """Each country names the providers of its rows' bulletins, in order."""
+        slf = BulletinFactory.create(source=Bulletin.Source.SLF, target_date=DAY)
+        albina = BulletinFactory.create(source=Bulletin.Source.ALBINA, target_date=DAY)
+        rate(region("CH-6101"), DAY, R.LOW, slf)
+        rate(region("CH-6102"), DAY, R.LOW, slf)
+        rate(region("AT-07-01", "AT"), DAY, R.LOW, albina)
+        rate(region("IT-32-BZ-01", "IT"), DAY, R.LOW)
+
+        read = build_daily_read(DAY)
+
+        assert read is not None
+        assert {c.country: c.sources for c in read.countries} == {
+            "CH": (Bulletin.Source.SLF,),
+            "AT": (Bulletin.Source.ALBINA,),
+            "IT": (),
+        }
+
+
 class TestCountriesQueriesAndCache:
     """Order, query count and caching."""
 
@@ -555,18 +577,32 @@ class TestPresentation:
         """Alpine time; read today says so, the evening before gives the date."""
         today = datetime.datetime(2026, 1, 14, 6, 12, tzinfo=ALERT_TZ)
         before = datetime.datetime(2026, 1, 13, 17, 5, tzinfo=ALERT_TZ)
+        both = (Bulletin.Source.SLF, Bulletin.Source.ALBINA)
         providers = present(
-            country(),
+            country(sources=both),
             providers=((Bulletin.Source.SLF, today), (Bulletin.Source.ALBINA, before)),
-        )["providers"]
+        )["countries"][0]["providers"]
 
         assert providers == [
             "SLF · updated 06:12 today",
             "ALBINA · updated 17:05, 13 Jan",
         ]
         utc = datetime.datetime(2026, 1, 13, 23, 30, tzinfo=datetime.UTC)
-        late = present(country(), providers=((Bulletin.Source.SLF, utc),))
-        assert late["providers"] == ["SLF · updated 00:30 today"]
+        late = present(
+            country(sources=(Bulletin.Source.SLF,)),
+            providers=((Bulletin.Source.SLF, utc),),
+        )
+        assert late["countries"][0]["providers"] == ["SLF · updated 00:30 today"]
+
+    def test_a_country_shows_only_its_own_providers(self) -> None:
+        """Switzerland's panel names SLF, not ALBINA; no source, no chip."""
+        stamp = datetime.datetime(2026, 1, 14, 6, 12, tzinfo=ALERT_TZ)
+        stored = ((Bulletin.Source.SLF, stamp), (Bulletin.Source.ALBINA, stamp))
+
+        swiss = present(country(sources=(Bulletin.Source.SLF,)), providers=stored)
+        assert swiss["countries"][0]["providers"] == ["SLF · updated 06:12 today"]
+        assert "providers" not in swiss
+        assert present(country(), providers=stored)["countries"][0]["providers"] == []
 
     def test_ticks_between_fifty_and_a_hundred(self) -> None:
         """A total of 80: 80, 50 and 0, nothing above the total."""

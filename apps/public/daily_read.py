@@ -14,7 +14,7 @@ Two layers, so the cached part never holds a translated string:
 * ``build_daily_read(day)`` reads the database and returns a frozen
   :class:`DailyRead` of keys and counts. A fixed number of queries, however
   many regions: today's ``RegionDayRating`` rows, the distinct source
-  bulletins' render models, the 14 days' ratings counted by day, country
+  bulletins' providers and render models, the 14 days' ratings counted by day, country
   and level, the regions counted by country, the regions with new snow
   counted by day and country, and the providers' latest stored bulletin.
   ``cached_daily_read(day)`` wraps it in the default cache for
@@ -24,8 +24,9 @@ Two layers, so the cached part never holds a translated string:
 
 By default the homepage shows one slim line per country: a pie for each day
 (the share of regions at each level, the rest empty) and today's highest
-level. A tap opens the full chart (Hugo, 2026-11-17: the chart on its own
-was too deep for the homepage). A "New snow in the Alps" notice sits above
+level. A tap on a line opens that country's chart alone (Hugo, 2026-11-17:
+the chart on its own was too deep for the homepage; 2026-11-27: each
+country its own reveal). A "New snow in the Alps" notice sits above
 it only on a day with new snow.
 
 The rules:
@@ -134,6 +135,9 @@ class CountryRead:
     top_problem_count: int
     region_total: int
     history: tuple[DayColumn, ...]
+    # The providers whose bulletins rated the country today, in
+    # PROVIDER_NAMES order: the chips on the country's own panel.
+    sources: tuple[str, ...] = ()
 
     @property
     def new_snow_today(self) -> int:
@@ -197,22 +201,29 @@ def _days(day: datetime.date) -> list[datetime.date]:
     ]
 
 
-def _problems_by_bulletin(bulletin_ids: set[int]) -> dict[int, tuple[str, ...]]:
+def _bulletin_facts(
+    bulletin_ids: set[int],
+) -> dict[int, tuple[str, tuple[str, ...]]]:
     """
-    Return each bulletin's problem types, read from its stored state.
+    Return each bulletin's provider and problem types, read from its stored state.
 
     Args:
         bulletin_ids: The source bulletins of today's rated rows.
 
     Returns:
-        ``{bulletin pk: problem types}``; one query.
+        ``{bulletin pk: (source, problem types)}``; one query.
 
     """
     if not bulletin_ids:
         return {}
-    rows = Bulletin.objects.filter(pk__in=bulletin_ids).only("id", "render_model")
+    rows = Bulletin.objects.filter(pk__in=bulletin_ids).only(
+        "id", "source", "render_model"
+    )
     return {
-        b.pk: tuple(p.problem_type for p in state_of(b.render_model)[0].problems)
+        b.pk: (
+            b.source,
+            tuple(p.problem_type for p in state_of(b.render_model)[0].problems),
+        )
         for b in rows
     }
 
@@ -323,7 +334,7 @@ def _providers(day: datetime.date) -> tuple[tuple[str, datetime.datetime], ...]:
 def _country_read(
     country: str,
     rows: list[RegionDayRating],
-    problems: dict[int, tuple[str, ...]],
+    bulletins: dict[int, tuple[str, tuple[str, ...]]],
     history: tuple[DayColumn, ...],
     region_total: int,
 ) -> CountryRead:
@@ -333,7 +344,7 @@ def _country_read(
     Args:
         country: The country code.
         rows: The country's rated rows for the day (at least one).
-        problems: ``{bulletin pk: problem types}``.
+        bulletins: ``{bulletin pk: (source, problem types)}``.
         history: The country's chart columns, oldest first.
         region_total: How many regions the country has.
 
@@ -345,8 +356,12 @@ def _country_read(
     peak_count = sum(1 for r in rows if r.max_rating == peak)
 
     named: Counter[str] = Counter()
+    seen: set[str] = set()
     for row in rows:
-        named.update(set(problems.get(row.source_bulletin_id or 0, ())))
+        source, problems = bulletins.get(row.source_bulletin_id or 0, ("", ()))
+        named.update(set(problems))
+        if source:
+            seen.add(source)
     top_problem: str | None = None
     top_count = 0
     if named:
@@ -363,6 +378,7 @@ def _country_read(
         # the top; the rows are the floor.
         region_total=max(region_total, len(rows)),
         history=history,
+        sources=tuple(source for source in PROVIDER_NAMES if source in seen),
     )
 
 
@@ -392,7 +408,7 @@ def build_daily_read(day: datetime.date) -> DailyRead | None:
     )
     if not today:
         return None
-    problems = _problems_by_bulletin(
+    bulletins = _bulletin_facts(
         {r.source_bulletin_id for r in today if r.source_bulletin_id}
     )
     days = _days(day)
@@ -420,7 +436,7 @@ def build_daily_read(day: datetime.date) -> DailyRead | None:
         )
         countries.append(
             _country_read(
-                code, by_country[code], problems, history, totals.get(code, 0)
+                code, by_country[code], bulletins, history, totals.get(code, 0)
             )
         )
     return DailyRead(day=day, countries=tuple(countries), providers=_providers(day))
@@ -440,7 +456,7 @@ def cached_daily_read(day: datetime.date) -> DailyRead | None:
         The read, or None.
 
     """
-    key = f"daily-read:v2:{day.isoformat()}"
+    key = f"daily-read:v3:{day.isoformat()}"
     hit = cache.get(key)
     if hit is not None:
         return hit or None
@@ -768,15 +784,17 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
         read: The day's read, or None.
 
     Returns:
-        ``{"day", "providers": [str], "snow_notice": str | None,
-        "countries": [{country, label,
+        ``{"day", "snow_notice": str | None,
+        "countries": [{country, label, providers,
         peak_level, peak_word, total, ticks, columns, key, snow_chip,
         problem_type, problem_chip, chart_label}]}``, or None when there is
-        no read.
+        no read. Each country carries only its own providers' chips, since
+        each country opens on its own (Hugo, 27 Nov 2026).
 
     """
     if read is None:
         return None
+    stored = dict(read.providers)
     countries = []
     for c in read.countries:
         label = _country_label(c.country)
@@ -784,6 +802,11 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
             {
                 "country": c.country,
                 "label": label,
+                "providers": [
+                    _provider_label(source, stored[source], read.day)
+                    for source in c.sources
+                    if source in stored
+                ],
                 "peak_level": c.peak_level,
                 "peak_word": level_word(c.peak_level),
                 "total": c.region_total,
@@ -798,10 +821,6 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
         )
     return {
         "day": read.day,
-        "providers": [
-            _provider_label(source, stored, read.day)
-            for source, stored in read.providers
-        ],
         "snow_notice": new_snow_notice(sum(c.new_snow_today for c in read.countries)),
         "countries": countries,
     }
