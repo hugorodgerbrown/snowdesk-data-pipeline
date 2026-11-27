@@ -128,6 +128,19 @@ class FavouriteQuerySet(models.QuerySet["Favourite"]):
         """
         return self.alertable().filter(alerts=True)
 
+    def powder_pins(self) -> "FavouriteQuerySet":
+        """Return the dropped pins that earn powder alerts (SNOW-1575).
+
+        A dropped pin earns no bulletin alert, but forecast snow is about a
+        spot, so its alert switch is read for the powder alert. It is read
+        at its nearest forecast point, region or none.
+
+        Returns:
+            Filtered queryset: dropped pins with ``alerts`` on.
+
+        """
+        return self.dropped_pins().filter(alerts=True)
+
 
 # ---------------------------------------------------------------------------
 # Favourite
@@ -216,8 +229,9 @@ class Favourite(BaseModel):
     alerts = models.BooleanField(
         default=True,
         help_text=(
-            "Whether this place earns bulletin alerts (SNOW-939). Only read "
-            "for region pins and saved resorts; a dropped pin never alerts."
+            "Whether this place earns alerts (SNOW-939). Region pins and "
+            "saved resorts earn bulletin and powder alerts; a dropped pin "
+            "earns powder alerts only (SNOW-1575)."
         ),
     )
 

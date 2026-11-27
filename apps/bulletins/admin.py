@@ -33,6 +33,8 @@ from apps.bulletins.models import (
     BulletinShare,
     BulletinShareClick,
     PipelineRun,
+    PowderAlert,
+    PowderSendDay,
     RegionBulletin,
     RegionDayRating,
 )
@@ -720,3 +722,37 @@ class BulletinAlertAdmin(admin.ModelAdmin):
         "push_expires_at",
     )
     ordering = ("-created_at",)
+
+
+@admin.register(PowderAlert)
+class PowderAlertAdmin(admin.ModelAdmin):
+    """Admin view for PowderAlert, the powder alert's send log (SNOW-1575)."""
+
+    list_display = (
+        "account",
+        "location",
+        "onset_at",
+        "total_cm",
+        "outcome",
+        "sent_push",
+        "sent_email",
+        "updated_at",
+    )
+    list_filter = ("outcome", "sent_push", "sent_email")
+    search_fields = ("account__user__email", "location__name", "title")
+    raw_id_fields = ("account", "location", "send_day")
+    readonly_fields = ("uuid", "created_at", "updated_at")
+    ordering = ("-created_at",)
+
+
+@admin.register(PowderSendDay)
+class PowderSendDayAdmin(admin.ModelAdmin):
+    """Admin view for PowderSendDay, one powder message a day (SNOW-1575)."""
+
+    list_display = ("account", "day", "delivered", "created_at")
+    list_filter = ("delivered", "day")
+    date_hierarchy = "day"
+    search_fields = ("account__user__email",)
+    raw_id_fields = ("account",)
+    readonly_fields = ("uuid", "created_at", "updated_at")
+    ordering = ("-day",)

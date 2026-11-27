@@ -17,8 +17,8 @@ from django.db.utils import IntegrityError
 from django.utils import timezone
 
 from apps.weather.exceptions import ImmutableWeatherRowError
-from apps.weather.models import Weather
-from tests.factories import LocationFactory, WeatherFactory
+from apps.weather.models import SnowOutlook, Weather
+from tests.factories import LocationFactory, SnowOutlookFactory, WeatherFactory
 
 
 @pytest.mark.django_db
@@ -176,3 +176,41 @@ class TestWeatherImmutabilityBackstop:
         weather.refresh_from_db()
         assert weather.weather_code == 71
         assert weather.is_immutable is False
+
+
+@pytest.mark.django_db
+class TestSnowOutlookModel:
+    """The model kit for SnowOutlook (SNOW-1575)."""
+
+    def test_to_string(self) -> None:
+        """__str__ delegates to to_string, which names the total."""
+        outlook = SnowOutlookFactory.create(total_48h_cm=32.5)
+        assert str(outlook) == outlook.to_string()
+        assert "32.5 cm" in str(outlook)
+
+    def test_to_string_without_a_total(self) -> None:
+        """An all-null window reads as a dash."""
+        outlook = SnowOutlookFactory.create(total_48h_cm=None, onset_at=None)
+        assert "- cm" in str(outlook)
+
+    def test_latest_two_newest_first(self) -> None:
+        """latest_two_by_location keeps each location's two newest fetches."""
+        location = LocationFactory.create()
+        now = timezone.now()
+        old, middle, new = (
+            SnowOutlookFactory.create(
+                location=location, fetched_at=now - datetime.timedelta(hours=h)
+            )
+            for h in (12, 6, 0)
+        )
+        other = SnowOutlookFactory.create(fetched_at=now + datetime.timedelta(hours=1))
+        assert SnowOutlook.objects.latest_two_by_location(
+            [location.pk, other.location_id]
+        ) == {location.pk: [new, middle], other.location_id: [other]}
+        assert list(SnowOutlook.objects.for_location(location.pk)) == [new, middle, old]
+
+    def test_default_ordering(self) -> None:
+        """Newest row first."""
+        first = SnowOutlookFactory.create()
+        second = SnowOutlookFactory.create()
+        assert list(SnowOutlook.objects.all()) == [second, first]

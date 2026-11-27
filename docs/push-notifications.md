@@ -156,6 +156,8 @@ A bulletin alert's delivery is set by what it says (SNOW-1495),
 | Any place for a day with a saved trip | `high` |
 | Tomorrow's bulletin, or today's with the danger held or lower | `normal` |
 | Every place a season start (bulletins started or resumed) | `low` |
+| A powder place (new snow about to fall, SNOW-1575) on a saved trip's day | `high` |
+| Any other powder place | `normal` |
 
 - **Rows are read top down.** A `high` row wins over `low`, so a season
   start on a trip day, or today with the danger up, still wakes the phone.
@@ -167,6 +169,11 @@ A bulletin alert's delivery is set by what it says (SNOW-1495),
 - **Topic** is `alert-<YYYYMMDD>` of the latest day the message is for, or
   `season` when every place is a season start: a newer alert for the same
   day replaces one the phone has not collected yet.
+- **Powder** (SNOW-1575). A message of snow alone is held until the snow
+  starts (the latest onset, within the same bounds) and takes the topic
+  `snow-<YYYYMMDD>` of its snow day, so it never replaces a waiting
+  bulletin alert. Snow joining a bulletin alert keeps that alert's topic
+  and is held until the later of its bulletins' end and the onset.
 - **Stored.** `deliver` writes `push_urgency` and `push_expires_at` on every
   row of the message and passes only primitives to `_worker_deliver_alert`
   (`Delivery.to_task` / `from_task`; a task queued before SNOW-1495 goes at

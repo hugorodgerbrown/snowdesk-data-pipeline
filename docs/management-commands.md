@@ -827,9 +827,12 @@ SNOW-1491: only the accounts something changed for since the last
 committed run that evaluated are walked, and with none the run is skipped;
 `--full` walks every alerting account. Outside the night hold, `--commit`
 also enqueues every retired-device email still owed (SNOW-1494, tallied
-`retired_notices_enqueued`, zero on a dry run). Tallies `held` (1 inside
-the night hold), `gated` (1 when skipped), `accounts`, `messages`,
-`pushes`, `emails`, `failed`; any failure exits non-zero. Rules:
+`retired_notices_enqueued`, zero on a dry run). Since SNOW-1575 the same
+run sends powder alerts (new snow about to fall at a saved place), joined
+to the account's one message. Tallies `held` (1 inside the night hold),
+`gated` (1 when skipped), `accounts`, `messages`, `powder_messages` (the
+messages carrying snow), `pushes`, `emails`, `failed`; any failure exits
+non-zero. Rules:
 [`alerts.md`](alerts.md).
 
 ```bash

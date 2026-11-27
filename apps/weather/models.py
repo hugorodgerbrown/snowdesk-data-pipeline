@@ -1,10 +1,15 @@
 """
 apps/weather/models.py — Database models for the weather application.
 
-Defines the one model the Open-Meteo domain needs:
+Defines the two models the Open-Meteo domain needs:
 
 * ``Weather`` — what is known about one ``Location`` on one day. One row
   per ``(location, observed_on)``, never rewritten once that day is past.
+* ``SnowOutlook`` — what one live fetch said about the next 48 hours of
+  snow at one ``Location`` (SNOW-1575). One row per location per fetch,
+  kept for ``OUTLOOK_RETENTION``, so the powder alert can ask whether two
+  forecast updates in a row agree: ``Weather`` is refined in place and
+  keeps only the latest.
 
 **One row per day, created ahead and refined** (SNOW-1337). Each fetch
 covers today and the six days after it and writes one row for each: a day's
@@ -45,6 +50,7 @@ from apps.core.models import BaseModel
 from apps.weather.exceptions import ImmutableWeatherRowError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from datetime import date
 
 logger = logging.getLogger(__name__)
@@ -370,3 +376,110 @@ class Weather(BaseModel):
                     f"known on its day; write today's row instead."
                 )
         super().save(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# SnowOutlook (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+class SnowOutlookQuerySet(models.QuerySet["SnowOutlook"]):
+    """Custom queryset for SnowOutlook."""
+
+    def for_location(self, location_id: int) -> "SnowOutlookQuerySet":
+        """Return one location's outlooks, newest fetch first.
+
+        Args:
+            location_id: The ``locations.Location`` primary key.
+
+        Returns:
+            Filtered queryset, ordered by ``-fetched_at``.
+
+        """
+        return self.filter(location_id=location_id).order_by("-fetched_at", "-id")
+
+    def latest_two_by_location(
+        self, location_ids: "Iterable[int]"
+    ) -> dict[int, list["SnowOutlook"]]:
+        """Return each location's two newest outlooks, newest first, in one query.
+
+        At most ``OUTLOOK_RETENTION``'s worth of rows per location exist, so
+        reading them all and keeping two is cheap.
+
+        Args:
+            location_ids: ``locations.Location`` primary keys.
+
+        Returns:
+            ``{location pk: up to two outlooks}``; a location with none is
+            absent.
+
+        """
+        out: dict[int, list[SnowOutlook]] = {}
+        rows = self.filter(location_id__in=list(location_ids)).order_by(
+            "location_id", "-fetched_at", "-id"
+        )
+        for row in rows:
+            kept = out.setdefault(row.location_id, [])
+            if len(kept) < 2:
+                kept.append(row)
+        return out
+
+
+class SnowOutlook(BaseModel):
+    """What one live fetch said about the next 48 hours of snow at a place.
+
+    Written by ``apps.weather.services.snow_outlook.record_outlook`` at the
+    end of ``fetch_station_task``, in the fetch's own transaction. The data
+    feed writes none, so an instance fed by it never sends a powder alert.
+
+    ``total_48h_cm`` is the sum of ``hourly[].snowfall`` over the hours in
+    ``[fetched_at, fetched_at + 48 h)``, null hours counted as none; it is
+    None when every hour in the window is null. ``onset_at`` is the first
+    hour in that window with at least ``ONSET_MIN_CM``, or None.
+    """
+
+    location = models.ForeignKey(
+        "locations.Location",
+        on_delete=models.CASCADE,
+        related_name="snow_outlooks",
+        help_text="The forecast point this outlook is for.",
+    )
+    fetched_at = models.DateTimeField(
+        db_index=True,
+        help_text="The fetch instant the 48-hour window starts at.",
+    )
+    total_48h_cm = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Forecast snowfall in the 48 hours from fetched_at, in cm. Null "
+            "when no hour in the window had a figure."
+        ),
+    )
+    onset_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="The first hour in the window with 0.5 cm or more of snow.",
+    )
+
+    objects = SnowOutlookQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["location", "fetched_at"], name="snow_outlook_location"
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return ``SnowOutlook(<location pk>, <fetched_at>, <total> cm)``."""
+        total = "-" if self.total_48h_cm is None else f"{self.total_48h_cm:g}"
+        when = f"{self.fetched_at:%Y-%m-%d %H:%M}"
+        return f"SnowOutlook({self.location_id}, {when}, {total} cm)"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()

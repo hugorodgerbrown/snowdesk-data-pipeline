@@ -19,6 +19,13 @@ into the three RFC 8030 headers a push service acts on (SNOW-1495):
   waiting to be collected: ``alert-<YYYYMMDD>`` of the latest day the
   message is for, or ``season`` for a season start.
 
+**New snow** (SNOW-1575). A powder place is ``normal``, or ``high`` on a
+saved trip's day; a message of snow alone is held until the snow starts
+(the latest onset, within the same bounds) and takes the topic
+``snow-<YYYYMMDD>`` of its snow day, so it never replaces a waiting
+bulletin alert. Snow joining a bulletin alert keeps that alert's topic and
+holds it until the later of the bulletins' end and the onset.
+
 Pure: no I/O and no Django models, so ``alerts.deliver``, the resend
 command and the tests build a :class:`Delivery` the same way. Only
 primitives cross the task boundary (:meth:`Delivery.to_task` and
@@ -32,7 +39,7 @@ import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from apps.bulletins.services.alert_wording import PlaceAlert
+from apps.bulletins.services.alert_wording import PlaceAlert, SnowAlert
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +58,9 @@ MAX_TTL_SECONDS = 28 * 60 * 60
 FALLBACK_HOLD = datetime.timedelta(hours=12)
 
 SEASON_TOPIC = "season"
+
+# The topic prefix of a message carrying only new snow (SNOW-1575).
+SNOW_TOPIC_PREFIX = "snow-"
 
 
 @dataclass(frozen=True)
@@ -194,27 +204,40 @@ def _place_urgency(place: PlaceAlert, today: datetime.date) -> str:
 
 
 def delivery_for(
-    places: Sequence[PlaceAlert], today: datetime.date, now: datetime.datetime
+    places: Sequence[PlaceAlert],
+    today: datetime.date,
+    now: datetime.datetime,
+    snow: Sequence[SnowAlert] = (),
 ) -> Delivery:
     """
-    Return the push headers for a message about ``places``.
+    Return the push headers for a message about ``places`` and ``snow``.
 
     Args:
-        places: Every place in the message, at least one.
+        places: Every bulletin place in the message.
         today: The local send date.
         now: The time of sending, for a message none of whose places says
             when its bulletin ends.
+        snow: Every powder place in the message (SNOW-1575); a message
+            has at least one place or one of these.
 
     Returns:
-        The most urgent place's urgency, the latest ``valid_to`` as the
-        expiry, and the topic of the latest day.
+        The most urgent place's urgency, the latest ``valid_to`` or onset
+        as the expiry, and the topic of the latest bulletin day, or of the
+        snow day for a message of snow alone.
 
     """
-    urgency = highest_urgency(_place_urgency(p, today) for p in places)
-    ends = [p.valid_to for p in places if p.valid_to is not None]
-    expires_at = max(ends) if ends else now + FALLBACK_HOLD
-    topic = alert_topic(
-        (p.target_date for p in places),
-        season=all(p.kind == "season_start" for p in places),
+    urgency = highest_urgency(
+        [_place_urgency(p, today) for p in places]
+        + ["high" if s.on_trip else "normal" for s in snow]
     )
+    ends = [p.valid_to for p in places if p.valid_to is not None]
+    ends += [s.onset_at for s in snow]
+    expires_at = max(ends) if ends else now + FALLBACK_HOLD
+    if places:
+        topic = alert_topic(
+            (p.target_date for p in places),
+            season=all(p.kind == "season_start" for p in places),
+        )
+    else:
+        topic = f"{SNOW_TOPIC_PREFIX}{max(s.snow_day for s in snow):%Y%m%d}"
     return Delivery(urgency=urgency, expires_at=expires_at, topic=topic)

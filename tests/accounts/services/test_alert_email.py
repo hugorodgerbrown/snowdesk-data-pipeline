@@ -35,7 +35,12 @@ from apps.accounts.services.alert_email import (
     send_alert_email,
     unsubscribe_token,
 )
-from apps.bulletins.services.alert_wording import PlaceAlert, email_rows
+from apps.bulletins.services.alert_wording import (
+    PlaceAlert,
+    SnowAlert,
+    email_rows,
+    email_snow_rows,
+)
 from apps.bulletins.services.bulletin_change import (
     BulletinState,
     ProblemState,
@@ -381,6 +386,68 @@ class TestTheEmailNamesEachPlace:
         assert "Bulletin released at 17:00 by SLF." in message.body
         assert isinstance(message, EmailMultiAlternatives)
         assert "Open the bulletin" in html_of(message)
+
+
+def snow_rows() -> list[dict[str, Any]]:
+    """Return Zermatt's 35 cm by Monday, danger rising to 4 (SNOW-1575)."""
+    return email_snow_rows(
+        [
+            SnowAlert(
+                label="Zermatt",
+                total_cm=35.0,
+                snow_day=MONDAY,
+                onset_at=datetime.datetime(2026, 1, 18, 20, tzinfo=datetime.UTC),
+                snow_day_level=4,
+                today_level=3,
+            )
+        ]
+    )
+
+
+@pytest.mark.django_db
+class TestTheEmailCarriesNewSnow:
+    """SNOW-1575: the powder lines, with a bulletin alert or alone."""
+
+    def test_joined_to_a_bulletin_email(self) -> None:
+        """A 'New snow' heading and a line per place, in both parts."""
+        message = send_new(AccountFactory.create(), snow_rows=snow_rows())
+        html = html_of(message)
+        assert "New snow" in html
+        assert "35 cm by Monday. Danger rising to 4." in html
+        assert "icons/pwa/alert-level-4.png" in html
+        assert "Zermatt: 35 cm by Monday. Danger rising to 4." in message.body
+        assert "See Monday's bulletins" in message.body
+
+    def test_a_powder_only_email(self) -> None:
+        """No bulletin rows: the snow alone, opening the forecast."""
+        assert send_alert_email(
+            AccountFactory.create(),
+            "New snow at Zermatt",
+            "",
+            "/weather/abc/",
+            subject="New snow at Zermatt",
+            day="Monday",
+            snow_rows=snow_rows(),
+        )
+        message = mail.outbox[-1]
+        assert isinstance(message, EmailMultiAlternatives)
+        assert message.subject == "New snow at Zermatt"
+        html = html_of(message)
+        assert "Zermatt: 35 cm by Monday. Danger rising to 4." in html  # preheader
+        assert ">See the forecast</a>" in html
+        assert "bulletins" not in message.body.split("---")[0].replace(
+            "bulletin alerts", ""
+        )
+        assert "Zermatt: 35 cm by Monday. Danger rising to 4." in message.body
+        assert "See the forecast: http" in message.body
+
+    def test_respects_the_alert_email_setting(self) -> None:
+        """Email off: a powder email is not sent either."""
+        account = AccountFactory.create(alert_email=Account.AlertEmail.NEVER)
+        assert not send_alert_email(
+            account, "New snow at Zermatt", "", "/today/", snow_rows=snow_rows()
+        )
+        assert mail.outbox == []
 
 
 @pytest.mark.django_db

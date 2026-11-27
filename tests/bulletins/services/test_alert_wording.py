@@ -17,11 +17,14 @@ from apps.bulletins.services.alert_wording import (
     PlaceAlert,
     RegionAlert,
     Release,
+    SnowAlert,
     alert_message,
     aspect_summary,
+    danger_phrase,
     elevation_phrase,
     email_preheader,
     email_rows,
+    email_snow_rows,
     email_subject,
     headline,
     lead_problem_type,
@@ -31,6 +34,9 @@ from apps.bulletins.services.alert_wording import (
     provider_name,
     provider_phrase,
     release_instant,
+    snow_line,
+    snow_message,
+    snow_place_phrase,
     trend,
 )
 from apps.bulletins.services.bulletin_change import (
@@ -546,3 +552,150 @@ class TestPagePhrases:
         """Météo-France is written as it writes itself; unknowns pass through."""
         assert provider_name("METEOFRANCE") == "Météo-France"
         assert provider_name("XYZ") == "XYZ"
+
+
+# ---------------------------------------------------------------------------
+# New snow (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+def snow(
+    label: str = "Verbier",
+    cm: float = 35.0,
+    snow_day_level: int = 3,
+    today_level: int = 2,
+    in_region: bool = True,
+    on_trip: bool = False,
+    url: str = "/weather/abc/",
+) -> SnowAlert:
+    """Return a place with new snow due on Saturday (TOMORROW)."""
+    return SnowAlert(
+        label=label,
+        total_cm=cm,
+        snow_day=TOMORROW,
+        onset_at=at(20),
+        url=url,
+        on_trip=on_trip,
+        in_region=in_region,
+        snow_day_level=snow_day_level,
+        today_level=today_level,
+    )
+
+
+class TestDangerPhrase:
+    """The danger in a few words, main level only (Hugo, 2026-11-27)."""
+
+    @pytest.mark.parametrize(
+        ("snow_day", "today", "phrase"),
+        [
+            (3, 2, "Danger rising to 3"),
+            (2, 2, "Danger stays at 2"),
+            (1, 2, "Danger easing to 1"),
+            (0, 2, "Danger today: 2"),
+            (3, 0, ""),
+        ],
+    )
+    def test_phrases(self, snow_day: int, today: int, phrase: str) -> None:
+        """Rising, stays, easing, and today's level as the fallback."""
+        assert danger_phrase(snow(snow_day_level=snow_day, today_level=today)) == phrase
+
+    def test_a_sub_level_move_stays(self) -> None:
+        """2− to 2+ is one main level: it stays at 2."""
+        minus = state("moderate", "-")
+        plus = state("moderate", "+")
+        assert danger_phrase(
+            snow(snow_day_level=plus.level, today_level=minus.level)
+        ) == ("Danger stays at 2")
+
+    def test_outside_every_region_names_no_danger(self) -> None:
+        """A dropped pin outside every region leaves the phrase out."""
+        assert danger_phrase(snow(in_region=False)) == ""
+        assert snow(in_region=False).level == 0
+
+
+class TestSnowWording:
+    """The powder push and its email lines."""
+
+    def test_one_place(self) -> None:
+        """'New snow at Verbier' / '35 cm by Saturday. Danger rising to 3.'"""
+        msg = snow_message([snow()])
+        assert msg.title == "New snow at Verbier"
+        assert msg.body == "35 cm by Saturday. Danger rising to 3."
+        assert msg.url == "/weather/abc/"
+        assert msg.as_push()["level"] == 3
+        assert "issued_at" not in msg.as_push()
+
+    def test_the_fallback_level(self) -> None:
+        """With no bulletin for the snow day yet: today's level, and its icon."""
+        msg = snow_message([snow(snow_day_level=0)])
+        assert msg.body == "35 cm by Saturday. Danger today: 2."
+        assert msg.level == 2
+
+    def test_outside_every_region(self) -> None:
+        """No danger phrase and no level."""
+        msg = snow_message([snow(label="Lac de Vaux", in_region=False)])
+        assert msg.title == "New snow at Lac de Vaux"
+        assert msg.body == "35 cm by Saturday."
+        assert "level" not in msg.as_push()
+
+    def test_several_places_bundle(self) -> None:
+        """Named as bulletin places are; the body leads with the most snow."""
+        msg = snow_message(
+            [
+                snow("Zermatt", 22.0, 2, 2),
+                snow("Verbier", 41.0, 3, 2),
+                snow("Arolla", 25.0, 4, 3),
+            ]
+        )
+        assert msg.title == "New snow at Verbier, Arolla +1 more"
+        assert msg.body == "Up to 41 cm by Saturday. Danger rising to 3."
+        assert msg.url == "/today/"
+        assert msg.level == 4
+
+    def test_a_trip_is_named_first_and_once(self) -> None:
+        """A trip's place leads; a name two points share is named once."""
+        places = [
+            snow("Verbier", 40.0),
+            snow("Haute Route", 21.0, on_trip=True),
+            snow("Haute Route", 23.0, on_trip=True),
+        ]
+        assert snow_place_phrase(places) == "Haute Route, Verbier"
+
+    def test_merged_with_a_bulletin_alert(self) -> None:
+        """The snow leads the bulletin push as one short clause, before the time."""
+        msg = alert_message(
+            [place(state("moderate"), state("considerable"), releases=(SLF_17,))],
+            TODAY,
+            snow=[snow("Zermatt", 35.0, 4, 3)],
+        )
+        assert msg.title == "Saturday's avalanche bulletin"
+        assert msg.body == "35 cm at Zermatt by Saturday · Verbier · SLF, 17:00"
+        assert msg.body_lead == "35 cm at Zermatt by Saturday · Verbier · SLF"
+        assert msg.level == 4
+        assert msg.email_snow_rows == (
+            {
+                "label": "Zermatt",
+                "line": "35 cm by Saturday. Danger rising to 4.",
+                "level": 4,
+            },
+        )
+
+    def test_merged_with_several_snow_places(self) -> None:
+        """Several snow places: the most snow, unnamed."""
+        msg = alert_message(
+            [place(state("moderate"), state("considerable"), releases=(SLF_17,))],
+            TODAY,
+            snow=[snow("Zermatt", 35.0), snow("Arolla", 22.0)],
+        )
+        assert msg.body == "Up to 35 cm by Saturday · Verbier · SLF, 17:00"
+
+    def test_email_lines_in_order(self) -> None:
+        """One line per place, trip first, then the most snow."""
+        rows = email_snow_rows([snow("A", 20.0), snow("B", 30.0)])
+        assert [r["label"] for r in rows] == ["B", "A"]
+        assert rows[1]["line"] == snow_line(snow("A", 20.0))
+
+    def test_no_places_and_no_snow(self) -> None:
+        """A message needs something to say."""
+        with pytest.raises(ValueError, match="at least one place"):
+            alert_message([], TODAY, snow=[])

@@ -27,10 +27,12 @@ from tests.factories import (
     AccountFactory,
     BulletinFactory,
     FavouriteFactory,
+    LocationFactory,
     MicroRegionFactory,
     PushSubscriptionFactory,
     RegionBulletinFactory,
     RegionDayRatingFactory,
+    SnowOutlookFactory,
 )
 
 COMMAND = "apps.bulletins.management.commands.send_bulletin_alerts"
@@ -209,6 +211,7 @@ def test_nothing_changed_is_skipped(followers: list[Account]) -> None:
         "gated": 1,
         "accounts": 0,
         "messages": 0,
+        "powder_messages": 0,
         "pushes": 0,
         "emails": 0,
         "failed": 0,
@@ -224,7 +227,9 @@ def test_skipped_run_query_count_is_flat(
         for i in range(n):
             make_follower(f"Region {i}")
     run_at(EVENING, "--commit")
-    with django_assert_max_num_queries(8):
+    # Nine: the eight of SNOW-1491's gate and one for new snow outlooks
+    # (SNOW-1575), which with none adds nothing more.
+    with django_assert_max_num_queries(9):
         tally = run_at(LATER, "--commit")
     assert tally["gated"] == 1
 
@@ -313,3 +318,68 @@ def test_gated_messages_equal_full_messages(followers: list[Account]) -> None:
     gated, full = sent(), sent("--full")
     assert gated == full
     assert {pk for pk, _title, _body in gated} == {followers[0].pk, newcomer.pk}
+
+
+# ---------------------------------------------------------------------------
+# Powder alerts (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+def snowfall_at(
+    account: Account,
+    cm: float = 30.0,
+    newest: datetime.datetime = EVENING - datetime.timedelta(hours=1),
+) -> None:
+    """Forecast ``cm`` at the account's pinned region, in two agreeing updates.
+
+    The newest is fetched at ``newest``, the other six hours before; the
+    snow starts five hours after ``newest``.
+    """
+    region = account.user.favourites.get().region
+    assert region is not None
+    region.centroid_location = LocationFactory.create()
+    region.save(update_fields=["centroid_location"])
+    for hours in (6, 0):
+        fetched = newest - datetime.timedelta(hours=hours)
+        with freeze_time(fetched):
+            SnowOutlookFactory.create(
+                location=region.centroid_location,
+                fetched_at=fetched,
+                total_48h_cm=cm,
+                onset_at=newest + datetime.timedelta(hours=5),
+            )
+
+
+def test_powder_messages_are_tallied(followers: list[Account]) -> None:
+    """A message carrying snow counts once in messages and in powder_messages."""
+    snowfall_at(followers[0])
+    tally = run_at(EVENING, "--commit")
+    assert (tally["messages"], tally["powder_messages"]) == (3, 1)
+    # Merged into the bulletin alert: one email, not two.
+    assert len([m for m in mail.outbox if m.to == [followers[0].user.email]]) == 1
+
+
+def test_a_powder_only_title_is_not_printed(db: Any) -> None:
+    """A powder-only title names the place: the output says "New snow"."""
+    account = AccountFactory.create(
+        notify_when=Account.NotifyWhen.NEW_BULLETIN,
+        alerts_enabled_at=EVENING - datetime.timedelta(days=3),
+    )
+    region = MicroRegionFactory.create(name="Saas")
+    FavouriteFactory.create(user=account.user, region=region, region_pin=True)
+    snowfall_at(account)
+    out = StringIO()
+    with freeze_time(EVENING):
+        call_command("send_bulletin_alerts", stdout=out)
+    assert "    New snow\n" in out.getvalue()
+    assert "Saas" not in out.getvalue()
+    tally = CommandRun.objects.latest("id").counts
+    assert (tally["messages"], tally["powder_messages"]) == (1, 1)
+
+
+def test_a_gated_run_opens_for_a_new_outlook(followers: list[Account]) -> None:
+    """A new outlook at a place's forecast point reopens the gate for it."""
+    run_at(EVENING, "--commit")
+    snowfall_at(followers[1], newest=LATER - datetime.timedelta(minutes=10))
+    tally = run_at(LATER, "--commit")
+    assert (tally["accounts"], tally["gated"]) == (1, 0)

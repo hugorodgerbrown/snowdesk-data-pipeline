@@ -22,6 +22,11 @@ changed bulletin in one of their places, an alert to retry, a place saved
 or changed, alerts turned on. With none it is skipped (tallied ``gated``).
 With no such run yet, or ``--full``, every alerting account is evaluated.
 
+**Powder alerts** (SNOW-1575). The same run tells an account when 20 cm or
+more of new snow is about to fall at one of its places; the snow joins
+the account's one message, or is a message of its own. Tallied
+``powder_messages``: the messages, sent or that would be, carrying snow.
+
 Read-only by default: it reports what each account would be sent. Pass
 ``--commit`` to send and write the send log.
 
@@ -110,7 +115,14 @@ class Command(RegisteredCommand):
 
     def _tally_zeros(self) -> None:
         """Tally every count of a run that evaluated nothing as zero."""
-        for name in ("accounts", "messages", "pushes", "emails", "failed"):
+        for name in (
+            "accounts",
+            "messages",
+            "powder_messages",
+            "pushes",
+            "emails",
+            "failed",
+        ):
             self.tally(name, 0)
 
     def _hold(self, verbosity: int) -> None:
@@ -172,7 +184,7 @@ class Command(RegisteredCommand):
 
     def _alert_one(
         self, account: Account, now: datetime.datetime, commit: bool, verbosity: int
-    ) -> tuple[int, int, int]:
+    ) -> tuple[int, int, int, int]:
         """Evaluate one account and, with ``commit``, deliver its message.
 
         Args:
@@ -182,19 +194,26 @@ class Command(RegisteredCommand):
             verbosity: The command's verbosity.
 
         Returns:
-            ``(messages, pushes, emails)`` for this account.
+            ``(messages, powder messages, pushes, emails)`` for this account.
 
         """
         run = evaluate_account(account, now)
         # The title only: since SNOW-1550 the push body names the account's
         # places, and this output lands in the command register, which
-        # never shows personal data by default (Hugo, 2026-11-12).
+        # never shows personal data by default (Hugo, 2026-11-12). A
+        # powder-only title names places too (SNOW-1575), so it is not
+        # printed.
         if run.message is not None and verbosity:
-            self.stdout.write(f"    {run.message.title}")
+            title = run.message.title if run.message.places else "New snow"
+            self.stdout.write(f"    {title}")
+        if commit:
+            deliver(run)
+        message = run.message
+        sent = int(message is not None)
+        powder = int(message is not None and bool(message.snow))
         if not commit:
-            return int(run.message is not None), 0, 0
-        deliver(run)
-        return int(run.message is not None), run.push_count, int(run.emailed)
+            return sent, powder, 0, 0
+        return sent, powder, run.push_count, int(run.emailed)
 
     def handle(self, *args: Any, **options: Any) -> None:
         """Execute the command.
@@ -227,7 +246,7 @@ class Command(RegisteredCommand):
         if queryset is None:
             return
 
-        accounts = messages = pushes = emails = failed = 0
+        accounts = messages = powder = pushes = emails = failed = 0
         for account in iterate_rows(
             self,
             queryset,
@@ -236,12 +255,15 @@ class Command(RegisteredCommand):
         ):
             accounts += 1
             try:
-                sent, pushed, emailed = self._alert_one(account, now, commit, verbosity)
+                sent, snowed, pushed, emailed = self._alert_one(
+                    account, now, commit, verbosity
+                )
             except Exception:
                 logger.exception("Bulletin alerts failed for account %s", account.pk)
                 failed += 1
                 continue
             messages += sent
+            powder += snowed
             pushes += pushed
             emails += emailed
 
@@ -249,6 +271,7 @@ class Command(RegisteredCommand):
         self.tally("gated", 0)
         self.tally("accounts", accounts)
         self.tally("messages", messages)
+        self.tally("powder_messages", powder)
         self.tally("pushes", pushes)
         self.tally("emails", emails)
         self.tally("failed", failed)
