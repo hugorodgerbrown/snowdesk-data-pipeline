@@ -25,7 +25,7 @@ from django.test import Client
 from django.urls import reverse
 from waffle.testutils import override_flag
 
-from tests.factories import RouteShareFactory, UserFactory
+from tests.factories import UserFactory
 
 #: The map partial the card is rendered from.
 EMBED_TEMPLATE = "apps/map/templates/public/partials/_map_embed.html"
@@ -479,20 +479,17 @@ class TestHelpMenuPanelsDemo:
         assert 'id="map-explainer-link"' not in content
         assert "Show me around again" not in self._menu(content)
 
-    def test_show_me_the_panels_follows_help_mode_once_there_is_a_panel_to_show(
-        self,
-    ) -> None:
-        """It asks for the demo card, second, once an example route is set."""
-        RouteShareFactory.create(example=True)
+    def test_where_to_start_follows_help_mode(self) -> None:
+        """SNOW-1573: "Where to start" reopens the first-visit card, second.
+
+        The card always has Find my resort, so the row is never left out.
+        """
         menu = self._menu(_map())
-        assert "Show me the panels" in menu
+        assert "Where to start" in menu
+        assert "Show me the panels" not in menu
         assert menu.index('data-help-menu="help-mode"') < menu.index(
             'data-help-menu="welcome"'
         )
-
-    def test_show_me_the_panels_is_left_out_with_nothing_to_show(self) -> None:
-        """No sample resort and no example route: the card would be empty."""
-        assert "Show me the panels" not in self._menu(_map())
 
 
 @pytest.mark.django_db

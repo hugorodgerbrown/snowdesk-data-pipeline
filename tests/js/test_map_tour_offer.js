@@ -1,14 +1,15 @@
 /*
  * tests/js/test_map_tour_offer.js — Vitest unit tests for
- * static/js/map_tour_offer.js: a first visit's landing on help mode, and
- * the panels demo the "?" menu opens (SNOW-1117, SNOW-1230; reworked
- * 18 Nov 2026).
+ * static/js/map_tour_offer.js: "What's the plan?", the card a first visit
+ * opens on and the "?" menu reopens (SNOW-1573; before it SNOW-1117,
+ * SNOW-1230 and the 18 Nov 2026 help-mode landing).
  *
  * The landing cases pin what keeps it from being an interruption: nothing
  * at first paint, a wait for the map to settle, once per device, never on a
- * deep link or over a screen something else already holds. The demo cases
- * pin that each row turns help mode on before it opens its sample panel,
- * so help mode's guide numbers that panel.
+ * deep link or over a screen something else already holds. The card cases
+ * pin each row's hand-off: Check the danger turns help mode on before it
+ * opens the sample region, so help mode's guide numbers it; Find my resort
+ * starts the resort walkthrough; Just show me the map starts nothing.
  *
  * Help mode itself is stood in for: a listener on
  * 'snowdesk:map-help-mode-requested' sets <html data-map-help-mode>, as
@@ -32,10 +33,10 @@ function buildFixture({ popular = true } = {}) {
     <div id="map">
       <div id="map-tour-offer" hidden>
         <div class="map-tour-offer-card">
-          <button id="map-tour-offer-close" type="button">×</button>
-          <button id="map-tour-offer-region" type="button">A region</button>
-          <button id="map-tour-offer-resort" type="button">A resort</button>
-          <a id="map-tour-offer-example" href="#example">A route</a>
+          <button id="map-tour-offer-region" type="button">Check the danger</button>
+          <button id="map-tour-offer-resort" type="button">Find my resort</button>
+          <a id="map-tour-offer-example" href="#example">Plan a tour</a>
+          <button id="map-tour-offer-close" type="button">Just show me the map</button>
         </div>
       </div>
       <div id="map-help-overlay" hidden></div>
@@ -51,6 +52,7 @@ const WATCHED = [
   'snowdesk:map-help-mode-requested',
   'snowdesk:region-open',
   'snowdesk:resort-open',
+  'snowdesk:resort-guide-requested',
 ];
 const enterHelpMode = () => document.documentElement.setAttribute('data-map-help-mode', '');
 
@@ -68,7 +70,8 @@ async function loadModules() {
 
 const offer = () => document.getElementById('map-tour-offer');
 const isShown = () => !offer().hasAttribute('hidden');
-const landed = () => sent.filter((e) => e.type === 'snowdesk:map-help-mode-requested').length;
+/** Whether this visit landed: the card shown by itself, recorded. */
+const landed = () => (isShown() ? 1 : 0);
 const ratingsLoaded = () => document.dispatchEvent(
   new CustomEvent('snowdesk:country-ratings-loaded'),
 );
@@ -99,7 +102,7 @@ afterEach(() => {
   delete window.pwaTelemetry;
 });
 
-describe('a first visit lands on help mode', () => {
+describe('a first visit lands on "What\'s the plan?"', () => {
   it('does nothing at first paint', async () => {
     await loadModules();
 
@@ -117,12 +120,13 @@ describe('a first visit lands on help mode', () => {
     expect(landed()).toBe(1);
   });
 
-  it('never shows the demo card by itself', async () => {
+  it('shows the card, not help mode', async () => {
     await loadModules();
     vi.advanceTimersByTime(RATINGS_WAIT_MS + SETTLE_MS);
 
-    expect(landed()).toBe(1);
-    expect(isShown()).toBe(false);
+    expect(isShown()).toBe(true);
+    expect(sent).toEqual([]);
+    expect(document.documentElement.hasAttribute('data-map-help-mode')).toBe(false);
   });
 
   it('records the landing, so the next visit does not land again', async () => {
@@ -237,7 +241,7 @@ describe('a first visit lands on help mode', () => {
   });
 });
 
-describe('the panels demo', () => {
+describe('the card\'s rows', () => {
   async function openDemo() {
     localStorage.setItem(OFFER_KEY, 'dismissed');
     await loadModules();
@@ -249,7 +253,7 @@ describe('the panels demo', () => {
     await openDemo();
   });
 
-  it('"A region" turns help mode on, then opens the sample resort\'s region', async () => {
+  it('"Check the danger" turns help mode on, then opens the sample resort\'s region', async () => {
     await openDemo();
 
     document.getElementById('map-tour-offer-region').click();
@@ -261,16 +265,22 @@ describe('the panels demo', () => {
     ]);
   });
 
-  it('"A resort" turns help mode on, then opens the sample resort', async () => {
+  it('"Find my resort" starts the resort walkthrough, and nothing else', async () => {
     await openDemo();
 
     document.getElementById('map-tour-offer-resort').click();
 
     expect(isShown()).toBe(false);
-    expect(sent).toEqual([
-      { type: 'snowdesk:map-help-mode-requested', detail: null },
-      { type: 'snowdesk:resort-open', detail: { slug: 'verbier' } },
-    ]);
+    expect(sent).toEqual([{ type: 'snowdesk:resort-guide-requested', detail: null }]);
+  });
+
+  it('"Find my resort" needs no sample resort', async () => {
+    buildFixture({ popular: false });
+    await openDemo();
+
+    document.getElementById('map-tour-offer-resort').click();
+
+    expect(sent).toEqual([{ type: 'snowdesk:resort-guide-requested', detail: null }]);
   });
 
   it('out of season, moves to the guide\'s day first and back when help mode ends', async () => {
@@ -302,7 +312,7 @@ describe('the panels demo', () => {
     document.addEventListener('snowdesk:scrub-to', onScrub);
     try {
       await openDemo();
-      document.getElementById('map-tour-offer-resort').click();
+      document.getElementById('map-tour-offer-region').click();
       document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
       expect(onScrub).not.toHaveBeenCalled();
     } finally {
@@ -320,7 +330,7 @@ describe('the panels demo', () => {
     expect(sent).toEqual([]);
   });
 
-  it('"A route" lets its link go', async () => {
+  it('"Plan a tour" lets its link go', async () => {
     await openDemo();
     const link = document.getElementById('map-tour-offer-example');
     let prevented = null;
@@ -352,7 +362,7 @@ describe('the panels demo', () => {
     expect(emit).toHaveBeenCalledWith('map.welcome.chosen', { choice });
   });
 
-  it('the × and Escape close it and start nothing', async () => {
+  it('"Just show me the map" and Escape close it and start nothing', async () => {
     await openDemo();
     document.getElementById('map-tour-offer-close').click();
     expect(isShown()).toBe(false);
@@ -373,19 +383,45 @@ describe('the panels demo', () => {
 });
 
 describe('the settled signal (SNOW-1513)', () => {
-  it('is not set while the landing is pending, or while help mode is on', async () => {
+  /** Land: the colours, the settle wait, and the card. */
+  async function land() {
+    await loadModules();
+    ratingsLoaded();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(isShown()).toBe(true);
+  }
+
+  it('is not set while the landing is pending, or while the card is up', async () => {
     await loadModules();
     expect(settled()).toBe(false);
     ratingsLoaded();
     vi.advanceTimersByTime(SETTLE_MS);
-    expect(landed()).toBe(1);
+    expect(isShown()).toBe(true);
     expect(settled()).toBe(false);
   });
 
-  it('is set once help mode ends', async () => {
-    await loadModules();
-    ratingsLoaded();
-    vi.advanceTimersByTime(SETTLE_MS);
+  it('is set when "Just show me the map" closes the card', async () => {
+    await land();
+    document.getElementById('map-tour-offer-close').click();
+    expect(settled()).toBe(true);
+  });
+
+  it('is set when Escape closes the card', async () => {
+    await land();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(settled()).toBe(true);
+  });
+
+  it('is set when another overlay closes the card', async () => {
+    await land();
+    window.pwaMapOverlays.opening('basemap-menu');
+    expect(settled()).toBe(true);
+  });
+
+  it('after "Check the danger", waits for help mode to end', async () => {
+    await land();
+    document.getElementById('map-tour-offer-region').click();
+    expect(settled()).toBe(false);
 
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
     vi.advanceTimersByTime(0);
@@ -393,10 +429,9 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('waits for the tour that help mode\'s "Tour" opens to close', async () => {
-    await loadModules();
-    ratingsLoaded();
-    vi.advanceTimersByTime(SETTLE_MS);
+  it('after "Check the danger", waits for the tour help mode\'s "Tour" opens to close', async () => {
+    await land();
+    document.getElementById('map-tour-offer-region').click();
     const tour = document.getElementById('map-help-overlay');
 
     // "Tour": help mode ends, then the tour opens in the same tick.
@@ -410,11 +445,84 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('is set at once when the page has no help mode to wait for', async () => {
+  it('after "Check the danger", is set at once when the page has no help mode', async () => {
     document.removeEventListener('snowdesk:map-help-mode-requested', enterHelpMode);
-    await loadModules();
-    vi.advanceTimersByTime(RATINGS_WAIT_MS + SETTLE_MS);
+    await land();
+    document.getElementById('map-tour-offer-region').click();
+    expect(settled()).toBe(true);
+  });
 
+  it('after "Find my resort", waits for the walkthrough to end', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-resort-guide" hidden></div>');
+    await land();
+    document.getElementById('map-tour-offer-resort').click();
+    expect(settled()).toBe(false);
+
+    document.dispatchEvent(new CustomEvent('snowdesk:resort-guide-ended'));
+    expect(settled()).toBe(true);
+  });
+
+  it('after "Find my resort", is set at once when the page has no walkthrough', async () => {
+    await land();
+    document.getElementById('map-tour-offer-resort').click();
+    expect(settled()).toBe(true);
+  });
+
+  it('is not touched by the card the "?" menu opens later', async () => {
+    localStorage.setItem(OFFER_KEY, 'dismissed');
+    await loadModules();
+    document.documentElement.removeAttribute('data-map-welcome-settled');
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    document.getElementById('map-tour-offer-close').click();
+    expect(settled()).toBe(false);
+  });
+
+  it('on the example walkthrough\'s page, waits for the walkthrough to end', async () => {
+    history.replaceState(null, '', '/map/?route_share=abc&example=1&d=2026-02-01');
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-example-guide" hidden></div>');
+    await loadModules();
+    expect(settled()).toBe(false);
+
+    document.dispatchEvent(new CustomEvent('snowdesk:example-guide-ended'));
+    expect(settled()).toBe(true);
+  });
+
+  it('does not wait for a walkthrough that never ends', async () => {
+    history.replaceState(null, '', '/map/?route_share=abc&example=1');
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-example-guide" hidden></div>');
+    await loadModules();
+    vi.advanceTimersByTime(5 * 60 * 1000 - 1);
+    expect(settled()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(settled()).toBe(true);
+  });
+
+  it('a "Plan a tour" opened in another tab settles this one', async () => {
+    await land();
+    const link = document.getElementById('map-tour-offer-example');
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    expect(settled()).toBe(true);
+  });
+
+  it('a plain "Plan a tour" click leaves settling to the example\'s page', async () => {
+    await land();
+    const link = document.getElementById('map-tour-offer-example');
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.click();
+    expect(settled()).toBe(false);
+  });
+
+  it('on the example walkthrough\'s page with no walkthrough, is set at once', async () => {
+    history.replaceState(null, '', '/map/?route_share=abc&example=1');
+    await loadModules();
+    expect(settled()).toBe(true);
+  });
+
+  it('on any other deep link, is set at once', async () => {
+    history.replaceState(null, '', '/map/?route_share=abc');
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-example-guide" hidden></div>');
+    await loadModules();
     expect(settled()).toBe(true);
   });
 

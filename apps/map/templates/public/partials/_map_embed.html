@@ -40,11 +40,10 @@ Context expected from the including template:
 Optional context:
   show_tour_offer     — bool (default False): when True, renders the
                         "?" menu, the walkthroughs and the hidden
-                        #map-tour-offer card, the panels demo that menu
-                        opens. static/js/map_tour_offer.js also lands a
-                        first visit on help mode, once per device, after
-                        the map settles (18 Nov 2026; until then it showed
-                        that card, SNOW-1117).
+                        #map-tour-offer card, "What's the plan?", which
+                        static/js/map_tour_offer.js shows a first visit
+                        once per device, after the map settles, and the
+                        menu's "Where to start" reopens (SNOW-1573).
   terrain_filter_eligible — bool: also renders the hidden
                         #map-slopes-notice card (SNOW-1378), which
                         static/js/map_slopes_notice.js shows once per device
@@ -53,11 +52,11 @@ Optional context:
   map_help_autostart  — bool (default True): when False, #map-help-overlay
                         carries data-map-help-no-autostart and
                         static/js/map_help.js's first-load auto-start is
-                        skipped — the tour then only opens on request: the
-                        "?" roundel, or #map-tour-offer's "Start the tour".
-                        map.html passes False: the offer asks first, after
-                        the map has settled, rather than the tour starting
-                        itself over a map the visitor has not seen yet.
+                        skipped — the tour then only opens on request:
+                        help mode's "Tour", from the "?" menu. map.html
+                        passes False: a first visit is asked what it came
+                        to do, after the map has settled, rather than the
+                        tour starting itself over a map not yet seen.
 {% endcomment %}
 {# SNOW-188: Hidden SVG sprite for country flags shown in the search   #}
 {# result badge. Extracted to a shared include (SNOW-162) so the      #}
@@ -2160,17 +2159,18 @@ Optional context:
         </div>
     </div>
     {% if show_tour_offer %}
-        {# The panels demo (18 Nov 2026), opened only by the "?" menu's     #}
-        {# "Show me the panels". Until then this was the "Explore Snowdesk" #}
-        {# card a first visit landed on (SNOW-1117, SNOW-1230); a first     #}
-        {# visit lands on help mode now. Each row opens one sample panel   #}
-        {# with help mode's numbered guide over it: the first popular      #}
-        {# resort's region and the resort itself (resort_guide_popular),   #}
-        {# and the example route's walkthrough while one is set            #}
-        {# (example_route_url). static/js/map_tour_offer.js runs it.       #}
-        {# Rendered HIDDEN; role="region" rather than dialog: it is not    #}
-        {# modal and the map stays usable around it. The ids are           #}
-        {# SNOW-1117's, kept so nothing that reads them moves.             #}
+        {# "What's the plan?" (SNOW-1573): the card a first visit opens on,  #}
+        {# and the "?" menu's "Where to start". Each row hands off to a      #}
+        {# guide that already exists: the danger row turns help mode on and  #}
+        {# opens the first popular resort's region (resort_guide_popular),  #}
+        {# the resort row starts the "Find a resort" walkthrough, and the    #}
+        {# tour row is the example route's walkthrough while one is set      #}
+        {# (example_route_url). "Just show me the map" closes it.            #}
+        {# static/js/map_tour_offer.js runs it; why it replaced the help-    #}
+        {# mode landing: docs/decisions/a-first-visit-asks-whats-the-plan.md. #}
+        {# Rendered HIDDEN; role="region" rather than dialog: it is not      #}
+        {# modal and the map stays usable around it. The ids are SNOW-1117's, #}
+        {# kept so nothing that reads them moves.                            #}
         <div
             id="map-tour-offer"
             class="map-tour-offer"
@@ -2179,29 +2179,7 @@ Optional context:
             hidden
         >
             <div class="map-tour-offer-card">
-                <button
-                    id="map-tour-offer-close"
-                    type="button"
-                    class="map-tour-offer-close"
-                    aria-label='{% trans "Dismiss" %}'
-                >
-                    <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-                    </svg>
-                </button>
-                <h2 class="map-tour-offer-title" id="map-tour-offer-title">{% trans "What the panels show" %}</h2>
-                <p class="map-tour-offer-body">{% trans "Open a sample panel to see each part of it explained." %}</p>
+                <h2 class="map-tour-offer-title" id="map-tour-offer-title">{% trans "What’s the plan?" %}</h2>
                 <ul class="map-tour-offer-options">
                     {% if resort_guide_popular %}
                         <li>
@@ -2211,28 +2189,28 @@ Optional context:
                                     aria-hidden="true"
                                 >{% include "includes/_icon_danger.html" with size=20 %}</span>
                                 <span class="map-tour-offer-option-text">
-                                    <span class="map-tour-offer-option-title">{% trans "A region" %}</span>
+                                    <span class="map-tour-offer-option-title">{% trans "Check the danger" %}</span>
                                     <span
                                         class="map-tour-offer-option-sub"
-                                    >{% trans "Its avalanche bulletin: the danger level and each problem." %}</span>
-                                </span>
-                            </button>
-                        </li>
-                        <li>
-                            <button id="map-tour-offer-resort" type="button" class="map-tour-offer-option">
-                                <span
-                                    class="map-tour-offer-option-icon"
-                                    aria-hidden="true"
-                                >{% include "includes/_icon_resort.html" with size=20 %}</span>
-                                <span class="map-tour-offer-option-text">
-                                    <span class="map-tour-offer-option-title">{% trans "A resort" %}</span>
-                                    <span
-                                        class="map-tour-offer-option-sub"
-                                    >{% trans "Its region's danger and the weather." %}</span>
+                                    >{% trans "Today’s bulletin for any region" %}</span>
                                 </span>
                             </button>
                         </li>
                     {% endif %}
+                    <li>
+                        <button id="map-tour-offer-resort" type="button" class="map-tour-offer-option">
+                            <span
+                                class="map-tour-offer-option-icon"
+                                aria-hidden="true"
+                            >{% include "includes/_icon_resort.html" with size=20 %}</span>
+                            <span class="map-tour-offer-option-text">
+                                <span class="map-tour-offer-option-title">{% trans "Find my resort" %}</span>
+                                <span
+                                    class="map-tour-offer-option-sub"
+                                >{% trans "Its danger and the week’s weather" %}</span>
+                            </span>
+                        </button>
+                    </li>
                     {% if example_route_url %}
                         <li>
                             <a id="map-tour-offer-example" href="{{ example_route_url }}" class="map-tour-offer-option">
@@ -2241,15 +2219,22 @@ Optional context:
                                     aria-hidden="true"
                                 >{% include "includes/_icon_route.html" with size=20 %}</span>
                                 <span class="map-tour-offer-option-text">
-                                    <span class="map-tour-offer-option-title">{% trans "A route" %}</span>
+                                    <span class="map-tour-offer-option-title">{% trans "Plan a tour" %}</span>
                                     <span
                                         class="map-tour-offer-option-sub"
-                                    >{% trans "Terrain and conditions along an example ski tour." %}</span>
+                                    >{% trans "The slope under every metre" %}</span>
                                 </span>
                             </a>
                         </li>
                     {% endif %}
                 </ul>
+                <button
+                    id="map-tour-offer-close"
+                    type="button"
+                    class="map-tour-offer-skip"
+                >
+                    {% trans "Just show me the map" %}
+                </button>
             </div>
         </div>
         {% include "public/partials/_map_example_guide.html" %}

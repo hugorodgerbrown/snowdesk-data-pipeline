@@ -145,10 +145,10 @@ _LANDED = (
 def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
     """Start every e2e test as a device that has already landed.
 
-    A first visit lands on help mode once the map settles
-    (static/js/map_tour_offer.js; until 18 Nov 2026 the ``#map-tour-offer``
-    card, SNOW-1117), which takes every tap on a control a test makes a few
-    seconds in. A returning visitor has long since landed, so seeding that is
+    A first visit opens on "What's the plan?" once the map settles
+    (``#map-tour-offer``, static/js/map_tour_offer.js, SNOW-1573; help mode
+    from 18 Nov 2026 until then), which sits over the controls a test taps a
+    few seconds in. A returning visitor has long since landed, so seeding that is
     both the realistic default and the one that keeps these tests testing
     what they claim to. (Its predecessor, the
     ``#home-intro`` welcome panel, needed the same treatment.)

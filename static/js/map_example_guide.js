@@ -1,7 +1,7 @@
 /*
  * static/js/map_example_guide.js — the example route walkthrough (SNOW-1230).
  *
- * The welcome card's "Explore an example route" goes to routes:example,
+ * The first-visit card's "Plan a tour" goes to routes:example,
  * which puts the example share in the session and lands on the map with
  * ?route_share=<token>&example=1&d=<the example's day>. map.js opens the
  * route as it opens any followed share; this module runs the guide over it
@@ -39,6 +39,10 @@
  * (routes:share_dismiss — it stops being drawn and listed), close the rail,
  * commit today through 'snowdesk:scrub-to' as map_today.js does, and toast
  * "Back to today · <date>". Back to today then shows the finish card.
+ *
+ * It sends 'snowdesk:example-guide-ended' when it leaves the screen: on Exit,
+ * and when the finish card closes (Done, or one of its hand-offs) — for
+ * map_tour_offer.js's settled signal (SNOW-1573).
  *
  * Telemetry: map.example.opened, map.example.step_completed {step},
  * map.example.show_me, map.example.exited {step}, map.example.finished
@@ -404,10 +408,19 @@
     }
   };
 
+  /**
+   * Say the guide is off the screen, so the first visit's card
+   * (map_tour_offer.js) can settle its landing (SNOW-1573).
+   */
+  const announceEnded = () => {
+    document.dispatchEvent(new CustomEvent('snowdesk:example-guide-ended'));
+  };
+
   const exit = () => {
     if (phase !== 'running') return;
     emit('map.example.exited', { step: step });
     end();
+    announceEnded();
   };
 
   /**
@@ -451,6 +464,7 @@
 
   const hideFinish = () => {
     finishCard.hidden = true;
+    announceEnded();
   };
 
   // ---- wiring ----

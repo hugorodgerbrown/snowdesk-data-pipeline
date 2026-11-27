@@ -1,11 +1,16 @@
 ---
 name: a-first-visit-lands-on-help-mode
 description: First-run map onboarding — a first visit lands on help mode; "Show me the panels" demo; tour order and fitted rings
-status: current
-last-reviewed: 2026-11-18
+status: historical
+last-reviewed: 2026-11-27
 ---
 
 # A first visit lands on help mode
+
+> **Superseded by SNOW-1573 (27 Nov 2026):** a first visit now opens on
+> "What's the plan?", and "Show me the panels" became "Where to start". See
+> [`a-first-visit-asks-whats-the-plan.md`](a-first-visit-asks-whats-the-plan.md),
+> which carries forward decision 3 (the tour's order and fitted rings).
 
 ## Context
 

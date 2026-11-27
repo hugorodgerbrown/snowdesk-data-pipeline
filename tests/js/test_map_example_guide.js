@@ -449,6 +449,33 @@ describe('leaving', () => {
     document.removeEventListener('snowdesk:resort-guide-requested', requested);
   });
 
+  it('sends snowdesk:example-guide-ended on Exit (SNOW-1573)', async () => {
+    await load();
+    openExample();
+    const ended = vi.fn();
+    document.addEventListener('snowdesk:example-guide-ended', ended);
+
+    guide().querySelector('[data-example-exit]').click();
+
+    expect(ended).toHaveBeenCalled();
+    document.removeEventListener('snowdesk:example-guide-ended', ended);
+  });
+
+  it('sends snowdesk:example-guide-ended once the finish card closes, not before', async () => {
+    await load();
+    openExample();
+    const ended = vi.fn();
+    document.addEventListener('snowdesk:example-guide-ended', ended);
+
+    guide().querySelector('[data-example-finish]').click();
+    expect($('map-example-finish').hidden).toBe(false);
+    expect(ended).not.toHaveBeenCalled();
+
+    $('map-example-finish').querySelector('[data-example-done]').click();
+    expect(ended).toHaveBeenCalled();
+    document.removeEventListener('snowdesk:example-guide-ended', ended);
+  });
+
   it('once ended, the route reopening starts nothing', async () => {
     await load();
     openExample();

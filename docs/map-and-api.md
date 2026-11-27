@@ -298,12 +298,16 @@ routes through the same `selectFeature` helper used by the map click handler.
 Nothing covers the map on load. The "Welcome to Snowdesk" panel
 (`#home-intro`) that did is gone (SNOW-1117): the homepage says what
 Snowdesk is. In its place `map.html` passes `show_tour_offer=True`, which
-renders `#map-tour-offer` hidden; `static/js/map_tour_offer.js` reveals it
-once per device, after the colours have painted and the map has settled,
-and never on a deep link (`?route_share=`, `?trip=`, `?resort=`, `?panel=`
-and the like) or over a sheet or an open route. "Start the tour" opens the
-map-help coachmark tour; "Not now", the "×" and Escape only close it. Each
-records `snowdesk.map.tour-offer = dismissed`, and a finished tour
+renders `#map-tour-offer` hidden: "What's the plan?" (SNOW-1573).
+`static/js/map_tour_offer.js` reveals it once per device, after the colours
+have painted and the map has settled, and never on a deep link
+(`?route_share=`, `?trip=`, `?resort=`, `?panel=` and the like) or over a
+sheet or an open route. "Check the danger" turns help mode on and opens the
+first popular resort's region, numbered; "Find my resort" starts the "Find
+a resort" walkthrough; "Plan a tour" is the `routes:example` link to the
+example walkthrough; "Just show me the map" and Escape only close it. The
+"?" menu's "Where to start" opens it again. Showing it records
+`snowdesk.map.tour-offer = dismissed`, and a finished tour
 (`snowdesk.map.help = seen`) or a dismissed welcome panel
 (`snowdesk.home.intro = dismissed`) counts as offered too. `?tour-offer=1`
 shows it whatever was recorded, for QA.

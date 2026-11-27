@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 23:21+0000\n"
+"POT-Creation-Date: 2026-11-27 15:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1465,6 +1465,32 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
+msgid "GPX Explorer: free GPX viewer for Alps ski tours | Snowdesk"
+msgstr ""
+
+msgid ""
+"See your ski tour or ski day on a winter map of the Alps. Drop a GPX file "
+"for its lifts, climbs and descents, speeds and elevation profile."
+msgstr ""
+
+msgid "GPX Explorer by Snowdesk"
+msgstr ""
+
+msgid "View a GPX track on a winter topographic map of the Alps"
+msgstr ""
+
+msgid "Split a ski day into lifts, climbs, descents and stops"
+msgstr ""
+
+msgid "Climbing speed in m/h and descent speed in km/h"
+msgstr ""
+
+msgid "Elevation profile and timeline of the day"
+msgstr ""
+
+msgid "Trim the first or last leg and download the GPX"
+msgstr ""
+
 msgid "Too many files at once. Wait a minute, then try again."
 msgstr ""
 
@@ -2877,31 +2903,28 @@ msgstr ""
 msgid "Next"
 msgstr ""
 
-msgid "Dismiss"
+msgid "What’s the plan?"
 msgstr ""
 
-msgid "What the panels show"
+msgid "Check the danger"
 msgstr ""
 
-msgid "Open a sample panel to see each part of it explained."
+msgid "Today’s bulletin for any region"
 msgstr ""
 
-msgid "A region"
+msgid "Find my resort"
 msgstr ""
 
-msgid "Its avalanche bulletin: the danger level and each problem."
+msgid "Its danger and the week’s weather"
 msgstr ""
 
-msgid "A resort"
+msgid "Plan a tour"
 msgstr ""
 
-msgid "Its region's danger and the weather."
+msgid "The slope under every metre"
 msgstr ""
 
-msgid "A route"
-msgstr ""
-
-msgid "Terrain and conditions along an example ski tour."
+msgid "Just show me the map"
 msgstr ""
 
 msgid "3D is experimental"
@@ -3294,6 +3317,9 @@ msgstr ""
 msgid "Save route"
 msgstr ""
 
+msgid "Save tour"
+msgstr ""
+
 msgid "Sign in to save this route"
 msgstr ""
 
@@ -3305,6 +3331,9 @@ msgid "That couldn't be saved. Try again."
 msgstr ""
 
 msgid "You've reached your saved-route limit. Delete one to save this."
+msgstr ""
+
+msgid "You've reached your trips limit. Delete one to save this."
 msgstr ""
 
 #, python-format
@@ -3407,10 +3436,10 @@ msgstr ""
 msgid "Name every control, then tap one to see what it does."
 msgstr ""
 
-msgid "Show me the panels"
+msgid "Where to start"
 msgstr ""
 
-msgid "A region, a resort and a route, each part explained."
+msgid "Check the danger, find your resort or plan a tour."
 msgstr ""
 
 msgid "What the colours and marks mean."
@@ -3561,7 +3590,7 @@ msgstr ""
 msgid "Open trips"
 msgstr ""
 
-msgid "Trips you plan on a route, in Saved."
+msgid "Trips you plan on a route, and the tours you skied, in Saved."
 msgstr ""
 
 msgid "Open observations"
@@ -3627,7 +3656,7 @@ msgstr ""
 msgid "<b>Save, Download or Share</b> it, in the “…” menu"
 msgstr ""
 
-msgid "<b>Where it sits</b>: country, area and sub-area"
+msgid "<b>Country</b> it sits in, by its flag"
 msgstr ""
 
 msgid "<b>Each problem</b>, its timing and its own level"
@@ -4196,10 +4225,10 @@ msgstr ""
 msgid "Resorts in this region"
 msgstr ""
 
-msgid "Not forecast"
+msgid "Region actions"
 msgstr ""
 
-msgid "Region actions"
+msgid "Not forecast"
 msgstr ""
 
 msgid "Loading region details…"
@@ -4259,9 +4288,6 @@ msgstr ""
 
 #, python-format
 msgid "Showing your saved reports — last updated %%(time)s."
-msgstr ""
-
-msgid "Finding your location…"
 msgstr ""
 
 msgid "Wildlife rest zone"
@@ -4451,6 +4477,17 @@ msgstr ""
 msgid "This route couldn't be saved."
 msgstr ""
 
+msgid "Tour saved!"
+msgstr ""
+
+msgid ""
+"Your file has times, so it is a tour of the day you skied. Find it under "
+"Trips."
+msgstr ""
+
+msgid "Open Trips"
+msgstr ""
+
 msgid "Route saved!"
 msgstr ""
 
@@ -4482,6 +4519,11 @@ msgid "You've reached your saved-route limit. Delete one to upload another."
 msgstr ""
 
 msgid "That route couldn't be uploaded. Try again."
+msgstr ""
+
+msgid ""
+"That file has times, so it becomes a tour, and you've reached your trip "
+"limit. Delete a trip to upload it."
 msgstr ""
 
 msgid "Link copied."
@@ -4531,6 +4573,9 @@ msgstr ""
 msgid "Skip to end"
 msgstr ""
 
+msgid "Dismiss"
+msgstr ""
+
 msgid "Save to my routes"
 msgstr ""
 
@@ -4564,6 +4609,9 @@ msgstr ""
 msgid "Loading your trips…"
 msgstr ""
 
+msgid "Trip notes"
+msgstr ""
+
 msgid "Plan a trip"
 msgstr ""
 
@@ -4586,6 +4634,24 @@ msgid "Untitled route"
 msgstr ""
 
 msgid "Sign in to see your trips."
+msgstr ""
+
+msgid "That trip couldn't be opened — check your connection."
+msgstr ""
+
+msgid "Trip notes couldn't be opened — check your connection."
+msgstr ""
+
+msgid "Your trip notes couldn't be saved. Try again."
+msgstr ""
+
+msgid "Trip notes saved."
+msgstr ""
+
+msgid "The line now comes from your file."
+msgstr ""
+
+msgid "That file couldn't be used. It must be a .gpx file."
 msgstr ""
 
 #, python-format
@@ -5704,11 +5770,7 @@ msgstr ""
 msgid ""
 "<a class=\"underline hover:text-text-2\" href=\"%(help_url)s\">Help</a> "
 "&middot; <a class=\"underline hover:text-text-2\" "
-"href=\"%(feedback_url)s\">Feedback</a> &middot; <a class=\"underline hover:"
-"text-text-2\" href=\"%(terms_url)s\">Terms of Service</a> &middot; <a "
-"class=\"underline hover:text-text-2\" href=\"%(privacy_url)s\">Privacy "
-"Policy</a> &middot; <a class=\"underline hover:text-text-2\" "
-"href=\"%(colophon_url)s\">Colophon</a>"
+"href=\"%(feedback_url)s\">Feedback</a>"
 msgstr ""
 
 msgid "Version"
@@ -6724,6 +6786,9 @@ msgstr ""
 msgid "Problem terrain"
 msgstr ""
 
+msgid "Routes, plans and tours"
+msgstr ""
+
 msgid "The meeting point"
 msgstr ""
 
@@ -7025,8 +7090,9 @@ msgid ""
 "Places let you pin specific spots &mdash; a trailhead, a car park, a "
 "favourite line &mdash; directly on the map. Sign in and tap Places, the pin "
 "at the top of the roundels on the left of the map: it opens Saved on Places. "
-"Tap + to add a pin: the map moves under a fixed pin, so you place it with "
-"one hand."
+"Tap + to add a pin, then tap Place pin to drop it in the middle of the map. "
+"Move the map under the pin to set it exactly, with one hand, then tap Save "
+"pin to name it; the map still moves under the pin while you do."
 msgstr ""
 
 msgid ""
@@ -7403,9 +7469,12 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The report takes your position from your device where it can, and you can "
-"nudge the pin before sending. If there is no GPS fix, move the map to set "
-"the spot yourself."
+"You place the report where you saw it, in two steps. Move the map to the "
+"spot and tap Place pin to drop the pin there; then move the map under the "
+"pin to set it exactly, and tap Add observation to fill in the report. The "
+"pin stays on the map above the report, and moving the map still sets it. "
+"Your device's position is never used for you. You can also hold the map, or "
+"right-click it, to drop the pin where you pressed."
 msgstr ""
 
 msgid ""
@@ -7470,28 +7539,50 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Routes are your own tracks, drawn on the map beside the avalanche picture. "
-"Sign in, open the routes button on the right of the map, and upload a .gpx "
-"file containing a track or a route &mdash; the kind of file a GPS watch, a "
-"planning tool or a touring app exports."
+"A route is a line: where you could go, with no day attached. Draw one on the "
+"map, save one from the SAC library, or upload a .gpx file. Your routes are "
+"under Saved &rsaquo; Routes."
+msgstr ""
+
+msgid ""
+"A trip is a route on a day, with its own copy of the line, so changing the "
+"route later never changes a trip. Your trips are under Saved &rsaquo; Trips, "
+"as Plans and Tours. A plan has not happened yet, and its line never has "
+"times. A tour happened, and can have the times you recorded. A plan becomes "
+"a tour when you upload a GPX with times to it, or write its trip notes and "
+"Submit, on any day: fill a trip in early or catch up weeks later. The same "
+"trip can start as a smoothed SAC route and end as the track you skied. A ."
+"gpx with times uploaded from Saved &rsaquo; Routes becomes a tour straight "
+"away, dated the day it was recorded; a file with no times becomes a route."
+msgstr ""
+
+msgid ""
+"Tap a trip in Saved &rsaquo; Trips, or its line on the map, and its panel "
+"opens on the map. Add observation places a pin on the trip&apos;s line and "
+"files what you saw against the trip; anyone on the trip can add one. Trip "
+"notes, for how the day went, and Upload GPX, to swap the planned line for "
+"the track you recorded, are the organiser&apos;s. The panel&apos;s &hellip; "
+"menu has Centre on route, Open the trip, Plan a trip, Share and Edit route. "
+"Plan a trip works from any route or tour and copies the line without its "
+"times, so you can do the same tour again."
 msgstr ""
 
 #, python-format
 msgid ""
 "To trim the start or end of a route, use Edit route in its &hellip; menu. To "
-"look at a .gpx before you upload it, open it in <a href=\"%(explorer_href)s"
-"\" target=\"_blank\" rel=\"noopener\" class=\"text-status-info-text "
-"underline\">GPX Explorer ↗</a>: it draws the track and its profile on the "
-"same map, needs no account, and keeps nothing."
+"look at a .gpx before you upload it, open it in <a "
+"href=\"%(explorer_href)s\" target=\"_blank\" rel=\"noopener\" class=\"text-"
+"status-info-text underline\">GPX Explorer ↗</a>: it draws the track and its "
+"profile on the same map, needs no account, and keeps nothing."
 msgstr ""
 
 msgid ""
-"The panel lists everything you have uploaded, each row with its distance "
-"and, where the file recorded them, its ascent, its descent and how long the "
-"recording ran. The button at the end of a row opens the things you can do "
-"with it &mdash; plan a trip, share it, rename it or remove it. The \"Show on "
-"the map\" switch at the foot of the panel, or the Routes row in the layers "
-"menu &mdash; one setting, two places &mdash; draws them all as lines."
+"The Routes panel lists your routes, each row with its distance and, where "
+"the file recorded them, its ascent and its descent. The button at the end of "
+"a row opens the things you can do with it &mdash; plan a trip, share it, "
+"rename it or remove it. The \"Show on the map\" switch at the foot of the "
+"panel, or the Routes row in the layers menu &mdash; one setting, two places "
+"&mdash; draws them all as lines."
 msgstr ""
 
 msgid ""
@@ -7894,6 +7985,13 @@ msgstr ""
 msgid ""
 "No score and no verdict: the judgement stays with you. Full terrain analysis "
 "covers Switzerland today."
+msgstr ""
+
+#, python-format
+msgid ""
+"Just want to see a recorded ski day? <a href=\"%(explorer_href)s\" "
+"class=\"font-medium text-accent hover:underline\">Drop the GPX in GPX "
+"Explorer →</a>"
 msgstr ""
 
 msgid ""
@@ -9812,6 +9910,13 @@ msgstr ""
 msgid "%(level)s in %(region)s"
 msgstr ""
 
+#, python-format
+msgid "Tour · %(day)s"
+msgstr ""
+
+msgid "Saved as a tour under Trips."
+msgstr ""
+
 msgid "Untitled trip"
 msgstr ""
 
@@ -9947,8 +10052,23 @@ msgstr ""
 msgid "Notes from %(name)s"
 msgstr ""
 
+msgid "How did the day go?"
+msgstr ""
+
+msgid "+ Add observation"
+msgstr ""
+
+msgid "GPX"
+msgstr ""
+
+msgid "Submit"
+msgstr ""
+
 #, python-format
 msgid "%(day)s · %(time)s"
+msgstr ""
+
+msgid "Plans"
 msgstr ""
 
 msgid "No trips yet. Plan one from a route with +."
@@ -9965,7 +10085,35 @@ msgid "Change"
 msgstr ""
 
 #, python-format
+msgid "Add an observation to %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Trip notes for %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Plan a trip from %(name)s"
+msgstr ""
+
+#, python-format
+msgid "Edit route of %(name)s"
+msgstr ""
+
+#, python-format
 msgid "Delete %(name)s? It is deleted for everyone on it."
+msgstr ""
+
+msgid "Add observation"
+msgstr ""
+
+msgid "Edit trip notes"
+msgstr ""
+
+msgid "Add trip notes"
+msgstr ""
+
+msgid "Edit route"
 msgstr ""
 
 msgid "Save this trip"
@@ -10023,6 +10171,16 @@ msgid "Descent"
 msgstr ""
 
 msgid "Time"
+msgstr ""
+
+msgid "Upload GPX"
+msgstr ""
+
+#, python-format
+msgid "The line now comes from %(name)s."
+msgstr ""
+
+msgid "Replace the line with the track you skied."
 msgstr ""
 
 #, python-format
@@ -10087,6 +10245,22 @@ msgstr ""
 
 #, python-format
 msgid "A trip on Snowdesk: %(km)s km on %(day)s, meeting at %(at)s."
+msgstr ""
+
+#, python-format
+msgid "Tour · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "Plan · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "%(total)s total · %(moving)s moving"
+msgstr ""
+
+#, python-format
+msgid "%(type)s · %(elevation)s m"
 msgstr ""
 
 msgid "Dry"
@@ -10157,18 +10331,20 @@ msgstr ""
 msgid "Pause"
 msgstr ""
 
-msgid "GPX Explorer by Snowdesk"
+msgid ""
+"Start again? This removes your GPX file from the page, along with any legs "
+"you have trimmed. The file on your device is not affected."
+msgstr ""
+
+msgid ""
+"A ski day in Verbier drawn on the winter map of the Alps, its lifts, climbs "
+"and descents in colour"
 msgstr ""
 
 msgid "Privacy policy"
 msgstr ""
 
-msgid ""
-"Drop a GPX file to see it on Snowdesk's Alps map, with its elevation "
-"profile. No account needed."
-msgstr ""
-
-msgid "See your ski day on the Alps map"
+msgid "See your ski day or tour on the Alps map"
 msgstr ""
 
 msgid ""
@@ -10190,11 +10366,74 @@ msgid ""
 "example\">Download a day in Verbier</a>, then drop it above."
 msgstr ""
 
+msgid "A GPX viewer built for ski days and ski tours"
+msgstr ""
+
+msgid ""
+"GPX Explorer reads the track from your watch or app and splits it the way "
+"you skied it."
+msgstr ""
+
+msgid "Lifts, climbs and descents"
+msgstr ""
+
+msgid ""
+"Every leg of the day is told apart, numbered and timed, with the stops "
+"folded in."
+msgstr ""
+
+msgid "Speeds that mean something"
+msgstr ""
+
+msgid ""
+"Climbs in vertical metres per hour, descents in km/h, both over moving time."
+msgstr ""
+
+msgid "A winter map of the Alps"
+msgstr ""
+
+msgid ""
+"Your track on a winter topographic map, with its elevation profile, in 2D or "
+"3D."
+msgstr ""
+
+msgid "Questions"
+msgstr ""
+
+msgid "How do I get a GPX file from my watch or app?"
+msgstr ""
+
+msgid ""
+"On Strava's website, open the activity, choose the ⋯ menu, then Export GPX. "
+"In Garmin Connect, open the activity, choose the gear menu, then Export to "
+"GPX. Most other watch and tracking apps have an export or share option on "
+"the activity that saves a .gpx file."
+msgstr ""
+
+msgid "Does it work outside the Alps?"
+msgstr ""
+
+msgid ""
+"It draws any GPX track, and tells you when the track is outside the Alps, "
+"the area the map covers."
+msgstr ""
+
+msgid "Can I edit the route?"
+msgstr ""
+
+msgid ""
+"You can remove the first or last leg, such as the walk to the lift, and "
+"download the trimmed GPX."
+msgstr ""
+
 msgid "Start again"
 msgstr ""
 
 #, python-format
 msgid "%(km)s km"
+msgstr ""
+
+msgid "Show the day's breakdown"
 msgstr ""
 
 #, python-format
@@ -10223,6 +10462,18 @@ msgstr ""
 msgid "%(speed)s km/h"
 msgstr ""
 
+#, python-format
+msgid "%(legs)s leg trimmed from the start"
+msgid_plural "%(legs)s legs trimmed from the start"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "%(legs)s leg trimmed from the end"
+msgid_plural "%(legs)s legs trimmed from the end"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "This route is outside the supported area"
 msgstr ""
 
@@ -10240,6 +10491,10 @@ msgid "%(hours)sh %(minutes)sm"
 msgstr ""
 
 #, python-format
+msgid "Leg %(number)s · Lift · %(height)s m down"
+msgstr ""
+
+#, python-format
 msgid "Leg %(number)s · Lift · %(height)s m"
 msgstr ""
 
@@ -10251,22 +10506,66 @@ msgstr ""
 msgid "Leg %(number)s · Descent · %(height)s m"
 msgstr ""
 
+msgid "Show all the figures"
+msgstr ""
+
+msgid "Edit the route"
+msgstr ""
+
+msgid "Delete this leg"
+msgstr ""
+
+msgid "Delete all other legs"
+msgstr ""
+
+msgid "Delete previous legs"
+msgstr ""
+
+msgid "Delete subsequent legs"
+msgstr ""
+
 msgid "Map of your GPX route"
 msgstr ""
 
-#, python-format
-msgid "%(stops)s stop"
-msgid_plural "%(stops)s stops"
-msgstr[0] ""
-msgstr[1] ""
+msgid "Tap a leg on the map, the profile or the timeline"
+msgstr ""
 
 msgid ""
 "The day by the clock: legs in their colours, stops hatched. Tap one to "
 "select it."
 msgstr ""
 
-msgid ""
-"Tap a leg or a stop on the map, the profile or the timeline to see it here."
+msgid "Skip stops"
+msgstr ""
+
+#, python-format
+msgid "Skip %(stops)s stop"
+msgid_plural "Skip %(stops)s stops"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Staff"
+msgstr ""
+
+msgid "Smallest leg"
+msgstr ""
+
+msgid "Smaller"
+msgstr ""
+
+msgid "Larger"
+msgstr ""
+
+#, python-format
+msgid "%(legs)s leg"
+msgid_plural "%(legs)s legs"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Recalculating…"
+msgstr ""
+
+msgid "Download trimmed GPX"
 msgstr ""
 
 msgid "Open in Snowdesk"
@@ -10553,10 +10852,13 @@ msgstr ""
 msgid "Freezing level is not the snow line; snow can fall below it."
 msgstr ""
 
-msgid "Move the map to fine-tune."
+msgid "Place pin"
 msgstr ""
 
 msgid "Save pin"
+msgstr ""
+
+msgid "Move the map to fine-tune."
 msgstr ""
 
 msgid ""
@@ -11123,9 +11425,6 @@ msgstr ""
 msgid "%%(n)s changes have not reached the server yet, and will be lost."
 msgstr ""
 
-msgid "Edit route"
-msgstr ""
-
 msgid "Remove the start"
 msgstr ""
 
@@ -11437,10 +11736,6 @@ msgid "Drawn · Planned"
 msgstr ""
 
 #, python-format
-msgid "%(total)s total · %(moving)s moving"
-msgstr ""
-
-#, python-format
 msgid "≈%(estimate)s estimated"
 msgstr ""
 
@@ -11470,6 +11765,9 @@ msgid "%%(compass)s · %%(value)s°"
 msgstr ""
 
 msgid "Centre on route"
+msgstr ""
+
+msgid "Open the trip"
 msgstr ""
 
 msgid "Restore original"

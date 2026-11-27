@@ -605,7 +605,7 @@ signed-out visitor.
 - **Mid-task** is read from the page: route drawing
   (`<html data-route-drawing>`), placing a pin (`PlacePicker.isActive()`),
   a shown overlay sheet with no detents (a form panel) or holding a
-  `form[data-sheet-fit]`, and the panels demo card (`#map-tour-offer`). It blocks
+  `form[data-sheet-fit]`, and the first-visit card (`#map-tour-offer`). It blocks
   every moment but `menu`.
 - **Chromium**: `beforeinstallprompt` is always captured with
   `preventDefault()`, so the browser's own mini-infobar stays off at every
@@ -622,8 +622,10 @@ signed-out visitor.
   on `denied`; an unanswered dialog or a failed registration shows the card
   again next launch. On a map page it waits for `<html
   data-map-welcome-settled>`, which `static/js/map_tour_offer.js` sets once
-  this visit's landing is decided (or, on a first visit, once help mode
-  ends), so the two never open together.
+  this visit's landing is decided: on a first visit, once "What's the
+  plan?" closes on the plain map, or once the guide it handed to ends (help
+  mode, the resort walkthrough, or on the example's page the example
+  walkthrough; SNOW-1573), so the two never open together.
 - **Post-install**: detects standalone launch and calls
   `navigator.storage.persist()` so IndexedDB / Cache Storage survive
   storage-pressure eviction.
