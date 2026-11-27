@@ -86,7 +86,9 @@ class TestOutlookFromRows:
 
     def test_rows_without_a_series_have_no_total(self) -> None:
         """No hourly series at all: no figure."""
-        outlook = outlook_from_rows([Row(None), Row([{"time": "bad"}])], FETCHED)
+        outlook = outlook_from_rows(
+            [Row(None), Row([{"time": "bad"}, "not an hour"])], FETCHED
+        )
         assert outlook.total_48h_cm is None
 
     def test_an_hour_without_an_offset_is_alpine_time(self) -> None:

@@ -1,6 +1,6 @@
 ---
 name: alerts
-description: Bulletin and powder alerts — send_bulletin_alerts, BulletinAlert, PowderAlert, SnowOutlook, notify_when, trip_places, the Today page /today/, today_target, bulletin_alerts flag
+description: Bulletin and powder alerts — send_bulletin_alerts, BulletinAlert, PowderAlert, SnowOutlook, notify_when, trip_places, /today/, today_target
 status: current
 last-reviewed: 2026-11-27
 ---

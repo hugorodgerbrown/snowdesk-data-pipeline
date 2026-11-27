@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import smtplib
+from collections.abc import Iterator
 from io import StringIO
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -18,6 +19,7 @@ import pytest
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
 from django.core.management import call_command
+from django.db import IntegrityError
 from freezegun import freeze_time
 
 from apps.accounts.models import Account
@@ -28,7 +30,7 @@ from apps.bulletins.models import (
     RegionDayRating,
 )
 from apps.bulletins.services import alerts
-from apps.bulletins.services.alert_wording import snow_line, weekday
+from apps.bulletins.services.alert_wording import AlertMessage, snow_line, weekday
 from apps.bulletins.services.alerts import (
     ALERT_TZ,
     account_places,
@@ -2024,7 +2026,7 @@ def centred(region: Any) -> Any:
 
 
 @pytest.fixture()
-def powder(db: Any) -> tuple[Account, Any, Any]:
+def powder(db: Any) -> Iterator[tuple[Account, Any, Any]]:
     """Return a follower of Verbier, its centroid, and the clock frozen at NOW."""
     account = AccountFactory.create(
         notify_when=Account.NotifyWhen.NEW_BULLETIN,
@@ -2435,7 +2437,8 @@ class TestPowderClaims:
         second = evaluate_account(account, NOW)
         # The second run found only Arolla (its outlook landed in between).
         second.powder = [r for r in second.powder if r.place.label == "Arolla"]
-        second.message = alerts._bundle_message([], TODAY, second.powder)
+        reworded: AlertMessage | None = alerts._bundle_message([], TODAY, second.powder)
+        second.message = reworded
         worker = MagicMock()
         with patch.object(alerts, "_worker_deliver_alert", worker):
             deliver(first)
@@ -2476,6 +2479,42 @@ class TestPowderClaims:
             )
         push.assert_not_called()
         assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.PENDING
+
+    def test_a_send_day_create_collision_loses_the_day(self, powder: tuple) -> None:
+        """Another run inserting the day first: this run claims no powder row."""
+        account, _, location = powder
+        snowfall(location)
+        run = evaluate_account(account, NOW)
+        worker = MagicMock()
+        with (
+            patch.object(
+                PowderSendDay.objects, "create", side_effect=IntegrityError("taken")
+            ),
+            patch.object(alerts, "_worker_deliver_alert", worker),
+        ):
+            deliver(run)
+        worker.enqueue.assert_not_called()
+        assert run.message is None
+        assert not PowderAlert.objects.exists()
+
+    def test_an_event_held_fresh_by_another_run_is_lost(self, powder: tuple) -> None:
+        """An event row another run holds PENDING is not claimed again."""
+        account, _, location = powder
+        event = PowderAlertFactory.create(
+            account=account,
+            location=location,
+            onset_at=NOW + timedelta_h(12),
+            outcome=PowderAlert.Outcome.FAILED,
+        )
+        snowfall(location, onset_in=12.0)
+        run = evaluate_account(account, NOW)
+        PowderAlert.objects.filter(pk=event.pk).update(
+            outcome=PowderAlert.Outcome.PENDING, updated_at=NOW
+        )
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(run)
+        worker.enqueue.assert_not_called()
 
     def test_no_channel_writes_nothing(self, powder: tuple) -> None:
         """No device and email off: the snow stays untold."""

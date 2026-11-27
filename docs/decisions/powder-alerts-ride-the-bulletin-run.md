@@ -1,6 +1,6 @@
 ---
 name: powder-alerts-ride-the-bulletin-run
-description: Why the powder alert (new snow imminent, SNOW-1575) is evaluated inside send_bulletin_alerts — SnowOutlook history per fetch, PowderAlert events by onset, PowderSendDay one a day, the snow clause in the bulletin push
+description: Why powder alerts (SNOW-1575) run inside send_bulletin_alerts — SnowOutlook per fetch, PowderAlert events by onset, PowderSendDay one a day
 status: current
 last-reviewed: 2026-11-27
 ---

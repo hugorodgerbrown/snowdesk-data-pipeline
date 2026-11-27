@@ -333,6 +333,7 @@ def snowfall_at(
     Each outlook is written at its fetch, or both at ``written``.
     """
     region = account.user.favourites.get().region
+    assert region is not None
     region.centroid_location = LocationFactory.create()
     region.save(update_fields=["centroid_location"])
     for hours in (7, 1):
