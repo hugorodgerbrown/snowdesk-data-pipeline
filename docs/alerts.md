@@ -1,8 +1,8 @@
 ---
 name: alerts
-description: Bulletin alerts — send_bulletin_alerts, BulletinAlert, notify_when, trip_places, the Today page /today/, today_target, bulletin_alerts flag
+description: Bulletin and powder alerts — send_bulletin_alerts, BulletinAlert, PowderAlert, SnowOutlook, notify_when, trip_places, the Today page /today/, today_target, bulletin_alerts flag
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-11-27
 ---
 
 # Bulletin alerts
@@ -32,6 +32,7 @@ admin rather than in code. The scheduled sender is behind the
 | Settings | Mode, email, this device, and a switch per place | `apps/accounts/alert_views.py`, `_alert_settings.html`, `alerts_optin.js` |
 | Dot | The Today sun in the map's date row, and the app's Today tab, show a red dot (per device) while the newest message of the past week is one this device has not opened Today since — the Today page or the map's Today card; drawn only for an account with alerts on. The bell that listed the messages was retired by SNOW-1366 | `alerts.recent_alerts`, `accounts:alert_recent` (`/account/alerts/recent/`), `alert_views.alert_list_url`, `static/js/today_panel.js`, `static/js/today_seen.js` (`window.pwaTodaySeen`) |
 | Replay | A real season's alerts for one region, in delivery order | `services/replay.py`, `replay_bulletin_alerts`, staff `/_alerts-replay/` |
+| Powder (SNOW-1575) | New snow about to fall at a saved place: the outlook per fetch, the places, the event log, the one-a-day claim and the words | `apps/weather/services/snow_outlook.py` (`SnowOutlook`, `record_outlook`); `alerts.powder_places`, `evaluate_powder`, `_claim_send_day`, `_claim_powder`; `PowderAlert`, `PowderSendDay`; `alert_wording.SnowAlert`, `snow_line`, `danger_phrase`, `snow_message` |
 
 ## Rules
 
@@ -189,6 +190,59 @@ admin rather than in code. The scheduled sender is behind the
   sent again; one a run holds fresh `PENDING` is not claimed by another,
   so two overlapping runs send it once, and a partly claimed bundle sends
   only the places this run won.
+
+## Powder alerts (SNOW-1575)
+
+A push when a real snowfall is about to hit a saved place
+([why it rides the bulletin run](decisions/powder-alerts-ride-the-bulletin-run.md)).
+
+- **The bar.** 20 cm or more in the next 48 hours (`POWDER_MIN_CM`), the
+  snow starting within 24 hours of the run (`POWDER_ONSET_WITHIN`), in the
+  location's two latest `SnowOutlook` rows both. The total told is the
+  lower of the two. One bar for everyone; it follows `notify_when` (not
+  Off) and has no switch of its own.
+- **The outlook.** Each live fetch (`fetch_station_task`) writes one
+  `SnowOutlook` per location: the hourly snowfall summed over
+  `[fetched_at, fetched_at + 48 h)`, null hours as none (all null: no
+  total), and the first hour of 0.5 cm or more as the onset. Kept 72
+  hours. The data feed writes none, so staging sends no powder alerts.
+- **Which places.** Region pins and saved resorts at their region's
+  centroid; dropped pins with `Favourite.alerts` on
+  (`FavouriteQuerySet.powder_pins`) at the forecast point they borrow,
+  in a region or not; a saved trip of today or tomorrow at the centroid
+  of every region it crosses, whether or not those are pinned. Places at
+  one point are one, with every name.
+- **Events.** One `PowderAlert` per account, point and event. A forecast
+  belongs to the open event whose logged onset is within 24 hours of its
+  own; an event closes 48 hours after its onset. It sends once, and again
+  only when the total grows by half or the onset comes six or more hours
+  earlier. A shrinking or collapsed forecast sends nothing; a `FAILED`
+  row is sent again.
+- **One a day.** `PowderSendDay` (unique on account and Alpine date) is
+  claimed before any powder row, so two overlapping runs send one powder
+  message. Once it is delivered nothing more goes that day; a day that
+  reached nobody may be claimed again.
+- **The words.** Alone: "New snow at Verbier" / "35 cm by Saturday.
+  Danger rising to 3.", opening that point's forecast (or the trip page).
+  The snow day is the onset's day, or tomorrow when the snow starts
+  today. The danger compares the snow day's main level with today's:
+  "Danger rising to N", "Danger stays at N" (a sub-level move alone stays)
+  or "Danger easing to N"; with no bulletin for the snow day yet, "Danger
+  today: N"; nothing for a pin outside every region. Several places:
+  "New snow at Arolla, Verbier +1 more" / "Up to 41 cm by Saturday.",
+  opening `/today/`. With a bulletin alert in the same run, one push:
+  "35 cm at Verbier by Saturday · Verbier · SLF, 17:00". The payload's
+  `level` is the snow day's danger, or today's.
+- **Email** follows `alert_email` as every alert does: a "New snow" line
+  per place under the bulletin rows, or a powder-only email whose button
+  reads "See the forecast".
+- **Delivery.** Urgency `normal`, `high` on a trip's day; held until the
+  snow starts; a powder-only push takes the topic `snow-<YYYYMMDD>`.
+- **Gate.** A new outlook at a point any of an account's powder places is
+  read at, or a powder row still undelivered for an open event, reopens
+  the gate (`_powder_accounts`).
+- **Listed** by `recent_alerts`, one entry per place sent, with its line
+  and link. The command tallies `powder_messages`.
 
 ## Resending an alert
 
