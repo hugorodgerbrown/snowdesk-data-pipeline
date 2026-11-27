@@ -28,6 +28,10 @@ the bytes off disk and assert the properties that have actually broken:
 4. **One mark everywhere.** The launcher artwork (``static/icons/app-icon.svg``)
    and every favicon draw the same two peaks, and both peaks are
    symmetrical at one apex angle.
+5. **The alert icons are in the EAWS colours (SNOW-1576).** Five 192px
+   tiles, one per danger level, whose fill is the level's EAWS colour and
+   level 5's the red-and-black chequer, with the build script's colours
+   pinned to the tokens in ``src/css/main.css``.
 
 Pixel colours are read with Pillow rather than decoded by hand; the alpha
 assertion reads the PNG IHDR byte directly, which needs no decoder at all.
@@ -326,4 +330,93 @@ def test_notification_badge_is_an_alpha_silhouette() -> None:
         "The badge must be a silhouette: fully transparent around the "
         "mountain glyph and fully opaque within it. An all-opaque badge is "
         "the SNOW-874 white square."
+    )
+
+
+# SNOW-1576 — the alert notification icons. The EAWS token each level's
+# tile is filled with, and the -fg token its peaks are drawn in.
+ALERT_LEVEL_TOKENS = {1: "low", 2: "moderate", 3: "considerable", 4: "high"}
+
+
+def _css_token(name: str) -> tuple[int, int, int]:
+    """Return the RGB triple of one ``--color-*`` token in ``src/css/main.css``."""
+    css = (Path(settings.BASE_DIR) / "src" / "css" / "main.css").read_text()
+    match = re.search(rf"--color-{re.escape(name)}:\s*#([0-9a-fA-F]{{6}})\s*;", css)
+    assert match is not None, f"--color-{name} not found in src/css/main.css"
+    return _hex(match.group(1))
+
+
+def _hex(value: str) -> tuple[int, int, int]:
+    """Return the RGB triple of a six-digit hex colour, with or without "#"."""
+    value = value.lstrip("#")
+    return (int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16))
+
+
+def _build_script() -> str:
+    """Return the source of ``bin/build-pwa-icons``."""
+    return (Path(settings.BASE_DIR) / "bin" / "build-pwa-icons").read_text()
+
+
+@pytest.mark.parametrize("level", [1, 2, 3, 4, 5])
+def test_alert_icon_exists_at_192(level: int) -> None:
+    """Each danger level has a committed 192×192 alert icon."""
+    path = _icon_path("pwa", f"alert-level-{level}.png")
+    assert path.exists(), f"{path} missing — run `npm run build:icons`."
+    with Image.open(path) as image:
+        assert image.size == (192, 192)
+
+
+@pytest.mark.parametrize(("level", "token"), sorted(ALERT_LEVEL_TOKENS.items()))
+def test_alert_icon_tile_is_the_level_colour(level: int, token: str) -> None:
+    """A point inside the tile's top edge is the level's EAWS colour.
+
+    The top-centre of the tile is clear of the rounded corners and of the
+    peaks, so it shows the fill alone.
+    """
+    path = _icon_path("pwa", f"alert-level-{level}.png")
+    assert _rgb(path, 96, 4) == _css_token(f"eaws-{token}")
+
+
+def test_alert_icon_level_five_is_chequered_red_and_ink() -> None:
+    """Level 5's tile holds both the EAWS red and the -fg ink, side by side."""
+    path = _icon_path("pwa", "alert-level-5.png")
+    red = _css_token("eaws-high")
+    ink = _css_token("eaws-low-fg")
+    with Image.open(path) as image:
+        rgb = image.convert("RGB")
+        # One square is 24px: sample the centres of the top row's squares.
+        row = {rgb.getpixel((12 + 24 * i, 36)) for i in range(1, 7)}
+    assert red in row
+    assert ink in row
+
+
+def test_alert_icon_colours_match_the_eaws_tokens() -> None:
+    """The build script's alert colours equal the tokens in main.css.
+
+    ``ALERT_LEVEL_TILES`` and ``ALERT_CHEQUER`` in ``bin/build-pwa-icons``
+    are copies, like ``CHIP_COLOURS`` in the alert email; this keeps them
+    in step with ``src/css/main.css``.
+    """
+    script = _build_script()
+    tiles = {
+        int(level): (_hex(fill), _hex(mark))
+        for level, fill, mark in re.findall(
+            r"(\d): \{ fill: '(#[0-9a-fA-F]{6})', mark: '(#[0-9a-fA-F]{6})' \}",
+            script,
+        )
+    }
+    assert tiles == {
+        level: (_css_token(f"eaws-{token}"), _css_token(f"eaws-{token}-fg"))
+        for level, token in ALERT_LEVEL_TOKENS.items()
+    }
+    chequer = re.search(
+        r"ALERT_CHEQUER = \{ red: '(#[0-9a-fA-F]{6})', ink: '(#[0-9a-fA-F]{6})',"
+        r" mark: '(#[0-9a-fA-F]{6})' \}",
+        script,
+    )
+    assert chequer is not None, "ALERT_CHEQUER not found in bin/build-pwa-icons"
+    assert tuple(_hex(v) for v in chequer.groups()) == (
+        _css_token("eaws-high"),
+        _css_token("eaws-low-fg"),
+        _css_token("eaws-very-high-fg"),
     )
