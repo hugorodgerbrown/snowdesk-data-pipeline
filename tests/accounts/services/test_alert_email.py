@@ -10,6 +10,9 @@ subject and preheader, the Snowdesk mark, who released it and when in the
 reader's zone, a chip per place in its EAWS colour, the button to /today/
 and the footer, in both parts; and every message has its own
 ``X-Entity-Ref-ID``.
+
+SNOW-1576: a rated row carries the push's alert icon for its level, by an
+absolute URL; an unrated row has none.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from django.core.mail import EmailMultiAlternatives
 
 from apps.accounts.models import Account
 from apps.accounts.services.alert_email import (
+    _chip_rows,
     account_for_unsubscribe,
     release_lines,
     send_alert_email,
@@ -285,6 +289,40 @@ class TestTheEmailNamesEachPlace:
         """Every level takes the EAWS palette's colour; unrated is neutral."""
         rows = email_rows([_place("Verbier", None, rating)])
         assert chip in html_of(send_new(AccountFactory.create(), rows=rows))
+
+    @pytest.mark.parametrize(
+        ("rating", "level"),
+        [
+            ("low", 1),
+            ("moderate", 2),
+            ("considerable", 3),
+            ("high", 4),
+            ("very_high", 5),
+        ],
+    )
+    def test_rated_row_has_its_level_icon(
+        self, settings: Any, rating: str, level: int
+    ) -> None:
+        """SNOW-1576: a rated row's icon is the level's alert tile, absolute."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        rows = email_rows([_place("Verbier", None, rating)])
+        [row] = _chip_rows(rows)
+        assert re.fullmatch(
+            rf"https://snowdesk\.example/static/icons/pwa/alert-level-{level}\b.*\.png",
+            str(row["icon_url"]),
+        ), row["icon_url"]
+        html = html_of(send_new(AccountFactory.create(), rows=rows))
+        assert f'src="{row["icon_url"]}"' in html
+        assert f'alt="Danger level {level}"' in html
+
+    def test_unrated_row_has_no_icon(self) -> None:
+        """SNOW-1576: a place with no rating shows no level icon."""
+        rows = email_rows([_place("Verbier", None, "")])
+        [row] = _chip_rows(rows)
+        assert row["icon_url"] == ""
+        html = html_of(send_new(AccountFactory.create(), rows=rows))
+        assert "alert-level-" not in html
+        assert "Danger level" not in html
 
     def test_button_opens_today(self, settings: Any) -> None:
         """The button names the day and opens the Today page."""
