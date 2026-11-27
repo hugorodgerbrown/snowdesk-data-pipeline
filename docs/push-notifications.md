@@ -1,8 +1,8 @@
 ---
 name: push-notifications
-description: Web Push — VAPID keypair and Render secret, /_push-demo/, Declarative Web Push, inactive_at, delivery receipts and retired devices
+description: Web Push — VAPID keypair, /_push-demo/, Declarative Web Push, inactive_at, delivery receipts, retired devices, alert icons by danger level
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-11-27
 ---
 
 # Web Push notifications
@@ -544,7 +544,8 @@ like a dead pipeline.
 ### Notification icons: `icon` and `badge` are not interchangeable
 
 `icon` is the full-colour artwork in the notification body:
-`/static/icons/pwa/icon-192.png`.
+`/static/icons/pwa/icon-192.png`, or for a bulletin alert the danger level's
+alert icon (below).
 
 `badge` is the status-bar glyph on Android, and Android **discards its
 colours entirely** — it keeps the alpha channel, tints what survives, and
@@ -562,6 +563,33 @@ alpha mask cannot carry the amber tile colour.
 is a real silhouette (alpha extrema of exactly `(0, 255)`), because a
 uniformly-opaque badge is indistinguishable from a working one until someone
 looks at an Android status bar.
+
+### Alert icons: the danger level in the EAWS colours
+
+A bulletin alert's payload carries `level`, the highest danger level (1–5) of
+every place and region it names (`AlertMessage.level` in
+`apps/bulletins/services/alert_wording.py`; SNOW-1576). It is omitted when no
+place is rated. `_pushIcon` in `static/js/sw.js` turns a whole number from 1
+to 5 into `/static/icons/pwa/alert-level-<level>.png`; a push with no level
+(a `/_push-demo/` test, a message sent before the key existed), 0 or anything
+else shows `icon-192.png`. The badge does not change.
+
+The five icons are built by `bin/build-pwa-icons` (`buildAlertIcons`) from the
+launcher artwork, `static/icons/app-icon.svg`: the same rounded square, its
+tile in the level's EAWS colour (`--color-eaws-low`, `-moderate`,
+`-considerable`, `-high`), with the peaks in the `-fg` pairing, near-black on
+1–3 and white on 4. Level 5 is the EAWS chequer of `--color-eaws-high` red and
+the `-fg` ink `#1a1916` with white peaks, not `--color-eaws-very-high`.
+`tests/public/test_pwa_icons.py` pins the script's colours to
+`src/css/main.css` and samples each PNG. They are not precached: the browser
+fetches a notification icon when it shows the notification.
+
+Only browsers that draw a per-notification icon show them: Chrome on desktop
+and Android. iOS and macOS Safari show the app icon for every web push, and a
+declarative payload has no icon field, so `level` never reaches it
+(`_build_wire_payload` in `apps/accounts/push_service.py`). The alert email
+shows the same icon beside each rated place (`LEVEL_ICON_PATH` in
+`apps/accounts/services/alert_email.py`).
 
 ---
 
