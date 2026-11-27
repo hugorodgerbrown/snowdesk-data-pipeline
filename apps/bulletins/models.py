@@ -1,7 +1,7 @@
 """
 apps/bulletins/models.py — Bulletin-derived database models.
 
-Owns the eight bulletin-driven models:
+Owns the ten bulletin-driven models:
   - PipelineRun: records each execution of the data pipeline (scheduled or
     manual), its status, and timing metadata.
   - Bulletin: stores SLF avalanche bulletins fetched from the CAAML API,
@@ -27,6 +27,9 @@ Owns the eight bulletin-driven models:
     the "L3" dynamic overlay on the map (SNOW-323).
   - BulletinAlert: the bulletin-alert send log (SNOW-942) — one row per
     state an account was told, or deliberately not told, about.
+  - PowderAlert and PowderSendDay: the powder alert's send log (SNOW-1575)
+    — one row per (account, forecast location, snow event), and one per
+    account and Alpine day the powder message was claimed on.
 
 Region hierarchy (MicroRegion, MajorRegion, SubRegion, Resort) lives
 in ``apps.regions.models`` — those are stable lookup tables shared across the
@@ -43,7 +46,7 @@ instead (lands in SNOW-93).
 from __future__ import annotations
 
 import logging
-from datetime import date as _date
+from datetime import date as _date, datetime as _datetime, timedelta as _timedelta
 from typing import Any
 
 from django.db import models
@@ -1288,6 +1291,167 @@ class BulletinAlert(BaseModel):
         return (
             f"BulletinAlert({self.account_id}, {self.region_id},"
             f" {self.target_date}, {self.outcome})"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# Powder alerts (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+class PowderSendDayQuerySet(models.QuerySet["PowderSendDay"]):
+    """Custom queryset for PowderSendDay."""
+
+    def delivered(self) -> "PowderSendDayQuerySet":
+        """Return the days whose powder message reached the account."""
+        return self.filter(delivered=True)
+
+
+class PowderSendDay(BaseModel):
+    """
+    The one powder message an account may get on one Alpine day (SNOW-1575).
+
+    The account-level claim: a run creates the row (unique on account and
+    day) before it claims any ``PowderAlert`` row, so of two overlapping
+    runs only one sends a powder message, whichever places each found.
+    ``delivered`` is set once the message reached the account; a day whose
+    message failed may be claimed again by a later run that day.
+    """
+
+    account = models.ForeignKey(
+        "accounts.Account",
+        on_delete=CASCADE,
+        related_name="powder_send_days",
+    )
+    day = models.DateField(help_text="The Europe/Zurich date of the claim.")
+    delivered = models.BooleanField(
+        default=False,
+        help_text="Whether the day's powder message reached the account.",
+    )
+
+    objects = PowderSendDayQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "day"], name="powder_send_day_unique"
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return ``PowderSendDay(<account pk>, <day>, delivered|open)``."""
+        status = "delivered" if self.delivered else "open"
+        return f"PowderSendDay({self.account_id}, {self.day}, {status})"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+class PowderAlertQuerySet(models.QuerySet["PowderAlert"]):
+    """Custom queryset for PowderAlert."""
+
+    def open_at(self, now: _datetime, open_for: _timedelta) -> "PowderAlertQuerySet":
+        """
+        Return the events still open at ``now``.
+
+        Args:
+            now: The run's time (aware).
+            open_for: How long past its onset an event stays open.
+
+        Returns:
+            The rows whose logged onset is no more than ``open_for`` ago.
+
+        """
+        return self.filter(onset_at__gte=now - open_for)
+
+    def sent(self) -> "PowderAlertQuerySet":
+        """Return the rows whose last message reached the account."""
+        return self.filter(outcome=PowderAlert.Outcome.SENT)
+
+
+class PowderAlert(BaseModel):
+    """
+    The powder alert's send log (SNOW-1575).
+
+    One row per (account, forecast location, snow event). An event is
+    identified by its onset: a qualifying forecast belongs to the open
+    event whose logged ``onset_at`` is within a day of its own, and opens a
+    new one otherwise. ``total_cm`` and ``onset_at`` are what the account
+    was last sent, which the re-send rules compare against.
+
+    ``outcome`` follows the bulletin send log's: ``PENDING`` while queued
+    (told until stale), ``SENT`` once it reached the account, ``FAILED``
+    when nothing did, which the next run sends again.
+
+    ``title``, ``body`` and ``url`` are this place's own words and link,
+    which the recent-alerts list shows.
+    """
+
+    class Outcome(models.TextChoices):
+        """Why the row is as it is."""
+
+        PENDING = "PENDING", "Queued"
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+
+    account = models.ForeignKey(
+        "accounts.Account",
+        on_delete=CASCADE,
+        related_name="powder_alerts",
+    )
+    location = models.ForeignKey(
+        "locations.Location",
+        on_delete=CASCADE,
+        related_name="powder_alerts",
+        help_text="The forecast point the snow is forecast at.",
+    )
+    onset_at = models.DateTimeField(
+        help_text="When the snow was last told to start: the event's identity."
+    )
+    total_cm = models.FloatField(
+        help_text="The 48-hour total last told, in cm (the lower of two outlooks)."
+    )
+    outcome = models.CharField(max_length=16, choices=Outcome.choices)
+    send_day = models.ForeignKey(
+        PowderSendDay,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="alerts",
+        help_text="The account-day claim the last message went under.",
+    )
+    sent_push = models.BooleanField(default=False)
+    sent_email = models.BooleanField(default=False)
+    title = models.CharField(max_length=255, blank=True)
+    body = models.TextField(blank=True)
+    url = models.CharField(max_length=255, blank=True)
+
+    objects = PowderAlertQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["account", "location", "onset_at"],
+                name="powder_alert_event",
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return ``PowderAlert(<account pk>, <location pk>, <onset>, <outcome>)``."""
+        return (
+            f"PowderAlert({self.account_id}, {self.location_id},"
+            f" {self.onset_at:%Y-%m-%d %H:%M}, {self.outcome})"
         )
 
     def __str__(self) -> str:

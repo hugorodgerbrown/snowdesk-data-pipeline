@@ -18,11 +18,13 @@ import datetime
 
 import pytest
 from django.contrib.admin.sites import AdminSite
+from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 
-from apps.weather.admin import WeatherAdmin
-from apps.weather.models import Weather
-from tests.factories import WeatherFactory
+from apps.weather.admin import SnowOutlookAdmin, WeatherAdmin
+from apps.weather.models import SnowOutlook, Weather
+from tests.factories import SnowOutlookFactory, UserFactory, WeatherFactory
 
 
 @pytest.fixture
@@ -151,3 +153,26 @@ class TestWeatherAdminSeriesRendering:
 
         assert "<script>" not in rendered
         assert "&lt;script&gt;" in rendered
+
+
+@pytest.mark.django_db
+class TestSnowOutlookAdmin:
+    """SnowOutlookAdmin (SNOW-1575): a read-only history."""
+
+    def test_changelist_and_change_page_render(self) -> None:
+        """A superuser can list and open an outlook."""
+        user = UserFactory.create(is_superuser=True, is_staff=True)
+        client = Client()
+        client.force_login(user)
+        outlook = SnowOutlookFactory.create()
+        assert (
+            client.get(reverse("admin:weather_snowoutlook_changelist")).status_code
+            == 200
+        )
+        change = reverse("admin:weather_snowoutlook_change", args=[outlook.pk])
+        assert client.get(change).status_code == 200
+
+    def test_no_hand_made_outlooks(self) -> None:
+        """Only a fetch writes an outlook."""
+        admin_view = SnowOutlookAdmin(SnowOutlook, AdminSite())
+        assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]

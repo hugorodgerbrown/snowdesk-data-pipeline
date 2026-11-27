@@ -25,6 +25,10 @@ usefully editable either. It is provider output, written by
 ``services/fetch.py`` and ``services/backfill.py``; correcting it by hand
 is not a workflow the surface should offer. So it is shown as indented
 JSON instead, on every row rather than only past ones.
+
+``SnowOutlookAdmin`` (SNOW-1575) lists the powder alert's forecast history.
+Every field is read-only: a row records what one fetch said, and the alert
+compares the last two, so a hand edit would forge a forecast.
 """
 
 import json
@@ -36,7 +40,7 @@ from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from .models import Weather
+from .models import SnowOutlook, Weather
 
 logger = logging.getLogger(__name__)
 
@@ -219,4 +223,28 @@ class WeatherAdmin(admin.ModelAdmin):
             Always False.
 
         """
+        return False
+
+
+@admin.register(SnowOutlook)
+class SnowOutlookAdmin(admin.ModelAdmin):
+    """Admin view for SnowOutlook, one fetch's next 48 hours of snow (SNOW-1575)."""
+
+    list_display = ["location", "fetched_at", "total_48h_cm", "onset_at"]
+    list_filter = ["fetched_at"]
+    search_fields = ["location__name", "location__short_id"]
+    raw_id_fields = ["location"]
+    readonly_fields = [
+        "uuid",
+        "created_at",
+        "updated_at",
+        "location",
+        "fetched_at",
+        "total_48h_cm",
+        "onset_at",
+    ]
+    ordering = ["-fetched_at"]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made outlook: only a fetch writes one."""
         return False

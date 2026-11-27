@@ -35,6 +35,8 @@ from apps.bulletins.models import (
     BulletinShare,
     BulletinShareClick,
     PipelineRun,
+    PowderAlert,
+    PowderSendDay,
     RegionBulletin,
     RegionDayRating,
 )
@@ -77,7 +79,7 @@ from apps.regions.models import (
 from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
 from apps.trips.models import Trip, TripParticipant
-from apps.weather.models import Weather
+from apps.weather.models import SnowOutlook, Weather
 from track.lifts import ride_ranges_m
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
@@ -929,6 +931,45 @@ class BulletinAlertFactory(factory.django.DjangoModelFactory[BulletinAlert]):
     # No stored push delivery, as on a row from before SNOW-1495.
     push_urgency = ""
     push_expires_at = None
+
+
+class PowderSendDayFactory(factory.django.DjangoModelFactory[PowderSendDay]):
+    """Factory for PowderSendDay account-day claims (SNOW-1575)."""
+
+    class Meta:
+        """Factory metadata."""
+
+        model = PowderSendDay
+
+    account = factory.SubFactory(AccountFactory)
+    day = factory.LazyFunction(lambda: datetime.date.today())
+    delivered = True
+
+
+class PowderAlertFactory(factory.django.DjangoModelFactory[PowderAlert]):
+    """Factory for PowderAlert send-log rows (SNOW-1575).
+
+    Defaults to a SENT push of 30 cm starting in six hours.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = PowderAlert
+
+    account = factory.SubFactory(AccountFactory)
+    location = factory.SubFactory("tests.factories.LocationFactory")
+    onset_at = factory.LazyFunction(
+        lambda: django_timezone.now() + datetime.timedelta(hours=6)
+    )
+    total_cm = 30.0
+    outcome = PowderAlert.Outcome.SENT
+    send_day = None
+    sent_push = True
+    sent_email = False
+    title = "New snow at Verbier"
+    body = "30 cm by Saturday."
+    url = "/today/"
 
 
 class BulletinGroupingFactory(factory.django.DjangoModelFactory[BulletinGrouping]):
@@ -1823,4 +1864,23 @@ class Map3dDeviceTestFactory(factory.django.DjangoModelFactory[Map3dDeviceTest])
                 "settle_ms": 6800,
             },
         ]
+    )
+
+
+class SnowOutlookFactory(factory.django.DjangoModelFactory[SnowOutlook]):
+    """Factory for SnowOutlook rows (SNOW-1575): one fetch's next 48 hours.
+
+    Defaults to 30 cm starting six hours after a fetch made now.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = SnowOutlook
+
+    location = factory.SubFactory(LocationFactory)
+    fetched_at = factory.LazyFunction(django_timezone.now)
+    total_48h_cm = 30.0
+    onset_at = factory.LazyAttribute(
+        lambda row: row.fetched_at + datetime.timedelta(hours=6)
     )
