@@ -6177,6 +6177,29 @@ function _pushBody(payload, timeZone) {
   }
 }
 
+// SNOW-1576 — the notification icon. The fallback is the app icon.
+const PUSH_ICON = '/static/icons/pwa/icon-192.png';
+
+/**
+ * The notification icon for a push: a bulletin alert's tile in the EAWS
+ * colour of the highest level it reports (SNOW-1576).
+ *
+ * The server sends ``level`` (1–5) on a bulletin alert; bin/build-pwa-icons
+ * renders ``alert-level-<level>.png`` for each. A push with no level (a
+ * test push, a message sent before the key existed), 0, or anything that is
+ * not a whole number from 1 to 5 shows the app icon. The icons are not
+ * precached: a notification icon is fetched by the browser when it shows
+ * the notification, not by the offline shell.
+ *
+ * @param {unknown} level The payload's ``level``.
+ * @returns {string} The icon's path.
+ */
+function _pushIcon(level) {
+  if (typeof level !== 'number' || !Number.isInteger(level)) return PUSH_ICON;
+  if (level < 1 || level > 5) return PUSH_ICON;
+  return `/static/icons/pwa/alert-level-${level}.png`;
+}
+
 self.addEventListener('push', (event) => {
   let payload = { title: 'Snowdesk', body: '', url: '/map/' };
   if (event.data) {
@@ -6194,7 +6217,7 @@ self.addEventListener('push', (event) => {
   const promise = self.registration
     .showNotification(payload.title, {
       body: _pushBody(payload),
-      icon: '/static/icons/pwa/icon-192.png',
+      icon: _pushIcon(payload.level),
       // SNOW-874: the badge is NOT a small icon — Android keeps only its
       // alpha channel and tints the result for the status bar. icon-192 has
       // no transparency inside its rounded rect, so the silhouette Android

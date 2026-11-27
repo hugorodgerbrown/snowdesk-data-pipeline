@@ -48,6 +48,7 @@ export const DB_NAME = 'snowdesk-pwa-v1';
 // private to it, as it is in the shipped worker.
 export const SW_EXPORTS = [
   '_pushBody',
+  '_pushIcon',
   '_warmCacheWorseReason',
   '_networkFirst',
   '_principalFromHtml',

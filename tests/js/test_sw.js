@@ -3469,6 +3469,27 @@ describe('push handler', () => {
     expect(options.icon).toBe('/static/icons/pwa/icon-192.png');
   });
 
+  // SNOW-1576 — the icon is the alert's highest level in its EAWS colour.
+  it.each([1, 2, 3, 4, 5])('shows the level %i alert icon', async (level) => {
+    const shown = vi.fn(() => Promise.resolve());
+    const sw = loadSw({ showNotification: shown });
+
+    await dispatchPush(sw, { title: 'Snowdesk', body: 'b', url: '/today/', level });
+
+    const [, options] = shown.mock.calls[0];
+    expect(options.icon).toBe(`/static/icons/pwa/alert-level-${level}.png`);
+    // The status-bar badge is the silhouette whatever the level.
+    expect(options.badge).toBe('/static/icons/pwa/badge-96.png');
+  });
+
+  it('falls back to the app icon for a missing, zero or invalid level', () => {
+    const sw = loadSw();
+
+    for (const level of [undefined, null, 0, 6, -1, 2.5, '3', 'high', NaN, {}]) {
+      expect(sw._pushIcon(level)).toBe('/static/icons/pwa/icon-192.png');
+    }
+  });
+
   it('carries the payload through to the notification', async () => {
     const shown = vi.fn(() => Promise.resolve());
     const sw = loadSw({ showNotification: shown });
