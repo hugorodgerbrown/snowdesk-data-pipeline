@@ -37,7 +37,7 @@ from apps.data_feed.services.apply import (
 )
 from apps.locations.models import Location, ResortLocation
 from apps.regions.models import MicroRegion, Pass, Resort
-from apps.weather.models import Weather
+from apps.weather.models import SnowOutlook, Weather
 from tests.factories import (
     LocationFactory,
     MicroRegionFactory,
@@ -356,6 +356,14 @@ class TestApplyWeather:
         assert not Weather.objects.exists()
         assert apply_weather(item, commit=True) is Outcome.CREATED
         assert apply_weather(item, commit=True) is Outcome.UNCHANGED
+
+    def test_writes_no_snow_outlook(self) -> None:
+        """SNOW-1575: only a live fetch records an outlook, so staging sends none."""
+        location = LocationFactory.create()
+        today = timezone.localdate()
+        item = self._item(location, today, hourly=[{"time": "x", "snowfall": 5.0}])
+        assert apply_weather(item, commit=True) is Outcome.CREATED
+        assert not SnowOutlook.objects.exists()
 
     def test_a_past_day_is_kept(self) -> None:
         """A recorded past day that differs is KEPT, never rewritten."""

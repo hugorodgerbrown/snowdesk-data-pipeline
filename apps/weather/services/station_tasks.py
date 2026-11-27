@@ -6,7 +6,9 @@ through ``apps.core.command_tasks.enqueue_each``, one task per unit:
 
   fetch_station_task(station_pk, delay_s)
       One station's live forecast, today to six days ahead, written to
-      ``SourceWeather`` and applied into ``Weather`` in one transaction.
+      ``SourceWeather`` and applied into ``Weather`` in one transaction,
+      which also records the location's ``SnowOutlook`` (SNOW-1575): the
+      one write path for the powder alert's history.
       Today is read when the task runs, not when it was enqueued, so a
       task that waited past midnight fetches the day it runs on.
 
@@ -49,8 +51,10 @@ from apps.ingest.public import (
     upstream_unavailable,
 )
 from apps.locations.services.elevation import OPEN_METEO, OPEN_METEO_BACK_OFF_S
+from apps.weather.models import Weather
 from apps.weather.services.backfill import apply_backfilled_row
 from apps.weather.services.reference import apply_source_weather
+from apps.weather.services.snow_outlook import record_outlook
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +120,18 @@ def fetch_station_task(station_pk: int, delay_s: float = 0.0) -> dict[str, int] 
         # The service's week and this host's copy commit together, so a
         # failed apply leaves neither half written.
         with transaction.atomic():
+            applied: list[Weather] = []
             for row, created in (
                 fetch_source_location(station, timezone.localdate(), commit=True) or []
             ):
-                apply_source_weather(row)
+                written = apply_source_weather(row)
+                if written is not None:
+                    applied.append(written[0])
                 counts["created" if created else "updated"] += 1
+            # SNOW-1575: the outlook of the rows just applied, in the same
+            # transaction, so a failed apply leaves no outlook behind.
+            if applied:
+                record_outlook(applied[0].location, max(w.fetched_at for w in applied))
     except requests.RequestException as exc:
         if (
             isinstance(exc, requests.HTTPError)
