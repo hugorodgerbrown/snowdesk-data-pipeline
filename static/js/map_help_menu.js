@@ -7,9 +7,9 @@
  *
  *   What is everything on the map?  → 'snowdesk:map-help-mode-requested',
  *                                    which map_help_mode.js answers.
- *   Show me the panels             → 'snowdesk:map-welcome-requested',
+ *   Where to start                 → 'snowdesk:map-welcome-requested',
  *                                    which map_tour_offer.js answers with
- *                                    the panels demo.
+ *                                    "What's the plan?" (SNOW-1573).
  *   Test 3D on this device         → 'snowdesk:map-3d-test-requested',
  *                                    which map_3d_test.js answers
  *                                    (SNOW-1456; only with the 3D view).

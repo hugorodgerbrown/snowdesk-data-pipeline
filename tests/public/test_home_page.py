@@ -141,8 +141,8 @@ class TestHomePageBasic:
         assert len(description) <= 160
 
     @staticmethod
-    def _demo(content: str) -> str:
-        """Return the panels demo card's options list."""
+    def _opener(content: str) -> str:
+        """Return the first-visit card's options list."""
         offer = re.search(
             r'<div\s+id="map-tour-offer".*?<ul class="map-tour-offer-options">(.*?)</ul>',
             content,
@@ -151,37 +151,47 @@ class TestHomePageBasic:
         assert offer is not None
         return offer.group(1)
 
-    def test_panels_demo_replaces_the_welcome_card(self) -> None:
-        """The card is the "?" menu's panels demo now, not a first-visit welcome.
+    def test_first_visit_card_asks_whats_the_plan(self) -> None:
+        """SNOW-1573: the card a first visit opens on asks what the visitor came to do.
 
-        A first visit lands on help mode (static/js/map_tour_offer.js); the
-        card it used to show, "Explore Snowdesk" with "Explore the map", is
-        gone. With no sample resort and no example route, it has no rows.
+        Its one way out is "Just show me the map", on #map-tour-offer-close;
+        the corner "×" and the panels demo's copy are gone. Find my resort
+        needs nothing seeded: the walkthrough leads with search.
         """
         content = Client().get(reverse("public:map")).content.decode()
-        assert "What the panels show" in content
+        assert "What’s the plan?" in content
+        assert "What the panels show" not in content
         assert "Explore Snowdesk" not in content
-        assert 'id="map-tour-offer-later"' not in content
-        assert "Take the one-minute tour" not in content
-        assert 'id="map-tour-offer-close"' in content
-        assert self._demo(content).strip() == ""
-
-    def test_panels_demo_offers_a_region_and_a_resort_once_one_is_pinned(self) -> None:
-        """A popular resort with a pin is the sample for both rows."""
-        region = MicroRegionFactory.create(region_id="CH-4115", name="Martigny-Verbier")
-        ResortFactory.create(name="Verbier", region=region, geocoded=True)
-        content = Client().get(reverse("public:map")).content.decode()
-        options = self._demo(content)
-        assert 'id="map-tour-offer-region"' in options
+        close = re.search(
+            r'<button\s+id="map-tour-offer-close"[^>]*>\s*Just show me the map\s*</button>',
+            content,
+        )
+        assert close is not None
+        assert "map-tour-offer-skip" in close.group(0)
+        options = self._opener(content)
         assert 'id="map-tour-offer-resort"' in options
+        assert "Find my resort" in options
+        assert 'id="map-tour-offer-region"' not in options
         assert 'id="map-tour-offer-example"' not in options
 
-    def test_panels_demo_offers_the_example_route_once_set(self) -> None:
-        """While an example route is set, "A route" links to routes:example."""
+    def test_check_the_danger_needs_a_sample_resort(self) -> None:
+        """A popular resort with a pin is the region "Check the danger" opens."""
+        region = MicroRegionFactory.create(region_id="CH-4115", name="Martigny-Verbier")
+        ResortFactory.create(name="Verbier", region=region, geocoded=True)
+        options = self._opener(Client().get(reverse("public:map")).content.decode())
+        assert 'id="map-tour-offer-region"' in options
+        assert "Check the danger" in options
+        assert options.index("map-tour-offer-region") < options.index(
+            "map-tour-offer-resort"
+        )
+
+    def test_plan_a_tour_links_to_the_example_route_once_set(self) -> None:
+        """While an example route is set, "Plan a tour" links to routes:example."""
         RouteShareFactory.create(example=True)
-        content = Client().get(reverse("public:map")).content.decode()
+        options = self._opener(Client().get(reverse("public:map")).content.decode())
         expected = f'id="map-tour-offer-example" href="{reverse("routes:example")}"'
-        assert expected in self._demo(content)
+        assert expected in options
+        assert "Plan a tour" in options
 
     def test_map_help_overlay_opts_out_of_autostart(self) -> None:
         """#map-help-overlay carries the no-autostart opt-out on /map/.

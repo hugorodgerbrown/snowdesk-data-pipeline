@@ -2,8 +2,8 @@
  * static/js/map_resort_guide.js — the "Find a resort" walkthrough
  * (SNOW-1231).
  *
- * Started by 'snowdesk:resort-guide-requested': the welcome card's "Find a
- * resort" (map_tour_offer.js) and the example walkthrough's finish card
+ * Started by 'snowdesk:resort-guide-requested': the first-visit card's "Find
+ * my resort" (map_tour_offer.js) and the example walkthrough's finish card
  * (map_example_guide.js). public/partials/_map_resort_guide.html renders
  * every word; resort_guide_core.js holds the steps and their rules:
  *
@@ -28,6 +28,10 @@
  * marks the date with the example walkthrough's "Example day" badge. Exit
  * and Finish put the map back on today and say so with that walkthrough's
  * toast (#map-example-toast). In season the map keeps its own day.
+ *
+ * It sends 'snowdesk:resort-guide-ended' when it leaves the screen: on Exit,
+ * and when the finish card's Done closes it (SNOW-1573, for
+ * map_tour_offer.js's settled signal).
  *
  * Telemetry: map.resort_guide.opened, map.resort_guide.step_completed
  * {step}, map.resort_guide.exited {step}, map.resort_guide.finished, and
@@ -400,10 +404,19 @@
     }
   };
 
+  /**
+   * Say the guide is off the screen, so the first visit's card
+   * (map_tour_offer.js) can settle its landing (SNOW-1573).
+   */
+  const announceEnded = () => {
+    document.dispatchEvent(new CustomEvent('snowdesk:resort-guide-ended'));
+  };
+
   const exit = () => {
     if (phase !== 'running') return;
     emit('map.resort_guide.exited', { step: step });
     end();
+    announceEnded();
     // The guide's words leave the dropdown with it.
     if (step === 'search' && searchResults && !searchResults.hidden) {
       document.getElementById('search-input')?.focus();
@@ -509,7 +522,10 @@
     else if (target.closest('[data-resort-guide-back-to-today]')) finish();
     else if (target.closest('[data-resort-guide-resume]')) resume();
     else if (target.closest('[data-resort-guide-back-to-day]')) goToGuideDay();
-    else if (target.closest('[data-resort-guide-done]')) finishCard.hidden = true;
+    else if (target.closest('[data-resort-guide-done]')) {
+      finishCard.hidden = true;
+      announceEnded();
+    }
     else if (pinBtn && target.closest('[data-resort-guide-pin]')) {
       // favourites.js saves nothing on a device that cannot queue the
       // create (it says so), so the card claims nothing either.

@@ -8,16 +8,17 @@ run it again:
 
   What is everything on the map? help mode, as the "?" used to start it
                                 ('snowdesk:map-help-mode-requested',
-                                map_help_mode.js); a first visit lands on
-                                it too (map_tour_offer.js)
-  Show me the panels            the panels demo: a region, a resort and a
-                                route, each opened with help mode's guide
+                                map_help_mode.js)
+  Where to start                "What's the plan?", the card a first visit
+                                opens on (SNOW-1573): check the danger,
+                                find your resort or plan a tour, each
+                                handed to its guide
                                 ('snowdesk:map-welcome-requested',
-                                map_tour_offer.js). On 18 Nov 2026 it took
-                                the place of "Show me around again" (the
-                                "Explore Snowdesk" card) and "Show map
-                                demo" (the exploded layers, which still
-                                open at ?layers=exploded)
+                                map_tour_offer.js). It took the place of
+                                "Show me the panels" (18 Nov 2026), which
+                                had replaced "Show me around again" and
+                                "Show map demo" (the exploded layers, which
+                                still open at ?layers=exploded)
   Test 3D on this device        the 3D test's panel
                                 ('snowdesk:map-3d-test-requested',
                                 map_3d_test.js; SNOW-1456), only for a
@@ -97,22 +98,20 @@ first item to show, and the "?" keeps going straight to help mode.
                     </span>
                 </button>
             </li>
-            {% if resort_guide_popular or example_route_url %}
-                <li>
-                    <button type="button" class="map-tour-offer-option" data-help-menu="welcome">
+            <li>
+                <button type="button" class="map-tour-offer-option" data-help-menu="welcome">
+                    <span
+                        class="map-tour-offer-option-icon"
+                        aria-hidden="true"
+                    >{% include "includes/_icon_layers.html" with size=20 %}</span>
+                    <span class="map-tour-offer-option-text">
+                        <span class="map-tour-offer-option-title">{% trans "Where to start" %}</span>
                         <span
-                            class="map-tour-offer-option-icon"
-                            aria-hidden="true"
-                        >{% include "includes/_icon_layers.html" with size=20 %}</span>
-                        <span class="map-tour-offer-option-text">
-                            <span class="map-tour-offer-option-title">{% trans "Show me the panels" %}</span>
-                            <span
-                                class="map-tour-offer-option-sub"
-                            >{% trans "A region, a resort and a route, each part explained." %}</span>
-                        </span>
-                    </button>
-                </li>
-            {% endif %}
+                            class="map-tour-offer-option-sub"
+                        >{% trans "Check the danger, find your resort or plan a tour." %}</span>
+                    </span>
+                </button>
+            </li>
             <li class="app-only">
                 <button
                     type="button"

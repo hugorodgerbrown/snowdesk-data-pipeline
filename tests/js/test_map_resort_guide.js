@@ -83,7 +83,7 @@ const realAdd = {
   window: window.addEventListener.bind(window),
 };
 const WATCHED = ['snowdesk:search-suggestions', 'snowdesk:scrub-to', 'snowdesk:resort-open',
-  'snowdesk:region-open'];
+  'snowdesk:region-open', 'snowdesk:resort-guide-ended'];
 
 async function load() {
   vi.resetModules();
@@ -351,6 +351,8 @@ describe('leaving', () => {
     expect($('map-example-toast').textContent).toMatch(/^Back to today · /);
     expect(emitted('map.resort_guide.exited')[0][1]).toEqual({ step: 'search' });
     expect(dispatched('snowdesk:search-suggestions').at(-1).detail.resorts).toEqual([]);
+    // Earlier cases' instances stay wired to the document, so count >= 1.
+    expect(dispatched('snowdesk:resort-guide-ended').length).toBeGreaterThan(0);
   });
 
   it('Finish closes the bulletin and offers to sign in to save the resort', async () => {
@@ -359,7 +361,10 @@ describe('leaving', () => {
     const closed = vi.fn();
     $('region-sheet').querySelector('[data-action="dismiss"]').addEventListener('click', closed);
 
+    const atFinish = dispatched('snowdesk:resort-guide-ended').length;
     bar().querySelector('[data-resort-guide-finish]').click();
+    // The finish card is still up: not ended yet.
+    expect(dispatched('snowdesk:resort-guide-ended')).toHaveLength(atFinish);
 
     expect(closed).toHaveBeenCalled();
     expect($('map-resort-guide-finish').hidden).toBe(false);
@@ -370,8 +375,11 @@ describe('leaving', () => {
     expect(link.getAttribute('href')).toBe('/accounts/sign-in/?next=%2Fmap%2F%3Fresort%3Dverbier&intent=pin');
     expect(emitted('map.resort_guide.finished')).toHaveLength(1);
 
+    const before = dispatched('snowdesk:resort-guide-ended').length;
     $('map-resort-guide-finish').querySelector('[data-resort-guide-done]').click();
     expect($('map-resort-guide-finish').hidden).toBe(true);
+    // SNOW-1573: off the screen now, so the first-visit card can settle.
+    expect(dispatched('snowdesk:resort-guide-ended').length).toBeGreaterThan(before);
   });
 
   it('signed in, Save carries the resort for favourites.js and then says it is saved (SNOW-1525)', async () => {

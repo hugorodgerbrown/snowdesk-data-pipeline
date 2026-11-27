@@ -22,7 +22,7 @@ function buildFixture() {
         <span>Help</span>
         <button type="button" data-action="help-menu-close">×</button>
       </div>
-      <button type="button" data-help-menu="welcome">Show me the panels</button>
+      <button type="button" data-help-menu="welcome">Where to start</button>
       <button type="button" data-help-menu="help-mode">What is everything?</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
       <button type="button" data-help-menu="relief-tuning">Tune the relief</button>
@@ -131,7 +131,7 @@ describe("the roundel's open state (SNOW-1516)", () => {
 });
 
 describe('the items', () => {
-  it('"Show me the panels" asks for the panels demo', () => {
+  it('"Where to start" asks for the first-visit card', () => {
     const welcome = vi.fn();
     document.addEventListener('snowdesk:map-welcome-requested', welcome);
     request();
