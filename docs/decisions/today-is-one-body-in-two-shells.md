@@ -2,7 +2,7 @@
 name: today-is-one-body-in-two-shells
 description: Today page and map Today card share one body (build_today_body, _today_body.html, today_sheet_partial, today_panel.js); date row is its day
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-27
 ---
 
 # Today is one body in two shells
@@ -70,6 +70,13 @@ than the page, and two surfaces named Today drifted; one body cannot.
 
 - **A fact about a Today card is added to `_today_card.html`** (built in
   `_card`), never to the page or the card alone.
+- So the snow strip (SNOW-1574, `includes/_snow_strip.html`, built by
+  `apps.weather.services.snow_strip.build_snow_strip`) shows in both
+  containers at once. It is built before `_card`'s early return, so a card
+  still waiting for its bulletin has it too, and `build_today_body` reads
+  every card's centroid `Weather` rows in one query (`_snow_rows`), so the
+  strip costs one query however many cards there are. Its window is the
+  real today's, not the shown day's.
 - Retired with the old panel: `favourites:today`,
   `favourites/partials/_today.html`, `build_today`, `TodayRegion`,
   `TodayResort` and `window.pwaTodayPanel.toToday`. Places keeps

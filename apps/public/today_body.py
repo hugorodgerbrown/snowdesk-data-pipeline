@@ -14,6 +14,12 @@ avalanche problems with their aspects and heights, the forecast new snow,
 the provider and when it released the bulletin, and a link to the map (or
 the trip, SNOW-947).
 
+Every card, waiting or not, also carries its region's snow strip
+(SNOW-1574, ``apps.weather.services.snow_strip``): a bar for each of the
+seven days before the real today, today and the three days after, read at
+the region's centroid location as ``alerts.forecast_new_snow`` reads its
+line. ``build_today_body`` reads every card's centroid rows in one query.
+
 Which day: ``as_of`` is taken as today. With no choice it is today until
 any followed place has tomorrow's bulletin (the evening release), then
 tomorrow (``alerts.today_target``); ``"today"`` and ``"next"`` pick one.
@@ -50,11 +56,23 @@ from apps.bulletins.services.alert_wording import (
 from apps.bulletins.services.bulletin_change import BulletinState, summarise_change
 from apps.public.bulletin_panels import headline_tile, problem_cards_for_bulletin
 from apps.regions.models import MicroRegion
+from apps.weather.models import Weather
+from apps.weather.services.snow_strip import (
+    AHEAD_DAYS,
+    PAST_DAYS,
+    SnowRow,
+    SnowStrip,
+    build_snow_strip,
+    local_today,
+)
 
 logger = logging.getLogger(__name__)
 
 # Which day the caller asks for: as_of, the day after, or the alert's rule.
 DayChoice = Literal["today", "next"] | None
+
+# Each centroid location's Weather rows over the strip's window, by its id.
+SnowRows = dict[int, list[SnowRow]]
 
 
 @dataclass(frozen=True)
@@ -140,27 +158,69 @@ def build_today_body(user: Any, as_of: datetime.date, choice: DayChoice) -> Toda
             alerts_service.trip_places(user, shown),
         )
     )
-    rows = [row for place in places for row in _rows(place, shown, real_today)]
     # An alert opens the day it was about, so a trip on the day before (as_of,
     # under the next day) would vanish from the page it was announced on.
     # Its cards keep their own day, while that day is not before as_of.
     previous_date = shown - datetime.timedelta(days=1)
-    if previous_date >= as_of:
-        rows += [
-            row
-            for place in alerts_service.trip_places(user, previous_date)
-            for row in _rows(place, previous_date, real_today, day_label=True)
-        ]
+    previous = (
+        alerts_service.trip_places(user, previous_date)
+        if previous_date >= as_of
+        else []
+    )
+    # Weather rows are dated in Alpine local time, which the server's UTC
+    # date can lag by a day around midnight, so the strip has its own anchor.
+    snow = _snow_rows([*places, *previous], local_today(timezone.now()))
+    rows = [row for place in places for row in _rows(place, shown, real_today, snow)]
+    rows += [
+        row
+        for place in previous
+        for row in _rows(place, previous_date, real_today, snow, day_label=True)
+    ]
     rows.sort(key=lambda r: r["label"].casefold())
     return TodayBody(
         signed_in=True, as_of=as_of, shown=shown, has_next=has_next, rows=rows
     )
 
 
+def _snow_rows(
+    places: list[alerts_service.AlertPlace], today: datetime.date
+) -> SnowRows:
+    """
+    Read the snow strip's rows for every card's centroid, in one query.
+
+    Args:
+        places: Every place a card is drawn for.
+        today: The Alpine local date the strip's window is anchored on.
+
+    Returns:
+        Each centroid location's rows over the window, by location id; empty,
+        with no query, when no region has a centroid.
+
+    """
+    ids = {
+        region.centroid_location_id
+        for place in places
+        for region in place.covered
+        if region.centroid_location_id is not None
+    }
+    out: SnowRows = {}
+    if not ids:
+        return out
+    first = today - datetime.timedelta(days=PAST_DAYS)
+    for row in (
+        Weather.objects.filter(location_id__in=ids)
+        .window(first, PAST_DAYS + 1 + AHEAD_DAYS)
+        .only("location_id", "observed_on", "snowfall_sum", "hourly")
+    ):
+        out.setdefault(row.location_id, []).append(row)
+    return out
+
+
 def _rows(
     place: alerts_service.AlertPlace,
     day: datetime.date,
     today: datetime.date,
+    snow: SnowRows,
     *,
     day_label: bool = False,
 ) -> list[dict[str, Any]]:
@@ -171,6 +231,7 @@ def _rows(
         place: The place.
         day: The day its bulletin is read for.
         today: The local date, for the new snow forecast.
+        snow: Every centroid's rows for the snow strip, by location id.
         day_label: Name the day after the label, for a card not on the
             body's own day.
 
@@ -188,8 +249,33 @@ def _rows(
             # A name's own trip page, never another name's: two trips in
             # one region are one place, and a pin beside a trip opens the map.
             url = place.label_urls.get(name, "")
-            out.append(_card(label, region, day, today, url, waiting=day > today))
+            strip = _snow_strip(region, snow)
+            out.append(
+                _card(label, region, day, today, url, strip, waiting=day > today)
+            )
     return out
+
+
+def _snow_strip(region: MicroRegion, snow: SnowRows) -> SnowStrip:
+    """
+    Return a region's snow strip, read at its centroid location.
+
+    Args:
+        region: The region.
+        snow: Every centroid's rows, by location id.
+
+    Returns:
+        The strip, anchored on the Alpine local date; a region with no
+        centroid has no rows, so no data.
+
+    """
+    rows = (
+        snow.get(region.centroid_location_id, [])
+        if region.centroid_location_id is not None
+        else []
+    )
+    now = timezone.now()
+    return build_snow_strip(rows, local_today(now), now)
 
 
 def _card(
@@ -198,6 +284,7 @@ def _card(
     day: datetime.date,
     today: datetime.date,
     trip_url: str,
+    snow_strip: SnowStrip,
     *,
     waiting: bool = False,
 ) -> dict[str, Any]:
@@ -210,6 +297,8 @@ def _card(
         day: The day.
         today: The local date.
         trip_url: The trip page when the card is a trip's, else "".
+        snow_strip: The region's snow strip, shown whether or not the
+            bulletin is out, so waiting cards line up with the rest.
         waiting: The day is after the real today, so a missing bulletin
             is not out yet rather than absent.
 
@@ -226,6 +315,7 @@ def _card(
         "region_id": region.region_id,
         "trip_url": trip_url,
         "rating": None,
+        "snow_strip": snow_strip,
         "missing": (
             _("%(weekday)s's bulletin isn't out yet.")
             % {"weekday": date_format(day, "l")}
