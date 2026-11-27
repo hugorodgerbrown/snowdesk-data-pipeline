@@ -3004,7 +3004,7 @@
   // Selecting a route lights it and dims every other route, the GPX
   // Explorer's rule (route_drawing_core.js `selectionPaint`). A tap no
   // longer zooms to it: the camera stays where the reader put it, and
-  // Centre on route, in the panel's "…" menu, is the way in.
+  // Zoom to route, in the panel's "…" menu, is the way in.
   //
   // The routes overlay's layer definitions, kept at install so the
   // opacity a close puts back is the drawing's own.
@@ -3518,13 +3518,16 @@
     keepRouteCursorInView();
   });
 
-  // The route panel's bullseye (Hugo, 2026-10-31): one control, two
-  // behaviours, by what is in focus.
-  //   - THE ROUTE ALONE (no point placed): frame the whole route, centred
-  //     in the map the panel leaves visible, as a share arrival does
-  //     (frameRouteLine). Since 2026-11-26 a tap on a route lights it and
-  //     leaves the camera alone, so this is the way in to it.
-  //   - A POINT ON THE ROUTE: bring the point to the centre of the VISIBLE
+  // The route panel's two zoom items (Hugo, 2026-11-27), each doing one
+  // thing. Until then one item, Centre on route, picked between these two
+  // by whether a point was placed, which Hugo found confusing.
+  //   - ZOOM TO ROUTE (target `route`, and any ask that names none): frame
+  //     the whole route, centred in the map the panel leaves visible, as a
+  //     share arrival does (frameRouteLine), whether or not a point is
+  //     placed. Since 2026-11-26 a tap on a route lights it and leaves the
+  //     camera alone, so this is the way in to it.
+  //   - ZOOM TO POINT (target `point`, offered only while one is placed):
+  //     bring the point to the centre of the VISIBLE
   //     map (routeCentreRect) and zoom in to where the line is drawn in
   //     slope classes (ROUTE_SLOPE_MINZOOM, z14), when the map is further
   //     out. Closer in already, it only re-centres: it never zooms out.
@@ -3536,12 +3539,14 @@
     const core = self.pwaRouteCursorMapCore;
     if (!map || !core || typeof map.easeTo !== 'function') return;
     const detail = /** @type {CustomEvent} */ (event).detail || {};
-    const index = routeCursorTarget ? routeCursorTarget.cursor.state().index : null;
-    const point = index === null ? null : routeCursorFeature(index);
-    if (!point) {
+    if (detail.target !== 'point') {
       frameRouteLine(core.lineBounds(detail.coordinates));
       return;
     }
+    const index = routeCursorTarget ? routeCursorTarget.cursor.state().index : null;
+    const point = index === null ? null : routeCursorFeature(index);
+    // The item is hidden with no point placed; a stale press does nothing.
+    if (!point) return;
     const centre = core.centreTarget(point.geometry.coordinates, detail.coordinates);
     if (!centre) return;
     const container = map.getContainer();
@@ -3922,7 +3927,7 @@
       data: routeEndpointsFor(geojson),
     });
     // The fits that frame a route — a share arrival (activateRoute), a
-    // routes-panel row (pwaMapFocus) and Centre on route — have no cap,
+    // routes-panel row (pwaMapFocus) and Zoom to route — have no cap,
     // so the camera comes to rest far enough in for the transitions'
     // minzoom. A tap frames nothing (2026-11-26): the reader already
     // chose the scale, and the route they tapped is lit.
@@ -4233,7 +4238,7 @@
   /**
    * Frame a route's whole line, centred in the map the route panel leaves
    * visible (Hugo, 2026-10-31): what a share arrival and an SAC tour from
-   * Find a route do, and what Centre on route does with no point placed.
+   * Find a route do, and what Zoom to route does.
    * A tap on a saved route no longer does (2026-11-26): it lights it. It zooms in or out as the line needs; there is no cap
    * (SNOW-972: a route's own marks have minzooms a cap would starve).
    *
@@ -11572,7 +11577,7 @@
       // A TAP DOES NOT FRAME (Hugo, 2026-11-26). It lights the route and
       // dims the rest (bindRouteCursor → selectRoute), and the camera
       // stays where the reader put it, as the GPX Explorer's selection
-      // does; Centre on route frames it on request. This reverses
+      // does; Zoom to route frames it on request. This reverses
       // 2026-10-31's "selecting a route frames it, a tap included": the
       // zoom moved the map without saying which line was the one, since
       // every other route stayed as bright. What still frames is an

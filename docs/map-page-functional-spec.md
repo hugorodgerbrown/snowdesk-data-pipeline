@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-25
+last-reviewed: 2026-11-27
 ---
 
 # Map page — functional specification
@@ -509,6 +509,13 @@ no hover: a mouse over the line or the profile leaves the point where it
 was. A tap leaves the camera where it is: the reader tapped a line they
 can already see, at a scale they chose. Picking the route from the
 routes panel, or arriving on a share link, frames the whole track.
+While a route is open it is drawn at full strength and every other saved
+route is dimmed, as GPX Explorer dims what is not selected; closing the
+panel brings them all back (Hugo, 2026-11-26). Zooming is asked for: the
+panel's "…" menu has **Zoom to route**, which frames the whole track, and,
+only while a point is placed, **Zoom to point**, which brings the point to
+the middle of the visible map at z14 (Hugo, 2026-11-27; one item, Centre
+on route, did both until then).
 
 On the profile a placed point is a vertical line with a dot where it
 crosses the top line, the point's elevation at the top of the line and
@@ -1084,7 +1091,7 @@ its Trip notes. The line is framed as a route's is, clear of the search
 pill and the panel. There is no page load, the address bar stays on the
 map, and the trip banner does not show as well (one object sheet at a
 time). A trip already drawn gives way to it, so the map shows one trip at
-a time. The panel's menu has **Open the trip**, under Centre on route,
+a time. The panel's menu has **Open the trip**, under Zoom to route,
 for anyone on the trip: the way to the trip's page. The name is still a
 real link to `/map/?trip=<uuid>`, so a middle-click or a new tab is an
 ordinary arrival, which shows the banner with **Back to the trip** and is

@@ -65,7 +65,7 @@
  *   segmentMidpoints(slope, coords)      → [[lon, lat]] per segment
  *   shareMidpoints(coords, count)        → [[lon, lat]] per equal share
  *   lineBounds(coords)                   → [w, s, e, n]; the bullseye's frame
- *   centreTarget(point, coords)          → where "Centre on route" aims
+ *   centreTarget(point, coords)          → where "Zoom to point" aims
  *   centreZoom(zoom, min)                → its zoom; never further out
  *   columnRect(canvas, column, topInset) → the map a desktop column leaves
  *   centreOffset(canvas, rect, padding)  → the easeTo offset to rect's middle
@@ -479,8 +479,8 @@
   }
 
   /**
-   * Where "Centre on route" aims (Hugo, 2026-10-31): the placed point, or
-   * half way along the line by distance, not its middle vertex, which on
+   * Where "Zoom to point" aims (Hugo, 2026-10-31; one half of "Centre on
+   * route" until 2026-11-27): the placed point, or half way along the line by distance, not its middle vertex, which on
    * an unevenly sampled GPX can sit near either end.
    *
    * @param {?Array<number>} point The placed point's [lon, lat], if any.
@@ -496,7 +496,7 @@
   }
 
   /**
-   * The zoom "Centre on route" ends at: `min` from further out, the
+   * The zoom "Zoom to point" ends at: `min` from further out, the
    * current zoom from closer in — it never zooms out.
    *
    * @param {number} zoom The map's zoom now.
