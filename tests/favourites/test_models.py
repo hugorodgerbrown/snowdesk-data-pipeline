@@ -198,6 +198,21 @@ class TestDroppedPins:
 
 
 @pytest.mark.django_db
+class TestPowderPins:
+    """FavouriteQuerySet.powder_pins — dropped pins that earn powder alerts."""
+
+    def test_keeps_a_dropped_pin_with_alerts_on(self) -> None:
+        """A dropped pin, in a region or none, with its switch on."""
+        inside = FavouriteFactory.create(region=MicroRegionFactory.create())
+        outside = FavouriteFactory.create()
+        FavouriteFactory.create(alerts=False)
+        FavouriteFactory.create(resort=ResortFactory.create())
+        FavouriteFactory.create(region_pin=True, region=MicroRegionFactory.create())
+
+        assert set(Favourite.objects.powder_pins()) == {inside, outside}
+
+
+@pytest.mark.django_db
 class TestRetiredResortQuerysets:
     """SNOW-1404: the querysets that read a favourite's resort's retirement."""
 
