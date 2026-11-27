@@ -362,4 +362,4 @@ def test_the_region_key_points_at_the_menu_and_the_place_key_has_no_week(
     assert "Save, Download or Share" in guides["region"]
     assert "data-region-sheet-proxy" not in guides["region"]
     assert "week" not in guides["place"]
-    assert "Centre on route" in guides["route"]
+    assert "Zoom to route" in guides["route"]

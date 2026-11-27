@@ -188,6 +188,10 @@ const paintCalls = [];
 let queryAnswer = () => [];
 /** How the stub projects a [lon, lat] to screen px; a test may replace it. */
 let projectLngLat = () => ({ x: 0, y: 0 });
+/** Every easeTo call's options. */
+const easeCalls = [];
+/** The zoom the stub reports; a test may change it. */
+let stubZoom = 8;
 /** Every panBy call, as [offset, options]. */
 const panCalls = [];
 /** `once` handlers by event, which a test fires by hand. */
@@ -265,9 +269,9 @@ function stubMapLibre() {
       fitBoundsCalls.push(bbox);
       fitBoundsOptions.push(options || {});
     },
-    easeTo: () => {},
+    easeTo: (options) => { easeCalls.push(options); },
     flyTo: () => {},
-    getZoom: () => 8,
+    getZoom: () => stubZoom,
     getCenter: () => ({ lng: 7, lat: 46 }),
     getBounds: () => ({
       getWest: () => 5, getSouth: () => 45, getEast: () => 10, getNorth: () => 48,
@@ -851,6 +855,77 @@ describe('selecting a route lights it and dims the rest (2026-11-26)', () => {
     expect(opacityOf('routes-leg-casing')).toBe(0.55);
     expect(opacityOf('routes-leg-climb')).toEqual(coreOpacity(1));
     expect(opacityOf('routes-line')).toBeUndefined();
+  });
+});
+
+describe('Zoom to route and Zoom to point (2026-11-27)', () => {
+  /** Ask as the rail's two menu items do. */
+  const zoomTo = (target) => {
+    document.dispatchEvent(new CustomEvent('snowdesk:route-rail-centre', {
+      detail: { coordinates: [[7.0, 46.0], [7.0, 46.03]], target },
+    }));
+  };
+
+  afterEach(() => {
+    window.pwaRouteRail.close();
+    projectLngLat = () => ({ x: 0, y: 0 });
+    rail.state.cursor = null;
+  });
+
+  /** Open the legged route with its point placed by the tap. */
+  const openWithPoint = () => {
+    projectLngLat = ([lng, lat]) => ({ x: (lng - 7.0) * 10000, y: (46.015 - lat) * 10000 });
+    window.pwaRouteRail.close();
+    const cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
+    rail.state.cursor = cursor;
+    tapLayer('routes-leg-descent', { uuid: 'sampled-route', i: 2, climbing: false }, { x: 2, y: 70 });
+    expect(cursor.state().index).not.toBeNull();
+    fitBoundsCalls.length = 0;
+    easeCalls.length = 0;
+  };
+
+  it('frames the whole route on Zoom to route, even with a point placed', () => {
+    openWithPoint();
+    zoomTo('route');
+
+    expect(fitBoundsCalls).toHaveLength(1);
+    expect(easeCalls).toEqual([]);
+  });
+
+  it('brings the point in on Zoom to point, without framing the route', () => {
+    openWithPoint();
+    zoomTo('point');
+
+    expect(easeCalls).toHaveLength(1);
+    expect(fitBoundsCalls).toEqual([]);
+  });
+
+  it('lands Zoom to point on the terrain zoom, from further out or closer in', () => {
+    const terrainZoom = globalThis.pwaRouteDrawingCore.ROUTE_SLOPE_MINZOOM;
+    try {
+      for (const now of [8, 16.5]) {
+        openWithPoint();
+        stubZoom = now;
+        zoomTo('point');
+        expect(easeCalls[0].zoom).toBe(terrainZoom);
+      }
+    } finally {
+      stubZoom = 8;
+    }
+  });
+
+  it('moves nothing on Zoom to point with no point placed', () => {
+    window.pwaRouteRail.close();
+    rail.state.cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
+    tapLeg();
+    rail.state.cursor.setIndex(null);
+    fitBoundsCalls.length = 0;
+    easeCalls.length = 0;
+
+    zoomTo('point');
+
+    expect(fitBoundsCalls).toEqual([]);
+    expect(easeCalls).toEqual([]);
   });
 });
 

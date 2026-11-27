@@ -70,7 +70,7 @@
  * the GPX Explorer lights a leg and dims the rest of the day. It used to
  * zoom to the route instead, which moved the map without making clear
  * which line was the one: the others stayed as bright as it. The camera
- * now stays put, and Centre on route, in the route panel's "…" menu, is
+ * now stays put, and Zoom to route, in the route panel's "…" menu, is
  * the way in. `selectionPaint` answers the opacities; the map applies them.
  */
 

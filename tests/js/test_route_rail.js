@@ -63,7 +63,8 @@ document.body.innerHTML = `
         <div data-route-rail-actions>
           <div data-overflow-menu>
             <ul role="menu">
-              <li><button role="menuitem" data-route-rail-centre>Centre on route</button></li>
+              <li><button role="menuitem" data-route-rail-centre>Zoom to route</button></li>
+              <li data-route-rail-zoom-point-item hidden><button role="menuitem" data-route-rail-zoom-point>Zoom to point</button></li>
               <li data-route-rail-trip-page-item hidden><a role="menuitem" data-route-rail-trip-page>Open the trip</a></li>
               <li data-route-rail-owner aria-hidden="true"></li>
               <li data-route-rail-owner><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
@@ -335,23 +336,23 @@ describe('open', () => {
     expect(window.pwaRouteRail.cursor()).toBeNull();
   });
 
-  // SNOW-1524: Centre on route is anyone's, so every route keeps the menu;
+  // SNOW-1524: Zoom to route is anyone's, so every route keeps the menu;
   // only the owner items go for a route with no uuid.
-  it('keeps the menu for a pending share, with Centre on route alone', () => {
+  it('keeps the menu for a pending share, with Zoom to route alone', () => {
     window.pwaRouteRail.open(feature({ uuid: undefined, token: 'abc', pending: true }));
 
     expect(rail.querySelector('[data-route-rail-actions]').hidden).toBe(false);
-    expect(visibleMenuItems()).toEqual(['Centre on route']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route']);
     rail.querySelectorAll('[data-route-rail-owner]').forEach((item) => {
       expect(item.hidden).toBe(true);
     });
   });
 
-  it('keeps Centre on route alone for an SAC tour not yet saved', () => {
+  it('keeps Zoom to route alone for an SAC tour not yet saved', () => {
     window.pwaRouteRail.open(feature({ uuid: undefined, tour: true, tour_uuid: 'abc' }));
 
     expect(rail.querySelector('[data-route-rail-actions]').hidden).toBe(false);
-    expect(visibleMenuItems()).toEqual(['Centre on route']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route']);
   });
 
   it('shows the owner items again when an owned route replaces a pending share', () => {
@@ -362,11 +363,11 @@ describe('open', () => {
     expect(visibleMenuItems()).toHaveLength(5);
   });
 
-  it('offers Centre on route then the four owner items for an owned route', () => {
+  it('offers Zoom to route then the four owner items for an owned route', () => {
     window.pwaRouteRail.open(feature());
 
     expect(visibleMenuItems()).toEqual([
-      'Centre on route',
+      'Zoom to route',
       'Plan a trip',
       'Share',
       'Rename',
@@ -426,6 +427,46 @@ describe('open', () => {
     expect(asked).toHaveBeenCalledTimes(1);
     expect(asked.mock.calls[0][0].detail.coordinates).toBe(route.geometry.coordinates);
     expect(window.pwaRouteRail.isOpen()).toBe(true);
+    document.removeEventListener('snowdesk:route-rail-centre', asked);
+  });
+
+  it('names the route as the zoom target from Zoom to route (2026-11-27)', () => {
+    const asked = vi.fn();
+    document.addEventListener('snowdesk:route-rail-centre', asked);
+    window.pwaRouteRail.open(feature());
+    window.pwaRouteRail.cursor().setIndex(1);
+
+    rail.querySelector('[data-route-rail-centre]').click();
+
+    // A placed point does not change what Zoom to route does.
+    expect(asked.mock.calls[0][0].detail.target).toBe('route');
+    document.removeEventListener('snowdesk:route-rail-centre', asked);
+  });
+
+  it('offers Zoom to point only while a point is placed (2026-11-27)', () => {
+    window.pwaRouteRail.open(feature());
+    expect(visibleMenuItems()).not.toContain('Zoom to point');
+
+    window.pwaRouteRail.cursor().setIndex(1);
+    expect(visibleMenuItems().slice(0, 2)).toEqual(['Zoom to route', 'Zoom to point']);
+
+    window.pwaRouteRail.cursor().setIndex(null);
+    expect(visibleMenuItems()).not.toContain('Zoom to point');
+  });
+
+  it('asks the map to zoom to the point from Zoom to point', () => {
+    const asked = vi.fn();
+    document.addEventListener('snowdesk:route-rail-centre', asked);
+    const route = feature();
+    window.pwaRouteRail.open(route);
+    window.pwaRouteRail.cursor().setIndex(1);
+
+    rail.querySelector('[data-route-rail-zoom-point]').click();
+
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0][0].detail).toEqual({
+      coordinates: route.geometry.coordinates, target: 'point',
+    });
     document.removeEventListener('snowdesk:route-rail-centre', asked);
   });
 
@@ -1198,7 +1239,7 @@ describe('a tour (SNOW-1562)', () => {
   it('offers the organiser Plan a trip and Share, and no Rename or Delete', () => {
     window.pwaRouteRail.open(tour(ORGANISER_URLS));
 
-    expect(visibleMenuItems()).toEqual(['Centre on route', 'Plan a trip', 'Share']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share']);
     expect(rail.querySelector('[data-route-rail-plan-trip]').getAttribute('href')).toBe(
       ORGANISER_URLS.plan,
     );
@@ -1208,13 +1249,13 @@ describe('a tour (SNOW-1562)', () => {
     const { terrain, gpx, plan } = ORGANISER_URLS;
     window.pwaRouteRail.open(tour({ terrain, gpx, plan }));
 
-    expect(visibleMenuItems()).toEqual(['Centre on route', 'Plan a trip']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip']);
   });
 
   it('reads the URLs when MapLibre hands them back JSON-encoded', () => {
     window.pwaRouteRail.open(tour(JSON.stringify(ORGANISER_URLS)));
 
-    expect(visibleMenuItems()).toEqual(['Centre on route', 'Plan a trip', 'Share']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Share']);
   });
 
   it('mints its link from the tour\'s own Share URL', async () => {
@@ -1234,7 +1275,7 @@ describe('a tour (SNOW-1562)', () => {
     window.pwaRouteRail.open(feature());
 
     expect(visibleMenuItems()).toEqual([
-      'Centre on route',
+      'Zoom to route',
       'Plan a trip',
       'Share',
       'Rename',
@@ -1249,10 +1290,10 @@ describe('a tour (SNOW-1562)', () => {
 describe('Open the trip (Hugo, 2026-11-25)', () => {
   const PAGE = '/trips/99999999-8888-7777-6666-555555555555/';
 
-  it("follows Centre on route on a plan's panel, linking to its page", () => {
+  it("follows Zoom to route on a plan's panel, linking to its page", () => {
     window.pwaRouteRail.open(feature({ uuid: undefined, page_url: PAGE }));
 
-    expect(visibleMenuItems()).toEqual(['Centre on route', 'Open the trip']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Open the trip']);
     expect(rail.querySelector('[data-route-rail-trip-page]').getAttribute('href')).toBe(PAGE);
   });
 
@@ -1264,7 +1305,7 @@ describe('Open the trip (Hugo, 2026-11-25)', () => {
       urls: { plan: '/trips/new/?trip=x', share: '/trips/x/share/' },
     }));
 
-    expect(visibleMenuItems()).toEqual(['Centre on route', 'Open the trip', 'Plan a trip', 'Share']);
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Open the trip', 'Plan a trip', 'Share']);
   });
 
   it('is gone for a route, which has no page', () => {

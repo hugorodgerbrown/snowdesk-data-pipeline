@@ -331,12 +331,6 @@ describe('Centre on route (2026-10-31)', () => {
     expect(core.centreTarget(null, undefined)).toBeNull();
   });
 
-  it('zooms in to the terrain zoom and never out', () => {
-    expect(core.centreZoom(9, 12)).toBe(12);
-    expect(core.centreZoom(14.5, 12)).toBe(14.5);
-    expect(core.centreZoom(NaN, 12)).toBe(12);
-  });
-
   it('takes the desktop column off the left and the chrome off the top', () => {
     const canvas = { left: 0, top: 50, right: 1280, bottom: 760 };
     expect(core.columnRect(canvas, { right: 412, width: 400 }, 60)).toEqual({

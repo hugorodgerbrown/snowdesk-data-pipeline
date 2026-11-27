@@ -340,7 +340,7 @@ class TestTheActionsAreAMenu:
             assert not exact.search(outside)
 
     def test_no_bullseye_beside_the_menu(self, client: Client) -> None:
-        """SNOW-1524: the header holds one action; Centre is in the menu."""
+        """SNOW-1524: the header holds one action; Zoom to route is in the menu."""
         rail = _rail(_home(client))
         menu = _MENU_RE.search(rail)
         assert menu is not None
@@ -349,22 +349,40 @@ class TestTheActionsAreAMenu:
         assert "data-route-rail-centre" not in outside
         assert "data-route-rail-centre" in menu.group(0)
 
-    def test_centre_on_route_leads_the_menu_for_everyone(self, client: Client) -> None:
-        """Centre is anyone's: it carries no owner hook, and comes first."""
+    def test_zoom_items_lead_the_menu_for_everyone(self, client: Client) -> None:
+        """The zoom items are anyone's: no owner hook, and they come first."""
         menu = _MENU_RE.search(_rail(_home(client)))
         assert menu is not None
 
         items = re.findall(r"<li\b[^>]*>", menu.group(0))
         assert "data-route-rail-owner" not in items[0]
-        # A trip's Open the trip follows it, for everyone on the trip.
-        assert "data-route-rail-trip-page-item" in items[1]
+        # Zoom to point follows Zoom to route, for everyone (2026-11-27).
+        assert "data-route-rail-zoom-point-item" in items[1]
         assert "data-route-rail-owner" not in items[1]
-        assert all("data-route-rail-owner" in item for item in items[2:])
+        # A trip's Open the trip follows them, for everyone on the trip.
+        assert "data-route-rail-trip-page-item" in items[2]
+        assert "data-route-rail-owner" not in items[2]
+        assert all("data-route-rail-owner" in item for item in items[3:])
         assert (
-            menu.group(0).index("Centre on route")
+            menu.group(0).index("Zoom to route")
+            < menu.group(0).index("Zoom to point")
             < menu.group(0).index("Open the trip")
             < menu.group(0).index("Plan a trip")
         )
+
+    def test_zoom_to_point_is_hidden_until_a_point_is_placed(
+        self, client: Client
+    ) -> None:
+        """Hugo, 2026-11-27: route_rail.js shows it while a point is placed."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+
+        item = re.search(
+            r"<li\b[^>]*data-route-rail-zoom-point-item[^>]*>", menu.group(0)
+        )
+        assert item is not None
+        assert "hidden" in item.group(0)
+        assert "Centre on route" not in menu.group(0)
 
     def test_open_the_trip_is_hidden_until_a_trip_opens(self, client: Client) -> None:
         """Hugo, 2026-11-25: route_rail.js shows it for a trip's page_url."""

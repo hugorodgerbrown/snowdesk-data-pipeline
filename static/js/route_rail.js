@@ -106,10 +106,11 @@
  * window.pwaShare and window.pwaRowRenameCommit exactly as the routes
  * panel does; Delete confirms and posts to routes:delete. Each change
  * announces `snowdesk:routes-changed`, which is what makes the map and an
- * open routes panel re-read the list. Centre on route leads the menu for
- * every route (SNOW-1524; a bullseye beside it until then). A pending share
- * has no uuid and none of the owner endpoints would answer for it, so its
- * menu holds Centre alone, and its Save — `options.claim`, the control map.js builds — sits in the
+ * open routes panel re-read the list. Zoom to route leads the menu for
+ * every route (SNOW-1524; a bullseye beside it until then, Centre on route
+ * until 2026-11-27), and Zoom to point follows it while a point is placed.
+ * A pending share has no uuid and none of the owner endpoints would answer
+ * for it, so its menu holds the zoom items alone, and its Save — `options.claim`, the control map.js builds — sits in the
  * identity block (`[data-route-rail-claim]`), where the recipient lands.
  *
  * EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536). Two more owner items, between
@@ -134,7 +135,7 @@
  * `urls.restore` (static/js/route_edit.js).
  *
  * OPEN THE TRIP (Hugo, 2026-11-25). A trip's feature carries `page_url`,
- * its page; the menu then shows Open the trip under Centre on route, for
+ * its page; the menu then shows Open the trip under the zoom items, for
  * a plan or a tour and for everyone on it. A Trips row in Saved opens the
  * trip in this panel, so this is the way on to its page.
  *
@@ -312,6 +313,10 @@
   /** @type {?string} The trip whose panel the report flow returns to. */
   var returnTrip = null;
   var hintEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-rail-hint]'));
+  // The menu's Zoom to point, shown only while a point is placed.
+  var zoomPointItem = /** @type {HTMLElement|null} */ (
+    rail.querySelector('[data-route-rail-zoom-point-item]')
+  );
   // SNOW-1146: the terrain data — every figure behind the point, FULL's on
   // a phone and opened in the card from sm up — the rows it reads, and the
   // point header's terrain slope line, which reveals it.
@@ -407,6 +412,9 @@
     if (hintEl) hintEl.hidden = point;
     if (point) rail.setAttribute('data-route-rail-point', '');
     else rail.removeAttribute('data-route-rail-point');
+    // Zoom to point is offered only while there is a point to zoom to
+    // (Hugo, 2026-11-27); Zoom to route is always there.
+    if (zoomPointItem) zoomPointItem.hidden = !point;
   }
 
   /**
@@ -434,10 +442,10 @@
   /**
    * Fit the menu to the open route.
    *
-   * The menu shows for every route: Centre on route is anyone's (SNOW-1524).
+   * The menu shows for every route: the zoom items are anyone's (SNOW-1524).
    * The other items are owner actions (`data-route-rail-owner`), shown only
    * for a route this visitor owns: a pending share and an SAC tour not yet
-   * saved, with no uuid, keep Centre alone.
+   * saved, with no uuid, keep the zoom items alone.
    */
   function fillMenu() {
     if (tripPageItem) tripPageItem.hidden = !current.pageUrl;
@@ -466,7 +474,7 @@
   /**
    * Fit the menu to an open tour (SNOW-1562): each owner item shows only
    * when the tour's feature carried the URL it calls, so a participant
-   * sees Plan a trip (and, with nothing else, Centre on route) and the
+   * sees Plan a trip (and, with nothing else, the zoom items) and the
    * organiser Plan a trip, Share, Edit route and Restore original. Rename
    * and Delete are the Trips row's.
    */
@@ -492,7 +500,7 @@
       });
       li.hidden = !visible;
     });
-    // The first rule sits under Centre on route, the second over the edit.
+    // The first rule sits under the zoom items, the second over the edit.
     if (rules[0]) /** @type {HTMLElement} */ (rules[0]).hidden = !urls.plan && !urls.share;
     if (rules[1]) /** @type {HTMLElement} */ (rules[1]).hidden = !urls.edit;
     if (planTripEl && urls.plan) planTripEl.setAttribute('href', urls.plan);
@@ -1481,12 +1489,15 @@
       close();
       return;
     }
-    if (target.closest('[data-route-rail-centre]')) {
-      // Centre on route (Hugo, 2026-10-31): map.js owns the camera, so the
-      // rail asks and passes the line for when no point is placed.
+    // Zoom to route and Zoom to point (Hugo, 2026-11-27): map.js owns the
+    // camera, so the rail asks, naming what to zoom to and passing the line.
+    var zoomTarget = target.closest('[data-route-rail-centre]')
+      ? 'route'
+      : target.closest('[data-route-rail-zoom-point]') ? 'point' : null;
+    if (zoomTarget) {
       document.dispatchEvent(
         new CustomEvent('snowdesk:route-rail-centre', {
-          detail: { coordinates: currentCoordinates },
+          detail: { coordinates: currentCoordinates, target: zoomTarget },
         }),
       );
       return;
