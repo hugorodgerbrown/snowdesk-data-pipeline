@@ -50,6 +50,7 @@ from apps.core.models import BaseModel
 from apps.weather.exceptions import ImmutableWeatherRowError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from datetime import date
 
 logger = logging.getLogger(__name__)
@@ -397,19 +398,31 @@ class SnowOutlookQuerySet(models.QuerySet["SnowOutlook"]):
         """
         return self.filter(location_id=location_id).order_by("-fetched_at", "-id")
 
-    def latest_two(self, location_id: int) -> list["SnowOutlook"]:
-        """Return a location's two newest outlooks, newest first.
+    def latest_two_by_location(
+        self, location_ids: "Iterable[int]"
+    ) -> dict[int, list["SnowOutlook"]]:
+        """Return each location's two newest outlooks, newest first, in one query.
 
-        What "two forecast updates in a row agree" compares.
+        At most ``OUTLOOK_RETENTION``'s worth of rows per location exist, so
+        reading them all and keeping two is cheap.
 
         Args:
-            location_id: The ``locations.Location`` primary key.
+            location_ids: ``locations.Location`` primary keys.
 
         Returns:
-            Up to two outlooks.
+            ``{location pk: up to two outlooks}``; a location with none is
+            absent.
 
         """
-        return list(self.for_location(location_id)[:2])
+        out: dict[int, list[SnowOutlook]] = {}
+        rows = self.filter(location_id__in=list(location_ids)).order_by(
+            "location_id", "-fetched_at", "-id"
+        )
+        for row in rows:
+            kept = out.setdefault(row.location_id, [])
+            if len(kept) < 2:
+                kept.append(row)
+        return out
 
 
 class SnowOutlook(BaseModel):

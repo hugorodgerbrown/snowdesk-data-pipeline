@@ -326,24 +326,27 @@ def test_gated_messages_equal_full_messages(followers: list[Account]) -> None:
 
 
 def snowfall_at(
-    account: Account, cm: float = 30.0, written: datetime.datetime | None = None
+    account: Account,
+    cm: float = 30.0,
+    newest: datetime.datetime = EVENING - datetime.timedelta(hours=1),
 ) -> None:
     """Forecast ``cm`` at the account's pinned region, in two agreeing updates.
 
-    Each outlook is written at its fetch, or both at ``written``.
+    The newest is fetched at ``newest``, the other six hours before; the
+    snow starts five hours after ``newest``.
     """
     region = account.user.favourites.get().region
     assert region is not None
     region.centroid_location = LocationFactory.create()
     region.save(update_fields=["centroid_location"])
-    for hours in (7, 1):
-        fetched = EVENING - datetime.timedelta(hours=hours)
-        with freeze_time(written or fetched):
+    for hours in (6, 0):
+        fetched = newest - datetime.timedelta(hours=hours)
+        with freeze_time(fetched):
             SnowOutlookFactory.create(
                 location=region.centroid_location,
                 fetched_at=fetched,
                 total_48h_cm=cm,
-                onset_at=EVENING + datetime.timedelta(hours=4),
+                onset_at=newest + datetime.timedelta(hours=5),
             )
 
 
@@ -377,6 +380,6 @@ def test_a_powder_only_title_is_not_printed(db: Any) -> None:
 def test_a_gated_run_opens_for_a_new_outlook(followers: list[Account]) -> None:
     """A new outlook at a place's forecast point reopens the gate for it."""
     run_at(EVENING, "--commit")
-    snowfall_at(followers[1], written=LATER - datetime.timedelta(minutes=10))
+    snowfall_at(followers[1], newest=LATER - datetime.timedelta(minutes=10))
     tally = run_at(LATER, "--commit")
     assert (tally["accounts"], tally["gated"]) == (1, 0)

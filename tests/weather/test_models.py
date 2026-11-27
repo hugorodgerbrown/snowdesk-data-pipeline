@@ -194,7 +194,7 @@ class TestSnowOutlookModel:
         assert "- cm" in str(outlook)
 
     def test_latest_two_newest_first(self) -> None:
-        """latest_two returns one location's two newest fetches."""
+        """latest_two_by_location keeps each location's two newest fetches."""
         location = LocationFactory.create()
         now = timezone.now()
         old, middle, new = (
@@ -203,8 +203,10 @@ class TestSnowOutlookModel:
             )
             for h in (12, 6, 0)
         )
-        SnowOutlookFactory.create(fetched_at=now + datetime.timedelta(hours=1))
-        assert SnowOutlook.objects.latest_two(location.pk) == [new, middle]
+        other = SnowOutlookFactory.create(fetched_at=now + datetime.timedelta(hours=1))
+        assert SnowOutlook.objects.latest_two_by_location(
+            [location.pk, other.location_id]
+        ) == {location.pk: [new, middle], other.location_id: [other]}
         assert list(SnowOutlook.objects.for_location(location.pk)) == [new, middle, old]
 
     def test_default_ordering(self) -> None:

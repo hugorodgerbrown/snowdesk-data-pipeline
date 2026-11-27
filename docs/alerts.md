@@ -217,7 +217,12 @@ A push when a real snowfall is about to hit a saved place
   own; an event closes 48 hours after its onset. It sends once, and again
   only when the total grows by half or the onset comes six or more hours
   earlier. A shrinking or collapsed forecast sends nothing; a `FAILED`
-  row is sent again.
+  row is sent again. Snow already falling (onset at or before the run, or
+  within an hour of its fetch) continues the latest open event that has
+  begun and never opens one, so a long storm, whose onset slides forward
+  with each fetch, is one push; an event keeps its first onset and closes
+  48 hours after it, not extended
+  ([why](decisions/powder-alerts-ride-the-bulletin-run.md)).
 - **One a day.** `PowderSendDay` (unique on account and Alpine date) is
   claimed before any powder row, so two overlapping runs send one powder
   message. Once it is delivered nothing more goes that day; a day that
@@ -238,7 +243,7 @@ A push when a real snowfall is about to hit a saved place
   reads "See the forecast".
 - **Delivery.** Urgency `normal`, `high` on a trip's day; held until the
   snow starts; a powder-only push takes the topic `snow-<YYYYMMDD>`.
-- **Gate.** A new outlook at a point any of an account's powder places is
+- **Gate.** A new outlook over 20 cm (by `fetched_at`) at a point any of an account's powder places is
   read at, or a powder row still undelivered for an open event, reopens
   the gate (`_powder_accounts`).
 - **Listed** by `recent_alerts`, one entry per place sent, with its line

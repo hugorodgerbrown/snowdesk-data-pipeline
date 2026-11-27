@@ -35,11 +35,27 @@ alert and was cut.
   earlier. A forecast that shrinks or collapses does not qualify, so it
   neither sends nor opens an event; when it comes back it matches the
   still-open event and goes through the re-send rules.
+- **A storm is one event, however long it falls.** While snow is falling,
+  each fetch's onset is its own first hour, so the onset slides forward
+  with every update; matched by the 24-hour window alone, a storm a day
+  old would read as a new event and push again. So an outlook whose snow
+  is already falling (its onset at or before the run, or within the first
+  hour after its fetch) continues the latest open event that has already
+  begun, whatever the gap, and **never opens an event**: snow that is
+  falling is no longer about to fall. An event keeps its first onset, moved
+  only earlier on a re-send, and still closes 48 hours after it. The close
+  is not extended for a storm that goes on: once it has closed, the
+  falling snow finds no event and, opening none, sends nothing, so day 3
+  of a four-day storm is not re-alerted. A later snowfall, forecast to
+  start more than 24 hours from the logged onset while it is still to
+  come, opens a new event; so does a new storm after a dry spell. One
+  cost: someone who turns alerts on mid-storm is not told about it.
 - **One a day, claimed first.** `PowderSendDay`, unique on account and
   Alpine date, is created before any powder row is claimed. Two
   overlapping runs that found different places cannot both send: the one
   that loses the insert claims no powder row, and its message is re-worded
-  without the snow. A day whose message reached nobody may be claimed
+  without the snow. A claimed day under which every place was lost is
+  deleted, so it holds no other run off. A day whose message reached nobody may be claimed
   again later that day.
 - **The places.** Resorts and region pins at their region's centroid;
   dropped pins with their switch on (`FavouriteQuerySet.powder_pins`) at
@@ -80,4 +96,9 @@ alert and was cut.
   snow line and a link to the place (its forecast page, or the trip page).
 - With no channel at all (no device, email off) nothing is written for
   the snow, so it is still untold when a channel appears.
-- Gating costs one more query when no outlook is new.
+- The gate opens only for an outlook over the bar (`total_48h_cm` of
+  20 cm or more) fetched since the last run, read by the indexed
+  `fetched_at`: every fetch writes an outlook, and the rest cannot make a
+  place qualify. It costs one more query when none is new.
+- `evaluate_powder` reads every place's outlooks, the account's open
+  events and the danger levels in one query each, however many places.

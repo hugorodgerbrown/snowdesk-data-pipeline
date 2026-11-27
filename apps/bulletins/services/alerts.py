@@ -171,6 +171,9 @@ POWDER_EVENT_OPEN_FOR = datetime.timedelta(hours=48)
 # its onset moves this much earlier.
 POWDER_RESEND_GROWTH: float = 1.5
 POWDER_RESEND_EARLIER = datetime.timedelta(hours=6)
+# An outlook whose onset is within this of its fetch (or already past) is
+# snow already falling: it continues an open event and never opens one.
+POWDER_FALLING_WITHIN = datetime.timedelta(hours=1)
 
 _KIND_TO_ROW: dict[AlertKind, str] = {
     "new": BulletinAlert.Kind.NEW,
@@ -846,10 +849,43 @@ def _qualifies(outlook: SnowOutlook, now: datetime.datetime) -> bool:
     )
 
 
-def _main_level(region: MicroRegion, day: datetime.date) -> int:
-    """Return a region's main danger level on a day, 0 with none rated."""
-    current = day_state(region, day)
-    return current.level if current is not None else 0
+def _main_levels(
+    region_ids: set[int], days: set[datetime.date]
+) -> dict[tuple[int, datetime.date], int]:
+    """
+    Return each region's main danger level on each day, in one query.
+
+    Read from the authoritative bulletin's stored state, as
+    :func:`day_state` reads it.
+
+    Args:
+        region_ids: ``MicroRegion`` primary keys.
+        days: The days.
+
+    Returns:
+        ``{(region pk, day): level}``; a pair with no rated bulletin is
+        absent.
+
+    """
+    if not region_ids or not days:
+        return {}
+    ratings = RegionDayRating.objects.filter(
+        region_id__in=region_ids, date__in=days
+    ).select_related("source_bulletin")
+    levels: dict[tuple[int, datetime.date], int] = {}
+    for rating in ratings:
+        bulletin = rating.source_bulletin
+        if bulletin is None or not bulletin.render_model:
+            continue
+        level = state_of(bulletin.render_model)[0].level
+        if level:
+            levels[(rating.region_id, rating.date)] = level
+    return levels
+
+
+def _snow_day(onset_at: datetime.datetime, today: datetime.date) -> datetime.date:
+    """Return the day the snow is skied on: the onset's, or tomorrow at the earliest."""
+    return max(onset_at.astimezone(ALERT_TZ).date(), today + datetime.timedelta(days=1))
 
 
 def _snow_alert(
@@ -857,6 +893,7 @@ def _snow_alert(
     total_cm: float,
     onset_at: datetime.datetime,
     today: datetime.date,
+    levels: dict[tuple[int, datetime.date], int],
 ) -> SnowAlert:
     """
     Return the wording's view of one powder place.
@@ -870,14 +907,13 @@ def _snow_alert(
         total_cm: The total to tell.
         onset_at: When the snow starts.
         today: The local send date.
+        levels: :func:`_main_levels` for the places' regions.
 
     Returns:
         The place's snow alert.
 
     """
-    snow_day = max(
-        onset_at.astimezone(ALERT_TZ).date(), today + datetime.timedelta(days=1)
-    )
+    snow_day = _snow_day(onset_at, today)
     region = place.region
     return SnowAlert(
         label=place.label,
@@ -887,17 +923,61 @@ def _snow_alert(
         url=place.url,
         on_trip=place.on_trip,
         in_region=region is not None,
-        snow_day_level=_main_level(region, snow_day) if region else 0,
-        today_level=_main_level(region, today) if region else 0,
+        snow_day_level=levels.get((region.pk, snow_day), 0) if region else 0,
+        today_level=levels.get((region.pk, today), 0) if region else 0,
+    )
+
+
+def _falling(outlook: SnowOutlook, now: datetime.datetime) -> bool:
+    """Return whether an outlook's snow is already falling at ``now``."""
+    onset = outlook.onset_at
+    return onset is not None and (
+        onset <= now or onset < outlook.fetched_at + POWDER_FALLING_WITHIN
     )
 
 
 def _match_event(
-    events: list[PowderAlert], onset_at: datetime.datetime
+    events: list[PowderAlert], onset_at: datetime.datetime, falling: bool
 ) -> PowderAlert | None:
-    """Return the open event whose logged onset is nearest, within a day."""
+    """
+    Return the open event a qualifying forecast belongs to, or None.
+
+    Snow still to come belongs to the open event whose logged onset is
+    nearest its own, within ``POWDER_EVENT_MATCH``. Snow already falling
+    belongs to the latest open event that has already begun, however long
+    ago: while a storm falls, each fetch's onset is its own first hour, so
+    the onset slides forward and would drift out of the match window.
+
+    Args:
+        events: The location's open events for the account.
+        onset_at: The forecast's onset.
+        falling: Whether the snow is already falling (:func:`_falling`).
+
+    Returns:
+        The event.
+
+    """
+    if falling:
+        begun = [e for e in events if e.onset_at <= onset_at]
+        return max(begun, key=lambda e: e.onset_at, default=None)
     near = [e for e in events if abs(e.onset_at - onset_at) <= POWDER_EVENT_MATCH]
     return min(near, key=lambda e: abs(e.onset_at - onset_at), default=None)
+
+
+def _resends(
+    event: PowderAlert,
+    total: float,
+    onset: datetime.datetime,
+    stale_before: datetime.datetime,
+) -> bool:
+    """Return whether a matched event sends: never told, or grown or earlier."""
+    told = event.outcome == PowderAlert.Outcome.SENT or (
+        event.outcome == PowderAlert.Outcome.PENDING
+        and event.updated_at >= stale_before
+    )
+    grew = total >= event.total_cm * POWDER_RESEND_GROWTH
+    earlier = onset <= event.onset_at - POWDER_RESEND_EARLIER
+    return not told or grew or earlier
 
 
 def evaluate_powder(
@@ -912,14 +992,19 @@ def evaluate_powder(
     A place qualifies when its two latest outlooks both forecast at least
     ``POWDER_MIN_CM`` with the snow starting within ``POWDER_ONSET_WITHIN``
     of the run; the total told is the lower of the two. It then belongs to
-    the open event whose logged onset is within ``POWDER_EVENT_MATCH`` of
-    its own, and opens a new one otherwise. A new event sends. An event
+    an open event (:func:`_match_event`). Snow still to come with no event
+    opens a new one, which sends; snow already falling with no event to
+    continue sends nothing, because it is no longer about to fall, so a
+    storm longer than an event stays open is never told twice. An event
     already told (``SENT``, or ``PENDING`` and fresh) sends again only when
     the total reached ``POWDER_RESEND_GROWTH`` times the last told, or the
     onset came ``POWDER_RESEND_EARLIER`` or more earlier; one never told
     (``FAILED``, or a stale ``PENDING``) sends again. A shrinking or
     collapsed forecast does not qualify, so it sends nothing and opens
     nothing. Nothing sends once the day's powder message has gone.
+
+    Reads the outlooks, the events and the danger levels in one query each,
+    however many places.
 
     Args:
         account: The account.
@@ -938,38 +1023,47 @@ def evaluate_powder(
         ).exists()
     ):
         return []
-    rows: list[PowderRow] = []
-    for place in places:
-        latest = SnowOutlook.objects.latest_two(place.location_id)
-        if len(latest) < 2 or not all(_qualifies(o, now) for o in latest):
-            continue
+    outlooks = SnowOutlook.objects.latest_two_by_location(p.location_id for p in places)
+    qualifying = [
+        (place, latest)
+        for place in places
+        if len(latest := outlooks.get(place.location_id, [])) == 2
+        and all(_qualifies(o, now) for o in latest)
+    ]
+    if not qualifying:
+        return []
+    events: dict[int, list[PowderAlert]] = {}
+    for open_event in PowderAlert.objects.filter(
+        account=account, location_id__in=[p.location_id for p, _latest in qualifying]
+    ).open_at(now, POWDER_EVENT_OPEN_FOR):
+        events.setdefault(open_event.location_id, []).append(open_event)
+    sending: list[tuple[PowderPlace, float, datetime.datetime, PowderAlert | None]] = []
+    for place, latest in qualifying:
         total = min(o.total_48h_cm or 0.0 for o in latest)
         onset = latest[0].onset_at
         if onset is None:  # pragma: no cover — _qualifies needs an onset
             continue
-        event = _match_event(
-            list(
-                PowderAlert.objects.filter(
-                    account=account, location_id=place.location_id
-                ).open_at(now, POWDER_EVENT_OPEN_FOR)
-            ),
+        falling = _falling(latest[0], now)
+        event = _match_event(events.get(place.location_id, []), onset, falling)
+        if event is None and falling:
+            continue
+        if event is not None and not _resends(event, total, onset, stale_before):
+            continue
+        sending.append((place, total, onset, event))
+    levels = _main_levels(
+        {p.region.pk for p, *_ in sending if p.region is not None},
+        {today} | {_snow_day(row[2], today) for row in sending},
+    )
+    return [
+        PowderRow(
+            place,
+            total,
             onset,
+            _snow_alert(place, total, onset, today, levels),
+            event,
         )
-        if event is not None:
-            told = event.outcome == PowderAlert.Outcome.SENT or (
-                event.outcome == PowderAlert.Outcome.PENDING
-                and event.updated_at >= stale_before
-            )
-            grew = total >= event.total_cm * POWDER_RESEND_GROWTH
-            earlier = onset <= event.onset_at - POWDER_RESEND_EARLIER
-            if told and not (grew or earlier):
-                continue
-        rows.append(
-            PowderRow(
-                place, total, onset, _snow_alert(place, total, onset, today), event
-            )
-        )
-    return rows
+        for place, total, onset, event in sending
+    ]
 
 
 def evaluate_account(account: Account, now: datetime.datetime) -> AccountRun:
@@ -1296,6 +1390,10 @@ def _claim_powder_rows(
         if alert is not None:
             pending.append(alert.pk)
             won.add(prow.place.location_id)
+    if not pending:
+        # Every place lost: nothing goes under this claim, so it must not
+        # hold the day from the next run.
+        send_day.delete()
     return pending, won
 
 
@@ -1378,8 +1476,13 @@ def _claim_powder(
         The claimed row, or None when another run holds it.
 
     """
+    # An event keeps its first onset, moved only earlier: its identity, and
+    # what POWDER_EVENT_OPEN_FOR closes it by.
+    onset = (
+        prow.onset_at if prow.event is None else min(prow.onset_at, prow.event.onset_at)
+    )
     fields = {
-        "onset_at": prow.onset_at,
+        "onset_at": onset,
         "total_cm": prow.total_cm,
         "outcome": PowderAlert.Outcome.PENDING,
         "send_day": send_day,
@@ -2037,7 +2140,8 @@ def _powder_accounts(
     """
     Return the users with a powder place read at a point with a new outlook.
 
-    The points with an outlook written after ``window``; then whoever reads
+    The points with an outlook over ``POWDER_MIN_CM`` fetched after
+    ``window`` (no other outlook can make a place qualify); then whoever reads
     one: a region pin or saved resort whose region's centroid it is, a
     dropped pin (switch on) that borrows its forecast, and everyone on a
     trip of ``days`` crossing a region whose centroid it is. The queries do
@@ -2053,10 +2157,12 @@ def _powder_accounts(
         The users' primary keys.
 
     """
+    # Only an outlook over the bar can make a place qualify; a fetch writes
+    # an outlook every time, so the rest must not open the gate.
     fresh = set(
-        SnowOutlook.objects.filter(created_at__gt=window).values_list(
-            "location_id", flat=True
-        )
+        SnowOutlook.objects.filter(
+            fetched_at__gt=window, total_48h_cm__gte=POWDER_MIN_CM
+        ).values_list("location_id", flat=True)
     )
     if not fresh:
         return set()
