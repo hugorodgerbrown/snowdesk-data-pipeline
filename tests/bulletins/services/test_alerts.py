@@ -10,18 +10,25 @@ from __future__ import annotations
 
 import datetime
 import smtplib
+from io import StringIO
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
+from django.core.management import call_command
 from freezegun import freeze_time
 
 from apps.accounts.models import Account
-from apps.bulletins.models import BulletinAlert, RegionDayRating
+from apps.bulletins.models import (
+    BulletinAlert,
+    PowderAlert,
+    PowderSendDay,
+    RegionDayRating,
+)
 from apps.bulletins.services import alerts
-from apps.bulletins.services.alert_wording import weekday
+from apps.bulletins.services.alert_wording import snow_line, weekday
 from apps.bulletins.services.alerts import (
     ALERT_TZ,
     account_places,
@@ -56,10 +63,13 @@ from tests.factories import (
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
+    PowderAlertFactory,
+    PowderSendDayFactory,
     PushSubscriptionFactory,
     RegionBulletinFactory,
     RegionDayRatingFactory,
     ResortFactory,
+    SnowOutlookFactory,
     TripFactory,
     TripParticipantFactory,
     WeatherFactory,
@@ -1964,3 +1974,621 @@ class TestLastEvaluatedAt:
         """A daytime run recorded before ``held`` and ``gated`` evaluated."""
         self._run(SINCE, counts={"accounts": 1})
         assert last_evaluated_at() == SINCE
+
+
+# ---------------------------------------------------------------------------
+# Powder alerts (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+def snowfall(
+    location: Any,
+    totals: tuple[float | None, float | None] = (30.0, 30.0),
+    onset_in: float = 4.0,
+    now: datetime.datetime = NOW,
+    written: datetime.datetime | None = None,
+) -> None:
+    """Write two outlooks for ``location``: six hours apart, the newest an hour old.
+
+    ``totals`` is (older, newer); both start ``onset_in`` hours after ``now``.
+    Each is written at its fetch, or both at ``written``.
+    """
+    onset = now + datetime.timedelta(hours=onset_in)
+    for hours, total in zip((7, 1), totals, strict=True):
+        fetched = now - datetime.timedelta(hours=hours)
+        with freeze_time(written or fetched):
+            SnowOutlookFactory.create(
+                location=location,
+                fetched_at=fetched,
+                total_48h_cm=total,
+                onset_at=onset if total is not None else None,
+            )
+
+
+def told(account: Account, region: Any, day: datetime.date, key: str) -> None:
+    """Publish ``key`` for (region, day), already told, so it sends nothing."""
+    publish(region, day, render(key))
+    BulletinAlertFactory.create(
+        account=account,
+        region=region,
+        target_date=day,
+        fingerprint=bulletin_state(render(key)).fingerprint(),
+    )
+
+
+def centred(region: Any) -> Any:
+    """Give ``region`` a centroid forecast point and return the point."""
+    region.centroid_location = LocationFactory.create()
+    region.save(update_fields=["centroid_location"])
+    return region.centroid_location
+
+
+@pytest.fixture()
+def powder(db: Any) -> tuple[Account, Any, Any]:
+    """Return a follower of Verbier, its centroid, and the clock frozen at NOW."""
+    account = AccountFactory.create(
+        notify_when=Account.NotifyWhen.NEW_BULLETIN,
+        alerts_enabled_at=NOW - datetime.timedelta(days=7),
+    )
+    region = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+    FavouriteFactory.create(user=account.user, region=region, region_pin=True)
+    location = centred(region)
+    PushSubscriptionFactory.create(account=account)
+    with freeze_time(NOW, tick=True):
+        yield account, region, location
+
+
+def send(account: Account, now: datetime.datetime = NOW) -> Any:
+    """Evaluate and deliver ``account`` at ``now``, pushes accepted."""
+    with patch.object(alerts, "dispatch_push", return_value=OK) as push:
+        run = deliver(evaluate_account(account, now))
+    run.pushed = push  # type: ignore[attr-defined]
+    return run
+
+
+@pytest.mark.django_db
+class TestPowderQualifies:
+    """The bar: 20 cm in 48 h, starting within 24 h, in two updates that agree."""
+
+    @pytest.mark.parametrize(
+        ("totals", "onset_in", "sends"),
+        [
+            ((30.0, 30.0), 4.0, True),
+            ((20.0, 20.0), 4.0, True),
+            ((19.0, 30.0), 4.0, False),
+            ((30.0, 19.5), 4.0, False),
+            ((30.0, None), 4.0, False),
+            ((30.0, 30.0), 23.5, True),
+            ((30.0, 30.0), 25.0, False),
+        ],
+    )
+    def test_the_bar_and_the_onset(
+        self,
+        powder: tuple,
+        totals: tuple[float | None, float | None],
+        onset_in: float,
+        sends: bool,
+    ) -> None:
+        """Both outlooks at 20 cm or more, the snow within a day."""
+        account, _, location = powder
+        snowfall(location, totals, onset_in)
+        run = evaluate_account(account, NOW)
+        assert bool(run.powder) is sends
+
+    def test_one_update_is_not_enough(self, powder: tuple) -> None:
+        """A one-off model spike: a single outlook sends nothing."""
+        account, _, location = powder
+        SnowOutlookFactory.create(location=location, fetched_at=NOW, total_48h_cm=60)
+        assert evaluate_account(account, NOW).powder == []
+
+    def test_the_lower_total_is_told(self, powder: tuple) -> None:
+        """The pushed total is the lower of the two."""
+        account, _, location = powder
+        snowfall(location, (41.0, 35.0))
+        run = send(account)
+        assert run.message.body == "35 cm by Saturday."
+        row = PowderAlert.objects.get()
+        assert row.total_cm == 35.0 and row.outcome == PowderAlert.Outcome.SENT
+        assert row.sent_push
+
+
+@pytest.mark.django_db
+class TestPowderEvents:
+    """One push per snow event; re-sends on growth or an earlier start."""
+
+    def test_an_event_sends_once(self, powder: tuple) -> None:
+        """The same forecast again sends nothing."""
+        account, _, location = powder
+        snowfall(location)
+        assert send(account).pushed.call_count == 1
+        snowfall(location, (31.0, 32.0), onset_in=5.0, now=NOW)
+        assert evaluate_account(account, NOW).powder == []
+        assert PowderAlert.objects.count() == 1
+
+    def test_a_collapse_and_a_return_match_the_open_event(self, powder: tuple) -> None:
+        """A forecast that collapses then returns is the same event, not a new one."""
+        account, _, location = powder
+        snowfall(location)
+        send(account)
+        later = NOW + datetime.timedelta(hours=12)
+        snowfall(location, (8.0, 3.0), onset_in=2.0, now=later)
+        assert evaluate_account(account, later).powder == []
+        snowfall(location, (30.0, 33.0), onset_in=-6.0, now=later + timedelta_h(6))
+        assert evaluate_account(account, later + timedelta_h(6)).powder == []
+        assert PowderAlert.objects.count() == 1
+
+    def test_snow_more_than_a_day_later_is_a_new_event(self, powder: tuple) -> None:
+        """An onset over 24 h from the logged one opens a new event."""
+        account, _, location = powder
+        old = PowderAlertFactory.create(
+            account=account,
+            location=location,
+            onset_at=NOW - timedelta_h(21),
+            total_cm=30.0,
+        )
+        snowfall(location, onset_in=4.0)
+        run = send(account)
+        assert run.message is not None
+        assert PowderAlert.objects.count() == 2
+        old.refresh_from_db()
+        assert old.total_cm == 30.0
+
+    @pytest.mark.parametrize(
+        ("total", "onset_in", "sends"),
+        [
+            (45.0, 12.0, True),
+            (44.0, 12.0, False),
+            (30.0, 6.0, True),
+            (30.0, 7.0, False),
+            (25.0, 12.0, False),
+        ],
+    )
+    def test_resends(
+        self, powder: tuple, total: float, onset_in: float, sends: bool
+    ) -> None:
+        """Up by half, or due six hours earlier; a shrinking forecast sends nothing."""
+        account, _, location = powder
+        event = PowderAlertFactory.create(
+            account=account, location=location, onset_at=NOW + timedelta_h(12)
+        )
+        snowfall(location, (total, total), onset_in=onset_in)
+        run = send(account)
+        assert (run.message is not None) is sends
+        event.refresh_from_db()
+        assert PowderAlert.objects.count() == 1
+        if sends:
+            assert event.total_cm == total
+            assert event.onset_at == NOW + timedelta_h(onset_in)
+
+    def test_a_failed_event_is_sent_again(self, powder: tuple) -> None:
+        """A failed delivery is not told: the next run tries it again."""
+        account, _, location = powder
+        PowderAlertFactory.create(
+            account=account,
+            location=location,
+            onset_at=NOW + timedelta_h(4),
+            outcome=PowderAlert.Outcome.FAILED,
+        )
+        snowfall(location)
+        assert send(account).message is not None
+        assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.SENT
+
+
+def timedelta_h(hours: float) -> datetime.timedelta:
+    """Return ``hours`` as a timedelta."""
+    return datetime.timedelta(hours=hours)
+
+
+@pytest.mark.django_db
+class TestPowderCap:
+    """No more than one powder message a day, and none overnight or with alerts off."""
+
+    def test_one_powder_message_a_day(self, powder: tuple) -> None:
+        """A second place qualifying the same day waits for tomorrow."""
+        account, _, location = powder
+        snowfall(location)
+        send(account)
+        assert PowderSendDay.objects.get(account=account, day=TODAY).delivered
+        other = MicroRegionFactory.create(name="Arolla")
+        FavouriteFactory.create(user=account.user, region=other, region_pin=True)
+        snowfall(centred(other))
+        assert evaluate_account(account, NOW).powder == []
+        tomorrow = NOW + timedelta_h(13)
+        snowfall(other.centroid_location, now=tomorrow)
+        assert [r.place.label for r in evaluate_account(account, tomorrow).powder] == [
+            "Arolla"
+        ]
+
+    def test_a_failed_day_may_be_claimed_again(self, powder: tuple) -> None:
+        """Nothing reached the person: a later run that day may send."""
+        account, _, location = powder
+        account.alert_email = Account.AlertEmail.NEVER
+        account.save(update_fields=["alert_email"])
+        snowfall(location)
+        with patch.object(alerts, "dispatch_push", return_value=GONE):
+            deliver(evaluate_account(account, NOW))
+        day = PowderSendDay.objects.get()
+        assert not day.delivered
+        assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.FAILED
+        later = NOW + timedelta_h(1)
+        with freeze_time(later, tick=True):
+            assert send(account, later).message is not None
+        day.refresh_from_db()
+        assert day.delivered
+
+    def test_the_night_hold(self, powder: tuple) -> None:
+        """Between 22:00 and 06:30 the run sends nothing, snow or not."""
+        account, _, location = powder
+        night = datetime.datetime(2026, 1, 16, 23, 0, tzinfo=ALERT_TZ)
+        snowfall(location, now=night)
+        with freeze_time(night):
+            call_command("send_bulletin_alerts", "--commit", stdout=StringIO())
+        assert not PowderAlert.objects.exists()
+        assert CommandRun.objects.latest("id").counts["held"] == 1
+
+    def test_alerts_off(self, powder: tuple) -> None:
+        """An account with alerts off is never evaluated, so never sent snow."""
+        account, _, location = powder
+        account.notify_when = Account.NotifyWhen.OFF
+        account.save(update_fields=["notify_when"])
+        snowfall(location)
+        call_command("send_bulletin_alerts", "--commit", stdout=StringIO())
+        assert not PowderAlert.objects.exists()
+        assert account.pk not in accounts_to_evaluate(NOW - timedelta_h(3), NOW)
+
+
+@pytest.mark.django_db
+class TestPowderPlaces:
+    """Which places are read, and at which forecast point."""
+
+    def test_resort_region_pin_and_dropped_pins(self, powder: tuple) -> None:
+        """Every kind of place; a pin with its switch off is left out."""
+        account, region, location = powder
+        resort_region = MicroRegionFactory.create(name="Zermatt region")
+        FavouriteFactory.create(
+            user=account.user,
+            resort=ResortFactory.create(name="Zermatt", region=resort_region),
+        )
+        resort_point = centred(resort_region)
+        # A public point with today's forecast for the dropped pins to borrow.
+        pin_region = MicroRegionFactory.create(name="Arolla")
+        pin_point = centred(pin_region)
+        pin_point.latitude, pin_point.longitude = 45.9, 7.5
+        pin_point.save()
+        WeatherFactory.create(location=pin_point, observed_on=TODAY)
+        FavouriteFactory.create(
+            user=account.user, name="Lac Bleu", region=pin_region, latitude=45.9
+        )
+        FavouriteFactory.create(user=account.user, name="Outside", latitude=45.91)
+        FavouriteFactory.create(
+            user=account.user, name="Switched off", latitude=45.9, alerts=False
+        )
+        places = {p.location_id: p for p in alerts.powder_places(account.user, TODAY)}
+        assert places[location.pk].label == "Verbier"
+        assert places[resort_point.pk].label == "Zermatt"
+        assert places[pin_point.pk].label == "Lac Bleu, Outside"
+        assert places[pin_point.pk].region == pin_region
+        assert places[location.pk].url == f"/weather/{location.short_id}/"
+        assert len(places) == 3
+
+    def test_a_dropped_pin_outside_every_region_names_no_danger(
+        self, powder: tuple
+    ) -> None:
+        """A pin with no region: the push has the snow and no danger phrase."""
+        account, region, _ = powder
+        account.user.favourites.all().delete()
+        point = centred(MicroRegionFactory.create(name="Far away"))
+        WeatherFactory.create(location=point, observed_on=TODAY)
+        FavouriteFactory.create(user=account.user, name="Lac de Vaux")
+        snowfall(point)
+        run = send(account)
+        assert run.message.title == "New snow at Lac de Vaux"
+        assert run.message.body == "30 cm by Saturday."
+        assert "level" not in run.pushed.call_args.args[1]
+
+    def test_a_trip_day_on_its_own(self, db: Any) -> None:
+        """A saved trip's regions qualify with nothing pinned."""
+        account = AccountFactory.create(
+            notify_when=Account.NotifyWhen.CHANGES,
+            alerts_enabled_at=NOW - datetime.timedelta(days=7),
+        )
+        region = MicroRegionFactory.create(name="Arolla")
+        trip = TripFactory.create(
+            created_by=account.user,
+            date=TOMORROW,
+            name="Pigne d'Arolla",
+            crossed_regions=[region.region_id],
+        )
+        PushSubscriptionFactory.create(account=account)
+        snowfall(centred(region))
+        with freeze_time(NOW, tick=True):
+            run = send(account)
+        assert run.message.title == "New snow at Pigne d'Arolla"
+        assert run.message.url == f"/trips/{trip.uuid}/"
+        assert run.pushed.call_args.kwargs["delivery"].urgency == "high"
+
+
+@pytest.mark.django_db
+class TestPowderMessage:
+    """The words: alone, bundled, merged, and the danger."""
+
+    @pytest.mark.parametrize(
+        ("today_key", "tomorrow_key", "phrase", "level"),
+        [
+            ("moderate", "considerable", "Danger rising to 3.", 3),
+            ("moderate", "moderate", "Danger stays at 2.", 2),
+            ("considerable", "low", "Danger easing to 1.", 1),
+            ("moderate", None, "Danger today: 2.", 2),
+        ],
+    )
+    def test_the_danger_phrase(
+        self,
+        powder: tuple,
+        today_key: str,
+        tomorrow_key: str | None,
+        phrase: str,
+        level: int,
+    ) -> None:
+        """The snow day's level against today's, or today's alone."""
+        account, region, location = powder
+        told(account, region, TODAY, today_key)
+        if tomorrow_key is not None:
+            told(account, region, TOMORROW, tomorrow_key)
+        snowfall(location, (35.0, 35.0))
+        run = evaluate_account(account, NOW)
+        (row,) = run.powder
+        assert row.snow.snow_day == TOMORROW
+        assert snow_line(row.snow) == f"35 cm by Saturday. {phrase}"
+        assert row.snow.level == level
+
+    def test_alone(self, powder: tuple) -> None:
+        """One place: its name, the snow and the danger, opening its forecast."""
+        account, region, location = powder
+        told(account, region, TODAY, "moderate")
+        snowfall(location, (35.0, 35.0))
+        run = send(account)
+        push = run.pushed.call_args.args[1]
+        assert push["title"] == "New snow at Verbier"
+        assert push["body"] == "35 cm by Saturday. Danger today: 2."
+        assert push["level"] == 2
+        assert push["url"] == f"/weather/{location.short_id}/"
+        assert run.pushed.call_args.kwargs["delivery"].topic == "snow-20260117"
+
+    def test_several_places_bundle(self, powder: tuple) -> None:
+        """Several places are one push."""
+        account, _, location = powder
+        for name, cm in (("Arolla", 41.0), ("Zinal", 22.0)):
+            other = MicroRegionFactory.create(name=name)
+            FavouriteFactory.create(user=account.user, region=other, region_pin=True)
+            snowfall(centred(other), (cm, cm))
+        snowfall(location, (30.0, 30.0))
+        run = send(account)
+        assert run.pushed.call_count == 1
+        push = run.pushed.call_args.args[1]
+        assert push["title"] == "New snow at Arolla, Verbier +1 more"
+        assert push["body"] == "Up to 41 cm by Saturday."
+        assert push["url"] == "/today/"
+        assert PowderAlert.objects.sent().count() == 3
+
+    def test_merged_into_a_bulletin_alert(self, powder: tuple) -> None:
+        """A bulletin alert in the same run carries the snow: one push."""
+        account, region, location = powder
+        publish(region, TOMORROW, render("considerable"))
+        snowfall(location, (35.0, 35.0))
+        run = send(account)
+        assert run.pushed.call_count == 1
+        push = run.pushed.call_args.args[1]
+        assert push["title"] == "Saturday's avalanche bulletin"
+        assert push["body"].startswith("35 cm at Verbier by Saturday · Verbier · ")
+        assert push["body_lead"].startswith("35 cm at Verbier by Saturday · ")
+        assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.SENT
+        assert BulletinAlert.objects.get(target_date=TOMORROW).outcome == (
+            BulletinAlert.Outcome.SENT
+        )
+
+    def test_email_carries_the_snow(self, powder: tuple) -> None:
+        """With no device, the email carries the snow line."""
+        account, region, location = powder
+        account.push_subscriptions.all().delete()
+        told(account, region, TODAY, "moderate")
+        snowfall(location, (35.0, 35.0))
+        deliver(evaluate_account(account, NOW))
+        (email,) = mail.outbox
+        assert email.subject == "New snow at Verbier"
+        assert "Verbier: 35 cm by Saturday. Danger today: 2." in email.body
+        assert PowderAlert.objects.get().sent_email
+
+
+@pytest.mark.django_db
+class TestPowderClaims:
+    """Overlapping runs send one powder message."""
+
+    def test_a_claim_race_on_one_location(self, powder: tuple) -> None:
+        """Two runs evaluated before either delivers queue one worker."""
+        account, _, location = powder
+        snowfall(location)
+        first = evaluate_account(account, NOW)
+        second = evaluate_account(account, NOW)
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(first)
+            deliver(second)
+        worker.enqueue.assert_called_once()
+        assert second.message is None
+        assert PowderAlert.objects.count() == 1
+        with patch.object(alerts, "dispatch_push", return_value=OK) as push:
+            alerts._worker_deliver_alert.call(
+                *worker.enqueue.call_args.args, **worker.enqueue.call_args.kwargs
+            )
+        push.assert_called_once()
+        assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.SENT
+        assert PowderSendDay.objects.get().delivered
+
+    def test_a_cross_location_race(self, powder: tuple) -> None:
+        """Two runs claiming different places: one message, every place in it."""
+        account, _, location = powder
+        other = MicroRegionFactory.create(name="Arolla")
+        FavouriteFactory.create(user=account.user, region=other, region_pin=True)
+        snowfall(location)
+        snowfall(centred(other), (25.0, 25.0))
+        first = evaluate_account(account, NOW)
+        second = evaluate_account(account, NOW)
+        # The second run found only Arolla (its outlook landed in between).
+        second.powder = [r for r in second.powder if r.place.label == "Arolla"]
+        second.message = alerts._bundle_message([], TODAY, second.powder)
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(first)
+            deliver(second)
+        worker.enqueue.assert_called_once()
+        assert second.message is None
+        assert first.message is not None
+        assert first.message.title == "New snow at Verbier, Arolla"
+        assert len(worker.enqueue.call_args.kwargs["powder_ids"]) == 2
+
+    def test_a_lost_day_rewords_the_bulletin_alert_without_snow(
+        self, powder: tuple
+    ) -> None:
+        """The day claimed by another run: the bulletin goes, the snow does not."""
+        account, region, location = powder
+        publish(region, TOMORROW, render("considerable"))
+        snowfall(location)
+        run = evaluate_account(account, NOW)
+        PowderSendDayFactory.create(account=account, day=TODAY, delivered=False)
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(run)
+        assert run.message is not None and run.message.snow == ()
+        assert run.message.body.startswith("Verbier · ")
+        assert worker.enqueue.call_args.kwargs["powder_ids"] == []
+
+    def test_a_partly_reclaimed_bundle_sends_nothing(self, powder: tuple) -> None:
+        """A powder row claimed again since: nothing sent, the rest FAILED."""
+        account, _, location = powder
+        snowfall(location)
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(evaluate_account(account, NOW))
+        PowderAlert.objects.update(updated_at=NOW + timedelta_h(1))
+        with patch.object(alerts, "dispatch_push", return_value=OK) as push:
+            alerts._worker_deliver_alert.call(
+                *worker.enqueue.call_args.args, **worker.enqueue.call_args.kwargs
+            )
+        push.assert_not_called()
+        assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.PENDING
+
+    def test_no_channel_writes_nothing(self, powder: tuple) -> None:
+        """No device and email off: the snow stays untold."""
+        account, _, location = powder
+        account.push_subscriptions.all().delete()
+        account.alert_email = Account.AlertEmail.NEVER
+        account.save(update_fields=["alert_email"])
+        snowfall(location)
+        deliver(evaluate_account(account, NOW))
+        assert not PowderAlert.objects.exists()
+        assert not PowderSendDay.objects.exists()
+
+
+class PowderWorld:
+    """Accounts reading one forecast point P by every kind of place."""
+
+    def __init__(self) -> None:
+        """Build the rows, all written at BEFORE."""
+        self.region = MicroRegionFactory.create(name="Verbier")
+        self.point = centred(self.region)
+        WeatherFactory.create(location=self.point, observed_on=TODAY)
+        self.pinned = _alerting()
+        FavouriteFactory.create(
+            user=self.pinned.user, region=self.region, region_pin=True
+        )
+        self.resort_saver = _alerting()
+        FavouriteFactory.create(
+            user=self.resort_saver.user,
+            resort=ResortFactory.create(region=self.region),
+        )
+        self.dropper = _alerting()
+        FavouriteFactory.create(
+            user=self.dropper.user,
+            latitude=self.point.latitude,
+            longitude=self.point.longitude,
+        )
+        self.traveller = _alerting()
+        TripFactory.create(
+            created_by=self.traveller.user,
+            date=TOMORROW,
+            crossed_regions=[self.region.region_id],
+        )
+        self.elsewhere = _alerting()
+        other = MicroRegionFactory.create(name="Arolla")
+        FavouriteFactory.create(user=self.elsewhere.user, region=other, region_pin=True)
+        self.other_point = centred(other)
+        # A dropped pin with its switch off is never read.
+        self.switched_off = _alerting()
+        FavouriteFactory.create(
+            user=self.switched_off.user,
+            latitude=self.point.latitude,
+            longitude=self.point.longitude,
+            alerts=False,
+        )
+
+    @property
+    def readers(self) -> set[int]:
+        """Return every account reading P."""
+        return {
+            a.pk for a in (self.pinned, self.resort_saver, self.dropper, self.traveller)
+        }
+
+
+@pytest.fixture()
+def powder_world(db: Any) -> PowderWorld:
+    """Return the powder gate's scenario, written at BEFORE."""
+    with freeze_time(BEFORE):
+        return PowderWorld()
+
+
+class TestPowderGate:
+    """A new outlook reopens the gate for whoever reads its point."""
+
+    def test_nothing_new(self, powder_world: PowderWorld) -> None:
+        """Outlooks written before the window select nobody."""
+        snowfall(powder_world.point, written=BEFORE)
+        assert gate() == set()
+
+    def test_a_new_outlook_selects_every_place_type(
+        self, powder_world: PowderWorld
+    ) -> None:
+        """A resort, a region pin, a dropped pin and a trip day."""
+        snowfall(powder_world.point, written=AFTER)
+        assert gate() == powder_world.readers
+
+    def test_an_undelivered_powder_alert_selects(
+        self, powder_world: PowderWorld
+    ) -> None:
+        """A FAILED powder row for an open event is retried."""
+        PowderAlertFactory.create(
+            account=powder_world.elsewhere,
+            location=powder_world.other_point,
+            onset_at=NOW,
+            outcome=PowderAlert.Outcome.FAILED,
+        )
+        assert gate() == {powder_world.elsewhere.pk}
+
+
+@pytest.mark.django_db
+def test_recent_alerts_include_a_sent_powder_alert() -> None:
+    """The recent-alerts list carries each powder place sent, newest first."""
+    account = AccountFactory.create()
+    now = datetime.datetime(2026, 10, 30, 18, tzinfo=datetime.UTC)
+    bulletin = BulletinAlertFactory.create(account=account, title="Bulletin")
+    BulletinAlert.objects.filter(pk=bulletin.pk).update(updated_at=now - timedelta_h(2))
+    sent = PowderAlertFactory.create(
+        account=account, title="New snow at Verbier", url="/weather/x/"
+    )
+    PowderAlert.objects.filter(pk=sent.pk).update(updated_at=now - timedelta_h(1))
+    PowderAlertFactory.create(account=account, outcome=PowderAlert.Outcome.FAILED)
+    listed = recent_alerts(account, now)
+    assert [(a.title, a.url) for a in listed] == [
+        ("New snow at Verbier", "/weather/x/"),
+        ("Bulletin", bulletin.url),
+    ]
+    assert listed[0].body == "30 cm by Saturday."

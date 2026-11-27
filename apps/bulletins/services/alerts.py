@@ -68,6 +68,21 @@ retry, those who saved or changed a place, and those who turned alerts on.
 With none, the run is skipped. Anyone passed by would have been evaluated
 to the answer they were already given.
 
+**Powder alerts** (SNOW-1575). The same run tells an account when a real
+snowfall is about to hit one of its places: 20 cm or more in the next 48
+hours (``SnowOutlook``) with the snow starting within a day, in the two
+latest forecast updates both. The places are the alert places, the dropped
+pins with their switch on (``FavouriteQuerySet.powder_pins``, read at their
+nearest forecast) and a saved trip's regions on today and tomorrow, each
+read at a forecast point. One ``PowderAlert`` row per (account, forecast
+point, event): an event is known by its onset, sends once, and sends again
+only when the total grows by half or the snow is due six hours earlier.
+The snow joins the run's one message; with no bulletin alert it is a
+message of its own. ``PowderSendDay`` holds an account to one powder
+message a day, and is claimed before any powder row, so two overlapping
+runs never both send one
+(``docs/decisions/powder-alerts-ride-the-bulletin-run.md``).
+
 Rows are written only with ``commit=True``; without it the run reports what
 it would send.
 """
@@ -83,6 +98,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django_tasks import task
 
 from apps.accounts.models import Account
@@ -92,6 +108,8 @@ from apps.bulletins.models import (
     SEASON_GAP_DAYS,
     Bulletin,
     BulletinAlert,
+    PowderAlert,
+    PowderSendDay,
     RegionBulletin,
     RegionDayRating,
 )
@@ -102,8 +120,11 @@ from apps.bulletins.services.alert_wording import (
     PlaceAlert,
     RegionAlert,
     Release,
+    SnowAlert,
     alert_message,
     lead_problem_type,
+    snow_line,
+    snow_title,
 )
 from apps.bulletins.services.bulletin_change import (
     BulletinChange,
@@ -114,13 +135,15 @@ from apps.bulletins.services.push_delivery import Delivery, delivery_for
 from apps.core.models import CommandRun
 from apps.favourites.models import Favourite
 from apps.ingest.public import state_of
+from apps.locations.models import Location
 from apps.regions.models import MicroRegion
 from apps.regions.services.track_regions import (
     resolve_track_regions,
     track_regions,
 )
 from apps.trips.models import Trip, TripParticipant
-from apps.weather.models import Weather
+from apps.weather.models import SnowOutlook, Weather
+from apps.weather.services.nearest import forecast_candidates, nearest_candidate
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -135,6 +158,19 @@ NIGHT_ENDS = datetime.time(6, 30)
 # dropped task): it no longer counts as told, and the next run may claim
 # it again (SNOW-1362). Far longer than any delivery takes.
 STALE_PENDING = datetime.timedelta(minutes=30)
+
+# The powder alert's rules (SNOW-1575; Hugo, 2026-11-27): the least snow
+# in the 48-hour outlook, and how soon it must start.
+POWDER_MIN_CM: float = 20.0
+POWDER_ONSET_WITHIN = datetime.timedelta(hours=24)
+# A forecast belongs to an open event whose logged onset is this close to
+# its own; an event closes this long after its logged onset.
+POWDER_EVENT_MATCH = datetime.timedelta(hours=24)
+POWDER_EVENT_OPEN_FOR = datetime.timedelta(hours=48)
+# An event sends again when its total grows to this times the last told, or
+# its onset moves this much earlier.
+POWDER_RESEND_GROWTH: float = 1.5
+POWDER_RESEND_EARLIER = datetime.timedelta(hours=6)
 
 _KIND_TO_ROW: dict[AlertKind, str] = {
     "new": BulletinAlert.Kind.NEW,
@@ -553,6 +589,8 @@ class AccountRun:
     evaluated_at: datetime.datetime | None = None
     push_count: int = 0
     emailed: bool = False
+    # The powder places that send (SNOW-1575).
+    powder: list[PowderRow] = field(default_factory=list)
 
     @property
     def sending(self) -> list[PendingRow]:
@@ -612,6 +650,328 @@ def forecast_new_snow(
     return row.snowfall_sum if row is not None else None
 
 
+# ---------------------------------------------------------------------------
+# Powder: new snow about to fall at a place (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class PowderPlace:
+    """
+    One forecast point an account's places are read at, for new snow.
+
+    ``region`` names the danger (the first place's region; None for a
+    dropped pin outside every region). ``url`` is where the alert links:
+    the trip page for a trip, the forecast point's page otherwise.
+    """
+
+    location_id: int
+    labels: list[str] = field(default_factory=list)
+    region: MicroRegion | None = None
+    url: str = ""
+    on_trip: bool = False
+
+    @property
+    def label(self) -> str:
+        """Return the place's name ("Verbier" or "Verbier, Bruson")."""
+        return ", ".join(self.labels)
+
+
+@dataclass
+class PowderRow:
+    """A powder place that sends this run, and the event it belongs to."""
+
+    place: PowderPlace
+    total_cm: float
+    onset_at: datetime.datetime
+    snow: SnowAlert
+    # The open event the forecast matched, or None for a new one.
+    event: PowderAlert | None = None
+
+
+def _pin_locations(
+    pins: list[tuple[int, float, float]], day: datetime.date
+) -> dict[int, int]:
+    """
+    Return the forecast point each dropped pin borrows (``nearest_forecast``).
+
+    One scan of the day's candidates and one query for their locations,
+    however many pins.
+
+    Args:
+        pins: ``(key, latitude, longitude)`` per pin.
+        day: The day whose rows count.
+
+    Returns:
+        ``{key: location pk}``; a pin with no candidate is absent.
+
+    """
+    if not pins:
+        return {}
+    candidates = forecast_candidates(day)
+    chosen: dict[int, int] = {}
+    for key, lat, lon in pins:
+        best = nearest_candidate(lat, lon, candidates)
+        if best is not None:
+            chosen[key] = best[0].pk
+    locations = dict(
+        Weather.objects.filter(pk__in=set(chosen.values())).values_list(
+            "pk", "location_id"
+        )
+    )
+    return {key: locations[pk] for key, pk in chosen.items() if pk in locations}
+
+
+def _add_powder_place(
+    by_location: dict[int, PowderPlace],
+    location_id: int | None,
+    labels: list[str],
+    region: MicroRegion | None,
+    url: str = "",
+    on_trip: bool = False,
+) -> None:
+    """Add a place read at ``location_id``, merging into one already there."""
+    if location_id is None:
+        return
+    place = by_location.setdefault(location_id, PowderPlace(location_id))
+    place.labels.extend(lbl for lbl in labels if lbl not in place.labels)
+    place.region = place.region or region
+    place.url = place.url or url
+    place.on_trip = place.on_trip or on_trip
+
+
+def _add_dropped_pins(
+    by_location: dict[int, PowderPlace], user: User, today: datetime.date
+) -> None:
+    """Add the user's powder pins, each at the forecast point it borrows."""
+    dropped = list(
+        Favourite.objects.for_user(user)
+        .powder_pins()
+        .select_related("location", "region")
+        .order_by("created_at")
+    )
+    borrowed = _pin_locations(
+        [
+            (fav.pk, fav.location.latitude, fav.location.longitude)
+            for fav in dropped
+            if fav.location is not None
+        ],
+        today,
+    )
+    for fav in dropped:
+        _add_powder_place(
+            by_location,
+            borrowed.get(fav.pk),
+            [fav.name or _("Unnamed pin")],
+            fav.region,
+        )
+
+
+def _link_powder_places(by_location: dict[int, PowderPlace]) -> None:
+    """Link each place without a trip page to its forecast point's page."""
+    short_ids = dict(
+        Location.objects.filter(pk__in=by_location).values_list("pk", "short_id")
+    )
+    for place in by_location.values():
+        short_id = short_ids.get(place.location_id)
+        if not place.url and short_id:
+            place.url = reverse(
+                "public:location_weather", kwargs={"short_id": short_id}
+            )
+
+
+def powder_places(
+    user: User,
+    today: datetime.date,
+    pins: list[AlertPlace] | None = None,
+    trips: list[AlertPlace] | None = None,
+) -> list[PowderPlace]:
+    """
+    Return the forecast points an account's places are read at for new snow.
+
+    Resorts and region pins at their region's centroid; dropped pins with
+    their switch on (``powder_pins``) at their nearest forecast, region or
+    none; a saved trip of today or tomorrow at the centroid of each region
+    its route crosses. Places read at one point are one, with every name.
+
+    Args:
+        user: The account's user.
+        today: The local send date.
+        pins: ``account_places(user)``, when the caller has it.
+        trips: ``trip_places`` for today and tomorrow, when the caller has
+            them.
+
+    Returns:
+        The places, in the order first met.
+
+    """
+    if pins is None:
+        pins = account_places(user)
+    if trips is None:
+        trips = [
+            p
+            for day in (today, today + datetime.timedelta(days=1))
+            for p in trip_places(user, day)
+        ]
+    by_location: dict[int, PowderPlace] = {}
+    for pin in pins:
+        _add_powder_place(
+            by_location,
+            pin.region.centroid_location_id,
+            pin.labels or [pin.region.name],
+            pin.region,
+        )
+    for trip in trips:
+        for region in trip.covered:
+            _add_powder_place(
+                by_location,
+                region.centroid_location_id,
+                trip.labels,
+                region,
+                trip.trip_url,
+                on_trip=True,
+            )
+    _add_dropped_pins(by_location, user, today)
+    _link_powder_places(by_location)
+    return list(by_location.values())
+
+
+def _qualifies(outlook: SnowOutlook, now: datetime.datetime) -> bool:
+    """Return whether one outlook is a real snowfall about to start."""
+    return (
+        outlook.total_48h_cm is not None
+        and outlook.total_48h_cm >= POWDER_MIN_CM
+        and outlook.onset_at is not None
+        and abs(outlook.onset_at - now) <= POWDER_ONSET_WITHIN
+    )
+
+
+def _main_level(region: MicroRegion, day: datetime.date) -> int:
+    """Return a region's main danger level on a day, 0 with none rated."""
+    current = day_state(region, day)
+    return current.level if current is not None else 0
+
+
+def _snow_alert(
+    place: PowderPlace,
+    total_cm: float,
+    onset_at: datetime.datetime,
+    today: datetime.date,
+) -> SnowAlert:
+    """
+    Return the wording's view of one powder place.
+
+    The snow day is the onset's day, or tomorrow when the snow starts
+    today: the first day it can be skied, whose bulletin the danger phrase
+    compares with today's.
+
+    Args:
+        place: The place.
+        total_cm: The total to tell.
+        onset_at: When the snow starts.
+        today: The local send date.
+
+    Returns:
+        The place's snow alert.
+
+    """
+    snow_day = max(
+        onset_at.astimezone(ALERT_TZ).date(), today + datetime.timedelta(days=1)
+    )
+    region = place.region
+    return SnowAlert(
+        label=place.label,
+        total_cm=total_cm,
+        snow_day=snow_day,
+        onset_at=onset_at,
+        url=place.url,
+        on_trip=place.on_trip,
+        in_region=region is not None,
+        snow_day_level=_main_level(region, snow_day) if region else 0,
+        today_level=_main_level(region, today) if region else 0,
+    )
+
+
+def _match_event(
+    events: list[PowderAlert], onset_at: datetime.datetime
+) -> PowderAlert | None:
+    """Return the open event whose logged onset is nearest, within a day."""
+    near = [e for e in events if abs(e.onset_at - onset_at) <= POWDER_EVENT_MATCH]
+    return min(near, key=lambda e: abs(e.onset_at - onset_at), default=None)
+
+
+def evaluate_powder(
+    account: Account,
+    now: datetime.datetime,
+    places: list[PowderPlace],
+    stale_before: datetime.datetime,
+) -> list[PowderRow]:
+    """
+    Return the powder places that send for an account this run.
+
+    A place qualifies when its two latest outlooks both forecast at least
+    ``POWDER_MIN_CM`` with the snow starting within ``POWDER_ONSET_WITHIN``
+    of the run; the total told is the lower of the two. It then belongs to
+    the open event whose logged onset is within ``POWDER_EVENT_MATCH`` of
+    its own, and opens a new one otherwise. A new event sends. An event
+    already told (``SENT``, or ``PENDING`` and fresh) sends again only when
+    the total reached ``POWDER_RESEND_GROWTH`` times the last told, or the
+    onset came ``POWDER_RESEND_EARLIER`` or more earlier; one never told
+    (``FAILED``, or a stale ``PENDING``) sends again. A shrinking or
+    collapsed forecast does not qualify, so it sends nothing and opens
+    nothing. Nothing sends once the day's powder message has gone.
+
+    Args:
+        account: The account.
+        now: The run's time.
+        places: :func:`powder_places`.
+        stale_before: A ``PENDING`` row last written before this is stale.
+
+    Returns:
+        The sending places.
+
+    """
+    today = local_now(now).date()
+    if not places or (
+        PowderSendDay.objects.filter(
+            account=account, day=today, delivered=True
+        ).exists()
+    ):
+        return []
+    rows: list[PowderRow] = []
+    for place in places:
+        latest = SnowOutlook.objects.latest_two(place.location_id)
+        if len(latest) < 2 or not all(_qualifies(o, now) for o in latest):
+            continue
+        total = min(o.total_48h_cm or 0.0 for o in latest)
+        onset = latest[0].onset_at
+        if onset is None:  # pragma: no cover — _qualifies needs an onset
+            continue
+        event = _match_event(
+            list(
+                PowderAlert.objects.filter(
+                    account=account, location_id=place.location_id
+                ).open_at(now, POWDER_EVENT_OPEN_FOR)
+            ),
+            onset,
+        )
+        if event is not None:
+            told = event.outcome == PowderAlert.Outcome.SENT or (
+                event.outcome == PowderAlert.Outcome.PENDING
+                and event.updated_at >= stale_before
+            )
+            grew = total >= event.total_cm * POWDER_RESEND_GROWTH
+            earlier = onset <= event.onset_at - POWDER_RESEND_EARLIER
+            if told and not (grew or earlier):
+                continue
+        rows.append(
+            PowderRow(
+                place, total, onset, _snow_alert(place, total, onset, today), event
+            )
+        )
+    return rows
+
+
 def evaluate_account(account: Account, now: datetime.datetime) -> AccountRun:
     """
     Work out every row and the one message for an account, writing nothing.
@@ -635,10 +995,14 @@ def evaluate_account(account: Account, now: datetime.datetime) -> AccountRun:
     stale_before = now - STALE_PENDING
     day_start = datetime.datetime.combine(today, datetime.time(0), tzinfo=ALERT_TZ)
     pins = account_places(account.user)
-    for day in (today, today + datetime.timedelta(days=1)):
+    trips = {
+        day: trip_places(account.user, day)
+        for day in (today, today + datetime.timedelta(days=1))
+    }
+    for day, day_trips in trips.items():
         for place, region in (
             (place, region)
-            for place in places_on(pins, trip_places(account.user, day))
+            for place in places_on(pins, day_trips)
             for region in place.covered
         ):
             bulletin = authoritative_bulletin(region, day)
@@ -695,27 +1059,45 @@ def evaluate_account(account: Account, now: datetime.datetime) -> AccountRun:
                 PendingRow(place, day, bulletin, current, decision, fingerprint, region)
             )
     _one_day_per_place(run.rows)
-    if run.sending:
-        run.message = _bundle_message(run.sending, today)
+    run.powder = evaluate_powder(
+        account,
+        now,
+        powder_places(
+            account.user, today, pins, [p for t in trips.values() for p in t]
+        ),
+        stale_before,
+    )
+    if run.sending or run.powder:
+        run.message = _bundle_message(run.sending, today, run.powder)
     return run
 
 
-def _bundle_message(sending: list[PendingRow], today: datetime.date) -> AlertMessage:
+def _bundle_message(
+    sending: list[PendingRow],
+    today: datetime.date,
+    powder: list[PowderRow] | None = None,
+) -> AlertMessage:
     """
-    Return the one message for a run's sending rows.
+    Return the one message for a run's sending rows and powder places.
 
     Used by :func:`evaluate_account`, and by :func:`deliver` to re-word a
     bundle of which only some rows were claimed (SNOW-1362).
 
     Args:
-        sending: The sending rows, at least one.
+        sending: The sending rows.
         today: The local send date.
+        powder: The powder places that send (SNOW-1575); with ``sending``,
+            at least one between them.
 
     Returns:
         The message.
 
     """
-    return alert_message(_place_alerts(sending), today)
+    return alert_message(
+        _place_alerts(sending) if sending else [],
+        today,
+        snow=[row.snow for row in powder or []],
+    )
 
 
 def _place_alerts(sending: list[PendingRow]) -> list[PlaceAlert]:
@@ -787,6 +1169,12 @@ def deliver(run: AccountRun) -> AccountRun:
     possible channel (no active push, and email off or unverified) the rows
     are written ``SKIPPED`` and nothing is queued.
 
+    Powder places (SNOW-1575) are claimed after the bulletin rows: first
+    the account's day (:func:`_claim_send_day`), then each place's event
+    (:func:`_claim_powder`). A run that loses the day claims no powder
+    row, and its message is re-worded without the snow. With no possible
+    channel nothing is written for them, so the snow is still untold.
+
     Args:
         run: An evaluated run.
 
@@ -855,9 +1243,169 @@ def deliver(run: AccountRun) -> AccountRun:
                 fingerprint=fingerprint,
                 defaults={**defaults, "outcome": outcome},
             )
+        powder_pending, powder_won = (
+            _claim_powder_rows(run, claimed_at) if reachable else ([], set())
+        )
+        lost = lost or len(powder_won) < len(run.powder if reachable else [])
         if reachable and message is not None:
-            _queue_claimed(run, message, pending, won, lost, claimed_at)
+            _queue_claimed(
+                run,
+                message,
+                pending,
+                won,
+                lost,
+                claimed_at,
+                powder_pending,
+                powder_won,
+            )
     return run
+
+
+def _claim_powder_rows(
+    run: AccountRun, claimed_at: datetime.datetime
+) -> tuple[list[int], set[int]]:
+    """
+    Claim the account's day, then each powder place's row (SNOW-1575).
+
+    Args:
+        run: The run being delivered, with a channel.
+        claimed_at: The run's claim time.
+
+    Returns:
+        The claimed rows' pks and their forecast points' location pks;
+        both empty when the run has no powder or lost the day.
+
+    """
+    pending: list[int] = []
+    won: set[int] = set()
+    if not run.powder:
+        return pending, won
+    stale_before = claimed_at - STALE_PENDING
+    send_day = _claim_send_day(
+        run.account,
+        run.today or local_now(claimed_at).date(),
+        stale_before,
+        run.evaluated_at,
+    )
+    if send_day is None:
+        return pending, won
+    for prow in run.powder:
+        alert = _claim_powder(
+            run.account, prow, send_day, stale_before, run.evaluated_at
+        )
+        if alert is not None:
+            pending.append(alert.pk)
+            won.add(prow.place.location_id)
+    return pending, won
+
+
+def _claim_send_day(
+    account: Account,
+    day: datetime.date,
+    stale_before: datetime.datetime,
+    evaluated_at: datetime.datetime | None,
+) -> PowderSendDay | None:
+    """
+    Claim the account's one powder message for a day, or lose it (SNOW-1575).
+
+    The row is unique on account and day, so of two overlapping runs one
+    creates it and the other's create fails: that run claims no powder row,
+    whichever places it found. An existing row is lost when its message was
+    delivered, when another run claimed it within ``STALE_PENDING``, or when
+    it was written since this run was evaluated; otherwise (a failed or lost
+    delivery) it is claimed again. Must run inside a transaction.
+
+    Args:
+        account: The account.
+        day: The local send date.
+        stale_before: A claim last written before this is stale.
+        evaluated_at: When the run was evaluated; None skips that check.
+
+    Returns:
+        The claimed day, or None when the run lost it.
+
+    """
+    existing = (
+        PowderSendDay.objects.select_for_update()
+        .filter(account=account, day=day)
+        .first()
+    )
+    if existing is not None:
+        if (
+            existing.delivered
+            or existing.updated_at >= stale_before
+            or (evaluated_at is not None and existing.updated_at > evaluated_at)
+        ):
+            return None
+        existing.save()
+        return existing
+    try:
+        with transaction.atomic():
+            return PowderSendDay.objects.create(account=account, day=day)
+    except IntegrityError:
+        logger.info(
+            "Powder send day for account %s, %s claimed by another run",
+            account.pk,
+            day,
+        )
+        return None
+
+
+def _claim_powder(
+    account: Account,
+    prow: PowderRow,
+    send_day: PowderSendDay,
+    stale_before: datetime.datetime,
+    evaluated_at: datetime.datetime | None,
+) -> PowderAlert | None:
+    """
+    Claim one powder place's event row ``PENDING``, or lose it (SNOW-1575).
+
+    A new event is created. A matched event is locked and rewritten with
+    the total and onset now told, unless another run holds it fresh
+    ``PENDING`` or wrote it since this run was evaluated. The account's day
+    is already this run's, so no other run claims powder rows for it.
+    Must run inside a transaction.
+
+    Args:
+        account: The account.
+        prow: The sending powder place.
+        send_day: The day this run claimed.
+        stale_before: A PENDING row last written before this is stale.
+        evaluated_at: When the run was evaluated; None skips that check.
+
+    Returns:
+        The claimed row, or None when another run holds it.
+
+    """
+    fields = {
+        "onset_at": prow.onset_at,
+        "total_cm": prow.total_cm,
+        "outcome": PowderAlert.Outcome.PENDING,
+        "send_day": send_day,
+        "sent_push": False,
+        "sent_email": False,
+        "title": snow_title([prow.snow]),
+        "body": snow_line(prow.snow),
+        "url": prow.place.url,
+    }
+    if prow.event is None:
+        return PowderAlert.objects.create(
+            account=account, location_id=prow.place.location_id, **fields
+        )
+    existing = PowderAlert.objects.select_for_update().filter(pk=prow.event.pk).first()
+    if existing is None or (
+        (
+            existing.outcome == PowderAlert.Outcome.PENDING
+            and existing.updated_at >= stale_before
+        )
+        or (evaluated_at is not None and existing.updated_at > evaluated_at)
+    ):
+        return None
+    for name, value in fields.items():
+        setattr(existing, name, value)
+    existing.save()
+    return existing
 
 
 def _queue_claimed(
@@ -867,6 +1415,8 @@ def _queue_claimed(
     won: set[tuple[int, datetime.date, str]],
     lost: bool,
     claimed_at: datetime.datetime,
+    powder_pending: list[int] | None = None,
+    powder_won: set[int] | None = None,
 ) -> None:
     """
     Queue the worker for the rows this run claimed, inside deliver's transaction.
@@ -884,20 +1434,34 @@ def _queue_claimed(
         won: Their (region pk, day, fingerprint) keys.
         lost: Whether any sending row was lost to another run.
         claimed_at: The claim time stamped on every claimed row.
+        powder_pending: The claimed ``PowderAlert`` rows' pks (SNOW-1575).
+        powder_won: Their forecast points' location pks.
 
     """
-    if not pending:
+    powder_pending = powder_pending or []
+    if not pending and not powder_pending:
         run.message = None
         run.push_count = 0
         run.emailed = False
         return
     if lost:
-        message = run.message = _winners_message(run, won, claimed_at)
+        message = run.message = _winners_message(
+            run, won, claimed_at, powder_won or set()
+        )
     # How urgently and for how long the message goes (SNOW-1495), from the
     # places it actually names; stored on every row so a resend goes the
     # same way.
     delivery = delivery_for(
-        message.places, run.today or local_now(claimed_at).date(), claimed_at
+        message.places,
+        run.today or local_now(claimed_at).date(),
+        claimed_at,
+        snow=message.snow,
+    )
+    # Every claimed powder row carries the claim time too (its own words
+    # were written when it was claimed).
+    PowderAlert.objects.filter(pk__in=powder_pending).update(updated_at=claimed_at)
+    PowderSendDay.objects.filter(alerts__pk__in=powder_pending).update(
+        updated_at=claimed_at
     )
     # A queryset update, which auto_now does not touch: every claimed row
     # carries exactly the claim time the worker checks.
@@ -929,6 +1493,9 @@ def _queue_claimed(
         email_subject=message.email_subject,
         released_at=message.issued_at,
         email_day=message.email_day,
+        # SNOW-1575: the snow lines and the powder rows the worker settles.
+        email_snow_rows=list(message.email_snow_rows),
+        powder_ids=powder_pending,
     )
 
 
@@ -936,15 +1503,18 @@ def _winners_message(
     run: AccountRun,
     won: set[tuple[int, datetime.date, str]],
     claimed_at: datetime.datetime,
+    powder_won: set[int] | None = None,
 ) -> AlertMessage:
     """
     Return the message re-worded for only the send-log keys this run won.
 
     Args:
         run: The run being delivered.
-        won: The (region pk, day, fingerprint) keys it claimed, at least one.
+        won: The (region pk, day, fingerprint) keys it claimed.
         claimed_at: The claim time, whose local date stands in for a run
             evaluated without one.
+        powder_won: The powder places' location pks it claimed; with
+            ``won``, at least one between them.
 
     Returns:
         The message naming only the winning places.
@@ -955,8 +1525,9 @@ def _winners_message(
         for r in run.sending
         if (r.log_region.pk, r.day, r.fingerprint or r.state.fingerprint()) in won
     ]
+    powder = [p for p in run.powder if p.place.location_id in (powder_won or set())]
     today = run.today or local_now(claimed_at).date()
-    return _bundle_message(winners, today)
+    return _bundle_message(winners, today, powder)
 
 
 def _claim_row(
@@ -1060,7 +1631,11 @@ def _can_email(account: Account) -> bool:
 
 
 def _claim_still_whole(
-    claimed: QuerySet[BulletinAlert], alert_ids: list[int], account_id: int
+    claimed: QuerySet[BulletinAlert],
+    alert_ids: list[int],
+    account_id: int,
+    powder: QuerySet[PowderAlert] | None = None,
+    powder_ids: list[int] | None = None,
 ) -> bool:
     """
     Return whether a delivery worker still holds every row of its bundle.
@@ -1072,20 +1647,28 @@ def _claim_still_whole(
     become ``FAILED``, which the next run re-evaluates and re-words
     (SNOW-1362).
 
+    The powder rows (SNOW-1575) are held the same way, and count with the
+    bulletin rows: the message is whole only when every row of both is.
+
     Args:
         claimed: The rows still ``PENDING`` under this worker's claim.
         alert_ids: Every row the bundle was queued with.
         account_id: The account's pk, for the log.
+        powder: The ``PowderAlert`` rows still held, likewise.
+        powder_ids: Every powder row the bundle was queued with.
 
     Returns:
         True when the worker should send.
 
     """
     held = claimed.count()
-    if held == len(set(alert_ids)):
+    powder_held = powder.count() if powder is not None else 0
+    if held == len(set(alert_ids)) and powder_held == len(set(powder_ids or [])):
         return True
-    if held:
+    if held or powder_held:
         claimed.update(outcome=BulletinAlert.Outcome.FAILED, updated_at=timezone.now())
+        if powder is not None:
+            powder.update(outcome=PowderAlert.Outcome.FAILED, updated_at=timezone.now())
         logger.info(
             "Bulletin alert for account %s: part of the bundle claimed again; "
             "not sent, the rest left to the next run",
@@ -1097,6 +1680,50 @@ def _claim_still_whole(
             account_id,
         )
     return False
+
+
+def _settle(
+    claimed: QuerySet[BulletinAlert],
+    powder_pks: list[int],
+    send_days: set[int],
+    *,
+    pushed: bool,
+    emailed: bool,
+) -> None:
+    """
+    Settle a delivery's rows from what reached the person.
+
+    One ``updated_at`` for every row of the message, bulletin and powder: it
+    is when it went, and what tells one delivery's rows from another's in
+    :func:`recent_alerts`. A delivered message marks its powder rows' day
+    delivered, which is the one-a-day cap (SNOW-1575).
+
+    Args:
+        claimed: The bulletin rows still held under the worker's claim.
+        powder_pks: The powder rows held, read before this settle.
+        send_days: Their ``PowderSendDay`` pks.
+        pushed: Whether any push was accepted.
+        emailed: Whether the email went.
+
+    """
+    reached = pushed or emailed
+    settled_at = timezone.now()
+    claimed.update(
+        outcome=(
+            BulletinAlert.Outcome.SENT if reached else BulletinAlert.Outcome.FAILED
+        ),
+        sent_push=pushed,
+        sent_email=emailed,
+        updated_at=settled_at,
+    )
+    PowderAlert.objects.filter(pk__in=powder_pks).update(
+        outcome=(PowderAlert.Outcome.SENT if reached else PowderAlert.Outcome.FAILED),
+        sent_push=pushed,
+        sent_email=emailed,
+        updated_at=settled_at,
+    )
+    if reached and send_days:
+        PowderSendDay.objects.filter(pk__in=send_days).update(delivered=True)
 
 
 @task()
@@ -1115,6 +1742,8 @@ def _worker_deliver_alert(
     email_subject: str = "",
     released_at: str = "",
     email_day: str = "",
+    email_snow_rows: list[dict[str, Any]] | None = None,
+    powder_ids: list[int] | None = None,
 ) -> None:
     """
     Background worker: push, fall back to email, and settle the rows.
@@ -1158,16 +1787,32 @@ def _worker_deliver_alert(
         email_day: The weekday the email's button names. These four
             default so a task queued before SNOW-1552 still runs and sends
             the email it was queued with: ``title`` as subject, ``body``.
+        email_snow_rows: One ``alert_wording.email_snow_rows`` dict per
+            powder place (SNOW-1575).
+        powder_ids: The ``PowderAlert`` rows this message carries, settled
+            with the bulletin rows; a delivered message marks their
+            ``PowderSendDay`` delivered. Both default so a task queued
+            before SNOW-1575 still runs.
 
     """
     delivery = Delivery.from_task(urgency, expires_at, topic, timezone.now())
+    claim = datetime.datetime.fromisoformat(claimed_at)
     claimed = BulletinAlert.objects.filter(
         pk__in=alert_ids,
         outcome=BulletinAlert.Outcome.PENDING,
-        updated_at=datetime.datetime.fromisoformat(claimed_at),
+        updated_at=claim,
     )
-    if not _claim_still_whole(claimed, alert_ids, account_id):
+    powder = PowderAlert.objects.filter(
+        pk__in=powder_ids or [],
+        outcome=PowderAlert.Outcome.PENDING,
+        updated_at=claim,
+    )
+    if not _claim_still_whole(claimed, alert_ids, account_id, powder, powder_ids):
         return
+    # Read before the settle rewrites them: the update moves updated_at off
+    # the claim, so ``powder`` matches nothing afterwards.
+    powder_pks = list(powder.values_list("pk", flat=True))
+    send_days = set(powder.values_list("send_day_id", flat=True)) - {None}
     pushed = False
     reached_by_push = False
     emailed = False
@@ -1205,6 +1850,7 @@ def _worker_deliver_alert(
                     subject=email_subject,
                     released_at=released_at,
                     day=email_day,
+                    snow_rows=email_snow_rows,
                 )
             except Exception:
                 logger.exception(
@@ -1222,15 +1868,7 @@ def _worker_deliver_alert(
         # and what tells one delivery's rows from another's in recent_alerts.
         # If this update itself fails (database gone), the rows stay PENDING
         # and the next run after STALE_PENDING claims them again.
-        reached = pushed or emailed
-        claimed.update(
-            outcome=(
-                BulletinAlert.Outcome.SENT if reached else BulletinAlert.Outcome.FAILED
-            ),
-            sent_push=pushed,
-            sent_email=emailed,
-            updated_at=timezone.now(),
-        )
+        _settle(claimed, powder_pks, send_days, pushed=pushed, emailed=emailed)
 
 
 # ---------------------------------------------------------------------------
@@ -1393,6 +2031,65 @@ def _trips_crossing(regions: set[int], days: list[datetime.date]) -> list[int]:
     return crossing
 
 
+def _powder_accounts(
+    window: datetime.datetime, today: datetime.date, days: list[datetime.date]
+) -> set[int]:
+    """
+    Return the users with a powder place read at a point with a new outlook.
+
+    The points with an outlook written after ``window``; then whoever reads
+    one: a region pin or saved resort whose region's centroid it is, a
+    dropped pin (switch on) that borrows its forecast, and everyone on a
+    trip of ``days`` crossing a region whose centroid it is. The queries do
+    not grow with the number of accounts; the dropped pins are matched to
+    their points in one scan, as :func:`powder_places` matches them.
+
+    Args:
+        window: The watermark less :data:`GATE_OVERLAP`.
+        today: The local date of the run.
+        days: Today and tomorrow, local dates.
+
+    Returns:
+        The users' primary keys.
+
+    """
+    fresh = set(
+        SnowOutlook.objects.filter(created_at__gt=window).values_list(
+            "location_id", flat=True
+        )
+    )
+    if not fresh:
+        return set()
+    users = set(
+        Favourite.objects.alert_places()
+        .filter(
+            Q(region__centroid_location_id__in=fresh)
+            | Q(resort__region__centroid_location_id__in=fresh)
+        )
+        .values_list("user_id", flat=True)
+    )
+    pins = list(
+        Favourite.objects.powder_pins()
+        .filter(user_id__in=Account.objects.alerting().values("user_id"))
+        .values_list("pk", "user_id", "location__latitude", "location__longitude")
+    )
+    borrowed = _pin_locations([(pk, lat, lon) for pk, _, lat, lon in pins], today)
+    users |= {user for pk, user, _, _ in pins if borrowed.get(pk) in fresh}
+    regions = set(
+        MicroRegion.objects.filter(centroid_location_id__in=fresh).values_list(
+            "pk", flat=True
+        )
+    )
+    trips = _trips_crossing(regions, days) if regions else []
+    if trips:
+        users |= set(
+            TripParticipant.objects.filter(trip_id__in=trips).values_list(
+                "user_id", flat=True
+            )
+        )
+    return users
+
+
 def accounts_to_evaluate(since: datetime.datetime, now: datetime.datetime) -> set[int]:
     """
     Return the alerting accounts something may have changed for (SNOW-1491).
@@ -1413,6 +2110,11 @@ def accounts_to_evaluate(since: datetime.datetime, now: datetime.datetime) -> se
     - **Alerts were turned on**: ``alerts_enabled_at``, which only turning
       them on moves, and not ``Account.updated_at``, which any profile
       save does.
+    - **A new snow outlook** (SNOW-1575) at a forecast point one of its
+      powder places is read at (:func:`_powder_accounts`), or a powder
+      alert still undelivered (``FAILED``, or a stale ``PENDING``) for an
+      open event. The data feed writes no outlooks, so on an instance fed
+      by it this never opens the gate.
 
     Over-selecting is safe: an account evaluated with nothing new is
     told nothing. The queries do not grow with the number of accounts.
@@ -1464,7 +2166,21 @@ def accounts_to_evaluate(since: datetime.datetime, now: datetime.datetime) -> se
             ).values("user_id")
         )
         | Q(alerts_enabled_at__gt=window)
+        | Q(
+            pk__in=PowderAlert.objects.open_at(now, POWDER_EVENT_OPEN_FOR)
+            .filter(
+                Q(outcome=PowderAlert.Outcome.FAILED)
+                | Q(
+                    outcome=PowderAlert.Outcome.PENDING,
+                    updated_at__lt=now - STALE_PENDING,
+                )
+            )
+            .values("account_id")
+        )
     )
+    powder_users = _powder_accounts(window, today, days)
+    if powder_users:
+        wanted |= Q(user_id__in=powder_users)
     regions = _changed_regions(since, window, days)
     if regions:
         wanted |= Q(
@@ -1504,6 +2220,9 @@ def recent_alerts(account: Account, now: datetime.datetime) -> list[SentAlert]:
     """
     Return the messages an account was sent in the past week, newest first.
 
+    A powder alert (SNOW-1575) is listed per place, with its own words and
+    link, beside the bulletin messages.
+
     A bundle writes one row per place, each carrying the whole message, and
     ``_worker_deliver_alert`` stamps them all with one ``updated_at``, so
     rows with the same words and the same send time are one message. Two
@@ -1538,4 +2257,18 @@ def recent_alerts(account: Account, now: datetime.datetime) -> list[SentAlert]:
         ) == (row.title, row.body, row.url, row.updated_at):
             continue
         out.append(SentAlert(row.title, row.body, row.url, row.updated_at))
+    # SNOW-1575: each powder place sent is an entry of its own, with its
+    # snow sentence and a link to the place.
+    out.extend(
+        SentAlert(row.title, row.body, row.url, row.updated_at)
+        for row in PowderAlert.objects.filter(
+            account=account,
+            updated_at__gte=now - datetime.timedelta(days=RECENT_ALERT_DAYS),
+        )
+        .sent()
+        .exclude(title="")
+        .order_by("-updated_at", "-id")
+        .only("title", "body", "url", "updated_at")
+    )
+    out.sort(key=lambda a: a.sent_at, reverse=True)
     return out

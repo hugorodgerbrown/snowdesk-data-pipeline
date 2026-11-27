@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("favourites", "0012_drop_favourite_coordinate_columns"),
     ]
