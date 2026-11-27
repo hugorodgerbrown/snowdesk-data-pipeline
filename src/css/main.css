@@ -1284,6 +1284,14 @@ input[type="time"]::-webkit-date-and-time-value {
   line-height: 1;
   flex-shrink: 0;
 }
+/* The object sheet's kind row (2026-11-26): the name sits on its own line
+   below, so the tile shrinks to keep the name inside a phone sheet's peek. */
+.danger-tile--sm {
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.3rem;
+  font-size: 0.8125rem;
+}
 .danger-tile[data-level="no_rating"]    { background: var(--color-card-subtle); color: var(--color-text-3); }
 .danger-tile[data-level="low"]          { background: var(--color-eaws-low);          color: var(--color-eaws-low-fg); }
 .danger-tile[data-level="moderate"]     { background: var(--color-eaws-moderate);     color: var(--color-eaws-moderate-fg); }

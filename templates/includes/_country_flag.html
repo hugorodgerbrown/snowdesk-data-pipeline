@@ -1,0 +1,89 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_country_flag.html — the small country flag at the end of
+an object sheet's kind row (Hugo, 27 Nov 2026: "Arguably a flag would give
+the most important information (country)"). It took the place of the line
+of whereabouts under the name ("Switzerland › Valais › Lower Valais",
+"Valais · Switzerland") on the region, resort, place and weather sheets,
+which gave the header back a line.
+
+Drawn from the hidden sprite ``includes/country_flags_sprite.html``, which
+``_map_embed.html`` includes once, so the flag costs one ``<use>``. Named
+for assistive tech by the country, since it is the only place the sheet
+says it now.
+
+Context:
+  region_id — the MicroRegion's id ("CH-4115"); its prefix is the country.
+              Read off the id rather than ``subregion.major.country`` so a
+              sheet that did not select the major region costs no query.
+              Anything outside the sprite's four countries draws nothing.
+  blank     — optional; True for the region sheet's template copy, which
+              has no region yet: all four flags, hidden, each marked with
+              ``data-region-sheet-flag``, and
+              static/js/map_region_sheet.js unhides the one the selection's
+              id names.
+{% endcomment %}
+{% if blank %}
+    <svg
+        data-region-sheet-flag="ch"
+        hidden
+        role="img"
+        aria-label="{% trans 'Switzerland' %}"
+        class="h-3 w-4 flex-none rounded-sm"
+        data-testid="sheet-flag"
+    >
+        <use href="#flag-ch" />
+    </svg>
+    <svg
+        data-region-sheet-flag="at"
+        hidden
+        role="img"
+        aria-label="{% trans 'Austria' %}"
+        class="h-3 w-4 flex-none rounded-sm"
+        data-testid="sheet-flag"
+    >
+        <use href="#flag-at" />
+    </svg>
+    <svg
+        data-region-sheet-flag="fr"
+        hidden
+        role="img"
+        aria-label="{% trans 'France' %}"
+        class="h-3 w-4 flex-none rounded-sm"
+        data-testid="sheet-flag"
+    >
+        <use href="#flag-fr" />
+    </svg>
+    <svg
+        data-region-sheet-flag="it"
+        hidden
+        role="img"
+        aria-label="{% trans 'Italy' %}"
+        class="h-3 w-4 flex-none rounded-sm"
+        data-testid="sheet-flag"
+    >
+        <use href="#flag-it" />
+    </svg>
+{% else %}
+    {% with code=region_id|slice:":2"|lower %}
+        {% if code == "ch" %}
+            {% trans "Switzerland" as country_label %}
+        {% elif code == "at" %}
+            {% trans "Austria" as country_label %}
+        {% elif code == "fr" %}
+            {% trans "France" as country_label %}
+        {% elif code == "it" %}
+            {% trans "Italy" as country_label %}
+        {% endif %}
+        {% if country_label %}
+            <svg
+                role="img"
+                aria-label="{{ country_label }}"
+                class="h-3 w-4 flex-none rounded-sm"
+                data-testid="sheet-flag"
+            >
+                <use href="#flag-{{ code }}" />
+            </svg>
+        {% endif %}
+    {% endwith %}
+{% endif %}

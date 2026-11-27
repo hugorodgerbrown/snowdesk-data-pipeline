@@ -261,7 +261,7 @@
 
   // PEEK when static/css/map.css's --map-sheet-peek cannot be read (it
   // always can on a phone): one height for every sheet (Hugo, 15 Nov 2026).
-  var PEEK_FALLBACK_PX = 80;
+  var PEEK_FALLBACK_PX = 92;
 
   // A scroll region a sheet's content lays out in (a scroll_body sheet's
   // list, the Today cards): a flex child that grows to fill the sheet and

@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-27
 ---
 
 
@@ -360,7 +360,7 @@ phone browser, every map sheet is one card (every sheet since
 15 Nov 2026: Saved, Today, Help, New pin and the object sheets): the same
 12px inset each side, the card's corners and the glass shadow; a grab
 handle, then the title and × on one row. **One mechanic sets every
-sheet's height**: peek is one height for all, the title row only (`--map-sheet-peek`, 80px),
+sheet's height**: peek is one height for all, the title row only (`--map-sheet-peek`, 92px),
 half fits the content up to half the screen and is offered only when the
 content is taller, and full fits the content up to just under the date
 row (`--map-sheet-room`), so any two sheets whose content overflows stand

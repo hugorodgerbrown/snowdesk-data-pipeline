@@ -1,15 +1,17 @@
 {% load i18n components snowdesk_time %}
 {% comment %}
 public/partials/_region_sheet_peek.html — the region sheet's PEEK row: the
-danger tile, the kind line, the name and the region's breadcrumb, then the
-"…" menu (Save, Download, Share) and the × (SNOW-1098; its own partial
+danger tile, the kind line with the country's flag, the "…" menu (Save, Download, Share) and the × (SNOW-1098; its own partial
 since 2026-10-19; one header with every object sheet since SNOW-1524).
 
+then the name beneath, with a "Not forecast" chip beside it for a region
+no provider rates.
+
 SNOW-1234 put the breadcrumb in the peek (Hugo, 25 Oct: "I want the peek
-to be meaningful"). At its lowest the sheet says what was tapped and where
-it is: the level, the name, and Switzerland › Valais › Lower Valais. The
-breadcrumb is one truncated line under the name, the header's one detail
-line (SNOW-1524), so a long sub-region name cannot grow the peek. The
+to be meaningful"). On 27 Nov 2026 it gave way to the flag (Hugo: "do we
+need that line? Arguably a flag would give the most important
+information (country)"), which gave the header back a line; the body's
+breadcrumb still names the sub-region. The
 full-width "Data from <day>" row that followed it went on 29 Oct 2026
 (Hugo: "Date is everywhere on the page"); the body's dated section headers
 name the day (includes/_dated_eyebrow.html).
@@ -39,59 +41,28 @@ Context:
                  when blank).
   day_rating   — RegionDayRating for the day, or None.
   covered      — Whether any provider ever rates this region (SNOW-1196).
-  country_name — "Switzerland" and so on (absent when blank).
   share_url    — the region's evergreen page, absolute, for the menu's
                  Share (absent when blank, which renders Share disabled).
-  blank        — True for the template copy. Its breadcrumb is a blank
-                 line of the same height, because the page holds no
-                 sub-region names to fill it from; the body brings them,
-                 and the peek does not change height when it lands.
+  blank        — True for the template copy. It carries all four flags,
+                 hidden; the script unhides the one the region id names.
 {% endcomment %}
 {# One root, because map_region_sheet.js clones the template's first element. #}
 <div>
     <div data-sheet-peek data-sheet-drag>
-        <div class="flex items-center gap-4">
+        <div class="flex h-7 items-center gap-3">
             {# Always a tile — a region's shape, as its search row's is — with   #}
             {# the search row's "–" on a day with no rating (Hugo, 21 Oct).     #}
             {% if blank or not day_rating %}
-                {% include "includes/_danger_tile.html" with day_rating=None slot="rating" only %}
+                {% include "includes/_danger_tile.html" with day_rating=None slot="rating" size="sm" only %}
             {% else %}
-                {% include "includes/_danger_tile.html" with day_rating=day_rating slot="rating" testid="region-sheet-rating" only %}
+                {% include "includes/_danger_tile.html" with day_rating=day_rating slot="rating" testid="region-sheet-rating" size="sm" only %}
             {% endif %}
-            <div class="min-w-0 flex-1">
-                {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+                {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026), #}
+                {# and the country's flag after it (27 Nov 2026).                             #}
                 {% translate "Avalanche region" as region_kind %}
-                {% include "includes/_eyebrow.html" with tag="p" text=region_kind data_testid="sheet-kind" only %}
-                <h2
-                    class="truncate text-lg font-semibold leading-tight text-text-1"
-                    title="{{ region.name }}"
-                    data-region-sheet-slot="name"
-                >
-                    {{ region.name }}
-                </h2>
-                {# The one detail line (SNOW-1524): where the region is        #}
-                {# (SNOW-1234), led by "Not forecast" for a region no provider  #}
-                {# rates (SNOW-1196), so its "–" does not read as a day without #}
-                {# a bulletin. One truncated line, so a long sub-region name    #}
-                {# cannot grow the header.                                       #}
-                <p class="truncate text-sm text-text-2" data-testid="region-sheet-breadcrumb">
-                    {% if blank %}
-                        &nbsp;
-                    {% else %}
-                        {% if covered is False %}
-                            <span
-                                class="text-text-3"
-                                data-testid="region-sheet-not-forecast"
-                            >{% trans "Not forecast" %}</span>
-                            <span aria-hidden="true">·</span>
-                        {% endif %}
-                        {{ country_name }}
-                        <span aria-hidden="true">›</span>
-                        {{ region.subregion.major.name_en|default:region.subregion.major.name_native }}
-                        <span aria-hidden="true">›</span>
-                        {{ region.subregion.name_en|default:region.subregion.name_native }}
-                    {% endif %}
-                </p>
+                {% include "includes/_eyebrow.html" with tag="p" text=region_kind data_testid="sheet-kind" class_extra="truncate" only %}
+                {% include "includes/_country_flag.html" with region_id=region.region_id blank=blank only %}
             </div>
             {# Save, Download and Share: three actions, so one "…" menu        #}
             {# (design-system rule 5; SNOW-1524 replaced the pin and download  #}
@@ -106,6 +77,24 @@ Context:
             >
                 {% include "includes/_icon_close.html" only %}
             </button>
+        </div>
+        {# The name on its own line (2026-11-26), and nothing under it since #}
+        {# 27 Nov 2026: the breadcrumb that followed (SNOW-1234) gave way to #}
+        {# the flag in the row above (Hugo: "do we need that line?"). A     #}
+        {# region no provider rates says "Not forecast" beside the name     #}
+        {# (SNOW-1196), so its "–" does not read as a day without a bulletin. #}
+        <div class="mt-2 flex min-w-0 items-center gap-2">
+            <h2
+                class="min-w-0 truncate text-lg font-semibold leading-tight text-text-1"
+                title="{{ region.name }}"
+                data-region-sheet-slot="name"
+            >
+                {{ region.name }}
+            </h2>
+            {% if not blank and covered is False %}
+                {% trans "Not forecast" as not_forecast_label %}
+                {% include "includes/_chip.html" with text=not_forecast_label data_testid="region-sheet-not-forecast" only %}
+            {% endif %}
         </div>
     </div>
 </div>

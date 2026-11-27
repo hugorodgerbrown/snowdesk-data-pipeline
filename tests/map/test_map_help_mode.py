@@ -268,6 +268,8 @@ GUIDE_SOURCES: dict[str, list[tuple[str, str | None]]] = {
     "region": [
         ("apps/map/templates/public/partials/_region_sheet_peek.html", None),
         ("apps/public/templates/public/_rating_block.html", None),
+        # The flag at the end of the kind row (27 Nov 2026).
+        ("templates/includes/_country_flag.html", None),
     ],
     "place": [
         ("apps/map/templates/public/partials/_place_sheet_body.html", None),

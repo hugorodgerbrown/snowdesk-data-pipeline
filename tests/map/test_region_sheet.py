@@ -124,10 +124,14 @@ def _render_model() -> dict[str, Any]:
 
 
 def _peek(content: str) -> str:
-    """Return the header row: from ``data-sheet-peek`` to the end of its ×."""
+    """Return the header: from ``data-sheet-peek`` to the end of its name.
+
+    The name sits under the row the × closes (2026-11-26), with nothing
+    under it since the breadcrumb gave way to the flag (27 Nov 2026).
+    """
     start = content.index("data-sheet-peek")
-    close = content.index('data-action="dismiss"', start)
-    return content[start : content.index("</button>", close)]
+    name = content.index('data-region-sheet-slot="name"', start)
+    return content[start : content.index("</h2>", name)]
 
 
 def _section_days(content: str) -> list[str]:
@@ -290,17 +294,17 @@ class TestPeek:
         assert "data-sheet-half" not in content
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, then the menu."""
+        """SNOW-1524: tile, kind label, flag and the menu on one row; then the name."""
         region = MicroRegionFactory.create(name="Martigny-Verbier")
         _rated_today(region)
         peek = _peek(_get(client, _url(region.region_id.lower())).content.decode())
         tile_at = peek.index("danger-tile")
         kind_at = peek.index('data-testid="sheet-kind"')
-        name_at = peek.index("<h2")
-        detail_at = peek.index('data-testid="region-sheet-breadcrumb"')
+        flag_at = peek.index('data-testid="sheet-flag"')
         menu_at = peek.index("data-overflow-menu")
-        assert tile_at < kind_at < name_at < detail_at < menu_at
-        assert "Martigny-Verbier" in _text(peek[name_at:detail_at])
+        name_at = peek.index("<h2")
+        assert tile_at < kind_at < flag_at < menu_at < name_at
+        assert "Martigny-Verbier" in _text(peek[name_at:])
 
     def test_an_unrated_day_has_no_tile(self, client: Client) -> None:
         region = MicroRegionFactory.create()
@@ -315,6 +319,11 @@ class TestPeek:
         content = _get(client, _url(region.region_id.lower())).content.decode()
         assert 'data-testid="region-sheet-not-forecast"' in content
         assert "Not forecast" in content
+        # 27 Nov 2026: beside the name, in the name's row, not a line under it.
+        name = content.index('data-region-sheet-slot="name"')
+        chip = content.index('data-testid="region-sheet-not-forecast"')
+        assert content.index("</h2>", name) < chip
+        assert "<p" not in content[content.index("</h2>", name) : chip]
 
     def test_a_covered_region_on_an_unrated_day_does_not(self, client: Client) -> None:
         cache.clear()
@@ -420,27 +429,26 @@ class TestHalf:
         assert f'data-panel-key="region:{region.region_id}"' in content
         assert 'data-panel-label="Martigny-Verbier"' in content
 
-    def test_breadcrumb_names_the_country(self, client: Client) -> None:
-        region = MicroRegionFactory.create()
-        content = _get(client, _url(region.region_id.lower())).content.decode()
-        assert 'data-testid="region-sheet-breadcrumb"' in content
+    def test_the_flag_names_the_country(self, client: Client) -> None:
+        """27 Nov 2026: the flag says the country, to the eye and the ear."""
+        region = MicroRegionFactory.create(region_id="CH-4115")
+        peek = _peek(_get(client, _url(region.region_id.lower())).content.decode())
+        flag = re.search(
+            r'<svg\b[^>]*data-testid="sheet-flag"[^>]*>(.*?)</svg>', peek, re.S
+        )
+        assert flag is not None
+        assert 'aria-label="Switzerland"' in flag.group(0)
+        assert 'href="#flag-ch"' in flag.group(1)
 
-    def test_breadcrumb_is_in_the_peek_and_the_day_below_it(
-        self, client: Client
-    ) -> None:
-        """SNOW-1234: the peek says where the region is; the bulletin's
-        dated heading, below the peek, names the day (29 Oct 2026).
-        """
+    def test_nothing_sits_under_the_name(self, client: Client) -> None:
+        """27 Nov 2026 (Hugo: "do we need that line?"): no breadcrumb."""
         region = MicroRegionFactory.create()
         _rated_today(region)
         content = _get(client, _url(region.region_id.lower())).content.decode()
-        peek_at = content.index("data-sheet-peek")
-        crumb_at = content.index('data-testid="region-sheet-breadcrumb"')
-        day_at = content.index('data-testid="section-day"')
-        assert peek_at < crumb_at < day_at
-        # The peek's element closes between the breadcrumb and the day.
-        assert "</div>" in content[crumb_at:day_at]
-        assert region.subregion.name_en in _text(content[crumb_at:day_at])
+        assert "region-sheet-breadcrumb" not in content
+        peek = content[content.index("data-sheet-peek") :]
+        peek = peek[: peek.index('data-testid="section-day"')]
+        assert region.subregion.name_en not in _text(peek)
 
 
 @pytest.mark.django_db
@@ -498,10 +506,13 @@ class TestMapPage:
         assert "data-share-url" not in share.group(0)
         # No day to fill: the body's dated headings name it (29 Oct 2026).
         assert "data-sheet-date-day" not in row
-        # A blank line holds the breadcrumb's place, so the peek keeps its
-        # height when the body lands (SNOW-1234).
-        crumb = row[row.index('data-testid="region-sheet-breadcrumb"') :]
-        assert "&nbsp;" in crumb[: crumb.index("</p>")]
+        # All four flags, hidden, for map_region_sheet.js to pick from by the
+        # region id (27 Nov 2026); no line under the name to hold a place for.
+        for code in ("ch", "at", "fr", "it"):
+            flag = re.search(rf'<svg\b[^>]*data-region-sheet-flag="{code}"[^>]*>', row)
+            assert flag is not None, code
+            assert "hidden" in flag.group(0)
+        assert "region-sheet-breadcrumb" not in row
         # One root element: map_region_sheet.js clones only the first.
         assert len(re.findall(r"^<div>", row.strip(), re.M)) == 1
 

@@ -7379,7 +7379,7 @@ body.map-framing #map-legend {
     :root {
         --map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px);
         --map-sheet-room: calc(100dvh - var(--map-sheet-top) - var(--map-edge-inset-bottom));
-        --map-sheet-peek: 80px;
+        --map-sheet-peek: 92px;
     }
 
     #basemap-menu,

@@ -26,18 +26,13 @@ Context expected:
 <template id="rest-zone-body-template">
     <div class="space-y-4" data-testid="rest-zone-sheet-body">
         <div data-sheet-peek data-sheet-drag>
-            <div class="flex items-center gap-4">
+            <div class="flex h-7 items-center gap-3">
                 {# The header every object sheet draws (SNOW-1524): the zone's #}
                 {# tile, the "Wildlife rest zone" kind line, the name, and one #}
                 {# detail line (binding or recommended · canton), then the ×.  #}
-                {% include "includes/_resort_tile.html" with kind="rest_zone" only %}
+                {% include "includes/_resort_tile.html" with kind="rest_zone" size="sm" only %}
                 <div class="min-w-0 flex-1">
-                    {% include "includes/_eyebrow.html" with tag="p" text=rest_zone_sheet_aria_label data_testid="sheet-kind" only %}
-                    <h2 data-rest-zone-name class="break-words text-lg font-semibold leading-tight text-text-1"></h2>
-                    <p class="truncate text-sm text-text-2" data-testid="rest-zone-detail">
-                        <span data-rest-zone-kind></span>
-                        <span data-rest-zone-row>· <span data-rest-zone-canton></span></span>
-                    </p>
+                    {% include "includes/_eyebrow.html" with tag="p" text=rest_zone_sheet_aria_label data_testid="sheet-kind" class_extra="truncate" only %}
                 </div>
                 <button
                     type="button"
@@ -47,6 +42,13 @@ Context expected:
                 >
                     {% include "includes/_icon_close.html" only %}
                 </button>
+            </div>
+            <div class="mt-2 min-w-0">
+                <h2 data-rest-zone-name class="break-words text-lg font-semibold leading-tight text-text-1"></h2>
+                <p class="mt-1 truncate text-sm text-text-2" data-testid="rest-zone-detail">
+                    <span data-rest-zone-kind></span>
+                    <span data-rest-zone-row>· <span data-rest-zone-canton></span></span>
+                </p>
             </div>
             <p data-rest-zone-status class="pt-2 text-sm font-medium text-text-1"></p>
         </div>

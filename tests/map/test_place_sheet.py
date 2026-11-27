@@ -287,23 +287,39 @@ class TestResortPeek:
         assert "Data from" not in content
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, one action, ×."""
+        """SNOW-1524: tile, kind label, flag, one action and × on one row; then the name.
+
+        27 Nov 2026: the line of whereabouts under the name went; the flag
+        says the country.
+        """
         resort = _resort(name_alt="Les 4 Vallées")
         peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
-        major = resort.region.subregion.major
         assert (
             peek.index('data-testid="resort-tile"')
             < peek.index('data-testid="sheet-kind"')
-            < peek.index("<h2")
-            < peek.index('data-testid="place-sheet-detail"')
+            < peek.index('data-testid="sheet-flag"')
             < peek.index("data-resort-star")
             < peek.index('data-action="dismiss"')
+            < peek.index("<h2")
         )
         assert "Ski resort" in _text(peek[peek.index('data-testid="sheet-kind"') :])
-        detail = peek[peek.index('data-testid="place-sheet-detail"') :]
-        assert _text(detail[: detail.index("</p>")]).endswith(
-            f"Les 4 Vallées · {major.name_en} · Switzerland"
-        )
+        assert "place-sheet-detail" not in peek
+
+    def test_the_title_names_the_ski_area_after_the_resort(
+        self, client: Client
+    ) -> None:
+        """Hugo, 27 Nov 2026: "Verbier · 4 Vallées", in the title, muted."""
+        resort = _resort(name_alt="Les 4 Vallées")
+        peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
+        h2 = peek[peek.index("<h2") : peek.index("</h2>")]
+        assert f'title="{resort.name} · Les 4 Vallées"' in h2
+        assert h2.index(resort.name) < h2.index('data-testid="place-sheet-ski-area"')
+        assert "· Les 4 Vallées" in _text(h2).replace("&middot;", "·")
+
+    def test_a_resort_on_its_own_has_its_name_alone(self, client: Client) -> None:
+        resort = _resort(name_alt="")
+        peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
+        assert "place-sheet-ski-area" not in peek
         # One action: the star (its sign-in twin is hidden), no "…".
         assert "data-overflow-menu" not in peek
 
@@ -415,7 +431,7 @@ class TestFavouritePeek:
         assert "data-row-remove" in content
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """SNOW-1524: tile, kind label, name, one detail line, the "…", ×."""
+        """SNOW-1524: tile, kind label, flag, the "…" and × on one row; then the name."""
         region = MicroRegionFactory.create()
         favourite = FavouriteFactory.create(
             name="Lac des Vaux",
@@ -427,18 +443,13 @@ class TestFavouritePeek:
         assert (
             peek.index('data-testid="resort-tile"')
             < peek.index('data-testid="sheet-kind"')
-            < peek.index("<h2")
-            < peek.index('data-testid="place-sheet-detail"')
+            < peek.index('data-testid="sheet-flag"')
             < peek.index("data-overflow-menu")
             < peek.index('data-action="dismiss"')
+            < peek.index("<h2")
         )
         assert "Saved place" in _text(peek[peek.index('data-testid="sheet-kind"') :])
-        detail = peek[peek.index('data-testid="place-sheet-detail"') :]
-        major = region.subregion.major
-        assert (
-            _text(detail[: detail.index("</p>")]).split(">")[-1].strip()
-            == f"2,410 m · {major.name_en} · Switzerland"
-        )
+        assert "place-sheet-detail" not in peek
         assert peek.count("data-overflow-menu") == 1
 
     def test_the_tile_keeps_the_placemark(self, client: Client) -> None:
