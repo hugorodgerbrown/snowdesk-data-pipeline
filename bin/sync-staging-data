@@ -98,6 +98,11 @@ CLEAR_ONLY=(
     # compared against; production's accounts are never copied, so neither
     # is their log.
     bulletins_bulletinalert
+    # SNOW-1575. The powder alert's send log and the snow outlooks point at
+    # locations; staging's own accounts' rows are never copied, and staging
+    # writes no outlooks (the data feed records none), so both are cleared.
+    bulletins_powderalert
+    weather_snowoutlook
     bulletins_bulletinshareclick
     bulletins_bulletinshare
     favourites_favourite
