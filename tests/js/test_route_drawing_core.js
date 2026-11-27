@@ -312,3 +312,79 @@ describe('install', () => {
     expect(map.layers).toHaveLength(10);
   });
 });
+
+describe('selectionPaint — one route lit, the rest dimmed (2026-11-26)', () => {
+  /** The layers the map page draws, with a lift source, in paint order. */
+  const LAYERS = (() => {
+    const options = {
+      prefix: 'routes',
+      sources: {
+        route: 'routes', legs: 'route-legs', slopes: 'routes-slopes',
+        transitions: 'route-transitions', endpoints: 'route-endpoints', lifts: 'route-lifts',
+      },
+    };
+    return core.lineLayers(options).concat(core.markLayers(options));
+  })();
+
+  /** The value painted on one layer's property. */
+  const paintOf = (paint, id, property) => {
+    const entry = paint.find(([layer, prop]) => layer === id && prop === property);
+    return entry ? entry[2] : 'missing';
+  };
+
+  const match = ['==', ['get', 'uuid'], 'r-1'];
+
+  it('keeps the selected route\'s opacity and fades every other route\'s', () => {
+    const paint = core.selectionPaint(LAYERS, { uuid: 'r-1' });
+
+    expect(paintOf(paint, 'routes-line-casing', 'line-opacity'))
+      .toEqual(['case', match, 0.55, 0.55 * core.SELECTION_FADE]);
+    // Unset is MapLibre's 1.
+    expect(paintOf(paint, 'routes-line', 'line-opacity'))
+      .toEqual(['case', match, 1, core.SELECTION_FADE]);
+    expect(paintOf(paint, 'routes-lift-stations', 'circle-stroke-opacity'))
+      .toEqual(['case', match, 1, core.SELECTION_FADE]);
+    expect(paintOf(paint, 'routes-endpoints', 'icon-opacity'))
+      .toEqual(['case', match, 1, core.SELECTION_FADE]);
+  });
+
+  it('keeps a zoom step outermost, with the selection inside each output', () => {
+    // MapLibre refuses a zoom expression nested in a `case`.
+    const sampled = ['case', ['==', ['get', 'sampled'], true], 0, 1];
+
+    expect(paintOf(core.selectionPaint(LAYERS, { uuid: 'r-1' }), 'routes-leg-climb', 'line-opacity'))
+      .toEqual([
+        'step', ['zoom'], ['case', match, 1, core.SELECTION_FADE],
+        core.ROUTE_SLOPE_MINZOOM, ['case', match, sampled, ['*', core.SELECTION_FADE, sampled]],
+      ]);
+  });
+
+  it('names a pending share by its token, which is all it carries', () => {
+    expect(paintOf(core.selectionPaint(LAYERS, { token: 'tok' }), 'routes-line', 'line-opacity'))
+      .toEqual(['case', ['==', ['get', 'token'], 'tok'], 1, core.SELECTION_FADE]);
+  });
+
+  it('dims every route while the panel shows a line drawn elsewhere', () => {
+    // A trip's or a tour's line is not in these layers.
+    const paint = core.selectionPaint(LAYERS, {});
+
+    expect(paintOf(paint, 'routes-line', 'line-opacity')).toBe(core.SELECTION_FADE);
+    expect(paintOf(paint, 'routes-line-casing', 'line-opacity')).toBe(0.55 * core.SELECTION_FADE);
+  });
+
+  it('puts the drawing\'s own opacities back with nothing selected', () => {
+    const paint = core.selectionPaint(LAYERS, null);
+
+    expect(paintOf(paint, 'routes-line-casing', 'line-opacity')).toBe(0.55);
+    expect(paintOf(paint, 'routes-leg-climb', 'line-opacity')).toEqual(core.legCoreOpacity(1));
+    // Unset again, so MapLibre's default comes back.
+    expect(paintOf(paint, 'routes-line', 'line-opacity')).toBeUndefined();
+  });
+
+  it('touches only the opacities, on every route layer', () => {
+    const paint = core.selectionPaint(LAYERS, { uuid: 'r-1' });
+
+    expect(new Set(paint.map(([id]) => id))).toEqual(new Set(LAYERS.map((layer) => layer.id)));
+    expect(paint.every(([, property]) => property.endsWith('-opacity'))).toBe(true);
+  });
+});

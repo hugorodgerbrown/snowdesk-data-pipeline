@@ -513,7 +513,9 @@ describe('the leg layers', () => {
 describe('the slope classes from z14', () => {
   it('take over from a sampled route\'s leg lines at one zoom', () => {
     // An opacity step, not a maxzoom: the switch is per route, and a
-    // route the sampler has not reached keeps its leg core at z14.
+    // route the sampler has not reached keeps its leg core at z14. With
+    // no route selected, so nothing is dimmed (2026-11-26).
+    window.pwaRouteRail.close();
     for (const id of ['routes-leg-climb', 'routes-leg-descent']) {
       expect(layers.get(id).maxzoom).toBeUndefined();
       expect(layers.get(id).paint['line-opacity']).toEqual(coreOpacity(1));
@@ -644,9 +646,8 @@ describe('tapping a legged route', () => {
 
     expect(rail.state.calls).toHaveLength(opened + 1);
     expect(cursor.state().index).toBe(1);
-    // Selecting it frames it (2026-10-31); the point is placed from the
-    // tap before the camera moves.
-    expect(fitBoundsCalls).toHaveLength(1);
+    // Selecting it lights it and leaves the camera alone (2026-11-26).
+    expect(fitBoundsCalls).toEqual([]);
     projectLngLat = () => ({ x: 0, y: 0 });
     rail.state.cursor = null;
   });
@@ -662,9 +663,9 @@ describe('tapping a legged route', () => {
   });
 
   it('leaves the camera where it is on a tap on the route already open', () => {
-    // That tap places a point (tapOpenRoute); only selecting a route
-    // frames it (2026-10-31). The framing invariants (no zoom cap, deep
-    // enough for every mark) are held on the share-link arrival,
+    // That tap places a point (tapOpenRoute); no tap frames a route
+    // (2026-11-26). The framing invariants (no zoom cap, deep enough for
+    // every mark) are held on the share-link arrival,
     // tests/js/test_map_route_share.js.
     rail.state.cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
     tapLeg();
@@ -770,7 +771,9 @@ describe('no leg selection (2026-10-02)', () => {
   /** The opacity set on one layer. */
   const opacityOf = (id) => layers.get(id).paint['line-opacity'];
 
-  it('paints every leg at one strength, and never re-paints it for a point', () => {
+  it('paints every leg of a route at one strength, and never re-paints it for a point', () => {
+    // The selected route is lit whole; a point placed on it dims none of
+    // its legs (2026-10-02). Other routes dim (2026-11-26, below).
     const cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
     rail.state.cursor = cursor;
     tapLeg();
@@ -779,12 +782,13 @@ describe('no leg selection (2026-10-02)', () => {
     cursor.setIndex(2);
     cursor.setIndex(null);
 
+    expect(paintCalls.filter(([, prop]) => prop === 'line-opacity')).toEqual([]);
+    window.pwaRouteRail.close();
     expect(opacityOf('routes-leg-climb')).toEqual(coreOpacity(1));
     expect(opacityOf('routes-leg-descent')).toEqual(coreOpacity(1));
     expect(opacityOf('routes-leg-casing')).toBe(0.55);
     expect(opacityOf('routes-slope-line')).toBe(1);
     expect(opacityOf('routes-slope-unknown')).toBe(1);
-    expect(paintCalls.filter(([, prop]) => prop === 'line-opacity')).toEqual([]);
     rail.state.cursor = null;
   });
 
@@ -812,6 +816,44 @@ describe('the route layers sit above the choropleth (SNOW-1218)', () => {
   });
 });
 
+describe('selecting a route lights it and dims the rest (2026-11-26)', () => {
+  /** The opacity on one layer now. */
+  const opacityOf = (id) => layers.get(id).paint['line-opacity'];
+  const fade = () => globalThis.pwaRouteDrawingCore.SELECTION_FADE;
+
+  afterEach(() => {
+    window.pwaRouteRail.close();
+  });
+
+  it('keeps the tapped route at full strength and fades every other one', () => {
+    window.pwaRouteRail.close();
+    tapLeg();
+
+    expect(opacityOf('routes-leg-casing'))
+      .toEqual(['case', ['==', ['get', 'uuid'], 'sampled-route'], 0.55, 0.55 * fade()]);
+    expect(layers.get('routes-endpoints').paint['icon-opacity'])
+      .toEqual(['case', ['==', ['get', 'uuid'], 'sampled-route'], 1, fade()]);
+    expect(fitBoundsCalls).toEqual([]);
+  });
+
+  it('lights a pending share by its token', () => {
+    window.pwaRouteRail.close();
+    tapLayer('routes-leg-climb', { token: 'tok-pending', i: 1, climbing: true });
+
+    expect(opacityOf('routes-slope-line'))
+      .toEqual(['case', ['==', ['get', 'token'], 'tok-pending'], 1, fade()]);
+  });
+
+  it('puts every route back when the panel closes', () => {
+    tapLeg();
+    window.pwaRouteRail.close();
+
+    expect(opacityOf('routes-leg-casing')).toBe(0.55);
+    expect(opacityOf('routes-leg-climb')).toEqual(coreOpacity(1));
+    expect(opacityOf('routes-line')).toBeUndefined();
+  });
+});
+
 describe('a sampled route somebody shared (SNOW-1218)', () => {
   it('is drawn as its legs, like a route you own', () => {
     const legs = sources.get('route-legs').data.features
@@ -831,6 +873,7 @@ describe('a sampled route somebody shared (SNOW-1218)', () => {
   });
 
   it('opens it from a tapped slope segment too', () => {
+    window.pwaRouteRail.close();
     rail.state.calls.length = 0;
     tapLayer('routes-slope-line', { token: 'tok-pending', i: 1, slope_class: 3 });
 

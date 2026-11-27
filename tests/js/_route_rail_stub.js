@@ -37,8 +37,12 @@ export function installRouteRailStub() {
       state.calls.push({ feature, options: options || {} });
       return true;
     },
+    // Announced as the real rail announces it (route_rail.js
+    // `announceRailChanged`), so what map.js does on a close — putting
+    // every route back at full strength (2026-11-26) — runs here too.
     close() {
       state.open = false;
+      document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed', { detail: null }));
     },
     isOpen: () => state.open,
     cursor: () => state.cursor,

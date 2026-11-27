@@ -30,6 +30,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/map_overlay_exclusivity.js';
+import '../../static/js/route_cursor_map_core.js';
 import { loadMapBundle } from './_load_map_bundle.js';
 import { installRouteRailStub } from './_route_rail_stub.js';
 
@@ -365,13 +366,27 @@ describe('a saved route opens rail one (SNOW-1018)', () => {
     expect(rail.last().options.claim).toBeNull();
   });
 
-  it('frames the route it opens, with the rail already on screen (2026-10-31)', () => {
-    // Hugo: selecting a route zooms and pans to centre it, a tap included,
-    // so a second route picked with the panel open is framed too. The fit
-    // runs after the rail opens, so it can reserve the rail's room.
+  /** Press Centre on route with no point placed, as route_rail.js asks. */
+  const centreOnRoute = () => {
+    document.dispatchEvent(new CustomEvent('snowdesk:route-rail-centre', {
+      detail: { coordinates: [[7.5, 46.1, 1500], [7.54, 46.14, 2100]] },
+    }));
+  };
+
+  it('leaves the camera alone on a tap (2026-11-26)', () => {
+    // Hugo: a tap lights the route and dims the rest, as the GPX Explorer
+    // does, and does not zoom; zooming is the reader's to ask for.
     tapTheRoute(mapStub);
 
     expect(rail.last()).not.toBeNull();
+    expect(fits).toEqual([]);
+  });
+
+  it('frames the route on Centre on route, with the rail already on screen', () => {
+    // The fit runs with the rail open, so it can reserve the rail's room.
+    tapTheRoute(mapStub);
+    centreOnRoute();
+
     expect(fits).toHaveLength(1);
     expect(fits[0].bounds).toEqual([[7.5, 46.1], [7.54, 46.14]]);
     expect(fits[0].railOpen).toBe(true);
@@ -394,6 +409,7 @@ describe('a saved route opens rail one (SNOW-1018)', () => {
     mapStub.getPadding = () => ({ top: 0, right: 0, bottom: 350, left: 0 });
     try {
       tapTheRoute(mapStub);
+      centreOnRoute();
       expect(fits).toHaveLength(1);
       expect(fits[0].opts.padding).toEqual({ top: 60, right: 40, bottom: 40, left: 40 });
     } finally {

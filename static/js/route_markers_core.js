@@ -136,8 +136,8 @@
    *   positions may carry a third elevation ordinate, dropped here).
    * @returns {{type: string, features: Array<object>}} A point
    *   FeatureCollection. Each feature carries `role` (`'start'` or
-   *   `'end'`), plus the route's `uuid` and `name` so a marker can be
-   *   traced back to its line.
+   *   `'end'`), plus the route's `uuid` (or a pending share's `token`)
+   *   and `name` so a marker can be traced back to its line.
    */
   function endpointsGeojson(collection) {
     const features = [];
@@ -165,7 +165,10 @@
         // Longitude and latitude only: a symbol layer has no use for the
         // elevation the line's own positions carry.
         geometry: { type: 'Point', coordinates: [position[0], position[1]] },
-        properties: { role: role, uuid: props.uuid, name: props.name },
+        // The token names a pending share, which has no uuid, so the
+        // selected route's ends stay lit with it (route_drawing_core.js
+        // `selectionPaint`).
+        properties: { role: role, uuid: props.uuid, token: props.token, name: props.name },
       });
 
       const closed = first[0] === last[0] && first[1] === last[1];
