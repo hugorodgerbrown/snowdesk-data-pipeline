@@ -122,6 +122,7 @@ from apps.design_system._component_fixtures import (
     SHEET_HEADER_VARIANTS,
     SINCE_STRIP_VARIANTS,
     SITE_FOOTER_VARIANTS,
+    SNOW_STRIP_VARIANTS,
     STATUS_PAGE_VARIANTS,
     STOP_POINT_CARD_VARIANTS,
     SWITCH_TRACK_VARIANTS,
@@ -1877,15 +1878,33 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Today card",
         description=(
             "One Today card (SNOW-1507): a followed place's bulletin on a "
-            "day, with its danger, move, problems, new snow and provider, and "
-            "its link onward. The Today page and the map's Today card both "
-            "draw it (public/partials/_today_body.html), built by "
+            "day, with its danger, move, problems, new snow, its last week of "
+            "snowfall (the snow strip, SNOW-1574; on a waiting card too) and "
+            "provider, and its link onward. The Today page and the map's "
+            "Today card both draw it (public/partials/_today_body.html), built by "
             "apps/public/today_body.py. The header is the link: over the map it opens "
             "the region in place."
         ),
         kind="components",
         partial="includes/_today_card.html",
         variants=TODAY_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="snow-strip",
+        label="Snow strip",
+        description=(
+            "A place's last week of snowfall on every Today card (SNOW-1574): "
+            "a bar per day from seven days before today to three after, today "
+            "marked, on one fixed scale (30 cm fills a bar; more is capped "
+            "with a +). Two totals: the last 48 h and the 7 days before today. "
+            "A day with no figure is a gap on a dotted baseline, never zero; "
+            "past days read forecast until station readings arrive. Built by "
+            "apps/weather/services/snow_strip.py."
+        ),
+        kind="components",
+        partial="includes/_snow_strip.html",
+        variants=SNOW_STRIP_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

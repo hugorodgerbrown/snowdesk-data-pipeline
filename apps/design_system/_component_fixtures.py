@@ -41,6 +41,7 @@ from apps.public.templatetags.components import input_classes
 from apps.routes.models import Route
 from apps.weather.services.day_strips import build_day_strips
 from apps.weather.services.hourly_chart import build_hourly_chart
+from apps.weather.services.snow_strip import SnowStrip, build_snow_strip
 from apps.weather.services.weather_display import weather_icon_filename
 
 # String constants for elevation bound type — mirror ``apps.public.views`` so the
@@ -716,6 +717,57 @@ ASPECT_ELEVATION_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# SNOW-1574: a place's last week of snowfall, as build_snow_strip makes it
+# from a centroid's Weather rows. Each list is today-7 … today+3, one cm (or
+# None for a day we hold no figure for) per day; today is the eighth.
+_STRIP_TODAY = datetime.date(2026, 11, 16)
+_STRIP_NOW = datetime.datetime(
+    2026, 11, 16, 10, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=1))
+)
+
+
+def _snow_strip(cms: list[float | None]) -> SnowStrip:
+    """Return the strip for eleven days of snowfall, today-7 first."""
+    rows = [
+        SimpleNamespace(
+            observed_on=_STRIP_TODAY + datetime.timedelta(days=offset - 7),
+            snowfall_sum=cm,
+            hourly=None,
+        )
+        for offset, cm in enumerate(cms)
+    ]
+    return build_snow_strip(rows, _STRIP_TODAY, _STRIP_NOW)
+
+
+_STRIP_SNOWY = _snow_strip([0, 2, 0, 0, 6, 12, 10, 4, 8, 15, 3])
+_STRIP_CAPPED = _snow_strip([0, 0, 5, 42, 18, 0, 0, 0, 1, 0, 0])
+_STRIP_NO_SNOW = _snow_strip([0, 0, 0.2, 0, 0, 0.3, 0, 0, 0, 2, 0])
+_STRIP_PARTIAL = _snow_strip([3, None, None, 0, 7, 0, 1, 0, 0, None, None])
+_STRIP_NO_DATA = _snow_strip([None] * 11)
+_STRIP_FORECAST_ONLY = _snow_strip([None] * 7 + [0, 6, 14, 2])
+
+SNOW_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Snowy: both totals, today marked", "context": {"strip": _STRIP_SNOWY}},
+    {
+        "caption": "30 cm or more fills the bar and carries a +",
+        "context": {"strip": _STRIP_CAPPED},
+    },
+    {
+        "caption": "Every day held, under 1 cm: no new snow",
+        "context": {"strip": _STRIP_NO_SNOW},
+    },
+    {
+        "caption": "Days with no figure are gaps, never no new snow",
+        "context": {"strip": _STRIP_PARTIAL},
+    },
+    {"caption": "No figures at all", "context": {"strip": _STRIP_NO_DATA}},
+    {
+        "caption": "A new centroid: only the days ahead",
+        "context": {"strip": _STRIP_FORECAST_ONLY},
+    },
+)
+
+
 # SNOW-1507: one Today card, as apps.public.today_body.build_today_body hands
 # it to includes/_today_card.html — on the Today page and in the map's Today
 # card alike: a place with its bulletin, a place still waiting, a trip, and
@@ -738,6 +790,7 @@ _TODAY_CARD_ROW: dict[str, Any] = {
         },
     ],
     "new_snow": "20 cm new snow forecast.",
+    "snow_strip": _STRIP_SNOWY,
     "provenance": "SLF · released Sun 17:00 · valid to Mon 17:00",
 }
 
@@ -758,6 +811,7 @@ TODAY_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
                 "trip_url": "",
                 "rating": None,
                 "missing": "Monday's bulletin isn't out yet.",
+                "snow_strip": _STRIP_SNOWY,
             }
         },
     },
@@ -777,6 +831,20 @@ TODAY_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
         "solo": True,
         "context": {"row": _TODAY_CARD_ROW, "in_map": True},
     },
+    *(
+        {
+            "caption": f"Snow strip: {caption}",
+            "solo": True,
+            "context": {"row": {**_TODAY_CARD_ROW, "snow_strip": strip}},
+        }
+        for caption, strip in (
+            ("a big dump, capped", _STRIP_CAPPED),
+            ("no new snow this week", _STRIP_NO_SNOW),
+            ("some days missing", _STRIP_PARTIAL),
+            ("no figures yet", _STRIP_NO_DATA),
+            ("only the forecast ahead", _STRIP_FORECAST_ONLY),
+        )
+    ),
 )
 
 
