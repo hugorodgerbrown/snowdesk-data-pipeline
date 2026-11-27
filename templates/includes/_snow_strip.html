@@ -35,9 +35,9 @@ Context:
             {% trans "Snowfall" %}
         </h3>
         <p class="text-sm text-text-2" data-testid="snow-strip-totals">
-            {% if strip.state == "no_data" %}
+            {% if strip.state == "no_data" and not strip.has_recent_snow %}
                 {% trans "No snowfall figures yet" %}
-            {% elif strip.state == "no_snow" %}
+            {% elif strip.state == "no_snow" and not strip.has_recent_snow %}
                 {% trans "No new snow this week" %}
             {% else %}
                 {% if strip.total_48h_label %}
@@ -48,15 +48,17 @@ Context:
                             {% blocktrans with cm=strip.total_48h_label %}+{{ cm }} cm last 48 h{% endblocktrans %}
                         {% endif %}
                     </span>
-                    ·
+                    {% if strip.state != "no_data" %}·{% endif %}
                 {% endif %}
-                <span data-testid="snow-strip-7d">
-                    {% if strip.state == "partial" %}
-                        {% blocktrans with cm=strip.total_7d_label known=strip.past_known days=strip.past_days %}{{ cm }} cm over {{ known }} of the last {{ days }} days{% endblocktrans %}
-                    {% else %}
-                        {% blocktrans with cm=strip.total_7d_label %}{{ cm }} cm last 7 days{% endblocktrans %}
-                    {% endif %}
-                </span>
+                {% if strip.state != "no_data" %}
+                    <span data-testid="snow-strip-7d">
+                        {% if strip.state == "partial" %}
+                            {% blocktrans with cm=strip.total_7d_label known=strip.past_known days=strip.past_days %}{{ cm }} cm over {{ known }} of the last {{ days }} days{% endblocktrans %}
+                        {% else %}
+                            {% blocktrans with cm=strip.total_7d_label %}{{ cm }} cm last 7 days{% endblocktrans %}
+                        {% endif %}
+                    </span>
+                {% endif %}
             {% endif %}
         </p>
     </div>

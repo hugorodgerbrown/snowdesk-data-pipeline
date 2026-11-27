@@ -63,6 +63,7 @@ from apps.weather.services.snow_strip import (
     SnowRow,
     SnowStrip,
     build_snow_strip,
+    local_today,
 )
 
 logger = logging.getLogger(__name__)
@@ -166,7 +167,9 @@ def build_today_body(user: Any, as_of: datetime.date, choice: DayChoice) -> Toda
         if previous_date >= as_of
         else []
     )
-    snow = _snow_rows([*places, *previous], real_today)
+    # Weather rows are dated in Alpine local time, which the server's UTC
+    # date can lag by a day around midnight, so the strip has its own anchor.
+    snow = _snow_rows([*places, *previous], local_today(timezone.now()))
     rows = [row for place in places for row in _rows(place, shown, real_today, snow)]
     rows += [
         row
@@ -187,7 +190,7 @@ def _snow_rows(
 
     Args:
         places: Every place a card is drawn for.
-        today: The real local date the strip's window is anchored on.
+        today: The Alpine local date the strip's window is anchored on.
 
     Returns:
         Each centroid location's rows over the window, by location id; empty,
@@ -246,24 +249,24 @@ def _rows(
             # A name's own trip page, never another name's: two trips in
             # one region are one place, and a pin beside a trip opens the map.
             url = place.label_urls.get(name, "")
-            strip = _snow_strip(region, today, snow)
+            strip = _snow_strip(region, snow)
             out.append(
                 _card(label, region, day, today, url, strip, waiting=day > today)
             )
     return out
 
 
-def _snow_strip(region: MicroRegion, today: datetime.date, snow: SnowRows) -> SnowStrip:
+def _snow_strip(region: MicroRegion, snow: SnowRows) -> SnowStrip:
     """
     Return a region's snow strip, read at its centroid location.
 
     Args:
         region: The region.
-        today: The real local date.
         snow: Every centroid's rows, by location id.
 
     Returns:
-        The strip; a region with no centroid has no rows, so no data.
+        The strip, anchored on the Alpine local date; a region with no
+        centroid has no rows, so no data.
 
     """
     rows = (
@@ -271,7 +274,8 @@ def _snow_strip(region: MicroRegion, today: datetime.date, snow: SnowRows) -> Sn
         if region.centroid_location_id is not None
         else []
     )
-    return build_snow_strip(rows, today, timezone.now())
+    now = timezone.now()
+    return build_snow_strip(rows, local_today(now), now)
 
 
 def _card(

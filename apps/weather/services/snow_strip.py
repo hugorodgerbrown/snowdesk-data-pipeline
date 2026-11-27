@@ -12,15 +12,16 @@ hands each card its rows.
 The rules
 ---------
   Window       ``today - 7`` … ``today + 3``, eleven days, anchored on the
-               real local date (``timezone.localdate()``), never on the day a
-               card shows.
+               real Alpine local date (``local_today()``, Europe/Zurich, which
+               the server's UTC date can lag by a day around midnight), never
+               on the day a card shows.
   7-day total  The seven completed days before today. Today and the days
                ahead are not in it.
-  48 h total   The ``hourly[].snowfall`` entries of the rows from two days
-               ago to today whose time falls in ``[now - 48 h, now)``, so the
-               hours of today still to come are left out. Yesterday's or
-               today's row with no hourly series counts its whole-day
-               ``snowfall_sum`` instead.
+  48 h total   The ``hourly[].snowfall`` entries whose time falls in
+               ``[now - 48 h, now)``, read from the rows of the Alpine local
+               dates that window touches, so the hours of today still to come
+               are left out. Yesterday's or today's row with no hourly series
+               counts its whole-day ``snowfall_sum`` instead.
   Gaps         A day with no row, or whose ``snowfall_sum`` is None, is a gap:
                an empty slot, never zero snow.
   States       ``no_data`` when every past day is a gap; ``partial`` when
@@ -150,6 +151,15 @@ class SnowStrip:
         return "" if self.total_48h is None else _whole_cm(self.total_48h)
 
     @property
+    def has_recent_snow(self) -> bool:
+        """Return whether the last 48 h hold new snow, whatever the week's state.
+
+        Snow that started today after a dry or unrecorded week still shows
+        its 48 h total, rather than "No new snow this week".
+        """
+        return self.total_48h is not None and self.total_48h >= NEW_SNOW_MIN_CM
+
+    @property
     def total_7d_label(self) -> str:
         """Return the 7-day total in whole cm ("35"), or ""."""
         return "" if self.total_7d is None else _whole_cm(self.total_7d)
@@ -169,6 +179,11 @@ class SnowStrip:
     def __str__(self) -> str:
         """Delegate to ``to_string``."""
         return self.to_string()
+
+
+def local_today(now: datetime.datetime) -> datetime.date:
+    """Return the Alpine local date at ``now``, the date ``Weather`` rows use."""
+    return now.astimezone(LOCAL_TZ).date()
 
 
 def build_snow_strip(
@@ -205,7 +220,7 @@ def build_snow_strip(
         state = "snowy"
     return SnowStrip(
         days=days,
-        total_48h=_total_48h(by_day, today, now),
+        total_48h=_total_48h(by_day, now),
         total_7d=total_7d,
         past_known=len(known),
         state=state,
@@ -237,19 +252,21 @@ def _day(
 
 def _total_48h(
     by_day: Mapping[datetime.date, SnowRow],
-    today: datetime.date,
     now: datetime.datetime,
 ) -> float | None:
     """
     Return the snow in the 48 hours ending at ``now``.
 
-    Hourly entries are summed where a row has them; yesterday's or today's
-    row without them counts its whole-day sum. Two days ago is read only
-    hourly: its whole day would mostly fall before the window.
+    The rows read are those of the Alpine local dates the window touches,
+    taken from ``now`` in ``LOCAL_TZ`` rather than from the caller's date:
+    rows are dated in Alpine local time, and the server's date can lag it
+    by a day around midnight. Hourly entries are summed where a row has
+    them; the rows of ``now``'s local date and the day before it count
+    their whole-day sum when they have none. The window's first local date
+    is read only hourly: its whole day would mostly fall before the window.
 
     Args:
         by_day: The place's rows by day.
-        today: The real local date.
         now: The current time (aware).
 
     Returns:
@@ -257,9 +274,11 @@ def _total_48h(
 
     """
     start = now - datetime.timedelta(hours=48)
+    today = local_today(now)
+    first = start.astimezone(LOCAL_TZ).date()
     total = 0.0
     found = False
-    for offset in (2, 1, 0):
+    for offset in range((today - first).days, -1, -1):
         row = by_day.get(today - datetime.timedelta(days=offset))
         if row is None:
             continue

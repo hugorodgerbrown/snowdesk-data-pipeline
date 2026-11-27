@@ -21,6 +21,7 @@ from apps.weather.services.snow_strip import (
     NEW_SNOW_MIN_CM,
     SnowStrip,
     build_snow_strip,
+    local_today,
 )
 
 TODAY = datetime.date(2026, 11, 27)
@@ -144,6 +145,46 @@ class TestFortyEightHours:
     def test_nothing_to_read(self) -> None:
         """No row in the window: None, not zero."""
         assert _strip([]).total_48h is None
+
+
+class TestAlpineLocalDates:
+    """The 48 h window reads rows by Alpine local date, not the caller's date."""
+
+    def test_after_zurich_midnight_before_utc_midnight(self) -> None:
+        """23:30 UTC on the 27th is 00:30 on the 28th in Zurich: that hour counts."""
+        now = datetime.datetime(2026, 11, 27, 23, 30, tzinfo=datetime.UTC)
+        tomorrow = _day(1)
+        rows = [
+            Row(tomorrow, 4.0, [{"time": f"{tomorrow}T00:00", "snowfall": 4.0}]),
+        ]
+        strip = build_snow_strip(rows, local_today(now), now)
+        assert local_today(now) == tomorrow
+        assert strip.total_48h == 4.0
+
+    def test_local_today(self) -> None:
+        """Before Zurich midnight, the local date is still the UTC date."""
+        now = datetime.datetime(2026, 11, 27, 22, 30, tzinfo=datetime.UTC)
+        assert local_today(now) == TODAY
+
+
+class TestRecentSnow:
+    """Snow in the last 48 h, whatever the week before held."""
+
+    def test_snow_today_after_a_dry_week(self) -> None:
+        """A dry week, then snow this morning: no_snow, with recent snow."""
+        rows = [*_week(0, 0, 0, 0, 0, 0, 0), Row(_day(0), 6.0, _hours(_day(0), 0.5))]
+        strip = _strip(rows)
+        assert strip.state == "no_snow"
+        assert strip.has_recent_snow
+
+    def test_under_a_centimetre_is_not_recent_snow(self) -> None:
+        """Under ``NEW_SNOW_MIN_CM`` in 48 h is not new snow."""
+        rows = [Row(_day(0), 0.5, [{"time": f"{TODAY}T01:00", "snowfall": 0.5}])]
+        assert not _strip(rows).has_recent_snow
+
+    def test_no_48h_figure(self) -> None:
+        """No figure at all is not recent snow."""
+        assert not _strip([]).has_recent_snow
 
 
 class TestGaps:

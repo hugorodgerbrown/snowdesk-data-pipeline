@@ -144,3 +144,57 @@ def test_a_dry_48_hours_has_no_plus() -> None:
 
     html = render(_snow_strip([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
     assert totals(html) == "0 cm last 48 h · 5 cm last 7 days"
+
+
+class TestRecentSnowAfterAQuietWeek:
+    """A 48 h total is shown even when the week before says nothing."""
+
+    def test_after_a_dry_week(self) -> None:
+        """Snow since this morning after a dry week: the 48 h total, not "No new snow"."""
+        import datetime
+
+        from apps.weather.services.snow_strip import build_snow_strip
+
+        today = datetime.date(2026, 11, 27)
+        now = datetime.datetime(2026, 11, 27, 10, 0, tzinfo=datetime.UTC)
+        rows = [_StubRow(today - datetime.timedelta(days=i), 0.0) for i in range(1, 8)]
+        rows.append(
+            _StubRow(
+                today,
+                8.0,
+                [{"time": f"{today}T0{h}:00", "snowfall": 1.0} for h in range(4)],
+            )
+        )
+        html = render(build_snow_strip(rows, today, now))
+        assert "No new snow" not in html
+        assert totals(html) == "+4 cm last 48 h · 0 cm last 7 days"
+
+    def test_with_no_figures_for_the_week(self) -> None:
+        """Snow today and no history: the 48 h total alone."""
+        import datetime
+
+        from apps.weather.services.snow_strip import build_snow_strip
+
+        today = datetime.date(2026, 11, 27)
+        now = datetime.datetime(2026, 11, 27, 10, 0, tzinfo=datetime.UTC)
+        rows = [
+            _StubRow(
+                today,
+                8.0,
+                [{"time": f"{today}T0{h}:00", "snowfall": 1.0} for h in range(4)],
+            )
+        ]
+        html = render(build_snow_strip(rows, today, now))
+        assert totals(html) == "+4 cm last 48 h"
+
+
+class _StubRow:
+    """A stand-in for a ``Weather`` row: the three fields the strip reads."""
+
+    def __init__(
+        self, observed_on: Any, snowfall_sum: float | None, hourly: Any = None
+    ) -> None:
+        """Hold the row's fields."""
+        self.observed_on = observed_on
+        self.snowfall_sum = snowfall_sum
+        self.hourly = hourly
