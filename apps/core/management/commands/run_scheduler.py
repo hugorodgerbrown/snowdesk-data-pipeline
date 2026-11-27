@@ -15,6 +15,9 @@ No arguments are required. ``--verbosity`` is inherited from
 standard log routing; schedule-level logging goes through the Python
 ``logging`` module (see ``LOGGING`` in ``config/settings/base.py``).
 
+Each job runs its command in a child process (``schedule.run_command_in_child``,
+SNOW-1565), so this long-lived process never holds a run's memory.
+
 This command is the ``startCommand`` for the ``snowdesk-scheduler`` Render
 Background Worker (see ``render.yaml``).
 """
@@ -47,7 +50,7 @@ class Command(RegisteredCommand):
     help = (
         "Start the APScheduler job runner. Blocks until interrupted. "
         "Runs fetch_bulletins and fetch_weather on their configured cron "
-        "schedules via django.core.management.call_command."
+        "schedules, each in its own child process (SNOW-1565)."
     )
 
     def handle(self, *args: Any, **options: Any) -> None:
@@ -56,8 +59,9 @@ class Command(RegisteredCommand):
         # pulled in transitively alongside the repo-root ``schedule`` module.
         import schedule as schedule_module
 
-        # Every command this process starts through call_command is a
-        # scheduled run; the register reads this to say so (SNOW-1189).
+        # Every command this process starts is a scheduled run; each runs in
+        # a child that inherits this environment, and the register reads it
+        # to say so (SNOW-1189, SNOW-1565).
         os.environ.setdefault("SNOWDESK_INVOKED_VIA", "SCHEDULER")
 
         scheduler = schedule_module.build_scheduler()

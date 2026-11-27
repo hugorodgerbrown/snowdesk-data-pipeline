@@ -250,7 +250,10 @@ delete or close rows past their useful life, two fill a derived column, and
 one is a read-only detector. All eleven
 are driven by the `snowdesk-scheduler` Render Background Worker, which
 runs `python manage.py run_scheduler` and uses APScheduler (SNOW-238) to
-fire the jobs on their cron schedules via `django.core.management.call_command`.
+fire the jobs on their cron schedules. Each job runs its command in a child
+process, `python manage.py <command>`, so the memory a run takes is handed
+back when it exits (SNOW-1565,
+[why](decisions/scheduled-jobs-run-in-child-processes.md)).
 The schedule is declared in [`schedule.py`](../schedule.py) at the repo root
 and documented in [`render.yaml`](../render.yaml). The ten writing jobs run
 with `--commit` so they actually persist; the eleventh runs `--check` and writes
