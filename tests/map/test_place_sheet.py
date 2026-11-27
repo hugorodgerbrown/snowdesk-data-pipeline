@@ -304,7 +304,22 @@ class TestResortPeek:
         )
         assert "Ski resort" in _text(peek[peek.index('data-testid="sheet-kind"') :])
         assert "place-sheet-detail" not in peek
-        assert "Les 4 Vallées" not in peek
+
+    def test_the_title_names_the_ski_area_after_the_resort(
+        self, client: Client
+    ) -> None:
+        """Hugo, 27 Nov 2026: "Verbier · 4 Vallées", in the title, muted."""
+        resort = _resort(name_alt="Les 4 Vallées")
+        peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
+        h2 = peek[peek.index("<h2") : peek.index("</h2>")]
+        assert f'title="{resort.name} · Les 4 Vallées"' in h2
+        assert h2.index(resort.name) < h2.index('data-testid="place-sheet-ski-area"')
+        assert "· Les 4 Vallées" in _text(h2).replace("&middot;", "·")
+
+    def test_a_resort_on_its_own_has_its_name_alone(self, client: Client) -> None:
+        resort = _resort(name_alt="")
+        peek = _peek(_get(client, _resort_url(resort.slug)).content.decode())
+        assert "place-sheet-ski-area" not in peek
         # One action: the star (its sign-in twin is hidden), no "…".
         assert "data-overflow-menu" not in peek
 

@@ -331,6 +331,9 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
         "another_day": target_date != timezone.localdate(),
         "kind": "resort",
         "name": resort.name,
+        # The ski area it is part of, after the name (Hugo, 27 Nov 2026:
+        # "Verbier · 4 Vallées"); "" for a resort that stands alone.
+        "ski_area": resort.name_alt.strip(),
         "signin_url": reverse("accounts:sign_in"),
     }
     response = render(request, "public/partials/_place_sheet_body.html", context)
