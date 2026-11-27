@@ -37,6 +37,12 @@ alone while no zone is saved. Every message carries a fresh
 ``X-Entity-Ref-ID`` so Gmail never threads two issues together. A call
 with no ``rows`` (a delivery task queued before SNOW-1552) renders the
 earlier email: the title as subject, the body, "Open the bulletin".
+
+SNOW-1575: ``snow_rows`` (``alert_wording.email_snow_rows``) add a line per
+place where new snow is about to fall — "Verbier: 35 cm by Saturday.
+Danger rising to 3." — under the bulletin rows, or alone in a powder-only
+email, whose button opens the forecast. The account's alert email setting
+decides whether it goes, as for every alert email.
 """
 
 from __future__ import annotations
@@ -216,6 +222,29 @@ def _chip_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _snow_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    Return the email's snow lines with each level's alert icon added.
+
+    Args:
+        rows: ``alert_wording.email_snow_rows`` dicts.
+
+    Returns:
+        Copies carrying ``icon_url`` ("" with no level), as :func:`_chip_rows`.
+
+    """
+    out = []
+    for row in rows:
+        level = int(row.get("level") or 0)
+        icon_url = (
+            _absolute(static(LEVEL_ICON_PATH.format(level=level)))
+            if 1 <= level <= 5
+            else ""
+        )
+        out.append({**row, "icon_url": icon_url})
+    return out
+
+
 def send_alert_email(
     account: Account,
     title: str,
@@ -227,6 +256,7 @@ def send_alert_email(
     subject: str = "",
     released_at: str = "",
     day: str = "",
+    snow_rows: list[dict[str, Any]] | None = None,
 ) -> bool:
     """
     Render and send one alert email for ``account``, now.
@@ -250,6 +280,9 @@ def send_alert_email(
         subject: The subject naming the places; ``title`` when empty.
         released_at: The one release instant, ISO 8601, or "".
         day: The weekday the button names ("Monday").
+        snow_rows: One ``alert_wording.email_snow_rows`` dict per place
+            where new snow is about to fall (SNOW-1575). With no ``rows``,
+            a powder-only email.
 
     Returns:
         True only when the mail backend accepted the message.
@@ -273,12 +306,19 @@ def send_alert_email(
             reverse("feedback:feedback") + "?" + urlencode({"from": url})
         ),
     }
-    if rows:
+    detailed = bool(rows or snow_rows)
+    if detailed:
         line, preview = release_lines(account, body, released_at)
+        if rows:
+            preheader = email_preheader(rows, preview)
+        else:
+            first = (snow_rows or [{}])[0]
+            preheader = f"{first.get('label', '')}: {first.get('line', '')}"
         context |= {
-            "rows": _chip_rows(rows),
+            "rows": _chip_rows(rows or []),
+            "snow_rows": _snow_rows(snow_rows or []),
             "release_line": line,
-            "preheader": email_preheader(rows, preview),
+            "preheader": preheader,
             "day": day,
             "mark_url": _absolute(static(MARK_PATH)),
         }
@@ -286,7 +326,7 @@ def send_alert_email(
     message = EmailMultiAlternatives(
         # A place's label is the person's own text: one line, so a newline
         # in a favourite's name can't make the header invalid.
-        subject=" ".join(((subject or title) if rows else title).split()),
+        subject=" ".join(((subject or title) if detailed else title).split()),
         body=render_to_string("accounts/emails/bulletin_alert.txt", context),
         from_email=settings.ALERTS_FROM_EMAIL,
         to=[email],

@@ -1,10 +1,13 @@
-{% load i18n %}{% autoescape off %}{% comment %}Plain text: nothing here is HTML, so nothing is escaped ("Monday's", "Val d'Hérens").{% endcomment %}{% if rows %}{{ title }}
+{% load i18n %}{% autoescape off %}{% comment %}Plain text: nothing here is HTML, so nothing is escaped ("Monday's", "Val d'Hérens").{% endcomment %}{% if rows or snow_rows %}{{ title }}
 {% if release_line %}{{ release_line }}
 {% endif %}
 {% for row in rows %}{{ row.label }}: {{ row.chip }}{% if row.problem or row.trend %}
   {{ row.problem }}{% if row.problem and row.trend %} · {% endif %}{{ row.trend }}{% endif %}
-{% endfor %}
-{% blocktranslate %}See {{ day }}'s bulletins:{% endblocktranslate %} {{ open_url }}
+{% endfor %}{% if snow_rows %}{% if rows %}
+{% trans "New snow" %}
+{% endif %}{% for row in snow_rows %}{{ row.label }}: {{ row.line }}
+{% endfor %}{% endif %}
+{% if rows %}{% blocktranslate %}See {{ day }}'s bulletins:{% endblocktranslate %}{% else %}{% trans "See the forecast:" %}{% endif %} {{ open_url }}
 {% else %}{{ title }}
 
 {{ body }}

@@ -30,6 +30,14 @@ The rules:
 - **Every alert opens the landing page.** ``/today/`` (SNOW-1497) lists every
   place the person follows with its level, problems and provider, which is
   where the detail lives.
+- **Powder alerts ride the same message (SNOW-1575).** A place where 20 cm
+  or more is about to fall is a :class:`SnowAlert`. Alone, the push is
+  "New snow at Verbier" / "35 cm by Saturday. Danger rising to 3."
+  (:func:`snow_line`, :func:`danger_phrase`); several places are one push,
+  named as bulletin places are. With a bulletin alert in the same run the
+  snow joins that push as one short clause ahead of the places ("35 cm at
+  Verbier by Saturday · …"), and the danger stays the bulletin's to tell.
+  The email gives each snow place a line of its own.
 - **The full sentences live on the pages.** :func:`change_sentences` writes
   every move ("Wind slab added on N, NE, E above 2,400 m."); the since strip
   reads its level sentence as the screen-reader summary of its tiles, and
@@ -125,6 +133,37 @@ class PlaceAlert:
 
 
 @dataclass(frozen=True)
+class SnowAlert:
+    """
+    One place where new snow is about to fall (SNOW-1575).
+
+    ``total_cm`` is the lower of the two forecast updates that agreed;
+    ``snow_day`` the day it is skied on: the onset's day, or tomorrow when
+    the snow starts today. ``snow_day_level`` and ``today_level`` are the
+    main danger level (1–5) of the place's region on the snow day and
+    today, 0 where no bulletin is rated. ``in_region`` is False for a
+    dropped pin outside every region, which names no danger.
+    """
+
+    label: str
+    total_cm: float
+    snow_day: datetime.date
+    onset_at: datetime.datetime
+    url: str = ""
+    on_trip: bool = False
+    in_region: bool = True
+    snow_day_level: int = 0
+    today_level: int = 0
+
+    @property
+    def level(self) -> int:
+        """Return the level the push's icon shows: the snow day's, else today's."""
+        if not self.in_region:
+            return 0
+        return self.snow_day_level or self.today_level
+
+
+@dataclass(frozen=True)
 class AlertMessage:
     """
     The words and link of one notification, for push and for email.
@@ -143,6 +182,10 @@ class AlertMessage:
     ``level`` is the highest danger level (1–5) of every place and region
     in the email's rows, 0 when none is rated; the push carries it so the
     phone can pick the notification icon in that level's colour (SNOW-1576).
+
+    ``snow`` is the powder places the message carries (SNOW-1575), and
+    ``email_snow_rows`` their email lines (:func:`email_snow_rows`); a
+    message may carry snow alone, and then ``places`` is empty.
     """
 
     title: str
@@ -157,6 +200,8 @@ class AlertMessage:
     email_rows: tuple[dict[str, str | int], ...] = ()
     email_day: str = ""
     level: int = 0
+    snow: tuple[SnowAlert, ...] = field(default=())
+    email_snow_rows: tuple[dict[str, str | int], ...] = ()
 
     def as_push(self) -> dict[str, str | int]:
         """
@@ -717,6 +762,212 @@ def push_copy(places: list[PlaceAlert]) -> tuple[str, str, str, str]:
 
 
 # ---------------------------------------------------------------------------
+# New snow: the powder alert (SNOW-1575)
+# ---------------------------------------------------------------------------
+
+
+def danger_phrase(snow: SnowAlert) -> str:
+    """
+    Write the danger in a few words ("Danger rising to 3").
+
+    The snow day's main level against today's: the digit of
+    :func:`level_figure` only, so 2− to 2+ "stays at 2" (Hugo,
+    2026-11-27). With no rated bulletin for the snow day yet, today's
+    level ("Danger today: 2").
+
+    Args:
+        snow: The place.
+
+    Returns:
+        The phrase without a full stop, or "" outside every region or with
+        no rated bulletin today.
+
+    """
+    if not snow.in_region or not snow.today_level:
+        return ""
+    values = {"level": snow.snow_day_level}
+    if not snow.snow_day_level:
+        return _("Danger today: %(level)d") % {"level": snow.today_level}
+    if snow.snow_day_level > snow.today_level:
+        return _("Danger rising to %(level)d") % values
+    if snow.snow_day_level < snow.today_level:
+        return _("Danger easing to %(level)d") % values
+    return _("Danger stays at %(level)d") % values
+
+
+def snow_sentence(snow: SnowAlert) -> str:
+    """Return "35 cm by Saturday."."""
+    return _("%(cm)d cm by %(day)s.") % {
+        "cm": round(snow.total_cm),
+        "day": weekday(snow.snow_day),
+    }
+
+
+def snow_line(snow: SnowAlert) -> str:
+    """
+    Write one place's snow and danger ("35 cm by Saturday. Danger rising to 3.").
+
+    Args:
+        snow: The place.
+
+    Returns:
+        The sentence, then the danger phrase when there is one.
+
+    """
+    danger = danger_phrase(snow)
+    sentence = snow_sentence(snow)
+    return f"{sentence} {danger}." if danger else sentence
+
+
+def snow_order(snow: SnowAlert) -> tuple[bool, float, str]:
+    """
+    Sort key for the snow places a message names.
+
+    A saved trip's place first, then the most snow, then A–Z.
+
+    Args:
+        snow: A place.
+
+    Returns:
+        The key: ascending order puts the place to name first first.
+
+    """
+    return (not snow.on_trip, -snow.total_cm, snow.label.casefold())
+
+
+def snow_place_phrase(snows: list[SnowAlert]) -> str:
+    """
+    Name the snow places ("Verbier, Zermatt +1 more").
+
+    A name two forecast points share (a trip crossing two regions) is
+    named once.
+
+    Args:
+        snows: The places, at least one.
+
+    Returns:
+        Up to ``PUSH_NAMED_PLACES`` names in :func:`snow_order`, then
+        "+N more".
+
+    """
+    labels: list[str] = []
+    for snow in sorted(snows, key=snow_order):
+        if snow.label not in labels:
+            labels.append(snow.label)
+    named = ", ".join(labels[:PUSH_NAMED_PLACES])
+    rest = len(labels) - PUSH_NAMED_PLACES
+    if rest <= 0:
+        return named
+    return _("%(places)s +%(count)d more") % {"places": named, "count": rest}
+
+
+def snow_title(snows: list[SnowAlert]) -> str:
+    """Return "New snow at Verbier", naming the places."""
+    return _("New snow at %(places)s") % {"places": snow_place_phrase(snows)}
+
+
+def _snow_lead(snows: list[SnowAlert]) -> SnowAlert:
+    """Return the place a bundle's body describes: the most snow, then order."""
+    return min(snows, key=lambda s: (-s.total_cm, snow_order(s)))
+
+
+def snow_body(snows: list[SnowAlert]) -> str:
+    """
+    Write a powder-only push's body.
+
+    Args:
+        snows: The places, at least one.
+
+    Returns:
+        One place's :func:`snow_line`; for several, the most snow and its
+        danger: "Up to 35 cm by Saturday. Danger rising to 3."
+
+    """
+    lead = _snow_lead(snows)
+    if len(snows) == 1:
+        return snow_line(lead)
+    sentence = _("Up to %(cm)d cm by %(day)s.") % {
+        "cm": round(lead.total_cm),
+        "day": weekday(lead.snow_day),
+    }
+    danger = danger_phrase(lead)
+    return f"{sentence} {danger}." if danger else sentence
+
+
+def snow_clause(snows: list[SnowAlert]) -> str:
+    """
+    Write the snow as it joins a bulletin alert's push ("35 cm at Verbier by Saturday").
+
+    Short, with no danger phrase: the bulletin alert is about the danger.
+
+    Args:
+        snows: The places, at least one.
+
+    Returns:
+        One place named with its total, or "Up to 35 cm by Saturday" for
+        several.
+
+    """
+    lead = _snow_lead(snows)
+    values = {
+        "cm": round(lead.total_cm),
+        "day": weekday(lead.snow_day),
+        "place": lead.label,
+    }
+    if len({s.label for s in snows}) == 1:
+        return _("%(cm)d cm at %(place)s by %(day)s") % values
+    return _("Up to %(cm)d cm by %(day)s") % values
+
+
+def email_snow_rows(snows: list[SnowAlert]) -> list[dict[str, str | int]]:
+    """
+    Return the email's snow lines, the places in :func:`snow_order`.
+
+    Args:
+        snows: The places.
+
+    Returns:
+        Per place: ``label``, ``line`` (:func:`snow_line`) and ``level``
+        (:attr:`SnowAlert.level`, 0 for none). JSON-safe, so they travel
+        through the delivery task's arguments as they are.
+
+    """
+    return [
+        {"label": s.label, "line": snow_line(s), "level": s.level}
+        for s in sorted(snows, key=snow_order)
+    ]
+
+
+def snow_message(snows: list[SnowAlert]) -> AlertMessage:
+    """
+    Render a powder-only message (SNOW-1575).
+
+    Args:
+        snows: The places, at least one.
+
+    Returns:
+        The message: "New snow at Verbier" / "35 cm by Saturday. Danger
+        rising to 3.", opening the place's forecast (or the trip page) for
+        one place and the Today page for several.
+
+    """
+    title = snow_title(snows)
+    lead = _snow_lead(snows)
+    one_place = len({s.label for s in snows}) == 1
+    return AlertMessage(
+        title=title,
+        body=snow_body(snows),
+        url=(lead.url if one_place and lead.url else landing_url()),
+        email_title=title,
+        email_subject=title,
+        email_day=weekday(lead.snow_day),
+        level=max(s.level for s in snows),
+        snow=tuple(snows),
+        email_snow_rows=tuple(email_snow_rows(snows)),
+    )
+
+
+# ---------------------------------------------------------------------------
 # The email: the day, and a row per place (SNOW-1552)
 # ---------------------------------------------------------------------------
 
@@ -885,7 +1136,11 @@ def landing_url() -> str:
     return reverse("public:today")
 
 
-def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessage:
+def alert_message(
+    places: list[PlaceAlert],
+    today: datetime.date,
+    snow: list[SnowAlert] | None = None,
+) -> AlertMessage:
     """
     Render every place that fired for one account into one message.
 
@@ -894,21 +1149,33 @@ def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessag
     and gives every place a row (SNOW-1552). The rest of the detail lives
     on the page it opens. A reissue says the same, with its own time.
 
+    New snow (SNOW-1575) joins the same message: with bulletin places, as
+    a short clause leading the body ("35 cm at Verbier by Saturday · …",
+    before the places, so the phone's rewrite of the time keeps it) and a
+    line per place in the email; alone, as :func:`snow_message`.
+
     Args:
-        places: The places, at least one.
+        places: The bulletin places.
         today: The local date the message is sent on (unused; kept so
             callers pass the same pair as before).
+        snow: The powder places, if any.
 
     Returns:
         The message.
 
     Raises:
-        ValueError: When ``places`` is empty.
+        ValueError: When there are neither places nor snow.
 
     """
+    snows = list(snow or [])
     if not places:
+        if snows:
+            return snow_message(snows)
         raise ValueError("alert_message needs at least one place")
     title, body, lead, issued_at = push_copy(places)
+    if snows:
+        clause = snow_clause(snows)
+        body, lead = f"{clause} · {body}", f"{clause} · {lead}"
     releases = [r for p in places for r in p.releases]
     rows = email_rows(places)
     return AlertMessage(
@@ -923,5 +1190,9 @@ def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessag
         email_subject=email_subject(places),
         email_rows=tuple(rows),
         email_day=weekday(min(p.target_date for p in places)),
-        level=max(int(row["level"]) for row in rows),
+        level=max(
+            [int(row["level"]) for row in rows] + [s.level for s in snows],
+        ),
+        snow=tuple(snows),
+        email_snow_rows=tuple(email_snow_rows(snows)),
     )

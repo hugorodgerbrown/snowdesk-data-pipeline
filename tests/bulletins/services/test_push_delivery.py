@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime
 import re
 
-from apps.bulletins.services.alert_wording import AlertKind, PlaceAlert
+from apps.bulletins.services.alert_wording import AlertKind, PlaceAlert, SnowAlert
 from apps.bulletins.services.bulletin_change import (
     BulletinState,
     ProblemState,
@@ -205,3 +205,37 @@ class TestDelivery:
         """No urgencies, or an unknown one, count as normal."""
         assert highest_urgency([]) == "normal"
         assert highest_urgency(["", "low"]) == "normal"
+
+
+def snow(on_trip: bool = False, hours: int = 6) -> SnowAlert:
+    """Return 30 cm of snow at Verbier starting ``hours`` after NOW."""
+    return SnowAlert(
+        label="Verbier",
+        total_cm=30.0,
+        snow_day=TOMORROW,
+        onset_at=NOW + datetime.timedelta(hours=hours),
+        on_trip=on_trip,
+    )
+
+
+class TestNewSnow:
+    """SNOW-1575: a powder place's urgency, lifetime and topic."""
+
+    def test_snow_alone(self) -> None:
+        """Normal urgency, held until the onset, its own topic."""
+        delivery = delivery_for([], TODAY, NOW, snow=[snow()])
+        assert delivery.urgency == "normal"
+        assert delivery.expires_at == NOW + datetime.timedelta(hours=6)
+        assert delivery.ttl(NOW) == 6 * 60 * 60
+        assert delivery.topic == "snow-20260117"
+
+    def test_snow_on_a_trip_is_high(self) -> None:
+        """A saved trip's place wakes the phone."""
+        assert delivery_for([], TODAY, NOW, snow=[snow(on_trip=True)]).urgency == "high"
+
+    def test_snow_joining_a_bulletin_alert(self) -> None:
+        """The bulletin's topic; held until the later of its end and the onset."""
+        bulletin = place(level("moderate"), level("moderate"), day=TOMORROW)
+        delivery = delivery_for([bulletin], TODAY, NOW, snow=[snow(hours=20)])
+        assert delivery.topic == "alert-20260117"
+        assert delivery.expires_at == NOW + datetime.timedelta(hours=20)
