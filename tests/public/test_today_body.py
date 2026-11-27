@@ -8,7 +8,11 @@ the map's Today card both render:
   - the cards: one per followed place A–Z, with level (sub-level as the
     provider sent it), move, problems and provenance; a waiting card; a trip card linking to its trip; today's
     trip kept, labelled, on tomorrow;
-  - signed out: no cards, the signed-out body.
+  - signed out: no cards, the signed-out body;
+  - the snow strip (SNOW-1574): on every card, with a bulletin or waiting,
+    read at each card's own centroid in one batched Weather query, the same
+    on the page and over the map, its past days labelled "forecast", and
+    the new snow line left as it was.
 And the map's fragment, ``public:today_sheet_partial``: HTMX only, the
 sign-in prompt for a visitor, the page's own cards for a day, the shown day
 in ``HX-Trigger`` when the server chose it, and the in-map links.
@@ -24,16 +28,21 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.public.today_body import TodayBody, build_today_body
+from apps.weather.models import Weather
 from tests.factories import (
     AccountFactory,
     FavouriteFactory,
+    LocationFactory,
     MicroRegionFactory,
     TripFactory,
+    WeatherFactory,
 )
 from tests.public.test_alert_pages import _publish
 
@@ -313,3 +322,120 @@ class TestSheetFragment:
         assert f'href="/trips/{trip.uuid}/"' in card
         assert "Open the trip" not in card
         assert "data-panel-open" not in card
+
+
+def _with_snow(region: Any, past_cm: float, today_cm: float = 0.0) -> Any:
+    """Give ``region`` a centroid with ``past_cm`` on each of the last 7 days."""
+    location = LocationFactory.create()
+    region.centroid_location = location
+    region.save()
+    for offset in range(1, 8):
+        WeatherFactory.create(
+            location=location,
+            observed_on=_today() - datetime.timedelta(days=offset),
+            snowfall_sum=past_cm,
+        )
+    WeatherFactory.create(
+        location=location, observed_on=_today(), snowfall_sum=today_cm
+    )
+    return location
+
+
+def _strip(content: str) -> str:
+    """Return the first snow strip's markup, spaces collapsed."""
+    section = content.split('data-testid="snow-strip"')[1].split("</section>")[0]
+    return " ".join(section.split())
+
+
+def _weather_queries(context: CaptureQueriesContext) -> int:
+    """Return how many captured queries read the Weather table."""
+    table = Weather._meta.db_table
+    return sum(f'FROM "{table}"' in q["sql"] for q in context.captured_queries)
+
+
+class TestSnowStrip:
+    """The last week of snowfall, on every card (SNOW-1574)."""
+
+    def test_on_a_card_with_a_bulletin(self, region: Any, account: Any) -> None:
+        """Seven days of 2 cm: snowy, 14 cm over the week."""
+        _with_snow(region, 2.0)
+        (card,) = build_today_body(account.user, _today(), "today").rows
+        strip = card["snow_strip"]
+        assert strip.state == "snowy"
+        assert strip.total_7d == 14
+        assert len(strip.days) == 11
+
+    def test_on_a_card_still_waiting(self, region: Any, account: Any) -> None:
+        """Tomorrow's bulletin is not out: the strip still shows, on today."""
+        _with_snow(region, 0.0)
+        (card,) = build_today_body(account.user, _today(), "next").rows
+        assert card["rating"] is None
+        assert card["snow_strip"].state == "no_snow"
+        assert card["snow_strip"].days[7].date == _today()
+
+    def test_no_centroid_is_no_data(self, region: Any, account: Any) -> None:
+        """A region with no centroid location: no snowfall figures."""
+        (card,) = build_today_body(account.user, _today(), "today").rows
+        assert card["snow_strip"].state == "no_data"
+
+    def test_each_region_of_a_trip_reads_its_own_centroid(self, db: Any) -> None:
+        """A trip over two regions: two cards, two strips."""
+        first = MicroRegionFactory.create(name="Arolla")
+        second = MicroRegionFactory.create(name="Zinal")
+        _with_snow(first, 1.0)
+        _with_snow(second, 3.0)
+        account = AccountFactory.create()
+        TripFactory.create(created_by=account.user, date=_today(), name="Haute Route")
+        with patch(
+            "apps.bulletins.services.alerts.track_regions",
+            return_value=[first, second],
+        ):
+            rows = build_today_body(account.user, _today(), "today").rows
+        totals = {r["label"]: r["snow_strip"].total_7d for r in rows}
+        assert totals == {"Haute Route · Arolla": 7, "Haute Route · Zinal": 21}
+
+    @pytest.mark.parametrize("cards", [1, 5])
+    def test_one_weather_query_for_every_card(self, db: Any, cards: int) -> None:
+        """The strip adds exactly one Weather query, whatever the card count."""
+        account = AccountFactory.create()
+        for n in range(cards):
+            region = MicroRegionFactory.create(name=f"Region {n}")
+            _publish(region, _today(), "considerable")
+            _with_snow(region, 2.0)
+            FavouriteFactory.create(user=account.user, region=region, region_pin=True)
+        with patch("apps.public.today_body._snow_rows", return_value={}):
+            with CaptureQueriesContext(connection) as baseline:
+                build_today_body(account.user, _today(), "today")
+        with CaptureQueriesContext(connection) as with_strip:
+            body = build_today_body(account.user, _today(), "today")
+        assert len(body.rows) == cards
+        assert all(r["snow_strip"].total_7d == 14 for r in body.rows)
+        assert _weather_queries(with_strip) == _weather_queries(baseline) + 1
+        assert len(with_strip.captured_queries) == len(baseline.captured_queries) + 1
+
+    def test_the_page_and_the_map_draw_the_same_strip(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """One body, two containers: the same strip in both."""
+        _with_snow(region, 4.0)
+        client.force_login(account.user)
+        on_page = client.get("/today/?day=today").content.decode()
+        in_sheet = _sheet(client, f"?d={_today().isoformat()}").content.decode()
+        assert _strip(on_page) == _strip(in_sheet)
+        assert "28 cm last 7 days" in _strip(on_page)
+
+    def test_past_days_are_labelled_forecast(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """Until station readings arrive the past days are the forecast."""
+        _with_snow(region, 4.0)
+        client.force_login(account.user)
+        strip = _strip(client.get("/today/?day=today").content.decode())
+        assert re.search(r'data-testid="snow-strip-forecast"\s*>\s*forecast\s*<', strip)
+        assert strip.count("(forecast)") == 7
+
+    def test_the_new_snow_line_is_unchanged(self, region: Any, account: Any) -> None:
+        """Today's forecast still reads as its own line."""
+        _with_snow(region, 2.0, today_cm=20.0)
+        (card,) = build_today_body(account.user, _today(), "today").rows
+        assert card["new_snow"] == "20 cm new snow forecast."
