@@ -42,9 +42,9 @@ alert and was cut.
   is already falling (its onset at or before the run, or within the first
   hour after its fetch) and no event within 24 hours continues the latest
   open event that has already begun, whatever the gap, and **never opens
-  an event**. An event within 24 hours still matches first, so snow that
-  arrives early re-sends as earlier rather than going untold: snow that is
-  falling is no longer about to fall. An event keeps its first onset, moved
+  an event**: snow that is falling is no longer about to fall. An event
+  within 24 hours still matches first, so snow that arrives early re-sends
+  as earlier rather than going untold. An event keeps its first onset, moved
   only earlier on a re-send, and still closes 48 hours after it. The close
   is not extended for a storm that goes on: once it has closed, the
   falling snow finds no event and, opening none, sends nothing, so day 3
