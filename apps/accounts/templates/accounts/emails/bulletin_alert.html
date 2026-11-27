@@ -2,6 +2,9 @@
 {% comment %}
 apps/accounts/templates/accounts/emails/bulletin_alert.html — the bulletin alert email.
 
+SNOW-1576: a rated row leads with the push's alert icon for its level
+(``icon_url``, the tile in the level's EAWS colour); an unrated row has none.
+
 SNOW-1552: one row per place, each with its level as an EAWS-coloured chip
 (``CHIP_COLOURS`` in apps/accounts/services/alert_email.py, mirrored from
 the --color-eaws-* tokens in src/css/main.css). An email client reads no
@@ -90,6 +93,20 @@ email: the title, the body and "Open the bulletin".
                                             style="border: 1px solid #e8e8e8; border-radius: 8px; margin: 0 0 8px"
                                         >
                                             <tr>
+                                                {% if row.icon_url %}
+                                                    <td
+                                                        width="28"
+                                                        style="padding: 12px 0 12px 16px; vertical-align: middle"
+                                                    >
+                                                        <img
+                                                            src="{{ row.icon_url }}"
+                                                            width="28"
+                                                            height="28"
+                                                            alt="{% blocktranslate with level=row.level %}Danger level {{ level }}{% endblocktranslate %}"
+                                                            style="display: block; border: 0"
+                                                        >
+                                                    </td>
+                                                {% endif %}
                                                 <td style="padding: 12px 16px; vertical-align: middle">
                                                     <div style="font-size: 16px; font-weight: 600; color: #1a1916">
                                                         {{ row.label }}

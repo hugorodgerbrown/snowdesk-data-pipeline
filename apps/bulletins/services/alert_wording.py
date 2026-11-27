@@ -15,7 +15,9 @@ The rules:
   it: "Verbier, Val d'Hérens +3 more · SLF, 17:00". The time is named only
   for one provider at one time, and the phone rewrites it in its own zone
   from ``issued_at`` (``sw.js``); the server writes it in the Alps' clock.
-  The danger level stays off the push.
+  The danger level stays out of the push's words; the payload carries it
+  as ``level`` (SNOW-1576), the highest of the places and regions, which
+  the phone shows as the notification's icon in that level's EAWS colour.
 - **Email names each place (SNOW-1552).** The subject is the push's title
   and places ("Monday's avalanche bulletin: Verbier, Val d'Hérens"), by
   :func:`email_subject`; the email lists every place on a row of its own
@@ -137,6 +139,10 @@ class AlertMessage:
     when no provider is known), ``email_subject`` the subject naming the
     places, ``email_rows`` one JSON-safe dict per place (:func:`email_rows`)
     and ``email_day`` the weekday its button names.
+
+    ``level`` is the highest danger level (1–5) of every place and region
+    in the email's rows, 0 when none is rated; the push carries it so the
+    phone can pick the notification icon in that level's colour (SNOW-1576).
     """
 
     title: str
@@ -150,21 +156,29 @@ class AlertMessage:
     email_subject: str = ""
     email_rows: tuple[dict[str, str | int], ...] = ()
     email_day: str = ""
+    level: int = 0
 
-    def as_push(self) -> dict[str, str]:
+    def as_push(self) -> dict[str, str | int]:
         """
         Return the payload ``enqueue_push`` takes.
 
         Returns:
             ``title``, ``body`` and ``url``, plus ``body_lead`` and
-            ``issued_at`` when the body names a time. Every value is a
-            string, so the payload stays task-serialisable.
+            ``issued_at`` when the body names a time, and ``level`` (an
+            int, 1–5) when any place is rated. Every value is a string or
+            an int, so the payload stays task-serialisable.
 
         """
-        payload = {"title": self.title, "body": self.body, "url": self.url}
+        payload: dict[str, str | int] = {
+            "title": self.title,
+            "body": self.body,
+            "url": self.url,
+        }
         if self.issued_at:
             payload["body_lead"] = self.body_lead
             payload["issued_at"] = self.issued_at
+        if self.level > 0:
+            payload["level"] = self.level
         return payload
 
 
@@ -896,6 +910,7 @@ def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessag
         raise ValueError("alert_message needs at least one place")
     title, body, lead, issued_at = push_copy(places)
     releases = [r for p in places for r in p.releases]
+    rows = email_rows(places)
     return AlertMessage(
         title=title,
         body=body,
@@ -906,6 +921,7 @@ def alert_message(places: list[PlaceAlert], today: datetime.date) -> AlertMessag
         email_title=title,
         email_body=provider_phrase(releases) if _provider_names(releases) else "",
         email_subject=email_subject(places),
-        email_rows=tuple(email_rows(places)),
+        email_rows=tuple(rows),
         email_day=weekday(min(p.target_date for p in places)),
+        level=max(int(row["level"]) for row in rows),
     )

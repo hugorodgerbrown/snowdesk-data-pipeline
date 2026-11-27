@@ -1104,7 +1104,7 @@ def _worker_deliver_alert(
     account_id: int,
     alert_ids: list[int],
     claimed_at: str,
-    push: dict[str, str],
+    push: dict[str, str | int],
     title: str,
     body: str,
     url: str,
