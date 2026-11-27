@@ -514,8 +514,9 @@ route is dimmed, as GPX Explorer dims what is not selected; closing the
 panel brings them all back (Hugo, 2026-11-26). Zooming is asked for: the
 panel's "…" menu has **Zoom to route**, which frames the whole track, and,
 only while a point is placed, **Zoom to point**, which brings the point to
-the middle of the visible map at z14 (Hugo, 2026-11-27; one item, Centre
-on route, did both until then).
+the middle of the visible map at z14, where the line shows its terrain
+slope, whatever the zoom before (Hugo, 2026-11-27; one item, Centre on
+route, did both until then).
 
 On the profile a placed point is a vertical line with a dot where it
 crosses the top line, the point's elevation at the top of the line and

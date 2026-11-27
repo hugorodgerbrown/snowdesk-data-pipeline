@@ -190,6 +190,8 @@ let queryAnswer = () => [];
 let projectLngLat = () => ({ x: 0, y: 0 });
 /** Every easeTo call's options. */
 const easeCalls = [];
+/** The zoom the stub reports; a test may change it. */
+let stubZoom = 8;
 /** Every panBy call, as [offset, options]. */
 const panCalls = [];
 /** `once` handlers by event, which a test fires by hand. */
@@ -269,7 +271,7 @@ function stubMapLibre() {
     },
     easeTo: (options) => { easeCalls.push(options); },
     flyTo: () => {},
-    getZoom: () => 8,
+    getZoom: () => stubZoom,
     getCenter: () => ({ lng: 7, lat: 46 }),
     getBounds: () => ({
       getWest: () => 5, getSouth: () => 45, getEast: () => 10, getNorth: () => 48,
@@ -896,6 +898,20 @@ describe('Zoom to route and Zoom to point (2026-11-27)', () => {
 
     expect(easeCalls).toHaveLength(1);
     expect(fitBoundsCalls).toEqual([]);
+  });
+
+  it('lands Zoom to point on the terrain zoom, from further out or closer in', () => {
+    const terrainZoom = globalThis.pwaRouteDrawingCore.ROUTE_SLOPE_MINZOOM;
+    try {
+      for (const now of [8, 16.5]) {
+        openWithPoint();
+        stubZoom = now;
+        zoomTo('point');
+        expect(easeCalls[0].zoom).toBe(terrainZoom);
+      }
+    } finally {
+      stubZoom = 8;
+    }
   });
 
   it('moves nothing on Zoom to point with no point placed', () => {

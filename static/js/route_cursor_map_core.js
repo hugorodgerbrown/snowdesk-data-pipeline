@@ -66,7 +66,6 @@
  *   shareMidpoints(coords, count)        → [[lon, lat]] per equal share
  *   lineBounds(coords)                   → [w, s, e, n]; the bullseye's frame
  *   centreTarget(point, coords)          → where "Zoom to point" aims
- *   centreZoom(zoom, min)                → its zoom; never further out
  *   columnRect(canvas, column, topInset) → the map a desktop column leaves
  *   centreOffset(canvas, rect, padding)  → the easeTo offset to rect's middle
  *                                          of the line, for a route with
@@ -496,18 +495,6 @@
   }
 
   /**
-   * The zoom "Zoom to point" ends at: `min` from further out, the
-   * current zoom from closer in — it never zooms out.
-   *
-   * @param {number} zoom The map's zoom now.
-   * @param {number} min The terrain zoom, 12.
-   * @returns {number}
-   */
-  function centreZoom(zoom, min) {
-    return Number.isFinite(zoom) ? Math.max(zoom, min) : min;
-  }
-
-  /**
    * The map a desktop route column leaves visible: right of the column and
    * under the top chrome, viewport px. (On a phone the sheet covers the
    * foot instead, and `visibleRect` answers.)
@@ -577,7 +564,6 @@
   self.pwaRouteCursorMapCore = Object.freeze({
     lineBounds: lineBounds,
     centreTarget: centreTarget,
-    centreZoom: centreZoom,
     columnRect: columnRect,
     centreOffset: centreOffset,
     visibleRect: visibleRect,

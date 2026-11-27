@@ -3528,12 +3528,13 @@
   //     camera alone, so this is the way in to it.
   //   - ZOOM TO POINT (target `point`, offered only while one is placed):
   //     bring the point to the centre of the VISIBLE
-  //     map (routeCentreRect) and zoom in to where the line is drawn in
-  //     slope classes (ROUTE_SLOPE_MINZOOM, z14), when the map is further
-  //     out. Closer in already, it only re-centres: it never zooms out.
-  //     It was z12 until Hugo found it on staging (2026-10-31): from z12 to
-  //     z14 the bullseye only re-centred and the terrain never appeared,
-  //     which was the point of pressing it.
+  //     map (routeCentreRect) at the zoom where the line is drawn in
+  //     slope classes (ROUTE_SLOPE_MINZOOM, z14), from further out or
+  //     closer in alike, so the press always lands on the terrain view
+  //     (Hugo, 2026-11-27; until then it never zoomed out). It was z12
+  //     until Hugo found it on staging (2026-10-31): from z12 to z14 the
+  //     bullseye only re-centred and the terrain never appeared, which
+  //     was the point of pressing it.
   const ROUTE_CENTRE_ZOOM = ROUTE_SLOPE_MINZOOM;
   document.addEventListener('snowdesk:route-rail-centre', (event) => {
     const core = self.pwaRouteCursorMapCore;
@@ -3555,7 +3556,7 @@
       : null;
     map.easeTo({
       center: [centre[0], centre[1]],
-      zoom: core.centreZoom(map.getZoom(), ROUTE_CENTRE_ZOOM),
+      zoom: ROUTE_CENTRE_ZOOM,
       offset: canvas
         ? core.centreOffset(
           canvas,
