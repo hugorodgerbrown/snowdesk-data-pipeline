@@ -2262,6 +2262,18 @@ class TestPowderStorms:
         assert pushes == 2
         assert PowderAlert.objects.count() == 2
 
+    def test_snow_that_comes_early_resends(self, powder: tuple) -> None:
+        """Told for 16:00, already falling when next fetched: earlier, so resent."""
+        account, _, location = powder
+        due = NOW + timedelta_h(22)  # 16:00 tomorrow
+        early = NOW + timedelta_h(13.5)  # 07:30 tomorrow
+        pushes = [
+            self._fetch(account, location, NOW + timedelta_h(h), onset)
+            for h, onset in ((-6, due), (0, due), (13, early), (14, early))
+        ]
+        assert pushes == [0, 1, 1, 0]
+        assert PowderAlert.objects.get().onset_at == early
+
     def test_snow_already_falling_opens_no_event(self, powder: tuple) -> None:
         """Alerts on mid-storm: snow that is falling is no longer about to fall."""
         account, _, location = powder

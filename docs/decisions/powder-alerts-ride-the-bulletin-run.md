@@ -40,8 +40,10 @@ alert and was cut.
   with every update; matched by the 24-hour window alone, a storm a day
   old would read as a new event and push again. So an outlook whose snow
   is already falling (its onset at or before the run, or within the first
-  hour after its fetch) continues the latest open event that has already
-  begun, whatever the gap, and **never opens an event**: snow that is
+  hour after its fetch) and no event within 24 hours continues the latest
+  open event that has already begun, whatever the gap, and **never opens
+  an event**. An event within 24 hours still matches first, so snow that
+  arrives early re-sends as earlier rather than going untold: snow that is
   falling is no longer about to fall. An event keeps its first onset, moved
   only earlier on a re-send, and still closes 48 hours after it. The close
   is not extended for a storm that goes on: once it has closed, the

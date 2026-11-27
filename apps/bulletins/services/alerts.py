@@ -942,11 +942,13 @@ def _match_event(
     """
     Return the open event a qualifying forecast belongs to, or None.
 
-    Snow still to come belongs to the open event whose logged onset is
-    nearest its own, within ``POWDER_EVENT_MATCH``. Snow already falling
-    belongs to the latest open event that has already begun, however long
-    ago: while a storm falls, each fetch's onset is its own first hour, so
-    the onset slides forward and would drift out of the match window.
+    A forecast belongs to the open event whose logged onset is nearest its
+    own, within ``POWDER_EVENT_MATCH``, whether or not its snow is falling,
+    so an event whose snow came early still matches and can re-send. Snow
+    already falling with no near event belongs to the latest open event
+    that has already begun, however long ago: while a storm falls, each
+    fetch's onset is its own first hour, so the onset slides forward and
+    would drift out of the match window.
 
     Args:
         events: The location's open events for the account.
@@ -957,11 +959,13 @@ def _match_event(
         The event.
 
     """
+    near = [e for e in events if abs(e.onset_at - onset_at) <= POWDER_EVENT_MATCH]
+    if near:
+        return min(near, key=lambda e: abs(e.onset_at - onset_at))
     if falling:
         begun = [e for e in events if e.onset_at <= onset_at]
         return max(begun, key=lambda e: e.onset_at, default=None)
-    near = [e for e in events if abs(e.onset_at - onset_at) <= POWDER_EVENT_MATCH]
-    return min(near, key=lambda e: abs(e.onset_at - onset_at), default=None)
+    return None
 
 
 def _resends(

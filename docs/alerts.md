@@ -218,8 +218,8 @@ A push when a real snowfall is about to hit a saved place
   only when the total grows by half or the onset comes six or more hours
   earlier. A shrinking or collapsed forecast sends nothing; a `FAILED`
   row is sent again. Snow already falling (onset at or before the run, or
-  within an hour of its fetch) continues the latest open event that has
-  begun and never opens one, so a long storm, whose onset slides forward
+  within an hour of its fetch) with no event within 24 hours continues the
+  latest open event that has begun, and never opens one, so a long storm, whose onset slides forward
   with each fetch, is one push; an event keeps its first onset and closes
   48 hours after it, not extended
   ([why](decisions/powder-alerts-ride-the-bulletin-run.md)).
