@@ -343,7 +343,7 @@ class TestDailyRead:
         """Each test builds its own read."""
         cache.clear()
 
-    def _swing_day(self) -> MicroRegion:
+    def _swing_day(self, bulletin: Bulletin | None = None) -> MicroRegion:
         """Rate one region up a level since yesterday; return it."""
         today = timezone.localdate()
         place = MicroRegionFactory.create(
@@ -355,7 +355,10 @@ class TestDailyRead:
             max_rating=RegionDayRating.Rating.MODERATE,
         )
         RegionDayRatingFactory.create(
-            region=place, date=today, max_rating=RegionDayRating.Rating.HIGH
+            region=place,
+            date=today,
+            max_rating=RegionDayRating.Rating.HIGH,
+            source_bulletin=bulletin,
         )
         return place
 
@@ -364,9 +367,10 @@ class TestDailyRead:
     @freeze_time("2026-11-22 12:00:00+00:00", tick=True)
     def test_renders_under_the_hero_with_the_chart(self, client: Client) -> None:
         """The read follows the hero: heading, 14-day chart, key, chips, button."""
-        self._swing_day()
-        BulletinFactory.create(
-            source=Bulletin.Source.SLF, target_date=timezone.localdate()
+        self._swing_day(
+            BulletinFactory.create(
+                source=Bulletin.Source.SLF, target_date=timezone.localdate()
+            )
         )
 
         content = client.get("/").content.decode()
@@ -408,6 +412,62 @@ class TestDailyRead:
         assert "Switzerland" in line
         assert 'data-testid="daily-read-snow-notice"' not in card
         assert "since yesterday" not in card
+
+    def test_each_country_opens_on_its_own(self) -> None:
+        """One <details> per country, each with its own chevron and panel."""
+        today = datetime.date(2026, 11, 27)
+        stored = datetime.datetime(2026, 11, 27, 6, 12, tzinfo=datetime.UTC)
+
+        def read_for(code: str, source: str) -> CountryRead:
+            """Return a one-day read for ``code`` rated by ``source``."""
+            return CountryRead(
+                country=code,
+                rated_count=1,
+                peak_level="low",
+                peak_count=1,
+                top_problem=None,
+                top_problem_count=0,
+                region_total=2,
+                history=(DayColumn(date=today, levels=(("low", 1),), new_snow=0),),
+                sources=(source,),
+            )
+
+        read = present_daily_read(
+            DailyRead(
+                day=today,
+                countries=(
+                    read_for("CH", Bulletin.Source.SLF),
+                    read_for("AT", Bulletin.Source.ALBINA),
+                ),
+                providers=(
+                    (Bulletin.Source.SLF, stored),
+                    (Bulletin.Source.ALBINA, stored),
+                ),
+            )
+        )
+
+        html = render_to_string(
+            "public/partials/_daily_read.html",
+            {"daily_read": read, "map_url": "/map/"},
+        )
+
+        groups = html.split("<details")[1:]
+        assert len(groups) == 2
+        for code, name, provider, other in (
+            ("CH", "Switzerland", "SLF", "ALBINA"),
+            ("AT", "Austria", "ALBINA", "SLF"),
+        ):
+            group = next(g for g in groups if f'data-country="{code}"' in g)
+            group = group[: group.index("</details>")]
+            line = group[group.index("<summary") : group.index("</summary>")]
+            assert "M6 9l6 6 6-6" in line  # its own chevron
+            assert f"Show the last 14 days in {name}" in line
+            panel = group[group.index("</summary>") :]
+            assert panel.count('data-testid="daily-read-country"') == 1
+            assert f'<h3 class="text-lg font-semibold text-text-1">{name}</h3>' in panel
+            assert f"{provider} · updated" in panel
+            assert f"{other} · updated" not in panel
+            assert "Open today's map" in panel
 
     def test_the_new_snow_notice_on_a_snowy_day(self) -> None:
         """With new snow today the notice sits above the slim line."""
@@ -477,7 +537,7 @@ class TestDailyRead:
         response = client.get("/?d=2026-01-14")
 
         assert response.status_code == 301
-        assert cache.get(f"daily-read:v2:{timezone.localdate().isoformat()}") is None
+        assert cache.get(f"daily-read:v3:{timezone.localdate().isoformat()}") is None
 
 
 class TestLegacyMapLinksOnRoot:

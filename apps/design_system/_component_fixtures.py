@@ -845,12 +845,23 @@ def _daily_read_variant(
                 top_problem_count=problem_count,
                 region_total=total,
                 history=history,
+                sources=(_FIXTURE_SOURCES.get(code, "SLF"),),
             )
         )
     stored = datetime.datetime.combine(day, datetime.time(6, 12), tzinfo=datetime.UTC)
+    providers = tuple((source, stored) for source in ("SLF", "METEOFRANCE", "ALBINA"))
     return present_daily_read(  # type: ignore[return-value]
-        DailyRead(day=day, countries=tuple(reads), providers=(("SLF", stored),))
+        DailyRead(day=day, countries=tuple(reads), providers=providers)
     )
+
+
+# The provider each fixture country's chip names on its own panel.
+_FIXTURE_SOURCES: dict[str, str] = {
+    "CH": "SLF",
+    "FR": "METEOFRANCE",
+    "AT": "ALBINA",
+    "IT": "ALBINA",
+}
 
 
 _EMPTY: dict[str, int] = {}
