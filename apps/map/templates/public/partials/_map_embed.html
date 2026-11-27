@@ -40,11 +40,10 @@ Context expected from the including template:
 Optional context:
   show_tour_offer     — bool (default False): when True, renders the
                         "?" menu, the walkthroughs and the hidden
-                        #map-tour-offer card, the panels demo that menu
-                        opens. static/js/map_tour_offer.js also lands a
-                        first visit on help mode, once per device, after
-                        the map settles (18 Nov 2026; until then it showed
-                        that card, SNOW-1117).
+                        #map-tour-offer card, "What's the plan?", which
+                        static/js/map_tour_offer.js shows a first visit
+                        once per device, after the map settles, and the
+                        menu's "Where to start" reopens (SNOW-1573).
   terrain_filter_eligible — bool: also renders the hidden
                         #map-slopes-notice card (SNOW-1378), which
                         static/js/map_slopes_notice.js shows once per device
@@ -53,11 +52,11 @@ Optional context:
   map_help_autostart  — bool (default True): when False, #map-help-overlay
                         carries data-map-help-no-autostart and
                         static/js/map_help.js's first-load auto-start is
-                        skipped — the tour then only opens on request: the
-                        "?" roundel, or #map-tour-offer's "Start the tour".
-                        map.html passes False: the offer asks first, after
-                        the map has settled, rather than the tour starting
-                        itself over a map the visitor has not seen yet.
+                        skipped — the tour then only opens on request:
+                        help mode's "Tour", from the "?" menu. map.html
+                        passes False: a first visit is asked what it came
+                        to do, after the map has settled, rather than the
+                        tour starting itself over a map not yet seen.
 {% endcomment %}
 {# SNOW-188: Hidden SVG sprite for country flags shown in the search   #}
 {# result badge. Extracted to a shared include (SNOW-162) so the      #}

@@ -4967,17 +4967,6 @@ html[data-route-drawing] #map-slopes-notice {
     animation: none;
 }
 
-.map-tour-offer-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-text-3);
-    margin: 0 0 4px;
-    /* Clears the "×" (top-right, 28px). */
-    padding-right: 28px;
-}
-
 .map-tour-offer-title {
     font-size: 16px;
     font-weight: 600;
@@ -5062,9 +5051,9 @@ html[data-route-drawing] #map-slopes-notice {
     border-radius: 10px;
 }
 
-/* SNOW-1573: "Just show me the map", the first-visit card's way out. A
-   quiet text button under the rows, a whole-width target; the card has no
-   corner "×" since it (fewer ways to say the same thing). */
+/* SNOW-1573: "Just show me the map", the first-visit card's way out: a
+   quiet text button under the rows, a whole-width target. It replaced the
+   corner "×", which said the same thing a second way. */
 .map-tour-offer-skip {
     display: block;
     width: 100%;

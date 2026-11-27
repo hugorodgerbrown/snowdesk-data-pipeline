@@ -57,7 +57,9 @@
  *     ('snowdesk:resort-guide-ended'). "Plan a tour" leaves the page for
  *     routes:example, whose redirect is a deep link with ?example=1: that
  *     visit waits for 'snowdesk:example-guide-ended' (map_example_guide.js)
- *     rather than settling at once.
+ *     rather than settling at once. A walkthrough wait is capped at
+ *     GUIDE_WAIT_MS, so one that never ends cannot hold the alerts card
+ *     back for good; a "Plan a tour" opened in another tab settles this one.
  *
  * The card:
  *   - Every choice emits 'map.welcome.chosen' with the choice (region,
@@ -100,6 +102,9 @@
   ];
   const RATINGS_WAIT_MS = 6000;
   const SETTLE_MS = 1500;
+  // A walkthrough that never says it ended (one that failed to start, say)
+  // holds the installed app's alerts card back for this long, not for good.
+  const GUIDE_WAIT_MS = 5 * 60 * 1000;
 
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     offer.classList.add('map-tour-offer--no-motion');
@@ -289,6 +294,19 @@
    * Its "Tour" ends help mode and then opens the coachmark tour, so the
    * check waits a tick for that, and then for the tour to close.
    */
+  /**
+   * Settle when a walkthrough says it has ended, or after GUIDE_WAIT_MS.
+   *
+   * @param {string} name The walkthrough's ended event.
+   */
+  const settleWhenEnded = (name) => {
+    const cap = setTimeout(markSettled, GUIDE_WAIT_MS);
+    document.addEventListener(name, () => {
+      clearTimeout(cap);
+      markSettled();
+    }, { once: true });
+  };
+
   const settleAfterTour = () => {
     setTimeout(() => {
       const tour = document.getElementById('map-help-overlay');
@@ -319,6 +337,7 @@
       demo('snowdesk:region-open', { region_id: row.region_id });
       // No help mode on the page: nothing to wait for.
       if (wasLanding && !document.documentElement.hasAttribute('data-map-help-mode')) {
+        document.removeEventListener('snowdesk:map-help-mode-ended', settleAfterTour);
         markSettled();
       }
     });
@@ -328,7 +347,7 @@
       const wasLanding = answer('resort');
       if (wasLanding) {
         if (document.getElementById('map-resort-guide')) {
-          document.addEventListener('snowdesk:resort-guide-ended', markSettled, { once: true });
+          settleWhenEnded('snowdesk:resort-guide-ended');
         } else {
           markSettled();
         }
@@ -336,8 +355,15 @@
       document.dispatchEvent(new CustomEvent('snowdesk:resort-guide-requested'));
     });
   }
-  // A link: the choice is recorded and the navigation goes ahead.
-  if (exampleLink) exampleLink.addEventListener('click', () => answer('example'));
+  // A link: the choice is recorded and the navigation goes ahead. A click
+  // that opens it in another tab leaves this one on the plain map, so this
+  // tab settles; the example's own page settles when its walkthrough ends.
+  if (exampleLink) {
+    exampleLink.addEventListener('click', (e) => {
+      const wasLanding = answer('example');
+      if (wasLanding && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) markSettled();
+    });
+  }
 
   /** "Just show me the map", Escape, or another overlay: the plain map. */
   const close = () => {
@@ -371,7 +397,7 @@
     // example walkthrough, which is not a map overlay: wait for it to go
     // before the installed app's alerts card may open (SNOW-1573).
     if (isExampleArrival() && document.getElementById('map-example-guide')) {
-      document.addEventListener('snowdesk:example-guide-ended', markSettled, { once: true });
+      settleWhenEnded('snowdesk:example-guide-ended');
     } else {
       markSettled();
     }

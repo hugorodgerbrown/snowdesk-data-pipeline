@@ -56,7 +56,8 @@ has a plain way out.
    link with `?example=1`, and that visit waits for
    `snowdesk:example-guide-ended` (Exit, or the finish card closing) rather
    than settling at once, because the example walkthrough is not a map
-   overlay.
+   overlay. A walkthrough wait is capped at five minutes, so a guide that
+   fails to start cannot hold the alerts card back for the whole visit.
 5. **Carried forward from 18 Nov 2026:** the coachmark tour follows the
    screen (the map, then Find, Move and Help) and each ring takes its
    target's own corner radius (`map_help.js` `ringRadius`). The exploded

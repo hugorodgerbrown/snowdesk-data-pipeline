@@ -487,6 +487,32 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
+  it('does not wait for a walkthrough that never ends', async () => {
+    history.replaceState(null, '', '/map/?route_share=abc&example=1');
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-example-guide" hidden></div>');
+    await loadModules();
+    vi.advanceTimersByTime(5 * 60 * 1000 - 1);
+    expect(settled()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(settled()).toBe(true);
+  });
+
+  it('a "Plan a tour" opened in another tab settles this one', async () => {
+    await land();
+    const link = document.getElementById('map-tour-offer-example');
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    expect(settled()).toBe(true);
+  });
+
+  it('a plain "Plan a tour" click leaves settling to the example\'s page', async () => {
+    await land();
+    const link = document.getElementById('map-tour-offer-example');
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.click();
+    expect(settled()).toBe(false);
+  });
+
   it('on the example walkthrough\'s page with no walkthrough, is set at once', async () => {
     history.replaceState(null, '', '/map/?route_share=abc&example=1');
     await loadModules();
