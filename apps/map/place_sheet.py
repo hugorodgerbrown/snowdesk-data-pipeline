@@ -77,7 +77,6 @@ from apps.locations.services.what3words import what3words_map_url
 from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
 from apps.map.your_location import Ground, read_ground
 from apps.public.bulletin_panels import (
-    COUNTRY_NAMES,
     DANGER_PANEL_META,
     PROBLEM_LABELS,
     build_resort_body,
@@ -184,34 +183,6 @@ def _peek_context(region: MicroRegion | None, target_date: date) -> dict[str, An
         "day_rating": day_rating,
         "level_label": level_meta["label"] if level_meta else "",
     }
-
-
-def _detail_line(region: MicroRegion | None, *lead: str) -> str:
-    """Compose the sheet header's one line of detail (SNOW-1524).
-
-    ``"2,410 m · Valais · Switzerland"``: whatever the kind leads with (a
-    resort's other name, a saved pin's height), then where the place is —
-    the region's major region and its country, as the resort page's
-    eyebrow names them (``public.views._resort_eyebrow``). Never the
-    micro-region's own name or its level: those are the region sheet's
-    (Hugo, 21 Oct 2026). Blank parts are dropped.
-
-    Args:
-        region: The region the place sits in, or None outside coverage.
-        *lead: The kind's own parts, in order, before the place.
-
-    Returns:
-        The parts joined with a middle dot, or ``""`` when every part is
-        blank.
-
-    """
-    major = region.subregion.major if region is not None else None
-    parts = [
-        *lead,
-        major.name_en.strip() if major is not None else "",
-        COUNTRY_NAMES.get(major.country.upper(), "") if major is not None else "",
-    ]
-    return " · ".join(part for part in parts if part)
 
 
 def _place_context(
@@ -360,7 +331,6 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
         "another_day": target_date != timezone.localdate(),
         "kind": "resort",
         "name": resort.name,
-        "detail_line": _detail_line(resort.region, resort.name_alt.strip()),
         "signin_url": reverse("accounts:sign_in"),
     }
     response = render(request, "public/partials/_place_sheet_body.html", context)
@@ -429,10 +399,6 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
         {
             "kind": "favourite",
             "name": favourite.name,
-            "detail_line": _detail_line(
-                favourite.region,
-                f"{elevation:,.0f} m" if elevation is not None else "",
-            ),
             "another_day": target_date != timezone.localdate(),
             "favourite": favourite,
             "resort": favourite.resort,
@@ -577,14 +543,6 @@ def location_sheet_partial(request: HttpRequest) -> HttpResponse:
         {
             "kind": "location",
             "name": "",
-            # The title is the ground; the detail line says where it is —
-            # the fix itself outside coverage, unless the title already is.
-            "detail_line": _detail_line(region)
-            or (
-                f"{latitude:.4f}, {longitude:.4f}"
-                if ground.height_m is not None
-                else ""
-            ),
             "ground": ground,
             "in_terrain": _in_problem_terrain(context["bulletin"], ground),
             "fix_lat": latitude,

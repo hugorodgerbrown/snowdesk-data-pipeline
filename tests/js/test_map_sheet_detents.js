@@ -110,9 +110,9 @@ describe('opening', () => {
     summary.getBoundingClientRect = () => /** @type {DOMRect} */ ({ bottom: 768 - 400 + 90 });
     sheet.appendChild(summary);
     controller.open();
-    // jsdom reads no CSS token, so the 80 px fallback (the title row) stands
+    // jsdom reads no CSS token, so the 92 px fallback (the title row) stands
     // for --map-sheet-peek; what the sheet holds no longer moves it.
-    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('80px');
+    expect(sheet.style.getPropertyValue('--sheet-peek-height')).toBe('92px');
   });
 
   it('leaves a sheet with no detents untouched', () => {
@@ -1307,7 +1307,7 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
       const t = twoPanels();
       // The region (or resort) sheet rests at peek, the title row.
       t.cb.open();
-      stubHeight(t.b, 80);
+      stubHeight(t.b, 92);
       expect(window.MapSheet.handOff()).toBe(true);
       t.cb.close();
       const help = document.createElement('div');
@@ -1318,8 +1318,8 @@ describe('one panel, new content (Hugo, 27 Oct 2026)', () => {
       window.MapSheet.takeOver(help);
       const before = observer.takeRecords().map((record) => record.oldValue || '');
       observer.disconnect();
-      // It started at the peek's 80px, then glides to its own 472px.
-      expect(before.some((style) => style.includes('height: 80px'))).toBe(true);
+      // It started at the peek's 92px, then glides to its own 472px.
+      expect(before.some((style) => style.includes('height: 92px'))).toBe(true);
       expect(help.style.animation).toBe('none');
       expect(help.style.height).toBe('472px');
       expect(help.style.transition).toContain('height');

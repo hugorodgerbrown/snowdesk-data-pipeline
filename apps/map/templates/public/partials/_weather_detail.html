@@ -75,7 +75,7 @@ Context:
     {# full-width row, then the high/low, new snow and wind. The block    #}
     {# the reader drags by. Each figure renders only when given.          #}
     <div data-sheet-peek data-sheet-drag>
-        {% include "includes/_weather_masthead.html" with heading=heading location=location day=day in_map=True testid_prefix="weather-detail" only %}
+        {% include "includes/_weather_masthead.html" with heading=heading location=location day=day region_id=place_region.region_id in_map=True testid_prefix="weather-detail" only %}
         {# The day is named by this eyebrow, at its right ("Today", or the #}
         {# date in the info colours), not a "Data from" row (Hugo, 29 Oct #}
         {# 2026) — the same heading the resort sheet's weather carries.     #}

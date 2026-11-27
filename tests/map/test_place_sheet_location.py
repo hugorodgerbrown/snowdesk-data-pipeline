@@ -165,20 +165,12 @@ class TestTitle:
         assert "46.0905, 7.2737" in content
 
 
-def _detail(content: str) -> str:
-    """Return the header's detail line's text, or "" when there is none."""
-    if 'data-testid="place-sheet-detail"' not in content:
-        return ""
-    rest = content.split('data-testid="place-sheet-detail">', 1)[1]
-    return rest.split("</p>", 1)[0].strip()
-
-
 @pytest.mark.django_db
 class TestHeader:
     """SNOW-1524: the header every object sheet draws."""
 
     def test_header_has_the_shared_anatomy(self, client: Client) -> None:
-        """Tile, kind label, the star and × on one row; then title and detail."""
+        """Tile, kind label, flag, the star and × on one row; then the title."""
         client.force_login(UserFactory.create())
         region = MicroRegionFactory.create()
         content = _get(client, region=region).content.decode()
@@ -186,21 +178,22 @@ class TestHeader:
         assert (
             peek.index('data-testid="location-tile"')
             < peek.index('data-testid="sheet-kind"')
+            < peek.index('data-testid="sheet-flag"')
             < peek.index("data-location-star")
             < peek.index('data-action="dismiss"')
             < peek.index('data-testid="location-title"')
-            < peek.index('data-testid="place-sheet-detail"')
         )
-        major = region.subregion.major
-        assert _detail(content) == f"{major.name_en} · Switzerland"
+        # 27 Nov 2026: no line under the title; the flag says the country.
+        assert "place-sheet-detail" not in content
 
-    def test_outside_coverage_the_detail_is_the_fix(self, client: Client) -> None:
-        assert _detail(_get(client).content.decode()) == "46.0905, 7.2737"
+    def test_outside_coverage_there_is_no_flag(self, client: Client) -> None:
+        """No region, no country to name: the kind row ends at its label."""
+        content = _get(client).content.decode()
+        assert 'data-testid="sheet-flag"' not in content
 
     def test_a_coordinate_title_is_not_said_twice(self, client: Client) -> None:
         unknown = Ground(height_m=None, octant=None, slope_band=None, source=None)
         content = _get(client, ground=unknown).content.decode()
-        assert _detail(content) == ""
         assert content.count("46.0905, 7.2737") == 1
 
 

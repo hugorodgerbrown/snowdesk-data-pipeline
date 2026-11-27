@@ -2,7 +2,7 @@
 name: one-sheet-design-on-a-phone
 description: One phone card for every map sheet — shared peek, fitted half, full under the date row, × closes; one object-sheet header; opens at half
 status: current
-last-reviewed: 2026-11-26
+last-reviewed: 2026-11-27
 ---
 
 # One sheet design on a phone
@@ -35,22 +35,25 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
   point's condition symbol, otherwise `includes/_resort_tile.html` with
   the kind's glyph; both tiles' `size="sm"`), the kind label
   (`data-testid="sheet-kind"`), at most one action and then the ×; under
-  it, at the sheet's full width, the name as an `h2` and one line of
-  detail. Until 26 Nov 2026 the name sat in the top row between a 36px
+  it, at the sheet's full width, the name as an `h2`. Until 26 Nov 2026 the name sat in the top row between a 36px
   tile and the controls, where a long SAC route name had about 225px of
   a 400px panel and wrapped to three lines (Hugo: "very squashed up").
   The row is 28px tall (`h-7`; the 44px controls overhang it) so the name
-  still ends inside the 80px peek. The route edit panel takes the same
+  ends inside the peek. On 27 Nov 2026 (Hugo: "more room to breathe at
+  the top … do we need that line?") the name block gained an 8px gap and
+  the peek grew to 92px; the region, resort, place and weather sheets
+  dropped their detail line for a small country flag at the end of the
+  kind row (`includes/_country_flag.html`), and a region no provider rates
+  says so with a "Not forecast" chip beside its name. The route edit panel takes the same
   shape. One action is a bare icon; two or more are one "…" menu
   (`includes/_overflow_menu.html`, design rule 5). So the region's pin and
   download roundels became its menu's Save and Download, beside a Share
   that hands over the region's evergreen page (`share_url`,
   `apps/map/region_sheet.py`; Hugo, 16 Nov 2026: the page that always shows
   the latest bulletin, whatever day the map is on), and the route's
-  "Centre on route" bullseye leads its menu, for every route. The detail
-  line is the region's breadcrumb, a place's whereabouts
-  (`place_sheet._detail_line`), a weather point's condition, a rest
-  zone's kind and canton, or a route's figures. The tile is the object
+  "Centre on route" bullseye leads its menu, for every route. Only two
+  sheets keep a detail line under the name: a rest zone's kind and
+  canton, and a route's figures. The tile is the object
   sheets' own size, not the 22px-in-26px glyph of a roundel panel's
   `_sheet_header.html` (SNOW-1523): a tile says what was tapped, where a
   panel's glyph names the roundel that opened it.
@@ -67,7 +70,7 @@ sheets (resort, pin, region, weather, rest zone, the route rail):
 - **One height rule** (Hugo, 15 Nov 2026: "The mechanic for displaying a
   sheet should be shared between every sheet, past, present, and future").
   Every detent sheet, card or object sheet, rests at the same heights:
-  **peek** is one height for all (`--map-sheet-peek`, 80px: the grab
+  **peek** is one height for all (`--map-sheet-peek`, 92px: the grab
   handle and the title row, nothing more); **half** fits
   the content up to half the screen and is offered only when the content
   is taller than that; **full** fits the content up to `--map-sheet-room`,

@@ -337,7 +337,8 @@ class TestCard:
         self, client: Client, resort_location: Location
     ) -> None:
         """SNOW-1524: the symbol as the tile, the kind label and the × on one
-        row; then the name and the day's condition as the one detail line.
+        row; then the name. 27 Nov 2026: the condition line under the name went
+        (the symbol shows it, its alt text says it).
         """
         html = client.get(
             _card_url(resort_location), {"date": TODAY.isoformat()}
@@ -347,15 +348,17 @@ class TestCard:
             < html.index('data-testid="sheet-kind"')
             < html.index('data-action="dismiss"')
             < html.index('data-testid="weather-detail-heading"')
-            < html.index('data-testid="weather-detail-condition"')
         )
+        assert 'data-testid="weather-detail-condition"' not in html
         icon = re.search(r'<img\b[^>]*data-testid="weather-detail-icon"[^>]*>', html)
         assert icon is not None
-        alt = re.search(r'alt="([^"]+)"', icon.group(0))
-        assert alt is not None
-        start = html.index('data-testid="weather-detail-condition"')
-        line = html[start : html.index("</p>", start)]
-        assert alt.group(1) in line
+        assert re.search(r'alt="([^"]+)"', icon.group(0)) is not None
+        # The resort's region names the country, by its flag on the kind row.
+        assert (
+            html.index('data-testid="sheet-kind"')
+            < html.index('data-testid="sheet-flag"')
+            < html.index('data-action="dismiss"')
+        )
 
     def test_a_day_with_no_reading_keeps_a_tile(
         self, client: Client, resort_location: Location

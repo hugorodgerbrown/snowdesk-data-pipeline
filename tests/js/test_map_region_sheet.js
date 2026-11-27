@@ -64,6 +64,8 @@ document.body.innerHTML = `
   </template>
   <template id="region-sheet-peek-template"><div data-sheet-peek>
     <span class="danger-tile" data-level="no_rating" data-region-sheet-slot="rating">–</span>
+    <svg data-region-sheet-flag="ch" hidden></svg>
+    <svg data-region-sheet-flag="fr" hidden></svg>
     <h2 data-region-sheet-slot="name"></h2>
     ${MENU('disabled aria-disabled="true"')}
   </div></template>
@@ -726,6 +728,16 @@ describe('during playback', () => {
     announceState(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('/partials/region-sheet/ch-4115/?d=2026-01-20');
+  });
+
+  it("shows the flag the region id's prefix names, and only that one (27 Nov 2026)", () => {
+    announceState(true);
+    select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
+    const shown = [...sheet.querySelectorAll('[data-region-sheet-flag]')]
+      .filter((flag) => !flag.hasAttribute('hidden'))
+      .map((flag) => flag.getAttribute('data-region-sheet-flag'));
+    expect(shown).toEqual(['ch']);
+    announceState(false);
   });
 
   it('opens on the peek during playback, with no request, and loads when it stops', async () => {

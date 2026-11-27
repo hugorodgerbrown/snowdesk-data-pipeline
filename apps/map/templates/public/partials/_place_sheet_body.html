@@ -11,9 +11,10 @@ detents, ordered so that each detent shows the next part of it:
 
   1. PEEK (``data-sheet-peek``) — the header ROW: the round pin tile
      (``includes/_resort_tile.html``, a place's shape in search; the square
-     danger tile is a region's), the kind line, the place's name, one line
-     of detail (``detail_line``: where it is, SNOW-1524), the actions and
-     the ×.
+     danger tile is a region's), the kind line with the country's flag,
+     the actions and the × on one row, then the place's name beneath it.
+     The line of whereabouts under the name (SNOW-1524) went on 27 Nov
+     2026; the flag says the country.
      The day is not in the peek: a resort's dated eyebrows name it
      ("Avalanche bulletin • SLF … Today", includes/_dated_eyebrow.html), a
      saved pin's weather line and bulletin link already did, and the
@@ -70,10 +71,6 @@ read as a second date control), no sign-up prompt or curation hint where
 Context:
   kind            — "resort", "favourite" or "location".
   name            — the place's name; "" for an unnamed pin.
-  detail_line     — the header's one line of detail (SNOW-1524;
-                    ``place_sheet._detail_line``): a resort's other name, a
-                    saved pin's height, then the major region and country;
-                    or "".
   region          — MicroRegion or None.
   day_rating      — RegionDayRating for target_date, or None.
   level_label     — the danger level's name, or "".
@@ -137,8 +134,9 @@ Context:
             {% else %}
                 {% include "includes/_resort_tile.html" with kind=kind size="sm" only %}
             {% endif %}
-            <div class="min-w-0 flex-1">
-                {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026). #}
+            <div class="flex min-w-0 flex-1 items-center gap-2">
+                {# The kind of place, above its name, on every map panel (Hugo, 25 Oct 2026), #}
+                {# then the country's flag (27 Nov 2026).                                     #}
                 {% if kind == "resort" %}
                     {% translate "Ski resort" as place_kind %}
                 {% elif kind == "location" %}
@@ -147,6 +145,9 @@ Context:
                     {% translate "Saved place" as place_kind %}
                 {% endif %}
                 {% include "includes/_eyebrow.html" with tag="p" text=place_kind data_testid="sheet-kind" class_extra="truncate" only %}
+                {% if region %}
+                    {% include "includes/_country_flag.html" with region_id=region.region_id only %}
+                {% endif %}
             </div>
             {% if kind == "resort" %}
                 {# The star and its sign-in link are glass roundels, the shape  #}
@@ -238,7 +239,7 @@ Context:
                 {% include "includes/_icon_close.html" only %}
             </button>
         </div>
-        <div class="mt-0.5 min-w-0">
+        <div class="mt-2 min-w-0">
             {% if kind == "location" %}
                 {# The ground is the title: height · aspect · slope band. #}
                 <h2
@@ -285,10 +286,6 @@ Context:
                     aria-label="{{ rename_label }}"
                     class="-mx-1.5 w-full min-w-0 rounded-pill border border-accent bg-card px-1.5 py-0.5 text-lg font-semibold text-text-1 focus:outline-none"
                 >
-            {% endif %}
-            {# The header's one detail line (SNOW-1524): where the place is. #}
-            {% if detail_line %}
-                <p class="truncate text-sm text-text-2" data-testid="place-sheet-detail">{{ detail_line }}</p>
             {% endif %}
         </div>
         {# SNOW-1422: Terrain's one row for the day, in the peek so a phone #}

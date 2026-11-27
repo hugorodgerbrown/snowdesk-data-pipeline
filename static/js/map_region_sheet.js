@@ -196,6 +196,12 @@
       name.textContent = regionName || regionId || '';
       name.setAttribute('title', regionName || regionId || '');
     }
+    // The country's flag (27 Nov 2026): the template carries all four,
+    // hidden; the region id's prefix ("CH-4115") names the one to show.
+    const country = String(regionId || '').slice(0, 2).toLowerCase();
+    row.querySelectorAll('[data-region-sheet-flag]').forEach((flag) => {
+      flag.toggleAttribute('hidden', flag.getAttribute('data-region-sheet-flag') !== country);
+    });
   };
 
   /**
