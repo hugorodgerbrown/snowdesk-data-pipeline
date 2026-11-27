@@ -210,7 +210,7 @@ def _places(account: Account, rows: list[BulletinAlert]) -> list[PlaceAlert]:
 
 def _copy(
     account: Account, rows: list[BulletinAlert]
-) -> tuple[dict[str, str], AlertMessage]:
+) -> tuple[dict[str, str | int], AlertMessage]:
     """Write today's push and email copy for a message.
 
     Both come from one ``alert_message`` over the account's places now
@@ -424,7 +424,7 @@ class Command(RegisteredCommand):
         self,
         account: Account,
         last: BulletinAlert,
-        push: dict[str, str],
+        push: dict[str, str | int],
         message: AlertMessage,
         channel: str | None,
         commit: bool,
@@ -482,7 +482,7 @@ class Command(RegisteredCommand):
     def _push(
         self,
         devices: list[Any],
-        payload: dict[str, str],
+        payload: dict[str, str | int],
         delivery: Delivery,
         verbosity: int,
     ) -> tuple[int, int, int]:

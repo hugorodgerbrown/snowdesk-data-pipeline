@@ -266,7 +266,7 @@ class TestPushMessage:
         assert mixed.url == "/today/"
 
     def test_as_push(self) -> None:
-        """The payload adds the lead and the instant, all strings."""
+        """The payload adds the lead, the instant and the level."""
         msg = alert_message([place(None, state(), releases=(SLF_17,))], TODAY)
         assert msg.as_push() == {
             "title": "Saturday's avalanche bulletin",
@@ -274,10 +274,42 @@ class TestPushMessage:
             "url": "/today/",
             "body_lead": "Verbier · SLF",
             "issued_at": at(17).isoformat(),
+            "level": 3,
         }
 
+    def test_level_is_the_highest_across_places_and_regions(self) -> None:
+        """A multi-region place's highest region outranks a single place.
+
+        SNOW-1576: the level the icon is coloured by is the highest of every
+        row the email gives, so a trip crossing a High region reports 4 even
+        though the place's own change is Moderate.
+        """
+        trip = replace(
+            place(None, state("moderate"), label="Haute Route"),
+            regions=(
+                RegionAlert("Verbier", summarise_change(None, state("moderate"))),
+                RegionAlert("Arolla", summarise_change(None, state("high"))),
+            ),
+        )
+        msg = alert_message(
+            [trip, place(None, state("considerable"), label="Zinal")], TODAY
+        )
+        assert msg.level == 4
+        assert msg.as_push()["level"] == 4
+        single = alert_message(
+            [place(None, state("low")), place(None, state("very_high"), label="B")],
+            TODAY,
+        )
+        assert single.level == 5
+
+    def test_unrated_alert_carries_no_level(self) -> None:
+        """With no rated place the level is 0 and the payload omits it."""
+        msg = alert_message([place(None, state(""), releases=(SLF_17,))], TODAY)
+        assert msg.level == 0
+        assert "level" not in msg.as_push()
+
     def test_as_push_without_a_time(self) -> None:
-        """With no time named, the payload is the title, body and link."""
+        """With no time named, the payload is the title, body, link and level."""
         msg = alert_message(
             [
                 place(None, state(), label="A", releases=(SLF_17,)),
@@ -285,7 +317,7 @@ class TestPushMessage:
             ],
             TODAY,
         )
-        assert set(msg.as_push()) == {"title", "body", "url"}
+        assert set(msg.as_push()) == {"title", "body", "url", "level"}
 
     def test_empty_raises(self) -> None:
         """No places is a programming error."""
