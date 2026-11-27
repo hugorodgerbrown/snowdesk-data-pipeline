@@ -81,7 +81,25 @@ class TestStates:
         html = render(_STRIP_FORECAST_ONLY)
         assert totals(html) == "No snowfall figures yet"
         assert html.count('data-testid="snow-strip-bar"') == 3
-        assert "bg-chart-snow/50" in html
+        assert "bg-accent/40" in html
+
+
+class TestBarColour:
+    """Solid bars for the days that have passed, a lighter tint for those ahead."""
+
+    def test_past_and_today_are_solid(self) -> None:
+        """A snowy week draws solid accent bars, and none lighter."""
+        html = render(_STRIP_SNOWY)
+        bars = re.findall(r'class="([^"]*)"[^>]*data-testid="snow-strip-bar"', html)
+        assert bars
+        solid = [c for c in bars if "bg-accent " in c + " " and "bg-accent/40" not in c]
+        assert solid
+
+    def test_days_ahead_are_lighter(self) -> None:
+        """Forecast-only: every bar is the lighter tint."""
+        html = render(_STRIP_FORECAST_ONLY)
+        bars = re.findall(r'class="([^"]*)"[^>]*data-testid="snow-strip-bar"', html)
+        assert bars and all("bg-accent/40" in c for c in bars)
 
 
 class TestMarkup:

@@ -11,7 +11,9 @@ lays them out. Heights are inline percentages on one fixed scale (30 cm
 fills a bar), as in includes/_day_strips.html, so two cards compare at a
 glance. A bar of 30 cm or more is full and carries a "+"; a day under 1 cm
 draws only its baseline; a day we hold no figure for is an empty slot on a
-dotted baseline, never zero. Days ahead are a lighter --color-chart-snow.
+dotted baseline, never zero. Bars are solid --color-accent, so they read
+as clearly as the danger tile on a white card; days ahead, still to come,
+are a lighter tint of it (accent at 40%).
 
 Past days are the forecast made on the day (SNOW-1337), so they are
 labelled "forecast" until station readings arrive (SNOW-1372).
@@ -74,7 +76,7 @@ Context:
                 <div class="relative flex h-12 w-full items-end justify-center {% if day.is_gap %}border-b-2 border-dotted border-border-strong{% else %}border-b border-border-strong{% endif %}">
                     {% if day.has_bar %}
                         <div
-                            class="w-3/5 rounded-t-sm {% if day.kind == 'ahead' %}bg-chart-snow/50{% else %}bg-chart-snow{% endif %}"
+                            class="w-3/5 rounded-t-sm {% if day.kind == 'ahead' %}bg-accent/40{% else %}bg-accent{% endif %}"
                             style="height: {{ day.height }}"
                             data-testid="snow-strip-bar"
                         >
