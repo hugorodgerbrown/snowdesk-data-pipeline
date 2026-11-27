@@ -1,0 +1,119 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_snow_strip.html — a place's last week of snowfall, on
+every Today card (SNOW-1574).
+
+One column per day from seven days before today to three days after it,
+today marked, then two totals: the snow in the 48 hours up to now and the
+snow over the seven days before today. Every figure and every height comes
+from apps.weather.services.snow_strip.build_snow_strip; this partial only
+lays them out. Heights are inline percentages on one fixed scale (30 cm
+fills a bar), as in includes/_day_strips.html, so two cards compare at a
+glance. A bar of 30 cm or more is full and carries a "+"; a day under 1 cm
+draws only its baseline; a day we hold no figure for is an empty slot on a
+dotted baseline, never zero. Days ahead are a lighter --color-chart-snow.
+
+Past days are the forecast made on the day (SNOW-1337), so they are
+labelled "forecast" until station readings arrive (SNOW-1372).
+
+Eleven columns of two-letter weekdays fit a 360 px phone (about 23 px
+each), so a phone shows every day. The columns are aria-hidden; a
+visually hidden list reads each day out.
+
+Context:
+  strip — a SnowStrip: days (each date, cm, cm_label, kind, height, capped,
+          weekday, is_gap, has_bar), total_48h_label, total_7d_label,
+          past_known, past_days, state (snowy | no_snow | partial | no_data).
+{% endcomment %}
+<section
+    class="mt-3 border-t border-border pt-3"
+    data-testid="snow-strip"
+    data-state="{{ strip.state }}"
+>
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 class="font-mono text-meta uppercase tracking-widest text-text-3">
+            {% trans "Snowfall" %}
+        </h3>
+        <p class="text-sm text-text-2" data-testid="snow-strip-totals">
+            {% if strip.state == "no_data" %}
+                {% trans "No snowfall figures yet" %}
+            {% elif strip.state == "no_snow" %}
+                {% trans "No new snow this week" %}
+            {% else %}
+                {% if strip.total_48h_label %}
+                    <span class="font-semibold text-text-1" data-testid="snow-strip-48h">
+                        {% if strip.total_48h_label == "0" %}
+                            {% trans "0 cm last 48 h" %}
+                        {% else %}
+                            {% blocktrans with cm=strip.total_48h_label %}+{{ cm }} cm last 48 h{% endblocktrans %}
+                        {% endif %}
+                    </span>
+                    ·
+                {% endif %}
+                <span data-testid="snow-strip-7d">
+                    {% if strip.state == "partial" %}
+                        {% blocktrans with cm=strip.total_7d_label known=strip.past_known days=strip.past_days %}{{ cm }} cm over {{ known }} of the last {{ days }} days{% endblocktrans %}
+                    {% else %}
+                        {% blocktrans with cm=strip.total_7d_label %}{{ cm }} cm last 7 days{% endblocktrans %}
+                    {% endif %}
+                </span>
+            {% endif %}
+        </p>
+    </div>
+    <ol class="mt-2 grid grid-cols-11 gap-0.5 pt-3" aria-hidden="true">
+        {% for day in strip.days %}
+            <li
+                class="flex min-w-0 flex-col items-center rounded-sm {% if day.kind == 'today' %}bg-tag{% endif %}"
+                data-testid="snow-strip-day"
+                data-kind="{{ day.kind }}"
+                {% if day.is_gap %}data-gap{% endif %}
+                {% if day.capped %}data-capped{% endif %}
+            >
+                <div class="relative flex h-12 w-full items-end justify-center {% if day.is_gap %}border-b-2 border-dotted border-border-strong{% else %}border-b border-border-strong{% endif %}">
+                    {% if day.has_bar %}
+                        <div
+                            class="w-3/5 rounded-t-sm {% if day.kind == 'ahead' %}bg-chart-snow/50{% else %}bg-chart-snow{% endif %}"
+                            style="height: {{ day.height }}"
+                            data-testid="snow-strip-bar"
+                        >
+                        </div>
+                        {% if day.capped %}
+                            <span
+                                class="absolute -top-3 font-mono text-meta leading-none text-accent"
+                                data-testid="snow-strip-capped"
+                            >+</span>
+                        {% endif %}
+                    {% endif %}
+                </div>
+                <span
+                    class="py-0.5 font-mono text-meta {% if day.kind == 'today' %}font-semibold text-text-1{% else %}text-text-3{% endif %}"
+                >{{ day.weekday }}</span>
+            </li>
+        {% endfor %}
+    </ol>
+    <p class="mt-1 grid grid-cols-11 gap-0.5 font-mono text-meta text-text-3" aria-hidden="true">
+        <span
+            class="col-span-7 border-t border-border pt-0.5 text-center"
+            data-testid="snow-strip-forecast"
+        >{% trans "forecast" %}</span>
+    </p>
+    <ol class="sr-only">
+        {% for day in strip.days %}
+            <li>
+                {{ day.date|date:"l j F" }}:
+                {% if day.is_gap %}
+                    {% trans "no figure" %}
+                {% elif day.capped %}
+                    {% blocktrans with cm=day.cm_label %}{{ cm }} cm, off the scale{% endblocktrans %}
+                {% else %}
+                    {% blocktrans with cm=day.cm_label %}{{ cm }} cm{% endblocktrans %}
+                {% endif %}
+                {% if day.kind == "past" %}
+                    ({% trans "forecast" %})
+                {% elif day.kind == "today" %}
+                    ({% trans "today" %})
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ol>
+</section>
