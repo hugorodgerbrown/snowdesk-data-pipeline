@@ -3056,6 +3056,9 @@
 
   // Removes the map's subscription to the open route's cursor.
   let unsubscribeRouteCursor = null;
+  // SNOW-1579: what the panel was last opened on, as bindRouteCursor was
+  // handed it — a route's uuid or token, or the trip or tour slot — or null.
+  let boundRouteIdentity = null;
   // SNOW-1019: the open route the map follows the cursor of — its uuid,
   // the cursor, its parsed slope record and legs, its geometry's
   // coordinates (SNOW-1053: the segments' paths follow them), and each
@@ -3237,12 +3240,17 @@
    * `{tour: true}`, like a trip: it is the one tour the map is drawing.
    * Binding anything else stops drawing that tour.
    *
+   * SNOW-1579: the identity is kept (`boundRouteIdentity`), so the trip a
+   * reader viewed on the map can tell when another route has taken its
+   * place in the panel (`tripStillSelected`).
+   *
    * @param {{uuid?: ?string, token?: ?string, trip?: boolean, tour?: boolean}} identity
    *   The opened route's uuid, a pending share's token, or the trip or tour
    *   slot.
    * @returns {void}
    */
   const bindRouteCursor = (identity) => {
+    boundRouteIdentity = identity;
     if (unsubscribeRouteCursor) unsubscribeRouteCursor();
     unsubscribeRouteCursor = null;
     selectRoute(identity);
@@ -4255,7 +4263,7 @@
     const container = map.getContainer ? map.getContainer() : null;
     const canvas = container ? container.getBoundingClientRect() : null;
     if (canvas && canvas.height > 0 && canvas.width > 0) {
-      // A trip arrival's banner covers the foot (showTripRoute).
+      // An overlay covering the map's foot.
       if (bottom > 0) reserveFitEdge(padding, 'bottom', 'top', bottom, canvas.height);
       reserveMapChrome(padding, canvas);
       // paddingClearingRail reserves the panel to its very edge, which put
@@ -4317,8 +4325,8 @@
 
   /**
    * Honour a ``/?trip=<uuid>`` or ``/?trip_share=<token>`` arrival
-   * (SNOW-828): fetch the trip's route, draw it, frame it, and say which
-   * trip it is.
+   * (SNOW-828): fetch the trip's route, draw it, frame it and open its
+   * panel, on the trip's day (SNOW-1579).
    *
    * The way OUT of a trip page's 320px canvas. For a recipient that
    * canvas is the ONLY place the route is ever rendered, so every
@@ -4331,7 +4339,11 @@
    * written to the session, and a reload of the bare ``/`` shows no trip.
    * A route share persists because it is an offer awaiting a decision
    * with nowhere else to live; a trip has a durable page of its own, and
-   * the banner this reveals is a link straight back to it.
+   * the panel this opens names it and leads back to it.
+   *
+   * SNOW-1579: ONE SHEET. The arrival opens the trip's panel as a Trips row
+   * in Saved does (window.pwaTripOpener); the arrival banner SNOW-828 drew
+   * over the map's foot is gone, since the panel already names the trip.
    *
    * With ``&observe=1`` (SNOW-1570, the trip page's Add observation) the
    * trip opens with its panel and the panel's Add observation starts.
@@ -4388,38 +4400,262 @@
     await showTripRoute(url);
   };
 
-  // The trip page the arrival banner's CTA leads to. Bound once, read at
-  // click time, so the button always leads to the trip drawn now.
-  let tripPageUrl = null;
-  let tripBannerBound = false;
   // Bumped by every showTripRoute; see the guard at its top.
   let tripShowGeneration = 0;
 
+  // ==== SNOW-1579: the trip a reader is viewing, and its day ====
+  //
+  // "View on the map" shows a trip on its own day: the date row moves to
+  // it (a day with no data included, in the date row's usual no-data
+  // state), and losing the trip's selection moves it back.
+  //
+  // `openTrip` is the trip on the panel now, or null: `savedUuid` names
+  // the viewer's own route saved from it (SNOW-1568), which the map
+  // selects in the routes overlay instead of drawing the trip's line.
+  let openTrip = null;
+  // The day the map showed before the FIRST trip was opened: `date` is its
+  // `?d=`, or null when the address bar named no day (a bare URL, today).
+  // A second trip opened over the first keeps this record, so closing
+  // returns to the day before either.
+  let tripDayRecord = null;
+  // True while showTripRoute swaps one trip for the next: the close of the
+  // first trip's panel is not the reader leaving the trip.
+  let tripReplacing = false;
+  // The routes-overlay load a saved-route trip is waiting on, or null:
+  // `listener` is bound to the map's `sourcedata`; `fallback` draws the
+  // trip's own line when the load fails.
+  let tripSavedRouteWait = null;
+  // The boot handler's openers, set once they exist (it declares them):
+  // `trip` opens the trip's panel (activateTripRoute), `route` selects a
+  // routes-overlay Feature and frames it (activateRoute).
+  let tripSheetOpeners = null;
+
   /**
-   * Draw one trip's route and frame it, then name it — in the trip's
-   * banner on an arrival, in its panel from Saved.
+   * Move the date row through the scrubber's `snowdesk:scrub-to`.
+   *
+   * @param {string} dateKey `YYYY-MM-DD`.
+   * @param {{silent?: boolean, clear?: boolean}} [options] As the listener
+   *   in map_scrubber.js takes them.
+   * @returns {void}
+   */
+  const scrubTo = (dateKey, options = {}) => {
+    document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', {
+      detail: { date: dateKey, ...options },
+    }));
+  };
+
+  /**
+   * Whether the panel still shows the trip being viewed: its own line, or
+   * the saved route selected for it.
+   *
+   * @returns {boolean}
+   */
+  const tripStillSelected = () => {
+    const identity = boundRouteIdentity;
+    if (!openTrip || !identity) return false;
+    if (openTrip.savedUuid) {
+      return identity.trip !== true && identity.tour !== true
+        && identity.uuid === openTrip.savedUuid;
+    }
+    return identity.trip === true;
+  };
+
+  /**
+   * Stop waiting for the routes overlay a saved-route trip asked for.
+   *
+   * @returns {?function(): void} The wait's fallback, or null when nothing
+   *   was waiting.
+   */
+  const dropTripSavedRouteWait = () => {
+    const wait = tripSavedRouteWait;
+    if (!wait) return null;
+    tripSavedRouteWait = null;
+    map.off('sourcedata', wait.listener);
+    return wait.fallback;
+  };
+
+  /**
+   * The routes overlay failed to load: draw the waiting trip's own line.
+   *
+   * Called by the routes load's failure branch (`_loadOverlay`), beside
+   * the route-share deep link's release, because no `sourcedata` will
+   * ever come.
+   *
+   * @returns {void}
+   */
+  const releaseTripSavedRouteWait = () => {
+    const fallback = dropTripSavedRouteWait();
+    if (fallback) fallback();
+  };
+
+  /**
+   * Put the map back on the day it showed before the first trip.
+   *
+   * A day chosen before (`?d=`) is committed as any pick is. A bare
+   * address bar meant today: today is committed silently and `?d=` is
+   * removed, so a reload is bare again (`clear`).
+   *
+   * @returns {void}
+   */
+  const restoreTripDay = () => {
+    const record = tripDayRecord;
+    tripDayRecord = null;
+    if (!record) return;
+    if (record.date) {
+      scrubTo(record.date);
+      return;
+    }
+    const today = readTodayDateParam();
+    if (today) scrubTo(today, { clear: true });
+  };
+
+  /**
+   * The reader has left the trip (SNOW-1579): its panel closed, or another
+   * route or object took its place.
+   *
+   * An unsaved trip's line comes off the map, with the collection a
+   * basemap swap would draw it again from. A saved route stays drawn: it
+   * is the reader's own, in the routes overlay. Either way the date row
+   * goes back to the day before the first trip.
+   *
+   * @returns {void}
+   */
+  const clearTripRoute = () => {
+    if (!openTrip) return;
+    const saved = !!openTrip.savedUuid;
+    openTrip = null;
+    dropTripSavedRouteWait();
+    if (!saved) {
+      removeTripRouteLayers();
+      tripRouteGeojsonCache = null;
+      tripRouteFetchUrl = null;
+    }
+    restoreTripDay();
+  };
+
+  // Losing the trip's selection, whichever way it happens.
+  //
+  //   - THE PANEL CLOSED: its ×, Escape, a tap on the map — the panel
+  //     going from open to closed. Not the panel's Add observation, which
+  //     closes it for the placing and opens it again on the way back
+  //     (route_rail.js `returning`, then `snowdesk:trip-panel-return` →
+  //     refreshTripRoute); and not a second close of a panel already
+  //     closed, which is how the round trip stays whole.
+  //   - ANOTHER ROUTE OR OBJECT REPLACED IT in the one object sheet. The
+  //     panel announces this from inside its open, before the map has
+  //     bound the new route (bindRouteCursor), so it is judged a microtask
+  //     later, against what was bound.
+  let tripRailWasOpen = false;
+  document.addEventListener('snowdesk:route-rail-changed', (event) => {
+    const rail = window.pwaRouteRail;
+    const isOpen = !!(rail && rail.isOpen());
+    const wasOpen = tripRailWasOpen;
+    tripRailWasOpen = isOpen;
+    if (!openTrip || tripReplacing) return;
+    if (!isOpen) {
+      if (!wasOpen || (event && event.detail && event.detail.returning)) return;
+      clearTripRoute();
+      return;
+    }
+    queueMicrotask(() => {
+      if (!openTrip || tripReplacing || !rail.isOpen()) return;
+      if (!tripStillSelected()) clearTripRoute();
+    });
+  });
+
+  /**
+   * Draw the trip's own line and open its panel, framed as a route is.
+   *
+   * @param {Object} collection The trips endpoint's FeatureCollection.
+   * @param {Object} route Its route Feature.
+   * @param {string} url Where it was read from (refreshTripRoute).
+   * @returns {void}
+   */
+  const drawTripLine = (collection, route, url) => {
+    if (openTrip) openTrip.savedUuid = null;
+    installTripRouteLayers(collection);
+    tripRouteFetchUrl = url;
+    // Opened first: the fit measures the panel it has to clear.
+    if (tripSheetOpeners) tripSheetOpeners.trip();
+    frameRouteLine(parseRouteProperty(route.properties.bounds));
+  };
+
+  /**
+   * Select the viewer's own route saved from the trip, as a tap on it in
+   * the routes overlay would, and frame it as an arrival is.
+   *
+   * The overlay is switched on if it is off (`showPanelOverlay`, as the
+   * route-share arrival does), and the selection waits for its first load
+   * when the route is not in the cache yet. A route the overlay does not
+   * hold, or an overlay that cannot load, falls back to the trip's line.
+   *
+   * @param {string} uuid The saved route's uuid.
+   * @param {number} generation showTripRoute's, so a later trip wins.
+   * @param {function(): void} fallback Draws the trip's own line.
+   * @returns {void}
+   */
+  const selectSavedTripRoute = (uuid, generation, fallback) => {
+    const find = () => ((routesGeojsonCache && routesGeojsonCache.features) || []).find(
+      (f) => f && f.properties && f.properties.uuid === uuid,
+    ) || null;
+    const select = () => {
+      if (generation !== tripShowGeneration || !openTrip) return;
+      const feature = find();
+      if (!feature || !tripSheetOpeners) {
+        fallback();
+        return;
+      }
+      tripSheetOpeners.route(feature);
+    };
+    if (!overlayState.routes) showPanelOverlay('routes');
+    if (find() || overlayLoaded.routes) {
+      select();
+      return;
+    }
+    const listener = (e) => {
+      if (e.sourceId !== 'routes' || !map.isSourceLoaded('routes')) return;
+      dropTripSavedRouteWait();
+      select();
+    };
+    tripSavedRouteWait = {
+      listener,
+      fallback: () => {
+        if (generation === tripShowGeneration && openTrip) fallback();
+      },
+    };
+    map.on('sourcedata', listener);
+  };
+
+  /**
+   * Show one trip on the map, on its day, with its panel open.
    *
    * The arrival's whole effect (openTripDeepLink), and what a Trips row in
    * Saved asks for through window.pwaTripOpener, with no page load. A trip
    * already drawn is taken off first, so the map shows one trip at a time.
    *
-   * FROM SAVED THE TRIP'S PANEL OPENS (Hugo, 2026-11-25): the panel a tap
-   * on the line opens (``options.openPanel``, map.js's activateTripRoute),
-   * with its menu, its Trip notes and Open the trip. Not the banner as
-   * well: one object sheet at a time (interaction principle 7), and the
-   * panel already names the trip and leads to its page.
+   * THE TRIP'S PANEL OPENS (Hugo, 2026-11-25): the panel a tap on the line
+   * opens (map.js's activateTripRoute), with its menu, its Trip notes and
+   * Open the trip. One object sheet at a time (interaction principle 7).
+   *
+   * DRAWN LIKE A SELECTED ROUTE (SNOW-1579). With no saved route the line
+   * is the trip's own layers, lit as a selection (selectRoute via
+   * activateTripRoute). With the viewer's own saved route
+   * (`saved_route_uuid`) the map selects that route in the routes overlay
+   * instead and draws no trip layers.
+   *
+   * ON THE TRIP'S DAY (SNOW-1579). `trip_date` is committed to the date
+   * row silently, so it is not written to `?d=`, whether or not the map
+   * has data for it. The first trip opened records the day before it
+   * (`tripDayRecord`), which losing the trip restores.
    *
    * FRAMED AS A ROUTE IS (frameRouteLine): clear of the search pill, the
-   * map's controls and the open panel, and on an arrival of the banner
-   * too. It was a bare 40px fit, which drew a line's ends under the search
-   * pill and the banner.
+   * map's controls and the open panel.
    *
    * @param {string} url The trip's geojson endpoint.
-   * @param {{openPanel?: ?function(): void}} [options]
    * @returns {Promise<boolean>} False when the trip could not be read;
    *   true when it was drawn, or when a later request superseded it.
    */
-  const showTripRoute = async (url, options = {}) => {
+  const showTripRoute = async (url) => {
     // Only the latest request may draw: on a slow connection an earlier
     // trip's answer (a second pick from Saved, or a ?trip= arrival still
     // loading) must not land over the one picked last.
@@ -4440,56 +4676,33 @@
       (f) => f && f.properties && f.properties.kind === 'route',
     );
     if (!route) return false;
+    const props = route.properties;
+    const savedUuid = props.saved_route_uuid ? String(props.saved_route_uuid) : null;
 
-    // Another trip's panel would be about the line just taken down.
-    if (routeCursorTarget && routeCursorTarget.trip) window.pwaRouteRail?.close?.();
-    removeTripRouteLayers();
-    installTripRouteLayers(collection);
-    tripRouteFetchUrl = url;
-
-    const banner = document.getElementById('trip-arrival-banner');
-    const bounds = parseRouteProperty(route.properties.bounds);
-    if (options.openPanel) {
-      if (banner) banner.classList.add('hidden');
-      // Opened first: the fit measures the panel it has to clear.
-      options.openPanel();
-      frameRouteLine(bounds);
-      return true;
-    }
-
-    // Say which trip this is. Without this the arrival is an unexplained
-    // line: the trip is in no panel and has no popup, by choice.
-    const title = document.getElementById('trip-arrival-banner-title');
-    const back = document.getElementById('trip-arrival-back');
-    if (banner && title) {
-      // textContent, never innerHTML: the name is organiser-authored.
-      title.textContent = route.properties.name || '';
-      tripPageUrl = route.properties.page_url || null;
-      if (back && !tripBannerBound) {
-        tripBannerBound = true;
-        back.addEventListener('click', () => {
-          if (tripPageUrl) location.href = tripPageUrl;
-        });
+    tripReplacing = true;
+    try {
+      // Another trip's panel would be about the line just taken down.
+      const rail = window.pwaRouteRail;
+      if (rail && rail.isOpen && rail.isOpen()
+        && ((routeCursorTarget && routeCursorTarget.trip) || tripStillSelected())) {
+        rail.close();
       }
-      if (back) back.hidden = !tripPageUrl;
-      banner.classList.remove('hidden');
+      dropTripSavedRouteWait();
+      removeTripRouteLayers();
+      tripRouteGeojsonCache = null;
+      tripRouteFetchUrl = null;
+      if (!tripDayRecord) tripDayRecord = { date: readUrlDateParam() };
+      openTrip = { savedUuid: savedUuid };
+      if (typeof props.trip_date === 'string' && DATE_KEY_RE.test(props.trip_date)) {
+        scrubTo(props.trip_date, { silent: true });
+      }
+      const drawLine = () => drawTripLine(collection, route, url);
+      if (savedUuid && ROUTES_ELIGIBLE) selectSavedTripRoute(savedUuid, generation, drawLine);
+      else drawLine();
+    } finally {
+      tripReplacing = false;
     }
-    frameRouteLine(bounds, { bottom: tripBannerReach(banner) });
     return true;
-  };
-
-  /**
-   * How far the trip banner reaches up from the map's foot, px, or 0.
-   *
-   * @param {?HTMLElement} banner
-   * @returns {number}
-   */
-  const tripBannerReach = (banner) => {
-    const container = map && map.getContainer ? map.getContainer() : null;
-    if (!banner || banner.classList.contains('hidden') || !container) return 0;
-    const box = banner.getBoundingClientRect();
-    if (!(box.height > 0)) return 0;
-    return Math.max(0, container.getBoundingClientRect().bottom - box.top);
   };
 
   // SNOW-1290: the "On the ground" layer. A field report is a pin in its
@@ -7343,6 +7556,9 @@
           // here rather than leaving it to run on every source event for the
           // rest of the session.
           dropRouteShareSourceDataListener();
+          // SNOW-1579: and a trip waiting on its saved route draws its own
+          // line instead.
+          releaseTripSavedRouteWait();
           return;
         } else {
           installRoutesLayer(cached);
@@ -11926,6 +12142,14 @@
     // stripped and as a route opened from Saved leaves it: a trip on the
     // map is transient. Published here, with the arrival, because the
     // style has to be ready for the source it adds.
+    //
+    // SNOW-1579: showTripRoute opens the trip's panel itself, or selects
+    // the viewer's saved route, through these two, which are declared in
+    // this handler while it is declared at IIFE level.
+    tripSheetOpeners = Object.freeze({
+      trip: activateTripRoute,
+      route: (feature) => activateRoute(feature, { frame: true }),
+    });
     window.pwaTripOpener = Object.freeze({
       /**
        * @param {string} uuid The trip's uuid.
@@ -11937,7 +12161,7 @@
         const url = link ? core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES) : null;
         if (!url) return Promise.resolve(false);
         // Its panel, as a tap on its line opens it.
-        return showTripRoute(url, { openPanel: activateTripRoute });
+        return showTripRoute(url);
       },
     });
 

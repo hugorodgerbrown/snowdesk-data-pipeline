@@ -102,19 +102,6 @@ in addition to the shared map assets.
     {# keep taking part in the body's flex column exactly as before, and     #}
     {# custom properties still inherit through it.                           #}
     <div class="map-surface-light contents">
-        {# SNOW-828: the trip-arrival banner. Revealed by map.js when the page   #}
-        {# is opened on ?trip= or ?trip_share= and the route has been drawn —    #}
-        {# it names WHICH trip the line belongs to (the title is written at      #}
-        {# runtime from the geojson's own properties, which is what body_id and  #}
-        {# title_id are the hooks for) and offers the way back to the page the   #}
-        {# reader came from. Without it the arrival is an unexplained magenta    #}
-        {# line, since the trip is drawn transiently and appears in no panel.    #}
-        {# Bottom-centre rather than top: the two locate banners (now in       #}
-        {# _map_embed.html) are answers to a locate tap and this is not, so    #}
-        {# they are not mutually exclusive and must not share a slot.          #}
-        {% trans "Showing this trip's route." as trip_arrival_body %}
-        {% trans "Back to the trip" as trip_arrival_cta %}
-        {% include "includes/_overlay_banner.html" with variant="floating" id="trip-arrival-banner" title=" " title_id="trip-arrival-banner-title" body=trip_arrival_body body_id="trip-arrival-banner-body" cta_id="trip-arrival-back" cta_label=trip_arrival_cta aria_live="polite" dismissible=True %}
         {# SNOW-1117: show_tour_offer renders the hidden #map-tour-offer card, #}
         {# and map_help_autostart=False stops the tour starting by itself: on  #}
         {# this page it opens from the offer's "Start the tour" or the "?"     #}

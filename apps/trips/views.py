@@ -781,8 +781,8 @@ def _trip_route_collection(
     exists to remove.
 
     ``name`` and ``page_url`` ride on the route Feature because the map's
-    arrival banner names the trip and links back to it, and the map must
-    not have to make a second request to find out what it is drawing.
+    trip panel names the trip and links back to it, and the map must not
+    have to make a second request to find out what it is drawing.
     ``page_url`` is passed in rather than reversed here: the two callers
     address the trip differently (uuid for a participant, token for a
     link-holder) and a link-holder must never be handed the uuid.

@@ -19,11 +19,20 @@
  * SNOW-1562: an edited tour's answered Feature replaces the drawn line and
  * reopens the panel on it.
  *
+ * SNOW-1579: viewing a trip moves the date row to its day
+ * (`snowdesk:scrub-to` with `trip_date`, silently), a day before the data
+ * included; the first trip records the day before it, which losing the
+ * trip restores — its panel closing, or another route taking it — but not
+ * the Add observation round trip, nor a day picked while it is open. The
+ * viewer's own saved route is selected in the routes overlay in place of
+ * the trip's line, waiting for the overlay's load when it is not cached,
+ * and stays drawn on close. A route tapped on the map moves no day.
+ *
  * Booting map.js in jsdom follows tests/js/test_map_route_leg_layers.js's
  * pattern — see its header.
  */
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import '../../static/js/map_overlay_exclusivity.js';
@@ -50,6 +59,7 @@ const TRIP_FC = {
         distance_m: 1100,
         ascent_m: 600,
         descent_m: 200,
+        trip_date: '2026-03-13',
         slope: { points: [[7.0, 46.0], [7.0, 46.005], [7.0, 46.01]], angles: [12, 34] },
         legs: [
           { i: 1, from: 0, to: 0, climbing: true, point_from: 0, point_to: 1 },
@@ -71,6 +81,10 @@ let queryAnswer = () => [];
 let projectLngLat = () => ({ x: 0, y: 0 });
 let mapStub;
 let rail;
+// SNOW-1579: every `snowdesk:scrub-to` the map dispatched, in order.
+const scrubs = [];
+// What the routes overlay's endpoint answers.
+let routesAnswer = EMPTY_FC;
 
 /**
  * MapLibre stub that records what map.js builds.
@@ -196,6 +210,8 @@ beforeAll(async () => {
          data-resorts-geojson-url="/api/resorts.geojson"
          data-community-reports-url="/api/community-reports.geojson"
          data-trip-route-url-template="/trips/__UUID__/route.geojson"
+         data-routes-url="/api/routes.geojson"
+         data-routes-eligible="true"
          data-default-basemap-key="openfreemap_liberty"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
@@ -213,9 +229,14 @@ beforeAll(async () => {
     'fetch',
     vi.fn((url) => Promise.resolve({
       ok: true,
-      json: () => Promise.resolve(String(url).includes('/trips/') ? TRIP_FC : EMPTY_FC),
+      json: () => Promise.resolve(
+        String(url).includes('/trips/')
+          ? TRIP_FC
+          : String(url).includes('/api/routes.geojson') ? routesAnswer : EMPTY_FC,
+      ),
     })),
   );
+  document.addEventListener('snowdesk:scrub-to', (e) => { scrubs.push(e.detail); });
 
   mapStub = stubMapLibre();
 
@@ -236,6 +257,11 @@ beforeAll(async () => {
   // The arrival fetches without being awaited; let it settle.
   await new Promise((resolve) => setTimeout(resolve, 0));
   await new Promise((resolve) => setTimeout(resolve, 0));
+  // Today, as the server renders it on the date row (readTodayDateParam).
+  // Added after the boot: the scrubber itself is not under test here.
+  document.body.insertAdjacentHTML(
+    'beforeend', '<div id="season-scrubber" data-today="2026-11-28"></div>',
+  );
 });
 
 describe('the trip an arrival draws', () => {
@@ -258,6 +284,15 @@ describe('the trip an arrival draws', () => {
     expect(box).toEqual([[7.0, 46.0], [7.0, 46.01]]);
     expect(opts.duration).toBe(400);
     expect(opts.padding.top).toBeGreaterThanOrEqual(60);
+  });
+
+  it("moves the date row to the trip's day, silently (SNOW-1579)", () => {
+    expect(scrubs[0]).toEqual({ date: '2026-03-13', silent: true });
+  });
+
+  it("opens the trip's panel, as Saved › Trips does, with no banner (SNOW-1579)", () => {
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(document.getElementById('trip-arrival-banner')).toBeNull();
   });
 
   it('stays out of the routes overlay', () => {
@@ -349,16 +384,11 @@ describe('an edited tour (SNOW-1562)', () => {
 describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
   const OTHER = '7539ca52-2138-4119-87d3-2ba5d1a7f677';
 
-  it('draws and frames the trip and opens its panel, with no banner or page load', async () => {
+  it('draws and frames the trip and opens its panel, with no page load', async () => {
     mapStub.getStyle = () => ({
       layers: [...layers.keys()].map((id) => ({ id })),
       sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
     });
-    document.body.insertAdjacentHTML('beforeend', `
-      <div id="trip-arrival-banner">
-        <p id="trip-arrival-banner-title"></p>
-        <button id="trip-arrival-back">Back to the trip</button>
-      </div>`);
     const other = {
       ...TRIP_FC,
       features: [
@@ -369,6 +399,7 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
             name: 'Dawn patrol',
             page_url: `/trips/${OTHER}/`,
             bounds: [7.1, 46.1, 7.2, 46.2],
+            trip_date: '2026-02-14',
           },
         },
         TRIP_FC.features[1],
@@ -394,8 +425,8 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     expect(box).toEqual([[7.1, 46.1], [7.2, 46.2]]);
     expect(opts.duration).toBe(400);
     expect(opts.padding.top).toBeGreaterThanOrEqual(60);
-    // One object sheet at a time: the panel, not the banner too.
-    expect(document.getElementById('trip-arrival-banner').classList.contains('hidden')).toBe(true);
+    // SNOW-1579: on its own day, not written to the address bar.
+    expect(scrubs.at(-1)).toEqual({ date: '2026-02-14', silent: true });
     expect(location.pathname + location.search).toBe(path);
   });
 
@@ -429,6 +460,238 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     const names = sources.get('trip-route').data.features.map((f) => f.properties.name);
     expect(names).toEqual(['Fast B']);
     expect(rail.last().feature.properties.name).toBe('Fast B');
+  });
+});
+
+/**
+ * A copy of the trip's collection with its route Feature's properties
+ * changed.
+ *
+ * @param {object} properties Merged over the route's.
+ * @returns {object}
+ */
+function tripWith(properties) {
+  return {
+    ...TRIP_FC,
+    features: [
+      {
+        ...TRIP_FC.features[0],
+        properties: { ...TRIP_FC.features[0].properties, ...properties },
+      },
+      TRIP_FC.features[1],
+    ],
+  };
+}
+
+/** Let promises and microtasks settle. */
+async function settle() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Open a trip through window.pwaTripOpener, answering its read with `fc`.
+ *
+ * @param {string} uuid
+ * @param {object} fc
+ * @returns {Promise<boolean>}
+ */
+async function openTrip(uuid, fc) {
+  fetch.mockImplementationOnce(() => Promise.resolve({ ok: true, json: () => Promise.resolve(fc) }));
+  const drawn = await window.pwaTripOpener.open(uuid);
+  await settle();
+  return drawn;
+}
+
+const TRIP_A = '11111111-1111-4111-8111-111111111111';
+const TRIP_B = '22222222-2222-4222-8222-222222222222';
+const SAVED = '33333333-3333-4333-8333-333333333333';
+
+/** The routes overlay's answer, holding the route saved from a trip. */
+const ROUTES_FC = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: [[7.3, 46.3, 1500], [7.3, 46.31, 1900]] },
+      properties: {
+        uuid: SAVED,
+        name: 'Saved from Saturday',
+        bounds: [7.3, 46.3, 7.3, 46.31],
+        distance_m: 1100,
+        ascent_m: 400,
+        descent_m: 0,
+      },
+    },
+  ],
+};
+
+describe("the trip's day (SNOW-1579)", () => {
+  it('closing the panel takes the line off and puts a bare URL back on today', async () => {
+    rail.state.open = true;
+    scrubs.length = 0;
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    // The boot's ?trip= arrival named no day, so the day before it is today.
+    expect(scrubs).toEqual([{ date: '2026-11-28', clear: true }]);
+    expect(sources.has('trip-route')).toBe(false);
+    expect(layers.has('trip-route-meeting')).toBe(false);
+  });
+
+  it("a second trip keeps the first trip's prior day, a day before the data included", async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    scrubs.length = 0;
+
+    await openTrip(TRIP_A, tripWith({ name: 'A' }));
+    // Before any data the map holds: the date row still moves to it.
+    await openTrip(TRIP_B, tripWith({ name: 'B', trip_date: '2019-01-05' }));
+
+    expect(scrubs).toEqual([
+      { date: '2026-03-13', silent: true },
+      { date: '2019-01-05', silent: true },
+    ]);
+    expect(rail.last().feature.properties.name).toBe('B');
+    expect(rail.state.open).toBe(true);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    // The day before A, chosen, so committed as any pick is.
+    expect(scrubs.at(-1)).toEqual({ date: '2026-02-01' });
+    expect(sources.has('trip-route')).toBe(false);
+  });
+
+  it('picking a day while it is open keeps it open; closing still restores the first day', async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    await openTrip(TRIP_A, tripWith({ name: 'A' }));
+    scrubs.length = 0;
+
+    // A pick from the date row: the calendar's dispatch, then the
+    // scrubber's commit announcing it and writing ?d=.
+    document.dispatchEvent(new CustomEvent('snowdesk:scrub-to', { detail: { date: '2026-03-20' } }));
+    history.replaceState(null, '', '/map/?d=2026-03-20');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+      detail: { date: '2026-03-20', source: 'scrubber' },
+    }));
+    await settle();
+
+    expect(rail.state.open).toBe(true);
+    expect(sources.has('trip-route')).toBe(true);
+    expect(scrubs).toEqual([{ date: '2026-03-20' }]);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(scrubs.at(-1)).toEqual({ date: '2026-02-01' });
+  });
+
+  it('the Add observation round trip neither restores nor clears', async () => {
+    history.replaceState(null, '', '/map/');
+    await openTrip(TRIP_A, tripWith({ name: 'A' }));
+    scrubs.length = 0;
+    rail.reset();
+    rail.state.open = true;
+
+    // route_rail.js's addObservation closes the panel for the placing…
+    window.pwaRouteRail.close({ returning: true });
+    await settle();
+    expect(sources.has('trip-route')).toBe(true);
+    // …and its way back asks for the trip again, read afresh.
+    document.dispatchEvent(new CustomEvent('snowdesk:trip-panel-return', { detail: { trip: TRIP_A } }));
+    await settle();
+
+    expect(scrubs).toEqual([]);
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(sources.has('trip-route')).toBe(true);
+
+    window.pwaRouteRail.close();
+    await settle();
+    expect(scrubs).toEqual([{ date: '2026-11-28', clear: true }]);
+  });
+});
+
+describe('a trip with a saved route (SNOW-1579)', () => {
+  it('waits for the routes overlay it switches on, then selects the route', async () => {
+    routesAnswer = ROUTES_FC;
+    history.replaceState(null, '', '/map/');
+    rail.reset();
+    scrubs.length = 0;
+
+    await openTrip(TRIP_A, tripWith({ saved_route_uuid: SAVED }));
+
+    // The overlay was off and is loading: nothing is selected yet, and no
+    // trip line is drawn in its place.
+    expect(fetch).toHaveBeenCalledWith('/api/routes.geojson');
+    expect(sources.has('routes')).toBe(true);
+    expect(rail.last()).toBeNull();
+    expect(sources.has('trip-route')).toBe(false);
+    expect(scrubs).toEqual([{ date: '2026-03-13', silent: true }]);
+
+    for (const handler of mapStub.handlers.sourcedata || []) handler({ sourceId: 'routes' });
+    await settle();
+
+    expect(rail.last().feature.properties.uuid).toBe(SAVED);
+    expect(sources.has('trip-route')).toBe(false);
+  });
+
+  it('selects a cached route at once, and leaves it drawn on close', async () => {
+    window.pwaRouteRail.close();
+    await settle();
+    rail.reset();
+    scrubs.length = 0;
+
+    await openTrip(TRIP_B, tripWith({ name: 'B', saved_route_uuid: SAVED }));
+
+    expect(rail.last().feature.properties.uuid).toBe(SAVED);
+    expect(sources.has('trip-route')).toBe(false);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(sources.has('routes')).toBe(true);
+    expect(layers.has('routes-line')).toBe(true);
+    expect(scrubs.at(-1)).toEqual({ date: '2026-11-28', clear: true });
+  });
+});
+
+describe('another route taking the trip\'s place (SNOW-1579)', () => {
+  it("takes an unsaved trip's line off and restores the day, without a close", async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    await openTrip(TRIP_A, tripWith({ name: 'A' }));
+    expect(sources.has('trip-route')).toBe(true);
+    scrubs.length = 0;
+
+    tapLayer('routes-line', { uuid: SAVED });
+    await settle();
+
+    expect(rail.state.open).toBe(true);
+    expect(rail.last().feature.properties.uuid).toBe(SAVED);
+    expect(sources.has('trip-route')).toBe(false);
+    expect(scrubs).toEqual([{ date: '2026-02-01' }]);
+  });
+
+  it('a route tapped on the map moves no day', async () => {
+    window.pwaRouteRail.close();
+    await settle();
+    scrubs.length = 0;
+
+    tapLayer('routes-line', { uuid: SAVED });
+    await settle();
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(rail.last().feature.properties.uuid).toBe(SAVED);
+    expect(scrubs).toEqual([]);
+  });
+
+  afterAll(() => {
+    // The suites below boot the bundle again, and the scrubber's own
+    // markup is not this file's to build.
+    document.getElementById('season-scrubber')?.remove();
+    routesAnswer = EMPTY_FC;
+    history.replaceState(null, '', '/map/');
   });
 });
 
@@ -498,7 +761,8 @@ describe('an Add observation arrival the opener cannot draw (SNOW-1570)', () => 
     expect(calls).toHaveLength(2);
     expect(sources.get('trip-route').data.features[0].properties.name).toBe('Saturday tour');
     expect(addObservation).not.toHaveBeenCalled();
-    expect(rail.last()).toBeNull();
+    // SNOW-1579: the plain arrival opens the trip's panel too.
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
     expect(location.search).toBe('');
   });
 });
