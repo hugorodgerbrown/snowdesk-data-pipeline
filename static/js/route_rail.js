@@ -204,7 +204,8 @@
  *   open(feature, {claim?})
  *                  — fill and show the rail for one route feature;
  *                    `claim` is a pending share's Save control
- *   close()        — hide it and drop its cursor
+ *   close()        — hide it and drop its cursor; `{returning: true}`
+ *                    marks a close the panel comes back from (SNOW-1579)
  *   isOpen()       — whether it is showing
  *   addObservation()
  *                  — the open trip's Add observation; false when no trip
@@ -684,8 +685,9 @@
     if (rail.hidden || !uuid || !reports || typeof reports.openForm !== 'function') return false;
     var frame = current.bounds;
     // The panel gives the map to the placing step; it is opened again on
-    // the way back, read afresh.
-    close();
+    // the way back, read afresh. `returning`, so the map keeps the trip
+    // and its day meanwhile (SNOW-1579).
+    close({ returning: true });
     // Deferred past the click, as the Trip notes sheet's is, so the
     // click-outside close every sheet has does not take it.
     setTimeout(function () {
@@ -963,8 +965,15 @@
    * listening, so the map (map.js's bindRouteCursor) clears its dot. That
    * covers the rail's own ×, Escape and backdrop closes, none of which the
    * map sees.
+   *
+   * SNOW-1579: `{returning: true}` is a close the panel comes back from —
+   * its Add observation — announced as such, so the map keeps the trip
+   * and its day rather than treating the close as the reader leaving.
+   *
+   * @param {{returning?: boolean}} [options]
    */
-  function close() {
+  function close(options) {
+    var returning = !!options && options.returning === true;
     cancelEdit();
     currentFeature = null;
     if (cursor) cursor.setIndex(null);
@@ -984,7 +993,7 @@
     if (detents) detents.reset();
     rail.removeAttribute('data-route-terrain-open');
     resetTerrain();
-    announceRailChanged();
+    announceRailChanged(returning ? { returning: true } : null);
   }
 
   // ---- the phone sheet (SNOW-1099) ---------------------------------------
@@ -1258,9 +1267,14 @@
   /**
    * Tell the leader line (route_leader.js) the rail opened, closed or was
    * refilled, so it follows the new cursor or clears (SNOW-1019).
+   *
+   * @param {?{returning: boolean}} [detail] SNOW-1579: a close the panel
+   *   comes back from (`close({returning: true})`); null otherwise.
    */
-  function announceRailChanged() {
-    document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed', { detail: null }));
+  function announceRailChanged(detail) {
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:route-rail-changed', { detail: detail || null }),
+    );
   }
 
   /**

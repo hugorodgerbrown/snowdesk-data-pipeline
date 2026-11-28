@@ -81,6 +81,15 @@
   // — leaves ``?d=<tomorrow>`` in the address bar over a map showing today.
   // Nothing afterwards looked at the date again.
   let pendingBootDate = null;
+  // SNOW-1579: set once a ``scrub-to`` commits a day, so the deferred boot
+  // commit of ``?d=`` (below) cannot land after it and move the map off a
+  // trip's day.
+  let bootCommitSuperseded = false;
+  // SNOW-1579: the day a ``scrub-to`` committed before the season's ratings
+  // arrived. ``commitDate`` cannot repaint it then (no ``ratingsCache``),
+  // so it is painted once the map and the ratings are both ready. Any later
+  // commit clears it: the day it named is no longer the one shown.
+  let pendingScrubRepaint = null;
 
   /**
    * A ceiling date key as milliseconds, never earlier than today.
@@ -239,6 +248,7 @@
     // ``pendingBootDate``). Without this, a merge landing a second after
     // someone scrubbed would yank the map back to the URL's date.
     if (!opts.silent) pendingBootDate = null;
+    pendingScrubRepaint = null;
     const pct = dateKeyToPct(dateKey);
     thumb.style.left = pct + '%';
     scrubber.setAttribute('aria-valuenow', String(Math.round(pct)));
@@ -403,6 +413,9 @@
     thumb.style.left = bootPct + '%';
     scrubber.setAttribute('aria-valuenow', String(Math.round(bootPct)));
     Promise.all([MAP_READY_PROMISE, getSeasonRatings().catch(() => null)]).then(() => {
+      // SNOW-1579: a day asked for since boot (a trip opened while the
+      // ratings were loading) wins over the address bar's ``?d=``.
+      if (bootCommitSuperseded) return;
       // SNOW-927, phase two. ``latestSelectableMs`` is now derived from the
       // payload, so this is the real answer to the question phase one had to
       // guess at. A day past it was never reachable — fall back to today, the
@@ -516,10 +529,34 @@
   // `dateKeyToPct` clamps to [0, 100] — and map_scrubber_reveal.js hides
   // the scrubber for it. The ribbon and the choropleth report the same
   // thing: no ratings.
+  //
+  // SNOW-1579: two optional flags, for the map showing a trip on its day.
+  // ``silent`` commits the day without writing ``?d=`` — the trip's day is
+  // the trip's, not a day the reader chose to keep. ``clear`` is silent too
+  // and takes ``?d=`` off the address bar (``clearUrlDateParam``), keeping
+  // the mode and the view: closing the trip puts a bare URL back on today.
+  // Either still retires a held boot ``?d=`` (``pendingBootDate``), which a
+  // plain silent commit leaves: this is a day asked for after boot, and a
+  // country merge landing later must not move the map off it.
   document.addEventListener('snowdesk:scrub-to', (e) => {
-    const dateKey = e.detail && e.detail.date;
+    const detail = e.detail || {};
+    const dateKey = detail.date;
     if (!dateKey) return;
-    commitDate(dateKey);
+    const quiet = detail.silent === true || detail.clear === true;
+    if (quiet) pendingBootDate = null;
+    bootCommitSuperseded = true;
+    commitDate(dateKey, { silent: quiet });
+    if (detail.clear === true) clearUrlDateParam();
+    if (!ratingsCache) {
+      // A trip opened while the ratings load: the date row names its day
+      // now, and the danger colours follow once they can be painted.
+      pendingScrubRepaint = dateKey;
+      Promise.all([MAP_READY_PROMISE, getSeasonRatings().catch(() => null)]).then(() => {
+        if (pendingScrubRepaint !== dateKey || !ratingsCache) return;
+        pendingScrubRepaint = null;
+        repaintRegionsForDate(dateKey, ratingsCache);
+      });
+    }
   });
 
   // ---- SNOW-236: Re-derive effective today on country ratings load ----

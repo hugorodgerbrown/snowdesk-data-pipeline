@@ -32,17 +32,24 @@ export function installRouteRailStub() {
   const element = document.createElement('section');
   element.id = 'route-rail-stub';
   window.pwaRouteRail = {
+    // Announced as the real rail announces it (route_rail.js
+    // `announceRailChanged`), on an open as on a close, so what map.js
+    // does when another route takes the panel (SNOW-1579) runs here too.
     open(feature, options) {
       state.open = true;
       state.calls.push({ feature, options: options || {} });
+      document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed', { detail: null }));
       return true;
     },
-    // Announced as the real rail announces it (route_rail.js
-    // `announceRailChanged`), so what map.js does on a close — putting
-    // every route back at full strength (2026-11-26) — runs here too.
-    close() {
+    // So what map.js does on a close — putting every route back at full
+    // strength (2026-11-26), and leaving a viewed trip (SNOW-1579) — runs
+    // here too. `{returning: true}` is the Add observation's close.
+    close(options) {
       state.open = false;
-      document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed', { detail: null }));
+      const returning = !!options && options.returning === true;
+      document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed', {
+        detail: returning ? { returning: true } : null,
+      }));
     },
     isOpen: () => state.open,
     cursor: () => state.cursor,

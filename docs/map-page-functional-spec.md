@@ -1092,13 +1092,27 @@ the map (Hugo, 2026-11-25): in one tap Saved closes, the trip's line is
 drawn, and the trip's panel opens: the one a tap on the line opens, with
 its menu and its Trip notes. The line is framed as a route's is, clear of
 the search pill and the panel. There is no page load, the address bar
-stays on the map, and the trip banner does not show as well (one object
-sheet at a time). A trip already drawn gives way to it, so the map shows
-one trip at a time. The panel's menu has **Open the trip**, under Zoom to
+stays on the map, and no banner shows as well (one object sheet at a
+time). A trip already drawn gives way to it, so the map shows
+one trip at a time.
+**On the trip's day** (SNOW-1579): viewing a trip moves the date row to
+the trip's day, without writing it to `?d=`, so the danger, weather and
+other dated layers are that day's; a day older than the map's data shows
+the date row's usual no-data state. The panel shows the line and its
+profile with no times (no Time line, no stop marks): those are on the
+trip's page. When the viewer saved a route from the trip, the map selects
+that route in the routes overlay instead of drawing the trip's line.
+Closing the panel, or opening another route or object in its place,
+takes an unsaved trip's line off, leaves a saved route drawn, and puts
+the date row back on the day it showed before the first trip (a bare
+address bar stays bare). A day picked while the panel is open keeps it
+open. A route tapped on the map or opened from Saved › Routes leaves the
+date row alone. The panel's menu has **Open the trip**, under Zoom to
 route, for anyone on the trip: the way to the trip's page. View on the map
 is a real link to `/map/?trip=<uuid>`, so a middle-click or a new tab is
-an ordinary arrival, which shows the banner with **Back to the trip** and
-is framed the same way, clear of the banner too. A trip that cannot be
+an ordinary arrival, which opens the same panel, framed the same way
+(SNOW-1579 retired the arrival's banner, which named the trip and led
+back to its page: the panel does both). A trip that cannot be
 read says so in a toast (`static/js/trips_panel.js`,
 `window.pwaTripOpener` in `static/js/map.js`). The trip page's **Add
 observation** is `/map/?trip=<uuid>&observe=1`: the map opens the trip

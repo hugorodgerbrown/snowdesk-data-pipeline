@@ -12,6 +12,8 @@
  * height) and the route cursor moves to the segment holding the stop's
  * coordinate — and a tap on an ordinary point puts the terrain card back.
  * A route with no times draws no marks. The terrain readout shows no time.
+ * A trip viewed on the map carries no timing (SNOW-1579), so its panel
+ * shows neither the Time line nor a stop mark.
  *
  * The markup is the hooks of templates/includes/_route_rail.html,
  * _route_profile.html, _route_time_line.html and _route_point_card.html.
@@ -202,6 +204,33 @@ describe('the Time line', () => {
     window.pwaRouteRail.open(feature({ timing_summary: undefined, duration_s: null }));
     expect(timeLine.hidden).toBe(true);
     expect(timeValue.textContent).toBe('');
+  });
+});
+
+describe('a trip viewed on the map (SNOW-1579)', () => {
+  it('has no Time line and no stop marks: its Feature carries no timing', () => {
+    // A recorded route's times showed first, so this is a change, not a
+    // panel that never had any.
+    window.pwaRouteRail.open(feature());
+    const { timing_summary: _timing, duration_s: _duration, uuid: _uuid, provenance: _p, ...rest } =
+      feature().properties;
+    window.pwaRouteRail.open({
+      ...feature(),
+      // What apps/trips/views.py `_tour_properties` sends since SNOW-1579.
+      properties: {
+        ...rest,
+        kind: 'route',
+        trip_kind: 'tour',
+        trip_label: 'Trip · Fri 13 Mar',
+        trip_date: '2026-03-13',
+        lift_ranges: [],
+      },
+    });
+
+    expect(eyebrow.textContent).toBe('Trip · Fri 13 Mar');
+    expect(timeLine.hidden).toBe(true);
+    expect(timeValue.textContent).toBe('');
+    expect(rail.querySelectorAll('[data-route-profile-stop]')).toHaveLength(0);
   });
 });
 
