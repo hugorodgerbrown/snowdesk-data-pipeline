@@ -1631,9 +1631,15 @@ describe("a recorded trip's card actions (SNOW-1568)", () => {
         '<ul data-upload-tour="p-1"><li><span data-row-notice>Added to Mont Fort.</span></li></ul>' +
         '<div data-tour-actions><a href="/map/?trip=p-1">Open trip</a></div>',
     });
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
 
     submitAction('add-to');
     await settleUpload();
+    document.removeEventListener('snowdesk:routes-changed', changed);
+
+    // The upload's trip is gone, so the routes feed is read again (SNOW-1568).
+    expect(changed).toHaveBeenCalled();
 
     const [, init] = globalThis.fetch.mock.calls[0];
     expect(init.body.get('source')).toBe('t-1');

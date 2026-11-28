@@ -887,6 +887,10 @@
       .then(function (answer) {
         if (answer.ok && uploadedTour(answer.body)) {
           showTourCard(answer.body, 'route-tour-confirmation-template');
+          // Add to deleted the upload's trip and moved any route saved from
+          // it onto the joined trip, so a cached "Skied on" would open a
+          // trip that is gone; the routes feed is read again, as after Save.
+          announceRoutesChanged({});
           return;
         }
         const parsed = parseAnswer(answer.body);
