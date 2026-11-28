@@ -216,10 +216,14 @@ class TestTheRailShipsWithTheMap:
         assert figures in " ".join(row.split())
         # SNOW-1568: a route's row carries no time; a trip's sheet keeps it.
         assert "2h51m" not in row
-        assert strings["meta-duration"] % {
-            "figures": figures,
-            "duration": strings["meta-hm"] % {"hours": "2", "minutes": "51"},
-        } == f"{figures} · 2h51m"
+        assert (
+            strings["meta-duration"]
+            % {
+                "figures": figures,
+                "duration": strings["meta-hm"] % {"hours": "2", "minutes": "51"},
+            }
+            == f"{figures} · 2h51m"
+        )
 
     def test_the_endpoints_are_templated_on_the_uuid(self, client: Client) -> None:
         """The script addresses whichever route is open by substitution."""
@@ -899,9 +903,7 @@ class TestTheTimeLineAndTheEyebrow:
         estimate = " ".join(strings["time-planned"].split()) % {"estimate": "5h30m"}
         assert estimate in _text(planned)
 
-    def test_the_list_s_row_carries_no_time(
-        self, client: Client
-    ) -> None:
+    def test_the_list_s_row_carries_no_time(self, client: Client) -> None:
         """SNOW-1568: the routes list's row drops its duration too."""
         user = UserFactory.create()
         route = RouteFactory.create(
@@ -926,9 +928,7 @@ class TestTheTimeLineAndTheEyebrow:
         )
         plain = render_to_string("includes/_route_rail.html", context)
 
-        assert re.search(
-            r'id="route-rail-eyebrow"[^>]*>\s*Route · SAC\s*<', named
-        )
+        assert re.search(r'id="route-rail-eyebrow"[^>]*>\s*Route · SAC\s*<', named)
         assert re.search(r'id="route-rail-eyebrow"[^>]*>\s*Route\s*<', plain)
 
 

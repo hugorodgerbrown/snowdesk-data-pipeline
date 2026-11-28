@@ -2,7 +2,7 @@
 name: refresh-staging-from-production
 description: bin/sync-staging-data — wholesale pg COPY reset of staging from production; run by hand; pull_production_data tops up
 status: current
-last-reviewed: 2026-10-23
+last-reviewed: 2026-11-28
 ---
 
 # Runbook — refresh staging's data from production
@@ -49,7 +49,8 @@ Six of the "not copied" tables — `favourites.Favourite`,
 `bulletins.BulletinShare` and `BulletinShareClick` — are **cleared on staging
 and left empty**, because they reference the copied tables (a trip's meeting
 point is minted from user input like a favourite's pin — SNOW-819). Staging's
-user accounts, passkeys and routes survive untouched.
+user accounts, passkeys and routes survive; a route saved from a trip loses
+its link to the cleared trip (`skied_on_trip`, released first — SNOW-1568).
 
 **No user data crosses the boundary.** That is what makes the job safe to
 run unattended with no anonymisation step, and it matters more here than in

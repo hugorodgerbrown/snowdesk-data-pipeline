@@ -38,6 +38,10 @@ SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "sync-staging-data"
 # Nullable, so the script releases it rather than truncating through it.
 NULLED_REFERENCE = ("regions_microregion", "centroid_location_id")
 
+# SNOW-1568. A surviving route's link to a cleared trip, released the same
+# way and never restored.
+RELEASED_LINK = ("routes_route", "skied_on_trip_id")
+
 
 def _bash_array(name: str) -> list[str]:
     """Return the entries of a bash array literal in the script.
@@ -90,7 +94,8 @@ def test_truncate_list_is_the_complete_closure(declared: set[str]) -> None:
         f"{source}.{column} -> {target}"
         for target in declared
         for source, column, _ in inbound.get(target, [])
-        if source not in declared and (source, column) != NULLED_REFERENCE
+        if source not in declared
+        and (source, column) not in {NULLED_REFERENCE, RELEASED_LINK}
     ]
 
     assert not unlisted, (
@@ -198,3 +203,15 @@ def test_no_user_table_is_loaded() -> None:
     }
 
     assert not forbidden & set(_bash_array("LOAD_ORDER"))
+
+
+def test_the_released_link_is_still_nullable_and_released() -> None:
+    """A surviving route's trip link can be, and is, nulled first (SNOW-1568)."""
+    table, column = RELEASED_LINK
+    model = next(m for m in apps.get_models() if m._meta.db_table == table)
+    field = next(f for f in model._meta.concrete_fields if str(f.column) == column)
+
+    assert field.null
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert "SET skied_on_trip_id = NULL" in script
+    assert "UPDATE routes_route" in script

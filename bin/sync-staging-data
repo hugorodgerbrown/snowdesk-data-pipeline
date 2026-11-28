@@ -202,11 +202,17 @@ if [[ "$COMMIT" -eq 0 ]]; then
 fi
 
 # --- Clear -------------------------------------------------------------------
-# regions_microregion must survive, and it is the only surviving table that
-# points into the set. Its reference is nullable, so release it first; the
-# links are copied back from production at the end (see "Restore").
+# regions_microregion must survive, and it points into the set. Its
+# reference is nullable, so release it first; the links are copied back from
+# production at the end (see "Restore").
 echo "Releasing region centroid references..."
 psql_local -c "UPDATE regions_microregion SET centroid_location_id = NULL;" > /dev/null
+# SNOW-1568. Staging's routes survive too, and a route saved from a recorded
+# trip points at it (routes_route.skied_on_trip_id, SET_NULL in Django). The
+# trips are cleared below, so release the link as the ORM would; it is never
+# restored, because the trips are not reloaded.
+echo "Releasing saved-route links to trips..."
+psql_local -c "UPDATE routes_route SET skied_on_trip_id = NULL WHERE skied_on_trip_id IS NOT NULL;" > /dev/null
 
 # Children before parents, and CLEAR_ONLY before all of them. No CASCADE
 # anywhere: a table left out of these lists fails the run naming its own
