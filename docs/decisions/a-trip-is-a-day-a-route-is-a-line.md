@@ -1,6 +1,6 @@
 ---
 name: a-trip-is-a-day-a-route-is-a-line
-description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; the trip page as one home, planned_duration; viewing a trip moves the map's date row (trip_date)
+description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; trip page, planned_duration; trip_date date row
 status: current
 last-reviewed: 2026-11-28
 ---
