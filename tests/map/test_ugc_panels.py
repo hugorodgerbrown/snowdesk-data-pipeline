@@ -451,6 +451,12 @@ class TestUgcPanelSkeleton:
         for label in labels:
             assert f">{label}<" in body
 
+    def test_the_trips_list_is_named_by_when(self, home_html: str) -> None:
+        """SNOW-1568: a trip is a day, so its list reads Coming up then earlier."""
+        body = _panel_body(home_html, "trips-sheet-template")
+        assert ">Coming up, then earlier<" in body
+        assert "Upcoming, then past" not in body
+
     def test_the_downloads_panel_says_it_in_its_list_headings(
         self, home_html: str
     ) -> None:

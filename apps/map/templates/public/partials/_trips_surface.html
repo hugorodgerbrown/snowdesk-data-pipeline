@@ -52,7 +52,7 @@ Context expected:
 <template id="trips-sheet-template">
     {% trans "Plan a trip" as trips_add_label %}
     {% trans "Trips you organised or joined." as trips_context_line %}
-    {% trans "Upcoming, then past" as trips_section_label %}
+    {% trans "Coming up, then earlier" as trips_section_label %}
     {% include "includes/_ugc_panel.html" with title=trips_title icon_template="includes/_icon_trip.html" context_line=trips_context_line section_label=trips_section_label rows_template="public/partials/_trips_panel_rows.html" cta_label=trips_add_label saved_tab="trips" header_actions_template="public/partials/_trip_route_picker.html" foot_replaces_add=True %}
 </template>
 {# Copy trips_panel.js writes itself; read back with window.pwaStrings. #}
