@@ -955,10 +955,11 @@ def attach_pending_recording(
 
     """
     upload = pending_upload(session)
-    if upload is None or upload.parsed.started_at is None:
+    started = upload.parsed.started_at if upload is not None else None
+    if upload is None or started is None:
         raise NoPendingUpload("No pending upload with times in this session.")
     parsed = upload.parsed
-    started, finished = parsed.started_at, parsed.finished_at
+    finished = parsed.finished_at
     _assert_target(user, target, recording_day(started))
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
     crossed = resolve_track_regions(strip_time(parsed.points))
