@@ -71,6 +71,9 @@
  *   routeSourceData(payload)      → the LineString FeatureCollection
  *   meetingSourceData(payload)    → the Point FeatureCollection
  *   installLayers(map, payload)   → adds the sources and layers (its test)
+ *   installMeetingMarker(map, sourceId, layerId, data)
+ *                                 → adds the meeting marker; SNOW-1571's
+ *                                   review on a trip's page pins it too
  *   cursorFeature(payload, index) → the profile's point as a Point
  *                                   Feature, or null
  *   readBasemaps(doc)             → the {key: url} catalogue, or null
@@ -320,11 +323,6 @@
       drawing.install(map, routeSourceData(payload), { prefix: ROUTE_PREFIX });
     }
 
-    ensureMeetingIcon(map);
-    map.addSource('trip-meeting', {
-      type: 'geojson',
-      data: meetingSourceData(payload),
-    });
     // SNOW-1216: the profile's point. Under the meeting marker, which is
     // the plan and must never be hidden by a reader scrubbing past it.
     // Filled in the colour of the ground under it (the segment's class,
@@ -345,10 +343,31 @@
         'circle-stroke-width': 2,
       },
     });
+    installMeetingMarker(map, 'trip-meeting', 'trip-meeting-point', meetingSourceData(payload));
+  }
+
+  /**
+   * Add the meeting marker: its icon, its source and its symbol layer.
+   *
+   * SNOW-1571: shared with the GPX Explorer's review on a trip's page
+   * (static/js/explorer.js), which pins the same point with the same
+   * marker over its own drawing of the line. Guarded on the source, so a
+   * second style load cannot add it twice.
+   *
+   * @param {Object} map A MapLibre map.
+   * @param {string} sourceId The marker's source id.
+   * @param {string} layerId The marker's layer id.
+   * @param {Object} data A Point FeatureCollection (`meetingSourceData`).
+   * @returns {void}
+   */
+  function installMeetingMarker(map, sourceId, layerId, data) {
+    if (map.getSource(sourceId)) return;
+    ensureMeetingIcon(map);
+    map.addSource(sourceId, { type: 'geojson', data: data });
     map.addLayer({
-      id: 'trip-meeting-point',
+      id: layerId,
       type: 'symbol',
-      source: 'trip-meeting',
+      source: sourceId,
       layout: {
         'icon-image': MEETING_ICON,
         // The whole point of this marker is that it is visible; MapLibre's
@@ -617,6 +636,9 @@
     // and took the meeting marker out with it — a failure no assertion
     // about the payload arithmetic could ever have seen.
     ensureMeetingIcon: ensureMeetingIcon,
+    // SNOW-1571. The meeting marker, for the GPX Explorer's review on a
+    // trip's page, which draws its own map of the same line.
+    installMeetingMarker: installMeetingMarker,
     // SNOW-1019 / SNOW-1212. Exported for its test: the one place that
     // can show this map draws the route as the map does, and that the
     // fall-line arrows stay off it.
