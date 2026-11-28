@@ -32,7 +32,9 @@ THE STATUS LINE (#trip-page-status) says how an action went: a failed
 upload or Save to my routes (static/js/trip_page.js), a copied or failed
 share link (trip_share.js, by its ``trip-share-state`` testid), and Save
 to my routes' success (an out-of-band swap from trips:save_recorded_route).
-Empty until then.
+Hidden until then, by its ``hidden`` attribute: whoever writes into it
+unhides it (trip_page.js's ``announce`` and its ``htmx:oobAfterSwap``
+listener, and trip_share.js's ``announce``), so an empty line leaves no gap.
 
 Context:
     trip                      : Trip.
@@ -97,8 +99,9 @@ Context:
     <p
         id="trip-page-status"
         role="status"
-        class="mt-2 text-xs text-text-3 empty:hidden"
+        class="mt-2 text-xs text-text-3"
         data-testid="trip-share-state"
+        hidden
     >
     </p>
     <div id="trip-page-notes-form"></div>

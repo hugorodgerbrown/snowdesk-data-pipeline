@@ -45,7 +45,8 @@ Context:
     tour_time_line  : str — a tour's Time line; "" for a plan or an
                       untimed tour.
     can_edit        : bool — SNOW-1570, the organiser on the trip's own
-                      page: Stop sharing beside the shared line.
+                      page: Stop sharing beside the shared line, and the
+                      sentence saying Share replaces the live link.
 {% endcomment %}
 {% if request.user.is_authenticated %}
     <a
@@ -81,6 +82,11 @@ Context:
         </p>
         {% include "trips/partials/_trip_share_controls.html" with trip=trip only %}
     </div>
+    {# Share rotates a live link: say so, since a link already sent to a #}
+    {# group chat stops working. The organiser's page only.               #}
+    <p class="text-xs text-text-3" data-testid="trip-share-rotates">
+        {% trans "Sharing again replaces this link, and the one already sent stops working." %}
+    </p>
 {% elif trip.share_is_live %}
     <p class="text-summary text-text-3" data-testid="trip-share-note">
         {% trans "Shared trip · anyone with the link can save it" %}

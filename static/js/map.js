@@ -4367,11 +4367,20 @@
     // panel, as a Trips row in Saved opens it (window.pwaTripOpener), and
     // the panel starts its Add observation, as trips_panel.js's
     // handleObserve does.
-    if (link.observe) {
-      const drawn = window.pwaTripOpener ? await window.pwaTripOpener.open(link.value) : false;
-      const rail = window.pwaRouteRail;
-      if (drawn && rail && typeof rail.addObservation === 'function') rail.addObservation();
-      return;
+    // With no opener, or one that could not draw the trip, it falls
+    // through to the plain arrival below.
+    if (link.observe && window.pwaTripOpener) {
+      let drawn = false;
+      try {
+        drawn = await window.pwaTripOpener.open(link.value);
+      } catch (err) {
+        drawn = false;
+      }
+      if (drawn) {
+        const rail = window.pwaRouteRail;
+        if (rail && typeof rail.addObservation === 'function') rail.addObservation();
+        return;
+      }
     }
 
     const url = core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES);

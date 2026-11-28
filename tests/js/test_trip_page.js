@@ -12,6 +12,8 @@
  *     a 4xx and the press would otherwise look ignored;
  *   - a refusal of anything else on the page is not this module's to
  *     report;
+ *   - the status line is hidden while empty and shown once anything,
+ *     including Save to my routes' out-of-band fill, writes into it;
  *   - the strings come from the page's template, not the module.
  *
  * What the page renders, and in what order, is asserted server-side in
@@ -30,7 +32,7 @@ const PAGE = `
     </li>
   </ul>
   <form data-trip-page-upload><input type="file" name="file" data-upload></form>
-  <p id="trip-page-status" role="status"></p>
+  <p id="trip-page-status" role="status" hidden></p>
   <details data-trip-edit>
     <summary>Edit</summary>
     <form><input name="name" value="Dawn patrol"></form>
@@ -103,6 +105,32 @@ describe('the status line', () => {
     refuse(document.querySelector('[data-other-button]'), 'htmx:responseError', 400);
 
     expect(status()).toBe('');
+  });
+});
+
+describe('the status line is hidden while empty', () => {
+  const line = () => document.getElementById('trip-page-status');
+
+  it('shows itself when a refusal is said', () => {
+    expect(line().hidden).toBe(true);
+
+    refuse(document.querySelector('[data-upload]'), 'htmx:responseError', 400);
+
+    expect(line().hidden).toBe(false);
+  });
+
+  it("shows Save to my routes' out-of-band fill", () => {
+    line().textContent = 'Saved to your routes.';
+    line().dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true }));
+
+    expect(line().hidden).toBe(false);
+  });
+
+  it('stays hidden for an out-of-band swap elsewhere', () => {
+    const other = document.querySelector('[data-other]');
+    other.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true }));
+
+    expect(line().hidden).toBe(true);
   });
 });
 

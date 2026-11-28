@@ -17,9 +17,10 @@
  *     says when an action was refused. htmx swaps nothing for a 4xx, so a
  *     refused Upload GPX (`[data-trip-page-upload]`) or Save to my routes
  *     (`li[data-trip-save-to-routes]`) would otherwise look as if nothing
- *     had happened. 409 on Save to my routes is the routes cap. Success
- *     needs nothing here: Upload GPX answers HX-Redirect, and Save to my
- *     routes fills the line itself, out of band.
+ *     had happened. 409 on Save to my routes is the routes cap. Upload
+ *     GPX's success is an HX-Redirect; Save to my routes fills the line
+ *     itself, out of band, and this module unhides it
+ *     (`htmx:oobAfterSwap`). The line is `hidden` while it is empty.
  *
  * Every string comes from the page's #trip-page-strings-template, read
  * with window.pwaStrings.read() (tox -e i18n-lint); the English
@@ -77,8 +78,11 @@
   function announce(message, doc) {
     var d = doc || document;
     var line = d.getElementById('trip-page-status');
-    // textContent, never innerHTML: the line holds prose only.
-    if (line) line.textContent = message;
+    if (!line) return;
+    // textContent, never innerHTML: the line holds prose only. Hidden
+    // until it has something to say, so an empty line leaves no gap.
+    line.textContent = message;
+    line.hidden = !message;
   }
 
   /**
@@ -140,5 +144,12 @@
     openEdit();
   });
   document.addEventListener('htmx:responseError', onRefusal);
+  // Save to my routes fills the line out of band; show it.
+  document.addEventListener('htmx:oobAfterSwap', function (event) {
+    var target = /** @type {CustomEvent} */ (event).target;
+    if (target instanceof HTMLElement && target.id === 'trip-page-status') {
+      target.hidden = !target.textContent;
+    }
+  });
   document.addEventListener('htmx:sendError', onRefusal);
 })();

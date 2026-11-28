@@ -24,8 +24,9 @@
  *
  * Pressing Share on a trip that already has a live link ROTATES it, which
  * stops a link already sent to a group chat working. That is stated on the
- * surface itself — in the sentence under the buttons on the trip's page
- * (`_trip_share_controls.html`), and in the list row's own label and title
+ * surface itself — in the sentence under the "Shared trip" line on the
+ * trip's page (`_trip_header.html`, beside `_trip_share_controls.html`'s
+ * Stop sharing), and in the list row's own label and title
  * (`_trip_list_row.html`, which reads "Share again" once a link is live) —
  * rather than in a `confirm()`. A modal on the primary action of the
  * surface would be asked and dismissed every time, which is how a warning
@@ -146,7 +147,11 @@
       return;
     }
     var host = document.querySelector('[data-testid="trip-share-state"]');
-    if (host) host.textContent = message;
+    if (host) {
+      host.textContent = message;
+      // SNOW-1570: the trip page's status line is hidden while empty.
+      /** @type {HTMLElement} */ (host).hidden = false;
+    }
   }
 
   /**

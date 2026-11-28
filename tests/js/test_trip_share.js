@@ -181,4 +181,17 @@ describe('announcing an outcome', () => {
       document.querySelector('[data-testid="trip-share-state"]').textContent
     ).toBe('Link copied.');
   });
+
+  it("unhides the trip page's status line it writes into (SNOW-1570)", async () => {
+    // The line is hidden while empty, so an empty one leaves no gap.
+    document.body.innerHTML =
+      BUTTON + '<p data-testid="trip-share-state" hidden></p>';
+    stubShare('copied');
+
+    await pressShare();
+
+    const line = document.querySelector('[data-testid="trip-share-state"]');
+    expect(line.textContent).toBe('Link copied.');
+    expect(line.hidden).toBe(false);
+  });
 });

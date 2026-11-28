@@ -1626,6 +1626,17 @@ class TestTripPageActions:
         assert f'hx-post="{reverse("trips:delete", args=[uuid])}"' in html
         assert "hx-confirm=" in html
 
+    def test_the_status_line_is_hidden_until_it_says_something(
+        self, client: Client
+    ) -> None:
+        """An empty line leaves no gap under the row (SNOW-1570)."""
+        html = _page_html(client, TripFactory.create())
+
+        line = re.search(r'<p\s+id="trip-page-status"[^>]*>', html)
+        assert line
+        # The bare attribute, not a class: whoever writes into it unhides it.
+        assert re.search(r"\shidden[\s>]", line.group(0))
+
     def test_no_edit_or_delete_boxes(self, client: Client) -> None:
         """The two disclosures at the foot of the page are gone."""
         html = _page_html(client, TripFactory.create())

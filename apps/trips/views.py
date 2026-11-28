@@ -1643,8 +1643,9 @@ def trip_delete(request: HttpRequest, uuid: UUID) -> HttpResponse:
     """Delete one of the organiser's own trips.
 
     Deleting removes the trip for EVERYONE on it — the participant rows
-    cascade — which is what ``_trip_delete_confirm.html`` says out loud
-    before the press.
+    cascade — which is what the confirm on the trip page's Delete
+    (``trips/partials/_trip_page_menu_items.html``) says out loud before
+    the press.
 
     Errors:
         400 — non-HTMX request.

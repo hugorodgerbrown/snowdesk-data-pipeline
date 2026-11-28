@@ -4,7 +4,8 @@ trips/partials/_trip_share_strings.html — every user-facing string
 static/js/trip_share.js writes into the DOM.
 
 Its own file because two surfaces now carry the Share control: the trip
-page's organiser panel (_trip_share_controls.html) and every organised row
+page's action row (_trip_actions.html, with Stop sharing in
+_trip_share_controls.html) and every organised row
 of the trips list (_trip_list_row.html, SNOW-834). One module reads these
 strings, so there is one place they are written — a second copy would be a
 second thing to translate and a second thing to forget.
