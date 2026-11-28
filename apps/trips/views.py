@@ -536,6 +536,32 @@ def _map_deep_link(parameter: str, value: str) -> str:
     return f"{reverse('public:map')}?{urlencode({parameter: value})}"
 
 
+def _saved_route_uuid(trip: Trip, viewer: Any) -> str:
+    """Return the uuid of the route saved from ``trip``, or "" (SNOW-1579).
+
+    Only for the viewer who owns that route, its organiser: a participant
+    or a link-holder gets "", because the route is not theirs to open.
+    Hoisted from ``_saved_route_url`` so the map's trip Feature can name
+    the route it selects in place of drawing the trip's own line.
+
+    Args:
+        trip: The trip.
+        viewer: The requesting user, possibly anonymous, or None.
+
+    Returns:
+        The route's uuid as a string, or "".
+
+    """
+    if viewer is None or not viewer.is_authenticated or not trip.started_at:
+        return ""
+    uuid = (
+        Route.objects.filter(skied_on_trip=trip, user_id=viewer.pk)
+        .values_list("uuid", flat=True)
+        .first()
+    )
+    return str(uuid) if uuid is not None else ""
+
+
 def _saved_route_url(trip: Trip, viewer: Any) -> str:
     """Return the map link to the route saved from ``trip``, or "" (SNOW-1568).
 
@@ -551,14 +577,8 @@ def _saved_route_url(trip: Trip, viewer: Any) -> str:
         ``/map/?route=<uuid>``, or "".
 
     """
-    if viewer is None or not viewer.is_authenticated or not trip.started_at:
-        return ""
-    uuid = (
-        Route.objects.filter(skied_on_trip=trip, user_id=viewer.pk)
-        .values_list("uuid", flat=True)
-        .first()
-    )
-    return _map_deep_link("route", str(uuid)) if uuid is not None else ""
+    uuid = _saved_route_uuid(trip, viewer)
+    return _map_deep_link("route", uuid) if uuid else ""
 
 
 def _trip_eyebrow(trip: Trip) -> str:
@@ -683,10 +703,14 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
 
     The recording's own facts, in the names a recorded route's Feature
     carries them (apps/routes/views.py ``_route_feature``), so the route
-    panel reads the Time line, the lift rides, the stops and the terrain
-    figures off a tour as it does off a route. Never a route ``uuid`` and
-    never ``provenance``: a tour is not a route, and its eyebrow is
-    ``trip_label``.
+    panel reads the lift rides and the terrain figures off a tour as it
+    does off a route. Never a route ``uuid`` and never ``provenance``: a
+    tour is not a route, and its eyebrow is ``trip_label``.
+
+    SNOW-1579: no ``duration_s`` and no ``timing_summary``, so the map's
+    sheet draws the line and its profile without times (no Time line, no
+    stop marks). A trip's times are on its own page (SNOW-1571), which
+    reads them from the recording, not from this Feature.
 
     Args:
         trip: A tour.
@@ -696,19 +720,12 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
         The properties.
 
     """
-    duration = trip.duration
     return {
         "trip_kind": "tour",
         "tour_date": trip.date.isoformat(),
         "trip_label": _trip_eyebrow(trip),
         "edited": trip.original is not None,
-        "duration_s": int(duration.total_seconds()) if duration is not None else None,
         **{key: render[key] for key in ("lift_ranges", "terrain") if key in render},
-        **(
-            {"timing_summary": summary}
-            if (summary := timing_summary(trip.points, trip.timing)) is not None
-            else {}
-        ),
         **({"lifts_pending": True} if needs_lift_kinds(trip.timing) else {}),
     }
 
@@ -775,6 +792,12 @@ def _trip_route_collection(
     the endpoints its panel calls (``_tour_urls``). A link-holder's
     collection carries no URL: every one of them is uuid-addressed.
 
+    SNOW-1579: every trip's route Feature, plan or tour, on either
+    endpoint, carries ``trip_date``, the trip's day, which the map moves
+    its date row to. ``saved_route_uuid`` names the route saved from the
+    trip, for its owner alone, so the map selects that route instead of
+    drawing the trip's line; a link-holder's collection never carries it.
+
     Args:
         trip: The trip to describe.
         page_url: Where the map's banner links back to — the surface the
@@ -793,6 +816,7 @@ def _trip_route_collection(
     render = current_render(trip)
     ascent_m, descent_m = render["ascent_m"], render["descent_m"]
     points, drawing = _route_drawing(render)
+    saved_route_uuid = _saved_route_uuid(trip, viewer)
     return {
         "type": "FeatureCollection",
         "features": [
@@ -812,6 +836,8 @@ def _trip_route_collection(
                     "distance_m": trip.distance_m,
                     "ascent_m": ascent_m,
                     "descent_m": descent_m,
+                    # SNOW-1579: the day the map's date row moves to.
+                    "trip_date": trip.date.isoformat(),
                     **drawing,
                     **(
                         _tour_properties(trip, render)
@@ -827,10 +853,16 @@ def _trip_route_collection(
                     # for everyone on it; the organiser's Trip notes
                     # endpoints on any trip of theirs.
                     **_trip_notes_properties(trip, viewer),
-                    # SNOW-1568: "The route", for its owner alone.
+                    # SNOW-1568: "The route", for its owner alone; and
+                    # (SNOW-1579) its uuid, which the map selects.
                     **(
-                        {"saved_route_url": url}
-                        if (url := _saved_route_url(trip, viewer))
+                        {
+                            "saved_route_url": _map_deep_link(
+                                "route", saved_route_uuid
+                            ),
+                            "saved_route_uuid": saved_route_uuid,
+                        }
+                        if saved_route_uuid
                         else {}
                     ),
                 },

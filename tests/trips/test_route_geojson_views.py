@@ -24,6 +24,13 @@ and a ``Cache-Control`` that keeps it out of every shared cache —
 a participant's own copy for a downloaded area (SNOW-965), and
 ``no-store`` on the token endpoint.
 
+SNOW-1579, what the map's trip sheet reads: ``trip_date`` on both
+endpoints, for a plan and for a tour, which the date row moves to; a
+tour's Feature without ``timing_summary`` or ``duration_s``, so the sheet
+shows no times, while the trip page keeps its own Time line; and
+``saved_route_uuid`` for the owner of the saved route alone — never a
+participant, a link-holder, or a trip with no route saved.
+
 The rate-limit test patches ``is_ratelimited`` rather than spending a real
 budget, for the reason ``test_share_views.py`` states: ``RATELIMIT_ENABLE``
 is False under the development settings this suite runs on.
@@ -49,7 +56,7 @@ from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share, revoke_trip_share
 from apps.trips.views import _trip_map_payload
-from tests.factories import AccountFactory, TripFactory, UserFactory
+from tests.factories import AccountFactory, RouteFactory, TripFactory, UserFactory
 from track.terrain_heights import climb_totals, terrain_points
 
 # Well before TripFactory's default date, so a minted link is live.
@@ -424,3 +431,118 @@ class TestTheHeightsAreTheModels:
         assert route["geometry"]["coordinates"] == trip.points
         assert route["properties"]["ascent_m"] == trip.ascent_m
         assert route["properties"]["descent_m"] == trip.descent_m
+
+
+def _share(trip: Trip) -> str:
+    """Mint ``trip``'s link and return its token."""
+    mint_trip_share(trip.created_by, trip.uuid)
+    trip.refresh_from_db()
+    assert trip.share_token is not None
+    return trip.share_token
+
+
+def _uuid_props(client: Client, trip: Trip) -> dict[str, Any]:
+    """Return the route Feature's properties off the uuid endpoint."""
+    response = client.get(reverse("trips:route_geojson", args=[trip.uuid]))
+    assert response.status_code == 200
+    props: dict[str, Any] = _route_feature(response.json())["properties"]
+    return props
+
+
+def _token_props(client: Client, token: str) -> dict[str, Any]:
+    """Return the route Feature's properties off the share endpoint."""
+    response = client.get(reverse("trips:share_route_geojson", args=[token]))
+    assert response.status_code == 200
+    props: dict[str, Any] = _route_feature(response.json())["properties"]
+    return props
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestTheTripsDay:
+    """SNOW-1579: ``trip_date``, the day the map's date row moves to."""
+
+    @pytest.mark.parametrize("tour", [False, True], ids=["plan", "tour"])
+    def test_the_uuid_endpoint_names_the_day(self, client: Client, tour: bool) -> None:
+        """For a plan and for a tour, read by somebody on the trip."""
+        trip = TripFactory.create(tour=tour)
+        client.force_login(trip.created_by)
+
+        assert _uuid_props(client, trip)["trip_date"] == trip.date.isoformat()
+
+    @pytest.mark.parametrize("tour", [False, True], ids=["plan", "tour"])
+    def test_the_share_endpoint_names_the_day(self, client: Client, tour: bool) -> None:
+        """A link-holder's map moves to the trip's day too."""
+        trip = TripFactory.create(tour=tour)
+        token = _share(trip)
+
+        assert _token_props(client, token)["trip_date"] == trip.date.isoformat()
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestNoTimesOnTheSheet:
+    """SNOW-1579: the map's sheet has no times; the trip page keeps them."""
+
+    def test_a_tours_collection_carries_no_timing(self, client: Client) -> None:
+        """No ``timing_summary``, so no stop marks; no ``duration_s``."""
+        tour = TripFactory.create(tour=True)
+        client.force_login(tour.created_by)
+
+        props = _uuid_props(client, tour)
+
+        assert "timing_summary" not in props
+        assert "duration_s" not in props
+
+    def test_the_trip_page_still_shows_its_time_line(self, client: Client) -> None:
+        """SNOW-1571's page reads the recording, not this Feature."""
+        tour = TripFactory.create(tour=True)
+        client.force_login(tour.created_by)
+
+        body = client.get(reverse("trips:detail", args=[tour.uuid])).content.decode()
+
+        assert 'data-testid="trip-time-line"' in body
+        assert "2h00m total" in body
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestTheSavedRoute:
+    """SNOW-1579: ``saved_route_uuid``, for the route's owner alone."""
+
+    def _saved(self) -> tuple[Trip, Any]:
+        """Return a tour and the route its organiser saved from it."""
+        route = RouteFactory.create(skied=True)
+        trip = route.skied_on_trip
+        assert trip is not None
+        return trip, route
+
+    def test_the_owner_gets_it(self, client: Client) -> None:
+        """The map selects this route rather than drawing the trip."""
+        trip, route = self._saved()
+        client.force_login(trip.created_by)
+
+        assert _uuid_props(client, trip)["saved_route_uuid"] == str(route.uuid)
+
+    def test_another_participant_does_not(self, client: Client) -> None:
+        """The route is not theirs to open."""
+        trip, _route = self._saved()
+        friend = UserFactory.create()
+        join_trip(friend, trip)
+        client.force_login(friend)
+
+        assert "saved_route_uuid" not in _uuid_props(client, trip)
+
+    def test_a_link_holder_does_not(self, client: Client) -> None:
+        """The share endpoint never carries it."""
+        trip, _route = self._saved()
+        token = _share(trip)
+
+        assert "saved_route_uuid" not in _token_props(client, token)
+
+    def test_no_saved_route_none_named(self, client: Client) -> None:
+        """A tour nobody saved a route from carries none."""
+        tour = TripFactory.create(tour=True)
+        client.force_login(tour.created_by)
+
+        assert "saved_route_uuid" not in _uuid_props(client, tour)

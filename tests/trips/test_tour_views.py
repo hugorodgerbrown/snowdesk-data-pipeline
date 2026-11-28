@@ -5,8 +5,8 @@ apps/trips/views.py, for a tour (a closed trip):
 
 trip_route_geojson:
   the route Feature carries the recording — ``trip_kind`` "tour", the
-    "Tour · …" label, ``timing_summary``, ``lift_ranges``, ``duration_s`` —
-    and never a route uuid or ``provenance``;
+    "Tour · …" label and ``lift_ranges`` — and never a route uuid or
+    ``provenance``, nor (SNOW-1579) ``timing_summary`` or ``duration_s``;
   its ``urls``: terrain, GPX and Plan a trip for everyone on it, and
     Share, Edit and Restore for the organiser alone;
   a plan's Feature is as it was; a link-holder's carries no URL.
@@ -99,8 +99,9 @@ class TestTourFeature:
         assert props["trip_kind"] == "tour"
         assert props["tour_date"] == "2026-03-13"
         assert props["trip_label"] == "Trip · Fri 13 Mar"
-        assert props["timing_summary"]["total_s"] == 7200
-        assert props["duration_s"] == 7200
+        # SNOW-1579: the map's sheet carries no times; the trip page does.
+        assert "timing_summary" not in props
+        assert "duration_s" not in props
         assert props["edited"] is False
         assert "uuid" not in props
         assert "provenance" not in props
