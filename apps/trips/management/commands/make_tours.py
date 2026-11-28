@@ -1,13 +1,14 @@
 """make_tours — turn every stored route with times into a tour (SNOW-1562).
 
-Since SNOW-1562 an uploaded GPX with times is a tour, a ``Trip`` with
-``closed_at`` set listed under Trips, and never a Route. Routes uploaded
+Since SNOW-1562 an uploaded GPX with times is a tour, a ``Trip`` that has
+happened (``has_happened``, SNOW-1569) listed under Trips, and never a Route. Routes uploaded
 before that keep their times on a Route, in Saved › Routes. This command
 moves each of them across: one tour per route, carrying the route's track
 and recording in the same fields (``apps.routes.services.track_render.
 Recording``), then the route is deleted. Hugo's call (25 Nov 2026): the
 tour is a copy, not a link back to the route — see
-docs/decisions/a-tour-is-a-closed-trip.md.
+docs/decisions/a-tour-is-a-closed-trip.md and, since SNOW-1569,
+docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
 
 **The copy is the upload's own write.** ``apps.trips.services.trips.
 write_tour``, the function ``create_tour`` calls, with the route's terrain
@@ -31,8 +32,9 @@ in ``over_cap_owners``; they cannot add another trip until they delete one.
 - a route behind a share that can still be claimed (the welcome card's
   example among them, ``set_example_route``): deleting it would end the
   link the owner gave out;
-- a route with a start time but no finish, which would make a tour with
-  no ``closed_at`` — a plan.
+- a route with a start time but no finish: SNOW-1562 closed a tour at
+  the recording's finish, so it had nothing to close on, and the skip is
+  kept as it was when ``has_happened`` replaced ``closed_at`` (SNOW-1569).
 
 Idempotent: a converted route is gone, so a second run finds only the
 skipped ones. Inline, not on the task runner (the rule 7 exemption, also

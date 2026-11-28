@@ -155,7 +155,7 @@ from apps.trips.services.trips import (
     recorded_trip_offers,
     rename_trip,
     replace_trip_line,
-    submit_trip_notes,
+    save_trip_notes,
     update_trip,
 )
 from apps.weather.services.weather_display import ForecastPanelDay
@@ -676,7 +676,7 @@ def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
         properties["observations"] = trip_observation_rows(trip)
     urls = _notes_urls(trip, viewer)
     if urls:
-        tour_urls = _tour_urls(trip, viewer) if trip.is_tour else {}
+        tour_urls = _tour_urls(trip, viewer) if trip.has_happened else {}
         properties["urls"] = {**tour_urls, **urls}
     return properties
 
@@ -751,12 +751,12 @@ def _trip_route_collection(
                     **drawing,
                     **(
                         _tour_properties(trip, render)
-                        if trip.is_tour
+                        if trip.has_happened
                         else {"trip_label": _trip_eyebrow(trip)}
                     ),
                     **(
                         {"urls": _tour_urls(trip, viewer)}
-                        if trip.is_tour and viewer is not None
+                        if trip.has_happened and viewer is not None
                         else {}
                     ),
                     # SNOW-1563: the trip's uuid, notes and observations
@@ -1105,7 +1105,7 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
         "trip_eyebrow": _trip_eyebrow(trip),
         # SNOW-1568: "The route", for the owner of the route saved from it.
         "saved_route_url": _saved_route_url(trip, viewer),
-        "tour_time_line": _tour_time_line(trip) if trip.is_tour else "",
+        "tour_time_line": _tour_time_line(trip) if trip.has_happened else "",
         # SNOW-1215: the edit form is the Plan page's form, week and all.
         **(_plan_context(edit_form, trip) if edit_form is not None else {}),
         # Only the organiser's page wires the share controls, so only it
@@ -1182,7 +1182,7 @@ def trip_new(request: HttpRequest) -> HttpResponse:
         if raw_tour:
             # SNOW-1562: Plan a trip from a tour the reader is on. The plan
             # copies its line time-free (``_snapshot_of``).
-            route = Trip.objects.for_user(request.user).tours().get(uuid=UUID(raw_tour))
+            route = Trip.objects.for_user(request.user).happened().get(uuid=UUID(raw_tour))
         else:
             raw_uuid = request.GET.get("route", "")
             route = Route.objects.for_user(request.user).get(uuid=UUID(raw_uuid))
@@ -1384,7 +1384,7 @@ def trip_create(request: HttpRequest) -> HttpResponse:
         # replace. Owner-scoped, and tolerant of a route that has since
         # gone: a missing payload costs the map, not the form.
         route: Route | Trip | None = (
-            Trip.objects.for_user(request.user).tours().filter(uuid=source_uuid).first()
+            Trip.objects.for_user(request.user).happened().filter(uuid=source_uuid).first()
             if raw_tour
             else Route.objects.for_user(request.user).filter(uuid=source_uuid).first()
         )
@@ -2476,8 +2476,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "date",
         "start_time",
         "created_by_id",
-        # SNOW-1562: the kind.
-        "closed_at",
+        # SNOW-1569: whether it happened, which decides the row's menu.
+        "has_happened",
         # SNOW-1568: a recorded line, which offers Save to my routes.
         "started_at",
     )
@@ -2584,7 +2584,7 @@ def _participant_tour(request: HttpRequest, uuid: UUID) -> Trip | None:
     """
     return (
         Trip.objects.for_user(request.user)  # type: ignore[arg-type]
-        .tours()
+        .happened()
         .filter(uuid=uuid)
         .first()
     )
@@ -2779,8 +2779,9 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
 #
 # On any day, plan or tour, the organiser may write how the day went (the
 # Trip notes sheet, trips/partials/_trip_notes_sheet.html) and put the
-# track they skied on it (Upload GPX). Submit closes a plan, which makes it
-# a tour, and so does a timed GPX; an untimed one only replaces the line.
+# track they skied on it (Upload GPX). Save saves the notes like any other
+# field; notes, an observation or a timed GPX make a plan a trip, and taking
+# them all away makes it a plan again (SNOW-1569, recompute_has_happened).
 # Both are the organiser's: a participant is answered 403 and anyone off
 # the roster 404. There is no date gate (Hugo, 2026-11-26).
 
@@ -2874,13 +2875,14 @@ def _organised_trip_or_refusal(request: HttpRequest, uuid: UUID) -> Trip | HttpR
 @require_http_methods(["GET", "POST"])
 @ratelimit(key="user", rate=_TRIP_WRITE_RATE, method="POST", block=False)
 def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
-    """Render the Trip notes sheet, or submit it.
+    """Render the Trip notes sheet, or save it.
 
     GET answers the sheet's body (``trips/partials/_trip_notes_sheet.html``):
     the Notes box, the observations filed for the trip with + Add
-    observation, Upload GPX, and Cancel and Submit. POST is Submit: it saves
-    the notes and closes a plan, which makes it a tour, even with nothing
-    written (``submit_trip_notes``). It answers an empty 200 with
+    observation, Upload GPX, and Cancel and Save. POST is Save: it saves
+    the notes like any other field, and the trip counts as happened while
+    it holds notes, an observation or a timed GPX (``save_trip_notes``,
+    SNOW-1569). It answers an empty 200 with
     ``HX-Trigger: trip-notes-saved``, so static/js/trips_panel.js closes
     the sheet and the map reads the trip again.
 
@@ -2913,14 +2915,14 @@ def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
         )
     if getattr(request, "limited", False):
         return HttpResponse(
-            "Rate limit exceeded — please wait before submitting again.", status=429
+            "Rate limit exceeded — please wait before saving again.", status=429
         )
     notes = request.POST.get("notes", "")
     if len(notes) > NOTES_MAX_LENGTH:
         return HttpResponse(
             f"Trip notes are limited to {NOTES_MAX_LENGTH} characters.", status=400
         )
-    submit_trip_notes(request.user, uuid, notes)  # type: ignore[arg-type]
+    save_trip_notes(request.user, uuid, notes)  # type: ignore[arg-type]
     response = HttpResponse("")
     response["HX-Trigger"] = json.dumps({"trip-notes-saved": {"trip": str(uuid)}})
     return response
@@ -2937,8 +2939,9 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
     are ``routes:create``'s, in its order: a file, then
     ``ROUTE_UPLOAD_MAX_BYTES``, then ``parse_gpx``. The file becomes the
     trip's line (``replace_trip_line``), with its times when it has them;
-    a timed file closes a plan, which makes it a tour, and an untimed one
-    leaves it open. Answers the sheet's GPX row, re-rendered,
+    a timed file makes a plan a trip, and an untimed one clears the times,
+    so the trip is a plan again unless notes or an observation hold it
+    (SNOW-1569). Answers the sheet's GPX row, re-rendered,
     with ``HX-Trigger: trip-line-changed``, so the map draws the new line.
 
     Errors:

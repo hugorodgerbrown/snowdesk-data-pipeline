@@ -33,7 +33,7 @@ organiser's. Remove lives on the trip's page, the panel's Open the trip.
 
 Context:
     trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
-           ``start_time``, ``closed_at`` and ``started_at`` loaded,
+           ``start_time``, ``has_happened`` and ``started_at`` loaded,
            ``has_saved_route`` annotated (SNOW-1568), and
            ``viewer_organises`` hung on it by the view: whether the reader
            organised it, which decides the menu.
@@ -49,7 +49,7 @@ Context:
         {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
             {{ name }}{% endblocktrans %}
         {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta renameable=True rename_label=rename_label actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
-    {% elif trip.is_tour %}
+    {% elif trip.has_happened %}
         {# Add observation and Plan a trip: two, so a "…" (principle 5). #}
         {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
             {{ name }}{% endblocktrans %}

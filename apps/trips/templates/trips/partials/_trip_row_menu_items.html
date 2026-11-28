@@ -6,6 +6,8 @@ on the Saved tab's Trips list (SNOW-1479).
 includes/_overflow_menu.html's ``items_template`` slot, reached from
 trips/partials/_trip_panel_row.html for an organiser's row and for a
 participant's tour, so ``trip``, ``label`` and ``row_target`` are in scope.
+A "tour" below is a trip that has happened (``trip.has_happened``,
+SNOW-1569): it holds trip notes, an observation or a GPX with times.
 
 ADD OBSERVATION LEADS, for anyone on the trip, plan or tour, on any day
 (Hugo, 2026-11-26). ``data-trip-panel-observe`` asks static/js/
@@ -23,7 +25,7 @@ is a route (``has_saved_route``, annotated by the view).
     sheet (static/js/trips_panel.js).
   * Upload GPX is trips/partials/_trip_upload_form.html's menu copy: the
     item opens the file picker and the file posts to trips:upload. A
-    timed file makes a plan a tour.
+    timed file makes a plan a tour; an untimed one clears the times.
 
 THEN THE ROW'S OWN ORDER (docs/design-system.md, interaction principle 4):
 the routes menu's, Plan a trip → Share → Edit route → Rename → rule →
@@ -88,7 +90,7 @@ a bare icon instead (trips/partials/_trip_row_observe_action.html).
             class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
         >
             {% include "includes/_icon_pencil.html" only %}
-            {% if trip.is_tour %}
+            {% if trip.has_happened %}
                 {% trans "Edit trip notes" %}
             {% else %}
                 {% trans "Add trip notes" %}
@@ -100,7 +102,7 @@ a bare icon instead (trips/partials/_trip_row_observe_action.html).
         {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=trip.has_saved_route menu=True %}
     {% endif %}
 {% endif %}
-{% if trip.is_tour %}
+{% if trip.has_happened %}
     <li role="none">
         <a
             role="menuitem"
@@ -127,7 +129,7 @@ a bare icon instead (trips/partials/_trip_row_observe_action.html).
             {% trans "Share" %}
         </button>
     </li>
-    {% if trip.is_tour %}
+    {% if trip.has_happened %}
         <li role="none">
             <a
                 role="menuitem"

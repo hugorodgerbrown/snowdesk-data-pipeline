@@ -2703,8 +2703,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "Add trip notes, on any day, and a tour's Edit trip notes. "
             "Notes, the observations filed for the trip with + Add "
             "observation, and Upload GPX, all optional; Cancel discards "
-            "only unsaved Notes, and Submit closes a plan, which makes it a "
-            "tour."
+            "only unsaved Notes, and Save saves them like any other field: "
+            "notes, an observation or a timed GPX make a plan a trip "
+            "(SNOW-1569)."
         ),
         kind="components",
         partial="trips/partials/_trip_notes_sheet.html",

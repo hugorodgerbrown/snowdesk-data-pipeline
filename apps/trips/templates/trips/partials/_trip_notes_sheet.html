@@ -21,10 +21,11 @@ Three parts, all optional:
   * GPX: Upload GPX (trips/partials/_trip_upload_form.html), written when
     the file is chosen.
 
-CANCEL discards only the unsaved Notes and leaves a plan open: the
-observations and the file are already saved. SUBMIT saves the notes and
-closes a plan, which makes it a tour, even with nothing filled in; on a
-tour it saves the notes and the tour stays one.
+CANCEL discards only the unsaved Notes: the observations and the file are
+already saved. SAVE saves the notes like any other field, and nothing
+closes (SNOW-1569). The trip counts as having happened while it holds
+notes, an observation or a GPX with times, and is a plan again once they
+are all gone (apps.trips.services.happened.recompute_has_happened).
 
 Context:
     trip              : Trip — the organiser's, a plan or a tour, on any day.
@@ -77,6 +78,6 @@ Context:
 <div class="flex flex-none justify-end gap-2 border-t border-border pt-3">
     {% trans "Cancel" as cancel_label %}
     {% include "includes/_button.html" with label=cancel_label button_type="button" variant="ghost" size="compact" data_action="trip-notes-cancel" only %}
-    {% trans "Submit" as submit_label %}
-    {% include "includes/_button.html" with label=submit_label size="compact" form_id="trip-notes-form" only %}
+    {% trans "Save" as save_label %}
+    {% include "includes/_button.html" with label=save_label size="compact" form_id="trip-notes-form" only %}
 </div>
