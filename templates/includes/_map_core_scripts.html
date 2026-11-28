@@ -1,0 +1,43 @@
+{% load static %}
+{% comment %}
+includes/_map_core_scripts.html — the scripts every route map and profile
+reads, in one place (SNOW-1571).
+
+The shared, ordered prefix the trip's map (trips/partials/_trip_map_scripts.html)
+and the GPX Explorer's review (explorer/partials/_review_scripts.html) both
+run on: MapLibre, then the elevation, marker, slope, leg, lift and drawing
+modules, the basemap choice and the profile lane. Each publishes a frozen
+global and owns no map state, and each reads the ones before it at its top
+level, so this listing IS the dependency order: deferred scripts run in
+document order.
+
+A page includes it ONCE, then the partials it needs. A timed trip's page
+needs both the trip map's scripts (the meeting picker reuses trip_map.js)
+and the review's, and two copies of MapLibre would run the library twice.
+tests/trips/test_tour_views.py and tests/explorer/test_views.py count every
+``src=`` on the four pages that load it.
+
+i18n_strings.js is not here: public/base.html and explorer/base.html both
+load it in <head>, ahead of every consumer.
+
+The matching stylesheet, css/maplibre-gl.css, is the including page's
+{% block extra_head %}: MapLibre's control chrome must be styled before
+first paint.
+{% endcomment %}
+<script defer src="{% static 'js/maplibre-gl.min.js' %}"></script>
+<script defer src="{% static 'js/elevation_profile_core.js' %}"></script>
+<script defer src="{% static 'js/route_markers_core.js' %}"></script>
+{# SNOW-962: the palette and the segment geometry the line and its profile #}
+{# are both coloured from; its steep classes come from slope_classes_core.js. #}
+<script defer src="{% static 'js/slope_classes_core.js' %}"></script>
+<script defer src="{% static 'js/route_slope_core.js' %}"></script>
+{# SNOW-1212: the route drawn as the map draws it, its legs and its layers. #}
+{# SNOW-1545: the lift rides, on the map and the profile, between the two.  #}
+<script defer src="{% static 'js/route_legs_core.js' %}"></script>
+<script defer src="{% static 'js/route_lifts_core.js' %}"></script>
+<script defer src="{% static 'js/route_drawing_core.js' %}"></script>
+{# SNOW-829: which basemap this reader gets, and whether it drew anything. #}
+<script defer src="{% static 'js/basemap_style_core.js' %}"></script>
+{# SNOW-1216: the profile, the map's own drawing of it. #}
+<script defer src="{% static 'js/route_rail_core.js' %}"></script>
+<script defer src="{% static 'js/route_profile.js' %}"></script>

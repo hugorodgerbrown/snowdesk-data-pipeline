@@ -1,0 +1,22 @@
+{% load static %}
+{% comment %}
+explorer/partials/_review_scripts.html — the GPX Explorer review's own
+scripts (SNOW-1571).
+
+What static/js/explorer.js needs after the shared prefix
+(includes/_map_core_scripts.html, which the page includes first and once):
+the 3D view, for everyone (SNOW-1543: /map/'s shared cores, the compass and
+the explorer's own runner, which explorer.js attaches to each map), then
+the explorer's core and explorer.js itself. Deferred scripts run in
+document order, so this listing is the dependency order.
+
+Loaded by the Explorer's landing page and by a trip's page whose line has
+times (trips/trip.html), after the trip map's scripts there.
+{% endcomment %}
+<script defer src="{% static 'js/map_view_core.js' %}"></script>
+<script defer src="{% static 'js/map_3d_core.js' %}"></script>
+<script defer src="{% static 'js/map_3d_terrain.js' %}"></script>
+<script defer src="{% static 'js/map_compass.js' %}"></script>
+<script defer src="{% static 'js/explorer_3d.js' %}"></script>
+<script defer src="{% static 'js/explorer_core.js' %}"></script>
+<script defer src="{% static 'js/explorer.js' %}"></script>

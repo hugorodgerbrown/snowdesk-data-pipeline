@@ -1,0 +1,20 @@
+{% load static %}
+{% comment %}
+trips/partials/_trip_map_scripts.html — the trip map's own scripts
+(SNOW-1571).
+
+What static/js/trip_map.js needs after the shared prefix
+(includes/_map_core_scripts.html, which the page includes first and once):
+the page's caller of the profile, which turns a press on the lane into a
+sample index; route_cursor_map_core.js, which turns that index back into a
+place for the map's dot; then trip_map.js itself. Deferred scripts run in
+document order, so this listing is the dependency order.
+
+Loaded by every page that draws trips/partials/_trip_map.html, and by a
+timed trip's page, which draws the review instead but whose meeting
+picker reuses trip_map.js's frozen core, as does the review's meeting pin
+(``pwaTripMapCore.installMeetingMarker``).
+{% endcomment %}
+<script defer src="{% static 'js/trip_route_profile.js' %}"></script>
+<script defer src="{% static 'js/route_cursor_map_core.js' %}"></script>
+<script defer src="{% static 'js/trip_map.js' %}"></script>

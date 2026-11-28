@@ -10,12 +10,14 @@ the page already holds every byte of it, it is small, and a public share
 page that had to make a second request to draw its own map would show a
 recipient nothing at all while that request was in flight.
 
-THE MODULES LOAD BEFORE trip_map.js AND THE ORDER IS LOAD-BEARING.
-Deferred scripts run in document order, so `self.pwaElevationProfileCore`,
+THE SCRIPTS ARE THE PAGE'S, NOT THIS PARTIAL'S (SNOW-1571). Each page
+that includes this partial loads includes/_map_core_scripts.html, then
+trips/partials/_trip_map_scripts.html, once each, in its extra_js block:
+a timed trip's page loads the same prefix for its GPX Explorer review,
+and a second <script> for MapLibre would run the library twice. Deferred
+scripts run in document order, so `self.pwaElevationProfileCore`,
 `self.pwaRouteMarkersCore`, `self.pwaRouteCursorMapCore` and
-`self.pwaStrings` all exist by the time trip_map.js's top level runs. Each
-is reused UNCHANGED from the map page — they publish frozen globals and
-own no map state.
+`self.pwaStrings` all exist by the time trip_map.js's top level runs.
 
 The <div> has an explicit height rather than an aspect ratio: MapLibre
 measures its container on construction, and a container whose height is
@@ -216,42 +218,3 @@ Context:
         data-string="map-failed"
     >{% trans "The map couldn't be loaded. The route details above are unaffected." %}</span>
 </template>
-{# The renderer, then the modules trip_map.js reads, then trip_map.js #}
-{# itself. Deferred scripts run in DOCUMENT ORDER, so this listing IS the   #}
-{# dependency order and nothing here waits on a load event.                 #}
-{# The matching stylesheet is loaded from the including page's             #}
-{# {% block extra_head %} — MapLibre's control chrome must be styled before #}
-{# first paint, and a <link> in the body is a render-blocking surprise      #}
-{# halfway down the document.                                               #}
-<script defer src="{% static 'js/maplibre-gl.min.js' %}"></script>
-<script defer src="{% static 'js/i18n_strings.js' %}"></script>
-<script defer src="{% static 'js/elevation_profile_core.js' %}"></script>
-<script defer src="{% static 'js/route_markers_core.js' %}"></script>
-{# SNOW-962: the palette and the segment geometry the trip's line and its  #}
-{# profile are both coloured from. The SAME module the map page's routes   #}
-{# layer uses, so one track cannot read as two different pictures — see    #}
-{# static/js/route_slope_core.js. Ordered before trip_map.js, which reads  #}
-{# `self.pwaRouteSlopeCore` when it installs its layers. Its five steep    #}
-{# classes come from slope_classes_core.js (SNOW-1073), read at parse time. #}
-<script defer src="{% static 'js/slope_classes_core.js' %}"></script>
-<script defer src="{% static 'js/route_slope_core.js' %}"></script>
-{# SNOW-1212: the route drawn as the map draws it — its legs              #}
-{# (route_legs_core.js) and the layers that paint them                    #}
-{# (route_drawing_core.js), after the slope core both read. trip_map.js     #}
-{# reads the drawing's source ids at its top level, so it comes after.     #}
-<script defer src="{% static 'js/route_legs_core.js' %}"></script>
-<script defer src="{% static 'js/route_drawing_core.js' %}"></script>
-{# SNOW-829: which basemap this reader gets, and whether it drew anything #}
-{# (window.pwaBasemapStyleCore). Read by trip_map.js at its top level, so #}
-{# document order is load-bearing here as it is for the three above.      #}
-<script defer src="{% static 'js/basemap_style_core.js' %}"></script>
-{# SNOW-1216: the profile under the map — the map's own drawing          #}
-{# (route_rail_core.js's arithmetic, route_profile.js's lane) and the      #}
-{# page's caller of it, which turns a press on the lane into a sample      #}
-{# index. route_cursor_map_core.js turns that index back into a place for  #}
-{# trip_map.js's dot.                                                      #}
-<script defer src="{% static 'js/route_rail_core.js' %}"></script>
-<script defer src="{% static 'js/route_profile.js' %}"></script>
-<script defer src="{% static 'js/trip_route_profile.js' %}"></script>
-<script defer src="{% static 'js/route_cursor_map_core.js' %}"></script>
-<script defer src="{% static 'js/trip_map.js' %}"></script>

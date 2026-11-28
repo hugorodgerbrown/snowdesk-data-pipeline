@@ -6,8 +6,10 @@ host: the landing page and its metadata, the upload fragment and every way
 it fails, the link on to Snowdesk and its fivebar goal, the "Open this route
 in Snowdesk" hand-off and every way it fails (SNOW-1542), the day summary,
 the breakdown's rows and the example day (SNOW-1545), the first or last
-leg trimmed and the trimmed download (SNOW-1560), and the header
-the explorer shares with the main site. The terrain walk answers None here
+leg trimmed and the trimmed download (SNOW-1560), the result rendered
+through partials/_review.html with no meeting point and the landing's
+scripts loaded once each (SNOW-1571), and the header the explorer shares
+with the main site. The terrain walk answers None here
 (the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
 terrain model's coverage.
 """
@@ -603,6 +605,63 @@ class TestResultLayout:
 
         assert "data-explorer-breakdown" not in html
         assert "data-leg-index" not in html
+
+
+@pytest.mark.django_db
+class TestResultReview:
+    """SNOW-1571: the upload's result renders through partials/_review.html."""
+
+    @pytest.mark.parametrize("name", ["verbier", "untimed"])
+    def test_both_fragments_render_the_review_with_their_controls(
+        self, explorer: Client, name: str
+    ) -> None:
+        """The review, then Start again, Download GPX and Open in Snowdesk."""
+        upload = _verbier_file() if name == "verbier" else _file()
+
+        html = _post(explorer, {"gpx": upload}).content.decode()
+
+        assert 'data-testid="explorer-review"' in html
+        assert 'data-action="start-again"' in html
+        assert 'data-action="download-gpx"' in html
+        assert "Open in Snowdesk" in html
+        assert html.index('data-testid="explorer-review"') < html.index(
+            'data-testid="explorer-cta"'
+        )
+
+    @pytest.mark.parametrize("name", ["verbier", "untimed"])
+    def test_neither_carries_a_meeting_point(self, explorer: Client, name: str) -> None:
+        """The upload's own page has no meeting point, nor a review wrapper."""
+        upload = _verbier_file() if name == "verbier" else _file()
+
+        html = _post(explorer, {"gpx": upload}).content.decode()
+
+        assert "data-meeting-point" not in html
+        assert "data-explorer-review" not in html
+
+    def test_a_recorded_day_keeps_its_leg_edits(self, explorer: Client) -> None:
+        """The upload's legs still carry the ⋯ trim edits."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        assert 'data-action="trim-legs"' in html
+
+    def test_the_landing_page_emits_each_script_once(self, explorer: Client) -> None:
+        """The shared prefix, then the review's scripts, once each, in order."""
+        html = explorer.get("/").content.decode()
+
+        sources = re.findall(r'<script[^>]*\ssrc="([^"]+)"', html)
+        assert sorted({src for src in sources if sources.count(src) > 1}) == []
+        order = [
+            next(i for i, src in enumerate(sources) if src.endswith(name))
+            for name in (
+                "js/maplibre-gl.min.js",
+                "js/route_lifts_core.js",
+                "js/route_profile.js",
+                "js/explorer_3d.js",
+                "js/explorer_core.js",
+                "js/explorer.js",
+            )
+        ]
+        assert order == sorted(order)
 
 
 def _csp_sources(response: Any, directive: str) -> set[str]:
