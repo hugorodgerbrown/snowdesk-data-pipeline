@@ -41,6 +41,12 @@ Each leg is numbered in the day's order ("Leg 3").
 The track's bounds are then checked against the map's supported area
 (``apps.regions.services.basemap_tiles.SUPPORTED_AREA_BOUNDS``). A track
 that leaves it is still drawn, and flagged.
+
+SNOW-1571: everything after step 3 is ``analyse_recording``, which takes
+the drawn track as plain values. ``analyse_gpx`` parses, samples and
+draws, then calls it; ``apps.trips.services.review.trip_review`` calls it
+on a trip's stored recording and render, so a saved trip shows the same
+review with no parse and no terrain walk.
 """
 
 from __future__ import annotations
@@ -250,7 +256,7 @@ def outside_supported_area(bounds: list[float]) -> bool:
 
 
 def _route_feature(
-    parsed: ParsedRoute,
+    distance_m: float,
     render: dict[str, Any],
     summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -263,7 +269,7 @@ def _route_feature(
     whose stops the profile marks, as the route panel's Feature carries it.
 
     Args:
-        parsed: The parsed file.
+        distance_m: The full-resolution track's length.
         render: Its ``build_track_render`` record.
         summary: Its ``timing_summary``, or None for an untimed file.
 
@@ -275,7 +281,7 @@ def _route_feature(
         "type": "Feature",
         "geometry": {"type": "LineString", "coordinates": render["geometry"]},
         "properties": {
-            "distance_m": parsed.distance_m,
+            "distance_m": distance_m,
             "ascent_m": render["ascent_m"],
             "descent_m": render["descent_m"],
             **{
@@ -402,12 +408,66 @@ def analyse_gpx(raw: bytes, min_leg_height_m: float | None = None) -> Analysis:
         # takes their clock away, as an upload's are.
         lifts=lift_ranges_of(parsed.points, parsed.timing) or None,
     )
-    summary = timing_summary(parsed.points, parsed.timing)
+    logger.info(
+        "Explorer analysed a track: points=%s sampled=%s outside=%s",
+        parsed.point_count,
+        slope_samples is not None,
+        outside,
+    )
+    return analyse_recording(
+        name=parsed.name,
+        points=parsed.points,
+        timing=parsed.timing,
+        started_at=parsed.started_at,
+        render=render,
+        slope_samples=slope_samples,
+        bounds=parsed.bounds,
+        distance_m=parsed.distance_m,
+        min_leg_height_m=min_leg_height_m,
+    )
+
+
+def analyse_recording(
+    *,
+    name: str,
+    points: list[list[Any]],
+    timing: dict[str, Any] | None,
+    started_at: datetime | None,
+    render: dict[str, Any],
+    slope_samples: dict[str, Any] | None,
+    bounds: list[float],
+    distance_m: float,
+    min_leg_height_m: float | None = None,
+) -> Analysis:
+    """Analyse a track already parsed and drawn, writing nothing (SNOW-1571).
+
+    The back half of ``analyse_gpx``: from the drawn track to the day's
+    legs, timeline and payload. ``analyse_gpx`` calls it on a dropped
+    file; ``apps.trips.services.review.trip_review`` calls it on a trip's
+    stored recording, with no parse and no terrain walk.
+
+    Args:
+        name: The track's name, or "".
+        points: The track, ``[lon, lat, ele, t]`` on a recorded day.
+        timing: Its timing record (``track.timing``), or None.
+        started_at: When the recording started, or None.
+        render: Its ``build_track_render`` record, its lift rides placed.
+        slope_samples: Its terrain record, or None when never sampled.
+        bounds: Its ``[min_lon, min_lat, max_lon, max_lat]``.
+        distance_m: The full-resolution track's length.
+        min_leg_height_m: As ``analyse_gpx``'s.
+
+    Returns:
+        The analysis.
+
+    """
+    outside = outside_supported_area(bounds)
+    summary = timing_summary(points, timing)
     cut = day_breakdown(
-        parsed.points,
+        points,
         render,
         samples=slope_samples,
-        timing=parsed.timing,
+        timing=timing,
         summary=summary,
     )
     rows = _numbered(
@@ -428,34 +488,28 @@ def analyse_gpx(raw: bytes, min_leg_height_m: float | None = None) -> Analysis:
         ]
     )
     blocks = timeline(cut, rows) if summary is not None else []
-    logger.info(
-        "Explorer analysed a track: points=%s sampled=%s outside=%s",
-        parsed.point_count,
-        slope_samples is not None,
-        outside,
-    )
     return Analysis(
-        name=parsed.name,
-        distance_m=parsed.distance_m,
+        name=name,
+        distance_m=distance_m,
         ascent_m=render["ascent_m"],
         descent_m=render["descent_m"],
         outside_supported_area=outside,
         payload={
-            "route": _route_feature(parsed, render, summary),
-            "bounds": parsed.bounds,
+            "route": _route_feature(distance_m, render, summary),
+            "bounds": bounds,
             "max_bounds": list(SUPPORTED_AREA_BOUNDS),
             "outside_supported_area": outside,
             "timed": summary is not None,
             "breakdown": [_wire_row(row) for row in rows],
-            "timeline": _timeline_wire(blocks, parsed.started_at),
+            "timeline": _timeline_wire(blocks, started_at),
             # SNOW-1560: the instant the timeline's seconds count from, so
             # the page can turn a leg's blocks into a window to trim to.
-            "started_at": _iso_utc(parsed.started_at),
+            "started_at": _iso_utc(started_at),
         },
         timed=summary is not None,
         breakdown=tuple(rows),
         day=_day(rows, summary) if summary is not None else None,
-        started_at=parsed.started_at,
+        started_at=started_at,
         timeline=tuple(blocks),
     )
 

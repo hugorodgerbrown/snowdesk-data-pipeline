@@ -6,7 +6,8 @@ and profile draw, the supported-area flag, the parse error passed through,
 and that nothing is written. SNOW-1545: on the Verbier day, the lift
 rides and the timing summary on the Feature, the day breakdown's five
 lift rows, and moving time agreeing with the summary; an untimed file
-carrying none of the timed keys. The terrain walk is patched to a recorded
+carrying none of the timed keys. SNOW-1571: ``analyse_recording`` answers
+as ``analyse_gpx`` does when fed what it reads off the file. The terrain walk is patched to a recorded
 slope record where a test needs one; otherwise the autouse
 ``_no_live_terrain_origin`` fixture makes it answer None, as it does
 outside the terrain model's coverage.
@@ -21,12 +22,19 @@ from unittest.mock import patch
 import pytest
 from pytest_django.fixtures import Settings
 
-from apps.explorer.services.analyse import analyse_gpx, outside_supported_area
+from apps.explorer.services.analyse import (
+    analyse_gpx,
+    analyse_recording,
+    outside_supported_area,
+)
 from apps.regions.services.basemap_tiles import SUPPORTED_AREA_BOUNDS
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR, recording_documents
 from apps.routes.services.gpx import GPXParseError, parse_gpx
+from apps.routes.services.track_render import lift_ranges_of
 from apps.trips.models import Trip
+from track.render import build_track_render
+from track.timing import strip_time
 from track.timing_summary import timing_summary
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
@@ -389,3 +397,60 @@ class TestMinLegHeightSetting:
         raised = len(analyse_gpx(verbier_gpx).breakdown)
 
         assert raised < default
+
+
+class TestAnalyseRecording:
+    """SNOW-1571: the back half of ``analyse_gpx``, from plain values."""
+
+    def test_agrees_with_analyse_gpx(self, verbier_gpx: bytes) -> None:
+        """Fed what ``analyse_gpx`` reads off the file, it answers the same."""
+        parsed = parse_gpx(verbier_gpx)
+        whole = analyse_gpx(verbier_gpx)
+        render = build_track_render(
+            strip_time(parsed.points),
+            None,
+            ascent_m=parsed.ascent_m,
+            descent_m=parsed.descent_m,
+            lifts=lift_ranges_of(parsed.points, parsed.timing) or None,
+        )
+
+        half = analyse_recording(
+            name=parsed.name,
+            points=parsed.points,
+            timing=parsed.timing,
+            started_at=parsed.started_at,
+            render=render,
+            slope_samples=None,
+            bounds=parsed.bounds,
+            distance_m=parsed.distance_m,
+        )
+
+        assert half == whole
+
+    def test_an_untimed_track_has_no_day(self) -> None:
+        """With no timing, there is no timeline, no day and no stop."""
+        parsed = parse_gpx(_gpx("single_track.gpx"))
+        render = build_track_render(
+            strip_time(parsed.points),
+            None,
+            ascent_m=parsed.ascent_m,
+            descent_m=parsed.descent_m,
+        )
+
+        analysis = analyse_recording(
+            name=parsed.name,
+            points=parsed.points,
+            timing=None,
+            started_at=None,
+            render=render,
+            slope_samples=None,
+            bounds=parsed.bounds,
+            distance_m=parsed.distance_m,
+        )
+
+        assert analysis.timed is False
+        assert analysis.day is None
+        assert analysis.payload["timeline"] is None
+        assert analysis.payload["route"]["properties"]["distance_m"] == (
+            parsed.distance_m
+        )
