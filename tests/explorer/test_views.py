@@ -1997,9 +1997,11 @@ class TestHostRootFiles:
             "/open-in-snowdesk/",
             "/go/",
             "/csp/",
-            "/t/",
         ):
             assert f"Disallow: {path}" in lines
+        # SNOW-1572: a shared track's page must stay reachable by the
+        # unfurlers that preview it; noindex keeps it out of search.
+        assert not any(line.startswith("Disallow: /t") for line in lines)
         assert f"Sitemap: http://{_HOST}/sitemap.xml" in lines
 
     def test_sitemap_lists_the_landing_page(self, explorer: Client) -> None:

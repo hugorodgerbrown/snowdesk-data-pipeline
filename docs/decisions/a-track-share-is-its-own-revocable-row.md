@@ -56,9 +56,12 @@ uuid keys the participant-only endpoints.
 **Every token endpoint is rate-limited.** The page, `track.gpx` and
 `save/` are each limited per (token, IP), at the trip share page's
 `30/h`, so none of them leaves the token space walkable. All three send
-`Cache-Control: no-store`. `/t/` is disallowed in the Explorer's
-robots.txt and the page is `noindex`; its share card is the trip's name
-over "<name>, <date>", with the Explorer's own `og:image`.
+`Cache-Control: no-store`. The page is `noindex`, and `/t/` is
+deliberately left out of the Explorer's robots.txt: a disallow would block
+the unfurlers that preview the link in a chat
+([`page-metadata-is-explicit-or-opted-out.md`](page-metadata-is-explicit-or-opted-out.md)).
+Its share card is the trip's name over "<name>, <date>", with the
+Explorer's own `og:image`.
 
 **Save to Snowdesk is the Explorer's hand-off.** `untimed_track` builds a
 `ParsedRoute` from the trip with its times stripped (`strip_time`) and

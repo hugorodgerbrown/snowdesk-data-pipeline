@@ -20,8 +20,9 @@ meeting point. The view puts none of them in the context
 (apps/explorer/views.py, ``track_share``), so this page cannot render one.
 
 The link previews as the trip's name, with "<name>, <date>" under it, and
-the Explorer's own card image (base.html); it is noindex, and robots.txt
-disallows /t/.
+the Explorer's own card image (base.html). It is noindex, and robots.txt
+deliberately leaves /t/ alone, so the unfurlers that preview it can read
+it (docs/decisions/page-metadata-is-explicit-or-opted-out.md).
 
 The scripts are trips/trip.html's for its review: the shared map prefix
 (includes/_map_core_scripts.html), then the review's own. explorer.js draws

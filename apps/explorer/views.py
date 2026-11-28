@@ -1012,15 +1012,16 @@ def track_share_save(request: HttpRequest, token: str) -> HttpResponse:
 
 # SNOW-1564: what robots.txt asks crawlers to skip — the addresses that only
 # answer the page's own forms and fragments, and the CSP report endpoint.
-# SNOW-1572: and a shared track's page, which only its link should reach;
-# the page is noindex too.
+# SNOW-1572: a shared track's page, /t/<token>/, is deliberately NOT here.
+# A disallow would block the unfurlers that preview the link in a chat; the
+# page keeps itself out of search with noindex instead, as a trip's share
+# page does (docs/decisions/page-metadata-is-explicit-or-opted-out.md).
 _ROBOTS_DISALLOW = (
     "/partials/",
     "/download/",
     "/open-in-snowdesk/",
     "/go/",
     "/csp/",
-    "/t/",
 )
 
 
