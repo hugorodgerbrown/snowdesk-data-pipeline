@@ -28,7 +28,9 @@ create_tour (SNOW-1562):
   closed at the finish, the recording on the row, the points keep t;
   the meeting point is the first point; no Route is written; the walk and
     the lift naming are queued; an untimed file is refused; at the trips
-    cap nothing is written; a failure after the insert rolls it all back.
+    cap nothing is written; a failure after the insert rolls it all back;
+    it is named by the nearest resort, else the first region, else "Trip",
+    and never by the file (SNOW-1568).
 
 create_trip from a tour (SNOW-1562): the plan's line is time-free and it
   carries no recording; a participant may plan from it; a stranger or a
@@ -76,6 +78,7 @@ from apps.trips.services.trips import (
 from tests.factories import (
     LocationFactory,
     MicroRegionFactory,
+    ResortFactory,
     RouteFactory,
     TripFactory,
     UserFactory,
@@ -712,8 +715,33 @@ class TestCreateTour:
         assert tour.duration == datetime.timedelta(hours=1)
         assert tour.gpx_element == "TRK"
         assert tour.gpx_creator == "Suunto app"
-        assert tour.name == "Pigne"
         assert tour.route is None
+
+    def test_it_is_named_by_place_and_date_never_the_file(self) -> None:
+        """SNOW-1568: "<resort> · <day>", not the GPX's name or the file's."""
+        ResortFactory.create(name="Verbier", latitude=46.015, longitude=7.0)
+        tour = create_tour(
+            UserFactory.create(),
+            self._parsed(),
+            source_filename="suuntoapp-DownhillSkiing-2026-03-13T09-18-26Z.gpx",
+        )
+        assert tour.name == "Verbier · Sat 14 Mar"
+        assert tour.route_name == tour.name
+
+    def test_with_no_resort_near_the_region_names_it(self) -> None:
+        """SNOW-1568: the first crossed region is the fallback."""
+        region = MicroRegionFactory.create(name="Val de Bagnes")
+        with patch(
+            "apps.trips.services.trips.resolve_track_regions",
+            return_value=[region.region_id],
+        ):
+            tour = create_tour(UserFactory.create(), self._parsed())
+        assert tour.name == "Val de Bagnes · Sat 14 Mar"
+
+    def test_with_nothing_near_it_is_a_trip(self) -> None:
+        """SNOW-1568: no resort and no region: "Trip"."""
+        tour = create_tour(UserFactory.create(), self._parsed(), "pigne.gpx")
+        assert tour.name == "Trip · Sat 14 Mar"
 
     def test_the_points_keep_their_time(self) -> None:
         """Unlike a plan's snapshot, a tour's line is the recording."""

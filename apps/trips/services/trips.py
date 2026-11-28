@@ -70,6 +70,7 @@ from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
+from apps.trips.services.trip_naming import trip_name
 from track.timing import strip_time
 
 if TYPE_CHECKING:
@@ -490,8 +491,9 @@ def create_tour(
     Args:
         user: The uploader, who becomes the organiser.
         parsed: The parsed file; ``started_at`` must be set.
-        source_filename: The file's name, the label when the GPX names
-            none.
+        source_filename: The file's name, logged only. Since SNOW-1568 a
+            trip is named by place and date (``trip_naming.trip_name``),
+            never after the file or the name inside it.
         inside_transaction: Passed to ``write_tour``: run inside its
             transaction, before the tour is written. The GPX Explorer's
             pending upload takes its session entry here, so a Save refused
@@ -511,6 +513,10 @@ def create_tour(
     _assert_under_cap(user)
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
     crossed = resolve_track_regions(strip_time(parsed.points))
+    # SNOW-1568: "Verbier · Fri 13 Mar", on the day write_tour gives it.
+    name = trip_name(
+        parsed.started_at.astimezone(_TOUR_ZONE).date(), parsed.bounds, crossed
+    )
     trip = write_tour(
         user,
         {
@@ -528,14 +534,15 @@ def create_tour(
             "gpx_element": parsed.element.upper(),
             "gpx_creator": parsed.creator,
         },
-        name=parsed.name or source_filename,
+        name=name,
         crossed_regions=crossed,
         inside_transaction=inside_transaction,
     )
     logger.info(
-        "Tour created: user=%s uuid=%s points=%d/%d",
+        "Tour created: user=%s uuid=%s file=%r points=%d/%d",
         user.pk,
         trip.uuid,
+        source_filename,
         parsed.point_count,
         parsed.source_point_count,
     )
