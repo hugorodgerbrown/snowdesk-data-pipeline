@@ -362,6 +362,23 @@ class TestAttachRecordingView:
 
         assert response.status_code == 409
 
+    def test_a_second_add_to_for_the_same_upload_is_refused(
+        self, client: Client
+    ) -> None:
+        """The upload's trip is gone once added, so a second tap finds nothing."""
+        plan, source = self._pair()
+        second = TripFactory.create(
+            created_by=source.created_by, date=datetime.date(2026, 3, 13)
+        )
+        client.force_login(source.created_by)
+        client.post(self._url(plan), {"source": source.uuid}, **_HTMX)
+
+        response = client.post(self._url(second), {"source": source.uuid}, **_HTMX)
+
+        assert response.status_code == 404
+        second.refresh_from_db()
+        assert second.started_at is None
+
     def test_another_days_trip_is_409(self, client: Client) -> None:
         """A hand-made POST cannot put the recording on a different day."""
         _plan, source = self._pair()

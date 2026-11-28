@@ -1156,6 +1156,33 @@ class TestAttachRecording:
         assert plan.points != source.points
         assert Trip.objects.filter(pk=source.pk).exists()
 
+    def test_a_source_taken_meanwhile_is_refused(self) -> None:
+        """Two Add to taps on one upload: the second finds it gone."""
+        plan, source = self._pair()
+        second = TripFactory.create(
+            created_by=source.created_by, date=datetime.date(2026, 3, 13)
+        )
+        attach_recording(plan.created_by, source, plan)
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(source.created_by, source, second)
+
+        second.refresh_from_db()
+        assert second.started_at is None
+        assert second.points != source.points
+
+    def test_a_source_consumed_meanwhile_is_refused(self) -> None:
+        """A source whose recording went after it was read is not copied."""
+        plan, source = self._pair()
+        Trip.objects.filter(pk=source.pk).update(started_at=None)
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(plan.created_by, source, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert Trip.objects.filter(pk=source.pk).exists()
+
     def test_save_then_add_links_the_route_to_the_target(self) -> None:
         """The saved route follows the recording, never left unlinked."""
         plan, source = self._pair()

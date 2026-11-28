@@ -902,7 +902,8 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
     Raises:
         Trip.DoesNotExist: When ``user`` does not organise both.
         RecordingTargetRefused: When ``source`` has no recording, is
-            ``target``, or ``target`` is on another day or already has one.
+            ``target``, was taken by an overlapping Add to, or ``target``
+            is on another day or already has one.
 
     """
     if source.created_by_id != user.pk:
@@ -910,12 +911,23 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
     if source.pk == target.pk or source.started_at is None:
         raise RecordingTargetRefused(f"Trip {source.uuid} has no recording to add.")
     _assert_target(user, target, recording_day(source.started_at))
-    fields = {field: getattr(source, field) for field in _RECORDING_FIELDS}
     with transaction.atomic():
+        # Locked and re-read: two Add to taps on the same upload, aimed at
+        # two trips, must not both copy it. The second finds it gone.
+        locked = (
+            Trip.objects.select_for_update()
+            .filter(pk=source.pk, created_by=user, started_at__isnull=False)
+            .first()
+        )
+        if locked is None:
+            raise RecordingTargetRefused(
+                f"Trip {source.uuid} was added elsewhere or has no recording."
+            )
+        fields = {field: getattr(locked, field) for field in _RECORDING_FIELDS}
         _write_recording(target, fields)
         if not Route.objects.filter(skied_on_trip=target).exists():
-            Route.objects.filter(skied_on_trip=source).update(skied_on_trip=target)
-        delete_trip_instance(source)
+            Route.objects.filter(skied_on_trip=locked).update(skied_on_trip=target)
+        delete_trip_instance(locked)
     target.refresh_from_db()
     logger.info(
         "Recording added: user=%s source=%s target=%s",
