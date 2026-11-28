@@ -134,10 +134,12 @@ from apps.design_system._component_fixtures import (
     TOAST_BANNER_VARIANTS,
     TOAST_VARIANTS,
     TODAY_CARD_VARIANTS,
+    TRIP_ADD_TO_VARIANTS,
     TRIP_NOTES_SHEET_VARIANTS,
     TRIP_OBSERVATION_ROW_VARIANTS,
     TRIP_PANEL_ROWS_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
+    TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
@@ -2634,15 +2636,16 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Trips list",
         description=(
             "The installed phone app's Saved → Trips (SNOW-1479): the "
-            "reader's Plans, upcoming soonest first and then past, then "
-            "their Tours, most recent first (SNOW-1562), on the shared UGC "
-            "row. The name opens the trip on the map. Every row leads with "
-            "Add observation, for anyone on the trip: the organiser's "
-            "\u2026 menu follows it with Add (or Edit) trip notes and Upload "
-            "GPX on any day, then a tour's Plan a trip, Share, a tour's Edit "
-            "route, Rename and Delete; a participant's tour is a \u2026 of Add "
-            "observation and Plan a trip, and a participant's plan a bare Add "
-            "observation icon (interaction principle 5)."
+            "reader's trips Coming up, soonest first, then Earlier, most "
+            "recent first (SNOW-1568), on the shared UGC row. The name opens "
+            "the trip on the map. Every row leads with Add observation, for "
+            "anyone on the trip: the organiser's \u2026 menu follows it with "
+            "Add (or Edit) trip notes and Upload GPX on any day, a recorded "
+            "trip's Save to my routes (or Route saved), then a tour's Plan a "
+            "trip, Share, a tour's Edit route, Rename and Delete; a "
+            "participant's tour is a \u2026 of Add observation and Plan a "
+            "trip, and a participant's plan a bare Add observation icon "
+            "(interaction principle 5)."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
@@ -2653,13 +2656,43 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="trip-section-heading",
         label="Trips list section heading",
         description=(
-            "The Plans and Tours headings on Saved → Trips (SNOW-1562): the "
-            "eyebrow's shape in the section's status colour, Plans in the "
-            "info blue and Tours in the success green."
+            "The Coming up and Earlier headings on Saved → Trips (SNOW-1568): "
+            "the eyebrow's shape and colour. A trip is a day, so the two "
+            "sections differ by when, not by kind."
         ),
         kind="components",
         partial="trips/partials/_trip_section_heading.html",
         variants=TRIP_SECTION_HEADING_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-save-to-routes",
+        label="Save to my routes",
+        description=(
+            "Keeps a recorded trip's line as a route, without its times "
+            "(SNOW-1568). Two places, one control: a secondary button on "
+            "the upload's result card, and an item in the Trips row's "
+            "\u2026 menu (menu=True). Once saved it reads Route saved and "
+            "is not offered again."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_save_to_routes.html",
+        variants=TRIP_SAVE_TO_ROUTES_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-add-to",
+        label="Add to a same-day trip",
+        description=(
+            "One secondary button per trip the organiser already has on "
+            "the recording's day with no recorded line (SNOW-1568): on the "
+            "upload's result card it names the upload's trip (source), on "
+            "the trips-limit card the upload waiting in the session "
+            "(pending). Nothing is attached until it is tapped."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_add_to.html",
+        variants=TRIP_ADD_TO_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -3003,12 +3036,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "under it; SNOW-1536) and × at the top right. Rendered once, "
             "empty and hidden, and filled by "
             "static/js/route_rail.js, so this page shows the shell. "
-            "SNOW-1537: the kind line over the name says where the route "
-            "came from — 'Recorded · Suunto' (the device or app the file "
-            "names), 'Recorded', 'Uploaded · Planned' (a GPX <rte>), 'SAC "
-            "route · Planned' or 'Drawn · Planned' — shown in the states "
-            "below; the meta line carries no time, which the Time line "
-            "under the profile does."
+            "SNOW-1568: the kind line over the name says where the route "
+            "came from — 'Route · Skied Fri 13 Mar' (saved from a recorded "
+            "trip), 'Route · Uploaded', 'Route · SAC' or 'Route · Drawn' — "
+            "shown in the states below. A route shows no time; the Time "
+            "line is for a trip opened in the rail."
         ),
         kind="components",
         partial="includes/_route_rail.html",

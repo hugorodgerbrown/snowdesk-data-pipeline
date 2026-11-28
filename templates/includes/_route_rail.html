@@ -15,10 +15,9 @@ bottom it reads:
           strings ("12.9km · 337m ↑ · 1906m ↓",
           routes/partials/_route.html) with no time (SNOW-1537); then
           the "…" menu and the ×. The kind line says where the route
-          came from (SNOW-1537): "Recorded · Suunto" (or the device or
-          app the file names; "Recorded" alone when it names none, and
-          for an upload from before this was kept), "Uploaded · Planned"
-          for a GPX <rte>, "SAC route · Planned" and "Drawn · Planned".
+          came from (SNOW-1568): "Route · Skied Fri 13 Mar" for a line
+          saved from a recorded trip, "Route · Uploaded", "Route · SAC"
+          and "Route · Drawn".
           It reads "Route" until route_rail.js fills it;
   the LANE — the profile, below, with a pause mark at each stop of a
           recorded route (SNOW-1537; a tap on one shows the stop card in
@@ -113,6 +112,10 @@ A PENDING SHARE'S SAVE SITS HERE. `[data-route-rail-claim]` holds the
 for a pending share only: a recipient lands on the rail, and a Save one
 menu press away is a Save most recipients would never find.
 
+THE LINK ROW (SNOW-1568) SITS UNDER THE META LINE. `[data-route-rail-link]`
+joins a trip and the route saved from its recorded line, for that route's
+owner alone: "Skied on Fri 13 Mar" on the route, "The route" on the trip.
+
 TRIP NOTES (SNOW-1563) SIT BELOW IT. `[data-route-rail-trip-notes]` is
 filled by static/js/route_rail.js from a trip's feature: on a plan from
 its day, for its organiser, the Add trip notes button (the feature's
@@ -139,7 +142,7 @@ Context:
                                 normal flow, for the component library,
                                 which runs no JS to reveal it.
     eyebrow                   : str, optional — the kind line, for the
-                                component library ("Recorded · Suunto");
+                                component library ("Route · SAC");
                                 "Route" otherwise, until route_rail.js
                                 fills it (SNOW-1537).
 {% endcomment %}
@@ -233,6 +236,19 @@ Context:
             {# The meta line, the header's one detail line: the route's,   #}
             {# in the routes list's format. Filled by route_rail.js.       #}
             <p data-route-rail-meta class="mt-1 truncate text-sm text-text-2"></p>
+            {# SNOW-1568: the link between a trip and the route saved from   #}
+            {# it, for that route's owner alone — "Skied on Fri 13 Mar" on  #}
+            {# the route, "The route" on the trip. Filled by route_rail.js. #}
+            <a
+                data-route-rail-link
+                data-testid="route-rail-link"
+                hidden
+                href="#"
+                class="mt-1 inline-flex items-center gap-1.5 text-sm text-text-2 hover:text-text-1"
+            >
+                {% include "includes/_icon_route.html" with size=14 only %}
+                <span data-route-rail-link-label></span>
+            </a>
         </div>
         {# A pending share's Save — filled by static/js/route_rail.js with   #}
         {# the control map.js builds, and hidden for an owned route.         #}
@@ -397,14 +413,17 @@ Context:
         {# SNOW-1537: the kind line, and the Time line's value — the  #}
         {# msgids of _route_time_line.html, byte for byte.            #}
         <span data-string="eyebrow-route">{% trans "Route" %}</span>
-        <span data-string="eyebrow-recorded">{% trans "Recorded" context "where a route came from" %}</span>
         <span
-            data-string="eyebrow-recorded-by"
-        >{% blocktrans trimmed with creator="%(creator)s" context "where a route came from" %}Recorded ·
-                {{ creator }}{% endblocktrans %}</span>
-        <span data-string="eyebrow-uploaded">{% trans "Uploaded · Planned" context "where a route came from" %}</span>
-        <span data-string="eyebrow-sac">{% trans "SAC route · Planned" context "where a route came from" %}</span>
-        <span data-string="eyebrow-drawn">{% trans "Drawn · Planned" context "where a route came from" %}</span>
+            data-string="eyebrow-skied"
+        >{% blocktrans trimmed with day="%(day)s" context "where a route came from" %}Route · Skied
+                {{ day }}{% endblocktrans %}</span>
+        <span data-string="eyebrow-uploaded">{% trans "Route · Uploaded" context "where a route came from" %}</span>
+        <span data-string="eyebrow-sac">{% trans "Route · SAC" context "where a route came from" %}</span>
+        <span data-string="eyebrow-drawn">{% trans "Route · Drawn" context "where a route came from" %}</span>
+        {# SNOW-1568: the link row. #}
+        <span data-string="skied-on">{% blocktrans trimmed with day="%(day)s" %}Skied on
+                {{ day }}{% endblocktrans %}</span>
+        <span data-string="the-route">{% trans "The route" %}</span>
         <span data-string="time-recorded">{% blocktrans trimmed with total="%(total)s" moving="%(moving)s" %}{{ total }}
                 total · {{ moving }}
                 moving{% endblocktrans %}</span>

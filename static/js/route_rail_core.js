@@ -42,27 +42,29 @@
  * gave the rail, and its steep-terrain figure, went with rail two.
  *
  * The subtitle carries no time (SNOW-1537): the TIME LINE under the
- * profile does, `formatTimeLine` — "4h25m total · 2h11m moving" on a
- * recorded route, from its `timing_summary`, and "≈5h30m estimated" on a
- * planned one, from `estimate_s`. A route with neither has no Time line.
+ * profile does, `formatTimeLine` — "4h25m total · 2h11m moving" from a
+ * `timing_summary`, and "≈5h30m estimated" from an `estimate_s`. Since
+ * SNOW-1568 only a TRIP's feature carries either: a route never shows a
+ * time, so a route's Time line is empty.
  *
- * ## The eyebrow (SNOW-1537)
+ * ## The eyebrow (SNOW-1537, SNOW-1568)
  *
- * The header's kind line names where the route came from, `eyebrow`, from
- * the feature's `provenance` (apps/routes/views.py `_provenance`):
+ * The header's kind line says it is a route and how it arrived, `eyebrow`,
+ * from the feature's `provenance` (apps/routes/views.py `_provenance`):
  *
- *   recorded, with a creator  → "Recorded · Suunto"
- *   recorded, without one     → "Recorded" (an upload from before the
- *                               element was kept reads so too)
- *   uploaded (a GPX <rte>)    → "Uploaded · Planned"
- *   sac                       → "SAC route · Planned"
- *   drawn                     → "Drawn · Planned"
+ *   skied, with its day       → "Route · Skied Fri 13 Mar" (saved from a
+ *                               recorded trip, Save to my routes)
+ *   uploaded                  → "Route · Uploaded" (any GPX, <trk> or <rte>)
+ *   sac                       → "Route · SAC"
+ *   drawn                     → "Route · Drawn"
  *
- * A feature with no provenance keeps "Route".
+ * "Recorded" and "Planned" went with SNOW-1568: a recording is a trip. A
+ * cached feature from before still saying `recorded` reads "Route ·
+ * Uploaded"; one with no provenance keeps "Route".
  *
  * ## Stops (SNOW-1537)
  *
- * A recorded route's stops arrive in its `timing_summary`, each at
+ * A recorded trip's stops arrive in its `timing_summary`, each at
  * `along_m` — metres along the line, on the profile's own axis — and its
  * stored `[lon, lat]`. `stopMarks` places a pause mark at each on the
  * outline; `stopAt` is the tap test, within a tolerance of a mark's centre;
@@ -212,16 +214,15 @@
   });
 
   /**
-   * The English eyebrows (SNOW-1537), keyed by provenance kind; a recorded
-   * route with a creator reads `eyebrow-recorded-by`.
+   * The English eyebrows (SNOW-1568), keyed by provenance kind; a skied
+   * route names its trip's day.
    */
   var DEFAULT_EYEBROWS = Object.freeze({
     'eyebrow-route': 'Route',
-    'eyebrow-recorded': 'Recorded',
-    'eyebrow-recorded-by': 'Recorded · %(creator)s',
-    'eyebrow-uploaded': 'Uploaded · Planned',
-    'eyebrow-sac': 'SAC route · Planned',
-    'eyebrow-drawn': 'Drawn · Planned',
+    'eyebrow-skied': 'Route · Skied %(day)s',
+    'eyebrow-uploaded': 'Route · Uploaded',
+    'eyebrow-sac': 'Route · SAC',
+    'eyebrow-drawn': 'Route · Drawn',
   });
 
   /**
@@ -466,10 +467,11 @@
   }
 
   /**
-   * The header's kind line for one route (SNOW-1537).
+   * The header's kind line for one route (SNOW-1537, SNOW-1568).
    *
-   * @param {?{kind?: string, creator?: string}} provenance The feature's
-   *   `provenance`, or nothing.
+   * @param {?{kind?: string, day?: string}} provenance The feature's
+   *   `provenance`, or nothing. `day` is the skied trip's date, already
+   *   formatted by the server ("Fri 13 Mar").
    * @param {Object<string, string>} [strings] Templates keyed as
    *   `DEFAULT_EYEBROWS`.
    * @returns {string} "Route" when the route says nothing of where it
@@ -478,13 +480,10 @@
   function eyebrow(provenance, strings) {
     var t = { ...DEFAULT_EYEBROWS, ...(strings || {}) };
     var p = provenance && typeof provenance === 'object' ? provenance : {};
-    var creator = typeof p.creator === 'string' ? p.creator.trim() : '';
-    if (p.kind === 'recorded') {
-      return creator
-        ? interpolate(t['eyebrow-recorded-by'], { creator: creator })
-        : t['eyebrow-recorded'];
-    }
-    if (p.kind === 'uploaded') return t['eyebrow-uploaded'];
+    var day = typeof p.day === 'string' ? p.day.trim() : '';
+    if (p.kind === 'skied' && day) return interpolate(t['eyebrow-skied'], { day: day });
+    // A feature cached before SNOW-1568 may still say `recorded`.
+    if (p.kind === 'uploaded' || p.kind === 'recorded') return t['eyebrow-uploaded'];
     if (p.kind === 'sac') return t['eyebrow-sac'];
     if (p.kind === 'drawn') return t['eyebrow-drawn'];
     return t['eyebrow-route'];

@@ -60,25 +60,34 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.locations.models import Location
 from apps.locations.services.orphans import delete_location_if_orphaned
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
+from apps.routes.services.pending_uploads import (
+    NoPendingUpload,
+    claim_pending_upload_with,
+    pending_upload,
+)
 from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
+from apps.trips.services.trip_naming import trip_name
 from track.timing import strip_time
 
 if TYPE_CHECKING:
     import datetime
 
     from django.contrib.auth.models import User
+    from django.contrib.sessions.backends.base import SessionBase
 
     from apps.routes.services.gpx import ParsedRoute
     from apps.routes.services.track_render import Tracked
+    from apps.trips.models import TripQuerySet
 
 logger = logging.getLogger(__name__)
 
@@ -398,6 +407,22 @@ def create_trip(
 _TOUR_ZONE = ZoneInfo("Europe/Zurich")
 
 
+def recording_day(started_at: "datetime.datetime") -> "datetime.date":
+    """Return the day a recording was made, in Europe/Zurich (SNOW-1568).
+
+    The date ``write_tour`` gives the trip, for a caller that has no trip:
+    the at-cap upload looking for same-day trips to add itself to.
+
+    Args:
+        started_at: The recording's start, aware.
+
+    Returns:
+        Its date on the Alps' wall-clock.
+
+    """
+    return started_at.astimezone(_TOUR_ZONE).date()
+
+
 def write_tour(
     user: "User",
     fields: dict[str, Any],
@@ -490,8 +515,9 @@ def create_tour(
     Args:
         user: The uploader, who becomes the organiser.
         parsed: The parsed file; ``started_at`` must be set.
-        source_filename: The file's name, the label when the GPX names
-            none.
+        source_filename: The file's name, logged only. Since SNOW-1568 a
+            trip is named by place and date (``trip_naming.trip_name``),
+            never after the file or the name inside it.
         inside_transaction: Passed to ``write_tour``: run inside its
             transaction, before the tour is written. The GPX Explorer's
             pending upload takes its session entry here, so a Save refused
@@ -511,6 +537,8 @@ def create_tour(
     _assert_under_cap(user)
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
     crossed = resolve_track_regions(strip_time(parsed.points))
+    # SNOW-1568: "Verbier · Fri 13 Mar", on the day write_tour gives it.
+    name = trip_name(recording_day(parsed.started_at), parsed.bounds, crossed)
     trip = write_tour(
         user,
         {
@@ -528,14 +556,15 @@ def create_tour(
             "gpx_element": parsed.element.upper(),
             "gpx_creator": parsed.creator,
         },
-        name=parsed.name or source_filename,
+        name=name,
         crossed_regions=crossed,
         inside_transaction=inside_transaction,
     )
     logger.info(
-        "Tour created: user=%s uuid=%s points=%d/%d",
+        "Tour created: user=%s uuid=%s file=%r points=%d/%d",
         user.pk,
         trip.uuid,
+        source_filename,
         parsed.point_count,
         parsed.source_point_count,
     )
@@ -682,6 +711,294 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
     if timed:
         enqueue_tour_lift_kinds(trip)
     return trip
+
+
+# ---------------------------------------------------------------------------
+# Add to: a recording joins a same-day trip (SNOW-1568)
+# ---------------------------------------------------------------------------
+
+
+class RecordingTargetRefused(Exception):
+    """Raised when a trip may not take a recording through Add to."""
+
+
+def recording_target_filter() -> Q:
+    """Return what a trip must be to take a recording through Add to.
+
+    THE ONE PLACE the rule lives, so it can be flipped (SNOW-1568, an open
+    question for Hugo). Today: a trip with no recorded line. A trip that
+    already has one is neither offered nor accepted, so Add to never
+    replaces a recording; Upload GPX on the trip itself still can.
+
+    Returns:
+        The filter, for ``Trip.objects``.
+
+    """
+    return Q(started_at__isnull=True)
+
+
+def add_to_candidates(
+    user: "User", day: "datetime.date", *, exclude_pk: int | None = None
+) -> "TripQuerySet":
+    """Return the trips a recording on ``day`` may be added to.
+
+    The other trips ``user`` organises on the same date that pass
+    ``recording_target_filter``, earliest first.
+
+    Args:
+        user: The organiser.
+        day: The recording's date.
+        exclude_pk: The recording's own trip, left out.
+
+    Returns:
+        The candidates.
+
+    """
+    candidates = Trip.objects.filter(created_by=user, date=day).filter(
+        recording_target_filter()
+    )
+    if exclude_pk is not None:
+        candidates = candidates.exclude(pk=exclude_pk)
+    return candidates.order_by("start_time", "created_at")
+
+
+def recorded_trip_offers(trip: Trip) -> dict[str, Any]:
+    """Return what the result card offers for a recorded trip (SNOW-1568).
+
+    The context ``trips/partials/_tour_uploaded.html`` renders: the trip,
+    whether its line is already saved as a route, and the same-day trips
+    its recording may be added to.
+
+    Args:
+        trip: A recorded trip, as its organiser sees it.
+
+    Returns:
+        ``{"trip", "route_saved", "add_to"}``.
+
+    """
+    return {
+        "trip": trip,
+        "route_saved": Route.objects.filter(skied_on_trip=trip).exists(),
+        "add_to": list(
+            add_to_candidates(trip.created_by, trip.date, exclude_pk=trip.pk)
+        ),
+    }
+
+
+def _assert_target(user: "User", target: Trip, day: "datetime.date") -> None:
+    """Refuse a target ``user`` does not organise, on another day, or recorded.
+
+    The same checks ``add_to_candidates`` lists by, so a hand-made POST can
+    reach no trip the card would not have offered. The recorded check is
+    made again, conditionally, by the write itself (``_write_recording``).
+
+    Args:
+        user: The organiser.
+        target: The trip the recording is to join.
+        day: The recording's day, in Europe/Zurich (``recording_day``).
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` does not organise ``target``.
+        RecordingTargetRefused: When ``target`` is on another day, or fails
+            ``recording_target_filter``.
+
+    """
+    if target.created_by_id != user.pk:
+        raise Trip.DoesNotExist(f"User {user.pk} does not organise {target.uuid}.")
+    if target.date != day:
+        raise RecordingTargetRefused(
+            f"Trip {target.uuid} is on {target.date}, not the recording's {day}."
+        )
+    if not Trip.objects.filter(pk=target.pk).filter(recording_target_filter()).exists():
+        raise RecordingTargetRefused(f"Trip {target.uuid} already has a recording.")
+
+
+def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
+    """Write a recording onto ``target``, as ``replace_trip_line`` does.
+
+    The target keeps its name, its date, its notes and its meeting point.
+    A plan is closed at the recording's finish and its meeting time becomes
+    the recording's start; a closed trip keeps its stamps. The render is
+    re-stamped from the new line. Call inside the caller's transaction.
+
+    The update is conditional on ``recording_target_filter``, so a target
+    that gained a recording since ``_assert_target`` looked is refused
+    rather than overwritten, and the caller's transaction rolls back.
+
+    Args:
+        target: The trip taking the recording.
+        fields: The recording's track, figures, timing and provenance.
+
+    Raises:
+        RecordingTargetRefused: When the row no longer passes
+            ``recording_target_filter``.
+
+    """
+    fields = {**fields, "original": None}
+    started, finished = fields["started_at"], fields.get("finished_at")
+    if target.closed_at is None:
+        local_start = started.astimezone(_TOUR_ZONE)
+        fields["closed_at"] = finished if finished is not None else started
+        fields["start_time"] = local_start.time().replace(microsecond=0, tzinfo=None)
+    stamped = stamped_fields(fields)
+    written = (
+        Trip.objects.filter(pk=target.pk)
+        .filter(recording_target_filter())
+        .update(**stamped, updated_at=timezone.now())
+    )
+    if written == 0:
+        raise RecordingTargetRefused(f"Trip {target.uuid} already has a recording.")
+
+
+def _queue_recording_work(trip: Trip) -> None:
+    """Queue the terrain walk and the lift naming, after the commit.
+
+    Args:
+        trip: The trip that has just taken a recording, re-read.
+
+    """
+    if trip.slope_samples is None:
+        enqueue_trip_slope_sampling(trip)
+    enqueue_tour_lift_kinds(trip)
+
+
+# The recording a trip hands over to the trip it is added to.
+_RECORDING_FIELDS = (
+    "points",
+    "bounds",
+    "distance_m",
+    "ascent_m",
+    "descent_m",
+    "point_count",
+    "source_point_count",
+    "timing",
+    "started_at",
+    "finished_at",
+    "duration",
+    "gpx_element",
+    "gpx_creator",
+    "crossed_regions",
+    "slope_samples",
+)
+
+
+def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
+    """Add a recorded trip's line to a same-day trip, then delete it (SNOW-1568).
+
+    Add to on the upload's result card. In one transaction: the recording
+    is copied onto ``target``; a route saved from ``source`` is re-linked
+    to ``target``, BEFORE the delete so ``SET_NULL`` never runs on it; then
+    ``source`` goes, through ``delete_trip_instance``. The terrain walk and
+    the lift naming are queued after the commit.
+
+    Args:
+        user: The organiser of both.
+        source: The recorded trip the upload made.
+        target: The trip it joins.
+
+    Returns:
+        ``target``, re-read.
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` does not organise both.
+        RecordingTargetRefused: When ``source`` has no recording, is
+            ``target``, was taken by an overlapping Add to, or ``target``
+            is on another day or already has one.
+
+    """
+    if source.created_by_id != user.pk:
+        raise Trip.DoesNotExist(f"User {user.pk} does not organise {source.uuid}.")
+    if source.pk == target.pk or source.started_at is None:
+        raise RecordingTargetRefused(f"Trip {source.uuid} has no recording to add.")
+    _assert_target(user, target, recording_day(source.started_at))
+    with transaction.atomic():
+        # Locked and re-read: two Add to taps on the same upload, aimed at
+        # two trips, must not both copy it. The second finds it gone.
+        locked = (
+            Trip.objects.select_for_update()
+            .filter(pk=source.pk, created_by=user, started_at__isnull=False)
+            .first()
+        )
+        if locked is None:
+            raise RecordingTargetRefused(
+                f"Trip {source.uuid} was added elsewhere or has no recording."
+            )
+        fields = {field: getattr(locked, field) for field in _RECORDING_FIELDS}
+        _write_recording(target, fields)
+        if not Route.objects.filter(skied_on_trip=target).exists():
+            Route.objects.filter(skied_on_trip=locked).update(skied_on_trip=target)
+        delete_trip_instance(locked)
+    target.refresh_from_db()
+    logger.info(
+        "Recording added: user=%s source=%s target=%s",
+        user.pk,
+        source.uuid,
+        target.uuid,
+    )
+    _queue_recording_work(target)
+    return target
+
+
+def attach_pending_recording(
+    user: "User", session: "SessionBase", target: Trip
+) -> Trip:
+    """Write the session's stashed upload onto a same-day trip (SNOW-1568).
+
+    Add to on the trips-limit card: at the cap the upload made no trip, so
+    the parsed file waits in the session (``stash_pending_upload``). It is
+    written onto ``target`` with the same copy ``attach_recording`` makes,
+    and the stash is cleared in the same transaction. The trips count never
+    grows.
+
+    Args:
+        user: The organiser of ``target``.
+        session: The request's session.
+        target: The trip the recording joins.
+
+    Returns:
+        ``target``, re-read.
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` does not organise ``target``.
+        RecordingTargetRefused: When ``target`` is on another day or
+            already has a recording.
+        apps.routes.services.pending_uploads.NoPendingUpload: When the
+            session holds no live upload with times.
+
+    """
+    upload = pending_upload(session)
+    started = upload.parsed.started_at if upload is not None else None
+    if upload is None or started is None:
+        raise NoPendingUpload("No pending upload with times in this session.")
+    parsed = upload.parsed
+    finished = parsed.finished_at
+    _assert_target(user, target, recording_day(started))
+    # Outside the transaction, as an upload's is: no geometry walk holds a lock.
+    crossed = resolve_track_regions(strip_time(parsed.points))
+    fields: dict[str, Any] = {
+        "points": parsed.points,
+        "bounds": parsed.bounds,
+        "distance_m": parsed.distance_m,
+        "ascent_m": parsed.ascent_m,
+        "descent_m": parsed.descent_m,
+        "point_count": parsed.point_count,
+        "source_point_count": parsed.source_point_count,
+        "timing": parsed.timing,
+        "started_at": started,
+        "finished_at": finished,
+        "duration": (
+            finished - started if started is not None and finished is not None else None
+        ),
+        "gpx_element": parsed.element.upper(),
+        "gpx_creator": parsed.creator,
+        "crossed_regions": crossed,
+        "slope_samples": None,
+    }
+    claim_pending_upload_with(session, upload, lambda: _write_recording(target, fields))
+    target.refresh_from_db()
+    logger.info("Pending recording added: user=%s target=%s", user.pk, target.uuid)
+    _queue_recording_work(target)
+    return target
 
 
 # ---------------------------------------------------------------------------

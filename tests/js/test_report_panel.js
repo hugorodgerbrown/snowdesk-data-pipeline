@@ -303,7 +303,7 @@ describe('a failed list load with rows cached on the device (SNOW-661)', () => {
   it('says the rows came from the cache', async () => {
     const container = await failListLoad();
 
-    expect(container.textContent).toContain('Showing your saved reports');
+    expect(container.textContent).toContain('Showing your saved observations');
   });
 
   it("dates yesterday's cache, so it cannot read as today's (SNOW-1139)", async () => {
@@ -318,7 +318,7 @@ describe('a failed list load with rows cached on the device (SNOW-661)', () => {
     const day = window.pwaCachedStampCore.formatDay(iso);
     expect(day).not.toBe('');
     expect(line.textContent).toBe(
-      `Showing your saved reports — last updated ${day} 09:00.`,
+      `Showing your saved observations — last updated ${day} 09:00.`,
     );
   });
 
@@ -328,7 +328,7 @@ describe('a failed list load with rows cached on the device (SNOW-661)', () => {
 
     const line = container.querySelector('[data-testid="report-list-cached"]');
     expect(line.textContent).toMatch(
-      /^Showing your saved reports — last updated \d{2}:\d{2}\.$/,
+      /^Showing your saved observations — last updated \d{2}:\d{2}\.$/,
     );
   });
 

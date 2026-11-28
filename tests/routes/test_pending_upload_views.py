@@ -356,14 +356,14 @@ class TestRouteUploadClaimTour:
     def test_the_row_and_the_feature_say_it_will_be_a_tour(
         self, client: Client
     ) -> None:
-        """The pending row's Save reads "Save tour"; the feature is marked."""
+        """The pending row's Save reads "Save trip"; the feature is marked."""
         client.force_login(UserFactory.create())
         _stash(client, "timed_track.gpx")
 
         body = client.get(LIST_URL, **HTMX_HEADERS).content.decode()
         (feature,) = _upload_features(client.get(GEOJSON_URL))
 
-        assert "Save tour" in body
+        assert "Save trip" in body
         assert feature["properties"]["saves_as_tour"] is True
 
     def test_an_untimed_track_keeps_save_route(self, client: Client) -> None:

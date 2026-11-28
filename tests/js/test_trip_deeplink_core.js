@@ -129,3 +129,30 @@ describe('strip', () => {
     expect(core.strip(null)).toBe('');
   });
 });
+
+describe('?route= (SNOW-1568)', () => {
+  it('names the route a trip\'s "The route" links to', () => {
+    expect(core.ROUTE_PARAM).toBe('route');
+    expect(core.readRoute(`?route=${UUID}`)).toBe(UUID);
+    expect(core.readRoute(`?d=2026-02-16&route=${UUID}`)).toBe(UUID);
+  });
+
+  it('reads nothing from an empty or absent value', () => {
+    expect(core.readRoute('?route=')).toBeNull();
+    expect(core.readRoute('?route_share=abc')).toBeNull();
+    expect(core.readRoute('')).toBeNull();
+    expect(core.readRoute(null)).toBeNull();
+  });
+
+  it('is not a trip link', () => {
+    expect(core.read(`?route=${UUID}`)).toBeNull();
+  });
+
+  it('strips it and leaves every other parameter', () => {
+    expect(core.stripRoute(`?d=2026-02-16&route=${UUID}&panel=routes`)).toBe(
+      '?d=2026-02-16&panel=routes',
+    );
+    expect(core.stripRoute(`?route=${UUID}`)).toBe('');
+    expect(core.stripRoute('')).toBe('');
+  });
+});

@@ -3,7 +3,7 @@
 A first visit opens on "What's the plan?" (SNOW-1573; from 18 Nov 2026 it
 landed on help mode, and before that on the "Explore Snowdesk" card,
 SNOW-1230). "Just show me the map" leaves the plain map. The coachmark tour
-is help mode's "Tour", reached through "?". The tour's second step selects a region on the real map
+is help mode's "Walkthrough", reached through "?". The tour's second step selects a region on the real map
 (SNOW-1118), which only a browser running map.js can show, and lets it go on
 the step after.
 

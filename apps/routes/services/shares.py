@@ -180,6 +180,12 @@ def create_route_share(user: "User", uuid: UUID) -> RouteShare:
 # ``user`` (the copy's whole point is that it belongs to someone else),
 # and the BaseModel trio ``id``/``uuid``/``created_at``, which identify a
 # row rather than describe a route.
+#
+# ``skied_on_trip`` (SNOW-1568) is left out on purpose and must stay out:
+# it names the SHARER's trip, which the claimer cannot see, and it is a
+# one-to-one, so carrying it would also steal the link from the original.
+# A claimed copy is an ordinary route. ``write_route_copy`` writes the link
+# only when its caller passes it, which Save to my routes alone does.
 _COPIED_FIELDS = (
     "name",
     # SNOW-1255: a drawn route stays a drawn route on the claimer's account
@@ -189,8 +195,8 @@ _COPIED_FIELDS = (
     # so the claimer's GPX export and route list say where it started.
     "ski_tour_uuid",
     "source_filename",
-    # SNOW-1537: the file's provenance, so a claimed recording still
-    # reads "Recorded · Suunto" on the claimer's panel.
+    # SNOW-1537: the file's provenance, kept on a claimed copy so it
+    # says where the line started.
     "gpx_element",
     "gpx_creator",
     "points",

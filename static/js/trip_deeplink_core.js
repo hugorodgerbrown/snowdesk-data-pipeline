@@ -31,12 +31,24 @@
  * lifetime. That is deliberate: a trip has a durable page of its own to go
  * back to, which the arrival banner links to.
  *
+ * ## `?route=` (SNOW-1568)
+ *
+ * A trip's "The route" links to `/map/?route=<uuid>`, the route its
+ * recorded line was saved as, which only that route's owner is shown. The
+ * map opens the owner's route panel on it, as a tap on its line would.
+ * Consumed the same way: `readRoute` names it, `stripRoute` removes it. It
+ * is not one of `PARAMS`, because it is answered from the routes layer the
+ * map already holds, not from a trip endpoint.
+ *
  * ## Exports (frozen `self.pwaTripDeepLinkCore`)
  *
  *   PARAMS                        — the two parameter names, in read order
+ *   ROUTE_PARAM                   — `'route'` (SNOW-1568)
  *   read(search)                  → {param, kind, value} or null
  *   endpointFor(link, templates)  → the geojson URL, or null
  *   strip(search)                 → the query string with both removed
+ *   readRoute(search)             → the `?route=` uuid, or null
+ *   stripRoute(search)            → the query string without it
  *
  * Every function here is pure, so it is unit-tested directly
  * (tests/js/test_trip_deeplink_core.js) with no browser and no map.
@@ -144,10 +156,43 @@
     return rest ? '?' + rest : '';
   }
 
+  /** The owner's route, opened by a trip's "The route" (SNOW-1568). */
+  var ROUTE_PARAM = 'route';
+
+  /**
+   * Read `?route=<uuid>`.
+   *
+   * @param {string} search A `location.search`, with or without its `?`.
+   * @returns {?string} The uuid, still attacker-controlled, or null when
+   *   absent or empty.
+   */
+  function readRoute(search) {
+    if (typeof search !== 'string' || !search) return null;
+    var value = new URLSearchParams(search).get(ROUTE_PARAM);
+    return value ? value : null;
+  }
+
+  /**
+   * Remove `?route=` from a query string, for `strip`'s reasons.
+   *
+   * @param {string} search A `location.search`, with or without its `?`.
+   * @returns {string} The remaining query string, `?`-prefixed, or ''.
+   */
+  function stripRoute(search) {
+    if (typeof search !== 'string' || !search) return '';
+    var params = new URLSearchParams(search);
+    params.delete(ROUTE_PARAM);
+    var rest = params.toString();
+    return rest ? '?' + rest : '';
+  }
+
   self.pwaTripDeepLinkCore = Object.freeze({
     PARAMS: PARAMS,
+    ROUTE_PARAM: ROUTE_PARAM,
     read: read,
     endpointFor: endpointFor,
     strip: strip,
+    readRoute: readRoute,
+    stripRoute: stripRoute,
   });
 })();

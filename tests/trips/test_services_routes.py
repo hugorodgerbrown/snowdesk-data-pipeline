@@ -18,6 +18,13 @@ tests/routes/test_slope_segments.py::TestTripSavedRoutesAreSampled, beside
 the same assertions for create_route and claim_route_share — that module
 owns the grid fixture and the sample_slope patch the end-to-end path needs.
 
+save_recorded_route (SNOW-1568):
+  copies the line with its times stripped, nulls the timing, the ends and
+    the GPX provenance, and sets skied_on_trip;
+  a second save answers the same route, with no duplicate;
+  refused at the routes cap, for a non-organiser and for an unrecorded trip;
+  deleting either side leaves the other.
+
 already_saved:
   matches a timed route against its trip's time-free copy (SNOW-751);
   False for a stranger's route and for an anonymous viewer;
@@ -35,7 +42,12 @@ from django.test import override_settings
 
 from apps.routes.models import Route
 from apps.routes.services.routes import RouteLimitReached
-from apps.trips.services.routes import already_saved, save_trip_route
+from apps.trips.models import Trip
+from apps.trips.services.routes import (
+    already_saved,
+    save_recorded_route,
+    save_trip_route,
+)
 from apps.trips.services.trips import create_trip
 from tests.factories import RouteFactory, TripFactory, UserFactory
 
@@ -209,3 +221,82 @@ class TestSaveTripRouteCrossedRegions:
         route = save_trip_route(UserFactory.create(), trip)
 
         assert route.crossed_regions == ["CH-1", "CH-2"]
+
+
+@pytest.mark.django_db
+class TestSaveRecordedRoute:
+    """SNOW-1568: Save to my routes on a recorded trip."""
+
+    def test_the_route_is_the_line_without_its_times(self) -> None:
+        """Times stripped, no timing, no ends, no provenance; linked back."""
+        trip = TripFactory.create(tour=True, name="Verbier · Fri 13 Mar")
+
+        route = save_recorded_route(trip.created_by, trip)
+
+        assert route.user == trip.created_by
+        assert route.skied_on_trip == trip
+        assert route.name == "Verbier · Fri 13 Mar"
+        assert all(len(point) == 3 for point in route.points)
+        assert route.timing is None
+        assert route.started_at is None
+        assert route.finished_at is None
+        assert route.gpx_element == ""
+        assert route.gpx_creator == ""
+        assert route.source_filename == ""
+        assert route.distance_m == trip.distance_m
+
+    def test_a_second_save_makes_no_duplicate(self) -> None:
+        """Idempotent through the link."""
+        trip = TripFactory.create(tour=True)
+
+        first = save_recorded_route(trip.created_by, trip)
+        second = save_recorded_route(trip.created_by, trip)
+
+        assert first.pk == second.pk
+        assert Route.objects.filter(user=trip.created_by).count() == 1
+
+    @override_settings(ROUTES_MAX_PER_USER=1)
+    def test_at_the_routes_cap_it_is_refused(self) -> None:
+        """The routes cap holds through write_route_copy."""
+        trip = TripFactory.create(tour=True)
+        RouteFactory.create(user=trip.created_by)
+
+        with pytest.raises(RouteLimitReached):
+            save_recorded_route(trip.created_by, trip)
+
+        assert not Route.objects.filter(skied_on_trip=trip).exists()
+
+    def test_a_non_organiser_is_refused(self) -> None:
+        """The organiser's alone."""
+        trip = TripFactory.create(tour=True)
+
+        with pytest.raises(Trip.DoesNotExist):
+            save_recorded_route(UserFactory.create(), trip)
+
+    def test_an_unrecorded_trip_is_refused(self) -> None:
+        """A plan has no recorded line."""
+        trip = TripFactory.create()
+
+        with pytest.raises(ValueError):
+            save_recorded_route(trip.created_by, trip)
+
+    def test_deleting_the_trip_leaves_the_route(self) -> None:
+        """Each keeps its own copy of the line."""
+        trip = TripFactory.create(tour=True)
+        route = save_recorded_route(trip.created_by, trip)
+
+        trip.delete()
+        route.refresh_from_db()
+
+        assert route.skied_on_trip is None
+        assert route.point_count == 3
+
+    def test_deleting_the_route_leaves_the_trip(self) -> None:
+        """And the trip's menu offers Save again."""
+        trip = TripFactory.create(tour=True)
+        save_recorded_route(trip.created_by, trip).delete()
+
+        trip.refresh_from_db()
+
+        assert trip.started_at is not None
+        assert save_recorded_route(trip.created_by, trip).skied_on_trip == trip

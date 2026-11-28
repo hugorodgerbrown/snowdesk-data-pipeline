@@ -31,7 +31,7 @@
  * Not registered with window.pwaMapOverlays. Help mode is a way of looking
  * at the map, not a surface on it: it has to stay on while the sheets it
  * explains open, and a sheet announcing itself to the registry would
- * otherwise end it. It ends on Done, Escape, the "?" again, "Tour" and a
+ * otherwise end it. It ends on Done, Escape, the "?" again, "Walkthrough" and a
  * card's own button.
  *
  * Positions are re-read every animation frame while help mode is on: the

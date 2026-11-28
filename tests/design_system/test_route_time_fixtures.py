@@ -61,16 +61,15 @@ class TestTheRegistry:
         assert entry.variants == ROUTE_TIME_LINE_VARIANTS
         assert len(ROUTE_TIME_LINE_VARIANTS) == 3
 
-    def test_the_rail_carries_the_five_eyebrows(self) -> None:
-        """Every label kind, after the empty shell."""
+    def test_the_rail_carries_the_four_eyebrows(self) -> None:
+        """Every label kind, after the empty shell (SNOW-1568)."""
         eyebrows = [v["context"].get("eyebrow") for v in ROUTE_RAIL_VARIANTS]
         assert eyebrows == [
             None,
-            "Recorded · Suunto",
-            "Recorded",
-            "Uploaded · Planned",
-            "SAC route · Planned",
-            "Drawn · Planned",
+            "Route · Skied Fri 13 Mar",
+            "Route · Uploaded",
+            "Route · SAC",
+            "Route · Drawn",
         ]
         assert _category("route-rail").variants == ROUTE_RAIL_VARIANTS
 

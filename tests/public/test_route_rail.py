@@ -210,14 +210,20 @@ class TestTheRailShipsWithTheMap:
             "ascent": f"{ascent:.0f}",
             "descent": f"{descent:.0f}",
         }
-        expected = strings["meta-duration"] % {
-            "figures": figures,
-            "duration": strings["meta-hm"] % {"hours": "2", "minutes": "51"},
-        }
         row = render_to_string("routes/partials/_route.html", {"route": route})
 
-        assert expected == f"12.9km · {ascent:.0f}m ↑ · {descent:.0f}m ↓ · 2h51m"
-        assert expected in " ".join(row.split())
+        assert figures == f"12.9km · {ascent:.0f}m ↑ · {descent:.0f}m ↓"
+        assert figures in " ".join(row.split())
+        # SNOW-1568: a route's row carries no time; a trip's sheet keeps it.
+        assert "2h51m" not in row
+        assert (
+            strings["meta-duration"]
+            % {
+                "figures": figures,
+                "duration": strings["meta-hm"] % {"hours": "2", "minutes": "51"},
+            }
+            == f"{figures} · 2h51m"
+        )
 
     def test_the_endpoints_are_templated_on_the_uuid(self, client: Client) -> None:
         """The script addresses whichever route is open by substitution."""
@@ -868,11 +874,10 @@ class TestTheTimeLineAndTheEyebrow:
 
         assert strings == {
             "eyebrow-route": "Route",
-            "eyebrow-recorded": "Recorded",
-            "eyebrow-recorded-by": "Recorded · %(creator)s",
-            "eyebrow-uploaded": "Uploaded · Planned",
-            "eyebrow-sac": "SAC route · Planned",
-            "eyebrow-drawn": "Drawn · Planned",
+            "eyebrow-skied": "Route · Skied %(day)s",
+            "eyebrow-uploaded": "Route · Uploaded",
+            "eyebrow-sac": "Route · SAC",
+            "eyebrow-drawn": "Route · Drawn",
             "time-recorded": "%(total)s total · %(moving)s moving",
             "time-planned": "≈%(estimate)s estimated",
         }
@@ -898,10 +903,8 @@ class TestTheTimeLineAndTheEyebrow:
         estimate = " ".join(strings["time-planned"].split()) % {"estimate": "5h30m"}
         assert estimate in _text(planned)
 
-    def test_the_subtitle_strings_still_carry_the_list_s_time(
-        self, client: Client
-    ) -> None:
-        """The routes list's row keeps its duration; only the rail drops it."""
+    def test_the_list_s_row_carries_no_time(self, client: Client) -> None:
+        """SNOW-1568: the routes list's row drops its duration too."""
         user = UserFactory.create()
         route = RouteFactory.create(
             user=user,
@@ -910,7 +913,7 @@ class TestTheTimeLineAndTheEyebrow:
         )
         row = render_to_string("routes/partials/_route.html", {"route": route})
 
-        assert "2h51m" in _text(row)
+        assert "2h51m" not in _text(row)
 
     def test_the_library_can_name_the_kind(self) -> None:
         """A static rail takes its eyebrow from ``eyebrow``; "Route" without."""
@@ -921,13 +924,11 @@ class TestTheTimeLineAndTheEyebrow:
             "static": True,
         }
         named = render_to_string(
-            "includes/_route_rail.html", {**context, "eyebrow": "Recorded · Suunto"}
+            "includes/_route_rail.html", {**context, "eyebrow": "Route · SAC"}
         )
         plain = render_to_string("includes/_route_rail.html", context)
 
-        assert re.search(
-            r'id="route-rail-eyebrow"[^>]*>\s*Recorded · Suunto\s*<', named
-        )
+        assert re.search(r'id="route-rail-eyebrow"[^>]*>\s*Route · SAC\s*<', named)
         assert re.search(r'id="route-rail-eyebrow"[^>]*>\s*Route\s*<', plain)
 
 

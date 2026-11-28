@@ -77,6 +77,7 @@ document.body.innerHTML = `
         </div>
         <button type="button" data-route-rail-close aria-label="Close the route profile"></button>
         <p data-route-rail-meta></p>
+        <a data-route-rail-link hidden href="#"><span data-route-rail-link-label></span></a>
         <div data-route-rail-claim hidden></div>
         <div data-route-rail-trip-notes hidden>
           <div data-route-rail-tour-notes hidden>
@@ -1219,21 +1220,21 @@ describe('a tour (SNOW-1562)', () => {
       uuid: undefined,
       kind: 'route',
       trip_kind: 'tour',
-      tour_label: 'Tour · Fri 13 Mar',
+      trip_label: 'Trip · Fri 13 Mar',
       urls,
     });
   }
 
-  it('names its day in the eyebrow', () => {
+  it('names its day in the eyebrow (SNOW-1568: "Trip ·")', () => {
     window.pwaRouteRail.open(tour(ORGANISER_URLS));
 
-    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Tour · Fri 13 Mar');
+    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Trip · Fri 13 Mar');
   });
 
   it('names a plan\'s day in the eyebrow, not "Route"', () => {
-    window.pwaRouteRail.open(feature({ uuid: undefined, kind: 'route', plan_label: 'Plan · Sat 14 Mar' }));
+    window.pwaRouteRail.open(feature({ uuid: undefined, kind: 'route', trip_label: 'Trip · Sat 14 Mar' }));
 
-    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Plan · Sat 14 Mar');
+    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Trip · Sat 14 Mar');
   });
 
   it('offers the organiser Plan a trip and Share, and no Rename or Delete', () => {
@@ -1545,5 +1546,62 @@ describe('Add observation on the trip panel (Hugo, 2026-11-26)', () => {
 
     expect(window.pwaRouteRail.addObservation()).toBe(false);
     expect(window.pwaRouteRail.isOpen()).toBe(true);
+  });
+});
+
+
+describe('the link row (SNOW-1568)', () => {
+  const link = () => rail.querySelector('[data-route-rail-link]');
+
+  afterEach(() => {
+    delete window.pwaTripOpener;
+  });
+
+  it('says "Skied on <day>" on a skied route and links its trip', () => {
+    window.pwaRouteRail.open(
+      feature({ provenance: { kind: 'skied', day: 'Fri 13 Mar' }, skied_on_trip: 'trip-1' }),
+    );
+
+    expect(link().hidden).toBe(false);
+    expect(link().textContent).toBe('Skied on Fri 13 Mar');
+    expect(link().getAttribute('href')).toBe('?trip=trip-1');
+    expect(document.getElementById('route-rail-eyebrow').textContent).toBe(
+      'Route · Skied Fri 13 Mar',
+    );
+  });
+
+  it('opens the trip in place through the trip opener', () => {
+    const open = vi.fn(() => Promise.resolve(true));
+    window.pwaTripOpener = { open };
+    window.pwaRouteRail.open(
+      feature({ provenance: { kind: 'skied', day: 'Fri 13 Mar' }, skied_on_trip: 'trip-1' }),
+    );
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link().dispatchEvent(click);
+
+    expect(open).toHaveBeenCalledWith('trip-1');
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('says "The route" on a trip with a saved route', () => {
+    window.pwaRouteRail.open(
+      feature({
+        uuid: undefined,
+        trip_label: 'Trip · Fri 13 Mar',
+        saved_route_url: '/map/?route=r-1',
+      }),
+    );
+
+    expect(link().hidden).toBe(false);
+    expect(link().textContent).toBe('The route');
+    expect(link().getAttribute('href')).toBe('/map/?route=r-1');
+  });
+
+  it('is hidden on any other route', () => {
+    window.pwaRouteRail.open(feature({ provenance: { kind: 'uploaded' } }));
+
+    expect(link().hidden).toBe(true);
+    expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Route · Uploaded');
   });
 });

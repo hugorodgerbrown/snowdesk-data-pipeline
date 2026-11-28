@@ -186,17 +186,17 @@ class TestHomePageBasic:
         )
 
     def test_plan_a_tour_links_to_the_example_route_once_set(self) -> None:
-        """While an example route is set, "Plan a tour" links to routes:example."""
+        """While an example route is set, "Plan a trip" links to routes:example."""
         RouteShareFactory.create(example=True)
         options = self._opener(Client().get(reverse("public:map")).content.decode())
         expected = f'id="map-tour-offer-example" href="{reverse("routes:example")}"'
         assert expected in options
-        assert "Plan a tour" in options
+        assert "Plan a trip" in options
 
     def test_map_help_overlay_opts_out_of_autostart(self) -> None:
         """#map-help-overlay carries the no-autostart opt-out on /map/.
 
-        The tour opens there from help mode's "Tour", never by itself over a
+        The tour opens there from help mode's "Walkthrough", never by itself over a
         map not yet seen.
         """
         client = Client()

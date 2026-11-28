@@ -5,37 +5,38 @@ Trips list (SNOW-1479).
 
 Rendered by apps.trips.views.trip_panel_list and swapped into the Trips
 sheet's [data-trips-rows] (public/partials/_trips_surface.html) by
-static/js/trips_panel.js. TWO SECTIONS since SNOW-1562, each under its own
-heading (trips/partials/_trip_section_heading.html): Plans — upcoming
-first, soonest first (a trip dated today is upcoming), then past, most
-recent first — and then Tours, the days that were skied, most recent
-first. A section with no rows has no heading. One row each,
-trips/partials/_trip_panel_row.html.
+static/js/trips_panel.js. TWO SECTIONS since SNOW-1568, as the Your trips
+page has, each under its own heading
+(trips/partials/_trip_section_heading.html): Coming up, soonest first (a
+trip dated today is coming up), then Earlier, most recent first. A trip is
+a day, so a plan and a recorded trip share a list. A section with no rows
+has no heading. One row each, trips/partials/_trip_panel_row.html.
 
 Context:
-    plans : list[Trip] — the reader's plans, organised or joined, in order.
-    tours : list[Trip] — the reader's tours, most recent first.
+    upcoming : list[Trip] — the reader's trips from today on, organised or
+               joined, soonest first.
+    earlier  : list[Trip] — their trips before today, most recent first.
 {% endcomment %}
 <div data-testid="trip-panel-list">
-    {% if plans %}
-        {% trans "Plans" as plans_heading %}
-        {% include "trips/partials/_trip_section_heading.html" with kind="plans" text=plans_heading only %}
-        <ul class="flex flex-col" data-testid="trip-panel-plans">
-            {% for trip in plans %}
+    {% if upcoming %}
+        {% trans "Coming up" as upcoming_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="upcoming" text=upcoming_heading only %}
+        <ul class="flex flex-col" data-testid="trip-panel-upcoming">
+            {% for trip in upcoming %}
                 {% include "trips/partials/_trip_panel_row.html" with trip=trip %}
             {% endfor %}
         </ul>
     {% endif %}
-    {% if tours %}
-        {% trans "Tours" as tours_heading %}
-        {% include "trips/partials/_trip_section_heading.html" with kind="tours" text=tours_heading only %}
-        <ul class="flex flex-col" data-testid="trip-panel-tours">
-            {% for trip in tours %}
+    {% if earlier %}
+        {% trans "Earlier" as earlier_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="earlier" text=earlier_heading only %}
+        <ul class="flex flex-col" data-testid="trip-panel-earlier">
+            {% for trip in earlier %}
                 {% include "trips/partials/_trip_panel_row.html" with trip=trip %}
             {% endfor %}
         </ul>
     {% endif %}
-    {% if not plans and not tours %}
+    {% if not upcoming and not earlier %}
         <p class="py-2 text-sm text-text-2" data-testid="trip-panel-empty">
             {% trans "No trips yet. Plan one from a route with +." %}
         </p>

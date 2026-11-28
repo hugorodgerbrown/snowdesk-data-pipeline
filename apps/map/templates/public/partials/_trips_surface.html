@@ -52,7 +52,7 @@ Context expected:
 <template id="trips-sheet-template">
     {% trans "Plan a trip" as trips_add_label %}
     {% trans "Trips you organised or joined." as trips_context_line %}
-    {% trans "Upcoming, then past" as trips_section_label %}
+    {% trans "Coming up, then earlier" as trips_section_label %}
     {% include "includes/_ugc_panel.html" with title=trips_title icon_template="includes/_icon_trip.html" context_line=trips_context_line section_label=trips_section_label rows_template="public/partials/_trips_panel_rows.html" cta_label=trips_add_label saved_tab="trips" header_actions_template="public/partials/_trip_route_picker.html" foot_replaces_add=True %}
 </template>
 {# Copy trips_panel.js writes itself; read back with window.pwaStrings. #}
@@ -74,6 +74,11 @@ Context expected:
     <span data-string="notes-saved">{% trans "Trip notes saved." %}</span>
     <span data-string="upload-done">{% trans "The line now comes from your file." %}</span>
     <span data-string="upload-failed">{% trans "That file couldn't be used. It must be a .gpx file." %}</span>
+    {# SNOW-1568: the Trips row menu's Save to my routes, refused. #}
+    <span
+        data-string="save-route-limit"
+    >{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
+    <span data-string="save-route-failed">{% trans "That route couldn't be saved. Try again." %}</span>
     {# The routes list's meta-line msgids, byte for byte (see        #}
     {# includes/_route_rail.html), read by route_rail_core.js's      #}
     {# formatMetaLine: the distance, and the ascent when known.      #}

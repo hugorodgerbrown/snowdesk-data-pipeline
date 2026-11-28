@@ -159,26 +159,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the eyebrow', () => {
+describe('the eyebrow (SNOW-1568)', () => {
   it.each([
-    [{ kind: 'recorded', creator: 'Suunto' }, 'Recorded · Suunto'],
-    [{ kind: 'recorded', creator: '' }, 'Recorded'],
-    [{ kind: 'uploaded', creator: '' }, 'Uploaded · Planned'],
-    [{ kind: 'sac', creator: '' }, 'SAC route · Planned'],
-    [{ kind: 'drawn', creator: '' }, 'Drawn · Planned'],
+    [{ kind: 'skied', day: 'Fri 13 Mar' }, 'Route · Skied Fri 13 Mar'],
+    // A feature cached before SNOW-1568 still says recorded.
+    [{ kind: 'recorded', creator: 'Suunto' }, 'Route · Uploaded'],
+    [{ kind: 'uploaded' }, 'Route · Uploaded'],
+    [{ kind: 'sac' }, 'Route · SAC'],
+    [{ kind: 'drawn' }, 'Route · Drawn'],
   ])('reads %o as %s', (provenance, label) => {
     window.pwaRouteRail.open(feature({ provenance }));
     expect(eyebrow.textContent).toBe(label);
   });
 
   it('reads a JSON-encoded provenance', () => {
-    window.pwaRouteRail.open(feature({ provenance: '{"kind": "drawn", "creator": ""}' }));
-    expect(eyebrow.textContent).toBe('Drawn · Planned');
-  });
-
-  it('keeps an untimed recording labelled', () => {
-    window.pwaRouteRail.open(feature({ timing_summary: undefined, duration_s: null }));
-    expect(eyebrow.textContent).toBe('Recorded · Suunto');
+    window.pwaRouteRail.open(feature({ provenance: '{"kind": "drawn"}' }));
+    expect(eyebrow.textContent).toBe('Route · Drawn');
   });
 });
 

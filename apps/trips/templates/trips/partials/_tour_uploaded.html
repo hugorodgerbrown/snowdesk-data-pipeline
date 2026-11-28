@@ -1,26 +1,49 @@
 {% load i18n map_focus %}
 {% comment %}
 trips/partials/_tour_uploaded.html — the answer to an upload that became a
-tour (SNOW-1562).
+trip (SNOW-1562, SNOW-1568).
 
 routes:create answers this, rather than a route row, for a GPX with times:
-what was skied is a tour, listed under Trips, and no Route was written. It
-is the shared UGC row (includes/_ugc_panel_row.html), as the route row is,
-carrying the two things static/js/routes.js reads off an upload's
-response — the bbox as ``data-row-focus`` and one line as
+it records a day skied, so it is a trip, named by place and date, and no
+Route was written. It is the shared UGC row (includes/_ugc_panel_row.html),
+as the route row is, carrying the two things static/js/routes.js reads off
+an upload's response — the bbox as ``data-row-focus`` and one line as
 ``data-row-notice`` — and ``data-upload-tour`` on its wrapper, which tells
-routes.js to show the tour's confirmation and point the reader at Trips.
-It is read, never swapped into the page.
+routes.js to show the trip's confirmation card. The row is read, never
+swapped into the page.
+
+``[data-tour-actions]`` (SNOW-1568) is what the card offers, and routes.js
+copies it into the card: Open trip; Save to my routes
+(trips/partials/_trip_save_to_routes.html), or "Route saved"; and one
+"Add to <trip> · <day>" per same-day trip with no recorded line
+(trips/partials/_trip_add_to.html). trips:attach_recording answers this
+partial too, for the trip the recording joined, with ``attached``.
 
 Context:
-    trip : Trip — the tour just made.
+    trip        : Trip — the recorded trip.
+    route_saved : bool — its line is already saved as a route.
+    add_to      : list[Trip] — same-day trips it may be added to.
+    attached    : bool — the recording has just joined ``trip``.
 {% endcomment %}
 {% with uuid=trip.uuid|stringformat:"s" %}
     {% focus_target trip.bounds.0 trip.bounds.1 trip.bounds.2 trip.bounds.3 as row_focus_target %}
     {% blocktrans trimmed with name=trip.display_name asvar row_focus_label %}Zoom to {{ name }}{% endblocktrans %}
-    {% blocktrans trimmed with day=trip.date|date:"D j M" asvar row_meta %}Tour · {{ day }}{% endblocktrans %}
-    {% trans "Saved as a tour under Trips." as row_notice %}
+    {% blocktrans trimmed with day=trip.date|date:"D j M" asvar row_meta %}Trip · {{ day }}{% endblocktrans %}
+    {% if attached %}
+        {% blocktrans trimmed with name=trip.display_name asvar row_notice %}Added to {{ name }}.{% endblocktrans %}
+    {% else %}
+        {% trans "Your file has times, so it is a trip on the day you skied." as row_notice %}
+    {% endif %}
     <ul data-upload-tour="{{ uuid }}">
         {% include "includes/_ugc_panel_row.html" with row_id="tour-"|add:uuid label=trip.display_name label_testid="tour-uploaded-label" meta=row_meta notice=row_notice focus_target=row_focus_target focus_label=row_focus_label %}
     </ul>
+    <div data-tour-actions class="grid w-full gap-2">
+        {% trans "Open trip" as open_label %}
+        {% url 'public:map' as map_url %}
+        {% include "includes/_button.html" with label=open_label href=map_url|add:"?trip="|add:uuid size="compact" full_width=True only %}
+        {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=route_saved csrf_token=csrf_token only %}
+        {% for target in add_to %}
+            {% include "trips/partials/_trip_add_to.html" with target=target source=trip csrf_token=csrf_token only %}
+        {% endfor %}
+    </div>
 {% endwith %}

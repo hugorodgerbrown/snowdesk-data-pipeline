@@ -272,7 +272,8 @@ class TestTripUpload:
         # A recording makes the plan a tour; a line alone leaves it a plan.
         assert plan.is_tour is timed
 
-    def test_a_timed_file_lists_a_future_plan_under_tours(self, client: Client) -> None:
+    def test_a_timed_file_lists_a_future_plan_as_earlier(self, client: Client) -> None:
+        """The recording re-dates the plan to the day it was skied."""
         plan = _plan(days=30)
         client.force_login(plan.created_by)
 
@@ -283,9 +284,9 @@ class TestTripUpload:
 
         assert _feature(client, plan)["trip_kind"] == "tour"
         html = client.get(reverse("trips:panel_list"), **_HTMX).content.decode()
-        assert 'data-testid="trip-panel-plans"' not in html
-        tours = html.split('data-testid="trip-panel-tours"')[1]
-        assert str(plan.uuid) in tours
+        assert 'data-testid="trip-panel-upcoming"' not in html
+        earlier = html.split('data-testid="trip-panel-earlier"')[1]
+        assert str(plan.uuid) in earlier
 
     def test_an_untimed_file_keeps_a_future_plan_a_plan(self, client: Client) -> None:
         plan = _plan(days=30)
@@ -298,7 +299,7 @@ class TestTripUpload:
 
         assert "trip_kind" not in _feature(client, plan)
         html = client.get(reverse("trips:panel_list"), **_HTMX).content.decode()
-        assert 'data-testid="trip-panel-tours"' not in html
+        assert 'data-testid="trip-panel-earlier"' not in html
 
     def test_a_participant_is_403(self, client: Client) -> None:
         plan = _plan()
@@ -392,6 +393,7 @@ class TestTheTripsActions:
             "Add observation",
             "Edit trip notes",
             "Upload GPX",
+            "Save to my routes",
             "Plan a trip",
             "Share",
             "Edit route",

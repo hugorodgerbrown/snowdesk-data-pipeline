@@ -241,7 +241,7 @@ roundel, which since SNOW-1119 toggles **help mode** (`_map_help_mode.html`,
 card instead of acting, and a sheet opened while it is on keyed with
 numbered badges. Help mode is a mode, not an overlay — it does not register
 with `pwaMapOverlays`; it closes every overlay as it starts and lets taps
-on the map through, so a sheet can open under it. Its bar's "Tour" button
+on the map through, so a sheet can open under it. Its bar's "Walkthrough" button
 is now the way into the tour (`snowdesk:map-help-requested`), which
 re-opens from step 1 as the "?" itself did from SNOW-457 to SNOW-1118.
 (Between SNOW-535 and SNOW-1117 the "?" opened the welcome panel.) Each
@@ -304,7 +304,7 @@ have painted and the map has settled, and never on a deep link
 (`?route_share=`, `?trip=`, `?resort=`, `?panel=` and the like) or over a
 sheet or an open route. "Check the danger" turns help mode on and opens the
 first popular resort's region, numbered; "Find my resort" starts the "Find
-a resort" walkthrough; "Plan a tour" is the `routes:example` link to the
+a resort" walkthrough; "Plan a trip" is the `routes:example` link to the
 example walkthrough; "Just show me the map" and Escape only close it. The
 "?" menu's "Where to start" opens it again. Showing it records
 `snowdesk.map.tour-offer = dismissed`, and a finished tour

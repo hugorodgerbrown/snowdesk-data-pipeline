@@ -132,7 +132,7 @@
   // see static/js/i18n_strings.js.
   const STRINGS = self.pwaStrings.read('report-strings-template', {
     'no-signal-type': 'Pick at least one thing you saw, then share.',
-    'cannot-queue': 'Could not save your report on this device — please try again.',
+    'cannot-queue': 'Could not save your observation on this device — please try again.',
     generic: 'Something went wrong — please try again.',
     // SNOW-658: 'sheet-title' and 'close' went with SHEET_HEADER_HTML — every
     // state this module renders now clones a template that includes the real
@@ -141,10 +141,10 @@
       'Verify your email to submit an observation. Check your inbox for the verification link.',
     'signin-prompt': 'Sign in to submit an observation.',
     'signin-cta': 'Sign in',
-    'list-failed': "Your reports couldn't be loaded — check your connection.",
+    'list-failed': "Your observations couldn't be loaded — check your connection.",
     // SNOW-661: the same list, painted from the last response this device
     // stored, when the request fails and there IS something cached.
-    'list-cached': 'Showing your saved reports — last updated %(time)s.',
+    'list-cached': 'Showing your saved observations — last updated %(time)s.',
   });
 
   const esc = self.pwaStrings.escapeHtml;

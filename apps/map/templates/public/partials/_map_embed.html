@@ -53,7 +53,7 @@ Optional context:
                         carries data-map-help-no-autostart and
                         static/js/map_help.js's first-load auto-start is
                         skipped — the tour then only opens on request:
-                        help mode's "Tour", from the "?" menu. map.html
+                        help mode's "Walkthrough", from the "?" menu. map.html
                         passes False: a first visit is asked what it came
                         to do, after the map has settled, rather than the
                         tour starting itself over a map not yet seen.
@@ -912,7 +912,8 @@ Optional context:
                                     data-overlay-key="ski_tours"
                                     aria-checked="false"
                                 >
-                                    {% trans "Tours" %}
+                                    {# SNOW-1568: "Tours" named SAC's layer; tour no longer names a thing. #}
+                                    {% trans "SAC ski tours" %}
                                 </button>
                             </li>
                             <li role="none">
@@ -2065,7 +2066,7 @@ Optional context:
             data-help-title='{% trans "Help is always here" %}'
         >
             <p data-help-body>
-                {% trans "Open Help any time to name every control on the map and to ask any sheet what it shows. The tour is in there too." %}
+                {% trans "Open Help any time to name every control on the map and to ask any sheet what it shows. The walkthrough is in there too." %}
             </p>
         </li>
     </ul>
@@ -2219,7 +2220,7 @@ Optional context:
                                     aria-hidden="true"
                                 >{% include "includes/_icon_route.html" with size=20 %}</span>
                                 <span class="map-tour-offer-option-text">
-                                    <span class="map-tour-offer-option-title">{% trans "Plan a tour" %}</span>
+                                    <span class="map-tour-offer-option-title">{% trans "Plan a trip" %}</span>
                                     <span
                                         class="map-tour-offer-option-sub"
                                     >{% trans "The slope under every metre" %}</span>
@@ -2921,8 +2922,8 @@ Optional context:
     {# separating it from the generic failure: a user at the cap who is told #}
     {# only "that couldn't be saved" will retry the identical action.        #}
     <span data-string="route-save">{% trans "Save route" %}</span>
-    {# SNOW-1562: the Save on a carried-over track with times, which becomes a tour. #}
-    <span data-string="tour-save">{% trans "Save tour" %}</span>
+    {# SNOW-1562/1568: the Save on a carried-over track with times, which becomes a trip. #}
+    <span data-string="tour-save">{% trans "Save trip" %}</span>
     <span data-string="route-save-signin">{% trans "Sign in to save this route" %}</span>
     <span
         data-string="route-example-note"
@@ -2931,7 +2932,7 @@ Optional context:
     <span
         data-string="route-save-limit"
     >{% trans "You've reached your saved-route limit. Delete one to save this." %}</span>
-    <span data-string="tour-save-limit">{% trans "You've reached your trips limit. Delete one to save this." %}</span>
+    <span data-string="tour-save-limit">{% trans "You've reached your trip limit. Delete a trip to save this." %}</span>
 </template>
 {# SNOW-658: the four overlay roundels' shared "…and its overlay is on the #}
 {# map right now" label (static/js/map_roundel_overlay_state.js). ONE       #}

@@ -14,11 +14,12 @@ mode:
   - rename: 400 without HTMX, 403 for a visitor, 404 for another user's
     trip, and the row re-rendered with the new name;
   - delete with ``?panel=1``: an empty 200 with no ``HX-Redirect``;
-  - SNOW-1562: Plans (upcoming then past) and then Tours (most recent
-    first), each under its heading; a tour's organiser menu is Add
-    observation, Edit trip notes, Upload GPX, Plan a trip, Share, Edit
-    route, Rename, Delete; a participant's is a "…" of Add observation and
-    Plan a trip, with no Share even with a live link.
+  - SNOW-1568: Coming up (today included) then Earlier, each under its
+    heading, plans and tours together; a tour's organiser menu is Add
+    observation, Edit trip notes, Upload GPX, Save to my routes (or "Route
+    saved"), Plan a trip, Share, Edit route, Rename, Delete; a
+    participant's is a "…" of Add observation and Plan a trip, with no
+    Share even with a live link.
 """
 
 from __future__ import annotations
@@ -28,13 +29,15 @@ import re
 from typing import Any
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
-from tests.factories import TripFactory, UserFactory
+from tests.factories import RouteFactory, TripFactory, UserFactory
 
 _HTMX: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
 LIST_URL = "/trips/partials/list/"
@@ -205,12 +208,19 @@ def _items(content: str, uuid: object) -> list[str]:
 
 @pytest.mark.django_db
 class TestTripPanelPlansAndTours:
-    """SNOW-1562: two sections, and a tour's menu."""
+    """SNOW-1568: Coming up then Earlier, and a recorded trip's menu."""
 
-    def test_plans_then_tours_each_under_its_heading(self, client: Client) -> None:
+    def test_coming_up_then_earlier_each_under_its_heading(
+        self, client: Client
+    ) -> None:
         reader = UserFactory.create()
         today = timezone.localdate()
-        TripFactory.create(created_by=reader, name="Next week", date=today)
+        TripFactory.create(created_by=reader, name="Today", date=today)
+        TripFactory.create(
+            created_by=reader,
+            name="Next week",
+            date=today + datetime.timedelta(7),
+        )
         TripFactory.create(
             created_by=reader, name="Last week", date=today - datetime.timedelta(7)
         )
@@ -230,26 +240,30 @@ class TestTripPanelPlansAndTours:
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
-        plans_at = content.index('data-testid="trip-panel-section-plans"')
-        tours_at = content.index('data-testid="trip-panel-section-tours"')
-        assert plans_at < tours_at
+        upcoming_at = content.index('data-testid="trip-panel-section-upcoming"')
+        earlier_at = content.index('data-testid="trip-panel-section-earlier"')
+        assert upcoming_at < earlier_at
+        assert "Coming up" in content
+        assert "Earlier" in content
         labels = re.findall(
             r'data-testid="trip-panel-row-label"[^>]*>([^<]*)<', content
         )
         assert [label.strip() for label in labels] == [
+            "Today",
             "Next week",
-            "Last week",
             "New tour",
+            "Last week",
             "Old tour",
         ]
-        assert "text-status-info-text" in content
-        assert "text-status-success-text" in content
+        # SNOW-1568: the plan and tour colours went with the split.
+        assert "text-status-info-text" not in content
+        assert "text-status-success-text" not in content
 
-    def test_no_tours_no_tours_heading(self, client: Client) -> None:
-        trip = TripFactory.create()
+    def test_nothing_earlier_no_earlier_heading(self, client: Client) -> None:
+        trip = TripFactory.create(date=timezone.localdate())
         client.force_login(trip.created_by)
         content = client.get(LIST_URL, **_HTMX).content.decode()
-        assert 'data-testid="trip-panel-section-tours"' not in content
+        assert 'data-testid="trip-panel-section-earlier"' not in content
 
     def test_an_organisers_tour_menu(self, client: Client) -> None:
         tour = TripFactory.create(tour=True, name="Pigne")
@@ -262,6 +276,8 @@ class TestTripPanelPlansAndTours:
             "Add observation",
             "Edit trip notes",
             "Upload GPX",
+            # SNOW-1568: after Upload GPX, on a recorded trip.
+            "Save to my routes",
             "Plan a trip",
             "Share",
             "Edit route",
@@ -270,6 +286,43 @@ class TestTripPanelPlansAndTours:
         ]
         assert f"/trips/new/?trip={tour.uuid}" in content
         assert f'href="{reverse("public:map")}?trip={tour.uuid}"' in content
+        assert reverse("trips:save_recorded_route", args=[tour.uuid]) in content
+
+    def test_once_saved_the_menu_says_route_saved(self, client: Client) -> None:
+        """SNOW-1568: never offered twice."""
+        route = RouteFactory.create(skied=True)
+        tour = route.skied_on_trip
+        assert tour is not None
+        client.force_login(tour.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert "Route saved" in content
+        assert "Save to my routes" not in content
+        assert reverse("trips:save_recorded_route", args=[tour.uuid]) not in content
+
+    def test_an_unrecorded_trip_offers_no_save(self, client: Client) -> None:
+        """SNOW-1568: only a recorded line can be saved."""
+        plan = TripFactory.create()
+        client.force_login(plan.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert "Save to my routes" not in content
+        assert "Route saved" not in content
+
+    def test_the_list_is_one_query_per_trip_kind(self, client: Client) -> None:
+        """The saved-route flag is an Exists, not a query per row."""
+        reader = UserFactory.create()
+        for _ in range(3):
+            RouteFactory.create(skied=True, user=reader)
+        client.force_login(reader)
+        with CaptureQueriesContext(connection) as few:
+            client.get(LIST_URL, **_HTMX)
+        RouteFactory.create(skied=True, user=reader)
+        with CaptureQueriesContext(connection) as more:
+            client.get(LIST_URL, **_HTMX)
+        assert len(more) == len(few)
 
     def test_a_participants_tour_row_is_a_menu_of_two(self, client: Client) -> None:
         """Add observation and Plan a trip: two, so a "…" menu (rule 5)."""

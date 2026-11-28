@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -53,6 +53,7 @@ from django.db import connection
 from django.template.loader import render_to_string
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 from waffle.testutils import override_flag
 
@@ -60,8 +61,8 @@ from apps.core.freshness import DEFAULT_MAX_AGE_SECONDS
 from apps.locations.models import Location
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
-from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.pending_uploads import PENDING_UPLOAD_SESSION_KEY
 from apps.trips.models import Trip
 from tests.factories import (
     DRIFTING_TRACK,
@@ -437,7 +438,103 @@ class TestRouteCreateTour:
         body = response.content.decode()
         assert f'data-upload-tour="{tour.uuid}"' in body
         assert "data-row-focus" in body
-        assert "Saved as a tour under Trips." in body
+        assert "it is a trip on the day you skied" in body
+
+    def test_the_result_offers_open_trip_and_save_to_my_routes(
+        self, client: Client
+    ) -> None:
+        """SNOW-1568: the card's actions, and the trip named by place."""
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        tour = Trip.objects.get(created_by=user)
+        body = response.content.decode()
+        assert "data-tour-actions" in body
+        assert f"?trip={tour.uuid}" in body
+        assert "Open trip" in body
+        assert reverse("trips:save_recorded_route", args=[tour.uuid]) in body
+        assert "Save to my routes" in body
+        assert "suuntoapp" not in tour.name
+        assert "Add to" not in body
+
+    def test_add_to_lists_only_same_day_unrecorded_organised_trips(
+        self, client: Client
+    ) -> None:
+        """SNOW-1568: one button per candidate, nothing attached yet."""
+        user = UserFactory.create()
+        client.force_login(user)
+        day = date(2026, 3, 13)
+        plan = TripFactory.create(created_by=user, date=day, name="Mont Fort")
+        TripFactory.create(created_by=user, date=day, tour=True, name="Recorded")
+        TripFactory.create(created_by=user, date=date(2026, 3, 14), name="Next day")
+        TripFactory.create(date=day, name="Someone else's")
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        body = response.content.decode()
+        assert reverse("trips:attach_recording", args=[plan.uuid]) in body
+        assert "Add to Mont Fort · Fri 13 Mar" in body
+        assert body.count('data-tour-action="add-to"') == 1
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert Trip.objects.filter(created_by=user).count() == 4
+
+    def test_at_the_cap_a_candidate_gives_the_limit_card_with_add_to(
+        self, client: Client, settings: Any
+    ) -> None:
+        """SNOW-1568: the file waits in the session; Add to keeps the count."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        client.force_login(user)
+        plan = TripFactory.create(created_by=user, date=date(2026, 3, 13))
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 409
+        body = response.content.decode()
+        assert 'data-testid="trip-limit"' in body
+        assert "data-tour-actions" in body
+        assert 'name="pending" value="1"' in body
+        assert PENDING_UPLOAD_SESSION_KEY in client.session
+
+        attached = client.post(
+            reverse("trips:attach_recording", args=[plan.uuid]),
+            {"pending": "1"},
+            **HTMX_HEADERS,
+        )
+
+        assert attached.status_code == 200
+        assert Trip.objects.filter(created_by=user).count() == 1
+        plan.refresh_from_db()
+        assert plan.started_at is not None
+        assert PENDING_UPLOAD_SESSION_KEY not in client.session
+
+    def test_at_the_cap_with_no_candidate_it_is_the_message_only(
+        self, client: Client, settings: Any
+    ) -> None:
+        """SNOW-1568: nothing to add to, so nothing is offered or stashed."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user, date=date(2026, 3, 20))
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 409
+        body = response.content.decode()
+        assert 'data-testid="trip-limit"' in body
+        assert "data-tour-actions" not in body
+        assert PENDING_UPLOAD_SESSION_KEY not in client.session
 
     def test_the_routes_cap_is_never_consulted(
         self, client: Client, settings: Any
@@ -1206,12 +1303,10 @@ class TestRouteListFigures:
 
         assert "0m ↑" in response.content.decode()
 
-    def test_the_elapsed_time_closes_the_line(self, client: Client) -> None:
-        """The fourth figure, appended to whichever figure branch ran.
+    def test_a_timed_route_shows_no_duration(self, client: Client) -> None:
+        """SNOW-1568: a route carries no time, so the row has no duration.
 
-        Elapsed, not moving: the span includes every stop the recording
-        sat through. The format is the map popup's own, to the character
-        — one route reads the same in the panel and in the popup.
+        A legacy route that still stores its two ends reads as untimed.
         """
         user = UserFactory.create()
         client.force_login(user)
@@ -1224,29 +1319,8 @@ class TestRouteListFigures:
 
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
-        assert "4h15m" in body
-
-    def test_an_under_the_hour_route_states_an_hours_figure(
-        self, client: Client
-    ) -> None:
-        """Under an hour the row still says "0h41m", never a bare "41m".
-
-        The row sits beside metres ("337m ↑"), where "41m" reads as forty-one
-        metres. The rule is Route.duration_hm's; this asserts the row renders
-        what it returns.
-        """
-        user = UserFactory.create()
-        client.force_login(user)
-        RouteFactory.create(
-            user=user,
-            started_at=datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
-            finished_at=datetime(2026, 3, 13, 9, 41, tzinfo=UTC),
-        )
-
-        body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
-
-        assert "0h41m" in body
-        assert "· 41m" not in body
+        assert "4h15m" not in body
+        assert "13 Mar 2026" not in body
 
     def test_an_untimed_route_omits_the_segment_entirely(self, client: Client) -> None:
         """The twin of test_a_null_ascent_is_omitted, for the timing.
@@ -1338,6 +1412,36 @@ class TestRoutesGeojsonGates:
 
 
 @pytest.mark.django_db
+class TestRoutesGeojsonQueries:
+    """SNOW-1568: a skied route's trip link costs no query per route."""
+
+    def _count(self, client: Client) -> int:
+        """Return the queries one GET of the feed takes."""
+        from django.db import connection  # noqa: PLC0415
+        from django.test.utils import CaptureQueriesContext  # noqa: PLC0415
+
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(GEOJSON_URL)
+        assert response.status_code == 200
+        return len(queries)
+
+    def test_two_skied_routes_take_the_queries_one_does(self, client: Client) -> None:
+        """The trips are joined in, not read one by one."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user, skied=True)
+        self._count(client)  # warm the session and the user
+        one = self._count(client)
+        RouteFactory.create(user=user, skied=True)
+
+        two = self._count(client)
+        features = client.get(GEOJSON_URL).json()["features"]
+
+        assert two == one
+        assert all("skied_on_trip" in f["properties"] for f in features)
+
+
+@pytest.mark.django_db
 class TestRoutesGeojsonShape:
     """The FeatureCollection the MapLibre source consumes."""
 
@@ -1396,29 +1500,26 @@ class TestRoutesGeojsonShape:
             "distance_m": route.distance_m,
             "ascent_m": route.ascent_m,
             "descent_m": route.descent_m,
-            "duration_s": 7200,
             "bounds": route.bounds,
             # SNOW-1536: never edited, so the menu offers no Restore.
             "edited": False,
-            # SNOW-1255: how the route arrived. An upload carries no
-            # ``estimate_s`` — only a drawn route is estimated.
+            # SNOW-1255: how the route arrived.
             "source": "GPX",
-            # SNOW-1537: the factory's upload is a Suunto <trk>. An untimed
-            # route carries no ``timing_summary``.
-            "provenance": {"kind": "recorded", "creator": "Suunto"},
+            # SNOW-1568: any upload is "Uploaded"; a route carries no
+            # ``duration_s``, ``timing_summary`` or ``estimate_s``.
+            "provenance": {"kind": "uploaded"},
             "legs": wire_legs(route.points, None),
         }
 
     @pytest.mark.parametrize(
         ("source", "element", "creator", "expected"),
         [
-            ("GPX", "TRK", "Suunto", {"kind": "recorded", "creator": "Suunto"}),
-            ("GPX", "TRK", "", {"kind": "recorded", "creator": ""}),
-            # Uploaded before the element was kept: labelled Recorded.
-            ("GPX", "", "Garmin", {"kind": "recorded", "creator": "Garmin"}),
-            ("GPX", "RTE", "Komoot", {"kind": "uploaded", "creator": ""}),
-            ("DRAWN", "", "", {"kind": "drawn", "creator": ""}),
-            ("SKI_TOUR", "", "", {"kind": "sac", "creator": ""}),
+            # SNOW-1568: <trk> and <rte> both read "Uploaded"; no creator.
+            ("GPX", "TRK", "Suunto", {"kind": "uploaded"}),
+            ("GPX", "", "Garmin", {"kind": "uploaded"}),
+            ("GPX", "RTE", "Komoot", {"kind": "uploaded"}),
+            ("DRAWN", "", "", {"kind": "drawn"}),
+            ("SKI_TOUR", "", "", {"kind": "sac"}),
         ],
     )
     def test_provenance_names_where_the_route_came_from(
@@ -1429,7 +1530,7 @@ class TestRoutesGeojsonShape:
         creator: str,
         expected: dict[str, str],
     ) -> None:
-        """SNOW-1537: one kind per source and element, the creator if recorded."""
+        """SNOW-1568: one kind per source; "recorded" and the creator are gone."""
         user = UserFactory.create()
         client.force_login(user)
         RouteFactory.create(
@@ -1440,81 +1541,35 @@ class TestRoutesGeojsonShape:
 
         assert properties["provenance"] == expected
 
-    def test_a_timed_route_carries_its_timing_summary(self, client: Client) -> None:
-        """SNOW-1537: total and moving time and the stops, from the record."""
-        user = UserFactory.create()
-        client.force_login(user)
-        route = RouteFactory.create(user=user, timed=True)
+    def test_a_skied_route_names_its_day_and_links_its_trip(
+        self, client: Client
+    ) -> None:
+        """SNOW-1568: "Route · Skied Fri 13 Mar", and the trip for its owner."""
+        route = RouteFactory.create(skied=True)
+        client.force_login(route.user)
 
         properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
 
-        summary = properties["timing_summary"]
-        assert summary["total_s"] == 7200
-        # The factory's one 20-minute pause is the stop.
-        assert summary["moving_s"] == 7200 - 1200
-        (stop,) = summary["stops"]
-        assert (stop["lon"], stop["lat"], stop["duration_s"]) == (7.41, 46.11, 1200)
-        assert 0 < stop["along_m"] < route.distance_m
-        assert "estimate_s" not in properties
+        assert route.skied_on_trip is not None
+        assert properties["provenance"] == {"kind": "skied", "day": "Fri 13 Mar"}
+        assert properties["skied_on_trip"] == str(route.skied_on_trip.uuid)
 
-    def test_an_untimed_or_drawn_route_has_no_timing_summary(
-        self, client: Client
-    ) -> None:
-        """SNOW-1537: no times, no Time line; a drawn route keeps its estimate."""
+    def test_a_legacy_timed_route_reads_as_untimed(self, client: Client) -> None:
+        """SNOW-1568: stored times stay, but no route shows time."""
         user = UserFactory.create()
         client.force_login(user)
-        RouteFactory.create(user=user)
-        drawn = RouteFactory.create(user=user, source="DRAWN")
+        RouteFactory.create(user=user, timed=True)
+        RouteFactory.create(user=user, source="DRAWN")
 
         features = client.get(GEOJSON_URL).json()["features"]
 
-        assert all("timing_summary" not in f["properties"] for f in features)
-        (drawn_feature,) = [
-            f for f in features if f["properties"]["uuid"] == str(drawn.uuid)
-        ]
-        drawn_properties = drawn_feature["properties"]
-        assert drawn_properties["estimate_s"] == estimate_duration_s(
-            drawn.distance_m,
-            drawn_properties["ascent_m"],
-            drawn_properties["descent_m"],
-        )
-
-    def test_duration_is_derived_seconds_not_two_timestamps(
-        self, client: Client
-    ) -> None:
-        """The server does the subtraction, so the client parses no dates.
-
-        SNOW-750. Sending ``started_at``/``finished_at`` would push ISO
-        parsing and a timezone question onto the popup for a figure the
-        server already holds.
-        """
-        user = UserFactory.create()
-        client.force_login(user)
-        RouteFactory.create(
-            user=user,
-            started_at=datetime(2026, 3, 13, 9, 41, 38, tzinfo=UTC),
-            finished_at=datetime(2026, 3, 13, 14, 41, 35, tzinfo=UTC),
-        )
-
-        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
-
-        assert properties["duration_s"] == 17997
-        assert "started_at" not in properties
-        assert "finished_at" not in properties
-
-    def test_an_untimed_route_sends_a_null_duration(self, client: Client) -> None:
-        """Null passes through, on the same rule ``ascent_m`` follows.
-
-        The client omits the segment for a null rather than rendering
-        "0m" — a planned <rte> has no duration, it does not take no time.
-        """
-        user = UserFactory.create()
-        client.force_login(user)
-        RouteFactory.create(user=user, started_at=None, finished_at=None)
-
-        properties = client.get(GEOJSON_URL).json()["features"][0]["properties"]
-
-        assert properties["duration_s"] is None
+        for feature in features:
+            properties = feature["properties"]
+            assert "timing_summary" not in properties
+            assert "duration_s" not in properties
+            assert "estimate_s" not in properties
+            assert "started_at" not in properties
+            assert "finished_at" not in properties
 
     def test_a_null_descent_passes_through_as_null(self, client: Client) -> None:
         """Descent's null survives serialisation exactly as ascent's does."""
@@ -2675,7 +2730,18 @@ class TestRoutesGeojsonPendingShares:
         assert props["ascent_m"] == route.ascent_m
         assert props["descent_m"] == route.descent_m
         assert props["bounds"] == route.bounds
-        assert props["duration_s"] is not None
+        # SNOW-1568: no route carries time, owned or pending.
+        assert "duration_s" not in props
+
+    def test_a_shared_skied_route_carries_no_trip_link(self, client: Client) -> None:
+        """SNOW-1568: the trip is the sharer's; the recipient gets no uuid."""
+        route = RouteFactory.create(skied=True)
+        share = RouteShareFactory.create(route=route)
+        _follow(client, share.token)
+
+        props = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        assert "skied_on_trip" not in props
 
     def test_owned_features_still_carry_a_uuid_and_no_flag(
         self, client: Client

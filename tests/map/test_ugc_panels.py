@@ -103,7 +103,7 @@ PANEL_CONTEXT_LINES = {
     # ``test_the_downloads_panel_says_it_in_its_list_headings``.
     "map-downloads-body-template": None,
     "favourite-list-template": "Places are private and not shared.",
-    "report-list-template": "Reports are shared with the community.",
+    "report-list-template": "Observations are shared with the community.",
     # SNOW-765: conditional, and the condition is the point. It said
     # "Routes are private and not shared." until SNOW-764 put a Share
     # control on every row below it — a flat promise sitting a few pixels
@@ -122,8 +122,8 @@ PANEL_CONTEXT_LINES = {
 PANEL_SECTION_LABELS: dict[str, tuple[str, ...]] = {
     "map-downloads-body-template": (),
     "favourite-list-template": ("Places",),
-    "report-list-template": ("Reports",),
-    "route-list-template": ("Tracks",),
+    "report-list-template": ("Observations",),
+    "route-list-template": ("Routes",),
 }
 
 # The group `<template>` the downloads panel clones per basemap. A sibling
@@ -450,6 +450,12 @@ class TestUgcPanelSkeleton:
         assert body.count(section_label_classes) == len(labels)
         for label in labels:
             assert f">{label}<" in body
+
+    def test_the_trips_list_is_named_by_when(self, home_html: str) -> None:
+        """SNOW-1568: a trip is a day, so its list reads Coming up then earlier."""
+        body = _panel_body(home_html, "trips-sheet-template")
+        assert ">Coming up, then earlier<" in body
+        assert "Upcoming, then past" not in body
 
     def test_the_downloads_panel_says_it_in_its_list_headings(
         self, home_html: str

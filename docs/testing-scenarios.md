@@ -48,7 +48,7 @@ SNOW-314 until the marketing page took the root — see
 | 1a | SNOW-1454: sign in as `admin@snowdesk.dev` (in `map_3d`) and reload | A full-width card sits between the daily read and the feature cards: a picture of the 3D map, "New · 3D", "3D visualisations (Switzerland only)", one line, "3D covers Switzerland for now" and an "Open the map in 3D" button. Pressing it opens /map/ tilted up the Mattertal, looking past Zermatt to the Matterhorn, with `view=3d` in the address bar |
 | 2 | Look at the page chrome | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
 | 3 | Clear `localStorage` for the site, then click "Open the map" | http://localhost:8000/map/ loads: the full-frame map, with no card or panel over it |
-| 4 | Wait for the danger colours to paint, then a moment more | "What’s the plan?" opens: Check the danger, Find my resort, Plan a tour (once an example is set), and "Just show me the map" (Scenario MS7) |
+| 4 | Wait for the danger colours to paint, then a moment more | "What’s the plan?" opens: Check the danger, Find my resort, Plan a trip (once an example is set), and "Just show me the map" (Scenario MS7) |
 | 5 | Note the pre-selected region | CH-4115 (Martigny/Verbier) is already selected, so the readout chip and breadcrumb are populated on first paint (SNOW-342) |
 | 6 | Navigate to http://localhost:8000/?d=2026-04-08 | A 301 to `http://localhost:8000/map/?d=2026-04-08` — map state on `/` is forwarded with its query string |
 
@@ -313,7 +313,7 @@ again (SNOW-1573; before it the help-mode landing of 18 Nov 2026, and the
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "Plan a tour" (only once `set_example_route --commit` has run), then "Just show me the map". No corner "×", and help mode is off |
+| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "Plan a trip" (only once `set_example_route --commit` has run), then "Just show me the map". No corner "×", and help mode is off |
 | 2 | Inspect `localStorage` | `snowdesk.map.tour-offer` is `dismissed` |
 | 3 | Click "Just show me the map", then reload the page | The card closes on the plain map, with no help-mode names; after the reload it does not come back |
 | 4 | Clear `localStorage` and open http://localhost:8000/map/?resort=verbier | The resort opens and the card never shows: a deep link came for that |
@@ -322,8 +322,8 @@ again (SNOW-1573; before it the help-mode landing of 18 Nov 2026, and the
 | 7 | Click "Where to start" | "What’s the plan?" opens again |
 | 8 | Click "Check the danger" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
 | 9 | Click "Done", then "?", "Where to start", "Find my resort" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
-| 10 | Exit it, then "?", "Where to start", "Plan a tour" | The example route opens with its walkthrough (Scenario MS7a) |
-| 11 | Click "?", then "What is everything on the map?", then "Tour" on the bar | Help mode names the controls; "Tour" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
+| 10 | Exit it, then "?", "Where to start", "Plan a trip" | The example route opens with its walkthrough (Scenario MS7a) |
+| 11 | Click "?", then "What is everything on the map?", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
 
 To land again without clearing `localStorage`, load
 `http://localhost:8000/map/?tour-offer=1` — it shows the card whatever was
@@ -339,7 +339,7 @@ Prerequisite: `uv run python manage.py set_example_route --commit`.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open http://localhost:8000/map/?tour-offer=1 and click "Plan a tour" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
+| 1 | Open http://localhost:8000/map/?tour-offer=1 and click "Plan a trip" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
 | 2 | Click "Got it", then drag along the profile across about a fifth of it | Step 2 names the route and asks for the drag; the dot follows on the map, and after a beat the bar moves to step 3 |
 | 3 | Zoom in on the route | The bar's meter fills; at zoom 14 the line changes to slope colours and the bar moves to step 4, a swatch key from "<30°" to "45°+" |
 | 4 | Close the route panel, then click Resume on the pill | Closing folds the bar into a pill under search, "Example route · paused", with Resume and Exit. Resume reopens the route and the bar comes back on step 4, the camera kept |
@@ -418,7 +418,7 @@ SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Tour" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
+| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Walkthrough" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
 | 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed with the sheet's own rounded corners (no oval past its sides); the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
 | 4 | Click "Next" | "Search" rings the search control alone. The progress bar's current chapter is Find |
@@ -440,7 +440,7 @@ the "?" only replayed the tour).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a phone-sized window, click the "?" roundel | The "?" turns dark. A bar reads "Tap anything to see what it does" with "Tour" and "Done", and every control on screen carries its name in a dark pill beside it. Nothing else opens |
+| 1 | On a phone-sized window, click the "?" roundel | The "?" turns dark. A bar reads "Tap anything to see what it does" with "Walkthrough" and "Done", and every control on screen carries its name in a dark pill beside it. Nothing else opens |
 | 2 | Tap the layers roundel | The layers menu does **not** open. The roundel is ringed, the other names dim, and a card says what layers are for, with "More in Help" and "Open layers" |
 | 3 | Click "More in Help" | `/help/` opens with the Layers topic already expanded and scrolled to |
 | 4 | Go back, enter help mode again, tap the layers roundel's *name*, then "Open layers" | Help mode ends and the layers menu opens |
@@ -448,7 +448,7 @@ the "?" only replayed the tour).
 | 6 | Click "Got it", drag the sheet down to its peek, close it and tap another region | The key and badges go and the bar comes back. The new region's sheet opens at half with its key back; a sheet left at peek is raised to half as its key shows |
 | 7 | Repeat step 5 on a resort pin, a saved route, and a weather symbol | Each sheet gets its own key: the place sheet (no row about the week), the route rail (its last row starts "Zoom to route") and the weather sheet |
 | 8 | Press Escape three times with a card open over a keyed sheet | The card closes, then the key, then help mode |
-| 9 | Enter help mode and click "Tour" | Help mode ends and the tour opens on step 1 |
+| 9 | Enter help mode and click "Walkthrough" | Help mode ends and the tour opens on step 1 |
 | 10 | At desktop width, enter help mode | No two names overlap; each sits beside its control, above or below it where the side is taken. No name is for a control you cannot see (no "Region", "Pin region" or "Save offline") |
 | 11 | At 1280×800, click the "?" roundel | The Help panel opens beside the "?", bottom-left, its "Help" title below the search pill. Shrink the window's height: the title stays below the pill and the rows scroll inside the panel |
 | 12 | In the installed app on a phone, tap the Help tab, then "What is everything on the map?" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
@@ -1205,8 +1205,9 @@ joined, and one observation.
 | 3 | Read Places | Every region is listed by name with no danger tile; the saved resort sits under its region with no weather; the dropped pin shows its height; the pin outside every region sits under **Elsewhere**. A region listed only because of a resort has no "…" (SNOW-1508) |
 | 3a | Scrub the map to tomorrow, then tap a region in Places | Its sheet opens and the map stays on tomorrow |
 | 4 | Tap the + on Places | **New pin** opens, only as tall as its field and Save, so the map and the pin stay in view. There is no Cancel; × cancels. Its handle does not drag |
-| 5 | Tap the **Routes** tab, then its + | The Find / Create / Upload menu opens. The recorded route's row shows its date; a route you shared says **Shared** |
-| 6 | Tap the **Trips** tab | Upcoming trips, soonest first, then past ones. Your own trip's row has a "…" with Add observation, Add trip notes, Upload GPX, Share, Rename and Delete, a future one included; the joined plan's row has a bare Add observation icon, and a joined tour's a "…" of Add observation and Plan a trip (Hugo, 2026-11-26) |
+| 5 | Tap the **Routes** tab, then its + | The list is headed **Routes**, and the Find / Create / Upload menu opens. No route row shows a time; a route you shared says **Shared** |
+| 5a | Choose Upload and pick a .gpx with times | **Trip saved!** shows the trip named by place and date ("Verbier · Fri 13 Mar"), with **Open trip** and **Save to my routes**, and **Add to** for each trip you already have that day with no recorded line. Save to my routes makes a route reading "Route · Skied Fri 13 Mar" whose panel's **Skied on** opens the trip (SNOW-1568) |
+| 6 | Tap the **Trips** tab | **Coming up**, soonest first, then **Earlier**; every row reads "Trip · <date>" (SNOW-1568). Your own trip's row has a "…" with Add observation, Add trip notes, Upload GPX, Share, Rename and Delete, a future one included; the joined plan's row has a bare Add observation icon, and a joined recorded trip's a "…" of Add observation and Plan a trip (Hugo, 2026-11-26). Your recorded trip's "…" also has **Save to my routes**, or **Route saved** once it is |
 | 6a | Tap the joined trip's name, then reopen Trips and tap your own trip's name | Each time Saved closes, the map draws that trip's line framed clear of the search pill and the panel, and the trip's panel opens (no trip banner); the page does not reload, the address stays on the map, and the second trip replaces the first. The panel's "…" has **Open the trip** under Zoom to route, which opens the trip's page; every trip's panel has **Add observation**, and your own trip's has Add or Edit trip notes beside it, whatever its day. A middle-click or a long-press "open in new tab" on a name opens `/map/?trip=<uuid>`, the arrival with the banner and **Back to the trip** |
 | 7 | Rename your trip from its "…", then Delete it and confirm | The new name shows at once; after Delete the row goes and the list re-reads |
 | 8 | Tap the + on Trips | A menu headed **Plan a trip from** lists your routes; each opens the trip form for that route |

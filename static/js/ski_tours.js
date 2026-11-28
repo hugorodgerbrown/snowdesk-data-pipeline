@@ -105,7 +105,7 @@
     'save-failed': "That route couldn't be saved. Try again.",
     'save-limit': "You've reached your saved-route limit. Delete one to save another.",
     'save-offline': 'You need to be online to save a route.',
-    'tours-offline': 'Tours need signal',
+    'tours-offline': 'SAC ski tours need signal',
   });
 
   const state = {

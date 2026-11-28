@@ -2386,7 +2386,13 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 # a participant's tour with a "…" of Add observation and Plan a trip, and a
 # participant's plan with Add observation as a bare icon.
 def _panel_trip(
-    name: str, uuid_int: int, organises: bool, day: int, *, tour: bool = False
+    name: str,
+    uuid_int: int,
+    organises: bool,
+    day: int,
+    *,
+    tour: bool = False,
+    saved: bool = False,
 ) -> Any:
     """Build one trip stand-in for the library's Trips list."""
     import uuid as uuid_module
@@ -2399,36 +2405,85 @@ def _panel_trip(
         viewer_organises=organises,
         # SNOW-1562: a tour.
         is_tour=tour,
+        # SNOW-1568: a recorded line, and whether it is saved as a route.
+        started_at=(
+            datetime.datetime(2026, 11, day, 8, tzinfo=datetime.UTC) if tour else None
+        ),
+        has_saved_route=saved,
     )
 
 
 TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": (
-            "Plans, upcoming soonest first, then Tours, most recent first; "
-            "a tour's menu leads with Plan a trip"
+            "Coming up, soonest first, then Earlier, most recent first; a "
+            "recorded trip's menu offers Save to my routes, or Route saved"
         ),
         "solo": True,
         "context": {
-            "plans": [
+            "upcoming": [
                 _panel_trip("Rosablanche", 41, True, 14),
                 _panel_trip("Mont Fort with Anna", 42, False, 21),
             ],
-            "tours": [
-                _panel_trip("Pigne d'Arolla", 43, True, 8, tour=True),
+            "earlier": [
+                _panel_trip("Arolla · Sun 8 Nov", 43, True, 8, tour=True),
+                _panel_trip("Verbier · Fri 6 Nov", 45, True, 6, tour=True, saved=True),
                 _panel_trip("Col de Balme with Ben", 44, False, 2, tour=True),
             ],
         },
     },
-    {"caption": "No trips yet", "solo": True, "context": {"plans": [], "tours": []}},
+    {
+        "caption": "No trips yet",
+        "solo": True,
+        "context": {"upcoming": [], "earlier": []},
+    },
 )
 
 
 # Trip section heading ---------------------------------------------------------
-# SNOW-1562: the Trips list's two headings, Plans in blue and Tours in green.
+# SNOW-1568: the Trips list's two headings, by when, in the eyebrow's colour.
 TRIP_SECTION_HEADING_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Plans", "context": {"kind": "plans", "text": "Plans"}},
-    {"caption": "Tours", "context": {"kind": "tours", "text": "Tours"}},
+    {"caption": "Coming up", "context": {"kind": "upcoming", "text": "Coming up"}},
+    {"caption": "Earlier", "context": {"kind": "earlier", "text": "Earlier"}},
+)
+
+
+# Save to my routes and Add to ------------------------------------------------
+# SNOW-1568: the actions on a recorded trip, on the upload's result card and
+# in the Trips row's ··· menu.
+_RECORDED_TRIP = _panel_trip("Verbier · Fri 13 Mar", 61, True, 13, tour=True)
+
+TRIP_SAVE_TO_ROUTES_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Result card — Save to my routes",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": False},
+    },
+    {
+        "caption": "Result card — once saved, Route saved",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": True},
+    },
+    {
+        "caption": "Trips row menu item — Save to my routes",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": False, "menu": True},
+    },
+    {
+        "caption": "Trips row menu item — Route saved, not offered again",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": True, "menu": True},
+    },
+)
+
+TRIP_ADD_TO_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Result card — add the upload's trip to a same-day trip",
+        "context": {
+            "target": _panel_trip("Mont Fort", 62, True, 13),
+            "source": _RECORDED_TRIP,
+        },
+    },
+    {
+        "caption": "Trips-limit card — add the waiting upload instead",
+        "context": {"target": _panel_trip("Mont Fort", 62, True, 13), "pending": True},
+    },
 )
 
 
@@ -2756,27 +2811,24 @@ ROUTE_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Empty shell — filled by route_rail.js when a route opens",
         "context": _ROUTE_RAIL_SHELL,
     },
-    # SNOW-1537: the kind line, by where the route came from — route_rail_core.js
-    # ``eyebrow`` writes these on the map from the feature's provenance.
+    # SNOW-1537, SNOW-1568: the kind line, by where the route came from —
+    # route_rail_core.js ``eyebrow`` writes these on the map from the
+    # feature's provenance. A route is a line, so none says "Planned".
     {
-        "caption": "Eyebrow — a recorded track naming its device",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Recorded · Suunto"},
+        "caption": "Eyebrow — a route saved from a recorded trip",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · Skied Fri 13 Mar"},
     },
     {
-        "caption": "Eyebrow — a recorded track naming none (or uploaded before)",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Recorded"},
+        "caption": "Eyebrow — an uploaded GPX with no times",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · Uploaded"},
     },
     {
-        "caption": "Eyebrow — an uploaded GPX route (<rte>)",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Uploaded · Planned"},
-    },
-    {
-        "caption": "Eyebrow — a copy of an SAC tour",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "SAC route · Planned"},
+        "caption": "Eyebrow — a copy of an SAC ski tour",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · SAC"},
     },
     {
         "caption": "Eyebrow — a route drawn on the map",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Drawn · Planned"},
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · Drawn"},
     },
 )
 

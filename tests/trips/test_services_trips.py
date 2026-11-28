@@ -28,11 +28,20 @@ create_tour (SNOW-1562):
   closed at the finish, the recording on the row, the points keep t;
   the meeting point is the first point; no Route is written; the walk and
     the lift naming are queued; an untimed file is refused; at the trips
-    cap nothing is written; a failure after the insert rolls it all back.
+    cap nothing is written; a failure after the insert rolls it all back;
+    it is named by the nearest resort, else the first region, else "Trip",
+    and never by the file (SNOW-1568).
 
 create_trip from a tour (SNOW-1562): the plan's line is time-free and it
   carries no recording; a participant may plan from it; a stranger or a
   plan is not found.
+
+attach_recording / attach_pending_recording (SNOW-1568):
+  copies the recording, keeps the target's name and date, deletes the
+    source; refuses a non-organiser and a target already recorded;
+  Save then Add and Add then Save both leave the route linked to the target;
+  the pending variant writes the stash and clears it;
+  add_to_candidates is same-day, unrecorded and organised.
 
 Trip notes and Upload GPX (SNOW-1563; no date gate, Hugo 2026-11-26):
   submit_trip_notes closes a plan on any day with every field empty, keeps
@@ -50,6 +59,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -59,9 +69,20 @@ from django.utils import timezone
 from apps.locations.models import Location
 from apps.routes.models import Route
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
+from apps.routes.services.pending_uploads import (
+    PENDING_UPLOAD_SESSION_KEY,
+    NoPendingUpload,
+    stash_pending_upload,
+)
 from apps.trips.models import Trip, TripParticipant
+from apps.trips.services import trips as trips_service
+from apps.trips.services.routes import save_recorded_route
 from apps.trips.services.trips import (
+    RecordingTargetRefused,
     TripLimitReached,
+    add_to_candidates,
+    attach_pending_recording,
+    attach_recording,
     create_tour,
     create_trip,
     delete_trip,
@@ -76,6 +97,7 @@ from apps.trips.services.trips import (
 from tests.factories import (
     LocationFactory,
     MicroRegionFactory,
+    ResortFactory,
     RouteFactory,
     TripFactory,
     UserFactory,
@@ -712,8 +734,33 @@ class TestCreateTour:
         assert tour.duration == datetime.timedelta(hours=1)
         assert tour.gpx_element == "TRK"
         assert tour.gpx_creator == "Suunto app"
-        assert tour.name == "Pigne"
         assert tour.route is None
+
+    def test_it_is_named_by_place_and_date_never_the_file(self) -> None:
+        """SNOW-1568: "<resort> · <day>", not the GPX's name or the file's."""
+        ResortFactory.create(name="Verbier", latitude=46.015, longitude=7.0)
+        tour = create_tour(
+            UserFactory.create(),
+            self._parsed(),
+            source_filename="suuntoapp-DownhillSkiing-2026-03-13T09-18-26Z.gpx",
+        )
+        assert tour.name == "Verbier · Sat 14 Mar"
+        assert tour.route_name == tour.name
+
+    def test_with_no_resort_near_the_region_names_it(self) -> None:
+        """SNOW-1568: the first crossed region is the fallback."""
+        region = MicroRegionFactory.create(name="Val de Bagnes")
+        with patch(
+            "apps.trips.services.trips.resolve_track_regions",
+            return_value=[region.region_id],
+        ):
+            tour = create_tour(UserFactory.create(), self._parsed())
+        assert tour.name == "Val de Bagnes · Sat 14 Mar"
+
+    def test_with_nothing_near_it_is_a_trip(self) -> None:
+        """SNOW-1568: no resort and no region: "Trip"."""
+        tour = create_tour(UserFactory.create(), self._parsed(), "pigne.gpx")
+        assert tour.name == "Trip · Sat 14 Mar"
 
     def test_the_points_keep_their_time(self) -> None:
         """Unlike a plan's snapshot, a tour's line is the recording."""
@@ -1018,3 +1065,254 @@ class TestReplaceTripLine:
         assert trip.distance_m == parsed.distance_m
         assert trip.closed_at == closed_at
         lifts.assert_not_called()
+
+
+@pytest.mark.django_db
+class TestAttachRecording:
+    """SNOW-1568: Add to puts an upload's recording on a same-day trip."""
+
+    def _pair(self) -> tuple[Trip, Trip]:
+        """Return a plan and a recorded trip, the same organiser and day."""
+        user = UserFactory.create()
+        plan = TripFactory.create(
+            created_by=user,
+            date=datetime.date(2026, 3, 13),
+            name="Mont Fort",
+            duration=None,
+        )
+        source = TripFactory.create(created_by=user, tour=True)
+        return plan, source
+
+    def test_the_recording_moves_and_the_source_goes(self) -> None:
+        """Copied onto the plan, which keeps its name and date."""
+        plan, source = self._pair()
+
+        trip = attach_recording(plan.created_by, source, plan)
+
+        assert trip.pk == plan.pk
+        assert trip.name == "Mont Fort"
+        assert trip.date == datetime.date(2026, 3, 13)
+        assert trip.started_at == source.started_at
+        assert trip.finished_at == source.finished_at
+        assert trip.timing == source.timing
+        assert trip.points == source.points
+        assert trip.gpx_creator == "Suunto"
+        assert trip.closed_at == source.finished_at
+        assert trip.original is None
+        assert not Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_non_organiser_is_refused(self) -> None:
+        """Both trips must be the caller's."""
+        plan, source = self._pair()
+
+        with pytest.raises(Trip.DoesNotExist):
+            attach_recording(UserFactory.create(), source, plan)
+
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_recorded_target_is_refused(self) -> None:
+        """Add to never replaces a recording."""
+        _plan, source = self._pair()
+        recorded = TripFactory.create(created_by=source.created_by, tour=True)
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(source.created_by, source, recorded)
+
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_another_days_trip_is_refused(self) -> None:
+        """Only a trip on the recording's day may take it, whatever is posted."""
+        plan, source = self._pair()
+        other_day = TripFactory.create(
+            created_by=source.created_by, date=datetime.date(2026, 3, 14)
+        )
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(source.created_by, source, other_day)
+
+        other_day.refresh_from_db()
+        assert other_day.started_at is None
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_target_recorded_after_the_check_is_refused(self) -> None:
+        """The write re-checks: a recording that lands meanwhile is kept."""
+        plan, source = self._pair()
+        racer = datetime.datetime(2026, 3, 13, 7, 0, tzinfo=datetime.UTC)
+        check = trips_service._assert_target
+
+        def check_then_race(user: Any, target: Trip, day: datetime.date) -> None:
+            """Pass the check, then let another request record the target."""
+            check(user, target, day)
+            Trip.objects.filter(pk=target.pk).update(started_at=racer)
+
+        with (
+            patch.object(trips_service, "_assert_target", check_then_race),
+            pytest.raises(RecordingTargetRefused),
+        ):
+            attach_recording(plan.created_by, source, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at == racer
+        assert plan.points != source.points
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_source_taken_meanwhile_is_refused(self) -> None:
+        """Two Add to taps on one upload: the second finds it gone."""
+        plan, source = self._pair()
+        second = TripFactory.create(
+            created_by=source.created_by, date=datetime.date(2026, 3, 13)
+        )
+        attach_recording(plan.created_by, source, plan)
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(source.created_by, source, second)
+
+        second.refresh_from_db()
+        assert second.started_at is None
+        assert second.points != source.points
+
+    def test_a_source_consumed_meanwhile_is_refused(self) -> None:
+        """A source whose recording went after it was read is not copied."""
+        plan, source = self._pair()
+        Trip.objects.filter(pk=source.pk).update(started_at=None)
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(plan.created_by, source, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_save_then_add_links_the_route_to_the_target(self) -> None:
+        """The saved route follows the recording, never left unlinked."""
+        plan, source = self._pair()
+        route = save_recorded_route(source.created_by, source)
+
+        attach_recording(plan.created_by, source, plan)
+        route.refresh_from_db()
+
+        assert route.skied_on_trip_id == plan.pk
+
+    def test_add_then_save_links_the_route_to_the_target(self) -> None:
+        """Save on the trip the recording joined."""
+        plan, source = self._pair()
+
+        trip = attach_recording(plan.created_by, source, plan)
+        route = save_recorded_route(trip.created_by, trip)
+
+        assert route.skied_on_trip_id == plan.pk
+
+    def test_the_walk_and_the_lift_naming_are_queued(self) -> None:
+        """After the commit, as Upload GPX's are."""
+        plan, source = self._pair()
+        with (
+            patch("apps.trips.services.trips.enqueue_trip_slope_sampling") as walk,
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds") as lifts,
+        ):
+            trip = attach_recording(plan.created_by, source, plan)
+        walk.assert_called_once_with(trip)
+        lifts.assert_called_once_with(trip)
+
+
+@pytest.mark.django_db
+class TestAttachPendingRecording:
+    """SNOW-1568: Add to at the trips cap writes the session's upload."""
+
+    def test_the_stash_is_written_and_cleared(self) -> None:
+        """The plan takes the file's recording; the session forgets it."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        user = UserFactory.create()
+        plan = TripFactory.create(created_by=user, date=datetime.date(2026, 3, 14))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+
+        trip = attach_pending_recording(user, session, plan)
+
+        assert trip.started_at is not None
+        assert [point[3] for point in trip.points] == [0, 1200, 2400, 3600]
+        assert trip.gpx_element == "TRK"
+        assert PENDING_UPLOAD_SESSION_KEY not in session
+        assert Trip.objects.filter(created_by=user).count() == 1
+
+    def test_no_stash_is_refused(self) -> None:
+        """Nothing waiting, nothing written."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        plan = TripFactory.create()
+        with pytest.raises(NoPendingUpload):
+            attach_pending_recording(plan.created_by, SessionStore(), plan)
+
+    def test_a_recorded_target_is_refused(self) -> None:
+        """The same rule as attach_recording; the stash is kept."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        recorded = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_pending_recording(recorded.created_by, session, recorded)
+
+        assert PENDING_UPLOAD_SESSION_KEY in session
+
+    def test_another_days_trip_is_refused(self) -> None:
+        """The stash goes only onto a trip on its own day."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        plan = TripFactory.create(date=datetime.date(2026, 3, 20))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_pending_recording(plan.created_by, session, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert PENDING_UPLOAD_SESSION_KEY in session
+
+    def test_a_target_recorded_during_the_claim_keeps_the_stash(self) -> None:
+        """The conditional write refuses, and the take rolls back with it."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        user = UserFactory.create()
+        plan = TripFactory.create(created_by=user, date=datetime.date(2026, 3, 14))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+        racer = datetime.datetime(2026, 3, 14, 7, 0, tzinfo=datetime.UTC)
+        check = trips_service._assert_target
+
+        def check_then_race(user: Any, target: Trip, day: datetime.date) -> None:
+            """Pass the check, then let another request record the target."""
+            check(user, target, day)
+            Trip.objects.filter(pk=target.pk).update(started_at=racer)
+
+        with (
+            patch.object(trips_service, "_assert_target", check_then_race),
+            pytest.raises(RecordingTargetRefused),
+        ):
+            attach_pending_recording(user, session, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at == racer
+        assert PENDING_UPLOAD_SESSION_KEY in session
+
+
+@pytest.mark.django_db
+class TestAddToCandidates:
+    """SNOW-1568: same day, no recorded line, organised by the user."""
+
+    def test_only_same_day_unrecorded_organised_trips(self) -> None:
+        """Every other trip is left out."""
+        user = UserFactory.create()
+        day = datetime.date(2026, 3, 13)
+        plan = TripFactory.create(created_by=user, date=day)
+        own = TripFactory.create(created_by=user, date=day, tour=True)
+        TripFactory.create(created_by=user, date=datetime.date(2026, 3, 12))
+        TripFactory.create(date=day)
+
+        assert list(add_to_candidates(user, day, exclude_pk=own.pk)) == [plan]

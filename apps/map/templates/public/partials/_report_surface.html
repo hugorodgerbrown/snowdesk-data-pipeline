@@ -62,8 +62,8 @@ Context expected:
     {# The context strip — where this panel's data lives. This is the one   #}
     {# panel of the three whose contents LEAVE the device, so its line says #}
     {# so before the user adds another.                                     #}
-    {% trans "Reports are shared with the community." as report_context_line %}
-    {% trans "Reports" as report_section_label %}
+    {% trans "Observations are shared with the community." as report_context_line %}
+    {% trans "Observations" as report_section_label %}
     {% include "includes/_ugc_panel.html" with title=report_list_title icon_template="includes/_icon_observation.html" context_line=report_context_line section_label=report_section_label rows_template="public/partials/_report_panel_rows.html" cta_label=report_add_label toggle_id="map-community-reports-overlay-toggle" saved_tab="observations" header_actions_template="includes/_saved_add_roundel.html" %}
 </template>
 {# SNOW-620: report.js's toast and ineligible-state copy. The module builds  #}
@@ -73,7 +73,9 @@ Context expected:
 {# fallback. See static/js/i18n_strings.js.                                  #}
 <template id="report-strings-template">
     <span data-string="no-signal-type">{% trans "Pick at least one thing you saw, then share." %}</span>
-    <span data-string="cannot-queue">{% trans "Could not save your report on this device — please try again." %}</span>
+    <span
+        data-string="cannot-queue"
+    >{% trans "Could not save your observation on this device — please try again." %}</span>
     <span data-string="generic">{% trans "Something went wrong — please try again." %}</span>
     {# SNOW-658: "sheet-title" / "close" lived here for report.js's own HTML- #}
     {# string sheet header. Every state the module renders now clones a       #}
@@ -89,7 +91,7 @@ Context expected:
     {# state ("You haven't reported any field observations yet.") on purpose #}
     {# — telling a user they have reported nothing when the request merely   #}
     {# failed is a wrong statement about their data.                         #}
-    <span data-string="list-failed">{% trans "Your reports couldn't be loaded — check your connection." %}</span>
+    <span data-string="list-failed">{% trans "Your observations couldn't be loaded — check your connection." %}</span>
     {# SNOW-661: what the panel says instead when the request fails and this #}
     {# device HAS the last response stored. A field report is a record of    #}
     {# something that happened, not a forecast that expires, so the rows     #}
@@ -99,7 +101,7 @@ Context expected:
     {# same shape includes/_favourites_offline_strings.html uses.            #}
     <span data-string="list-cached">
         {% blocktrans trimmed %}
-            Showing your saved reports — last updated %(time)s.
+            Showing your saved observations — last updated %(time)s.
         {% endblocktrans %}
     </span>
 </template>

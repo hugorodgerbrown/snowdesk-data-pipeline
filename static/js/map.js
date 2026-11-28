@@ -11071,6 +11071,25 @@
     };
 
     /**
+     * Read ``?route=<uuid>`` and strip it from the address bar (SNOW-1568).
+     *
+     * A trip's "The route" lands here: the owner's own route, saved from
+     * the trip's recorded line. Consumed for ``consumeRouteShareDeepLink``'s
+     * reasons; the read and the strip are ``pwaTripDeepLinkCore``'s,
+     * tested on their own.
+     *
+     * @returns {?string} The route's uuid, or null.
+     */
+    const consumeOwnedRouteDeepLink = () => {
+      const core = self.pwaTripDeepLinkCore;
+      if (!core || !core.readRoute) return null;
+      const uuid = core.readRoute(location.search);
+      if (!uuid) return null;
+      history.replaceState(null, '', location.pathname + core.stripRoute(location.search) + location.hash);
+      return uuid;
+    };
+
+    /**
      * Read ``?route_upload=1`` and strip it from the address bar (SNOW-1542).
      *
      * The GPX Explorer's hand-off lands here once it has put the parsed
@@ -11120,8 +11139,13 @@
       // parameter outlives the first read.
       const shareToken = consumeRouteShareDeepLink();
       const uploadToken = consumeRouteUploadDeepLink();
+      // SNOW-1568: and a ``?route=<uuid>`` one — a trip's "The route", the
+      // owner's own route, found by its uuid rather than a token.
+      const ownedUuid = consumeOwnedRouteDeepLink();
       const token = shareToken || uploadToken;
-      if (!token || !ROUTES_ELIGIBLE) return;
+      if ((!token && !ownedUuid) || !ROUTES_ELIGIBLE) return;
+      const matches = (f) =>
+        f && f.properties && (token ? f.properties.token === token : f.properties.uuid === ownedUuid);
 
       // Somebody who followed a link to one specific route means to see
       // it, so an overlay left switched off is switched back on rather
@@ -11133,9 +11157,7 @@
 
       const flyToShare = () => {
         const features = (routesGeojsonCache && routesGeojsonCache.features) || [];
-        const feature = features.find(
-          (f) => f && f.properties && f.properties.token === token,
-        );
+        const feature = features.find(matches);
         if (!feature) return false;
         const bounds = readFeatureJson(feature.properties.bounds);
         if (!Array.isArray(bounds) || bounds.length !== 4) return false;

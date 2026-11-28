@@ -188,6 +188,12 @@ class Route(BaseModel):
     or SAC route and on an upload from before they were kept: the file is
     discarded at upload, so neither can be backfilled.
 
+    ``skied_on_trip`` (SNOW-1568) links a route saved from a recorded trip
+    back to that trip, so each surface can point at the other ("Skied on
+    Fri 13 Mar", "The route"). The route holds its own time-free copy of
+    the line; the link is provenance only and is nulled when the trip goes.
+    See docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
+
     ``original`` (SNOW-1536) is the route before its owner first removed
     its start or its end in the app. An edit rewrites ``points`` and the
     figures from it; ``original`` keeps what they were, so every later
@@ -223,8 +229,9 @@ class Route(BaseModel):
     class GpxElement(models.TextChoices):
         """Which element of an uploaded GPX the points came from (SNOW-1537).
 
-        ``TRK`` is a recorded track and ``RTE`` a planned route; the route
-        panel labels one "Recorded" and the other "Uploaded · Planned".
+        ``TRK`` is a recorded track and ``RTE`` a planned route. Since
+        SNOW-1568 a route shows neither as a label ("Route · Uploaded" for
+        both); the element is kept as the file's provenance.
         Blank on a drawn or SAC route, and on an upload from before the
         element was kept: the file is not stored, so it cannot be backfilled.
         """
@@ -420,6 +427,21 @@ class Route(BaseModel):
             "rewrites the route from it and sets kept to the whole. Null "
             "means never edited. Not the uploaded file, which is never "
             "stored."
+        ),
+    )
+    # SNOW-1568: the trip this route's line was skied on, set by Save to my
+    # routes on a recorded trip. Not Trip.route, which means "planned from".
+    skied_on_trip = models.OneToOneField(
+        "trips.Trip",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="saved_route",
+        help_text=(
+            "The trip whose recorded line this route was saved from, by Save "
+            "to my routes (SNOW-1568). Each keeps its own copy of the line, so "
+            "deleting either leaves the other and nulls this link. Never "
+            "carried onto a claimed copy. Null for every other route."
         ),
     )
 

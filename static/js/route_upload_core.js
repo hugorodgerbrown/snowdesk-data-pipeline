@@ -31,7 +31,8 @@
  *   consume(search)           → {present, search}: the arrival, and the query
  *                               string with the parameter removed
  *   saveUrlsFor(props, urls)  → {claim, signin} for a pending feature
- *   answeredTour(html)        → whether a Save's answer is a tour (SNOW-1562)
+ *   answeredTour(html)        → whether a Save's answer is a trip (SNOW-1562;
+ *                               "tour" is the old name, SNOW-1568)
  *   saveStringKeys(props)     → {save, limit}: the Save's MAP_STRINGS keys
  */
 
@@ -100,9 +101,11 @@
   }
 
   /**
-   * Whether a Save's answer is a tour (SNOW-1562): routes:upload_claim
+   * Whether a Save's answer is a trip (SNOW-1562): routes:upload_claim
    * answers trips/partials/_tour_uploaded.html, marked `data-upload-tour`,
-   * for a track with times.
+   * for a track with times. Since SNOW-1568 that answer also carries the
+   * trip's `[data-tour-actions]`; the trips-limit card, which may carry Add
+   * to buttons, is not a trip and is never marked.
    *
    * @param {unknown} html The answer's body.
    * @returns {boolean}
@@ -123,7 +126,7 @@
 
   /**
    * The MAP_STRINGS keys a pending feature's Save reads (SNOW-1562): a
-   * carried-over track with times (`saves_as_tour`) is saved as a tour,
+   * carried-over track with times (`saves_as_tour`) is saved as a trip,
    * under the trips cap, and its button and its at-cap line say so.
    *
    * @param {PendingSaveProps|null|undefined} props The pending feature's
