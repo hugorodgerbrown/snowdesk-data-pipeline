@@ -1,5 +1,5 @@
 """
-apps/trips/services/track_shares.py — a trip's track, shared on the Explorer (SNOW-1572).
+apps/trips/services/track_shares.py — a trip's track on the Explorer (SNOW-1572).
 
 Share track hands out ``/t/<token>/`` on the GPX Explorer: the trip's
 recorded line and its times, with its name, date and "Shared by", and none

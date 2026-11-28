@@ -5,7 +5,8 @@ With ``EXPLORER_AT_PATH`` on, ``apps.explorer.middleware`` serves
 ``apps.explorer.prefixed_urls`` — the explorer's routes mounted under
 ``/gpx/`` — on any host, and the rest of the site is untouched. Off, the
 default, ``/gpx/`` is the main site's 404. Staging turns it on
-(tests/config/test_staging_settings.py).
+(tests/config/test_staging_settings.py). SNOW-1572: a shared track's
+page, download and Save resolve under it too.
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ from collections.abc import Iterator
 import pytest
 from django.core.cache import cache
 from django.test import Client
+from django.urls import resolve, reverse
 from pytest_django.fixtures import Settings
+
+from apps.explorer import views
+from tests.factories import TrackShareFactory
+from tests.trips.recordings import verbier_trip
 
 
 @pytest.fixture(autouse=True)
@@ -107,3 +113,30 @@ class TestHostRootFilesStayAtTheRoot:
 
         assert "Sitemap: https://staging.example.test/sitemap.xml" in body
         assert "Disallow: /admin/" in body
+
+
+@pytest.mark.django_db
+class TestTrackShareAtPath:
+    """SNOW-1572: a shared track's three routes under /gpx/."""
+
+    def test_the_three_routes_resolve_under_gpx(self) -> None:
+        """Page, download and Save, each to its own view."""
+        urlconf = "apps.explorer.prefixed_urls"
+        for name, path, view in (
+            ("track_share", "/gpx/t/abc/", views.track_share),
+            ("track_share_gpx", "/gpx/t/abc/track.gpx", views.track_share_gpx),
+            ("track_share_save", "/gpx/t/abc/save/", views.track_share_save),
+        ):
+            assert reverse(name, args=["abc"], urlconf=urlconf) == path
+            assert resolve(path, urlconf=urlconf).func is view
+
+    def test_the_page_answers_under_gpx(self, client: Client) -> None:
+        """Its actions carry the prefix."""
+        share = TrackShareFactory.create(trip=verbier_trip())
+
+        response = client.get(f"/gpx/t/{share.token}/")
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert f'href="/gpx/t/{share.token}/track.gpx"' in html
+        assert f'action="/gpx/t/{share.token}/save/"' in html

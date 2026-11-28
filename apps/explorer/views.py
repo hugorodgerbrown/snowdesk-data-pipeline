@@ -25,6 +25,15 @@ apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
   fivebar goal on the explorer's own site and redirected. The result no
   longer links to it (SNOW-1542's button replaced the link); kept so an
   address already handed out still lands.
+* ``track_share``, ``track_share_gpx`` and ``track_share_save`` —
+  SNOW-1572: a trip's track, shared from Snowdesk with Share track, at
+  ``/t/<token>/``. The page renders the trip's stored line through
+  ``partials/_review.html`` read-only, under a day header with the trip's
+  name, date and "Shared by", with Download GPX and Save to Snowdesk under
+  it. A revoked link answers 410 with "This track is no longer shared."
+  (``track_share_gone.html``); an unknown token, or a deleted trip's, 404.
+  All three are rate-limited per (token, IP), as the trip's own share page
+  is, so none leaves the token space walkable.
 * ``robots`` and ``sitemap`` — SNOW-1564: the explorer host's own
   robots.txt and one-page sitemap. Search engines treat gpx.snowdesk.info
   as its own site, so it answers the files every site is asked for. Its
@@ -42,6 +51,9 @@ hidden ``trim_*`` fields, so every post of the file (the upload, the
 hand-off and the trimmed download) carries it, and each cuts the file to it
 first (``_trim``, ``apps.explorer.services.trim``).
 
+SNOW-1572: the Explorer now reads ``apps.trips.models`` for a shared track,
+and still owns no table (docs/decisions/a-track-share-is-its-own-revocable-row.md).
+
 Nothing is saved by analysing a file (``apps.explorer.services.analyse``).
 Only the button carries the parsed track over, and only into the session,
 for at most ``ROUTE_UPLOAD_PENDING_MAX_AGE_S``. Both posts are public, so
@@ -51,6 +63,8 @@ size cap checked before the parser sees a byte.
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import json
 import logging
 import uuid
@@ -61,6 +75,7 @@ from typing import Any
 from django.conf import settings
 from django.http import (
     FileResponse,
+    Http404,
     HttpRequest,
     HttpResponse,
     HttpResponseRedirect,
@@ -84,10 +99,14 @@ from apps.public.map_shared import (
 )
 from apps.routes.services.canonical import RECORDING_DIR
 from apps.routes.services.gpx import GPXParseError, parse_gpx
+from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.pending_uploads import (
     DEEP_LINK_PARAM,
     stash_pending_upload,
 )
+from apps.trips.models import TrackShare
+from apps.trips.services.review import trip_review
+from apps.trips.services.track_shares import shared_by_name, untimed_track
 
 logger = logging.getLogger(__name__)
 
@@ -734,9 +753,275 @@ def go_to_snowdesk(request: HttpRequest) -> HttpResponse:
     return HttpResponseRedirect(_site_url("public:map"))
 
 
+# ---------------------------------------------------------------------------
+# A trip's track, shared (SNOW-1572)
+# ---------------------------------------------------------------------------
+
+# Each token endpoint's budget, keyed on (token, IP). The trip share page's
+# (``apps.trips.views._SHARE_PAGE_RATE``) and for its reason: a viewer
+# re-opening their own link never approaches it, while a scanner walking
+# the token space cannot do so quickly. django-ratelimit's default group is
+# the view, so the page, the download and Save each have a budget.
+TRACK_SHARE_RATE = "30/h"
+
+_TRACK_SHARE_GONE_TEMPLATE = "explorer/track_share_gone.html"
+
+
+def _track_share_rate_limit_key(group: str, request: HttpRequest) -> str:
+    """Return the rate-limit bucket for a shared track: (token, IP).
+
+    Args:
+        group: The django-ratelimit group name (unused).
+        request: The current HTTP request.
+
+    Returns:
+        An opaque bucket key.
+
+    """
+    match = request.resolver_match
+    token = match.kwargs.get("token", "") if match is not None else ""
+    return f"{token}|{client_ip(request)}"
+
+
+def _no_store(response: HttpResponse) -> HttpResponse:
+    """Mark a shared track's response as never to be held by a cache.
+
+    The account menu in the header varies with who is signed in, and a
+    revoked link must stop answering at once, not when an edge copy ages.
+
+    Args:
+        response: The response.
+
+    Returns:
+        The same response.
+
+    """
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def _gone(request: HttpRequest) -> HttpResponse:
+    """Render the page an old link opens: the track is no longer shared.
+
+    Args:
+        request: The current request.
+
+    Returns:
+        The Explorer-shell page, at 410.
+
+    """
+    page = _page_context(request)
+    return _no_store(
+        render(
+            request,
+            _TRACK_SHARE_GONE_TEMPLATE,
+            {**page, "landing_url": reverse("landing")},
+            status=410,
+        )
+    )
+
+
+def _shared_track(request: HttpRequest, token: str) -> TrackShare | HttpResponse:
+    """Return the live share behind a token, or the answer for a dead one.
+
+    Args:
+        request: The current request.
+        token: The share token, from the URL.
+
+    Returns:
+        The share, its trip and the sharer's account loaded; or the 410
+        page for a revoked link, or for a trip whose line has since lost
+        its times (an untimed Upload GPX), which has no track to show.
+
+    Raises:
+        Http404: When the token matches no share. A deleted trip's share
+            went with it, so its link is a 404 too.
+
+    """
+    share = (
+        TrackShare.objects.select_related("trip", "created_by__account")
+        .filter(token=token)
+        .first()
+    )
+    if share is None:
+        raise Http404("No such track.")
+    if not share.is_live or share.trip.started_at is None:
+        return _gone(request)
+    return share
+
+
+def _public_trip(share: TrackShare) -> Any:
+    """Return a copy of a shared trip that carries the share's uuid.
+
+    ``build_gpx`` describes its source by uuid, and ``gpx_filename`` falls
+    back to it, so a document built from the trip itself would hand a
+    link-holder the trip's uuid, which keys the participant-only endpoints.
+    Never saved.
+
+    Args:
+        share: The live share.
+
+    Returns:
+        The unsaved copy.
+
+    """
+    public = copy.copy(share.trip)
+    public.uuid = share.uuid
+    return public
+
+
+@require_safe
+@ratelimit(key=_track_share_rate_limit_key, rate=TRACK_SHARE_RATE, block=False)
+def track_share(request: HttpRequest, token: str) -> HttpResponse:
+    """Render a trip's shared track: the Explorer's review, read-only.
+
+    Open to anyone holding the link, signed in or not. The day header
+    names the trip, its date and "Shared by" (the sharer's display name,
+    left out when they set none); under it the legs key, the map, the
+    profile, the timeline and Play, from the trip's stored line
+    (``apps.trips.services.review.trip_review``). Then Download GPX and
+    Save to Snowdesk.
+
+    THE CONTEXT CARRIES NOTHING PRIVATE. Only the analysis of the line,
+    the trip's name and date, the sharer's display name and the two
+    actions' addresses reach the template, so no notes, description,
+    observations, people or meeting point can render here.
+
+    Errors:
+        404 — the token matches no share, or the trip was deleted.
+        410 — the share was revoked ("This track is no longer shared.").
+        429 — rate limit exceeded (30 an hour per token and IP).
+
+    Args:
+        request: The incoming GET or HEAD.
+        token: The share token, from the URL.
+
+    Returns:
+        The page.
+
+    """
+    if getattr(request, "limited", False):
+        return _no_store(HttpResponse(status=429))
+    share = _shared_track(request, token)
+    if isinstance(share, HttpResponse):
+        return share
+    trip = share.trip
+    review = trip_review(trip)
+    if review is None:
+        return _gone(request)
+    name = trip.display_name
+    page = _page_context(request)
+    response = render(
+        request,
+        "explorer/track_share.html",
+        {
+            **page,
+            # This page's own address, for og:url, not the landing's.
+            "canonical_url": request.build_absolute_uri(request.path),
+            "basemaps": dict(settings.BASEMAP_STYLES),
+            "default_basemap_key": settings.BASEMAP,
+            "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+            # The trip's name heads the day, not its source route's.
+            "analysis": dataclasses.replace(review, name=name),
+            "payload": review.payload,
+            "track_name": name,
+            "track_date": trip.date,
+            "shared_by": shared_by_name(share.created_by),
+            "gpx_url": reverse("track_share_gpx", args=[token]),
+            "save_url": reverse("track_share_save", args=[token]),
+        },
+    )
+    return _no_store(response)
+
+
+@require_safe
+@ratelimit(key=_track_share_rate_limit_key, rate=TRACK_SHARE_RATE, block=False)
+def track_share_gpx(request: HttpRequest, token: str) -> HttpResponse:
+    """Download a shared track as a ``.gpx``, its points carrying their times.
+
+    The trip's ``build_gpx`` and ``gpx_filename``, as the trip's own
+    Download GPX (``trips:gpx``), built from ``_public_trip`` so the file
+    names the share's uuid, never the trip's.
+
+    Errors:
+        404 — the token matches no share, or the trip was deleted.
+        410 — the share was revoked.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming GET or HEAD.
+        token: The share token, from the URL.
+
+    Returns:
+        A GPX attachment.
+
+    """
+    if getattr(request, "limited", False):
+        return _no_store(HttpResponse(status=429))
+    share = _shared_track(request, token)
+    if isinstance(share, HttpResponse):
+        return share
+    public = _public_trip(share)
+    response = HttpResponse(
+        build_gpx(public).encode("utf-8"), content_type=GPX_CONTENT_TYPE
+    )
+    response["Content-Disposition"] = content_disposition_header(
+        as_attachment=True, filename=gpx_filename(public)
+    )
+    logger.info("Shared track downloaded as GPX: share=%s", share.uuid)
+    return _no_store(response)
+
+
+@require_POST
+@ratelimit(key=_track_share_rate_limit_key, rate=TRACK_SHARE_RATE, block=False)
+def track_share_save(request: HttpRequest, token: str) -> HttpResponse:
+    """Hand a shared track to Snowdesk's map, to be saved as the viewer's route.
+
+    The Explorer's own hand-off (``open_in_snowdesk``): the line, with its
+    times stripped and named after the trip (``untimed_track``), is held in
+    the session the two hosts share, and the viewer is sent to
+    ``{SITE_BASE_URL}/map/?route_upload=1``, where the existing Save writes
+    an ordinary route under ``ROUTES_MAX_PER_USER``. A signed-out viewer
+    signs in there, as after a dropped file. The route has no times, no
+    ``skied_on_trip`` and no link back to the sharer.
+
+    Errors:
+        404 — the token matches no share, or the trip was deleted.
+        410 — the share was revoked.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST.
+        token: The share token, from the URL.
+
+    Returns:
+        A 302 to Snowdesk's map.
+
+    """
+    if getattr(request, "limited", False):
+        return _no_store(HttpResponse(status=429))
+    share = _shared_track(request, token)
+    if isinstance(share, HttpResponse):
+        return share
+    stash_pending_upload(
+        request.session, untimed_track(share.trip), gpx_filename(_public_trip(share))
+    )
+    logger.info("Shared track handed to Snowdesk: share=%s", share.uuid)
+    return HttpResponseRedirect(f"{_site_url('public:map')}?{DEEP_LINK_PARAM}=1")
+
+
 # SNOW-1564: what robots.txt asks crawlers to skip — the addresses that only
 # answer the page's own forms and fragments, and the CSP report endpoint.
-_ROBOTS_DISALLOW = ("/partials/", "/download/", "/open-in-snowdesk/", "/go/", "/csp/")
+# SNOW-1572: and a shared track's page, which only its link should reach;
+# the page is noindex too.
+_ROBOTS_DISALLOW = (
+    "/partials/",
+    "/download/",
+    "/open-in-snowdesk/",
+    "/go/",
+    "/csp/",
+    "/t/",
+)
 
 
 @require_safe

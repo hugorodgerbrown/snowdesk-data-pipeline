@@ -41,6 +41,11 @@ page_patterns: list[URLPattern | URLResolver] = [
     path("open-in-snowdesk/", views.open_in_snowdesk, name="open_in_snowdesk"),
     # SNOW-1560: the result's "Download trimmed GPX", a plain form POST too.
     path("download/", views.download_trimmed, name="download_trimmed"),
+    # SNOW-1572: a trip's track, shared from Snowdesk: the page, its GPX
+    # and Save to Snowdesk (a plain form POST, so not under partials/).
+    path("t/<str:token>/", views.track_share, name="track_share"),
+    path("t/<str:token>/track.gpx", views.track_share_gpx, name="track_share_gpx"),
+    path("t/<str:token>/save/", views.track_share_save, name="track_share_save"),
     # django-csp-plus reverses ``csp:report_uri`` for every response's
     # header, so its report endpoint has to exist under this URL conf too,
     # at the path it has on the main site.

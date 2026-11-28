@@ -5,14 +5,14 @@ One link to a trip's recorded track on the GPX Explorer, with a partial
 unique constraint allowing one live (unrevoked) share per trip.
 """
 
-import django.db.models.deletion
 import uuid
+
+import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("trips", "0011_trip_planned_estimate"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
