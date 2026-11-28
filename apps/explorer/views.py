@@ -33,7 +33,8 @@ apps/explorer/views.py — the GPX Explorer's views (SNOW-1540, SNOW-1542).
   it. A revoked link answers 410 with "This track is no longer shared."
   (``track_share_gone.html``); an unknown token, or a deleted trip's, 404.
   All three are rate-limited per (token, IP), as the trip's own share page
-  is, so none leaves the token space walkable.
+  is, which brakes hammering one link; the token's ~64 bits of entropy are
+  what protect the token space.
 * ``robots`` and ``sitemap`` — SNOW-1564: the explorer host's own
   robots.txt and one-page sitemap. Search engines treat gpx.snowdesk.info
   as its own site, so it answers the files every site is asked for. Its
@@ -759,8 +760,10 @@ def go_to_snowdesk(request: HttpRequest) -> HttpResponse:
 
 # Each token endpoint's budget, keyed on (token, IP). The trip share page's
 # (``apps.trips.views._SHARE_PAGE_RATE``) and for its reason: a viewer
-# re-opening their own link never approaches it, while a scanner walking
-# the token space cannot do so quickly. django-ratelimit's default group is
+# re-opening their own link never approaches it, while a client hammering
+# one link is slowed. Keyed per token, it does not stop enumeration across
+# tokens: the token's ~64 bits of entropy (secrets.token_urlsafe(8)) do,
+# as for the trip share. django-ratelimit's default group is
 # the view, so the page, the download and Save each have a budget.
 TRACK_SHARE_RATE = "30/h"
 

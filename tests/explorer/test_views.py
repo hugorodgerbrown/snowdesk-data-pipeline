@@ -2198,6 +2198,36 @@ class TestTrackSharePage:
         assert '<meta name="robots" content="noindex, nofollow">' in html
         assert f'content="http://{_HOST}/t/' in html
 
+    def test_the_preview_escapes_the_name_once(self, explorer: Client) -> None:
+        """&, < and ' are escaped in og:title and og:description, not twice."""
+        share = _shared(name="Tom & Jerry's <Col>")
+
+        html = explorer.get(_track_url(share)).content.decode()
+
+        title = re.search(r'<meta property="og:title" content="([^"]*)">', html)
+        description = re.search(
+            r'<meta property="og:description" content="([^"]*)">', html
+        )
+        assert title is not None
+        assert description is not None
+        assert title.group(1) == "Tom &amp; Jerry&#x27;s &lt;Col&gt;"
+        assert description.group(1) == (
+            "Tom &amp; Jerry&#x27;s &lt;Col&gt;, 13 March 2026"
+        )
+        assert "&amp;amp;" not in html
+        assert "<Col>" not in html
+
+    def test_the_gone_page_is_noindex(self, explorer: Client) -> None:
+        """A turned-off link is kept out of search, and has no share card."""
+        share = _shared()
+        share.revoked_at = django_timezone.now()
+        share.save()
+
+        html = explorer.get(_track_url(share)).content.decode()
+
+        assert '<meta name="robots" content="noindex, nofollow">' in html
+        assert 'property="og:title"' not in html
+
     def test_is_never_stored_by_a_cache(self, explorer: Client) -> None:
         """no-store on the page, its download and a dead link."""
         share = _shared()

@@ -55,7 +55,12 @@ uuid keys the participant-only endpoints.
 
 **Every token endpoint is rate-limited.** The page, `track.gpx` and
 `save/` are each limited per (token, IP), at the trip share page's
-`30/h`, so none of them leaves the token space walkable. All three send
+`30/h`. That brakes a client hammering one link; it does not stop
+enumeration across tokens, because each guess is a new bucket. What
+protects the token space is the token's ~64 bits of entropy
+(`secrets.token_urlsafe(8)`), as it does for the trip share. On the same
+grounds the 410, which confirms that a revoked token once existed, is
+accepted: finding one takes a guess the entropy makes impractical. All three send
 `Cache-Control: no-store`. The page is `noindex`, and `/t/` is
 deliberately left out of the Explorer's robots.txt: a disallow would block
 the unfurlers that preview the link in a chat
