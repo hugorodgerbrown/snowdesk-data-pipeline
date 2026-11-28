@@ -37,9 +37,11 @@ def derive_has_happened(apps: Any, schema_editor: Any) -> None:
     )
     happened: list[int] = []
     not_happened: list[int] = []
-    for pk, notes, started_at, current in trip_model.objects.values_list(
-        "pk", "notes", "started_at", "has_happened"
-    ).order_by("-id"):
+    for pk, notes, started_at, current in (
+        trip_model.objects.values_list("pk", "notes", "started_at", "has_happened")
+        .order_by("-id")
+        .iterator(chunk_size=2000)
+    ):
         derived = bool(notes.strip()) or started_at is not None or pk in observed
         if derived != current:
             (happened if derived else not_happened).append(pk)
