@@ -919,6 +919,9 @@ def track_share(request: HttpRequest, token: str) -> HttpResponse:
         "explorer/track_share.html",
         {
             **page,
+            # A track outside Switzerland keeps the winter style past the
+            # border, as the landing's map does.
+            **_beyond_switzerland_context(request),
             # This page's own address, for og:url, not the landing's.
             "canonical_url": request.build_absolute_uri(request.path),
             "basemaps": dict(settings.BASEMAP_STYLES),

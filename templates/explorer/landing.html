@@ -90,23 +90,9 @@ Context:
         data-explorer
         data-explorer-state="landing"
         data-default-basemap-key="{{ default_basemap_key }}"
-        {# The winter style past the Swiss border (SNOW-1460), with the same #}
-        {# data-* URLs as /map/'s #map (public/partials/_map_embed.html);    #}
-        {# explorer.js hands this element to map_beyond_switzerland.js.      #}
-        {% if map_beyond_switzerland %}
-            data-map-beyond-switzerland="true"
-            data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
-            data-alpine-relief-worker-url="{% static 'js/alpine_relief_worker.js' %}"
-            {% if map_beyond_switzerland_contours %}
-                data-contour-worker-url="{% static 'js/contour_worker.js' %}"
-                data-contour-core-url="{% static 'js/contour_core.js' %}"
-            {% endif %}
-            data-vector-tile-kit-url="{% static 'js/vector_tile_kit.min.js' %}"
-            data-osm-clip-core-url="{% static 'js/osm_clip_core.js' %}"
-            data-alpine-relief-core-url="{% static 'js/alpine_relief_core.js' %}"
-            data-osm-style-url="{{ osm_style_url }}"
-            data-dem-tile-url="{{ map_3d_dem_tile_url }}"
-        {% endif %}
+        {# The winter style past the Swiss border (SNOW-1460); explorer.js #}
+        {# hands this element to map_beyond_switzerland.js.                #}
+        {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
     >
         {# The backdrop: the basemap, still and blurred, behind the card until #}
         {# a file is drawn (explorer.js, backdropOptions). Scenery only, so    #}
@@ -242,13 +228,7 @@ Context:
     {# SNOW-1571: the shared map and profile modules, once, then the      #}
     {# winter style past the Swiss border, then the review's own scripts. #}
     {% include "includes/_map_core_scripts.html" %}
-    {% if map_beyond_switzerland %}
-        <script defer src="{% static 'js/swisstopo_extent.js' %}"></script>
-        <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
-        <script defer src="{% static 'js/osm_clip_core.js' %}"></script>
-        <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
-        <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
-    {% endif %}
+    {% include "explorer/partials/_beyond_switzerland_scripts.html" %}
     {# The leg strip's ⋯ menu (includes/_overflow_menu.html). #}
     <script defer src="{% static 'js/overflow_menu.js' %}"></script>
     {% include "explorer/partials/_review_scripts.html" %}

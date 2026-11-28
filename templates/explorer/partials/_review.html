@@ -45,6 +45,10 @@ Context:
     default_basemap_key : str — with review_readonly, settings.BASEMAP.
     meeting_point   : str — with review_readonly, the pin's JSON, or "".
     shared_by       : str — a shared track's sharer, or "" (SNOW-1572).
+    map_beyond_switzerland, map_beyond_switzerland_contours, osm_style_url,
+    map_3d_dem_tile_url : with review_readonly, the winter style past the
+                      border (_beyond_switzerland_attrs.html); unset, as
+                      on a trip's page, nothing is added.
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
 <div
@@ -54,6 +58,7 @@ Context:
         data-explorer-review
         data-default-basemap-key="{{ default_basemap_key }}"
         {% if meeting_point %}data-meeting-point="{{ meeting_point }}"{% endif %}
+        {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
     {% endif %}
     data-testid="explorer-review"
 >

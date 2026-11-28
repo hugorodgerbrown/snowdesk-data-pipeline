@@ -2108,6 +2108,37 @@ class TestTrackSharePage:
         assert 'data-action="start-again"' not in html
         assert 'data-action="trim-legs"' not in html
 
+    @override_flag("map_beyond_switzerland", active=True)
+    @override_flag("map_beyond_switzerland_contours", active=True)
+    def test_the_map_is_drawn_past_the_swiss_border(
+        self, explorer: Client, settings: Settings
+    ) -> None:
+        """A track outside Switzerland keeps the landing's cross-border map."""
+        settings.OPENFREEMAP_STYLE_URL = "https://tiles.example/styles/liberty"
+        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
+        html = explorer.get(_track_url(_shared())).content.decode()
+
+        wrapper = re.search(r"<div[^>]*data-explorer-review[^>]*>", html)
+        assert wrapper is not None
+        tag = wrapper.group(0)
+        assert 'data-map-beyond-switzerland="true"' in tag
+        assert "js/osm_clip_worker.js" in tag
+        assert "js/contour_worker.js" in tag
+        assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in tag
+        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in tag
+        assert html.count("js/map_beyond_switzerland.js") == 1
+        assert html.index("js/map_beyond_switzerland.js") < html.index("js/explorer.js")
+
+    @override_flag("map_beyond_switzerland", active=False)
+    def test_off_the_flag_the_map_is_the_winter_style_alone(
+        self, explorer: Client
+    ) -> None:
+        """Off the flag nothing for the splice is rendered or loaded."""
+        html = explorer.get(_track_url(_shared())).content.decode()
+
+        assert "data-map-beyond-switzerland" not in html
+        assert "js/map_beyond_switzerland.js" not in html
+
     def test_shows_nothing_private(self, explorer: Client) -> None:
         """No notes, description, observations, people or meeting point."""
         html = explorer.get(_track_url(_shared())).content.decode()
