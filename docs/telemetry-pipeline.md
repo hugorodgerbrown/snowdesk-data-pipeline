@@ -214,7 +214,7 @@ change the frozenset + document the property shape here.
 - **First-run onboarding** (SNOW-1230): `map.welcome.chosen` with
   `properties.choice` (`region` / `resort` / `example` / `close`, the
   "What's the plan?" card since SNOW-1573: Check the danger, Find my
-  resort, Plan a tour, Just show me the map; the panels demo card from
+  resort, Plan a trip, Just show me the map; the panels demo card from
   18 Nov 2026; `map` too before then, from the "Explore Snowdesk" card),
   `map.help_menu.chosen` with `properties.choice` (`welcome` — "Where to
   start", "Show me the panels" before SNOW-1573 — / `help-mode` / `pages`,

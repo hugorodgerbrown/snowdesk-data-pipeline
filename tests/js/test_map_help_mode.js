@@ -51,7 +51,7 @@ function buildFixture({ sheetOpen = false, app = false } = {}) {
     </div>
     <div id="map-help-mode" hidden data-help-url="/help/">
       <div id="map-help-mode-bar">
-        <button id="map-help-mode-tour" type="button">Tour</button>
+        <button id="map-help-mode-tour" type="button">Walkthrough</button>
         <button id="map-help-mode-done" type="button">Done</button>
       </div>
       <div id="map-help-mode-labels"></div>
@@ -379,7 +379,7 @@ describe('the controls', () => {
 });
 
 describe('the bar', () => {
-  it('"Tour" leaves help mode and asks for the tour', async () => {
+  it('"Walkthrough" leaves help mode and asks for the tour', async () => {
     await setUp();
     const tour = vi.fn();
     document.addEventListener('snowdesk:map-help-requested', tour);

@@ -35,7 +35,7 @@ function buildFixture({ popular = true } = {}) {
         <div class="map-tour-offer-card">
           <button id="map-tour-offer-region" type="button">Check the danger</button>
           <button id="map-tour-offer-resort" type="button">Find my resort</button>
-          <a id="map-tour-offer-example" href="#example">Plan a tour</a>
+          <a id="map-tour-offer-example" href="#example">Plan a trip</a>
           <button id="map-tour-offer-close" type="button">Just show me the map</button>
         </div>
       </div>
@@ -330,7 +330,7 @@ describe('the card\'s rows', () => {
     expect(sent).toEqual([]);
   });
 
-  it('"Plan a tour" lets its link go', async () => {
+  it('"Plan a trip" lets its link go', async () => {
     await openDemo();
     const link = document.getElementById('map-tour-offer-example');
     let prevented = null;
@@ -429,12 +429,12 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('after "Check the danger", waits for the tour help mode\'s "Tour" opens to close', async () => {
+  it('after "Check the danger", waits for the tour help mode\'s "Walkthrough" opens to close', async () => {
     await land();
     document.getElementById('map-tour-offer-region').click();
     const tour = document.getElementById('map-help-overlay');
 
-    // "Tour": help mode ends, then the tour opens in the same tick.
+    // "Walkthrough": help mode ends, then the tour opens in the same tick.
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
     tour.removeAttribute('hidden');
     vi.advanceTimersByTime(0);
@@ -497,7 +497,7 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('a "Plan a tour" opened in another tab settles this one', async () => {
+  it('a "Plan a trip" opened in another tab settles this one', async () => {
     await land();
     const link = document.getElementById('map-tour-offer-example');
     link.addEventListener('click', (e) => e.preventDefault());
@@ -505,7 +505,7 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('a plain "Plan a tour" click leaves settling to the example\'s page', async () => {
+  it('a plain "Plan a trip" click leaves settling to the example\'s page', async () => {
     await land();
     const link = document.getElementById('map-tour-offer-example');
     link.addEventListener('click', (e) => e.preventDefault());

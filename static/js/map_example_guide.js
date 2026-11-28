@@ -1,7 +1,7 @@
 /*
  * static/js/map_example_guide.js — the example route walkthrough (SNOW-1230).
  *
- * The first-visit card's "Plan a tour" goes to routes:example,
+ * The first-visit card's "Plan a trip" goes to routes:example,
  * which puts the example share in the session and lands on the map with
  * ?route_share=<token>&example=1&d=<the example's day>. map.js opens the
  * route as it opens any followed share; this module runs the guide over it
