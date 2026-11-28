@@ -2383,8 +2383,9 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 
 # Trips list ------------------------------------------------------------------
 # SNOW-1479: the Saved tab's Trips rows — an organiser's row with its "…",
-# a participant's tour with a "…" of Add observation and Plan a trip, and a
-# participant's plan with Add observation as a bare icon.
+# a participant's tour with a "…" of View on the map, Add observation and
+# Plan a trip, and a participant's plan with a "…" of View on the map and
+# Add observation (SNOW-1570).
 def _panel_trip(
     name: str,
     uuid_int: int,
@@ -2541,6 +2542,122 @@ TRIP_OBSERVATION_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
                 "latitude": 46.1,
                 "longitude": 7.4,
             }
+        },
+    },
+)
+
+
+# The trip's own page --------------------------------------------------------
+# SNOW-1570: the action row and its "…", the in-page notes form, the trip's
+# notes and observations cards, and the recap card a trip that happened
+# shows.
+def _page_trip(*, tour: bool = False, notes: str = "") -> Any:
+    """Build the trip stand-in the library's trip-page parts are on."""
+    import uuid as uuid_module
+
+    return SimpleNamespace(
+        uuid=uuid_module.UUID(int=71),
+        display_name="Dawn patrol",
+        date=datetime.date(2026, 12, 4),
+        start_time=datetime.time(7, 30),
+        notes=notes,
+        has_happened=tour,
+        meeting_point=SimpleNamespace(latitude=46.0961, longitude=7.2286),
+    )
+
+
+def _page_actions(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
+    """Build the action row's context, its "…" menu drawn open."""
+    trip = _page_trip(tour=tour, notes="Wind crust above 3,000 m." if tour else "")
+    return {
+        "trip": trip,
+        "can_edit": organiser,
+        "trip_has_notes": tour,
+        "observe_url": "#",
+        "plan_again_url": "#",
+        "offer_save_route": organiser and tour,
+        "route_saved": False,
+        "share_url_template": "#",
+        "share_revoke_url_template": "#",
+        "menu_open": True,
+    }
+
+
+TRIP_ACTIONS_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "The organiser's plan: Rename, Plan again, Delete",
+        "solo": True,
+        "context": _page_actions(organiser=True),
+    },
+    {
+        "caption": "The organiser's recorded trip: Edit trip notes, Save to my routes",
+        "solo": True,
+        "context": _page_actions(organiser=True, tour=True),
+    },
+    {
+        "caption": "A participant: Add observation, and Plan again in the \u2026",
+        "solo": True,
+        "context": _page_actions(organiser=False),
+    },
+)
+
+TRIP_NOTES_PAGE_FORM_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Add trip notes, nothing written yet",
+        "context": {"trip": _page_trip(), "notes_max_length": 5000},
+    },
+    {
+        "caption": "Edit trip notes",
+        "context": {
+            "trip": _page_trip(tour=True, notes="Great snow off the Col de la Chaux."),
+            "notes_max_length": 5000,
+        },
+    },
+)
+
+TRIP_PAGE_NOTES_CARDS_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Trip notes and two observations",
+        "solo": True,
+        "context": {
+            "trip": _page_trip(
+                tour=True,
+                notes="Great snow off the Col de la Chaux, wind crust above 3,000 m.",
+            ),
+            "trip_has_notes": True,
+            "trip_observations": _TRIP_NOTES_OBSERVATIONS,
+        },
+    },
+    {
+        "caption": "Observations only",
+        "solo": True,
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_has_notes": False,
+            "trip_observations": _TRIP_NOTES_OBSERVATIONS[:1],
+        },
+    },
+)
+
+TRIP_RECAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Met at and Planned; no bulletin or forecast reached the day",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "meeting_point_place": {"place": "At the route's start", "maps_url": "#"},
+            "trip_dangers": [],
+            "trip_weather": None,
+            "trip_estimate": "~5h00m, 3h20m moving",
+        },
+    },
+    {
+        "caption": "No estimate: Planned is left out",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "meeting_point_place": {"place": "At the route's start", "maps_url": "#"},
+            "trip_dangers": [],
+            "trip_weather": None,
+            "trip_estimate": "",
         },
     },
 )
