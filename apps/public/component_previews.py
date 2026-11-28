@@ -232,8 +232,8 @@ _PANELS: dict[str, dict[str, Any]] = {
     "observations": {
         "title": _("Observations"),
         "icon_template": "includes/_icon_observation.html",
-        "context_line": _("Reports are shared with the community."),
-        "section_label": _("Reports"),
+        "context_line": _("Observations are shared with the community."),
+        "section_label": _("Observations"),
         "cta_label": _("New observation"),
         "toggle_id": "help-illustration-toggle-observations",
         "rows": (
@@ -247,7 +247,7 @@ _PANELS: dict[str, dict[str, Any]] = {
         # SNOW-765: tracks the real panel's own wording, which SNOW-764
         # made conditional when it put a Share control on every row.
         "context_line": _("Routes are private unless you share one."),
-        "section_label": _("Tracks"),
+        "section_label": _("Routes"),
         "cta_label": _("Add a route"),
         "toggle_id": "help-illustration-toggle-routes",
         "rows": (

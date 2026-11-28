@@ -23,7 +23,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../static/js/i18n_strings.js';
 
 const GEOJSON_URL = '/api/ski-tours.geojson';
-const TOAST = 'Tours need signal';
+const TOAST = 'SAC ski tours need signal';
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 const SUMMIT = { key: 'rosablanche', lon: 7.33, lat: 46.06 };
 

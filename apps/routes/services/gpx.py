@@ -18,8 +18,8 @@ What the parser accepts, and why:
 * **The chosen element and the file's ``creator`` are kept** (SNOW-1537),
   as ``element`` (``"trk"`` or ``"rte"``) and ``creator``, the root's
   ``creator`` attribute stripped and cut to ``CREATOR_MAX_LENGTH``. They
-  are the route panel's label: a ``<trk>`` is recorded ("Recorded ·
-  Suunto"), a ``<rte>`` planned. The figures treat the two alike.
+  are the file's provenance: a ``<trk>`` is recorded, a ``<rte>``
+  planned. The figures treat the two alike.
 * **``<wpt>`` is ignored.** A waypoint is a standalone marker, not part of
   any path — a file holding only waypoints has no route in it and is
   rejected.

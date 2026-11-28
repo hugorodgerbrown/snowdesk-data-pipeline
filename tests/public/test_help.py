@@ -25,9 +25,10 @@ Covers:
     opened the Map-weather (SNOW-573) and Slope-angle (SNOW-691) topics to
     everyone, and SNOW-749's downloads paragraphs ship ungated after its
     own ``download_sync`` flag was dropped on query cost.
-  * The Routes topic is "Routes, plans and tours" (SNOW-1562): it says a
-    file with times becomes a tour under Trips, keeps its anchor, and the
-    map's help mode sends Trips to it.
+  * The Routes topic is "Routes and trips" (SNOW-1568): it says a file
+    with times becomes a trip named by place and date, offers Save to my
+    routes and Add to, names observations, keeps its anchor, and the map's
+    help mode sends Trips to it.
   * The bulletin-guide cross-link is present in the page content.
   * The footer and top nav (both rendered on the homepage) independently
     link to /help/.
@@ -242,24 +243,29 @@ class TestHelpPage:
         body = client.get(reverse("public:help")).content.decode()
         assert 'data-testid="help-routes-editing"' not in body
 
-    def test_routes_topic_is_routes_plans_and_tours(self, client: Client) -> None:
-        """One topic tells a route, a plan and a tour apart (SNOW-1562).
+    def test_routes_topic_is_routes_and_trips(self, client: Client) -> None:
+        """One topic tells a route and a trip apart (SNOW-1568).
 
-        The upload decides between a route and a tour for the reader, so
+        The upload decides between a route and a trip for the reader, so
         the topic says which file becomes which, and keeps its anchor so
         the links into it still land.
         """
         body = client.get(reverse("public:help")).content.decode()
-        assert "Routes, plans and tours" in body
+        assert "Routes and trips" in body
+        assert "Routes, plans and tours" not in body
         assert 'id="help-topic-routes"' in body
         assert 'data-testid="help-routes-kinds"' in body
-        tours = body.split('data-testid="help-routes-tours"', 1)[1].split("</p>", 1)[0]
-        assert "line never has times" in tours
-        assert "upload a GPX with times to it" in tours
-        assert "on any day" in tours
-        assert "becomes a tour straight away" in tours
-        assert "a\n            file with no times becomes a route" not in tours
-        assert "file with no times becomes a route" in " ".join(tours.split())
+        trips = body.split('data-testid="help-routes-tours"', 1)[1].split("</p>", 1)[0]
+        trips = " ".join(trips.split())
+        assert "A trip is a day" in trips
+        assert "Coming up and then Earlier" in trips
+        assert "makes a trip on that day" in trips
+        assert "file with no times becomes a route" in trips
+        assert "Add to" in trips
+        assert "tour" not in trips.lower()
+        save = body.split('data-testid="help-routes-save"', 1)[1].split("</p>", 1)[0]
+        assert "Save to my routes" in save
+        assert 'data-testid="help-routes-observations"' in body
 
     def test_placing_a_report_or_pin_is_two_steps(self, client: Client) -> None:
         """Place pin, then move the map; never the device's position."""

@@ -3004,12 +3004,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "under it; SNOW-1536) and × at the top right. Rendered once, "
             "empty and hidden, and filled by "
             "static/js/route_rail.js, so this page shows the shell. "
-            "SNOW-1537: the kind line over the name says where the route "
-            "came from — 'Recorded · Suunto' (the device or app the file "
-            "names), 'Recorded', 'Uploaded · Planned' (a GPX <rte>), 'SAC "
-            "route · Planned' or 'Drawn · Planned' — shown in the states "
-            "below; the meta line carries no time, which the Time line "
-            "under the profile does."
+            "SNOW-1568: the kind line over the name says where the route "
+            "came from — 'Route · Skied Fri 13 Mar' (saved from a recorded "
+            "trip), 'Route · Uploaded', 'Route · SAC' or 'Route · Drawn' — "
+            "shown in the states below. A route shows no time; the Time "
+            "line is for a trip opened in the rail."
         ),
         kind="components",
         partial="includes/_route_rail.html",

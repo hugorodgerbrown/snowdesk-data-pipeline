@@ -1,6 +1,6 @@
 {% comment %}
-apps/public/templates/public/help/_topic_routes.html — "Routes, plans and
-tours" panel body.
+apps/public/templates/public/help/_topic_routes.html — "Routes and trips"
+panel body.
 
 Content partial for the help page; included via the body_template
 parameter of includes/_collapsible_panel.html. Documents the fourth UGC
@@ -26,32 +26,35 @@ public/partials/_resort_why_it_matters.html already uses &mdash; so a
 translator can move the link within the sentence instead of reassembling
 fragments. The URL is a context variable and NOT part of the msgid:
 changing where we point must not invalidate every translation.
-SNOW-1562: ONE TOPIC FOR THE THREE. A route is a line, a plan is a route
-on a day, and a tour is a day that was skied; an uploaded file with times
-in it becomes a tour, under Trips, and never a route. The three are told
-apart here, in the first paragraphs, because the upload decides between
-them for the reader. The anchor stays ``help-topic-routes`` so every link
-to it still lands, the Trips row in the map's help mode among them.
+SNOW-1568: TWO KINDS OF THING. A route is a line, about where; a trip is a
+day, about when. An uploaded file with times records a day, so it becomes
+a trip, named by place and date, and Save to my routes keeps its line as a
+route. "Plan" and "tour" no longer name things, and time is shown only on
+a trip. Observations filed on a trip are named here too, since a trip is
+where they gather. The two kinds are told apart in the first paragraphs,
+because the upload decides between them for the reader. The anchor stays
+``help-topic-routes`` so every link to it still lands, the Trips row in the
+map's help mode among them. Supersedes SNOW-1562's "Routes, plans and
+tours".
 {% endcomment %}
 {% load i18n site_urls %}
 <div class="text-sm leading-prose text-text-2">
-    {# Hugo signed off this wording on 2026-11-26 (help doc "Routes, plans  #}
-    {# and tours"): every trip action on any day, from the trip itself.   #}
+    {# SNOW-1568: a route is a line, a trip is a day; every trip action on #}
+    {# any day, from the trip itself (Hugo, 2026-11-26).                  #}
     <p class="mb-3 last:mb-0" data-testid="help-routes-kinds">
         {% blocktrans trimmed %}
-            A route is a line: where you could go, with no day attached. Draw one on the map, save one from the SAC
-            library, or upload a .gpx file. Your routes are under Saved &rsaquo; Routes.
+            A route is a line: where you could go, with no day and no times attached. Draw one on the map, save one from
+            the SAC ski tours layer, or upload a .gpx file with no times. Your routes are under Saved &rsaquo; Routes.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-tours">
         {% blocktrans trimmed %}
-            A trip is a route on a day, with its own copy of the line, so changing the route later never changes a trip.
-            Your trips are under Saved &rsaquo; Trips, as Plans and Tours. A plan has not happened yet, and its line
-            never has times. A tour happened, and can have the times you recorded. A plan becomes a tour when you upload
-            a GPX with times to it, or write its trip notes and Submit, on any day: fill a trip in early or catch up
-            weeks later. The same trip can start as a smoothed SAC route and end as the track you skied. A .gpx with
-            times uploaded from Saved &rsaquo; Routes becomes a tour straight away, dated the day it was recorded; a
-            file with no times becomes a route.
+            A trip is a day: when you go, or went. It keeps its own copy of the line, so changing a route later never
+            changes a trip. Your trips are under Saved &rsaquo; Trips, Coming up and then Earlier. A .gpx with times
+            records a day you skied, so uploading one from Saved &rsaquo; Routes makes a trip on that day, named by the
+            nearest place and the date, such as "Verbier &middot; Fri 13 Mar"; a file with no times becomes a route. If
+            you already have a trip that day with no recorded line, Add to puts the recording on it instead. Upload GPX
+            on a trip, on any day, swaps its line for the track you skied, times and all.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-trip-notes">
@@ -60,8 +63,23 @@ to it still lands, the Trips row in the map's help mode among them.
             places a pin on the trip&apos;s line and files what you saw against the trip; anyone on the trip can add
             one. Trip notes, for how the day went, and Upload GPX, to swap the planned line for the track you recorded,
             are the organiser&apos;s. The panel&apos;s &hellip; menu has Zoom to route, Zoom to point while a point is
-            placed, Open the trip, Plan a trip, Share and Edit route. Plan a trip works from any route or tour and
-            copies the line without its times, so you can do the same tour again.
+            placed, Open the trip, Plan a trip, Share and Edit route. Plan a trip works from any route or trip and
+            copies the line without its times, so you can go again.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-routes-save">
+        {% blocktrans trimmed %}
+            Save to my routes keeps a recorded trip&apos;s line as one of your routes, without its times, reading
+            &ldquo;Route &middot; Skied Fri 13 Mar&rdquo;. It is on the upload&apos;s result and in the trip&apos;s
+            &hellip; menu at any time afterwards. The trip and the route link to each other, &ldquo;Skied on&rdquo; on
+            the route and &ldquo;The route&rdquo; on the trip, and each keeps its own copy of the line, so removing one
+            leaves the other.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-routes-observations">
+        {% blocktrans trimmed %}
+            Observations are what people saw on the snow, one pin each, shared with the community. One added from a
+            trip&apos;s panel is filed against that trip, and the trip lists it with its notes.
         {% endblocktrans %}
     </p>
     {# Edit route trims a route; GPX Explorer only looks at a file. No     #}
@@ -90,16 +108,16 @@ to it still lands, the Trips row in the map's help mode among them.
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-popup">
         {% blocktrans trimmed %}
-            Tapping a line on the map opens the route's own popup: its name, the same figures, and an elevation profile
+            Tapping a line on the map opens the route's own panel: its name, the same figures, and an elevation profile
             of the whole track. The profile is drawn from the heights in your file, so a track recorded without them
-            shows none rather than a flat line. The time shown is elapsed &mdash; start to finish, including every stop
-            &mdash; not moving time, and a file with no timestamps in it shows none.
+            shows none rather than a flat line. A route never shows times or stops; a trip&apos;s panel shows its total
+            and moving time and where you stopped.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-private">
         {% blocktrans trimmed %}
             Routes are private. They are visible only to you, they are never shown to other users, and they play no part
-            in the community-reports overlay.
+            in the observations layer.
         {% endblocktrans %}
     </p>
     {% comment %}

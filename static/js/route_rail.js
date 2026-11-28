@@ -47,7 +47,7 @@
  * the profile. SNOW-1537: the subtitle carries no time; the TIME LINE
  * under the profile does (`formatTimeLine`: recorded total and moving, or
  * a planned route's estimate), and the eyebrow over the name says where
- * the route came from (`eyebrow`: "Recorded · Suunto", "Drawn · Planned").
+ * the route came from (`eyebrow`: "Route · Skied Fri 13 Mar", "Route · Drawn"; SNOW-1568).
  *
  * STOPS (SNOW-1537). A recorded route's stops are pause marks on the
  * profile (route_profile.js). A tap within STOP_TOLERANCE_PX of one selects

@@ -870,11 +870,10 @@ class TestTheTimeLineAndTheEyebrow:
 
         assert strings == {
             "eyebrow-route": "Route",
-            "eyebrow-recorded": "Recorded",
-            "eyebrow-recorded-by": "Recorded · %(creator)s",
-            "eyebrow-uploaded": "Uploaded · Planned",
-            "eyebrow-sac": "SAC route · Planned",
-            "eyebrow-drawn": "Drawn · Planned",
+            "eyebrow-skied": "Route · Skied %(day)s",
+            "eyebrow-uploaded": "Route · Uploaded",
+            "eyebrow-sac": "Route · SAC",
+            "eyebrow-drawn": "Route · Drawn",
             "time-recorded": "%(total)s total · %(moving)s moving",
             "time-planned": "≈%(estimate)s estimated",
         }
@@ -923,12 +922,12 @@ class TestTheTimeLineAndTheEyebrow:
             "static": True,
         }
         named = render_to_string(
-            "includes/_route_rail.html", {**context, "eyebrow": "Recorded · Suunto"}
+            "includes/_route_rail.html", {**context, "eyebrow": "Route · SAC"}
         )
         plain = render_to_string("includes/_route_rail.html", context)
 
         assert re.search(
-            r'id="route-rail-eyebrow"[^>]*>\s*Recorded · Suunto\s*<', named
+            r'id="route-rail-eyebrow"[^>]*>\s*Route · SAC\s*<', named
         )
         assert re.search(r'id="route-rail-eyebrow"[^>]*>\s*Route\s*<', plain)
 

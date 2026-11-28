@@ -132,9 +132,9 @@ Context:
     {% endcomment %}
     {% if request.user.is_authenticated %}
         {% trans "Save route" as claim_label %}
-        {# SNOW-1562: a carried-over track with times is saved as a tour. #}
+        {# SNOW-1562/1568: a carried-over track with times is saved as a trip. #}
         {% if pending_upload and route.started_at %}
-            {% trans "Save tour" as claim_label %}
+            {% trans "Save trip" as claim_label %}
         {% endif %}
         {% if pending_upload %}
             {% url 'routes:upload_claim' as claim_url %}

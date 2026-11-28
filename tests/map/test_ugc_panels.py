@@ -103,7 +103,7 @@ PANEL_CONTEXT_LINES = {
     # ``test_the_downloads_panel_says_it_in_its_list_headings``.
     "map-downloads-body-template": None,
     "favourite-list-template": "Places are private and not shared.",
-    "report-list-template": "Reports are shared with the community.",
+    "report-list-template": "Observations are shared with the community.",
     # SNOW-765: conditional, and the condition is the point. It said
     # "Routes are private and not shared." until SNOW-764 put a Share
     # control on every row below it — a flat promise sitting a few pixels
@@ -122,8 +122,8 @@ PANEL_CONTEXT_LINES = {
 PANEL_SECTION_LABELS: dict[str, tuple[str, ...]] = {
     "map-downloads-body-template": (),
     "favourite-list-template": ("Places",),
-    "report-list-template": ("Reports",),
-    "route-list-template": ("Tracks",),
+    "report-list-template": ("Observations",),
+    "route-list-template": ("Routes",),
 }
 
 # The group `<template>` the downloads panel clones per basemap. A sibling

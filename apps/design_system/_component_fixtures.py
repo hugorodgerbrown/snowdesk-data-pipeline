@@ -2772,27 +2772,24 @@ ROUTE_RAIL_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Empty shell — filled by route_rail.js when a route opens",
         "context": _ROUTE_RAIL_SHELL,
     },
-    # SNOW-1537: the kind line, by where the route came from — route_rail_core.js
-    # ``eyebrow`` writes these on the map from the feature's provenance.
+    # SNOW-1537, SNOW-1568: the kind line, by where the route came from —
+    # route_rail_core.js ``eyebrow`` writes these on the map from the
+    # feature's provenance. A route is a line, so none says "Planned".
     {
-        "caption": "Eyebrow — a recorded track naming its device",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Recorded · Suunto"},
+        "caption": "Eyebrow — a route saved from a recorded trip",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · Skied Fri 13 Mar"},
     },
     {
-        "caption": "Eyebrow — a recorded track naming none (or uploaded before)",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Recorded"},
+        "caption": "Eyebrow — an uploaded GPX with no times",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · Uploaded"},
     },
     {
-        "caption": "Eyebrow — an uploaded GPX route (<rte>)",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Uploaded · Planned"},
-    },
-    {
-        "caption": "Eyebrow — a copy of an SAC tour",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "SAC route · Planned"},
+        "caption": "Eyebrow — a copy of an SAC ski tour",
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · SAC"},
     },
     {
         "caption": "Eyebrow — a route drawn on the map",
-        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Drawn · Planned"},
+        "context": {**_ROUTE_RAIL_SHELL, "eyebrow": "Route · Drawn"},
     },
 )
 

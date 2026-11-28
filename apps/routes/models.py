@@ -229,8 +229,9 @@ class Route(BaseModel):
     class GpxElement(models.TextChoices):
         """Which element of an uploaded GPX the points came from (SNOW-1537).
 
-        ``TRK`` is a recorded track and ``RTE`` a planned route; the route
-        panel labels one "Recorded" and the other "Uploaded · Planned".
+        ``TRK`` is a recorded track and ``RTE`` a planned route. Since
+        SNOW-1568 a route shows neither as a label ("Route · Uploaded" for
+        both); the element is kept as the file's provenance.
         Blank on a drawn or SAC route, and on an upload from before the
         element was kept: the file is not stored, so it cannot be backfilled.
         """

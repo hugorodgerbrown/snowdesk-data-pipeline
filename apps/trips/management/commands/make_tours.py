@@ -238,7 +238,7 @@ class Command(RegisteredCommand):
         flag_label = "" if commit else " [READ-ONLY]"
         self.stdout.write(
             self.style.MIGRATE_HEADING(
-                f"Turning {total} route(s) with times into tours{flag_label}"
+                f"Turning {total} route(s) with times into recorded trips{flag_label}"
             )
         )
 

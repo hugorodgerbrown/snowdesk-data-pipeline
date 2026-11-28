@@ -15,10 +15,9 @@ bottom it reads:
           strings ("12.9km · 337m ↑ · 1906m ↓",
           routes/partials/_route.html) with no time (SNOW-1537); then
           the "…" menu and the ×. The kind line says where the route
-          came from (SNOW-1537): "Recorded · Suunto" (or the device or
-          app the file names; "Recorded" alone when it names none, and
-          for an upload from before this was kept), "Uploaded · Planned"
-          for a GPX <rte>, "SAC route · Planned" and "Drawn · Planned".
+          came from (SNOW-1568): "Route · Skied Fri 13 Mar" for a line
+          saved from a recorded trip, "Route · Uploaded", "Route · SAC"
+          and "Route · Drawn".
           It reads "Route" until route_rail.js fills it;
   the LANE — the profile, below, with a pause mark at each stop of a
           recorded route (SNOW-1537; a tap on one shows the stop card in
@@ -143,7 +142,7 @@ Context:
                                 normal flow, for the component library,
                                 which runs no JS to reveal it.
     eyebrow                   : str, optional — the kind line, for the
-                                component library ("Recorded · Suunto");
+                                component library ("Route · SAC");
                                 "Route" otherwise, until route_rail.js
                                 fills it (SNOW-1537).
 {% endcomment %}
