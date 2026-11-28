@@ -1,6 +1,6 @@
 ---
 name: a-trip-is-a-day-a-route-is-a-line
-description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; the trip page as one home, planned_duration
+description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; the trip page as one home, planned_duration; viewing a trip moves the map's date row (trip_date)
 status: current
 last-reviewed: 2026-11-28
 ---
@@ -45,7 +45,8 @@ a day, about when. "Plan", "tour", "Planned", "Recorded", "Tracks" and
   target instead, so the count never grows.
 - **A route shows no time.** The routes feed carries no duration,
   estimate or timing summary, and the route panel shows no Time line or
-  stops. A trip's panel and page keep them.
+  stops. A trip's page keeps them; since SNOW-1579 its panel on the map
+  does not (see the last section).
 - **A trip reads "Trip · Fri 13 Mar" whether it is ahead or past**, and
   Saved › Trips lists Coming up then Earlier, as Your trips does.
 
@@ -173,3 +174,44 @@ gated on the day.
 - **View on the map** leads every Saved › Trips row's "…" menu, since the
   row's name now opens the page; it is the old name's arrival through
   `window.pwaTripOpener`.
+
+## Viewing a trip moves the map to its day (SNOW-1579)
+
+**"View on the map" shows a trip on its own day.** A trip is a day, so the
+map's date row moves to it, and the danger, weather and other dated
+layers under its line are that day's, as if the reader had picked it.
+
+- **The day rides on the Feature.** `_trip_route_collection`
+  (`apps/trips/views.py`) adds `trip_date` to every trip's route Feature,
+  plan or trip, on the uuid and the share-token endpoints alike.
+  `showTripRoute` (`static/js/map.js`) commits it through
+  `snowdesk:scrub-to` with `silent`, so it is never written to `?d=`.
+- **A day with no data still moves the date row.** A trip older than the
+  map's data, or planned beyond the forecast, lands on its day in the date
+  row's usual no-data state: the scrubber is hidden
+  (`map_scrubber_reveal.js`) and the layers carry no ratings (Hugo,
+  2026-11-28).
+- **Drawn like a selected route, without times.** `_tour_properties` no
+  longer sends `duration_s` or `timing_summary`, so the panel has no Time
+  line and no stop marks; the trip's page keeps its times (SNOW-1571).
+  When the viewer saved a route from the trip, the Feature carries
+  `saved_route_uuid`, for that owner alone, and the map selects the route
+  in the routes overlay instead of drawing the trip's line.
+- **One sheet.** A `?trip=` arrival opens the trip's panel as Saved ›
+  Trips does; the SNOW-828 arrival banner is gone.
+- **Leaving puts the day back.** The first trip opened records the day
+  before it, and whether `?d=` named it. Closing the panel, or another
+  route or object taking its place, removes an unsaved trip's line,
+  leaves a saved route drawn, and restores that day: a chosen day is
+  committed as any pick is, and a bare address bar gets today with `?d=`
+  taken off (`clear`, `clearUrlDateParam` in `static/js/map_shared.js`,
+  which keeps `?mode=` and `?view=`). The panel's Add observation round
+  trip is not leaving (`close({returning: true})` in
+  `static/js/route_rail.js`). A day picked while the panel is open keeps
+  it open.
+- **Only this path moves the day.** A route tapped on the map or opened
+  from Saved › Routes leaves the date row alone.
+
+**Why.** Opening "Fri 13 Mar" over today's danger put a March line on a
+November map, with the wrong day in the date row. The trip's day is the
+one thing the reader opened it for.
