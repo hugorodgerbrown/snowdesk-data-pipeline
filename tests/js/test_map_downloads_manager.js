@@ -251,7 +251,7 @@ function buildFixture() {
       <span data-string="inventory-places">Saved places</span>
       <span data-string="inventory-tours">SAC tours</span>
       <span data-string="inventory-resorts">Ski resorts</span>
-      <span data-string="inventory-reports">Community reports</span>
+      <span data-string="inventory-reports">Community observations</span>
       <span data-string="inventory-today">Today</span>
       <span data-string="inventory-never">Not saved</span>
       <span data-string="inventory-at">%(day)s %(time)s</span>
@@ -5501,13 +5501,13 @@ describe('the inventory under a row (SNOW-1418)', () => {
       'Your routes',
       'Trips',
       'SAC tours',
-      'Community reports',
+      'Community observations',
     ]);
     expect(listed['Map'].value).toBe('40.0 MB');
     expect(listed['Avalanche bulletin'].value).toBe('Today');
     expect(listed['Weather'].value).toMatch(/^Today \d\d:\d\d$/);
     expect(listed['Your routes']).toEqual({ value: '1', state: 'yes' });
-    expect(listed['Community reports']).toEqual({ value: '1', state: 'yes' });
+    expect(listed['Community observations']).toEqual({ value: '1', state: 'yes' });
     expect(li.querySelector('[data-inventory-status]').textContent).toBe('Works offline');
   });
 
@@ -5694,7 +5694,7 @@ describe('the inventory under a row (SNOW-1418)', () => {
 
     const listed = items(firstRowElement());
     expect(listed['Your routes'].state).toBe('yes');
-    expect(listed['Community reports'].state).toBe('yes');
+    expect(listed['Community observations'].state).toBe('yes');
   });
 
   it('marks stamped routes and reports missing when nothing is cached', async () => {
@@ -5706,7 +5706,7 @@ describe('the inventory under a row (SNOW-1418)', () => {
 
     const listed = items(firstRowElement());
     expect(listed['Your routes'].state).not.toBe('yes');
-    expect(listed['Community reports'].state).not.toBe('yes');
+    expect(listed['Community observations'].state).not.toBe('yes');
   });
 
   it('opens from the keyboard', async () => {

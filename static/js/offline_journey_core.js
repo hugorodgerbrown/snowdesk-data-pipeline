@@ -37,7 +37,7 @@
  *
  *   SNOW-1417: the conditions stage also carries a "SAC tours" line (each
  *   tour's Feature and profile in Cache Storage, `toursLine`) and a
- *   "Community reports" line (the stamped report ids against the ids the
+ *   "Community observations" line (the stamped report ids against the ids the
  *   map's overlay cache holds, which the caller reads and passes as
  *   `readings.reportIds`, `reportsLine`). Either short makes the stage No
  *   (`tours-missing`, `reports-missing`), as a missing problem-terrain day
@@ -426,7 +426,7 @@
   }
 
   /**
-   * The conditions stage's "Community reports" line: how many of the
+   * The conditions stage's "Community observations" line: how many of the
    * reports inside the area the last sync saved are in the map's overlay
    * cache (SNOW-1417).
    *

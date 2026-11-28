@@ -72,7 +72,7 @@
     // SNOW-1417: the conditions stage's tours and reports lines.
     'line-tours': 'SAC tours',
     'tours-count': '%(held)s of %(total)s saved',
-    'line-reports': 'Community reports',
+    'line-reports': 'Community observations',
     'reports-count': '%(held)s of %(total)s saved',
     'note-things-unrecorded': 'not recorded yet — sync this area to list them',
     'note-things-none': 'None in this area',

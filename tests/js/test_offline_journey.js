@@ -276,7 +276,7 @@ describe('painting', () => {
         '1 of 2 saved',
       );
       expect(line('reports').querySelector('[data-journey-thing-name]').textContent).toBe(
-        'Community reports',
+        'Community observations',
       );
       expect(line('reports').querySelector('[data-journey-thing-value]').textContent).toBe(
         '1 of 2 saved',

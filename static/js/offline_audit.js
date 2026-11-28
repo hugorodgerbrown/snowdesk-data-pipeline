@@ -293,7 +293,7 @@
     'row-region-sheets': 'Region details for downloaded days',
     'row-saved-places': 'Your saved places',
     'row-routes': 'Your routes',
-    'row-reports': 'Community reports',
+    'row-reports': 'Community observations',
     'row-weather': 'Weather',
 
     'basemap-openfreemap_liberty': 'OpenFreeMap',
@@ -337,13 +337,13 @@
     'note-empty-region-sheets': 'no area is downloaded, so there are no region details to save',
     'note-no-favourites': 'none of your saved places has been loaded here yet',
     'note-no-routes': 'none of your routes has been loaded on this device',
-    'note-no-reports': 'community reports have not been loaded on this device',
+    'note-no-reports': 'community observations have not been loaded on this device',
     'note-no-weather': 'the weather overlay has not been opened on this device',
     // SNOW-914: the row is readable and there is simply nothing in it —
     // neither a capability nor a fault, so neither Yes nor No.
     'note-empty-favourites': 'you have not saved any places yet',
     'note-empty-routes': 'you have not uploaded any routes yet',
-    'note-empty-reports': 'there are no community reports in what has been loaded here',
+    'note-empty-reports': 'there are no community observations in what has been loaded here',
     'note-empty-weather': 'the weather that was loaded here holds nothing to draw',
 
     'effect-styles': 'will look plain',
