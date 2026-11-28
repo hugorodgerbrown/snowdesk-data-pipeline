@@ -431,3 +431,33 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     expect(rail.last().feature.properties.name).toBe('Fast B');
   });
 });
+
+describe('an Add observation arrival, ?trip=<uuid>&observe=1 (SNOW-1570)', () => {
+  // The trip page's Add observation. Booted again, last, with the
+  // parameter on the address bar, as the page's link arrives.
+  const OBSERVED = '3f0c9e2a-8d7b-4c1e-9a65-2b4d6e8f0a13';
+
+  it("opens the trip's panel, starts its Add observation and strips both", async () => {
+    const addObservation = vi.fn(() => true);
+    window.pwaRouteRail.addObservation = addObservation;
+    rail.reset();
+    history.replaceState(null, '', `/map/?trip=${OBSERVED}&observe=1&keep=1`);
+
+    mapStub = stubMapLibre();
+    // The style lists what was added, which the panel's open reads.
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(fetch).toHaveBeenCalledWith(`/trips/${OBSERVED}/route.geojson`, { credentials: 'same-origin' });
+    // The panel a tap on the line opens, then its Add observation.
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(addObservation).toHaveBeenCalledTimes(1);
+    expect(location.search).toBe('?keep=1');
+  });
+});

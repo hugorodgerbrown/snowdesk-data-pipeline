@@ -40,13 +40,24 @@
  * is not one of `PARAMS`, because it is answered from the routes layer the
  * map already holds, not from a trip endpoint.
  *
+ * ## `&observe=1` (SNOW-1570)
+ *
+ * The trip page's Add observation links to `/map/?trip=<uuid>&observe=1`.
+ * `read` reports it as `observe: true` on a `trip` link (a link-holder's
+ * `trip_share` arrival never observes: Add observation is for people on
+ * the trip), and `strip` removes it with the trip parameters, since it is
+ * an instruction about that arrival and nothing else. map.js opens the
+ * trip's panel and starts its Add observation.
+ *
  * ## Exports (frozen `self.pwaTripDeepLinkCore`)
  *
  *   PARAMS                        — the two parameter names, in read order
  *   ROUTE_PARAM                   — `'route'` (SNOW-1568)
- *   read(search)                  → {param, kind, value} or null
+ *   OBSERVE_PARAM                 — `'observe'` (SNOW-1570)
+ *   read(search)                  → {param, kind, value, observe} or null
  *   endpointFor(link, templates)  → the geojson URL, or null
- *   strip(search)                 → the query string with both removed
+ *   strip(search)                 → the query string with both, and
+ *                                   `observe`, removed
  *   readRoute(search)             → the `?route=` uuid, or null
  *   stripRoute(search)            → the query string without it
  *
@@ -92,7 +103,12 @@
    * @property {string} param The query parameter it was read from.
    * @property {string} kind The identifier space — `'uuid'` or `'token'`.
    * @property {string} value The identifier itself, still attacker-controlled.
+   * @property {boolean} observe Whether the arrival should start Add
+   *   observation (SNOW-1570): `observe=1` on a `trip` link only.
    */
+
+  /** Add observation on arrival (SNOW-1570). */
+  var OBSERVE_PARAM = 'observe';
 
   /**
    * Read whichever trip parameter a query string carries.
@@ -109,7 +125,12 @@
       // fetching `/trips//route.geojson` for it would 404 noisily rather
       // than doing nothing quietly.
       if (value) {
-        return { param: PARAMS[i].param, kind: PARAMS[i].kind, value: value };
+        return {
+          param: PARAMS[i].param,
+          kind: PARAMS[i].kind,
+          value: value,
+          observe: PARAMS[i].param === 'trip' && params.get(OBSERVE_PARAM) === '1',
+        };
       }
     }
     return null;
@@ -139,11 +160,12 @@
   }
 
   /**
-   * Remove BOTH trip parameters from a query string.
+   * Remove BOTH trip parameters, and `observe`, from a query string.
    *
    * Both, not just the one that was read: a URL carrying `?trip` and
    * `?trip_share` together would otherwise keep the unread one, which is
-   * the standing instruction this function exists to prevent.
+   * the standing instruction this function exists to prevent. `observe`
+   * goes with them, as it is about the same arrival (SNOW-1570).
    *
    * @param {string} search A `location.search`, with or without its `?`.
    * @returns {string} The remaining query string, `?`-prefixed, or ''.
@@ -152,6 +174,7 @@
     if (typeof search !== 'string' || !search) return '';
     var params = new URLSearchParams(search);
     for (var i = 0; i < PARAMS.length; i += 1) params.delete(PARAMS[i].param);
+    params.delete(OBSERVE_PARAM);
     var rest = params.toString();
     return rest ? '?' + rest : '';
   }
@@ -189,6 +212,7 @@
   self.pwaTripDeepLinkCore = Object.freeze({
     PARAMS: PARAMS,
     ROUTE_PARAM: ROUTE_PARAM,
+    OBSERVE_PARAM: OBSERVE_PARAM,
     read: read,
     endpointFor: endpointFor,
     strip: strip,

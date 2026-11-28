@@ -31,6 +31,7 @@ describe('read', () => {
       param: 'trip',
       kind: 'uuid',
       value: UUID,
+      observe: false,
     });
   });
 
@@ -39,6 +40,7 @@ describe('read', () => {
       param: 'trip_share',
       kind: 'token',
       value: TOKEN,
+      observe: false,
     });
   });
 
@@ -154,5 +156,29 @@ describe('?route= (SNOW-1568)', () => {
     );
     expect(core.stripRoute(`?route=${UUID}`)).toBe('');
     expect(core.stripRoute('')).toBe('');
+  });
+});
+
+describe('&observe=1 (SNOW-1570)', () => {
+  it("reads the trip page's Add observation on a participant arrival", () => {
+    expect(core.read(`?trip=${UUID}&observe=1`).observe).toBe(true);
+  });
+
+  it('is only "1"', () => {
+    expect(core.read(`?trip=${UUID}&observe=0`).observe).toBe(false);
+    expect(core.read(`?trip=${UUID}&observe=`).observe).toBe(false);
+  });
+
+  it('never observes on a link-holder arrival', () => {
+    // Add observation is for people on the trip.
+    expect(core.read(`?trip_share=${TOKEN}&observe=1`).observe).toBe(false);
+  });
+
+  it('is stripped with the trip, leaving everything else', () => {
+    expect(core.strip(`?d=2026-02-16&trip=${UUID}&observe=1`)).toBe('?d=2026-02-16');
+  });
+
+  it('names its parameter', () => {
+    expect(core.OBSERVE_PARAM).toBe('observe');
   });
 });
