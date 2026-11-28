@@ -8,7 +8,8 @@
  * Three of the duplications the SNOW-606 review found were exactly that.
  *
  * What lives here: the rating wire-format table, the date-key regex, the
- * `?d=` reader/writer pair and the `readDisplayDate` default-to-today read
+ * `?d=` reader/writer pair (and its clear, SNOW-1579) and the
+ * `readDisplayDate` default-to-today read
  * on top of it (SNOW-793), the try/catch localStorage trio, the popup date and
  * relative-time formatters, the memoised season-ratings, sub-level
  * (SNOW-1529) and bulletin-groupings fetches, and `repaintRegionsForDate` —
@@ -113,6 +114,30 @@ const writeUrlDateParam = (dateKey) => {
   const query = modesOn && self.pwaMapModeCore
     ? self.pwaMapModeCore.withDate(location.search, dateKey)
     : '?d=' + dateKey;
+  history.replaceState(null, '', location.pathname + query + location.hash);
+};
+
+// SNOW-1579: take ``?d=`` off the address bar, so a reload means today
+// again. What viewing a trip on the map leaves behind when the day before
+// it was a bare URL: the trip's day was never written (a silent commit),
+// but a day the reader picked while the trip was open was.
+//
+// The same parameters a date write keeps are kept here — the mode and the
+// view, read through pwaMapModeCore.withDate so the two cannot disagree
+// about which ones those are — and only where the map_modes flag put
+// data-map-modes-enabled on #map; anywhere else the query is emptied, as
+// ``writeUrlDateParam`` writes ``?d=`` alone there.
+const clearUrlDateParam = () => {
+  const mapEl = document.getElementById('map');
+  const modesOn = !!mapEl && mapEl.dataset.mapModesEnabled === 'true';
+  let query = '';
+  if (modesOn && self.pwaMapModeCore) {
+    // Any valid key does: it is written only to be taken off again.
+    const kept = new URLSearchParams(self.pwaMapModeCore.withDate(location.search, '2000-01-01'));
+    kept.delete('d');
+    const rest = kept.toString();
+    query = rest ? '?' + rest : '';
+  }
   history.replaceState(null, '', location.pathname + query + location.hash);
 };
 

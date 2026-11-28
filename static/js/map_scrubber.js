@@ -516,10 +516,23 @@
   // `dateKeyToPct` clamps to [0, 100] — and map_scrubber_reveal.js hides
   // the scrubber for it. The ribbon and the choropleth report the same
   // thing: no ratings.
+  //
+  // SNOW-1579: two optional flags, for the map showing a trip on its day.
+  // ``silent`` commits the day without writing ``?d=`` — the trip's day is
+  // the trip's, not a day the reader chose to keep. ``clear`` is silent too
+  // and takes ``?d=`` off the address bar (``clearUrlDateParam``), keeping
+  // the mode and the view: closing the trip puts a bare URL back on today.
+  // Either still retires a held boot ``?d=`` (``pendingBootDate``), which a
+  // plain silent commit leaves: this is a day asked for after boot, and a
+  // country merge landing later must not move the map off it.
   document.addEventListener('snowdesk:scrub-to', (e) => {
-    const dateKey = e.detail && e.detail.date;
+    const detail = e.detail || {};
+    const dateKey = detail.date;
     if (!dateKey) return;
-    commitDate(dateKey);
+    const quiet = detail.silent === true || detail.clear === true;
+    if (quiet) pendingBootDate = null;
+    commitDate(dateKey, { silent: quiet });
+    if (detail.clear === true) clearUrlDateParam();
   });
 
   // ---- SNOW-236: Re-derive effective today on country ratings load ----
