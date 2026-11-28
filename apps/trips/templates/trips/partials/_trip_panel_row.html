@@ -33,7 +33,8 @@ organiser's. Remove lives on the trip's page, the panel's Open the trip.
 
 Context:
     trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
-           ``start_time`` and ``closed_at`` loaded, and
+           ``start_time``, ``closed_at`` and ``started_at`` loaded,
+           ``has_saved_route`` annotated (SNOW-1568), and
            ``viewer_organises`` hung on it by the view: whether the reader
            organised it, which decides the menu.
 {% endcomment %}

@@ -2386,7 +2386,13 @@ PLACES_VARIANTS: tuple[dict[str, Any], ...] = (
 # a participant's tour with a "…" of Add observation and Plan a trip, and a
 # participant's plan with Add observation as a bare icon.
 def _panel_trip(
-    name: str, uuid_int: int, organises: bool, day: int, *, tour: bool = False
+    name: str,
+    uuid_int: int,
+    organises: bool,
+    day: int,
+    *,
+    tour: bool = False,
+    saved: bool = False,
 ) -> Any:
     """Build one trip stand-in for the library's Trips list."""
     import uuid as uuid_module
@@ -2399,36 +2405,46 @@ def _panel_trip(
         viewer_organises=organises,
         # SNOW-1562: a tour.
         is_tour=tour,
+        # SNOW-1568: a recorded line, and whether it is saved as a route.
+        started_at=(
+            datetime.datetime(2026, 11, day, 8, tzinfo=datetime.UTC) if tour else None
+        ),
+        has_saved_route=saved,
     )
 
 
 TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": (
-            "Plans, upcoming soonest first, then Tours, most recent first; "
-            "a tour's menu leads with Plan a trip"
+            "Coming up, soonest first, then Earlier, most recent first; a "
+            "recorded trip's menu offers Save to my routes, or Route saved"
         ),
         "solo": True,
         "context": {
-            "plans": [
+            "upcoming": [
                 _panel_trip("Rosablanche", 41, True, 14),
                 _panel_trip("Mont Fort with Anna", 42, False, 21),
             ],
-            "tours": [
-                _panel_trip("Pigne d'Arolla", 43, True, 8, tour=True),
+            "earlier": [
+                _panel_trip("Arolla · Sun 8 Nov", 43, True, 8, tour=True),
+                _panel_trip("Verbier · Fri 6 Nov", 45, True, 6, tour=True, saved=True),
                 _panel_trip("Col de Balme with Ben", 44, False, 2, tour=True),
             ],
         },
     },
-    {"caption": "No trips yet", "solo": True, "context": {"plans": [], "tours": []}},
+    {
+        "caption": "No trips yet",
+        "solo": True,
+        "context": {"upcoming": [], "earlier": []},
+    },
 )
 
 
 # Trip section heading ---------------------------------------------------------
-# SNOW-1562: the Trips list's two headings, Plans in blue and Tours in green.
+# SNOW-1568: the Trips list's two headings, by when, in the eyebrow's colour.
 TRIP_SECTION_HEADING_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Plans", "context": {"kind": "plans", "text": "Plans"}},
-    {"caption": "Tours", "context": {"kind": "tours", "text": "Tours"}},
+    {"caption": "Coming up", "context": {"kind": "upcoming", "text": "Coming up"}},
+    {"caption": "Earlier", "context": {"kind": "earlier", "text": "Earlier"}},
 )
 
 

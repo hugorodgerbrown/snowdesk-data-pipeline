@@ -114,7 +114,7 @@ class TestDrawPreview:
     def test_outside_the_terrain_model_claims_nothing_about_the_ground(
         self, client: Client
     ) -> None:
-        """No slope, no climb, no estimate — the line alone."""
+        """No slope, no climb — the line alone."""
         with patch("apps.routes.views.build_slope_samples", return_value=None):
             props = _post(client, PREVIEW_URL, {"points": WAYPOINTS}).json()["feature"][
                 "properties"
@@ -122,12 +122,13 @@ class TestDrawPreview:
 
         assert "slope" not in props
         assert props["ascent_m"] is None
-        assert props["estimate_s"] is None
+        # SNOW-1568: a route carries no time, so no estimate either.
+        assert "estimate_s" not in props
 
-    def test_on_modelled_ground_carries_the_climb_and_an_estimate(
+    def test_on_modelled_ground_carries_the_climb_and_no_time(
         self, client: Client
     ) -> None:
-        """The model's heights, the climb they give and the time it takes."""
+        """The model's heights and the climb they give; never a time (SNOW-1568)."""
         points = [point[:2] for point in DRIFTING_TRACK]
         with patch(
             "apps.routes.views.build_slope_samples",
@@ -138,8 +139,8 @@ class TestDrawPreview:
         props = feature["properties"]
         assert "slope" in props
         assert props["ascent_m"] == pytest.approx(40.0)
-        assert props["estimate_s"] == 600
-        assert props["duration_s"] is None
+        assert "estimate_s" not in props
+        assert "duration_s" not in props
         # The profile is drawn from the model's heights on the geometry.
         assert feature["geometry"]["coordinates"][0][2] == pytest.approx(2000.0)
 
@@ -205,7 +206,7 @@ class TestCreateDrawn:
             features = client.get(GEOJSON_URL).json()["features"]
 
         assert [feature["properties"]["source"] for feature in features] == ["DRAWN"]
-        assert "estimate_s" in features[0]["properties"]
+        assert features[0]["properties"]["provenance"] == {"kind": "drawn"}
 
     def test_refuses_bad_waypoints(self, client: Client) -> None:
         """400, nothing stored."""
@@ -360,7 +361,8 @@ class TestRowMeta:
             reverse("routes:list") + "?variant=map", HTTP_HX_REQUEST="true"
         ).content.decode()
 
-    def test_a_recorded_route_leads_with_its_day(self, client: Client) -> None:
+    def test_a_timed_route_has_no_day_either(self, client: Client) -> None:
+        """SNOW-1568: a route carries no time; the day is a trip's."""
         user = UserFactory.create()
         client.force_login(user)
         RouteFactory.create(
@@ -371,7 +373,7 @@ class TestRowMeta:
 
         body = self._rows(client)
 
-        assert re.search(r"3 Feb 2026 ·\s+[\d.]+km", body)
+        assert "3 Feb 2026" not in body
 
     def test_a_drawn_route_has_no_day(self, client: Client) -> None:
         user = UserFactory.create()

@@ -61,9 +61,10 @@ Everything else — the label, the four figures, the name-frames-the-route
 button — is identical, because it is the same route and it should read the
 same whether the viewer owns it yet or not.
 
-META LINE — the four figures a route is read by: its length, how much
-climbing it carries, how much dropping, and how long the recording ran.
-"12.4km · 850m ↑ · 1100m ↓ · 4h15m".
+META LINE — the three figures a route is read by: its length, how much
+climbing it carries and how much dropping. "12.4km · 850m ↑ · 1100m ↓".
+SNOW-1568 took the recording's length and day off it: a route carries no
+time.
 
 Ascent and descent are both here because they are not each other's
 mirror: an out-and-back climbs and drops the same height, a one-way
@@ -168,45 +169,9 @@ Context:
                 {{ km }}km · {{ descent }}m ↓
             {% endblocktrans %}
         {% endif %}
-        {# THE ELAPSED TIME, appended to whichever branch above ran (SNOW-830).  #}
-        {#                                                                       #}
-        {# ONE WRAPPER msgid rather than eight branches. Doubling the four above  #}
-        {# to cover "with duration" and "without" would put eight near-identical #}
-        {# strings in the catalogue for one added segment; a locale that needs   #}
-        {# to reorder the halves still can, because the wrapper interpolates     #}
-        {# both. Same pattern the "Shared · {{ meta }}" prefix below               #}
-        {# already uses, for the same reason.                                    #}
-        {#                                                                       #}
-        {# The duration phrase itself renders to the msgid                       #}
-        {# `%(hours)sh%(minutes)sm`, always with an hours figure ("0h41m") so it #}
-        {# never reads as metres — byte-identical to the                         #}
-        {# map popup's own two strings (public/partials/_map_embed.html), so the #}
-        {# catalogue gains no duplicate and one route reads the same figure in    #}
-        {# both places. Route.duration_hm owns the split and the padding.        #}
-        {#                                                                       #}
-        {# ELAPSED, not moving: the span includes every stop the recording sat    #}
-        {# through. And nullable — a planned <rte>, or a track exported without  #}
-        {# timestamps, carries no timing at all, so the segment is OMITTED       #}
-        {# rather than rendered as a zero. Same unknown-is-not-a-measurement     #}
-        {# rule the ascent branches above follow.                                #}
-        {% if route.duration_hm %}
-            {% blocktrans trimmed with hours=route.duration_hm.hours minutes=route.duration_hm.minutes asvar row_duration %}
-                {{ hours }}h{{ minutes }}m
-            {% endblocktrans %}
-            {% blocktrans trimmed with figures=row_meta duration=row_duration asvar row_meta %}
-                {{ figures }} · {{ duration }}
-            {% endblocktrans %}
-        {% endif %}
-        {# SNOW-1479: a RECORDED route says when. ``started_at`` is the first #}
-        {# track point's own time, set only for a recording (a drawn route,  #}
-        {# an SAC tour and a planned <rte> have none), so its presence is the #}
-        {# test. The day leads the line: it is what tells two recordings of  #}
-        {# the same tour apart. One wrapper msgid, as the duration's is.     #}
-        {% if route.started_at %}
-            {% blocktrans trimmed with day=route.started_at|date:"j M Y" figures=row_meta asvar row_meta %}
-                {{ day }} · {{ figures }}
-            {% endblocktrans %}
-        {% endif %}
+        {# SNOW-1568: NO DURATION AND NO RECORDED DAY. A route is a line; time #}
+        {# belongs to the trip it was skied on, so the row is the figures      #}
+        {# alone, even for a legacy route that still stores its times.         #}
         {# SNOW-996: which track of a multi-track upload this is. Only        #}
         {# route_create passes `track_import`, so re-rendering the row later #}
         {# (route_list, a rename) drops the line. N counts every track of    #}

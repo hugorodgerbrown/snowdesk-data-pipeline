@@ -2634,15 +2634,16 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Trips list",
         description=(
             "The installed phone app's Saved → Trips (SNOW-1479): the "
-            "reader's Plans, upcoming soonest first and then past, then "
-            "their Tours, most recent first (SNOW-1562), on the shared UGC "
-            "row. The name opens the trip on the map. Every row leads with "
-            "Add observation, for anyone on the trip: the organiser's "
-            "\u2026 menu follows it with Add (or Edit) trip notes and Upload "
-            "GPX on any day, then a tour's Plan a trip, Share, a tour's Edit "
-            "route, Rename and Delete; a participant's tour is a \u2026 of Add "
-            "observation and Plan a trip, and a participant's plan a bare Add "
-            "observation icon (interaction principle 5)."
+            "reader's trips Coming up, soonest first, then Earlier, most "
+            "recent first (SNOW-1568), on the shared UGC row. The name opens "
+            "the trip on the map. Every row leads with Add observation, for "
+            "anyone on the trip: the organiser's \u2026 menu follows it with "
+            "Add (or Edit) trip notes and Upload GPX on any day, a recorded "
+            "trip's Save to my routes (or Route saved), then a tour's Plan a "
+            "trip, Share, a tour's Edit route, Rename and Delete; a "
+            "participant's tour is a \u2026 of Add observation and Plan a "
+            "trip, and a participant's plan a bare Add observation icon "
+            "(interaction principle 5)."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
@@ -2653,9 +2654,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="trip-section-heading",
         label="Trips list section heading",
         description=(
-            "The Plans and Tours headings on Saved → Trips (SNOW-1562): the "
-            "eyebrow's shape in the section's status colour, Plans in the "
-            "info blue and Tours in the success green."
+            "The Coming up and Earlier headings on Saved → Trips (SNOW-1568): "
+            "the eyebrow's shape and colour. A trip is a day, so the two "
+            "sections differ by when, not by kind."
         ),
         kind="components",
         partial="trips/partials/_trip_section_heading.html",

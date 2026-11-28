@@ -85,6 +85,7 @@ from uuid import UUID
 
 import waffle
 from django.conf import settings
+from django.db.models import Exists, OuterRef
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -116,7 +117,7 @@ from apps.routes.services.pending_uploads import NoPendingUpload
 from apps.routes.services.routes import RouteLimitReached
 from apps.routes.services.track_render import current_render
 from apps.trips.forms import TripForm
-from apps.trips.models import Trip
+from apps.trips.models import Trip, TripQuerySet
 from apps.trips.services import meeting_place
 from apps.trips.services.participants import (
     OrganiserCannotLeave,
@@ -508,33 +509,46 @@ def _map_deep_link(parameter: str, value: str) -> str:
     return f"{reverse('public:map')}?{urlencode({parameter: value})}"
 
 
-def _tour_eyebrow(trip: Trip) -> str:
-    """Return a tour's kind line, "Tour · Sat 14 Mar" (SNOW-1562).
+def _saved_route_url(trip: Trip, viewer: Any) -> str:
+    """Return the map link to the route saved from ``trip``, or "" (SNOW-1568).
+
+    "The route" on the trip panel and the trip page. Only for the viewer
+    who owns that route, its organiser: a participant or a link-holder
+    sees no link, because the route is not theirs to open.
 
     Args:
-        trip: A tour.
+        trip: The trip.
+        viewer: The requesting user, possibly anonymous, or None.
+
+    Returns:
+        ``/map/?route=<uuid>``, or "".
+
+    """
+    if viewer is None or not viewer.is_authenticated or not trip.started_at:
+        return ""
+    uuid = (
+        Route.objects.filter(skied_on_trip=trip, user_id=viewer.pk)
+        .values_list("uuid", flat=True)
+        .first()
+    )
+    return _map_deep_link("route", str(uuid)) if uuid is not None else ""
+
+
+def _trip_eyebrow(trip: Trip) -> str:
+    """Return a trip's kind line, "Trip · Sat 14 Mar" (SNOW-1568).
+
+    The same line for every trip, ahead or past, recorded or not: a trip
+    is a day (docs/decisions/a-trip-is-a-day-a-route-is-a-line.md). It
+    replaced SNOW-1562's "Tour · …" and "Plan · …".
+
+    Args:
+        trip: The trip.
 
     Returns:
         The translated line, the day in the reader's locale.
 
     """
-    return gettext("Tour · %(date)s") % {"date": date_format(trip.date, "D j M")}
-
-
-def _plan_eyebrow(trip: Trip) -> str:
-    """Return a plan's kind line, "Plan · Sat 14 Mar".
-
-    The trip panel names a plan as it names a tour (``_tour_eyebrow``),
-    so a plan opened on the map no longer reads as a bare route.
-
-    Args:
-        trip: A plan.
-
-    Returns:
-        The translated line, the day in the reader's locale.
-
-    """
-    return gettext("Plan · %(date)s") % {"date": date_format(trip.date, "D j M")}
+    return gettext("Trip · %(date)s") % {"date": date_format(trip.date, "D j M")}
 
 
 def _tour_time_line(trip: Trip) -> str:
@@ -608,7 +622,7 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
     panel reads the Time line, the lift rides, the stops and the terrain
     figures off a tour as it does off a route. Never a route ``uuid`` and
     never ``provenance``: a tour is not a route, and its eyebrow is
-    ``tour_label``.
+    ``trip_label``.
 
     Args:
         trip: A tour.
@@ -622,7 +636,7 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
     return {
         "trip_kind": "tour",
         "tour_date": trip.date.isoformat(),
-        "tour_label": _tour_eyebrow(trip),
+        "trip_label": _trip_eyebrow(trip),
         "edited": trip.original is not None,
         "duration_s": int(duration.total_seconds()) if duration is not None else None,
         **{key: render[key] for key in ("lift_ranges", "terrain") if key in render},
@@ -738,7 +752,7 @@ def _trip_route_collection(
                     **(
                         _tour_properties(trip, render)
                         if trip.is_tour
-                        else {"plan_label": _plan_eyebrow(trip)}
+                        else {"trip_label": _trip_eyebrow(trip)}
                     ),
                     **(
                         {"urls": _tour_urls(trip, viewer)}
@@ -749,6 +763,12 @@ def _trip_route_collection(
                     # for everyone on it; the organiser's Trip notes
                     # endpoints on any trip of theirs.
                     **_trip_notes_properties(trip, viewer),
+                    # SNOW-1568: "The route", for its owner alone.
+                    **(
+                        {"saved_route_url": url}
+                        if (url := _saved_route_url(trip, viewer))
+                        else {}
+                    ),
                 },
             },
             {
@@ -1080,9 +1100,11 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
             else None
         ),
         "edit_form": edit_form,
-        # SNOW-1562: a tour's kind line and its Time line, for the header;
-        # empty for a plan, which keeps "Your trip" / "Marta's trip".
-        "tour_eyebrow": _tour_eyebrow(trip) if trip.is_tour else "",
+        # SNOW-1568: every trip's kind line, "Trip · Sat 14 Mar", over the
+        # attribution; SNOW-1562's Time line for a tour.
+        "trip_eyebrow": _trip_eyebrow(trip),
+        # SNOW-1568: "The route", for the owner of the route saved from it.
+        "saved_route_url": _saved_route_url(trip, viewer),
         "tour_time_line": _tour_time_line(trip) if trip.is_tour else "",
         # SNOW-1215: the edit form is the Plan page's form, week and all.
         **(_plan_context(edit_form, trip) if edit_form is not None else {}),
@@ -2417,9 +2439,9 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
 
     Loaded over HTMX by ``static/js/trips_panel.js`` into the Trips sheet's
     rows. Scoped by participation, as ``trip_list`` is, in two sections
-    since SNOW-1562: Plans — upcoming soonest first (a trip dated today
-    counts as upcoming) and then past, most recent first — and then Tours,
-    the closed trips, most recent first.
+    since SNOW-1568, as ``trip_list`` has: Coming up, soonest first (a trip
+    dated today counts), then Earlier, most recent first. A trip is a day,
+    so a plan and a recorded trip sit in the same list.
 
     Each row is ``includes/_ugc_panel_row.html``, its actions in
     ``trips/partials/_trip_row_menu_items.html``. Every row leads with Add
@@ -2428,7 +2450,9 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
     any day (Hugo, 2026-11-26), then a tour's Plan a trip, Share, a tour's
     Edit route, Rename and Delete. A participant's plan has Add
     observation alone, a bare icon; a participant's tour has Add
-    observation and Plan a trip, a "…" menu (interaction principle 5).
+    observation and Plan a trip, a "…" menu (interaction principle 5). A
+    recorded trip's organiser also has Save to my routes, or "Route saved"
+    once it is (SNOW-1568).
 
     Errors:
         400 — non-HTMX request.
@@ -2454,19 +2478,39 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "created_by_id",
         # SNOW-1562: the kind.
         "closed_at",
+        # SNOW-1568: a recorded line, which offers Save to my routes.
+        "started_at",
     )
-    trips = Trip.objects.for_user(request.user).only(*fields)
-    plans = trips.plans()
-    agenda = list(plans.upcoming(today)) + list(plans.past(today))
-    tours = list(trips.tours())
-    for trip in agenda + tours:
+    trips = _with_saved_route(Trip.objects.for_user(request.user).only(*fields))
+    upcoming = list(trips.upcoming(today))
+    earlier = list(trips.past(today))
+    for trip in upcoming + earlier:
         # Hung on the instance for the row, as the list's other per-row
         # facts are (``_attach_meeting_addresses``): it decides the menu.
         trip.viewer_organises = trip.created_by_id == request.user.pk  # type: ignore[attr-defined]
     return render(
         request,
         "trips/partials/_trip_panel_rows.html",
-        {"plans": agenda, "tours": tours},
+        {"upcoming": upcoming, "earlier": earlier},
+    )
+
+
+def _with_saved_route(trips: TripQuerySet) -> TripQuerySet:
+    """Annotate each trip with ``has_saved_route`` (SNOW-1568).
+
+    Whether its recorded line is already one of its organiser's routes,
+    which turns the menu's Save to my routes into "Route saved". An
+    ``Exists``, so the list stays one query.
+
+    Args:
+        trips: A Trip queryset.
+
+    Returns:
+        The queryset, annotated.
+
+    """
+    return trips.annotate(
+        has_saved_route=Exists(Route.objects.filter(skied_on_trip=OuterRef("pk")))
     )
 
 
@@ -2509,6 +2553,8 @@ def trip_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
         return HttpResponse("Trip not found.", status=404)
 
     trip.viewer_organises = True  # type: ignore[attr-defined]
+    # SNOW-1568: the menu's Save to my routes reads it.
+    trip.has_saved_route = Route.objects.filter(skied_on_trip=trip).exists()  # type: ignore[attr-defined]
     return render(request, "trips/partials/_trip_panel_row.html", {"trip": trip})
 
 

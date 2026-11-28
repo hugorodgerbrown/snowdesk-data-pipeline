@@ -125,6 +125,7 @@ from django.http import (
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django_ratelimit.decorators import ratelimit
@@ -146,7 +147,6 @@ from apps.routes.services.edits import (
     edit_route,
     restore_route,
 )
-from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.example import example_share
 from apps.routes.services.gpx import GPXParseError, ParsedRoute, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
@@ -196,7 +196,6 @@ from apps.trips.services.trips import (
     recorded_trip_offers,
     recording_day,
 )
-from track.timing_summary import timing_summary
 
 logger = logging.getLogger(__name__)
 
@@ -481,29 +480,33 @@ def _with_sac(
 
 
 def _provenance(route: Route) -> dict[str, str]:
-    """Return where a route came from, for the route panel's label (SNOW-1537).
+    """Return where a route came from, for the route panel's label.
 
-    ``kind`` is one of four: ``recorded`` (an uploaded ``<trk>``, or an
-    upload from before the element was kept), ``uploaded`` (an uploaded
-    ``<rte>``, a planned route), ``sac`` (a copy of an SAC tour, or the
-    tour itself) and ``drawn``. ``creator`` is the file's device or app,
-    for a recorded route only; blank otherwise. static/js/route_rail_core.js
-    turns the pair into the panel's eyebrow.
+    SNOW-1537, reworded by SNOW-1568: everything on the map is a route, so
+    the kind says only how it arrived. ``kind`` is one of four: ``skied``
+    (saved from a recorded trip by Save to my routes, with ``day``, that
+    trip's date, "Fri 13 Mar"), ``sac`` (a copy of an SAC tour, or the tour
+    itself), ``drawn``, and ``uploaded`` (any GPX, ``<trk>`` or ``<rte>``
+    alike). "Recorded" and the file's creator are gone: a route carries no
+    times, and a recording is a trip. static/js/route_rail_core.js turns
+    the kind into the panel's eyebrow, "Route · Skied Fri 13 Mar".
 
     Args:
-        route: The route to describe.
+        route: The route to describe. Its ``skied_on_trip`` is read, so a
+            caller listing many selects it.
 
     Returns:
-        ``{"kind": str, "creator": str}``.
+        ``{"kind": str}``, plus ``day`` for ``skied``.
 
     """
+    trip = route.skied_on_trip if route.skied_on_trip_id else None
+    if trip is not None:
+        return {"kind": "skied", "day": date_format(trip.date, "D j M")}
     if route.source == Route.Source.SKI_TOUR:
-        return {"kind": "sac", "creator": ""}
+        return {"kind": "sac"}
     if route.source == Route.Source.DRAWN:
-        return {"kind": "drawn", "creator": ""}
-    if route.gpx_element == Route.GpxElement.RTE:
-        return {"kind": "uploaded", "creator": ""}
-    return {"kind": "recorded", "creator": route.gpx_creator}
+        return {"kind": "drawn"}
+    return {"kind": "uploaded"}
 
 
 def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
@@ -552,31 +555,25 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
             "distance_m": route.distance_m,
             "ascent_m": ascent_m,
             "descent_m": descent_m,
-            # int, not float: a GPX records whole seconds, and the popup
-            # renders hours and minutes off this.
-            "duration_s": (
-                int(duration.total_seconds())
-                if (duration := route.duration) is not None
-                else None
-            ),
+            # SNOW-1568: A ROUTE CARRIES NO TIME. No ``duration_s``, no
+            # ``timing_summary`` and no ``estimate_s``, so no Time line, no
+            # stop marks and no stop cards: time is shown only on a trip.
+            # A legacy timed route (a share link may point at one) keeps
+            # its stored times and reads as an untimed route.
             "bounds": route.bounds,
             # SNOW-1536: whether the owner has removed its start or its end,
             # which is what offers Restore original in the rail's menu.
             "edited": route.original is not None,
-            # SNOW-1255/1258: how the route arrived, and — for a drawn one,
-            # which has no recording to time — the planning estimate. Never
-            # in ``duration_s``: an estimate must not read as a record.
+            # SNOW-1255/1258: how the route arrived.
             "source": route.source,
-            # SNOW-1537: the panel's eyebrow, "Recorded · Suunto" and the
-            # rest (``_provenance``).
+            # SNOW-1537/1568: the panel's eyebrow, "Route · Uploaded" and
+            # the rest (``_provenance``).
             "provenance": _provenance(route),
+            # SNOW-1568: "Skied on Fri 13 Mar", linking to the trip, for
+            # the owner alone — the identity says so by carrying the uuid.
             **(
-                {
-                    "estimate_s": estimate_duration_s(
-                        route.distance_m, ascent_m, descent_m
-                    )
-                }
-                if route.source in (Route.Source.DRAWN, Route.Source.SKI_TOUR)
+                {"skied_on_trip": str(route.skied_on_trip.uuid)}
+                if "uuid" in identity and route.skied_on_trip is not None
                 else {}
             ),
             # Each OMITTED ENTIRELY when there is none, not passed through
@@ -609,16 +606,6 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
                 for key in ("slope", "legs", "lift_ranges", "terrain")
                 if key in render
             },
-            # SNOW-1537: a recorded route's total and moving time and its
-            # stops, for the Time line and the profile's pause marks. Worked
-            # out on read from the stored points and timing record, never
-            # stored in the render, so the stop threshold can change without
-            # a rebuild. Omitted for an untimed route, like the keys above.
-            **(
-                {"timing_summary": summary}
-                if (summary := timing_summary(route.points, route.timing)) is not None
-                else {}
-            ),
             # SNOW-994: rides whose kind the map is still being asked for;
             # the map refetches until it is gone, as it does for ``slope``.
             **({"lifts_pending": True} if needs_lift_kinds(route.timing) else {}),
@@ -913,7 +900,8 @@ def route_list(request: HttpRequest) -> HttpResponse:
         return HttpResponse("Authentication required.", status=403)
 
     routes = (
-        list(Route.objects.for_user(request.user))
+        # SNOW-1568: the trip a saved route was skied on, for its eyebrow.
+        list(Route.objects.for_user(request.user).select_related("skied_on_trip"))
         if request.user.is_authenticated
         else []
     )

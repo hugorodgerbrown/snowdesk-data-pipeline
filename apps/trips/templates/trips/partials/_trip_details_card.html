@@ -46,6 +46,9 @@ Context:
     trip_weather          : (ForecastPanelDay, TripWeather)|None — the
                             day's forecast and the curated point it is
                             borrowed from, nearest the meeting point.
+    saved_route_url       : str — "The route", the map on the route saved
+                            from this trip's recorded line, for its owner
+                            alone (SNOW-1568); "" for everyone else.
 {% endcomment %}
 {% card padding="p-0" extra="overflow-hidden" %}
 <dl class="grid grid-cols-2 gap-x-4.5 gap-y-4 p-4.5" data-testid="trip-summary">
@@ -67,6 +70,16 @@ Context:
         </dd>
     </div>
 </dl>
+{% if saved_route_url %}
+    <a
+        href="{{ saved_route_url }}"
+        class="flex items-center gap-2 border-t border-border px-4.5 py-3 text-label font-medium text-text-1 hover:text-text-2"
+        data-testid="trip-saved-route-link"
+    >
+        {% include "includes/_icon_route.html" with size=16 only %}
+        {% trans "The route" %}
+    </a>
+{% endif %}
 {% if trip_weather or trip_dangers %}
     <div class="flex flex-col gap-2.5 border-t border-border bg-card-subtle px-4.5 py-3">
         {% if trip_weather %}

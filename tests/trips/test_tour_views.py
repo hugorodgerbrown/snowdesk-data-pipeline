@@ -21,7 +21,12 @@ trip_edit_route / trip_restore_route: the organiser's cut answers the
 trip_new / trip_create with ``trip``: a tour plans a time-free plan; a
   plan or a stranger's tour is 404.
 
-trip_detail: a tour's eyebrow is "Tour · …" and its Time line shows.
+trip_detail: every trip's eyebrow is "Trip · …", past or future, and a
+  tour's Time line shows.
+
+"The route" (SNOW-1568): the Feature's ``saved_route_url`` and the trip
+  page's link, for the owner of the saved route alone — never a
+  participant or a link-holder.
 """
 
 from __future__ import annotations
@@ -38,7 +43,7 @@ from django.utils import timezone
 
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
-from tests.factories import TripFactory, UserFactory
+from tests.factories import RouteFactory, TripFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -81,7 +86,7 @@ class TestTourFeature:
         assert props["kind"] == "route"
         assert props["trip_kind"] == "tour"
         assert props["tour_date"] == "2026-03-13"
-        assert props["tour_label"] == "Tour · Fri 13 Mar"
+        assert props["trip_label"] == "Trip · Fri 13 Mar"
         assert props["timing_summary"]["total_s"] == 7200
         assert props["duration_s"] == 7200
         assert props["edited"] is False
@@ -94,8 +99,7 @@ class TestTourFeature:
 
         props = _feature(client, plan)["properties"]
 
-        assert props["plan_label"].startswith("Plan · ")
-        assert "tour_label" not in props
+        assert props["trip_label"] == "Trip · Sat 14 Mar"
         assert "trip_kind" not in props
 
     def test_lift_ranges_ride_along(self, client: Client) -> None:
@@ -329,7 +333,8 @@ class TestTourPage:
 
         body = client.get(reverse("trips:detail", args=[tour.uuid])).content.decode()
 
-        assert "Tour · Fri 13 Mar" in body
+        assert "Trip · Fri 13 Mar" in body
+        assert "Tour ·" not in body
         assert 'data-testid="trip-time-line"' in body
         assert "2h00m total" in body
 
@@ -340,4 +345,76 @@ class TestTourPage:
         body = client.get(reverse("trips:detail", args=[plan.uuid])).content.decode()
 
         assert "Your trip" in body
+        assert "Trip · Sat 14 Mar" in body
+        assert "Plan ·" not in body
         assert 'data-testid="trip-time-line"' not in body
+
+
+class TestTripEyebrowAheadOrPast:
+    """SNOW-1568: "Trip · <date>" whether the day is ahead or past."""
+
+    def test_a_future_trip_reads_trip(self, client: Client) -> None:
+        day = timezone.localdate() + datetime.timedelta(days=10)
+        plan = TripFactory.create(date=day)
+        client.force_login(plan.created_by)
+
+        body = client.get(reverse("trips:detail", args=[plan.uuid])).content.decode()
+        props = _feature(client, plan)["properties"]
+
+        label = f"Trip · {day:%a} {day.day} {day:%b}"
+        assert label in body
+        assert props["trip_label"] == label
+
+
+class TestTheRouteLink:
+    """SNOW-1568: "The route", for the owner of the saved route alone."""
+
+    def _saved(self) -> tuple[Trip, Any]:
+        route = RouteFactory.create(skied=True)
+        trip = route.skied_on_trip
+        assert trip is not None
+        return trip, route
+
+    def test_the_owner_sees_it_on_the_panel_and_the_page(self, client: Client) -> None:
+        trip, route = self._saved()
+        client.force_login(trip.created_by)
+
+        props = _feature(client, trip)["properties"]
+        body = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+
+        assert props["saved_route_url"] == f"/map/?route={route.uuid}"
+        assert 'data-testid="trip-saved-route-link"' in body
+        assert f"?route={route.uuid}" in body
+
+    def test_a_participant_sees_no_link(self, client: Client) -> None:
+        trip, route = self._saved()
+        friend = UserFactory.create()
+        join_trip(friend, trip)
+        client.force_login(friend)
+
+        props = _feature(client, trip)["properties"]
+        body = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+
+        assert "saved_route_url" not in props
+        assert str(route.uuid) not in body
+
+    def test_a_link_holder_sees_no_link(self, client: Client) -> None:
+        trip, route = self._saved()
+        token = "tok1568"
+        trip.share_token = token
+        trip.share_expires_at = timezone.now() + datetime.timedelta(days=1)
+        trip.save()
+
+        body = client.get(reverse("trips:share_page", args=[token])).content.decode()
+        collection = client.get(
+            reverse("trips:share_route_geojson", args=[token])
+        ).json()
+
+        assert str(route.uuid) not in body
+        assert "saved_route_url" not in collection["features"][0]["properties"]
+
+    def test_no_saved_route_no_link(self, client: Client) -> None:
+        tour = TripFactory.create(tour=True)
+        client.force_login(tour.created_by)
+
+        assert "saved_route_url" not in _feature(client, tour)["properties"]
