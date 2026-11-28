@@ -27,26 +27,29 @@ point, which is the real defect).
 The per-user cap is ``settings.TRIPS_MAX_PER_USER``, enforced by the pair
 below.
 
-**A tour is a closed trip** (SNOW-1562). ``create_tour`` makes one from an
+**A recorded trip** (SNOW-1562). ``create_tour`` makes one from an
 uploaded GPX with times: no Route is written, the trips cap is the one
 that counts, and the recording — every point's ``t``, the timing record,
 the two ends and the file's provenance — lands on the trip itself. The day
 and the meeting time are the recording's start in Europe/Zurich
-wall-clock, and it closes at the recording's finish. ``write_tour`` is the
+wall-clock, and it has happened (``has_happened``). ``write_tour`` is the
 write both it and ``make_tours`` use, so a converted route and an upload
 become the same row. A tour is the one trip whose line may change after
 it is made — its organiser may edit it — which is why a plan made from one
 copies the line, time-free, as a plan made from a route does.
 
-**Trip notes close a plan** (SNOW-1563). On any day, before or after the
-plan's own, its organiser may write how the day went: ``submit_trip_notes``
-saves them and closes the plan, which makes it a tour, even with nothing
-written. A tour's notes are edited the same way and it stays closed.
+**A plan and a trip are one object** (SNOW-1569). It counts as a trip,
+``has_happened``, while it holds trip notes, an observation or a GPX with
+times, and ``apps.trips.services.happened.recompute_has_happened`` is
+called inline after every write here that changes one of them. On any
+day, before or after the plan's own, its organiser may write how the day
+went: ``save_trip_notes`` saves them like any other field, and clearing
+them makes the plan a plan again unless something else holds it.
 ``replace_trip_line`` is Upload GPX: the file becomes the trip's line. A
-file with times is a recording, so it closes a plan, which makes it the
-same trip as a tour; an untimed file only replaces the line, and a plan
-stays a plan. A plan never carries times. Both are the organiser's alone,
-and there is no date gate (Hugo, 2026-11-26).
+file with times is a recording, so the plan becomes a trip; an untimed
+file clears the times, and the trip is a plan again unless notes or an
+observation hold it. Both are the organiser's alone, and there is no date
+gate (Hugo, 2026-11-26).
 """
 
 from __future__ import annotations
@@ -74,6 +77,7 @@ from apps.routes.services.pending_uploads import (
 )
 from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
+from apps.trips.services.happened import recompute_has_happened
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
 from apps.trips.services.trip_naming import trip_name
@@ -332,7 +336,7 @@ def create_trip(
 
     source: Route | Trip
     if tour_uuid is not None:
-        source = Trip.objects.for_user(user).tours().get(uuid=tour_uuid)
+        source = Trip.objects.for_user(user).happened().get(uuid=tour_uuid)
         source_route: Route | None = None
         source_name = source.display_name
     elif route_uuid is not None:
@@ -489,7 +493,7 @@ def write_tour(
             name=name[:_NAME_MAX_LENGTH],
             route_name=name[:_NAME_MAX_LENGTH],
             crossed_regions=crossed_regions,
-            closed_at=finished_at,
+            has_happened=True,
             duration=finished_at - started_at if finished_at else None,
             # The render is built from the recording, its rides placed on
             # the timed points (SNOW-994), as an upload's is.
@@ -585,7 +589,7 @@ NOTES_MAX_LENGTH = 5000
 def organised_trip(user: "User", uuid: UUID) -> Trip:
     """Return one of the organiser's trips, plan or tour, on any day.
 
-    What Submit and Upload GPX both write to (SNOW-1563). There is no date
+    What Save and Upload GPX both write to (SNOW-1563). There is no date
     gate: trip notes and a GPX are taken whenever the organiser offers
     them (Hugo, 2026-11-26).
 
@@ -603,12 +607,13 @@ def organised_trip(user: "User", uuid: UUID) -> Trip:
     return Trip.objects.get(uuid=uuid, created_by=user)
 
 
-def submit_trip_notes(user: "User", uuid: UUID, notes: str) -> Trip:
-    """Save a trip's notes, closing it if it is still a plan (SNOW-1563).
+def save_trip_notes(user: "User", uuid: UUID, notes: str) -> Trip:
+    """Save a trip's notes, then recompute whether it happened (SNOW-1569).
 
-    Submit on the Trip notes sheet. Every field on the sheet is optional,
-    so blank notes close a plan too. A tour keeps the ``closed_at`` it had:
-    Edit trip notes changes the words and nothing else.
+    Save on the Trip notes sheet, like any other field: nothing closes.
+    Notes that are not blank make a plan a trip; blank notes, or notes
+    cleared, leave it a plan unless an observation or a GPX with times
+    holds it (``recompute_has_happened``).
 
     Args:
         user: The organiser.
@@ -616,7 +621,7 @@ def submit_trip_notes(user: "User", uuid: UUID, notes: str) -> Trip:
         notes: The notes, trimmed and cut to ``NOTES_MAX_LENGTH``.
 
     Returns:
-        The trip, a tour now.
+        The trip, re-read.
 
     Raises:
         Trip.DoesNotExist: When ``user`` organised no trip with that uuid.
@@ -625,16 +630,11 @@ def submit_trip_notes(user: "User", uuid: UUID, notes: str) -> Trip:
     with transaction.atomic():
         trip = organised_trip(user, uuid)
         trip.notes = notes.strip()[:NOTES_MAX_LENGTH]
-        fields = ["notes", "updated_at"]
-        if trip.closed_at is None:
-            trip.closed_at = timezone.now()
-            fields.append("closed_at")
-        trip.save(update_fields=fields)
+        trip.save(update_fields=["notes", "updated_at"])
+        happened = recompute_has_happened(trip.pk)
+    trip.has_happened = happened
     logger.info(
-        "Trip notes submitted: user=%s uuid=%s closed=%s",
-        user.pk,
-        uuid,
-        "closed_at" in fields,
+        "Trip notes saved: user=%s uuid=%s happened=%s", user.pk, uuid, happened
     )
     return trip
 
@@ -651,13 +651,14 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
     and the walk and, for a timed file, the lift naming are queued after
     the commit. The meeting point stays as it was.
 
-    **A timed file closes a plan** (Hugo, 2026-11-26). A recording has
-    happened, so a plan given one is de facto a tour: the same trip, before
-    and after. It is stamped as ``write_tour`` stamps a tour made from an
-    upload: ``closed_at`` is the recording's finish (its start when it has
-    no finish), and the day and the meeting time are its start in
-    Europe/Zurich wall-clock. An untimed file leaves a plan a plan, and a
-    plan never carries times. A tour keeps its ``closed_at``, day and time.
+    **A timed file makes a plan a trip** (Hugo, 2026-11-26; SNOW-1569). A
+    recording has happened, so a plan given one is the same object, now
+    counted as a trip. A plan that had not happened is stamped as
+    ``write_tour`` stamps a trip made from an upload: the day and the
+    meeting time are the recording's start in Europe/Zurich wall-clock. A
+    trip that had already happened keeps its day and time. An untimed file
+    clears ``started_at``, so ``recompute_has_happened`` makes the trip a
+    plan again unless notes or an observation hold it.
 
     Args:
         trip: The trip, already authorised.
@@ -691,19 +692,22 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
         "original": None,
         "slope_samples": None,
     }
-    if started is not None and trip.closed_at is None:
+    stamps_day = started is not None and not trip.has_happened
+    if started is not None and stamps_day:
         local_start = started.astimezone(_TOUR_ZONE)
-        fields["closed_at"] = finished if finished is not None else started
         fields["date"] = local_start.date()
         fields["start_time"] = local_start.time().replace(microsecond=0, tzinfo=None)
     stamped = stamped_fields(fields)
-    Trip.objects.filter(pk=trip.pk).update(**stamped, updated_at=timezone.now())
+    with transaction.atomic():
+        Trip.objects.filter(pk=trip.pk).update(**stamped, updated_at=timezone.now())
+        recompute_has_happened(trip.pk)
     trip.refresh_from_db()
     logger.info(
-        "Trip line replaced: uuid=%s timed=%s closed=%s points=%d",
+        "Trip line replaced: uuid=%s timed=%s restamped=%s happened=%s points=%d",
         trip.uuid,
         timed,
-        "closed_at" in fields,
+        stamps_day,
+        trip.has_happened,
         parsed.point_count,
     )
     # After the commit, never inside it — see enqueue_trip_slope_sampling.
@@ -817,9 +821,10 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
     """Write a recording onto ``target``, as ``replace_trip_line`` does.
 
     The target keeps its name, its date, its notes and its meeting point.
-    A plan is closed at the recording's finish and its meeting time becomes
-    the recording's start; a closed trip keeps its stamps. The render is
-    re-stamped from the new line. Call inside the caller's transaction.
+    A plan's meeting time becomes the recording's start; a trip that had
+    already happened keeps its time. The render is re-stamped from the new
+    line, and the target's ``has_happened`` is recomputed (SNOW-1569).
+    Call inside the caller's transaction.
 
     The update is conditional on ``recording_target_filter``, so a target
     that gained a recording since ``_assert_target`` looked is refused
@@ -835,10 +840,9 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
 
     """
     fields = {**fields, "original": None}
-    started, finished = fields["started_at"], fields.get("finished_at")
-    if target.closed_at is None:
+    started = fields["started_at"]
+    if not target.has_happened:
         local_start = started.astimezone(_TOUR_ZONE)
-        fields["closed_at"] = finished if finished is not None else started
         fields["start_time"] = local_start.time().replace(microsecond=0, tzinfo=None)
     stamped = stamped_fields(fields)
     written = (
@@ -848,6 +852,7 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
     )
     if written == 0:
         raise RecordingTargetRefused(f"Trip {target.uuid} already has a recording.")
+    recompute_has_happened(target.pk)
 
 
 def _queue_recording_work(trip: Trip) -> None:

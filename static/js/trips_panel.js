@@ -73,7 +73,7 @@
  *       Notes  — kept in sessionStorage under the trip's uuid as they are
  *                typed, and put back on the next open, so adding an
  *                observation (which swaps this sheet for the report form)
- *                loses nothing. Submit and Cancel clear the draft; Cancel
+ *                loses nothing. Save and Cancel clear the draft; Cancel
  *                discards nothing else, because the observations and the
  *                file were saved when they were added.
  *       + Add observation — the ordinary report flow, with the trip on it
@@ -91,9 +91,14 @@
  *                the hidden file input of trips/partials/_trip_upload_form.html;
  *                choosing a file posts it to trips:upload. The menu's copy
  *                swaps nothing and says how it went in a toast.
- *       Submit — trips:notes answers `HX-Trigger: trip-notes-saved`; the
+ *       Save — trips:notes answers `HX-Trigger: trip-notes-saved`; the
  *                sheet closes. static/js/map.js reads the trip again on that
  *                and on Upload GPX's `trip-line-changed`.
+ *     SNOW-1569: nothing closes a plan; it counts as a trip while it holds
+ *     notes, an observation or a timed GPX. So the open Trips rows are read
+ *     again (loadRows) on each of `trip-notes-saved`,
+ *     `snowdesk:trip-observations-changed` (an observation filed or
+ *     deleted) and `trip-line-changed`, and a row's menu follows the trip.
  *     Each observation row in the sheet focuses the map on it.
  *       A queued report that replays later (`snowdesk:reports-changed`)
  *                reads the open sheet again, its draft kept, and announces
@@ -221,6 +226,18 @@
     const rows = rowsEl();
     return !rows || rows.dataset.tripsEligible !== 'false';
   }
+
+  // SNOW-1569: notes saved, an observation filed or deleted, or a GPX
+  // uploaded may turn a plan into a trip or back again, which changes the
+  // row's menu. Read the open list again; a closed sheet has no rows, so
+  // loadRows does nothing.
+  ['trip-notes-saved', 'snowdesk:trip-observations-changed', 'trip-line-changed'].forEach(
+    function (name) {
+      document.addEventListener(name, function () {
+        if (signedIn()) loadRows();
+      });
+    },
+  );
 
   /** Fill the sheet from its template and load the trips. */
   function render() {
@@ -728,7 +745,7 @@
     }
   });
 
-  // Submit answered: the draft is spent and the sheet closes.
+  // Save answered: the draft is spent and the sheet closes.
   document.addEventListener('trip-notes-saved', function (event) {
     const detail = /** @type {CustomEvent} */ (event).detail || {};
     const uuid = detail.trip || (notesTrip && notesTrip.uuid) || '';
@@ -737,7 +754,7 @@
     toast(STRINGS['notes-saved']);
   });
 
-  // A failed Submit keeps the sheet and the draft; a failed open closes it.
+  // A failed Save keeps the sheet and the draft; a failed open closes it.
   document.addEventListener('htmx:responseError', function (event) {
     const detail = /** @type {CustomEvent} */ (event).detail || {};
     if (detail.target === notesSheet) {

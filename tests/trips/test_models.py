@@ -12,8 +12,8 @@ apps.trips.models.Trip:
     a joined trip is present and an unrelated one is absent;
   upcoming()/past() split on the trip's own date, and a trip dated today
     counts as upcoming;
-  plans()/tours() split on closed_at, tours most recent first, and
-    is_tour is the row-level twin (SNOW-1562);
+  not_happened()/happened() split on has_happened, which defaults to
+    False, happened most recent first (SNOW-1569);
   notes is blank by default, and a trip lists its observations (SNOW-1563).
 
   share_is_live is asserted equivalent to shared(), the pair being the
@@ -161,29 +161,25 @@ class TestTripUpcomingAndPast:
 
 
 @pytest.mark.django_db
-class TestPlansAndTours:
-    """A tour is a closed trip; a plan is an open one (SNOW-1562)."""
+class TestHappenedAndNotHappened:
+    """A plan and a trip are one object, split on has_happened (SNOW-1569)."""
 
-    def test_plans_are_the_open_trips(self) -> None:
-        """closed_at null is a plan, whatever the date."""
-        plan = TripFactory.create()
+    def test_a_new_trip_has_not_happened(self) -> None:
+        """The flag defaults to False: a plan."""
+        assert TripFactory.create().has_happened is False
+
+    def test_not_happened_is_the_plans_whatever_the_date(self) -> None:
+        """A past plan with nothing added is still a plan."""
+        plan = TripFactory.create(date=datetime.date(2020, 1, 1))
         TripFactory.create(tour=True)
-        assert list(Trip.objects.plans()) == [plan]
+        assert list(Trip.objects.not_happened()) == [plan]
 
-    def test_tours_are_the_closed_trips_most_recent_first(self) -> None:
+    def test_happened_is_most_recent_first(self) -> None:
         """A history reads backwards."""
         TripFactory.create()
         old = TripFactory.create(tour=True, date=datetime.date(2026, 1, 5))
         recent = TripFactory.create(tour=True, date=datetime.date(2026, 3, 1))
-        assert list(Trip.objects.tours()) == [recent, old]
-
-    def test_is_tour_matches_tours(self) -> None:
-        """The property and the queryset state one predicate."""
-        plan = TripFactory.create()
-        tour = TripFactory.create(tour=True)
-        assert plan.is_tour is False
-        assert tour.is_tour is True
-        assert {trip.is_tour for trip in Trip.objects.tours()} == {True}
+        assert list(Trip.objects.happened()) == [recent, old]
 
     def test_a_tour_with_no_route_still_names_itself(self) -> None:
         """A tour has no source route; its own name and day label it."""

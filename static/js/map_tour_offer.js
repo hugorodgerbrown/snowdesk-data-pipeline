@@ -11,7 +11,7 @@
  *   "Find my resort"   starts the "Find a resort" walkthrough
  *                      ('snowdesk:resort-guide-requested',
  *                      map_resort_guide.js);
- *   "Plan a trip"      a link to routes:example, the example route and its
+ *   "See an example route" a link to routes:example, the example route and its
  *                      walkthrough (map_example_guide.js); rendered only
  *                      while an example is set;
  *   "Just show me the map" closes it, leaving the plain map. Help mode and
@@ -54,12 +54,12 @@
  *     on "Just show me the map", Escape or another overlay, when help mode
  *     ends after "Check the danger" (and the coachmark tour its "Tour" opens
  *     has closed too), and when the resort walkthrough ends
- *     ('snowdesk:resort-guide-ended'). "Plan a trip" leaves the page for
+ *     ('snowdesk:resort-guide-ended'). "See an example route" leaves the page for
  *     routes:example, whose redirect is a deep link with ?example=1: that
  *     visit waits for 'snowdesk:example-guide-ended' (map_example_guide.js)
  *     rather than settling at once. A walkthrough wait is capped at
  *     GUIDE_WAIT_MS, so one that never ends cannot hold the alerts card
- *     back for good; a "Plan a trip" opened in another tab settles this one.
+ *     back for good; a "See an example route" opened in another tab settles this one.
  *
  * The card:
  *   - Every choice emits 'map.welcome.chosen' with the choice (region,
@@ -394,7 +394,7 @@
   // ---- When to land ----
 
   if (!forced() && (alreadyOffered() || isDeepLink())) {
-    // "Plan a trip" lands here on routes:example's redirect, under the
+    // "See an example route" lands here on routes:example's redirect, under the
     // example walkthrough, which is not a map overlay: wait for it to go
     // before the installed app's alerts card may open (SNOW-1573).
     if (isExampleArrival() && document.getElementById('map-example-guide')) {

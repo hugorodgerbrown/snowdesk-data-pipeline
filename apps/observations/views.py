@@ -49,6 +49,7 @@ because it is not a fragment:
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 from typing import Any, cast
 from uuid import UUID
@@ -580,6 +581,12 @@ def observation_delete(request: HttpRequest, uuid: UUID) -> HttpResponse:
     from the list — the same shape ``apps.favourites.views.favourite_delete``
     uses, so the two lists behave identically.
 
+    SNOW-1569: when the observation was filed for a trip, the response
+    carries ``HX-Trigger: {"snowdesk:trip-observations-changed": {"trip":
+    "<uuid>"}}``, so static/js/map.js redraws the trip's panel and
+    static/js/trips_panel.js re-reads the Trips rows: the trip may have
+    become a plan again.
+
     The lookup is scoped to the requesting user, so another user's uuid is a
     404 rather than a deletion: ownership is enforced by the query, not by
     trusting the id in the URL.
@@ -600,11 +607,16 @@ def observation_delete(request: HttpRequest, uuid: UUID) -> HttpResponse:
         return gate
 
     try:
-        delete_observation(cast(User, request.user), uuid)
+        trip_uuid = delete_observation(cast(User, request.user), uuid)
     except FieldObservation.DoesNotExist as exc:
         raise Http404("No FieldObservation matches the given query.") from exc
     logger.info("FieldObservation deleted: user=%s uuid=%s", request.user.pk, uuid)
-    return HttpResponse("")
+    response = HttpResponse("")
+    if trip_uuid is not None:
+        response["HX-Trigger"] = json.dumps(
+            {"snowdesk:trip-observations-changed": {"trip": str(trip_uuid)}}
+        )
+    return response
 
 
 # ---------------------------------------------------------------------------

@@ -316,7 +316,7 @@ class TestRouteUploadClaimTour:
         response = client.post(CLAIM_URL, **HTMX_HEADERS)
 
         assert response.status_code == 200
-        tour = Trip.objects.tours().get(created_by=user)
+        tour = Trip.objects.happened().get(created_by=user)
         assert not Route.objects.for_user(user).exists()
         assert f'data-upload-tour="{tour.uuid}"' in response.content.decode()
         assert tour.started_at is not None
@@ -333,7 +333,7 @@ class TestRouteUploadClaimTour:
         _stash(client, "timed_track.gpx")
 
         assert client.post(CLAIM_URL, **HTMX_HEADERS).status_code == 200
-        assert Trip.objects.tours().filter(created_by=user).count() == 1
+        assert Trip.objects.happened().filter(created_by=user).count() == 1
 
     def test_at_the_trips_cap_nothing_is_written_and_the_entry_stays(
         self, client: Client, settings: Any

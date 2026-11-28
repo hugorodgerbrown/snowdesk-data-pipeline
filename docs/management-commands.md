@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours
 status: current
-last-reviewed: 2026-11-25
+last-reviewed: 2026-11-28
 ---
 
 # Management commands
@@ -1491,7 +1491,8 @@ uv run python manage.py rebuild_track_renders --commit   # enqueue
 ### `make_tours` — turn stored routes with times into tours
 
 SNOW-1562. Since that ticket an uploaded GPX with times is a tour (a `Trip`
-with `closed_at` set, under Trips) and never a Route. This moves each
+that has happened, `has_happened` since SNOW-1569, under Trips) and never
+a Route. This moves each
 route uploaded before it, `started_at` set, across: one tour per route
 through `write_tour`, the write `create_tour` makes, carrying the route's
 track, recording, terrain record, edit (`original`) and crossed regions,

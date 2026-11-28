@@ -1,8 +1,9 @@
 """
 apps/trips/services/tours.py — a tour's recording, after it is made (SNOW-1562).
 
-A tour is a ``Trip`` with ``closed_at`` set, and one made from an uploaded
-GPX with times carries the recording a Route carries, in the same fields
+A tour is a ``Trip`` that has happened (``has_happened``, SNOW-1569),
+and one made from an uploaded GPX with times carries the recording a
+Route carries, in the same fields
 (``apps.routes.services.track_render.Recording``). So the route services
 that read a recording — the edit, the Restore and the lift naming — run on
 a tour unchanged; this module is their trip-shaped entry points, here
@@ -60,7 +61,7 @@ def _organised_tour_pk(user: "User", uuid: UUID) -> int:
 
     """
     pk: int = (
-        Trip.objects.tours()
+        Trip.objects.happened()
         .filter(created_by=user)
         .values_list("pk", flat=True)
         .get(uuid=uuid)

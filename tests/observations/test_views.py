@@ -32,11 +32,17 @@ Covers:
   observation_delete (SNOW-658)
                 — non-HTMX → 400; anonymous/unverified → 403 with the row
                   intact; GET → 405; owner → empty 200 and the row gone;
-                  another user's uuid → 404 with the row intact.
+                  another user's uuid → 404 with the row intact;
+                  SNOW-1569: an observation filed for a trip answers
+                  HX-Trigger snowdesk:trip-observations-changed with the
+                  trip's uuid and recomputes it (a plan again, unless its
+                  notes hold it); one with no trip answers no HX-Trigger.
+  report_submit with a trip makes it a trip (SNOW-1569).
 """
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import timedelta
 from typing import Any
@@ -1588,6 +1594,36 @@ class TestObservationDelete:
         assert response.status_code == 200
         assert response.content == b""
         assert not FieldObservation.objects.filter(pk=observation.pk).exists()
+        # SNOW-1569: no trip, so nothing for the page to re-read.
+        assert "HX-Trigger" not in response
+
+    def test_a_trips_observation_names_the_trip(self, client: Client) -> None:
+        """SNOW-1569: the page re-reads the trip, now a plan again."""
+        user = _verified_user()
+        trip = TripFactory.create(created_by=user, has_happened=True)
+        observation = FieldObservationFactory.create(user=user, trip=trip)
+        client.force_login(user)
+
+        response = client.post(_delete_url(observation), **HTMX_HEADERS)
+
+        assert response.status_code == 200
+        assert json.loads(response["HX-Trigger"]) == {
+            "snowdesk:trip-observations-changed": {"trip": str(trip.uuid)}
+        }
+        trip.refresh_from_db()
+        assert trip.has_happened is False
+
+    def test_a_trip_with_notes_stays_a_trip(self, client: Client) -> None:
+        """SNOW-1569: the notes still show the day happened."""
+        user = _verified_user()
+        trip = TripFactory.create(created_by=user, notes="Windy", has_happened=True)
+        observation = FieldObservationFactory.create(user=user, trip=trip)
+        client.force_login(user)
+
+        client.post(_delete_url(observation), **HTMX_HEADERS)
+
+        trip.refresh_from_db()
+        assert trip.has_happened
 
     def test_another_users_uuid_is_a_404_not_a_deletion(self, client: Client) -> None:
         """Ownership is enforced by the query, not by trusting the URL."""
@@ -1694,8 +1730,9 @@ class TestReportTrip:
         assert set(
             FieldObservation.objects.filter(user=user).values_list("trip", flat=True)
         ) == {trip.pk}
+        # SNOW-1569: an observation shows the day happened, whatever its date.
         trip.refresh_from_db()
-        assert trip.closed_at is None
+        assert trip.has_happened
 
     @pytest.mark.parametrize(
         "value", ["not-a-uuid", "00000000-0000-0000-0000-000000000001"]

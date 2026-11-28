@@ -100,20 +100,20 @@ Two rules for editing this file:
                 {% blocktrans trimmed %}
                     The map can use your browser's geolocation to centre on where you are. That position is used in the
                     browser and is not sent to us. Location does reach us in three other ways, each because you asked
-                    for something that needs it: a field observation carries the GPS fix taken when you tapped "Report";
-                    a favourite carries the coordinates of the pin you placed; and an uploaded route carries its track.
-                    We also derive an approximate location — country, region and city — from your IP address at a few
+                    for something that needs it: a field observation carries the GPS fix taken when you submitted it; a
+                    favourite carries the coordinates of the pin you placed; and an uploaded route carries its track. We
+                    also derive an approximate location — country, region and city — from your IP address at a few
                     specific moments, described in section 2e.
                 {% endblocktrans %}
             </p>
 
-            <h3>{% trans "2d. Field observation reports" %}</h3>
+            <h3>{% trans "2d. Field observations" %}</h3>
             <p class="mb-2">
                 {% blocktrans trimmed %}
                     When you submit a field observation, we ask your browser for a GPS fix. Your latitude, longitude and
-                    optional accuracy radius are stored with the report so we can match it to an avalanche warning
-                    region. Location is captured only at the moment you tap "Report" — we never track your position in
-                    the background or between sessions. Reports appear publicly as anonymous aggregate counts (for
+                    optional accuracy radius are stored with the observation so we can match it to an avalanche warning
+                    region. Location is captured only at the moment you submit it — we never track your position in the
+                    background or between sessions. Observations appear publicly as anonymous aggregate counts (for
                     example "3 people reported whumpfing"); your identity and exact coordinates are never shown.
                 {% endblocktrans %}
             </p>
@@ -182,7 +182,7 @@ Two rules for editing this file:
                 <li>
                     {% blocktrans trimmed %}
                         <strong>Field observations</strong> — consent. Submitting one is a deliberate act, and you can
-                        ask us to remove a report you made.
+                        ask us to remove an observation you made.
                     {% endblocktrans %}
                 </li>
                 <li>

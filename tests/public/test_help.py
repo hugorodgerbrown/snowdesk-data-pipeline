@@ -28,7 +28,8 @@ Covers:
   * The Routes topic is "Routes and trips" (SNOW-1568): it says a file
     with times becomes a trip named by place and date, offers Save to my
     routes and Add to, names observations, keeps its anchor, and the map's
-    help mode sends Trips to it.
+    help mode sends Trips to it; trip notes are saved with Save and
+    nothing closes a trip (SNOW-1569).
   * The bulletin-guide cross-link is present in the page content.
   * The footer and top nav (both rendered on the homepage) independently
     link to /help/.
@@ -292,6 +293,19 @@ class TestHelpPage:
         assert "organiser" in notes
         assert "Open the trip" in notes
         assert "day onward" not in body
+
+    def test_routes_topic_says_trip_notes_are_saved_not_submitted(
+        self, client: Client
+    ) -> None:
+        """SNOW-1569: Save, like any other change; nothing closes a trip."""
+        body = client.get(reverse("public:help")).content.decode()
+        notes = body.split('data-testid="help-routes-trip-notes"', 1)[1].split(
+            "</p>", 1
+        )[0]
+        notes = " ".join(notes.split())
+        assert "Trip notes are saved with Save" in notes
+        assert "nothing closes a trip" in notes
+        assert "Submit" not in notes
 
     def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:
         """The map's help mode points its Trips row at the one topic."""

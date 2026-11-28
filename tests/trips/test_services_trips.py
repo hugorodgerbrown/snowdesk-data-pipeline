@@ -25,7 +25,7 @@ delete_trip / delete_trips_for_user:
 
 create_tour (SNOW-1562):
   the day and start are Zurich wall-clock (a UTC instant across midnight);
-  closed at the finish, the recording on the row, the points keep t;
+  it has happened, the recording on the row, the points keep t;
   the meeting point is the first point; no Route is written; the walk and
     the lift naming are queued; an untimed file is refused; at the trips
     cap nothing is written; a failure after the insert rolls it all back;
@@ -44,15 +44,20 @@ attach_recording / attach_pending_recording (SNOW-1568):
   add_to_candidates is same-day, unrecorded and organised.
 
 Trip notes and Upload GPX (SNOW-1563; no date gate, Hugo 2026-11-26):
-  submit_trip_notes closes a plan on any day with every field empty, keeps
-    a tour's closed_at, and is refused for anyone but the organiser;
+  save_trip_notes (SNOW-1569) saves the notes and makes a plan a trip on
+    any day; blank notes leave a plan a plan, clearing them makes a trip a
+    plan again unless an observation or a recording holds it, and it is
+    refused for anyone but the organiser;
   organised_trip is the organiser's plan on any day, or tour;
   replace_trip_line, timed, keeps every point's t, the timing and the two
-    ends, and makes a plan a tour (closed at the finish, dated by the
-    start in Zurich) while a tour keeps its close and day; untimed clears
-    them and a plan stays a plan; both drop the old terrain and edit,
-    re-stamp the render and queue the walk (the lift naming for a timed
-    file only).
+    ends, and makes a plan a trip (dated by the start in Zurich) while a
+    trip that had happened keeps its day; untimed clears them and a plan
+    stays a plan, and a recorded trip with nothing else becomes a plan
+    again (SNOW-1569) while one with notes stays a trip; both drop the old
+    terrain and edit, re-stamp the render and queue the walk (the lift
+    naming for a timed file only).
+
+The attach paths recompute has_happened on the target (SNOW-1569).
 """
 
 from __future__ import annotations
@@ -91,7 +96,7 @@ from apps.trips.services.trips import (
     organised_trip,
     rename_trip,
     replace_trip_line,
-    submit_trip_notes,
+    save_trip_notes,
     update_trip,
 )
 from tests.factories import (
@@ -724,12 +729,12 @@ class TestCreateTour:
         assert tour.date == datetime.date(2026, 3, 14)
         assert tour.start_time == datetime.time(0, 30)
 
-    def test_it_is_closed_at_the_recordings_finish(self) -> None:
-        """A tour is a closed trip, and its recording is on the row."""
+    def test_it_has_happened_and_carries_the_recording(self) -> None:
+        """SNOW-1569: a recorded trip has happened; the recording is on the row."""
         parsed = self._parsed()
         tour = create_tour(UserFactory.create(), parsed)
-        assert tour.is_tour
-        assert tour.closed_at == parsed.finished_at
+        tour.refresh_from_db()
+        assert tour.has_happened
         assert tour.started_at == parsed.started_at
         assert tour.duration == datetime.timedelta(hours=1)
         assert tour.gpx_element == "TRK"
@@ -842,7 +847,7 @@ class TestPlanFromATour:
         assert all(len(point) == 3 for point in plan.points)
         assert plan.timing is None
         assert plan.started_at is None
-        assert plan.closed_at is None
+        assert plan.has_happened is False
         assert plan.route is None
         assert plan.route_name == "Pigne"
 
@@ -912,35 +917,54 @@ def _days_from_now(days: int) -> datetime.date:
 
 
 @pytest.mark.django_db
-class TestSubmitTripNotes:
-    """SNOW-1563: Submit saves the notes and closes a plan, on any day."""
+class TestSaveTripNotes:
+    """SNOW-1569: Save saves the notes; notes make a plan a trip, on any day."""
 
     @pytest.mark.parametrize("days", [-1, 0, 30])
-    def test_it_closes_a_plan_on_any_day(self, days: int) -> None:
+    def test_notes_make_a_plan_a_trip_on_any_day(self, days: int) -> None:
         plan = TripFactory.create(date=_days_from_now(days))
 
-        trip = submit_trip_notes(plan.created_by, plan.uuid, "   ")
+        trip = save_trip_notes(plan.created_by, plan.uuid, "Wind slab")
+
+        assert trip.has_happened
+        assert Trip.objects.happened().filter(pk=plan.pk).exists()
+
+    @pytest.mark.parametrize("days", [-1, 0, 30])
+    def test_blank_notes_leave_a_plan_a_plan(self, days: int) -> None:
+        """Nothing closes: an empty Save is just a save."""
+        plan = TripFactory.create(date=_days_from_now(days))
+
+        trip = save_trip_notes(plan.created_by, plan.uuid, "   ")
 
         assert trip.notes == ""
-        assert trip.closed_at is not None
-        assert Trip.objects.tours().filter(pk=plan.pk).exists()
+        assert trip.has_happened is False
+        assert Trip.objects.not_happened().filter(pk=plan.pk).exists()
 
     def test_it_saves_the_notes(self) -> None:
         plan = TripFactory.create()
 
-        trip = submit_trip_notes(plan.created_by, plan.uuid, " Wind slab above 3000 m ")
+        trip = save_trip_notes(plan.created_by, plan.uuid, " Wind slab above 3000 m ")
 
         assert trip.notes == "Wind slab above 3000 m"
 
-    def test_edit_on_a_tour_keeps_closed_at(self) -> None:
-        tour = TripFactory.create(tour=True)
-        closed_at = tour.closed_at
+    def test_clearing_the_notes_makes_it_a_plan_again(self) -> None:
+        plan = TripFactory.create()
+        save_trip_notes(plan.created_by, plan.uuid, "Good day")
 
-        trip = submit_trip_notes(tour.created_by, tour.uuid, "Edited")
+        trip = save_trip_notes(plan.created_by, plan.uuid, "")
 
         trip.refresh_from_db()
-        assert trip.notes == "Edited"
-        assert trip.closed_at == closed_at
+        assert trip.has_happened is False
+
+    def test_clearing_the_notes_of_a_recorded_trip_keeps_it_a_trip(self) -> None:
+        """The recording still shows the day happened."""
+        tour = TripFactory.create(tour=True, notes="Edited before")
+
+        trip = save_trip_notes(tour.created_by, tour.uuid, "")
+
+        trip.refresh_from_db()
+        assert trip.notes == ""
+        assert trip.has_happened
 
     def test_a_participant_is_refused(self) -> None:
         plan = TripFactory.create()
@@ -948,15 +972,16 @@ class TestSubmitTripNotes:
         TripParticipant.objects.create(trip=plan, user=joiner)
 
         with pytest.raises(Trip.DoesNotExist):
-            submit_trip_notes(joiner, plan.uuid, "Not mine")
+            save_trip_notes(joiner, plan.uuid, "Not mine")
 
         plan.refresh_from_db()
-        assert plan.closed_at is None
+        assert plan.notes == ""
+        assert plan.has_happened is False
 
 
 @pytest.mark.django_db
 class TestOrganisedTrip:
-    """What Submit and Upload GPX write to: the organiser's, on any day."""
+    """What Save and Upload GPX write to: the organiser's, on any day."""
 
     @pytest.mark.parametrize("days", [-3, 0, 30])
     def test_the_organisers_plan_on_any_day(self, days: int) -> None:
@@ -1002,8 +1027,8 @@ class TestReplaceTripLine:
         walk.enqueue.assert_called_once_with(trip.pk)
         lifts.assert_called_once_with(trip)
 
-    def test_a_timed_file_makes_a_future_plan_a_tour(self) -> None:
-        """A recording has happened: the plan is de facto a tour (Hugo)."""
+    def test_a_timed_file_makes_a_future_plan_a_trip(self) -> None:
+        """A recording has happened: the plan is now a trip (Hugo; SNOW-1569)."""
         plan = TripFactory.create(date=_days_from_now(30), start_time=_TIME)
         # 23:30 UTC on the 13th is 00:30 on the 14th in Zurich.
         parsed = parse_gpx(_timed_gpx())
@@ -1015,24 +1040,23 @@ class TestReplaceTripLine:
             trip = replace_trip_line(plan, parsed)
 
         assert trip.pk == plan.pk
-        assert trip.is_tour
-        assert trip.closed_at == parsed.finished_at
+        assert trip.has_happened
         assert trip.date == datetime.date(2026, 3, 14)
         assert trip.start_time == datetime.time(0, 30)
-        assert Trip.objects.tours().filter(pk=plan.pk).exists()
+        assert Trip.objects.happened().filter(pk=plan.pk).exists()
 
     def test_an_untimed_file_keeps_a_plan_a_plan(self) -> None:
         day = _days_from_now(30)
         plan = TripFactory.create(date=day, start_time=_TIME)
         with patch(_SLOPE_WORKER):
             trip = replace_trip_line(plan, parse_gpx(_untimed_gpx()))
-        assert trip.closed_at is None
+        assert trip.has_happened is False
         assert (trip.date, trip.start_time) == (day, _TIME)
         assert all(len(point) == 3 for point in trip.points)
 
-    def test_a_timed_file_keeps_a_tours_close_and_day(self) -> None:
+    def test_a_timed_file_keeps_a_happened_trips_day(self) -> None:
         tour = TripFactory.create(tour=True)
-        closed_at, day = tour.closed_at, tour.date
+        day, start = tour.date, tour.start_time
 
         with (
             patch(_SLOPE_WORKER),
@@ -1040,13 +1064,27 @@ class TestReplaceTripLine:
         ):
             trip = replace_trip_line(tour, parse_gpx(_timed_gpx()))
 
-        assert (trip.closed_at, trip.date) == (closed_at, day)
+        assert trip.has_happened
+        assert (trip.date, trip.start_time) == (day, start)
+
+    def test_a_timed_file_keeps_the_day_of_a_trip_with_notes(self) -> None:
+        """A trip that happened through its notes is not re-dated."""
+        plan = TripFactory.create(date=_days_from_now(-2), start_time=_TIME)
+        trip = save_trip_notes(plan.created_by, plan.uuid, "Windy")
+
+        with (
+            patch(_SLOPE_WORKER),
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds"),
+        ):
+            trip = replace_trip_line(trip, parse_gpx(_timed_gpx()))
+
+        assert (trip.date, trip.start_time) == (_days_from_now(-2), _TIME)
+        assert trip.started_at is not None
 
     def test_an_untimed_file_clears_them(self) -> None:
         tour = TripFactory.create(tour=True)
         tour.original = {"points": tour.points, "kept": [0, 1]}
         tour.save(update_fields=["original"])
-        closed_at = tour.closed_at
         parsed = parse_gpx(_untimed_gpx())
 
         with (
@@ -1063,8 +1101,18 @@ class TestReplaceTripLine:
         assert trip.gpx_element == ""
         assert trip.original is None
         assert trip.distance_m == parsed.distance_m
-        assert trip.closed_at == closed_at
+        # SNOW-1569: the times were all that held it, so it is a plan again.
+        assert trip.has_happened is False
         lifts.assert_not_called()
+
+    def test_an_untimed_file_keeps_a_trip_with_notes_a_trip(self) -> None:
+        tour = TripFactory.create(tour=True, notes="Deep snow")
+
+        with patch(_SLOPE_WORKER):
+            trip = replace_trip_line(tour, parse_gpx(_untimed_gpx()))
+
+        assert trip.started_at is None
+        assert trip.has_happened
 
 
 @pytest.mark.django_db
@@ -1097,7 +1145,7 @@ class TestAttachRecording:
         assert trip.timing == source.timing
         assert trip.points == source.points
         assert trip.gpx_creator == "Suunto"
-        assert trip.closed_at == source.finished_at
+        assert trip.has_happened
         assert trip.original is None
         assert not Trip.objects.filter(pk=source.pk).exists()
 
@@ -1231,6 +1279,7 @@ class TestAttachPendingRecording:
         trip = attach_pending_recording(user, session, plan)
 
         assert trip.started_at is not None
+        assert trip.has_happened
         assert [point[3] for point in trip.points] == [0, 1200, 2400, 3600]
         assert trip.gpx_element == "TRK"
         assert PENDING_UPLOAD_SESSION_KEY not in session

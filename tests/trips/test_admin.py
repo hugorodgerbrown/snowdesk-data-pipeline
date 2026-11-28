@@ -17,7 +17,8 @@ Asserting against ``_SNAPSHOT_FIELDS`` rather than a hand-written list is
 the point: the next field added to the snapshot fails here until it is
 made read-only, so the invariant maintains itself.
 
-It also checks that both ``TripAdmin`` deletes erase the meeting-point
+It checks that ``has_happened`` (SNOW-1569) is listed, filterable and
+read-only, and that both ``TripAdmin`` deletes erase the meeting-point
 Location a trip minted (SNOW-1293).
 """
 
@@ -97,6 +98,14 @@ class TestEverySnapshotFieldIsReadOnly:
     def test_the_stored_render_is_not_editable(self) -> None:
         """SNOW-1309: built from the snapshot by the one writer, never typed."""
         assert "track_render" in admin.site._registry[Trip].readonly_fields
+
+    def test_has_happened_is_shown_filtered_and_read_only(self) -> None:
+        """SNOW-1569: derived by recompute_has_happened, so never typed."""
+        trip_admin = admin.site._registry[Trip]
+        assert "has_happened" in trip_admin.list_display
+        assert "has_happened" in trip_admin.list_filter
+        assert "has_happened" in trip_admin.readonly_fields
+        assert "closed_at" not in trip_admin.list_display
 
 
 def _trip_admin() -> TripAdmin:

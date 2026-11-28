@@ -36,7 +36,7 @@
  *   - SNOW-1563, Trip notes: the menu's Upload GPX opens its form's file
  *     picker; Add trip notes opens the Trip notes sheet on trips:notes; the
  *     Notes draft is kept in sessionStorage by the trip's uuid and put back
- *     on the next open, and Cancel and Submit forget it; + Add observation
+ *     on the next open, and Cancel and Save forget it; + Add observation
  *     opens the report flow for the trip, framed on the trip's box
  *     (data-trip-bounds), cancelling the placing comes back to the notes,
  *     and the report sheet closing
@@ -44,6 +44,10 @@
  *     replaying later (snowdesk:reports-changed) reads the open sheet again,
  *     draft kept, and asks the map to read the trip again, and with the
  *     sheet closed leaves the sheet alone.
+ *   - SNOW-1569: nothing closes a plan, so the open list is read again on
+ *     each of trip-notes-saved, snowdesk:trip-observations-changed and
+ *     trip-line-changed, the events that may turn a plan into a trip or
+ *     back; a closed sheet reads nothing.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -377,6 +381,32 @@ describe("an organiser's Delete", () => {
   });
 });
 
+describe('a plan becoming a trip, or back (SNOW-1569)', () => {
+  it.each(['trip-notes-saved', 'snowdesk:trip-observations-changed', 'trip-line-changed'])(
+    're-reads the open list on %s',
+    (name) => {
+      window.pwaTripsSheet.open();
+      globalThis.htmx.ajax.mockClear();
+
+      document.dispatchEvent(new CustomEvent(name, { detail: { trip: UUID } }));
+
+      expect(globalThis.htmx.ajax).toHaveBeenCalledTimes(1);
+      const [method, url, opts] = globalThis.htmx.ajax.mock.calls[0];
+      expect(method).toBe('GET');
+      expect(url).toBe(LIST_URL);
+      expect(opts.target).toBe(rows());
+    },
+  );
+
+  it('reads nothing while the sheet is closed', () => {
+    globalThis.htmx.ajax.mockClear();
+
+    document.dispatchEvent(new CustomEvent('trip-line-changed', { detail: { trip: UUID } }));
+
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
+  });
+});
+
 describe('the bridge', () => {
   it('is frozen, and opens and closes the sheet', () => {
     expect(Object.isFrozen(window.pwaTripsSheet)).toBe(true);
@@ -619,7 +649,7 @@ describe('Trip notes (SNOW-1563)', () => {
     expect(sessionStorage.getItem(`snowdesk:trip-notes:${UUID}`)).toBeNull();
   });
 
-  it('Submit, answered, forgets the draft and closes the sheet', async () => {
+  it('Save, answered, forgets the draft and closes the sheet', async () => {
     await openNotes();
     type('Good day');
 

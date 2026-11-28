@@ -35,7 +35,7 @@ function buildFixture({ popular = true } = {}) {
         <div class="map-tour-offer-card">
           <button id="map-tour-offer-region" type="button">Check the danger</button>
           <button id="map-tour-offer-resort" type="button">Find my resort</button>
-          <a id="map-tour-offer-example" href="#example">Plan a trip</a>
+          <a id="map-tour-offer-example" href="#example">See an example route</a>
           <button id="map-tour-offer-close" type="button">Just show me the map</button>
         </div>
       </div>
@@ -330,7 +330,7 @@ describe('the card\'s rows', () => {
     expect(sent).toEqual([]);
   });
 
-  it('"Plan a trip" lets its link go', async () => {
+  it('"See an example route" lets its link go', async () => {
     await openDemo();
     const link = document.getElementById('map-tour-offer-example');
     let prevented = null;
@@ -497,7 +497,7 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('a "Plan a trip" opened in another tab settles this one', async () => {
+  it('a "See an example route" opened in another tab settles this one', async () => {
     await land();
     const link = document.getElementById('map-tour-offer-example');
     link.addEventListener('click', (e) => e.preventDefault());
@@ -505,7 +505,7 @@ describe('the settled signal (SNOW-1513)', () => {
     expect(settled()).toBe(true);
   });
 
-  it('a plain "Plan a trip" click leaves settling to the example\'s page', async () => {
+  it('a plain "See an example route" click leaves settling to the example\'s page', async () => {
     await land();
     const link = document.getElementById('map-tour-offer-example');
     link.addEventListener('click', (e) => e.preventDefault());

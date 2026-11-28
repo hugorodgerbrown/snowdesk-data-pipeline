@@ -22,9 +22,10 @@ so the next one fails a test rather than shipping editable.
 Both ``TripAdmin`` deletes go through ``delete_trip_instance`` so a deleted
 trip's meeting-point ``Location`` goes with it (SNOW-1293).
 
-A tour's recorded fields (SNOW-1562) are read-only on the same rule: they
-are what was recorded, and ``closed_at`` is shown so a changelist tells a
-plan from a tour.
+A trip's recorded fields (SNOW-1562) are read-only on the same rule: they
+are what was recorded. ``has_happened`` (SNOW-1569) is shown, read-only and
+filterable, so a changelist tells a plan from a trip; it is derived, so
+editing it by hand would only be undone by the next recompute.
 """
 
 import logging
@@ -51,13 +52,13 @@ class TripAdmin(admin.ModelAdmin):
         "date",
         "start_time",
         "point_count",
-        "closed_at",
+        "has_happened",
         "created_at",
     ]
     # ``created_by`` is in list_display and its __str__ is a query, so the
     # changelist would otherwise cost one per row.
     list_select_related = ["created_by"]
-    list_filter = ["date", "closed_at", "created_at"]
+    list_filter = ["date", "has_happened", "created_at"]
     search_fields = [
         "created_by__email",
         "name",
@@ -84,8 +85,8 @@ class TripAdmin(admin.ModelAdmin):
         "route_name",
         "slope_samples",
         "track_render",
-        # SNOW-1562: the tour and its recording.
-        "closed_at",
+        # SNOW-1562 and SNOW-1569: the recording, and whether it happened.
+        "has_happened",
         "timing",
         "started_at",
         "finished_at",

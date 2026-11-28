@@ -1443,7 +1443,7 @@ class TripFactory(factory.django.DjangoModelFactory[Trip]):
             ),
             started_at=datetime.datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
             finished_at=datetime.datetime(2026, 3, 13, 11, 0, tzinfo=UTC),
-            closed_at=datetime.datetime(2026, 3, 13, 11, 0, tzinfo=UTC),
+            has_happened=True,
             date=datetime.date(2026, 3, 13),
             start_time=datetime.time(10, 0),
             duration=datetime.timedelta(hours=2),

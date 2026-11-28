@@ -2403,8 +2403,8 @@ def _panel_trip(
         date=datetime.date(2026, 11, day),
         start_time=datetime.time(8, 0),
         viewer_organises=organises,
-        # SNOW-1562: a tour.
-        is_tour=tour,
+        # SNOW-1569: a trip that has happened.
+        has_happened=tour,
         # SNOW-1568: a recorded line, and whether it is saved as a route.
         started_at=(
             datetime.datetime(2026, 11, day, 8, tzinfo=datetime.UTC) if tour else None

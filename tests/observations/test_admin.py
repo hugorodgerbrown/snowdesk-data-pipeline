@@ -5,7 +5,8 @@ Verifies that FieldObservation is registered with Django admin and that the
 admin class has the expected configuration, including the SNOW-330 fields
 (location_source, gps_latitude, gps_longitude) and the SNOW-333 user FK
 (replacing the old subscriber FK), and that both admin deletes erase the
-report's minted anonymous Location (SNOW-1170).
+report's minted anonymous Location (SNOW-1170) and recompute the trip it
+was filed for, a plan again once its last observation goes (SNOW-1569).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from django.urls import reverse
 from apps.locations.models import Location
 from apps.observations.admin import FieldObservationAdmin
 from apps.observations.models import FieldObservation
-from tests.factories import FieldObservationFactory, LocationFactory
+from tests.factories import FieldObservationFactory, LocationFactory, TripFactory
 
 
 class TestFieldObservationAdminRegistration:
@@ -159,3 +160,32 @@ class TestAdminDeletesEraseTheLocation:
         assert not Location.objects.filter(
             pk__in=[location.pk for location in locations]
         ).exists()
+
+
+@pytest.mark.django_db
+class TestAdminDeletesRecomputeTheTrip:
+    """SNOW-1569: a staff delete makes the trip a plan again, as any delete."""
+
+    def test_delete_model(self) -> None:
+        trip = TripFactory.create(has_happened=True)
+        observation = FieldObservationFactory.create(trip=trip)
+
+        _admin().delete_model(RequestFactory().post("/"), observation)
+
+        trip.refresh_from_db()
+        assert trip.has_happened is False
+
+    def test_delete_queryset_keeps_a_trip_with_notes_a_trip(self) -> None:
+        plan = TripFactory.create(has_happened=True)
+        noted = TripFactory.create(notes="Windy", has_happened=True)
+        for trip in (plan, noted):
+            FieldObservationFactory.create(trip=trip)
+
+        _admin().delete_queryset(
+            RequestFactory().post("/"), FieldObservation.objects.all()
+        )
+
+        plan.refresh_from_db()
+        noted.refresh_from_db()
+        assert plan.has_happened is False
+        assert noted.has_happened

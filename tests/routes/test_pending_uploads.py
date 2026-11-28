@@ -407,7 +407,7 @@ class TestClaimAsATour:
         tour = claim_pending_upload(user, session, save_tour=create_tour)
 
         assert isinstance(tour, Trip)
-        assert tour.is_tour
+        assert tour.has_happened
         assert tour.points == parsed.points
         assert not Route.objects.for_user(user).exists()
         assert pending_upload(session) is None

@@ -17,13 +17,16 @@ their own copy (``RouteShare``); a trip is the opposite — everyone on it is
 meeting each other, at one place, at one time, so they belong on the same
 row. See ``docs/decisions/a-trip-is-one-object-with-a-roster.md``.
 
-**A tour is a closed trip** (SNOW-1562). A trip with ``closed_at`` set
-records a day that was skied; one with it null is a plan. The kind is
-derived, never stored. A tour made from an uploaded GPX with times carries
+**A plan and a trip are one object** (SNOW-1569). ``has_happened`` says
+whether it holds something that shows the day happened: trip notes, an
+observation filed for it, or a GPX with times. It is derived by
+``apps.trips.services.happened.recompute_has_happened``, which every
+service that changes one of those inputs calls inline, and stored only so
+lists can filter on it. A trip made from an uploaded GPX with times carries
 the recording on its own row (``timing``, ``started_at``,
 ``finished_at``, ``gpx_creator``, ``gpx_element``, ``source_point_count``
 and ``original``, named and typed as ``Route``'s are), so it is no Route
-at all. See ``docs/decisions/a-tour-is-a-closed-trip.md``.
+at all. See ``docs/decisions/a-trip-is-a-day-a-route-is-a-line.md``.
 
 The mutating entry points live in ``apps/trips/services/trips.py``.
 """
@@ -117,26 +120,30 @@ class TripQuerySet(models.QuerySet["Trip"]):
         """
         return self.filter(date__lt=on).order_by("-date", "-start_time")
 
-    def plans(self) -> "TripQuerySet":
-        """Return the trips still to be skied: ``closed_at`` null (SNOW-1562).
+    def not_happened(self) -> "TripQuerySet":
+        """Return the plans: trips holding nothing that shows they happened.
+
+        SNOW-1569: no notes, no observation and no GPX with times, whatever
+        the date.
 
         Returns:
             Filtered queryset, in the caller's order.
 
         """
-        return self.filter(closed_at__isnull=True)
+        return self.filter(has_happened=False)
 
-    def tours(self) -> "TripQuerySet":
-        """Return the trips that were skied: ``closed_at`` set, latest first.
+    def happened(self) -> "TripQuerySet":
+        """Return the trips that happened, latest first (SNOW-1569).
 
-        A tour is a closed trip (SNOW-1562); the Trips list reads them as a
-        history, so the most recent day comes first.
+        A trip has happened once it holds trip notes, an observation or a
+        GPX with times; it is read as a history, so the most recent day
+        comes first.
 
         Returns:
             Filtered queryset, ordered most recent first.
 
         """
-        return self.filter(closed_at__isnull=False).order_by("-date", "-start_time")
+        return self.filter(has_happened=True).order_by("-date", "-start_time")
 
     def shared(self) -> "TripQuerySet":
         """Return trips whose share link works right now.
@@ -285,8 +292,8 @@ class Trip(BaseModel):
         blank=True,
         help_text=(
             "Trip notes: the organiser's write-up of how the day went, added "
-            "from the plan's day onward. Submitting them closes the plan. "
-            "Plain text, auto-escaped on render."
+            "on any day. Saved like any other field; notes make the plan a "
+            "trip. Plain text, auto-escaped on render."
         ),
     )
     points = models.JSONField(
@@ -382,21 +389,24 @@ class Trip(BaseModel):
         ),
     )
 
-    # --- The tour (SNOW-1562) -----------------------------------------------
+    # --- The recording (SNOW-1562) -----------------------------------------
     #
-    # A tour is a trip with ``closed_at`` set. One made from an uploaded GPX
-    # with times keeps the recording here, in the fields a recorded Route
-    # keeps it in and under the same names, so the route services that read
-    # a recording (the GPX export, the edit, the lift naming) read a tour
-    # as they read a route. A plan leaves all of them null or blank: a plan
-    # is never a recording (``_snapshot_of`` strips the times).
-    closed_at = models.DateTimeField(
-        null=True,
-        blank=True,
+    # A trip given an uploaded GPX with times keeps the recording here, in
+    # the fields a recorded Route keeps it in and under the same names, so
+    # the route services that read a recording (the GPX export, the edit,
+    # the lift naming) read a trip as they read a route. A plan leaves all
+    # of them null or blank: a plan is never a recording (``_snapshot_of``
+    # strips the times).
+    #
+    # SNOW-1569: ``has_happened`` is derived from notes, observations and
+    # ``started_at`` by ``recompute_has_happened`` and never set by hand.
+    has_happened = models.BooleanField(
+        default=False,
+        db_index=True,
         help_text=(
-            "When the day this trip was for ended. Set means the trip is a "
-            "TOUR, a record of a day skied; null means it is a PLAN. A tour "
-            "made from an uploaded GPX closes at the recording's finish."
+            "Whether the trip holds something that shows it happened: trip "
+            "notes, an observation or a GPX with times. Derived by "
+            "recompute_has_happened, never set by hand. False means a plan."
         ),
     )
     timing = models.JSONField(
@@ -521,18 +531,6 @@ class Trip(BaseModel):
         return self.share_token is not None and (
             self.share_expires_at is not None and self.share_expires_at > timezone.now()
         )
-
-    @property
-    def is_tour(self) -> bool:
-        """Whether this trip is a tour, a record of a day skied (SNOW-1562).
-
-        Derived from ``closed_at``, never stored a second time.
-
-        Returns:
-            True when ``closed_at`` is set.
-
-        """
-        return self.closed_at is not None
 
     @property
     def distance_km(self) -> float:
