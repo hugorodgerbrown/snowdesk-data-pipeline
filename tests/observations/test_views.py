@@ -1512,7 +1512,7 @@ class TestObservationList:
 
         kind = observation.get_observation_type_display()
         assert "hx-confirm=" in content
-        assert f"Delete this {kind} report?" in content
+        assert f"Delete this {kind} observation?" in content
 
     def test_never_lists_another_users_reports(self, client: Client) -> None:
         """The list is owner-scoped — someone else's report is not in it."""

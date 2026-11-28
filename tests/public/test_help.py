@@ -1258,16 +1258,30 @@ class TestBulletinTerrainHelpTopic:
 
 @pytest.mark.django_db
 class TestObservationsHelpTopic:
-    """SNOW-1515: the binoculars open the list; its + starts a report."""
+    """SNOW-1578: the binoculars start a new observation; the list is in Saved."""
 
-    def test_topic_says_the_binoculars_open_the_list(self, client: Client) -> None:
-        """The panel paragraph no longer says the binoculars start a report."""
+    def test_topic_says_the_binoculars_add_a_new_observation(
+        self, client: Client
+    ) -> None:
+        """The panel paragraph says one tap adds one, with no route or trip."""
         content = client.get(reverse("public:help")).content.decode()
         para = content[content.index('data-testid="help-observations-panel"') :]
         para = _text(para[: para.index("</p>")])
-        assert "binoculars on the right of the map to start a report" not in para
-        assert "binoculars on the right of the map to open your observations" in para
-        assert "tap + to start a report" in para
+        assert (
+            "tap the binoculars among the roundels on the left of the map to add a "
+            "new observation, wherever the map is" in para
+        )
+        assert "No route or trip is needed." in para
+        assert "Your past observations are in Saved, under Observations" in para
+        assert "to open your observations" not in para
+
+    def test_topic_calls_it_an_observation_never_a_report(self, client: Client) -> None:
+        """SNOW-1578: no paragraph of the topic calls an observation a report."""
+        content = client.get(reverse("public:help")).content.decode()
+        start = content.index('data-testid="help-observations-panel"')
+        topic = content[content.rindex("<div", 0, start) :]
+        topic = _text(topic[: topic.index("</div>")])
+        assert re.search(r"\breports?\b", topic, re.I) is None, topic
 
 
 @pytest.mark.django_db

@@ -87,8 +87,12 @@ function shownByAttribute(id) {
  * the four Saved sheets here are opened by a click on their roundel, the
  * downloads sheet's frame included. A roundel over another Saved tab
  * switches Saved in place: the tab it leaves closes as the other opens,
- * which the matrix holds like any other pair. The other roundels are
- * bound by the modules loaded here, so they are clicked.
+ * which the matrix holds like any other pair. The binoculars are the
+ * exception (SNOW-1578): their tap opens the new-observation form
+ * straight away (openForm; this page has no placing step, so the form
+ * opens at the map's centre), in the report sheet, closing Saved first.
+ * The other roundels are bound by the modules loaded here, so they are
+ * clicked.
  */
 const SURFACES = {
   'basemap-menu': {
@@ -436,7 +440,6 @@ describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
 
   it.each([
     ['route-add-btn', 'route-sheet'],
-    ['report-btn', 'report-sheet'],
     ['map-custom-download-control', 'map-downloads-sheet'],
   ])('%s opens its tab from Places and it stays open', async (roundel, id) => {
     openSurface('favourite-sheet');
@@ -447,6 +450,20 @@ describe('a Saved roundel is no tap outside a Saved sheet (SNOW-1518)', () => {
 
     expect(isOpen(id)).toBe(true);
     expect(isOpen('favourite-sheet')).toBe(false);
+  });
+
+  it('the binoculars open the new-observation form from Places, closing it (SNOW-1578)', async () => {
+    openSurface('favourite-sheet');
+    await settle();
+
+    document.getElementById('report-btn').click();
+    await settle();
+    await settle();
+
+    expect(isOpen('report-sheet')).toBe(true);
+    expect(document.getElementById('report-sheet').hasAttribute('data-report-direct')).toBe(true);
+    expect(isOpen('favourite-sheet')).toBe(false);
+    expect(expandedRoundels()).toEqual(['report-btn']);
   });
 });
 

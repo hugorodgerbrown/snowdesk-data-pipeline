@@ -785,12 +785,22 @@ one roundel per Saved tab, top to bottom in the tabs' order:
 | Places (`#favourite-add-btn`, the mountain) | Saved › Places |
 | Routes (`#route-add-btn`) | Saved › Routes |
 | Trips (`#trips-btn`) | Saved › Trips |
-| Observations (`#report-btn`) | Saved › Observations, your reports, whose + starts a report (SNOW-1515) |
+| Observations (`#report-btn`) | the new-observation form, through Place pin, wherever the map is (SNOW-1578; Saved › Observations from SNOW-1515) |
 | Downloads (`#map-custom-download-control`, `_map_custom_download_control.html`) | Saved › Downloads |
 | the star (`#map-saved-star`, a viewport 600px high or less only) | the five as a horizontal row |
 
 The roundel for the tab on show inverts, and a tap on it closes Saved. A
 signed-out visitor sees all five, as Saved offers all five tabs.
+
+The binoculars are the one roundel that opens no Saved tab (SNOW-1578).
+A tap starts a new observation from wherever the map is: Saved closes if
+it is open, the map clears to the placing step's Place pin, and Add
+observation opens the form there. No route or trip is asked for, and
+nothing is filed for one. They invert while the form is open, and a tap
+then closes it. A visitor who cannot report gets Saved › Observations and
+its sign-in or verify-email prompt. The reader's past observations stay
+in Saved › Observations, reached from the Saved tabs, the app's Saved tab
+and `?panel=reports`.
 SNOW-1520 removed the "yours" capsule that held the star and the
 observations, routes and downloads roundels in this column, and removed
 with it the chevron (`#map-controls-toggle`) that folded it.
@@ -930,7 +940,7 @@ needs: how close the camera is to the next whole zoom.
 
 Downloads, Favourites (Saved, since SNOW-1481), Field observations and
 Routes each open a panel from their own roundel in the bottom-right stack
-(the binoculars open Saved › Observations since SNOW-1515). The four share one shape — a
+(the binoculars start a new observation since SNOW-1578, and the list is Saved › Observations). The four share one shape — a
 header carrying the roundel's own mark, a list of what the user has, and an
 "add" call to action — and **two layouts**, chosen by viewport width at the
 `sm` breakpoint (640px). The weather sheet is built on the same
@@ -985,8 +995,9 @@ to "beside what opened it", Hugo's call, so that Saved sits where the
 installed app's Saved sits and the selection column holds the reader's own
 lists as well as what they picked
 ([why](decisions/saved-is-one-panel-on-every-screen.md)). The binoculars
-open Saved › Observations (SNOW-1515), and the report form, from its + or
-straight from the hold bar or a region sheet, opens in the same sheet.
+open the observation form straight away (SNOW-1578), and the form, from
+them, from Saved › Observations' +, from the hold bar or from a region
+sheet, opens in the same sheet.
 
 **One sheet design below `sm` (SNOW-1486).** In the app and a phone
 browser alike, every map sheet is one card (Saved, Today, Help (the "?"

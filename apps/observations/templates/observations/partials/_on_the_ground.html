@@ -43,7 +43,7 @@ Context:
     <section class="mb-4 flex items-center gap-2" data-testid="on-the-ground" data-on-the-ground>
         {% include "includes/_eyebrow.html" with text=on_the_ground_label data_testid="on-the-ground-heading" class_extra="shrink-0" %}
         <p class="min-w-0 flex-1 truncate text-meta text-text-3" data-testid="on-the-ground-empty">
-            <span aria-hidden="true">·</span> {% trans "No reports in 3 days" %}
+            <span aria-hidden="true">·</span> {% trans "No observations in 3 days" %}
         </p>
         {% include "observations/partials/_on_the_ground_cta.html" with in_map=in_map map_url=map_url variant="ghost" short=True only %}
     </section>

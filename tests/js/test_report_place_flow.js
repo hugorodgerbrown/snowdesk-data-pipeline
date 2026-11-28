@@ -15,6 +15,10 @@
  *     armed while the form loads and once it is in, so a pan still
  *     updates the form's lat/lon;
  *   - Cancel loads nothing and puts the camera back;
+ *   - the binoculars roundel starts the same step in one tap (SNOW-1578,
+ *     through static/js/saved_panel.js): the bar stays open past the
+ *     roundel's own click, Place pin drops the pin at the map's centre,
+ *     and Add observation opens the form there, filed for no trip;
  *   - from the Trip notes sheet, openForm({trip, frame}) frames the trip's
  *     box before the step, carries the trip on the form's GET, and keeps
  *     the trip's line drawn (``keepTripLine``) while placing and with the
@@ -145,6 +149,8 @@ await import('../../static/js/place_picker.js');
 await import('../../static/js/map_hold_core.js');
 await import('../../static/js/map_hold.js');
 await import('../../static/js/report.js');
+// SNOW-1578: the binoculars roundel's tap, which asks for openForm().
+await import('../../static/js/saved_panel.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -279,6 +285,43 @@ describe('starting a report', () => {
     expect(bar.hidden).toBe(true);
     expect(formLoads()).toHaveLength(0);
     expect(map.camera.center).toEqual({ lng: 7, lat: 46 });
+  });
+});
+
+describe('the binoculars roundel (SNOW-1578)', () => {
+  const roundel = () => document.getElementById('report-btn');
+
+  it('opens the placing step, which survives the tap that opened it', async () => {
+    roundel().click();
+    await settle();
+
+    expect(bar.hidden).toBe(false);
+    expect(shownStage().getAttribute('data-place-stage')).toBe('drop');
+    expect(pin.hidden).toBe(true);
+    expect(sheet.hidden).toBe(true);
+    expect(formLoads()).toHaveLength(0);
+    expect(locateRequests).toHaveLength(0);
+  });
+
+  it('Place pin drops the pin at the centre; Add observation opens the form there', async () => {
+    map.camera.center = { lng: 7.3, lat: 46.2 };
+    roundel().click();
+    await settle();
+
+    dropPin();
+    expect(pin.hidden).toBe(false);
+    confirm();
+    await settle();
+
+    expect(bar.hidden).toBe(true);
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
+    const query = new URL(formLoads()[0][1], 'http://test').searchParams;
+    expect(query.get('placed')).toBe('1');
+    expect(query.get('lat')).toBe('46.2');
+    expect(query.get('lon')).toBe('7.3');
+    expect(query.has('trip')).toBe(false);
+    expect(roundel().getAttribute('aria-expanded')).toBe('true');
   });
 });
 

@@ -1093,7 +1093,7 @@ Optional context:
                     data-testid="map-legend-observations"
                     data-legend-key="community_reports"
                 >
-                    <div class="map-legend-title">{% trans "Field reports" %}</div>
+                    <div class="map-legend-title">{% trans "Observations" %}</div>
                     <div class="map-legend-items">
                         {% include "public/partials/_map_legend_key.html" with key="community_reports" now=True %}
                     </div>
@@ -1325,7 +1325,7 @@ Optional context:
                 {% endif %}
                 <section class="map-legend-section">
                     <div class="map-legend-title">
-                        {% trans "Field reports" %}<span
+                        {% trans "Observations" %}<span
                             class="map-legend-on"
                             data-legend-on="community_reports"
                             hidden
@@ -2515,7 +2515,7 @@ Optional context:
 {# a cached copy that's aged past the 48h window — "aren't available"     #}
 {# without claiming why, plus "view online" as the one recovery action    #}
 {# either way. #}
-{% trans "Community reports aren't available offline right now — view them online to refresh." as offline_toast_community_reports_body %}
+{% trans "Community observations aren't available offline right now — view them online to refresh." as offline_toast_community_reports_body %}
 {% include "includes/_toast.html" with id="map-offline-toast-community_reports" kind="warning" body=offline_toast_community_reports_body dismissible=True timeout=6000 %}
 {# SNOW-687: routes. Its own copy rather than the shared layer toast,      #}
 {# because routes DO cache offline (map_overlay_offline_cache.js, and     #}

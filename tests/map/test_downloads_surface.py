@@ -283,7 +283,7 @@ class TestDownloadsSheetAnswersOffline:
             ("inventory-places", "Saved places"),
             ("inventory-tours", "SAC tours"),
             ("inventory-resorts", "Ski resorts"),
-            ("inventory-reports", "Community reports"),
+            ("inventory-reports", "Community observations"),
             ("inventory-today", "Today"),
             ("inventory-status-partial", "Needs a sync"),
         ):

@@ -5836,7 +5836,7 @@ class TestOnTheGround:
         url = reverse("public:region_root", kwargs={"region_id": "ch-9101"})
         content = client.get(url).content.decode()
         assert 'data-testid="on-the-ground-empty"' in content
-        assert "No reports in 3 days" in content
+        assert "No observations in 3 days" in content
         assert "Report on the map" not in content
 
     def test_empty_today_waits_below_a_bulletin(self, client: Client) -> None:

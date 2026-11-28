@@ -31,12 +31,16 @@
  * static/js/map_panel_overlay_switch.js owns it, and this module only
  * seeds it after each clone.
  *
- * SNOW-1515: the binoculars roundel (#report-btn) opens Saved ›
- * Observations (static/js/saved_panel.js), the panel of the reader's own
- * reports, for everyone; its [data-panel-add] starts a report. (SNOW-1481
- * had the roundel start a report in one tap; SNOW-1515 reversed that.) The
- * direct routes to the form are the map's hold bar (reportAt) and a
- * region's "Report what you see" (openForm).
+ * SNOW-1578: the binoculars roundel (#report-btn) starts a new
+ * observation in one tap, from wherever the map is: static/js/
+ * saved_panel.js calls openForm() with no options, so the placing step
+ * opens and nothing is filed for a trip. (SNOW-1481 had the roundel start
+ * a report in one tap, SNOW-1515 had it open Saved › Observations instead,
+ * and SNOW-1578 reversed that again.) Saved › Observations, the panel of
+ * the reader's own observations, is reached from the Saved tabs, the tab
+ * bar's Saved and ?panel=reports; its [data-panel-add] starts one too.
+ * The other direct routes to the form are the map's hold bar (reportAt)
+ * and a region's "Report what you see" (openForm).
  *
  * SNOW-1516: the roundel's `aria-expanded` — true while this sheet is open,
  * as Saved › Observations or a direct form, which map.css draws as the
@@ -49,8 +53,9 @@
  * to the basemap and a small bar with Place pin and Cancel, no pin on the
  * map yet. Nothing asks for the device's position, and the pin is never
  * put at it: the reader drops it.
- *   1. [data-panel-add] in Saved › Observations, a region's "Report what
- *      you see" (openForm) or the Trip notes sheet's + Add observation
+ *   1. The binoculars or a region's "Report what you see" (openForm),
+ *      [data-panel-add] in Saved › Observations, or the Trip notes sheet's
+ *      + Add observation
  *      (openForm({trip, frame, onCancel})) opens the placing step;
  *      ``frame`` (the trip's bounds) frames the map first.
  *   2. Place pin drops the pin in the middle of the map in view, and the
@@ -578,8 +583,11 @@
    * SNOW-1291: what a region's "Report what you see" does. Through the
    * placing step (startReportFlow): the form opens once the pin is placed,
    * marked ``data-report-direct``, so static/js/saved_panel.js does not
-   * read it as Saved › Observations. A reader who cannot report gets the
-   * gate, in the sheet, at once.
+   * read it as Saved › Observations. A reader who cannot report gets
+   * Saved › Observations and its gate at once (openSheet), as the hold
+   * bar's Report gives them (SNOW-1578): the gate there has the sheet's
+   * header and ×, where a gate painted over the bare sheet had none and
+   * was a dead end (SNOW-474) now that the binoculars come here.
    *
    * SNOW-1563: ``options.trip``, a trip's uuid, files the report for that
    * trip (the Trip notes sheet's + Add observation); ``options.frame``
@@ -591,22 +599,19 @@
    */
   function openForm(options) {
     if (!IS_ELIGIBLE) {
-      reportTrip = null;
-      sheet.setAttribute('data-report-direct', '');
-      controller.open();
-      paintGate(sheet);
+      openSheet();
       return;
     }
     startReportFlow(options);
   }
 
-  // SNOW-1515: the roundel opens Saved › Observations for everyone — the
-  // reader's own reports and the add button that starts one, or, for a
-  // visitor who cannot report, the gate that says why (sign in, or verify
-  // an email) with a × to close it (SNOW-474). SNOW-1520: it is the Saved
-  // rail's Observations and binds no click of its own; static/js/
-  // saved_panel.js owns its tap (openAt, or a close on the inverted
-  // roundel, a direct report form included), through window.pwaReportSheet.
+  // SNOW-1578: the roundel starts a new observation (openForm, no options)
+  // — the placing step, then the form — or, for a visitor who cannot
+  // report, shows the gate that says why (sign in, or verify an email)
+  // with a × to close it (SNOW-474). SNOW-1520: it is the Saved rail's
+  // Observations and binds no click of its own; static/js/saved_panel.js
+  // owns its tap (openForm, or a close on the inverted roundel), through
+  // window.pwaReportSheet.
 
   // The mark is a direct open's only; a closed sheet carries none.
   if (typeof MutationObserver === 'function') {
@@ -655,7 +660,7 @@
    * the point as MANUAL with ``placed=1`` and opens on the tiles, the
    * picker armed again so a further pan still moves the point. A visitor who
    * cannot report gets Saved › Observations and its gate, as the binoculars
-   * give them.
+   * (openForm) give them.
    *
    * @param {number} lat
    * @param {number} lon

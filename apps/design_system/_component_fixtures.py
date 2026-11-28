@@ -3574,7 +3574,7 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
                     "status": "Works offline",
                 },
                 {
-                    "label": "Community reports",
+                    "label": "Community observations",
                     "value": "12",
                     "dot": _INVENTORY_HELD,
                     "status": "Works offline",
@@ -3619,7 +3619,7 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
                     "status": "Works offline",
                 },
                 {
-                    "label": "Community reports",
+                    "label": "Community observations",
                     "value": "4",
                     "dot": _INVENTORY_HELD,
                     "status": "Works offline",
