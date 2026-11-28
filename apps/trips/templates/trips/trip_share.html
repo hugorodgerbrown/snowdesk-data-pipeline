@@ -45,8 +45,7 @@ only identifier a non-saver has.
 
 {% block extra_head %}
     {# MapLibre's control chrome must be styled before first paint, so the  #}
-    {# stylesheet is here and the scripts are in _trip_map.html — see that  #}
-    {# partial's note on the split.                                         #}
+    {# stylesheet is here and the scripts are at the foot (SNOW-1571).      #}
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
 {% endblock extra_head %}
 
@@ -83,4 +82,8 @@ only identifier a non-saver has.
     {# exists for did nothing at all when pressed — it rendered its        #}
     {# hx-post and nothing read it.                                        #}
     <script defer src="{% static 'js/htmx.min.js' %}"></script>
+    {# SNOW-1571: the map's and the profile's scripts, once each. The share #}
+    {# page keeps the plain map: the review is the trip's own page's.       #}
+    {% include "includes/_map_core_scripts.html" %}
+    {% include "trips/partials/_trip_map_scripts.html" %}
 {% endblock extra_js %}

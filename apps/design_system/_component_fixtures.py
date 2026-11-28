@@ -1450,6 +1450,14 @@ EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "trim": {"start_legs": 2, "end_legs": 1, "trimmed": True},
         },
     },
+    {
+        "caption": "On a trip's page — read-only, no Start again (SNOW-1571)",
+        "context": {
+            "analysis": _explorer_day(name="Verbier · Fri 13 Mar"),
+            "file_name": "",
+            "review_readonly": True,
+        },
+    },
 )
 
 

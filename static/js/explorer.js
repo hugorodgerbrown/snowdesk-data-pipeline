@@ -106,6 +106,16 @@
  * Once trimmed, Download is a submit to /download/, rendered so by the
  * server.
  *
+ * ## On a trip's page (SNOW-1571)
+ *
+ * A trip with a timed line renders the same review with its page
+ * (templates/explorer/partials/_review.html, read-only: no Start again and
+ * no trim), inside a `[data-explorer-review]` wrapper that carries
+ * `data-explorer` and `data-default-basemap-key`. `init` draws it at once;
+ * the drop-zone binders find nothing to bind. When the wrapper carries
+ * `data-meeting-point` (lon, lat and label, as JSON), the map pins it with
+ * the trip map's own marker (`pwaTripMapCore.installMeetingMarker`).
+ *
  * ## Start again
  *
  * The day header's button asks first, in the browser's own dialog, as
@@ -122,6 +132,9 @@
 
   /** Padding, in pixels, around the fitted track. */
   var FIT_PADDING = 40;
+
+  /** SNOW-1571: the meeting marker's source and layer, on a trip's review. */
+  var MEETING_SOURCE = 'explorer-meeting-point';
 
   // Server-translated copy (templates/explorer/_strings.html); the
   // literals are the English fallback.
@@ -890,8 +903,14 @@
         if (camera) map.jumpTo(camera);
       });
     }
+    var meeting = meetingPointOf(root);
     map.on('style.load', function () {
       core.installRoute(map, feature);
+      // SNOW-1571: on a trip's page, the meeting point, with the trip
+      // map's own marker, over the line.
+      if (meeting && self.pwaTripMapCore) {
+        self.pwaTripMapCore.installMeetingMarker(map, MEETING_SOURCE, MEETING_SOURCE, meeting);
+      }
     });
     if (selection) {
       map.on('click', function (event) {
@@ -933,6 +952,33 @@
     if (compass && self.pwaMapCompass) teardown.push(self.pwaMapCompass.attach(map, compass));
   }
 
+  /**
+   * Read the meeting point a trip's review carries (SNOW-1571).
+   *
+   * @param {?Element} root The page's `[data-explorer]` element.
+   * @returns {?{type: string, features: Array<Object>}} A one-Point
+   *   FeatureCollection, or null with no usable `data-meeting-point`.
+   */
+  function meetingPointOf(root) {
+    var raw = root && root.getAttribute('data-meeting-point');
+    if (!raw) return null;
+    var point;
+    try {
+      point = JSON.parse(raw);
+    } catch (_err) {
+      return null;
+    }
+    if (!point || typeof point.lon !== 'number' || typeof point.lat !== 'number') return null;
+    return {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [point.lon, point.lat] },
+        properties: { label: typeof point.label === 'string' ? point.label : '' },
+      }],
+    };
+  }
+
   /** Draw whatever the last swap put in the result area. */
   function drawResult() {
     clearResult();
@@ -965,6 +1011,9 @@
       result.addEventListener('htmx:beforeSwap', allowErrorSwap);
       result.addEventListener('htmx:afterSettle', drawResult);
     }
+    // SNOW-1571: a trip's page renders its review with the page, so there
+    // is no swap to wait for.
+    if (document.querySelector('[data-explorer-review]')) drawResult();
   }
 
   if (document.readyState === 'loading') {

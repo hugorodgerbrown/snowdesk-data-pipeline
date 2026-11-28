@@ -1024,9 +1024,11 @@ class TestTripPageRouteCard:
 
     def test_the_duration_joins_the_figures_line(self, client: Client) -> None:
         """With the stats row gone, a trip's recorded time is on the meta line."""
+        # SNOW-1571: untimed, so the route card shows rather than the review.
         html = self._html(
             client,
             tour=True,
+            timing=None,
             distance_m=12400.0,
             ascent_m=850.0,
             descent_m=1100.0,
@@ -1739,7 +1741,10 @@ class TestTripPageEstimate:
         assert 'data-testid="trip-estimate"' not in html
 
     def test_a_trips_line_keeps_its_recorded_time(self, client: Client) -> None:
-        trip = TripFactory.create(tour=True, duration=datetime.timedelta(hours=2))
+        # SNOW-1571: untimed, so the route card shows rather than the review.
+        trip = TripFactory.create(
+            tour=True, timing=None, duration=datetime.timedelta(hours=2)
+        )
 
         figures = self._figures(_page_html(client, trip))
 
@@ -1768,8 +1773,10 @@ class TestTripPageLayout:
     def test_a_trip_leads_with_notes_and_observations_then_the_recap(
         self, client: Client
     ) -> None:
+        # SNOW-1571: untimed, so the route card's figures line shows.
         trip = TripFactory.create(
             tour=True,
+            timing=None,
             notes="Great snow off the Col de la Chaux.",
             description="Meet at Médran.",
             planned_duration=datetime.timedelta(hours=5),

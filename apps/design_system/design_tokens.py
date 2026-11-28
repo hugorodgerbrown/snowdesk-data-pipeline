@@ -2295,7 +2295,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "date, distance and time; then the map's key, a dot in each "
             "kind's colour with its legs, their height and the day's speed. "
             "Once the first or last leg is removed (SNOW-1560), a line says "
-            "how many legs were trimmed from each end, with Undo."
+            "how many legs were trimmed from each end, with Undo. On a trip's "
+            "page (SNOW-1571) it heads the read-only review of a timed line, "
+            "with no Start again and no trim line."
         ),
         kind="components",
         partial="explorer/partials/_day_header.html",

@@ -160,7 +160,6 @@ trip's own page says what one trip is.
     {# deferred scripts run in the order they appear — so window.pwaShare    #}
     {# exists by the time trip_share.js's own top level runs. No htmx here:  #}
     {# this page renders no hx-* attributes.                                 #}
-    <script defer src="{% static 'js/i18n_strings.js' %}"></script>
     <script defer src="{% static 'js/share.js' %}"></script>
     <script defer src="{% static 'js/trip_share.js' %}"></script>
 {% endblock extra_js %}

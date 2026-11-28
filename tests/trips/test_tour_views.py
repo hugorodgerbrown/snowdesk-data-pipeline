@@ -27,23 +27,35 @@ trip_detail: every trip's eyebrow is "Trip · …", past or future, and a
 "The route" (SNOW-1568): the Feature's ``saved_route_url`` and the trip
   page's link, for the owner of the saved route alone — never a
   participant or a link-holder.
+
+The review (SNOW-1571): a timed trip's page shows the GPX Explorer's day
+  header, map, legs, profile and timeline, read-only, with Download GPX,
+  View on the map and the meeting pin; a plan and an untimed trip keep the
+  route card; a non-participant gets 404; the review adds no query. Each
+  script is loaded once on the timed trip page, the plan page and the
+  share page, whose map and profile scripts are all there.
 """
 
 from __future__ import annotations
 
 import datetime
 import json
+import re
+from html import unescape
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.trips.recordings import verbier_trip
 
 pytestmark = pytest.mark.django_db
 
@@ -427,3 +439,197 @@ class TestTheRouteLink:
         client.force_login(tour.created_by)
 
         assert "saved_route_url" not in _feature(client, tour)["properties"]
+
+
+_SRC = re.compile(r'<script[^>]*\ssrc="([^"]+)"')
+
+#: The scripts the trip map, the review and their shared prefix load.
+_MAP_SCRIPTS = (
+    "js/maplibre-gl.min.js",
+    "js/elevation_profile_core.js",
+    "js/route_drawing_core.js",
+    "js/route_profile.js",
+    "js/trip_route_profile.js",
+    "js/trip_map.js",
+)
+_REVIEW_SCRIPTS = ("js/explorer_core.js", "js/explorer.js", "js/explorer_3d.js")
+
+
+def _scripts(html: str) -> list[str]:
+    """Return every external script's ``src`` on a page, in order."""
+    return _SRC.findall(html)
+
+
+def _assert_each_once(html: str) -> list[str]:
+    """Assert no script is loaded twice, and return the page's scripts."""
+    sources = _scripts(html)
+    repeated = sorted({src for src in sources if sources.count(src) > 1})
+    assert repeated == []
+    return sources
+
+
+def _loads(sources: list[str], name: str) -> bool:
+    """Return whether a page's scripts include one static file."""
+    return any(src.endswith(name) for src in sources)
+
+
+class TestTripReviewPage:
+    """SNOW-1571: a timed trip's page shows the GPX Explorer's review."""
+
+    def _html(self, client: Client, trip: Trip) -> str:
+        """Return the trip page, as its organiser."""
+        client.force_login(trip.created_by)
+        response = client.get(reverse("trips:detail", args=[trip.uuid]))
+        assert response.status_code == 200
+        return response.content.decode()
+
+    def test_a_timed_trip_shows_the_review(self, client: Client) -> None:
+        """The day header, the map, the legs, the profile and the timeline."""
+        trip = verbier_trip()
+
+        html = self._html(client, trip)
+
+        for marker in (
+            "data-explorer-review",
+            'data-testid="explorer-day"',
+            'data-testid="explorer-day-key"',
+            'data-testid="explorer-map"',
+            'data-testid="explorer-legs"',
+            'data-testid="explorer-profile"',
+            'data-testid="explorer-timeline"',
+            'data-testid="explorer-skip-stops"',
+            'id="explorer-payload"',
+            'id="explorer-strings-template"',
+        ):
+            assert marker in html, marker
+        assert "data-trip-map" not in html
+
+    def test_under_it_download_gpx_and_view_on_the_map(self, client: Client) -> None:
+        """The trip's GPX, times kept, and the deep link to the map."""
+        trip = verbier_trip()
+
+        html = self._html(client, trip)
+
+        actions = html[html.index('data-testid="trip-review-actions"') :]
+        assert f'href="{reverse("trips:gpx", args=[trip.uuid])}"' in actions
+        assert f'href="/map/?trip={trip.uuid}"' in actions
+        assert "Download GPX" in actions
+        assert "View on the map" in actions
+
+    def test_it_pins_the_meeting_point(self, client: Client) -> None:
+        """The review's map carries the trip's meeting point."""
+        trip = verbier_trip()
+        point = trip.meeting_point
+
+        html = self._html(client, trip)
+
+        match = re.search(r'data-meeting-point="([^"]+)"', html)
+        assert match is not None
+        pin = json.loads(unescape(match.group(1)))
+        assert pin == {
+            "lon": point.longitude,
+            "lat": point.latitude,
+            "label": "Meeting point",
+        }
+
+    def test_it_is_read_only(self, client: Client) -> None:
+        """No Start again, no trim line and no ⋯ edits on the legs."""
+        html = self._html(client, verbier_trip())
+
+        assert 'data-action="start-again"' not in html
+        assert 'data-action="undo-trim"' not in html
+        assert 'data-action="trim-legs"' not in html
+        assert 'id="explorer-leg-menu-' not in html
+
+    def test_a_plan_keeps_the_route_card(self, client: Client) -> None:
+        """A plan's line has no times: the line and profile as before."""
+        html = self._html(client, TripFactory.create())
+
+        assert "data-trip-map" in html
+        assert 'data-testid="trip-profile"' in html
+        assert "data-explorer-review" not in html
+
+    def test_an_untimed_trip_keeps_the_route_card(self, client: Client) -> None:
+        """A trip whose line has no times draws as it did."""
+        html = self._html(client, verbier_trip(timing=None))
+
+        assert "data-trip-map" in html
+        assert 'data-testid="trip-profile"' in html
+        assert "data-explorer-review" not in html
+
+    def test_a_non_participant_is_not_found(self, client: Client) -> None:
+        """The review is behind the page's own participant scope."""
+        trip = verbier_trip()
+        client.force_login(UserFactory.create())
+
+        response = client.get(reverse("trips:detail", args=[trip.uuid]))
+
+        assert response.status_code == 404
+
+    def test_the_query_count_does_not_grow(self, client: Client) -> None:
+        """The review reads the trip's own fields: no query of its own."""
+        timed = verbier_trip()
+        untimed = verbier_trip(timing=None, created_by=timed.created_by)
+        client.force_login(timed.created_by)
+        # One request first, so a per-process cache warmed by the first
+        # page counts against neither.
+        client.get(reverse("trips:detail", args=[untimed.uuid]))
+
+        counts = []
+        for trip in (untimed, timed):
+            with CaptureQueriesContext(connection) as queries:
+                client.get(reverse("trips:detail", args=[trip.uuid]))
+            counts.append(len(queries))
+
+        assert counts[1] == counts[0]
+
+
+class TestTripPageScripts:
+    """SNOW-1571: each script is emitted exactly once on every trip page."""
+
+    def test_the_timed_trip_page(self, client: Client) -> None:
+        """The shared prefix, the trip map's scripts, then the review's."""
+        trip = verbier_trip()
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+
+        sources = _assert_each_once(html)
+        for name in (*_MAP_SCRIPTS, *_REVIEW_SCRIPTS, "js/trip_meeting_picker.js"):
+            assert _loads(sources, name), name
+        order = [
+            next(i for i, src in enumerate(sources) if src.endswith(name))
+            for name in ("js/maplibre-gl.min.js", "js/trip_map.js", "js/explorer.js")
+        ]
+        assert order == sorted(order)
+
+    def test_the_plan_page(self, client: Client) -> None:
+        """The shared prefix and the trip map's scripts; no review."""
+        plan = TripFactory.create()
+        client.force_login(plan.created_by)
+
+        html = client.get(reverse("trips:detail", args=[plan.uuid])).content.decode()
+
+        sources = _assert_each_once(html)
+        for name in _MAP_SCRIPTS:
+            assert _loads(sources, name), name
+        assert not _loads(sources, "js/explorer.js")
+
+    def test_the_share_page(self, client: Client) -> None:
+        """The share page's map and profile still start, on a timed trip too."""
+        # A live link: a minted one expires with the trip's day, long past.
+        trip = verbier_trip(
+            share_token="verbier0001",
+            share_expires_at=timezone.now() + datetime.timedelta(days=1),
+        )
+
+        html = client.get(
+            reverse("trips:share_page", args=[trip.share_token])
+        ).content.decode()
+
+        sources = _assert_each_once(html)
+        for name in _MAP_SCRIPTS:
+            assert _loads(sources, name), name
+        assert not _loads(sources, "js/explorer.js")
+        assert "data-trip-map" in html
+        assert "data-explorer-review" not in html

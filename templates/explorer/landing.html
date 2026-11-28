@@ -42,8 +42,10 @@ fragment's external scripts in order, and the map and profile modules read
 one another's globals at their top level. explorer.js boots the map and the
 profile on each swap, and attaches the 3D view and the compass to each map
 (SNOW-1543: explorer_3d.js and map_compass.js, on /map/'s shared 3D cores,
-for every visitor). The modules are the trip page's, unchanged
-(trips/partials/_trip_map.html); route_rail.js is not among them, because
+for every visitor). SNOW-1571: the shared prefix is
+includes/_map_core_scripts.html, which the trip's page loads too, and the
+explorer's own scripts are partials/_review_scripts.html, which a trip with
+a timed line loads for its review; route_rail.js is not among them, because
 it is coupled to map.js.
 
 Context:
@@ -237,18 +239,9 @@ Context:
 {% endblock content %}
 {% block extra_js %}
     <script defer src="{% static 'js/htmx.min.js' %}"></script>
-    <script defer src="{% static 'js/maplibre-gl.min.js' %}"></script>
-    <script defer src="{% static 'js/elevation_profile_core.js' %}"></script>
-    <script defer src="{% static 'js/route_markers_core.js' %}"></script>
-    <script defer src="{% static 'js/slope_classes_core.js' %}"></script>
-    <script defer src="{% static 'js/route_slope_core.js' %}"></script>
-    <script defer src="{% static 'js/route_legs_core.js' %}"></script>
-    {# SNOW-1545: the lift rides, on the map and the profile. #}
-    <script defer src="{% static 'js/route_lifts_core.js' %}"></script>
-    <script defer src="{% static 'js/route_drawing_core.js' %}"></script>
-    <script defer src="{% static 'js/basemap_style_core.js' %}"></script>
-    <script defer src="{% static 'js/route_rail_core.js' %}"></script>
-    <script defer src="{% static 'js/route_profile.js' %}"></script>
+    {# SNOW-1571: the shared map and profile modules, once, then the      #}
+    {# winter style past the Swiss border, then the review's own scripts. #}
+    {% include "includes/_map_core_scripts.html" %}
     {% if map_beyond_switzerland %}
         <script defer src="{% static 'js/swisstopo_extent.js' %}"></script>
         <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
@@ -256,16 +249,7 @@ Context:
         <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
         <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
     {% endif %}
-    {# SNOW-1543: the 3D view, for everyone: /map/'s shared cores, the  #}
-    {# compass, and the explorer's own runner, which explorer.js attaches #}
-    {# to each map.                                                       #}
-    <script defer src="{% static 'js/map_view_core.js' %}"></script>
-    <script defer src="{% static 'js/map_3d_core.js' %}"></script>
-    <script defer src="{% static 'js/map_3d_terrain.js' %}"></script>
-    <script defer src="{% static 'js/map_compass.js' %}"></script>
-    <script defer src="{% static 'js/explorer_3d.js' %}"></script>
     {# The leg strip's ⋯ menu (includes/_overflow_menu.html). #}
     <script defer src="{% static 'js/overflow_menu.js' %}"></script>
-    <script defer src="{% static 'js/explorer_core.js' %}"></script>
-    <script defer src="{% static 'js/explorer.js' %}"></script>
+    {% include "explorer/partials/_review_scripts.html" %}
 {% endblock extra_js %}

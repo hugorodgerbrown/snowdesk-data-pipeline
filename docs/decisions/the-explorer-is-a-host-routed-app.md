@@ -2,7 +2,7 @@
 name: the-explorer-is-a-host-routed-app
 description: GPX Explorer (gpx.snowdesk.info) is apps/explorer on the same web service, routed by host — EXPLORER_HOST, request.urlconf, no models
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-11-28
 ---
 
 # The GPX Explorer is a host-routed app (SNOW-1540)
@@ -84,6 +84,15 @@ reads `request.urlconf`).
   on, so it always shows four lifts and nine stops. SNOW-1545's
   `partials/example/` fragment and `open_in_snowdesk`'s `?example=1` are
   gone.
+- **A trip's page reuses its review** (SNOW-1571). A trip whose line has
+  times shows the explorer's day header, legs, profile and timeline on
+  snowdesk.info, read-only. Nothing crosses hosts: `apps.trips` calls
+  `apps.explorer.services.analyse.analyse_recording` on the stored
+  recording and render (`apps.trips.services.review.trip_review`), with no
+  parse and no terrain walk, and `trips/trip.html` includes
+  `explorer/partials/_review.html`, which reverses no URL name. The
+  scripts both hosts share are `includes/_map_core_scripts.html`, loaded
+  once per page, then each page's own partials.
 - **Deploying it** takes no code: DNS and the Render custom domain
   (`render.yaml`), `gpx.snowdesk.info` in `ALLOWED_HOSTS` and
   `CSRF_TRUSTED_ORIGINS`, `EXPLORER_HOST` and `EXPLORER_FIVEBAR_DOMAIN`, the
