@@ -126,13 +126,23 @@
  *
  * A TOUR (SNOW-1562). A tour's feature (apps/trips/views.py
  * `_tour_properties`) carries `trip_kind: "tour"`, its kind line
- * (`tour_label`, "Tour · Fri 13 Mar", server-translated) and `urls`, the
+ * (`trip_label`, "Trip · Fri 13 Mar", server-translated, which a plan's
+ * feature carries too since SNOW-1568) and `urls`, the
  * endpoints its panel may call, and never a route uuid. The menu is then
  * driven by those URLs alone (`fillTourMenu`): Plan a trip, Share, and
  * for the organiser Edit route and Restore original, each item shown only
  * when its URL came; Rename and Delete stay on the Trips row. The terrain
  * rows come from `urls.terrain`, and the edit panel posts to `urls.edit` /
  * `urls.restore` (static/js/route_edit.js).
+ *
+ * THE LINK ROW (SNOW-1568). `[data-route-rail-link]`, under the meta line,
+ * joins a trip and the route saved from it, for that route's owner alone:
+ * on the route, "Skied on Fri 13 Mar" (its feature's `skied_on_trip` and
+ * `provenance.day`), which opens the trip on the map through
+ * window.pwaTripOpener; on the trip, "The route" (`saved_route_url`,
+ * `/map/?route=<uuid>`), a plain link the map's `?route=` arrival answers.
+ * Hidden for every other feature. A route shows no time (its feature
+ * carries none), so its Time line stays empty; a trip's keeps its own.
  *
  * OPEN THE TRIP (Hugo, 2026-11-25). A trip's feature carries `page_url`,
  * its page; the menu then shows Open the trip under the zoom items, for
@@ -256,13 +266,15 @@
     'compass-5': 'SW',
     'compass-6': 'W',
     'compass-7': 'NW',
-    // SNOW-1537: the eyebrow and the Time line.
+    // SNOW-1537/1568: the eyebrow and the Time line.
     'eyebrow-route': 'Route',
-    'eyebrow-recorded': 'Recorded',
-    'eyebrow-recorded-by': 'Recorded · %(creator)s',
-    'eyebrow-uploaded': 'Uploaded · Planned',
-    'eyebrow-sac': 'SAC route · Planned',
-    'eyebrow-drawn': 'Drawn · Planned',
+    'eyebrow-skied': 'Route · Skied %(day)s',
+    'eyebrow-uploaded': 'Route · Uploaded',
+    'eyebrow-sac': 'Route · SAC',
+    'eyebrow-drawn': 'Route · Drawn',
+    // SNOW-1568: the link row.
+    'skied-on': 'Skied on %(day)s',
+    'the-route': 'The route',
     'time-recorded': '%(total)s total · %(moving)s moving',
     'time-planned': '≈%(estimate)s estimated',
   });
@@ -277,6 +289,9 @@
   var metaEl = rail.querySelector('[data-route-rail-meta]');
   // SNOW-1537: the kind line over the name, and the Time line.
   var eyebrowEl = rail.querySelector('#route-rail-eyebrow');
+  // SNOW-1568: the link between a trip and the route saved from it.
+  var linkEl = /** @type {HTMLAnchorElement|null} */ (rail.querySelector('[data-route-rail-link]'));
+  var linkLabelEl = rail.querySelector('[data-route-rail-link-label]');
   var timeLineEl = /** @type {HTMLElement|null} */ (rail.querySelector('[data-route-time-line]'));
   var timeValueEl = rail.querySelector('[data-route-time-line-value]');
   var lane = rail.querySelector('[data-route-rail-lane]');
@@ -746,6 +761,48 @@
   }
 
   /**
+   * Fill or hide the link row (SNOW-1568): "Skied on <day>" on a route
+   * saved from a trip, "The route" on that trip, for the route's owner
+   * alone — the server sends `skied_on_trip` and `saved_route_url` to
+   * nobody else.
+   *
+   * @param {Object<string, any>} props The open feature's properties.
+   * @param {?{kind?: string, day?: string}} provenance Its provenance.
+   * @returns {void}
+   */
+  function fillLinkRow(props, provenance) {
+    if (!linkEl || !linkLabelEl) return;
+    var href = '';
+    var label = '';
+    var tripUuid = typeof props.skied_on_trip === 'string' ? props.skied_on_trip : '';
+    var day = provenance && typeof provenance.day === 'string' ? provenance.day : '';
+    if (tripUuid && day) {
+      href = '?trip=' + encodeURIComponent(tripUuid);
+      label = interpolate(STRINGS['skied-on'], { day: day });
+      linkEl.dataset.tripUuid = tripUuid;
+    } else if (typeof props.saved_route_url === 'string' && props.saved_route_url) {
+      href = props.saved_route_url;
+      label = STRINGS['the-route'];
+      delete linkEl.dataset.tripUuid;
+    }
+    linkEl.hidden = !href;
+    linkEl.setAttribute('href', href || '#');
+    linkLabelEl.textContent = label;
+  }
+
+  // "Skied on …" opens the trip in place when the map can, as a Trips row
+  // does; the href is the same arrival for a new tab or no map.
+  if (linkEl) {
+    linkEl.addEventListener('click', function (event) {
+      var uuid = linkEl.dataset.tripUuid;
+      var opener = window.pwaTripOpener;
+      if (!uuid || !opener || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      opener.open(uuid);
+    });
+  }
+
+  /**
    * Write the Time line (SNOW-1537), or hide it for a route with no time.
    *
    * @param {string} text The line's value, '' for none.
@@ -836,14 +893,15 @@
     // Nested properties may arrive JSON-encoded (a feature MapLibre handed
     // back); route_profile.js's one reader parses them.
     var readJson = self.pwaRouteProfile.readJson;
+    var provenance = readJson(props.provenance);
     if (eyebrowEl) {
-      // SNOW-1562: a tour names its day, in the server's own words; a
-      // plan does too ("Plan · Sat 14 Mar"), so it never reads as a route.
-      var tripLabel = current.tripTour ? props.tour_label : props.plan_label;
-      eyebrowEl.textContent = tripLabel
-        ? String(tripLabel)
-        : railCore.eyebrow(readJson(props.provenance), STRINGS);
+      // SNOW-1568: every trip names its day, "Trip · Sat 14 Mar", in the
+      // server's own words, so it never reads as a route.
+      eyebrowEl.textContent = props.trip_label
+        ? String(props.trip_label)
+        : railCore.eyebrow(provenance, STRINGS);
     }
+    fillLinkRow(props, provenance);
     fillTimeLine(railCore.formatTimeLine(
       { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
       STRINGS,

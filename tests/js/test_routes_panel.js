@@ -97,8 +97,15 @@ document.body.innerHTML = `
   <div id="route-sheet" hidden></div>
   <template id="route-tour-confirmation-template">
     <div>
-      <p>Tour saved!</p>
-      <button type="button" data-saved-go="trips">Open Trips</button>
+      <p>Trip saved!</p>
+      <p data-route-tour-notice>Your file has times.</p>
+      <div data-tour-actions-slot></div>
+    </div>
+  </template>
+  <template id="route-tour-limit-template">
+    <div>
+      <p data-testid="route-tour-limit">You've reached your trip limit.</p>
+      <div data-tour-actions-slot></div>
     </div>
   </template>
   <template id="route-confirmation-template">
@@ -197,6 +204,53 @@ function gpxFile() {
 /** The toast's current text. */
 function toastText() {
   return document.getElementById('map-sheet-toast').textContent;
+}
+
+/** A recorded trip's actions, as trips/partials/_tour_uploaded.html renders
+ * them (SNOW-1568): Open trip, Save to my routes, and one Add to. */
+const TOUR_ACTIONS =
+  '<div data-tour-actions>' +
+  '<a href="/map/?trip=t-1">Open trip</a>' +
+  '<div data-tour-action="save"><form data-tour-action-form method="post" ' +
+  'action="/trips/partials/t-1/save-recorded-route/">' +
+  '<button type="submit">Save to my routes</button></form></div>' +
+  '<div data-tour-action="add-to"><form data-tour-action-form method="post" ' +
+  'action="/trips/partials/p-1/attach-recording/">' +
+  '<input type="hidden" name="source" value="t-1">' +
+  '<button type="submit">Add to Mont Fort · Sat 28 Nov</button></form></div>' +
+  '</div>';
+
+/**
+ * Upload a timed file whose answer is a trip with TOUR_ACTIONS, then point
+ * fetch at `answer` for the action that follows (SNOW-1568).
+ *
+ * @param {{ok: boolean, status: number, body: string}} answer
+ * @returns {Promise<void>}
+ */
+async function uploadTripThenAnswer(answer) {
+  globalThis.fetch = vi.fn(() =>
+    Promise.resolve({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve('<ul data-upload-tour="t-1"><li></li></ul>' + TOUR_ACTIONS),
+    }),
+  );
+  btn.click();
+  choose(gpxFile());
+  await settleUpload();
+  globalThis.fetch = vi.fn(() =>
+    Promise.resolve({
+      ok: answer.ok,
+      status: answer.status,
+      text: () => Promise.resolve(answer.body),
+    }),
+  );
+}
+
+/** Submit one of the card's action forms, as a tap on its button does. */
+function submitAction(kind) {
+  const form = sheet.querySelector(`[data-tour-action="${kind}"] form`);
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
 
 /**
@@ -621,7 +675,7 @@ describe('uploading a chosen file', () => {
     expect(sheet.textContent).toContain('Route saved!');
   });
 
-  it('says a file with times became a tour, under Trips (SNOW-1562)', async () => {
+  it('says a file with times became a trip, with its actions (SNOW-1568)', async () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
@@ -629,7 +683,9 @@ describe('uploading a chosen file', () => {
         text: () =>
           Promise.resolve(
             '<ul data-upload-tour="t-1"><li><button type="button" ' +
-              'data-row-focus="6.1,45.9,6.3,46.1">Pigne</button></li></ul>',
+              'data-row-focus="6.1,45.9,6.3,46.1">Pigne</button>' +
+              '<span data-row-notice>It is a trip on the day you skied.</span></li></ul>' +
+              TOUR_ACTIONS,
           ),
       }),
     );
@@ -640,8 +696,14 @@ describe('uploading a chosen file', () => {
     choose(gpxFile());
     await settleUpload();
 
-    expect(sheet.textContent).toContain('Tour saved!');
-    expect(sheet.querySelector('[data-saved-go="trips"]')).not.toBeNull();
+    expect(sheet.textContent).toContain('Trip saved!');
+    expect(sheet.querySelector('[data-route-tour-notice]').textContent).toBe(
+      'It is a trip on the day you skied.',
+    );
+    const slot = sheet.querySelector('[data-tour-actions-slot]');
+    expect(slot.querySelector('a[href="/map/?trip=t-1"]')).not.toBeNull();
+    expect(slot.querySelector('[data-tour-action="save"] form')).not.toBeNull();
+    expect(slot.querySelector('[data-tour-action="add-to"] form')).not.toBeNull();
     // The routes layer has nothing new: no announcement, no reveal.
     expect(changed).not.toHaveBeenCalled();
     expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
@@ -783,6 +845,21 @@ describe('an upload the server refuses', () => {
   it('names the trips cap on a 409 for a file with times (SNOW-1562)', async () => {
     await uploadFailing(409, '<div id="trip-form" data-testid="trip-limit">limit</div>');
     expect(toastText()).toContain('trip limit');
+    expect(sheet.querySelector('[data-testid="route-tour-limit"]')).toBeNull();
+  });
+
+  it('offers Add to on a card at the trips cap with a same-day trip (SNOW-1568)', async () => {
+    await uploadFailing(
+      409,
+      '<div id="trip-form" data-testid="trip-limit">limit</div>' +
+        '<div data-tour-actions><div data-tour-action="add-to">' +
+        '<form data-tour-action-form method="post" action="/trips/partials/p-1/attach-recording/">' +
+        '<input type="hidden" name="pending" value="1">' +
+        '<button type="submit">Add to Mont Fort · Sat 28 Nov</button></form></div></div>',
+    );
+    expect(sheet.querySelector('[data-testid="route-tour-limit"]')).not.toBeNull();
+    const form = sheet.querySelector('[data-tour-actions-slot] form');
+    expect(form.querySelector('input[name="pending"]').value).toBe('1');
   });
 
   it('tells the user to pick another file on 400', async () => {
@@ -1175,10 +1252,10 @@ describe('a carried-over track saved as a tour (SNOW-1562)', () => {
     const changed = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
 
-    claimAnswering('<ul data-upload-tour="abc"><li></li></ul>');
+    claimAnswering('<ul data-upload-tour="abc"><li></li></ul>' + TOUR_ACTIONS);
 
-    expect(sheet.textContent).toContain('Tour saved!');
-    expect(sheet.querySelector('[data-saved-go="trips"]')).not.toBeNull();
+    expect(sheet.textContent).toContain('Trip saved!');
+    expect(sheet.querySelector('[data-tour-actions-slot] [data-tour-action="save"]')).not.toBeNull();
     expect(changed).toHaveBeenCalled();
     document.removeEventListener('snowdesk:routes-changed', changed);
   });
@@ -1186,7 +1263,7 @@ describe('a carried-over track saved as a tour (SNOW-1562)', () => {
   it('leaves a route\'s Save to the list', () => {
     claimAnswering('<li id="route-abc"></li>');
 
-    expect(sheet.textContent).not.toContain('Tour saved!');
+    expect(sheet.textContent).not.toContain('Trip saved!');
   });
 });
 
@@ -1518,5 +1595,73 @@ describe("the roundel's open state (SNOW-1516)", () => {
     window.pwaRoutesSheet.close();
     await settle();
     expect(btn.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+
+describe("a recorded trip's card actions (SNOW-1568)", () => {
+  it('posts Save to my routes as an HTMX request and shows Route saved', async () => {
+    await uploadTripThenAnswer({
+      ok: true,
+      status: 200,
+      body: '<div data-tour-action="save"><p>Route saved</p></div>',
+    });
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
+
+    submitAction('save');
+    await settleUpload();
+
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(url).toContain('/trips/partials/t-1/save-recorded-route/');
+    expect(init.method).toBe('POST');
+    expect(init.headers['HX-Request']).toBe('true');
+    expect(init.headers['X-CSRFToken']).toBe('tok');
+    expect(sheet.querySelector('[data-tour-action="save"]').textContent).toBe('Route saved');
+    expect(sheet.querySelector('[data-tour-action="save"] form')).toBeNull();
+    expect(changed).toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', changed);
+  });
+
+  it('shows the joined trip\'s card after Add to', async () => {
+    await uploadTripThenAnswer({
+      ok: true,
+      status: 200,
+      body:
+        '<ul data-upload-tour="p-1"><li><span data-row-notice>Added to Mont Fort.</span></li></ul>' +
+        '<div data-tour-actions><a href="/map/?trip=p-1">Open trip</a></div>',
+    });
+
+    submitAction('add-to');
+    await settleUpload();
+
+    const [, init] = globalThis.fetch.mock.calls[0];
+    expect(init.body.get('source')).toBe('t-1');
+    expect(sheet.querySelector('[data-route-tour-notice]').textContent).toBe('Added to Mont Fort.');
+    expect(sheet.querySelector('a[href="/map/?trip=p-1"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-tour-action="add-to"]')).toBeNull();
+  });
+
+  it('puts the routes limit in place of Save at the cap', async () => {
+    await uploadTripThenAnswer({
+      ok: false,
+      status: 409,
+      body: '<div role="alert">You\'ve reached your saved-route limit.</div>',
+    });
+
+    submitAction('save');
+    await settleUpload();
+
+    expect(sheet.querySelector('[role="alert"]').textContent).toContain('saved-route limit');
+  });
+
+  it('toasts a refusal with nothing to show', async () => {
+    await uploadTripThenAnswer({ ok: false, status: 409, body: 'That trip already has one.' });
+
+    submitAction('add-to');
+    await settleUpload();
+
+    expect(toastText()).toContain('Try again');
+    expect(sheet.querySelector('[data-tour-action="add-to"] button').disabled).toBe(false);
   });
 });

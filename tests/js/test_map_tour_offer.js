@@ -184,7 +184,7 @@ describe('a first visit lands on "What\'s the plan?"', () => {
     expect(landed()).toBe(0);
   });
 
-  it.each(['route_share=abc', 'trip=1', 'resort=verbier', 'panel=routes'])(
+  it.each(['route=r-1', 'route_share=abc', 'trip=1', 'resort=verbier', 'panel=routes'])(
     'does not land on a deep link (?%s)',
     async (query) => {
       history.replaceState(null, '', `/map/?${query}`);

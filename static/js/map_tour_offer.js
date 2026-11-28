@@ -97,7 +97,8 @@
   // own id, the convention map_help.js set.
   const OVERLAY_NAME = 'map-tour-offer';
   const DEEP_LINK_PARAMS = [
-    'route_share', 'trip', 'trip_share', 'favourite', 'resort', 'panel',
+    // SNOW-1568: `route`, a trip's "The route".
+    'route', 'route_share', 'trip', 'trip_share', 'favourite', 'resort', 'panel',
     'edit', 'layers',
   ];
   const RATINGS_WAIT_MS = 6000;

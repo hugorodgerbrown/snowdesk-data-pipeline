@@ -79,11 +79,22 @@
  *   than in place of them. The add CTA is still removed: uploading needs
  *   an account.
  *
- * SNOW-1562: A GPX WITH TIMES BECOMES A TOUR. route_create then answers the
- * tour's row (trips/partials/_tour_uploaded.html, `data-upload-tour`), and
- * the panel shows #route-tour-confirmation-template, whose button opens
- * Saved → Trips, in place of the route's card. A 409 whose body is the trips
- * limit says so, rather than naming the routes limit.
+ * SNOW-1562: A GPX WITH TIMES BECOMES A TRIP. route_create then answers the
+ * trip's row (trips/partials/_tour_uploaded.html, `data-upload-tour`), and
+ * the panel shows #route-tour-confirmation-template in place of the route's
+ * card. A 409 whose body is the trips limit says so, rather than naming the
+ * routes limit.
+ *
+ * SNOW-1568: THE TRIP'S CARD CARRIES ITS ACTIONS. The answer's
+ * `[data-tour-actions]` — Open trip, Save to my routes, and one "Add to
+ * <trip> · <day>" per same-day trip with no recorded line — is copied into
+ * the card's `[data-tour-actions-slot]`. The card is a clone, so htmx never
+ * processes it: each action is a `form[data-tour-action-form]` this module
+ * posts with fetch and `HX-Request: true`, as the upload itself is posted.
+ * Save's answer replaces its own `[data-tour-action]`; an Add to's is the
+ * joined trip's card, which replaces the whole card. At the trips cap with a
+ * same-day trip to join, the 409's Add to buttons go on
+ * #route-tour-limit-template instead of a toast.
  *
  * NO MAP STATE, still. Unlike favourites.js this module never reads
  * window.snowdeskMapState: a route's geometry comes out of the uploaded
@@ -194,7 +205,8 @@
     'upload-limit': "You've reached your saved-route limit. Remove one to upload another.",
     'upload-failed': "That route couldn't be uploaded. Try again.",
     'upload-trip-limit':
-      "That file has times, so it becomes a tour, and you've reached your trip limit. Delete a trip to upload it.",
+      "That file has times, so it makes a trip, and you've reached your trip limit. Delete a trip to upload it.",
+    'tour-action-failed': "That couldn't be done. Try again.",
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
     'failed-invalid': "The line couldn't be saved as a route. Edit it and try again.",
@@ -775,6 +787,132 @@
     }
   }
 
+  /** Parse a server answer into a document, or null (SNOW-1568).
+   *
+   * @param {string} html A fragment the server rendered.
+   * @returns {?Document}
+   */
+  function parseAnswer(html) {
+    if (!html) return null;
+    try {
+      return new DOMParser().parseFromString(html, 'text/html');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /** Copy a parsed element's children into this page, for a slot.
+   *
+   * The answer is the server's own rendered partial, already escaped and
+   * translated, so its nodes are imported as they are.
+   *
+   * @param {Element} from The parsed element.
+   * @returns {Node[]}
+   */
+  function importChildren(from) {
+    return Array.from(from.childNodes).map(function (node) {
+      return document.importNode(node, true);
+    });
+  }
+
+  /** Show a trip's card in the panel body, filled from an answer (SNOW-1568).
+   *
+   * The card is cloned from `templateId`, then the answer's one line goes
+   * into `[data-route-tour-notice]` (when the card has it) and its
+   * `[data-tour-actions]` into `[data-tour-actions-slot]`.
+   *
+   * @param {string} html The answer: _tour_uploaded.html or _trip_limit.html.
+   * @param {string} templateId The card's <template> id.
+   * @returns {boolean} Whether a card was shown.
+   */
+  function showTourCard(html, templateId) {
+    const template = document.getElementById(templateId);
+    if (!(template instanceof HTMLTemplateElement)) return false;
+    sheet.replaceChildren();
+    sheet.appendChild(template.content.cloneNode(true));
+    const parsed = parseAnswer(html);
+    if (!parsed) return true;
+    const notice = parsed.querySelector('[data-row-notice]');
+    const noticeSlot = sheet.querySelector('[data-route-tour-notice]');
+    if (notice && noticeSlot) noticeSlot.textContent = notice.textContent.trim();
+    const actions = parsed.querySelector('[data-tour-actions]');
+    const slot = sheet.querySelector('[data-tour-actions-slot]');
+    if (actions && slot) slot.replaceChildren(...importChildren(actions));
+    return true;
+  }
+
+  /** Whether a 409 answer offers Add to at the trips cap (SNOW-1568).
+   *
+   * @param {string} html The 409's body.
+   * @returns {boolean}
+   */
+  function limitOffersAddTo(html) {
+    const parsed = parseAnswer(html);
+    return !!(parsed && parsed.querySelector('[data-tour-actions] [data-tour-action-form]'));
+  }
+
+  /** Post one of the trip card's actions and show its answer (SNOW-1568).
+   *
+   * Save to my routes answers its own control in the saved state ("Route
+   * saved"), swapped over the action, and puts a new line on the routes
+   * layer. Add to answers the joined trip's card, shown whole. A 409 that
+   * carries a message (the routes limit) replaces the action with it; any
+   * other refusal is a toast.
+   *
+   * @param {HTMLFormElement} form The action's form.
+   * @returns {void}
+   */
+  function postTourAction(form) {
+    if (!networkInUse()) {
+      showToast(STRINGS['tour-action-failed']);
+      return;
+    }
+    const action = form.closest('[data-tour-action]');
+    const button = form.querySelector('button');
+    if (button) button.disabled = true;
+    fetch(form.action, {
+      method: 'POST',
+      headers: {
+        // Both endpoints are @require_htmx; this is a plain fetch.
+        'HX-Request': 'true',
+        'X-CSRFToken': getCsrfToken(),
+      },
+      body: new FormData(form),
+    })
+      .then(function (resp) {
+        return resp.text().then(function (body) {
+          return { ok: resp.ok, status: resp.status, body: body };
+        });
+      })
+      .then(function (answer) {
+        if (answer.ok && uploadedTour(answer.body)) {
+          showTourCard(answer.body, 'route-tour-confirmation-template');
+          return;
+        }
+        const parsed = parseAnswer(answer.body);
+        const replacement = parsed && parsed.body.firstElementChild;
+        if ((answer.ok || answer.status === 409) && replacement && action) {
+          action.replaceWith(document.importNode(replacement, true));
+          if (answer.ok) announceRoutesChanged({});
+          return;
+        }
+        if (button) button.disabled = false;
+        showToast(STRINGS['tour-action-failed']);
+      })
+      .catch(function () {
+        if (button) button.disabled = false;
+        showToast(STRINGS['tour-action-failed']);
+      });
+  }
+
+  sheet.addEventListener('submit', function (event) {
+    const target = /** @type {Element|null} */ (event.target);
+    const form = target && target.closest ? target.closest('form[data-tour-action-form]') : null;
+    if (!(form instanceof HTMLFormElement)) return;
+    event.preventDefault();
+    postTourAction(form);
+  });
+
   /** POST one chosen file to routes:create, then show what was created.
    *
    * The response row is still not SWAPPED in — the authoritative list is
@@ -827,11 +965,14 @@
           // the body names (trips/partials/_trip_limit.html).
           if (resp.status === 409) {
             return resp.text().then(function (body) {
-              showToast(
-                body.indexOf('data-testid="trip-limit"') !== -1
-                  ? STRINGS['upload-trip-limit']
-                  : uploadFailureMessage(resp.status),
-              );
+              const tripLimit = body.indexOf('data-testid="trip-limit"') !== -1;
+              // SNOW-1568: at the trips cap with a same-day trip to join,
+              // the card offers Add to rather than a toast.
+              if (tripLimit && limitOffersAddTo(body)) {
+                showTourCard(body, 'route-tour-limit-template');
+                return null;
+              }
+              showToast(tripLimit ? STRINGS['upload-trip-limit'] : uploadFailureMessage(resp.status));
               return null;
             });
           }
@@ -869,15 +1010,11 @@
         // arrived — has already toasted and returned nothing.
         if (html === null || html === undefined) return;
 
-        // SNOW-1562: a file with times became a tour, under Trips. Its card
-        // says so and offers the Trips tab; the routes layer has nothing
-        // new to draw, so there is no announcement and no reveal.
+        // SNOW-1562/1568: a file with times became a trip, under Trips. Its
+        // card says so and carries its actions; the routes layer has
+        // nothing new to draw, so there is no announcement and no reveal.
         if (uploadedTour(html)) {
-          const tourTemplate = document.getElementById('route-tour-confirmation-template');
-          if (tourTemplate instanceof HTMLTemplateElement) {
-            sheet.replaceChildren();
-            sheet.appendChild(tourTemplate.content.cloneNode(true));
-          }
+          showTourCard(html, 'route-tour-confirmation-template');
           return;
         }
 
@@ -1296,10 +1433,10 @@
     detail.shouldSwap = true;
   });
 
-  // SNOW-1562: a carried-over track with times is saved as a TOUR, and the
+  // SNOW-1562: a carried-over track with times is saved as a TRIP, and the
   // Save answers what route_create answers a timed upload
   // (trips/partials/_tour_uploaded.html). Nothing joined the routes list,
-  // so the panel body becomes the tour's card, which offers Trips, as a
+  // so the panel body becomes the trip's card, with its actions, as a
   // timed upload's does. The claim watcher below still announces the
   // change, which takes the pending line off the map.
   //
@@ -1315,10 +1452,7 @@
     const detail = event.detail || {};
     if (!detail.successful || !detail.xhr || !detail.xhr.snowdeskPanelClaim) return;
     if (!uploadedTour(detail.xhr.responseText)) return;
-    const tourTemplate = document.getElementById('route-tour-confirmation-template');
-    if (!(tourTemplate instanceof HTMLTemplateElement)) return;
-    sheet.replaceChildren();
-    sheet.appendChild(tourTemplate.content.cloneNode(true));
+    showTourCard(detail.xhr.responseText, 'route-tour-confirmation-template');
   });
 
   // ---------------------------------------------------------------------------

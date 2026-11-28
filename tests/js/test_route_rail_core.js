@@ -340,28 +340,36 @@ describe('readoutSide', () => {
   });
 });
 
-describe('eyebrow (SNOW-1537)', () => {
+describe('eyebrow (SNOW-1568)', () => {
   it.each([
-    [{ kind: 'recorded', creator: 'Suunto' }, 'Recorded · Suunto'],
-    [{ kind: 'recorded', creator: '' }, 'Recorded'],
-    // An upload from before the element was kept is served as recorded.
-    [{ kind: 'recorded' }, 'Recorded'],
-    [{ kind: 'uploaded', creator: '' }, 'Uploaded · Planned'],
-    [{ kind: 'sac', creator: '' }, 'SAC route · Planned'],
-    [{ kind: 'drawn', creator: '' }, 'Drawn · Planned'],
+    [{ kind: 'skied', day: 'Fri 13 Mar' }, 'Route · Skied Fri 13 Mar'],
+    [{ kind: 'uploaded' }, 'Route · Uploaded'],
+    [{ kind: 'sac' }, 'Route · SAC'],
+    [{ kind: 'drawn' }, 'Route · Drawn'],
+    // A feature cached before SNOW-1568: "Recorded" is gone.
+    [{ kind: 'recorded', creator: 'Suunto' }, 'Route · Uploaded'],
   ])('labels %o as %s', (provenance, label) => {
     expect(core.eyebrow(provenance)).toBe(label);
+  });
+
+  it('never says Planned or Recorded', () => {
+    for (const kind of ['skied', 'uploaded', 'sac', 'drawn', 'recorded']) {
+      const label = core.eyebrow({ kind: kind, day: 'Fri 13 Mar' });
+      expect(label).not.toMatch(/Planned|Recorded/);
+    }
   });
 
   it('keeps "Route" for a feature that says nothing of where it came from', () => {
     expect(core.eyebrow(undefined)).toBe('Route');
     expect(core.eyebrow({ kind: 'other' })).toBe('Route');
+    // A skied route with no day has nothing to name.
+    expect(core.eyebrow({ kind: 'skied' })).toBe('Route');
   });
 
   it('reads the partial’s strings', () => {
-    expect(core.eyebrow({ kind: 'recorded', creator: 'Garmin' }, {
-      'eyebrow-recorded-by': 'Enregistré · %(creator)s',
-    })).toBe('Enregistré · Garmin');
+    expect(core.eyebrow({ kind: 'skied', day: 'ven. 13 mars' }, {
+      'eyebrow-skied': 'Itinéraire · Skié %(day)s',
+    })).toBe('Itinéraire · Skié ven. 13 mars');
   });
 });
 
