@@ -1084,21 +1084,26 @@ all — the community-reports feed is anonymised and carries no identifier a
 row could name — so the gesture means the same thing on all three rather
 than more on one.
 
-**Saved › Trips** does the same for a trip (Hugo, 2026-11-25): a row's
-name, a plan's or a tour's, opens the trip **on the map** rather than on
-its page. In one tap Saved closes, the trip's line is drawn, and the
-trip's panel opens: the one a tap on the line opens, with its menu and
-its Trip notes. The line is framed as a route's is, clear of the search
-pill and the panel. There is no page load, the address bar stays on the
-map, and the trip banner does not show as well (one object sheet at a
-time). A trip already drawn gives way to it, so the map shows one trip at
-a time. The panel's menu has **Open the trip**, under Zoom to route,
-for anyone on the trip: the way to the trip's page. The name is still a
-real link to `/map/?trip=<uuid>`, so a middle-click or a new tab is an
-ordinary arrival, which shows the banner with **Back to the trip** and is
-framed the same way, clear of the banner too. A trip that cannot be read
-says so in a toast (`static/js/trips_panel.js`, `window.pwaTripOpener` in
-`static/js/map.js`).
+**Saved › Trips** differs (SNOW-1570): a row's name, a plan's or a
+trip's, opens the trip's own page, which is the one home for a plan and a
+trip, as every card and row in Your trips does. The row's "…" menu leads
+with **View on the map**, for anyone on the trip, which opens the trip on
+the map (Hugo, 2026-11-25): in one tap Saved closes, the trip's line is
+drawn, and the trip's panel opens: the one a tap on the line opens, with
+its menu and its Trip notes. The line is framed as a route's is, clear of
+the search pill and the panel. There is no page load, the address bar
+stays on the map, and the trip banner does not show as well (one object
+sheet at a time). A trip already drawn gives way to it, so the map shows
+one trip at a time. The panel's menu has **Open the trip**, under Zoom to
+route, for anyone on the trip: the way to the trip's page. View on the map
+is a real link to `/map/?trip=<uuid>`, so a middle-click or a new tab is
+an ordinary arrival, which shows the banner with **Back to the trip** and
+is framed the same way, clear of the banner too. A trip that cannot be
+read says so in a toast (`static/js/trips_panel.js`,
+`window.pwaTripOpener` in `static/js/map.js`). The trip page's **Add
+observation** is `/map/?trip=<uuid>&observe=1`: the map opens the trip
+with its panel and starts the panel's Add observation, and both
+parameters are stripped.
 
 **Every trip action, on any day, from the trip itself** (Hugo,
 2026-11-26). A trip's panel, plan or tour, past or future, has a row of
@@ -1114,13 +1119,13 @@ the observation (one still queued lists itself once it is sent). The
 panel lists the trip's notes and the observations filed for it, on a plan
 as on a tour. A link-holder's panel has none of this.
 
-The trip's row in Saved › Trips offers the same, leading its actions:
+The trip's row in Saved › Trips offers the same, after View on the map:
 **Add observation**, then the organiser's Add or Edit trip notes and
 Upload GPX, then the row's own order (a tour's Plan a trip, Share, a
-tour's Edit route, Rename, Delete). A participant's tour has a "…" of Add
-observation and Plan a trip; a participant's plan has Add observation
-alone, as a bare icon (interaction principle 5). The row's Add
-observation opens the trip on the map with its panel, then starts the
+tour's Edit route, Rename, Delete). A participant's tour has a "…" of View
+on the map, Add observation and Plan a trip; a participant's plan a "…" of
+View on the map and Add observation (interaction principle 5). The row's
+Add observation opens the trip on the map with its panel, then starts the
 panel's Add observation.
 
 **Nothing closes a trip** (SNOW-1569). A plan and a trip are one object:

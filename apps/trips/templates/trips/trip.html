@@ -25,11 +25,23 @@ The MODEL is untouched — ``TripParticipant`` still records every save, which
 is how ``Trip.objects.for_user`` knows whose agenda this belongs on — so do
 not read the rows being there as licence to print a count again.
 
-The edit form sits inside a <details>
-rather than on a page of its own: editing a trip is a correction to
-something already on screen — a time moved by half an hour, a note added —
-and sending the organiser to a second page to change one field would lose
-the context that told them it needed changing.
+SNOW-1570 MADE THIS PAGE THE ONE HOME FOR A PLAN AND A TRIP. Under the
+title, the action row (_trip_actions.html): the organiser's Add / Edit
+trip notes, Add observation and Upload GPX, then Share and a "…" with
+Rename, Plan again, Save to my routes and Delete; a participant's Add
+observation and a "…" with Plan again. Nothing waits for the day. The
+edit form sits inside the details card's own <details>, opened by its
+Edit link or the menu's Rename: editing a trip is a correction to
+something already on screen, and the facts it corrects are the card it
+opens in. The "Edit this trip" and "Delete this trip" boxes that sat at
+the foot of the page are gone.
+
+A PLAN AND A TRIP READ DIFFERENTLY (``trip.has_happened``, SNOW-1569). A
+plan opens with its note to the group and the details card, and its route
+line carries no times, only the estimate it was planned with. A trip
+opens with what the group found, its trip notes and observations, then
+the recap card (when and where it met, the conditions that day, what was
+planned), then the note.
 
 No share card. Until SNOW-821 this page is reachable only by the account
 that created it, so a preview of it is meaningless to anyone who could see
@@ -64,73 +76,49 @@ its own metadata.
         {# of them.                                                          #}
         <div class="max-w-narrow mx-auto">
             {% include "trips/partials/_trip_header.html" %}
+            {% include "trips/partials/_trip_actions.html" %}
 
-            {% include "trips/partials/_trip_notes.html" %}
-            <div class="mt-3">
-                {% include "trips/partials/_trip_details_card.html" %}
-            </div>
+            {% if trip.has_happened %}
+                {% include "trips/partials/_trip_page_notes_cards.html" %}
+                <div class="mt-3">
+                    {% include "trips/partials/_trip_details_card.html" with recap=True %}
+                </div>
+                {% include "trips/partials/_trip_notes.html" %}
+            {% else %}
+                {% include "trips/partials/_trip_notes.html" %}
+                {% include "trips/partials/_trip_page_notes_cards.html" %}
+                <div class="mt-3">
+                    {% include "trips/partials/_trip_details_card.html" %}
+                </div>
+            {% endif %}
 
             {% include "trips/partials/_trip_basemaps.html" %}
             {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
 
             {# SNOW-848: the saved state, and the way out of it. NOT rendered   #}
             {# for the organiser: their trip is on their agenda by authorship,  #}
-            {# they cannot remove themselves from it, and their exit is the     #}
-            {# Delete disclosure below — which says out loud that it removes    #}
-            {# the trip for everyone.                                           #}
+            {# they cannot remove themselves from it, and their exit is Delete  #}
+            {# in the "…" menu, which says it removes the trip for everyone.    #}
             {% if not is_organiser %}
                 {% include "trips/partials/_trip_save.html" %}
-            {% endif %}
-
-            {% if is_organiser %}
-                {% comment %}
-                The organiser's controls, below the trip rather than above
-                it: the page's job is to say what the plan is, and the
-                machinery for changing it is secondary to reading it. Both
-                are disclosures so neither competes with the summary.
-                {% endcomment %}
-                <div
-                    class="mt-8 flex flex-col gap-4"
-                    data-testid="trip-organiser-controls"
-                    {# The URL templates, handed to the page rather than spelled #}
-                    {# out in JS: static/js/trip_share.js must not know how this #}
-                    {# project spells its URLs. The same __UUID__ trick the      #}
-                    {# routes panel's rename control uses.                       #}
-                    data-trip-share-url="{{ share_url_template }}"
-                    data-trip-share-revoke-url="{{ share_revoke_url_template }}"
-                >
-                    {% card padding="p-4" %}
-                    {% include "trips/partials/_trip_share_controls.html" with trip=trip %}
-                    {% endcard %}
-                    <details class="rounded-card border border-border bg-card p-4">
-                        <summary class="cursor-pointer text-sm font-medium text-text-1">
-                            {% trans "Edit this trip" %}
-                        </summary>
-                        <div class="mt-4">
-                            {% include "trips/partials/_trip_form.html" with form=edit_form trip_uuid=trip.uuid %}
-                        </div>
-                    </details>
-                    <details class="rounded-card border border-border bg-card p-4">
-                        <summary class="cursor-pointer text-sm font-medium text-status-error-text">
-                            {% trans "Delete this trip" %}
-                        </summary>
-                        <div class="mt-4">
-                            {% include "trips/partials/_trip_delete_confirm.html" with trip=trip %}
-                        </div>
-                    </details>
-                </div>
             {% endif %}
         </div>
     </main>
 {% endblock content %}
 
 {% block extra_js %}
-    {# htmx, OUTSIDE the is_organiser branch: "Remove from my trips" is    #}
-    {# every saver's, and the edit and delete forms are the organiser's.   #}
-    {# base.html does not ship htmx — each page that posts a fragment      #}
-    {# loads it itself — and this page not loading it was SNOW-834: every  #}
-    {# one of those controls rendered its hx-post and nothing read it.     #}
+    {# htmx for everyone on the trip: "Remove from my trips" is every     #}
+    {# saver's, and the notes, upload, edit and delete forms are the       #}
+    {# organiser's. base.html does not ship htmx — each page that posts a  #}
+    {# fragment loads it itself — and this page not loading it was         #}
+    {# SNOW-834: every one of those controls rendered its hx-post and      #}
+    {# nothing read it.                                                    #}
     <script defer src="{% static 'js/htmx.min.js' %}"></script>
+    {# SNOW-1570: the action row's "…" menu, and the page's own module:    #}
+    {# Rename opening Edit in place, and the status line's refusals. It    #}
+    {# reads window.pwaStrings, which _trip_map.html loads above.          #}
+    <script defer src="{% static 'js/overflow_menu.js' %}"></script>
+    <script defer src="{% static 'js/trip_page.js' %}"></script>
     {% if is_organiser %}
         {# The native-share/clipboard helper, loaded BEFORE trip_share.js —  #}
         {# deferred scripts run in document order, so window.pwaShare exists #}
@@ -138,7 +126,7 @@ its own metadata.
         <script defer src="{% static 'js/i18n_strings.js' %}"></script>
         <script defer src="{% static 'js/share.js' %}"></script>
         <script defer src="{% static 'js/trip_share.js' %}"></script>
-        {# The meeting picker, for the edit form in the panel below. Only  #}
+        {# The meeting picker, for the edit form in the details card. Only #}
         {# the module itself: MapLibre and trip_map.js (whose frozen core  #}
         {# the picker reuses) are already loaded by _trip_map.html higher  #}
         {# up this same document, and a second <script> for either would   #}

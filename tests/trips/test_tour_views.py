@@ -292,12 +292,21 @@ class TestPlanFromATour:
         assert f'name="tour" value="{tour.uuid}"' in body
         assert 'name="route"' not in body
 
-    def test_a_plan_or_a_strangers_tour_is_404(self, client: Client) -> None:
+    def test_a_strangers_tour_is_404(self, client: Client) -> None:
         plan = TripFactory.create()
         tour = TripFactory.create(tour=True)
         client.force_login(plan.created_by)
-        assert client.get(f"{reverse('trips:new')}?trip={plan.uuid}").status_code == 404
         assert client.get(f"{reverse('trips:new')}?trip={tour.uuid}").status_code == 404
+
+    def test_a_plan_may_be_planned_again(self, client: Client) -> None:
+        """SNOW-1570: Plan again is on a plan's page too."""
+        plan = TripFactory.create(name="Dawn patrol")
+        client.force_login(plan.created_by)
+
+        response = client.get(f"{reverse('trips:new')}?trip={plan.uuid}")
+
+        assert response.status_code == 200
+        assert f'name="tour" value="{plan.uuid}"' in response.content.decode()
 
     def test_create_makes_a_time_free_plan(self, client: Client) -> None:
         tour = TripFactory.create(tour=True, name="Pigne")

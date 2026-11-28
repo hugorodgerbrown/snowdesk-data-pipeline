@@ -4333,6 +4333,9 @@
    * with nowhere else to live; a trip has a durable page of its own, and
    * the banner this reveals is a link straight back to it.
    *
+   * With ``&observe=1`` (SNOW-1570, the trip page's Add observation) the
+   * trip opens with its panel and the panel's Add observation starts.
+   *
    * Silent in every case it cannot satisfy, exactly as the favourite and
    * route-share deep links are. A revoked or expired token answers 404
    * and a trip the viewer is not on answers 403 or 404 — none of which
@@ -4359,6 +4362,26 @@
     // not leave one behind to be re-honoured on the next refetch.
     const query = core.strip(location.search);
     history.replaceState(null, '', location.pathname + query + location.hash);
+
+    // SNOW-1570: the trip page's Add observation. The trip opens with its
+    // panel, as a Trips row in Saved opens it (window.pwaTripOpener), and
+    // the panel starts its Add observation, as trips_panel.js's
+    // handleObserve does.
+    // With no opener, or one that could not draw the trip, it falls
+    // through to the plain arrival below.
+    if (link.observe && window.pwaTripOpener) {
+      let drawn = false;
+      try {
+        drawn = await window.pwaTripOpener.open(link.value);
+      } catch (err) {
+        drawn = false;
+      }
+      if (drawn) {
+        const rail = window.pwaRouteRail;
+        if (rail && typeof rail.addObservation === 'function') rail.addObservation();
+        return;
+      }
+    }
 
     const url = core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES);
     if (!url) return;
@@ -11897,16 +11920,8 @@
       },
     });
 
-    // SNOW-828: and a ``/?trip=`` / ``/?trip_share=`` one. Declared at IIFE
-    // level beside installTripRouteLayers rather than up here, because
-    // unlike its route-share sibling it reaches no popup machinery — but
-    // invoked from the same place and for the same reason: inside ``load``
-    // the style is ready to take the source it adds. NOT awaited, since it
-    // fetches and nothing below may wait on a network round trip.
-    openTripDeepLink();
-
     // Hugo, 2026-11-25: a Trips row in Saved opens the trip ON THE MAP
-    // (static/js/trips_panel.js), drawn and framed as the arrival above
+    // (static/js/trips_panel.js), drawn and framed as the arrival below
     // draws it, with its panel open, and with no page load. The address bar is left alone, as an arrival leaves it once
     // stripped and as a route opened from Saved leaves it: a trip on the
     // map is transient. Published here, with the arrival, because the
@@ -11925,6 +11940,16 @@
         return showTripRoute(url, { openPanel: activateTripRoute });
       },
     });
+
+    // SNOW-828: and a ``/?trip=`` / ``/?trip_share=`` one. Declared at IIFE
+    // level beside installTripRouteLayers rather than up here, because
+    // unlike its route-share sibling it reaches no popup machinery — but
+    // invoked from the same place and for the same reason: inside ``load``
+    // the style is ready to take the source it adds. NOT awaited, since it
+    // fetches and nothing below may wait on a network round trip. After
+    // window.pwaTripOpener is published, which an ``&observe=1`` arrival
+    // opens the trip through (SNOW-1570).
+    openTripDeepLink();
 
     // Double-click zooms to the region — a single click only selects it —
     // and prevents the default map double-click zoom so we control the target.

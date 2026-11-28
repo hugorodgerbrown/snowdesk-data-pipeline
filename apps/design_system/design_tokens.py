@@ -134,10 +134,14 @@ from apps.design_system._component_fixtures import (
     TOAST_BANNER_VARIANTS,
     TOAST_VARIANTS,
     TODAY_CARD_VARIANTS,
+    TRIP_ACTIONS_VARIANTS,
     TRIP_ADD_TO_VARIANTS,
+    TRIP_NOTES_PAGE_FORM_VARIANTS,
     TRIP_NOTES_SHEET_VARIANTS,
     TRIP_OBSERVATION_ROW_VARIANTS,
+    TRIP_PAGE_NOTES_CARDS_VARIANTS,
     TRIP_PANEL_ROWS_VARIANTS,
+    TRIP_RECAP_CARD_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
     TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
@@ -2638,14 +2642,13 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The installed phone app's Saved → Trips (SNOW-1479): the "
             "reader's trips Coming up, soonest first, then Earlier, most "
             "recent first (SNOW-1568), on the shared UGC row. The name opens "
-            "the trip on the map. Every row leads with Add observation, for "
-            "anyone on the trip: the organiser's \u2026 menu follows it with "
-            "Add (or Edit) trip notes and Upload GPX on any day, a recorded "
-            "trip's Save to my routes (or Route saved), then a tour's Plan a "
-            "trip, Share, a tour's Edit route, Rename and Delete; a "
-            "participant's tour is a \u2026 of Add observation and Plan a "
-            "trip, and a participant's plan a bare Add observation icon "
-            "(interaction principle 5)."
+            "the trip's page (SNOW-1570). Every row's \u2026 menu leads "
+            "with View on the map and Add observation, for anyone on the "
+            "trip: the organiser's follows them with Add (or Edit) trip "
+            "notes and Upload GPX on any day, a recorded trip's Save to my "
+            "routes (or Route saved), then a tour's Plan a trip, Share, a "
+            "tour's Edit route, Rename and Delete; a participant's tour adds "
+            "Plan a trip (interaction principle 5)."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
@@ -2724,6 +2727,63 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_observation_row.html",
         variants=TRIP_OBSERVATION_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-actions",
+        label="Trip page action row",
+        description=(
+            "Under a trip's title on its own page (SNOW-1570), on any day: "
+            "the organiser's Add trip notes (Edit trip notes once there are "
+            "some), Add observation and Upload GPX, then Share and a "
+            "\u2026 menu of Rename, Plan again, Save to my routes (a "
+            "recorded trip) and Delete, last. A participant has Add "
+            "observation and a \u2026 holding Plan again. The status line "
+            "under it says how an action went."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_actions.html",
+        variants=TRIP_ACTIONS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-notes-page-form",
+        label="Trip page notes form",
+        description=(
+            "The Notes box the action row's Add trip notes opens under it "
+            "(SNOW-1570). Save saves the notes and reloads the page, since "
+            "notes make a plan a trip; Cancel goes back to the page."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_notes_page_form.html",
+        variants=TRIP_NOTES_PAGE_FORM_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-page-notes-cards",
+        label="Trip notes and observations cards",
+        description=(
+            "What a trip that happened leads with on its page (SNOW-1570): "
+            "its trip notes and the observations filed for it, side by side "
+            "on a wide screen. A card with nothing in it is left out."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_page_notes_cards.html",
+        variants=TRIP_PAGE_NOTES_CARDS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-recap-card",
+        label="Trip recap",
+        description=(
+            "A trip that happened, recalled in the details card (SNOW-1570): "
+            "Met at, Conditions that day (the danger level and the forecast) "
+            "and Planned (the plan's estimate). A cell with nothing to say "
+            "is left out, never dashed."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_recap_card.html",
+        variants=TRIP_RECAP_CARD_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

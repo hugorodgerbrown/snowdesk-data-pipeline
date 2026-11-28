@@ -18,12 +18,13 @@
  *     ``__UUID__`` in it, and the row's own uuid attribute;
  *   - a Delete that swapped its row out re-reads the list, whose empty state
  *     only a fresh response carries;
- *   - a plain click on a row's name opens the trip ON THE MAP through
- *     window.pwaTripOpener with the link's uuid, closes the sheet and does
- *     not navigate; a modified click, or no opener, is the link's own; a
- *     trip that cannot be read says so;
- *   - a row's Add observation (a menu item, or a participant's plan's bare
- *     icon) closes the sheet, opens the trip on the map with its panel and
+ *   - a row's name is a plain link to the trip's page, which this module
+ *     leaves alone (SNOW-1570);
+ *   - a plain click on a row's View on the map opens the trip ON THE MAP
+ *     through window.pwaTripOpener with the item's uuid, closes the sheet
+ *     and does not navigate; a modified click, or no opener, is the link's
+ *     own; a trip that cannot be read says so (SNOW-1570);
+ *   - a row's Add observation (a menu item) closes the sheet, opens the trip on the map with its panel and
  *     starts the panel's Add observation (window.pwaRouteRail
  *     .addObservation); a trip that cannot be read says so and starts
  *     nothing (Hugo, 2026-11-26);
@@ -214,10 +215,36 @@ describe("an organiser's Share", () => {
   });
 });
 
-describe("a row's name opens the trip on the map", () => {
+describe("a row's name opens the trip's page (SNOW-1570)", () => {
+  afterEach(() => {
+    delete window.pwaTripOpener;
+  });
+
+  it('is left to the link, even with an opener', () => {
+    const open = vi.fn(() => Promise.resolve(true));
+    window.pwaTripOpener = { open };
+    window.pwaTripsSheet.open();
+    rows().innerHTML = `<a href="/trips/${UUID}/" data-row-label>Mont Fort</a>`;
+    let taken = null;
+    document.addEventListener('click', (e) => {
+      taken = e.defaultPrevented;
+      e.preventDefault();
+    }, { once: true });
+
+    rows().querySelector('a[data-row-label]').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+    );
+
+    expect(taken).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+    expect(window.pwaTripsSheet.isOpen()).toBe(true);
+  });
+});
+
+describe("a row's View on the map opens the trip on the map (SNOW-1570)", () => {
   const rowLink = () => {
-    rows().innerHTML = `<a href="/map/?trip=${UUID}" data-row-label>Mont Fort</a>`;
-    return rows().querySelector('a[data-row-label]');
+    rows().innerHTML = `<ul role="menu"><li role="none"><a role="menuitem" href="/map/?trip=${UUID}" data-trip-panel-view="${UUID}">View on the map</a></li></ul>`;
+    return rows().querySelector('a[data-trip-panel-view]');
   };
   // Whether the module took the click, read once it has bubbled past the
   // sheet; the default is then stopped, because jsdom cannot navigate.
@@ -236,7 +263,7 @@ describe("a row's name opens the trip on the map", () => {
     delete window.pwaTripOpener;
   });
 
-  it("asks the map for the trip at the link's uuid, with no navigation", async () => {
+  it("asks the map for the trip at the item's uuid, with no navigation", async () => {
     const open = vi.fn(() => Promise.resolve(true));
     window.pwaTripOpener = { open };
     const toast = vi.spyOn(window.MapSheet, 'toast');
@@ -283,10 +310,8 @@ describe("a row's name opens the trip on the map", () => {
 });
 
 describe("a row's Add observation (Hugo, 2026-11-26)", () => {
-  const control = (kind) => {
-    rows().innerHTML = kind === 'icon'
-      ? `<button type="button" data-trip-panel-observe="${UUID}"></button>`
-      : `<ul role="menu"><li role="none"><button type="button" role="menuitem" data-trip-panel-observe="${UUID}">Add observation</button></li></ul>`;
+  const control = () => {
+    rows().innerHTML = `<ul role="menu"><li role="none"><button type="button" role="menuitem" data-trip-panel-observe="${UUID}">Add observation</button></li></ul>`;
     return rows().querySelector('[data-trip-panel-observe]');
   };
 
@@ -295,23 +320,20 @@ describe("a row's Add observation (Hugo, 2026-11-26)", () => {
     delete window.pwaRouteRail;
   });
 
-  it.each(['menu', 'icon'])(
-    "opens the trip on the map, then its panel's Add observation (%s)",
-    async (kind) => {
-      const open = vi.fn(() => Promise.resolve(true));
-      const addObservation = vi.fn(() => true);
-      window.pwaTripOpener = { open };
-      window.pwaRouteRail = { addObservation };
-      window.pwaTripsSheet.open();
+  it("opens the trip on the map, then its panel's Add observation", async () => {
+    const open = vi.fn(() => Promise.resolve(true));
+    const addObservation = vi.fn(() => true);
+    window.pwaTripOpener = { open };
+    window.pwaRouteRail = { addObservation };
+    window.pwaTripsSheet.open();
 
-      control(kind).click();
-      await settle();
+    control().click();
+    await settle();
 
-      expect(window.pwaTripsSheet.isOpen()).toBe(false);
-      expect(open).toHaveBeenCalledWith(UUID);
-      expect(addObservation).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(window.pwaTripsSheet.isOpen()).toBe(false);
+    expect(open).toHaveBeenCalledWith(UUID);
+    expect(addObservation).toHaveBeenCalledTimes(1);
+  });
 
   it('says so, and starts nothing, when the trip could not be read', async () => {
     const addObservation = vi.fn();
@@ -320,7 +342,7 @@ describe("a row's Add observation (Hugo, 2026-11-26)", () => {
     const toast = vi.spyOn(window.MapSheet, 'toast');
     window.pwaTripsSheet.open();
 
-    control('menu').click();
+    control().click();
     await settle();
 
     expect(addObservation).not.toHaveBeenCalled();

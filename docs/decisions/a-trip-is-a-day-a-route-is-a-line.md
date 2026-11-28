@@ -1,6 +1,6 @@
 ---
 name: a-trip-is-a-day-a-route-is-a-line
-description: Trip vs Route — skied_on_trip, attach_recording, trip_name, no time on a route; derived Trip.has_happened, recompute_has_happened, no Submit
+description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; the trip page as one home, planned_duration
 status: current
 last-reviewed: 2026-11-28
 ---
@@ -132,3 +132,44 @@ inputs keeps the two in step, and stores it only so lists can filter on
 it. Migration `trips.0009_trip_has_happened` derived the flag for every
 trip from the three inputs, so a trip closed by an empty Submit became a
 plan again, as intended; `0010` dropped `closed_at`.
+
+## The trip's page is the one home for a plan and a trip (SNOW-1570)
+
+**Everything about a plan or a trip is on its own page** (`trips:detail`,
+`trips/trip.html`), and every list that shows one opens it: Your trips'
+cards and rows, and a row's name in Saved › Trips. Under the title the
+action row holds the organiser's Add trip notes (Edit trip notes once there
+are some), Add observation and Upload GPX, then Share and a "…" with
+Rename, Plan again, Save to my routes (a recorded trip) and Delete. A
+participant has Add observation and a "…" with Plan again. Nothing is
+gated on the day.
+
+- **Every action reuses an endpoint.** Trip notes and Upload GPX post to
+  `trips:notes` and `trips:upload` with `?page=1`, which answers the
+  in-page notes form and then `HX-Redirect` back to the page, the
+  precedent of `trip_delete`'s `?panel=1`. Add observation is
+  `/map/?trip=<uuid>&observe=1`: the map opens the trip's panel and starts
+  its Add observation. Delete is `trips:delete` without `?panel=1`.
+- **Edit in place.** The details card's one `<details>` holds the edit
+  form; its Edit link and the menu's Rename (`static/js/trip_page.js`)
+  open it. The "Edit this trip" and "Delete this trip" boxes went.
+- **A plan reads as a plan, a trip as a trip.** A plan shows its note and
+  the details card, and its route line has no times. A trip leads with its
+  trip notes and observations, then a recap card: Met at, Conditions that
+  day and Planned.
+- **A plan keeps an estimate.** `Trip.planned_duration` and
+  `planned_moving` are copied from the source's recording when the plan is
+  made (`_planned_estimate`, before the times are stripped), shown as
+  "~4h30m, 3h00m moving". Not `duration`, because Upload GPX overwrites
+  that with the day's own recording (`replace_trip_line` never touches the
+  estimate). Migration `trips.0011_trip_planned_estimate` copied each
+  plan's `duration` into `planned_duration`; the moving time of an old plan
+  cannot be recovered, as its points are stored time-free.
+- **Plan again from a plan.** `trip_new`, `trip_create` and `create_trip`
+  accept any trip the reader is on, plan or trip.
+- **The share page does not change.** It includes the same header, details
+  card and map partials; every new behaviour is switched on by context only
+  `trip_detail` sets (`can_edit`, `plan_line`, `trip_estimate`).
+- **View on the map** leads every Saved › Trips row's "…" menu, since the
+  row's name now opens the page; it is the old name's arrival through
+  `window.pwaTripOpener`.

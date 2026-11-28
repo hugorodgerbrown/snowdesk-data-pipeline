@@ -17,7 +17,9 @@ trip_list (GET /trips/):
   the Share control on organised cards only, labelled for what the press
     will do;
   the card's own contents (SNOW-848) — the meeting point, the stat trio,
-    the note, and the past section's rows.
+    the note, and the past section's rows;
+  every card and row opens the trip's own page (SNOW-1570), a plan and a
+    trip, upcoming and past, and never the map.
 
 Every date assertion runs under a frozen clock. "A trip dated today is
 upcoming" is a claim about a boundary, and a suite that crossed midnight
@@ -255,6 +257,31 @@ class TestOrganisingIsNotLabelled:
         html = client.get(reverse("trips:list")).content.decode()
 
         assert html.index("Joined") < html.index("Organised")
+
+
+@freeze_time(_TODAY)
+@pytest.mark.django_db
+class TestEveryRowOpensTheTripsPage:
+    """SNOW-1570: Your trips leads to the one home for a plan and a trip."""
+
+    def test_every_card_and_row_links_to_trips_detail(self, client: Client) -> None:
+        reader = UserFactory.create()
+        trips = [
+            TripFactory.create(created_by=reader, date=datetime.date(2026, 3, 20)),
+            TripFactory.create(created_by=reader, date=datetime.date(2026, 3, 1)),
+            TripFactory.create(
+                created_by=reader, tour=True, date=datetime.date(2026, 3, 13)
+            ),
+        ]
+        joined = TripFactory.create(date=datetime.date(2026, 3, 21))
+        join_trip(reader, joined)
+        client.force_login(reader)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        for trip in [*trips, joined]:
+            assert f'href="{reverse("trips:detail", args=[trip.uuid])}"' in html
+            assert f"?trip={trip.uuid}" not in html
 
 
 @freeze_time(_TODAY)

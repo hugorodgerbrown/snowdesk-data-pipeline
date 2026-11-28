@@ -29,10 +29,16 @@ The trip's actions: the route Feature's ``urls`` carry notes and upload
   not for a link-holder; the Trips row leads with Add observation, then
   the organiser's Add trip notes and Upload GPX, in the plan's order and
   the tour's; a participant's tour is a "…" of Add observation and Plan a
-  trip, and a participant's plan a bare Add observation icon.
+  trip, and a participant's plan a "…" of View on the map and Add
+  observation (SNOW-1570), every menu led by View on the map.
 
 The trip panel: a tour's and a plan's Feature list each observation filed
   for it, with its notes.
+
+Page mode, ``?page=1`` (SNOW-1570), from the trip's own page: trip_notes's
+  GET answers the in-page form and its POST HX-Redirect to the page;
+  trip_upload's POST answers HX-Redirect to the page; both are 403 for a
+  participant and 400 without HTMX.
 """
 
 from __future__ import annotations
@@ -396,6 +402,7 @@ class TestTheTripsActions:
         html = self._rows(client)
 
         assert _menu_labels(html) == [
+            "View on the map",
             "Add observation",
             "Add trip notes",
             "Upload GPX",
@@ -410,6 +417,7 @@ class TestTheTripsActions:
         client.force_login(tour.created_by)
 
         assert _menu_labels(self._rows(client)) == [
+            "View on the map",
             "Add observation",
             "Edit trip notes",
             "Upload GPX",
@@ -429,11 +437,16 @@ class TestTheTripsActions:
 
         html = self._rows(client)
 
-        assert _menu_labels(html) == ["Add observation", "Plan a trip"]
+        assert _menu_labels(html) == [
+            "View on the map",
+            "Add observation",
+            "Plan a trip",
+        ]
         assert "data-overflow-trigger" in html
         assert "data-row-rename" not in html
 
-    def test_a_participants_plan_is_a_bare_icon(self, client: Client) -> None:
+    def test_a_participants_plan_is_a_menu_of_two(self, client: Client) -> None:
+        """SNOW-1570: View on the map joined Add observation, so a "…"."""
         plan = _plan(days=30)
         joiner = UserFactory.create()
         join_trip(joiner, plan)
@@ -441,8 +454,8 @@ class TestTheTripsActions:
 
         html = self._rows(client)
 
-        assert _menu_labels(html) == []
-        assert "data-overflow-trigger" not in html
+        assert _menu_labels(html) == ["View on the map", "Add observation"]
+        assert "data-overflow-trigger" in html
         assert f'data-trip-panel-observe="{plan.uuid}"' in html
         assert "Add trip notes" not in html
 
@@ -575,3 +588,89 @@ class TestNoDateGateOnAPastPlan:
 
         plan.refresh_from_db()
         assert plan.has_happened
+
+
+def _page(url: str) -> str:
+    """Return an endpoint's page-mode URL (SNOW-1570)."""
+    return f"{url}?page=1"
+
+
+class TestPageMode:
+    """SNOW-1570: Trip notes and Upload GPX from the trip's own page."""
+
+    def test_notes_get_answers_the_in_page_form(self, client: Client) -> None:
+        plan = _plan(notes="")
+        client.force_login(plan.created_by)
+
+        response = client.get(_page(_notes_url(plan)), **_HTMX)
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert 'data-testid="trip-notes-page-form"' in html
+        assert f'hx-post="{_notes_url(plan)}?page=1"' in html
+        # The sheet's observations and GPX rows are the map's, not the page's.
+        assert "data-trip-notes-body" not in html
+        assert reverse("trips:detail", args=[plan.uuid]) in html
+
+    def test_notes_post_redirects_to_the_page(self, client: Client) -> None:
+        plan = _plan()
+        client.force_login(plan.created_by)
+
+        response = client.post(
+            _page(_notes_url(plan)), {"notes": "Wind crust above 3,000 m."}, **_HTMX
+        )
+
+        assert response.status_code == 200
+        assert response["HX-Redirect"] == reverse("trips:detail", args=[plan.uuid])
+        assert "HX-Trigger" not in response
+        plan.refresh_from_db()
+        assert plan.notes == "Wind crust above 3,000 m."
+        assert plan.has_happened is True
+
+    def test_upload_redirects_to_the_page(self, client: Client) -> None:
+        plan = _plan()
+        client.force_login(plan.created_by)
+
+        with patch(_WALK):
+            response = client.post(
+                _page(_upload_url(plan)),
+                {"file": _upload("single_track.gpx")},
+                **_HTMX,
+            )
+
+        assert response.status_code == 200
+        assert response["HX-Redirect"] == reverse("trips:detail", args=[plan.uuid])
+
+    @pytest.mark.parametrize("method", ["get", "post"])
+    def test_notes_are_403_for_a_participant(self, client: Client, method: str) -> None:
+        plan = _plan()
+        joiner = UserFactory.create()
+        join_trip(joiner, plan)
+        client.force_login(joiner)
+        response = getattr(client, method)(_page(_notes_url(plan)), **_HTMX)
+        assert response.status_code == 403
+
+    def test_upload_is_403_for_a_participant(self, client: Client) -> None:
+        plan = _plan()
+        joiner = UserFactory.create()
+        join_trip(joiner, plan)
+        client.force_login(joiner)
+        response = client.post(
+            _page(_upload_url(plan)), {"file": _upload("single_track.gpx")}, **_HTMX
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.parametrize("method", ["get", "post"])
+    def test_notes_are_400_without_htmx(self, client: Client, method: str) -> None:
+        plan = _plan()
+        client.force_login(plan.created_by)
+        response = getattr(client, method)(_page(_notes_url(plan)))
+        assert response.status_code == 400
+
+    def test_upload_is_400_without_htmx(self, client: Client) -> None:
+        plan = _plan()
+        client.force_login(plan.created_by)
+        response = client.post(
+            _page(_upload_url(plan)), {"file": _upload("single_track.gpx")}
+        )
+        assert response.status_code == 400

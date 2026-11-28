@@ -431,3 +431,74 @@ describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
     expect(rail.last().feature.properties.name).toBe('Fast B');
   });
 });
+
+describe('an Add observation arrival, ?trip=<uuid>&observe=1 (SNOW-1570)', () => {
+  // The trip page's Add observation. Booted again, last, with the
+  // parameter on the address bar, as the page's link arrives.
+  const OBSERVED = '3f0c9e2a-8d7b-4c1e-9a65-2b4d6e8f0a13';
+
+  it("opens the trip's panel, starts its Add observation and strips both", async () => {
+    const addObservation = vi.fn(() => true);
+    window.pwaRouteRail.addObservation = addObservation;
+    rail.reset();
+    history.replaceState(null, '', `/map/?trip=${OBSERVED}&observe=1&keep=1`);
+
+    mapStub = stubMapLibre();
+    // The style lists what was added, which the panel's open reads.
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(fetch).toHaveBeenCalledWith(`/trips/${OBSERVED}/route.geojson`, { credentials: 'same-origin' });
+    // The panel a tap on the line opens, then its Add observation.
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(addObservation).toHaveBeenCalledTimes(1);
+    expect(location.search).toBe('?keep=1');
+  });
+});
+
+describe('an Add observation arrival the opener cannot draw (SNOW-1570)', () => {
+  // The opener's read fails, so the arrival falls through to the plain
+  // ?trip= arrival, as if observe=1 had not been there.
+  const FALLBACK = '9a1d4c7e-2b3f-4e5a-8c6d-7f0e1a2b3c4d';
+
+  it('draws the trip as a plain arrival, and starts no Add observation', async () => {
+    const addObservation = vi.fn(() => true);
+    window.pwaRouteRail.addObservation = addObservation;
+    rail.reset();
+    history.replaceState(null, '', `/map/?trip=${FALLBACK}&observe=1`);
+    // The first read of this trip is refused; every other read answers.
+    let refused = false;
+    const answer = fetch.getMockImplementation();
+    fetch.mockImplementation((url) => {
+      if (!refused && String(url).includes(FALLBACK)) {
+        refused = true;
+        return Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
+      }
+      return answer(url);
+    });
+
+    mapStub = stubMapLibre();
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const calls = fetch.mock.calls.filter(([url]) => String(url).includes(FALLBACK));
+    // Once by the opener, refused, then once by the plain arrival.
+    expect(calls).toHaveLength(2);
+    expect(sources.get('trip-route').data.features[0].properties.name).toBe('Saturday tour');
+    expect(addObservation).not.toHaveBeenCalled();
+    expect(rail.last()).toBeNull();
+    expect(location.search).toBe('');
+  });
+});

@@ -33,8 +33,12 @@ create_tour (SNOW-1562):
     and never by the file (SNOW-1568).
 
 create_trip from a tour (SNOW-1562): the plan's line is time-free and it
-  carries no recording; a participant may plan from it; a stranger or a
-  plan is not found.
+  carries no recording; a participant may plan from it; a stranger is not
+  found. SNOW-1570: a plan may be planned again, keeping its estimate.
+
+The plan's estimate (SNOW-1570): a timed source gives planned_duration and
+  planned_moving from its recording, an untimed one its duration alone;
+  replace_trip_line never touches either.
 
 attach_recording / attach_pending_recording (SNOW-1568):
   copies the recording, keeps the target's name and date, deletes the
@@ -143,6 +147,24 @@ class TestCreateTripSnapshot:
         assert trip.points == [point[:3] for point in route.points]
         assert trip.duration == route.duration == datetime.timedelta(hours=2)
         assert trip.track_render == route.track_render
+
+    def test_a_timed_route_gives_the_plan_its_estimate(self) -> None:
+        """SNOW-1570: the recording's total and moving time."""
+        route = RouteFactory.create(timed=True)
+        trip = create_trip(
+            route.user, route_uuid=route.uuid, date=_DATE, start_time=_TIME
+        )
+        assert trip.planned_duration == datetime.timedelta(hours=2)
+        assert trip.planned_moving == datetime.timedelta(hours=1, minutes=40)
+
+    def test_an_untimed_route_gives_no_estimate(self) -> None:
+        """SNOW-1570: nothing recorded, nothing estimated."""
+        route = RouteFactory.create()
+        trip = create_trip(
+            route.user, route_uuid=route.uuid, date=_DATE, start_time=_TIME
+        )
+        assert trip.planned_duration == route.duration
+        assert trip.planned_moving is None
 
     def test_a_null_ascent_is_copied_as_null_never_zero(self) -> None:
         """Unknown and flat are different facts, and only one is zero."""
@@ -859,18 +881,37 @@ class TestPlanFromATour:
         plan = create_trip(joiner, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME)
         assert plan.created_by == joiner
 
-    def test_a_stranger_or_a_plan_is_not_found(self) -> None:
-        """Only a tour the user is on."""
+    def test_a_stranger_is_not_found(self) -> None:
+        """Only a trip the user is on."""
         tour = TripFactory.create(tour=True)
         with pytest.raises(Trip.DoesNotExist):
             create_trip(
                 UserFactory.create(), tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
             )
-        plan = TripFactory.create()
-        with pytest.raises(Trip.DoesNotExist):
-            create_trip(
-                plan.created_by, tour_uuid=plan.uuid, date=_DATE, start_time=_TIME
-            )
+
+    def test_a_plan_may_be_planned_again(self) -> None:
+        """SNOW-1570: Plan again is on a plan's page too."""
+        source = TripFactory.create(
+            name="Dawn patrol",
+            planned_duration=datetime.timedelta(hours=4, minutes=30),
+            planned_moving=datetime.timedelta(hours=3),
+        )
+        plan = create_trip(
+            source.created_by, tour_uuid=source.uuid, date=_DATE, start_time=_TIME
+        )
+        assert plan.route_name == "Dawn patrol"
+        assert plan.has_happened is False
+        assert plan.planned_duration == datetime.timedelta(hours=4, minutes=30)
+        assert plan.planned_moving == datetime.timedelta(hours=3)
+
+    def test_the_plan_copies_the_recordings_estimate(self) -> None:
+        """SNOW-1570: total and moving time, read before the times go."""
+        tour = TripFactory.create(tour=True)
+        plan = create_trip(
+            tour.created_by, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
+        )
+        assert plan.planned_duration == datetime.timedelta(hours=2)
+        assert plan.planned_moving == datetime.timedelta(hours=1, minutes=40)
 
 
 @pytest.mark.django_db
@@ -1026,6 +1067,24 @@ class TestReplaceTripLine:
         assert trip.track_render is not None
         walk.enqueue.assert_called_once_with(trip.pk)
         lifts.assert_called_once_with(trip)
+
+    def test_the_plans_estimate_is_left_alone(self) -> None:
+        """SNOW-1570: Upload GPX rewrites ``duration``, never the estimate."""
+        plan = TripFactory.create(
+            planned_duration=datetime.timedelta(hours=4, minutes=30),
+            planned_moving=datetime.timedelta(hours=3),
+        )
+        parsed = parse_gpx(_timed_gpx(start="2026-03-14T08:00:00Z"))
+
+        with (
+            patch(_SLOPE_WORKER),
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds"),
+        ):
+            trip = replace_trip_line(plan, parsed)
+
+        assert trip.duration == datetime.timedelta(hours=1)
+        assert trip.planned_duration == datetime.timedelta(hours=4, minutes=30)
+        assert trip.planned_moving == datetime.timedelta(hours=3)
 
     def test_a_timed_file_makes_a_future_plan_a_trip(self) -> None:
         """A recording has happened: the plan is now a trip (Hugo; SNOW-1569)."""

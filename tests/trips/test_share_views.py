@@ -47,6 +47,7 @@ from waffle.testutils import override_flag
 from apps.locations.models import Location
 from apps.public.sitemaps import SITEMAP_FILES
 from apps.trips.models import Trip
+from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share, revoke_trip_share
 from tests.factories import LocationFactory, TripFactory, UserFactory
 
@@ -279,28 +280,61 @@ class TestOrganiserShareControls:
     """The organiser's own page carries the Share pair."""
 
     def test_the_controls_are_on_the_object_page(self, client: Client) -> None:
-        """Show controls, don't hide them: Share is always rendered."""
+        """SNOW-1570: Share is the action row's compact primary button."""
         trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert 'data-testid="trip-share-controls"' in html
+        assert 'data-testid="trip-share-action"' in html
         assert f'data-trip-share="{trip.uuid}"' in html
 
-    def test_revoke_is_disabled_until_a_link_exists(self, client: Client) -> None:
-        """Disabled rather than absent — a vanishing control reads as a bug."""
+    def test_stop_sharing_shows_while_a_link_is_live(self, client: Client) -> None:
+        """SNOW-1570: a ghost button beside the "Shared trip" line."""
         trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert "disabled" in html
+        assert 'data-trip-share-revoke="' not in html
 
         mint_trip_share(trip.created_by, trip.uuid)
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert 'data-trip-share-revoke="' in html
+        assert f'data-trip-share-revoke="{trip.uuid}"' in html
+        assert html.index('data-testid="trip-share-note"') < html.index(
+            'data-testid="trip-share-revoke"'
+        )
+
+    def test_the_organiser_is_told_share_rotates_a_live_link(
+        self, client: Client
+    ) -> None:
+        """SNOW-1570: only while a link is live, and only on their page."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+        rotates = 'data-testid="trip-share-rotates"'
+
+        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+        assert rotates not in html
+
+        mint_trip_share(trip.created_by, trip.uuid)
+        trip.refresh_from_db()
+        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+        assert rotates in html
+        assert "the one already sent stops working" in html
+
+        joiner = UserFactory.create()
+        join_trip(joiner, trip)
+        client.force_login(joiner)
+        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+        assert rotates not in html
+
+        client.logout()
+        html = client.get(
+            reverse("trips:share_page", args=[trip.share_token])
+        ).content.decode()
+        assert 'data-testid="trip-share-note"' in html
+        assert rotates not in html
 
 
 @freeze_time(_NOW)

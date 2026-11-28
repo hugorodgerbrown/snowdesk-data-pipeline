@@ -66,6 +66,11 @@ Context:
                   ``?trip_share=<token>`` on the share page. Built by
                   apps.trips.views._map_deep_link; both surfaces include
                   this partial, so the control ships to both from here.
+    plan_line   : bool — SNOW-1570, set by the trip's own page alone: the
+                  trip is a plan, so its route line shows no times.
+    trip_estimate : str — with ``plan_line``, the plan's estimate,
+                  "~4h30m, 3h00m moving", shown as plain text; "" for
+                  none. The share page sets neither and is unchanged.
 {% endcomment %}
 {% include "includes/_route_profile_strings.html" %}
 {# The payload. A <script type="application/json"> rather than an inline JS #}
@@ -138,7 +143,16 @@ Context:
             {{ trip.route_name }}
         </h2>
         <p class="mt-1 font-mono text-meta text-text-2" data-testid="trip-figures">
-            {% include "includes/_route_meta_line.html" with distance_km=trip.distance_km ascent_m=climb.ascent_m descent_m=climb.descent_m duration_hm=trip.duration_hm only %}
+            {% if plan_line %}
+                {# SNOW-1570: a plan's line has no times; its estimate, #}
+                {# copied from the recording it came from, is plain text. #}
+                {% include "includes/_route_meta_line.html" with distance_km=trip.distance_km ascent_m=climb.ascent_m descent_m=climb.descent_m duration_hm=None only %}
+                {% if trip_estimate %}
+                    <span data-testid="trip-estimate">· {{ trip_estimate }}</span>
+                {% endif %}
+            {% else %}
+                {% include "includes/_route_meta_line.html" with distance_km=trip.distance_km ascent_m=climb.ascent_m descent_m=climb.descent_m duration_hm=trip.duration_hm only %}
+            {% endif %}
         </p>
     {% endwith %}
     <div

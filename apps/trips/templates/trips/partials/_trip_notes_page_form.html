@@ -1,0 +1,48 @@
+{% load i18n components %}
+{% comment %}
+trips/partials/_trip_notes_page_form.html — the trip notes form on a trip's
+own page (SNOW-1570).
+
+What trips:notes answers to a GET with ``?page=1``: the action row's Add
+trip notes (Edit trip notes once there are some) swaps it into
+#trip-page-notes-form, under the row. The Notes box alone: the page's own
+Add observation and Upload GPX sit in the row above it, so the map sheet's
+observations list and GPX row (trips/partials/_trip_notes_sheet.html) are
+not repeated here.
+
+Save posts to trips:notes with ``?page=1``, which saves the notes like any
+other field and answers HX-Redirect back to the page: notes make a plan a
+trip (SNOW-1569), which changes the page's whole layout. Cancel is a link
+back to the page, which closes the form and keeps nothing typed.
+
+Context:
+    trip             : Trip — the organiser's, a plan or a trip, any day.
+    notes_max_length : int — the Notes box's limit.
+{% endcomment %}
+{% card padding="p-4.5" extra="mt-3" %}
+<form
+    hx-post="{% url 'trips:notes' trip.uuid %}?page=1"
+    hx-swap="none"
+    class="grid gap-3"
+    data-testid="trip-notes-page-form"
+>
+    {% csrf_token %}
+    {% trans "Trip notes" as notes_label %}
+    {% include "includes/_eyebrow.html" with text=notes_label tag="label" only %}
+    <textarea
+        name="notes"
+        rows="4"
+        maxlength="{{ notes_max_length }}"
+        aria-label="{{ notes_label }}"
+        placeholder="{% trans 'How did the day go?' %}"
+        class="{% input_classes %}"
+    >{{ trip.notes }}</textarea>
+    <div class="flex justify-end gap-2">
+        {% trans "Cancel" as cancel_label %}
+        {% url 'trips:detail' trip.uuid as trip_page_url %}
+        {% include "includes/_button.html" with label=cancel_label href=trip_page_url variant="ghost" size="compact" only %}
+        {% trans "Save" as save_label %}
+        {% include "includes/_button.html" with label=save_label size="compact" only %}
+    </div>
+</form>
+{% endcard %}

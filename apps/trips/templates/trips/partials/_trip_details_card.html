@@ -33,8 +33,29 @@ Why the route-sentence fallback (never the coordinate, SNOW-1214), the link
 and the "no place name" rule are the way they are:
 includes/_three_word_address.html says all three.
 
+EDIT IN PLACE (SNOW-1570), on the trip's own page and for its organiser
+alone (``can_edit``, which the share page never sets, so that page renders
+as before). One <details> holds the edit form
+(trips/partials/_trip_form.html, posting to trips:edit, which redirects
+back): its "Edit" summary sits at the card's top right, and while it is
+open the facts are hidden (``peer-open:hidden``) so the card is the form.
+The "…" menu's Rename opens the same <details> and focuses the name
+(static/js/trip_page.js). It replaced the page's "Edit this trip" box.
+
+THE RECAP (``recap``, SNOW-1570). Once a trip has happened its page shows
+trips/partials/_trip_recap_card.html's short facts in this card instead
+of the plan's: when and where the group met, the conditions that day and
+what was planned. The Edit in place is the same.
+
 Context:
     trip                  : Trip — the trip to describe.
+    can_edit              : bool — the organiser on the trip's own page;
+                            unset elsewhere. Adds Edit in place.
+    recap                 : bool — a trip that happened, on its own page:
+                            the recap's facts, not the plan's.
+    edit_form             : TripForm — for Edit in place (and the form's
+                            own context, ``_plan_context``'s keys).
+    trip_estimate         : str — the Planned cell of the recap.
     meeting_point_w3w     : str|None — the address WITHOUT its /// prefix.
     meeting_point_w3w_url : str|None — where that address links to.
     meeting_point_place   : dict — ``place`` and ``maps_url``, the fallback
@@ -50,44 +71,71 @@ Context:
                             from this trip's recorded line, for its owner
                             alone (SNOW-1568); "" for everyone else.
 {% endcomment %}
-{% card padding="p-0" extra="overflow-hidden" %}
-<dl class="grid grid-cols-2 gap-x-4.5 gap-y-4 p-4.5" data-testid="trip-summary">
-    <div>
-        {% trans "Day" as day_label %}
-        {% include "includes/_meta_cell.html" with text=day_label tag="dt" %}
-        <dd class="text-label font-medium" data-testid="trip-date">{{ trip.date|date:"D j M Y" }}</dd>
-    </div>
-    <div>
-        {% trans "Meeting at" as meeting_at_label %}
-        {% include "includes/_meta_cell.html" with text=meeting_at_label tag="dt" %}
-        <dd class="text-label font-medium" data-testid="trip-start-time">{{ trip.start_time|time:"H:i" }}</dd>
-    </div>
-    <div class="col-span-2">
-        {% trans "Meeting point" as meeting_point_label %}
-        {% include "includes/_meta_cell.html" with text=meeting_point_label tag="dt" %}
-        <dd>
-            {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_url=meeting_point_place.maps_url size_class="text-label" data_testid="trip-meeting-point" %}
-        </dd>
-    </div>
-</dl>
+{% if can_edit %}
+    {% firstof "relative overflow-hidden" as details_card_extra %}
+    {% firstof " peer-open:hidden" as facts_hidden_when_editing %}
+{% else %}
+    {% firstof "overflow-hidden" as details_card_extra %}
+{% endif %}
+{% card padding="p-0" extra=details_card_extra %}
+{% if can_edit %}
+    <details class="group peer" data-trip-edit data-testid="trip-edit">
+        <summary
+            class="absolute right-4.5 top-4.5 z-1 cursor-pointer select-none list-none text-summary font-medium text-accent hover:text-accent-hover [&::-webkit-details-marker]:hidden group-open:static group-open:flex group-open:justify-end group-open:px-4.5 group-open:pt-4.5"
+            data-testid="trip-edit-toggle"
+        >
+            <span class="group-open:hidden">{% trans "Edit" %}</span>
+            <span class="hidden group-open:inline">{% trans "Close" %}</span>
+        </summary>
+        <div class="px-4.5 pb-4.5 pt-2">
+            {% include "trips/partials/_trip_form.html" with form=edit_form trip_uuid=trip.uuid %}
+        </div>
+    </details>
+{% endif %}
+{% if recap %}
+    {% include "trips/partials/_trip_recap_card.html" %}
+{% else %}
+    <dl class="grid grid-cols-2 gap-x-4.5 gap-y-4 p-4.5{{ facts_hidden_when_editing }}" data-testid="trip-summary">
+        <div>
+            {% trans "Day" as day_label %}
+            {% include "includes/_meta_cell.html" with text=day_label tag="dt" %}
+            <dd class="text-label font-medium" data-testid="trip-date">{{ trip.date|date:"D j M Y" }}</dd>
+        </div>
+        <div>
+            {% trans "Meeting at" as meeting_at_label %}
+            {% include "includes/_meta_cell.html" with text=meeting_at_label tag="dt" %}
+            <dd class="text-label font-medium" data-testid="trip-start-time">{{ trip.start_time|time:"H:i" }}</dd>
+        </div>
+        <div class="col-span-2">
+            {% trans "Meeting point" as meeting_point_label %}
+            {% include "includes/_meta_cell.html" with text=meeting_point_label tag="dt" %}
+            <dd>
+                {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_url=meeting_point_place.maps_url size_class="text-label" data_testid="trip-meeting-point" %}
+            </dd>
+        </div>
+    </dl>
+{% endif %}
 {% if saved_route_url %}
     <a
         href="{{ saved_route_url }}"
-        class="flex items-center gap-2 border-t border-border px-4.5 py-3 text-label font-medium text-text-1 hover:text-text-2"
+        class="flex items-center gap-2 border-t border-border px-4.5 py-3 text-label font-medium text-text-1 hover:text-text-2{{ facts_hidden_when_editing }}"
         data-testid="trip-saved-route-link"
     >
         {% include "includes/_icon_route.html" with size=16 only %}
         {% trans "The route" %}
     </a>
 {% endif %}
-{% if trip_weather or trip_dangers %}
-    <div class="flex flex-col gap-2.5 border-t border-border bg-card-subtle px-4.5 py-3">
-        {% if trip_weather %}
-            {% include "trips/partials/_trip_weather.html" with day=trip_weather.0 source=trip_weather.1 only %}
-        {% endif %}
-        {% for danger in trip_dangers %}
-            {% include "trips/partials/_trip_danger.html" with trip=trip danger=danger only %}
-        {% endfor %}
-    </div>
+{% if not recap %}
+    {# The recap says the conditions in its own cell. #}
+    {% if trip_weather or trip_dangers %}
+        <div class="flex flex-col gap-2.5 border-t border-border bg-card-subtle px-4.5 py-3{{ facts_hidden_when_editing }}">
+            {% if trip_weather %}
+                {% include "trips/partials/_trip_weather.html" with day=trip_weather.0 source=trip_weather.1 only %}
+            {% endif %}
+            {% for danger in trip_dangers %}
+                {% include "trips/partials/_trip_danger.html" with trip=trip danger=danger only %}
+            {% endfor %}
+        </div>
+    {% endif %}
 {% endif %}
 {% endcard %}

@@ -50,12 +50,19 @@ file with times is a recording, so the plan becomes a trip; an untimed
 file clears the times, and the trip is a plan again unless notes or an
 observation hold it. Both are the organiser's alone, and there is no date
 gate (Hugo, 2026-11-26).
+
+**A plan keeps an estimate** (SNOW-1570). ``_snapshot_of`` reads the
+source's recording once for its total and moving time and stores them as
+``planned_duration`` and ``planned_moving``, before the times are
+stripped. ``replace_trip_line`` never writes them, so Upload GPX cannot
+erase the estimate the plan was made with.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -82,6 +89,7 @@ from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
 from apps.trips.services.trip_naming import trip_name
 from track.timing import strip_time
+from track.timing_summary import timing_summary
 
 if TYPE_CHECKING:
     import datetime
@@ -144,17 +152,57 @@ def _snapshot_of(route: "Tracked") -> dict[str, Any]:
     line the same way, and none of the recorded fields beside it
     (``timing``, ``started_at``, ``finished_at``, the file's provenance,
     ``original``) are in ``_SNAPSHOT_FIELDS``, so a plan carries none.
+    SNOW-1570: the estimate is read off the recording first
+    (``_planned_estimate``).
 
     Args:
         route: The trip's source: a Route, or a tour.
 
     Returns:
-        One value per ``_SNAPSHOT_FIELDS`` name.
+        One value per ``_SNAPSHOT_FIELDS`` name, plus ``planned_duration``
+        and ``planned_moving``.
 
     """
     fields = {field: getattr(route, field) for field in _SNAPSHOT_FIELDS}
+    fields.update(_planned_estimate(route))
     fields["points"] = strip_time(route.points)
     return fields
+
+
+def _planned_estimate(route: "Tracked") -> dict[str, timedelta | None]:
+    """Return the estimate a plan copies from its source (SNOW-1570).
+
+    Read from the source's recording (``track.timing_summary``) BEFORE
+    ``strip_time`` takes the times away: its total time and its moving
+    time. A source with no timing record falls back to what it already
+    carries: a plan planned again keeps that plan's estimate, and a route
+    with timestamps but no timing record gives its elapsed time alone.
+
+    Args:
+        route: The trip's source: a Route, a tour or a plan.
+
+    Returns:
+        ``planned_duration`` and ``planned_moving``, either possibly None.
+
+    """
+    summary = timing_summary(route.points, getattr(route, "timing", None))
+    if summary is not None:
+        total = timedelta(seconds=summary["total_s"])
+        moving = timedelta(seconds=summary["moving_s"])
+        return {
+            "planned_duration": total if total > timedelta(0) else None,
+            "planned_moving": moving if moving > timedelta(0) else None,
+        }
+    planned = getattr(route, "planned_duration", None)
+    if planned is not None:
+        return {
+            "planned_duration": planned,
+            "planned_moving": getattr(route, "planned_moving", None),
+        }
+    return {
+        "planned_duration": getattr(route, "duration", None),
+        "planned_moving": None,
+    }
 
 
 class TripLimitReached(Exception):
@@ -288,11 +336,13 @@ def create_trip(
     latitude: float | None = None,
     longitude: float | None = None,
 ) -> Trip:
-    """Create a trip from one of the user's own routes, or from a tour they are on.
+    """Create a trip from one of the user's own routes, or from a trip they are on.
 
-    SNOW-1562: ``tour_uuid`` plans the day again from a tour the user is
+    SNOW-1562: ``tour_uuid`` plans the day again from a trip the user is
     on, organised or joined; the plan copies its line time-free, and has no
     source route. Exactly one of ``route_uuid`` and ``tour_uuid`` is given.
+    SNOW-1570: the source may be a plan as well as a trip that happened,
+    since Plan again is on every trip's page.
 
     Owner-scoped by the lookup and not by a check afterwards: a uuid that
     is not this user's raises ``Route.DoesNotExist``, which the view turns
@@ -308,8 +358,8 @@ def create_trip(
     Args:
         user: The authenticated organiser.
         route_uuid: The source Route's uuid. Must belong to ``user``.
-        tour_uuid: The source tour's uuid, instead. Must be a tour ``user``
-            is on.
+        tour_uuid: The source trip's uuid, instead: a plan or a trip that
+            happened, which ``user`` is on.
         date: The day of the trip — wall-clock at the meeting point.
         start_time: The meeting time — likewise wall-clock.
         name: The organiser's label for the trip. Defaults to "".
@@ -324,7 +374,7 @@ def create_trip(
     Raises:
         Route.DoesNotExist: When no route with that uuid belongs to
             ``user``.
-        Trip.DoesNotExist: When no tour with that uuid is one ``user`` is
+        Trip.DoesNotExist: When no trip with that uuid is one ``user`` is
             on.
         TripLimitReached: When the user already organises
             ``settings.TRIPS_MAX_PER_USER`` trips.
@@ -336,7 +386,7 @@ def create_trip(
 
     source: Route | Trip
     if tour_uuid is not None:
-        source = Trip.objects.for_user(user).happened().get(uuid=tour_uuid)
+        source = Trip.objects.for_user(user).get(uuid=tour_uuid)
         source_route: Route | None = None
         source_name = source.display_name
     elif route_uuid is not None:

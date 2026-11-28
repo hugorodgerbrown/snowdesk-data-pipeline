@@ -23,6 +23,11 @@ trips:save_recorded_route and trips:attach_recording (SNOW-1568):
     saved" (as a menu item with menu=1) and 409 at the routes cap; Add to
     answers the target's result card, 409 for a recorded target, 400 with
     no recording named.
+
+The trip page's "…" menu (SNOW-1570): Save to my routes is offered to the
+  organiser of a recorded trip and to nobody else, reads "Route saved"
+  once the line is a route, and its page post (page=1) also fills the
+  page's status line out of band.
 """
 
 from __future__ import annotations
@@ -283,6 +288,28 @@ class TestSaveRecordedRouteView:
         assert '<li role="none"' in body
         assert 'data-testid="trip-route-saved"' in body
 
+    def test_the_page_copy_fills_the_status_line(self, client: Client) -> None:
+        """SNOW-1570: the page's menu closes on the press, so it says so."""
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        body = client.post(
+            self._url(trip), {"menu": "1", "page": "1"}, **_HTMX
+        ).content.decode()
+
+        assert 'data-testid="trip-route-saved"' in body
+        assert 'id="trip-page-status" hx-swap-oob="innerHTML"' in body
+        assert "Saved to your routes." in body
+
+    def test_the_row_copy_does_not(self, client: Client) -> None:
+        """The Trips row's menu has no status line to fill."""
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        body = client.post(self._url(trip), {"menu": "1"}, **_HTMX).content.decode()
+
+        assert "trip-page-status" not in body
+
     def test_a_participant_is_refused(self, client: Client) -> None:
         trip = TripFactory.create(tour=True)
         friend = UserFactory.create()
@@ -438,3 +465,45 @@ class TestAttachRecordingView:
         client.force_login(plan.created_by)
 
         assert client.get(self._url(plan), **_HTMX).status_code == 405
+
+
+@pytest.mark.django_db
+class TestSaveRecordedRouteOnTheTripPage:
+    """SNOW-1570: the trip page's "…" menu, under SNOW-1568's own gate."""
+
+    def _html(self, client: Client, trip: Trip, viewer: Any = None) -> str:
+        """Render the trip's page for ``viewer``, its organiser by default."""
+        client.force_login(viewer or trip.created_by)
+        return client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
+
+    def test_offered_to_the_organiser_of_a_recorded_trip(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+
+        html = self._html(client, trip)
+
+        assert 'data-testid="trip-save-to-routes"' in html
+        assert '<input type="hidden" name="page" value="1">' in html
+
+    def test_not_offered_on_a_plan(self, client: Client) -> None:
+        html = self._html(client, TripFactory.create())
+
+        assert 'data-testid="trip-save-to-routes"' not in html
+
+    def test_not_offered_to_a_participant(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        friend = UserFactory.create()
+        join_trip(friend, trip)
+
+        html = self._html(client, trip, friend)
+
+        assert 'data-testid="trip-save-to-routes"' not in html
+
+    def test_route_saved_once_it_is_a_route(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+        client.post(reverse("trips:save_recorded_route", args=[trip.uuid]), **_HTMX)
+
+        html = self._html(client, trip)
+
+        assert 'data-testid="trip-route-saved"' in html
+        assert 'data-testid="trip-save-to-routes"' not in html

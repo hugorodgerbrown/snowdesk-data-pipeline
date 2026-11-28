@@ -4,12 +4,17 @@ trips/partials/_trip_row_menu_items.html — the items in a trip's "…" menu
 on the Saved tab's Trips list (SNOW-1479).
 
 includes/_overflow_menu.html's ``items_template`` slot, reached from
-trips/partials/_trip_panel_row.html for an organiser's row and for a
-participant's tour, so ``trip``, ``label`` and ``row_target`` are in scope.
+trips/partials/_trip_panel_row.html for every row, so ``trip``, ``label`` and ``row_target`` are in scope.
 A "tour" below is a trip that has happened (``trip.has_happened``,
 SNOW-1569): it holds trip notes, an observation or a GPX with times.
 
-ADD OBSERVATION LEADS, for anyone on the trip, plan or tour, on any day
+VIEW ON THE MAP LEADS (SNOW-1570), for anyone on the trip: since the
+row's name opens the trip's page, this is the way to the trip on the map.
+``data-trip-panel-view`` asks static/js/trips_panel.js to close the sheet
+and draw the trip with its panel open (window.pwaTripOpener); its href is
+the same arrival, ``/map/?trip=<uuid>``, for a new tab.
+
+ADD OBSERVATION FOLLOWS, for anyone on the trip, plan or tour, on any day
 (Hugo, 2026-11-26). ``data-trip-panel-observe`` asks static/js/
 trips_panel.js to open the trip on the map, its panel open, and to start
 that panel's Add observation: Place pin framed on the trip's line, then the
@@ -33,15 +38,13 @@ Delete, with what does not apply dropped. A plan has no Plan a trip (it is
 the plan) and no Edit route; Share, Edit route, Rename and Delete are the
 organiser's alone, since minting or rotating the trip's link is theirs.
 
-  Organiser's plan: Add observation → Add trip notes → Upload GPX → Share
-                    → Rename → Delete.
-  Organiser's tour: Add observation → Edit trip notes → Upload GPX → Save
-                    to my routes → Plan a trip → Share → Edit route →
-                    Rename → Delete.
-  Participant's tour: Add observation → Plan a trip.
-
-A participant's plan has one action, Add observation, so its row carries
-a bare icon instead (trips/partials/_trip_row_observe_action.html).
+  Organiser's plan: View on the map → Add observation → Add trip notes →
+                    Upload GPX → Share → Rename → Delete.
+  Organiser's tour: View on the map → Add observation → Edit trip notes →
+                    Upload GPX → Save to my routes → Plan a trip → Share →
+                    Edit route → Rename → Delete.
+  Participant's tour: View on the map → Add observation → Plan a trip.
+  Participant's plan: View on the map → Add observation.
 
   * Plan a trip links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan.
@@ -67,6 +70,19 @@ a bare icon instead (trips/partials/_trip_row_observe_action.html).
 {% blocktrans trimmed with name=label asvar delete_confirm %}
     Delete {{ name }}? It is deleted for everyone on it.
 {% endblocktrans %}
+{% blocktrans trimmed with name=label asvar view_aria_label %}View {{ name }} on the map{% endblocktrans %}
+<li role="none">
+    <a
+        role="menuitem"
+        href="{% url 'public:map' %}?trip={{ trip.uuid }}"
+        data-trip-panel-view="{{ trip.uuid }}"
+        aria-label="{{ view_aria_label }}"
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_map.html" only %}
+        {% trans "View on the map" %}
+    </a>
+</li>
 <li role="none">
     <button
         type="button"

@@ -12,7 +12,10 @@ not fragments:
 - ``trip_detail`` (GET) — ``/trips/<uuid>/``: the trip itself. A REAL PAGE
   rather than a redirect into the map, so a shared link unfurls as a proper
   card in a message and the recipient sees what they were sent before being
-  asked for anything.
+  asked for anything. Since SNOW-1570 the one home for a plan and a trip:
+  the action row, Edit in place, the notes and the recap
+  (``_trip_page_context``). Trip notes and Upload GPX answer it in page
+  mode, ``?page=1``.
 
 plus three HTMX fragments under the ``partials/`` prefix, every one
 ``@require_htmx`` (invariant 4):
@@ -227,6 +230,11 @@ _CREATED_PARAMETER = "created"
 # SNOW-1479: the query parameter the Saved tab's Trips list adds to a row's
 # Delete, so ``trip_delete`` answers the row's swap rather than a redirect.
 _PANEL_PARAMETER = "panel"
+
+# SNOW-1570: the query parameter the trip's own page adds to Trip notes and
+# Upload GPX, so ``trip_notes`` answers the in-page form and both answer
+# ``HX-Redirect`` back to the page rather than the map sheet's fragments.
+_PAGE_PARAMETER = "page"
 
 # The authoring endpoints' rate-limit budget, keyed on ``user`` because both
 # are auth-only. Each create writes three rows (a Location, a Trip and the
@@ -567,20 +575,57 @@ def _tour_time_line(trip: Trip) -> str:
     summary = timing_summary(trip.points, trip.timing)
     if summary is None:
         return ""
-
-    def spell(seconds: float | None) -> str:
-        """Spell seconds as the panel does, "4h25m" or "41m"."""
-        parts = split_hours_minutes(datetime.timedelta(seconds=seconds or 0)) or {
-            "hours": "",
-            "minutes": "0",
-        }
-        if parts["hours"]:
-            return f"{parts['hours']}h{parts['minutes']}m"
-        return f"{parts['minutes']}m"
-
     return gettext("%(total)s total · %(moving)s moving") % {
-        "total": spell(summary.get("total_s")),
-        "moving": spell(summary.get("moving_s")),
+        "total": _spell(summary.get("total_s")),
+        "moving": _spell(summary.get("moving_s")),
+    }
+
+
+def _spell(seconds: float | None) -> str:
+    """Spell seconds as the route panel does, "4h25m" or "0h41m".
+
+    Hoisted from ``_tour_time_line`` (SNOW-1570) so a plan's estimate
+    reads in the same spelling as a trip's Time line.
+
+    Args:
+        seconds: The span, or None.
+
+    Returns:
+        The span spelled, "0m" for nothing.
+
+    """
+    parts = split_hours_minutes(datetime.timedelta(seconds=seconds or 0)) or {
+        "hours": "",
+        "minutes": "0",
+    }
+    if parts["hours"]:
+        return f"{parts['hours']}h{parts['minutes']}m"
+    return f"{parts['minutes']}m"
+
+
+def _estimate_text(trip: Trip) -> str:
+    """Return a plan's estimate, "~4h30m, 3h00m moving" or "~4h30m" (SNOW-1570).
+
+    Read from ``planned_duration`` and ``planned_moving``, which the plan
+    copied from the recording it was planned from. Plain text: the plan's
+    own line carries no times.
+
+    Args:
+        trip: The trip.
+
+    Returns:
+        The translated estimate, or "" when there is none.
+
+    """
+    total = trip.planned_duration
+    if total is None or total.total_seconds() <= 0:
+        return ""
+    moving = trip.planned_moving
+    if moving is None or moving.total_seconds() <= 0:
+        return gettext("~%(total)s") % {"total": _spell(total.total_seconds())}
+    return gettext("~%(total)s, %(moving)s moving") % {
+        "total": _spell(total.total_seconds()),
+        "moving": _spell(moving.total_seconds()),
     }
 
 
@@ -1161,10 +1206,11 @@ def trip_new(request: HttpRequest) -> HttpResponse:
 
     SNOW-1562: ``?trip=<uuid>`` plans from a TOUR the reader is on,
     organised or joined, instead of a route; the plan is time-free.
+    SNOW-1570: from a plan too, the trip page's Plan again.
 
     Errors:
         404 — no ``route`` parameter, or one that is not this user's; a
-              ``trip`` that is not a tour this user is on.
+              ``trip`` that is not a trip this user is on.
 
     Args:
         request: The incoming GET request.
@@ -1180,11 +1226,10 @@ def trip_new(request: HttpRequest) -> HttpResponse:
     raw_tour = request.GET.get("trip", "")
     try:
         if raw_tour:
-            # SNOW-1562: Plan a trip from a tour the reader is on. The plan
-            # copies its line time-free (``_snapshot_of``).
-            route = (
-                Trip.objects.for_user(request.user).happened().get(uuid=UUID(raw_tour))
-            )
+            # SNOW-1562: Plan a trip from a trip the reader is on; since
+            # SNOW-1570 a plan too (Plan again). The plan copies its line
+            # time-free (``_snapshot_of``).
+            route = Trip.objects.for_user(request.user).get(uuid=UUID(raw_tour))
         else:
             raw_uuid = request.GET.get("route", "")
             route = Route.objects.for_user(request.user).get(uuid=UUID(raw_uuid))
@@ -1273,14 +1318,61 @@ def trip_detail(request: HttpRequest, uuid: UUID) -> HttpResponse:
     # SNOW-848. Remove is uuid-addressed and lives HERE, on the surface
     # that also carries the plan being removed — and never for the
     # organiser, who cannot leave their own trip (``leave_trip`` raises)
-    # and whose exit is the Delete disclosure below the page.
+    # and whose exit is Delete in the page's "…" menu.
     #
     # Save is not offered on this page at all: reaching it means the trip
     # is already on the reader's agenda, which is what
     # ``Trip.objects.for_user`` filtered on above.
     if not context["is_organiser"]:
         context["remove_url"] = reverse("trips:leave", args=[trip.uuid])
+    context.update(_trip_page_context(trip, context))
     return render(request, "trips/trip.html", context)
+
+
+def _trip_page_context(trip: Trip, context: dict[str, Any]) -> dict[str, Any]:
+    """Return what the trip's own page adds to ``_trip_context`` (SNOW-1570).
+
+    The page is the one home for a plan and a trip: its action row, its
+    notes and observations, its recap and its estimate. All of it is set
+    here and never by ``trip_share_page``, so the public page a share link
+    opens renders exactly as it did: every new behaviour in the shared
+    partials is switched on by a key only this page sets (``can_edit``,
+    ``plan_line``, ``trip_estimate``).
+
+    Args:
+        trip: The trip.
+        context: ``_trip_context``'s answer, read for ``is_organiser`` and
+            ``saved_route_url``.
+
+    Returns:
+        The page's own keys.
+
+    """
+    uuid = str(trip.uuid)
+    return {
+        # The organiser's actions: Edit in place, the notes, Upload GPX,
+        # Share and the "…" menu's Rename and Delete. Nothing is gated on
+        # the day.
+        "can_edit": context["is_organiser"],
+        # Add trip notes until there are some, then Edit trip notes.
+        "trip_has_notes": bool(trip.notes.strip()),
+        "trip_observations": trip_observation_rows(trip),
+        # "~4h30m, 3h00m moving": a plan's estimate, plain text on its
+        # route line and the Planned cell of a trip's recap.
+        "trip_estimate": _estimate_text(trip),
+        # A plan's route line carries no times.
+        "plan_line": not trip.has_happened,
+        # Add observation opens the map on the trip and starts the
+        # report there (static/js/map.js, ``openTripDeepLink``).
+        "observe_url": (
+            f"{reverse('public:map')}?{urlencode({'trip': uuid, 'observe': '1'})}"
+        ),
+        "plan_again_url": f"{reverse('trips:new')}?{urlencode({'trip': uuid})}",
+        # SNOW-1568's gate for Save to my routes: a recorded line, and
+        # "Route saved" once it is one of the organiser's routes.
+        "offer_save_route": context["is_organiser"] and trip.started_at is not None,
+        "route_saved": bool(context["saved_route_url"]),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1386,10 +1478,7 @@ def trip_create(request: HttpRequest) -> HttpResponse:
         # replace. Owner-scoped, and tolerant of a route that has since
         # gone: a missing payload costs the map, not the form.
         route: Route | Trip | None = (
-            Trip.objects.for_user(request.user)
-            .happened()
-            .filter(uuid=source_uuid)
-            .first()
+            Trip.objects.for_user(request.user).filter(uuid=source_uuid).first()
             if raw_tour
             else Route.objects.for_user(request.user).filter(uuid=source_uuid).first()
         )
@@ -1554,8 +1643,9 @@ def trip_delete(request: HttpRequest, uuid: UUID) -> HttpResponse:
     """Delete one of the organiser's own trips.
 
     Deleting removes the trip for EVERYONE on it — the participant rows
-    cascade — which is what ``_trip_delete_confirm.html`` says out loud
-    before the press.
+    cascade — which is what the confirm on the trip page's Delete
+    (``trips/partials/_trip_page_menu_items.html``) says out loud before
+    the press.
 
     Errors:
         400 — non-HTMX request.
@@ -2891,6 +2981,11 @@ def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
     ``HX-Trigger: trip-notes-saved``, so static/js/trips_panel.js closes
     the sheet and the map reads the trip again.
 
+    PAGE MODE (SNOW-1570). The trip's page posts with ``?page=1``: GET
+    answers the in-page notes form
+    (``trips/partials/_trip_notes_page_form.html``) and POST answers
+    ``HX-Redirect`` back to the page.
+
     Errors:
         400 — non-HTMX request, or notes over ``NOTES_MAX_LENGTH``.
         403 — anonymous, or a participant.
@@ -2908,6 +3003,13 @@ def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
     trip = _organised_trip_or_refusal(request, uuid)
     if isinstance(trip, HttpResponse):
         return trip
+    on_page = bool(request.GET.get(_PAGE_PARAMETER))
+    if request.method == "GET" and on_page:
+        return render(
+            request,
+            "trips/partials/_trip_notes_page_form.html",
+            {"trip": trip, "notes_max_length": NOTES_MAX_LENGTH},
+        )
     if request.method == "GET":
         return render(
             request,
@@ -2929,6 +3031,11 @@ def trip_notes(request: HttpRequest, uuid: UUID) -> HttpResponse:
         )
     save_trip_notes(request.user, uuid, notes)  # type: ignore[arg-type]
     response = HttpResponse("")
+    if on_page:
+        # The page draws its notes, its layout and its menu from the trip
+        # as it now is, so it is read again rather than patched.
+        response["HX-Redirect"] = reverse("trips:detail", args=[uuid])
+        return response
     response["HX-Trigger"] = json.dumps({"trip-notes-saved": {"trip": str(uuid)}})
     return response
 
@@ -2948,6 +3055,8 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
     so the trip is a plan again unless notes or an observation hold it
     (SNOW-1569). Answers the sheet's GPX row, re-rendered,
     with ``HX-Trigger: trip-line-changed``, so the map draws the new line.
+    With ``?page=1``, from the trip's page (SNOW-1570), it answers
+    ``HX-Redirect`` to that page instead.
 
     Errors:
         400 — non-HTMX request, no file, or a file that is not GPX.
@@ -2961,7 +3070,8 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
         uuid: The trip's uuid.
 
     Returns:
-        Rendered ``trips/partials/_trip_upload_form.html``, or an error.
+        Rendered ``trips/partials/_trip_upload_form.html``, an empty 200
+        carrying ``HX-Redirect`` in page mode, or an error.
 
     """
     trip = _organised_trip_or_refusal(request, uuid)
@@ -2988,6 +3098,12 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
         logger.info("Trip upload rejected: user=%s %s", request.user.pk, exc)
         return HttpResponse(_GPX_REJECTED_MESSAGE, status=400)
     trip = replace_trip_line(trip, parsed)
+    if request.GET.get(_PAGE_PARAMETER):
+        # The trip's page: the new line may make the plan a trip, which
+        # changes the whole page, so it is read again.
+        response = HttpResponse("")
+        response["HX-Redirect"] = reverse("trips:detail", args=[uuid])
+        return response
     response = render(
         request,
         "trips/partials/_trip_upload_form.html",
@@ -3011,7 +3127,9 @@ def trip_save_recorded_route(request: HttpRequest, uuid: UUID) -> HttpResponse:
     Save to my routes, on the upload's result card and in the trip's "…"
     menu (``save_recorded_route``). No date or state gate: any trip with a
     recording, on any day. Answers ``_trip_save_to_routes.html`` in its
-    saved state, as a menu item when ``menu`` is posted.
+    saved state, as a menu item when ``menu`` is posted; with ``page``
+    posted too (the trip page's "…" menu, SNOW-1570), it also fills the
+    page's status line.
 
     Errors:
         400 — non-HTMX request, or a trip with no recording.
@@ -3047,7 +3165,15 @@ def trip_save_recorded_route(request: HttpRequest, uuid: UUID) -> HttpResponse:
     return render(
         request,
         "trips/partials/_trip_save_to_routes.html",
-        {"trip": trip, "route_saved": True, "menu": bool(request.POST.get("menu"))},
+        {
+            "trip": trip,
+            "route_saved": True,
+            "menu": bool(request.POST.get("menu")),
+            # SNOW-1570: from the trip page's "…" menu, which closes on
+            # the press, so the result is also said in the page's status
+            # line under the action row.
+            "announce": bool(request.POST.get("page")),
+        },
     )
 
 

@@ -15,6 +15,8 @@ apps.trips.models.Trip:
   not_happened()/happened() split on has_happened, which defaults to
     False, happened most recent first (SNOW-1569);
   notes is blank by default, and a trip lists its observations (SNOW-1563).
+  planned_duration and planned_moving are nullable, stored apart from
+    duration (SNOW-1570).
 
   share_is_live is asserted equivalent to shared(), the pair being the
     Python and SQL statements of one predicate.
@@ -350,3 +352,28 @@ class TestTripNotes:
         FieldObservationFactory.create()
 
         assert list(trip.observations.all()) == [linked]
+
+
+@pytest.mark.django_db
+class TestTripPlannedEstimate:
+    """SNOW-1570: a plan's estimate, stored apart from ``duration``."""
+
+    def test_the_estimate_is_null_when_not_given(self) -> None:
+        """A trip made from an upload carries no estimate."""
+        trip = TripFactory.create(tour=True)
+
+        assert trip.planned_duration is None
+        assert trip.planned_moving is None
+
+    def test_the_estimate_is_stored_apart_from_the_duration(self) -> None:
+        """Both fields round-trip, independent of ``duration``."""
+        trip = TripFactory.create(
+            duration=datetime.timedelta(hours=2),
+            planned_duration=datetime.timedelta(hours=4, minutes=30),
+            planned_moving=datetime.timedelta(hours=3),
+        )
+        trip.refresh_from_db()
+
+        assert trip.duration == datetime.timedelta(hours=2)
+        assert trip.planned_duration == datetime.timedelta(hours=4, minutes=30)
+        assert trip.planned_moving == datetime.timedelta(hours=3)
