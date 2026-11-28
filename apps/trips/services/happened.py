@@ -12,6 +12,11 @@ inside its transaction where it has one: ``save_trip_notes``,
 ``replace_trip_line``, ``attach_recording``, ``attach_pending_recording``,
 ``create_observations`` and ``delete_observation_instance``. No signal and
 no ``Trip.save()`` hook (``docs/decisions/no-signals-for-side-effects.md``).
+
+The recompute locks the trip row first, so two changes to one trip's inputs
+recompute one after the other. Without the lock, two requests deleting a
+trip's last two observations each see the other's observation, still
+uncommitted, and both leave the flag True.
 """
 
 from __future__ import annotations
@@ -27,10 +32,12 @@ logger = logging.getLogger(__name__)
 def recompute_has_happened(trip_pk: int) -> bool:
     """Derive a trip's ``has_happened`` and store it if it changed.
 
-    Reads the trip's notes and ``started_at`` and asks whether any
-    observation names it. Writes only when the flag changes, so a caller
-    that saved nothing relevant costs one read and no write. A trip that
-    no longer exists is left alone.
+    Locks the trip row (``select_for_update``), then reads its notes and
+    ``started_at`` and asks whether any observation names it. The lock
+    serialises concurrent recomputes for one trip: the second waits for the
+    first to commit, then sees its writes. Must run inside the caller's
+    ``transaction.atomic()`` block, as every caller does. Writes only when
+    the flag changes. A trip that no longer exists is left alone.
 
     Args:
         trip_pk: The trip's primary key.
@@ -40,7 +47,8 @@ def recompute_has_happened(trip_pk: int) -> bool:
 
     """
     trip = (
-        Trip.objects.filter(pk=trip_pk)
+        Trip.objects.select_for_update()
+        .filter(pk=trip_pk)
         .only("pk", "notes", "started_at", "has_happened")
         .first()
     )

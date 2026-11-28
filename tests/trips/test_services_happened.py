@@ -7,15 +7,18 @@ recompute_has_happened (SNOW-1569):
   whitespace-only notes do not;
   removing the last input makes it a plan again;
   the row is written only when the flag changes;
-  a missing trip is False and writes nothing.
+  a missing trip is False and writes nothing;
+  the trip row is locked before the inputs are read, so concurrent
+    recomputes for one trip run one after the other.
 """
 
 from __future__ import annotations
 
 import datetime
+from unittest import mock
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 
 from apps.trips.models import Trip
@@ -113,3 +116,18 @@ class TestWritesOnlyOnChange:
         trip.delete()
 
         assert recompute_has_happened(pk) is False
+
+
+class TestLocksTheTrip:
+    """The trip row is locked before the inputs are read (Codex on #1754)."""
+
+    def test_the_read_selects_for_update(self) -> None:
+        trip = TripFactory.create()
+        with (
+            mock.patch.object(
+                Trip.objects, "select_for_update", wraps=Trip.objects.select_for_update
+            ) as locked,
+            transaction.atomic(),
+        ):
+            recompute_has_happened(trip.pk)
+        locked.assert_called_once_with()
