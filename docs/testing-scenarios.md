@@ -48,7 +48,7 @@ SNOW-314 until the marketing page took the root — see
 | 1a | SNOW-1454: sign in as `admin@snowdesk.dev` (in `map_3d`) and reload | A full-width card sits between the daily read and the feature cards: a picture of the 3D map, "New · 3D", "3D visualisations (Switzerland only)", one line, "3D covers Switzerland for now" and an "Open the map in 3D" button. Pressing it opens /map/ tilted up the Mattertal, looking past Zermatt to the Matterhorn, with `view=3d` in the address bar |
 | 2 | Look at the page chrome | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
 | 3 | Clear `localStorage` for the site, then click "Open the map" | http://localhost:8000/map/ loads: the full-frame map, with no card or panel over it |
-| 4 | Wait for the danger colours to paint, then a moment more | "What’s the plan?" opens: Check the danger, Find my resort, Plan a trip (once an example is set), and "Just show me the map" (Scenario MS7) |
+| 4 | Wait for the danger colours to paint, then a moment more | "What’s the plan?" opens: Check the danger, Find my resort, See an example route (once an example is set), and "Just show me the map" (Scenario MS7) |
 | 5 | Note the pre-selected region | CH-4115 (Martigny/Verbier) is already selected, so the readout chip and breadcrumb are populated on first paint (SNOW-342) |
 | 6 | Navigate to http://localhost:8000/?d=2026-04-08 | A 301 to `http://localhost:8000/map/?d=2026-04-08` — map state on `/` is forwarded with its query string |
 
@@ -313,7 +313,7 @@ again (SNOW-1573; before it the help-mode landing of 18 Nov 2026, and the
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "Plan a trip" (only once `set_example_route --commit` has run), then "Just show me the map". No corner "×", and help mode is off |
+| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "See an example route" (only once `set_example_route --commit` has run), then "Just show me the map". No corner "×", and help mode is off |
 | 2 | Inspect `localStorage` | `snowdesk.map.tour-offer` is `dismissed` |
 | 3 | Click "Just show me the map", then reload the page | The card closes on the plain map, with no help-mode names; after the reload it does not come back |
 | 4 | Clear `localStorage` and open http://localhost:8000/map/?resort=verbier | The resort opens and the card never shows: a deep link came for that |
@@ -322,7 +322,7 @@ again (SNOW-1573; before it the help-mode landing of 18 Nov 2026, and the
 | 7 | Click "Where to start" | "What’s the plan?" opens again |
 | 8 | Click "Check the danger" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
 | 9 | Click "Done", then "?", "Where to start", "Find my resort" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
-| 10 | Exit it, then "?", "Where to start", "Plan a trip" | The example route opens with its walkthrough (Scenario MS7a) |
+| 10 | Exit it, then "?", "Where to start", "See an example route" | The example route opens with its walkthrough (Scenario MS7a) |
 | 11 | Click "?", then "What is everything on the map?", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
 
 To land again without clearing `localStorage`, load
@@ -339,7 +339,7 @@ Prerequisite: `uv run python manage.py set_example_route --commit`.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open http://localhost:8000/map/?tour-offer=1 and click "Plan a trip" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
+| 1 | Open http://localhost:8000/map/?tour-offer=1 and click "See an example route" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
 | 2 | Click "Got it", then drag along the profile across about a fifth of it | Step 2 names the route and asks for the drag; the dot follows on the map, and after a beat the bar moves to step 3 |
 | 3 | Zoom in on the route | The bar's meter fills; at zoom 14 the line changes to slope colours and the bar moves to step 4, a swatch key from "<30°" to "45°+" |
 | 4 | Close the route panel, then click Resume on the pill | Closing folds the bar into a pill under search, "Example route · paused", with Resume and Exit. Resume reopens the route and the bar comes back on step 4, the camera kept |

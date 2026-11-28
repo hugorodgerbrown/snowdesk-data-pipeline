@@ -304,7 +304,7 @@ have painted and the map has settled, and never on a deep link
 (`?route_share=`, `?trip=`, `?resort=`, `?panel=` and the like) or over a
 sheet or an open route. "Check the danger" turns help mode on and opens the
 first popular resort's region, numbered; "Find my resort" starts the "Find
-a resort" walkthrough; "Plan a trip" is the `routes:example` link to the
+a resort" walkthrough; "See an example route" is the `routes:example` link to the
 example walkthrough; "Just show me the map" and Escape only close it. The
 "?" menu's "Where to start" opens it again. Showing it records
 `snowdesk.map.tour-offer = dismissed`, and a finished tour

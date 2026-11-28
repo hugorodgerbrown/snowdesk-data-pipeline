@@ -5,6 +5,7 @@ Covers:
 
   * ``GET /privacy/`` returns HTTP 200 for an anonymous user.
   * The page contains its section ``data-testid`` markers.
+  * SNOW-1568 follow-up: section 2d says observations, not reports.
   * SNOW-387: sections 5 and 8 no longer claim "no analytics platforms" /
     "no analytics ... cookies of any kind" — those claims were true before
     the SNOW-381/385 telemetry pipeline shipped but are misleading now.
@@ -136,3 +137,25 @@ class TestPrivacyGpxExplorer:
 
         assert "analysed when you upload it and then thrown away" in html
         assert "Nothing from it is stored" in html
+
+
+@pytest.mark.django_db
+class TestPrivacyObservationsCopy:
+    """SNOW-1568 follow-up: field observations are called observations, not reports."""
+
+    def test_section_2d_is_headed_field_observations(self, client: Client) -> None:
+        """Section 2d is headed "Field observations"."""
+        response = client.get(reverse("public:privacy"))
+        assert b"2d. Field observations<" in response.content
+
+    def test_page_does_not_call_an_observation_a_report(self, client: Client) -> None:
+        """No sentence names an observation a "report" or quotes a Report button."""
+        content = client.get(reverse("public:privacy")).content.decode()
+        for phrase in (
+            "Field observation reports",
+            'tap "Report"',
+            'tapped "Report"',
+            "Reports appear publicly",
+            "remove a report you made",
+        ):
+            assert phrase not in content
