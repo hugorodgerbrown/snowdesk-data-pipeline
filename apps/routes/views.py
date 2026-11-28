@@ -1050,7 +1050,7 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "authentication_required"}, status=403)
 
     routes = (
-        list(Route.objects.for_user(request.user))
+        list(Route.objects.for_user(request.user).select_related("skied_on_trip"))
         if request.user.is_authenticated
         else []
     )

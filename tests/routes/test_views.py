@@ -1412,6 +1412,36 @@ class TestRoutesGeojsonGates:
 
 
 @pytest.mark.django_db
+class TestRoutesGeojsonQueries:
+    """SNOW-1568: a skied route's trip link costs no query per route."""
+
+    def _count(self, client: Client) -> int:
+        """Return the queries one GET of the feed takes."""
+        from django.db import connection  # noqa: PLC0415
+        from django.test.utils import CaptureQueriesContext  # noqa: PLC0415
+
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(GEOJSON_URL)
+        assert response.status_code == 200
+        return len(queries)
+
+    def test_two_skied_routes_take_the_queries_one_does(self, client: Client) -> None:
+        """The trips are joined in, not read one by one."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user, skied=True)
+        self._count(client)  # warm the session and the user
+        one = self._count(client)
+        RouteFactory.create(user=user, skied=True)
+
+        two = self._count(client)
+        features = client.get(GEOJSON_URL).json()["features"]
+
+        assert two == one
+        assert all("skied_on_trip" in f["properties"] for f in features)
+
+
+@pytest.mark.django_db
 class TestRoutesGeojsonShape:
     """The FeatureCollection the MapLibre source consumes."""
 
