@@ -25,24 +25,25 @@
  *       Delete — an HTMX form with hx-confirm, posting with ?panel=1 so the
  *                answer is an empty 200; the row swaps out and
  *                row_removed.js tells this module to re-read the list.
- *     A participant's plan has Add observation alone, a bare icon; a
- *     participant's tour a "…" of Add observation and Plan a trip.
- *   - EVERY ROW'S NAME OPENS THE TRIP ON THE MAP (Hugo, 2026-11-25), a
- *     plan's and a tour's alike. The name is a real link to
- *     `/map/?trip=<uuid>`, so a middle-click, a new tab or a page with no
- *     JavaScript is the ordinary arrival; a plain click is taken here: the
- *     sheet closes and window.pwaTripOpener (static/js/map.js) draws the
- *     trip, frames it and opens its panel, the one a tap on its line
- *     opens, whose menu has Open the trip, with no page load. A trip that
- *     cannot be read says so in a toast.
- *     With no opener (the map has not booted) the link is followed.
+ *     A participant's plan has a "…" of View on the map and Add
+ *     observation; a participant's tour adds Plan a trip.
+ *   - EVERY ROW'S NAME OPENS THE TRIP'S PAGE (SNOW-1570), a plan's and a
+ *     trip's alike: a plain link to trips:detail, which this module leaves
+ *     alone. The page is the one home for a plan and a trip.
+ *   - EVERY ROW'S MENU LEADS WITH VIEW ON THE MAP (SNOW-1570,
+ *     `data-trip-panel-view`), for anyone on the trip. Its href is
+ *     `/map/?trip=<uuid>`, so a middle-click or a new tab is the ordinary
+ *     arrival; a plain click is taken here: the sheet closes and
+ *     window.pwaTripOpener (static/js/map.js) draws the trip, frames it
+ *     and opens its panel, with no page load. A trip that cannot be read
+ *     says so in a toast. With no opener (the map has not booted) the
+ *     link is followed.
  *   - A TOUR'S ROW (SNOW-1562) has Plan a trip (a link to
  *     trips:new?trip=<uuid>) and, for its organiser, Edit route (a link
  *     to the map on the tour). Both are plain links, so nothing here
  *     handles them; a participant has no Share, as on a plan.
- *   - EVERY ROW LEADS WITH ADD OBSERVATION (Hugo, 2026-11-26), for anyone
- *     on the trip: a menu item, or a participant's plan's one bare icon
- *     (`data-trip-panel-observe`). It is the trip panel's own Add
+ *   - EVERY ROW HAS ADD OBSERVATION (Hugo, 2026-11-26), for anyone on the
+ *     trip, after View on the map (`data-trip-panel-observe`). It is the trip panel's own Add
  *     observation: the sheet closes, the trip opens on the map with its
  *     panel (window.pwaTripOpener), and the panel starts the report flow
  *     (window.pwaRouteRail.addObservation), so the pin is placed on the
@@ -309,28 +310,23 @@
   }
 
   /**
-   * A row's name: open the trip on the map, in place.
+   * A row's View on the map: open the trip on the map, in place.
    *
    * Only a plain primary click; a modified one (a new tab, a new window)
    * is the link's, and so is every click while the map has no opener.
    *
    * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was on a row's name.
+   * @returns {boolean} Whether this click was a View on the map.
    */
-  function handleOpen(event) {
+  function handleView(event) {
     const target = /** @type {Element} */ (event.target);
-    const link = target.closest('[data-trips-rows] a[data-row-label]');
+    const link = target.closest('[data-trip-panel-view]');
     if (!(link instanceof HTMLAnchorElement)) return false;
     const opener = window.pwaTripOpener;
     const modified = event.button !== 0 || event.metaKey || event.ctrlKey
       || event.shiftKey || event.altKey;
     if (!opener || modified || event.defaultPrevented) return true;
-    let uuid = '';
-    try {
-      uuid = new URL(link.href, window.location.href).searchParams.get('trip') || '';
-    } catch (err) {
-      uuid = '';
-    }
+    const uuid = link.getAttribute('data-trip-panel-view') || '';
     if (!uuid) return true;
     event.preventDefault();
     // Closed first, as a route's row closes its sheet: on a phone the sheet
@@ -505,7 +501,7 @@
     if (handlePicker(event)) return;
     if (handleShare(event)) return;
     if (handleObserve(event)) return;
-    if (handleOpen(event)) return;
+    if (handleView(event)) return;
     handleRename(event);
   });
 

@@ -54,9 +54,11 @@ from waffle.testutils import override_flag
 from apps.bulletins.models import RegionDayRating
 from apps.locations.models import Location
 from apps.trips.models import Trip
+from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
     DRIFTING_TRACK,
+    FieldObservationFactory,
     LocationFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
@@ -405,7 +407,8 @@ class TestTripDetailPage:
         trip = TripFactory.create()
         client.force_login(trip.created_by)
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
-        assert 'data-testid="trip-organiser-controls"' in html
+        assert 'data-testid="trip-edit"' in html
+        assert 'data-testid="trip-delete-form"' in html
 
     @override_settings(LANGUAGE_CODE="en-gb")
     def test_the_edit_form_prefills_the_day_a_browser_can_read(
@@ -1020,9 +1023,10 @@ class TestTripPageRouteCard:
         )
 
     def test_the_duration_joins_the_figures_line(self, client: Client) -> None:
-        """With the stats row gone, the time is on the meta line."""
+        """With the stats row gone, a trip's recorded time is on the meta line."""
         html = self._html(
             client,
+            tour=True,
             distance_m=12400.0,
             ascent_m=850.0,
             descent_m=1100.0,
@@ -1531,3 +1535,320 @@ class TestPlanPage:
         assert re.search(r'value="2026-11-12"[^>]*data-day-other\s+checked', html)
         assert "12 Nov" in html
         assert 'placeholder="Mont Fort"' in html
+
+
+def _page_html(client: Client, trip: Trip, viewer: Any = None) -> str:
+    """Render a trip's own page for ``viewer``, its organiser by default.
+
+    Args:
+        client: The test client.
+        trip: The trip.
+        viewer: Who reads it; the organiser when None.
+
+    Returns:
+        The rendered page.
+
+    """
+    client.force_login(viewer or trip.created_by)
+    response = client.get(reverse("trips:detail", args=[trip.uuid]))
+    assert response.status_code == 200
+    return response.content.decode()
+
+
+def _page_menu_items(html: str) -> list[str]:
+    """Return the words of the trip page's "…" menu items, in order."""
+    menu = re.search(
+        r'<ul\s+id="trip-page-actions-menu"\s+role="menu".*?</ul>', html, re.S
+    )
+    assert menu, "the page rendered no action menu"
+    return [
+        " ".join(re.sub(r"<[^>]+>", " ", item).split())
+        for item in re.findall(
+            r'<(?:a|button)\b[^>]*role="menuitem"[^>]*>(.*?)</(?:a|button)>',
+            menu.group(0),
+            re.S,
+        )
+    ]
+
+
+def _action_row(html: str) -> str:
+    """Return the action row's words, in order, before its "…" menu."""
+    row = html[html.index('data-testid="trip-actions"') :]
+    row = row[: row.index('id="trip-page-actions-menu"')]
+    return " ".join(re.sub(r"<[^>]+>", " ", row).split())
+
+
+@pytest.mark.django_db
+class TestTripPageActions:
+    """SNOW-1570: the action row under the title, and its "…" menu."""
+
+    @pytest.mark.parametrize("days", [-30, 0, 30])
+    def test_the_organisers_row_on_any_day(self, client: Client, days: int) -> None:
+        """Nothing is gated on a past or a future day."""
+        plan = TripFactory.create(
+            date=timezone.localdate() + datetime.timedelta(days=days)
+        )
+        html = _page_html(client, plan)
+
+        row = _action_row(html)
+        positions = [
+            row.index(word)
+            for word in ("Add trip notes", "Add observation", "Upload GPX", "Share")
+        ]
+        assert positions == sorted(positions)
+        assert _page_menu_items(html) == ["Rename", "Plan again", "Delete"]
+
+    def test_a_recorded_trips_menu_holds_save_to_my_routes(
+        self, client: Client
+    ) -> None:
+        """SNOW-1568's gate: a recorded line. Delete stays last."""
+        html = _page_html(client, TripFactory.create(tour=True))
+
+        assert _page_menu_items(html) == [
+            "Rename",
+            "Plan again",
+            "Save to my routes",
+            "Delete",
+        ]
+
+    def test_the_actions_reach_their_endpoints(self, client: Client) -> None:
+        """Every action reuses an endpoint that already exists."""
+        plan = TripFactory.create()
+        html = _page_html(client, plan)
+        uuid = plan.uuid
+
+        assert f'hx-get="{reverse("trips:notes", args=[uuid])}?page=1"' in html
+        assert f'href="{reverse("public:map")}?trip={uuid}&amp;observe=1"' in html
+        assert f'hx-post="{reverse("trips:upload", args=[uuid])}?page=1"' in html
+        assert f'data-trip-share="{uuid}"' in html
+        assert f'href="{reverse("trips:new")}?trip={uuid}"' in html
+        # No ?panel=1: the page's Delete answers HX-Redirect to the list.
+        assert f'hx-post="{reverse("trips:delete", args=[uuid])}"' in html
+        assert "hx-confirm=" in html
+
+    def test_no_edit_or_delete_boxes(self, client: Client) -> None:
+        """The two disclosures at the foot of the page are gone."""
+        html = _page_html(client, TripFactory.create())
+
+        assert "Edit this trip" not in html
+        assert "Delete this trip" not in html
+        assert 'data-testid="trip-organiser-controls"' not in html
+
+    def test_one_details_card_has_edit_in_place(self, client: Client) -> None:
+        """The edit form opens in place, in the details card's <details>."""
+        html = _page_html(client, TripFactory.create())
+
+        assert html.count('data-testid="trip-edit"') == 1
+        assert html.count("data-trip-edit") == 1
+        edit = html[html.index('data-testid="trip-edit"') :]
+        assert edit.index("Edit") < edit.index('id="trip-form"')
+        assert html.index('data-testid="trip-edit"') < html.index(
+            'data-testid="trip-summary"'
+        )
+        assert "peer-open:hidden" in html
+
+    @pytest.mark.parametrize(
+        ("notes", "label"), [("", "Add trip notes"), ("Good corn", "Edit trip notes")]
+    )
+    def test_the_notes_label_switches(
+        self, client: Client, notes: str, label: str
+    ) -> None:
+        """Add trip notes until there are some, then Edit trip notes."""
+        html = _page_html(client, TripFactory.create(notes=notes))
+
+        action = re.search(
+            r'data-testid="trip-notes-action"[^>]*>\s*(.*?)\s*</button>', html, re.S
+        )
+        assert action
+        assert action.group(1).strip() == label
+
+    def test_a_participant_sees_no_organisers_action(self, client: Client) -> None:
+        """Add observation, a "…" holding Plan again, and Remove."""
+        plan = TripFactory.create()
+        joiner = UserFactory.create()
+        join_trip(joiner, plan)
+
+        html = _page_html(client, plan, joiner)
+
+        assert "Add observation" in _action_row(html)
+        assert _page_menu_items(html) == ["Plan again"]
+        for absent in (
+            'data-testid="trip-notes-action"',
+            'data-testid="trip-upload-action"',
+            'data-testid="trip-share-action"',
+            'data-testid="trip-edit"',
+            'data-testid="trip-delete-form"',
+            "data-trip-page-rename",
+        ):
+            assert absent not in html, absent
+        assert 'data-testid="trip-remove-form"' in html
+
+
+@pytest.mark.django_db
+class TestTripPageEstimate:
+    """SNOW-1570: a plan's line has no times; its estimate is plain text."""
+
+    def _figures(self, html: str) -> str:
+        """Return the figures line's words."""
+        figures = re.search(r'data-testid="trip-figures"[^>]*>(.*?)</p>', html, re.S)
+        assert figures
+        return " ".join(re.sub(r"<[^>]+>", " ", figures.group(1)).split())
+
+    def test_the_estimate_with_moving_time(self, client: Client) -> None:
+        plan = TripFactory.create(
+            distance_m=3400.0,
+            ascent_m=840.0,
+            descent_m=103.0,
+            duration=datetime.timedelta(hours=9),
+            planned_duration=datetime.timedelta(hours=4, minutes=30),
+            planned_moving=datetime.timedelta(hours=3),
+        )
+
+        figures = self._figures(_page_html(client, plan))
+
+        assert figures == "3.4km · 840m ↑ · 103m ↓ · ~4h30m, 3h00m moving"
+
+    def test_the_estimate_without_moving_time(self, client: Client) -> None:
+        plan = TripFactory.create(
+            planned_duration=datetime.timedelta(hours=4, minutes=30),
+            planned_moving=None,
+        )
+
+        assert self._figures(_page_html(client, plan)).endswith("· ~4h30m")
+
+    def test_no_estimate_no_times(self, client: Client) -> None:
+        """A plan's line never shows its duration as a time."""
+        plan = TripFactory.create(
+            duration=datetime.timedelta(hours=4, minutes=5), planned_duration=None
+        )
+
+        html = _page_html(client, plan)
+
+        assert "4h05m" not in self._figures(html)
+        assert 'data-testid="trip-estimate"' not in html
+
+    def test_a_trips_line_keeps_its_recorded_time(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True, duration=datetime.timedelta(hours=2))
+
+        figures = self._figures(_page_html(client, trip))
+
+        assert figures.endswith("· 2h00m")
+        assert "~" not in figures
+
+
+@pytest.mark.django_db
+class TestTripPageLayout:
+    """SNOW-1570: a plan and a trip read differently on the same page."""
+
+    def test_a_plan_opens_with_its_note_and_details(self, client: Client) -> None:
+        plan = TripFactory.create(description="Bring skins.")
+
+        html = _page_html(client, plan)
+
+        assert html.index('data-testid="trip-actions"') < html.index(
+            'data-testid="trip-description"'
+        )
+        assert html.index('data-testid="trip-description"') < html.index(
+            'data-testid="trip-summary"'
+        )
+        assert 'data-testid="trip-recap"' not in html
+        assert 'data-testid="trip-page-notes-cards"' not in html
+
+    def test_a_trip_leads_with_notes_and_observations_then_the_recap(
+        self, client: Client
+    ) -> None:
+        trip = TripFactory.create(
+            tour=True,
+            notes="Great snow off the Col de la Chaux.",
+            description="Meet at Médran.",
+            planned_duration=datetime.timedelta(hours=5),
+            planned_moving=datetime.timedelta(hours=3, minutes=20),
+        )
+        FieldObservationFactory.create(trip=trip)
+
+        html = _page_html(client, trip)
+
+        order = [
+            html.index(marker)
+            for marker in (
+                'data-testid="trip-actions"',
+                'data-testid="trip-notes"',
+                'data-testid="trip-page-observations"',
+                'data-testid="trip-recap"',
+                'data-testid="trip-description"',
+                'data-testid="trip-figures"',
+            )
+        ]
+        assert order == sorted(order)
+        assert "Observations · 1" in html
+        assert "Great snow off the Col de la Chaux." in html
+        assert 'data-testid="trip-summary"' not in html
+        planned = re.search(
+            r'data-testid="trip-recap-planned"[^>]*>(.*?)</dd>', html, re.S
+        )
+        assert planned
+        assert planned.group(1).strip() == "~5h00m, 3h20m moving"
+        met = re.search(r'data-testid="trip-recap-met"[^>]*>(.*?)</dd>', html, re.S)
+        assert met
+        assert "10:00" in met.group(1)
+
+    def test_planned_is_hidden_when_empty(self, client: Client) -> None:
+        html = _page_html(client, TripFactory.create(tour=True))
+
+        assert 'data-testid="trip-recap"' in html
+        assert "Planned" not in html
+        assert 'data-testid="trip-recap-planned"' not in html
+
+    def test_the_recap_says_the_conditions(self, client: Client) -> None:
+        region = MicroRegionFactory.create(
+            name="Martigny-Verbier",
+            boundary=_DANGER_SQUARE,
+            centre={"lon": 7.25, "lat": 46.25},
+        )
+        trip = TripFactory.create(
+            tour=True, date=datetime.date(2026, 10, 25), points=_DANGER_TRACK
+        )
+        RegionDayRatingFactory.create(
+            region=region,
+            date=trip.date,
+            max_rating=RegionDayRating.Rating.CONSIDERABLE,
+        )
+
+        html = _page_html(client, trip)
+
+        conditions = re.search(
+            r'data-testid="trip-recap-conditions"[^>]*>(.*?)</dd>', html, re.S
+        )
+        assert conditions
+        assert "Considerable (3)" in " ".join(conditions.group(1).split())
+
+
+@pytest.mark.django_db
+class TestTheSharePageIsUnchanged:
+    """SNOW-1570: the public page a share link opens gets none of it."""
+
+    def test_no_action_row_no_edit_and_the_lines_time(self, client: Client) -> None:
+        plan = TripFactory.create(
+            date=_trip_day(),
+            duration=datetime.timedelta(hours=4, minutes=5),
+            planned_duration=datetime.timedelta(hours=4, minutes=30),
+            planned_moving=datetime.timedelta(hours=3),
+        )
+        mint_trip_share(plan.created_by, plan.uuid)
+        plan.refresh_from_db()
+
+        html = client.get(
+            reverse("trips:share_page", args=[plan.share_token])
+        ).content.decode()
+
+        for absent in (
+            'data-testid="trip-actions"',
+            'data-testid="trip-edit"',
+            'data-testid="trip-estimate"',
+            'data-testid="trip-recap"',
+            'data-testid="trip-share-revoke"',
+            "peer-open:hidden",
+        ):
+            assert absent not in html, absent
+        assert "· 4h05m" in html
+        assert 'data-testid="trip-summary"' in html

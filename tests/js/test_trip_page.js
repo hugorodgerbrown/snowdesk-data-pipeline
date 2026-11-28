@@ -1,0 +1,115 @@
+/*
+ * tests/js/test_trip_page.js — the trip page's own module
+ * (static/js/trip_page.js, SNOW-1570).
+ *
+ * What is worth asserting, and why:
+ *
+ *   - Rename, in the action row's "…" menu, opens the details card's Edit
+ *     in place and focuses the trip's name: without it the menu item does
+ *     nothing at all;
+ *   - a refused Upload GPX or Save to my routes says so in the status line,
+ *     the routes cap (409) in its own words, because htmx swaps nothing on
+ *     a 4xx and the press would otherwise look ignored;
+ *   - a refusal of anything else on the page is not this module's to
+ *     report;
+ *   - the strings come from the page's template, not the module.
+ *
+ * What the page renders, and in what order, is asserted server-side in
+ * tests/trips/test_views.py.
+ */
+
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import '../../static/js/i18n_strings.js';
+
+const PAGE = `
+  <ul id="trip-page-actions-menu" role="menu">
+    <li role="none"><button type="button" role="menuitem" data-trip-page-rename>Rename</button></li>
+    <li role="none" data-trip-save-to-routes="abc">
+      <form><button type="submit" role="menuitem" data-save>Save to my routes</button></form>
+    </li>
+  </ul>
+  <form data-trip-page-upload><input type="file" name="file" data-upload></form>
+  <p id="trip-page-status" role="status"></p>
+  <details data-trip-edit>
+    <summary>Edit</summary>
+    <form><input name="name" value="Dawn patrol"></form>
+  </details>
+  <form data-other><button type="submit" data-other-button>Other</button></form>
+  <template id="trip-page-strings-template">
+    <span data-string="upload-failed">Le fichier ne convient pas.</span>
+    <span data-string="save-route-failed">Itinéraire non enregistré.</span>
+    <span data-string="save-route-limit">Limite atteinte.</span>
+  </template>`;
+
+/**
+ * Fire an htmx refusal from an element.
+ *
+ * @param {Element} elt
+ * @param {string} name `htmx:responseError` or `htmx:sendError`.
+ * @param {number} [status]
+ */
+function refuse(elt, name, status) {
+  const detail = { elt, xhr: status === undefined ? null : { status } };
+  elt.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+}
+
+const status = () => document.getElementById('trip-page-status').textContent;
+
+beforeAll(async () => {
+  document.body.innerHTML = PAGE;
+  await import('../../static/js/trip_page.js');
+});
+
+beforeEach(() => {
+  document.body.innerHTML = PAGE;
+});
+
+describe('Rename', () => {
+  it("opens the details card's Edit in place and focuses the name", () => {
+    document.querySelector('[data-trip-page-rename]').click();
+
+    expect(document.querySelector('details[data-trip-edit]').open).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('input[name="name"]'));
+  });
+
+  it('answers false where there is no Edit in place', () => {
+    document.body.innerHTML = '<p>Nothing to edit</p>';
+
+    expect(self.pwaTripPage.openEdit()).toBe(false);
+  });
+});
+
+describe('the status line', () => {
+  it('says a refused upload was refused', () => {
+    refuse(document.querySelector('[data-upload]'), 'htmx:responseError', 400);
+
+    expect(status()).toBe('Le fichier ne convient pas.');
+  });
+
+  it('names the routes cap on a 409 from Save to my routes', () => {
+    refuse(document.querySelector('[data-save]'), 'htmx:responseError', 409);
+
+    expect(status()).toBe('Limite atteinte.');
+  });
+
+  it('says a Save to my routes that never arrived failed', () => {
+    refuse(document.querySelector('[data-save]'), 'htmx:sendError');
+
+    expect(status()).toBe('Itinéraire non enregistré.');
+  });
+
+  it("leaves anything else's refusal alone", () => {
+    refuse(document.querySelector('[data-other-button]'), 'htmx:responseError', 400);
+
+    expect(status()).toBe('');
+  });
+});
+
+describe('messageFor', () => {
+  it('maps a refusal to its string', () => {
+    expect(self.pwaTripPage.messageFor('upload', 413)).toBe('upload-failed');
+    expect(self.pwaTripPage.messageFor('save-route', 409)).toBe('save-route-limit');
+    expect(self.pwaTripPage.messageFor('save-route', 500)).toBe('save-route-failed');
+  });
+});

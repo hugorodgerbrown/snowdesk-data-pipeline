@@ -279,28 +279,31 @@ class TestOrganiserShareControls:
     """The organiser's own page carries the Share pair."""
 
     def test_the_controls_are_on_the_object_page(self, client: Client) -> None:
-        """Show controls, don't hide them: Share is always rendered."""
+        """SNOW-1570: Share is the action row's compact primary button."""
         trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert 'data-testid="trip-share-controls"' in html
+        assert 'data-testid="trip-share-action"' in html
         assert f'data-trip-share="{trip.uuid}"' in html
 
-    def test_revoke_is_disabled_until_a_link_exists(self, client: Client) -> None:
-        """Disabled rather than absent — a vanishing control reads as a bug."""
+    def test_stop_sharing_shows_while_a_link_is_live(self, client: Client) -> None:
+        """SNOW-1570: a ghost button beside the "Shared trip" line."""
         trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert "disabled" in html
+        assert 'data-trip-share-revoke="' not in html
 
         mint_trip_share(trip.created_by, trip.uuid)
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert 'data-trip-share-revoke="' in html
+        assert f'data-trip-share-revoke="{trip.uuid}"' in html
+        assert html.index('data-testid="trip-share-note"') < html.index(
+            'data-testid="trip-share-revoke"'
+        )
 
 
 @freeze_time(_NOW)

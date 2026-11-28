@@ -314,7 +314,7 @@ class TestNobodyLearnsWhoElseIsOnIt:
 
         assert 'data-testid="trip-remove-form"' not in html
         assert 'data-testid="trip-save"' not in html
-        assert 'data-testid="trip-organiser-controls"' in html
+        assert 'data-testid="trip-delete-form"' in html
 
     def test_a_saver_gets_the_remove_control_on_the_object_page(
         self, client: Client
@@ -347,7 +347,8 @@ class TestObjectPageScope:
 
         assert response.status_code == 200
         html = response.content.decode()
-        assert 'data-testid="trip-organiser-controls"' not in html
+        assert 'data-testid="trip-delete-form"' not in html
+        assert 'data-testid="trip-share-action"' not in html
 
     def test_a_link_holder_who_has_not_joined_still_gets_404(
         self, client: Client

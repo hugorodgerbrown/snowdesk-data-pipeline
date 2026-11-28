@@ -5,31 +5,30 @@ trips/partials/_trip_panel_row.html — one row of the Saved tab's Trips list
 
 Looped over by trips/partials/_trip_panel_rows.html, and answered alone by
 apps.trips.views.trip_rename after a rename. The shared UGC row
-(includes/_ugc_panel_row.html): the trip's name is a link to the map on
-the trip, ``/map/?trip=<uuid>``, and the meta line is its day and start
-time, "Sat 14 Nov · 08:00".
+(includes/_ugc_panel_row.html): the trip's name is a link to the trip's
+own page, and the meta line is its day and start time, "Sat 14 Nov ·
+08:00".
 
-THE NAME OPENS THE TRIP ON THE MAP, NOT ITS PAGE (Hugo, 2026-11-25): a
-plan's row and a tour's alike. static/js/trips_panel.js takes a plain
-click and asks map.js to draw the trip in place and open its panel
-(window.pwaTripOpener), so the reader never leaves the map; the href is
-the same arrival as a real link, for a middle-click, a new tab or a page
-with no JavaScript. The trip's page is the panel's Open the trip.
+THE NAME OPENS THE TRIP'S PAGE (SNOW-1570), a plan's row and a trip's
+alike, as every card and row in Your trips does: the page is the one home
+for a plan and a trip. Until SNOW-1570 it opened the trip on the map
+(Hugo, 2026-11-25); that is now the menu's View on the map, which asks
+map.js to draw the trip in place and open its panel
+(window.pwaTripOpener, static/js/trips_panel.js).
 
-EVERY ROW HAS AN ACTION FOR EVERYONE ON IT: Add observation, on a plan or
-a tour and on any day (Hugo, 2026-11-26). How the actions are drawn
-follows interaction principle 5: one action is a bare icon, two or more a
-"…" menu (trips/partials/_trip_row_menu_items.html, which holds the order).
+EVERY ROW HAS A "…" MENU (trips/partials/_trip_row_menu_items.html, which
+holds the order), since every row has at least two actions: View on the
+map and Add observation, for anyone on the trip, on any day (interaction
+principle 5).
 
-  * The organiser's row: the "…" menu, Add observation, Add / Edit trip
+  * The organiser's row: View on the map, Add observation, Add / Edit trip
     notes, Upload GPX, then a tour's Plan a trip, Share, a tour's Edit
     route, Rename and Delete. Only the organiser's is renameable.
-  * A participant's tour: the "…" menu, Add observation and Plan a trip.
-  * A participant's plan: Add observation alone, a bare icon
-    (trips/partials/_trip_row_observe_action.html).
+  * A participant's tour: View on the map, Add observation and Plan a trip.
+  * A participant's plan: View on the map and Add observation.
 
 A participant has no Share: minting or rotating the trip's link is the
-organiser's. Remove lives on the trip's page, the panel's Open the trip.
+organiser's. Remove lives on the trip's page.
 
 Context:
     trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
@@ -42,20 +41,13 @@ Context:
     {% firstof "trip-"|add:uuid as row_dom_id %}
     {% blocktrans trimmed with day=trip.date|date:"D j M" time=trip.start_time|time:"H:i" asvar row_meta %}{{ day }} ·
         {{ time }}{% endblocktrans %}
-    {% url 'public:map' as map_url %}
-    {% firstof map_url|add:"?trip="|add:uuid as trip_url %}
+    {% url 'trips:detail' trip.uuid as trip_url %}
+    {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
+        {{ name }}{% endblocktrans %}
     {% if trip.viewer_organises %}
         {% trans "Trip name" as rename_label %}
-        {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
-            {{ name }}{% endblocktrans %}
         {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta renameable=True rename_label=rename_label actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
-    {% elif trip.has_happened %}
-        {# Add observation and Plan a trip: two, so a "…" (principle 5). #}
-        {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
-            {{ name }}{% endblocktrans %}
-        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% else %}
-        {# Add observation alone: one, so a bare icon (principle 5). #}
-        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="trips/partials/_trip_row_observe_action.html" %}
+        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% endif %}
 {% endwith %}

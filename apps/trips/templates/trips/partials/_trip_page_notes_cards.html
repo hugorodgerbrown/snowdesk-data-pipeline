@@ -1,0 +1,61 @@
+{% load i18n components %}
+{% comment %}
+trips/partials/_trip_page_notes_cards.html — a trip's notes and its
+observations, on its own page (SNOW-1570).
+
+Two cards side by side on a wide screen, stacked on a phone: Trip notes,
+how the day went, and Observations · 2, the reports the group filed for
+it, each "Wind slab · 3,050 m" (``apps.trips.views.trip_observation_rows``,
+the label the map sheet and the route panel read too). Either card is
+left out when it would be empty, and the whole block when both are.
+
+FIRST ON A TRIP, after the action row: once a day has happened, what the
+group found is what the page is read for. On a plan it shows only if
+either exists, which is rare, since notes or an observation make a plan a
+trip (SNOW-1569).
+
+The rows here are plain text rather than the map sheet's buttons
+(trips/partials/_trip_observation_row.html): those focus the map on the
+observation, and this page's map is the route's picture, not the map.
+
+The notes are user-supplied prose, rendered through ordinary
+auto-escaping and ``linebreaksbr``; nothing here calls ``mark_safe``
+(invariant 1).
+
+Context:
+    trip               : Trip — read for ``notes``.
+    trip_has_notes     : bool — the notes are not blank.
+    trip_observations  : list[dict] — ``label``, ``latitude``, ``longitude``.
+{% endcomment %}
+{% if trip_has_notes or trip_observations %}
+    <div class="mt-3 grid gap-3 sm:grid-cols-2" data-testid="trip-page-notes-cards">
+        {% if trip_has_notes %}
+            {% card padding="p-4.5" extra="min-w-0" %}
+            {% trans "Trip notes" as trip_notes_label %}
+            {% include "includes/_meta_cell.html" with text=trip_notes_label %}
+            <p class="text-sm leading-prose text-text-1" data-testid="trip-notes">{{ trip.notes|linebreaksbr }}</p>
+            {% endcard %}
+        {% endif %}
+        {% if trip_observations %}
+            {% card padding="p-4.5" extra="min-w-0" %}
+            {% blocktrans trimmed count counter=trip_observations|length asvar observations_label %}
+                Observations · {{ counter }}
+            {% plural %}
+                Observations · {{ counter }}
+            {% endblocktrans %}
+            {% include "includes/_meta_cell.html" with text=observations_label %}
+            <ul class="divide-y divide-border" data-testid="trip-page-observations">
+                {% for observation in trip_observations %}
+                    <li class="flex items-center gap-2.5 py-2 text-sm text-text-1">
+                        <span
+                            class="flex-none text-text-2"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_observation.html" with size=16 only %}</span>
+                        <span class="min-w-0 truncate">{{ observation.label }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% endcard %}
+        {% endif %}
+    </div>
+{% endif %}

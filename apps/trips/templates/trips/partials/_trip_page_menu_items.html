@@ -1,0 +1,87 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_page_menu_items.html — the items in the "…" menu on a
+trip's own page (SNOW-1570).
+
+includes/_overflow_menu.html's ``items_template`` slot, reached from
+trips/partials/_trip_actions.html, so the page's context is in scope.
+
+THE ORDER: Rename, Plan again, Save to my routes, rule, Delete. Rename,
+Plan again and Delete are the signed-off order, and Delete is last as the
+destructive item (interaction principle 4). Save to my routes is
+SNOW-1568's "in the trip's ··· menu at any time afterwards", and it shows
+only under SNOW-1568's own gate: the organiser's trip with a recorded line
+(``offer_save_route``), or "Route saved" once it is a route.
+
+  Organiser:   Rename → Plan again → (Save to my routes) → rule → Delete.
+  Participant: Plan again.
+
+  * Rename (``data-trip-page-rename``) opens the details card's Edit in
+    place and focuses the name (static/js/trip_page.js).
+  * Plan again links to trips:new?trip=<uuid>: the day planned again, as a
+    time-free plan, from a plan or a trip.
+  * Save to my routes posts to trips:save_recorded_route; its answer swaps
+    the item to "Route saved" and says so in the page's status line.
+  * Delete posts to trips:delete with no ``?panel=1``, so it answers
+    HX-Redirect to the trips list. It asks first: deleting a trip deletes
+    it for everyone on it.
+
+Context:
+    trip             : Trip.
+    can_edit         : bool — the reader organised it.
+    plan_again_url   : str — trips:new?trip=<uuid>.
+    offer_save_route : bool — SNOW-1568's gate.
+    route_saved      : bool — the line is already a route.
+{% endcomment %}
+{% if can_edit %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-trip-page-rename
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_pencil.html" only %}
+            {% trans "Rename" %}
+        </button>
+    </li>
+{% endif %}
+<li role="none">
+    <a
+        role="menuitem"
+        href="{{ plan_again_url }}"
+        data-testid="trip-plan-again"
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_trip.html" only %}
+        {% trans "Plan again" %}
+    </a>
+</li>
+{% if can_edit %}
+    {% if offer_save_route %}
+        {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=route_saved menu=True page=True %}
+    {% endif %}
+    {% trans "Untitled trip" as untitled_trip %}
+    {% firstof trip.display_name untitled_trip as delete_name %}
+    {% blocktrans trimmed with name=delete_name asvar delete_confirm %}
+        Delete {{ name }}? It is deleted for everyone on it.
+    {% endblocktrans %}
+    <li aria-hidden="true" class="my-1 border-t border-border"></li>
+    <li role="none">
+        <form
+            hx-post="{% url 'trips:delete' trip.uuid %}"
+            hx-confirm="{{ delete_confirm }}"
+            data-testid="trip-delete-form"
+        >
+            {% csrf_token %}
+            <button
+                type="submit"
+                role="menuitem"
+                class="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm text-status-error-text hover:bg-status-error-bg"
+            >
+                {% include "includes/_icon_trash.html" only %}
+                {% trans "Delete" %}
+            </button>
+        </form>
+    </li>
+{% endif %}

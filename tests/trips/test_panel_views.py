@@ -6,20 +6,21 @@ mode:
   - panel_list: 400 without HTMX, 403 for a visitor; scoped by
     participation; upcoming soonest first (today included), then past, most
     recent first;
-  - an organiser's row has the "…" menu of Add observation, Add trip
-    notes, Upload GPX, Share, Rename, Delete in that order, on any day; a
-    participant's plan has no menu, its one action a bare Add observation;
-    every row's name links to the map on the trip (``/map/?trip=<uuid>``),
-    never the trip's page;
+  - an organiser's row has the "…" menu of View on the map, Add
+    observation, Add trip notes, Upload GPX, Share, Rename, Delete in that
+    order, on any day; a participant's plan has a "…" of View on the map
+    and Add observation (SNOW-1570); every row's name links to the trip's
+    page (``trips:detail``, SNOW-1570), and View on the map to the map on
+    the trip (``/map/?trip=<uuid>``);
   - rename: 400 without HTMX, 403 for a visitor, 404 for another user's
     trip, and the row re-rendered with the new name;
   - delete with ``?panel=1``: an empty 200 with no ``HX-Redirect``;
   - SNOW-1568: Coming up (today included) then Earlier, each under its
     heading, plans and tours together; a tour's organiser menu is Add
     observation, Edit trip notes, Upload GPX, Save to my routes (or "Route
-    saved"), Plan a trip, Share, Edit route, Rename, Delete; a
-    participant's is a "…" of Add observation and Plan a trip, with no
-    Share even with a live link.
+    saved"), Plan a trip, Share, Edit route, Rename, Delete, after View on
+    the map; a participant's is a "…" of View on the map, Add observation
+    and Plan a trip, with no Share even with a live link.
 """
 
 from __future__ import annotations
@@ -136,9 +137,10 @@ class TestTripPanelList:
         assert f'hx-post="/trips/partials/{trip.uuid}/delete/?panel=1"' in content
         assert "data-row-renameable" in content
 
-    def test_a_participants_row_has_no_menu_and_opens_the_trip_on_the_map(
+    def test_a_participants_plan_is_a_menu_of_view_and_observe(
         self, client: Client
     ) -> None:
+        """SNOW-1570: View on the map and Add observation, so a "…" (rule 5)."""
         trip = TripFactory.create(name="Mont Fort")
         joiner = UserFactory.create()
         join_trip(joiner, trip)
@@ -146,27 +148,19 @@ class TestTripPanelList:
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
-        assert "trip-actions-" not in content
         assert "data-row-renameable" not in content
-        # One action, Add observation, so a bare icon (principle 5).
-        icon = re.search(r"<button\b[^>]*data-trip-panel-observe[^>]*>", content)
-        assert icon
-        assert 'aria-label="Add an observation to Mont Fort"' in icon.group(0)
-        assert re.search(
-            r'<a\s+href="%s"\s+data-row-label'
-            % re.escape(f"{reverse('public:map')}?trip={trip.uuid}"),
-            content,
-        )
+        assert _items(content, trip.uuid) == ["View on the map", "Add observation"]
+        assert 'aria-label="Add an observation to Mont Fort"' in content
 
     @pytest.mark.parametrize(
         ("tour", "organiser"),
         [(False, True), (False, False), (True, True), (True, False)],
         ids=["organised-plan", "joined-plan", "organised-tour", "joined-tour"],
     )
-    def test_every_rows_name_links_to_the_map_not_the_trip_page(
+    def test_every_rows_name_links_to_the_trip_page(
         self, client: Client, tour: bool, organiser: bool
     ) -> None:
-        """Hugo, 2026-11-25: a row opens its trip on the map, plan or tour."""
+        """SNOW-1570: a row opens its trip's page, plan or trip."""
         trip = TripFactory.create(tour=tour, name="Mont Fort")
         reader = trip.created_by
         if not organiser:
@@ -181,8 +175,28 @@ class TestTripPanelList:
             content,
         )
         assert label
-        assert label.group(1) == f"{reverse('public:map')}?trip={trip.uuid}"
-        assert reverse("trips:detail", kwargs={"uuid": trip.uuid}) not in content
+        assert label.group(1) == reverse("trips:detail", kwargs={"uuid": trip.uuid})
+
+    @pytest.mark.parametrize("organiser", [True, False], ids=["organiser", "joiner"])
+    def test_every_rows_menu_has_view_on_the_map(
+        self, client: Client, organiser: bool
+    ) -> None:
+        """SNOW-1570: the way to the trip on the map, first in the menu."""
+        trip = TripFactory.create(name="Mont Fort")
+        reader = trip.created_by
+        if not organiser:
+            reader = UserFactory.create()
+            join_trip(reader, trip)
+        client.force_login(reader)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _items(content, trip.uuid)[0] == "View on the map"
+        assert re.search(
+            r'href="%s"\s+data-trip-panel-view="%s"'
+            % (re.escape(f"{reverse('public:map')}?trip={trip.uuid}"), trip.uuid),
+            content,
+        )
 
     def test_no_trips_says_how_to_plan_one(self, client: Client) -> None:
         client.force_login(UserFactory.create())
@@ -272,7 +286,9 @@ class TestTripPanelPlansAndTours:
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
         assert _items(content, tour.uuid) == [
-            # Hugo, 2026-11-26: Add observation leads, then Trip notes.
+            # SNOW-1570: View on the map leads; the name opens the page.
+            "View on the map",
+            # Hugo, 2026-11-26: Add observation, then Trip notes.
             "Add observation",
             "Edit trip notes",
             "Upload GPX",
@@ -333,7 +349,11 @@ class TestTripPanelPlansAndTours:
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
-        assert _items(content, tour.uuid) == ["Add observation", "Plan a trip"]
+        assert _items(content, tour.uuid) == [
+            "View on the map",
+            "Add observation",
+            "Plan a trip",
+        ]
         assert f'href="/trips/new/?trip={tour.uuid}"' in content
         assert "data-row-renameable" not in content
 

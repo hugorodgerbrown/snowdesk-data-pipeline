@@ -1,0 +1,117 @@
+{% load i18n components %}
+{% comment %}
+trips/partials/_trip_actions.html — the action row under a trip's title
+(SNOW-1570).
+
+The trip's page is the one home for a plan and a trip, so everything a
+person does to one starts here, on any day: nothing waits for the date.
+
+  The organiser: Add trip notes (Edit trip notes once there are some),
+                 Add observation and Upload GPX, then Share and a "…"
+                 menu (trips/partials/_trip_page_menu_items.html) with
+                 Rename, Plan again, Save to my routes and Delete.
+  A participant: Add observation, then a "…" holding Plan again. None of
+                 the organiser's actions.
+
+Every action reuses an endpoint that exists:
+
+  * Add / Edit trip notes GETs trips:notes with ``?page=1``, which answers
+    the in-page form (trips/partials/_trip_notes_page_form.html) into
+    #trip-page-notes-form below the row. Saving answers HX-Redirect back
+    to this page.
+  * Add observation is a link to the map on the trip, ``observe=1``:
+    static/js/map.js opens the trip's panel and starts its Add
+    observation, as a Trips row in Saved does.
+  * Upload GPX is trips/partials/_trip_upload_form.html's page copy: a
+    styled <label> round a hidden file input, posted on change to
+    trips:upload with ``?page=1``, which answers HX-Redirect. No JS.
+  * Share is static/js/trip_share.js's ``data-trip-share``; the endpoints'
+    URL templates ride on this row's root, where that module looks.
+
+THE STATUS LINE (#trip-page-status) says how an action went: a failed
+upload or Save to my routes (static/js/trip_page.js), a copied or failed
+share link (trip_share.js, by its ``trip-share-state`` testid), and Save
+to my routes' success (an out-of-band swap from trips:save_recorded_route).
+Empty until then.
+
+Context:
+    trip                      : Trip.
+    can_edit                  : bool — the reader organised it.
+    trip_has_notes            : bool — Add or Edit trip notes.
+    observe_url               : str — the map on the trip, observing.
+    share_url_template        : str — ``__UUID__``-templated share path.
+    share_revoke_url_template : str — likewise, for Stop sharing.
+    menu_open                 : bool — the "…" drawn open; the component
+                                library's alone.
+    (and the menu's keys; see _trip_page_menu_items.html.)
+{% endcomment %}
+<div
+    class="mt-4"
+    data-testid="trip-actions"
+    {% if can_edit %}
+        data-trip-share-url="{{ share_url_template }}"
+        data-trip-share-revoke-url="{{ share_revoke_url_template }}"
+    {% endif %}
+>
+    <div class="flex flex-wrap items-center gap-2">
+        {% if can_edit %}
+            <button
+                type="button"
+                hx-get="{% url 'trips:notes' trip.uuid %}?page=1"
+                hx-target="#trip-page-notes-form"
+                hx-swap="innerHTML"
+                data-testid="trip-notes-action"
+                class="{% button_classes variant='secondary' size='compact' %}"
+            >
+                {% if trip_has_notes %}
+                    {% trans "Edit trip notes" %}
+                {% else %}
+                    {% trans "Add trip notes" %}
+                {% endif %}
+            </button>
+        {% endif %}
+        {% trans "Add observation" as observe_label %}
+        <a
+            href="{{ observe_url }}"
+            data-testid="trip-observe-action"
+            class="{% button_classes variant='secondary' size='compact' is_anchor=True %}"
+        >{{ observe_label }}</a>
+        {% if can_edit %}
+            {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True %}
+        {% endif %}
+        <div class="ml-auto flex items-center gap-2">
+            {% if can_edit %}
+                <button
+                    type="button"
+                    data-trip-share="{{ trip.uuid }}"
+                    data-testid="trip-share-action"
+                    class="{% button_classes variant='primary' size='compact' %}"
+                >
+                    {% trans "Share" %}
+                </button>
+            {% endif %}
+            {% trans "More actions for this trip" as trip_menu_label %}
+            {% include "includes/_overflow_menu.html" with trigger_id="trip-page-actions" menu_id="trip-page-actions-menu" trigger_label=trip_menu_label items_template="trips/partials/_trip_page_menu_items.html" open=menu_open %}
+        </div>
+    </div>
+    <p
+        id="trip-page-status"
+        role="status"
+        class="mt-2 text-xs text-text-3 empty:hidden"
+        data-testid="trip-share-state"
+    >
+    </p>
+    <div id="trip-page-notes-form"></div>
+    {% if can_edit %}
+        {% include "trips/partials/_trip_share_strings.html" %}
+    {% endif %}
+    {# Every user-facing string static/js/trip_page.js writes into the     #}
+    {# status line, read with window.pwaStrings.read() (tox -e i18n-lint). #}
+    <template id="trip-page-strings-template">
+        <span data-string="upload-failed">{% trans "That file couldn't be used. It must be a .gpx file." %}</span>
+        <span data-string="save-route-failed">{% trans "That route couldn't be saved. Try again." %}</span>
+        <span
+            data-string="save-route-limit"
+        >{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
+    </template>
+</div>

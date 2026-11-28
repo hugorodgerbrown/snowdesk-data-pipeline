@@ -19,10 +19,18 @@ Two places, one control:
     ``menu=True``): an htmx form posting ``menu=1``, its answer swapped
     over the menu's ``<li>``.
 
+  * THE TRIP PAGE'S "…" MENU (trips/partials/_trip_page_menu_items.html,
+    ``menu=True page=True``, SNOW-1570): the menu copy, posting ``page=1``
+    as well. The menu closes on the press, so the saved answer also fills
+    the page's status line (#trip-page-status) out of band.
+
 Context:
     trip        : Trip — a recorded trip, the organiser's.
     route_saved : bool — its line is already saved as a route.
     menu        : bool — the Trips row's menu copy; default False.
+    page        : bool — the trip page's copy of the menu; default False.
+    announce    : bool — the answer to the page copy's post: fill the
+                  page's status line too. Set only by the view.
 {% endcomment %}
 {% if menu %}
     <li role="none" data-trip-save-to-routes="{{ trip.uuid }}">
@@ -45,6 +53,7 @@ Context:
             >
                 {% csrf_token %}
                 <input type="hidden" name="menu" value="1">
+                {% if page %}<input type="hidden" name="page" value="1">{% endif %}
                 <button
                     type="submit"
                     role="menuitem"
@@ -57,6 +66,9 @@ Context:
             </form>
         {% endif %}
     </li>
+    {% if announce %}
+        <p id="trip-page-status" hx-swap-oob="innerHTML">{% trans "Saved to your routes." %}</p>
+    {% endif %}
 {% else %}
     <div data-tour-action="save" data-trip-save-to-routes="{{ trip.uuid }}">
         {% if route_saved %}

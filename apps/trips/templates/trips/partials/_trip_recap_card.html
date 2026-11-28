@@ -1,0 +1,65 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_recap_card.html — the short card a trip that happened
+shows on its own page (SNOW-1570).
+
+Three cells: Met at (the meeting time and where), Conditions that day (the
+danger level a bulletin gave each region the route crosses,
+"Considerable (3)", and the day's forecast in words) and Planned (the plan's estimate, "~5h00m, 3h20m
+moving"). Once a day has happened the page leads with what the group
+found (trips/partials/_trip_page_notes_cards.html); this is the plan,
+recalled, under it.
+
+Included by trips/partials/_trip_details_card.html with ``recap``, which
+owns the card, its Edit in place, and hides these facts while the edit
+form is open (``facts_hidden_when_editing``).
+
+A CELL WITH NOTHING TO SAY IS LEFT OUT, never dashed: no bulletin rated
+the day and no forecast reached it, so no Conditions; no estimate, so no
+Planned. Met at always has its time.
+
+Context:
+    trip                      : Trip.
+    meeting_point_w3w, meeting_point_w3w_url, meeting_point_place
+                              : as _trip_details_card.html.
+    trip_dangers              : list[TripDanger] — the day's levels.
+    trip_weather              : (ForecastPanelDay, TripWeather)|None.
+    trip_estimate             : str — the plan's estimate, or "".
+    facts_hidden_when_editing : str — the class that hides these facts
+                                while Edit is open; "" when there is no
+                                Edit.
+{% endcomment %}
+<dl class="grid gap-x-4.5 gap-y-4 p-4.5 sm:grid-cols-3{{ facts_hidden_when_editing }}" data-testid="trip-recap">
+    <div class="min-w-0">
+        {% trans "Met at" as met_at_label %}
+        {% include "includes/_meta_cell.html" with text=met_at_label tag="dt" %}
+        <dd class="text-label font-medium text-text-1" data-testid="trip-recap-met">
+            {{ trip.start_time|time:"H:i" }} ·
+            {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_url=meeting_point_place.maps_url size_class="text-label" data_testid="trip-meeting-point" %}
+        </dd>
+    </div>
+    {% if trip_dangers or trip_weather %}
+        <div class="min-w-0">
+            {% trans "Conditions that day" as conditions_label %}
+            {% include "includes/_meta_cell.html" with text=conditions_label tag="dt" %}
+            <dd
+                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-label font-medium text-text-1"
+                data-testid="trip-recap-conditions"
+            >
+                {% for danger in trip_dangers %}
+                    <span>{{ danger.level.rating_label }}</span>
+                {% endfor %}
+                {% if trip_weather %}
+                    <span>{% include "trips/partials/_trip_weather_words.html" with day=trip_weather.0 only %}</span>
+                {% endif %}
+            </dd>
+        </div>
+    {% endif %}
+    {% if trip_estimate %}
+        <div class="min-w-0">
+            {% trans "Planned" as planned_label %}
+            {% include "includes/_meta_cell.html" with text=planned_label tag="dt" %}
+            <dd class="text-label font-medium text-text-1" data-testid="trip-recap-planned">{{ trip_estimate }}</dd>
+        </div>
+    {% endif %}
+</dl>
