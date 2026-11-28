@@ -540,6 +540,42 @@ describe('Trip notes (SNOW-1563)', () => {
     expect(pick).toHaveBeenCalledTimes(1);
   });
 
+  it("the menu's Save to my routes says so at the routes cap (SNOW-1568)", () => {
+    window.pwaTripsSheet.open();
+    rows().innerHTML = `
+      <li data-trip-save-to-routes="${UUID}"><form hx-post="/x/">
+        <button type="submit" role="menuitem">Save to my routes</button>
+      </form></li>`;
+    const form = rows().querySelector('form');
+    const toast = vi.spyOn(window.MapSheet, 'toast');
+
+    document.dispatchEvent(
+      new CustomEvent('htmx:responseError', { detail: { elt: form, xhr: { status: 409 } } }),
+    );
+
+    expect(toast).toHaveBeenCalledWith(
+      "You've reached your saved-route limit. Delete one to save another.",
+    );
+  });
+
+  it("the menu's Save to my routes says any other refusal failed", () => {
+    window.pwaTripsSheet.open();
+    rows().innerHTML = `
+      <li data-trip-save-to-routes="${UUID}"><form hx-post="/x/">
+        <button type="submit" role="menuitem">Save to my routes</button>
+      </form></li>`;
+    const form = rows().querySelector('form');
+    const toast = vi.spyOn(window.MapSheet, 'toast');
+
+    document.dispatchEvent(
+      new CustomEvent('htmx:responseError', { detail: { elt: form, xhr: { status: 500 } } }),
+    );
+    document.dispatchEvent(new CustomEvent('htmx:sendError', { detail: { elt: form } }));
+
+    expect(toast).toHaveBeenNthCalledWith(1, "That route couldn't be saved. Try again.");
+    expect(toast).toHaveBeenNthCalledWith(2, "That route couldn't be saved. Try again.");
+  });
+
   it("the menu's Add trip notes opens the sheet on trips:notes", async () => {
     window.pwaTripsSheet.open();
     rows().innerHTML = `<button type="button" data-trip-panel-notes="${NOTES_URL}"
