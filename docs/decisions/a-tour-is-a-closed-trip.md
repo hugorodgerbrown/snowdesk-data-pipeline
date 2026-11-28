@@ -1,11 +1,21 @@
 ---
 name: a-tour-is-a-closed-trip
 description: Tour vs plan — a Trip with closed_at set, by a timed GPX or trip notes, on any day; never a Route; create_tour, replace_trip_line
-status: current
-last-reviewed: 2026-11-26
+status: historical
+last-reviewed: 2026-11-28
 ---
 
 # A tour is a closed trip
+
+> **Superseded on 2026-11-28** by
+> [a-trip-is-a-day-a-route-is-a-line](a-trip-is-a-day-a-route-is-a-line.md)
+> (SNOW-1568). The storage below still holds: a recorded day is a `Trip`
+> with `closed_at` set, carrying its recording in Route's field names. What
+> changed is what the reader sees: "plan" and "tour" no longer name things,
+> Saved › Trips lists Coming up then Earlier, a timed upload is named by
+> place and date, and its line can be kept as a route through
+> `Route.skied_on_trip`, so "There is no link to a Route" below no longer
+> holds.
 
 ## Decision
 

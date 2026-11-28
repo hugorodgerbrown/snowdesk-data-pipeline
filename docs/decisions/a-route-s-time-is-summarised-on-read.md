@@ -2,7 +2,7 @@
 name: a-route-s-time-is-summarised-on-read
 description: Time line, moving time and stops (by anchor) from timing_summary on read, not in track_render; Route.gpx_element / gpx_creator eyebrow
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-28
 ---
 
 # A route's time is summarised on read, and its provenance is kept at upload (SNOW-1537)
@@ -56,6 +56,18 @@ Neither can be backfilled, because the file is not kept
 (`docs/decisions/gpx-uploads-are-parsed-not-stored.md`): a GPX row from
 before SNOW-1537 has a blank element and reads "Recorded", which is what
 nearly every upload is.
+
+## Addendum: time is shown only on a trip (SNOW-1568)
+
+A route is a line, and since SNOW-1568 it shows no time: the routes feed
+carries no `duration_s`, `estimate_s` or `timing_summary`, and the route
+panel draws no Time line, pause marks or stop card for one. The summary
+on read still serves a trip, whose panel and page show total and moving
+time and its stops. The eyebrow no longer reads "Recorded" or "Planned":
+`_provenance` gives `skied` (with its day, for a route saved from a
+trip), `sac`, `drawn` or `uploaded`, and `gpx_element` / `gpx_creator`
+are kept as provenance only
+([why](a-trip-is-a-day-a-route-is-a-line.md)).
 
 ## Why not
 

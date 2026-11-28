@@ -2,7 +2,7 @@
 name: a-stored-point-carries-its-time
 description: Per-point time t on Route.points, Route.timing pauses and signal gaps at upload, stops classified on read, strip_time at render
 status: current
-last-reviewed: 2026-11-21
+last-reviewed: 2026-11-28
 ---
 
 # A stored point carries its time (SNOW-751)
@@ -112,3 +112,12 @@ caller.
   timed route. An untimed route's export is unchanged byte for byte.
 - Drawn routes, SAC routes and trip-saved routes are untimed. A trip keeps
   its `duration` (SNOW-995) and gains no per-point time.
+
+## Addendum: a route saved from a trip is untimed (SNOW-1568)
+
+Save to my routes copies a recorded trip's line with `strip_time`, so the
+route has no per-point `t`, no `timing` and no `started_at` /
+`finished_at`; the trip keeps them. Routes that were uploaded with times
+and still hold them (behind a share link) keep their stored times, but no
+surface shows them, since a route never shows time
+([why](a-trip-is-a-day-a-route-is-a-line.md)).
