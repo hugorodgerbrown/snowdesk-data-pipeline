@@ -26,6 +26,9 @@ A trip's recorded fields (SNOW-1562) are read-only on the same rule: they
 are what was recorded. ``has_happened`` (SNOW-1569) is shown, read-only and
 filterable, so a changelist tells a plan from a trip; it is derived, so
 editing it by hand would only be undone by the next recompute.
+
+``TrackShareAdmin`` (SNOW-1572) is read-only on the same rule: a track
+share is the organiser's grant, and staff revoke nothing by hand.
 """
 
 import logging
@@ -35,7 +38,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.http import HttpRequest
 
-from .models import Trip, TripParticipant
+from .models import TrackShare, Trip, TripParticipant
 from .services.trips import delete_trip_instance
 
 logger = logging.getLogger(__name__)
@@ -145,3 +148,24 @@ class TripParticipantAdmin(admin.ModelAdmin):
         "updated_at",
     ]
     ordering = ["-joined_at"]
+
+
+@admin.register(TrackShare)
+class TrackShareAdmin(admin.ModelAdmin):
+    """Read-only admin view for TrackShare (SNOW-1572)."""
+
+    list_display = ["trip", "created_by", "created_at", "revoked_at"]
+    # ``trip`` and ``created_by`` are in list_display and each __str__ is a
+    # query, so the changelist would otherwise cost two per row.
+    list_select_related = ["trip", "created_by"]
+    list_filter = ["created_at", "revoked_at"]
+    search_fields = ["created_by__email", "trip__name", "trip__route_name"]
+    readonly_fields = [
+        "trip",
+        "token",
+        "created_by",
+        "revoked_at",
+        "uuid",
+        "created_at",
+        "updated_at",
+    ]

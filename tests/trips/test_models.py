@@ -25,6 +25,11 @@ apps.trips.models.TripParticipant:
   to_string();
   the (trip, user) uniqueness constraint;
   the roster reads in join order.
+
+apps.trips.models.TrackShare (SNOW-1572):
+  live() keeps the unrevoked shares and is_live agrees with it;
+  one live share per trip, any number revoked beside it;
+  to_string() names the trip and the state; newest first.
 """
 
 from __future__ import annotations
@@ -35,11 +40,12 @@ import pytest
 from django.db import IntegrityError
 from freezegun import freeze_time
 
-from apps.trips.models import Trip, TripParticipant
+from apps.trips.models import TrackShare, Trip, TripParticipant
 from tests.factories import (
     DRIFTING_TRACK,
     FieldObservationFactory,
     RouteFactory,
+    TrackShareFactory,
     TripFactory,
     TripParticipantFactory,
     UserFactory,
@@ -377,3 +383,52 @@ class TestTripPlannedEstimate:
         assert trip.duration == datetime.timedelta(hours=2)
         assert trip.planned_duration == datetime.timedelta(hours=4, minutes=30)
         assert trip.planned_moving == datetime.timedelta(hours=3)
+
+
+@pytest.mark.django_db
+class TestTrackShare:
+    """SNOW-1572: one link to a trip's track, revocable on its own."""
+
+    _REVOKED = datetime.datetime(2026, 3, 14, 10, 0, tzinfo=datetime.UTC)
+
+    def test_live_keeps_the_unrevoked_shares(self) -> None:
+        """live() and is_live state one predicate."""
+        live = TrackShareFactory.create()
+        revoked = TrackShareFactory.create(revoked_at=self._REVOKED)
+
+        assert list(TrackShare.objects.live()) == [live]
+        assert live.is_live is True
+        assert revoked.is_live is False
+
+    def test_one_live_share_per_trip(self) -> None:
+        """The partial unique constraint refuses a second live row."""
+        share = TrackShareFactory.create()
+
+        with pytest.raises(IntegrityError):
+            TrackShareFactory.create(trip=share.trip)
+
+    def test_revoked_rows_sit_beside_the_live_one(self) -> None:
+        """Revoked shares are kept, so their links can say so."""
+        first = TrackShareFactory.create(revoked_at=self._REVOKED)
+        TrackShareFactory.create(trip=first.trip, revoked_at=self._REVOKED)
+        TrackShareFactory.create(trip=first.trip)
+
+        assert first.trip.track_shares.count() == 3
+        assert first.trip.track_shares.live().count() == 1
+
+    def test_to_string_names_the_trip_and_the_state(self) -> None:
+        """str() delegates to to_string()."""
+        share = TrackShareFactory.create(trip__name="Mont Fort")
+
+        assert str(share) == f"Track of {share.trip.to_string()} (live)"
+        share.revoked_at = self._REVOKED
+        assert share.to_string().endswith("(revoked)")
+
+    def test_newest_first(self) -> None:
+        """Meta.ordering is -created_at."""
+        with freeze_time("2026-03-13T09:00:00Z"):
+            older = TrackShareFactory.create(revoked_at=self._REVOKED)
+        with freeze_time("2026-03-14T09:00:00Z"):
+            newer = TrackShareFactory.create(trip=older.trip)
+
+        assert list(TrackShare.objects.all()) == [newer, older]
