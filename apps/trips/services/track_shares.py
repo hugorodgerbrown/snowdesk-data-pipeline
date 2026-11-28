@@ -207,7 +207,7 @@ def shared_by_name(user: "User") -> str:
     from apps.accounts.models import Account  # noqa: PLC0415
 
     try:
-        account = user.account  # type: ignore[attr-defined]
+        account = user.account
     except Account.DoesNotExist:
         return ""
     return (account.display_name or "").strip()

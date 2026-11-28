@@ -20,6 +20,7 @@ explains.
 from __future__ import annotations
 
 import re
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -50,14 +51,16 @@ def _recorded() -> Trip:
     return TripFactory.create(tour=True)
 
 
-def _create(client: Client, trip: Trip) -> object:
+def _create(client: Client, trip: Trip) -> Any:
     """POST Share track for a trip."""
-    return client.post(reverse("trips:track_share_create", args=[trip.uuid]))
+    url = reverse("trips:track_share_create", args=[trip.uuid])
+    return client.post(url)
 
 
-def _revoke(client: Client, trip: Trip) -> object:
+def _revoke(client: Client, trip: Trip) -> Any:
     """POST Stop sharing the track for a trip."""
-    return client.post(reverse("trips:track_share_revoke", args=[trip.uuid]))
+    url = reverse("trips:track_share_revoke", args=[trip.uuid])
+    return client.post(url)
 
 
 @pytest.mark.django_db
