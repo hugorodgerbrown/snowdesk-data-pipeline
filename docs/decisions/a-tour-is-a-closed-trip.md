@@ -9,8 +9,9 @@ last-reviewed: 2026-11-28
 
 > **Superseded on 2026-11-28** by
 > [a-trip-is-a-day-a-route-is-a-line](a-trip-is-a-day-a-route-is-a-line.md)
-> (SNOW-1568). The storage below still holds: a recorded day is a `Trip`
-> with `closed_at` set, carrying its recording in Route's field names. What
+> (SNOW-1568). The storage below still holds, except `closed_at`, which
+> SNOW-1569 replaced with a derived `Trip.has_happened`: a recorded day is
+> a `Trip` carrying its recording in Route's field names. What
 > changed is what the reader sees: "plan" and "tour" no longer name things,
 > Saved › Trips lists Coming up then Earlier, a timed upload is named by
 > place and date, and its line can be kept as a route through
@@ -97,6 +98,12 @@ tour" and "when did it end" in one column.
 
 ## Closed by trip notes (SNOW-1563)
 
+> **Superseded on 2026-11-28** (SNOW-1569) by
+> [a-trip-is-a-day-a-route-is-a-line](a-trip-is-a-day-a-route-is-a-line.md#one-object-derived-happened-no-submit-snow-1569).
+> Nothing closes a trip: `closed_at` and Submit are gone, the sheet saves
+> with Save, and `Trip.has_happened` is derived from notes, observations
+> and a recording with times.
+
 A plan becomes a tour a second way: **its organiser submits trip notes.**
 From the plan's day onward (judged in Europe/Zurich, as a tour's day is;
 the gate is gone since 26 November 2026, below), the plan's route panel
@@ -125,6 +132,11 @@ leaves `closed_at` as it was.
   away for an observation.
 
 ## No date gate (Hugo, 2026-11-26)
+
+> **Superseded on 2026-11-28** (SNOW-1569) where it says Submit or a timed
+> GPX closes a plan: see
+> [a-trip-is-a-day-a-route-is-a-line](a-trip-is-a-day-a-route-is-a-line.md#one-object-derived-happened-no-submit-snow-1569).
+> The absence of a date gate still holds.
 
 Hugo, verbatim: "burying functionality within complex state machines is an
 anti-pattern… You're filling things in in advance, or backfilling old data

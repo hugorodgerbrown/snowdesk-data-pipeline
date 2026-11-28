@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-28
 ---
 
 # Map page — functional specification
@@ -1123,11 +1123,18 @@ alone, as a bare icon (interaction principle 5). The row's Add
 observation opens the trip on the map with its panel, then starts the
 panel's Add observation.
 
-Submitting trip notes makes a plan a tour, on any day, and so does
-uploading a GPX **with times** into it: a recording has happened, so the
-same trip is now a tour, dated by the recording's start. A GPX without
-times only replaces the line, and a plan never carries times
-([why](decisions/a-tour-is-a-closed-trip.md#no-date-gate-hugo-2026-11-26)).
+**Nothing closes a trip** (SNOW-1569). A plan and a trip are one object:
+it counts as a trip, on any day, as soon as it holds trip notes, at least
+one observation or a GPX **with times**, and taking all of those away
+makes it a plan again. The Trip notes sheet saves its notes with **Save**,
+like any other field; there is no Submit. A GPX with times into a plan
+dates it by the recording's start; a trip that had already happened keeps
+its day. A GPX without times replaces the line and clears the times, and
+a plan never carries times. Adding or removing an observation, saving
+notes or uploading a GPX re-reads the trip's panel and the Saved › Trips
+rows straight away, and a plan or trip lists under Coming up or Earlier
+by its date
+([why](decisions/a-trip-is-a-day-a-route-is-a-line.md#one-object-derived-happened-no-submit-snow-1569)).
 
 ## 3.8 Overlay roundel state — is it on the map right now?
 

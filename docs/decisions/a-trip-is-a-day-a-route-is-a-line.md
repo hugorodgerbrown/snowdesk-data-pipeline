@@ -1,6 +1,6 @@
 ---
 name: a-trip-is-a-day-a-route-is-a-line
-description: Trip vs Route — Route.skied_on_trip, save_recorded_route, attach_recording, recording_target_filter, trip_name, no time on a route
+description: Trip vs Route — skied_on_trip, attach_recording, trip_name, no time on a route; derived Trip.has_happened, recompute_has_happened, no Submit
 status: current
 last-reviewed: 2026-11-28
 ---
@@ -9,9 +9,9 @@ last-reviewed: 2026-11-28
 
 Supersedes [a-tour-is-a-closed-trip](a-tour-is-a-closed-trip.md) for what
 the reader sees. Its storage rules still hold: a recorded day is a `Trip`
-with `closed_at` set, carrying its recording in Route's field names, and
-the code keeps calling one a tour (`create_tour`, `write_tour`,
-`apps/trips/services/tours.py`).
+carrying its recording in Route's field names, and the code keeps calling
+one a tour (`create_tour`, `write_tour`, `apps/trips/services/tours.py`).
+Since SNOW-1569 `closed_at` is gone; see the last section.
 
 ## Decision
 
@@ -83,3 +83,52 @@ place to flip it.
 - **The trip and its route open each other**: "Skied on Fri 13 Mar" on the
   route panel opens the trip, and "The route" on the trip opens
   `/map/?route=<uuid>`, the organiser's only.
+
+## One object, derived "happened", no Submit (SNOW-1569)
+
+**A plan and a trip are one object.** It counts as a trip whenever it holds
+something that shows the day happened, and there is no "done" step.
+`Trip.has_happened` is true while the trip holds any of:
+
+- trip notes that are not blank (`notes.strip()`);
+- a recording with times (`started_at` set);
+- at least one observation filed for it (`FieldObservation.trip`).
+
+Take them all away and it is a plan again. `Trip.objects.happened()` and
+`.not_happened()` split on it; `Trip.closed_at`, the set-once timestamp,
+and `Trip.is_tour` are gone.
+
+- **One recompute, called inline.** `recompute_has_happened(trip_pk)`
+  (`apps/trips/services/happened.py`) derives the flag and writes it only
+  when it changes. Every service that changes an input calls it in its own
+  transaction: `save_trip_notes`, `replace_trip_line`, `attach_recording`
+  and `attach_pending_recording` (through `_write_recording`),
+  `create_observations` and `delete_observation_instance`, which every
+  observation delete goes through (the user's, account erasure and both
+  admin deletes). No signal and no `Trip.save()` hook
+  ([no-signals-for-side-effects](no-signals-for-side-effects.md)).
+- **Save, not Submit.** The Trip notes sheet saves the notes like any
+  other field (`save_trip_notes`). Blank notes on an empty plan leave it a
+  plan; clearing a trip's notes makes it a plan again unless an observation
+  or a recording holds it.
+- **Upload GPX follows the file.** A timed file sets `started_at`, and a
+  plan that had not happened takes the recording's day and start time; a
+  trip that had already happened keeps its day. An untimed file clears
+  `started_at`, so a trip held only by its recording is a plan again.
+- **The page follows at once.** `observation_delete` answers
+  `HX-Trigger: snowdesk:trip-observations-changed` with the trip's uuid,
+  and `static/js/trips_panel.js` re-reads Saved › Trips on that,
+  `trip-notes-saved` and `trip-line-changed`, as `static/js/map.js`
+  redraws the trip's panel.
+- **The date does not decide it.** A past plan with nothing added stays a
+  plan and still takes notes, observations and a GPX; a future-dated trip
+  with notes counts as a trip and still lists under Coming up, since the
+  lists split by `date`.
+
+**Why.** `closed_at` was set once and never undone: an empty Submit closed
+a plan for good, and deleting the notes or the GPX left it closed, so the
+stored kind could disagree with what the trip held. Deriving it from the
+inputs keeps the two in step, and stores it only so lists can filter on
+it. Migration `trips.0009_trip_has_happened` derived the flag for every
+trip from the three inputs, so a trip closed by an empty Submit became a
+plan again, as intended; `0010` dropped `closed_at`.
