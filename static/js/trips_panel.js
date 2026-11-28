@@ -20,6 +20,12 @@
  *                live one, as the trip list's own Share does) and hands it to
  *                the share sheet through window.pwaShare; only the
  *                clipboard and failure outcomes speak.
+ *       Share track — SNOW-1572, on a recorded trip: Share is two items,
+ *                Share trip (the Share above) and Share track
+ *                (`data-trip-panel-track-share`), which mints the line's
+ *                link on the GPX Explorer (trips:track_share_create, from
+ *                the rows container's `data-trips-track-share-url-template`)
+ *                and hands it to the same share sheet, with the same lines.
  *       Rename — the row's inline editor (inline_rename.js), committed to
  *                trips:rename by row_rename_commit.js; the list is re-read.
  *       Delete — an HTMX form with hx-confirm, posting with ?panel=1 so the
@@ -262,17 +268,20 @@
   }
 
   /**
-   * A row's Share: mint the link, then hand it to the platform.
+   * A row's Share, or (SNOW-1572) Share track: mint the link, then hand it
+   * to the platform.
    *
    * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was a share.
+   * @param {string} attribute The control's attribute, holding the uuid.
+   * @param {string} template The rows container's URL template attribute.
+   * @returns {boolean} Whether this click was a share of this kind.
    */
-  function handleShare(event) {
+  function handleShare(event, attribute, template) {
     const target = /** @type {Element} */ (event.target);
-    const control = target.closest('[data-trip-panel-share]');
+    const control = target.closest('[' + attribute + ']');
     if (!control) return false;
-    const uuid = control.getAttribute('data-trip-panel-share') || '';
-    const url = urlFor('data-trips-share-url-template', uuid);
+    const uuid = control.getAttribute(attribute) || '';
+    const url = urlFor(template, uuid);
     const share = window.pwaShare;
     if (!uuid || !url || !share) return true;
     share
@@ -499,7 +508,12 @@
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (handlePicker(event)) return;
-    if (handleShare(event)) return;
+    if (handleShare(event, 'data-trip-panel-share', 'data-trips-share-url-template')) return;
+    if (
+      handleShare(event, 'data-trip-panel-track-share', 'data-trips-track-share-url-template')
+    ) {
+      return;
+    }
     if (handleObserve(event)) return;
     if (handleView(event)) return;
     handleRename(event);

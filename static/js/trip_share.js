@@ -32,6 +32,19 @@
  * surface would be asked and dismissed every time, which is how a warning
  * stops being read.
  *
+ * ## The track's own link (SNOW-1572)
+ *
+ * On a recorded trip Share offers Share trip and Share track. Share track
+ * (`data-trip-track-share`) mints the track's link on the GPX Explorer from
+ * the page's `data-trip-track-share-url` template, hands it to the same
+ * share sheet and, on the trip's page, shows the "Shared track" line with
+ * its Stop sharing the track (`[data-trip-track-share-state]`, rendered
+ * hidden). Stop sharing the track (`data-trip-track-share-revoke`) posts to
+ * `data-trip-track-share-revoke-url` and reloads, as Stop sharing does.
+ * The two pairs are one handler each, told apart by the attributes in
+ * `TRIP` and `TRACK`. Their strings are the trip's own: a link copied, or
+ * not made, or not revoked, reads the same for either.
+ *
  * ## Exports (frozen `self.pwaTripShareCore`)
  *
  *   shareUrlFor(uuid)   → the mint endpoint's path
@@ -155,26 +168,71 @@
   }
 
   /**
-   * Handle a click on Share.
+   * The attributes one kind of link is wired by: the trip page's own, or
+   * (SNOW-1572) its track's on the GPX Explorer.
+   *
+   * @typedef {object} ShareKind
+   * @property {string} share The Share control's attribute, holding a uuid.
+   * @property {string} shareUrl The root's mint URL template attribute.
+   * @property {string} revoke The Stop sharing control's attribute.
+   * @property {string} revokeUrl The root's revoke URL template attribute.
+   * @property {string} state The line a mint shows, or "" for none.
+   */
+
+  /** @type {ShareKind} */
+  var TRIP = {
+    share: 'data-trip-share',
+    shareUrl: 'data-trip-share-url',
+    revoke: 'data-trip-share-revoke',
+    revokeUrl: 'data-trip-share-revoke-url',
+    state: '',
+  };
+
+  /** @type {ShareKind} */
+  var TRACK = {
+    share: 'data-trip-track-share',
+    shareUrl: 'data-trip-track-share-url',
+    revoke: 'data-trip-track-share-revoke',
+    revokeUrl: 'data-trip-track-share-revoke-url',
+    state: '[data-trip-track-share-state]',
+  };
+
+  /**
+   * Show the line a live link adds to the page, where it renders one.
+   *
+   * @param {ShareKind} kind
+   * @returns {void}
+   */
+  function showState(kind) {
+    if (!kind.state) return;
+    var line = document.querySelector(kind.state);
+    if (line) /** @type {HTMLElement} */ (line).hidden = false;
+  }
+
+  /**
+   * Handle a click on Share (or, SNOW-1572, Share track).
    *
    * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was a share.
+   * @param {ShareKind} kind
+   * @returns {boolean} Whether this click was a share of this kind.
    */
-  function handleShareClick(event) {
-    var control = event.target.closest('[data-trip-share]');
+  function handleShareClick(event, kind) {
+    var control = event.target.closest('[' + kind.share + ']');
     if (!control) return false;
     if (!window.pwaShare) return true;
 
-    var root = document.querySelector('[data-trip-share-url]');
+    var root = document.querySelector('[' + kind.shareUrl + ']');
     var url = shareUrlFor(
-      root ? root.getAttribute('data-trip-share-url') : '',
-      control.getAttribute('data-trip-share')
+      root ? root.getAttribute(kind.shareUrl) : '',
+      control.getAttribute(kind.share)
     );
     if (!url) return true;
 
     window.pwaShare
       .createShare(url, csrfToken())
       .then(function (shareUrl) {
+        // The link exists now, whatever the sheet does next.
+        showState(kind);
         return window.pwaShare.shareOrCopy(shareUrl);
       })
       .then(function (outcome) {
@@ -189,7 +247,7 @@
   }
 
   /**
-   * Handle a click on Stop sharing.
+   * Handle a click on Stop sharing (or, SNOW-1572, Stop sharing the track).
    *
    * Reloads on success rather than repainting the controls in place: the
    * page's own copy states when the link expires, and re-deriving that
@@ -197,16 +255,17 @@
    * module `makemessages` never scans.
    *
    * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was a revoke.
+   * @param {ShareKind} kind
+   * @returns {boolean} Whether this click was a revoke of this kind.
    */
-  function handleRevokeClick(event) {
-    var control = event.target.closest('[data-trip-share-revoke]');
+  function handleRevokeClick(event, kind) {
+    var control = event.target.closest('[' + kind.revoke + ']');
     if (!control) return false;
 
-    var root = document.querySelector('[data-trip-share-revoke-url]');
+    var root = document.querySelector('[' + kind.revokeUrl + ']');
     var url = revokeUrlFor(
-      root ? root.getAttribute('data-trip-share-revoke-url') : '',
-      control.getAttribute('data-trip-share-revoke')
+      root ? root.getAttribute(kind.revokeUrl) : '',
+      control.getAttribute(kind.revoke)
     );
     if (!url) return true;
 
@@ -233,8 +292,10 @@
 
   if (typeof document !== 'undefined') {
     document.addEventListener('click', function (event) {
-      if (handleShareClick(event)) return;
-      handleRevokeClick(event);
+      if (handleShareClick(event, TRIP)) return;
+      if (handleShareClick(event, TRACK)) return;
+      if (handleRevokeClick(event, TRIP)) return;
+      handleRevokeClick(event, TRACK);
     });
   }
 })();

@@ -95,6 +95,7 @@ document.body.innerHTML = `
       <div data-trips-rows
            data-trips-url="${LIST_URL}"
            data-trips-share-url-template="/trips/${ZERO}/share/"
+           data-trips-track-share-url-template="/trips/${ZERO}/track-share/"
            data-trips-rename-url-template="/trips/partials/${ZERO}/rename/">
         <p>Loading your trips…</p>
       </div>
@@ -211,6 +212,61 @@ describe("an organiser's Share", () => {
     await settle();
 
     expect(window.pwaShare.shareOrCopy).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("That couldn't be shared. Try again.");
+  });
+});
+
+describe("a recorded trip's Share track (SNOW-1572)", () => {
+  /** A recorded trip's two share items, as the row menu renders them. */
+  const ITEMS = `
+    <button data-trip-panel-share="${UUID}">Share trip</button>
+    <button data-trip-panel-track-share="${UUID}">Share track</button>`;
+
+  it("mints the track's link at the row's uuid and hands it to the sheet", async () => {
+    const createShare = vi.fn(() => Promise.resolve('https://gpx.test/t/abc/'));
+    const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
+    window.pwaShare = { createShare, shareOrCopy };
+    window.pwaTripsSheet.open();
+    rows().innerHTML = ITEMS;
+
+    rows().querySelector('[data-trip-panel-track-share]').click();
+    await settle();
+
+    expect(createShare).toHaveBeenCalledWith(`/trips/${UUID}/track-share/`, 'tok');
+    expect(shareOrCopy).toHaveBeenCalledWith('https://gpx.test/t/abc/');
+  });
+
+  it("leaves Share trip on the trip's own link", async () => {
+    const createShare = vi.fn(() => Promise.resolve('https://x.test/trips/s/abc/'));
+    window.pwaShare = { createShare, shareOrCopy: () => Promise.resolve('shared') };
+    window.pwaTripsSheet.open();
+    rows().innerHTML = ITEMS;
+
+    rows().querySelector('[data-trip-panel-share]').click();
+    await settle();
+
+    expect(createShare).toHaveBeenCalledTimes(1);
+    expect(createShare).toHaveBeenCalledWith(`/trips/${UUID}/share/`, 'tok');
+  });
+
+  it('says so when the track link was copied, or could not be made', async () => {
+    const toast = vi.spyOn(window.MapSheet, 'toast');
+    window.pwaShare = {
+      createShare: () => Promise.resolve('https://gpx.test/t/abc/'),
+      shareOrCopy: () => Promise.resolve('copied'),
+    };
+    window.pwaTripsSheet.open();
+    rows().innerHTML = ITEMS;
+    rows().querySelector('[data-trip-panel-track-share]').click();
+    await settle();
+    expect(toast).toHaveBeenCalledWith('Link copied.');
+
+    window.pwaShare = {
+      createShare: () => Promise.reject(new Error('offline')),
+      shareOrCopy: vi.fn(),
+    };
+    rows().querySelector('[data-trip-panel-track-share]').click();
+    await settle();
     expect(toast).toHaveBeenCalledWith("That couldn't be shared. Try again.");
   });
 });
