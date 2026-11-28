@@ -785,21 +785,30 @@ def recorded_trip_offers(trip: Trip) -> dict[str, Any]:
     }
 
 
-def _assert_target(user: "User", target: Trip) -> None:
-    """Refuse a target ``user`` does not organise, or one already recorded.
+def _assert_target(user: "User", target: Trip, day: "datetime.date") -> None:
+    """Refuse a target ``user`` does not organise, on another day, or recorded.
+
+    The same checks ``add_to_candidates`` lists by, so a hand-made POST can
+    reach no trip the card would not have offered. The recorded check is
+    made again, conditionally, by the write itself (``_write_recording``).
 
     Args:
         user: The organiser.
         target: The trip the recording is to join.
+        day: The recording's day, in Europe/Zurich (``recording_day``).
 
     Raises:
         Trip.DoesNotExist: When ``user`` does not organise ``target``.
-        RecordingTargetRefused: When ``target`` fails
+        RecordingTargetRefused: When ``target`` is on another day, or fails
             ``recording_target_filter``.
 
     """
     if target.created_by_id != user.pk:
         raise Trip.DoesNotExist(f"User {user.pk} does not organise {target.uuid}.")
+    if target.date != day:
+        raise RecordingTargetRefused(
+            f"Trip {target.uuid} is on {target.date}, not the recording's {day}."
+        )
     if not Trip.objects.filter(pk=target.pk).filter(recording_target_filter()).exists():
         raise RecordingTargetRefused(f"Trip {target.uuid} already has a recording.")
 
@@ -812,9 +821,17 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
     the recording's start; a closed trip keeps its stamps. The render is
     re-stamped from the new line. Call inside the caller's transaction.
 
+    The update is conditional on ``recording_target_filter``, so a target
+    that gained a recording since ``_assert_target`` looked is refused
+    rather than overwritten, and the caller's transaction rolls back.
+
     Args:
         target: The trip taking the recording.
         fields: The recording's track, figures, timing and provenance.
+
+    Raises:
+        RecordingTargetRefused: When the row no longer passes
+            ``recording_target_filter``.
 
     """
     fields = {**fields, "original": None}
@@ -824,7 +841,13 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
         fields["closed_at"] = finished if finished is not None else started
         fields["start_time"] = local_start.time().replace(microsecond=0, tzinfo=None)
     stamped = stamped_fields(fields)
-    Trip.objects.filter(pk=target.pk).update(**stamped, updated_at=timezone.now())
+    written = (
+        Trip.objects.filter(pk=target.pk)
+        .filter(recording_target_filter())
+        .update(**stamped, updated_at=timezone.now())
+    )
+    if written == 0:
+        raise RecordingTargetRefused(f"Trip {target.uuid} already has a recording.")
 
 
 def _queue_recording_work(trip: Trip) -> None:
@@ -879,14 +902,14 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
     Raises:
         Trip.DoesNotExist: When ``user`` does not organise both.
         RecordingTargetRefused: When ``source`` has no recording, is
-            ``target``, or ``target`` already has one.
+            ``target``, or ``target`` is on another day or already has one.
 
     """
     if source.created_by_id != user.pk:
         raise Trip.DoesNotExist(f"User {user.pk} does not organise {source.uuid}.")
     if source.pk == target.pk or source.started_at is None:
         raise RecordingTargetRefused(f"Trip {source.uuid} has no recording to add.")
-    _assert_target(user, target)
+    _assert_target(user, target, recording_day(source.started_at))
     fields = {field: getattr(source, field) for field in _RECORDING_FIELDS}
     with transaction.atomic():
         _write_recording(target, fields)
@@ -925,17 +948,18 @@ def attach_pending_recording(
 
     Raises:
         Trip.DoesNotExist: When ``user`` does not organise ``target``.
-        RecordingTargetRefused: When ``target`` already has a recording.
+        RecordingTargetRefused: When ``target`` is on another day or
+            already has a recording.
         apps.routes.services.pending_uploads.NoPendingUpload: When the
             session holds no live upload with times.
 
     """
-    _assert_target(user, target)
     upload = pending_upload(session)
     if upload is None or upload.parsed.started_at is None:
         raise NoPendingUpload("No pending upload with times in this session.")
     parsed = upload.parsed
     started, finished = parsed.started_at, parsed.finished_at
+    _assert_target(user, target, recording_day(started))
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
     crossed = resolve_track_regions(strip_time(parsed.points))
     fields: dict[str, Any] = {

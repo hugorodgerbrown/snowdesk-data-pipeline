@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -74,6 +75,7 @@ from apps.routes.services.pending_uploads import (
     stash_pending_upload,
 )
 from apps.trips.models import Trip, TripParticipant
+from apps.trips.services import trips as trips_service
 from apps.trips.services.routes import save_recorded_route
 from apps.trips.services.trips import (
     RecordingTargetRefused,
@@ -1118,6 +1120,42 @@ class TestAttachRecording:
 
         assert Trip.objects.filter(pk=source.pk).exists()
 
+    def test_another_days_trip_is_refused(self) -> None:
+        """Only a trip on the recording's day may take it, whatever is posted."""
+        plan, source = self._pair()
+        other_day = TripFactory.create(
+            created_by=source.created_by, date=datetime.date(2026, 3, 14)
+        )
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(source.created_by, source, other_day)
+
+        other_day.refresh_from_db()
+        assert other_day.started_at is None
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_target_recorded_after_the_check_is_refused(self) -> None:
+        """The write re-checks: a recording that lands meanwhile is kept."""
+        plan, source = self._pair()
+        racer = datetime.datetime(2026, 3, 13, 7, 0, tzinfo=datetime.UTC)
+        check = trips_service._assert_target
+
+        def check_then_race(user: Any, target: Trip, day: datetime.date) -> None:
+            """Pass the check, then let another request record the target."""
+            check(user, target, day)
+            Trip.objects.filter(pk=target.pk).update(started_at=racer)
+
+        with (
+            patch.object(trips_service, "_assert_target", check_then_race),
+            pytest.raises(RecordingTargetRefused),
+        ):
+            attach_recording(plan.created_by, source, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at == racer
+        assert plan.points != source.points
+        assert Trip.objects.filter(pk=source.pk).exists()
+
     def test_save_then_add_links_the_route_to_the_target(self) -> None:
         """The saved route follows the recording, never left unlinked."""
         plan, source = self._pair()
@@ -1180,12 +1218,61 @@ class TestAttachPendingRecording:
             attach_pending_recording(plan.created_by, SessionStore(), plan)
 
     def test_a_recorded_target_is_refused(self) -> None:
-        """The same rule as attach_recording."""
+        """The same rule as attach_recording; the stash is kept."""
         from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
 
-        recorded = TripFactory.create(tour=True)
+        recorded = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+
         with pytest.raises(RecordingTargetRefused):
-            attach_pending_recording(recorded.created_by, SessionStore(), recorded)
+            attach_pending_recording(recorded.created_by, session, recorded)
+
+        assert PENDING_UPLOAD_SESSION_KEY in session
+
+    def test_another_days_trip_is_refused(self) -> None:
+        """The stash goes only onto a trip on its own day."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        plan = TripFactory.create(date=datetime.date(2026, 3, 20))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_pending_recording(plan.created_by, session, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert PENDING_UPLOAD_SESSION_KEY in session
+
+    def test_a_target_recorded_during_the_claim_keeps_the_stash(self) -> None:
+        """The conditional write refuses, and the take rolls back with it."""
+        from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+
+        user = UserFactory.create()
+        plan = TripFactory.create(created_by=user, date=datetime.date(2026, 3, 14))
+        session = SessionStore()
+        stash_pending_upload(session, parse_gpx(_timed_gpx()), "pigne.gpx")
+        session.save()
+        racer = datetime.datetime(2026, 3, 14, 7, 0, tzinfo=datetime.UTC)
+        check = trips_service._assert_target
+
+        def check_then_race(user: Any, target: Trip, day: datetime.date) -> None:
+            """Pass the check, then let another request record the target."""
+            check(user, target, day)
+            Trip.objects.filter(pk=target.pk).update(started_at=racer)
+
+        with (
+            patch.object(trips_service, "_assert_target", check_then_race),
+            pytest.raises(RecordingTargetRefused),
+        ):
+            attach_pending_recording(user, session, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at == racer
+        assert PENDING_UPLOAD_SESSION_KEY in session
 
 
 @pytest.mark.django_db

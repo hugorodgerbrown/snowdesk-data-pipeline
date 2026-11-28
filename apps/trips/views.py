@@ -3061,7 +3061,7 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
         403 — anonymous, or a participant.
         404 — the target or the source is not a trip this user organises,
               or the session holds no upload with times.
-        409 — the target already has a recorded line.
+        409 — the target is on another day or already has a recorded line.
         429 — rate limit exceeded.
 
     Args:
@@ -3094,7 +3094,11 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
     except ValueError, Trip.DoesNotExist, NoPendingUpload:
         return HttpResponse("Trip not found.", status=404)
     except RecordingTargetRefused:
-        return HttpResponse("That trip already has a recorded line.", status=409)
+        return HttpResponse(
+            "That trip can't take this recording: it is on another day "
+            "or already has a recorded line.",
+            status=409,
+        )
     return render(
         request,
         "trips/partials/_tour_uploaded.html",

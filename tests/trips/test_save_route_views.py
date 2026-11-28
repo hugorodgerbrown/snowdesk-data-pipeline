@@ -362,6 +362,21 @@ class TestAttachRecordingView:
 
         assert response.status_code == 409
 
+    def test_another_days_trip_is_409(self, client: Client) -> None:
+        """A hand-made POST cannot put the recording on a different day."""
+        _plan, source = self._pair()
+        other_day = TripFactory.create(
+            created_by=source.created_by, date=datetime.date(2026, 3, 14)
+        )
+        client.force_login(source.created_by)
+
+        response = client.post(self._url(other_day), {"source": source.uuid}, **_HTMX)
+
+        assert response.status_code == 409
+        other_day.refresh_from_db()
+        assert other_day.started_at is None
+        assert Trip.objects.filter(pk=source.pk).exists()
+
     def test_a_participant_is_refused(self, client: Client) -> None:
         plan, source = self._pair()
         friend = UserFactory.create()
