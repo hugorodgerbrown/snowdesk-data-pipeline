@@ -134,10 +134,12 @@ from apps.design_system._component_fixtures import (
     TOAST_BANNER_VARIANTS,
     TOAST_VARIANTS,
     TODAY_CARD_VARIANTS,
+    TRIP_ADD_TO_VARIANTS,
     TRIP_NOTES_SHEET_VARIANTS,
     TRIP_OBSERVATION_ROW_VARIANTS,
     TRIP_PANEL_ROWS_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
+    TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
@@ -2661,6 +2663,36 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_section_heading.html",
         variants=TRIP_SECTION_HEADING_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-save-to-routes",
+        label="Save to my routes",
+        description=(
+            "Keeps a recorded trip's line as a route, without its times "
+            "(SNOW-1568). Two places, one control: a secondary button on "
+            "the upload's result card, and an item in the Trips row's "
+            "\u2026 menu (menu=True). Once saved it reads Route saved and "
+            "is not offered again."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_save_to_routes.html",
+        variants=TRIP_SAVE_TO_ROUTES_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-add-to",
+        label="Add to a same-day trip",
+        description=(
+            "One secondary button per trip the organiser already has on "
+            "the recording's day with no recorded line (SNOW-1568): on the "
+            "upload's result card it names the upload's trip (source), on "
+            "the trips-limit card the upload waiting in the session "
+            "(pending). Nothing is attached until it is tapped."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_add_to.html",
+        variants=TRIP_ADD_TO_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

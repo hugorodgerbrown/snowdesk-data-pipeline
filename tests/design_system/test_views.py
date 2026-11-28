@@ -188,6 +188,39 @@ class TestComponentLibraryPanel:
         template_names = [t.name for t in response.templates]
         assert "_components/partials/_panel.html" in template_names
 
+    def test_the_save_to_routes_panel_shows_both_places_and_states(
+        self, htmx_staff_client: Client
+    ) -> None:
+        """SNOW-1568: card and menu, each offered and saved."""
+        response = htmx_staff_client.get(_panel_url("trip-save-to-routes"))
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert 'data-testid="trip-save-to-routes"' in body
+        assert 'data-testid="trip-route-saved"' in body
+        assert 'data-tour-action="save"' in body
+        assert 'role="menuitem"' in body
+        for caption in (
+            "Result card — Save to my routes",
+            "Result card — once saved, Route saved",
+            "Trips row menu item — Save to my routes",
+            "Trips row menu item — Route saved, not offered again",
+        ):
+            assert caption in body
+
+    def test_the_add_to_panel_shows_a_source_and_a_pending_button(
+        self, htmx_staff_client: Client
+    ) -> None:
+        """SNOW-1568: the result card's and the trips-limit card's Add to."""
+        response = htmx_staff_client.get(_panel_url("trip-add-to"))
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert 'data-tour-action="add-to"' in body
+        assert 'name="source"' in body
+        assert 'name="pending" value="1"' in body
+        assert "Mont Fort · Fri 13 Nov" in " ".join(body.split())
+
     def test_the_slope_panel_carries_the_marks_as_well_as_the_bands(
         self, htmx_staff_client: Client
     ) -> None:

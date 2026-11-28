@@ -2448,6 +2448,45 @@ TRIP_SECTION_HEADING_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Save to my routes and Add to ------------------------------------------------
+# SNOW-1568: the actions on a recorded trip, on the upload's result card and
+# in the Trips row's ··· menu.
+_RECORDED_TRIP = _panel_trip("Verbier · Fri 13 Mar", 61, True, 13, tour=True)
+
+TRIP_SAVE_TO_ROUTES_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Result card — Save to my routes",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": False},
+    },
+    {
+        "caption": "Result card — once saved, Route saved",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": True},
+    },
+    {
+        "caption": "Trips row menu item — Save to my routes",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": False, "menu": True},
+    },
+    {
+        "caption": "Trips row menu item — Route saved, not offered again",
+        "context": {"trip": _RECORDED_TRIP, "route_saved": True, "menu": True},
+    },
+)
+
+TRIP_ADD_TO_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Result card — add the upload's trip to a same-day trip",
+        "context": {
+            "target": _panel_trip("Mont Fort", 62, True, 13),
+            "source": _RECORDED_TRIP,
+        },
+    },
+    {
+        "caption": "Trips-limit card — add the waiting upload instead",
+        "context": {"target": _panel_trip("Mont Fort", 62, True, 13), "pending": True},
+    },
+)
+
+
 # Trip notes ------------------------------------------------------------------
 # SNOW-1563: the Trip notes sheet and its observation row.
 _TRIP_NOTES_OBSERVATIONS = [
