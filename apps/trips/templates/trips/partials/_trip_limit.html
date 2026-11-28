@@ -10,9 +10,26 @@ makes, and for the same reason.
 It replaces the form rather than sitting beside it: there is nothing useful
 to do with a form whose submit can only fail, and the sentence names the one
 action that does clear the state.
+
+SNOW-1568: routes:create answers it too, for a GPX with times at the cap.
+The file waits in the session, and when the organiser has a same-day trip
+with no recorded line, ``[data-tour-actions]`` offers "Add to <trip> ·
+<day>" for each (trips/partials/_trip_add_to.html, ``pending``), which adds
+the recording without a new trip. static/js/routes.js shows them on a card.
+
+Context:
+    add_to : list[Trip] — same-day trips the waiting upload may join;
+             optional.
 {% endcomment %}
 <div id="trip-form" class="text-sm text-form-error" data-testid="trip-limit">
     {% blocktrans trimmed %}
-        You've reached your trip limit. Delete a trip you've organised to plan another.
+        You've reached your trip limit. Delete a trip you've organised to add another.
     {% endblocktrans %}
 </div>
+{% if add_to %}
+    <div data-tour-actions class="grid w-full gap-2">
+        {% for target in add_to %}
+            {% include "trips/partials/_trip_add_to.html" with target=target pending=True csrf_token=csrf_token only %}
+        {% endfor %}
+    </div>
+{% endif %}

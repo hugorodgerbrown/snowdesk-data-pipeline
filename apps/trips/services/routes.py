@@ -1,5 +1,5 @@
 """
-apps/trips/services/routes.py — saving a trip's route (SNOW-824).
+apps/trips/services/routes.py — saving a trip's route (SNOW-824, SNOW-1568).
 
 ``save_trip_route``: copy the route a trip is drawn from onto the viewer's
 own account, so they have it after the trip is over and wherever they look
@@ -57,6 +57,15 @@ The full argument, including the four grounds the column was declined on
 and which of them SNOW-962 overturned, is in
 ``docs/decisions/a-slope-segment-is-the-shared-record.md``.
 
+**Save to my routes on a recorded trip is the other half** (SNOW-1568,
+``save_recorded_route``). It is the organiser's alone, and it is the one
+copy that DOES link back: the new route's ``skied_on_trip`` names the trip,
+so each can point at the other and the trip's menu says "Route saved"
+rather than offering it twice. The line is copied with its times stripped,
+and the copy carries no timing, no ends and no GPX provenance: a route is a
+line, and time belongs to the trip. See
+docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
+
 The cap is ``settings.ROUTES_MAX_PER_USER``, enforced through
 ``apps.routes.services.shares.write_route_copy`` — the routes app's own
 cap, reused rather than re-derived, because this genuinely IS the routes
@@ -68,11 +77,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from django.db import IntegrityError
+
 from apps.routes.models import Route
 from apps.routes.services.shares import write_route_copy
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.trips.models import Trip
-from track.timing import same_geometry
+from track.timing import same_geometry, strip_time
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser, AnonymousUser, User
@@ -235,6 +246,86 @@ def save_trip_route(user: "User", trip: Trip) -> Route:
 
     logger.info(
         "Trip route saved: user=%s trip=%s route=%s",
+        user.pk,
+        trip.uuid,
+        route.uuid,
+    )
+    return route
+
+
+def _recorded_route_fields(trip: Trip) -> dict[str, Any]:
+    """Return the Route fields Save to my routes writes for ``trip``.
+
+    The line with its times stripped, and none of the recording beside it:
+    no ``timing``, no ``started_at`` / ``finished_at``, no GPX provenance,
+    no file name. ``skied_on_trip`` is the link back.
+
+    Args:
+        trip: A recorded trip.
+
+    Returns:
+        The field dict ``write_route_copy`` takes.
+
+    """
+    return {
+        "name": _copy_name_for(trip),
+        "source_filename": "",
+        "gpx_element": "",
+        "gpx_creator": "",
+        "points": strip_time(trip.points),
+        "timing": None,
+        "crossed_regions": trip.crossed_regions,
+        "distance_m": trip.distance_m,
+        "ascent_m": trip.ascent_m,
+        "descent_m": trip.descent_m,
+        "started_at": None,
+        "finished_at": None,
+        "point_count": trip.point_count,
+        "source_point_count": None,
+        "bounds": trip.bounds,
+        "slope_samples": trip.slope_samples,
+        "skied_on_trip": trip,
+    }
+
+
+def save_recorded_route(user: "User", trip: Trip) -> Route:
+    """Save a recorded trip's line as one of the organiser's routes (SNOW-1568).
+
+    Idempotent through the link: a trip that already has a saved route
+    answers it, and a race that loses the one-to-one's unique constraint
+    answers the winner's. The routes cap holds through
+    ``write_route_copy``. No date or state gate beyond a recording.
+
+    Args:
+        user: The organiser.
+        trip: The trip, recorded.
+
+    Returns:
+        The route, new or already saved.
+
+    Raises:
+        Trip.DoesNotExist: When ``user`` does not organise ``trip``.
+        ValueError: When ``trip`` has no recording.
+        apps.routes.services.routes.RouteLimitReached: When ``user`` is at
+            ``settings.ROUTES_MAX_PER_USER``.
+
+    """
+    if trip.created_by_id != user.pk:
+        raise Trip.DoesNotExist(f"User {user.pk} does not organise {trip.uuid}.")
+    if trip.started_at is None:
+        raise ValueError("Only a recorded trip has a line to save.")
+    existing = Route.objects.filter(skied_on_trip=trip).first()
+    if existing is not None:
+        return existing
+    try:
+        route = write_route_copy(user, _recorded_route_fields(trip))
+    except IntegrityError:
+        # A double tap that lost the race: the other request saved it.
+        return Route.objects.get(skied_on_trip=trip)
+    if route.slope_samples is None:
+        enqueue_route_slope_sampling(route)
+    logger.info(
+        "Recorded route saved: user=%s trip=%s route=%s",
         user.pk,
         trip.uuid,
         route.uuid,

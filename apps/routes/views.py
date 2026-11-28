@@ -159,6 +159,7 @@ from apps.routes.services.pending_uploads import (
     draft_pending_route,
     pending_upload,
     signin_url as pending_upload_signin_url,
+    stash_pending_upload,
 )
 from apps.routes.services.routes import (
     RouteLimitReached,
@@ -188,7 +189,13 @@ from apps.routes.services.ski_tours import (
 )
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
-from apps.trips.services.trips import TripLimitReached, create_tour
+from apps.trips.services.trips import (
+    TripLimitReached,
+    add_to_candidates,
+    create_tour,
+    recorded_trip_offers,
+    recording_day,
+)
 from track.timing_summary import timing_summary
 
 logger = logging.getLogger(__name__)
@@ -622,30 +629,54 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
 def _tour_created(
     request: HttpRequest, user: User, parsed: ParsedRoute, source_filename: str
 ) -> HttpResponse:
-    """Make a tour from a timed upload and answer its row (SNOW-1562).
+    """Make a trip from a timed upload and answer its row (SNOW-1562).
 
-    The answer is ``trips/partials/_tour_uploaded.html``: the tour's bbox
+    The answer is ``trips/partials/_tour_uploaded.html``: the trip's bbox
     as ``data-row-focus`` and its line as ``data-row-notice``, the two
     things static/js/routes.js reads off an upload's response, plus
-    ``data-upload-tour``, which tells it the line went to Trips. At the
-    trips cap it is ``_trip_limit.html`` at 409, as trips:create answers.
+    ``data-upload-tour``, which tells it the line made a trip, and
+    (SNOW-1568) the card's actions: Open trip, Save to my routes, and Add
+    to for each same-day trip with no recorded line.
+
+    At the trips cap (SNOW-1568) no trip is made. When the organiser has
+    same-day trips with no recorded line, the parsed file waits in the
+    session (``stash_pending_upload``) and ``_trip_limit.html`` at 409
+    offers Add to for each, so the count never grows. With none, it is the
+    cap's message alone.
 
     Args:
         request: The upload request.
-        user: Its signed-in user, the tour's organiser.
+        user: Its signed-in user, the trip's organiser.
         parsed: The parsed file, with times.
-        source_filename: The file's name, the label when the GPX has none.
+        source_filename: The file's name, logged and kept with the stash.
 
     Returns:
-        The tour's row, or the limit at 409.
+        The trip's row, or the limit at 409.
 
     """
     try:
         trip = create_tour(user, parsed, source_filename=source_filename)
     except TripLimitReached:
         logger.info("Tour create blocked: user=%s hit the trips cap", user.pk)
-        return render(request, "trips/partials/_trip_limit.html", {}, status=409)
-    return render(request, "trips/partials/_tour_uploaded.html", {"trip": trip})
+        add_to = (
+            list(add_to_candidates(user, recording_day(parsed.started_at)))
+            if parsed.started_at is not None
+            else []
+        )
+        # Stashed only when there is somewhere to add it: with no candidate
+        # the card is the message alone, and a stash would only put an
+        # unsaveable pending route on the map.
+        if add_to:
+            stash_pending_upload(request.session, parsed, source_filename)
+        return render(
+            request,
+            "trips/partials/_trip_limit.html",
+            {"add_to": add_to},
+            status=409,
+        )
+    return render(
+        request, "trips/partials/_tour_uploaded.html", recorded_trip_offers(trip)
+    )
 
 
 @require_htmx
@@ -1699,7 +1730,9 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
     # SNOW-1562: a track with times was saved as a tour, under Trips, and
     # answers as route_create's timed upload does.
     if not isinstance(saved, Route):
-        return render(request, "trips/partials/_tour_uploaded.html", {"trip": saved})
+        return render(
+            request, "trips/partials/_tour_uploaded.html", recorded_trip_offers(saved)
+        )
     route = saved
 
     # ``sharing_enabled`` for the reason ``route_share_claim`` gives: the

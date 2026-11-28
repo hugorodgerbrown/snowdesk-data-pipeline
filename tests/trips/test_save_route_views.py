@@ -16,10 +16,18 @@ your trips with the route and meeting point" — and a separate Save-route
 button beside that asked two questions where the design asks one. The
 endpoints stay and stay tested; only the surfaces changed. See
 ``TestNoSaveRouteControlOnEitherSurface``.
+
+trips:save_recorded_route and trips:attach_recording (SNOW-1568):
+  organiser only (403 for a participant, 404 for a stranger), 400 for a
+    plain request, GET refused; Save has no date gate, answers "Route
+    saved" (as a menu item with menu=1) and 409 at the routes cap; Add to
+    answers the target's result card, 409 for a recorded target, 400 with
+    no recording named.
 """
 
 from __future__ import annotations
 
+import datetime
 from typing import Any
 
 import pytest
@@ -28,6 +36,7 @@ from django.urls import reverse
 from freezegun import freeze_time
 
 from apps.routes.models import Route
+from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import RouteFactory, TripFactory, UserFactory
@@ -239,3 +248,161 @@ class TestNoSaveRouteControlOnEitherSurface:
 
         assert 'data-testid="trip-save-route"' not in html
         assert reverse("accounts:sign_in") in html
+
+
+@pytest.mark.django_db
+class TestSaveRecordedRouteView:
+    """SNOW-1568: Save to my routes, the organiser's, on any day."""
+
+    def _url(self, trip: Any) -> str:
+        return reverse("trips:save_recorded_route", args=[trip.uuid])
+
+    def test_the_organiser_saves_and_sees_route_saved(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        response = client.post(self._url(trip), **_HTMX)
+
+        assert response.status_code == 200
+        assert "Route saved" in response.content.decode()
+        assert Route.objects.filter(skied_on_trip=trip).exists()
+
+    def test_no_date_gate(self, client: Client) -> None:
+        """A recording dated in the future still saves."""
+        trip = TripFactory.create(tour=True, date=datetime.date(2099, 1, 1))
+        client.force_login(trip.created_by)
+
+        assert client.post(self._url(trip), **_HTMX).status_code == 200
+
+    def test_the_menu_copy_answers_a_menu_item(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        body = client.post(self._url(trip), {"menu": "1"}, **_HTMX).content.decode()
+
+        assert '<li role="none"' in body
+        assert 'data-testid="trip-route-saved"' in body
+
+    def test_a_participant_is_refused(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        friend = UserFactory.create()
+        join_trip(friend, trip)
+        client.force_login(friend)
+
+        assert client.post(self._url(trip), **_HTMX).status_code == 403
+
+    def test_a_stranger_is_not_found(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        client.force_login(UserFactory.create())
+
+        assert client.post(self._url(trip), **_HTMX).status_code == 404
+
+    def test_a_plain_request_is_400(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        assert client.post(self._url(trip)).status_code == 400
+
+    def test_get_is_refused(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        assert client.get(self._url(trip), **_HTMX).status_code == 405
+
+    def test_an_unrecorded_trip_is_400(self, client: Client) -> None:
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        assert client.post(self._url(trip), **_HTMX).status_code == 400
+
+    @override_settings(ROUTES_MAX_PER_USER=1)
+    def test_at_the_routes_cap_it_is_409(self, client: Client) -> None:
+        trip = TripFactory.create(tour=True)
+        RouteFactory.create(user=trip.created_by)
+        client.force_login(trip.created_by)
+
+        response = client.post(self._url(trip), **_HTMX)
+
+        assert response.status_code == 409
+        assert "limit" in response.content.decode()
+
+
+@pytest.mark.django_db
+class TestAttachRecordingView:
+    """SNOW-1568: Add to, the organiser's."""
+
+    def _pair(self) -> tuple[Trip, Trip]:
+        user = UserFactory.create()
+        plan = TripFactory.create(
+            created_by=user, date=datetime.date(2026, 3, 13), name="Mont Fort"
+        )
+        return plan, TripFactory.create(created_by=user, tour=True)
+
+    def _url(self, trip: Any) -> str:
+        return reverse("trips:attach_recording", args=[trip.uuid])
+
+    def test_the_organiser_adds_and_gets_the_targets_card(self, client: Client) -> None:
+        plan, source = self._pair()
+        client.force_login(plan.created_by)
+
+        response = client.post(self._url(plan), {"source": source.uuid}, **_HTMX)
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert f'data-upload-tour="{plan.uuid}"' in body
+        assert "Added to Mont Fort." in body
+        assert not Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_recorded_target_is_409(self, client: Client) -> None:
+        _plan, source = self._pair()
+        recorded = TripFactory.create(created_by=source.created_by, tour=True)
+        client.force_login(source.created_by)
+
+        response = client.post(self._url(recorded), {"source": source.uuid}, **_HTMX)
+
+        assert response.status_code == 409
+
+    def test_a_participant_is_refused(self, client: Client) -> None:
+        plan, source = self._pair()
+        friend = UserFactory.create()
+        join_trip(friend, plan)
+        client.force_login(friend)
+
+        response = client.post(self._url(plan), {"source": source.uuid}, **_HTMX)
+
+        assert response.status_code == 403
+
+    def test_someone_elses_source_is_not_found(self, client: Client) -> None:
+        plan, _source = self._pair()
+        other = TripFactory.create(tour=True)
+        client.force_login(plan.created_by)
+
+        response = client.post(self._url(plan), {"source": other.uuid}, **_HTMX)
+
+        assert response.status_code == 404
+
+    def test_no_recording_named_is_400(self, client: Client) -> None:
+        plan, _source = self._pair()
+        client.force_login(plan.created_by)
+
+        assert client.post(self._url(plan), **_HTMX).status_code == 400
+
+    def test_no_pending_upload_is_404(self, client: Client) -> None:
+        plan, _source = self._pair()
+        client.force_login(plan.created_by)
+
+        response = client.post(self._url(plan), {"pending": "1"}, **_HTMX)
+
+        assert response.status_code == 404
+
+    def test_a_plain_request_is_400(self, client: Client) -> None:
+        plan, source = self._pair()
+        client.force_login(plan.created_by)
+
+        assert client.post(self._url(plan), {"source": source.uuid}).status_code == 400
+
+    def test_get_is_refused(self, client: Client) -> None:
+        plan, _source = self._pair()
+        client.force_login(plan.created_by)
+
+        assert client.get(self._url(plan), **_HTMX).status_code == 405

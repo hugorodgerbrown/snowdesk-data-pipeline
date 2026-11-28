@@ -112,6 +112,7 @@ from apps.routes.services.edits import EditResult, RouteEditError
 from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
+from apps.routes.services.pending_uploads import NoPendingUpload
 from apps.routes.services.routes import RouteLimitReached
 from apps.routes.services.track_render import current_render
 from apps.trips.forms import TripForm
@@ -125,7 +126,11 @@ from apps.trips.services.participants import (
     leave_trip_by_uuid,
 )
 from apps.trips.services.plan_days import plan_week, trip_dangers, with_weather
-from apps.trips.services.routes import already_saved, save_trip_route
+from apps.trips.services.routes import (
+    already_saved,
+    save_recorded_route,
+    save_trip_route,
+)
 from apps.trips.services.shares import (
     TripShareTokenCollision,
     mint_trip_share,
@@ -139,10 +144,14 @@ from apps.trips.services.trip_weather import (
 )
 from apps.trips.services.trips import (
     NOTES_MAX_LENGTH,
+    RecordingTargetRefused,
     TripLimitReached,
+    attach_pending_recording,
+    attach_recording,
     create_trip,
     delete_trip,
     organised_trip,
+    recorded_trip_offers,
     rename_trip,
     replace_trip_line,
     submit_trip_notes,
@@ -2932,3 +2941,116 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
     )
     response["HX-Trigger"] = json.dumps({"trip-line-changed": {"trip": str(uuid)}})
     return response
+
+
+# ---------------------------------------------------------------------------
+# Save to my routes and Add to (SNOW-1568)
+# ---------------------------------------------------------------------------
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate=_TRIP_WRITE_RATE, block=False)
+def trip_save_recorded_route(request: HttpRequest, uuid: UUID) -> HttpResponse:
+    """Save a recorded trip's line as one of the organiser's routes.
+
+    Save to my routes, on the upload's result card and in the trip's "…"
+    menu (``save_recorded_route``). No date or state gate: any trip with a
+    recording, on any day. Answers ``_trip_save_to_routes.html`` in its
+    saved state, as a menu item when ``menu`` is posted.
+
+    Errors:
+        400 — non-HTMX request, or a trip with no recording.
+        403 — anonymous, or a participant.
+        404 — not a trip this user is on.
+        409 — the organiser is at ``settings.ROUTES_MAX_PER_USER``.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming HTMX POST request.
+        uuid: The trip's uuid.
+
+    Returns:
+        The saved-state control, or an error response.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    trip = _organised_trip_or_refusal(request, uuid)
+    if isinstance(trip, HttpResponse):
+        return trip
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before trying again.", status=429
+        )
+    try:
+        save_recorded_route(request.user, trip)
+    except ValueError:
+        return HttpResponse("This trip has no recorded line.", status=400)
+    except RouteLimitReached:
+        logger.info("Recorded route save blocked: user=%s hit the cap", request.user.pk)
+        return render(request, "routes/partials/_route_limit.html", {}, status=409)
+    return render(
+        request,
+        "trips/partials/_trip_save_to_routes.html",
+        {"trip": trip, "route_saved": True, "menu": bool(request.POST.get("menu"))},
+    )
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate=_TRIP_WRITE_RATE, block=False)
+def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
+    """Add an upload's recording to one of the organiser's same-day trips.
+
+    Add to, on the upload's result card (``source`` posted: the trip the
+    upload made, which goes) or on the trips-limit card (``pending=1``: the
+    upload waiting in the session). The target, addressed by ``uuid``, must
+    have no recorded line (``recording_target_filter``). Answers
+    ``_tour_uploaded.html`` for the target, so the card offers its Open
+    trip and Save to my routes next.
+
+    Errors:
+        400 — non-HTMX request, or neither ``source`` nor ``pending``.
+        403 — anonymous, or a participant.
+        404 — the target or the source is not a trip this user organises,
+              or the session holds no upload with times.
+        409 — the target already has a recorded line.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming HTMX POST request.
+        uuid: The target trip's uuid.
+
+    Returns:
+        The target's result card, or an error response.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    target = _organised_trip_or_refusal(request, uuid)
+    if isinstance(target, HttpResponse):
+        return target
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before trying again.", status=429
+        )
+    source_uuid = request.POST.get("source", "")
+    pending = request.POST.get("pending") == "1"
+    if not source_uuid and not pending:
+        return HttpResponse("Name the recording to add.", status=400)
+    try:
+        if pending:
+            trip = attach_pending_recording(request.user, request.session, target)
+        else:
+            source = organised_trip(request.user, UUID(source_uuid))
+            trip = attach_recording(request.user, source, target)
+    except ValueError, Trip.DoesNotExist, NoPendingUpload:
+        return HttpResponse("Trip not found.", status=404)
+    except RecordingTargetRefused:
+        return HttpResponse("That trip already has a recorded line.", status=409)
+    return render(
+        request,
+        "trips/partials/_tour_uploaded.html",
+        {**recorded_trip_offers(trip), "attached": True},
+    )

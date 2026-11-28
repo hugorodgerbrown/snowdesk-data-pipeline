@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -53,6 +53,7 @@ from django.db import connection
 from django.template.loader import render_to_string
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 from waffle.testutils import override_flag
 
@@ -62,6 +63,7 @@ from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.gpx import parse_gpx
+from apps.routes.services.pending_uploads import PENDING_UPLOAD_SESSION_KEY
 from apps.trips.models import Trip
 from tests.factories import (
     DRIFTING_TRACK,
@@ -437,7 +439,103 @@ class TestRouteCreateTour:
         body = response.content.decode()
         assert f'data-upload-tour="{tour.uuid}"' in body
         assert "data-row-focus" in body
-        assert "Saved as a tour under Trips." in body
+        assert "it is a trip on the day you skied" in body
+
+    def test_the_result_offers_open_trip_and_save_to_my_routes(
+        self, client: Client
+    ) -> None:
+        """SNOW-1568: the card's actions, and the trip named by place."""
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        tour = Trip.objects.get(created_by=user)
+        body = response.content.decode()
+        assert "data-tour-actions" in body
+        assert f"?trip={tour.uuid}" in body
+        assert "Open trip" in body
+        assert reverse("trips:save_recorded_route", args=[tour.uuid]) in body
+        assert "Save to my routes" in body
+        assert "suuntoapp" not in tour.name
+        assert "Add to" not in body
+
+    def test_add_to_lists_only_same_day_unrecorded_organised_trips(
+        self, client: Client
+    ) -> None:
+        """SNOW-1568: one button per candidate, nothing attached yet."""
+        user = UserFactory.create()
+        client.force_login(user)
+        day = date(2026, 3, 13)
+        plan = TripFactory.create(created_by=user, date=day, name="Mont Fort")
+        TripFactory.create(created_by=user, date=day, tour=True, name="Recorded")
+        TripFactory.create(created_by=user, date=date(2026, 3, 14), name="Next day")
+        TripFactory.create(date=day, name="Someone else's")
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        body = response.content.decode()
+        assert reverse("trips:attach_recording", args=[plan.uuid]) in body
+        assert "Add to Mont Fort · Fri 13 Mar" in body
+        assert body.count('data-tour-action="add-to"') == 1
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert Trip.objects.filter(created_by=user).count() == 4
+
+    def test_at_the_cap_a_candidate_gives_the_limit_card_with_add_to(
+        self, client: Client, settings: Any
+    ) -> None:
+        """SNOW-1568: the file waits in the session; Add to keeps the count."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        client.force_login(user)
+        plan = TripFactory.create(created_by=user, date=date(2026, 3, 13))
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 409
+        body = response.content.decode()
+        assert 'data-testid="trip-limit"' in body
+        assert "data-tour-actions" in body
+        assert 'name="pending" value="1"' in body
+        assert PENDING_UPLOAD_SESSION_KEY in client.session
+
+        attached = client.post(
+            reverse("trips:attach_recording", args=[plan.uuid]),
+            {"pending": "1"},
+            **HTMX_HEADERS,
+        )
+
+        assert attached.status_code == 200
+        assert Trip.objects.filter(created_by=user).count() == 1
+        plan.refresh_from_db()
+        assert plan.started_at is not None
+        assert PENDING_UPLOAD_SESSION_KEY not in client.session
+
+    def test_at_the_cap_with_no_candidate_it_is_the_message_only(
+        self, client: Client, settings: Any
+    ) -> None:
+        """SNOW-1568: nothing to add to, so nothing is offered or stashed."""
+        settings.TRIPS_MAX_PER_USER = 1
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user, date=date(2026, 3, 20))
+
+        response = client.post(
+            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 409
+        body = response.content.decode()
+        assert 'data-testid="trip-limit"' in body
+        assert "data-tour-actions" not in body
+        assert PENDING_UPLOAD_SESSION_KEY not in client.session
 
     def test_the_routes_cap_is_never_consulted(
         self, client: Client, settings: Any

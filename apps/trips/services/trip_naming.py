@@ -97,9 +97,7 @@ def first_region_name(crossed_regions: Sequence[str] | None) -> str:
     if not crossed_regions:
         return ""
     region = (
-        MicroRegion.objects.filter(region_id=crossed_regions[0])
-        .only("name")
-        .first()
+        MicroRegion.objects.filter(region_id=crossed_regions[0]).only("name").first()
     )
     return region.name if region is not None else ""
 

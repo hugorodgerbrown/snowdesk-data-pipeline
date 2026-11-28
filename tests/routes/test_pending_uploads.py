@@ -52,6 +52,7 @@ from apps.routes.services.pending_uploads import (
     PENDING_UPLOAD_SESSION_KEY,
     NoPendingUpload,
     claim_pending_upload,
+    claim_pending_upload_with,
     draft_pending_route,
     drop_pending_upload,
     pending_upload,
@@ -335,6 +336,58 @@ class TestClaim:
 
 
 @pytest.mark.django_db
+class TestClaimWith:
+    """SNOW-1568: claim_pending_upload_with runs its caller's write, once."""
+
+    def test_runs_the_write_and_drops_the_entry(self) -> None:
+        """The write's answer comes back; the entry is gone."""
+        session = _reloaded_with_entry()
+        upload = pending_upload(session)
+        assert upload is not None
+
+        assert claim_pending_upload_with(session, upload, lambda: "written") == (
+            "written"
+        )
+        assert pending_upload(session) is None
+
+    def test_an_overlapping_claim_is_refused(self) -> None:
+        """A second tab holding the same entry writes nothing."""
+        session = _reloaded_with_entry()
+        other = SessionStore(session_key=session.session_key)
+        upload = pending_upload(session)
+        stale = pending_upload(other)
+        assert upload is not None and stale is not None
+        claim_pending_upload_with(session, upload, lambda: None)
+        session.save()
+        writes: list[int] = []
+
+        with pytest.raises(NoPendingUpload):
+            claim_pending_upload_with(other, stale, lambda: writes.append(1))
+
+        assert writes == []
+
+    def test_a_failed_write_keeps_the_entry(self) -> None:
+        """The take rolls back with the write."""
+        session = _reloaded_with_entry()
+        upload = pending_upload(session)
+        assert upload is not None
+
+        def fail() -> None:
+            raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError):
+            claim_pending_upload_with(session, upload, fail)
+
+        assert pending_upload(SessionStore(session_key=session.session_key))
+
+
+def _reloaded_with_entry() -> SessionStore:
+    """Return a stored session holding one pending upload with times."""
+    session = SessionStore()
+    stash_pending_upload(session, _parsed(), "ride.gpx")
+    return _reloaded(session)
+
+
 class TestClaimAsATour:
     """Given the tour writer, a track with times is saved as a tour (SNOW-1562)."""
 
