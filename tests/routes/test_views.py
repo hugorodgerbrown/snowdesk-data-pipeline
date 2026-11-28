@@ -433,7 +433,7 @@ class TestRouteCreateTour:
 
         assert response.status_code == 200
         tour = Trip.objects.get(created_by=user)
-        assert tour.is_tour
+        assert tour.has_happened
         assert not Route.objects.for_user(user).exists()
         body = response.content.decode()
         assert f'data-upload-tour="{tour.uuid}"' in body

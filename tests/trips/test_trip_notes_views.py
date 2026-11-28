@@ -9,11 +9,15 @@ tour, past or future, takes notes and a GPX.
 trip_notes:
   GET and POST are 400 on a plain request, 403 for a participant, 404 off
     the roster, and 200 for a plan on any day and for a tour, a future
-    plan's Submit closing it;
+    plan's notes making it a trip;
   GET renders the sheet — Notes, the trip's observations, + Add
-    observation, Upload GPX, Cancel and Submit;
-  POST closes a plan with nothing filled in, keeps a tour closed, and
-    refuses notes over the limit.
+    observation, Upload GPX, Cancel and Save, and no Submit (SNOW-1569);
+  POST saves the notes with ``HX-Trigger: trip-notes-saved``, makes a plan
+    a trip only when the notes are not blank, keeps a recorded trip a
+    trip, and refuses notes over the limit.
+
+No date gate on a PAST plan with nothing added (SNOW-1569): it stays a
+  plan, and notes, one observation or a timed GPX each make it a trip.
 
 trip_upload: no file 400, over the limit 413, not GPX 400, a timed and an
   untimed file 200 with ``HX-Trigger: trip-line-changed``; a timed file
@@ -47,6 +51,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.observations.models import FieldObservation
+from apps.observations.services.observations import create_observations
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from tests.factories import (
@@ -138,7 +143,7 @@ class TestTripNotesAccess:
         client.force_login(plan.created_by)
         assert client.get(_notes_url(plan), **_HTMX).status_code == 200
 
-    def test_a_future_plans_submit_closes_it(self, client: Client) -> None:
+    def test_a_future_plans_notes_make_it_a_trip(self, client: Client) -> None:
         plan = _plan(days=30)
         client.force_login(plan.created_by)
 
@@ -146,7 +151,7 @@ class TestTripNotesAccess:
 
         assert response.status_code == 200
         plan.refresh_from_db()
-        assert plan.is_tour
+        assert plan.has_happened
 
     def test_a_tour_is_200(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
@@ -174,39 +179,53 @@ class TestTripNotesSheet:
         assert "Upload GPX" in html
         assert 'hx-encoding="multipart/form-data"' in html
         assert "Cancel" in html
-        assert "Submit" in html
+        assert ">Save<" in re.sub(r"\s+", "", html)
+        assert "Submit" not in html
         assert f'hx-post="{_notes_url(plan)}"' in html
         # The box the placing step frames for + Add observation.
         bounds = ",".join(str(value) for value in plan.bounds)
         assert f'data-trip-bounds="{bounds}"' in html
 
 
-class TestTripNotesSubmit:
-    """POST trips:notes, Submit."""
+class TestTripNotesSave:
+    """POST trips:notes, Save (SNOW-1569)."""
 
-    def test_empty_notes_close_a_plan(self, client: Client) -> None:
+    def test_notes_make_a_plan_a_trip(self, client: Client) -> None:
+        plan = _plan()
+        client.force_login(plan.created_by)
+
+        response = client.post(_notes_url(plan), {"notes": "Windy"}, **_HTMX)
+
+        assert response.status_code == 200
+        trigger = json.loads(response["HX-Trigger"])
+        assert trigger == {"trip-notes-saved": {"trip": str(plan.uuid)}}
+        plan.refresh_from_db()
+        assert plan.notes == "Windy"
+        assert plan.has_happened
+
+    def test_empty_notes_leave_a_plan_a_plan(self, client: Client) -> None:
         plan = _plan()
         client.force_login(plan.created_by)
 
         response = client.post(_notes_url(plan), {"notes": ""}, **_HTMX)
 
         assert response.status_code == 200
-        trigger = json.loads(response["HX-Trigger"])
-        assert trigger == {"trip-notes-saved": {"trip": str(plan.uuid)}}
+        assert "trip-notes-saved" in json.loads(response["HX-Trigger"])
         plan.refresh_from_db()
-        assert plan.closed_at is not None
-        assert plan.is_tour
+        assert plan.has_happened is False
 
-    def test_a_tour_keeps_its_close(self, client: Client) -> None:
+    def test_a_recorded_trip_stays_a_trip(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
-        closed_at = tour.closed_at
         client.force_login(tour.created_by)
 
         client.post(_notes_url(tour), {"notes": "Windy"}, **_HTMX)
-
         tour.refresh_from_db()
         assert tour.notes == "Windy"
-        assert tour.closed_at == closed_at
+        assert tour.has_happened
+
+        client.post(_notes_url(tour), {"notes": ""}, **_HTMX)
+        tour.refresh_from_db()
+        assert tour.has_happened
 
     def test_notes_over_the_limit_are_400(self, client: Client) -> None:
         plan = _plan()
@@ -216,7 +235,8 @@ class TestTripNotesSubmit:
 
         assert response.status_code == 400
         plan.refresh_from_db()
-        assert plan.closed_at is None
+        assert plan.notes == ""
+        assert plan.has_happened is False
 
 
 class TestTripUpload:
@@ -269,8 +289,8 @@ class TestTripUpload:
         assert f"The line now comes from {name}." in response.content.decode()
         plan.refresh_from_db()
         assert (plan.started_at is not None) is timed
-        # A recording makes the plan a tour; a line alone leaves it a plan.
-        assert plan.is_tour is timed
+        # A recording makes the plan a trip; a line alone leaves it a plan.
+        assert plan.has_happened is timed
 
     def test_a_timed_file_lists_a_future_plan_as_earlier(self, client: Client) -> None:
         """The recording re-dates the plan to the day it was skied."""
@@ -499,3 +519,59 @@ class TestTheSheetOnTheMap:
         assert tag is not None
         assert "data-detents" not in tag.group(0)
         assert 'data-string="notes-failed"' in html
+
+
+class TestNoDateGateOnAPastPlan:
+    """SNOW-1569: a past plan stays a plan until something shows it happened.
+
+    Each case starts from a fresh plan dated three days ago with nothing on
+    it.
+    """
+
+    def test_with_nothing_added_it_stays_a_plan(self, client: Client) -> None:
+        plan = _plan(days=-3)
+        client.force_login(plan.created_by)
+
+        html = client.get(reverse("trips:panel_list"), **_HTMX).content.decode()
+
+        plan.refresh_from_db()
+        assert plan.has_happened is False
+        assert Trip.objects.not_happened().filter(pk=plan.pk).exists()
+        assert "Add trip notes" in html
+        assert "Edit trip notes" not in html
+
+    def test_notes_make_it_a_trip(self, client: Client) -> None:
+        plan = _plan(days=-3)
+        client.force_login(plan.created_by)
+
+        client.post(_notes_url(plan), {"notes": "Good corn"}, **_HTMX)
+
+        plan.refresh_from_db()
+        assert plan.has_happened
+
+    def test_one_observation_makes_it_a_trip(self, client: Client) -> None:
+        plan = _plan(days=-3)
+
+        create_observations(
+            plan.created_by,
+            location=(46.1, 7.1),
+            instant=None,
+            types=["WHUMPFING"],
+            trip=plan,
+            location_source=FieldObservation.LOCATION_SOURCE.GPS,
+        )
+
+        plan.refresh_from_db()
+        assert plan.has_happened
+
+    def test_a_timed_gpx_makes_it_a_trip(self, client: Client) -> None:
+        plan = _plan(days=-3)
+        client.force_login(plan.created_by)
+
+        with patch(_WALK):
+            client.post(
+                _upload_url(plan), {"file": _upload("timed_track.gpx")}, **_HTMX
+            )
+
+        plan.refresh_from_db()
+        assert plan.has_happened

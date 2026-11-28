@@ -106,12 +106,12 @@ class TestCommit:
         _run("--commit")
 
         assert not Route.objects.filter(pk=route.pk).exists()
-        tour = Trip.objects.tours().get(created_by=user)
+        tour = Trip.objects.happened().get(created_by=user)
         assert tour.name == "Pigne"
         assert tour.points == points
         assert tour.timing == route.timing
         assert tour.started_at == route.started_at
-        assert tour.closed_at == route.finished_at
+        assert tour.has_happened
         assert tour.duration == datetime.timedelta(hours=2)
         assert tour.slope_samples == _RECORD
         assert tour.original == original

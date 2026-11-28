@@ -319,7 +319,7 @@ class TestPlanFromATour:
         )
 
         assert response.status_code == 200
-        plan = Trip.objects.plans().get(created_by=tour.created_by)
+        plan = Trip.objects.not_happened().get(created_by=tour.created_by)
         assert all(len(point) == 3 for point in plan.points)
         assert plan.route_name == "Pigne"
 

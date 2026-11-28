@@ -10,6 +10,12 @@ still referenced, and the two halves commit together (SNOW-1170).
 submission, Location and instant; with no trip or with one the reporter is
 on, every row is linked; a reporter not on the trip raises and nothing is
 written.
+
+SNOW-1569: filing an observation for a trip makes it a trip; deleting the
+last one through ``delete_observation_instance`` (and so through
+``delete_observation`` and ``delete_observations_for_user``) makes it a
+plan again unless its notes hold it; ``delete_observation`` returns the
+trip's uuid, or None.
 """
 
 from __future__ import annotations
@@ -29,7 +35,7 @@ from apps.observations.services.observations import (
     delete_observation_instance,
     delete_observations_for_user,
 )
-from apps.trips.models import TripParticipant
+from apps.trips.models import Trip, TripParticipant
 from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
@@ -229,3 +235,68 @@ class TestCreateObservations:
 
         assert not FieldObservation.objects.exists()
         assert Location.objects.count() == locations
+
+
+@pytest.mark.django_db
+class TestTripHasHappened:
+    """SNOW-1569: an observation filed for a trip shows the day happened."""
+
+    def test_filing_one_makes_a_plan_a_trip(self) -> None:
+        trip = TripFactory.create()
+
+        _write(trip.created_by, trip=trip)
+
+        trip.refresh_from_db()
+        assert trip.has_happened
+
+    def test_a_report_with_no_trip_touches_no_trip(self) -> None:
+        trip = TripFactory.create()
+
+        _write(trip.created_by)
+
+        trip.refresh_from_db()
+        assert trip.has_happened is False
+
+    def test_deleting_the_last_one_makes_it_a_plan_again(self) -> None:
+        trip = TripFactory.create()
+        first, second = _write(trip.created_by, trip=trip)[:2]
+
+        delete_observation_instance(first)
+        trip.refresh_from_db()
+        assert trip.has_happened
+
+        delete_observation_instance(second)
+        delete_observation_instance(trip.observations.get())
+        trip.refresh_from_db()
+        assert trip.has_happened is False
+
+    def test_deleting_it_keeps_a_trip_with_notes_a_trip(self) -> None:
+        trip = TripFactory.create(notes="Windy", has_happened=True)
+        rows = _write(trip.created_by, trip=trip)
+
+        for row in rows:
+            delete_observation_instance(row)
+
+        trip.refresh_from_db()
+        assert trip.has_happened
+
+    def test_delete_observation_returns_the_trips_uuid(self) -> None:
+        trip = TripFactory.create()
+        row = _write(trip.created_by, trip=trip)[0]
+        loose = _write(trip.created_by)[0]
+
+        assert delete_observation(trip.created_by, row.uuid) == trip.uuid
+        assert delete_observation(trip.created_by, loose.uuid) is None
+
+    def test_account_erasure_makes_another_organisers_trip_a_plan(self) -> None:
+        """The joiner's observations go with them, and the trip follows."""
+        trip = TripFactory.create()
+        joiner = UserFactory.create()
+        TripParticipant.objects.create(trip=trip, user=joiner)
+        _write(joiner, trip=trip)
+        assert Trip.objects.get(pk=trip.pk).has_happened
+
+        delete_observations_for_user(joiner)
+
+        trip.refresh_from_db()
+        assert trip.has_happened is False
