@@ -130,6 +130,7 @@ from apps.trips.services.participants import (
     leave_trip_by_uuid,
 )
 from apps.trips.services.plan_days import plan_week, trip_dangers, with_weather
+from apps.trips.services.review import trip_review
 from apps.trips.services.routes import (
     already_saved,
     save_recorded_route,
@@ -1337,7 +1338,8 @@ def _trip_page_context(trip: Trip, context: dict[str, Any]) -> dict[str, Any]:
     here and never by ``trip_share_page``, so the public page a share link
     opens renders exactly as it did: every new behaviour in the shared
     partials is switched on by a key only this page sets (``can_edit``,
-    ``plan_line``, ``trip_estimate``).
+    ``plan_line``, ``trip_estimate``). SNOW-1571 adds ``review``, a timed
+    trip's GPX Explorer review (``_review_context``).
 
     Args:
         trip: The trip.
@@ -1372,6 +1374,43 @@ def _trip_page_context(trip: Trip, context: dict[str, Any]) -> dict[str, Any]:
         # "Route saved" once it is one of the organiser's routes.
         "offer_save_route": context["is_organiser"] and trip.started_at is not None,
         "route_saved": bool(context["saved_route_url"]),
+        **_review_context(trip),
+    }
+
+
+def _review_context(trip: Trip) -> dict[str, Any]:
+    """Return the GPX Explorer's review of a timed trip's line (SNOW-1571).
+
+    Set by the trip's own page alone, so the share page keeps its plain
+    map. A plan or an untimed trip has no review and draws the line and
+    profile as before.
+
+    Args:
+        trip: The trip, with ``meeting_point`` loaded.
+
+    Returns:
+        ``review`` (the ``Analysis``, or None), and with it the page's
+        ``review_payload``, the 3D switch's ``dem_tile_url``, the
+        ``review_meeting_point`` the review's map pins (lon, lat and
+        label, as JSON) and ``review_gpx_url``, Download GPX.
+
+    """
+    review = trip_review(trip)
+    if review is None:
+        return {"review": None}
+    meeting = trip.meeting_point
+    return {
+        "review": review,
+        "review_payload": review.payload,
+        "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+        "review_meeting_point": json.dumps(
+            {
+                "lon": meeting.longitude,
+                "lat": meeting.latitude,
+                "label": gettext("Meeting point"),
+            }
+        ),
+        "review_gpx_url": reverse("trips:gpx", args=[trip.uuid]),
     }
 
 

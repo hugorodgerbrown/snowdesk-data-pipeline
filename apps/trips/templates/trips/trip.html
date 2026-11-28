@@ -43,6 +43,15 @@ opens with what the group found, its trip notes and observations, then
 the recap card (when and where it met, the conditions that day, what was
 planned), then the note.
 
+SNOW-1571: A TRIP WITH A TIMED LINE IS REVIEWED THE GPX EXPLORER'S WAY.
+In place of the route card (_trip_map.html), explorer/partials/_review.html,
+read-only: the day header with lifts, climbs and descents, the map with
+its legs and the meeting pin, the leg strip, the profile, and the
+timeline with Play and Skip stops; then Download GPX and View on the map.
+A plan or an untimed trip keeps the route card. The scripts load once
+each at the foot: includes/_map_core_scripts.html, the trip map's, then
+the review's.
+
 No share card. Until SNOW-821 this page is reachable only by the account
 that created it, so a preview of it is meaningless to anyone who could see
 one — and it is behind auth, so no unfurler will ever reach it. The
@@ -60,9 +69,12 @@ its own metadata.
 
 {% block extra_head %}
     {# MapLibre's control chrome must be styled before first paint, so the  #}
-    {# stylesheet is here and the scripts are in _trip_map.html — see that  #}
-    {# partial's note on the split.                                         #}
+    {# stylesheet is here and the scripts are at the foot (SNOW-1571).      #}
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
+    {% if review %}
+        {# SNOW-1571: the review's 3D switch and compass, as on the Explorer. #}
+        <link rel="stylesheet" href="{% static 'css/map_view_controls.css' %}">
+    {% endif %}
 {% endblock extra_head %}
 
 {% block content %}
@@ -93,7 +105,24 @@ its own metadata.
             {% endif %}
 
             {% include "trips/partials/_trip_basemaps.html" %}
-            {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
+            {% if review %}
+                {# SNOW-1571: a timed line, reviewed the GPX Explorer's way:  #}
+                {# the day, its legs on the map, the leg strip, the profile   #}
+                {# and the timeline, read-only. Then the line's two exits.    #}
+                <div class="mt-3">
+                    {% include "explorer/partials/_review.html" with analysis=review payload=review_payload file_name=trip.display_name dem_tile_url=dem_tile_url review_readonly=True default_basemap_key=default_basemap_key meeting_point=review_meeting_point only %}
+                </div>
+                <div class="mt-3 grid grid-cols-2 gap-3" data-testid="trip-review-actions">
+                    {% trans "Download GPX" as download_label %}
+                    {% include "includes/_button.html" with label=download_label href=review_gpx_url variant="secondary" full_width=True only %}
+                    {% trans "View on the map" as map_label %}
+                    {% include "includes/_button.html" with label=map_label href=map_url variant="secondary" full_width=True only %}
+                </div>
+                {% include "includes/_route_profile_strings.html" %}
+                {% include "explorer/_strings.html" %}
+            {% else %}
+                {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
+            {% endif %}
 
             {# SNOW-848: the saved state, and the way out of it. NOT rendered   #}
             {# for the organiser: their trip is on their agenda by authorship,  #}
@@ -114,23 +143,32 @@ its own metadata.
     {# SNOW-834: every one of those controls rendered its hx-post and      #}
     {# nothing read it.                                                    #}
     <script defer src="{% static 'js/htmx.min.js' %}"></script>
+    {# SNOW-1571: the map's and the profile's scripts, ONCE each. The shared #}
+    {# prefix, then trip_map.js and its extras, which the meeting picker    #}
+    {# below reuses even when the page draws the review instead; then, for  #}
+    {# a timed line, the review's own. A second <script> for any of them     #}
+    {# would run it twice.                                                  #}
+    {% include "includes/_map_core_scripts.html" %}
+    {% include "trips/partials/_trip_map_scripts.html" %}
+    {% if review %}
+        {% include "explorer/partials/_review_scripts.html" %}
+    {% endif %}
     {# SNOW-1570: the action row's "…" menu, and the page's own module:    #}
     {# Rename opening Edit in place, and the status line's refusals. It    #}
-    {# reads window.pwaStrings, which _trip_map.html loads above.          #}
+    {# reads window.pwaStrings, which public/base.html loads in <head>.    #}
     <script defer src="{% static 'js/overflow_menu.js' %}"></script>
     <script defer src="{% static 'js/trip_page.js' %}"></script>
     {% if is_organiser %}
         {# The native-share/clipboard helper, loaded BEFORE trip_share.js —  #}
         {# deferred scripts run in document order, so window.pwaShare exists #}
-        {# by the time that module's own top level runs.                     #}
-        <script defer src="{% static 'js/i18n_strings.js' %}"></script>
+        {# by the time that module's own top level runs. i18n_strings.js is #}
+        {# public/base.html's, in <head>.                                    #}
         <script defer src="{% static 'js/share.js' %}"></script>
         <script defer src="{% static 'js/trip_share.js' %}"></script>
         {# The meeting picker, for the edit form in the details card. Only #}
         {# the module itself: MapLibre and trip_map.js (whose frozen core  #}
-        {# the picker reuses) are already loaded by _trip_map.html higher  #}
-        {# up this same document, and a second <script> for either would   #}
-        {# execute the library twice.                                      #}
+        {# the picker reuses) are already loaded above, and a second        #}
+        {# <script> for either would execute the library twice.            #}
         {# SNOW-1214: the sentence under the map placing the pin against    #}
         {# the route. The picker reads it as it starts, so it loads first. #}
         <script defer src="{% static 'js/meeting_place_core.js' %}"></script>
