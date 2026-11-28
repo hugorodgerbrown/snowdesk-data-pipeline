@@ -12,9 +12,10 @@ offer them. Every reader is offered all five (SNOW-1518).
 
 Each roundel carries ``data-saved-choice`` and opens Saved at its own tab
 (window.pwaSavedPanel.openAt, static/js/saved_panel.js, which owns the
-click). The roundel for the tab on show has ``aria-expanded="true"`` and
-map.css inverts it (docs/decisions/an-open-panel-inverts-its-roundel.md);
-a tap on it closes Saved. Each wears the glyph its tab wears.
+click), except the binoculars, which start a new observation (SNOW-1578).
+The roundel for the tab on show has ``aria-expanded="true"`` and map.css
+inverts it (docs/decisions/an-open-panel-inverts-its-roundel.md); a tap
+on it closes Saved. Each wears the glyph its tab wears.
 
 THE IDS ARE THE ONES THE OLD ROUNDELS HAD. #favourite-add-btn (now Places,
 with the pin since SNOW-1521), #route-add-btn, #report-btn and
@@ -132,6 +133,10 @@ leaves both to saved_flyout.js):
                         {# SNOW-658: data-overlay-shown, as on Routes. The    #}
                         {# binoculars also light over a direct report form,   #}
                         {# which is their sheet though not Saved (SNOW-1516). #}
+                        {# SNOW-1578: the one roundel that opens no Saved tab: #}
+                        {# a tap starts a new observation (openForm, in       #}
+                        {# static/js/saved_panel.js), and the list is reached #}
+                        {# from the Saved tabs.                               #}
                         <button
                             id="report-btn"
                             type="button"

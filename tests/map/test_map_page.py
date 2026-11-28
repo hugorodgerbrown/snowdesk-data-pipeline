@@ -348,6 +348,33 @@ def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
 
 
 @pytest.mark.django_db
+def test_the_binoculars_carry_what_a_new_observation_needs() -> None:
+    """SNOW-1578: the binoculars start a new observation in one tap.
+
+    saved_panel.js still finds them by ``data-saved-choice``, they still
+    control the report sheet (which lights them while the form is open),
+    and they carry the form's URL and the reader's eligibility, which
+    report.js reads for the form and its gate. They name no trip: nothing
+    on the roundel ties an observation to one.
+    """
+    user = UserFactory.create()
+    AccountFactory.create(user=user, is_verified=True)
+    client = Client()
+    client.force_login(user)
+    content = client.get(reverse("public:map")).content.decode()
+    roundel = _roundel(content, "report-btn")
+    opening = roundel[: roundel.index(">")]
+
+    assert 'data-saved-choice="observations"' in opening
+    assert 'aria-controls="report-sheet"' in opening
+    assert 'aria-expanded="false"' in opening
+    assert f'data-report-form-url="{reverse("observations:report_form")}"' in opening
+    assert 'data-report-eligible="true"' in opening
+    assert 'data-report-unverified="false"' in opening
+    assert "trip" not in opening
+
+
+@pytest.mark.django_db
 def test_the_star_is_labelled_saved_with_one_outline_glyph() -> None:
     """SNOW-1520: the star stands for the rail; one outline, never filled."""
     client = Client()

@@ -8,7 +8,9 @@ Rewritten to describe the panel the triangle roundel opens (SNOW-658) —
 the user's own reports, the report action, and the "Show on the map"
 switch bound to the layers menu's "Observations" row. SNOW-1481: the
 list is Saved › Observations. SNOW-1515: the binoculars open it, and its +
-starts a report. SNOW-1289
+starts a report. SNOW-1578: the binoculars start a new observation in one
+tap, from wherever the map is; the list stays in Saved, and its + starts
+one too. It is called an observation throughout, never a report. SNOW-1289
 widened the report to the three families the form offers
 (FieldObservation.OBSERVATION_FAMILY), any number of types per report.
 {% endcomment %}
@@ -16,38 +18,39 @@ widened the report to the three families the form offers
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0">
         {% blocktrans trimmed %}
-            Observations are quick reports of what the ground is like, from anyone who has been out on it. Tick whatever
+            Observations are quick notes of what the ground is like, from anyone who has been out on it. Tick whatever
             is true &mdash; warning signs such as whumpfing or shooting cracks, the snow surface (powder, crust, icy) or
             the trail (busy, quiet, a skin track in) &mdash; and share it. That, with where and when you saw it, is the
-            whole report. You see everyone else's; they see yours.
+            whole observation. You see everyone else's; they see yours.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-observations-panel">
         {% blocktrans trimmed %}
-            Sign in with a verified email address, then tap the binoculars on the right of the map to open your
-            observations, in Saved, and tap + to start a report. The list's "Show on the map" switch draws the
-            community's reports, as the "Observations" row in the layers menu does.
+            Sign in with a verified email address, then tap the binoculars among the roundels on the left of the map to
+            add a new observation, wherever the map is. No route or trip is needed. Your past observations are in Saved,
+            under Observations, and its + adds one too. The list's "Show on the map" switch draws the community's
+            observations, as the "Observations" row in the layers menu does.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-observations-location">
         {% blocktrans trimmed %}
-            You place the report where you saw it, in two steps. Move the map to the spot and tap Place pin to drop the
-            pin there; then move the map under the pin to set it exactly, and tap Add observation to fill in the report.
-            The pin stays on the map above the report, and moving the map still sets it. Your device's position is never
-            used for you. You can also hold the map, or right-click it, to drop the pin where you pressed.
+            You place the observation where you saw it, in two steps. Move the map to the spot and tap Place pin to drop
+            the pin there; then move the map under the pin to set it exactly, and tap Add observation to fill it in. The
+            pin stays on the map above the form, and moving the map still sets it. Your device's position is never used
+            for you. You can also hold the map, or right-click it, to drop the pin where you pressed.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-observations-shared">
         {% blocktrans trimmed %}
-            Unlike your pins and routes, reports are shared. They appear to other users on the community-reports overlay
-            and on the Observations page &mdash; without your name, but with the place and time you recorded. Only
-            report what you are content to make public.
+            Unlike your pins and routes, observations are shared. They appear to other users on the map's Observations
+            layer and on the Observations page &mdash; without your name, but with the place and time you recorded. Only
+            share what you are content to make public.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-observations-offline">
         {% blocktrans trimmed %}
-            A report made with no connection is held on your device and sent as soon as you have one, which is the point
-            &mdash; the ground you are reporting on rarely has signal.
+            An observation made with no connection is held on your device and sent as soon as you have one, which is the
+            point &mdash; the ground you are out on rarely has signal.
         {% endblocktrans %}
     </p>
 </div>

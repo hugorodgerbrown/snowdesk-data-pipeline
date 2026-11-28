@@ -16,6 +16,9 @@ static/js/map_help_mode.js only reads it, positions it and wires it.
 
 Included from map.html, after the sheets it describes.
 
+SNOW-1578: the binoculars (#report-btn) start a new observation, so their
+card's button reads "New observation"; the list is in Saved.
+
 SNOW-1525: it names only what is on screen. The season ribbon's region
 chip, pin and download roundels lost their entries: the ribbon is
 `display: none` at every width (static/css/map.css), and the region sheet's
@@ -255,7 +258,7 @@ What the JS reads:
         data-control="#report-btn"
         data-label='{% trans "Observations" %}'
         data-topic="help-topic-observations"
-        data-open='{% trans "Open observations" %}'
+        data-open='{% trans "New observation" %}'
     >
         {% trans "Share what you see. Yours are in Saved." %}
     </li>
