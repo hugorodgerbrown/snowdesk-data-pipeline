@@ -46,7 +46,8 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()) };
 
 await import('../../static/js/report.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+// SNOW-1520: the roundel's tap is Saved's (static/js/saved_panel.js),
+// which since SNOW-1578 asks for window.pwaReportSheet.openForm().
 await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('report-btn');
@@ -54,7 +55,7 @@ const sheet = document.getElementById('report-sheet');
 
 let locateRequests;
 
-beforeEach(() => {
+beforeEach(async () => {
   globalThis.htmx.ajax.mockClear();
   locateRequests = [];
   document.addEventListener('snowdesk:locate-request', () => locateRequests.push(true));
@@ -63,6 +64,8 @@ beforeEach(() => {
   // panel the test is about to read.
   sheet.hidden = true;
   btn.click();
+  // The roundel asks for the form after its click's own dispatch.
+  await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 describe('anonymous tap on Report', () => {
@@ -121,5 +124,20 @@ describe("anonymous Report from the hold bar (SNOW-1485)", () => {
     expect(sheet.textContent).toContain('Sign in to submit an observation.');
     expect(sheet.querySelector(`a[href^="${SIGNIN_URL}"]`)).not.toBeNull();
     expect(Object.isFrozen(window.pwaReportSheet)).toBe(true);
+  });
+});
+
+describe('anonymous openForm (SNOW-1578)', () => {
+  it('shows the gate, with its ×, and loads no form', () => {
+    window.pwaReportSheet.close();
+    globalThis.htmx.ajax.mockClear();
+
+    window.pwaReportSheet.openForm();
+
+    expect(sheet.hidden).toBe(false);
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
+    expect(sheet.textContent).toContain('Sign in to submit an observation.');
+    expect(sheet.querySelector('[data-action="dismiss"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-panel-add]')).toBeNull();
   });
 });

@@ -17,7 +17,9 @@
  *   - EACH RAIL ROUNDEL OPENS ITS TAB (SNOW-1520). The five roundels carry
  *     `data-saved-choice`; a tap opens Saved at that tab (`openAt`), in
  *     place if Saved is open on another, and a tap on the roundel already
- *     inverted closes it. This module owns those clicks: favourites.js,
+ *     inverted closes it. The binoculars are the one exception
+ *     (SNOW-1578): a tap starts a new observation, below. This module owns
+ *     those clicks: favourites.js,
  *     routes.js, report.js and map_custom_download.js bind none of their
  *     own, so no two handlers compete for one tap.
  *   - THE TAB ON SHOW OWNS A ROUNDEL (SNOW-1516). `aria-expanded` is true
@@ -44,12 +46,20 @@
  *     opens it on that tab, rising as a roundel's open does: the layers
  *     menu's and the account menu's Downloads, the restore notice and
  *     ?panel=downloads all open Saved › Downloads so.
- *   - A DIRECT REPORT FORM IS NOT SAVED. The hold bar's Report and a
- *     region's "Report what you see" open the report form straight in the
- *     report sheet (report.js), marking it `data-report-direct`; that sheet
- *     is not Saved › Observations until Saved opens it (the binoculars
- *     light over it all the same, and a tap on them closes it). The
- *     binoculars open Saved › Observations itself (SNOW-1515).
+ *   - THE BINOCULARS START A NEW OBSERVATION (SNOW-1578). Not lit, a tap
+ *     closes Saved if it is open and asks report.js for the form
+ *     (`pwaReportSheet.openForm()`, no options): the placing step, Place
+ *     pin, then the form, wherever the map is, filed for no trip. Lit, a
+ *     tap closes what lit them. Saved › Observations, the reader's past
+ *     observations, is reached from the Saved tabs, the tab bar's Saved and
+ *     ?panel=reports. (SNOW-1515 had the binoculars open that list; this
+ *     reverses it.)
+ *   - A DIRECT REPORT FORM IS NOT SAVED. The binoculars, the hold bar's
+ *     Report and a region's "Report what you see" open the report form
+ *     straight in the report sheet (report.js), marking it
+ *     `data-report-direct`; that sheet is not Saved › Observations until
+ *     Saved opens it (the binoculars light over it all the same, and a tap
+ *     on them closes it).
  *   - The five sheets' `hidden` attribute is watched, so however a sheet
  *     opens or closes (its ×, Escape, a row handing off to the map) the
  *     roundels follow, and `snowdesk:saved-panel-change` tells the tab bar
@@ -240,13 +250,15 @@
   /**
    * What a tap on a rail roundel does: open Saved at its tab, or, on the
    * roundel already inverted, close what it lit — the Saved tab, or the
-   * direct report form the binoculars light.
+   * direct report form the binoculars light. The binoculars, not lit,
+   * start a new observation instead (SNOW-1578): `newObservation`.
    *
    * @param {SavedChoice} choice
    */
   function tapRoundel(choice) {
     if (litChoice() !== choice) {
-      openAt(choice);
+      if (choice === 'observations') newObservation();
+      else openAt(choice);
       return;
     }
     if (isOpen()) {
@@ -255,6 +267,24 @@
     }
     var controller = controllerFor(choice);
     if (controller) controller.close();
+  }
+
+  /**
+   * The binoculars' tap (SNOW-1578): the new-observation form, through
+   * report.js's placing step (`pwaReportSheet.openForm()`, no trip), from
+   * wherever the map is. Saved, open on another tab, closes first. The
+   * form is asked for after this click's own dispatch, as `switchTo`
+   * opens a tab: the placing bar is a map overlay of its own, and opened
+   * mid-click it would read the roundel's tap as one outside it and shut.
+   * A reader who cannot report gets the gate, which `openForm` paints.
+   */
+  function newObservation() {
+    var report = window.pwaReportSheet;
+    if (!report || typeof report.openForm !== 'function') return;
+    close();
+    window.setTimeout(function () {
+      report.openForm();
+    }, 0);
   }
 
   /**

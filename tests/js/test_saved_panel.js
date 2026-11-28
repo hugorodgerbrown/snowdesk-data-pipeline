@@ -9,6 +9,9 @@
  * tests/js/test_app_tabbar.js. Pinned here:
  *   - each rail roundel opens Saved at its own tab (`openAt`, SNOW-1520),
  *     in place from another tab, and a tap on the inverted one closes it;
+ *     the binoculars instead start a new observation
+ *     (`pwaReportSheet.openForm()`, SNOW-1578), closing Saved first, and
+ *     the Observations tab still shows the list;
  *     `aria-expanded` follows whichever of the five sheets is open, however
  *     it opened or closed, its × included (SNOW-1517);
  *   - Saved opens on the tab last chosen, Places at first, signed in or
@@ -68,6 +71,21 @@ function panel(id) {
 }
 
 /**
+ * The report sheet's controller: a panel, plus `openForm`, which opens the
+ * sheet on a direct form as report.js does once the pin is placed.
+ */
+function reportPanel() {
+  const el = $('report-sheet');
+  return {
+    ...panel('report-sheet'),
+    openForm: vi.fn(() => {
+      el.setAttribute('data-report-direct', '');
+      el.removeAttribute('hidden');
+    }),
+  };
+}
+
+/**
  * Load a fresh copy of the module.
  *
  * @param {{signedIn?: boolean}} opts
@@ -76,7 +94,7 @@ async function load({ signedIn = true } = {}) {
   star().setAttribute('data-favourites-eligible', String(signedIn));
   window.pwaFavouritesSheet = panel('favourite-sheet');
   window.pwaRoutesSheet = panel('route-sheet');
-  window.pwaReportSheet = panel('report-sheet');
+  window.pwaReportSheet = reportPanel();
   // SNOW-1518: the trips sheet renders for every reader.
   window.pwaTripsSheet = panel('trips-sheet');
   window.pwaDownloadsSheet = panel('map-downloads-sheet');
@@ -183,7 +201,6 @@ describe('a rail roundel (SNOW-1520)', () => {
     ['places', 'favourite-sheet'],
     ['routes', 'route-sheet'],
     ['trips', 'trips-sheet'],
-    ['observations', 'report-sheet'],
     ['downloads', 'map-downloads-sheet'],
   ])('opens Saved at %s, rising, and remembers it', async (choice, sheetId) => {
     await load();
@@ -244,6 +261,78 @@ describe('a rail roundel (SNOW-1520)', () => {
     window.pwaSavedPanel.open({ rise: false });
     expect($('favourite-sheet').hidden).toBe(false);
     expect($('favourite-sheet').hasAttribute('data-tab-open')).toBe(false);
+  });
+});
+
+describe('the binoculars (SNOW-1578)', () => {
+  it('start a new observation, not Saved › Observations', async () => {
+    await load();
+    roundel('observations').click();
+    await tick();
+    expect(window.pwaReportSheet.openForm).toHaveBeenCalledOnce();
+    expect(window.pwaReportSheet.openForm).toHaveBeenCalledWith();
+    expect(window.pwaReportSheet.open).not.toHaveBeenCalled();
+    expect(window.pwaSavedPanel.isOpen()).toBe(false);
+    expect(window.sessionStorage.getItem('snowdesk:app-tab-saved')).toBeNull();
+  });
+
+  it('ask for the form after the click, so no overlay reads it as outside', async () => {
+    await load();
+    roundel('observations').click();
+    expect(window.pwaReportSheet.openForm).not.toHaveBeenCalled();
+    await tick();
+    expect(window.pwaReportSheet.openForm).toHaveBeenCalledOnce();
+  });
+
+  it('close Saved on Places as they open the form', async () => {
+    await load();
+    star().click();
+    expect($('favourite-sheet').hidden).toBe(false);
+    roundel('observations').click();
+    expect($('favourite-sheet').hidden).toBe(true);
+    await tick();
+    expect(window.pwaReportSheet.openForm).toHaveBeenCalledOnce();
+    expect($('report-sheet').hidden).toBe(false);
+    await tick();
+    expect(expanded()).toEqual(['report-btn']);
+  });
+
+  it('are lit over the form, and a second tap closes it', async () => {
+    await load();
+    roundel('observations').click();
+    await tick();
+    await tick();
+    expect(roundel('observations').getAttribute('aria-expanded')).toBe('true');
+    roundel('observations').click();
+    await tick();
+    expect($('report-sheet').hidden).toBe(true);
+    expect(window.pwaReportSheet.close).toHaveBeenCalled();
+    expect(window.pwaReportSheet.openForm).toHaveBeenCalledOnce();
+    await tick();
+    expect(roundel('observations').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('close Saved › Observations when it is the tab on show', async () => {
+    await load();
+    star().click();
+    choose('favourite-sheet', 'observations');
+    await tick();
+    expect($('report-sheet').hidden).toBe(false);
+    roundel('observations').click();
+    await tick();
+    expect($('report-sheet').hidden).toBe(true);
+    expect(window.pwaReportSheet.openForm).not.toHaveBeenCalled();
+  });
+
+  it('leave the Observations tab showing the list', async () => {
+    await load();
+    star().click();
+    choose('favourite-sheet', 'observations');
+    await tick();
+    expect($('report-sheet').hidden).toBe(false);
+    expect($('report-sheet').hasAttribute('data-report-direct')).toBe(false);
+    expect(window.pwaReportSheet.open).toHaveBeenCalledOnce();
+    expect(window.pwaReportSheet.openForm).not.toHaveBeenCalled();
   });
 });
 

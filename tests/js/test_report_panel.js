@@ -9,9 +9,11 @@
  * the overlay switch. SNOW-1481 moved the panel to Saved › Observations
  * (window.pwaReportSheet.open()) and gave the binoculars roundel its one
  * tap back: it started a report, in a sheet marked `data-report-direct`.
- * SNOW-1515 reversed that: the binoculars open Saved › Observations, and
- * the direct form is the hold bar's Report and a region's "Report what you
- * see". This file covers the panel, and mirrors
+ * SNOW-1515 reversed that: the binoculars opened Saved › Observations.
+ * SNOW-1578 reversed it again: the binoculars start a new observation
+ * (openForm(), the placing step, no trip), as a region's "Report what you
+ * see" does, and the list is reached from the Saved tabs. This file covers
+ * the panel, and mirrors
  * tests/js/test_favourites_panel.js, which is the same treatment applied to
  * the other roundel in the same ticket.
  *
@@ -74,15 +76,16 @@ document.body.innerHTML = `
 globalThis.htmx = { ajax: vi.fn(() => Promise.resolve()), process: vi.fn() };
 
 await import('../../static/js/report.js');
-// SNOW-1520: the roundel's tap is Saved's (window.pwaSavedPanel.openAt).
+// SNOW-1520: the roundel's tap is Saved's (static/js/saved_panel.js),
+// which since SNOW-1578 asks for window.pwaReportSheet.openForm().
 await import('../../static/js/saved_panel.js');
 
 const btn = document.getElementById('report-btn');
 const sheet = document.getElementById('report-sheet');
 
 /**
- * Open the panel, as Saved › Observations and the binoculars roundel do
- * (SNOW-1515 — the roundel has its own block below).
+ * Open the panel, as Saved › Observations does (the binoculars roundel,
+ * which starts a new observation since SNOW-1578, has its own block below).
  *
  * @returns {void}
  */
@@ -490,35 +493,58 @@ describe('framing a report from its row', () => {
 });
 
 
-describe('the binoculars roundel (SNOW-1515)', () => {
-  it('opens Saved › Observations, with no placing and no mark', () => {
+describe('the binoculars roundel (SNOW-1578)', () => {
+  it('starts the placing step, not Saved › Observations', async () => {
     btn.click();
-
-    expect(sheet.hidden).toBe(false);
-    expect(rows()).not.toBeNull();
-    expect(window.pwaMapHold.place).not.toHaveBeenCalled();
-    expect(sheet.hasAttribute('data-report-direct')).toBe(false);
-  });
-
-  it('loads the rows, as Saved › Observations does', () => {
-    btn.click();
-
-    expect(globalThis.htmx.ajax).toHaveBeenCalledOnce();
-    expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
-  });
-
-  it("starts a report from the list's add button", () => {
-    btn.click();
-    sheet.querySelector('[data-panel-add]').click();
+    await settle();
 
     expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
+    const options = window.pwaMapHold.place.mock.calls[0][0];
+    expect(options.cta).toBe('observation');
+    expect(options.keepTripLine).toBe(false);
+    expect(options.frame).toBeNull();
+    expect(sheet.hidden).toBe(true);
+    expect(globalThis.htmx.ajax).not.toHaveBeenCalled();
   });
 
-  it('closes on a second tap', async () => {
+  it('opens the form, marked not Saved, once the pin is placed', async () => {
     btn.click();
+    await settle();
+    lastPlaced()(46.1, 7.2);
+
+    expect(sheet.hidden).toBe(false);
+    expect(rows()).toBeNull();
+    expect(sheet.hasAttribute('data-report-direct')).toBe(true);
+    const query = new URL(globalThis.htmx.ajax.mock.calls[0][1], 'http://test').searchParams;
+    expect(query.get('placed')).toBe('1');
+    expect(query.get('lat')).toBe('46.1');
+    expect(query.get('lon')).toBe('7.2');
+  });
+
+  it('files the form for no trip, and keeps no trip line', async () => {
+    btn.click();
+    await settle();
+    lastPlaced()(46.1, 7.2);
+
+    const query = new URL(globalThis.htmx.ajax.mock.calls[0][1], 'http://test').searchParams;
+    expect(query.has('trip')).toBe(false);
+    expect(window.PlacePicker.activate).toHaveBeenCalled();
+    for (const [options] of window.PlacePicker.activate.mock.calls) {
+      expect(options.keepTripLine).toBe(false);
+    }
+  });
+
+  it('closes the form on a second tap, lit over it', async () => {
+    btn.click();
+    await settle();
+    lastPlaced()(46.1, 7.2);
+    await settle();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+
     btn.click();
     await settle();
     expect(sheet.hidden).toBe(true);
+    expect(window.pwaMapHold.place).toHaveBeenCalledOnce();
   });
 });
 
@@ -752,7 +778,7 @@ describe("reportAt, the hold bar's Report (SNOW-1485)", () => {
   });
 
   it("the list's add button opens the form placed where the pin went", () => {
-    btn.click();
+    openPanel();
     sheet.querySelector('[data-panel-add]').click();
     globalThis.htmx.ajax.mockClear();
 
@@ -780,7 +806,7 @@ describe("the binoculars' open state (SNOW-1516)", () => {
 
   it('is expanded while Saved › Observations is open, and not once it closes', async () => {
     expect(btn.getAttribute('aria-expanded')).toBe('false');
-    btn.click();
+    openPanel();
     await settle();
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     btn.click();
