@@ -10,6 +10,8 @@ Covers:
   ascent_m is nullable — a route from a file with no <ele> stores null,
     not zero.
   user FK is CASCADE — deleting the owner removes their routes.
+  skied_on_trip (SNOW-1568) — the reverse ``saved_route``, and SET_NULL so
+    deleting either side leaves the other.
 
   RouteShare (SNOW-764) to_string / __str__, including the deleted-route
     form; Meta.ordering; RouteShareQuerySet.active() against the two ways
@@ -323,6 +325,40 @@ class TestRouteUserCascade:
         user.delete()
 
         assert not Route.objects.filter(pk=route.pk).exists()
+
+
+@pytest.mark.django_db
+class TestRouteSkiedOnTrip:
+    """SNOW-1568: the link from a saved route to the trip it was skied on."""
+
+    def test_the_default_route_has_no_link(self) -> None:
+        """An ordinary route was never saved from a trip."""
+        assert RouteFactory.create().skied_on_trip is None
+
+    def test_the_trip_reads_its_saved_route(self) -> None:
+        """The reverse side is ``saved_route``."""
+        route = RouteFactory.create(skied=True)
+        trip = route.skied_on_trip
+        assert trip is not None
+        assert trip.saved_route == route
+        assert trip.created_by == route.user
+
+    def test_deleting_the_trip_leaves_the_route(self) -> None:
+        """SET_NULL: the route keeps its own copy of the line."""
+        route = RouteFactory.create(skied=True)
+        assert route.skied_on_trip is not None
+        route.skied_on_trip.delete()
+        route.refresh_from_db()
+        assert route.skied_on_trip is None
+
+    def test_deleting_the_route_leaves_the_trip(self) -> None:
+        """The trip keeps its recording when its saved route goes."""
+        route = RouteFactory.create(skied=True)
+        trip = route.skied_on_trip
+        assert trip is not None
+        route.delete()
+        trip.refresh_from_db()
+        assert trip.started_at is not None
 
 
 # ---------------------------------------------------------------------------

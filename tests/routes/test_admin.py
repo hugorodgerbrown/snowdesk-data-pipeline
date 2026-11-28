@@ -72,6 +72,8 @@ class TestRouteAdminRegistration:
         # SNOW-1537: read off a file that is not kept.
         assert "gpx_element" in registered.readonly_fields
         assert "gpx_creator" in registered.readonly_fields
+        # SNOW-1568: provenance set by Save to my routes.
+        assert "skied_on_trip" in registered.readonly_fields
 
     @pytest.mark.django_db
     def test_the_provenance_renders_read_only(self, admin_client: Any) -> None:

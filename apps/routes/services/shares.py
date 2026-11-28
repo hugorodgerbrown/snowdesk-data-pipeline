@@ -180,6 +180,12 @@ def create_route_share(user: "User", uuid: UUID) -> RouteShare:
 # ``user`` (the copy's whole point is that it belongs to someone else),
 # and the BaseModel trio ``id``/``uuid``/``created_at``, which identify a
 # row rather than describe a route.
+#
+# ``skied_on_trip`` (SNOW-1568) is left out on purpose and must stay out:
+# it names the SHARER's trip, which the claimer cannot see, and it is a
+# one-to-one, so carrying it would also steal the link from the original.
+# A claimed copy is an ordinary route. ``write_route_copy`` writes the link
+# only when its caller passes it, which Save to my routes alone does.
 _COPIED_FIELDS = (
     "name",
     # SNOW-1255: a drawn route stays a drawn route on the claimer's account

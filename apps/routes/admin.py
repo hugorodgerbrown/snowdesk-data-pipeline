@@ -102,6 +102,9 @@ class RouteAdmin(admin.ModelAdmin):
         # SNOW-1536: the route before its owner's first edit. Read-only on
         # the rule every field here keeps; Restore original is the owner's.
         "original",
+        # SNOW-1568: set by Save to my routes on a recorded trip; provenance,
+        # read-only on the same rule.
+        "skied_on_trip",
         "terrain_detail_link",
         "created_at",
         "updated_at",

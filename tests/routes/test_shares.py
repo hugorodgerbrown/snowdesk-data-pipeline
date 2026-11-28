@@ -179,6 +179,20 @@ class TestClaimRouteShare:
         assert copy.pk != route.pk
         assert copy.user == claimer
 
+    def test_a_claimed_copy_never_carries_the_skied_link(self) -> None:
+        """SNOW-1568: the link names the owner's own trip, not the claimer's."""
+        owner = UserFactory.create()
+        claimer = UserFactory.create()
+        route = RouteFactory.create(user=owner, skied=True)
+        share = RouteShareFactory.create(route=route, created_by=owner)
+
+        copy = claim_route_share(claimer, share.token)
+
+        assert "skied_on_trip" not in shares._COPIED_FIELDS
+        assert copy.skied_on_trip is None
+        route.refresh_from_db()
+        assert route.skied_on_trip is not None
+
     def test_every_geometry_and_derived_field_is_copied(self) -> None:
         """The copy is the same route, described identically."""
         owner = UserFactory.create()
