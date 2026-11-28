@@ -1,7 +1,7 @@
 """
 apps/trips/models.py — Database models for the trips application (SNOW-819).
 
-Two models:
+Three models:
 
 - ``Trip``: a route the organiser already owns, on a named day, meeting
   somewhere at a stated time. The geometry is a SNAPSHOT copied from the
@@ -10,6 +10,8 @@ Two models:
 - ``TripParticipant``: one account on one trip. The organiser gets a row of
   their own at creation, so "everyone on this trip" is one relation with no
   union and no special case at the top of every roster query.
+- ``TrackShare`` (SNOW-1572): one link to a trip's recorded track on the
+  GPX Explorer, revocable on its own without touching ``Trip.share_token``.
 
 **A trip is one object with a roster, not a thing that gets copied.** A
 route can be handed out hundreds of times and each recipient sensibly gets
@@ -775,6 +777,119 @@ class TripParticipant(BaseModel):
         Format: ``"{user} on {trip}"``
         """
         return f"{self.user} on {self.trip.to_string()}"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# TrackShare
+# ---------------------------------------------------------------------------
+
+
+class TrackShareQuerySet(models.QuerySet["TrackShare"]):
+    """Custom queryset for TrackShare."""
+
+    def live(self) -> "TrackShareQuerySet":
+        """Return the shares that still open, the ones never revoked.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(revoked_at__isnull=True)
+
+
+class TrackShare(BaseModel):
+    """One link to a trip's track on the GPX Explorer (SNOW-1572).
+
+    Share track hands out ``/t/<token>/`` on gpx.snowdesk.info: the line and
+    its times, with the trip's name, date and "Shared by", and nothing else
+    of the trip. It is its own row rather than a second token on ``Trip``
+    for two reasons, both the user scope's:
+
+    * **Stop sharing the track must not touch the trip's own link.**
+      ``Trip.share_token`` is the trip page's; this row is the track's.
+    * **An old link must say it is no longer shared.** A nulled token is
+      indistinguishable from one that never existed, so Stop sharing
+      stamps ``revoked_at`` and keeps the row: the page answers 410 with
+      "This track is no longer shared." for it, and 404 only for a token
+      that matches no row.
+
+    One live share per trip, enforced by the partial unique constraint
+    below. Minting while one is live answers it; minting after a revoke
+    writes a new row with a new token, so the revoked link stays dead.
+    There is no expiry: the user scope names none. A deleted trip takes
+    its rows with it (CASCADE), so its link is a plain 404.
+
+    See ``docs/decisions/a-track-share-is-its-own-revocable-row.md``.
+    """
+
+    trip = models.ForeignKey(
+        Trip,
+        on_delete=models.CASCADE,
+        related_name="track_shares",
+        help_text=(
+            "The trip whose recorded track this link shows. CASCADE: a "
+            "deleted trip's track link answers not found."
+        ),
+    )
+    token = models.CharField(
+        max_length=32,
+        unique=True,
+        help_text=(
+            "URL-safe random token in the Explorer's /t/<token>/ address, "
+            "from secrets.token_urlsafe(8). Kept after a revoke, so the "
+            "old link can say it is no longer shared."
+        ),
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="track_shares",
+        help_text=(
+            "The organiser who shared the track; the page's 'Shared by' is "
+            "their display name, when they set one."
+        ),
+    )
+    revoked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When Stop sharing the track turned the link off; null while live.",
+    )
+
+    objects = TrackShareQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["trip"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="unique_live_track_share",
+            ),
+        ]
+
+    @property
+    def is_live(self) -> bool:
+        """Whether this link still opens: the row-level twin of ``live()``.
+
+        Returns:
+            True while ``revoked_at`` is unset.
+
+        """
+        return self.revoked_at is None
+
+    def to_string(self) -> str:
+        """Return a concise human-readable description of this share.
+
+        Format: ``"Track of {trip} ({live|revoked})"``
+        """
+        state = "live" if self.is_live else "revoked"
+        return f"Track of {self.trip.to_string()} ({state})"
 
     def __str__(self) -> str:
         """Return a human-readable representation."""

@@ -110,8 +110,9 @@ CLEAR_ONLY=(
     # SNOW-819. trips_tripparticipant first: it points at trips_trip, which
     # points into locations_location below. A trip's meeting point is minted
     # from user input like a favourite's pin, so staging's trips are cleared
-    # and never reloaded.
+    # and never reloaded. SNOW-1572: trips_trackshare points at trips_trip too.
     trips_tripparticipant
+    trips_trackshare
     trips_trip
 )
 

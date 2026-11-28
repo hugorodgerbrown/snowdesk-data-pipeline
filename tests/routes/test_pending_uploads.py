@@ -30,6 +30,11 @@ claim_pending_upload with the tour writer (SNOW-1562):
     re-check leaves the entry in the stored row; two overlapping Saves
     write one tour.
 
+A trip's shared track (SNOW-1572):
+  Save to Snowdesk's untimed track, claimed with the tour writer, writes an
+    ordinary route with the trip's name, no times, no skied_on_trip, and
+    no trip.
+
 A real database ``SessionStore`` is saved and reloaded, so every read here
 goes through the serializer production uses rather than a dict that would
 hold a datetime the real session cannot.
@@ -60,8 +65,10 @@ from apps.routes.services.pending_uploads import (
 )
 from apps.routes.services.routes import RouteLimitReached
 from apps.trips.models import Trip
+from apps.trips.services.track_shares import untimed_track
 from apps.trips.services.trips import TripLimitReached, create_tour
 from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.trips.recordings import verbier_trip
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -464,3 +471,30 @@ class TestClaimAsATour:
 
         assert Trip.objects.filter(created_by=user).count() == 1
         assert pending_upload(second) is None
+
+
+class TestClaimASharedTrack:
+    """SNOW-1572: Save to Snowdesk on a shared track gives the viewer a route."""
+
+    def test_writes_an_untimed_route_with_the_trips_name(self) -> None:
+        """The map's own Save, even with the tour writer: no times, no trip."""
+        trip = verbier_trip(name="Friday on Mont Fort")
+        viewer = UserFactory.create()
+        session = SessionStore()
+        stash_pending_upload(session, untimed_track(trip), "friday.gpx")
+
+        with patch("apps.routes.services.routes.enqueue_route_slope_sampling"):
+            saved = claim_pending_upload(
+                viewer, _reloaded(session), save_tour=create_tour
+            )
+
+        assert isinstance(saved, Route)
+        assert saved.user == viewer
+        assert saved.name == "Friday on Mont Fort"
+        assert saved.source == Route.Source.GPX
+        assert saved.started_at is None
+        assert saved.finished_at is None
+        assert saved.timing is None
+        assert saved.skied_on_trip is None
+        assert all(len(point) == 3 for point in saved.points)
+        assert Trip.objects.filter(created_by=viewer).count() == 0

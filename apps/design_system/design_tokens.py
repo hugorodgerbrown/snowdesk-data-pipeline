@@ -2297,7 +2297,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "Once the first or last leg is removed (SNOW-1560), a line says "
             "how many legs were trimmed from each end, with Undo. On a trip's "
             "page (SNOW-1571) it heads the read-only review of a timed line, "
-            "with no Start again and no trim line."
+            "with no Start again and no trim line; on a trip's track shared "
+            "on the Explorer (SNOW-1572) 'Shared by' and the sharer's display "
+            "name sit where Start again would, left out when there is none."
         ),
         kind="components",
         partial="explorer/partials/_day_header.html",
@@ -2737,7 +2739,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "Under a trip's title on its own page (SNOW-1570), on any day: "
             "the organiser's Add trip notes (Edit trip notes once there are "
-            "some), Add observation and Upload GPX, then Share and a "
+            "some), Add observation and Upload GPX, then Share (on a "
+            "recorded trip a menu of Share trip and Share track, SNOW-1572) "
+            "and a "
             "\u2026 menu of Rename, Plan again, Save to my routes (a "
             "recorded trip) and Delete, last. A participant has Add "
             "observation and a \u2026 holding Plan again. The status line "
@@ -3067,7 +3071,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "SNOW-830). The other three UGC panels keep their visible "
             "trash — SNOW-658's 'no ellipsis menu' ruling is narrowed to "
             "exclude routes, not withdrawn, because only that row grew to "
-            "four inline controls and squeezed its own name out."
+            "four inline controls and squeezed its own name out. "
+            "SNOW-1572: a trigger may carry a visible label (trigger_text) "
+            "for one action with a choice under it: Share on a recorded "
+            "trip, whose items (trips/partials/_trip_share_menu_items.html) "
+            "are Share trip and Share track."
         ),
         kind="components",
         partial="includes/_overflow_menu.html",

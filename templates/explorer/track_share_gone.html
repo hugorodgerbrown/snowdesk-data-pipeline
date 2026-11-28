@@ -1,0 +1,38 @@
+{% extends "explorer/base.html" %}
+{% comment %}
+templates/explorer/track_share_gone.html — an old link to a shared track
+(SNOW-1572).
+
+What ``/t/<token>/`` and its download and Save answer, at 410, once the
+organiser has pressed Stop sharing the track: one sentence saying so, and a
+way on to the Explorer's own page. Kept apart from a token that never
+existed, which is a 404: the row is kept on revoke precisely so this page
+can say what happened (docs/decisions/a-track-share-is-its-own-revocable-row.md).
+
+No share card: a dead link should not unfurl as anything but its title.
+
+Context:
+    landing_url : str — the Explorer's landing page.
+    (and base.html's)
+{% endcomment %}
+{% load i18n %}
+{% block page_meta %}
+    {% trans "This track is no longer shared" as gone_title %}
+    {% trans "The person who shared this track has turned the link off." as gone_description %}
+    {# sharing=False: a turned-off link has nothing to preview. #}
+    {% include "includes/_page_meta.html" with title=gone_title description=gone_description sharing=False noindex=True %}
+{% endblock page_meta %}
+{% block content %}
+    <main
+        class="flex w-full flex-1 flex-col items-center justify-center gap-4 px-4 py-10"
+        data-testid="track-share-gone"
+    >
+        <div class="mx-auto w-full max-w-narrow" role="status">
+            {% trans "This track is no longer shared." as gone_heading %}
+            {% trans "The person who shared it has turned the link off." as gone_body %}
+            {% include "includes/_callout.html" with kind="info" heading=gone_heading body=gone_body %}
+        </div>
+        {% trans "Open GPX Explorer" as landing_label %}
+        {% include "includes/_button.html" with label=landing_label href=landing_url variant="secondary" only %}
+    </main>
+{% endblock content %}

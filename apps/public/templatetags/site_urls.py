@@ -19,17 +19,19 @@ The explorer's views build their own two links the same way
 for the main site's footer and home page. It is ``EXPLORER_HOST`` on
 production, ``/gpx/`` on ``SITE_BASE_URL`` where ``EXPLORER_AT_PATH``
 serves it (staging), and "" where neither does (development and tests by
-default), so a caller renders no link rather than a dead one.
+default), so a caller renders no link rather than a dead one. SNOW-1572
+moved the rule to ``apps.core.explorer_urls``, which this tag calls.
 """
 
 from __future__ import annotations
 
 import logging
-from urllib.parse import urlsplit
 
 from django import template
 from django.conf import settings
 from django.urls import reverse
+
+from apps.core.explorer_urls import explorer_url as core_explorer_url
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +61,8 @@ def site_url(name: str, absolute: bool = False) -> str:
 def explorer_url() -> str:
     """Return the absolute URL of the GPX Explorer's landing page, or "".
 
-    Imports nothing from ``apps.explorer``: the path segment is the
-    middleware's ``EXPLORER_PATH``, repeated here as a literal because the
-    main site only needs the landing page.
+    SNOW-1572: the rule is ``apps.core.explorer_urls.explorer_url``, which
+    the trips app's Share track calls too.
 
     Returns:
         ``<scheme>://<EXPLORER_HOST>/`` when ``EXPLORER_HOST`` is set (the
@@ -69,11 +70,4 @@ def explorer_url() -> str:
         ``EXPLORER_AT_PATH`` is on, and "" when the explorer is not served.
 
     """
-    host = (getattr(settings, "EXPLORER_HOST", "") or "").strip().lower()
-    base = settings.SITE_BASE_URL.rstrip("/")
-    if host:
-        scheme = urlsplit(base).scheme or "https"
-        return f"{scheme}://{host}/"
-    if getattr(settings, "EXPLORER_AT_PATH", False):
-        return f"{base}/gpx/"
-    return ""
+    return core_explorer_url()

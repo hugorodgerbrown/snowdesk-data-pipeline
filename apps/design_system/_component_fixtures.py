@@ -1458,6 +1458,15 @@ EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "review_readonly": True,
         },
     },
+    {
+        "caption": "A trip's shared track — Shared by its sharer (SNOW-1572)",
+        "context": {
+            "analysis": _explorer_day(name="Friday on Mont Fort"),
+            "file_name": "",
+            "review_readonly": True,
+            "shared_by": "Hugo",
+        },
+    },
 )
 
 
@@ -2587,6 +2596,10 @@ def _page_actions(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
         "route_saved": False,
         "share_url_template": "#",
         "share_revoke_url_template": "#",
+        "track_share_url_template": "#",
+        "track_share_revoke_url_template": "#",
+        # SNOW-1572: a recorded trip's Share offers Share trip and Share track.
+        "offer_track_share": organiser and tour,
         "menu_open": True,
     }
 
@@ -2598,7 +2611,10 @@ TRIP_ACTIONS_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": _page_actions(organiser=True),
     },
     {
-        "caption": "The organiser's recorded trip: Edit trip notes, Save to my routes",
+        "caption": (
+            "The organiser's recorded trip: Edit trip notes, Save to my routes, "
+            "and Share offering Share trip and Share track"
+        ),
         "solo": True,
         "context": _page_actions(organiser=True, tour=True),
     },
@@ -2892,6 +2908,20 @@ OVERFLOW_MENU_VARIANTS: tuple[dict[str, Any], ...] = (
             "roundel": True,
             "wide": True,
             "items_template": "public/partials/_route_add_menu_items.html",
+            "open": True,
+        },
+    },
+    {
+        # SNOW-1572: a labelled trigger, for one action with a choice under
+        # it — Share on a recorded trip, offering Share trip and Share track.
+        "caption": "Open — a labelled trigger (Share on a recorded trip)",
+        "context": {
+            "trigger_id": "component-library-overflow-trigger-share",
+            "menu_id": "component-library-overflow-menu-share",
+            "trigger_label": "Share this trip or its track",
+            "trigger_text": "Share",
+            "items_template": "trips/partials/_trip_share_menu_items.html",
+            "trip": SimpleNamespace(uuid="00000000-0000-0000-0000-000000000072"),
             "open": True,
         },
     },

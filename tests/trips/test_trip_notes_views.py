@@ -412,7 +412,10 @@ class TestTheTripsActions:
         ]
         assert f'data-trip-panel-observe="{plan.uuid}"' in html
 
-    def test_the_tour_menus_order(self, client: Client) -> None:
+    def test_the_tour_menus_order(self, client: Client, settings: Any) -> None:
+        # No GPX Explorer, so Share is the one item (SNOW-1572).
+        settings.EXPLORER_HOST = ""
+        settings.EXPLORER_AT_PATH = False
         tour = TripFactory.create(tour=True)
         client.force_login(tour.created_by)
 

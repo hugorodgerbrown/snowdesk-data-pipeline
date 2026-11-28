@@ -20,6 +20,9 @@ made read-only, so the invariant maintains itself.
 It checks that ``has_happened`` (SNOW-1569) is listed, filterable and
 read-only, that a plan's estimate (SNOW-1570) is read-only, and that both ``TripAdmin`` deletes erase the meeting-point
 Location a trip minted (SNOW-1293).
+
+SNOW-1572: ``TrackShareAdmin`` is registered, read-only, and its
+changelist renders.
 """
 
 from __future__ import annotations
@@ -31,10 +34,10 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.locations.models import Location
-from apps.trips.admin import TripAdmin, TripParticipantAdmin
-from apps.trips.models import Trip, TripParticipant
+from apps.trips.admin import TrackShareAdmin, TripAdmin, TripParticipantAdmin
+from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.trips.services.trips import _SNAPSHOT_FIELDS
-from tests.factories import LocationFactory, TripFactory
+from tests.factories import LocationFactory, TrackShareFactory, TripFactory
 
 
 class TestTripAdminRegistration:
@@ -172,3 +175,27 @@ class TestTripAdminDeletion:
         assert response.status_code == 302
         assert not Trip.objects.exists()
         assert not Location.objects.filter(pk__in=location_pks).exists()
+
+
+class TestTrackShareAdmin:
+    """SNOW-1572: the track-share rows, read-only."""
+
+    def test_is_registered_with_its_admin_class(self) -> None:
+        """TrackShare is in the admin, through TrackShareAdmin."""
+        assert isinstance(admin.site._registry[TrackShare], TrackShareAdmin)
+
+    def test_every_field_is_read_only(self) -> None:
+        """Staff revoke nothing by hand: the grant is the organiser's."""
+        readonly = set(TrackShareAdmin.readonly_fields)
+        assert {"trip", "token", "created_by", "revoked_at"} <= readonly
+
+    @pytest.mark.django_db
+    def test_the_changelist_renders(self, admin_client: Client) -> None:
+        """A live and a revoked share both list."""
+        TrackShareFactory.create()
+        TrackShareFactory.create(revoked_at="2026-03-14T10:00:00+00:00")
+
+        response = admin_client.get(reverse("admin:trips_trackshare_changelist"))
+
+        assert response.status_code == 200
+        assert b"Track of" in response.content

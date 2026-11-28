@@ -28,6 +28,10 @@ and ``data-explorer-review``, which explorer.js draws at once with no
 swap to wait for; and ``data-meeting-point`` (lon, lat and label, as
 JSON), the pin the trip's map shows. The upload never sets it.
 
+SNOW-1572: explorer/track_share.html includes it with ``review_readonly``
+too, for a trip's track shared on the Explorer, with ``shared_by`` for the
+day header and no meeting point.
+
 Context:
     analysis        : apps.explorer.services.analyse.Analysis.
     payload         : analysis.payload, for the json_script block.
@@ -40,6 +44,11 @@ Context:
     review_readonly : bool — a trip's review (SNOW-1571).
     default_basemap_key : str — with review_readonly, settings.BASEMAP.
     meeting_point   : str — with review_readonly, the pin's JSON, or "".
+    shared_by       : str — a shared track's sharer, or "" (SNOW-1572).
+    map_beyond_switzerland, map_beyond_switzerland_contours, osm_style_url,
+    map_3d_dem_tile_url : with review_readonly, the winter style past the
+                      border (_beyond_switzerland_attrs.html); unset, as
+                      on a trip's page, nothing is added.
 {% endcomment %}
 {{ payload|json_script:"explorer-payload" }}
 <div
@@ -49,11 +58,12 @@ Context:
         data-explorer-review
         data-default-basemap-key="{{ default_basemap_key }}"
         {% if meeting_point %}data-meeting-point="{{ meeting_point }}"{% endif %}
+        {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
     {% endif %}
     data-testid="explorer-review"
 >
     {% card padding="p-4.5" %}
-    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name trim=trim review_readonly=review_readonly only %}
+    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name trim=trim review_readonly=review_readonly shared_by=shared_by only %}
     {% endcard %}
     {% card padding="p-0" extra="overflow-hidden" %}
     {# SNOW-1334's map-surface-light keeps MapLibre's controls light in #}

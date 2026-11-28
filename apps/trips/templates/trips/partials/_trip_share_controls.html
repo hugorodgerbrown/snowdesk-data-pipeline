@@ -19,15 +19,33 @@ and nothing else, and this button carries the data attribute the
 delegated handler reads. The uuid rides on it (`data-trip-share-revoke`);
 the endpoint's URL template rides on the action row's root.
 
+SNOW-1572: with ``track``, Stop sharing the track instead, beside the
+trip page's "Shared track" line (trips/trip.html): trips:track_share_revoke,
+``data-trip-track-share-revoke``, which turns the track's link off and
+leaves the trip's own alone.
+
 Context:
-    trip : Trip — the trip whose link this revokes.
+    trip  : Trip — the trip whose link this revokes.
+    track : bool, optional — the track's link, not the trip's (SNOW-1572).
 {% endcomment %}
-{% trans "Stop sharing" as trip_revoke_label %}
-<button
-    type="button"
-    data-trip-share-revoke="{{ trip.uuid }}"
-    data-testid="trip-share-revoke"
-    class="{% button_classes variant='ghost' size='compact' %}"
->
-    {{ trip_revoke_label }}
-</button>
+{% if track %}
+    {% trans "Stop sharing the track" as trip_revoke_label %}
+    <button
+        type="button"
+        data-trip-track-share-revoke="{{ trip.uuid }}"
+        data-testid="trip-track-share-revoke"
+        class="{% button_classes variant='ghost' size='compact' %}"
+    >
+        {{ trip_revoke_label }}
+    </button>
+{% else %}
+    {% trans "Stop sharing" as trip_revoke_label %}
+    <button
+        type="button"
+        data-trip-share-revoke="{{ trip.uuid }}"
+        data-testid="trip-share-revoke"
+        class="{% button_classes variant='ghost' size='compact' %}"
+    >
+        {{ trip_revoke_label }}
+    </button>
+{% endif %}

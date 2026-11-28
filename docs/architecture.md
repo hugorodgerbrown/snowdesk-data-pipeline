@@ -213,7 +213,11 @@ apps/            Parent package for the twenty-one Django apps (SNOW-557 — mov
                  putting anything about the other savers back on a page.
                  A trip copies its route's crossed_regions; its Plan
                  tiles and danger lines show every crossed region, and
-                 the alert treats it as one place (SNOW-945)
+                 the alert treats it as one place (SNOW-945).
+                 ``TrackShare`` (SNOW-1572) is a recorded trip's line
+                 shared on the GPX Explorer, revocable apart from the
+                 trip's own link
+                 (docs/decisions/a-track-share-is-its-own-revocable-row.md)
   downloads/     Offline basemap areas synced to an account (SNOW-749) — the
                  ``DownloadArea`` model (FK to auth.User) and its sync API.
                  The DEFINITION of an area only: the tiles stay in each
@@ -226,7 +230,9 @@ apps/            Parent package for the twenty-one Django apps (SNOW-557 — mov
                  task that emails each message to FEEDBACK_NOTIFY_EMAIL with
                  Reply-To set to the sender. The admin changelist is the inbox
   explorer/      The GPX Explorer at gpx.snowdesk.info (SNOW-1540) — no
-                 models. ExplorerHostMiddleware gives a request to
+                 models of its own (a shared track's page, /t/<token>/,
+                 reads apps.trips' TrackShare; SNOW-1572).
+                 ExplorerHostMiddleware gives a request to
                  EXPLORER_HOST its own URL conf (apps.explorer.urls), so the
                  page is served by the same web service on its own host
                  (on staging, at /gpx/ instead: EXPLORER_AT_PATH);

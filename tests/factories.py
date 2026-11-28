@@ -78,7 +78,7 @@ from apps.regions.models import (
 )
 from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
-from apps.trips.models import Trip, TripParticipant
+from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.weather.models import SnowOutlook, Weather
 from track.lifts import ride_ranges_m
 from track.render import build_track_render
@@ -1538,6 +1538,26 @@ class TripParticipantFactory(factory.django.DjangoModelFactory[TripParticipant])
 
     trip = factory.SubFactory(TripFactory)
     user = factory.SubFactory(UserFactory)
+
+
+class TrackShareFactory(factory.django.DjangoModelFactory[TrackShare]):
+    """Factory for TrackShare instances (SNOW-1572).
+
+    A live link to a recorded trip's track, shared by the trip's organiser:
+    the trip is the ``tour`` trait's, with ``started_at`` set, because the
+    service refuses to share a trip with no recorded track. Pass
+    ``revoked_at=`` for a link that was turned off.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = TrackShare
+
+    trip = factory.SubFactory(TripFactory, tour=True)
+    created_by = factory.LazyAttribute(lambda share: share.trip.created_by)
+    token = factory.Sequence(lambda n: f"track{n:06d}")
+    revoked_at = None
 
 
 class FeedbackMessageFactory(factory.django.DjangoModelFactory[FeedbackMessage]):

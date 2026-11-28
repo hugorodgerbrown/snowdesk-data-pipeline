@@ -1,6 +1,6 @@
 ---
 name: the-explorer-is-a-host-routed-app
-description: GPX Explorer (gpx.snowdesk.info) is apps/explorer on the same web service, routed by host — EXPLORER_HOST, request.urlconf, no models
+description: GPX Explorer (gpx.snowdesk.info) is apps/explorer on the same web service, routed by host — EXPLORER_HOST, request.urlconf, owns no table
 status: current
 last-reviewed: 2026-11-28
 ---
@@ -56,6 +56,10 @@ reads `request.urlconf`).
   `public/base.html`: no service worker, no telemetry chain, no install
   prompt, no tab bar. It keeps the theme, the stylesheet and the header at
   the same height.
+- **It owns no table** (SNOW-1572 amends "no models"). A trip's shared
+  track, `/t/<token>/`, reads a `TrackShare` and its `Trip` from
+  `apps.trips.models`, which the trips app owns and migrates
+  ([`a-track-share-is-its-own-revocable-row.md`](a-track-share-is-its-own-revocable-row.md)).
 - **Nothing is stored.** An upload is analysed in memory
   (`apps.explorer.services.analyse`) and dropped, the rule of
   [`gpx-uploads-are-parsed-not-stored.md`](gpx-uploads-are-parsed-not-stored.md)

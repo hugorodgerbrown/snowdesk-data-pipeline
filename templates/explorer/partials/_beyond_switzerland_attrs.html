@@ -1,0 +1,25 @@
+{% load static %}{% comment %}
+explorer/partials/_beyond_switzerland_attrs.html — the data-* attributes
+map_beyond_switzerland.js reads off ``[data-explorer]`` (SNOW-1460), so a
+track outside Switzerland keeps the winter style past the border. The same
+URLs as /map/'s #map (public/partials/_map_embed.html).
+
+Included inside the opening tag of the element that carries
+``data-explorer``: the landing's <main>, and a read-only review's wrapper
+on a shared track (explorer/partials/_review.html). Renders nothing off
+the flag. The scripts that read them are _beyond_switzerland_scripts.html.
+
+Context (apps.explorer.views._beyond_switzerland_context):
+    map_beyond_switzerland          : bool
+    map_beyond_switzerland_contours : bool
+    osm_style_url                   : str
+    map_3d_dem_tile_url             : str
+{% endcomment %}{% if map_beyond_switzerland %}data-map-beyond-switzerland="true"
+    data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
+    data-alpine-relief-worker-url="{% static 'js/alpine_relief_worker.js' %}"{% if map_beyond_switzerland_contours %}
+        data-contour-worker-url="{% static 'js/contour_worker.js' %}"
+        data-contour-core-url="{% static 'js/contour_core.js' %}"{% endif %}
+    data-vector-tile-kit-url="{% static 'js/vector_tile_kit.min.js' %}"
+    data-osm-clip-core-url="{% static 'js/osm_clip_core.js' %}"
+    data-alpine-relief-core-url="{% static 'js/alpine_relief_core.js' %}" data-osm-style-url="{{ osm_style_url }}"
+    data-dem-tile-url="{{ map_3d_dem_tile_url }}"{% endif %}

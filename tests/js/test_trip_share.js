@@ -16,6 +16,11 @@
  * renders a toast per kind and the trip page renders none, so the same
  * click has to say the same thing in two different surfaces — and must
  * never paint a failure in the success palette.
+ *
+ * SNOW-1572 adds the track's pair: Share track mints from its own template,
+ * hands the Explorer's link to the same sheet and shows the trip page's
+ * "Shared track" line; Stop sharing the track posts to its own template and
+ * reloads; and the trip's own Share is untouched by either.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -193,5 +198,126 @@ describe('announcing an outcome', () => {
     const line = document.querySelector('[data-testid="trip-share-state"]');
     expect(line.textContent).toBe('Link copied.');
     expect(line.hidden).toBe(false);
+  });
+});
+
+
+describe("a recorded trip's Share track (SNOW-1572)", () => {
+  const TRACK_TEMPLATE = '/trips/__UUID__/track-share/';
+  const TRACK_REVOKE_TEMPLATE = '/trips/__UUID__/track-share/revoke/';
+
+  /** The trip page's root, its Share menu and its hidden track line. */
+  const PAGE = `
+    <div data-trip-share-url="${SHARE_TEMPLATE}"
+         data-trip-share-revoke-url="${REVOKE_TEMPLATE}"
+         data-trip-track-share-url="${TRACK_TEMPLATE}"
+         data-trip-track-share-revoke-url="${TRACK_REVOKE_TEMPLATE}">
+      <input name="csrfmiddlewaretoken" value="tok">
+      <button data-trip-share="${UUID}">Share trip</button>
+      <button data-trip-track-share="${UUID}">Share track</button>
+      <p data-testid="trip-share-state" hidden></p>
+    </div>
+    <div data-trip-track-share-state hidden>
+      <button data-trip-track-share-revoke="${UUID}">Stop sharing the track</button>
+    </div>`;
+
+  /** Let a click's promise chain settle. */
+  async function settle() {
+    for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = PAGE;
+  });
+
+  it("mints the track's link and hands it to the share sheet", async () => {
+    window.pwaShare = {
+      createShare: vi.fn(() => Promise.resolve('https://gpx.test/t/abc/')),
+      shareOrCopy: vi.fn(() => Promise.resolve('shared')),
+    };
+
+    document.querySelector('[data-trip-track-share]').click();
+    await settle();
+
+    expect(window.pwaShare.createShare).toHaveBeenCalledWith(
+      `/trips/${UUID}/track-share/`,
+      'tok'
+    );
+    expect(window.pwaShare.shareOrCopy).toHaveBeenCalledWith(
+      'https://gpx.test/t/abc/'
+    );
+  });
+
+  it('shows the "Shared track" line once the link exists', async () => {
+    window.pwaShare = {
+      createShare: () => Promise.resolve('https://gpx.test/t/abc/'),
+      shareOrCopy: () => Promise.resolve('copied'),
+    };
+
+    document.querySelector('[data-trip-track-share]').click();
+    await settle();
+
+    expect(document.querySelector('[data-trip-track-share-state]').hidden).toBe(
+      false
+    );
+    expect(
+      document.querySelector('[data-testid="trip-share-state"]').textContent
+    ).toBe('Link copied.');
+  });
+
+  it('keeps the line hidden when the link could not be made', async () => {
+    window.pwaShare = {
+      createShare: () => Promise.reject(new Error('offline')),
+      shareOrCopy: vi.fn(),
+    };
+
+    document.querySelector('[data-trip-track-share]').click();
+    await settle();
+
+    expect(document.querySelector('[data-trip-track-share-state]').hidden).toBe(
+      true
+    );
+    expect(
+      document.querySelector('[data-testid="trip-share-state"]').textContent
+    ).toBe("That link couldn't be created. Try again.");
+  });
+
+  it("leaves Share trip on the trip's own link", async () => {
+    window.pwaShare = {
+      createShare: vi.fn(() => Promise.resolve('https://x/trips/s/abc/')),
+      shareOrCopy: () => Promise.resolve('shared'),
+    };
+
+    document.querySelector('[data-trip-share]').click();
+    await settle();
+
+    expect(window.pwaShare.createShare).toHaveBeenCalledTimes(1);
+    expect(window.pwaShare.createShare).toHaveBeenCalledWith(
+      `/trips/${UUID}/share/`,
+      'tok'
+    );
+    expect(document.querySelector('[data-trip-track-share-state]').hidden).toBe(
+      true
+    );
+  });
+
+  it("Stop sharing the track posts to the track's revoke and reloads", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, reload },
+    });
+
+    document.querySelector('[data-trip-track-share-revoke]').click();
+    await settle();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/trips/${UUID}/track-share/revoke/`,
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(reload).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

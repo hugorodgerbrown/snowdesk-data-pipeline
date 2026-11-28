@@ -34,6 +34,10 @@ SNOW-1571: on a trip's page (``review_readonly``) there is no Start
 again and no trim line: the review is of a saved line, which is edited
 with Edit route.
 
+SNOW-1572: a trip's track shared on the Explorer (explorer/track_share.html)
+puts "Shared by Hugo" where Start again sits: the sharer's display name,
+and no line at all when they set none.
+
 Context:
     analysis  : apps.explorer.services.analyse.Analysis.
     file_name : str — the uploaded file's name, without its extension, or
@@ -41,6 +45,7 @@ Context:
     trim      : dict or None — ``{"start_legs", "end_legs", "trimmed"}``
                 (apps/explorer/views.py, _trim).
     review_readonly : bool — a trip's review (SNOW-1571).
+    shared_by : str — a shared track's sharer, or "" (SNOW-1572).
 {% endcomment %}
 <header class="group/day flex flex-col gap-1" data-explorer-day data-testid="explorer-day">
     <div class="flex items-start justify-between gap-3">
@@ -59,6 +64,10 @@ Context:
         {% if not review_readonly %}
             {% trans "Start again" as start_again_label %}
             {% include "includes/_button.html" with label=start_again_label button_type="button" variant="secondary" size="compact" data_action="start-again" extra_classes="shrink-0 -mt-1 max-sm:hidden" %}
+        {% elif shared_by %}
+            <p class="shrink-0 text-summary text-text-3" data-testid="explorer-shared-by">
+                {% blocktrans trimmed with name=shared_by %}Shared by {{ name }}{% endblocktrans %}
+            </p>
         {% endif %}
     </div>
     <div class="flex items-center justify-between gap-2">
