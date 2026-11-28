@@ -2,7 +2,7 @@
 name: saved-is-one-panel-on-every-screen
 description: Saved panel — Places · Routes · Trips · Observations · Downloads, saved_panel.js, pwaDownloadsSheet, docked left, "Saved" header
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-11-28
 ---
 
 # Saved is one panel on every screen
@@ -12,6 +12,8 @@ last-reviewed: 2026-11-18
 > Amended by SNOW-1518: Downloads is the fifth tab, the header reads the star and "Saved" on every screen, and a visitor sees all five tabs.
 >
 > Amended by [a-short-viewport-folds-saved-into-a-flyout](a-short-viewport-folds-saved-into-a-flyout.md) (SNOW-1520): the star no longer opens Saved. Each tab has its own roundel in the Saved rail, in the tabs' order, and opens Saved at that tab (`openAt`); on a viewport 600px high or less one star folds them into a row. Below, "the star" is history; where it says the star opens Saved, read the rail.
+
+> Amended by SNOW-1578: the binoculars (`#report-btn`) no longer open Saved › Observations. Their tap starts a new observation, as SNOW-1481 had it: the placing step, then the form, wherever the map is, filed for no trip. They are the one Saved roundel that opens no tab. The list is reached from the Saved tabs, the app's Saved tab and `?panel=reports`. The bullet and the Why below say so.
 
 **Decision.** Outside the installed phone app, the star roundel
 (`#favourite-add-btn`) opens the same **Saved** panel the app's Saved tab
@@ -77,13 +79,21 @@ does: Places · Routes · Trips · Observations · Downloads, with a +
   `favourites:places`. The pins-only `favourites:list` is retired, and with
   it the cached paint of that list: offline, Places says it couldn't be
   loaded, as Today does.
-- **The binoculars open Saved › Observations** (SNOW-1515). One tap
-  opens the reader's own reports, and the list's + starts a report; a
-  visitor who cannot report gets the list's sign-in or verify-email
-  prompt. SNOW-1481 had the binoculars open the report form directly;
-  SNOW-1515 reversed that. The hold bar's Report and a region's "Report what you
-  see" still open the form directly (`report.js`), in a sheet marked
-  `data-report-direct` so Saved does not count it as Saved › Observations.
+- **The binoculars start a new observation** (SNOW-1578). One tap,
+  with the roundel not lit, closes Saved if it is open and calls
+  `window.pwaReportSheet.openForm()` with no options (`saved_panel.js`):
+  the placing step (Place pin, then Add observation), then the form,
+  wherever the map is, filed for no trip. A tap on the lit roundel closes
+  what lit it. A visitor who cannot report gets Saved › Observations and
+  its sign-in or verify-email prompt, as the hold bar's Report gives them.
+  The reader's past observations stay in Saved › Observations, reached
+  from the Saved tabs, the app's Saved tab and `?panel=reports`; the
+  list's + starts one too. SNOW-1481 had the binoculars open the form
+  directly, SNOW-1515 had them open the list instead, and SNOW-1578
+  reversed that. The binoculars, the hold bar's Report and a region's
+  "Report what you see" open the form directly (`report.js`), in a sheet
+  marked `data-report-direct` so Saved does not count it as Saved ›
+  Observations.
 
 **Why.** The app's Saved put the reader's places, routes, trips and
 observations in one place, and a desktop or phone-browser reader had four
@@ -94,9 +104,14 @@ shows. One panel everywhere means one thing to learn. Docking left breaks
 Hugo chose it so Saved sits in the column that holds the reader's own
 things on a desktop, where the app's Saved sits on a phone. SNOW-1481 made
 the binoculars start a report in one tap, on the grounds that a report is
-what that roundel is for. SNOW-1515 reversed that: the binoculars open the
-reader's own reports, which start a report in one more tap, and holding the
-map or a region's "Report what you see" stay the direct ways to the form.
+what that roundel is for. SNOW-1515 reversed that: the binoculars opened the
+reader's own reports, which started a report in one more tap. SNOW-1578
+reversed it again (Hugo, 28 Nov 2026: "Adding an observation is an action
+that should be as simple as possible. The fact you are on a route is
+incidental."): out on the hill, logging what you saw is the one thing
+the binoculars are for, and it has nothing to do with the route or trip
+the reader is on. The trade is that a desktop has no one-tap roundel to
+the list of past observations: it is Saved, then the Observations tab.
 SNOW-1518 made Downloads a tab because the downloads are the reader's own
 things too: a separate panel on the right was one more place to learn, and
 in the installed app, which hides the frame roundel, it was reachable only

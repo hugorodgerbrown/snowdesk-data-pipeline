@@ -1232,7 +1232,7 @@ joined, and one observation.
 > [tests/e2e/test_favourites.py](../tests/e2e/test_favourites.py).
 
 **Goal**: Verify the star opens the app's Saved panel on a desktop and in a
-phone browser, and the binoculars open Saved › Observations.
+phone browser, and the binoculars start a new observation (SNOW-1578).
 
 **Preconditions**: Signed in, not installed, with a pin, a route and an
 observation. A desktop browser and a phone browser.
@@ -1244,7 +1244,8 @@ observation. A desktop browser and a phone browser.
 | 3 | Tap the star while Saved is open | Saved closes |
 | 4 | In a phone browser, tap the star | Saved opens as the app's card (P14 steps 2–4): at half, up to the date row by its handle, closed by a drag down or ×. At half it may sit over part of the right-hand roundels |
 | 4a | In a phone browser, tap the "?" roundel | The "?" menu is the same card as in the app (P14 step 13a) |
-| 5 | Tap the binoculars, then tap them again | Saved opens on **Observations**, listing your observation, with no location asked for; the binoculars invert, not the star. Its + starts a report (Finding your location…). The second tap closes it |
+| 5 | With Saved open on Places, tap the binoculars; tap **Place pin**, then **Add observation**; tap the binoculars again | Saved closes and the map clears to **Place pin**, with no location asked for and no route or trip asked for. The pin drops at the middle of the map, and the new-observation form opens there; the binoculars invert, not the star. The second tap closes the form |
+| 5a | Open Saved and tap the **Observations** tab | It lists your observation; its + starts a new one through Place pin |
 | 6 | Go offline and open Saved on Places | It says your places couldn't be loaded; no cached pins show |
 | 7 | Signed out, tap the star | Saved opens on Places with the sign-in prompt |
 

@@ -2,7 +2,7 @@
 name: an-open-panel-inverts-its-roundel
 description: Roundel open state — aria-expanded inverts a panel roundel; Saved tab ownership, saved_panel.js; not aria-pressed or data-overlay-shown
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-11-28
 ---
 
 # An open panel inverts its roundel
@@ -19,7 +19,7 @@ and naming the panel roundels by id:
 |---|---|---|
 | `#favourite-add-btn` (the star) | Saved › Places or Trips | `saved_panel.js` |
 | `#route-add-btn` | Saved › Routes | `saved_panel.js` |
-| `#report-btn` (the binoculars) | Saved › Observations, or a direct report form | `saved_panel.js` |
+| `#report-btn` (the binoculars) | the new-observation form its tap opens (SNOW-1578), any other direct report form, or Saved › Observations | `saved_panel.js` |
 | `#map-custom-download-control` (the frame) | Saved › Downloads | `saved_panel.js` (SNOW-1518; `map_downloads_manager.js`, from `#map-downloads-sheet`'s `hidden`, before) |
 | `#basemap-toggle` (Layers) | the layers menu | `map_basemap_picker.js` |
 | `#map-help-toggle` (the "?") | the help menu, `#map-help-menu` | `map_help_menu.js` |
@@ -32,8 +32,10 @@ and naming the panel roundels by id:
 - **Inside Saved the tab on show owns a roundel.** `saved_panel.js` paints
   all four Saved roundels from `current()`, so a tab switch moves the
   inversion and the three can never disagree. A direct report form
-  (`data-report-direct`, from the hold bar or a region's "Report what you
-  see") is not Saved, but it is the binoculars' sheet, so it lights them.
+  (`data-report-direct`: the binoculars' own tap since SNOW-1578, the hold
+  bar or a region's "Report what you see") is not Saved, but it is the
+  binoculars' sheet, so it lights them. During the placing step before it
+  no sheet is open, so they are not lit until the form opens.
   Downloads joined as a Saved tab with SNOW-1518: the frame inverts while
   Saved shows Downloads, and the star then does not.
 - **One at a time.** Every panel closes the others
