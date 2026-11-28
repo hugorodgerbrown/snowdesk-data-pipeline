@@ -11726,9 +11726,11 @@
       activateRoute(feature, { frame: false });
     });
 
-    // SNOW-1563: Trip notes submitted (the plan may now be a tour), a GPX
-    // uploaded into the trip (a new line; a timed one makes it a tour) or
-    // an observation filed for it replayed (its list): read the arrival's
+    // SNOW-1563: Trip notes saved, a GPX uploaded into the trip (a new
+    // line) or an observation filed for it or deleted (its list). Since
+    // SNOW-1569 nothing closes a plan: it counts as a trip while it holds
+    // notes, an observation or a timed GPX, so any of these may turn it
+    // into a trip or back into a plan. Read the arrival's
     // trip again, redraw its line and, if its panel is open, reopen the
     // panel on it. The panel's Add observation coming back reopens it
     // whether or not it is open.
@@ -11755,7 +11757,9 @@
     };
     document.addEventListener('trip-notes-saved', refreshTripRoute);
     document.addEventListener('trip-line-changed', refreshTripRoute);
-    // A queued report filed for the trip has replayed (trips_panel.js).
+    // A queued report filed for the trip has replayed (trips_panel.js), or
+    // an observation of the trip's was deleted (observations:delete answers
+    // HX-Trigger with the trip, SNOW-1569).
     document.addEventListener('snowdesk:trip-observations-changed', refreshTripRoute);
     // Hugo, 2026-11-26: the panel's Add observation is done, filed or
     // cancelled (route_rail.js): the panel opens again on the trip, read
