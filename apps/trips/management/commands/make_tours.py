@@ -1,13 +1,14 @@
 """make_tours — turn every stored route with times into a tour (SNOW-1562).
 
-Since SNOW-1562 an uploaded GPX with times is a tour, a ``Trip`` that has
-happened (``has_happened``, SNOW-1569) listed under Trips, and never a Route. Routes uploaded
-before that keep their times on a Route, in Saved › Routes. This command
-moves each of them across: one tour per route, carrying the route's track
-and recording in the same fields (``apps.routes.services.track_render.
-Recording``), then the route is deleted. Hugo's call (25 Nov 2026): the
-tour is a copy, not a link back to the route — see
-docs/decisions/a-tour-is-a-closed-trip.md and, since SNOW-1569,
+Since SNOW-1562 an uploaded GPX with times is a tour, a ``Trip`` that
+has happened (``has_happened``, SNOW-1569) listed under Trips, and never a
+Route. Routes uploaded before that keep their times on a Route, in
+Saved › Routes. This command moves each of them across: one tour per
+route, carrying the route's track and recording in the same fields
+(``apps.routes.services.track_render.Recording``), then the route is
+deleted. Hugo's call (25 Nov 2026): the tour is a copy, not a link back
+to the route — see docs/decisions/a-tour-is-a-closed-trip.md and, since
+SNOW-1569,
 docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
 
 **The copy is the upload's own write.** ``apps.trips.services.trips.

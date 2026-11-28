@@ -1182,7 +1182,9 @@ def trip_new(request: HttpRequest) -> HttpResponse:
         if raw_tour:
             # SNOW-1562: Plan a trip from a tour the reader is on. The plan
             # copies its line time-free (``_snapshot_of``).
-            route = Trip.objects.for_user(request.user).happened().get(uuid=UUID(raw_tour))
+            route = (
+                Trip.objects.for_user(request.user).happened().get(uuid=UUID(raw_tour))
+            )
         else:
             raw_uuid = request.GET.get("route", "")
             route = Route.objects.for_user(request.user).get(uuid=UUID(raw_uuid))
@@ -1384,7 +1386,10 @@ def trip_create(request: HttpRequest) -> HttpResponse:
         # replace. Owner-scoped, and tolerant of a route that has since
         # gone: a missing payload costs the map, not the form.
         route: Route | Trip | None = (
-            Trip.objects.for_user(request.user).happened().filter(uuid=source_uuid).first()
+            Trip.objects.for_user(request.user)
+            .happened()
+            .filter(uuid=source_uuid)
+            .first()
             if raw_tour
             else Route.objects.for_user(request.user).filter(uuid=source_uuid).first()
         )
