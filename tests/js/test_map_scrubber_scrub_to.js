@@ -51,19 +51,21 @@ function buildFixture() {
 }
 
 /**
- * Load the scrubber with its ratings resolved.
+ * Load the scrubber with its ratings resolved, or resolving when told.
  *
+ * @param {Promise<Object>} [ratings] What `getSeasonRatings` returns;
+ *   resolved at once by default.
  * @returns {Promise<Array<Object>>} Every `snowdesk:date-changed` detail
  *   announced, oldest first.
  */
-async function loadScrubber() {
+async function loadScrubber(ratings = Promise.resolve(RATINGS)) {
   const shared = new Function(
     `${SHARED}\nreturn { readUrlDateParam, writeUrlDateParam, clearUrlDateParam };`,
   )();
   globalThis.COUNTRY_STATE = { ch: true, fr: false, at: false, it: false };
   globalThis.MAP_READY_PROMISE = Promise.resolve();
   globalThis.MAP_STRINGS = { 'season-unavailable': 'Bulletins unavailable' };
-  globalThis.getSeasonRatings = () => Promise.resolve(RATINGS);
+  globalThis.getSeasonRatings = () => ratings;
   globalThis.repaintRegionsForDate = () => {};
   Object.assign(globalThis, shared);
 
@@ -148,5 +150,19 @@ describe('snowdesk:scrub-to', () => {
     scrubTo({ date: '2026-01-04' });
 
     expect(location.search).toBe('?d=2026-01-04&mode=terrain');
+  });
+
+  it('a trip opened before the ratings load keeps its day over a boot ?d=', async () => {
+    history.replaceState(null, '', '/map/?d=2026-01-03');
+    let resolveRatings = () => {};
+    const ratings = new Promise((r) => { resolveRatings = () => r(RATINGS); });
+    const commits = await loadScrubber(ratings);
+
+    scrubTo({ date: '2026-01-05', silent: true });
+    resolveRatings();
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(commits.at(-1).date).toBe('2026-01-05');
+    expect(commits.some((c) => c.date === '2026-01-03')).toBe(false);
   });
 });

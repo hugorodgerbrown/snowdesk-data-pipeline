@@ -81,6 +81,10 @@
   // — leaves ``?d=<tomorrow>`` in the address bar over a map showing today.
   // Nothing afterwards looked at the date again.
   let pendingBootDate = null;
+  // SNOW-1579: set once a ``scrub-to`` commits a day, so the deferred boot
+  // commit of ``?d=`` (below) cannot land after it and move the map off a
+  // trip's day.
+  let bootCommitSuperseded = false;
 
   /**
    * A ceiling date key as milliseconds, never earlier than today.
@@ -403,6 +407,9 @@
     thumb.style.left = bootPct + '%';
     scrubber.setAttribute('aria-valuenow', String(Math.round(bootPct)));
     Promise.all([MAP_READY_PROMISE, getSeasonRatings().catch(() => null)]).then(() => {
+      // SNOW-1579: a day asked for since boot (a trip opened while the
+      // ratings were loading) wins over the address bar's ``?d=``.
+      if (bootCommitSuperseded) return;
       // SNOW-927, phase two. ``latestSelectableMs`` is now derived from the
       // payload, so this is the real answer to the question phase one had to
       // guess at. A day past it was never reachable — fall back to today, the
@@ -531,6 +538,7 @@
     if (!dateKey) return;
     const quiet = detail.silent === true || detail.clear === true;
     if (quiet) pendingBootDate = null;
+    bootCommitSuperseded = true;
     commitDate(dateKey, { silent: quiet });
     if (detail.clear === true) clearUrlDateParam();
   });
