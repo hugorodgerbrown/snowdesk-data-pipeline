@@ -693,7 +693,7 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
         "slope_samples": None,
     }
     stamps_day = started is not None and not trip.has_happened
-    if stamps_day:
+    if started is not None and stamps_day:
         local_start = started.astimezone(_TOUR_ZONE)
         fields["date"] = local_start.date()
         fields["start_time"] = local_start.time().replace(microsecond=0, tzinfo=None)
