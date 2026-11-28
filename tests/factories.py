@@ -1484,6 +1484,15 @@ class TripFactory(factory.django.DjangoModelFactory[Trip]):
     # majority of real uploads produce: only an activity or workout export
     # carries per-point times.
     duration = datetime.timedelta(hours=4, minutes=5)
+    # Declared so ``planned_duration`` below can read it; the model's own
+    # default. The ``tour`` trait sets it.
+    has_happened = False
+    # SNOW-1570: a plan's estimate, as trips.0011's backfill gives a plan
+    # with a duration; null on a trip that has happened (the ``tour``
+    # trait), whose duration is the day's own recording.
+    planned_duration = factory.LazyAttribute(
+        lambda trip: None if trip.has_happened else trip.duration
+    )
     route_name = "Route"
 
     @factory.post_generation

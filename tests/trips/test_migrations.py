@@ -17,6 +17,11 @@ trips.0009_trip_has_happened.derive_has_happened (SNOW-1569):
     not; a trip closed by an empty Submit becomes a plan again; a re-run
     is idempotent.
 
+trips.0011_trip_planned_estimate.backfill_planned_duration (SNOW-1570):
+  a plan's duration is copied into planned_duration; a trip that has
+  happened, an untimed plan and a plan with an estimate already are left
+  alone; a re-run is idempotent.
+
 The migration's own function is called directly with a stand-in ``apps``
 registry rather than run through Django's migration executor, matching
 tests/routes/test_migrations.py: the behaviour under test is the guard
@@ -221,3 +226,70 @@ class TestDeriveHasHappened:
         _derive()
 
         assert (_flag(noted), _flag(plan)) == (True, False)
+
+
+# ``import_module`` rather than a plain import, as above.
+_ESTIMATE = import_module("apps.trips.migrations.0011_trip_planned_estimate")
+
+
+def _backfill() -> None:
+    """Invoke the 0011 backfill against the test database."""
+    _ESTIMATE.backfill_planned_duration(_StubApps(), None)
+
+
+def _planned(trip: Trip) -> datetime.timedelta | None:
+    """Return the stored planned_duration, read afresh."""
+    return Trip.objects.values_list("planned_duration", flat=True).get(pk=trip.pk)
+
+
+@pytest.mark.django_db
+class TestBackfillPlannedDuration:
+    """trips.0011: a plan's duration becomes its estimate."""
+
+    def test_a_plans_duration_is_copied(self) -> None:
+        """A plan with a duration gets it as its estimate."""
+        plan = TripFactory.create(
+            duration=datetime.timedelta(hours=4, minutes=30), planned_duration=None
+        )
+
+        _backfill()
+
+        assert _planned(plan) == datetime.timedelta(hours=4, minutes=30)
+
+    def test_a_trip_that_happened_is_left_alone(self) -> None:
+        """Its duration is the day's recording, not a plan's estimate."""
+        trip = TripFactory.create(tour=True)
+
+        _backfill()
+
+        assert _planned(trip) is None
+
+    def test_an_untimed_plan_keeps_its_null(self) -> None:
+        """No duration, no estimate."""
+        plan = TripFactory.create(duration=None)
+
+        _backfill()
+
+        assert _planned(plan) is None
+
+    def test_an_estimate_already_there_is_kept(self) -> None:
+        """Only an empty estimate is filled."""
+        plan = TripFactory.create(
+            duration=datetime.timedelta(hours=2),
+            planned_duration=datetime.timedelta(hours=5),
+        )
+
+        _backfill()
+
+        assert _planned(plan) == datetime.timedelta(hours=5)
+
+    def test_a_rerun_is_idempotent(self) -> None:
+        """Running twice leaves the same estimate."""
+        plan = TripFactory.create(
+            duration=datetime.timedelta(hours=3), planned_duration=None
+        )
+
+        _backfill()
+        _backfill()
+
+        assert _planned(plan) == datetime.timedelta(hours=3)

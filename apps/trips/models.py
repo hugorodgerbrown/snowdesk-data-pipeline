@@ -28,6 +28,11 @@ the recording on its own row (``timing``, ``started_at``,
 and ``original``, named and typed as ``Route``'s are), so it is no Route
 at all. See ``docs/decisions/a-trip-is-a-day-a-route-is-a-line.md``.
 
+**A plan keeps an estimate** (SNOW-1570): ``planned_duration`` and
+``planned_moving``, copied from the source's recording when the plan is
+made and never touched by Upload GPX, so the trip's page can say
+"~4h30m, 3h00m moving" while the line itself carries no times.
+
 The mutating entry points live in ``apps/trips/services/trips.py``.
 """
 
@@ -351,6 +356,30 @@ class Trip(BaseModel):
             "source route was untimed, which is the common case: only an "
             "activity or workout export carries per-point times, and a "
             "route or course export carries none."
+        ),
+    )
+    # SNOW-1570: the estimate a plan carries from the recording it was
+    # planned from, kept apart from ``duration`` because Upload GPX
+    # (``replace_trip_line``) overwrites that field with the day's own
+    # recording, and the plan's estimate must survive it.
+    planned_duration = models.DurationField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The planned estimate's total time, copied at creation from the "
+            "source's recording (total time, stops included). Never "
+            "touched by Upload GPX. Null when the source was untimed or the "
+            "trip was made from an upload."
+        ),
+    )
+    planned_moving = models.DurationField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The planned estimate's moving time: the source recording's "
+            "total less its pauses and lift rides. Null on the same "
+            "conditions as planned_duration, and when the source had no "
+            "timing record."
         ),
     )
     point_count = models.PositiveIntegerField(

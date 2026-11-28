@@ -18,7 +18,7 @@ the point: the next field added to the snapshot fails here until it is
 made read-only, so the invariant maintains itself.
 
 It checks that ``has_happened`` (SNOW-1569) is listed, filterable and
-read-only, and that both ``TripAdmin`` deletes erase the meeting-point
+read-only, that a plan's estimate (SNOW-1570) is read-only, and that both ``TripAdmin`` deletes erase the meeting-point
 Location a trip minted (SNOW-1293).
 """
 
@@ -106,6 +106,12 @@ class TestEverySnapshotFieldIsReadOnly:
         assert "has_happened" in trip_admin.list_filter
         assert "has_happened" in trip_admin.readonly_fields
         assert "closed_at" not in trip_admin.list_display
+
+    def test_the_planned_estimate_is_read_only(self) -> None:
+        """SNOW-1570: copied from the source at creation, so never typed."""
+        trip_admin = admin.site._registry[Trip]
+        assert "planned_duration" in trip_admin.readonly_fields
+        assert "planned_moving" in trip_admin.readonly_fields
 
 
 def _trip_admin() -> TripAdmin:

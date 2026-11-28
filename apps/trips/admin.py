@@ -81,6 +81,9 @@ class TripAdmin(admin.ModelAdmin):
         "ascent_m",
         "descent_m",
         "duration",
+        # SNOW-1570: the plan's estimate, copied from its source.
+        "planned_duration",
+        "planned_moving",
         "point_count",
         "route_name",
         "slope_samples",
