@@ -361,6 +361,12 @@ interface Window {
     isOpen(): boolean;
     createAt(lat: number, lon: number): void;
   };
+  /** SNOW-1570: the trip page's Rename and status line (static/js/trip_page.js). */
+  pwaTripPage: {
+    openEdit(doc?: Document): boolean;
+    announce(message: string, doc?: Document): void;
+    messageFor(kind: string, status: number): string;
+  };
   /** SNOW-1479: the Saved tab's Trips sheet (static/js/trips_panel.js). */
   pwaTripsSheet: { open(): void; close(): void; isOpen(): boolean };
   pwaRoutesSheet: { open(): void; close(): void; isOpen(): boolean };
