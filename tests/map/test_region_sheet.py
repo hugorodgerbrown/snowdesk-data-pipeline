@@ -765,7 +765,7 @@ class TestOnTheGround:
         region = MicroRegionFactory.create()
         content = _get(client, _url(region.region_id.lower())).content.decode()
         assert 'data-testid="on-the-ground-empty"' in content
-        assert "No reports in 3 days" in content
+        assert "No observations in 3 days" in content
         assert re.search(r">\s*Sign in\s*<", _cta(content, "signed-out"))
         assert re.search(r">\s*Report\s*<", _cta(content, "signed-in"))
         assert "Sign in to report" not in content
