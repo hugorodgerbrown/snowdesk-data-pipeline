@@ -1,0 +1,52 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_share_menu_items.html — what Share offers on a
+recorded trip (SNOW-1572).
+
+includes/_overflow_menu.html's ``items_template`` slot, behind a Share
+trigger with a visible label (``trigger_text``), on the two surfaces
+static/js/trip_share.js serves: the trip's own page
+(trips/partials/_trip_actions.html) and a card on the trips list
+(trips/partials/_trip_card.html). The Saved tab's row menu is already a
+menu, so it carries the same two items inline
+(trips/partials/_trip_row_menu_items.html).
+
+  * Share trip (``data-trip-share``) is the existing Share: it mints, or
+    rotates, the trip page's link (trips:share_create) and hands it to the
+    share sheet.
+  * Share track (``data-trip-track-share``) shares the line and its times
+    on the GPX Explorer (trips:track_share_create), the same link while
+    one is live.
+
+A plan, or a deployment with no Explorer, keeps the single Share button.
+
+Context:
+    trip             : Trip — the recorded trip.
+    share_trip_title : str, optional — the card's title on Share trip, which
+                       says sharing again replaces a live link.
+{% endcomment %}
+<li role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-trip-share="{{ trip.uuid }}"
+        data-testid="trip-share-trip"
+        {% if share_trip_title %}title="{{ share_trip_title }}"{% endif %}
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_share.html" only %}
+        {% trans "Share trip" %}
+    </button>
+</li>
+<li role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-trip-track-share="{{ trip.uuid }}"
+        data-testid="trip-share-track"
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_route.html" with size=16 only %}
+        {% trans "Share track" %}
+    </button>
+</li>

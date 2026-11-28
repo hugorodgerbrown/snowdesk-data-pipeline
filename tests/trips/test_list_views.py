@@ -37,6 +37,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
+from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
 from apps.trips.services.participants import join_trip
@@ -478,6 +479,57 @@ class TestTripListShareControl:
         assert "Share again" not in before
         assert "Share again" in after
         assert "stops working" in after
+
+
+@freeze_time(_TODAY)
+@pytest.mark.django_db
+class TestTripCardShareTrack:
+    """SNOW-1572: a recorded trip's card offers Share trip and Share track."""
+
+    @pytest.fixture(autouse=True)
+    def _explorer(self, settings: Settings) -> None:
+        """Serve the GPX Explorer, which Share track links to."""
+        settings.EXPLORER_HOST = "gpx.example.test"
+
+    def test_a_recorded_trip_offers_both(self, client: Client) -> None:
+        """Share is a menu of Share trip and Share track."""
+        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert f'data-trip-share="{trip.uuid}"' in html
+        assert f'data-trip-track-share="{trip.uuid}"' in html
+        assert "Share trip" in html
+        assert "Share track" in html
+        assert 'data-trip-track-share-url="/trips/__UUID__/track-share/"' in html
+        assert "overflow_menu.js" in html
+
+    def test_a_plan_keeps_the_single_share(self, client: Client) -> None:
+        """No recorded track, nothing to share on the Explorer."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert 'data-testid="trip-list-share"' in html
+        assert f'data-trip-share="{trip.uuid}"' in html
+        assert "data-trip-track-share=" not in html
+        assert "Share track" not in html
+
+    def test_no_explorer_keeps_the_single_share(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Where no Explorer is served there is no link to hand out."""
+        settings.EXPLORER_HOST = ""
+        settings.EXPLORER_AT_PATH = False
+        trip = TripFactory.create(tour=True, date=datetime.date(2026, 3, 14))
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert "data-trip-track-share=" not in html
+        assert 'data-testid="trip-list-share"' in html
 
 
 @freeze_time(_TODAY)

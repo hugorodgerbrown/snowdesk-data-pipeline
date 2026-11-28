@@ -1,4 +1,4 @@
-{% load i18n components %}
+{% load i18n components site_urls %}
 {% comment %}
 trips/partials/_trip_card.html — one upcoming trip on the agenda
 (SNOW-823, redrawn as a card by SNOW-848).
@@ -38,6 +38,12 @@ SHARING AGAIN ROTATES THE LINK, which stops one already sent to a group
 chat working. The label says which press this is — "Share" for a trip with
 no live link, "Share again" for one that has — and the consequence rides in
 the button's title.
+
+SNOW-1572: ON A RECORDED TRIP (``started_at`` set) Share is a menu of two,
+where the GPX Explorer is served: Share trip, the press above with its
+title, and Share track (trips/partials/_trip_share_menu_items.html), which
+shares the line and its times on the Explorer. Same accent text, so the
+footer reads as it did.
 
 Context:
     trip         : Trip — the trip to render. ``trip_list`` selects
@@ -146,16 +152,26 @@ Context:
                 still a button — it posts — and it carries the data
                 attribute static/js/trip_share.js reads.
             {% endcomment %}
-            <button
-                type="button"
-                data-trip-share="{{ trip.uuid }}"
-                data-testid="trip-list-share"
-                title="{{ card_share_title }}"
-                aria-label="{% blocktrans trimmed with name=card_label %}Share “{{ name }}”{% endblocktrans %}"
-                class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover"
-            >
-                {{ card_share_label }}
-            </button>
+            {% explorer_url as explorer_href %}
+            {% if trip.started_at and explorer_href %}
+                {% blocktrans trimmed with name=card_label asvar card_share_menu_label %}
+                    Share “{{ name }}” or its track
+                {% endblocktrans %}
+                {% with trip_uuid=trip.uuid|stringformat:"s" %}
+                    {% include "includes/_overflow_menu.html" with trigger_id="trip-card-share-"|add:trip_uuid menu_id="trip-card-share-menu-"|add:trip_uuid trigger_label=card_share_menu_label trigger_text=card_share_label trigger_class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover" items_template="trips/partials/_trip_share_menu_items.html" share_trip_title=card_share_title open=False %}
+                {% endwith %}
+            {% else %}
+                <button
+                    type="button"
+                    data-trip-share="{{ trip.uuid }}"
+                    data-testid="trip-list-share"
+                    title="{{ card_share_title }}"
+                    aria-label="{% blocktrans trimmed with name=card_label %}Share “{{ name }}”{% endblocktrans %}"
+                    class="shrink-0 cursor-pointer text-summary font-medium whitespace-nowrap text-accent hover:text-accent-hover"
+                >
+                    {{ card_share_label }}
+                </button>
+            {% endif %}
         {% endif %}
     </div>
     {% endcard %}

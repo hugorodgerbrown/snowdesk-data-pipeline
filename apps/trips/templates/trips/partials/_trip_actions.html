@@ -27,6 +27,10 @@ Every action reuses an endpoint that exists:
     trips:upload with ``?page=1``, which answers HX-Redirect. No JS.
   * Share is static/js/trip_share.js's ``data-trip-share``; the endpoints'
     URL templates ride on this row's root, where that module looks.
+    SNOW-1572: on a recorded trip (``offer_track_share``) Share is a menu
+    of two, Share trip and Share track
+    (trips/partials/_trip_share_menu_items.html); Share track is
+    ``data-trip-track-share``, its endpoints' templates beside the trip's.
 
 THE STATUS LINE (#trip-page-status) says how an action went: a failed
 upload or Save to my routes (static/js/trip_page.js), a copied or failed
@@ -43,6 +47,11 @@ Context:
     observe_url               : str — the map on the trip, observing.
     share_url_template        : str — ``__UUID__``-templated share path.
     share_revoke_url_template : str — likewise, for Stop sharing.
+    track_share_url_template, track_share_revoke_url_template :
+                                str — likewise, for Share track and Stop
+                                sharing the track (SNOW-1572).
+    offer_track_share         : bool — Share offers Share trip and Share
+                                track (SNOW-1572).
     menu_open                 : bool — the "…" drawn open; the component
                                 library's alone.
     (and the menu's keys; see _trip_page_menu_items.html.)
@@ -53,6 +62,10 @@ Context:
     {% if can_edit %}
         data-trip-share-url="{{ share_url_template }}"
         data-trip-share-revoke-url="{{ share_revoke_url_template }}"
+        {% if offer_track_share %}
+            data-trip-track-share-url="{{ track_share_url_template }}"
+            data-trip-track-share-revoke-url="{{ track_share_revoke_url_template }}"
+        {% endif %}
     {% endif %}
 >
     <div class="flex flex-wrap items-center gap-2">
@@ -82,7 +95,12 @@ Context:
             {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True %}
         {% endif %}
         <div class="ml-auto flex items-center gap-2">
-            {% if can_edit %}
+            {% if can_edit and offer_track_share %}
+                {# SNOW-1572: Share trip or Share track. #}
+                {% trans "Share" as share_menu_text %}
+                {% trans "Share this trip or its track" as share_menu_label %}
+                {% include "includes/_overflow_menu.html" with trigger_id="trip-share-choices" menu_id="trip-share-choices-menu" trigger_label=share_menu_label trigger_text=share_menu_text items_template="trips/partials/_trip_share_menu_items.html" open=False %}
+            {% elif can_edit %}
                 <button
                     type="button"
                     data-trip-share="{{ trip.uuid }}"

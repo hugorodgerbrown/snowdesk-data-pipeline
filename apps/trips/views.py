@@ -46,6 +46,11 @@ plus the sharing pair (SNOW-821), neither of which is a fragment:
   answers JSON with its absolute URL, for the native share sheet. NOT
   ``@require_htmx``: its body goes to ``navigator.share``, not into the page.
 - ``trip_share_revoke`` (POST) — nulls the token, same shape.
+- ``trip_track_share_create`` / ``trip_track_share_revoke`` (POST,
+  SNOW-1572) — Share track and Stop sharing the track: a recorded trip's
+  line on the GPX Explorer, a ``TrackShare`` row of its own, answered as
+  JSON with the Explorer's absolute URL. The page it opens is the
+  Explorer's (``apps.explorer.views.track_share``).
 - ``trip_share_page`` (GET/HEAD) — ``/trips/s/<token>/``, the public page a
   recipient opens. The one endpoint here an anonymous stranger can reach, so
   it is rate-limited on the (token, IP) key ``apps.routes.views`` established
@@ -107,6 +112,7 @@ from apps.accounts.identity import attest_principal
 from apps.core.coordinates import parse_coordinates
 from apps.core.decorators import require_htmx
 from apps.core.durations import split_hours_minutes
+from apps.core.explorer_urls import EXPLORER_URLCONF, explorer_url
 from apps.core.http import client_ip
 from apps.ingest.public import convert_to_3wa
 from apps.locations.services.what3words import fill_what3words, what3words_map_url
@@ -142,6 +148,12 @@ from apps.trips.services.shares import (
     revoke_trip_share,
 )
 from apps.trips.services.tours import edit_tour, restore_tour
+from apps.trips.services.track_shares import (
+    TrackShareRefused,
+    live_share_for,
+    mint_track_share,
+    revoke_track_share,
+)
 from apps.trips.services.trip_weather import (
     TripWeather,
     meeting_point_weather,
@@ -182,7 +194,7 @@ _DEFAULT_START_TIME = datetime.time(8, 0)
 
 
 def _share_url_templates() -> dict[str, str]:
-    """Return the two share URLs with ``__UUID__`` where the uuid goes.
+    """Return the share URLs with ``__UUID__`` where the uuid goes.
 
     Handed to the trip page so ``static/js/trip_share.js`` can build the
     endpoints at click time from the uuid riding on the button — the module
@@ -193,18 +205,24 @@ def _share_url_templates() -> dict[str, str]:
     by ``apps.trips.urls``, so reversing at import time would ask the
     URLconf to resolve itself while it is still being built.
 
+    SNOW-1572 adds the track's pair, Share track and Stop sharing the
+    track, beside the trip's own.
+
     Returns:
-        A dict of the two templated paths, ready for the page's context.
+        A dict of the four templated paths, ready for the page's context.
 
     """
     dummy = str(_DUMMY_UUID)
+
+    def templated(name: str) -> str:
+        """Return one share URL with ``__UUID__`` for the uuid."""
+        return reverse(name, args=[_DUMMY_UUID]).replace(dummy, "__UUID__")
+
     return {
-        "share_url_template": reverse("trips:share_create", args=[_DUMMY_UUID]).replace(
-            dummy, "__UUID__"
-        ),
-        "share_revoke_url_template": reverse(
-            "trips:share_revoke", args=[_DUMMY_UUID]
-        ).replace(dummy, "__UUID__"),
+        "share_url_template": templated("trips:share_create"),
+        "share_revoke_url_template": templated("trips:share_revoke"),
+        "track_share_url_template": templated("trips:track_share_create"),
+        "track_share_revoke_url_template": templated("trips:track_share_revoke"),
     }
 
 
@@ -1161,7 +1179,12 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
         **(
             _share_url_templates()
             if is_organiser
-            else {"share_url_template": "", "share_revoke_url_template": ""}
+            else {
+                "share_url_template": "",
+                "share_revoke_url_template": "",
+                "track_share_url_template": "",
+                "track_share_revoke_url_template": "",
+            }
         ),
     }
 
@@ -1375,6 +1398,30 @@ def _trip_page_context(trip: Trip, context: dict[str, Any]) -> dict[str, Any]:
         "offer_save_route": context["is_organiser"] and trip.started_at is not None,
         "route_saved": bool(context["saved_route_url"]),
         **_review_context(trip),
+        **_track_share_context(trip, context["is_organiser"]),
+    }
+
+
+def _track_share_context(trip: Trip, is_organiser: bool) -> dict[str, Any]:
+    """Return the trip page's Share track state (SNOW-1572).
+
+    Share offers Share trip and Share track on the organiser's recorded
+    trip (``started_at`` set, SNOW-1568's test), where the GPX Explorer is
+    served; a plan keeps its single Share. Stop sharing the track shows
+    while a track share is live.
+
+    Args:
+        trip: The trip.
+        is_organiser: Whether the reader organised it.
+
+    Returns:
+        ``offer_track_share`` and ``track_share_live``.
+
+    """
+    offer = is_organiser and trip.started_at is not None and bool(explorer_url())
+    return {
+        "offer_track_share": offer,
+        "track_share_live": offer and live_share_for(trip) is not None,
     }
 
 
@@ -1839,6 +1886,99 @@ def trip_share_revoke(request: HttpRequest, uuid: UUID) -> JsonResponse:
         revoke_trip_share(request.user, uuid)
     except Trip.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
+
+    return JsonResponse({"revoked": True})
+
+
+@require_POST
+@ratelimit(key="user", rate=_SHARE_WRITE_RATE, block=False)
+def trip_track_share_create(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Share a recorded trip's track on the GPX Explorer (SNOW-1572).
+
+    Response (200)::
+
+        {"url": "https://gpx.snowdesk.info/t/<token>/"}
+
+    The shape ``trip_share_create`` answers, so ``window.pwaShare`` hands
+    it to the share sheet the same way. Idempotent while a track share is
+    live (``mint_track_share``): the same link comes back. JSON to a plain
+    ``fetch()``, not a fragment, for the reason its sibling gives.
+
+    Errors:
+        403 — anonymous request.
+        404 — the uuid is not a trip this user organised, or the GPX
+              Explorer is not served here.
+        409 — the trip has no recorded track.
+        429 — rate limit exceeded.
+        500 — a unique token could not be minted (implausible).
+
+    Args:
+        request: The incoming POST request.
+        uuid: The Trip's uuid, from the URL.
+
+    Returns:
+        A JsonResponse carrying the Explorer's absolute URL.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+
+    if not explorer_url():
+        return JsonResponse({"error": "not_found"}, status=404)
+
+    try:
+        share = mint_track_share(request.user, uuid)
+    except Trip.DoesNotExist:
+        return JsonResponse({"error": "not_found"}, status=404)
+    except TrackShareRefused:
+        return JsonResponse({"error": "not_recorded"}, status=409)
+    except TripShareTokenCollision:
+        logger.error(
+            "trip_track_share_create: token collision, user=%s", request.user.pk
+        )
+        return JsonResponse({"error": "token_collision"}, status=500)
+
+    path = reverse("track_share", urlconf=EXPLORER_URLCONF, args=[share.token])
+    return JsonResponse({"url": explorer_url(path)})
+
+
+@require_POST
+@ratelimit(key="user", rate=_SHARE_WRITE_RATE, block=False)
+def trip_track_share_revoke(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Stop sharing a recorded trip's track (SNOW-1572).
+
+    Answers ``{"revoked": true}``. The trip's own link is left alone; the
+    track's old link then says it is no longer shared. Idempotent.
+
+    Errors:
+        403 — anonymous request.
+        404 — the uuid is not a trip this user organised.
+        409 — the trip has no recorded track.
+        429 — rate limit exceeded.
+
+    Args:
+        request: The incoming POST request.
+        uuid: The Trip's uuid, from the URL.
+
+    Returns:
+        A JsonResponse confirming the revoke.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+
+    if getattr(request, "limited", False):
+        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
+
+    try:
+        revoke_track_share(request.user, uuid)
+    except Trip.DoesNotExist:
+        return JsonResponse({"error": "not_found"}, status=404)
+    except TrackShareRefused:
+        return JsonResponse({"error": "not_recorded"}, status=409)
 
     return JsonResponse({"revoked": True})
 

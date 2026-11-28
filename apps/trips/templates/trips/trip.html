@@ -52,6 +52,10 @@ A plan or an untimed trip keeps the route card. The scripts load once
 each at the foot: includes/_map_core_scripts.html, the trip map's, then
 the review's.
 
+SNOW-1572: on the organiser's recorded trip Share offers Share trip and
+Share track (_trip_actions.html), and a "Shared track" line under the
+header carries Stop sharing the track while the track's link is live.
+
 No share card. Until SNOW-821 this page is reachable only by the account
 that created it, so a preview of it is meaningless to anyone who could see
 one — and it is behind auth, so no unfurler will ever reach it. The
@@ -88,6 +92,22 @@ its own metadata.
         {# of them.                                                          #}
         <div class="max-w-narrow mx-auto">
             {% include "trips/partials/_trip_header.html" %}
+            {% if offer_track_share %}
+                {# SNOW-1572: the track's own link, beside the trip's in the #}
+                {# header. Rendered hidden until one is live, so Share track  #}
+                {# can show it at once (static/js/trip_share.js).             #}
+                <div
+                    class="flex flex-wrap items-center justify-between gap-x-3"
+                    data-trip-track-share-state
+                    data-testid="trip-track-share-note"
+                    {% if not track_share_live %}hidden{% endif %}
+                >
+                    <p class="text-summary text-text-3">
+                        {% trans "Shared track · anyone with the link can see the line" %}
+                    </p>
+                    {% include "trips/partials/_trip_share_controls.html" with trip=trip track=True only %}
+                </div>
+            {% endif %}
             {% include "trips/partials/_trip_actions.html" %}
 
             {% if trip.has_happened %}

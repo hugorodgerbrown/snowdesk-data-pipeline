@@ -35,6 +35,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from pytest_django.fixtures import Settings
 
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
@@ -279,7 +280,10 @@ class TestTripPanelPlansAndTours:
         content = client.get(LIST_URL, **_HTMX).content.decode()
         assert 'data-testid="trip-panel-section-earlier"' not in content
 
-    def test_an_organisers_tour_menu(self, client: Client) -> None:
+    def test_an_organisers_tour_menu(self, client: Client, settings: Settings) -> None:
+        # No GPX Explorer, so Share is the one item (SNOW-1572).
+        settings.EXPLORER_HOST = ""
+        settings.EXPLORER_AT_PATH = False
         tour = TripFactory.create(tour=True, name="Pigne")
         client.force_login(tour.created_by)
 
@@ -455,3 +459,50 @@ class TestTripDeletePanelMode:
         client.force_login(trip.created_by)
         response = client.post(reverse("trips:delete", args=[trip.uuid]), **_HTMX)
         assert response["HX-Redirect"] == reverse("trips:list")
+
+
+@pytest.mark.django_db
+class TestTripPanelShareTrack:
+    """SNOW-1572: a recorded trip's row menu offers Share trip and Share track."""
+
+    @pytest.fixture(autouse=True)
+    def _explorer(self, settings: Settings) -> None:
+        """Serve the GPX Explorer, which Share track links to."""
+        settings.EXPLORER_HOST = "gpx.example.test"
+
+    def test_a_recorded_trip_offers_both(self, client: Client) -> None:
+        """Share trip, then Share track, where Share was."""
+        trip = TripFactory.create(tour=True)
+        client.force_login(trip.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        words = _items(content, trip.uuid)
+        assert "Share trip" in words
+        assert words.index("Share track") == words.index("Share trip") + 1
+        assert "Share" not in words
+        assert f'data-trip-panel-track-share="{trip.uuid}"' in content
+
+    def test_a_plan_keeps_the_single_share(self, client: Client) -> None:
+        """A plan has no track to share."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        words = _items(content, trip.uuid)
+        assert "Share" in words
+        assert "Share trip" not in words
+        assert "Share track" not in words
+        assert "data-trip-panel-track-share" not in content
+
+    def test_a_participant_has_neither(self, client: Client) -> None:
+        """Sharing is the organiser's."""
+        trip = TripFactory.create(tour=True)
+        reader = UserFactory.create()
+        join_trip(reader, trip)
+        client.force_login(reader)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert "data-trip-panel-track-share" not in content

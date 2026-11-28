@@ -30,6 +30,9 @@ URL structure:
   trips/<uuid>/route.geojson         GET  — the route, for the map (SNOW-828)
   trips/<uuid>/share/                POST — mint/rotate the link (SNOW-821)
   trips/<uuid>/share/revoke/         POST — null the token
+  trips/<uuid>/track-share/          POST — share the track on the GPX
+                                           Explorer (SNOW-1572)
+  trips/<uuid>/track-share/revoke/   POST — stop sharing the track
   trips/s/<token>/                   GET  — the public page behind the link
   trips/s/<token>/route.geojson      GET  — the same route, for a link-holder
   trips/<uuid>/terrain.json          GET  — a tour's terrain rows (SNOW-1562)
@@ -161,6 +164,16 @@ urlpatterns = [
         "<uuid:uuid>/share/revoke/",
         views.trip_share_revoke,
         name="share_revoke",
+    ),
+    path(
+        "<uuid:uuid>/track-share/",
+        views.trip_track_share_create,
+        name="track_share_create",
+    ),
+    path(
+        "<uuid:uuid>/track-share/revoke/",
+        views.trip_track_share_revoke,
+        name="track_share_revoke",
     ),
     path(
         "s/<str:token>/",
