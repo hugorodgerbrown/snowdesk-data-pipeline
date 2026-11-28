@@ -85,6 +85,11 @@
   // commit of ``?d=`` (below) cannot land after it and move the map off a
   // trip's day.
   let bootCommitSuperseded = false;
+  // SNOW-1579: the day a ``scrub-to`` committed before the season's ratings
+  // arrived. ``commitDate`` cannot repaint it then (no ``ratingsCache``),
+  // so it is painted once the map and the ratings are both ready. Any later
+  // commit clears it: the day it named is no longer the one shown.
+  let pendingScrubRepaint = null;
 
   /**
    * A ceiling date key as milliseconds, never earlier than today.
@@ -243,6 +248,7 @@
     // ``pendingBootDate``). Without this, a merge landing a second after
     // someone scrubbed would yank the map back to the URL's date.
     if (!opts.silent) pendingBootDate = null;
+    pendingScrubRepaint = null;
     const pct = dateKeyToPct(dateKey);
     thumb.style.left = pct + '%';
     scrubber.setAttribute('aria-valuenow', String(Math.round(pct)));
@@ -541,6 +547,16 @@
     bootCommitSuperseded = true;
     commitDate(dateKey, { silent: quiet });
     if (detail.clear === true) clearUrlDateParam();
+    if (!ratingsCache) {
+      // A trip opened while the ratings load: the date row names its day
+      // now, and the danger colours follow once they can be painted.
+      pendingScrubRepaint = dateKey;
+      Promise.all([MAP_READY_PROMISE, getSeasonRatings().catch(() => null)]).then(() => {
+        if (pendingScrubRepaint !== dateKey || !ratingsCache) return;
+        pendingScrubRepaint = null;
+        repaintRegionsForDate(dateKey, ratingsCache);
+      });
+    }
   });
 
   // ---- SNOW-236: Re-derive effective today on country ratings load ----
