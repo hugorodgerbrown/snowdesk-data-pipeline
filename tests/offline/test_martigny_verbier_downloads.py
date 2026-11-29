@@ -33,8 +33,14 @@ SNOW-1582: a failed download says "Download failed · View log", and the
 log says why. One journey has the proxy answer one SAC tour with a 404:
 the run ends on that toast, the row reads the same, the area's log on
 /offline/ names the tour's path as not found, and Copy report carries it.
-The Retry from a failed row is run by an account with trips and pins, and
-is the one journey in this suite that also runs under WebKit.
+The Sync now from a failed row (SNOW-1583 renamed its Retry) is run by an
+account with trips and pins, under Chromium and WebKit.
+
+SNOW-1583: the map decides whether an area works offline. One SAC tour
+answering 503 leaves the area amber, and it draws offline; one of
+swisstopo's tile hosts answering 503 leaves it red. Once the proxy
+recovers, the next reconnect turns both green with no tap (the red one
+under WebKit too), and the 404 tour is never retried.
 
 Scenario: D1, P4
 """
@@ -106,13 +112,13 @@ def trips_and_pins(
 
 
 @pytest.fixture()
-def tour_that_404s(
+def one_tour(
     subject: OfflineSubject, django_db_blocker: Any, _load_offline_dataset: None
 ) -> str:
     """One SAC tour at the region's centre; return its Feature's path.
 
-    The test has the proxy answer that path with a 404, so the download
-    fails on one request and every other one lands.
+    A test has the proxy answer that path with a 404 or a 503, so the
+    download fails on one request and every other one lands.
     """
     latitude, longitude = subject.centre
     with django_db_blocker.unblock():
@@ -345,8 +351,9 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
 
     Hugo, 12 Nov 2026: the row read "region-CH-4115", and Remove was all
     it offered. SNOW-1582: it reads "Download failed · View log", and its
-    Retry is logged as one run, by an account with trips and pins, under
-    Chromium and WebKit.
+    Sync now (SNOW-1583: it was Retry; the row is red, holding no map) is
+    logged as one run, by an account with trips and pins, under Chromium
+    and WebKit.
     """
     page = offline_map_page.page
     subject = offline_map_page.subject
@@ -371,11 +378,13 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
     _assert_failed_row(row, f"region-{subject.region_id}")
     assert (
         row.locator("[data-row-status]").get_attribute("data-area-verdict")
-        == "incomplete"
+        == "open-map"
     )
 
     row.locator('[data-overflow-menu] [aria-haspopup="menu"]').click()
-    row.locator("[data-downloads-complete]").click()
+    sync = row.locator("[data-downloads-complete]")
+    expect(sync).to_have_text("Sync now")
+    sync.click()
     page.wait_for_function(
         """async ([regionId, url]) => {
             const row = await window.pwaDb.get('meta:app', 'basemap.regions');
@@ -386,8 +395,8 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
         arg=[subject.region_id, lost],
         timeout=240_000,
     )
-    # The Retry is one run in the area's log, of its own kind, and it ended
-    # well.
+    # The Sync now is one run in the area's log, of its own kind, and it
+    # ended well.
     page.wait_for_function(
         """async (areaId) => {
             const runs = await window.pwaDownloadRunLog.runs(areaId);
@@ -402,42 +411,147 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
         f"region-{subject.region_id}",
     )
     assert latest["outcome"] == "ok", (
-        f"The Retry of {subject.region_name} ended {latest['outcome']!r}: "
+        f"The Sync now of {subject.region_name} ended {latest['outcome']!r}: "
         f"{latest['failures']!r}\n  " + offline_map_page.diagnostics()
     )
     _assert_clean(offline_map_page)
 
 
-def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
-    every_flag_on: None, tour_that_404s: str, offline_map_page: OfflineMapPage
-) -> None:
-    """One SAC tour 404s: "Download failed · View log", and the log says so.
+# A region's stored record, or null.
+_REGION_RECORD_JS = """async (regionId) => {
+    const row = await window.pwaDb.get('meta:app', 'basemap.regions');
+    return ((row && row.value) || []).find((e) => e.region_id === regionId) || null;
+}"""
 
-    SNOW-1582: the toast, the row, the area's log on /offline/ and Copy
-    report all name the one request that failed, by path and as not found.
-    """
-    page = offline_map_page.page
-    subject = offline_map_page.subject
-    area_id = f"region-{subject.region_id}"
-    page.add_init_script(_RECORD_CLIPBOARD_JS)
-    offline_map_page.network.answer_not_found(tour_that_404s)
-    offline_map_page.choose_basemap("swisstopo_winter")
-    offline_map_page.select_region(subject.region_name)
+# One of swisstopo's five tile hosts (config/settings/base.py
+# SWISSTOPO_TILE_SHARDS): MapLibre spreads the area's tiles across them, so
+# refusing one fails about a fifth of the map.
+_TILE_SHARD = "vectortiles2.geo.admin.ch"
+
+
+def _start_download(page: Any) -> str:
+    """Press the region sheet's Download and return the roundel's last state."""
     page.locator(REGION_MENU_TRIGGER).click()
     page.locator(DOWNLOAD_PROXY).click()
     page.wait_for_function(
         """() => {
             const state = document.getElementById('map-download-control')
                 ?.dataset.downloadState;
-            return state === 'done' || state === 'error' || state === 'incomplete';
+            return state === 'done' || state === 'error' || state === 'partial'
+                || state === 'incomplete';
         }""",
         timeout=240_000,
     )
-    state = page.get_attribute("#map-download-control", "data-download-state")
-    assert state == "error", (
-        f"A download with {tour_that_404s} answering 404 ended {state!r}.\n  "
+    return str(page.get_attribute("#map-download-control", "data-download-state"))
+
+
+def _mends_with_no_tap(surface: OfflineMapPage, region_id: str) -> dict[str, Any]:
+    """Lift the proxy's 503s, reconnect, and wait for the area to turn green.
+
+    No tap: the ``online`` event is the background sync's own trigger
+    (SNOW-1416), which SNOW-1583 runs as a whole Sync for an amber or red
+    area a retry can mend.
+    """
+    page = surface.page
+    surface.network.recover()
+    page.evaluate("() => window.dispatchEvent(new Event('online'))")
+    page.wait_for_function(
+        f"async (regionId) => (({_REGION_RECORD_JS})(regionId))"
+        " .then((r) => !!r && r.outcome === 'complete')",
+        arg=region_id,
+        timeout=240_000,
+    )
+    return page.evaluate(_REGION_RECORD_JS, region_id)
+
+
+def test_a_tour_that_503s_leaves_the_area_amber_and_it_mends_itself(
+    every_flag_on: None, one_tour: str, offline_map_page: OfflineMapPage
+) -> None:
+    """One SAC tour 503s: amber, it draws offline, and it turns green itself.
+
+    SNOW-1583: a tour is not the map, so the area works offline; a 503 is
+    a temporary server error, so the next reconnect fetches it.
+    """
+    page = offline_map_page.page
+    subject = offline_map_page.subject
+    latitude, longitude = subject.centre
+    offline_map_page.network.answer_unavailable(one_tour)
+    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.select_region(subject.region_name)
+    state = _start_download(page)
+    record = page.evaluate(_REGION_RECORD_JS, subject.region_id)
+    assert state == "partial" and record["outcome"] == "usable", (
+        f"A download with {one_tour} answering 503 ended {state!r}, "
+        f"{record and record.get('outcome')!r}.\n  " + offline_map_page.diagnostics()
+    )
+    assert record["retryable"] is True
+
+    # Amber is a promise that the area draws offline.
+    offline_map_page.go_offline()
+    page.reload()
+    page.wait_for_load_state("load")
+    offline_map_page.jump_to(longitude, latitude, subject.inside_zoom)
+    assert offline_map_page.basemap_ink() >= 0.15, offline_map_page.diagnostics()
+
+    offline_map_page.network.set_mode("pass")
+    offline_map_page.switch_offline_mode(False)
+    mended = _mends_with_no_tap(offline_map_page, subject.region_id)
+    assert mended["parts"]["tours"]["failed"] == 0
+
+
+@pytest.mark.webkit
+def test_a_tile_host_that_503s_leaves_the_area_red_and_it_mends_itself(
+    every_flag_on: None, offline_map_page: OfflineMapPage
+) -> None:
+    """One tile host 503s: red, and once it answers again it turns green.
+
+    SNOW-1583: the map is every one of the area's tiles, so a missing fifth
+    of them is a map that does not work offline. The sync that mends it is
+    the pinned run's delta path, tiles included.
+    """
+    page = offline_map_page.page
+    subject = offline_map_page.subject
+    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.select_region(subject.region_name)
+    offline_map_page.network.refuse_host(_TILE_SHARD)
+    state = _start_download(page)
+    record = page.evaluate(_REGION_RECORD_JS, subject.region_id)
+    assert state == "error" and record and record["outcome"] == "unusable", (
+        f"A download with {_TILE_SHARD} answering 503 ended {state!r}, "
+        f"{record and record.get('outcome')!r}.\n  " + offline_map_page.diagnostics()
+    )
+    assert record["retryable"] is True
+
+    mended = _mends_with_no_tap(offline_map_page, subject.region_id)
+    assert mended["parts"]["map"]["failed"] == 0
+    assert mended["retryable"] is False
+    _assert_clean(offline_map_page)
+
+
+def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
+    every_flag_on: None, one_tour: str, offline_map_page: OfflineMapPage
+) -> None:
+    """One SAC tour 404s: "Download failed · View log", and the log says so.
+
+    SNOW-1582: the toast, the row, the area's log on /offline/ and Copy
+    report all name the one request that failed, by path and as not found.
+    SNOW-1583: the map is whole, so the area is amber; and a 404 is never
+    retried.
+    """
+    page = offline_map_page.page
+    subject = offline_map_page.subject
+    area_id = f"region-{subject.region_id}"
+    page.add_init_script(_RECORD_CLIPBOARD_JS)
+    offline_map_page.network.answer_not_found(one_tour)
+    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.select_region(subject.region_name)
+    state = _start_download(page)
+    assert state == "partial", (
+        f"A download with {one_tour} answering 404 ended {state!r}.\n  "
         + offline_map_page.diagnostics()
     )
+    record = page.evaluate(_REGION_RECORD_JS, subject.region_id)
+    assert record["outcome"] == "usable" and record["retryable"] is False
 
     # The run ends on the one failed toast, whose link opens this area's log.
     toast = page.locator("#map-download-failed-toast")
@@ -454,6 +568,18 @@ def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
     row = page.locator(f'#map-downloads-sheet li[data-row-area="{area_id}"]')
     row.wait_for(state="visible", timeout=20_000)
     _assert_failed_row(row, area_id)
+    assert (
+        row.locator("[data-row-status]").get_attribute("data-area-verdict")
+        == "refresh"
+    )
+
+    # A reconnect does not retry it: the server said it does not exist.
+    watermark = offline_map_page.network.mark()
+    attempted = page.evaluate("() => window.pwaBasemapDownloads.backgroundSync()")
+    assert attempted == []
+    assert not [
+        x for x in offline_map_page.network.since(watermark) if one_tour in x.url
+    ]
 
     # Copy report carries the failure, by stage, kind, status and path.
     page.click("#downloads-header-menu-trigger")
@@ -461,7 +587,7 @@ def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
     page.wait_for_function("() => window.__copied.length > 0", timeout=20_000)
     report = page.evaluate("() => window.__copied[window.__copied.length - 1]")
     assert "## last download of each area" in report
-    assert f"warm not-found 404 {tour_that_404s}" in report, report
+    assert f"warm not-found 404 {one_tour}" in report, report
 
     # View log opens the area's panel on /offline/, which names the path.
     row.locator("[data-row-log-link]").click()
@@ -471,7 +597,7 @@ def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
     failure = panel.locator(
         '[data-journey-log-line="failure"][data-journey-log-kind="not-found"]'
     )
-    expect(failure).to_contain_text(tour_that_404s, timeout=20_000)
+    expect(failure).to_contain_text(one_tour, timeout=20_000)
     expect(failure).to_contain_text("Not found on the server")
 
 
