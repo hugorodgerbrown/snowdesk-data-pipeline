@@ -1649,6 +1649,8 @@
    *
    * @param {string|undefined} endpoint The panel's ``data-area-content-url``.
    * @param {number[]} bbox ``[west, south, east, north]``.
+   * @param {string} [areaId] SNOW-1582: the area whose sync's log hears a
+   *   failure.
    * @returns {Promise<{regions: Array<Object>, weather: Array<Object>,
    *   resorts: Array<Object>}|null>}
    *   ``null`` for a missing endpoint, a failed request, or an answer that
@@ -1656,15 +1658,15 @@
    *   the shape includes ``resorts``, so an answer from before the field
    *   is a short plan rather than one without resort sheets.
    */
-  async function fetchAreaContentPlan(endpoint, bbox) {
+  async function fetchAreaContentPlan(endpoint, bbox, areaId) {
     if (!endpoint) return null;
-    var data = await fetchJson(endpoint + '?bbox=' + encodeURIComponent(bbox.join(',')));
-    if (
-      !data ||
-      !Array.isArray(data.regions) ||
-      !Array.isArray(data.weather) ||
-      !Array.isArray(data.resorts)
-    ) {
+    // SNOW-1582: a failure is logged on the sync's run, under content-plan.
+    var url = endpoint + '?bbox=' + encodeURIComponent(bbox.join(','));
+    var meta = { logStage: 'content-plan', areaId: areaId };
+    var data = await fetchJson(url, meta);
+    if (!data) return null;
+    if (!Array.isArray(data.regions) || !Array.isArray(data.weather) || !Array.isArray(data.resorts)) {
+      runFetchFailed(meta, url, { status: meta.status, detail: 'shape' });
       return null;
     }
     return data;
@@ -1677,16 +1679,23 @@
    *
    * @param {string|undefined} endpoint The panel's ``data-area-items-url``.
    * @param {number[]} bbox ``[west, south, east, north]``.
+   * @param {string} [areaId] SNOW-1582: as ``fetchAreaContentPlan``.
    * @returns {Promise<{trips: Array<Object>, pins: Array<Object>}|null>}
    *   ``null`` for a failed request or an answer that is not the
    *   documented shape — "cannot say".
    */
-  async function fetchAreaItems(endpoint, bbox) {
+  async function fetchAreaItems(endpoint, bbox, areaId) {
     // SNOW-1308: `meta` collects the answer's `X-Snowdesk-Principal` —
     // whose things these are, as the server answered — for the stamp.
-    var meta = {};
-    var data = await fetchJson(endpoint + '?bbox=' + encodeURIComponent(bbox.join(',')), meta);
-    if (!data || !Array.isArray(data.trips) || !Array.isArray(data.pins)) return null;
+    // SNOW-1582: and names the sync's run, for a failure's log line.
+    var url = endpoint + '?bbox=' + encodeURIComponent(bbox.join(','));
+    var meta = { logStage: 'content-plan', areaId: areaId };
+    var data = await fetchJson(url, meta);
+    if (!data) return null;
+    if (!Array.isArray(data.trips) || !Array.isArray(data.pins)) {
+      runFetchFailed(meta, url, { status: meta.status, detail: 'shape' });
+      return null;
+    }
     return Object.assign({}, data, { attestedPrincipal: meta.principal || '' });
   }
 
@@ -1745,7 +1754,54 @@
   // connection the reader is about to lose. The first attempt's outcome is
   // reused, failed or not.
   async function fetchAreaContent(root, areaId, report, shell, onStage) {
+    // SNOW-1582: a Sync from this page keeps its own log, as one from the
+    // map does — one entry, kind `sync`, with its content-plan and warm
+    // stages and every failed request. An id nothing on this device
+    // records was never downloaded, and is answered without a log.
+    var log = self.pwaDownloadRunLog || null;
+    var runLog = log && (await readAreaRecordById(areaId)) ? log : null;
+    var owns = !!runLog && runLog.begin(areaId, 'sync');
+    var complete = false;
+    try {
+      complete = await syncAreaContent(root, areaId, report, shell, onStage, runLog);
+      return complete;
+    } finally {
+      if (runLog && owns) {
+        try {
+          await runLog.end(areaId, complete ? 'ok' : 'failed');
+        } catch (_err) {
+          // Diagnostic only: the log never fails a sync.
+        }
+      } else if (runLog) {
+        runLog.leave(areaId);
+      }
+    }
+  }
+
+  /**
+   * The body of `fetchAreaContent`: fetch the plan, warm it, stamp the
+   * record. `runLog` is the run log when this sync keeps one, else null.
+   *
+   * @param {HTMLElement} root
+   * @param {string} areaId
+   * @param {Object|null} report
+   * @param {{ok?: boolean}|undefined} shell
+   * @param {Function|undefined} onStage
+   * @param {Object|null} runLog
+   * @returns {Promise<boolean>}
+   */
+  async function syncAreaContent(root, areaId, report, shell, onStage, runLog) {
     var tell = typeof onStage === 'function' ? onStage : function () {};
+    // SNOW-1582: what the warm stage logs — every list this sync warms.
+    var warmed = { planned: 0, ok: 0, failed: 0, failures: [] };
+    function tally(urls, answer) {
+      warmed.planned += urls.length;
+      warmed.ok += (answer && answer.ok) || 0;
+      warmed.failed += answer ? answer.failed || 0 : urls.length;
+      if (answer && Array.isArray(answer.failures)) {
+        warmed.failures = warmed.failures.concat(answer.failures);
+      }
+    }
     var core = self.pwaBasemapDownloadCore;
     var warm = self.pwaWarmCache;
     var data = (root && root.dataset) || {};
@@ -1778,8 +1834,9 @@
       if (shell && typeof shell.ok === 'boolean') {
         shellOk = shell.ok;
       } else {
-        var warmed = await warm(['/map/']);
-        shellOk = !!(warmed && warmed.ok > 0 && warmed.failed === 0);
+        var shellAnswer = await warm(['/map/']);
+        tally(['/map/'], shellAnswer);
+        shellOk = !!(shellAnswer && shellAnswer.ok > 0 && shellAnswer.failed === 0);
         if (shell) shell.ok = shellOk;
       }
     }
@@ -1827,9 +1884,10 @@
     // SNOW-965: the reader's own trips and pins, asked alongside. Signed
     // out, the page renders no endpoint — nothing to ask, not a shortfall.
     var itemsUrl = data.areaItemsUrl || '';
+    if (runLog) runLog.open(areaId, 'content-plan');
     var answers = await Promise.all([
-      fetchAreaContentPlan(data.areaContentUrl, bbox),
-      itemsUrl ? fetchAreaItems(itemsUrl, bbox) : Promise.resolve(null),
+      fetchAreaContentPlan(data.areaContentUrl, bbox, areaId),
+      itemsUrl ? fetchAreaItems(itemsUrl, bbox, areaId) : Promise.resolve(null),
     ]);
     var content = answers[0];
     var items = answers[1];
@@ -1838,6 +1896,13 @@
     // land, so no tally over the list could tell that the area's
     // bulletins — or the reader's trips — were never named.
     var short = !content || (!!itemsUrl && !items);
+    if (runLog) {
+      await runLog.stage(areaId, 'content-plan', {
+        planned: itemsUrl ? 2 : 1,
+        ok: (content ? 1 : 0) + (itemsUrl && items ? 1 : 0),
+        reason: short ? 'short' : null,
+      });
+    }
 
     var plan = core.areaContentURLs({
       regions: (content && content.regions) || [],
@@ -1940,12 +2005,15 @@
 
     var ok = 0;
     var failed = 0;
+    if (runLog) runLog.open(areaId, 'warm');
     for (var b = 0; b < batches.length; b += 1) {
       tell(batches[b].stage);
       var answer = await warm(batches[b].urls);
+      tally(batches[b].urls, answer);
       ok += (answer && answer.ok) || 0;
       failed += answer ? answer.failed || 0 : batches[b].urls.length;
     }
+    if (runLog) await runLog.stage(areaId, 'warm', warmed);
     var landed = ok > 0 && failed === 0;
     var complete = shellOk && landed && !short;
     await stampAreaContent(areaId, complete, expectation);
@@ -2190,7 +2258,14 @@
         }, MANIFEST_FETCH_BUDGET_MS);
       }
       var response = await fetch(url, controller ? { signal: controller.signal } : {});
-      if (!response || !response.ok) return null;
+      if (meta) meta.status = response ? response.status : null;
+      if (!response || !response.ok) {
+        // SNOW-1582: a sync's plan requests name the run they belong to.
+        if (meta && meta.logStage) {
+          runFetchFailed(meta, url, { status: response ? response.status : null, detail: 'status' });
+        }
+        return null;
+      }
       if (meta) {
         // SNOW-1308: the viewer a private answer names (`attest_principal`).
         try {
@@ -2201,10 +2276,37 @@
         }
       }
       return await response.json();
-    } catch (_err) {
+    } catch (err) {
+      if (meta && meta.logStage) {
+        var status = typeof meta.status === 'number' ? meta.status : null;
+        runFetchFailed(
+          meta,
+          url,
+          status === null ? { error: err } : { status: status, why: 'parse', detail: 'json' },
+        );
+      }
       return null;
     } finally {
       if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  /**
+   * SNOW-1582: report one failed request to the download run log, for the
+   * run `meta.areaId` names. Diagnostic only: a page without the log
+   * (`static/offline.html`) or a log that throws changes nothing.
+   *
+   * @param {{logStage?: string, areaId?: string}} meta
+   * @param {string} url
+   * @param {Object} info `{status, why, detail, error}`.
+   * @returns {void}
+   */
+  function runFetchFailed(meta, url, info) {
+    try {
+      var log = self.pwaDownloadRunLog;
+      if (log) log.fetchFailed(meta.logStage, url, info, meta.areaId);
+    } catch (_err) {
+      // Diagnostic only.
     }
   }
 
