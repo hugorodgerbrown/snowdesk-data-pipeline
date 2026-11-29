@@ -59,6 +59,11 @@ describe('areaOutcome — the dot', () => {
     expect(areaOutcome(parts({ map: { ok: 399, failed: 1 } }))).toBe('unusable');
   });
 
+  it('reads a base layer that half-landed as unusable: it is the map', () => {
+    expect(areaOutcome(parts({ base: { ok: 10, failed: 1 } }))).toBe('unusable');
+    expect(areaOutcome(parts({ base: { ok: 11, failed: 0 } }))).toBe('complete');
+  });
+
   it('reads a missing Swiss map as usable: it is not the map', () => {
     expect(areaOutcome(parts({ swiss: { ok: 10, failed: 90 } }))).toBe('usable');
   });
@@ -88,6 +93,7 @@ describe('areaOutcome — the dot', () => {
 
   it('lists the map first among the parts', () => {
     expect(AREA_PARTS[0]).toBe('map');
+    expect(AREA_PARTS).toContain('base');
     expect(AREA_PARTS).toContain('boundaries');
   });
 });

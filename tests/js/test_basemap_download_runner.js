@@ -665,8 +665,10 @@ describe('base layer top-up', () => {
         calls.indexOf('warmCache:base-openfreemap_liberty'),
       );
       expect(calls.indexOf('warmCache:base-openfreemap_liberty')).toBeLessThan(calls.indexOf('finish'));
-      // Counted in the map: the area's three urls and the layer's two.
-      expect(o.finish.mock.calls[0][2].parts.map).toEqual({ ok: 5, failed: 0 });
+      // Counted apart (SNOW-1583 review): the area's three urls in the
+      // map, the layer's two in the base layer, which is the map too.
+      expect(o.finish.mock.calls[0][2].parts.map).toEqual({ ok: 3, failed: 0 });
+      expect(o.finish.mock.calls[0][2].parts.base).toEqual({ ok: 2, failed: 0 });
       expect(d.warmCache).toHaveBeenCalledWith(['/base/1', '/base/2'], {
         pinned: true,
         areaId: 'base-openfreemap_liberty',
@@ -742,10 +744,14 @@ describe('base layer top-up', () => {
       }),
     });
 
-    await runAndSettle(d, options());
+    const o = options();
+    await runAndSettle(d, o);
 
     expect(d.baseLayer).not.toHaveBeenCalled();
     expect(calls).not.toContain('warmCache:base-openfreemap_liberty');
+    // SNOW-1583 review: unchecked, not whole — a later sync that cannot
+    // plan the base layer must not read it as fetched.
+    expect(o.finish.mock.calls[0][2].parts.base).toEqual({ ok: 0, failed: 1 });
   });
 
   it('skips the top-up when the area run was cancelled', async () => {
@@ -816,7 +822,7 @@ describe('base layer top-up', () => {
     expect(order.indexOf('held.release')).toBeLessThan(order.indexOf('finish'));
   });
 
-  it('counts a base layer that half-landed in the map (SNOW-1583)', async () => {
+  it('counts a base layer that half-landed in its own part, as the map (SNOW-1583)', async () => {
     const d = withBaseLayer(['/base/1', '/base/2'], {
       warmCache: vi.fn(async (list, opts) => {
         calls.push(`warmCache:${opts.areaId}`);
@@ -831,7 +837,9 @@ describe('base layer top-up', () => {
     await runAndSettle(d, o);
 
     const extras = o.finish.mock.calls[0][2];
-    expect(extras.parts.map).toEqual({ ok: 4, failed: 1 });
+    expect(extras.parts.map).toEqual({ ok: 3, failed: 0 });
+    expect(extras.parts.base).toEqual({ ok: 1, failed: 1 });
+    expect(areaOutcome(extras.parts)).toBe('unusable');
     expect(extras.retryable).toBe(true);
   });
 

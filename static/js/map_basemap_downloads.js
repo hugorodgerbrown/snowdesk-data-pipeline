@@ -6406,24 +6406,31 @@ async function _syncArea(areaId, onStage, signal) {
   // is every one of them — so a red area is mended by a sync rather than
   // a re-download. Listed only when the grid reads short: a whole grid
   // (the common case) costs no second walk of the bucket.
-  const missingTiles =
-    missingDeps === null || (await _areaTilesHeld(areaId, found.record)) !== false
-      ? []
-      : await _missingAreaTiles(found.record, areaId);
+  const heldBefore = missingDeps === null ? null : await _areaTilesHeld(areaId, found.record);
+  const missingTiles = heldBefore === false ? await _missingAreaTiles(found.record, areaId) : [];
   const missing = missingDeps === null ? null : [...missingDeps, ...(missingTiles || [])];
   ran.push('deps');
   let tiles = missing === null ? 'unknown' : 'none';
   if ((added.status === 'ok' || terrainAdded.status === 'ok') && tiles === 'none') tiles = 'ok';
-  // SNOW-1583: the map counts as checked once the list could be read;
-  // an empty list is a whole map.
-  if (missing !== null) count({ map: { ok: 0, failed: 0 } }, false);
+  // SNOW-1583: which part each url the area draws with is counted to —
+  // as the download counted it (`partOf`).
+  const partOf = _syncPartOf(found.record);
+  // SNOW-1583 review: a part is checked, and its old failures cleared,
+  // only on evidence. The map and the Swiss map once both the dependency
+  // list and the tile grid could be read; the terrain once the list
+  // could, which holds its tiles. A repair below adds what it still could
+  // not fetch.
+  if (missing !== null && heldBefore !== null) {
+    count({ map: { ok: 0, failed: 0 } }, false);
+    if (partOf.holdsSwiss) count({ swiss: { ok: 0, failed: 0 } }, false);
+  }
+  if (missing !== null && found.record.terrain) count({ terrain: { ok: 0, failed: 0 } }, false);
   if (missing && missing.length > 0) {
-    // The documents the area draws with, on the map stage's counts. Its
-    // terrain tiles count to the terrain, everything else to the map.
-    const terrainUrls = new Set([...areaTerrainClassTileUrls(found.record), ...areaElevationTileUrls(found.record)]);
+    // The documents the area draws with, on the map stage's counts, each
+    // to its part: terrain tiles to the terrain, the Swiss map's to it.
     const repaired = await _repairInto(
       areaId,
-      missing.map((url) => ({ url: url, part: terrainUrls.has(url) ? 'terrain' : 'map' })),
+      missing.map((url) => ({ url: url, part: partOf(url) })),
       { signal: signal, onProgress: mapProgress },
     );
     count(repaired.parts, repaired.retryable);
@@ -6445,11 +6452,13 @@ async function _syncArea(areaId, onStage, signal) {
   // takes today's template as its stamp, and 3D may be drawn there
   // offline.
   // SNOW-1583: the shared base layer below z10 is the map too; a sync
-  // tops up what it lacks, as a download does.
+  // tops up what it lacks, as a download does, in its own part (`base`).
+  // A top-up this page cannot plan (another map on screen) leaves the
+  // part as the last top-up left it.
   if (tiles === 'ok' || tiles === 'none') {
     const base = await _topUpBaseLayerFor(areaId, found.record);
     if (base) {
-      count({ map: base.parts.map || { ok: 0, failed: 0 } }, base.retryable);
+      count({ base: base.parts.base || { ok: 0, failed: 0 } }, base.retryable);
       if (!base.ok && tiles === 'none') tiles = 'failed';
     }
   }
@@ -6462,9 +6471,27 @@ async function _syncArea(areaId, onStage, signal) {
     tilesHeld = await _areaTilesHeld(areaId, found.record);
     if (tilesHeld === false) tiles = 'incomplete';
   }
-  // SNOW-1583: a grid still short after the mend is a map still short.
-  if (tilesHeld === false && !(runParts.map && runParts.map.failed > 0)) {
-    count({ map: { ok: 0, failed: 1 } }, true);
+  // SNOW-1583: a grid still short after the mend is a map still short —
+  // or, where only the Swiss map's tiles are, a Swiss map still short.
+  if (tilesHeld === false) {
+    const short = await _missingAreaTiles(found.record, areaId);
+    const shortParts = new Set(short && short.length > 0 ? short.map(partOf) : ['map']);
+    shortParts.forEach((part) => {
+      if (!(runParts[part] && runParts[part].failed > 0)) count({ [part]: { ok: 0, failed: 1 } }, true);
+    });
+  }
+  // SNOW-1583 review: with no tile reading at all, a repair that landed
+  // whole is not evidence the map is: its counts stay as they were.
+  if (heldBefore === null && tilesHeld === null) {
+    ['map', 'swiss'].forEach((part) => {
+      if (runParts[part] && runParts[part].failed === 0) delete runParts[part];
+    });
+  }
+  // SNOW-1583 review: a grid read whole is a map on the device, though
+  // nothing of it was fetched by any run the record counts.
+  const priorMap = found.record.parts && found.record.parts.map;
+  if (tilesHeld === true && runParts.map && runParts.map.failed === 0 && runParts.map.ok === 0) {
+    if (!(Number(priorMap && priorMap.ok) > 0)) runParts.map.ok = 1;
   }
   if (stopped()) {
     await stampRun();
@@ -6489,15 +6516,17 @@ async function _syncArea(areaId, onStage, signal) {
 
 /**
  * SNOW-1583: an addition's answer as the part it fetched — `swiss` or
- * `terrain` — and whether a retry can mend it. Nothing to add is a whole
- * part; an addition that could not be judged claims nothing.
+ * `terrain` — and whether a retry can mend it. Nothing to add, or an
+ * addition that could not be judged, claims nothing.
  *
  * @param {string} part
  * @param {AdditionResult} added
  * @returns {[Object, boolean]}
  */
 function _additionParts(part, added) {
-  if (added.status === 'none') return [{ [part]: { ok: 0, failed: 0 } }, false];
+  // SNOW-1583 review: nothing to add is not the part checked — the Swiss
+  // map or the terrain the area holds is judged by the tile checks.
+  if (added.status === 'none') return [{}, false];
   if (added.status === 'ok') return [{ [part]: { ok: added.done, failed: 0 } }, false];
   if (added.status !== 'failed') return [{}, false];
   const failed = Math.max(1, (Number(added.total) || 0) - (Number(added.done) || 0));
@@ -6529,11 +6558,44 @@ async function _missingAreaTiles(record, areaId) {
 }
 
 /**
+ * SNOW-1583 review: the part a sync counts one of an area's urls to, as
+ * its download counted it (`basemap_download_runner.js`): the terrain
+ * tiles to `terrain`, the Swisstopo map's documents and tiles to `swiss`
+ * where another map draws the area too, everything else to `map`.
+ * `holdsSwiss` says whether the record holds such a Swiss map.
+ *
+ * @param {Object} record
+ * @returns {((url: string) => string) & {holdsSwiss: boolean}}
+ */
+function _syncPartOf(record) {
+  const core = self.pwaBasemapDownloadCore;
+  const terrain = new Set([...areaTerrainClassTileUrls(record), ...areaElevationTileUrls(record)]);
+  const swiss = new Set();
+  const maps = core && typeof core.recordBasemaps === 'function' ? core.recordBasemaps(record) : [];
+  const swissKey = (core && core.ELEVATION_BASEMAP_KEY) || 'swisstopo_winter';
+  const blob = _recordBlob(record);
+  if (maps.length > 1) {
+    for (const entry of maps) {
+      if (!entry || entry.key !== swissKey) continue;
+      entry.deps.forEach((url) => swiss.add(url));
+      if (entry.template && blob) core.rangesToTileURLs(entry.template, blob).forEach((url) => swiss.add(url));
+    }
+  }
+  const partOf = (/** @type {string} */ url) => {
+    if (terrain.has(url)) return 'terrain';
+    return swiss.has(url) ? 'swiss' : 'map';
+  };
+  return Object.assign(partOf, { holdsSwiss: swiss.size > 0 });
+}
+
+/**
  * SNOW-1583: top up the shared base layer an area draws below z10, as a
  * download's run does — for an area on the map on screen, the only one
  * whose base layer this page can plan. Warmed straight into the layer's
  * own bucket, with its stage on the area's sync log, as the download's
- * top-up writes it. Null when there was nothing to fetch or no plan.
+ * top-up writes it, counted to `base`. A plan with nothing missing is a
+ * whole base layer. Null when it was not checked: another map on screen,
+ * no plan, or a read that threw.
  *
  * @param {string} areaId The area whose sync this is, for its log.
  * @param {Object} record
@@ -6543,7 +6605,10 @@ async function _topUpBaseLayerFor(areaId, record) {
   try {
     if (!record || !record.basemapKey || record.basemapKey !== activeBasemapKey()) return null;
     const plan = await resolveBaseLayerPlan();
-    if (!plan || !Array.isArray(plan.urls) || plan.urls.length === 0) return null;
+    if (!plan || !Array.isArray(plan.urls)) return null;
+    // SNOW-1583 review: a plan with nothing missing is a base layer
+    // checked whole.
+    if (plan.urls.length === 0) return { ok: true, parts: { base: { ok: 0, failed: 0 } }, retryable: false };
     const warming = PINNED_DOWNLOAD_DEPS.warmCache(plan.urls, {
       pinned: true,
       areaId: plan.areaId,
@@ -6567,7 +6632,7 @@ async function _topUpBaseLayerFor(areaId, record) {
     if (failed > failures.length) kinds.push('stopped');
     return {
       ok: failed === 0,
-      parts: { map: { ok: ok, failed: failed } },
+      parts: { base: { ok: ok, failed: failed } },
       retryable: !!core && core.retryableFrom(kinds),
     };
   } catch (_e) {

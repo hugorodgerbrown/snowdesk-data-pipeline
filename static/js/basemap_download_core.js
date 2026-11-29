@@ -4110,6 +4110,12 @@
    */
   var AREA_PARTS = Object.freeze([
     'map',
+    // SNOW-1583 review: the shared base layer below z10, counted apart
+    // from the area's own tiles so a sync that cannot plan it (another
+    // basemap on screen) keeps what the last top-up left. It is the map:
+    // `areaOutcome` reads a failure here as the map's, and the inventory
+    // shows it in the map's row.
+    'base',
     'swiss',
     'terrain',
     'boundaries',
@@ -4145,7 +4151,8 @@
    *   - `complete` — no part has a failure.
    *   - `usable` — the map has no failure and some other part does, the
    *     Swiss map included: a missing Swiss map is not the map.
-   *   - `unusable` — the map has a failure, or nothing of it landed.
+   *   - `unusable` — the map has a failure, or nothing of it landed. The
+   *     base layer (`base`) is the map: a failure there is the map's.
    *
    * A map with nothing fetched is unusable rather than complete: a
    * vacuous run (no tile sources, no worker) must never claim the area is
@@ -4157,7 +4164,9 @@
   function areaOutcome(parts) {
     if (!parts || typeof parts !== 'object') return 'unusable';
     var map = parts.map;
-    if (partCount(map, 'failed') > 0 || partCount(map, 'ok') === 0) return 'unusable';
+    if (partCount(map, 'failed') > 0 || partCount(parts.base, 'failed') > 0 || partCount(map, 'ok') === 0) {
+      return 'unusable';
+    }
     var keys = Object.keys(parts);
     for (var i = 0; i < keys.length; i += 1) {
       if (partCount(parts[keys[i]], 'failed') > 0) return 'usable';

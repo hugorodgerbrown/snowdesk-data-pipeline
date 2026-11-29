@@ -22,9 +22,13 @@ boundaries, community observations and the reader's own routes, trips and
 places are not the map. They are "the rest".
 
 - **Parts.** A run counts what it fetched part by part, under the keys
-  `inventoryFor` uses plus `boundaries`: `map`, `swiss`, `terrain`,
-  `boundaries`, `bulletin`, `weather`, `resorts`, `tours`, `routes`,
-  `trips`, `places`, `reports`. Each part is `{ok, failed}`. The runner
+  `inventoryFor` uses plus `boundaries` and `base`: `map`, `base`, `swiss`,
+  `terrain`, `boundaries`, `bulletin`, `weather`, `resorts`, `tours`,
+  `routes`, `trips`, `places`, `reports`. Each part is `{ok, failed}`.
+  `base` is the shared base layer's top-up, counted apart from the area's
+  own tiles but read as the map: a sync that cannot plan it (another map
+  on screen) leaves it as the last top-up did, and a download whose map
+  did not land counts it unchecked (one failure). The runner
   (`basemap_download_runner.js`) counts each posted url to its part; the
   content plan (`assembleAreaContentURLs`) counts the overlay feeds it
   fetched itself, and a planning request that failed counts one failure to
@@ -34,12 +38,18 @@ places are not the map. They are "the rest".
 - **Outcome.** `basemap_download_core.areaOutcome(parts)`:
   - `complete` when no part has a failure;
   - `usable` when the map has none and another part, `swiss` included, does;
-  - `unusable` when the map has a failure, or nothing of it landed.
+  - `unusable` when the map or the base layer has a failure, or nothing
+    of the map landed.
 - **Record.** Every download writes its record, whatever the outcome, with
   `outcome`, `parts` and `retryable` (`pwaBasemapAreas.withRun`). A sync or
   refresh lays its parts over the record (`mergeRun`): only the parts it
   fetched change, each part's `failed` becomes what that run still could
-  not fetch and its `ok` adds what it did. A failed replacement under
+  not fetch and its `ok` adds what it did. A sync touches a part only on
+  evidence: the map and the Swiss map once it could read the dependency
+  list and the tile grid, the terrain once it could read the list, the
+  base layer once it ran a top-up. A grid read whole counts the map as
+  landed. It counts a Swisstopo url to `swiss` where another map draws
+  the area, as the download did. A failed replacement under
   another basemap keeps the old record whole and stores the run in
   `lastRun`.
 - **Retryable.** A record is `retryable` when one of its failures is one a
@@ -84,8 +94,8 @@ the map, but it is something the area should hold and does not.
 - `downloadSucceeded` is gone. `contentOutcome` stays as the rule for the
   content stamps (`contentAt`, `contentIncomplete`), which legacy readers
   and the roundel's date still read.
-- The base-layer top-up runs before `finish`, so the map's count includes
-  it; a base layer that half-landed makes the area red.
+- The base-layer top-up runs before `finish`, so the run's `base` count
+  includes it; a base layer that half-landed makes the area red.
 - `syncArea` fetches the area tiles a short grid lacks, so a red area is
   mended by a sync rather than a re-download. The orphan row's "Retry" is
   "Sync now", as every row's sync is.

@@ -732,7 +732,7 @@
         core,
         // SNOW-1583: the run counted part by part (`map`, `swiss`,
         // `terrain`, `boundaries`, `bulletin`, …), the base layer's top-up
-        // in `map`, and whether a retry can mend what failed. A caller
+        // in `base`, and whether a retry can mend what failed. A caller
         // reads them through `core.areaOutcome`.
         parts: counted.parts,
         retryable: counted.retryable,
@@ -785,7 +785,7 @@
     // perforate (or be perforated by) another.
     /**
      * SNOW-1583: the run's parts — the warm's, the plan's own counts and,
-     * once the map has landed whole, the base layer's top-up in `map` —
+     * once the map has landed whole, the base layer's top-up in `base` —
      * then `finish`.
      *
      * @param {Object|null} result
@@ -801,8 +801,13 @@
       const base = mapWhole ? await topUpBaseLayer(deps, held) : null;
       held.release();
       if (base) {
-        addCounts(counted.parts, { map: base });
+        addCounts(counted.parts, { base: base });
         kinds.push(...base.kinds);
+      } else if (!mapWhole && typeof deps.baseLayer === 'function') {
+        // SNOW-1583 review: a map that did not land skips the top-up, so
+        // the base layer is unchecked, not whole. One failure says so,
+        // and stays until a top-up is actually run (a sync on this map).
+        addCounts(counted.parts, { base: { ok: 0, failed: 1 } });
       }
       const retryable =
         core && typeof core.retryableFrom === 'function'

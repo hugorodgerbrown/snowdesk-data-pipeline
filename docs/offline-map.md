@@ -1818,10 +1818,12 @@ no `incomplete` state and nothing for the user to do.
 
 *Amended 29 Nov 2026 (SNOW-1583).* The base layer is part of the map, so
 the top-up now runs **before** `finish`, once the area's own map part has
-no failure, and what it fetched counts to the map: a base layer that
-half-landed makes the area red, and the next sync tops it up
-(`_topUpBaseLayerFor`). It is still skipped when the area's map fell
-short, and still fetches only what no bucket holds.
+no failure, and what it fetched counts to its own part, `base`, which is
+read as the map: a base layer that half-landed makes the area red, and
+the next sync on that map tops it up (`_topUpBaseLayerFor`). A sync with
+another map on screen cannot plan it and leaves `base` as it was. It is
+still skipped when the area's map fell short, which counts `base` as
+unchecked, and still fetches only what no bucket holds.
 
 **Eviction.** It is counted in the standing budget (real disk) and is
 never an eviction *candidate*: `planEviction` filters it out of the
