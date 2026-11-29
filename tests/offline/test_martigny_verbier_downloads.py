@@ -305,7 +305,7 @@ def test_sync_now_finishes_over_a_downloaded_region(
     sync.wait_for(state="visible", timeout=5_000)
     sync.click()
     # Settled once the sync has stamped the area's record anew.
-    page.wait_for_function(
+    offline_map_page.wait_until(
         f"async ([regionId, before]) => ({_VERIFIED_AT_JS})(regionId)"
         " .then((at) => !!at && at !== before)",
         arg=[subject.region_id, before],
@@ -385,7 +385,7 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
     sync = row.locator("[data-downloads-complete]")
     expect(sync).to_have_text("Sync now")
     sync.click()
-    page.wait_for_function(
+    offline_map_page.wait_until(
         """async ([regionId, url]) => {
             const row = await window.pwaDb.get('meta:app', 'basemap.regions');
             const recorded = ((row && row.value) || []).some((e) => e.region_id === regionId);
@@ -397,7 +397,7 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
     )
     # The Sync now is one run in the area's log, of its own kind, and it
     # ended well.
-    page.wait_for_function(
+    offline_map_page.wait_until(
         """async (areaId) => {
             const runs = await window.pwaDownloadRunLog.runs(areaId);
             return runs.length > 0 && runs[0].kind === 'complete'
@@ -455,12 +455,16 @@ def _mends_with_no_tap(surface: OfflineMapPage, region_id: str) -> dict[str, Any
     page = surface.page
     surface.network.recover()
     page.evaluate("() => window.dispatchEvent(new Event('online'))")
-    page.wait_for_function(
+    surface.wait_until(
         f"async (regionId) => (({_REGION_RECORD_JS})(regionId))"
         " .then((r) => !!r && r.outcome === 'complete')",
         arg=region_id,
         timeout=240_000,
+        polling=1_000,
     )
+    # And let the sync finish what it does after the stamp (the content,
+    # the sheet's re-read), so no fetch of it is cut off by the teardown.
+    surface.wait_for_requests_to_drain()
     record: dict[str, Any] = page.evaluate(_REGION_RECORD_JS, region_id)
     return record
 
@@ -656,7 +660,7 @@ def test_saved_downloads_reads_the_device_with_no_connection(
     page.once("dialog", lambda dialog: dialog.accept())
     row.locator('[data-overflow-menu] [aria-haspopup="menu"]').click()
     row.locator("[data-downloads-delete]").click()
-    page.wait_for_function(
+    offline_map_page.wait_until(
         """async (regionId) => {
             const name = self.pwaBasemapDownloadCore.pinnedCacheName('region-' + regionId);
             return !(await caches.has(name));

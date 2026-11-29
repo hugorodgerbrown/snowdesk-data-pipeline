@@ -326,6 +326,42 @@ class OfflineMapPage:
         )
         return [f"{url} (open {now - started:.0f}s)" for started, url in slow]
 
+    def wait_until(
+        self,
+        expression: str,
+        arg: Any = None,
+        timeout: float = 30_000,
+        polling: float = 250,
+    ) -> Any:
+        """Poll ``expression`` until it resolves truthy, and return its value.
+
+        For an ``async`` predicate. ``page.wait_for_function`` does not
+        await a returned Promise: it reads the Promise itself as truthy and
+        returns at once, so an async predicate passed to it never waits
+        (SNOW-1583). ``page.evaluate`` does await, so this polls with it.
+
+        Args:
+            expression: A JavaScript function, async or not, taking ``arg``.
+            arg: The argument it is called with.
+            timeout: Milliseconds to wait before failing.
+            polling: Milliseconds between reads.
+
+        Returns:
+            The first truthy value the expression resolved to.
+
+        Raises:
+            TimeoutError: It never resolved truthy within ``timeout``.
+
+        """
+        deadline = time.monotonic() + timeout / 1000
+        while True:
+            value = self.page.evaluate(expression, arg)
+            if value:
+                return value
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Waited {timeout:.0f}ms for: {expression[:120]}")
+            self.page.wait_for_timeout(polling)
+
     def wait_for_requests_to_drain(self) -> None:
         """Wait until the page has had nothing open for ``_UPDATE_QUIET_S``.
 
@@ -776,7 +812,7 @@ class OfflineMapPage:
             AssertionError: If no base-layer bucket ever appears.
 
         """
-        self.page.wait_for_function(
+        self.wait_until(
             """async () => {
                 const names = await caches.keys();
                 const name = names.find(
