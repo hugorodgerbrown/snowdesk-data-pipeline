@@ -4546,7 +4546,9 @@ def test_layer_tuning_is_offered_to_staff() -> None:
     for name in _LAYER_TUNING_FIELDS:
         assert f'id="map-layer-tuning-{name}"' in content, name
     # The region selector is the one upper bound; its readout says so.
-    assert re.search(r'data-layer-readout="regionSelectUpTo"\s+data-layer-up-to', content)
+    assert re.search(
+        r'data-layer-readout="regionSelectUpTo"\s+data-layer-up-to', content
+    )
 
 
 @pytest.mark.django_db
