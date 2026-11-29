@@ -1,0 +1,198 @@
+/*
+ * tests/js/test_download_run_log_core.js — Vitest tests for
+ * static/js/download_run_log_core.js (SNOW-1582).
+ *
+ * The rules of one download's log: how an entry and its stages are
+ * written, what a pre-warm exit and a closed page's running entry read as,
+ * how each failure is classified, that no query string survives and that
+ * every failure is kept.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import '../../static/js/download_run_log_core.js';
+
+const core = window.pwaDownloadRunLogCore;
+const T0 = '2026-11-29T10:00:00.000Z';
+const T1 = '2026-11-29T10:00:05.000Z';
+const T2 = '2026-11-29T10:01:00.000Z';
+
+describe('entry and stage writes', () => {
+  it('a new entry is running, with no stages or failures', () => {
+    const entry = core.newEntry('region-CH-4115', 'region', T0, 'Martigny-Verbier');
+    expect(entry).toEqual({
+      areaId: 'region-CH-4115',
+      kind: 'region',
+      name: 'Martigny-Verbier',
+      startedAt: T0,
+      endedAt: null,
+      outcome: 'running',
+      stages: [],
+      failures: [],
+    });
+  });
+
+  it('a stage opens, takes its counts and failures, and ends in order', () => {
+    const entry = core.newEntry('a', 'custom', T0);
+    core.openStage(entry, 'plan', T0);
+    core.closeStage(entry, 'plan', { planned: 1, ok: 1 }, T1);
+    core.closeStage(
+      entry,
+      'warm',
+      {
+        planned: 3,
+        ok: 2,
+        failed: 1,
+        failures: [{ url: 'https://x.test/t/1.pbf?k=1', status: 503, why: 'other', detail: 'status' }],
+      },
+      T2,
+    );
+    expect(entry.stages.map((s) => s.stage)).toEqual(['plan', 'warm']);
+    expect(entry.stages[0]).toMatchObject({ startedAt: T0, endedAt: T1, planned: 1, ok: 1, failed: 0 });
+    expect(entry.stages[1]).toMatchObject({ planned: 3, ok: 2, failed: 1 });
+    expect(entry.failures).toEqual([
+      { stage: 'warm', path: '/t/1.pbf', status: 503, kind: 'server', detail: 'status' },
+    ]);
+    core.endEntry(entry, 'failed', T2);
+    expect(entry).toMatchObject({ outcome: 'failed', endedAt: T2 });
+  });
+
+  it('a failure reported before its stage ends is kept on that stage', () => {
+    const entry = core.newEntry('a', 'region', T0);
+    core.addFailure(entry, 'content-plan', { url: '/api/area-items/?bbox=1,2,3,4', status: 404 }, T0);
+    core.closeStage(entry, 'content-plan', { planned: 3, ok: 2 }, T1);
+    expect(entry.stages).toHaveLength(1);
+    expect(entry.stages[0].failures).toEqual([
+      { stage: 'content-plan', path: '/api/area-items/', status: 404, kind: 'not-found', detail: '' },
+    ]);
+    expect(entry.stages[0].failed).toBe(1);
+  });
+
+  it('a pre-warm exit ends its stage with the reason and fails the run', () => {
+    const entry = core.newEntry('a', 'region', T0);
+    core.openStage(entry, 'plan', T0);
+    core.exitEntry(entry, 'plan', 'blob-failed', T1, 'region-basemap-tiles 500');
+    expect(entry.outcome).toBe('failed');
+    expect(entry.stages[0]).toMatchObject({ reason: 'blob-failed: region-basemap-tiles 500', endedAt: T1 });
+    expect(core.failedStage(entry).stage).toBe('plan');
+  });
+});
+
+describe('five runs kept per area', () => {
+  it('trims the oldest beyond five', () => {
+    const entries = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, areaId: 'a' }));
+    expect(core.trimIds(entries)).toEqual([2, 1]);
+    expect(core.trimIds(entries.slice(0, 5))).toEqual([]);
+  });
+
+  it('groups each area newest first, so a pre-warm exit is the latest run', () => {
+    const ok = { id: 1, areaId: 'a', outcome: 'ok' };
+    const exit = { id: 2, areaId: 'a', outcome: 'failed' };
+    const other = { id: 3, areaId: 'b', outcome: 'ok' };
+    const byArea = core.runsByArea([ok, other, exit]);
+    expect(byArea.a.map((e) => e.id)).toEqual([2, 1]);
+    expect(byArea.b.map((e) => e.id)).toEqual([3]);
+  });
+});
+
+describe('readEntry', () => {
+  it('reads a running entry from before this page as stopped', () => {
+    const entry = core.newEntry('a', 'region', T0);
+    expect(core.readEntry(entry, T2).outcome).toBe('stopped');
+    expect(entry.outcome).toBe('running');
+  });
+
+  it('leaves this page’s running entry and every ended one alone', () => {
+    const running = core.newEntry('a', 'region', T2);
+    expect(core.readEntry(running, T1).outcome).toBe('running');
+    const ended = core.endEntry(core.newEntry('a', 'region', T0), 'ok', T1);
+    expect(core.readEntry(ended, T2).outcome).toBe('ok');
+  });
+});
+
+describe('failureKind', () => {
+  it.each([
+    ['a TypeError', { why: core.whyOf(new TypeError('Failed to fetch')) }, 'connection'],
+    ['a timeout', { why: core.whyOf(Object.assign(new Error('t'), { name: 'TimeoutError' })) }, 'connection'],
+    ['an abort', { why: core.whyOf(Object.assign(new Error('a'), { name: 'AbortError' })) }, 'connection'],
+    ['no response', { status: null, why: 'other', detail: 'status' }, 'connection'],
+    ['500', { status: 500, why: 'other' }, 'server'],
+    ['503', { status: 503, why: 'other' }, 'server'],
+    ['429', { status: 429, why: 'other' }, 'server'],
+    ['403', { status: 403, why: 'other' }, 'not-found'],
+    ['404', { status: 404, why: 'other' }, 'not-found'],
+    ['410', { status: 410, why: 'other' }, 'not-found'],
+    ['quota', { status: 200, why: 'quota', detail: 'write' }, 'storage'],
+    ['a parse failure', { status: 200, why: 'parse' }, 'other'],
+    ['an unknown status', { status: 418, why: 'other' }, 'other'],
+    ['nothing at all', {}, 'other'],
+  ])('%s is %s', (_label, failure, kind) => {
+    expect(core.failureKind(failure)).toBe(kind);
+  });
+
+  it('names a QuotaExceededError as quota', () => {
+    expect(core.whyOf(Object.assign(new Error('full'), { name: 'QuotaExceededError' }))).toBe('quota');
+  });
+});
+
+describe('paths, never URLs', () => {
+  it('drops the query string and fragment of every stored, copied and sent URL', () => {
+    const entry = core.newEntry('a', 'region', T0, 'A');
+    core.addFailure(entry, 'content-plan', { url: '/api/area-tours/?bbox=1,2&trip_share=tok#x', status: 404 }, T0);
+    core.closeStage(
+      entry,
+      'warm',
+      { failures: [{ url: 'https://h.test/tile/1/2/3.pbf?key=secret', status: 500 }] },
+      T1,
+    );
+    core.endEntry(entry, 'failed', T1);
+    const stored = JSON.stringify(entry);
+    const copied = core.entryLines(entry).join('\n');
+    const sent = JSON.stringify(core.telemetryProperties(entry));
+    for (const text of [stored, copied, sent]) {
+      expect(text).not.toContain('?');
+      expect(text).not.toContain('secret');
+      expect(text).not.toContain('tok');
+    }
+    expect(copied).toContain('/api/area-tours/');
+    expect(copied).toContain('/tile/1/2/3.pbf');
+  });
+});
+
+describe('every failure is kept', () => {
+  it('keeps all 120 of a warm stage’s failures', () => {
+    const failures = Array.from({ length: 120 }, (_, i) => ({ url: `/t/${i}.pbf`, status: 404 }));
+    const entry = core.newEntry('a', 'region', T0);
+    core.closeStage(entry, 'warm', { planned: 200, ok: 80, failed: 120, failures }, T1);
+    expect(entry.failures).toHaveLength(120);
+    expect(entry.stages[0].failures).toHaveLength(120);
+    expect(core.entryLines(entry).filter((line) => line.includes('/t/'))).toHaveLength(120);
+  });
+});
+
+describe('telemetryProperties', () => {
+  it('carries the stage, reason, counts and at most five failures as paths', () => {
+    const failures = Array.from({ length: 9 }, (_, i) => ({ url: `/t/${i}.pbf?x=1`, status: 404 }));
+    const entry = core.newEntry('a', 'sync', T0);
+    core.closeStage(entry, 'plan', { planned: 1, ok: 1 }, T0);
+    core.closeStage(entry, 'warm', { planned: 10, ok: 1, failed: 9, failures }, T1);
+    core.endEntry(entry, 'failed', T1);
+    const props = core.telemetryProperties(entry);
+    expect(props).toMatchObject({
+      run_kind: 'sync',
+      outcome: 'failed',
+      stage: 'warm',
+      kind: 'not-found',
+      planned: 11,
+      ok: 2,
+      failed: 9,
+    });
+    expect(props.failures).toHaveLength(5);
+    expect(props.failures[0]).toEqual({ path: '/t/0.pbf', status: 404, kind: 'not-found' });
+  });
+
+  it('names a stopped run’s kind as stopped', () => {
+    const entry = core.readEntry(core.newEntry('a', 'region', T0), T2);
+    expect(core.telemetryProperties(entry)).toMatchObject({ outcome: 'stopped', kind: 'stopped' });
+  });
+});

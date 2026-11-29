@@ -317,6 +317,10 @@ interface Window {
   pwaBasemapDownloadCore: any;
   /** static/js/offline_audit_core.js — the offline-content report model. */
   pwaOfflineAuditCore: any;
+  /** static/js/download_run_log_core.js — one download's log: its shape and rules (SNOW-1582). */
+  pwaDownloadRunLogCore: any;
+  /** static/js/download_run_log.js — each download's log, held and written to IndexedDB (SNOW-1582). */
+  pwaDownloadRunLog: any;
   /** SNOW-1308: static/js/offline_journey_core.js — one /offline/ panel per downloaded area: stages and verdict. */
   pwaOfflineJourneyCore: any;
   /** static/js/zoom_control_core.js — the zoom scale, ticks and bounds. */

@@ -230,6 +230,12 @@ it gains is somewhere to send a reader who does have a connection.
     {# here takes content for the same forward days the map's download does #}
     {# — today to the last published day. Pure, and reads no storage.       #}
     <script src="{% static 'js/calendar_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
+    {# SNOW-1582: each download's own log. The audit reads the store itself, #}
+    {# and asks this core only what a run says (a closed page's running one  #}
+    {# reads as stopped); the module marks those stopped and reports them    #}
+    {# once, and gives the journey's "Last download" block its Copy.          #}
+    <script src="{% static 'js/download_run_log_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
+    <script src="{% static 'js/download_run_log.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/offline_audit_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/offline_audit.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     {# SNOW-1308: the per-area panels. The removal module is the one the    #}
