@@ -18,7 +18,6 @@ Django client.
 from __future__ import annotations
 
 import re
-
 from typing import Any
 
 import pytest
@@ -531,7 +530,11 @@ class TestTheDebugPage:
         for html in pages:
             assert f'href="{offline}"' not in html
         map_html = Client().get(reverse("public:map")).content.decode()
-        links = [tag for tag in re.findall(r"<a\b[^>]*>", map_html) if f'href="{offline}"' in tag]
+        links = [
+            tag
+            for tag in re.findall(r"<a\b[^>]*>", map_html)
+            if f'href="{offline}"' in tag
+        ]
         assert len(links) == 2
         assert "data-toast-link" in links[0]
         assert "data-row-log-link" in links[1]

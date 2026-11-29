@@ -101,7 +101,10 @@ class TestOfflinePage:
         html = client.get(reverse("public:offline_page")).content.decode()
 
         assert '<span data-string="log-title">Last download</span>' in html
-        assert '<span data-string="log-kind-not-found">Not found on the server</span>' in html
+        assert (
+            '<span data-string="log-kind-not-found">Not found on the server</span>'
+            in html
+        )
         assert 'id="offline-journey-log-template"' in html
 
     def test_the_page_loads_the_run_log_before_the_audit(self, client: Client) -> None:

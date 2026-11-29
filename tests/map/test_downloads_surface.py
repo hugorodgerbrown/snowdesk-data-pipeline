@@ -697,4 +697,3 @@ class TestAFailedDownloadSaysSo:
         assert '<span data-string="row-failed">Download failed</span>' in html
         assert '<span data-string="row-view-log">View log</span>' in html
         assert 'data-string="kind-incomplete"' not in html
-
