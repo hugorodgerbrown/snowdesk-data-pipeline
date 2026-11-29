@@ -43,6 +43,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.test import Client, RequestFactory
 from django.urls import reverse
 
+from apps.design_system._component_fixtures import DOWNLOADS_INVENTORY_VARIANTS
 from apps.map.views import _downloads_context
 from tests.factories import UserFactory
 
@@ -592,6 +593,35 @@ class TestDownloadsSheetShowsWhatAnAreaHolds:
 
         assert "map-downloads-step-notice-template" not in html
         assert "data-row-step-notice" not in html
+
+    def test_the_component_library_shows_what_the_sheet_paints(
+        self, client: Client
+    ) -> None:
+        """The library's inventory uses the sheet's own words.
+
+        Each status is one the sheet renders, a missing part says only
+        "Missing", and every variant has the region boundaries row.
+        """
+        strings = self._strings(self._page(client))
+        words = dict(
+            re.findall(
+                r'<span data-string="(inventory-[a-z-]+)">([^<]*)</span>', strings
+            )
+        )
+        statuses = {words[key] for key in words if key.startswith("inventory-status-")}
+        labels = {words[key] for key in words}
+
+        for variant in DOWNLOADS_INVENTORY_VARIANTS:
+            items = variant["context"]["items"]
+            assert "Region boundaries" in [item["label"] for item in items]
+            for item in items:
+                assert item["status"] in statuses, item
+                assert item["label"] in labels, item
+                if item["status"] == words["inventory-status-missing"]:
+                    assert item["value"] == words["inventory-missing"], item
+                    assert item["dot"] in ("bg-sync-partial", "bg-sync-blocked"), item
+                else:
+                    assert item["dot"] == "bg-sync-ok", item
 
     def test_the_row_menu_says_sync_now_not_retry(self, client: Client) -> None:
         """A region a failed download left behind is synced, like any row."""
