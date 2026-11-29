@@ -47,16 +47,16 @@
  *   guidePill(sac)      — a saved copy's "SAC guide ↗" pill for its title
  *                         (SNOW-1354), or null
  *   setSuppressed(reason, active)
- *                       — SNOW-1421: Conditions mode holds both parts off
- *                         the map (map_mode.js); never writes a switch
+ *                       — SNOW-1421: a mode hold of both parts off the
+ *                         map (map_mode.js); never writes a switch
  *
- * THE MODE (SNOW-1421). The tours and summits are Terrain's own layers, so
- * Conditions holds them off the map. Each part's visibility asks
+ * THE MODE (SNOW-1421, SNOW-1586). Each part's visibility asks
  * window.pwaMapModeState (map.js, which knows the boot mode before this
- * file runs), so the first install on a Conditions boot is already hidden
- * however the stored switches stand; the hook covers later changes. A tour
- * opened in the route panel is drawn by the panel's own layers, so it still
- * shows in Conditions.
+ * file runs), so a first install is held whenever the mode holds the
+ * parts; the hook covers later changes. Since SNOW-1586 nothing holds
+ * them: the map is always the terrain, so the tours draw as their switch
+ * says with Conditions on or off, and finding a tour or a summit no longer
+ * switches anything.
  */
 
 // @ts-check
@@ -814,7 +814,6 @@
   function openSummit(summit) {
     const map = getMap();
     if (!summit || !summit.key || !map) return;
-    toTerrain();
     if (navigator.onLine === false) {
       state.summitPending = null;
       window.MapSheet.toast(STRINGS['tours-offline']);
@@ -831,21 +830,11 @@
   }
 
   /**
-   * Move the map to Terrain, where the tours draw (SNOW-1421). Finding a
-   * tour is a planning task, and in Conditions the mode holds the tours,
-   * so a hint to tap one would point at nothing. A no-op off the
-   * map_modes flag, where window.pwaMapMode is not defined.
-   *
-   * @returns {void}
+   * "Find a route": the routes panel closes, the tours come on, the hint
+   * shows. SNOW-1586: the Conditions switch is left as it is, since the
+   * tours draw either way.
    */
-  function toTerrain() {
-    const mode = window.pwaMapMode;
-    if (mode && !mode.isTerrain()) mode.set('terrain');
-  }
-
-  /** "Find a route": the map goes to Terrain, the routes panel closes, the tours come on, the hint shows. */
   function find() {
-    toTerrain();
     window.pwaMapOverlays?.closeAll();
     window.pwaSkiRoutes?.show();
     showHint(true);

@@ -385,7 +385,7 @@ describe('offline, from what a download saved (SNOW-1417)', () => {
   });
 });
 
-describe('a map in Conditions, which holds the tours (SNOW-1421)', () => {
+describe('a mode that holds the tours (SNOW-1421)', () => {
   afterEach(() => {
     delete window.pwaMapModeState;
   });
@@ -412,31 +412,25 @@ describe('a map in Conditions, which holds the tours (SNOW-1421)', () => {
   });
 });
 
-describe('finding a tour from Conditions (SNOW-1421)', () => {
+describe('finding a tour with Conditions on (SNOW-1586)', () => {
   afterEach(() => {
     delete window.pwaMapMode;
   });
 
-  /** A pwaMapMode stub in the given mode, recording `set`. */
-  const modeStub = (terrain) => ({ isTerrain: () => terrain, set: vi.fn() });
+  /** A pwaMapMode stub with Conditions on, recording `set`. */
+  const modeStub = () => ({ isTerrain: () => false, set: vi.fn() });
 
-  it('moves the map to Terrain on "Find a route"', async () => {
-    window.pwaMapMode = modeStub(false);
+  it('switches nothing on "Find a route", and shows the tours', async () => {
+    window.pwaMapMode = modeStub();
     await boot(lands);
     document.body.insertAdjacentHTML('beforeend', '<button data-ski-tour-find>Find a route</button>');
     document.querySelector('[data-ski-tour-find]').click();
-    expect(window.pwaMapMode.set).toHaveBeenCalledWith('terrain');
+    expect(window.pwaMapMode.set).not.toHaveBeenCalled();
+    expect(window.pwaSkiRoutes.isShown()).toBe(true);
   });
 
-  it('moves the map to Terrain on a summit pick', async () => {
-    window.pwaMapMode = modeStub(false);
-    await boot(lands);
-    window.pwaSkiTours.openSummit(SUMMIT);
-    expect(window.pwaMapMode.set).toHaveBeenCalledWith('terrain');
-  });
-
-  it('leaves a map already in Terrain alone', async () => {
-    window.pwaMapMode = modeStub(true);
+  it('switches nothing on a summit pick', async () => {
+    window.pwaMapMode = modeStub();
     await boot(lands);
     window.pwaSkiTours.openSummit(SUMMIT);
     expect(window.pwaMapMode.set).not.toHaveBeenCalled();
