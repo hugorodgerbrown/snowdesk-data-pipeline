@@ -249,7 +249,9 @@ class NetworkRecorder:
     def close_tunnel(self, left: socket.socket) -> None:
         """Forget the tunnel whose client end is ``left``."""
         with self._lock:
-            self._tunnels = [tunnel for tunnel in self._tunnels if tunnel[1] is not left]
+            self._tunnels = [
+                tunnel for tunnel in self._tunnels if tunnel[1] is not left
+            ]
 
     def mark(self) -> int:
         """Return the current length of the log, as a watermark.

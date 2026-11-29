@@ -509,7 +509,9 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
 
     def test_the_row_progress_template_renders(self, client: Client) -> None:
         """Every hook the manager fills, on design tokens."""
-        progress = self._template(self._page(client), "map-downloads-row-progress-template")
+        progress = self._template(
+            self._page(client), "map-downloads-row-progress-template"
+        )
 
         for hook in (
             "data-row-progress",
@@ -540,9 +542,9 @@ class TestDownloadsSheetShowsWhatAnAreaHolds:
 
     def _strings(self, html: str) -> str:
         """The inner markup of the sheet's strings template."""
-        return html.split('<template id="map-downloads-strings-template">', 1)[
-            1
-        ].split("</template>", 1)[0]
+        return html.split('<template id="map-downloads-strings-template">', 1)[1].split(
+            "</template>", 1
+        )[0]
 
     def test_the_new_words_render(self, client: Client) -> None:
         """Sync now, Missing and the boundaries row."""

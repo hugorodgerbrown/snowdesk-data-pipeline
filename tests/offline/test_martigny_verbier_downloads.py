@@ -461,7 +461,8 @@ def _mends_with_no_tap(surface: OfflineMapPage, region_id: str) -> dict[str, Any
         arg=region_id,
         timeout=240_000,
     )
-    return page.evaluate(_REGION_RECORD_JS, region_id)
+    record: dict[str, Any] = page.evaluate(_REGION_RECORD_JS, region_id)
+    return record
 
 
 def test_a_tour_that_503s_leaves_the_area_amber_and_it_mends_itself(
@@ -569,8 +570,7 @@ def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
     row.wait_for(state="visible", timeout=20_000)
     _assert_failed_row(row, area_id)
     assert (
-        row.locator("[data-row-status]").get_attribute("data-area-verdict")
-        == "refresh"
+        row.locator("[data-row-status]").get_attribute("data-area-verdict") == "refresh"
     )
 
     # A reconnect does not retry it: the server said it does not exist.
