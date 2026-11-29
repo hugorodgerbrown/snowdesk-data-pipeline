@@ -120,6 +120,8 @@ _SW_CONTROL_TIMEOUT_MS = 20_000
 # first, and this quiet spell counts as drained.
 _UPDATE_DRAIN_TIMEOUT_S = 180.0
 _UPDATE_QUIET_S = 1.5
+# How long teardown waits for the page's in-flight work (`settle_before_close`).
+_TEARDOWN_DRAIN_TIMEOUT_S = 30.0
 # A request open this long is named in a failure message.
 _SLOW_REQUEST_S = 5.0
 
@@ -362,18 +364,23 @@ class OfflineMapPage:
                 raise TimeoutError(f"Waited {timeout:.0f}ms for: {expression[:120]}")
             self.page.wait_for_timeout(polling)
 
-    def wait_for_requests_to_drain(self) -> None:
+    def wait_for_requests_to_drain(
+        self, timeout_s: float = _UPDATE_DRAIN_TIMEOUT_S
+    ) -> None:
         """Wait until the page has had nothing open for ``_UPDATE_QUIET_S``.
 
         Nothing open means no page request and no warm-cache run the
         worker has yet to answer.
 
+        Args:
+            timeout_s: Seconds to wait before failing.
+
         Raises:
             AssertionError: The page still had requests open after
-                ``_UPDATE_DRAIN_TIMEOUT_S``; the message names them.
+                ``timeout_s``; the message names them.
 
         """
-        deadline = time.monotonic() + _UPDATE_DRAIN_TIMEOUT_S
+        deadline = time.monotonic() + timeout_s
         quiet_since: float | None = None
         while time.monotonic() < deadline:
             if self.in_flight or self._open_warms():
@@ -387,9 +394,44 @@ class OfflineMapPage:
         raise AssertionError(
             f"The page still had {len(self.in_flight)} request(s) and "
             f"{self._open_warms()} warm-cache run(s) open after "
-            f"{_UPDATE_DRAIN_TIMEOUT_S:.0f}s, so the old worker could not hand "
+            f"{timeout_s:.0f}s, so the old worker could not hand "
             "over:\n  " + "\n  ".join(open_requests[:10])
         )
+
+    def settle_before_close(self) -> None:
+        """Let the page finish the work it has in flight, before teardown closes it.
+
+        A test ends the moment its last assertion holds, and the page may
+        still be busy: MapLibre fetching the glyphs a repaint needs, the area
+        list re-read after a sync's stamp (``pwaBasemapAreas.downloadedAreas``,
+        which walks Cache Storage before it fetches the account's areas), or
+        the refreshes teardown's own ``switch_offline_mode(False)`` sets off.
+        Closing the context cuts that work, and WebKit logs each cut fetch
+        and cache read as a console error, which Playwright reports as a page
+        error. So the page is drained first: the network, the map, one more
+        area read run to its end (it queues behind any in flight, on the same
+        IndexedDB and Cache Storage), and the network again.
+
+        This does not weaken the ``page_errors`` guard. Every error the page
+        raises, before or during this wait, is still recorded and still
+        fails the test; the wait only stops the close from manufacturing
+        errors of its own out of work it interrupted.
+
+        Only on a network in ``pass`` mode: under ``reject`` or ``blackhole``
+        nothing in flight can finish, which is what those tests are about.
+        """
+        if self.network.current_mode() != "pass":
+            return
+        self.wait_for_requests_to_drain(timeout_s=_TEARDOWN_DRAIN_TIMEOUT_S)
+        if self.page.evaluate("() => !!window.snowdeskMap"):
+            self.wait_for_map_idle(timeout=int(_TEARDOWN_DRAIN_TIMEOUT_S * 1000))
+        self.page.evaluate(
+            """async () => {
+                const read = window.pwaBasemapDownloads?.areas?.();
+                if (read) await Promise.race([read, new Promise((r) => setTimeout(r, 10000))]);
+            }"""
+        )
+        self.wait_for_requests_to_drain(timeout_s=_TEARDOWN_DRAIN_TIMEOUT_S)
 
     def _open_warms(self) -> int:
         """Return how many warm-cache runs the worker has not yet answered."""
@@ -1281,6 +1323,13 @@ def offline_map_page(
             surface.switch_offline_mode(False)
         except Exception:  # pragma: no cover - teardown is best-effort
             logger.debug("could not restore online mode during teardown")
+        # And let what the page has in flight finish, so the close does not
+        # cut it (see `settle_before_close`). After the switch, which can
+        # itself set refreshes off.
+        try:
+            surface.settle_before_close()
+        except Exception:  # pragma: no cover - teardown is best-effort
+            logger.debug("the page was still busy when teardown closed it")
         context.close()
     assert page_errors == [], (
         "JavaScript errors were raised during the test. An offline render "
