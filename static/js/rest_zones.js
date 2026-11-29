@@ -417,7 +417,7 @@
    * so the map's hover pointer can ask it on every frame (SNOW-1585).
    *
    * @param {{x: number, y: number}} point
-   * @returns {?Object} The zone's feature.
+   * @returns {?{properties: Object}} The zone's feature.
    */
   function zoneAt(point) {
     const map = getMap();
