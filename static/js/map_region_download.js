@@ -1976,6 +1976,20 @@
     const core = self.pwaBasemapDownloadCore;
     const areaId = core ? core.areaIdForRegion(data.regionId) : '';
     const record = await _storedRegionRecord(data.regionId);
+    // SNOW-1582: a refresh is a `sync` in the area's log, and its entry
+    // begins BEFORE the content plan is asked for, so a plan request that
+    // fails (`fetchAreaJson`, the tours) lands on this run rather than on
+    // none. The repair below joins it; this function ends it.
+    const runLog = record && areaId ? self.pwaDownloadRunLog || null : null;
+    const ownsLog =
+      !!runLog && runLog.begin(areaId, 'sync', { name: regionName(data.regionId) || data.regionId });
+    /** @param {'ok'|'failed'} outcome */
+    const endLog = (outcome) => {
+      if (runLog && ownsLog) return runLog.end(areaId, outcome);
+      if (runLog) runLog.leave(areaId);
+      return Promise.resolve();
+    };
+    if (runLog) runLog.open(areaId, 'content-plan');
     // The record is where the boundary comes from — a region stores `z`,
     // not a bbox (SNOW-583) — so without one there is nothing to resolve
     // the content against. Settle on whatever the probe says instead of
@@ -1984,10 +1998,21 @@
     // SNOW-932: the pair, not a bare list — `short` says the plan itself
     // was assembled against an incomplete country set, so a refresh that
     // fetches every url it was given still has not made this area whole.
-    const content = record
-      ? await assembleAreaContentURLs(record)
-      : { urls: [], short: false };
+    let content;
+    try {
+      content = record ? await assembleAreaContentURLs(record) : { urls: [], short: false };
+    } catch (err) {
+      await endLog('failed');
+      throw err;
+    }
     const urls = content.urls;
+    if (runLog) {
+      await runLog.stage(areaId, 'content-plan', {
+        planned: urls.length,
+        ok: urls.length,
+        reason: content.short ? 'short' : null,
+      });
+    }
     if (urls.length === 0) {
       // SNOW-932 review: a WHOLE plan that resolves to no urls is a
       // complete answer about this boundary, not a failed refresh, so it
@@ -2007,10 +2032,38 @@
       // tiles off the probe and paint 'done' over a shortfall that is
       // still there — the exact repaint SNOW-932 closed.
       await _stampRegionContent(data.regionId, !content.short, content.items);
+      await endLog(content.short ? 'failed' : 'ok');
       _endRun(data);
       await renderControl();
       return;
     }
+    let logEnded = false;
+    /** @param {'ok'|'failed'} outcome */
+    const endOnce = (outcome) => {
+      if (logEnded) return Promise.resolve();
+      logEnded = true;
+      return endLog(outcome);
+    };
+    try {
+      await _dispatchRefresh(data, areaId, urls, content, endOnce);
+    } catch (err) {
+      await endOnce('failed');
+      throw err;
+    }
+  }
+
+  /**
+   * SNOW-1582: the repair half of `handleRefresh`, split out so the
+   * refresh's log can be ended once whichever way the run goes.
+   *
+   * @param {Object} data The focused region's control data.
+   * @param {string} areaId
+   * @param {string[]} urls
+   * @param {{short?: boolean, items?: Object}} content
+   * @param {function('ok'|'failed'): Promise<void>} endLog
+   * @returns {Promise<void>}
+   */
+  async function _dispatchRefresh(data, areaId, urls, content, endLog) {
     await repairPinnedDownload({
       areaId: areaId,
       urls: urls,
@@ -2020,7 +2073,9 @@
         // in it landed. The tally cannot see it — `downloadSucceeded`
         // asks about the list it was handed, and that list is the thing
         // that was wrong.
-        if (runCore && runCore.downloadSucceeded(result) && !content.short) {
+        const refreshed = !!(runCore && runCore.downloadSucceeded(result) && !content.short);
+        await endLog(refreshed ? 'ok' : 'failed');
+        if (refreshed) {
           await _stampRegionContent(data.regionId, true, content.items);
           // End the run before re-rendering, exactly as `handleRepair`
           // does and for the same reason — see its comment.

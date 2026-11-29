@@ -36,7 +36,7 @@
  * vector's — bbox 7.0,46.0 → 7.2,46.2 at the micro band.
  */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/i18n_strings.js';
 import { loadMapBundle } from './_load_map_bundle.js';
@@ -734,6 +734,98 @@ describe('a downloaded area refreshes rather than re-downloads', () => {
       mapEl.dataset.skiSummitsUrl = '/api/ski-summits.json';
       await waitFor(() => btn.dataset.downloadState !== 'busy');
     }
+  });
+});
+
+describe("a refresh's log hears its plan's failures (SNOW-1582)", () => {
+  // A recording stand-in for download_run_log.js, read at call time. The
+  // real log's attribution rules are covered in test_download_run_log.js;
+  // what this holds is the ORDER: the refresh's entry begins before the
+  // content plan is asked for, so a plan request that fails lands on it.
+  let events;
+  const AREA_ID = `region-${REGION_ID}`;
+
+  beforeEach(() => {
+    events = [];
+    const active = new Set();
+    self.pwaDownloadRunLog = {
+      begin: (areaId, kind) => {
+        const owns = !active.has(areaId);
+        active.add(areaId);
+        events.push(['begin', areaId, kind, owns]);
+        return owns;
+      },
+      open: (areaId, stage) => events.push(['open', areaId, stage]),
+      stage: async (areaId, stage, fields) => {
+        events.push(['stage', areaId, stage, fields]);
+      },
+      fetchFailed: (stage, url, info) => events.push(['fetchFailed', stage, url, info]),
+      exit: async (areaId, stage, reason) => {
+        active.delete(areaId);
+        events.push(['exit', areaId, stage, reason]);
+      },
+      end: async (areaId, outcome) => {
+        active.delete(areaId);
+        events.push(['end', areaId, outcome]);
+      },
+      leave: (areaId) => events.push(['leave', areaId]),
+    };
+  });
+
+  afterEach(() => {
+    delete self.pwaDownloadRunLog;
+    areaContentAnswer = () => AREA_CONTENT;
+    areaItemsAnswer = () => AREA_ITEMS;
+  });
+
+  const at = (name) => events.findIndex((event) => event[0] === name);
+
+  async function tapAndEnd() {
+    const btn = document.getElementById('map-download-control');
+    await waitFor(() => ['done', 'partial'].includes(btn.dataset.downloadState));
+    btn.click();
+    await waitFor(() => at('end') !== -1);
+    await waitFor(() => btn.dataset.downloadState !== 'busy');
+    return events;
+  }
+
+  it('begins a sync entry before the plan, and logs an area-items 500 on it', async () => {
+    areaItemsAnswer = () => null;
+    await tapAndEnd();
+    expect(events[at('begin')]).toEqual(['begin', AREA_ID, 'sync', true]);
+    const failed = events[at('fetchFailed')];
+    expect(failed[1]).toBe('content-plan');
+    expect(failed[2]).toContain('/api/area-items/');
+    expect(failed[3]).toMatchObject({ status: 500 });
+    expect(at('begin')).toBeLessThan(at('fetchFailed'));
+    expect(at('fetchFailed')).toBeLessThan(at('end'));
+    expect(events[at('end')]).toEqual(['end', AREA_ID, 'failed']);
+    // The repair joined the refresh's entry rather than starting its own.
+    expect(events.filter((event) => event[0] === 'begin').map((event) => event[3])).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it('logs the failed plan of a refresh that has nothing left to fetch', async () => {
+    areaContentAnswer = () => null;
+    areaItemsAnswer = () => ({ trips: [], pins: [] });
+    await tapAndEnd();
+    const failed = events[at('fetchFailed')];
+    expect(failed[1]).toBe('content-plan');
+    expect(failed[2]).toContain('/api/area-content/');
+    const plan = events.find((event) => event[0] === 'stage' && event[2] === 'content-plan');
+    expect(plan[3]).toMatchObject({ planned: 0, reason: 'short' });
+    expect(events[at('end')]).toEqual(['end', AREA_ID, 'failed']);
+  });
+
+  it('ends a refresh that lands as ok, with its content-plan stage', async () => {
+    await tapAndEnd();
+    expect(at('fetchFailed')).toBe(-1);
+    const plan = events.find((event) => event[0] === 'stage' && event[2] === 'content-plan');
+    expect(plan[3].planned).toBeGreaterThan(0);
+    expect(plan[3].reason).toBeNull();
+    expect(events[at('end')]).toEqual(['end', AREA_ID, 'ok']);
   });
 });
 
