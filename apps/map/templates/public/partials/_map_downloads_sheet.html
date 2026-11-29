@@ -238,64 +238,34 @@ the row's own label, so map.html loads that module once for both.
         <button type="button" data-row-step-remedy class="hover-affordance shrink-0 font-medium underline"></button>
     </span>
 </template>
-{# Hugo, 12 Nov 2026: the meta line of a download that did not finish.   #}
-{# "Incomplete" stands out as the exception — amber — and opens the same  #}
-{# native popover the EAWS glossary terms use (.glossary-term/-def), with #}
-{# what happened and what to do. buildRow fills the kind and the body and #}
-{# gives each clone its own popover id.                                   #}
-<template id="map-downloads-incomplete-template">
-    <span data-incomplete-kind></span> ·
-    <span class="text-status-warning-text"><button
-            type="button"
-            popovertarget=""
-            aria-haspopup="dialog"
-            class="glossary-term font-medium"
-            data-incomplete-term
-            data-testid="downloads-row-incomplete"
-        >
-            {% trans "Incomplete" %}
-        </button></span>
-    <span popover class="glossary-def" data-incomplete-def>
-        <strong class="block font-semibold text-text-1" data-incomplete-title></strong>
-        <span data-incomplete-body></span>
-    </span>
+{# SNOW-1582: the meta line of a download that did not finish, or that  #}
+{# is missing what it needs to draw: "Download failed · View log". The   #}
+{# words amber, as 12 Nov 2026's "Incomplete" was; the link a plain one  #}
+{# to the area's own log on /offline/ — buildRow adds #area-<id>. It     #}
+{# replaced "Incomplete" and the popover that word opened.               #}
+<template id="map-downloads-failed-template">
+    <span
+        class="font-medium text-status-warning-text"
+        data-row-failed
+        data-testid="downloads-row-failed"
+    >{% trans "Download failed" %}</span>
+    ·
+    <a
+        href="{% url 'public:offline_page' %}"
+        class="underline underline-offset-2"
+        data-row-log-link
+        data-testid="downloads-row-log-link"
+    >{% trans "View log" %}</a>
 </template>
 {# Strings the JS needs but cannot hold itself — makemessages only scans    #}
 {# templates and Python, so anything JS renders has to be handed to it      #}
 {# from here. ``%(name)s`` / ``%(size)s`` are substituted by the module.    #}
 <template id="map-downloads-strings-template">
-    {# 12 Nov 2026 (Hugo) supersedes the comment below: an orphan is now   #}
-    {# named, not shown by its bucket id, and a region orphan can be      #}
-    {# completed. See docs/offline-map.md "Incomplete/orphan rows".        #}
-    {# SNOW-612: a pinned bucket left on disk by a download that failed    #}
-    {# partway, with no record naming it. Listed so the space it is        #}
-    {# holding is visible and can be reclaimed. Its title is the bucket    #}
-    {# id itself (basemap_manage_core.js's manageRows falls back to `id`   #}
-    {# when `name` is unset — true only for an orphan); this is its ONLY   #}
-    {# subtitle, with no link — SNOW-645 review considered a "resume"      #}
-    {# affordance and dropped it: a region orphan could in principle be    #}
-    {# re-triggered from its bucket id, but a custom-area orphan has no    #}
-    {# record at all (no bbox, no band) to rebuild from, and rendering a   #}
-    {# link that silently does nothing for one of the two kinds is worse   #}
-    {# than rendering neither. Remove is the only action either kind gets. #}
-    {# SNOW-645 review: "Incomplete download" → "Incomplete" — Hugo's      #}
-    {# second mock shows the shorter form. A genuine msgid change, not a   #}
-    {# JS-side truncation, so it stays through makemessages/translation.   #}
-    <span data-string="kind-incomplete">{% trans "Incomplete" %}</span>
-    {# 12 Nov 2026 (Hugo): what the "Incomplete" popover says. A failed    #}
-    {# region can be completed; a failed custom area cannot (its box was   #}
-    {# never recorded); a recorded area missing a file is mended by Sync.  #}
-    <span data-string="incomplete-title-failed">{% trans "Download failed" %}</span>
-    <span
-        data-string="incomplete-body-region"
-    >{% trans "This area has not been fully downloaded. Choose Retry in the … menu to get the rest." %}</span>
-    <span
-        data-string="incomplete-body-custom"
-    >{% trans "This area has not been fully downloaded. Remove it and frame the area again." %}</span>
-    <span data-string="incomplete-title-missing">{% trans "Part of the map is missing" %}</span>
-    <span
-        data-string="incomplete-body-missing"
-    >{% trans "This area has not been fully downloaded. Choose Sync now in the … menu to get the rest." %}</span>
+    {# SNOW-1582: the failed row's words, for a shell whose cached sheet   #}
+    {# predates map-downloads-failed-template above. They replaced        #}
+    {# "Incomplete" and its popover's title and bodies.                   #}
+    <span data-string="row-failed">{% trans "Download failed" %}</span>
+    <span data-string="row-view-log">{% trans "View log" %}</span>
     <span data-string="complete-download-row-label">{% blocktrans %}Retry downloading %(name)s{% endblocktrans %}</span>
     {# SNOW-832: what KIND of download a row is. The two fixed REGIONS /   #}
     {# CUSTOM AREAS headings are gone — the headings name BASEMAPS now —   #}

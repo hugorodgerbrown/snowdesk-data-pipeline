@@ -336,7 +336,7 @@ function buildFixture() {
         >swisstopo winter</button>
       </li>
     </ul>
-    <div id="map-download-error-toast" class="hidden"></div>`;
+    <div id="map-download-failed-toast" class="hidden"></div>`;
 }
 
 /** Poll `predicate` until it holds or the budget runs out. */

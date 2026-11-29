@@ -332,18 +332,11 @@
     // resume affordance (considered and dropped: a custom-area orphan has
     // no record to rebuild from, and a link that silently does nothing
     // for one of the two row kinds is worse than no link for either).
-    // "Incomplete download" shortened to "Incomplete" in a later review
-    // pass, matching Hugo's second mock.
-    'kind-incomplete': 'Incomplete',
-    // 12 Nov 2026 (Hugo): what the "Incomplete" popover on the row says.
-    'incomplete-title-failed': 'Download failed',
-    'incomplete-body-region':
-      "This area has not been fully downloaded. Choose Retry in the … menu to get the rest.",
-    'incomplete-body-custom':
-      "This area has not been fully downloaded. Remove it and frame the area again.",
-    'incomplete-title-missing': 'Part of the map is missing',
-    'incomplete-body-missing':
-      "This area has not been fully downloaded. Choose Sync now in the … menu to get the rest.",
+    // SNOW-1582: "Incomplete" and its popover became "Download failed ·
+    // View log", the link opening the area's own log on /offline/. These
+    // two are the line's words where the shell's template predates it.
+    'row-failed': 'Download failed',
+    'row-view-log': 'View log',
     'complete-download-row-label': 'Retry downloading %(name)s',
     // SNOW-832: what KIND of download a row is. It used to be said by the
     // heading the row sat under (SNOW-645's REGIONS / CUSTOM AREAS); the
@@ -1797,53 +1790,37 @@
   }
 
   /**
-   * 12 Nov 2026 (Hugo): the meta line of a row that is not a usable
-   * download — "Region · Incomplete", the word amber and opening a popover
-   * that says what happened and what to do.
+   * SNOW-1582: the meta line of a row that is not a usable download —
+   * "Download failed · View log", the words amber and the link a plain
+   * one to `/offline/#area-<id>`, where the area's panel opens on the log
+   * of its last download. It replaced 12 Nov 2026's "Incomplete" and the
+   * popover that word opened, which said what to do without saying what
+   * had happened.
    *
-   * An orphan is a download that failed: a region can be completed, a
-   * custom area cannot. A recorded area that is incomplete is missing a
-   * file, which Sync now fetches. A shell cached before the template
-   * existed keeps the plain word.
+   * An orphan (a download that never finished) and a recorded area missing
+   * what it needs to draw both read this way: in both, what this device
+   * holds is not a usable download. A shell cached before the template
+   * existed keeps the plain words.
    *
    * @param {HTMLElement} subtitle The row's `[data-row-meta]`.
-   * @param {{id: string, kind: string, orphaned?: boolean,
-   *   completable?: boolean}} row
+   * @param {{id: string}} row
    * @returns {void}
    */
-  function paintIncompleteMeta(subtitle, row) {
+  function paintFailedMeta(subtitle, row) {
     const template = /** @type {HTMLTemplateElement|null} */ (
-      document.getElementById('map-downloads-incomplete-template')
+      document.getElementById('map-downloads-failed-template')
     );
     if (!template) {
-      subtitle.textContent = STRINGS['kind-incomplete'] || '';
+      subtitle.textContent = STRINGS['row-failed'] || '';
       return;
     }
     const clone = /** @type {DocumentFragment} */ (template.content.cloneNode(true));
-    const kind = clone.querySelector('[data-incomplete-kind]');
-    if (kind) kind.textContent = kindLabel(row.kind);
-    let title = 'incomplete-title-missing';
-    let body = 'incomplete-body-missing';
-    if (row.orphaned) {
-      title = 'incomplete-title-failed';
-      body = row.completable ? 'incomplete-body-region' : 'incomplete-body-custom';
+    const link = clone.querySelector('[data-row-log-link]');
+    if (link) {
+      const base = (link.getAttribute('href') || '').split('#')[0];
+      link.setAttribute('href', base + '#area-' + encodeURIComponent(row.id));
     }
-    const heading = clone.querySelector('[data-incomplete-title]');
-    if (heading) heading.textContent = STRINGS[title] || '';
-    const words = clone.querySelector('[data-incomplete-body]');
-    if (words) words.textContent = STRINGS[body] || '';
-    // One popover per row: the template's own id is empty, and two rows
-    // sharing one would open the first row's from the second.
-    const popoverId = 'downloads-incomplete-' + row.id;
-    const def = clone.querySelector('[data-incomplete-def]');
-    if (def) def.id = popoverId;
-    const term = clone.querySelector('[data-incomplete-term]');
-    if (term) term.setAttribute('popovertarget', popoverId);
     subtitle.textContent = '';
-    // The popover sits on the row, not in the meta line: that line is one
-    // truncated line in the mono face, and the popover would inherit both.
-    const item = subtitle.closest('li');
-    if (def && item) item.appendChild(def);
     subtitle.appendChild(clone);
   }
 
@@ -1969,7 +1946,7 @@
       // below — there IS a record behind it, and it names exactly what to
       // fetch.
       if (row.orphaned || row.incomplete) {
-        paintIncompleteMeta(subtitle, row);
+        paintFailedMeta(subtitle, row);
       } else if (row.onDevice === false) {
         // The kind alone. This row is under a heading that
         // already says these are not here, and it has no size (nothing of
@@ -3125,7 +3102,9 @@
 
     close();
     if (regionId && window.pwaRegionDownload) {
-      window.pwaRegionDownload.start(regionId, { terrain: terrain }).then(function (outcome) {
+      // SNOW-1582: a Retry's log calls the run 'complete'.
+      const runKind = button.hasAttribute('data-downloads-complete') ? 'complete' : undefined;
+      window.pwaRegionDownload.start(regionId, { terrain: terrain, runKind: runKind }).then(function (outcome) {
         // A refusal is silent on the roundel — it settles into whatever
         // state it settled into — so say so here rather than leaving the
         // tap unanswered.

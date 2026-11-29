@@ -284,8 +284,12 @@
       if (stage.endedAt === null) stage.endedAt = now;
     });
     // The caller's verdict, as the roundel shows it: a run whose content
-    // plan lost a request can still be a download that worked.
-    entry.outcome = String(outcome || 'failed');
+    // plan lost a request can still be a download that worked. One whose
+    // record could not be written did not: the area reads as unfinished.
+    var recordFailed = entry.stages.some(function (stage) {
+      return stage.stage === 'record' && !!stage.reason;
+    });
+    entry.outcome = outcome === 'ok' && recordFailed ? 'failed' : String(outcome || 'failed');
     entry.endedAt = now;
     return entry;
   }

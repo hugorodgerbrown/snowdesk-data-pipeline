@@ -379,7 +379,7 @@ function buildFixture() {
         >OpenFreeMap</button>
       </li>
     </ul>
-    <div id="map-download-error-toast" class="hidden"></div>`;
+    <div id="map-download-failed-toast" class="hidden"></div>`;
 }
 
 /** Point the page's `pwa-user-id` meta tag at `id` (SNOW-1142). */

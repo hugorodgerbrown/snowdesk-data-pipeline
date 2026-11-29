@@ -25,13 +25,14 @@ import '../../static/js/i18n_strings.js';
 
 const STATIC_JS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../static/js');
 
+const FAILED = 'map-download-failed-toast';
 const TOAST_IDS = [
-  'map-download-error-toast',
+  FAILED,
   'map-download-error-toast-quota',
   'map-download-error-toast-budget',
   'map-download-error-toast-quota-region',
   'map-download-error-toast-budget-region',
-  'map-download-error-toast-no-worker',
+  'map-download-error-toast-busy',
 ];
 
 /** The toast ids currently shown. */
@@ -42,7 +43,14 @@ function shown() {
 let api;
 
 beforeEach(() => {
-  document.body.innerHTML = TOAST_IDS.map((id) => `<div id="${id}" class="hidden"></div>`).join('');
+  // SNOW-1582: the failed toast as _toast.html renders it with a link —
+  // "Download failed · View log", the link's href the /offline/ base.
+  document.body.innerHTML = TOAST_IDS.map((id) =>
+    id === FAILED
+      ? `<div id="${id}" class="hidden"><span data-toast-body>Download failed</span>` +
+        `<span aria-hidden="true">·</span><a href="/offline/" data-toast-link>View log</a></div>`
+      : `<div id="${id}" class="hidden"></div>`,
+  ).join('');
   const source = ['map_state.js', 'map_basemap_downloads.js']
     .map((name) => readFileSync(path.join(STATIC_JS, name), 'utf8'))
     .join('\n;\n');
@@ -64,9 +72,46 @@ describe('revealBasemapDownloadError', () => {
     expect(shown()).toEqual([`map-download-error-toast-${reason}`]);
   });
 
-  it('falls back to the generic toast for a region run with no reason of its own', () => {
+  it('falls back to the failed toast for a region run with no reason of its own', () => {
     api.reveal(null, 'region');
-    expect(shown()).toEqual(['map-download-error-toast']);
+    expect(shown()).toEqual([FAILED]);
+  });
+});
+
+describe('"Download failed · View log" (SNOW-1582)', () => {
+  const link = () => document.getElementById(FAILED).querySelector('[data-toast-link]');
+
+  it.each([null, 'network', 'other', 'no-worker', 'offline-forced', 'blob-failed'])(
+    'shows Download failed with a View log link to the area for %s',
+    (reason) => {
+      api.reveal(reason, 'region', null, 'region-CH-4115');
+      expect(shown()).toEqual([FAILED]);
+      expect(document.getElementById(FAILED).textContent).toContain('Download failed');
+      expect(link().textContent).toBe('View log');
+      expect(link().getAttribute('href')).toBe('/offline/#area-region-CH-4115');
+    },
+  );
+
+  it('points the link at the latest failure’s area', () => {
+    api.reveal(null, undefined, null, 'custom-one');
+    api.reveal('network', undefined, null, 'custom-two');
+    expect(link().getAttribute('href')).toBe('/offline/#area-custom-two');
+  });
+
+  it('opens /offline/ itself when the area is not known', () => {
+    api.reveal(null, undefined, null, 'custom-one');
+    api.reveal(null);
+    expect(link().getAttribute('href')).toBe('/offline/');
+  });
+
+  it.each(['quota', 'budget', 'busy'])('keeps the %s toast and its own message', (reason) => {
+    api.reveal(reason, undefined, null, 'custom-one');
+    expect(shown()).toEqual([`map-download-error-toast-${reason}`]);
+  });
+
+  it('keeps the region quota toast', () => {
+    api.reveal('quota', 'region', null, 'region-CH-4115');
+    expect(shown()).toEqual(['map-download-error-toast-quota-region']);
   });
 });
 
@@ -77,28 +122,42 @@ describe('revealBasemapDownloadError carries the failed urls (SNOW-1331)', () =>
   it('writes the sample to the shown toast, and to no other', () => {
     api.reveal(null, 'region', failures);
 
-    expect(JSON.parse(carried('map-download-error-toast'))).toEqual(failures);
-    expect(TOAST_IDS.filter((id) => carried(id) !== null)).toEqual(['map-download-error-toast']);
+    expect(JSON.parse(carried(FAILED))).toEqual(failures);
+    expect(TOAST_IDS.filter((id) => carried(id) !== null)).toEqual([FAILED]);
+  });
+
+  it('writes at most five, as paths (SNOW-1582)', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      url: `https://tiles.example/7/66/${i}.pbf?key=secret`,
+      status: 404,
+      why: 'other',
+      detail: 'status',
+    }));
+    api.reveal(null, 'region', many);
+
+    const sample = JSON.parse(carried(FAILED));
+    expect(sample).toHaveLength(5);
+    expect(JSON.stringify(sample)).not.toContain('secret');
   });
 
   it('clears an earlier sample when a later failure carries none', () => {
     api.reveal(null, 'region', failures);
     api.reveal(null, 'region');
 
-    expect(carried('map-download-error-toast')).toBeNull();
+    expect(carried(FAILED)).toBeNull();
   });
 
   it('drops the sample when a new attempt clears the toasts', () => {
     api.reveal(null, 'region', failures);
     api.clear();
 
-    expect(carried('map-download-error-toast')).toBeNull();
+    expect(carried(FAILED)).toBeNull();
   });
 
   it('writes nothing for an empty sample', () => {
     api.reveal(null, undefined, []);
 
-    expect(carried('map-download-error-toast')).toBeNull();
+    expect(carried(FAILED)).toBeNull();
   });
 });
 

@@ -1448,6 +1448,8 @@
             result ? result.reason : null,
             undefined,
             result ? result.failures : null,
+            // SNOW-1582: the area whose log View log opens.
+            areaId,
           );
         }
         // SNOW-505/522: the warm-cache run has just warmed the shell +
@@ -1780,6 +1782,8 @@
                 result ? result.reason : null,
                 undefined,
                 result ? result.failures : null,
+                // SNOW-1582: the area whose log View log opens.
+                areaId,
               );
             }
           }

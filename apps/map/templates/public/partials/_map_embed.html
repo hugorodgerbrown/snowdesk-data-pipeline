@@ -2569,23 +2569,23 @@ Optional context:
 {% include "includes/_toast.html" with id="map-download-error-toast-quota-region" kind="error" body=basemap_download_quota_region_body dismissible=True %}
 {% trans "This region is larger than your download budget. Raise the budget in Manage downloads, then try again." as basemap_download_budget_region_body %}
 {% include "includes/_toast.html" with id="map-download-error-toast-budget-region" kind="error" body=basemap_download_budget_region_body dismissible=True %}
-{# SNOW-605: no service worker is controlling the page, so the download had #}
-{# nowhere to go and no request was ever made. A shift-reload leaves the    #}
-{# document uncontrolled for its whole life (Chrome does this on purpose),  #}
-{# and an SW update leaves it uncontrolled for its activation window. The   #}
-{# generic toast below is actively wrong here — it blames the connection    #}
-{# for a failure that never touched the network — and its "try again"       #}
-{# cannot work, because a retry on the same document hits the same missing  #}
-{# controller. Reloading is the only remedy, so the copy says so. #}
-{% trans "Offline maps aren't active on this page yet. Reload the page, then try the download again." as basemap_download_no_worker_body %}
-{% include "includes/_toast.html" with id="map-download-error-toast-no-worker" kind="error" body=basemap_download_no_worker_body dismissible=True %}
 {# SNOW-1136 review: one download at a time across every entry point —   #}
 {# the region roundel, framing, a drop zone and "Download here" share one #}
 {# progress grid and one budget plan (see `pinnedDownloadBusy`).          #}
 {% trans "Another download is still running. Try again when it finishes." as basemap_download_busy_body %}
 {% include "includes/_toast.html" with id="map-download-error-toast-busy" kind="error" body=basemap_download_busy_body dismissible=True %}
-{% trans "Download failed. Check your connection and try again." as basemap_download_failed_body %}
-{% include "includes/_toast.html" with id="map-download-error-toast" kind="error" body=basemap_download_failed_body dismissible=True %}
+{# SNOW-1582: every other failure, whatever its cause — the connection, #}
+{# a server error, an item the server no longer has, a worker that never #}
+{# answered (SNOW-605's no-worker toast folded in here), the device      #}
+{# stopping the run. The toast says only that it failed; "View log"     #}
+{# opens that download's own log on /offline/, which names each failure #}
+{# and its kind. revealBasemapDownloadError adds the area's #area-<id>.  #}
+{# Replaces "Download failed. Check your connection and try again.",    #}
+{# which blamed the connection for nearly every cause.                   #}
+{% trans "Download failed" as basemap_download_failed_body %}
+{% trans "View log" as basemap_download_view_log %}
+{% url 'public:offline_page' as offline_page_url %}
+{% include "includes/_toast.html" with id="map-download-failed-toast" kind="error" body=basemap_download_failed_body link_label=basemap_download_view_log link_href=offline_page_url dismissible=True %}
 {# SNOW-586: whole-area-eviction confirm banner — reveals when a download #}
 {# would exceed the standing budget but CAN fit by removing one or more   #}
 {# earlier downloads first (map.js's confirmBasemapEviction). Reuses the  #}

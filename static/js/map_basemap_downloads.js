@@ -963,9 +963,43 @@ function downloadPinsElevation(keys) {
  * @returns {Promise<Object>}
  */
 async function _fetchBasemapDocument(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`basemap document ${response.status}`);
-  return response.json();
+  let response;
+  try {
+    response = await fetch(url);
+  } catch (err) {
+    // SNOW-1582: the run's log names the document and why.
+    _runFetchFailed('documents', url, { error: err });
+    throw err;
+  }
+  if (!response.ok) {
+    _runFetchFailed('documents', url, { status: response.status, why: 'other', detail: 'status' });
+    throw new Error(`basemap document ${response.status}`);
+  }
+  try {
+    return await response.json();
+  } catch (err) {
+    _runFetchFailed('documents', url, { status: response.status, why: 'parse', detail: 'json' });
+    throw err;
+  }
+}
+
+/**
+ * SNOW-1582: report one failed request made outside the worker to the
+ * running download's log (`window.pwaDownloadRunLog`), where there is one.
+ * Never throws: the log never fails a download.
+ *
+ * @param {string} stage 'plan' | 'documents' | 'content-plan'.
+ * @param {string} url
+ * @param {{status?: (number|null), why?: string, detail?: string, error?: *}} info
+ * @param {string} [areaId]
+ * @returns {void}
+ */
+function _runFetchFailed(stage, url, info, areaId) {
+  try {
+    self.pwaDownloadRunLog?.fetchFailed(stage, url, info, areaId);
+  } catch (_err) {
+    // Diagnostic only.
+  }
 }
 
 /**
@@ -1694,10 +1728,28 @@ async function fetchJsonBounded(url) {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), AREA_CONTENT_FETCH_BUDGET_MS) : null;
   try {
-    const response = await fetch(url, controller ? { signal: controller.signal } : {});
-    return response && response.ok ? await response.json() : null;
-  } catch (_e) {
-    return null;
+    let response;
+    try {
+      response = await fetch(url, controller ? { signal: controller.signal } : {});
+    } catch (err) {
+      // SNOW-1582: a rejected fetch is a request the run's log names.
+      _runFetchFailed('content-plan', url, { error: err });
+      return null;
+    }
+    if (!response || !response.ok) {
+      _runFetchFailed('content-plan', url, {
+        status: response ? response.status : null,
+        why: 'other',
+        detail: 'status',
+      });
+      return null;
+    }
+    try {
+      return await response.json();
+    } catch (_err) {
+      _runFetchFailed('content-plan', url, { status: response.status, why: 'parse', detail: 'json' });
+      return null;
+    }
   } finally {
     if (timer !== null) clearTimeout(timer);
   }
@@ -1712,21 +1764,56 @@ async function fetchAreaJson(endpoint, bbox, isValid, meta) {
   // than throwing.
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   let timer = null;
+  let url;
   try {
-    const url = endpoint + '?bbox=' + encodeURIComponent(bbox.join(','));
+    url = endpoint + '?bbox=' + encodeURIComponent(bbox.join(','));
+  } catch (_err) {
+    return null;
+  }
+  try {
     if (controller) {
       timer = setTimeout(() => controller.abort(), AREA_CONTENT_FETCH_BUDGET_MS);
     }
-    const response = await fetch(url, controller ? { signal: controller.signal } : {});
-    if (!response || !response.ok) return null;
+    let response;
+    try {
+      response = await fetch(url, controller ? { signal: controller.signal } : {});
+    } catch (err) {
+      // SNOW-1582: every way this answers null is named in the run's log —
+      // a rejected fetch (no connection, or the budget's abort), a status,
+      // or a body that is not the endpoint's shape.
+      _runFetchFailed('content-plan', url, { error: err });
+      return null;
+    }
+    if (!response || !response.ok) {
+      _runFetchFailed('content-plan', url, {
+        status: response ? response.status : null,
+        why: 'other',
+        detail: 'status',
+      });
+      return null;
+    }
     if (meta) {
       // SNOW-1308: the viewer a private answer names (`attest_principal`).
       meta.principal = response.headers?.get?.('X-Snowdesk-Principal') || '';
     }
-    const data = await response.json();
-    return isValid(data) ? data : null;
-  } catch (_e) {
-    return null;
+    let data;
+    try {
+      data = await response.json();
+    } catch (_err) {
+      _runFetchFailed('content-plan', url, { status: response.status, why: 'parse', detail: 'json' });
+      return null;
+    }
+    let valid = false;
+    try {
+      valid = !!isValid(data);
+    } catch (_err) {
+      valid = false;
+    }
+    if (!valid) {
+      _runFetchFailed('content-plan', url, { status: response.status, why: 'parse', detail: 'shape' });
+      return null;
+    }
+    return data;
   } finally {
     if (timer !== null) clearTimeout(timer);
   }
@@ -2702,11 +2789,16 @@ async function _appendCustomArea(area) {
         key,
         value: replace(Array.isArray(row && row.value) ? row.value : existing),
       }));
-    } catch (_e) {
-      // Best-effort, as `_writeCustomAreas` is.
+      self.pwaDownloadRunLog?.stage(area.id, 'record', { planned: 1, ok: 1 });
+    } catch (err) {
+      // Best-effort, as `_writeCustomAreas` is. SNOW-1582: but no longer
+      // silent — the run's log names the write that failed, since an area
+      // whose record is missing reads as an unfinished download.
+      self.pwaDownloadRunLog?.recordFailed(area.id, err);
     }
   } else {
     await _writeCustomAreas(replace(existing));
+    self.pwaDownloadRunLog?.stage(area.id, 'record', { planned: 1, ok: 1 });
   }
   notifyDownloadsChanged();
   // SNOW-749: and record the DEFINITION against the account, from the same
@@ -3758,24 +3850,21 @@ async function syncAddsSwissMap(areaId) {
 // SNOW-568: the basemap-download failure toasts in _map_embed.html. Only
 // 'quota' and (SNOW-586) 'budget' have a remedy of their own (free space
 // / frame a smaller area; refuse a run larger than the whole standing
-// budget) — every other cause — an unreachable network, a worker that
-// went silent, a server answering 4xx/5xx — leads to the same
-// instruction, so they share the generic toast rather than leaking a
-// classification the user can do nothing with.
+// budget), and 'busy' is a refusal before any run starts.
+//
+// SNOW-1582: every other cause — an unreachable network, a worker that
+// went silent or was never there (SNOW-605's 'no-worker' had its own toast
+// until now), a server answering 4xx/5xx — shows one toast, "Download
+// failed · View log", whose link opens that download's own log. The log
+// says what the generic "Check your connection" toast could only guess.
 const BASEMAP_DOWNLOAD_ERROR_TOAST_IDS = {
   quota: 'map-download-error-toast-quota',
   budget: 'map-download-error-toast-budget',
-  // SNOW-605: the page has no service worker controlling it, so there was
-  // nothing to dispatch the download to — a state a shift-reload leaves the
-  // document in permanently, and an SW update leaves it in briefly. The
-  // fallback copy ("check your connection") actively misleads here: the
-  // network is fine and no request was ever made.
-  'no-worker': 'map-download-error-toast-no-worker',
   // SNOW-1136 review: another pinned download is running — see
   // `pinnedDownloadBusy`.
   busy: 'map-download-error-toast-busy',
 };
-const BASEMAP_DOWNLOAD_ERROR_TOAST_FALLBACK_ID = 'map-download-error-toast';
+const BASEMAP_DOWNLOAD_ERROR_TOAST_FALLBACK_ID = 'map-download-failed-toast';
 // SNOW-1137: a region run's own copy for the two refusals whose remedy
 // above ("frame a smaller area") a region cannot take — its outline is the
 // provider's. Keyed by reason; any other reason has no region variant.
@@ -3804,21 +3893,36 @@ const BASEMAP_DOWNLOAD_ERROR_TOAST_REGION_IDS = {
 // variant of a quota/budget toast (BASEMAP_DOWNLOAD_ERROR_TOAST_REGION_IDS);
 // anything else, including absent, keeps the custom-area copy.
 //
-// SNOW-1331: `failures` is the worker's sample of what failed — up to five
-// `{url, status, why, detail}` from the warm run's reply. It is written to
-// the shown toast as `data-failures` (JSON) for the debug log's reader and
-// the weekly offline suite's diagnostics; nothing visible changes. Every
-// toast without a sample to carry has the attribute removed, so an earlier
-// run's URLs never survive onto a later failure.
+// SNOW-1331: `failures` is what failed — `{url, status, why, detail}` from
+// the warm run's reply, every one since SNOW-1582. It is written to the
+// shown toast as `data-failures` (JSON) for the weekly offline suite's
+// diagnostics, paths only and at most five; the run's log holds the whole
+// list. Every toast without a sample to carry has the attribute removed,
+// so an earlier run's URLs never survive onto a later failure.
+//
+// SNOW-1582: `areaId` is the run's area. The "Download failed" toast's
+// View log link opens `/offline/#area-<areaId>`, that area's panel with
+// its last download's log; without an id it opens `/offline/`.
 //
 // @param {string|null} reason
 // @param {string} [kind]
 // @param {Array<object>|null} [failures]
+// @param {string} [areaId]
 // @returns {void}
-function revealBasemapDownloadError(reason, kind, failures) {
+function revealBasemapDownloadError(reason, kind, failures, areaId) {
   try {
+    const runCore = self.pwaDownloadRunLogCore;
     const sample =
-      Array.isArray(failures) && failures.length > 0 ? JSON.stringify(failures) : null;
+      Array.isArray(failures) && failures.length > 0
+        ? JSON.stringify(
+            failures.slice(0, 5).map((failure) => ({
+              ...failure,
+              url: runCore
+                ? runCore.pathOf(failure && failure.url)
+                : String(failure && failure.url).split('?')[0],
+            })),
+          )
+        : null;
     const regionId =
       kind === 'region' && reason ? BASEMAP_DOWNLOAD_ERROR_TOAST_REGION_IDS[reason] : null;
     const showId =
@@ -3847,6 +3951,12 @@ function revealBasemapDownloadError(reason, kind, failures) {
         el.setAttribute('data-failures', sample);
       } else {
         el.removeAttribute('data-failures');
+      }
+      // SNOW-1582: the View log link, pointed at this run's area.
+      const link = el.querySelector('[data-toast-link]');
+      if (link) {
+        const base = (link.getAttribute('href') || '').split('#')[0];
+        link.setAttribute('href', show && areaId ? `${base}#area-${encodeURIComponent(areaId)}` : base);
       }
       if (offset === null) {
         el.style.removeProperty('bottom');
@@ -4533,11 +4643,24 @@ async function runPinnedDownload(options) {
   // measurement taken before it is stale from here on. SNOW-1487 review:
   // and one taken while it runs, so the write is ended when it settles.
   const endWrite = _beginBucketWrite(options.areaId);
+  // SNOW-1582: the run's own log, begun here and ended once `finish` has
+  // settled — or by the runner itself, for a run that stopped before the
+  // warm. `runKind` is what the log calls it: 'complete' for a Retry,
+  // else the control's own kind.
+  const runLog = self.pwaDownloadRunLog || null;
+  const runKind = options.runKind || (options.kind === 'region' ? 'region' : 'custom');
+  const ownsLog = !!runLog && runLog.begin(options.areaId, runKind, { name: options.name || '' });
+  const endLog = (/** @type {string} */ outcome) => {
+    if (!runLog) return;
+    if (ownsLog) runLog.end(options.areaId, outcome);
+    else runLog.leave(options.areaId);
+  };
   const runner = self.pwaBasemapDownloadRunner;
   if (!runner) {
     endWrite();
+    runLog?.exit(options.areaId, 'plan', 'no-runner');
     options.paint('error');
-    revealBasemapDownloadError(null);
+    revealBasemapDownloadError(null, options.kind, null, options.areaId);
     return;
   }
   // SNOW-1136 review: the one lock every pinned download takes. Held from
@@ -4551,14 +4674,22 @@ async function runPinnedDownload(options) {
     // The runner paints 'busy' itself, synchronously; reading documents
     // comes first here, so the roundel is told now.
     options.paint('busy', 0);
+    runLog?.open(options.areaId, 'documents');
     plans = await Promise.all(options.basemapKeys.map((key) => resolveDownloadBasemap(key)));
     if (plans.some((plan) => !plan)) {
       pinnedRunActive = false;
       endWrite();
+      // SNOW-1582: a map whose documents could not be read — each failed
+      // request is already on the log (`_fetchBasemapDocument`).
+      runLog?.exit(options.areaId, 'documents', 'no-basemap');
       options.paint('error');
-      revealBasemapDownloadError(null, options.kind);
+      revealBasemapDownloadError(null, options.kind, null, options.areaId);
       return;
     }
+    runLog?.stage(options.areaId, 'documents', {
+      planned: plans.length,
+      ok: plans.length,
+    });
   }
   const deps = {
     ...PINNED_DOWNLOAD_DEPS,
@@ -4579,9 +4710,8 @@ async function runPinnedDownload(options) {
     },
     // SNOW-1137: a run that names its kind gets that kind's refusal
     // toasts — a region cannot be framed smaller, so it is not told to.
-    ...(options.kind
-      ? { revealError: (reason) => revealBasemapDownloadError(reason, options.kind) }
-      : {}),
+    // SNOW-1582: and every toast is handed the area, for its View log link.
+    revealError: (reason) => revealBasemapDownloadError(reason, options.kind, null, options.areaId),
   };
   const finish = options.finish;
   const run = {
@@ -4592,6 +4722,7 @@ async function runPinnedDownload(options) {
       } finally {
         pinnedRunActive = false;
         endWrite();
+        endLog(_runOutcome(args[0]));
       }
     },
   };
@@ -4601,8 +4732,26 @@ async function runPinnedDownload(options) {
     if (!warmStarted) {
       pinnedRunActive = false;
       endWrite();
+      // The runner ends a run it refuses; one that threw is ended here.
+      if (runLog && ownsLog && runLog.isActive(options.areaId)) {
+        runLog.exit(options.areaId, 'plan', 'error');
+      }
     }
   }
+}
+
+/**
+ * SNOW-1582: what a run's log calls its result — the predicate every
+ * control's roundel settles on (`downloadSucceeded`), with a cancel read
+ * first, as each control reads it.
+ *
+ * @param {Object|null|undefined} result The worker's report.
+ * @returns {'ok'|'failed'|'cancelled'}
+ */
+function _runOutcome(result) {
+  if (result && result.cancelled) return 'cancelled';
+  const core = self.pwaBasemapDownloadCore;
+  return core && core.downloadSucceeded(result) ? 'ok' : 'failed';
 }
 
 /**
@@ -4949,6 +5098,13 @@ async function downloadVerified(areaId, record, content) {
       : '';
     const complete =
       !!content && (core.contentOutcome(content).complete || (!content.short && !content.total));
+    // SNOW-1582: the run's `verify` stage — whether the bucket holds every
+    // tile the record will claim.
+    self.pwaDownloadRunLog?.stage(areaId, 'verify', {
+      planned: 1,
+      ok: tilesHeld === false ? 0 : 1,
+      reason: tilesHeld === false ? 'tiles-missing' : tilesHeld === null ? 'unread' : null,
+    });
     return journey.verifiedFromSync(
       { tiles: 'none', tilesHeld: tilesHeld, content: complete },
       new Date().toISOString(),
@@ -5814,6 +5970,69 @@ function _syncStep(step, answer) {
  *   failed steps only; `cancelled` is set when `signal` stopped the sync.
  */
 async function syncArea(areaId, onStage, signal) {
+  // SNOW-1582: one press, one log entry. The repairs a sync makes join it
+  // (`repairPinnedDownload`), and its end says what the sync came to.
+  // An id nothing on this device records is answered without a log: there
+  // was no download to sync.
+  const runLog = (await _areaRecordById(areaId)) ? self.pwaDownloadRunLog || null : null;
+  const ownsLog = !!runLog && runLog.begin(areaId, 'sync');
+  let result = null;
+  try {
+    result = await _syncArea(areaId, onStage, signal);
+    return result;
+  } finally {
+    if (runLog && ownsLog) {
+      const outcome = _syncOutcome(result);
+      runLog.stage(areaId, 'verify', {
+        planned: 1,
+        ok: outcome === 'ok' ? 1 : 0,
+        reason: outcome === 'ok' ? null : _syncSummary(result),
+      });
+      runLog.end(areaId, outcome);
+    } else if (runLog) {
+      runLog.leave(areaId);
+    }
+  }
+}
+
+/**
+ * SNOW-1582: a sync's answer as its log's outcome.
+ *
+ * @param {Object|null} result `syncArea`'s answer; null when it threw.
+ * @returns {'ok'|'failed'|'cancelled'}
+ */
+function _syncOutcome(result) {
+  if (!result) return 'failed';
+  if (result.cancelled) return 'cancelled';
+  const tilesFailed = ['failed', 'incomplete', 'absent'].indexOf(result.tiles) !== -1;
+  const steps = Array.isArray(result.steps) ? result.steps : [];
+  return tilesFailed || !result.content || steps.length > 0 ? 'failed' : 'ok';
+}
+
+/**
+ * SNOW-1582: a failed sync's answer in one line, for its log's `verify`
+ * stage — the map's answer, the content's and each unfinished step.
+ *
+ * @param {Object|null} result
+ * @returns {string}
+ */
+function _syncSummary(result) {
+  if (!result) return 'error';
+  const steps = (Array.isArray(result.steps) ? result.steps : []).map(
+    (step) => `${step.step}:${step.reason}`,
+  );
+  return [`tiles=${result.tiles}`, `content=${result.content ? 'ok' : 'failed'}`, ...steps].join(' ');
+}
+
+/**
+ * `syncArea`'s body — see its docstring above.
+ *
+ * @param {string} areaId
+ * @param {function(string, {done: number, total: number}=): void} [onStage]
+ * @param {AbortSignal|null} [signal]
+ * @returns {Promise<Object>}
+ */
+async function _syncArea(areaId, onStage, signal) {
   const tell = typeof onStage === 'function' ? onStage : () => {};
   const stopped = () => !!(signal && signal.aborted);
   let found = await _areaRecordById(areaId);
@@ -5974,6 +6193,11 @@ async function repairPinnedDownload(options) {
   // SNOW-1487 review: and so is one taken while the repair writes, so the
   // write is ended (and the measurement forgotten again) when it settles.
   const endWrite = _beginBucketWrite(options.areaId);
+  // SNOW-1582: a repair outside a Sync is a run of its own — a Retry
+  // ('complete') or a region's content refresh ('sync'); inside one it
+  // joins the Sync's log.
+  const runLog = self.pwaDownloadRunLog || null;
+  const ownsLog = !!runLog && runLog.begin(options.areaId, options.runKind || 'sync');
   const finish = options.finish;
   const tracked = {
     ...options,
@@ -5982,13 +6206,16 @@ async function repairPinnedDownload(options) {
         return await finish(...args);
       } finally {
         endWrite();
+        if (runLog && ownsLog) runLog.end(options.areaId, _runOutcome(args[0]));
+        else if (runLog) runLog.leave(options.areaId);
       }
     },
   };
   const runner = self.pwaBasemapDownloadRunner;
   if (!runner || typeof runner.repair !== 'function') {
+    runLog?.exit(options.areaId, 'plan', 'no-runner');
     options.paint('error');
-    revealBasemapDownloadError(null);
+    revealBasemapDownloadError(null, undefined, null, options.areaId);
     // Settled even here, so a caller awaiting the outcome (the Manage
     // downloads sheet's Repair control) is never left hanging on a
     // promise an older cached shell can never resolve.
@@ -5996,7 +6223,15 @@ async function repairPinnedDownload(options) {
     return;
   }
   try {
-    return await runner.repair(PINNED_DOWNLOAD_DEPS, tracked);
+    return await runner.repair(
+      {
+        ...PINNED_DOWNLOAD_DEPS,
+        // SNOW-1582: the toast's View log link names this area.
+        revealError: (/** @type {string|null} */ reason) =>
+          revealBasemapDownloadError(reason, undefined, null, options.areaId),
+      },
+      tracked,
+    );
   } catch (err) {
     endWrite();
     throw err;

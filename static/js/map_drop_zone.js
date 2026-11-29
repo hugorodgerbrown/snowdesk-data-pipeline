@@ -753,7 +753,14 @@
         } else {
           await progressFill.finish(false);
           paintRun('error');
-          revealBasemapDownloadError(result ? result.reason : null);
+          // SNOW-1582: with every failed url and the area whose log View
+          // log opens, as the other two controls hand them over.
+          revealBasemapDownloadError(
+            result ? result.reason : null,
+            undefined,
+            result ? result.failures : null,
+            areaId,
+          );
         }
         // Same post-run refresh both shipped controls do: the layers menu is
         // a live cache-state dashboard, and the cached-tiles overlay should

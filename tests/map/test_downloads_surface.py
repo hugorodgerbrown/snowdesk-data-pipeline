@@ -53,6 +53,23 @@ from tests.factories import UserFactory
 _ROUNDEL_RE = re.compile(r'<button[^>]*id="map-custom-download-control"[^>]*>')
 
 
+def _offline_links(html: str) -> list[str]:
+    """The data hook of every link on ``html`` to /offline/, in order.
+
+    SNOW-1582: the failed-download toast's and the failed row's View log
+    are the only links to the page; anything else would be a new route to
+    it, which Hugo has kept unlisted (SNOW-1420).
+    """
+    href = f'href="{reverse("public:offline_page")}"'
+    hooks = []
+    for match in re.finditer(r"<a\b[^>]*>", html):
+        tag = match.group(0)
+        if href in tag:
+            hook = re.search(r"\b(data-[a-z-]+-link)\b", tag)
+            hooks.append(hook.group(1) if hook else tag)
+    return hooks
+
+
 def _roundel(client: Client) -> str:
     """Render the homepage and return the downloads roundel's opening tag."""
     response = client.get(reverse("public:map"))
@@ -197,8 +214,9 @@ class TestDownloadsSheetCopy:
         html = client.get(reverse("public:map")).content.decode()
 
         assert "See what this device holds" not in html
-        assert f'href="{reverse("public:offline_page")}"' not in html
         assert "See it all in Settings" not in html
+        # SNOW-1582: the only links to it are the two View log links.
+        assert _offline_links(html) == ["data-toast-link", "data-row-log-link"]
 
 
 @pytest.mark.django_db
@@ -439,10 +457,14 @@ class TestDownloadsSheetCopyReport:
         assert core < audit < html.index("map_downloads_manager.js")
 
     def test_still_no_link_to_the_offline_page(self, client: Client) -> None:
-        """Hugo, 10 Nov 2026: a menu action, not a link to the page."""
+        """Hugo, 10 Nov 2026: a menu action, not a link to the page.
+
+        SNOW-1582: other than the failed download's View log links, which
+        open one area's log on it.
+        """
         html = client.get(reverse("public:map")).content.decode()
 
-        assert f'href="{reverse("public:offline_page")}"' not in html
+        assert _offline_links(html) == ["data-toast-link", "data-row-log-link"]
 
 
 @pytest.mark.django_db
@@ -606,3 +628,73 @@ class TestDownloadsIsASavedTab:
         assert tabs_end < plus.start() < menu
         # The × is on the row above, beside "Saved", not in the tab row.
         assert 'data-action="dismiss"' not in row[:menu]
+
+
+@pytest.mark.django_db
+class TestAFailedDownloadSaysSo:
+    """SNOW-1582: "Download failed · View log", in the toast and on the row."""
+
+    def _page(self, client: Client) -> str:
+        """The map page, whitespace collapsed."""
+        return " ".join(client.get(reverse("public:map")).content.decode().split())
+
+    def _toast(self, html: str) -> str:
+        """The failed-download toast's markup."""
+        start = html.index('id="map-download-failed-toast"')
+        return html[start : html.index("</div>", start)]
+
+    def test_the_toast_says_download_failed_and_links_to_the_log(
+        self, client: Client
+    ) -> None:
+        """One toast, its body two words and a plain link to /offline/."""
+        toast = self._toast(self._page(client))
+
+        assert ">Download failed</span>" in toast
+        assert f'href="{reverse("public:offline_page")}"' in toast
+        assert "data-toast-link" in toast
+        assert ">View log</a>" in toast
+
+    def test_the_connection_is_no_longer_blamed(self, client: Client) -> None:
+        """The generic toast and the no-worker toast are gone."""
+        html = self._page(client)
+
+        assert "Download failed. Check your connection" not in html
+        assert 'id="map-download-error-toast"' not in html
+        assert 'id="map-download-error-toast-no-worker"' not in html
+        assert "Offline maps aren't active on this page yet" not in html
+
+    def test_the_refusals_keep_their_own_toasts(self, client: Client) -> None:
+        """Quota, budget and busy still say what to do."""
+        html = self._page(client)
+
+        for toast_id in (
+            "map-download-error-toast-quota",
+            "map-download-error-toast-budget",
+            "map-download-error-toast-busy",
+        ):
+            assert f'id="{toast_id}"' in html
+
+    def test_the_failed_row_says_download_failed_with_a_view_log_link(
+        self, client: Client
+    ) -> None:
+        """The row's template replaces "Incomplete" and its popover."""
+        html = self._page(client)
+        row = html.split('<template id="map-downloads-failed-template">', 1)[1]
+        row = row.split("</template>", 1)[0]
+
+        assert ">Download failed</span>" in row
+        assert ">View log</a>" in row
+        assert f'href="{reverse("public:offline_page")}"' in row
+        assert "map-downloads-incomplete-template" not in html
+        assert "data-incomplete-term" not in html
+        assert "Choose Retry in the … menu" not in html
+        assert "Part of the map is missing" not in html
+
+    def test_the_rows_words_are_in_the_strings_template(self, client: Client) -> None:
+        """A shell that predates the row template still has the words."""
+        html = self._page(client)
+
+        assert '<span data-string="row-failed">Download failed</span>' in html
+        assert '<span data-string="row-view-log">View log</span>' in html
+        assert 'data-string="kind-incomplete"' not in html
+

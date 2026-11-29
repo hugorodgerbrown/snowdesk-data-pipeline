@@ -133,7 +133,10 @@
    */
   function runFor(areaId) {
     if (areaId) return active.get(String(areaId)) || null;
-    return lastAreaId ? active.get(lastAreaId) || null : null;
+    // With no area, only a run still in progress: a report made between
+    // runs belongs to none of them.
+    var run = lastAreaId ? active.get(lastAreaId) || null : null;
+    return run && run.entry.endedAt === null ? run : null;
   }
 
   /**

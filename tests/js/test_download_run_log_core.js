@@ -78,6 +78,17 @@ describe('entry and stage writes', () => {
   });
 });
 
+describe('a failed record', () => {
+  it('fails a run whose tiles all landed', () => {
+    const entry = core.newEntry('a', 'region', T0);
+    core.closeStage(entry, 'warm', { planned: 2, ok: 2 }, T0);
+    core.closeStage(entry, 'record', { planned: 1, ok: 0, failed: 1, reason: 'write-failed' }, T1);
+    core.endEntry(entry, 'ok', T1);
+    expect(entry.outcome).toBe('failed');
+    expect(core.failedStage(entry).stage).toBe('record');
+  });
+});
+
 describe('five runs kept per area', () => {
   it('trims the oldest beyond five', () => {
     const entries = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, areaId: 'a' }));

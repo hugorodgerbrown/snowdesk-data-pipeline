@@ -971,12 +971,12 @@ describe('_warmCache names what failed (SNOW-1331)', () => {
     expect(result.failures).toEqual([{ url: FEED, status: 503, why: 'other', detail: 'status' }]);
   });
 
-  it('caps the sample at five while `failed` counts every failure', async () => {
+  it('reports every failure, uncapped (SNOW-1582)', async () => {
     const urls = Array.from({ length: 8 }, (_, i) => `${ORIGIN}/api/tile-${i}.json`);
     const result = await warm(urls, async () => json(403));
 
     expect(result.failed).toBe(8);
-    expect(result.failures).toHaveLength(5);
+    expect(result.failures).toHaveLength(8);
     expect(result.failures.every((f) => f.status === 403 && f.detail === 'status')).toBe(true);
   });
 
@@ -1005,6 +1005,23 @@ describe('_warmCache names what failed (SNOW-1331)', () => {
 
     const refused = await reply({ urls: [FEED], requestId: 'req-2', pinned: true });
     expect(refused).toMatchObject({ failed: 1, failures: [] });
+  });
+
+  it('posts every failure on warm-cache-done, not a sample (SNOW-1582)', async () => {
+    const sw = loadSw({ caches: makeCaches(), fetch: async () => json(404) });
+    const urls = Array.from({ length: 12 }, (_, i) => `${ORIGIN}/api/tile-${i}.json`);
+    const done = await new Promise((resolve) => {
+      sw.__listeners.message({
+        data: { type: 'warm-cache', urls, requestId: 'req-all' },
+        source: {
+          postMessage: (message) => {
+            if (message.type === 'warm-cache-done') resolve(message);
+          },
+        },
+      });
+    });
+    expect(done.failed).toBe(12);
+    expect(done.failures).toHaveLength(12);
   });
 });
 

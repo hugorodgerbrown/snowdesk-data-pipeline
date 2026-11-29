@@ -42,6 +42,34 @@
 (function () {
   'use strict';
 
+  // SNOW-1582: what a run tells its log when the deps bundle carries none
+  // and the page has no `pwaDownloadRunLog` — nothing, safely.
+  const NO_LOG = Object.freeze({
+    open: () => {},
+    stage: () => Promise.resolve(),
+    exit: () => Promise.resolve(),
+    end: () => Promise.resolve(),
+  });
+
+  /**
+   * SNOW-1582: the download's own log — `deps.runLog`, or the page's
+   * `window.pwaDownloadRunLog`. Every stage this runner reaches is written
+   * to it, and every exit before the warm names its reason: `quota`,
+   * `no-sources`, `budget`, `blob-failed` (with the error the tile list's
+   * request threw) and `no-worker`. The caller (`runPinnedDownload`) begins
+   * and ends the run; the runner only writes inside it.
+   *
+   * @param {Object} deps
+   * @returns {{open: function(string, string): void,
+   *   stage: function(string, string, Object=): Promise<void>,
+   *   exit: function(string, string, string, *=): Promise<void>,
+   *   end: function(string, string): Promise<void>}}
+   */
+  function runLogFor(deps) {
+    const log = (deps && deps.runLog) || self.pwaDownloadRunLog;
+    return log && typeof log.stage === 'function' ? log : NO_LOG;
+  }
+
   /**
    * Run one pinned basemap download end to end: pre-flight, evict, warm.
    *
@@ -205,6 +233,10 @@
     // SNOW-1072: the opt-in, read once. Everything below that touches the
     // class tiles is gated on this one boolean.
     const terrain = !!options.terrain;
+    // SNOW-1582: this run's log. The pre-flights, the tile list and the
+    // eviction question are its `plan` stage.
+    const log = runLogFor(deps);
+    log.open(areaId, 'plan');
 
     // A new attempt clears the previous one's message before it can raise
     // its own (SNOW-568).
@@ -250,6 +282,7 @@
     // from cache.put, and the user waits out a long download to be told it
     // failed.
     if (!(await deps.fitsQuota(estimateMb))) {
+      await log.exit(areaId, 'plan', 'quota');
       paint('error');
       deps.revealError('quota');
       return;
@@ -267,6 +300,7 @@
     // user knows to retry (by which point the style will have settled),
     // rather than silently reverting.
     if (!core || !tileSources) {
+      await log.exit(areaId, 'plan', 'no-sources');
       paint('error');
       deps.revealError(null);
       return;
@@ -278,6 +312,7 @@
     // acted on below, once nothing is left that can abort the run.
     const budgetPlan = await deps.planBudget(areaId, estimateMb);
     if (budgetPlan && budgetPlan.impossible) {
+      await log.exit(areaId, 'plan', 'budget');
       paint('error');
       deps.revealError('budget');
       return;
@@ -286,11 +321,16 @@
     let blob;
     try {
       blob = await loadBlob();
-    } catch (_e) {
+    } catch (err) {
       // This never got as far as a warm-cache attempt, but from the user's
       // side a click that quietly returns to idle is the same silent
       // failure SNOW-568 exists to remove — the download they asked for did
       // not happen.
+      //
+      // SNOW-1582: and the error is kept, on the run's log, rather than
+      // dropped here — "region-basemap-tiles 503" or a TypeError is the
+      // whole answer to why this download failed.
+      await log.exit(areaId, 'plan', 'blob-failed', err);
       paint('error');
       deps.revealError(null);
       return;
@@ -304,6 +344,9 @@
         .filter(Boolean);
       const proceed = await deps.confirmEviction(evictAreas);
       if (!proceed) {
+        // SNOW-1582: the user said no — a cancel, not a failure.
+        await log.stage(areaId, 'plan', { planned: 1, ok: 1, reason: 'eviction-declined' });
+        await log.end(areaId, 'cancelled');
         paint(deps.isOnline() ? 'idle' : 'offline');
         return;
       }
@@ -323,10 +366,14 @@
     if (beforeWarm) {
       const proceed = await beforeWarm(blob, areaId, tileSources);
       if (proceed === false) {
+        await log.stage(areaId, 'plan', { planned: 1, ok: 1, reason: 'replace-declined' });
+        await log.end(areaId, 'cancelled');
         paint(deps.isOnline() ? 'idle' : 'offline');
         return;
       }
     }
+    // SNOW-1582: the pre-flights passed and the tile list is in hand.
+    await log.stage(areaId, 'plan', { planned: 1, ok: 1 });
 
     // Tile-grid rework: the tile list comes from the grid plan, not
     // `rangesToTileURLs` — same URLs, but ordered cell by cell so the
@@ -402,6 +449,9 @@
     // and a device mid-rollout can be pairing a NEW runner with an OLD
     // deps bundle. An array normalises to `short: false`, which is exactly
     // the pre-ticket behaviour.
+    // SNOW-1582: the content plan's own stage. Its requests (the area's
+    // content, items and tours) report each failure to the log themselves.
+    if (typeof deps.contentUrls === 'function') log.open(areaId, 'content-plan');
     const contentReply =
       typeof deps.contentUrls === 'function'
         ? (await deps.contentUrls(blob, { terrain: terrain })) || []
@@ -415,6 +465,13 @@
     // from its first download names them on `/offline/` as one synced
     // later does. Null from a bare array or a signed-out plan.
     const contentItems = Array.isArray(contentReply) ? null : contentReply.items || null;
+    if (typeof deps.contentUrls === 'function') {
+      await log.stage(areaId, 'content-plan', {
+        planned: contentUrls.length,
+        ok: contentUrls.length,
+        reason: contentShort ? 'short' : null,
+      });
+    }
     const extraUrls = extraBasemaps.flatMap((entry) => [
       ...(Array.isArray(entry.renderDeps) ? entry.renderDeps : []),
       ...core.rangesToTileURLs(entry.tileSources, blob),
@@ -543,22 +600,52 @@
     // a deliberate download can't be evicted by casual panning elsewhere.
     // SNOW-586: `areaId` selects WHICH bucket, so one area can never
     // perforate (or be perforated by) another.
+    log.open(areaId, 'warm');
     const warming = deps.warmCache(urls, { pinned: true, areaId, onProgress, glyphPrefix });
     if (warming) {
       warming
-        .then((result) => {
+        .then(async (result) => {
+          await warmStage(log, areaId, urls.length, result);
           settle(result);
           return result;
         })
-        .catch(() => {
+        .catch(async () => {
+          await log.exit(areaId, 'warm', 'no-worker');
           settle(null);
           return null;
         })
-        .then((result) => topUpBaseLayer(deps, core, result));
+        .then((result) => topUpBaseLayer(deps, core, result, areaId));
     } else {
       // No active worker at all — nothing ran and nothing was cached.
+      log.exit(areaId, 'warm', 'no-worker');
       settle(null);
     }
+  }
+
+  /**
+   * SNOW-1582: end a run's `warm` stage with the worker's report — its
+   * counts and its WHOLE failure list (`warm.done` carries every failure;
+   * only the debug trace is sampled). A null report is a worker that never
+   * answered, which ends the run.
+   *
+   * @param {Object} log
+   * @param {string} areaId
+   * @param {number} planned
+   * @param {Object|null} result
+   * @returns {Promise<void>}
+   */
+  async function warmStage(log, areaId, planned, result) {
+    if (!result) {
+      await log.exit(areaId, 'warm', 'no-worker');
+      return;
+    }
+    await log.stage(areaId, 'warm', {
+      planned: planned,
+      ok: Number(result.ok) || 0,
+      failed: Number(result.failed) || 0,
+      reason: result.cancelled ? 'cancelled' : result.reason || null,
+      failures: Array.isArray(result.failures) ? result.failures : [],
+    });
   }
 
   /**
@@ -598,9 +685,13 @@
    *   older shell mid-rollout, or a test fake) simply does nothing here.
    * @param {Object} core ``pwaBasemapDownloadCore``.
    * @param {Object|null} result The area run's own report.
+   * @param {string} [areaId] SNOW-1582: the area run whose log takes the
+   *   `base-layer` stage. Its failures are logged and still never fail the
+   *   run.
    * @returns {Promise<void>} Always resolves.
    */
-  async function topUpBaseLayer(deps, core, result) {
+  async function topUpBaseLayer(deps, core, result, areaId) {
+    const log = runLogFor(deps);
     try {
       if (!core || !core.downloadSucceeded(result)) return;
       if (typeof deps.baseLayer !== 'function') return;
@@ -619,6 +710,7 @@
       // SNOW-929 is where the two paths were made to agree; a third one
       // has to pass it too.
       const glyphPrefix = typeof deps.glyphPrefix === 'function' ? deps.glyphPrefix() : '';
+      log.open(areaId || '', 'base-layer');
       const warming = deps.warmCache(plan.urls, {
         pinned: true,
         areaId: plan.areaId,
@@ -626,6 +718,15 @@
       });
       if (!warming) return;
       const baseResult = await warming;
+      if (areaId && baseResult) {
+        await log.stage(areaId, 'base-layer', {
+          planned: plan.urls.length,
+          ok: Number(baseResult.ok) || 0,
+          failed: Number(baseResult.failed) || 0,
+          reason: baseResult.reason || null,
+          failures: Array.isArray(baseResult.failures) ? baseResult.failures : [],
+        });
+      }
       if (typeof deps.finishBaseLayer === 'function') {
         await deps.finishBaseLayer(baseResult, plan);
       }
@@ -684,6 +785,9 @@
     const list = (Array.isArray(urls) ? urls : []).filter(
       (url) => typeof url === 'string' && url,
     );
+    // SNOW-1582: a repair's log is one `warm` stage, in the run its caller
+    // began (a Retry, or the Sync this repair is part of).
+    const log = runLogFor(deps);
 
     deps.clearError();
     // Claimed synchronously, before any await, for the same re-entrancy
@@ -696,6 +800,7 @@
     // repair it could not describe, and painting 'done' would claim the
     // area renders when nothing was done about it.
     if (list.length === 0) {
+      await log.exit(areaId, 'plan', 'no-sources');
       paint('error');
       deps.revealError(null);
       // `finish` is called on EVERY path, including this one — a caller
@@ -720,12 +825,22 @@
     // No `glyphPrefix`: glyph promotion is not a render dependency this
     // ticket checks or repairs — see `missingRenderDependencies`'s
     // docstring and SNOW-847.
+    log.open(areaId, 'warm');
     const warming = deps.warmCache(list, { pinned: true, areaId, onProgress });
     const settle = (result) => finish(result, { core });
     if (warming) {
-      warming.then(settle).catch(() => settle(null));
+      warming
+        .then(async (result) => {
+          await warmStage(log, areaId, list.length, result);
+          return settle(result);
+        })
+        .catch(async () => {
+          await log.exit(areaId, 'warm', 'no-worker');
+          return settle(null);
+        });
     } else {
       // No active worker at all — nothing ran and nothing was cached.
+      log.exit(areaId, 'warm', 'no-worker');
       settle(null);
     }
   }

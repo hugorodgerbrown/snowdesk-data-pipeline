@@ -447,6 +447,12 @@
           replace(await window.pwaDb.get('meta:app', DOWNLOADED_REGIONS_KEY)),
         );
       }
+      // SNOW-1582: the run's `record` stage.
+      self.pwaDownloadRunLog?.stage(
+        self.pwaBasemapDownloadCore ? self.pwaBasemapDownloadCore.areaIdForRegion(regionId) : '',
+        'record',
+        { planned: 1, ok: 1 },
+      );
       // SNOW-1134: see `notifyDownloadsChanged`.
       notifyDownloadsChanged();
       // SNOW-749: and record the DEFINITION against the account, from the
@@ -486,6 +492,9 @@
       window.pwaTelemetry?.emit('map.basemap.record_write_failed', {
         region_id: regionId,
       });
+      // SNOW-1582: and the run's log says so, as a failed `record` stage.
+      const runCore = self.pwaBasemapDownloadCore;
+      if (runCore) self.pwaDownloadRunLog?.recordFailed(runCore.areaIdForRegion(regionId), err);
     }
   }
 
@@ -854,6 +863,11 @@
   // preference. Set and cleared around a single `handleClick` by
   // `startRegionDownload`.
   let terrainOverride = null;
+
+  // SNOW-1582: what the run's log calls a run `startRegionDownload` starts —
+  // 'complete' for the Downloads sheet's Retry, null for an ordinary
+  // 'region' run. Set and cleared around one `handleClick`, as above.
+  let runKindOverride = null;
 
   // SNOW-1134: the region the user last selected on the map. Usually the
   // same as `currentRegionId`; they differ only while `startRegionDownload`
@@ -1808,6 +1822,8 @@
     await repairPinnedDownload({
       areaId: areaId,
       urls: missing,
+      // SNOW-1582: finishing an incomplete download is a Retry.
+      runKind: 'complete',
       paint: _runPainter(data),
       finish: async (result, { core: runCore }) => {
         // The same predicate a full download settles on — a partial,
@@ -1830,8 +1846,10 @@
           revealBasemapDownloadError(
             result ? result.reason : null,
             'region',
-            // SNOW-1331: the worker's sample of failed urls, for diagnostics.
+            // SNOW-1331: the worker's failed urls, for diagnostics.
             result ? result.failures : null,
+            // SNOW-1582: the area whose log View log opens.
+            areaId,
           );
         }
         // The layers menu is a live cache-state dashboard, and this run
@@ -2023,8 +2041,10 @@
           revealBasemapDownloadError(
             result ? result.reason : null,
             'region',
-            // SNOW-1331: the worker's sample of failed urls, for diagnostics.
+            // SNOW-1331: the worker's failed urls, for diagnostics.
             result ? result.failures : null,
+            // SNOW-1582: the area whose log View log opens.
+            areaId,
           );
         }
         window.pwaLayerSyncStatus?.refresh();
@@ -2149,6 +2169,8 @@
     // SNOW-1072: decided once, at the tap — the record stores what this
     // run actually did, whatever the preference says by the time it ends.
     const terrain = _runIncludesTerrain();
+    // SNOW-1582: and what the log calls it, read at the same moment.
+    const runKind = runKindOverride || 'region';
 
     // SNOW-1136 review: a framed area, drop zone or restore is running —
     // the shared lock every pinned download takes (`pinnedDownloadBusy`).
@@ -2167,6 +2189,9 @@
       // SNOW-1137: a region cannot be framed smaller, so a quota/budget
       // refusal reads the region copy.
       kind: 'region',
+      // SNOW-1582: the log's name for the run, and the area's.
+      runKind: runKind,
+      name: regionName(data.regionId) || data.regionId,
       // SNOW-1478: the maps this region's ground needs, which for a Swiss
       // region is Swisstopo whatever is on screen.
       basemapKeys: _regionKeys(data),
@@ -2180,10 +2205,26 @@
       // so the shared runner's (state, pct) pair is widened here.
       paint: _runPainter(data),
       loadBlob: async () => {
-        const response = await fetch(
-          '/api/region-basemap-tiles/?id=' + encodeURIComponent(data.regionId),
-        );
-        if (!response.ok) throw new Error(`region-basemap-tiles ${response.status}`);
+        const url = '/api/region-basemap-tiles/?id=' + encodeURIComponent(data.regionId);
+        // SNOW-1582: the tile list's request is the `plan` stage's, and its
+        // failure — a rejected fetch, a status — is named on the log before
+        // the runner ends the run as `blob-failed`.
+        let response;
+        try {
+          response = await fetch(url);
+        } catch (err) {
+          self.pwaDownloadRunLog?.fetchFailed('plan', url, { error: err }, areaId);
+          throw err;
+        }
+        if (!response.ok) {
+          self.pwaDownloadRunLog?.fetchFailed(
+            'plan',
+            url,
+            { status: response.status, why: 'other', detail: 'status' },
+            areaId,
+          );
+          throw new Error(`region-basemap-tiles ${response.status}`);
+        }
         return response.json();
       },
       // SNOW-632: a region's pinned bucket is keyed on the region id ALONE
@@ -2449,8 +2490,10 @@
           revealBasemapDownloadError(
             result ? result.reason : null,
             'region',
-            // SNOW-1331: the worker's sample of failed urls, for diagnostics.
+            // SNOW-1331: the worker's failed urls, for diagnostics.
             result ? result.failures : null,
+            // SNOW-1582: the area whose log View log opens.
+            areaId,
           );
         }
         // SNOW-505: the warm-cache run has just warmed the shell + pinned
@@ -2593,6 +2636,7 @@
     }
     terrainOverride =
       options && typeof options.terrain === 'boolean' ? options.terrain : null;
+    runKindOverride = options && options.runKind === 'complete' ? 'complete' : null;
     try {
       // SNOW-1134: awaited through to the settled probe. `renderControl`
       // used to resolve at once when it joined a pass already running, so
@@ -2637,6 +2681,7 @@
       return { started: true, reason: '' };
     } finally {
       terrainOverride = null;
+      runKindOverride = null;
       // SNOW-1134: hand the control back to the region the user actually
       // selected. This one was focused only to be probed and started; left
       // on it, the roundel described a region nobody chose — and, once a
