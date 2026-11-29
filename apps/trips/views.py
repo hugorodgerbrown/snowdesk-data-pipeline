@@ -2115,7 +2115,7 @@ def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
 
     context = _trip_context(trip, request)
     context["share_token"] = token
-    # "Save this trip" is addressed by TOKEN, never by uuid: somebody who
+    # "Join this trip" is addressed by TOKEN, never by uuid: somebody who
     # holds the link but has not saved the trip must not be handed the
     # identifier the participant-scoped endpoints key on. The routes app's
     # own pending rows follow the same rule.
@@ -2417,7 +2417,7 @@ def trip_leave(request: HttpRequest, uuid: UUID) -> HttpResponse:
     # participation-scoped — so the moment the row is gone the caller is
     # standing on a page they can no longer reload, and swapping a control
     # into it would leave them there. Sending them where the trip used to
-    # be is the honest end of "Remove from my trips", and it is the shape
+    # be is the honest end of "Leave this trip", and it is the shape
     # ``trip_delete`` beside it already uses.
     response = HttpResponse(status=200)
     response["HX-Redirect"] = reverse("trips:list")

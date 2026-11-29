@@ -2,12 +2,12 @@
 tests/trips/test_participant_views.py — saving and removing a trip
 (SNOW-822's two endpoints, relabelled by SNOW-848).
 
-trips:join (POST /trips/partials/s/<token>/join/) — "Save this trip":
+trips:join (POST /trips/partials/s/<token>/join/) — "Join this trip":
   400 for a plain request, 403 anonymous, 404 for a dead token;
   a save puts the caller on the roster and answers the SAVE CARD in its
   saved state; a second save is a 200 with one row.
 
-trips:leave (POST /trips/partials/<uuid>/leave/) — "Remove from my trips":
+trips:leave (POST /trips/partials/<uuid>/leave/) — "Leave this trip":
   400/403/404 the same way; participation-scoped by the lookup;
   409 for the organiser, with a message pointing at delete;
   a successful remove answers ``HX-Redirect`` to the agenda.

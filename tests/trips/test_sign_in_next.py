@@ -60,7 +60,7 @@ class TestShareCtasCarryNext:
     def test_the_save_cta_points_back_at_the_trip(self, client: Client) -> None:
         html, url = self._page(client)
         expected = f'href="{reverse("accounts:sign_in")}?next={url}"'
-        assert "Save this trip" in html
+        assert "Join this trip" in html
         assert expected in html
 
     def test_the_page_asks_twice_the_cta_and_the_nav(self, client: Client) -> None:

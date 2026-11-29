@@ -11,7 +11,7 @@ trips:save_route (POST /trips/partials/<uuid>/save-route/):
   409 at the routes cap.
 
 On the rendered pages, SNOW-848 inverted every assertion: the control is
-offered NOWHERE. A trip is saved whole now — "Save this trip … keeps it in
+offered NOWHERE. A trip is saved whole now — "Join this trip … keeps it in
 your trips with the route and meeting point" — and a separate Save-route
 button beside that asked two questions where the design asks one. The
 endpoints stay and stay tested; only the surfaces changed. See
@@ -199,7 +199,7 @@ class TestSaveRouteFromTheObjectPage:
 class TestNoSaveRouteControlOnEitherSurface:
     """SNOW-848 took the control off the pages, and left the endpoints.
 
-    A trip is now saved WHOLE — "Save this trip … keeps it in your trips
+    A trip is now saved WHOLE — "Join this trip … keeps it in your trips
     with the route and meeting point" — and a second, separate Save-route
     button beside it made the page ask two questions where the design asks
     one. The endpoints above are untouched and still tested: what changed
@@ -211,7 +211,7 @@ class TestNoSaveRouteControlOnEitherSurface:
     """
 
     def test_not_offered_to_a_link_holder(self, client: Client) -> None:
-        """The share page's one control is Save this trip."""
+        """The share page's one control is Join this trip."""
         trip = _shared_trip()
         client.force_login(UserFactory.create())
 
@@ -244,7 +244,7 @@ class TestNoSaveRouteControlOnEitherSurface:
         assert str(trip.uuid) not in html
 
     def test_an_anonymous_visitor_gets_no_save_route_link(self, client: Client) -> None:
-        """The sign-in path they DO get belongs to Save this trip."""
+        """The sign-in path they DO get belongs to Join this trip."""
         trip = _shared_trip()
 
         html = client.get(

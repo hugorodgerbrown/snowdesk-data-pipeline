@@ -24,7 +24,7 @@ belong on the object page. (The flag is still read, for the attribution
 line: it says "Your trip" rather than naming the reader back to
 themselves.)
 
-The one control it DOES carry is the recipient's own verb: Save this trip
+The one control it DOES carry is the recipient's own verb: Join this trip
 (SNOW-822's join endpoint, relabelled by SNOW-848), addressed by token,
 because holding a live link is the whole access rule and the token is the
 only identifier a non-saver has.
@@ -65,7 +65,7 @@ only identifier a non-saver has.
             {% include "trips/partials/_trip_basemaps.html" %}
             {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
 
-            {# SNOW-848: Save this trip. This is the reason the link opens a #}
+            {# SNOW-848: Join this trip. This is the reason the link opens a #}
             {# page rather than unfurling to a card and stopping — saving is #}
             {# the thing it was sent for, and it is the ONLY act this page   #}
             {# asks for. The roster card that used to sit here, with its     #}
@@ -77,7 +77,7 @@ only identifier a non-saver has.
 {% endblock content %}
 
 {% block extra_js %}
-    {# htmx, which Save this trip posts over. This page carried no        #}
+    {# htmx, which Join this trip posts over. This page carried no        #}
     {# extra_js block at all until SNOW-834, so the one control the link   #}
     {# exists for did nothing at all when pressed — it rendered its        #}
     {# hx-post and nothing read it.                                        #}

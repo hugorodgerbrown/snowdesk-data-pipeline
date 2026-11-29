@@ -144,7 +144,7 @@ would show a group member abroad a different time for the same meeting.
   would be a mistake: `TripParticipant` is what `Trip.objects.for_user`
   filters on, so it is still how the site knows whose agenda a trip
   belongs on. What "join" and "leave" mean to a reader changed — they are
-  "Save this trip" and "Remove from my trips" — and what the page says
+  "Join this trip" and "Leave this trip" — and what the page says
   about the other rows is now nothing.
 
   **One count survives, to the organiser only**: the delete confirmation

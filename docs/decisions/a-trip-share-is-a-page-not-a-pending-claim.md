@@ -58,7 +58,7 @@ same link lands on the same page in the same state, so the intention needs
 no server-side memory — the browser's history is holding it.
 
 **Two acts, neither of which needs a claim.** A recipient can **join** the
-trip (SNOW-822 — labelled "Save this trip" since SNOW-848 took the roster
+trip (SNOW-822 — labelled "Save this trip" by SNOW-848 and "Join this trip" again since 29 Nov 2026, when Hugo said a person joins a trip and saving is the function behind it; SNOW-848 took the roster
 surface off the page; the `trips:join` endpoint name survives) or **save
 the route** (SNOW-824), both `POST`s addressed by
 the token, both requiring an account. Neither is a *claim* in SNOW-764's

@@ -10116,19 +10116,19 @@ msgstr ""
 msgid "Edit route"
 msgstr ""
 
-msgid "Save this trip"
+msgid "Join this trip"
 msgstr ""
 
-msgid "Sign in and it's kept in your trips, with the route and meeting point."
+msgid "Sign in to join. It goes in your trips with the route and meeting point."
 msgstr ""
 
-msgid "Keeps it in your trips with the route and meeting point."
+msgid "It goes in your trips with the route and meeting point."
 msgstr ""
 
-msgid "Saved to your trips."
+msgid "You've joined this trip."
 msgstr ""
 
-msgid "Remove from my trips"
+msgid "Leave this trip"
 msgstr ""
 
 msgid "Open it in your trips"
