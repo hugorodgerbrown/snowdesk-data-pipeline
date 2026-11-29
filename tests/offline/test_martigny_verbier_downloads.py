@@ -290,6 +290,9 @@ def test_sync_now_finishes_over_a_downloaded_region(
 
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
+    # The sheet repaints its rows while the page boots, which closes a menu
+    # opened on the old ones.
+    offline_map_page.wait_for_boot()
     row = page.locator(
         f'#map-downloads-sheet li[data-row-area="region-{subject.region_id}"]'
     )
@@ -365,6 +368,9 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
 
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
+    # The sheet repaints its rows while the page boots, which closes a menu
+    # opened on the old ones.
+    offline_map_page.wait_for_boot()
     row = page.locator(
         f'#map-downloads-sheet li[data-row-area="region-{subject.region_id}"]'
     )
@@ -592,6 +598,9 @@ def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
     # The row says the same.
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
+    # The sheet repaints its rows while the page boots, which closes a menu
+    # opened on the old ones.
+    offline_map_page.wait_for_boot()
     row = page.locator(f'#map-downloads-sheet li[data-row-area="{area_id}"]')
     row.wait_for(state="visible", timeout=20_000)
     _assert_failed_row(row, area_id)
