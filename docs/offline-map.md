@@ -1004,7 +1004,8 @@ are fixed, and replacement semantics are unchanged otherwise:
   fetch, it writes nothing, and the ordering is unchanged from before this
   ticket.
 - **The prune** is `_pruneReplacedBasemap`, called from `finish` and only
-  when `downloadSucceeded(result)`. It deletes the OLD record's urls —
+  when the run's map landed whole (SNOW-1583: `areaOutcome` is not
+  `unusable`; it was `downloadSucceeded(result)`). It deletes the OLD record's urls —
   its own `template`/`z` expanded through `rangesToTileURLs`, plus its
   `deps` — from the area's bucket ENTRY BY ENTRY
   (`prunePinnedBasemapURLs`), skipping anything the new run also fetched.
@@ -1815,6 +1816,13 @@ already in any pinned bucket, so the first download per basemap pays and
 every one after finds an empty list — which is also the repair path, with
 no `incomplete` state and nothing for the user to do.
 
+*Amended 29 Nov 2026 (SNOW-1583).* The base layer is part of the map, so
+the top-up now runs **before** `finish`, once the area's own map part has
+no failure, and what it fetched counts to the map: a base layer that
+half-landed makes the area red, and the next sync tops it up
+(`_topUpBaseLayerFor`). It is still skipped when the area's map fell
+short, and still fetches only what no bucket holds.
+
 **Eviction.** It is counted in the standing budget (real disk) and is
 never an eviction *candidate*: `planEviction` filters it out of the
 sorted candidate list and folds its bytes into the un-evictable floor that
@@ -2396,6 +2404,10 @@ carried a **Sync all** over every row, with a Stop and a "Last synced" line
 the room the list needed. Each row's Sync now is the one sync on the sheet,
 and the sheet opens at full, fitted to its content.
 
+*Amended 29 Nov 2026 (SNOW-1583).* The dot is green, amber or red by
+whether the map is on the device, and no row has a reason line; see
+[What an area holds, and the dot](#what-an-area-holds-and-the-dot-snow-1583).
+
 **A sync says what it is doing (SNOW-1487).** The row a sync is on shows its step ("Saving the map", "Saving terrain", "Saving
 bulletins"…), "212 of 528" and a bar, cloned from
 `map-downloads-row-progress-template`; a move of the counts alone repaints
@@ -2407,6 +2419,8 @@ map or the terrain data keeps its dot and gains an amber notice with its
 remedy — Try again, Carry on, Change limit, or nothing for a full phone
 ([`decisions/a-failed-addition-never-hides-a-working-map.md`](decisions/a-failed-addition-never-hides-a-working-map.md)).
 A row's Sync now toasts the area's name when it does not finish.
+*Since SNOW-1583* only a red row shows the bar, the step notices and the
+closing toast are gone, and a failed addition makes the row amber.
 
 **The inventory's sizes are measured (SNOW-1487).** Opening a row measures
 its bucket by URL class (`pwaBasemapDownloads.measureAreaInventory`): an
@@ -2601,7 +2615,9 @@ render check now reads **"Download failed · View log"** in amber, from
 `#map-downloads-failed-template` (`paintFailedMeta`); "View log" links to
 `/offline/#area-<id>`, which opens that area's last download. The Retry
 and Sync now menus are unchanged; Retry runs the download as a `complete`
-run. A green row shows neither.
+run. A green row shows neither. *SNOW-1583:* an orphan is red, the line
+shows on every amber or red row with a failure, and Retry is named
+**Sync now**.
 
 **An orphan's left rule was a PALE version of its basemap's colour, not a
 flat neutral (Hugo's correction) — GONE, with the rule, in SNOW-832.**
@@ -2666,13 +2682,13 @@ log's Record is on. `static/js/download_run_log_core.js`
   `verify` and the custom-area `record`; `map_region_download.js` reports
   `loadBlob` failures and the region `record`. A Sync's inner repairs join
   the Sync's entry (`begin` returns false) rather than starting their own.
-- **The late base-layer stage.** The shared base layer tops up after the
-  area has settled and its run has ended, sometimes minutes later. The
-  runner takes `hold(areaId)` before the run settles and writes
-  `base-layer` through that handle, which is bound to that run; the run
-  stays active until the handle is released, and a new download of the
-  same area never receives the stage. An ended run with no hold leaves at
-  once.
+- **The base-layer stage.** The runner takes `hold(areaId)` as the warm
+  starts and writes `base-layer` through that handle, which is bound to
+  that run; the run stays active until the handle is released, and a new
+  download of the same area never receives the stage. An ended run with no
+  hold leaves at once. SNOW-1583 moved the top-up before `finish`, so the
+  map's count includes it: the stage is written, and the hold released,
+  before the run settles.
 - **Kept**: five entries per area, the oldest trimmed in the same
   transaction as the write.
 - **Telemetry.** A failed run, and a stopped one found by `sweep()` on the
@@ -2695,6 +2711,76 @@ with `content-plan` and `warm` stages, its plan requests reporting through
 `sync` entry before the content plan is asked for, so a failed plan
 request lands on it; the repair it dispatches joins that entry. Background
 autosync is logged as `sync` too.
+
+### What an area holds, and the dot (SNOW-1583)
+
+An area works offline when **the map** is on the device: the basemap's area
+tiles at every zoom of the band, the shared base layer below them, and the
+style, TileJSON, sprite and glyphs they draw with. Everything else is "the
+rest". [`decisions/the-map-decides-whether-an-area-works-offline.md`](decisions/the-map-decides-whether-an-area-works-offline.md)
+has the why.
+
+- **Parts.** Every url a run posts carries its part (`{url, part}`), from
+  `AREA_PARTS` in `basemap_download_core.js`: `map`, `swiss`, `terrain`,
+  `boundaries`, `bulletin`, `weather`, `resorts`, `tours`, `routes`,
+  `trips`, `places`, `reports`.
+  - `assembleBasemapDownloadFeedURLs`: the region, major-region,
+    sub-region and rating-subdivision feeds are `boundaries`, the resorts
+    GeoJSON `resorts`, the ratings `bulletin`, the render dependencies
+    `map`.
+  - `assembleAreaContentURLs`: bulletins, region sheets, ratings and
+    problem terrain are `bulletin`; resort sheets `resorts`; weather
+    sheets `weather`; a trip's urls `trips`, a pin's `places`; tours
+    `tours`. Its `counts` add the overlay feeds it fetched itself
+    (`OVERLAY_FEED_PARTS`) and one failure for each part a failed planning
+    request would have fed (`PLAN_REQUEST_PARTS`: `/api/area-content/` →
+    bulletin, weather, resorts; `/api/area-items/` → trips, places; the
+    tours request → tours). A request that answered speaks for its parts,
+    even empty.
+  - The runner (`basemap_download_runner.js`) counts each failed url to
+    its part, a failure the worker did not name to the map when the warm
+    posted map urls, and every url a stopped run never reached as a
+    `stopped` failure. Extra basemaps count as `swiss`, terrain and
+    elevation tiles as `terrain`, the base layer as `map`. The base-layer
+    top-up now runs before `finish`, under SNOW-1582's `log.hold` handle,
+    and only when the map part has no failure.
+- **Outcome.** `areaOutcome(parts)` is `complete` (nothing failed),
+  `usable` (the map is whole, another part is not) or `unusable` (the map
+  is not). `finish` receives `{core, parts, retryable}`.
+- **The record.** Every download writes its record through
+  `pwaBasemapAreas.withRun`, an `unusable` one included, with `outcome`,
+  `parts` and `retryable`; an `unusable` record is not pushed to the
+  account. A refresh or sync lays its parts over it (`mergeRun`, through
+  `_stampAreaRun`); a failed replacement of another basemap keeps the old
+  record and sets `lastRun`. `retryable` is `retryableFrom` over SNOW-1582's
+  `failureKind`: `connection`, `server` or `stopped`.
+- **Legacy records** read through `recordOutcome`: a missing render
+  dependency or missing tiles is red; `contentIncomplete`, missing terrain
+  or a missing Swiss map is amber; everything present is green. An
+  orphaned bucket is red.
+- **The sheet.** `verdictFor` reads `stagesFromRecord(...).outcome` first:
+  complete → `ready` (green, `bg-sync-ok`), usable → `refresh` (amber,
+  `bg-sync-partial`), unusable → `open-map` (red, `bg-sync-blocked`).
+  `pwaDownloadsSyncAll.verdict(record, now, {depsMissing})` passes the
+  probes; its `reason` is always ''. A row with a failure (an orphan, a
+  render-dependency gap, a legacy `contentIncomplete`, or a part with
+  failures) reads only "Download failed · View log". The reason lines,
+  the step notices (`map-downloads-step-notice-template`), the SNOW-932
+  "Bulletins not saved" clause and the sync result toasts are gone; the
+  orphan's Retry is **Sync now**. The inventory lists the map and each
+  part, the region boundaries among them, each with a tick (the green dot)
+  or "Missing" (a missing map red, any other part amber).
+- **Auto-retry.** `offline_autosync_core.dueAreas` also selects an amber or
+  red record whose `retryable` is true (`retryDue`); a green one is due
+  when its content is stale, as before. `runBackgroundSync` reads each
+  area's own record (`_areaRecordById`) and runs `syncArea` for a retry,
+  `refreshAreaContent` for a stale green area. `syncArea` now also fetches
+  the area tiles a short grid lacks (`_missingAreaTiles`) and tops up the
+  base layer (`_topUpBaseLayerFor`). Any connection will do; Save Data
+  still blocks it. A red row shows the sync's bar, fed through
+  `pwaDownloadsManager.progress`; an amber row shows "Syncing…" alone.
+- **Ready for offline.** `offline_ready_core.areaOutcome` reads a sync's
+  `outcome`: anything but `unusable` is `ready`.
 
 ### Account sync for download areas (SNOW-749)
 
@@ -3940,7 +4026,9 @@ you add or rename a shot, update `PWA_SCREENSHOTS` to match.
 - `tests/js/test_basemap_download_outcome.js`,
   `tests/js/test_basemap_download_runner.js`,
   `tests/js/test_map_render_scheduling.js` (`tox -e js`) — the download
-  roundel's outcome predicate (`downloadSucceeded`), the run sequence, and
+  roundel's outcome predicate (`areaOutcome` and the part rules beside it,
+  SNOW-1583; it was `downloadSucceeded`), the run sequence and each url's
+  part, and
   the style-settle retry that re-probes once a basemap's tile template
   resolves.
 - `tests/js/test_map_download_eviction.js`, `tests/js/test_map_download_bytes.js`,

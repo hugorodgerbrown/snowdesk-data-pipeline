@@ -2,12 +2,17 @@
 name: a-failed-addition-never-hides-a-working-map
 description: Sync steps — failed Swisstopo or terrain addition is a verified.steps reason, not tiles failed; amber notice, onStage counts, Stop
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-29
 ---
 
 # A failed addition never hides a working map
 
 SNOW-1487.
+
+> **Amended by SNOW-1583 (29 Nov 2026):** a failed addition still never
+> makes the map red, but it makes the area amber, and the step notices and
+> the closing toast are gone; the row says "Download failed · View log". See
+> [the-map-decides-whether-an-area-works-offline.md](the-map-decides-whether-an-area-works-offline.md).
 
 **Decision.** When a sync tries to ADD something to an area — the Swisstopo
 map to a Swiss area downloaded on OpenFreeMap (`_addMissingBasemaps`,

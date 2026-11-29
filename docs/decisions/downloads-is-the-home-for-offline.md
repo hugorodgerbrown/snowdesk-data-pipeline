@@ -2,13 +2,18 @@
 name: downloads-is-the-home-for-offline
 description: Downloads (Saved › Downloads tab) is the home for offline — row verdict dot, inventory (inventoryFor), per-row Sync now, /offline/ unlinked
 status: current
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-29
 ---
 
 # The Downloads sheet is the one home for offline
 
 SNOW-1420. Supersedes
 [the-connection-panel-answers-per-area.md](the-connection-panel-answers-per-area.md).
+
+> **Amended by SNOW-1583 (29 Nov 2026):** the dot is green, amber or red by
+> whether the map is on the device, and a row has no reason line; a failed
+> row says only "Download failed · View log". See
+> [the-map-decides-whether-an-area-works-offline.md](the-map-decides-whether-an-area-works-offline.md).
 
 > SNOW-1518: the Downloads sheet is Saved's fifth tab, Saved › Downloads
 > ([saved-is-one-panel-on-every-screen.md](saved-is-one-panel-on-every-screen.md)),
