@@ -337,7 +337,9 @@
     // two are the line's words where the shell's template predates it.
     'row-failed': 'Download failed',
     'row-view-log': 'View log',
-    'complete-download-row-label': 'Retry downloading %(name)s',
+    // SNOW-1583: a region a failed download left behind is synced, as
+    // every other row is; "Retry" became "Sync now".
+    'complete-download-row-label': 'Sync %(name)s now',
     // SNOW-832: what KIND of download a row is. It used to be said by the
     // heading the row sat under (SNOW-645's REGIONS / CUSTOM AREAS); the
     // headings now name basemaps, so the kind moved into the row's own
@@ -345,21 +347,11 @@
     // inside `row-meta` rather than being concatenated here, matching how
     // every server-rendered meta line on the other panels is written
     // (favourites' "{{ region }} · saved {{ when }}").
-    // SNOW-951: the Sync now control's accessible name, and the toast for
-    // a run where either half fell short. One pair in place of the two
-    // (Repair's and Refresh's) this ticket removed — the control is one
-    // control now, and a user who cannot tell the halves apart cannot act
-    // on being told which of them missed. Same pattern as every other row
-    // action: a row cloned from a <template> has no name until buildRow
-    // fills it.
+    // SNOW-951: the Sync now control's accessible name. Same pattern as
+    // every other row action: a row cloned from a <template> has no name
+    // until buildRow fills it. SNOW-1583 removed the toast a sync ended
+    // on: the dot says how it went.
     'sync-row-label': 'Sync %(name)s now',
-    // SNOW-1487: the toast a row's sync ends on, naming the area, in place
-    // of SNOW-951's one "couldn't be brought up to date" — see
-    // `syncOutcomeToast`.
-    'sync-done-ready': '%(name)s: up to date',
-    'sync-done-unfinished': "%(name)s: didn't finish",
-    'sync-done-stopped': '%(name)s: stopped',
-    'sync-done-absent': '%(name)s: download it again',
     // SNOW-1487: the row a sync is on — see `paintRowProgress`.
     'row-step-map': 'Saving the map',
     'row-step-terrain': 'Saving terrain',
@@ -367,34 +359,20 @@
     'row-step-weather': 'Saving weather',
     'row-step-things': 'Saving your trips and pins',
     'row-step-counts': '%(done)s of %(total)s',
-    // SNOW-1487: the notice under a row whose last sync could not add the
-    // Swiss map or the terrain data — see `paintStepNotices`.
-    'step-part-basemap': 'The Swiss map',
-    'step-part-terrain': 'Terrain',
-    'step-notice-network': "%(part)s didn't finish: the connection dropped.",
-    'step-notice-interrupted': '%(part)s stopped part way.',
-    'step-notice-budget': '%(part)s would take you over your download limit.',
-    'step-notice-quota': "%(part)s won't fit: this phone is nearly full.",
-    'step-notice-plan': "%(part)s couldn't be reached.",
-    'step-remedy-network': 'Try again',
-    'step-remedy-interrupted': 'Carry on',
-    'step-remedy-plan': 'Try again',
-    'step-remedy-budget': 'Change limit',
     // SNOW-1488: the header menu's Copy report.
     'report-copied': 'Report copied. Paste it into a message to send it.',
     'report-copy-failed': "The report couldn't be copied.",
     // SNOW-1420: each row's offline answer — see `paintRowAnswer`.
+    // SNOW-1583: no reason line; the dot carries the state.
     'area-status-ready': 'Works offline',
-    'area-reason-conditions': 'Bulletins out of date',
-    'area-reason-things': 'Some trips or pins missing',
-    'area-reason-terrain': 'Terrain not saved',
-    'area-status-open-map': 'Map data missing',
     'area-status-unknown': 'Not checked yet',
     'area-status-running': 'Syncing…',
     // SNOW-1418: the inventory under a row — see `fillInventory`.
     'inventory-toggle-label': "What's in %(name)s",
     'inventory-map': 'Map',
     'inventory-terrain': 'Terrain',
+    // SNOW-1583: the region boundaries the map outlines. Placeholder copy.
+    'inventory-boundaries': 'Region boundaries',
     'inventory-bulletin': 'Avalanche bulletin',
     'inventory-weather': 'Weather',
     'inventory-routes': 'Your routes',
@@ -404,20 +382,15 @@
     'inventory-resorts': 'Ski resorts',
     'inventory-reports': 'Community observations',
     'inventory-today': 'Today',
-    'inventory-never': 'Not saved',
+    // SNOW-1583: a part the area does not hold — the one word beside a
+    // row that has no tick.
+    'inventory-missing': 'Missing',
     'inventory-at': '%(day)s %(time)s',
     'inventory-status-yes': 'Works offline',
-    'inventory-status-partial': 'Needs a sync',
     'inventory-status-missing': 'Missing',
     'inventory-status-unknown': 'Not checked yet',
     // SNOW-1487: the Swisstopo map an area in Switzerland still lacks.
     'inventory-swiss': 'Swiss map',
-    'inventory-not-added': 'Not added yet',
-    // SNOW-932: the subtitle clause for a row whose CONTENT half fell
-    // short. A separate word from 'kind-incomplete' on purpose — this
-    // row's map DRAWS and the area IS available offline; it is the
-    // bulletins that are behind.
-    'kind-content-incomplete': 'Bulletins not saved',
     // SNOW-1139: the clause for a row whose bulletins are from an earlier
     // day — the record's `contentAt`, dated. Absent for today's.
     'kind-content-saved': 'Bulletins saved %(date)s',
@@ -1141,7 +1114,6 @@
     const rows = manageRowsFor(core, list);
     // SNOW-1140: what "Download all" would queue, in list order.
     restorable = restorableRows(rows);
-    listedRows = rows;
     // SNOW-844: and which of them are on this device but cannot render.
     // Awaited before the rows are built, not after: the flag decides the
     // row's subtitle and whether it carries a Repair control, and a
@@ -1267,70 +1239,6 @@
       // announces before the user reaches for it.
       headerAdd.setAttribute('aria-disabled', 'true');
     }
-  }
-
-  /**
-   * SNOW-1487: the name a row is listed under, for the closing toast.
-   *
-   * @param {string} id
-   * @returns {string}
-   */
-  function listedLabel(id) {
-    const row = listedRows.find((entry) => entry && entry.id === id);
-    return (row && row.label) || id;
-  }
-
-  /**
-   * SNOW-1487: one area's outcome after a sync — `pwaDownloadsSyncAll`'s
-   * reading where it has loaded, else the two halves' own answer.
-   *
-   * @param {any} result `syncArea`'s answer, or null.
-   * @returns {string}
-   */
-  function syncOutcome(result) {
-    const syncAll = window.pwaDownloadsSyncAll;
-    if (syncAll && typeof syncAll.outcomeOf === 'function' && result) return syncAll.outcomeOf(result);
-    const ok = !!result && (result.tiles === 'ok' || result.tiles === 'none') && !!result.content;
-    return ok ? 'ready' : 'unfinished';
-  }
-
-  /**
-   * SNOW-1487: the toast a row's sync ends on — the area by name, with how
-   * it went ("Zermatt: didn't finish").
-   *
-   * @param {string} id
-   * @param {string} outcome
-   * @returns {string}
-   */
-  function syncOutcomeToast(id, outcome) {
-    return interpolate(STRINGS['sync-done-' + outcome] || '', { name: listedLabel(id) });
-  }
-
-  // SNOW-1420: the rows the last render listed, for the name a sync's
-  // toast gives an area — the delegated click handler sees a cloned
-  // button, not the rows.
-  /** @type {Array<Object>} */
-  var listedRows = [];
-
-  /**
-   * SNOW-1487: the remedy on a row's step notice — Try again or Carry on
-   * syncs that row, as its own Sync now does; Change limit takes the
-   * reader to the download limit in the header.
-   *
-   * @param {MouseEvent} event
-   * @returns {boolean} Whether this click was a remedy.
-   */
-  function _handleStepRemedyClick(event) {
-    const target = /** @type {HTMLElement} */ (event.target);
-    const button = target && target.closest ? target.closest('[data-row-step-remedy]') : null;
-    if (!button) return false;
-    if (button.getAttribute('data-row-step-remedy') === 'budget') {
-      /** @type {HTMLElement|null} */ (document.getElementById('map-downloads-budget'))?.focus();
-      return true;
-    }
-    const areaId = button.getAttribute('data-area-id') || '';
-    if (areaId) syncRow(areaId, /** @type {HTMLElement} */ (button));
-    return true;
   }
 
   /**
@@ -1582,9 +1490,6 @@
     'open-map': 'bg-sync-blocked',
     unknown: 'bg-sync-off',
     running: 'bg-accent animate-pulse',
-    // 12 Nov 2026: a download that did not finish. Amber and no reason
-    // line: "Incomplete" on the meta line says it (Hugo).
-    incomplete: 'bg-sync-partial',
   });
 
   // SNOW-1420: the stored area records, keyed by bucket id, as the last
@@ -1599,23 +1504,64 @@
    * for: an account-only row holds nothing here, and an orphaned bucket
    * has no record.
    *
-   * @param {{id: string, onDevice?: boolean, orphaned?: boolean}} row
-   * @returns {{verdict: string, reason: string}|null}
+   * SNOW-1583: a running row says what it was before the sync, `under`,
+   * because only a red row shows the sync's progress bar.
+   *
+   * @param {{id: string, onDevice?: boolean, orphaned?: boolean, incomplete?: boolean}} row
+   * @returns {{verdict: string, reason: string, under?: string}|null}
    */
   function rowAnswer(row) {
     if (row.onDevice === false) return null;
-    // 12 Nov 2026 (Hugo): a download that failed part way is amber, with
-    // nothing more to say than its meta line's "Incomplete".
-    if (row.orphaned) return { verdict: 'incomplete', reason: '' };
+    // SNOW-1583: a download that never finished has no map to draw: red.
+    /** @type {{verdict: string, reason: string}} */
+    let under = { verdict: 'open-map', reason: '' };
     const syncAll = window.pwaDownloadsSyncAll;
-    // A shell cached before SNOW-1420 has no verdict module: no answer,
-    // rather than a "Not checked yet" nothing on that page can change.
-    if (!syncAll) return null;
-    // Its own Sync now, or the background sync (SNOW-1416), is on it.
-    if (syncing.has(row.id) || syncAll.state().current === row.id) {
-      return { verdict: 'running', reason: '' };
+    if (!row.orphaned) {
+      // A shell cached before SNOW-1420 has no verdict module: no answer,
+      // rather than a "Not checked yet" nothing on that page can change.
+      if (!syncAll) return null;
+      // SNOW-844's render-dependency probe, read as the legacy table
+      // says: an area missing what it draws with is red.
+      under = syncAll.verdict(areaRecords.get(row.id), undefined, { depsMissing: !!row.incomplete });
     }
-    return syncAll.verdict(areaRecords.get(row.id));
+    // Its own Sync now, or the background sync (SNOW-1416), is on it.
+    if (syncing.has(row.id) || (syncAll && syncAll.state().current === row.id)) {
+      return { verdict: 'running', reason: '', under: under.verdict };
+    }
+    return under;
+  }
+
+  /**
+   * SNOW-1583: whether a row shows the sync's progress bar — only a red
+   * one, while a sync is on it. An amber row syncs with no bar.
+   *
+   * @param {{verdict: string, under?: string}|null} answer
+   * @returns {boolean}
+   */
+  function showsProgress(answer) {
+    return !!answer && answer.verdict === 'running' && answer.under === 'open-map';
+  }
+
+  /**
+   * SNOW-1583: whether a row carries "Download failed · View log" — an
+   * amber or red row a run could not finish: an orphan, a row missing
+   * what it draws with (SNOW-844), or a record with a part its runs could
+   * not fetch. An amber row with nothing failed (a Swiss map still to be
+   * added) says nothing; the dot says it.
+   *
+   * @param {{id: string, orphaned?: boolean, incomplete?: boolean,
+   *   contentIncomplete?: boolean, onDevice?: boolean}} row
+   * @returns {boolean}
+   */
+  function rowFailed(row) {
+    if (row.onDevice === false) return false;
+    if (row.orphaned || row.incomplete || row.contentIncomplete) return true;
+    const record = /** @type {any} */ (areaRecords.get(row.id));
+    if (!record) return false;
+    if (record.contentIncomplete) return true;
+    if (record.verified && record.verified.map === 'no' && record.verified.reason !== 'terrain') return true;
+    const parts = record.parts && typeof record.parts === 'object' ? record.parts : {};
+    return Object.keys(parts).some((key) => !!parts[key] && Number(parts[key].failed) > 0);
   }
 
   // SNOW-1487: the stage and counts a row's own Sync now is on, by area id.
@@ -1693,74 +1639,23 @@
   function repaintRowProgress() {
     for (const item of sheet.querySelectorAll('li[data-row-area]')) {
       const id = item.getAttribute('data-row-area') || '';
-      const answer = rowAnswer({ id: id });
-      paintRowProgress(item, id, !!answer && answer.verdict === 'running');
+      const answer = rowAnswer({
+        id: id,
+        orphaned: item.hasAttribute('data-row-orphaned'),
+        incomplete: item.hasAttribute('data-row-incomplete'),
+      });
+      paintRowProgress(item, id, showsProgress(answer));
     }
   }
 
   /**
-   * SNOW-1487: the notice under a row whose last sync could not add the
-   * Swiss map or the terrain data, one per step, from
-   * `map-downloads-step-notice-template`. The map the area holds still
-   * draws, so the dot is left as it reads
-   * (docs/decisions/a-failed-addition-never-hides-a-working-map.md); the
-   * notice says why, with the one thing to do:
+   * SNOW-1420: paint one row's dot and line from its answer, or remove
+   * both when it has none.
    *
-   *   network, plan    Try again — Sync now, for this row
-   *   interrupted      Carry on — the same; what landed is kept
-   *   budget           Change limit — focuses the limit in the header
-   *   quota            nothing: the phone needs space this sheet cannot free
-   *
-   * @param {DocumentFragment} fragment
-   * @param {{id: string}} row
-   * @param {{verdict: string}|null} answer The row's answer.
-   * @returns {void}
-   */
-  function paintStepNotices(fragment, row, answer) {
-    const template = /** @type {HTMLTemplateElement|null} */ (
-      document.getElementById('map-downloads-step-notice-template')
-    );
-    const notice = fragment.querySelector('[data-row-notice]');
-    if (!template || !notice || !answer) return;
-    if (answer.verdict === 'running') return;
-    const record = /** @type {any} */ (areaRecords.get(row.id));
-    const steps = record && record.verified && Array.isArray(record.verified.steps) ? record.verified.steps : [];
-    let after = notice;
-    for (const step of steps) {
-      if (!step || (step.step !== 'basemap' && step.step !== 'terrain')) continue;
-      const text = STRINGS['step-notice-' + step.reason];
-      if (!text) continue;
-      const clone = /** @type {DocumentFragment} */ (template.content.cloneNode(true));
-      const item = clone.querySelector('[data-row-step-notice]');
-      if (!item) continue;
-      item.setAttribute('data-step', step.step);
-      item.setAttribute('data-reason', step.reason);
-      const words = item.querySelector('[data-row-step-notice-text]');
-      if (words) words.textContent = interpolate(text, { part: STRINGS['step-part-' + step.step] || '' });
-      const remedy = item.querySelector('[data-row-step-remedy]');
-      if (remedy) {
-        const label = STRINGS['step-remedy-' + step.reason];
-        if (!label) {
-          remedy.remove();
-        } else {
-          remedy.textContent = label;
-          remedy.setAttribute('data-row-step-remedy', step.reason === 'budget' ? 'budget' : 'sync');
-          remedy.setAttribute('data-area-id', row.id);
-        }
-      }
-      after.after(item);
-      after = item;
-    }
-  }
-
-  /**
-   * SNOW-1420: paint one row's dot and reason line from its answer, or
-   * remove both when it has none.
-   *
-   * The reason's words are the sheet's own strings: "Bulletins out of
-   * date", "Some trips or pins missing", "Terrain not saved", "Map data missing", "Not checked
-   * yet", "Syncing…". A yes says nothing on screen, and "Works offline" to
-   * a screen reader.
+   * SNOW-1583: the dot carries the state, so amber and red say nothing
+   * here (a failure says "Download failed · View log" on the meta line).
+   * The line's words are "Not checked yet" and "Syncing…". A yes says
+   * nothing on screen, and "Works offline" to a screen reader.
    *
    * @param {DocumentFragment} fragment
    * @param {{verdict: string, reason: string}|null} answer
@@ -1780,9 +1675,8 @@
       dot.setAttribute('data-area-verdict', answer.verdict);
     }
     if (!notice) return;
-    let key =
-      answer.verdict === 'refresh' ? `area-reason-${answer.reason}` : `area-status-${answer.verdict}`;
-    notice.textContent = answer.verdict === 'incomplete' ? '' : STRINGS[key] || '';
+    const key = `area-status-${answer.verdict}`;
+    notice.textContent = answer.verdict === 'refresh' || answer.verdict === 'open-map' ? '' : STRINGS[key] || '';
     notice.classList.toggle('hidden', !notice.textContent);
     // A yes has no visible line; a screen reader still hears it.
     notice.classList.toggle('sr-only', answer.verdict === 'ready');
@@ -1927,11 +1821,10 @@
     // could not add.
     const rowItem = fragment.querySelector('li');
     if (rowItem) rowItem.setAttribute('data-row-area', row.id);
-    paintRowProgress(fragment, row.id, !!answer && answer.verdict === 'running');
-    paintStepNotices(fragment, row, answer);
-    // Hugo, 2026-11-04: a row whose reason line shows says nothing more
-    // about its bulletins in the meta — the reason is the one caveat.
-    const reasonShown = !!answer && answer.verdict !== 'ready';
+    // SNOW-1583: what `repaintRowProgress` reads the row's colour from.
+    if (rowItem && row.orphaned) rowItem.setAttribute('data-row-orphaned', '');
+    if (rowItem && row.incomplete) rowItem.setAttribute('data-row-incomplete', '');
+    paintRowProgress(fragment, row.id, showsProgress(answer));
 
     const subtitle = fragment.querySelector('[data-row-meta]');
     // SNOW-1139: read at paint time, not at IIFE time — base.html loads it
@@ -1942,7 +1835,9 @@
       // "Download failed · View log": in both, what this device holds is
       // not a usable download, and the log on /offline/ says why. A row
       // that cannot render still gets Sync now below.
-      if (row.orphaned || row.incomplete) {
+      // SNOW-1583: and so does any amber or red row a run could not
+      // finish. These are the only words on a failed row.
+      if (rowFailed(row)) {
         paintFailedMeta(subtitle, row);
       } else if (row.onDevice === false) {
         // The kind alone. This row is under a heading that
@@ -1974,11 +1869,9 @@
         // takes a caveat: "Custom area · OpenFreeMap · 12.0 MB ·
         // Bulletins not saved". The same caveat-on-a-Yes shape the row is
         // not dimmed for, and for the same reason.
-        if (reasonShown) {
-          // SNOW-1420: the reason line under the meta already says it.
-        } else if (row.contentIncomplete) {
-          subtitle.textContent += ' · ' + (STRINGS['kind-content-incomplete'] || '');
-        } else if (stamp && row.contentAt && stamp.isBeforeToday(row.contentAt)) {
+        // SNOW-1583: a shortfall is a failed row above, so this clause is
+        // only ever the date.
+        if (stamp && row.contentAt && stamp.isBeforeToday(row.contentAt)) {
           // SNOW-1139: the bulletins this area holds were fetched on an
           // earlier day. Same clause shape as the shortfall above, and
           // never beside it — a row whose content fell short already says
@@ -2184,10 +2077,10 @@
       }
     }
 
-    // 12 Nov 2026 (Hugo): "Retry" — a region a failed
-    // download left behind. It runs the same download "Download here"
-    // does, through the same handler; the run keeps the tiles already
-    // saved and fetches the rest.
+    // 12 Nov 2026 (Hugo): a region a failed download left behind. It runs
+    // the same download "Download here" does, through the same handler;
+    // the run keeps the tiles already saved and fetches the rest.
+    // SNOW-1583: named "Sync now", as every other row's sync is.
     const completeBtn = fragment.querySelector('[data-downloads-complete]');
     if (completeBtn) {
       if (completable) {
@@ -2298,12 +2191,25 @@
   // area id: `{held: Set<string>|null, overlayIds: {routes, reports}}`.
   /** @type {Map<string, Object>} */
   var inventoryReadings = new Map();
+  // SNOW-1583: a missing map is red, as the row's dot is; any other
+  // missing part amber. See `inventoryDot`.
   var INVENTORY_DOT = Object.freeze({
     yes: 'bg-sync-ok',
-    partial: 'bg-sync-partial',
-    missing: 'bg-sync-blocked',
+    missing: 'bg-sync-partial',
     unknown: 'bg-sync-off',
   });
+
+  /**
+   * SNOW-1583: one inventory row's dot — the row's dot, part by part: a
+   * missing map red, any other missing part amber.
+   *
+   * @param {{key: string, status: string}} item
+   * @returns {string}
+   */
+  function inventoryDot(item) {
+    if (item.key === 'map' && item.status === 'missing') return 'bg-sync-blocked';
+    return INVENTORY_DOT[/** @type {'yes'|'missing'|'unknown'} */ (item.status)] || 'bg-sync-off';
+  }
 
   /**
    * SNOW-1418: give a row its inventory disclosure, or take it away.
@@ -2368,14 +2274,14 @@
    * @returns {string}
    */
   function inventoryValue(item, size) {
+    // SNOW-1583: a part the area does not hold says so, and only that.
+    if (item.status === 'missing') return STRINGS['inventory-missing'] || '';
     if (item.key === 'map') return size.map || '';
-    if (item.key === 'swiss') return STRINGS['inventory-not-added'] || '';
-    if (item.key === 'terrain') {
-      return item.status === 'missing' ? STRINGS['inventory-never'] || '' : size.terrain;
-    }
+    if (item.key === 'swiss' || item.key === 'boundaries') return '';
+    if (item.key === 'terrain') return size.terrain;
     if (item.key === 'bulletin' || item.key === 'weather') {
       const stamp = window.pwaCachedStampCore;
-      if (!item.at || !stamp) return STRINGS['inventory-never'] || '';
+      if (!item.at || !stamp) return '';
       const today = !stamp.isBeforeToday(item.at) && !!stamp.formatDay(item.at);
       if (item.key === 'bulletin') {
         return today ? STRINGS['inventory-today'] || '' : stamp.formatDay(item.at);
@@ -2463,7 +2369,7 @@
       const dot = li.querySelector('[data-inventory-dot]');
       if (dot) {
         dot.classList.remove('bg-sync-off');
-        dot.classList.add(INVENTORY_DOT[item.status] || 'bg-sync-off');
+        dot.classList.add(inventoryDot(item));
       }
       const label = li.querySelector('[data-inventory-label]');
       if (label) label.textContent = STRINGS['inventory-' + item.key] || '';
@@ -2837,7 +2743,6 @@
       return;
     }
     if (_handleDownloadAllClick(event)) return;
-    if (_handleStepRemedyClick(event)) return;
     if (_handleSyncClick(event)) return;
     if (_handleDownloadHereClick(event)) return;
     if (_handleRenameClick(event)) return;
@@ -2952,15 +2857,9 @@
     const settleSync = (result) => {
       syncing.delete(areaId);
       rowSteps.delete(areaId);
-      // One toast, naming the area, for anything short of up to date
-      // (SNOW-1487; SNOW-951 said the same without the name). The tile
-      // half is judged on what it CLAIMS, not on the absence of a
-      // failure: `'unknown'` and `'absent'` are both "this was never
-      // established", and reporting either as a success is the false
-      // all-clear the whole control exists to avoid (SNOW-951 review).
-      const outcome = syncOutcome(result || null);
-      if (outcome !== 'ready') window.MapSheet?.toast(syncOutcomeToast(areaId, outcome));
-      // Re-render either way, from real cache state and the record as it
+      // SNOW-1583: no toast. The row's dot says how the sync went, and a
+      // failure "Download failed · View log" (SNOW-1487's per-area toast
+      // and SNOW-951's before it are gone). Re-render either way, from real cache state and the record as it
       // stands now — a run that half landed has still changed what is on
       // disk, and the row must say what is true now rather than what it
       // said before the press.
@@ -3796,6 +3695,26 @@
     isOpen: controller.isOpen,
   });
 
+  /**
+   * SNOW-1583: the stage and counts the background sync is on, for its
+   * area's row — painted only where the row is red (`showsProgress`).
+   *
+   * @param {string} areaId
+   * @param {string} name The stage: `map`, `terrain`, `bulletins`, …
+   * @param {{done?: number, total?: number}|null|undefined} counts
+   * @returns {void}
+   */
+  function backgroundProgress(areaId, name, counts) {
+    if (!areaId) return;
+    const known = !!counts && Number.isFinite(counts.done) && Number.isFinite(counts.total);
+    rowSteps.set(areaId, {
+      name: name,
+      done: known ? Number(counts && counts.done) : null,
+      total: known ? Number(counts && counts.total) : null,
+    });
+    repaintRowProgress();
+  }
+
   // The operations other modules call. `open`, `toggle` and `sync` reach
   // the sheet as Saved › Downloads (`show`).
   window.pwaDownloadsManager = Object.freeze({
@@ -3803,5 +3722,6 @@
     toggle: toggle,
     refresh: render,
     sync: syncFromOutside,
+    progress: backgroundProgress,
   });
 })();

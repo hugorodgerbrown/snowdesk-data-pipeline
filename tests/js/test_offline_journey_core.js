@@ -958,6 +958,7 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     const rows = inventory(r, { held: allHeld(r), overlayIds: OVERLAYS });
     expect(rows.map((row) => row.key)).toEqual([
       'map',
+      'boundaries',
       'bulletin',
       'weather',
       'routes',
@@ -975,14 +976,21 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     expect([k.tours.count, k.resorts.count, k.reports.count]).toEqual([1, 1, 2]);
   });
 
-  it('marks a stale bulletin and its weather partial, and the content they ride with', () => {
+  it('ticks a bulletin fetched whole on an earlier day, with its date beside it', () => {
+    // SNOW-1583: a tick or Missing. Yesterday's bulletin is on the device;
+    // the date says how old it is.
     const r = record({ contentAt: YESTERDAY });
     const k = byKey(inventory(r));
-    expect(k.bulletin.status).toBe('partial');
-    expect(k.weather.status).toBe('partial');
+    expect(k.bulletin.status).toBe('yes');
+    expect(k.weather.status).toBe('yes');
     expect(k.bulletin.at).toBe(YESTERDAY);
-    // Nothing read about the tours: they follow the conditions stage.
-    expect(k.tours.status).toBe('partial');
+    expect(k.tours.status).toBe('yes');
+  });
+
+  it('marks a legacy bulletin a run fell short of as missing', () => {
+    const k = byKey(inventory(record({ contentIncomplete: true })));
+    expect(k.bulletin.status).toBe('missing');
+    expect(k.weather.status).toBe('missing');
   });
 
   it('marks a missing map as missing, not partial', () => {
@@ -997,7 +1005,7 @@ describe('the Downloads inventory (SNOW-1418)', () => {
 
   it('lists no routes, trips or places for a reader who is signed out', () => {
     const keys = inventory(record(), { signedIn: false, principal: '' }).map((row) => row.key);
-    expect(keys).toEqual(['map', 'bulletin', 'weather', 'tours', 'resorts', 'reports']);
+    expect(keys).toEqual(['map', 'boundaries', 'bulletin', 'weather', 'tours', 'resorts', 'reports']);
   });
 
   it('lists none of another account’s things', () => {
@@ -1007,9 +1015,9 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     expect(keys).not.toContain('places');
   });
 
-  it('lists only the map, bulletin and weather for a record synced before the stamp', () => {
+  it('lists only the map, boundaries, bulletin and weather for a record synced before the stamp', () => {
     const keys = inventory({ contentAt: TODAY }).map((row) => row.key);
-    expect(keys).toEqual(['map', 'bulletin', 'weather']);
+    expect(keys).toEqual(['map', 'boundaries', 'bulletin', 'weather']);
   });
 
   it('lists no saved places row when the area has none', () => {
@@ -1018,7 +1026,7 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     expect(keys).not.toContain('places');
   });
 
-  it('marks a row partial when one of its things is not held', () => {
+  it('marks a row missing when one of its things is not held', () => {
     const r = record();
     const held = allHeld(r);
     held.delete(ORIGIN + TOUR_URLS[1]);
@@ -1028,9 +1036,9 @@ describe('the Downloads inventory (SNOW-1418)', () => {
         overlayIds: { routes: new Set(), reports: new Set(['r1']) },
       }),
     );
-    expect(k.tours.status).toBe('partial');
-    expect(k.routes.status).toBe('partial');
-    expect(k.reports.status).toBe('partial');
+    expect(k.tours.status).toBe('missing');
+    expect(k.routes.status).toBe('missing');
+    expect(k.reports.status).toBe('missing');
     expect(k.trips.status).toBe('yes');
     expect(k.resorts.status).toBe('yes');
   });
@@ -1040,9 +1048,9 @@ describe('the Downloads inventory (SNOW-1418)', () => {
       verified: { at: TODAY, map: 'yes', content: 'no', principal: 'acct-1' },
     });
     const k = byKey(inventory(r));
-    // The things stage says No, so the reader's rows read partial…
-    expect(k.trips.status).toBe('partial');
-    expect(k.routes.status).toBe('partial');
+    // The things stage says No, so the reader's rows read missing…
+    expect(k.trips.status).toBe('missing');
+    expect(k.routes.status).toBe('missing');
     // …and the public ones follow today's conditions, which are a yes.
     expect(k.tours.status).toBe('yes');
     expect(k.reports.status).toBe('yes');
@@ -1059,7 +1067,7 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     const terrain = (r, options) =>
       byKey(inventory(r, { terrainAvailable: true, ...options })).terrain.status;
     expect(terrain(saved, { terrainHeld: true })).toBe('yes');
-    expect(terrain(saved, { terrainHeld: false })).toBe('partial');
+    expect(terrain(saved, { terrainHeld: false })).toBe('missing');
     expect(terrain(saved, {})).toBe('unknown');
     // A map that could not be read leaves the terrain row its own answer.
     const unread = record({ terrain: true, verified: undefined });
@@ -1072,8 +1080,40 @@ describe('the Downloads inventory (SNOW-1418)', () => {
   it('adds a Swiss map row, after the map, for an area still to gain it', () => {
     const rows = inventory(record(), { swissMissing: true, terrainAvailable: true, terrainHeld: true });
     expect(rows.slice(0, 3).map((row) => row.key)).toEqual(['map', 'swiss', 'terrain']);
-    expect(byKey(rows).swiss.status).toBe('partial');
+    expect(byKey(rows).swiss.status).toBe('missing');
     expect(inventory(record()).map((row) => row.key)).not.toContain('swiss');
+  });
+
+  // SNOW-1583: what the runs counted decides a row, a tick or Missing.
+  it('marks a part its runs could not fetch as missing, and ticks the rest', () => {
+    const r = record({
+      outcome: 'usable',
+      parts: {
+        map: { ok: 400, failed: 0 },
+        boundaries: { ok: 5, failed: 1 },
+        tours: { ok: 0, failed: 1 },
+        bulletin: { ok: 12, failed: 0 },
+      },
+    });
+    const k = byKey(inventory(r, { held: allHeld(r), overlayIds: OVERLAYS }));
+    expect(k.map.status).toBe('yes');
+    expect(k.boundaries.status).toBe('missing');
+    expect(k.tours.status).toBe('missing');
+    expect(k.bulletin.status).toBe('yes');
+    expect(k.resorts.status).toBe('yes');
+    expect(Object.values(k).every((row) => row.status === 'yes' || row.status === 'missing')).toBe(true);
+  });
+
+  it('marks the map missing on a red record', () => {
+    const r = record({ outcome: 'unusable', parts: { map: { ok: 300, failed: 100 } } });
+    expect(byKey(inventory(r)).map.status).toBe('missing');
+  });
+
+  it('lists a Swiss map a sync added, ticked once it landed', () => {
+    const r = record({ outcome: 'complete', parts: { map: { ok: 4, failed: 0 }, swiss: { ok: 9, failed: 0 } } });
+    expect(byKey(inventory(r)).swiss.status).toBe('yes');
+    const short = record({ outcome: 'usable', parts: { map: { ok: 4, failed: 0 }, swiss: { ok: 1, failed: 8 } } });
+    expect(byKey(inventory(short)).swiss.status).toBe('missing');
   });
 
   it('names each stamped url once, absolute', () => {
@@ -1146,5 +1186,51 @@ describe('the last download', () => {
     expect(logOnly).toMatchObject({ logOnly: true, verdict: 'failed', canSync: false, name: 'Box' });
     expect(logOnly.log.latest.kind).toBe('custom');
     expect(panels[0].log).toBeNull();
+  });
+});
+
+// SNOW-1583: the Downloads sheet's dot, from what the area holds.
+describe('the dot, from the outcome', () => {
+  const TODAY = '2026-09-11T07:00:00.000Z';
+  const verdict = (record, options) => journey.verdictFor(journey.stagesFromRecord(record, NOW, options));
+
+  it.each([
+    ['complete', 'ready'],
+    ['usable', 'refresh'],
+    ['unusable', 'open-map'],
+  ])('shows a %s record as %s', (outcome, expected) => {
+    expect(verdict({ contentAt: TODAY, outcome: outcome })).toBe(expected);
+  });
+
+  it('shows an amber record amber however fresh its stamp says it is', () => {
+    const record = { contentAt: TODAY, verified: { at: TODAY, map: 'yes', content: 'yes' }, outcome: 'usable' };
+    expect(verdict(record)).toBe('refresh');
+  });
+
+  describe('a record from before the outcome', () => {
+    beforeAll(async () => {
+      await import('../../static/js/basemap_download_core.js');
+    });
+
+    it('reads a missing render dependency as red', () => {
+      expect(verdict({ contentAt: TODAY, verified: { map: 'yes' } }, { depsMissing: true })).toBe('open-map');
+    });
+
+    it('reads a shortfall the run recorded as amber', () => {
+      expect(verdict({ contentAt: TODAY, contentIncomplete: true, verified: { map: 'yes' } })).toBe('refresh');
+    });
+
+    it('reads a missing Swiss map as amber', () => {
+      expect(verdict({ contentAt: TODAY, verified: { map: 'yes' } }, { swissMissing: true })).toBe('refresh');
+    });
+
+    it('reads missing terrain as amber', () => {
+      const record = { contentAt: TODAY, verified: { map: 'yes' } };
+      expect(verdict(record, { terrainExpected: true })).toBe('refresh');
+    });
+
+    it('reads everything present as green', () => {
+      expect(verdict({ contentAt: TODAY, verified: { map: 'yes' } })).toBe('ready');
+    });
   });
 });

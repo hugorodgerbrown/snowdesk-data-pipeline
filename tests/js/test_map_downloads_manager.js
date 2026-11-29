@@ -180,7 +180,7 @@ function buildFixture() {
               <li role="none"><button type="button" role="menuitem" data-downloads-here
                                       aria-label="Download here">Download here</button></li>
               <li role="none"><button type="button" role="menuitem" data-downloads-complete
-                                      aria-label="Retry">Retry</button></li>
+                                      aria-label="Sync now">Sync now</button></li>
               <li role="none"><button type="button" role="menuitem" data-downloads-sync
                                       aria-label="Sync now">Sync now</button></li>
               <li role="none"><button type="button" role="menuitem" data-row-rename
@@ -211,12 +211,6 @@ function buildFixture() {
       <span class="text-status-warning-text" data-row-failed>Download failed</span> ·
       <a href="/offline/" data-row-log-link>View log</a>
     </template>
-    <template id="map-downloads-step-notice-template">
-      <span data-row-step-notice>
-        <span data-row-step-notice-text></span>
-        <button type="button" data-row-step-remedy></button>
-      </span>
-    </template>
     <template id="map-downloads-inventory-template">
       <ul data-inventory-list data-testid="downloads-inventory">
         <li data-inventory-item>
@@ -237,9 +231,11 @@ function buildFixture() {
     </ul>
     <template id="map-downloads-strings-template">
       <span data-string="row-failed">Download failed</span>
+      <span data-string="complete-download-row-label">Sync %(name)s now</span>
       <span data-string="inventory-toggle-label">What's in %(name)s</span>
       <span data-string="inventory-map">Map</span>
       <span data-string="inventory-terrain">Terrain</span>
+      <span data-string="inventory-boundaries">Region boundaries</span>
       <span data-string="inventory-bulletin">Avalanche bulletin</span>
       <span data-string="inventory-weather">Weather</span>
       <span data-string="inventory-routes">Your routes</span>
@@ -249,37 +245,19 @@ function buildFixture() {
       <span data-string="inventory-resorts">Ski resorts</span>
       <span data-string="inventory-reports">Community observations</span>
       <span data-string="inventory-today">Today</span>
-      <span data-string="inventory-never">Not saved</span>
+      <span data-string="inventory-missing">Missing</span>
       <span data-string="inventory-at">%(day)s %(time)s</span>
       <span data-string="inventory-status-yes">Works offline</span>
-      <span data-string="inventory-status-partial">Needs a sync</span>
       <span data-string="inventory-status-missing">Missing</span>
       <span data-string="inventory-status-unknown">Not checked yet</span>
       <span data-string="sync-row-label">Sync %(name)s now</span>
-      <span data-string="sync-done-ready">%(name)s: up to date</span>
-      <span data-string="sync-done-unfinished">%(name)s: didn't finish</span>
-      <span data-string="sync-done-stopped">%(name)s: stopped</span>
-      <span data-string="sync-done-absent">%(name)s: download it again</span>
       <span data-string="row-step-map">Saving the map</span>
       <span data-string="row-step-terrain">Saving terrain</span>
       <span data-string="row-step-bulletins">Saving bulletins</span>
       <span data-string="row-step-weather">Saving weather</span>
       <span data-string="row-step-things">Saving your trips and pins</span>
       <span data-string="row-step-counts">%(done)s of %(total)s</span>
-      <span data-string="step-part-basemap">The Swiss map</span>
-      <span data-string="step-part-terrain">Terrain</span>
-      <span data-string="step-notice-network">%(part)s didn't finish: the connection dropped.</span>
-      <span data-string="step-notice-interrupted">%(part)s stopped part way.</span>
-      <span data-string="step-notice-budget">%(part)s would take you over your download limit.</span>
-      <span data-string="step-notice-quota">%(part)s won't fit: this phone is nearly full.</span>
-      <span data-string="step-notice-plan">%(part)s couldn't be reached.</span>
-      <span data-string="step-remedy-network">Try again</span>
-      <span data-string="step-remedy-interrupted">Carry on</span>
-      <span data-string="step-remedy-plan">Try again</span>
-      <span data-string="step-remedy-budget">Change limit</span>
       <span data-string="inventory-swiss">Swiss map</span>
-      <span data-string="inventory-not-added">Not added yet</span>
-      <span data-string="kind-content-incomplete">Bulletins not saved</span>
       <span data-string="kind-content-saved">Bulletins saved %(date)s</span>
       <span data-string="kind-region">Region</span>
       <span data-string="kind-custom">Custom area</span>
@@ -315,10 +293,6 @@ function buildFixture() {
       <span data-string="confirm-download-all-other">Download %(count)s areas to this device? They download one at a time. %(other)s of them were saved for another basemap and will download with %(active)s.</span>
       <span data-string="restore-notice">%(count)s of your downloads aren't on this device</span>
       <span data-string="area-status-ready">Works offline</span>
-      <span data-string="area-reason-conditions">Bulletins out of date</span>
-      <span data-string="area-reason-things">Some trips or pins missing</span>
-      <span data-string="area-reason-terrain">Terrain not saved</span>
-      <span data-string="area-status-open-map">Map data missing</span>
       <span data-string="area-status-unknown">Not checked yet</span>
       <span data-string="area-status-running">Syncing…</span>
       <span data-string="restore-notice-one">%(count)s of your downloads isn't on this device</span>
@@ -2140,7 +2114,7 @@ describe('a download that did not finish (Hugo, 12 Nov 2026)', () => {
     expect(row.querySelector('[data-row-label]').textContent).toBe('Region');
   });
 
-  it('offers Retry, then Remove, on a region', async () => {
+  it('offers Sync now, then Remove, on a region (SNOW-1583)', async () => {
     window.pwaRegionDownload = {
       name: vi.fn(() => 'Martigny-Verbier'),
       start: vi.fn(async () => ({ started: true, reason: '' })),
@@ -2148,13 +2122,13 @@ describe('a download that did not finish (Hugo, 12 Nov 2026)', () => {
     const row = await render([ORPHAN_REGION]);
 
     const items = [...row.querySelectorAll('[data-overflow-menu] [role="menuitem"]')];
-    expect(items.map((item) => item.textContent.trim())).toEqual(['Retry', 'Remove']);
-    expect(items[0].getAttribute('aria-label')).toBe('Retry downloading Martigny-Verbier');
+    expect(items.map((item) => item.textContent.trim())).toEqual(['Sync now', 'Remove']);
+    expect(items[0].getAttribute('aria-label')).toBe('Sync Martigny-Verbier now');
     expect(row.querySelector('[data-downloads-sync]')).toBeNull();
     expect(row.querySelector('[data-downloads-here]')).toBeNull();
   });
 
-  it('runs the region download on Retry', async () => {
+  it('runs the region download on its Sync now', async () => {
     window.pwaRegionDownload = {
       name: vi.fn(() => 'Martigny-Verbier'),
       start: vi.fn(async () => ({ started: true, reason: '' })),
@@ -2246,23 +2220,17 @@ describe('an area whose bulletins are behind (SNOW-932)', () => {
     ];
   }
 
-  it('adds its shortfall as a clause, keeping the kind and basemap', async () => {
-    // Two different conditions, and the sheet must not conflate them. An
-    // "Incomplete" row REPLACES its meta line because it has nothing
-    // useful to say about itself — it cannot be used offline at all. This
-    // one can: its tiles are whole and its map draws. So the ordinary
-    // line survives and the shortfall is appended to it, which is the
-    // same caveat-on-a-Yes shape as the row not being dimmed.
+  it('says only "Download failed · View log" (SNOW-1583)', async () => {
+    // SNOW-932's "Bulletins not saved" clause is gone: the only words on
+    // a failed row are SNOW-1582's, and the dot says it still works.
     seed({ 'basemap.customAreas': customAreaWithStaleContent() });
     await loadModule();
     openSheet();
     await settle();
 
     const meta = firstRowElement().querySelector('[data-row-meta]').textContent;
-    expect(meta).toContain('Custom area');
-    expect(meta).not.toContain('MB');
-    expect(meta.endsWith('· Bulletins not saved')).toBe(true);
-    expect(meta).not.toBe('Bulletins not saved');
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
+    expect(meta).not.toContain('Bulletins not saved');
   });
 
   it('does not dim the row, because the area IS available offline', async () => {
@@ -2349,7 +2317,7 @@ describe('how fresh an area\'s bulletins are (SNOW-1139)', () => {
     );
   });
 
-  it('keeps the shortfall message for a row whose content fell short', async () => {
+  it('says only "Download failed · View log" for a row whose content fell short', async () => {
     seed({
       'basemap.customAreas': customArea({ contentAt: daysAgo(3), contentIncomplete: true }),
     });
@@ -2358,7 +2326,7 @@ describe('how fresh an area\'s bulletins are (SNOW-1139)', () => {
     await settle();
 
     const meta = firstRowElement().querySelector('[data-row-meta]').textContent;
-    expect(meta.endsWith('· Bulletins not saved')).toBe(true);
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
     expect(meta).not.toContain('Bulletins saved');
   });
 });
@@ -2506,31 +2474,22 @@ describe('"Sync now" (SNOW-951)', () => {
     expect(window.MapSheet.toast).toHaveBeenCalled();
   });
 
-  it('toasts when the content half falls short, naming the area', async () => {
-    seed({ 'basemap.customAreas': healthyCustomArea() });
-    window.caches.refreshFails = true;
-    await loadModule();
-    openSheet();
-    await settle();
-
-    firstRowElement().querySelector('[data-downloads-sync]').click();
-    await settle();
-
-    expect(window.MapSheet.toast).toHaveBeenCalledWith("Custom area 1: didn't finish");
-  });
-
-  it('toasts when the tile half falls short', async () => {
-    // Either half missing means the area is not current, which is the only
-    // thing the user asked for — so one message serves both.
-    window.caches.urls = ['https://tiles.example.invalid/liberty.json'];
-    window.caches.repairFails = true;
+  // SNOW-1583: no sync ends on a toast any more — the row's dot says how
+  // it went, and a failure "Download failed · View log".
+  it.each([
+    ['the content half falls short', () => {
+      window.caches.refreshFails = true;
+    }],
+    ['the area has no bucket left to sync into', () => {
+      window.caches.bucketAbsent = true;
+    }],
+    ['the tile half was never established', null],
+  ])('toasts nothing when %s', async (_label, arrange) => {
+    if (arrange) arrange();
     seed({
-      'basemap.customAreas': healthyCustomArea({
-        deps: [
-          'https://tiles.example.invalid/liberty.json',
-          'https://tiles.example.invalid/base/tiles.json',
-        ],
-      }),
+      'basemap.customAreas': arrange
+        ? healthyCustomArea()
+        : healthyCustomArea({ deps: [], basemapKey: 'swisstopo_winter' }),
     });
     await loadModule();
     openSheet();
@@ -2539,38 +2498,8 @@ describe('"Sync now" (SNOW-951)', () => {
     firstRowElement().querySelector('[data-downloads-sync]').click();
     await settle();
 
-    expect(window.MapSheet.toast).toHaveBeenCalled();
-  });
-
-  it('toasts when the tile half was never established', async () => {
-    // SNOW-951 review: `'unknown'` (a record naming no dependencies, on a
-    // basemap that is not loaded) and `'absent'` (no pinned bucket on this
-    // device) are not failures of a fetch — they are the absence of one.
-    // Reporting either as "Synced" is the false all-clear the whole
-    // control exists to rule out, so both take the same message as a
-    // fetch that fell short.
-    seed({ 'basemap.customAreas': healthyCustomArea({ deps: [], basemapKey: 'swisstopo_winter' }) });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    firstRowElement().querySelector('[data-downloads-sync]').click();
-    await settle();
-
-    expect(window.MapSheet.toast).toHaveBeenCalled();
-  });
-
-  it('toasts when the area has no bucket left to sync into', async () => {
-    seed({ 'basemap.customAreas': healthyCustomArea() });
-    window.caches.bucketAbsent = true;
-    await loadModule();
-    openSheet();
-    await settle();
-
-    firstRowElement().querySelector('[data-downloads-sync]').click();
-    await settle();
-
-    expect(window.MapSheet.toast).toHaveBeenCalled();
+    expect(window.pwaBasemapDownloads.syncArea).toHaveBeenCalled();
+    expect(window.MapSheet.toast).not.toHaveBeenCalled();
   });
 
   it('says nothing when both halves land', async () => {
@@ -2630,7 +2559,6 @@ describe('"Sync now" (SNOW-951)', () => {
     await settle();
     await settle();
 
-    expect(window.MapSheet.toast).toHaveBeenCalled();
     const sync = firstRowElement().querySelector('[data-downloads-sync]');
     expect(sync.disabled).toBe(false);
     // And pressing it again really does start another run, rather than
@@ -5077,7 +5005,6 @@ describe('the offline answer on each row (SNOW-1420)', () => {
       ),
       verdict: vi.fn((record) => (record && verdicts[record.id]) || { verdict: 'unknown', reason: '' }),
       state: vi.fn(() => stub.runState),
-      outcomeOf: vi.fn(() => 'ready'),
     };
     window.pwaDownloadsSyncAll = stub;
     return stub;
@@ -5108,32 +5035,20 @@ describe('the offline answer on each row (SNOW-1420)', () => {
     expect(rowNotice().classList.contains('sr-only')).toBe(true);
   });
 
-  it('paints stale bulletins amber, with the reason on its own line', async () => {
+  // SNOW-1583: the dot carries the state; no reason line under it.
+  it('paints an amber area with no words under it', async () => {
     seed({ 'basemap.regions': REGIONS });
-    installSyncAll({ [REGION_ID]: { verdict: 'refresh', reason: 'conditions' } });
+    installSyncAll({ [REGION_ID]: { verdict: 'refresh', reason: '' } });
     await loadModule();
     openSheet();
     await settle();
 
     expect(rowDot().classList.contains('bg-sync-partial')).toBe(true);
-    expect(rowNotice().textContent).toBe('Bulletins out of date');
-    expect(rowNotice().classList.contains('hidden')).toBe(false);
-    expect(rowNotice().classList.contains('sr-only')).toBe(false);
+    expect(rowNotice().textContent).toBe('');
+    expect(rowNotice().classList.contains('hidden')).toBe(true);
   });
 
-  it('paints an area missing its terrain amber, with its reason (SNOW-1483)', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({ [REGION_ID]: { verdict: 'refresh', reason: 'terrain' } });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    expect(rowDot().classList.contains('bg-sync-partial')).toBe(true);
-    expect(rowNotice().textContent).toBe('Terrain not saved');
-    expect(rowNotice().classList.contains('hidden')).toBe(false);
-  });
-
-  it('paints missing map data red, and an unchecked area grey', async () => {
+  it('paints a red area red, and an unchecked area grey', async () => {
     seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
     installSyncAll({
       [REGION_ID]: { verdict: 'open-map', reason: '' },
@@ -5146,10 +5061,37 @@ describe('the offline answer on each row (SNOW-1420)', () => {
     const byVerdict = Object.fromEntries(
       Array.from(document.querySelectorAll('#map-downloads-sheet [data-row-status]')).map((dot) => [
         dot.getAttribute('data-area-verdict'),
-        dot.closest('li').querySelector('[data-row-notice]').textContent,
+        [dot.className.includes('bg-sync-blocked'), dot.closest('li').querySelector('[data-row-notice]').textContent],
       ]),
     );
-    expect(byVerdict).toEqual({ 'open-map': 'Map data missing', unknown: 'Not checked yet' });
+    expect(byVerdict).toEqual({ 'open-map': [true, ''], unknown: [false, 'Not checked yet'] });
+  });
+
+  it.each([
+    ['a part its runs could not fetch', { outcome: 'usable', parts: { map: { ok: 9, failed: 0 }, tours: { ok: 0, failed: 1 } } }, 'refresh'],
+    ['a map its runs could not fetch', { outcome: 'unusable', parts: { map: { ok: 3, failed: 6 } } }, 'open-map'],
+  ])('says only "Download failed · View log" for %s', async (_label, fields, verdict) => {
+    seed({ 'basemap.regions': REGIONS });
+    installSyncAll({ [REGION_ID]: { verdict: verdict, reason: '' } }, { records: { [REGION_ID]: fields } });
+    await loadModule();
+    openSheet();
+    await settle();
+
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
+    expect(firstRowElement().querySelector('[data-row-meta]').textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'Download failed · View log',
+    );
+    expect(rowNotice().textContent).toBe('');
+  });
+
+  it('says nothing more on an amber row with nothing failed: a Swiss map still to add', async () => {
+    seed({ 'basemap.regions': REGIONS });
+    installSyncAll({ [REGION_ID]: { verdict: 'refresh', reason: '' } }, { records: { [REGION_ID]: { outcome: 'complete' } } });
+    await loadModule();
+    openSheet();
+    await settle();
+
+    expect(failedMeta(firstRowElement())).toBeNull();
   });
 
   it('shows the row a background sync is on as syncing', async () => {
@@ -5163,25 +5105,6 @@ describe('the offline answer on each row (SNOW-1420)', () => {
     expect(rowDot().getAttribute('data-area-verdict')).toBe('running');
     expect(rowDot().classList.contains('animate-pulse')).toBe(true);
     expect(rowNotice().textContent).toBe('Syncing…');
-  });
-
-  it('drops the bulletins clause from the meta when the reason line shows', async () => {
-    // Hugo, 2026-11-04: "Bulletins out of date" under the meta is the one
-    // caveat; "· Bulletins saved 3 Nov" beside it would say it twice.
-    const earlier = new Date();
-    earlier.setDate(earlier.getDate() - 3);
-    seed({
-      'basemap.customAreas': [{ ...CUSTOM_AREAS[0], contentAt: earlier.toISOString() }],
-    });
-    installSyncAll({ 'custom-a1': { verdict: 'refresh', reason: 'conditions' } });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    expect(firstRowElement().querySelector('[data-row-meta]').textContent).not.toContain(
-      'Bulletins saved',
-    );
-    expect(rowNotice().textContent).toBe('Bulletins out of date');
   });
 
   it('paints nothing on a page with no verdict module, and keeps the meta clause', async () => {
@@ -5217,7 +5140,7 @@ describe('the offline answer on each row (SNOW-1420)', () => {
     expect(row.querySelector('[data-row-notice]')).toBeNull();
   });
 
-  it('gives an orphan an amber dot and no reason line (Hugo, 12 Nov 2026)', async () => {
+  it('gives an orphan a red dot and no reason line (SNOW-1583)', async () => {
     seed({});
     installSyncAll({});
     await loadModule();
@@ -5229,8 +5152,9 @@ describe('the offline answer on each row (SNOW-1420)', () => {
 
     const row = firstRowElement();
     const dot = row.querySelector('[data-row-status]');
-    expect(dot.getAttribute('data-area-verdict')).toBe('incomplete');
-    expect(dot.classList.contains('bg-sync-partial')).toBe(true);
+    // A download that never finished holds no map to draw.
+    expect(dot.getAttribute('data-area-verdict')).toBe('open-map');
+    expect(dot.classList.contains('bg-sync-blocked')).toBe(true);
     const notice = row.querySelector('[data-row-notice]');
     expect(notice.textContent).toBe('');
     expect(notice.classList.contains('hidden')).toBe(true);
@@ -5251,7 +5175,6 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
       records: vi.fn(async () => new Map(Object.entries(records).map(([id, record]) => [id, { id, ...record }]))),
       verdict: vi.fn((record) => (record && verdicts[record.id]) || { verdict: 'ready', reason: '' }),
       state: vi.fn(() => ({ current: '' })),
-      outcomeOf: vi.fn(() => 'ready'),
     };
     window.pwaDownloadsSyncAll = stub;
     return stub;
@@ -5273,82 +5196,24 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
     delete window.pwaCachedStampCore;
   });
 
-  it.each([
-    ['basemap', 'network', "The Swiss map didn't finish: the connection dropped.", 'Try again'],
-    ['terrain', 'interrupted', 'Terrain stopped part way.', 'Carry on'],
-    ['basemap', 'budget', 'The Swiss map would take you over your download limit.', 'Change limit'],
-    ['terrain', 'quota', "Terrain won't fit: this phone is nearly full.", null],
-    ['basemap', 'plan', "The Swiss map couldn't be reached.", 'Try again'],
-  ])('says why a %s addition failed (%s), with its remedy, under a green dot', async (step, reason, words, remedy) => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({}, { records: { [REGION_ID]: withSteps([{ step, reason, ...STEP }]) } });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    const row = firstRowElement();
-    expect(row.querySelector('[data-row-status]').getAttribute('data-area-verdict')).toBe('ready');
-    const notices = row.querySelectorAll('[data-row-step-notice]');
-    expect(notices).toHaveLength(1);
-    expect(notices[0].querySelector('[data-row-step-notice-text]').textContent).toBe(words);
-    const button = notices[0].querySelector('[data-row-step-remedy]');
-    if (remedy === null) expect(button).toBeNull();
-    else expect(button.textContent).toBe(remedy);
-  });
-
-  it('shows no notice for a step that is not an addition', async () => {
+  // SNOW-1583: the step notices are gone; a failed addition shows in the
+  // dot (amber) and "Download failed · View log", nothing more.
+  it('shows no notice under a row whose last sync could not add a part', async () => {
     seed({ 'basemap.regions': REGIONS });
     installSyncAll({}, {
-      records: { [REGION_ID]: withSteps([{ step: 'content', reason: 'network', ...STEP }]) },
+      records: { [REGION_ID]: withSteps([{ step: 'basemap', reason: 'network', ...STEP }]) },
     });
     await loadModule();
     openSheet();
     await settle();
 
     expect(firstRowElement().querySelector('[data-row-step-notice]')).toBeNull();
+    expect(firstRowElement().textContent).not.toContain("didn't finish");
   });
 
-  it('syncs that row again on Try again and on Carry on', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({}, {
-      records: {
-        [REGION_ID]: withSteps([
-          { step: 'basemap', reason: 'network', ...STEP },
-          { step: 'terrain', reason: 'interrupted', ...STEP },
-        ]),
-      },
-    });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    const buttons = firstRowElement().querySelectorAll('[data-row-step-remedy]');
-    expect([...buttons].map((button) => button.textContent)).toEqual(['Try again', 'Carry on']);
-    buttons[0].click();
-    await settle();
-    await settle();
-    expect(window.pwaBasemapDownloads.syncArea).toHaveBeenCalledWith(REGION_ID, expect.any(Function));
-    firstRowElement().querySelectorAll('[data-row-step-remedy]')[1].click();
-    await settle();
-    expect(window.pwaBasemapDownloads.syncArea).toHaveBeenCalledTimes(2);
-  });
-
-  it('takes the reader to the download limit on Change limit', async () => {
-    seed({ 'basemap.regions': REGIONS });
-    installSyncAll({}, { records: { [REGION_ID]: withSteps([{ step: 'basemap', reason: 'budget', ...STEP }]) } });
-    await loadModule();
-    openSheet();
-    await settle();
-
-    firstRowElement().querySelector('[data-row-step-remedy]').click();
-
-    expect(document.activeElement).toBe(document.getElementById('map-downloads-budget'));
-    expect(window.pwaBasemapDownloads.syncArea).not.toHaveBeenCalled();
-  });
-
-  it("paints the row its own Sync now is on with its step, its counts and a bar", async () => {
+  it("paints a red row its own Sync now is on with its step, its counts and a bar", async () => {
     seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
-    installSyncAll({});
+    installSyncAll({ [REGION_ID]: { verdict: 'open-map', reason: '' } }, { records: { [REGION_ID]: {} } });
     await loadModule();
     openSheet();
     await settle();
@@ -5374,9 +5239,49 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
     await settle();
   });
 
+  it('shows an amber or green row syncing with no bar (SNOW-1583)', async () => {
+    seed({ 'basemap.regions': REGIONS, 'basemap.customAreas': CUSTOM_AREAS });
+    installSyncAll({ [REGION_ID]: { verdict: 'refresh', reason: '' } }, { records: { [REGION_ID]: {} } });
+    await loadModule();
+    openSheet();
+    await settle();
+    let finish;
+    window.pwaBasemapDownloads.syncArea.mockImplementationOnce((_id, onStage) => {
+      onStage('map', { done: 212, total: 528 });
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+
+    rowsById()[REGION_ID].querySelector('[data-downloads-sync]').click();
+    await settle();
+
+    const row = rowsById()[REGION_ID];
+    expect(row.querySelector('[data-row-progress]')).toBeNull();
+    expect(row.querySelector('[data-row-status]').getAttribute('data-area-verdict')).toBe('running');
+    expect(row.querySelector('[data-row-notice]').textContent).toBe('Syncing…');
+    finish({ tiles: 'ok', content: true });
+    await settle();
+  });
+
+  it("paints the background sync's progress on a red row (SNOW-1583)", async () => {
+    seed({ 'basemap.regions': REGIONS });
+    const stub = installSyncAll({ [REGION_ID]: { verdict: 'open-map', reason: '' } }, { records: { [REGION_ID]: {} } });
+    stub.state = vi.fn(() => ({ current: REGION_ID }));
+    await loadModule();
+    openSheet();
+    await settle();
+
+    window.pwaDownloadsManager.progress(REGION_ID, 'map', { done: 1, total: 4 });
+
+    const progress = firstRowElement().querySelector('[data-row-progress]');
+    expect(progress.querySelector('[data-row-progress-counts]').textContent).toBe('1 of 4');
+    expect(progress.querySelector('[data-row-progress-bar]').style.width).toBe('25%');
+  });
+
   it('moves the counts in place as they change', async () => {
     seed({ 'basemap.regions': REGIONS });
-    installSyncAll({});
+    installSyncAll({ [REGION_ID]: { verdict: 'open-map', reason: '' } }, { records: { [REGION_ID]: {} } });
     await loadModule();
     openSheet();
     await settle();
@@ -5495,6 +5400,7 @@ describe('the inventory under a row (SNOW-1418)', () => {
     const listed = items(li);
     expect(Object.keys(listed)).toEqual([
       'Map',
+      'Region boundaries',
       'Avalanche bulletin',
       'Weather',
       'Your routes',
@@ -5582,10 +5488,10 @@ describe('the inventory under a row (SNOW-1418)', () => {
 
     const listed = items(firstRowElement());
     expect(listed['Map'].state).toBe('yes');
-    expect(listed['Terrain'].state).toBe('partial');
+    expect(listed['Terrain']).toEqual({ value: 'Missing', state: 'missing' });
   });
 
-  it('says the Swiss map is not added yet for an area still to gain it', async () => {
+  it('says the Swiss map is missing for an area still to gain it', async () => {
     seed({ 'basemap.regions': REGIONS });
     await boot({ [REGION_ID]: record() });
     window.pwaBasemapDownloads.swissMapMissing = vi.fn(() => true);
@@ -5594,10 +5500,13 @@ describe('the inventory under a row (SNOW-1418)', () => {
 
     const listed = items(firstRowElement());
     expect(Object.keys(listed).slice(0, 2)).toEqual(['Map', 'Swiss map']);
-    expect(listed['Swiss map']).toEqual({ value: 'Not added yet', state: 'partial' });
+    expect(listed['Swiss map']).toEqual({ value: 'Missing', state: 'missing' });
+    // Amber: the map itself is whole.
+    const dot = firstRowElement().querySelector('[data-inventory-item="swiss"] [data-inventory-dot]');
+    expect(dot.classList.contains('bg-sync-partial')).toBe(true);
   });
 
-  it('says terrain is not saved for an area downloaded without it', async () => {
+  it('says terrain is missing for an area downloaded without it', async () => {
     seed({ 'basemap.regions': REGIONS });
     await boot({ [REGION_ID]: record() });
     window.pwaBasemapDownloads.terrainExpected = () => true;
@@ -5605,7 +5514,7 @@ describe('the inventory under a row (SNOW-1418)', () => {
     await settle();
 
     const listed = items(firstRowElement());
-    expect(listed['Terrain']).toEqual({ value: 'Not saved', state: 'missing' });
+    expect(listed['Terrain']).toEqual({ value: 'Missing', state: 'missing' });
     expect(listed['Map'].value).toBe('40.0 MB');
   });
 
@@ -5677,10 +5586,32 @@ describe('the inventory under a row (SNOW-1418)', () => {
     expect(window.pwaBasemapDownloads.heldContent).toHaveBeenCalledWith(
       expect.arrayContaining([window.location.origin + TOUR_URL]),
     );
-    expect(listed['SAC tours'].state).toBe('partial');
+    expect(listed['SAC tours']).toEqual({ value: 'Missing', state: 'missing' });
     expect(listed['Trips'].state).toBe('yes');
     const tours = firstRowElement().querySelector('[data-inventory-item="tours"] [data-inventory-dot]');
     expect(tours.classList.contains('bg-sync-partial')).toBe(true);
+  });
+
+  // SNOW-1583: a tick or Missing, and a missing map red.
+  it('marks each part its runs could not fetch Missing, and a missing map red', async () => {
+    seed({ 'basemap.regions': REGIONS });
+    await boot({
+      [REGION_ID]: record({
+        outcome: 'unusable',
+        parts: { map: { ok: 3, failed: 2 }, boundaries: { ok: 0, failed: 1 }, bulletin: { ok: 4, failed: 0 } },
+      }),
+    });
+    toggleOf(firstRowElement()).click();
+    await settle();
+
+    const listed = items(firstRowElement());
+    expect(listed['Map']).toEqual({ value: 'Missing', state: 'missing' });
+    expect(listed['Region boundaries']).toEqual({ value: 'Missing', state: 'missing' });
+    expect(listed['Avalanche bulletin'].state).toBe('yes');
+    const dot = (key) => firstRowElement().querySelector(`[data-inventory-item="${key}"] [data-inventory-dot]`);
+    expect(dot('map').classList.contains('bg-sync-blocked')).toBe(true);
+    expect(dot('boundaries').classList.contains('bg-sync-partial')).toBe(true);
+    expect(dot('bulletin').classList.contains('bg-sync-ok')).toBe(true);
   });
 
   it('keeps the stage reading when the overlay store cannot be read', async () => {

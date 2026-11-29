@@ -409,7 +409,14 @@ interface Window {
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,
    *  for map_basemap_downloads.js, map_region_download.js and the frame
    *  roundel (SNOW-1518: open and toggle go through Saved › Downloads). */
-  pwaDownloadsManager: { open(): void; toggle(): void; refresh(): void; sync(areaId: string): Promise<void> };
+  pwaDownloadsManager: {
+    open(): void;
+    toggle(): void;
+    refresh(): void;
+    sync(areaId: string): Promise<void>;
+    // SNOW-1583: the background sync's stage and counts, for a red row's bar.
+    progress(areaId: string, name: string, counts?: { done?: number; total?: number } | null): void;
+  };
   /** SNOW-1518: Saved › Downloads' sheet controller, for saved_panel.js. */
   pwaDownloadsSheet: { open(): void; close(): void; isOpen(): boolean };
   /** SNOW-1481: Saved, the five sheets as one panel (static/js/saved_panel.js;

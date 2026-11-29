@@ -4504,8 +4504,9 @@ def test_every_download_control_wears_the_frame() -> None:
 
     The per-region control wears it in its idle state, while its busy,
     refresh and error glyphs stay its own state marks. The region sheet's
-    Download and the Manage downloads row's Download here and Retry wear it
-    too.
+    Download and the Manage downloads row's Download here and Sync now (on
+    a region a failed download left behind; SNOW-1583 renamed its Retry)
+    wear it too.
     """
     content = Client().get(reverse("public:map")).content.decode()
     # The ribbon draws the control only on a day with ratings, so the

@@ -548,10 +548,20 @@
    * else: tiles can only be fetched where the style is loaded. Any other
    * No outranks an unknown, because the tap that fixes it is right here.
    *
-   * @param {{map: Stage, conditions: Stage, things: Stage|null}} stages
+   * SNOW-1583: stages read from a stored record carry the area's
+   * `outcome`, and it decides: `complete` is ready (green), `usable` —
+   * the map is on the device, something else is not — is refresh
+   * (amber), and `unusable` — the map is not whole, so the area does not
+   * work offline yet — is open-map (red).
+   *
+   * @param {{map: Stage, conditions: Stage, things: Stage|null,
+   *   outcome?: ('complete'|'usable'|'unusable'|null)}} stages
    * @returns {'ready'|'open-map'|'refresh'|'unknown'}
    */
   function verdictFor(stages) {
+    if (stages.outcome === 'complete') return 'ready';
+    if (stages.outcome === 'usable') return 'refresh';
+    if (stages.outcome === 'unusable') return 'open-map';
     var list = [stages.map, stages.conditions];
     if (stages.things) list.push(stages.things);
     // SNOW-1483: a map missing only its terrain data is one Sync mends
@@ -880,10 +890,17 @@
    * render dependency or a short content fetch already shows in the map
    * and conditions answers.
    *
+   * SNOW-1583: and the area's `outcome` (`outcomeFor`) — the record's
+   * own, or for a record written before it, the legacy reading over the
+   * probes the caller took (`depsMissing`, `swissMissing`) — which
+   * `verdictFor` reads first.
+   *
    * @param {any} record A `basemap.regions` or `basemap.customAreas` row.
    * @param {string|Date} [now]
-   * @param {{signedIn?: boolean, principal?: string, terrainExpected?: boolean}} [options]
-   * @returns {{map: Stage, conditions: Stage, things: Stage|null}}
+   * @param {{signedIn?: boolean, principal?: string, terrainExpected?: boolean,
+   *   depsMissing?: boolean, swissMissing?: boolean}} [options]
+   * @returns {{map: Stage, conditions: Stage, things: Stage|null,
+   *   outcome: ('complete'|'usable'|'unusable'|null)}}
    */
   function stagesFromRecord(record, now, options) {
     var opts = options || {};
@@ -929,43 +946,71 @@
       else if (contentAnswer === 'no') things = { status: 'no', reason: 'incomplete', rows: [] };
       else things = { status: 'unknown', rows: [] };
     }
-    return { map: map, conditions: conditions, things: things };
+    // SNOW-1583: missing terrain is missing however the last sync went —
+    // a failed addition leaves the area amber, not green.
+    var outcome = outcomeFor(r, {
+      depsMissing: !!opts.depsMissing,
+      swissMissing: !!opts.swissMissing,
+      terrainMissing: !!opts.terrainExpected && !r.terrain,
+    });
+    return { map: map, conditions: conditions, things: things, outcome: outcome };
   }
 
   /**
-   * @typedef {'yes'|'partial'|'missing'|'unknown'} InventoryStatus
+   * SNOW-1583: what a stored area holds, as one of three outcomes — the
+   * record's own `outcome`, or for a record written before it, the legacy
+   * reading over the probes the caller took. Both are
+   * `pwaBasemapDownloadCore.recordOutcome`'s, read at call time; a page
+   * without that core (the connection panel on every page) reads only an
+   * outcome the record stores, and null otherwise, so the stages decide.
+   *
+   * @param {any} record
+   * @param {{depsMissing?: boolean, tilesHeld?: (boolean|null),
+   *   terrainMissing?: boolean, swissMissing?: boolean}} [probes]
+   * @returns {'complete'|'usable'|'unusable'|null}
+   */
+  function outcomeFor(record, probes) {
+    var download = /** @type {any} */ (self).pwaBasemapDownloadCore;
+    if (download && typeof download.recordOutcome === 'function') {
+      return download.recordOutcome(record, probes);
+    }
+    var stored = record && record.outcome;
+    return stored === 'complete' || stored === 'usable' || stored === 'unusable' ? stored : null;
+  }
+
+  /**
+   * @typedef {'yes'|'missing'|'unknown'} InventoryStatus
    */
 
   /**
    * @typedef {Object} InventoryRow
-   * @property {'map'|'swiss'|'terrain'|'bulletin'|'weather'|'routes'|'trips'|'places'|'tours'|'resorts'|'reports'} key
-   * @property {InventoryStatus} status `partial` is what a sync fixes;
-   *   `missing` is the map or terrain, which only a fresh download fixes.
+   * @property {'map'|'swiss'|'terrain'|'boundaries'|'bulletin'|'weather'|'routes'|'trips'|'places'|'tours'|'resorts'|'reports'} key
+   * @property {InventoryStatus} status SNOW-1583: a tick (`yes`) or
+   *   `missing`; `unknown` only where nothing could be read.
    * @property {number} [count] A count row's stamped total.
    * @property {string} [at] The bulletin and weather rows: `contentAt`.
    */
 
   /**
-   * One stage status as an inventory status. A content No is something a
-   * sync fixes, so it is partial; the map's No is missing.
+   * One stage status as an inventory status: a Yes is on the device, a No
+   * is missing.
    *
    * @param {Stage|null} stage
-   * @param {boolean} [isMap]
    * @returns {InventoryStatus}
    */
-  function fromStage(stage, isMap) {
+  function fromStage(stage) {
     if (!stage) return 'unknown';
     if (stage.status === 'yes') return 'yes';
-    if (stage.status === 'no') return isMap ? 'missing' : 'partial';
+    if (stage.status === 'no') return 'missing';
     return 'unknown';
   }
 
   /**
    * A count row's status from what the device was read to hold.
    *
-   * Yes when every stamped thing is held, partial when one is not. Where
+   * Yes when every stamped thing is held, missing when one is not. Where
    * nothing was read (`check` answers null), the row follows its stage,
-   * so it never says No on a reading it did not take.
+   * so it never says Missing on a reading it did not take.
    *
    * @param {any[]} stamped
    * @param {function(any): (boolean|null)} check Held, not held, or unread.
@@ -976,7 +1021,7 @@
     var unread = false;
     for (var i = 0; i < stamped.length; i++) {
       var held = check(stamped[i]);
-      if (held === false) return 'partial';
+      if (held === false) return 'missing';
       if (held === null) unread = true;
     }
     return unread ? fallback : 'yes';
@@ -986,14 +1031,21 @@
    * SNOW-1418: what one downloaded area holds, row by row — the inventory
    * the Downloads sheet reveals under an area's row.
    *
-   * Built on `stagesFromRecord`, so a row's verdict dot and the inventory
-   * under it read the same stamp. The map, bulletin and weather rows are
-   * always there. A count row is there only when the last sync stamped its
-   * field, so a record synced before its field existed lists less rather
-   * than a zero it never counted. Routes, trips and saved places are the
-   * reader's own: shown only signed in, and only when the account that
-   * stamped them (`items.principal`) is this reader's. Saved places only
-   * when the area has some.
+   * SNOW-1583: the map and each other part, each a tick or Missing. A
+   * record with `parts` (`outcome`'s counts) says which parts its runs
+   * could not fetch, and such a part is Missing whatever else is read; a
+   * legacy record reads from its stamp, as before. The map, the region
+   * boundaries, the bulletin and the weather rows are always there. The
+   * bulletin and weather are on the device once a run fetched them whole
+   * (`contentAt` without `contentIncomplete` on a legacy record), however
+   * old: the date beside them says how old.
+   *
+   * A count row is there only when the last sync stamped its field, so a
+   * record synced before its field existed lists less rather than a zero
+   * it never counted. Routes, trips and saved places are the reader's
+   * own: shown only signed in, and only when the account that stamped them
+   * (`items.principal`) is this reader's. Saved places only when the area
+   * has some.
    *
    * The readings are optional and injected by the caller: `held`, the
    * absolute urls the worker said it would serve offline (SNOW-1416's
@@ -1002,10 +1054,10 @@
    * `terrainAvailable` adds the terrain row. SNOW-1487: it reads its own
    * state, never the map's: missing when the area was saved without
    * terrain data, and otherwise `terrainHeld` — whether every terrain
-   * tile the record implies is in its bucket (yes, partial when one is
-   * not, unknown when unread). `swissMissing` adds the "Swiss map" row,
-   * partial, for an area whose ground wants the Swisstopo map it does not
-   * hold yet: the next sync adds it.
+   * tile the record implies is in its bucket (unknown when unread).
+   * `swissMissing` adds the "Swiss map" row, missing, for an area whose
+   * ground wants the Swisstopo map it does not hold yet: the next sync
+   * adds it.
    *
    * @param {any} record A `basemap.regions` or `basemap.customAreas` row.
    * @param {string|Date} [now]
@@ -1025,7 +1077,28 @@
     var held = opts.held instanceof Set ? opts.held : null;
     var overlays = opts.overlayIds || {};
     var origin = opts.origin || '';
-    var conditions = fromStage(stages.conditions);
+    var parts = r.parts && typeof r.parts === 'object' ? r.parts : null;
+    /** @param {string} key */
+    var failed = function (key) {
+      var part = parts ? parts[key] : null;
+      return !!part && typeof part.failed === 'number' && part.failed > 0;
+    };
+    /**
+     * A row's status with what the runs counted laid over it.
+     *
+     * @param {string} key
+     * @param {InventoryStatus} status
+     * @returns {InventoryStatus}
+     */
+    var settle = function (key, status) {
+      return failed(key) ? 'missing' : status;
+    };
+    // The bulletin and weather: on the device once fetched whole, however
+    // old (SNOW-1583). A record with parts says so part by part.
+    /** @type {InventoryStatus} */
+    var conditions;
+    if (parts) conditions = 'yes';
+    else conditions = r.contentAt && !r.contentIncomplete ? 'yes' : 'missing';
     var things = fromStage(stages.things);
     var at = typeof r.contentAt === 'string' ? r.contentAt : undefined;
 
@@ -1049,12 +1122,16 @@
       };
     };
 
+    /** @type {InventoryStatus} */
+    var map = fromStage(stages.map);
+    if (stages.outcome === 'unusable') map = 'missing';
+    else if (map === 'unknown' && (stages.outcome === 'complete' || stages.outcome === 'usable')) map = 'yes';
     /** @type {InventoryRow[]} */
-    var rows = [
-      { key: 'map', status: fromStage(stages.map, true) },
-    ];
+    var rows = [{ key: 'map', status: settle('map', map) }];
     // SNOW-1487: the Swisstopo map a sync has still to add.
-    if (opts.swissMissing) rows.push({ key: 'swiss', status: 'partial' });
+    if (opts.swissMissing || (parts && parts.swiss)) {
+      rows.push({ key: 'swiss', status: opts.swissMissing ? 'missing' : settle('swiss', 'yes') });
+    }
     // The terrain-class tiles, on their own row where this page can fetch
     // them, read from their own state: they ride in the map's bucket, but
     // a map that draws says nothing about them (SNOW-1487).
@@ -1063,14 +1140,16 @@
       var terrain = 'missing';
       if (r.terrain) {
         if (opts.terrainHeld === true) terrain = 'yes';
-        else if (opts.terrainHeld === false) terrain = 'partial';
+        else if (opts.terrainHeld === false) terrain = 'missing';
         else terrain = 'unknown';
       }
-      rows.push({ key: 'terrain', status: terrain });
+      rows.push({ key: 'terrain', status: settle('terrain', terrain) });
     }
     rows.push(
-      { key: 'bulletin', status: conditions, at: at },
-      { key: 'weather', status: conditions, at: at },
+      // SNOW-1583: the region boundaries the map outlines and colours.
+      { key: 'boundaries', status: settle('boundaries', 'yes') },
+      { key: 'bulletin', status: settle('bulletin', conditions), at: at },
+      { key: 'weather', status: settle('weather', conditions), at: at },
     );
     var ours =
       !!opts.signedIn &&
@@ -1080,42 +1159,42 @@
     if (ours && Array.isArray(items.routes)) {
       rows.push({
         key: 'routes',
-        status: countStatus(items.routes, idHeld(overlays.routes, 'uuid'), things),
+        status: settle('routes', countStatus(items.routes, idHeld(overlays.routes, 'uuid'), things)),
         count: items.routes.length,
       });
     }
     if (ours && Array.isArray(items.trips)) {
       rows.push({
         key: 'trips',
-        status: countStatus(items.trips, urlsHeld, things),
+        status: settle('trips', countStatus(items.trips, urlsHeld, things)),
         count: items.trips.length,
       });
     }
     if (ours && Array.isArray(items.pins) && items.pins.length > 0) {
       rows.push({
         key: 'places',
-        status: countStatus(items.pins, urlsHeld, things),
+        status: settle('places', countStatus(items.pins, urlsHeld, things)),
         count: items.pins.length,
       });
     }
     if (Array.isArray(items.tours)) {
       rows.push({
         key: 'tours',
-        status: countStatus(items.tours, urlsHeld, conditions),
+        status: settle('tours', countStatus(items.tours, urlsHeld, conditions)),
         count: items.tours.length,
       });
     }
     if (Array.isArray(items.resorts)) {
       rows.push({
         key: 'resorts',
-        status: countStatus(items.resorts, urlsHeld, conditions),
+        status: settle('resorts', countStatus(items.resorts, urlsHeld, conditions)),
         count: items.resorts.length,
       });
     }
     if (Array.isArray(items.reports)) {
       rows.push({
         key: 'reports',
-        status: countStatus(items.reports, idHeld(overlays.reports, 'id'), conditions),
+        status: settle('reports', countStatus(items.reports, idHeld(overlays.reports, 'id'), conditions)),
         count: items.reports.length,
       });
     }

@@ -14,11 +14,16 @@
  * Read from the stored record alone, through `offline_journey_core.js`'s
  * `stagesFromRecord` and `verdictFor` — the reading SNOW-1415's connection
  * panel used, moved here with it, so a verdict cannot differ between the
- * surfaces that still read the same core (/offline/'s own journey). One
- * rule is this surface's own: an area no tile-capable page has checked
- * (an unknown map) reads "Not checked yet" whatever its content age,
- * because `verdictFor` would let a stale bulletin outrank the unknown map
- * and say "Mostly", which claims the map is there when nothing has looked.
+ * surfaces that still read the same core (/offline/'s own journey).
+ *
+ * SNOW-1583: the record's `outcome` decides it — green when everything
+ * is on the device, amber when the map is and something else is not, red
+ * when the map is not (docs/decisions/the-map-decides-whether-an-area-works-offline.md).
+ * A record from before the outcome reads through the legacy table in
+ * `basemap_download_core.js`'s `recordOutcome`, with the probes the sheet
+ * took (a missing render dependency, a missing Swiss map). One rule is
+ * this surface's own: a legacy area no tile-capable page has checked (an
+ * unknown map, and no outcome) reads "Not checked yet".
  *
  * No Sync all
  * -----------
@@ -93,17 +98,20 @@
   }
 
   /**
-   * One area's answer, from its record alone.
+   * One area's answer, from its record and the probes the sheet took.
+   *
+   * SNOW-1483: an area that should hold terrain data and was saved
+   * without it (`pwaBasemapDownloads.terrainExpected`) reads amber, as
+   * one still to gain its Swiss map does (SNOW-1583). SNOW-1583 dropped
+   * the reason: the dot carries the state, and `reason` is always ''.
    *
    * @param {Object|undefined} record
    * @param {Date} [now]
-   * SNOW-1483: an area that should hold terrain data and was saved
-   * without it (`pwaBasemapDownloads.terrainExpected`) reads "refresh"
-   * with reason `terrain`, the same flag the inventory's Terrain row reads.
-   *
-   * @returns {{verdict: 'ready'|'refresh'|'open-map'|'unknown', reason: ''|'conditions'|'things'|'terrain'}}
+   * @param {{depsMissing?: boolean}} [probes] SNOW-844's render-dependency
+   *   probe: true when the area's bucket lacks what it draws with.
+   * @returns {{verdict: 'ready'|'refresh'|'open-map'|'unknown', reason: ''}}
    */
-  function verdict(record, now) {
+  function verdict(record, now, probes) {
     const journey = /** @type {any} */ (window).pwaOfflineJourneyCore;
     if (!journey || !record) return { verdict: 'unknown', reason: '' };
     const principal = currentPrincipal();
@@ -112,16 +120,11 @@
       signedIn: !!principal,
       principal: principal,
       terrainExpected: !!(bridge && typeof bridge.terrainExpected === 'function' && bridge.terrainExpected(record)),
+      swissMissing: !!(bridge && typeof bridge.swissMapMissing === 'function' && bridge.swissMapMissing(record)),
+      depsMissing: !!(probes && probes.depsMissing),
     });
-    if (stages.map.status === 'unknown') return { verdict: 'unknown', reason: '' };
-    const answer = journey.verdictFor(stages);
-    /** @type {''|'conditions'|'things'|'terrain'} */
-    let reason = '';
-    if (answer === 'refresh') {
-      if (stages.map.status === 'no') reason = 'terrain';
-      else reason = stages.conditions.status === 'no' ? 'conditions' : 'things';
-    }
-    return { verdict: answer, reason: reason };
+    if (!stages.outcome && stages.map.status === 'unknown') return { verdict: 'unknown', reason: '' };
+    return { verdict: journey.verdictFor(stages), reason: '' };
   }
 
   /**
@@ -136,28 +139,9 @@
     return { current: auto || '' };
   }
 
-  /**
-   * SNOW-1487: one area's outcome, in the toast a row's Sync now ends on —
-   * up to date, did not finish (a failed fetch or addition), stopped, or
-   * no longer on this device.
-   *
-   * @param {any} answer `syncArea`'s answer, or undefined for none.
-   * @returns {'ready'|'unfinished'|'stopped'|'absent'}
-   */
-  function outcomeOf(answer) {
-    const core = /** @type {any} */ (window).pwaOfflineReadyCore;
-    if (!answer) return 'stopped';
-    if (answer.cancelled) return 'stopped';
-    const outcome = core ? core.areaOutcome(answer) : 'partial';
-    if (outcome === 'absent') return 'absent';
-    const steps = Array.isArray(answer.steps) ? answer.steps : [];
-    return outcome === 'ready' && steps.length === 0 ? 'ready' : 'unfinished';
-  }
-
   window.pwaDownloadsSyncAll = Object.freeze({
     records: records,
     verdict: verdict,
     state: state,
-    outcomeOf: outcomeOf,
   });
 })();

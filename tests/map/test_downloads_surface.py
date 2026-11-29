@@ -247,15 +247,12 @@ class TestDownloadsSheetAnswersOffline:
         assert "hidden" in notice
 
     def test_every_answer_is_in_the_strings_template(self, client: Client) -> None:
-        """Ready, the two reasons, map missing, unchecked and syncing."""
+        """Ready, unchecked and syncing; SNOW-1583 took the reasons out."""
         html = client.get(reverse("public:map")).content.decode()
         strings = self._template(html, "map-downloads-strings-template")
 
         for key, words in (
             ("area-status-ready", "Works offline"),
-            ("area-reason-conditions", "Bulletins out of date"),
-            ("area-reason-things", "Some trips or pins missing"),
-            ("area-status-open-map", "Map data missing"),
             ("area-status-unknown", "Not checked yet"),
             ("area-status-running", "Syncing…"),
         ):
@@ -303,7 +300,7 @@ class TestDownloadsSheetAnswersOffline:
             ("inventory-resorts", "Ski resorts"),
             ("inventory-reports", "Community observations"),
             ("inventory-today", "Today"),
-            ("inventory-status-partial", "Needs a sync"),
+            ("inventory-status-missing", "Missing"),
         ):
             assert f'<span data-string="{key}">{words}</span>' in strings
 
@@ -494,59 +491,25 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
         return response.content.decode()
 
     def test_every_new_word_is_in_the_strings_template(self, client: Client) -> None:
-        """The toast, the row's step and each notice."""
+        """The row's step and its counts."""
         strings = self._template(self._page(client), "map-downloads-strings-template")
 
         for key, words in (
-            ("sync-done-ready", "%(name)s: up to date"),
-            ("sync-done-unfinished", "%(name)s: didn't finish"),
-            ("sync-done-stopped", "%(name)s: stopped"),
-            ("sync-done-absent", "%(name)s: download it again"),
             ("row-step-map", "Saving the map"),
             ("row-step-terrain", "Saving terrain"),
             ("row-step-bulletins", "Saving bulletins"),
             ("row-step-weather", "Saving weather"),
             ("row-step-things", "Saving your trips and pins"),
             ("row-step-counts", "%(done)s of %(total)s"),
-            ("step-part-basemap", "The Swiss map"),
-            ("step-part-terrain", "Terrain"),
-            (
-                "step-notice-network",
-                "%(part)s didn't finish: the connection dropped.",
-            ),
-            ("step-notice-interrupted", "%(part)s stopped part way."),
-            (
-                "step-notice-budget",
-                "%(part)s would take you over your download limit.",
-            ),
-            ("step-notice-quota", "%(part)s won't fit: this phone is nearly full."),
-            ("step-notice-plan", "%(part)s couldn't be reached."),
-            ("step-remedy-network", "Try again"),
-            ("step-remedy-interrupted", "Carry on"),
-            ("step-remedy-plan", "Try again"),
-            ("step-remedy-budget", "Change limit"),
             ("inventory-swiss", "Swiss map"),
-            ("inventory-not-added", "Not added yet"),
         ):
             assert self._words(strings, key) == words, key
-        # SNOW-951's one sentence is gone: the toast names each area now.
+        # SNOW-951's one sentence is gone, and SNOW-1583 took the toast.
         assert 'data-string="sync-failed"' not in strings
 
-    def test_no_word_names_an_internal(self, client: Client) -> None:
-        """The reader is told about their limit and their phone, not ours."""
-        strings = self._template(self._page(client), "map-downloads-strings-template")
-
-        for internal in ("budget", "quota", "OFM", "OpenFreeMap"):
-            for key in ("step-notice-budget", "step-notice-quota"):
-                assert internal not in self._words(strings, key)
-
-    def test_the_row_progress_and_step_notice_templates_render(
-        self, client: Client
-    ) -> None:
+    def test_the_row_progress_template_renders(self, client: Client) -> None:
         """Every hook the manager fills, on design tokens."""
-        html = self._page(client)
-        progress = self._template(html, "map-downloads-row-progress-template")
-        notice = self._template(html, "map-downloads-step-notice-template")
+        progress = self._template(self._page(client), "map-downloads-row-progress-template")
 
         for hook in (
             "data-row-progress",
@@ -557,14 +520,85 @@ class TestDownloadsSheetSaysWhatSyncIsDoing:
         ):
             assert hook in progress
         assert 'role="progressbar"' in progress
-        for hook in (
-            "data-row-step-notice",
-            "data-row-step-notice-text",
-            "data-row-step-remedy",
+
+
+@pytest.mark.django_db
+class TestDownloadsSheetShowsWhatAnAreaHolds:
+    """SNOW-1583: the dot carries the state, and a failed row says only
+    "Download failed · View log".
+
+    The sheet renders the new words (Sync now, Missing, the boundaries
+    row) and none of the ones the ticket removed: the reason lines, the
+    step notices, the sync result toasts and the Retry label.
+    """
+
+    def _page(self, client: Client) -> str:
+        """The map page's markup."""
+        response = client.get(reverse("public:map"))
+        assert response.status_code == 200
+        return response.content.decode()
+
+    def _strings(self, html: str) -> str:
+        """The inner markup of the sheet's strings template."""
+        return html.split('<template id="map-downloads-strings-template">', 1)[
+            1
+        ].split("</template>", 1)[0]
+
+    def test_the_new_words_render(self, client: Client) -> None:
+        """Sync now, Missing and the boundaries row."""
+        strings = self._strings(self._page(client))
+
+        for key, words in (
+            ("complete-download-row-label", "Sync %(name)s now"),
+            ("inventory-missing", "Missing"),
+            ("inventory-boundaries", "Region boundaries"),
         ):
-            assert hook in notice
-        assert "bg-status-warning-bg" in notice
-        assert "text-status-warning-text" in notice
+            assert f'<span data-string="{key}">{words}</span>' in strings, key
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "area-reason-conditions",
+            "area-reason-things",
+            "area-reason-terrain",
+            "area-status-open-map",
+            "sync-done-ready",
+            "sync-done-unfinished",
+            "sync-done-stopped",
+            "sync-done-absent",
+            "step-part-basemap",
+            "step-notice-network",
+            "step-notice-interrupted",
+            "step-notice-budget",
+            "step-notice-quota",
+            "step-notice-plan",
+            "step-remedy-network",
+            "step-remedy-budget",
+            "inventory-status-partial",
+            "inventory-not-added",
+            "inventory-never",
+            "kind-content-incomplete",
+        ],
+    )
+    def test_the_removed_strings_are_gone(self, client: Client, key: str) -> None:
+        """No reason line, step notice, sync toast or shortfall clause."""
+        assert f'data-string="{key}"' not in self._strings(self._page(client))
+
+    def test_the_step_notice_template_is_gone(self, client: Client) -> None:
+        """The notice under a row that could not add a part is removed."""
+        html = self._page(client)
+
+        assert "map-downloads-step-notice-template" not in html
+        assert "data-row-step-notice" not in html
+
+    def test_the_row_menu_says_sync_now_not_retry(self, client: Client) -> None:
+        """A region a failed download left behind is synced, like any row."""
+        html = self._page(client)
+        item = html.split("data-downloads-complete", 1)[1].split("</button>", 1)[0]
+
+        assert 'aria-label="Sync now"' in item
+        assert "Sync now" in item
+        assert "Retry" not in item
 
 
 @pytest.mark.django_db

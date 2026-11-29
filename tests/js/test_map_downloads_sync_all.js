@@ -100,28 +100,44 @@ describe('verdict', () => {
     expect(syncAll.verdict(readyRecord(), TODAY)).toEqual({ verdict: 'ready', reason: '' });
   });
 
-  it('gives the bulletins as the reason when they are from another day', async () => {
+  // SNOW-1583: the dot is what the area holds, not how old it is. The
+  // date the bulletins were saved is on the row's meta line.
+  it('stays green when the bulletins it holds are from another day', async () => {
     const syncAll = await loadModule();
 
     expect(syncAll.verdict(readyRecord({ contentAt: YESTERDAY }), TODAY)).toEqual({
-      verdict: 'refresh',
-      reason: 'conditions',
+      verdict: 'ready',
+      reason: '',
     });
   });
 
-  it("gives the trips and pins as the reason when this account's things fell short", async () => {
+  it.each([
+    ['complete', 'ready'],
+    ['usable', 'refresh'],
+    ['unusable', 'open-map'],
+  ])('reads a %s record as %s, with no reason', async (outcome, expected) => {
     const syncAll = await loadModule();
-    const record = readyRecord();
-    record.verified.content = 'no';
 
-    expect(syncAll.verdict(record, TODAY)).toEqual({ verdict: 'refresh', reason: 'things' });
+    expect(syncAll.verdict(readyRecord({ outcome: outcome }), TODAY)).toEqual({ verdict: expected, reason: '' });
   });
 
-  it("reads another account's things answer as unchecked, never as a yes", async () => {
-    setPrincipal('user-8');
+  it('reads a legacy area missing what it draws with as red', async () => {
     const syncAll = await loadModule();
 
-    expect(syncAll.verdict(readyRecord(), TODAY).verdict).not.toBe('ready');
+    expect(syncAll.verdict(readyRecord(), TODAY, { depsMissing: true }).verdict).toBe('open-map');
+  });
+
+  it('reads a legacy shortfall as amber', async () => {
+    const syncAll = await loadModule();
+
+    expect(syncAll.verdict(readyRecord({ contentIncomplete: true }), TODAY).verdict).toBe('refresh');
+  });
+
+  it('reads an area still to gain its Swiss map as amber', async () => {
+    const syncAll = await loadModule();
+    window.pwaBasemapDownloads = { swissMapMissing: vi.fn(() => true) };
+
+    expect(syncAll.verdict(readyRecord(), TODAY).verdict).toBe('refresh');
   });
 
   it('says the map is missing when the last check found it short', async () => {
@@ -150,12 +166,12 @@ describe('verdict', () => {
   });
 
   // SNOW-1483: the dot reads terrain, as the inventory's Terrain row does.
-  it('gives terrain as the reason for an area saved without it that should hold it', async () => {
+  it('reads an area saved without the terrain it should hold as amber', async () => {
     const syncAll = await loadModule();
     window.pwaBasemapDownloads = { terrainExpected: vi.fn(() => true) };
     const record = readyRecord();
 
-    expect(syncAll.verdict(record, TODAY)).toEqual({ verdict: 'refresh', reason: 'terrain' });
+    expect(syncAll.verdict(record, TODAY)).toEqual({ verdict: 'refresh', reason: '' });
     expect(window.pwaBasemapDownloads.terrainExpected).toHaveBeenCalledWith(record);
     // The row's inventory says the same thing, from the same flag.
     const rows = window.pwaOfflineJourneyCore.inventoryFor(record, TODAY, {
@@ -183,48 +199,5 @@ describe('verdict', () => {
     record.verified = { map: 'no', reason: 'tiles', at: TODAY.toISOString() };
 
     expect(syncAll.verdict(record, TODAY).verdict).toBe('open-map');
-  });
-});
-
-describe("outcomeOf — the toast a row's Sync now ends on", () => {
-  it('a failed addition is "did not finish", and a cancelled one "stopped"', async () => {
-    const syncAll = await loadModule();
-    const step = { step: 'basemap', reason: 'network', done: 0, total: 10 };
-
-    expect(syncAll.outcomeOf({ tiles: 'none', content: true, steps: [step] })).toBe('unfinished');
-    expect(syncAll.outcomeOf({ tiles: 'none', content: true, steps: [] })).toBe('ready');
-    expect(syncAll.outcomeOf({ tiles: 'none', content: false, steps: [], cancelled: true })).toBe('stopped');
-    expect(syncAll.outcomeOf({ tiles: 'absent', content: false })).toBe('absent');
-  });
-});
-
-describe('state — the background sync (SNOW-1416)', () => {
-  /** A stand-in for pwaBasemapDownloads.contentRun. */
-  function contentRun(initial) {
-    const run = {
-      owner: initial || '',
-      areaId: '',
-      current: () => run.owner,
-      area: () => run.areaId || '',
-    };
-    return run;
-  }
-
-  it("reports the background sync's area, so its row shows it syncing", async () => {
-    installDb({});
-    const run = contentRun('auto');
-    run.areaId = 'custom-a1';
-    window.pwaBasemapDownloads = { contentRun: run, syncArea: vi.fn() };
-    const syncAll = await loadModule();
-
-    expect(syncAll.state()).toEqual({ current: 'custom-a1' });
-  });
-
-  it('names no area when no background sync is running', async () => {
-    installDb({});
-    window.pwaBasemapDownloads = { contentRun: contentRun('user'), syncArea: vi.fn() };
-    const syncAll = await loadModule();
-
-    expect(syncAll.state()).toEqual({ current: '' });
   });
 });
