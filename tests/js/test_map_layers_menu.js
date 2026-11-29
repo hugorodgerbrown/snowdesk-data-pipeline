@@ -20,9 +20,14 @@
  *     public data;
  *   - the opacity steps dispatch ``snowdesk:bulletins-step`` and leave the
  *     menu open;
- *   - with the map_modes flag, the first-level "Sync problem terrain" row
- *     dims while the bulletins are off and its switch stays live
- *     (SNOW-1421);
+ *   - with the map_modes flag, the first-level problem-terrain row dims
+ *     while the bulletins are off and its tick stays live (SNOW-1421);
+ *   - with the flag (SNOW-1586) there are no Conditions | Terrain tabs:
+ *     level one opens on the Conditions group (its switch, then ticks for
+ *     Avalanche bulletins, Problem terrain, Weather and Observations), then
+ *     Steep terrain, Regions and Basemap, then User data without
+ *     Observations, and each tick writes the preference its row always
+ *     has;
  *   - the header's × (the shared header's ``data-action="layers-close"``)
  *     closes the menu and hands focus back to the roundel.
  *
@@ -50,16 +55,17 @@ let writes;
  * one hidden `role="menu"` page per layer with options.
  *
  * @param {{favouritesEligible?: boolean, routesEligible?: boolean, step?: string, tier?: string, modes?: boolean}} [options]
- *   `modes`: the map_modes flag's shape — tabs for a header, and "Sync
- *   problem terrain" on level one after the bulletins.
+ *   `modes`: the map_modes flag's shape (SNOW-1586) — the Conditions group
+ *   first, its rows ticks, then Steep terrain, Regions, Basemap and User
+ *   data, with no tabs.
  */
 function buildFixture({
   favouritesEligible = true, routesEligible = true, step = 'none', tier = 'none', modes = false,
 } = {}) {
-  const switchRow = (key, label) => `
+  const switchRow = (key, label, tick = false) => `
     <li role="none">
       <button type="button" role="menuitemcheckbox"
-              class="basemap-menu-item basemap-menu-item--overlay basemap-menu-layer-row group"
+              class="basemap-menu-item basemap-menu-item--overlay basemap-menu-layer-row${tick ? ' basemap-menu-layer-row--tick' : ''} group"
               data-overlay-key="${key}" data-layer-switch aria-checked="false">
         <span data-row-label>${label}</span>
       </button>
@@ -70,17 +76,23 @@ function buildFixture({
               class="basemap-menu-item basemap-menu-item--overlay"
               data-overlay-key="${key}" aria-checked="${checked}">${label}</button>
     </li>`;
-  const optionsRow = (slug, label) => `
-    <li role="none" class="basemap-menu-layer">
+  const optionsRow = (slug, label, tick = false) => {
+    const masterSwitch = `
+      <button type="button" role="menuitemcheckbox"
+              class="basemap-menu-switch${tick ? ' basemap-menu-switch--tick' : ''} group"
+              data-layer-master="${slug}" data-layer-switch aria-checked="false"
+              aria-label="${label}"></button>`;
+    return `
+    <li role="none" class="basemap-menu-layer${tick ? ' basemap-menu-layer--tick' : ''}">
+      ${tick ? masterSwitch : ''}
       <button type="button" role="menuitem" class="basemap-menu-layer-options"
               data-layers-open="${slug}">
         <span data-row-label>${label}</span>
         <span data-page-summary="${slug}"></span>
       </button>
-      <button type="button" role="menuitemcheckbox" class="basemap-menu-switch group"
-              data-layer-master="${slug}" data-layer-switch aria-checked="false"
-              aria-label="${label}"></button>
+      ${tick ? '' : masterSwitch}
     </li>`;
+  };
   const basemap = (key, label, checked) => `
     <li role="none">
       <button type="button" role="menuitemradio" class="basemap-menu-item"
@@ -96,6 +108,22 @@ function buildFixture({
       </li>
       ${body}
     </ul>`;
+  // SNOW-1586: the Conditions group, as _map_embed.html renders it behind
+  // the flag — its own switch (map_mode.js's, not the picker's), then a
+  // tick per layer of the day's.
+  const conditionsGroup = `
+    <li role="none" class="basemap-menu-conditions" data-map-conditions-group>
+      <button type="button" role="menuitemcheckbox" class="basemap-menu-conditions-switch group"
+              data-map-conditions-switch aria-checked="true" aria-label="Conditions">
+        <span>Conditions</span><span data-map-conditions-day></span>
+      </button>
+      <ul class="basemap-menu-group basemap-menu-conditions-items" role="group" aria-label="Conditions">
+        ${optionsRow('bulletins', 'Avalanche bulletins', true)}
+        ${switchRow('problem_terrain', 'Problem terrain', true)}
+        ${switchRow('weather', 'Weather', true)}
+        ${switchRow('community_reports', 'Observations', true)}
+      </ul>
+    </li>`;
   const opacity = `
     <li role="none" class="basemap-menu-opacity">
       <div class="map-fill-steps" id="map-bulletin-opacity" role="radiogroup">
@@ -127,14 +155,14 @@ function buildFixture({
             <span>Layers</span>
             <button type="button" data-action="layers-close" aria-label="Close"></button>
           </div>
-          ${modes ? '<button type="button" data-map-mode-tab="dated">Conditions</button>' : ''}
         </div>
         <ul class="basemap-menu-list" role="menu" data-layers-page="main">
-          <li role="presentation" class="basemap-menu-group-label">Reference data</li>
-          ${optionsRow('bulletins', 'Avalanche bulletins')}
-          ${modes ? switchRow('problem_terrain', 'Sync problem terrain') : ''}
-          ${switchRow('weather', 'Weather')}
-          ${optionsRow('boundaries', 'Boundaries')}
+          ${modes ? conditionsGroup : ''}
+          ${modes ? '' : '<li role="presentation" class="basemap-menu-group-label">Reference data</li>'}
+          ${modes ? '' : optionsRow('bulletins', 'Avalanche bulletins')}
+          ${modes ? '' : switchRow('weather', 'Weather')}
+          ${modes ? switchRow('terrain', 'Steep terrain') : ''}
+          ${optionsRow('boundaries', modes ? 'Regions' : 'Boundaries')}
           <li role="none" class="basemap-menu-layer">
             <button type="button" role="menuitem" class="basemap-menu-layer-options"
                     data-layers-open="basemap">
@@ -142,10 +170,10 @@ function buildFixture({
               <span data-page-summary="basemap"></span>
             </button>
           </li>
-          <li role="presentation" class="basemap-menu-group-label">Your data</li>
+          <li role="presentation" class="basemap-menu-group-label">${modes ? 'User data' : 'Your data'}</li>
           ${switchRow('favourites', 'Favourites')}
           ${switchRow('routes', 'Routes')}
-          ${switchRow('community_reports', 'Observations')}
+          ${modes ? '' : switchRow('community_reports', 'Observations')}
           ${switchRow('downloads', 'Downloads')}
         </ul>
         ${page('bulletins', `
@@ -624,7 +652,101 @@ describe('the sign-in hand-off', () => {
   });
 });
 
-describe('"Sync problem terrain" on level one (SNOW-1421)', () => {
+describe('the Conditions group (SNOW-1586)', () => {
+  beforeEach(() => {
+    window.pwaBulletinTerrain = { show: vi.fn(), hide: vi.fn(), isEnabled: vi.fn(() => false) };
+  });
+
+  afterEach(() => {
+    delete window.pwaBulletinTerrain;
+  });
+
+  const group = () => document.querySelector('[data-map-conditions-group]');
+
+  it('has no Conditions | Terrain tabs', async () => {
+    buildFixture({ modes: true });
+    await loadPicker();
+    openMenu();
+
+    expect(document.querySelector('[data-map-mode-tab]')).toBeNull();
+    expect(document.querySelector('[data-mode-only]')).toBeNull();
+  });
+
+  it('opens level one on the group, then the terrain, Regions, Basemap and User data', async () => {
+    buildFixture({ modes: true });
+    await loadPicker();
+    openMenu();
+
+    const main = page('main');
+    const order = [
+      main.querySelector('[data-map-conditions-switch]'),
+      master('bulletins'),
+      rowFor('problem_terrain'),
+      rowFor('weather'),
+      rowFor('community_reports'),
+      rowFor('terrain'),
+      opener('boundaries'),
+      opener('basemap'),
+      [...main.querySelectorAll('.basemap-menu-group-label')].find((el) => el.textContent === 'User data'),
+      rowFor('favourites'),
+      rowFor('routes'),
+      rowFor('downloads'),
+    ];
+    for (const el of order) expect(el).not.toBeNull();
+    for (let i = 1; i < order.length; i += 1) {
+      // Each follows the one before it in document order.
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('holds the observations, and User data does not', async () => {
+    buildFixture({ modes: true });
+    await loadPicker();
+
+    expect(group().contains(rowFor('community_reports'))).toBe(true);
+    expect(document.querySelectorAll('[data-overlay-key="community_reports"]')).toHaveLength(1);
+    for (const key of ['favourites', 'routes', 'downloads', 'terrain']) {
+      expect(group().contains(rowFor(key)), key).toBe(false);
+    }
+  });
+
+  it('writes each tick\'s own preference, exactly as its row always has', async () => {
+    buildFixture({ modes: true, step: '0.75' });
+    await loadPicker();
+    const steps = [];
+    const record = (event) => steps.push(event.detail.step);
+    document.addEventListener('snowdesk:bulletins-step', record);
+
+    // Observations and problem terrain through their bridges.
+    rowFor('community_reports').click();
+    expect(window.pwaCommunityReportsOverlay.show).toHaveBeenCalledTimes(1);
+    rowFor('problem_terrain').click();
+    expect(window.pwaBulletinTerrain.show).toHaveBeenCalledTimes(1);
+    // The bulletins' tick is their master: off sends step 0, remembering
+    // the step it left.
+    master('bulletins').click();
+    expect(steps).toEqual([0]);
+    expect(window.localStorage.getItem(BULLETINS_LAST_STEP_KEY)).toBe('0.75');
+    // A tick is a menuitemcheckbox carrying aria-checked, as the rows were.
+    for (const tick of [rowFor('weather'), rowFor('community_reports'), master('bulletins')]) {
+      expect(tick.getAttribute('role')).toBe('menuitemcheckbox');
+      expect(tick.hasAttribute('aria-checked')).toBe(true);
+    }
+    document.removeEventListener('snowdesk:bulletins-step', record);
+  });
+
+  it('leaves the group\'s own switch to map_mode.js', async () => {
+    buildFixture({ modes: true });
+    await loadPicker();
+    const groupSwitch = document.querySelector('[data-map-conditions-switch]');
+    groupSwitch.click();
+
+    expect(groupSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('problem terrain on level one (SNOW-1421)', () => {
   const syncItem = () => rowFor('problem_terrain').closest('li');
 
   beforeEach(() => {

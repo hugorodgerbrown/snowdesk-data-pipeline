@@ -18,7 +18,8 @@
  * what is drawn in the current view, worked out by
  * static/js/map_legend_core.js from what this module asks the map —
  * queryRenderedFeatures over the viewport, and the bridges map.js
- * publishes. "All keys & sources" is the card's second page. Four keys
+ * publishes. "All keys & sources" is the card's second page, reached by
+ * "Show all" (SNOW-1586). Four keys
  * (problem terrain, Steep terrain, route legs, downloaded maps) are also
  * switched by their own module through `hidden`; this one never writes
  * that attribute on them, only data-legend-out-of-view, and reads it.
@@ -207,11 +208,13 @@
       || terrain.availability() === 'ok';
     const bulletins = window.pwaBulletinsLayer;
     const favourited = window.pwaFavouritedResorts;
-    // SNOW-1421: each map mode holds the other's own layers. The layer keys
-    // follow by themselves (a held layer is hidden, so switchedOn and the
-    // rendered features say so); the two terrain keys are read off their
+    // SNOW-1421, SNOW-1586: Conditions off holds the day's layers. The
+    // layer keys follow by themselves (a held layer is hidden, so
+    // switchedOn and the rendered features say so, and the danger reads
+    // the bulletins' isVisible()); the two terrain keys are read off their
     // sections, which their modules show from the reader's switch, so a
-    // key the mode holds is keyed for nothing.
+    // key the setting holds is keyed for nothing. Since SNOW-1586 nothing
+    // holds Steep terrain, so it is keyed beside problem terrain.
     const state = window.pwaMapModeState;
     const held = (/** @type {string} */ key) => !!(state && state.isSuppressed(key));
     const problemTerrainOn = sectionOn('problem_terrain') && !held('problem_terrain');

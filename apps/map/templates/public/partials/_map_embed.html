@@ -193,7 +193,7 @@ Optional context:
     {# no control at all.                                                   #}
     {% if routes_eligible %}data-routes-url="{{ routes_geojson_url }}"{% endif %}
     data-routes-eligible="{{ routes_eligible|yesno:'true,false' }}"
-    {# SNOW-1394: the Dated / Terrain toggle, behind the map_modes flag.    #}
+    {# SNOW-1394: the Conditions switch (SNOW-1586), behind map_modes.      #}
     {# map.js reads the boot mode before it installs a layer.              #}
     data-map-modes-enabled="{{ map_modes_enabled|yesno:'true,false' }}"
     {# SNOW-1449: the 3-D view on this page, for a reader in map_3d, with   #}
@@ -534,38 +534,15 @@ Optional context:
             {# every width (map_basemap_picker.js closes on the × and hands  #}
             {# focus back to the roundel).                                   #}
             {#                                                                #}
-            {# SNOW-1421, behind map_modes: under it, the map's mode, a      #}
-            {# Conditions | Terrain control (map_mode.js) that changes the    #}
-            {# map live. Level one opens on a tinted block of the mode's own #}
-            {# layers (data-mode-only; map.css hides the other mode's), then #}
-            {# the shared ones and "User data". Off the flag there are no    #}
-            {# tabs.                                                          #}
+            {# SNOW-1586, behind map_modes: the map is always the terrain,   #}
+            {# and level one opens on the Conditions group, its switch the   #}
+            {# date row's (map_mode.js), with a tick for each of the day's   #}
+            {# layers; then the terrain layers, Regions, Basemap and "User   #}
+            {# data". The Conditions | Terrain tabs of SNOW-1421 are gone.   #}
             <div class="basemap-menu-header">
                 {% trans "Layers" as layers_menu_title %}
                 {% trans "Close map layers" as layers_close_label %}
                 {% include "includes/_sheet_header.html" with title=layers_menu_title icon_template="includes/_icon_layers.html" close_action="layers-close" close_label=layers_close_label title_class="text-lg font-semibold" %}
-                {% if map_modes_enabled %}
-                    <div class="map-mode-tabs" role="group" aria-label='{% trans "Map mode" %}'>
-                        <button
-                            type="button"
-                            class="map-mode-tab hover-affordance"
-                            data-map-mode-tab="dated"
-                            aria-pressed="true"
-                        >
-                            {% include "includes/_icon_calendar.html" with size=16 only %}
-                            <span>{% trans "Conditions" %}</span>
-                        </button>
-                        <button
-                            type="button"
-                            class="map-mode-tab hover-affordance"
-                            data-map-mode-tab="terrain"
-                            aria-pressed="false"
-                        >
-                            {% include "includes/_icon_slope.html" with size=16 only %}
-                            <span>{% trans "Terrain" %}</span>
-                        </button>
-                    </div>
-                {% endif %}
             </div>
             {% trans "Avalanche bulletins" as layer_bulletins %}
             {% trans "Basemap" as layer_basemap %}
@@ -573,45 +550,69 @@ Optional context:
             {% if map_modes_enabled %}
                 {% trans "Regions" as layer_boundaries %}
                 <ul class="basemap-menu-list" role="menu" data-layers-page="main">
-                    {# Conditions' own (Hugo, 5 Nov 2026): the bulletins, the  #}
-                    {# problem-terrain sync, moved up from the bulletins' page  #}
-                    {# as a row of its own, and the weather.                    #}
-                    <li role="none" class="basemap-menu-mode-block" data-mode-only="dated">
-                        <ul class="basemap-menu-group" role="group" aria-label='{% trans "Conditions" %}'>
-                            {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_bulletins icon="danger" master=True checked=map_default_opacity_step only %}
-                            {# "Sync problem terrain": the bulletin drawn on the   #}
-                            {# ground, from z11. ON by default (map.js). It dims    #}
-                            {# while the bulletins are off, with its switch live    #}
-                            {# (map_basemap_picker.js). Steep terrain, which took   #}
-                            {# precedence over it, is Terrain's now.                #}
+                    {# The Conditions group (SNOW-1586, option A of the        #}
+                    {# terrain-first mockup): the day laid over the terrain.   #}
+                    {# Its header row is a switch, the same setting as the     #}
+                    {# date row's #map-conditions-switch (map_mode.js keeps    #}
+                    {# the two in step), and names the day the map shows.      #}
+                    {# Under it, a tick per layer of the day's, each writing   #}
+                    {# its own preference exactly as its row always has. With  #}
+                    {# Conditions off they dim and keep their values          #}
+                    {# (suppression, never preference).                        #}
+                    {% trans "Conditions" as conditions_label %}
+                    <li role="none" class="basemap-menu-conditions" data-map-conditions-group>
+                        <button
+                            type="button"
+                            role="menuitemcheckbox"
+                            class="basemap-menu-conditions-switch group hover-affordance"
+                            data-map-conditions-switch
+                            aria-checked="true"
+                            aria-label="{{ conditions_label }}"
+                        >
+                            <span
+                                class="basemap-menu-layer-icon"
+                            >{% include "includes/_icon_calendar.html" with size=18 only %}</span>
+                            <span class="basemap-menu-item-text">
+                                <span class="basemap-menu-conditions-title">{{ conditions_label }}</span>
+                                <span class="basemap-menu-item-detail" data-map-conditions-day></span>
+                            </span>
+                            <span
+                                class="basemap-menu-switch-slot"
+                            >{% include "includes/_switch_track.html" only %}</span>
+                        </button>
+                        <ul
+                            class="basemap-menu-group basemap-menu-conditions-items"
+                            role="group"
+                            aria-label="{{ conditions_label }}"
+                        >
+                            {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_bulletins icon="danger" master=True checked=map_default_opacity_step tick=True only %}
+                            {# Problem terrain: the bulletin drawn on the ground,  #}
+                            {# from z11, over Steep terrain where both draw        #}
+                            {# (SNOW-1586). ON by default (map.js). It dims while  #}
+                            {# the bulletins are off, with its tick live            #}
+                            {# (map_basemap_picker.js).                             #}
                             {% if terrain_filter_eligible %}
-                                {% include "public/partials/_map_layers_switch_row.html" with key="problem_terrain" label=_("Sync problem terrain") icon="slope" zoom_gate="problem_terrain" only %}
+                                {% include "public/partials/_map_layers_switch_row.html" with key="problem_terrain" label=_("Problem terrain") icon="slope" zoom_gate="problem_terrain" tick=True only %}
                             {% endif %}
-                            {% include "public/partials/_map_layers_switch_row.html" with key="weather" label=_("Weather") icon="cloud" sync=True weather=True only %}
+                            {% include "public/partials/_map_layers_switch_row.html" with key="weather" label=_("Weather") icon="cloud" sync=True weather=True tick=True only %}
+                            {# Field observations are the day's (SNOW-1586), so   #}
+                            {# they left "User data" for this group.              #}
+                            {% include "public/partials/_map_layers_switch_row.html" with key="community_reports" label=_("Observations") icon="observation" sync=True tick=True only %}
                         </ul>
                     </li>
-                    {# Terrain's own: Steep terrain, SAC's ski touring and the #}
-                    {# wildlife rest zones, each on the pages it was before.   #}
-                    {% if terrain_filter_eligible or route_drawing_enabled %}
-                        <li role="none" class="basemap-menu-mode-block" data-mode-only="terrain">
-                            <ul class="basemap-menu-group" role="group" aria-label='{% trans "Terrain" %}'>
-                                {% if terrain_filter_eligible %}
-                                    {% include "public/partials/_map_layers_steep_terrain_row.html" only %}
-                                {% endif %}
-                                {% if route_drawing_enabled %}
-                                    {% include "public/partials/_map_layers_options_row.html" with page="ski_touring" label=layer_ski_touring icon="compass" master=True zoom_gate="ski_routes" only %}
-                                    {% include "public/partials/_map_layers_switch_row.html" with key="rest_zones" label=_("Wildlife rest zones") icon="rest_zone" zoom_gate="rest_zones" only %}
-                                {% endif %}
-                            </ul>
-                        </li>
+                    {# The terrain: drawn as their switches say, Conditions on #}
+                    {# or off, each on the pages it was before.                #}
+                    {% if terrain_filter_eligible %}
+                        {% include "public/partials/_map_layers_steep_terrain_row.html" only %}
                     {% endif %}
-                    {# Shared by both modes: one setting each. #}
+                    {% if route_drawing_enabled %}
+                        {% include "public/partials/_map_layers_options_row.html" with page="ski_touring" label=layer_ski_touring icon="compass" master=True zoom_gate="ski_routes" only %}
+                        {% include "public/partials/_map_layers_switch_row.html" with key="rest_zones" label=_("Wildlife rest zones") icon="rest_zone" zoom_gate="rest_zones" only %}
+                    {% endif %}
                     {% include "public/partials/_map_layers_options_row.html" with page="boundaries" label=layer_boundaries icon="boundary" master=True checked=map_default_boundary only %}
                     {% include "public/partials/_map_layers_options_row.html" with page="basemap" label=layer_basemap icon="map" only %}
-                    {# What people made: shared too. Field observations are   #}
-                    {# everyone's reports, so they sit here (Hugo, 5 Nov 2026). #}
+                    {# What the reader made. #}
                     <li role="presentation" class="basemap-menu-group-label">{% trans "User data" %}</li>
-                    {% include "public/partials/_map_layers_switch_row.html" with key="community_reports" label=_("Observations") icon="observation" sync=True only %}
                     {% include "public/partials/_map_layers_switch_row.html" with key="favourites" label=_("Places") icon="favourite" sync=True only %}
                     {% include "public/partials/_map_layers_switch_row.html" with key="routes" label=_("Routes") icon="route" sync=True only %}
                     {% include "public/partials/_map_layers_downloads_row.html" only %}
@@ -1007,7 +1008,7 @@ Optional context:
     also switched by their layer's own module through `hidden`, as they
     always were; map_legend.js adds the in-view half with
     data-legend-out-of-view and never touches `hidden` itself. Under it, a
-    one-line credit and the way to the second page.
+    one-line credit and the way to the second page, "Show all" (SNOW-1586).
 
     "All keys & sources" — every key the map can show, short, with a dot
     on the ones switched on, the full map-tile attribution (populated by
@@ -1241,8 +1242,10 @@ Optional context:
                 <div class="map-legend-foot">
                     {# The style's credits, one name each (map_legend.js). #}
                     <p class="map-legend-attribution" data-legend-sources></p>
+                    {# SNOW-1586: "Show all" (it was "All keys & sources"), #}
+                    {# the way to the page titled that.                       #}
                     <button type="button" class="map-legend-more hover-affordance" data-legend-go="all">
-                        {% trans "All keys & sources" %}<span aria-hidden="true">›</span>
+                        {% trans "Show all" %}<span aria-hidden="true">›</span>
                     </button>
                 </div>
             </div>
@@ -1578,6 +1581,33 @@ Optional context:
             it is how you choose the day in the first place.
             {% endcomment %}
             {% comment %}
+            SNOW-1586: the Conditions switch, behind the map_modes flag, first
+            in the row. The map is always the terrain; on, the day is laid
+            over it and the date stepper after this shows which day; off,
+            the stepper and the timeline go (map.css, under
+            <html data-map-mode="terrain">) and the switch says "Conditions"
+            beside its track, the only words left in the row. The same
+            setting as the layers menu's Conditions group
+            (static/js/map_mode.js). On a phone map_calendar.js moves it up
+            with the date control. Rendered on, the first visit's setting;
+            map_mode.js writes the reader's own before the first tap.
+            {% endcomment %}
+            {% if map_modes_enabled %}
+                {% trans "Conditions" as conditions_switch_label %}
+                <button
+                    id="map-conditions-switch"
+                    type="button"
+                    role="switch"
+                    aria-checked="true"
+                    aria-label="{{ conditions_switch_label }}"
+                    class="map-conditions-switch group hover-affordance"
+                    data-testid="map-conditions-switch"
+                >
+                    {% include "includes/_switch_track.html" only %}
+                    <span class="map-conditions-switch-label" aria-hidden="true">{{ conditions_switch_label }}</span>
+                </button>
+            {% endif %}
+            {% comment %}
             SNOW-1195: a day back and a day forward, either side of the date
             control and joined to it, so the day before is one press rather
             than a calendar open. static/js/map_day_nav.js binds both and
@@ -1669,33 +1699,6 @@ Optional context:
                     <path d="m9 18 6-6-6-6" />
                 </svg>
             </button>
-            {% comment %}
-            SNOW-1394: the Terrain half of the Dated / Terrain toggle, behind
-            the map_modes flag. The date and its day steps above are the
-            Dated half: in Dated this is the slope glyph alone (the mountain
-            until SNOW-1521), and in Terrain it reads "Terrain" while the date
-            collapses to its calendar glyph, a tap on which comes back to the
-            dated map (static/js/map_mode.js). Terrain takes the dated overlays off the
-            map — bulletins, regions, problem-terrain sync, weather, field
-            reports — and nothing else; the reader's own choices are kept.
-            On a phone map_calendar.js moves it up with the date control.
-            {% endcomment %}
-            {% if map_modes_enabled %}
-                <button
-                    id="map-mode-terrain"
-                    type="button"
-                    class="map-mode-terrain hover-affordance"
-                    aria-pressed="false"
-                    aria-label='{% trans "Terrain: hide what changes by the day" %}'
-                    data-testid="map-mode-terrain"
-                >
-                    {% include "includes/_icon_slope.html" with size=16 only %}
-                    <span class="map-mode-terrain-label">{% trans "Terrain" %}</span>
-                </button>
-                <template id="map-mode-strings-template">
-                    <span data-string="back-to-date">{% trans "Back to Conditions" %}</span>
-                </template>
-            {% endif %}
             {# SNOW-1449: the 3-D view's words (static/js/map_view_3d.js).      #}
             {% if map_3d_view %}
                 <template id="map-view-strings-template">

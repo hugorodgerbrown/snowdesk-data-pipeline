@@ -3500,19 +3500,19 @@ def test_no_slopes_notice_without_the_terrain_tiles() -> None:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-1394: the Dated / Terrain toggle, behind the map_modes flag
+# SNOW-1394: the Conditions switch (SNOW-1586; the Dated / Terrain toggle
+# until then), behind the map_modes flag
 # ---------------------------------------------------------------------------
 
 MAP_MODE_MARKERS = (
-    # A leading space, so data-testid="map-mode-terrain" is not counted too.
-    ' id="map-mode-terrain"',
-    ' id="map-mode-strings-template"',
+    # A leading space, so data-testid="map-conditions-switch" is not counted.
+    ' id="map-conditions-switch"',
     # The date row names every day with its weekday (15 Nov 2026).
     'data-date-style="weekday"',
     # The way back to today with the date row's "Today" gone (5 Nov 2026).
     ' id="map-calendar-today"',
     # Not map_mode.js: since SNOW-1412 it loads for everyone and returns
-    # early without #map-mode-terrain (test_map_script_order.py).
+    # early without #map-conditions-switch (test_map_script_order.py).
 )
 
 
@@ -3527,9 +3527,9 @@ def _map_as(*, signed_in: bool, flag: bool) -> str:
 
 @pytest.mark.django_db
 def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
-    """Signed in with the flag: the control, its strings and both scripts,
-    each once, with the flag's data attribute on #map; the separate
-    "Today" button goes, and the date names every day with its weekday.
+    """Signed in with the flag: the switch and the core, each once, with
+    the flag's data attribute on #map; the separate "Today" button goes,
+    and the date names every day with its weekday.
     """
     content = _map_as(signed_in=True, flag=True)
     for marker in MAP_MODE_MARKERS:
@@ -3540,8 +3540,30 @@ def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
     assert 'id="map-today-control"' not in content
     # The Today panel's sun is a panel, not a map surface: it stays.
     assert 'id="map-today-panel-toggle"' in content
-    # The toggle follows the day steps, so it moves with them on a phone.
-    assert content.index('id="map-day-next"') < content.index('id="map-mode-terrain"')
+    # SNOW-1586: the Conditions switch opens the row, before the day steps.
+    assert content.index('id="map-conditions-switch"') < content.index('id="map-day-prev"')
+    # The Terrain button and its strings went with the two-segment toggle.
+    assert 'id="map-mode-terrain"' not in content
+    assert 'id="map-mode-strings-template"' not in content
+
+
+@pytest.mark.django_db
+def test_the_conditions_switch_is_a_named_switch_drawn_with_the_track() -> None:
+    """SNOW-1586: a role="switch" button named "Conditions", rendered on (a
+    first visit's setting), drawn with the shared switch track, and saying
+    "Conditions" beside it for map.css to show while it is off.
+    """
+    content = _map_as(signed_in=True, flag=True)
+    button = _one(
+        r'(<button[^>]*id="map-conditions-switch".*?</button>)', content, "switch"
+    )
+    tag = button[: button.index(">")]
+    assert 'role="switch"' in tag
+    assert 'aria-checked="true"' in tag
+    assert 'aria-label="Conditions"' in tag
+    assert "group" in tag
+    assert "group-aria-checked:bg-accent" in button
+    assert re.search(r'class="map-conditions-switch-label"[^>]*>Conditions<', button)
 
 
 @pytest.mark.parametrize("signed_in", [True, False])
@@ -3615,7 +3637,8 @@ def test_the_today_loading_line_marks_itself_as_on_its_way() -> None:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-1421: a layers menu per mode, behind the map_modes flag
+# SNOW-1586: the layers menu opens on the Conditions group, behind the
+# map_modes flag (SNOW-1421's tabs and per-mode blocks are gone)
 # ---------------------------------------------------------------------------
 
 
@@ -3659,49 +3682,46 @@ def _assert_layers_shared_header(header: str) -> None:
     assert "layers on" not in header
 
 
-def _mode_block(main: str, mode: str) -> str:
-    """One mode's own block on level one, from its marker to its list's end."""
-    start = main.index(f'data-mode-only="{mode}"')
+def _conditions_group(main: str) -> str:
+    """The Conditions group on level one, from its marker to its list's end."""
+    start = main.index("data-map-conditions-group")
     return main[start : main.index("</ul>", start)]
 
 
 @pytest.mark.django_db
-def test_layers_menu_header_is_the_mode_switch_behind_the_flag() -> None:
-    """A Conditions | Terrain control, each segment a button with
-    aria-pressed, on the row under the shared "Layers" header (SNOW-1523).
+def test_layers_menu_header_has_no_mode_tabs_behind_the_flag() -> None:
+    """The shared "Layers" header alone (SNOW-1523): no Conditions | Terrain
+    tabs under it, and no per-mode blocks below.
     """
-    header = _menu_header(_menu_as(flag=True))
-    tabs = re.findall(r'data-map-mode-tab="(\w+)"\s+aria-pressed="(\w+)"', header)
-    assert tabs == [("dated", "true"), ("terrain", "false")]
-    assert header.index(">Conditions<") < header.index(">Terrain<")
+    content = _menu_as(flag=True)
+    header = _menu_header(content)
     _assert_layers_shared_header(header)
-    assert header.index('data-action="layers-close"') < header.index(
-        'class="map-mode-tabs"'
-    )
+    assert "data-map-mode-tab" not in content
+    assert "map-mode-tabs" not in content
+    assert "data-mode-only" not in content
 
 
 @pytest.mark.django_db
-def test_layers_menu_lists_each_mode_then_the_shared_rows() -> None:
-    """Level one, flag on (Hugo, 5 Nov 2026): Conditions' own block
-    (Avalanche bulletins, Sync problem terrain, Weather), Terrain's own
-    block (Steep terrain, SAC ski touring, Wildlife rest zones), then the
-    shared Regions and Basemap, then "User data". "Reference data" goes.
-    SNOW-1504 took the Resorts row out.
+def test_layers_menu_opens_on_the_conditions_group() -> None:
+    """Level one, flag on (SNOW-1586): the Conditions group (its switch,
+    then Avalanche bulletins, Problem terrain, Weather and Observations),
+    then Steep terrain, SAC ski touring, Wildlife rest zones, Regions and
+    Basemap, then "User data": Places, Routes, Downloads.
     """
     main = _layers_page(_menu_as(flag=True), "main")
     markers = [
-        'data-mode-only="dated"',
-        'data-layers-open="bulletins"',
+        "data-map-conditions-group",
+        "data-map-conditions-switch",
+        'data-layer-master="bulletins"',
         'data-overlay-key="problem_terrain"',
         'data-overlay-key="weather"',
-        'data-mode-only="terrain"',
+        'data-overlay-key="community_reports"',
         'data-overlay-key="terrain"',
         'data-layer-master="ski_touring"',
         'data-overlay-key="rest_zones"',
         'data-layers-open="boundaries"',
         'data-layers-open="basemap"',
         ">User data<",
-        'data-overlay-key="community_reports"',
         'data-overlay-key="favourites"',
         'data-overlay-key="routes"',
         'data-overlay-key="downloads"',
@@ -3710,31 +3730,83 @@ def test_layers_menu_lists_each_mode_then_the_shared_rows() -> None:
     assert positions == sorted(positions), markers
     assert ">Reference data<" not in main
     assert ">Your data<" not in main
-    dated = _mode_block(main, "dated")
-    terrain = _mode_block(main, "terrain")
-    for own in ('data-overlay-key="weather"', 'data-overlay-key="problem_terrain"'):
-        assert own in dated and own not in terrain
-    for own in ('data-overlay-key="terrain"', 'data-overlay-key="rest_zones"'):
-        assert own in terrain and own not in dated
-    # The shared rows are in neither block.
-    for shared in (
-        'data-layers-open="boundaries"',
+    group = _conditions_group(main)
+    for own in (
+        'data-layer-master="bulletins"',
+        'data-overlay-key="problem_terrain"',
+        'data-overlay-key="weather"',
         'data-overlay-key="community_reports"',
     ):
-        assert shared not in dated and shared not in terrain
+        assert own in group, own
+    for outside in (
+        'data-overlay-key="terrain"',
+        'data-overlay-key="rest_zones"',
+        'data-layers-open="boundaries"',
+        'data-overlay-key="favourites"',
+    ):
+        assert outside not in group, outside
+    # Observations moved out of User data: one row, in the group.
+    assert main.count('data-overlay-key="community_reports"') == 1
 
 
 @pytest.mark.django_db
-def test_sync_problem_terrain_is_a_first_level_row_behind_the_flag() -> None:
-    """The problem-terrain switch leaves the bulletins' page for a switch
-    row of its own, gated at z12.
+def test_conditions_group_header_is_its_switch_and_names_the_day() -> None:
+    """The group's header row: the calendar glyph, "Conditions", a slot for
+    the day map_mode.js fills, and the switch, a menuitemcheckbox on.
+    """
+    group = _conditions_group(_layers_page(_menu_as(flag=True), "main"))
+    button = _one(
+        r"(<button[^>]*data-map-conditions-switch.*?</button>)", group, "switch"
+    )
+    tag = button[: button.index(">")]
+    assert 'role="menuitemcheckbox"' in tag
+    assert 'aria-checked="true"' in tag
+    assert 'aria-label="Conditions"' in tag
+    assert "basemap-menu-item " not in tag  # the picker never binds it
+    assert render_to_string("includes/_icon_calendar.html", {"size": 18}) in button
+    assert ">Conditions<" in button
+    assert "data-map-conditions-day" in button
+    assert "group-aria-checked:bg-accent" in button
+
+
+@pytest.mark.django_db
+def test_conditions_group_rows_are_ticks() -> None:
+    """Each row in the group draws a tick box (``_switch_track.html``'s
+    ``tick``), not a track, and keeps its menuitemcheckbox and aria-checked.
+    """
+    group = _conditions_group(_layers_page(_menu_as(flag=True), "main"))
+    for hook in (
+        'data-layer-master="bulletins"',
+        'data-overlay-key="problem_terrain"',
+        'data-overlay-key="weather"',
+        'data-overlay-key="community_reports"',
+    ):
+        button = _one(rf"(<button[^>]*{hook}.*?</button>)", group, hook)
+        tag = button[: button.index(">")]
+        assert 'role="menuitemcheckbox"' in tag, hook
+        assert "aria-checked=" in tag, hook
+        assert "M5 12.5 9.5 17 19 7.5" in button, hook  # the tick
+        assert "group-aria-checked:translate-x-4.5" not in button, hook
+    # The bulletins keep their way to their options page.
+    assert 'data-layers-open="bulletins"' in group
+    # Outside the group, rows keep their switches.
+    main = _layers_page(_menu_as(flag=True), "main")
+    rest = main[main.index('data-overlay-key="terrain"') :]
+    assert "group-aria-checked:translate-x-4.5" in rest
+
+
+@pytest.mark.django_db
+def test_problem_terrain_is_a_first_level_row_behind_the_flag() -> None:
+    """The problem-terrain switch leaves the bulletins' page for a row of
+    its own, gated at z12, named "Problem terrain" since SNOW-1586.
     """
     content = _menu_as(flag=True)
     main = _layers_page(content, "main")
     row = main[main.index('data-zoom-gate="problem_terrain"') :]
     row = row[: row.index("</li>")]
     assert 'data-overlay-key="problem_terrain"' in row
-    assert ">Sync problem terrain<" in row
+    assert ">Problem terrain<" in row
+    assert "Sync problem terrain" not in content
     assert "data-layer-switch" in row
     assert 'data-overlay-key="problem_terrain"' not in _layers_page(
         content, "bulletins"
@@ -3788,29 +3860,41 @@ def test_layers_menu_is_unchanged_without_the_flag() -> None:
     assert ">Boundaries<" in main
 
 
-def test_map_css_hides_the_other_modes_rows_under_the_mode() -> None:
-    """The hiding is the stylesheet's alone (jsdom cannot compute it): each
-    mode's ``[data-mode-only]`` rows go under the other mode's
-    ``:root[data-map-mode]``, which only the flag's page carries, and the
-    Terrain-era dimming of dated rows is gone.
+def test_map_css_draws_conditions_off_under_the_mode() -> None:
+    """The stylesheet's alone (jsdom cannot compute it): with Conditions off
+    (``:root[data-map-mode="terrain"]``, which only the flag's page carries)
+    the date stepper goes, the switch shows its word and the group's ticks
+    dim. The tabs' and mode blocks' rules went with them (SNOW-1586).
     """
     css = _uncommented_css("static", "css", "map.css")
-    rule = re.search(
-        r':root\[data-map-mode="dated"\] #basemap-menu \[data-mode-only="terrain"\],\s*'
-        r':root\[data-map-mode="terrain"\] #basemap-menu \[data-mode-only="dated"\]\s*'
+    assert re.search(
+        r':root\[data-map-mode="terrain"\] \.map-day-step,\s*'
+        r':root\[data-map-mode="terrain"\] \.map-date-control\s*'
         r"\{\s*display:\s*none;\s*\}",
         css,
+    ), "Conditions off must hide the date stepper"
+    assert re.search(
+        r':root\[data-map-mode="terrain"\] \.map-conditions-switch-label\s*'
+        r"\{\s*display:\s*inline;\s*\}",
+        css,
     )
-    assert rule, "the per-mode hide rule is missing"
-    # Nothing hides a mode's rows outside :root[data-map-mode].
-    for selector in re.findall(r"([^{}]*\[data-mode-only[^{}]*)\{", css):
-        for part in selector.split(","):
-            if "display" in part:
-                continue
-            assert (
-                ":root[data-map-mode" in part or ".basemap-menu-mode-block" in part
-            ), part
-    assert "data-map-mode-disabled" not in css
+    assert re.search(
+        r':root\[data-map-mode="terrain"\] #season-scrubber\s*\{\s*display:\s*none;',
+        css,
+    )
+    assert re.search(
+        r':root\[data-map-mode="terrain"\] \.basemap-menu-conditions-items\s*'
+        r"\{\s*opacity:",
+        css,
+    )
+    for gone in (
+        "data-mode-only",
+        ".map-mode-tabs",
+        ".basemap-menu-mode-block",
+        ".map-mode-terrain",
+        "data-map-mode-disabled",
+    ):
+        assert gone not in css, gone
 
 
 def _flagged_map(*, map_3d: bool, map_modes: bool) -> str:
@@ -3829,7 +3913,7 @@ def test_map_3d_alone_draws_the_3d_view() -> None:
     """SNOW-1451: map_3d without map_modes gets 3D on the map's dated view.
 
     The switch, the 3D scripts, ``#map``'s flag and the test panel all render,
-    and the Terrain toggle does not.
+    and the Conditions switch does not.
     """
     content = _flagged_map(map_3d=True, map_modes=False)
     assert 'id="map-view-toggle"' in content
@@ -3847,7 +3931,7 @@ def test_map_3d_alone_draws_the_3d_view() -> None:
     assert 'data-fly-verbier="/static/flyby/verbier-one-run.geojson"' in content
     assert 'data-map-view-enabled="true"' in content
     assert 'id="map-3d-test-sheet"' in content
-    assert 'id="map-mode-terrain"' not in content
+    assert 'id="map-conditions-switch"' not in content
     assert 'data-map-modes-enabled="false"' in content
 
 
@@ -4536,15 +4620,15 @@ def test_the_region_sheet_download_item_wears_the_frame() -> None:
 
 
 @pytest.mark.django_db
-def test_terrain_mode_wears_the_slope() -> None:
-    """Both Terrain controls draw the slope glyph, not a borrowed mountain."""
-    content = _map_as(signed_in=True, flag=True)
-    button = _one(
-        r'(<button[^>]*id="map-mode-terrain".*?</button>)', content, "terrain"
+def test_steep_terrain_wears_the_slope() -> None:
+    """The Steep terrain row draws the slope glyph, not a borrowed mountain
+    (SNOW-1586 took the Terrain button and tab that also wore it).
+    """
+    content = _menu_as(flag=True)
+    row = _one(
+        r"(<button[^>]*data-terrain-filter-open.*?</button>)", content, "steep"
     )
-    assert _SLOPE_PATH in button
-    tab = _one(r'(<button[^>]*data-map-mode-tab="terrain".*?</button>)', content, "tab")
-    assert _SLOPE_PATH in tab
+    assert _SLOPE_PATH in row
     assert _MOUNTAIN_PATH not in content
 
 

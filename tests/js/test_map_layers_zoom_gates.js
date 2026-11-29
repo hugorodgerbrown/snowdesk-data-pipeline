@@ -12,7 +12,7 @@
  *   - the switch is never touched: it keeps its state;
  *   - an up-to gate says "· zoom out";
  *   - a row whose gate the registry does not list stays plain;
- *   - "Sync problem terrain" (SNOW-1421, on level one with the map_modes
+ *   - "Problem terrain" (SNOW-1421, on level one with the map_modes
  *     flag) dims below z12 as the others do, whatever the bulletins do.
  *     Its registry entry is map.js's, pinned with the layer in
  *     tests/js/test_map_problem_terrain_bridge.js.
@@ -35,7 +35,7 @@ const MARKUP = `
           <span data-zoom-hint hidden></span></button>
       </li>
       <li data-zoom-gate="problem_terrain">
-        <button data-layer-switch aria-checked="true"><span data-row-label>Sync problem terrain</span>
+        <button data-layer-switch aria-checked="true"><span data-row-label>Problem terrain</span>
           <span data-zoom-hint hidden></span></button>
       </li>
       <li data-zoom-gate="far_view">
@@ -136,7 +136,7 @@ describe('a row inside its zoom', () => {
   });
 });
 
-describe('"Sync problem terrain" (SNOW-1421)', () => {
+describe('"Problem terrain" (SNOW-1421)', () => {
   it('dims and says to zoom in below z12, keeping its switch on', async () => {
     await load();
     zoomTo(11);

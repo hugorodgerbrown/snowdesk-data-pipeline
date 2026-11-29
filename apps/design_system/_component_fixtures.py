@@ -2214,6 +2214,9 @@ SWITCH_VARIANTS: tuple[dict[str, Any], ...] = (
 SWITCH_TRACK_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Off", "context": {}},
     {"caption": "On", "context": {"demo_checked": True}},
+    # SNOW-1586: the tick box the layers menu's Conditions group draws.
+    {"caption": "Tick, off", "context": {"tick": True}},
+    {"caption": "Tick, on", "context": {"tick": True, "demo_checked": True}},
 )
 
 

@@ -14,8 +14,11 @@
  *   - the second tier's "On" marks follow what is switched on;
  *   - the one-line credit names the tile providers, and the avalanche
  *     providers only while their key is in view;
- *   - each map mode keys its own layers and not the other's (SNOW-1421),
- *     even where the other's section was left showing by its module;
+ *   - with Conditions on, the danger, problem terrain and the terrain
+ *     layers are keyed together; with it off, only the terrain's, even
+ *     where problem terrain's section was left showing by its module
+ *     (SNOW-1421, SNOW-1586);
+ *   - the way to the second page reads "Show all" (SNOW-1586);
  *   - the header's × closes the card from either page, persists that, and
  *     hands focus back to the (i), or to Help where the installed app
  *     hides the (i) (SNOW-1517; every width since SNOW-1523); a second tap
@@ -49,7 +52,7 @@ const MARKUP = `
         </section>
         <p data-legend-empty hidden>Nothing</p>
         <p data-legend-sources></p>
-        <button type="button" data-legend-go="all">All keys</button>
+        <button type="button" data-legend-go="all">Show all</button>
       </div>
       <div data-legend-panel="all" hidden>
         <button type="button" data-legend-go="now">Back</button>
@@ -224,19 +227,18 @@ describe('the two pages', () => {
   });
 });
 
-describe('each map mode (SNOW-1421)', () => {
-  const CONDITIONS_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather'];
-  const TERRAIN_ONLY = ['terrain_filter', 'ski_tours', 'ski_summits', 'rest_zones'];
+describe('the Conditions switch (SNOW-1421, SNOW-1586)', () => {
+  const CONDITIONS_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports'];
   const on = (name) => !document.querySelector(`[data-legend-on="${name}"]`).hidden;
 
   /**
-   * The page as one mode leaves it: the reader had both terrain layers and
-   * the tours on, so both terrain sections were shown by their modules,
-   * and the mode holds the other's own (map.js's pwaMapModeState).
+   * The page as one setting leaves it: the reader had both terrain layers
+   * and the tours on, so both terrain sections were shown by their
+   * modules, and Conditions off holds its own (map.js's pwaMapModeState).
    *
-   * @param {string[]} held The keys the mode holds.
+   * @param {string[]} held The keys the setting holds.
    */
-  function inMode(held) {
+  function withHeld(held) {
     window.pwaMapModeState = { isSuppressed: (k) => held.includes(k) };
     key('problem_terrain').hidden = false;
     key('terrain_filter').hidden = false;
@@ -245,22 +247,26 @@ describe('each map mode (SNOW-1421)', () => {
     if (held.includes('ski_tours')) hiddenLayers.add('ski-tours-line');
   }
 
-  it('keys Conditions\' own and none of Terrain\'s in Conditions', () => {
-    inMode(TERRAIN_ONLY);
+  it('keys problem terrain, Steep terrain and the tours together with Conditions on', () => {
+    withHeld([]);
     open();
     expect(outOfView(key('problem_terrain'))).toBe(false);
-    expect(outOfView(key('terrain_filter'))).toBe(true);
-    expect(outOfView(key('ski_tours'))).toBe(true);
+    expect(outOfView(key('terrain_filter'))).toBe(false);
+    expect(outOfView(key('ski_tours'))).toBe(false);
     expect(on('problem_terrain')).toBe(true);
-    expect(on('terrain_filter')).toBe(false);
+    expect(on('terrain_filter')).toBe(true);
   });
 
-  it('keys Terrain\'s own and none of Conditions\' in Terrain', () => {
-    inMode(CONDITIONS_ONLY);
+  it('keys the terrain alone with Conditions off: no danger, no problem terrain', () => {
+    withHeld(CONDITIONS_ONLY);
+    bulletinsOn = false;
+    features['regions-fill'] = [{ properties: {} }];
     open();
+    expect(outOfView(key('danger'))).toBe(true);
     expect(outOfView(key('problem_terrain'))).toBe(true);
     expect(outOfView(key('terrain_filter'))).toBe(false);
     expect(outOfView(key('ski_tours'))).toBe(false);
+    expect(on('danger')).toBe(false);
     expect(on('problem_terrain')).toBe(false);
     expect(on('terrain_filter')).toBe(true);
   });
@@ -311,7 +317,7 @@ describe('closing (SNOW-1517, SNOW-1523)', () => {
     expect(document.activeElement).toBe(document.getElementById('map-legend-toggle'));
   });
 
-  it('collapses the card from "All keys & sources" too', () => {
+  it('collapses the card from the page "Show all" opens too', () => {
     open();
     document.querySelector('[data-legend-go="all"]').click();
     expect(card().dataset.legendPage).toBe('all');

@@ -398,12 +398,13 @@ map_day_nav.js
 # row. Reads window.pwaWeatherWindow (map.js).
 map_weather_window.js
 
-# SNOW-1394: the Dated / Terrain toggle. Calls the suppression
-# hooks map.js publishes, binds over map_calendar.js's date
-# control and map_day_nav.js's steps, so after all three. Outside the
-# bundle's contiguous run because no bundle module reads it. Loaded
-# for everyone since SNOW-1412: it returns early unless
-# #map-mode-terrain rendered, which only the map_modes flag does.
+# SNOW-1394: the Conditions switch (SNOW-1586). Calls the suppression
+# hooks map.js publishes and reads the date ribbon map_season_ribbon.js
+# writes, so after both, beside map_calendar.js's date control and
+# map_day_nav.js's steps. Outside the bundle's contiguous run because no
+# bundle module reads it. Loaded for everyone since SNOW-1412: it returns
+# early unless #map-conditions-switch rendered, which only the map_modes
+# flag does.
 map_mode.js
 
 # SNOW-1196: the problem-terrain layer's legend key and menu-row line.

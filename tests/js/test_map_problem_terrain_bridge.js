@@ -440,7 +440,7 @@ describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => 
     expect(slopesOnTop(map)).toBe(true);
   });
 
-  it('leaves Steep terrain switched on when "Sync problem terrain" is switched on', async () => {
+  it('leaves Steep terrain switched on when "Problem terrain" is switched on', async () => {
     await boot({ [FILTER_SWITCH_KEY]: 'true', [SWITCH_KEY]: 'false' }, { modes: true });
     row().click();
     expect(localStorage.getItem(SWITCH_KEY)).toBe('true');
