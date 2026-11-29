@@ -70,16 +70,17 @@ describe('eligible', () => {
 });
 
 describe('momentAllowed', () => {
-  it('refuses every moment but menu on the first visit', () => {
+  it('refuses every moment but menu and download on the first visit', () => {
     const first = { ...SECOND_VISIT, visits: 1 };
-    for (const moment of ['alerts', 'download', 'saved', 'visit']) {
+    for (const moment of ['alerts', 'saved', 'visit']) {
       expect(core.momentAllowed(moment, first)).toBe(false);
     }
     expect(core.momentAllowed('menu', first)).toBe(true);
+    expect(core.momentAllowed('download', first)).toBe(true);
   });
 
-  it('allows alerts, download and saved from the second visit', () => {
-    for (const moment of ['alerts', 'download', 'saved']) {
+  it('allows alerts and saved from the second visit', () => {
+    for (const moment of ['alerts', 'saved']) {
       expect(core.momentAllowed(moment, SECOND_VISIT)).toBe(true);
     }
   });
@@ -125,12 +126,34 @@ describe('inCoolOff', () => {
   });
 });
 
-describe('pitchFor', () => {
-  it('leads with alerts on iPhone', () => {
-    expect(core.pitchFor('ios')).toBe('alerts');
+describe('the download moment (SNOW-1589)', () => {
+  it('is the reader asking: signed out, first visit, mid-task, prompted, dismissed', () => {
+    const env = {
+      ...SECOND_VISIT,
+      signedIn: false,
+      visits: 1,
+      midTask: true,
+      promptedThisVisit: true,
+      dismissedAt: NOW,
+      online: false,
+    };
+    expect(core.momentAllowed('download', env)).toBe(true);
   });
 
-  it('leads with the app on Android', () => {
-    expect(core.pitchFor('android')).toBe('app');
+  it.each([
+    ['desktop', { phone: false }],
+    ['standalone', { standalone: true }],
+  ])('is refused when %s', (_label, change) => {
+    expect(core.momentAllowed('download', { ...SECOND_VISIT, ...change })).toBe(false);
+  });
+});
+
+describe('downloadsNeedApp', () => {
+  it.each([
+    ['a phone browser', { phone: true, standalone: false }, true],
+    ['the installed app', { phone: true, standalone: true }, false],
+    ['desktop', { phone: false, standalone: false }, false],
+  ])('in %s is %s', (_label, env, expected) => {
+    expect(core.downloadsNeedApp(env)).toBe(expected);
   });
 });

@@ -4844,6 +4844,23 @@ describe('"Download all" (SNOW-1140)', () => {
     expect(window.pwaCustomAreaDownload.restoreArea).toHaveBeenCalledTimes(1);
   });
 
+  it('stops without a toast when a phone browser needs the app (SNOW-1589)', async () => {
+    installPage([ACCOUNT_REGION, ACCOUNT_CUSTOM]);
+    // The install card is already open; "Try again" would be untrue.
+    window.pwaRegionDownload.start = vi.fn(async () => ({ started: false, reason: 'app' }));
+    window.pwaCustomAreaDownload.restoreArea = vi.fn();
+    await loadModule();
+    openSheet();
+    await settle();
+
+    downloadAll().click();
+    await settle();
+
+    expect(window.pwaRegionDownload.start).toHaveBeenCalledTimes(1);
+    expect(window.pwaCustomAreaDownload.restoreArea).not.toHaveBeenCalled();
+    expect(window.MapSheet.toast).not.toHaveBeenCalled();
+  });
+
   it('refuses while offline', async () => {
     installPage([ACCOUNT_REGION, ACCOUNT_CUSTOM]);
     await loadModule();

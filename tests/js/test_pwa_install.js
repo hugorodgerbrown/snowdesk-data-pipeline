@@ -1,17 +1,17 @@
 /*
- * tests/js/test_pwa_install.js — Vitest tests for the install prompts'
- * DOM layer, static/js/pwa_install.js (SNOW-649; install moments since
- * SNOW-1513).
+ * tests/js/test_pwa_install.js — Vitest tests for the install card's DOM
+ * layer, static/js/pwa_install.js (SNOW-649; install moments since
+ * SNOW-1513; one card since SNOW-1589).
  *
  * The decision itself is pwa_install_core.js's and has its own tests
  * (test_pwa_install_core.js). These drive the module through the page:
  * the environment it reads (sign-in meta, the phone breakpoint, standalone
  * mode, the network indicator, the mid-task markers), its
- * window.pwaInstall.offer() entry point, the buttons it delegates, the
- * alerts switch's htmx swap and the installed app's first-launch card.
+ * window.pwaInstall entry points, the buttons it delegates, the alerts
+ * switch's htmx swap and the installed app's first-launch card.
  *
  * The module binds document and window listeners at load, and boot work
- * (counting the visit, the visit moment, a new trip's slot, the first-
+ * (counting the visit, the visit moment, a new trip's moment, the first-
  * launch card) runs then too, so each test builds its page and imports a
  * fresh copy; the listeners each copy added are removed afterwards.
  */
@@ -30,26 +30,11 @@ const ANDROID_UA =
 
 const PAGE = `
   <div data-network-indicator data-network-state="online"></div>
-  <div id="pwa-install-banner" class="hidden" data-overlay data-overlay-hide="class">
-    <button id="pwa-install-accept">Install</button>
+  <div id="pwa-install-card" class="hidden" data-overlay data-overlay-hide="class">
+    <p data-pwa-install-foot="ios" hidden>Tap Share then Add to Home Screen</p>
+    <div data-pwa-install-foot="prompt" hidden><button id="pwa-install-accept">Install</button></div>
+    <p data-pwa-install-foot="generic" hidden>Open your browser's menu</p>
   </div>
-  <div id="pwa-install-download" class="hidden" data-overlay data-overlay-hide="class">
-    <p id="pwa-install-download-title"></p>
-    <p>Install the app to open it with one tap and hear when its bulletin changes.</p>
-    <button id="pwa-install-download-accept">Install</button>
-  </div>
-  <div id="pwa-install-ios" class="hidden" data-overlay data-overlay-hide="class">
-    <p data-pwa-install-pitch></p>
-    <p data-pwa-install-guide-part="ios">Tap the Share icon</p>
-    <p data-pwa-install-guide-part="generic" hidden>Open your browser's menu</p>
-  </div>
-  <template id="pwa-install-nudge-template">
-    <p data-pwa-install-nudge>
-      <span data-pwa-install-nudge-text></span>
-      <button type="button" data-pwa-install=""></button>
-    </p>
-  </template>
-  <div id="slot" data-pwa-install-slot="saved" hidden></div>
 `;
 
 /** @type {Array<[EventTarget, string, EventListener, any]>} */
@@ -110,7 +95,14 @@ function prompted() {
   return window.pwaTelemetry.emit.mock.calls.filter((c) => c[0] === 'pwa.install.prompted');
 }
 
-const isHidden = (id) => document.getElementById(id).classList.contains('hidden');
+const cardShown = () => !document.getElementById('pwa-install-card').classList.contains('hidden');
+/** @returns {string} the one foot showing. */
+const foot = () =>
+  [...document.querySelectorAll('[data-pwa-install-foot]')]
+    .filter((el) => !el.hidden)
+    .map((el) => el.getAttribute('data-pwa-install-foot'))
+    .join(',');
+const THIRD_VISIT = () => [2, 1].map((n) => Date.now() - n * DAY_MS);
 
 beforeEach(() => {
   localStorage.clear();
@@ -138,13 +130,10 @@ afterEach(() => {
 });
 
 describe('offer()', () => {
-  it('renders the nudge into its anchor and emits prompted with the moment', async () => {
+  it('opens the card and emits prompted with the moment', async () => {
     await boot();
-    const slot = document.getElementById('slot');
-    expect(window.pwaInstall.offer('saved', { anchor: slot })).toBe(true);
-    expect(slot.textContent).toContain('Get told when its bulletin changes.');
-    expect(slot.textContent).toContain('Install the app.');
-    expect(slot.hidden).toBe(false);
+    expect(window.pwaInstall.offer('saved')).toBe(true);
+    expect(cardShown()).toBe(true);
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
       'pwa.install.prompted',
       expect.objectContaining({ moment: 'saved', platform: 'ios' }),
@@ -153,33 +142,60 @@ describe('offer()', () => {
 
   it('refuses a second moment in the same visit', async () => {
     await boot();
-    expect(window.pwaInstall.offer('saved', { anchor: '#slot' })).toBe(true);
-    expect(window.pwaInstall.offer('download', { area: 'Verbier' })).toBe(false);
-    expect(isHidden('pwa-install-download')).toBe(true);
+    expect(window.pwaInstall.offer('saved')).toBe(true);
+    expect(window.pwaInstall.offer('alerts')).toBe(false);
     expect(prompted()).toHaveLength(1);
   });
 
-  it('refuses every moment on a first visit', async () => {
+  it('refuses every reader-unasked moment on a first visit', async () => {
     await boot({ visits: [] });
-    expect(window.pwaInstall.offer('saved', { anchor: '#slot' })).toBe(false);
-    expect(window.pwaInstall.offer('download', { area: 'Verbier' })).toBe(false);
+    expect(window.pwaInstall.offer('saved')).toBe(false);
+    expect(cardShown()).toBe(false);
   });
 
-  it('shows nothing to a signed-out reader', async () => {
+  it('shows nothing unasked to a signed-out reader', async () => {
     await boot({ signedIn: false });
-    expect(window.pwaInstall.offer('saved', { anchor: '#slot' })).toBe(false);
+    expect(window.pwaInstall.offer('saved')).toBe(false);
     expect(window.pwaInstall.offer('menu')).toBe(false);
   });
 
   it('reveals nothing at desktop width', async () => {
-    await boot({ phone: false, ua: ANDROID_UA, visits: [1, 2].map((n) => Date.now() - n * DAY_MS) });
+    await boot({ phone: false, ua: ANDROID_UA, visits: THIRD_VISIT() });
     const evt = installPromptEvent();
     window.dispatchEvent(evt);
     expect(evt.defaultPrevented).toBe(true);
-    expect(isHidden('pwa-install-banner')).toBe(true);
-    expect(window.pwaInstall.offer('download', { area: 'Verbier' })).toBe(false);
+    expect(cardShown()).toBe(false);
+    expect(window.pwaInstall.offer('download')).toBe(false);
     expect(window.pwaInstall.offer('menu')).toBe(false);
     expect(prompted()).toHaveLength(0);
+  });
+});
+
+describe('the download moment', () => {
+  it('opens the card on every tap, signed out, on a first visit and after a prompt', async () => {
+    sessionStorage.setItem('pwa.install.prompted_this_visit', '1');
+    localStorage.setItem('pwa.install.dismissed_at', String(Date.now()));
+    await boot({ signedIn: false, visits: [] });
+    expect(window.pwaInstall.downloadsNeedApp()).toBe(true);
+    expect(window.pwaInstall.offer('download')).toBe(true);
+    expect(window.pwaInstall.offer('download')).toBe(true);
+    expect(cardShown()).toBe(true);
+    expect(prompted()).toHaveLength(2);
+  });
+
+  it('never stamps the once-per-visit key', async () => {
+    await boot();
+    window.pwaInstall.offer('download');
+    expect(sessionStorage.getItem('pwa.install.prompted_this_visit')).toBeNull();
+  });
+
+  it('is not needed on desktop or in the installed app', async () => {
+    await boot({ phone: false });
+    expect(window.pwaInstall.downloadsNeedApp()).toBe(false);
+    unload();
+    await boot({ standalone: true });
+    expect(window.pwaInstall.downloadsNeedApp()).toBe(false);
+    expect(window.pwaInstall.offer('download')).toBe(false);
   });
 });
 
@@ -208,12 +224,12 @@ describe('mid-task and offline', () => {
     },
   };
 
-  it.each(Object.keys(MID_TASK))('%s blocks every moment but menu', async (label) => {
+  it.each(Object.keys(MID_TASK))('%s blocks every moment but menu and download', async (label) => {
     await boot();
     MID_TASK[label]();
-    expect(window.pwaInstall.offer('saved', { anchor: '#slot' })).toBe(false);
-    expect(window.pwaInstall.offer('download', { area: 'Verbier' })).toBe(false);
+    expect(window.pwaInstall.offer('saved')).toBe(false);
     expect(window.pwaInstall.offer('menu')).toBe(true);
+    expect(window.pwaInstall.offer('download')).toBe(true);
   });
 
   it('a hidden sheet, an object sheet or a finished download framing does not', async () => {
@@ -224,35 +240,33 @@ describe('mid-task and offline', () => {
         '<div data-overlay data-detents="peek,half,full"></div>' +
         '<div data-overlay data-run-state="done"></div>',
     );
-    expect(window.pwaInstall.offer('saved', { anchor: '#slot' })).toBe(true);
+    expect(window.pwaInstall.offer('saved')).toBe(true);
   });
 
-  it('offline blocks every moment', async () => {
+  it('offline blocks the moments that are not asked for', async () => {
     await boot();
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    expect(window.pwaInstall.offer('saved', { anchor: '#slot' })).toBe(false);
+    expect(window.pwaInstall.offer('saved')).toBe(false);
   });
 
-  it('forced offline mode blocks every moment', async () => {
+  it('forced offline mode blocks them too', async () => {
     await boot();
     document.querySelector('[data-network-indicator]').setAttribute('data-network-state', 'offline');
-    expect(window.pwaInstall.offer('download', { area: 'Verbier' })).toBe(false);
+    expect(window.pwaInstall.offer('saved')).toBe(false);
   });
 });
 
 describe('the visit moment', () => {
-  it('opens the iPhone guide on the third visit, leading with alerts', async () => {
-    await boot({ visits: [2, 1].map((n) => Date.now() - n * DAY_MS) });
-    expect(isHidden('pwa-install-ios')).toBe(false);
-    expect(document.querySelector('[data-pwa-install-pitch]').textContent).toBe(
-      'Snowdesk tells you when the bulletin changes for your places.',
-    );
+  it('opens the card on the third visit, with the iPhone steps', async () => {
+    await boot({ visits: THIRD_VISIT() });
+    expect(cardShown()).toBe(true);
+    expect(foot()).toBe('ios');
     expect(prompted()[0][1]).toMatchObject({ moment: 'visit' });
   });
 
   it('stays shut on the second visit', async () => {
     await boot({ visits: [Date.now() - DAY_MS] });
-    expect(isHidden('pwa-install-ios')).toBe(true);
+    expect(cardShown()).toBe(false);
   });
 
   it('counts a session once, however many pages it loads', async () => {
@@ -265,17 +279,18 @@ describe('the visit moment', () => {
     expect(JSON.parse(localStorage.getItem('pwa.install.visits'))).toHaveLength(1);
   });
 
-  it('reveals the Android banner once the browser offers its prompt', async () => {
-    await boot({ ua: ANDROID_UA, visits: [2, 1].map((n) => Date.now() - n * DAY_MS) });
-    expect(isHidden('pwa-install-banner')).toBe(true);
+  it('on Android, waits for the browser prompt and then shows Install', async () => {
+    await boot({ ua: ANDROID_UA, visits: THIRD_VISIT() });
+    expect(cardShown()).toBe(false);
     window.dispatchEvent(installPromptEvent());
-    expect(isHidden('pwa-install-banner')).toBe(false);
+    expect(cardShown()).toBe(true);
+    expect(foot()).toBe('prompt');
   });
 
-  it('a dismissed visit banner starts the 30-day cool-off', async () => {
-    await boot({ visits: [2, 1].map((n) => Date.now() - n * DAY_MS) });
-    const guide = document.getElementById('pwa-install-ios');
-    document.dispatchEvent(new CustomEvent('overlay:dismissed', { detail: { overlay: guide } }));
+  it('a dismissed visit card starts the 30-day cool-off', async () => {
+    await boot({ visits: THIRD_VISIT() });
+    const card = document.getElementById('pwa-install-card');
+    document.dispatchEvent(new CustomEvent('overlay:dismissed', { detail: { overlay: card } }));
     expect(Number(localStorage.getItem('pwa.install.dismissed_at'))).toBeGreaterThan(0);
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith(
       'pwa.install.dismissed',
@@ -283,43 +298,49 @@ describe('the visit moment', () => {
     );
   });
 
+  it('any other dismissal starts no cool-off', async () => {
+    await boot();
+    window.pwaInstall.offer('download');
+    const card = document.getElementById('pwa-install-card');
+    document.dispatchEvent(new CustomEvent('overlay:dismissed', { detail: { overlay: card } }));
+    expect(localStorage.getItem('pwa.install.dismissed_at')).toBeNull();
+  });
+
   it('holds back within the cool-off', async () => {
     localStorage.setItem('pwa.install.dismissed_at', String(Date.now() - 29 * DAY_MS));
-    await boot({ visits: [2, 1].map((n) => Date.now() - n * DAY_MS) });
-    expect(isHidden('pwa-install-ios')).toBe(true);
+    await boot({ visits: THIRD_VISIT() });
+    expect(cardShown()).toBe(false);
   });
 
   it('never asks inside the installed app', async () => {
-    await boot({ standalone: true, visits: [2, 1].map((n) => Date.now() - n * DAY_MS) });
-    expect(isHidden('pwa-install-ios')).toBe(true);
+    await boot({ standalone: true, visits: THIRD_VISIT() });
+    expect(cardShown()).toBe(false);
   });
 });
 
-describe('the install buttons', () => {
-  it('a [data-pwa-install] click opens the iPhone guide', async () => {
+describe('the feet and buttons', () => {
+  it('a [data-pwa-install] click opens the card', async () => {
     await boot({ extraHtml: '<button id="how" data-pwa-install="alerts">Show me how</button>' });
     document.getElementById('how').click();
-    expect(isHidden('pwa-install-ios')).toBe(false);
-    expect(document.querySelector('[data-pwa-install-guide-part="ios"]').hidden).toBe(false);
+    expect(cardShown()).toBe(true);
+    expect(foot()).toBe('ios');
   });
 
-  it('on Android, opens the browser prompt', async () => {
-    await boot({ ua: ANDROID_UA, extraHtml: '<button id="how" data-pwa-install="saved">Install</button>' });
+  it('on Android, Install runs the browser prompt', async () => {
+    await boot({ ua: ANDROID_UA });
     const evt = installPromptEvent();
     window.dispatchEvent(evt);
-    document.getElementById('how').click();
+    window.pwaInstall.offer('download');
+    expect(foot()).toBe('prompt');
+    document.getElementById('pwa-install-accept').click();
     expect(evt.prompt).toHaveBeenCalled();
+    expect(cardShown()).toBe(false);
   });
 
-  it('with no prompt to defer, opens the generic guide leading with the app', async () => {
-    await boot({ ua: ANDROID_UA, extraHtml: '<button id="how" data-pwa-install="saved">Install</button>' });
-    document.getElementById('how').click();
-    expect(isHidden('pwa-install-ios')).toBe(false);
-    expect(document.querySelector('[data-pwa-install-guide-part="generic"]').hidden).toBe(false);
-    expect(document.querySelector('[data-pwa-install-guide-part="ios"]').hidden).toBe(true);
-    expect(document.querySelector('[data-pwa-install-pitch]').textContent).toContain(
-      'Map, Today and Saved one tap apart',
-    );
+  it('with no prompt to defer, shows the browser-menu line', async () => {
+    await boot({ ua: ANDROID_UA });
+    window.pwaInstall.offer('download');
+    expect(foot()).toBe('generic');
   });
 
   it('the menu item still works after a dismissal and a prompt this visit', async () => {
@@ -327,7 +348,7 @@ describe('the install buttons', () => {
     sessionStorage.setItem('pwa.install.prompted_this_visit', '1');
     await boot({ extraHtml: '<button id="menu" data-pwa-install="menu">Install the app</button>' });
     document.getElementById('menu').click();
-    expect(isHidden('pwa-install-ios')).toBe(false);
+    expect(cardShown()).toBe(true);
     expect(prompted()[0][1]).toMatchObject({ moment: 'menu' });
   });
 });
@@ -336,82 +357,51 @@ describe('the alerts moment', () => {
   const SWITCH = `
     <div data-region-alerts-switch>
       <input type="checkbox" name="alerts" checked>
-      <div data-pwa-install-slot="alerts"></div>
-    </div>`;
+    </div>
+    <div id="elsewhere"></div>`;
 
-  /** @param {string} verb */
-  function swap(verb) {
-    const target = document.querySelector('[data-region-alerts-switch]');
+  /**
+   * @param {string} verb
+   * @param {string} [selector]
+   */
+  function swap(verb, selector = '[data-region-alerts-switch]') {
+    const target = document.querySelector(selector);
     target.dispatchEvent(
       new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { requestConfig: { verb }, target } }),
     );
   }
 
-  it('switching alerts on renders the iPhone nudge under the switch', async () => {
+  it('switching alerts on opens the card on an iPhone', async () => {
     await boot({ extraHtml: SWITCH });
     swap('post');
-    const slot = document.querySelector('[data-pwa-install-slot="alerts"]');
-    expect(slot.textContent).toContain('Alerts on iPhone need the app');
-    expect(slot.querySelector('[data-pwa-install="alerts"]').textContent).toBe('Show me how');
+    expect(cardShown()).toBe(true);
+    expect(prompted()[0][1]).toMatchObject({ moment: 'alerts' });
   });
 
   it('loading the switch already on does not', async () => {
     await boot({ extraHtml: SWITCH });
     swap('get');
-    expect(document.querySelector('[data-pwa-install-slot="alerts"]').textContent).toBe('');
+    expect(cardShown()).toBe(false);
+  });
+
+  it('another POST on the page does not', async () => {
+    await boot({ extraHtml: SWITCH });
+    swap('post', '#elsewhere');
+    expect(cardShown()).toBe(false);
   });
 
   it('is iPhone only', async () => {
     await boot({ ua: ANDROID_UA, extraHtml: SWITCH });
     swap('post');
-    expect(document.querySelector('[data-pwa-install-slot="alerts"]').textContent).toBe('');
+    expect(cardShown()).toBe(false);
   });
 });
 
 describe('a new trip', () => {
-  it('asks for its own slot on load', async () => {
-    await boot({
-      extraHtml: '<div id="trip" data-pwa-install-slot="saved" data-pwa-install-auto></div>',
-    });
-    expect(document.getElementById('trip').textContent).toContain(
-      'Get told when its bulletin changes.',
-    );
-  });
-});
-
-describe('the copy', () => {
-  it('the download banner names the area', async () => {
-    await boot();
-    window.pwaInstall.offer('download', { area: 'Verbier' });
-    expect(isHidden('pwa-install-download')).toBe(false);
-    const banner = document.getElementById('pwa-install-download').textContent;
-    expect(banner).toContain('Verbier is ready offline');
-    expect(banner).toContain('one tap');
-    expect(banner).toContain('bulletin changes');
-  });
-
-  it('an unnamed area still reads', async () => {
-    await boot();
-    window.pwaInstall.offer('download', { area: '' });
-    expect(document.getElementById('pwa-install-download-title').textContent).toBe(
-      'Your area is ready offline',
-    );
-  });
-
-  it('no pitch claims downloads work only, or last longer, in the app', async () => {
-    const pitches = [];
-    for (const ua of [IPHONE_UA, ANDROID_UA]) {
-      await boot({ ua, extraHtml: '<button id="how" data-pwa-install="saved"></button>' });
-      document.getElementById('how').click();
-      pitches.push(document.querySelector('[data-pwa-install-pitch]').textContent);
-      unload();
-    }
-    expect(pitches[0]).toContain('bulletin changes');
-    expect(pitches[1]).toContain('one tap apart');
-    for (const text of pitches) {
-      expect(text).not.toMatch(/either way/i);
-      expect(text).not.toMatch(/storage|longer|evict/i);
-    }
+  it('asks for its moment on load', async () => {
+    await boot({ extraHtml: '<span hidden data-pwa-install-auto="saved"></span>' });
+    expect(cardShown()).toBe(true);
+    expect(prompted()[0][1]).toMatchObject({ moment: 'saved' });
   });
 });
 

@@ -96,7 +96,7 @@ from apps.design_system._component_fixtures import (
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
     PWA_FIRST_LAUNCH_VARIANTS,
-    PWA_INSTALL_NUDGE_VARIANTS,
+    PWA_INSTALL_CARD_VARIANTS,
     RATING_BLOCK_ALBINA_BAND_VARIANTS,
     RATING_BLOCK_VARIANTS,
     REGION_ALERTS_SWITCH_VARIANTS,
@@ -497,6 +497,18 @@ def _icon(
 # missing here, on an entry with no file, and on a default size or a
 # parameter list that has drifted from the partial's header.
 ICON_PARTIALS: tuple[IconPartial, ...] = (
+    _icon(
+        "add_home",
+        "Add to Home Screen — a square with a plus, on the install card",
+        22,
+        why="the install card's row size",
+    ),
+    _icon(
+        "bell",
+        "Bulletin alerts — a bell, on the install card",
+        22,
+        why="the install card's row size",
+    ),
     _icon("boundary", "Boundaries — the EAWS region outlines layer", 18),
     _icon(
         "bullseye",
@@ -581,6 +593,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("help", "Help — a question mark, the phone app's Help tab", 18),
     _icon("info", "Map key — an i in a circle, the (i) roundel", 18),
+    _icon(
+        "ios_share",
+        "The iPhone Share button — a box with an arrow up, on the install card",
+        22,
+        why="the install card's row size",
+    ),
     _icon("labs", "Labs — an experimental feature behind a flag", 17),
     _icon(
         "layers",
@@ -1523,18 +1541,18 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="pwa-install-nudge",
-        label="Install nudge",
+        slug="pwa-install-card",
+        label="Install card",
         description=(
-            "One line and one text button (SNOW-1513), rendered by "
-            "static/js/pwa_install.js's offer() into an install moment's "
-            "slot: under 'Alerts for this region' on an iPhone in Safari, "
-            "and in a new pin's or trip's confirmation. The button opens the "
-            "Add to Home Screen guide or the browser's install prompt."
+            "'Install Snowdesk' (SNOW-1589) — the one card every install "
+            "moment opens in a phone browser: tapping Download, alerts "
+            "switched on, a pin or trip saved, the third visit, the menu. "
+            "Three rows say what the app adds; static/js/pwa_install.js "
+            "shows the one foot that fits the browser."
         ),
         kind="components",
-        partial="includes/_pwa_install_nudge.html",
-        variants=PWA_INSTALL_NUDGE_VARIANTS,
+        partial="includes/_pwa_install_card.html",
+        variants=PWA_INSTALL_CARD_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

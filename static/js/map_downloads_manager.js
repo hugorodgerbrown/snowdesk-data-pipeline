@@ -3030,8 +3030,9 @@
         if (outcome && outcome.started) return;
         const reason = (outcome && outcome.reason) || '';
         // Already sent to sign-in — they are looking at another page, and
-        // a toast would be talking to nobody.
-        if (reason === 'signin') return;
+        // a toast would be talking to nobody. SNOW-1589: 'app' has opened
+        // the install card, which is the answer.
+        if (reason === 'signin' || reason === 'app') return;
         window.MapSheet?.toast(STRINGS[_downloadHereMessage(reason)]);
       });
       return true;
@@ -3053,7 +3054,7 @@
           // on the map, and the shared download-error toast for a failure.
           if (outcome && outcome.started) return;
           const reason = (outcome && outcome.reason) || '';
-          if (reason === 'signin') return;
+          if (reason === 'signin' || reason === 'app') return;
           window.MapSheet?.toast(STRINGS[_restoreMessage(reason)]);
         });
       return true;
@@ -3204,6 +3205,8 @@
     if (!result.stopped || result.silent) return '';
     // Already sent to sign in — nobody is looking at this page.
     if (result.stopped === 'signin') return '';
+    // SNOW-1589: a phone browser — the install card is already open.
+    if (result.stopped === 'app') return '';
     // A run that never let go of the lock: the queue gave up waiting.
     if (result.stopped === 'timeout') return 'download-here-busy';
     return _restoreMessage(result.stopped);

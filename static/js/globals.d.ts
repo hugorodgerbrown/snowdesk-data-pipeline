@@ -243,12 +243,11 @@ interface Window {
   pwaAlertsOptin: { enable(): Promise<boolean> };
   /** SNOW-1513: static/js/pwa_install_core.js — when Snowdesk may ask to be installed. */
   pwaInstallCore: any;
-  /** SNOW-1513: static/js/pwa_install.js — ask for an install prompt at a moment. */
+  /** SNOW-1513/1589: static/js/pwa_install.js — open the install card at a moment. */
   pwaInstall: {
-    offer(
-      moment: 'alerts' | 'download' | 'saved' | 'visit' | 'menu',
-      opts?: { anchor?: Element | string | null; area?: string },
-    ): boolean;
+    offer(moment: 'alerts' | 'download' | 'saved' | 'visit' | 'menu'): boolean;
+    /** True in a phone browser, where a new area download needs the installed app. */
+    downloadsNeedApp(): boolean;
   };
   /** static/js/route_profile.js — the route profile, on the map and the trip pages. */
   pwaRouteProfile: any;

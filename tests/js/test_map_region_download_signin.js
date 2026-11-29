@@ -1,6 +1,7 @@
 /*
  * tests/js/test_map_region_download_signin.js — the region download
- * roundel's sign-in gate (SNOW-749).
+ * roundel's sign-in gate (SNOW-749), and the phone-browser gate in front
+ * of it that sends a new download to the installed app (SNOW-1589).
  *
  * STARTING a download needs an account. The requirement that makes this worth a test is not the refusal
  * but its shape: the control stays VISIBLE and stays TAPPABLE, and the tap
@@ -311,6 +312,7 @@ afterEach(() => {
   });
   vi.unstubAllGlobals();
   delete window.pwaDb;
+  delete window.pwaInstall;
   delete globalThis.maplibregl;
 });
 
@@ -399,5 +401,107 @@ describe('a page with no downloads surface', () => {
 
     await waitFor(() => btn.dataset.downloadState === 'idle');
     expect(btn.dataset.downloadState).toBe('idle');
+  });
+});
+
+/**
+ * SNOW-1589: pwa_install.js's two members, as the gate calls them.
+ * @param {boolean} needsApp what ``downloadsNeedApp()`` answers
+ */
+function stubInstall(needsApp) {
+  window.pwaInstall = { downloadsNeedApp: vi.fn(() => needsApp), offer: vi.fn(() => true) };
+  return window.pwaInstall;
+}
+
+describe('in a phone browser (SNOW-1589)', () => {
+  it.each([
+    ['signed in', true, 'idle'],
+    ['signed out', false, 'signin'],
+  ])('%s, a tap opens the install card and starts nothing', async (_label, eligible, painted) => {
+    const install = stubInstall(true);
+    const btn = await boot({ eligible: eligible, cached: false });
+
+    await waitFor(() => btn.dataset.downloadState === painted);
+    btn.click();
+    await tick(50);
+
+    expect(install.offer).toHaveBeenCalledWith('download');
+    expect(assign).not.toHaveBeenCalled();
+    expect(btn.dataset.downloadState).toBe(painted);
+  });
+
+  it.each(['done', 'partial', 'incomplete'])(
+    'a tap on a %s region bypasses the gate for its refresh or repair',
+    async (state) => {
+      const install = stubInstall(true);
+      const btn = await boot({ eligible: true, cached: true });
+
+      await waitFor(() => btn.dataset.downloadState === 'done');
+      btn.dataset.downloadState = state;
+      btn.click();
+      await tick(50);
+
+      expect(install.downloadsNeedApp).not.toHaveBeenCalled();
+      expect(install.offer).not.toHaveBeenCalled();
+    },
+  );
+
+  it('"Download here" opens the card and says nothing', async () => {
+    const install = stubInstall(true);
+    await boot({ eligible: true, cached: false });
+
+    const outcome = await window.pwaRegionDownload.start(REGION_ID);
+
+    expect(outcome).toEqual({ started: false, reason: 'app' });
+    expect(install.offer).toHaveBeenCalledWith('download');
+  });
+
+  it.each(['partial', 'incomplete'])(
+    '"Sync now" on a %s region still repairs it',
+    async (state) => {
+      const install = stubInstall(true);
+      const btn = await boot({ eligible: true, cached: true });
+
+      await waitFor(() => btn.dataset.downloadState === 'done');
+      btn.dataset.downloadState = state;
+      const outcome = await window.pwaRegionDownload.start(REGION_ID);
+
+      expect(outcome.started).toBe(true);
+      expect(install.offer).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('on desktop or in the installed app (SNOW-1589)', () => {
+  it('a signed-out tap still goes to sign-in', async () => {
+    const install = stubInstall(false);
+    const btn = await boot({ eligible: false, cached: false });
+
+    await waitFor(() => btn.dataset.downloadState === 'signin');
+    btn.click();
+    await tick(10);
+
+    expect(assign).toHaveBeenCalled();
+    expect(install.offer).not.toHaveBeenCalled();
+  });
+
+  it('a signed-in tap starts the run', async () => {
+    const install = stubInstall(false);
+    const btn = await boot({ eligible: true, cached: false });
+
+    await waitFor(() => btn.dataset.downloadState === 'idle');
+    btn.click();
+
+    expect(await waitFor(() => btn.dataset.downloadState !== 'idle')).toBe(true);
+    expect(install.offer).not.toHaveBeenCalled();
+  });
+
+  it('"Download here" is not refused for the app', async () => {
+    stubInstall(false);
+    await boot({ eligible: true, cached: false });
+
+    const outcome = await window.pwaRegionDownload.start(REGION_ID);
+
+    expect(outcome.reason).not.toBe('app');
   });
 });

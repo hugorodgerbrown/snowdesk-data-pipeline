@@ -1,7 +1,7 @@
 // @ts-check
 /*
  * static/js/pwa_install_core.js — when Snowdesk may ask to be installed
- * (SNOW-1513).
+ * (SNOW-1513), and when a download needs the installed app (SNOW-1589).
  *
  * The whole decision, pure: every input is passed in, so it is tested
  * without a browser (tests/js/test_pwa_install_core.js). The DOM layer,
@@ -13,12 +13,13 @@
  *
  *   alerts    they switched on "Alerts for this region" on an iPhone in
  *             Safari, where alerts need the installed app;
- *   download  an area download finished;
+ *   download  they tapped Download in a phone browser, where area
+ *             downloads need the installed app (SNOW-1589);
  *   saved     they dropped a pin or created a trip;
  *   visit     their third visit within VISIT_WINDOW_MS;
  *   menu      they chose "Install the app" in the avatar or "?" menu.
  *
- * Every moment but ``menu`` needs ``eligible(env)``: signed in, a phone,
+ * Every moment but ``menu`` and ``download`` needs ``eligible(env)``: signed in, a phone,
  * in the browser, online, not mid-task, not already asked this visit, and
  * at least the second visit (so a first visit is never interrupted).
  * ``visit`` also needs VISIT_THRESHOLD visits and no dismissal within
@@ -32,7 +33,7 @@
  *   inCoolOff(dismissedAt, now)               → boolean
  *   eligible(env)                             → boolean
  *   momentAllowed(moment, env)                → boolean
- *   pitchFor(platform)                        → 'alerts' | 'app'
+ *   downloadsNeedApp(env)                     → boolean
  */
 
 (function () {
@@ -128,6 +129,7 @@
    */
   function momentAllowed(moment, env) {
     if (moment === 'menu') return !!env.signedIn && !!env.phone && !env.standalone;
+    if (moment === 'download') return downloadsNeedApp(env);
     if (MOMENTS.indexOf(moment) === -1) return false;
     if (!eligible(env)) return false;
     if (moment === 'visit') {
@@ -138,14 +140,15 @@
   }
 
   /**
-   * What the banner leads with: alerts on iPhone, where they need the app,
-   * and the app itself everywhere else.
+   * Whether a new area download must wait for the installed app: a phone
+   * browser. Desktop and the installed app download as they always have
+   * (docs/decisions/downloads-live-in-the-app-on-phones.md).
    *
-   * @param {string} platform  'ios' | 'android' | 'desktop'
-   * @returns {'alerts' | 'app'}
+   * @param {{phone?: boolean, standalone?: boolean}} env
+   * @returns {boolean}
    */
-  function pitchFor(platform) {
-    return platform === 'ios' ? 'alerts' : 'app';
+  function downloadsNeedApp(env) {
+    return !!env.phone && !env.standalone;
   }
 
   self.pwaInstallCore = Object.freeze({
@@ -158,6 +161,6 @@
     inCoolOff: inCoolOff,
     eligible: eligible,
     momentAllowed: momentAllowed,
-    pitchFor: pitchFor,
+    downloadsNeedApp: downloadsNeedApp,
   });
 })();

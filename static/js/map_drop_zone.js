@@ -643,6 +643,12 @@
    */
   async function handleConfirm() {
     if (!pending || pending.blob.over_ceiling || runState === 'busy') return;
+    // SNOW-1589: a drop zone is a new area download too, and in a phone
+    // browser those need the installed app.
+    if (window.pwaInstall?.downloadsNeedApp()) {
+      window.pwaInstall.offer('download');
+      return;
+    }
     // SNOW-1136 review: one pinned download at a time across every entry
     // point — see `pinnedDownloadBusy`.
     if (typeof pinnedDownloadBusy === 'function' && pinnedDownloadBusy()) {

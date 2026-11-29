@@ -1,139 +1,23 @@
-{% load i18n static %}
+{% load i18n %}
 {% comment %}
-templates/includes/_pwa_install_prompt.html — the install prompts
-(SNOW-379, asked at install moments since SNOW-1513).
+templates/includes/_pwa_install_prompt.html — the install card (SNOW-379,
+asked at install moments since SNOW-1513, one card since SNOW-1589).
 
 Hidden markup rendered on every public page. static/js/pwa_install.js
-reveals a piece only when ``window.pwaInstall.offer(moment)`` allows it
-(static/js/pwa_install_core.js): signed in, on a phone, in the browser,
-never on a first visit, never mid-task, at most once per visit.
+reveals it only when ``window.pwaInstall.offer(moment)`` allows it
+(static/js/pwa_install_core.js):
 
-  * #pwa-install-banner   — Android Chromium, the ``visit`` moment (the
-    third visit in 14 days). Leads with the app itself. "Install" triggers
-    the deferred beforeinstallprompt. Markup is the shared floating banner
-    (includes/_overlay_banner.html).
-  * #pwa-install-ios      — the Add to Home Screen guide. Opened by the
-    ``visit`` moment on iPhone, and by every "Show me how" / "Install the
-    app" button (``[data-pwa-install]``). Leads with alerts on iPhone,
-    which need the app there. Its ``generic`` part replaces the iPhone
-    steps on a browser with neither the iPhone flow nor a deferred
-    install prompt. Kept bespoke (not through the primitive) — the 3-icon
-    diagram row has no equivalent slot in the shared shape — but adopts
-    the --z-banner token and the data-overlay/data-action="dismiss"
-    convention so static/js/overlays.js's shared handler can hide it.
-  * #pwa-install-download — the ``download`` moment: an area download
-    finished. Names the area (JS rewrites the title) and says what the
-    app adds to it.
-  * #pwa-install-nudge-template — one empty includes/_pwa_install_nudge.html,
-    cloned into the ``alerts`` and ``saved`` slots.
-  * #pwa-install-strings-template — every line the module writes, read
-    with window.pwaStrings.read() (docs/i18n.md).
+  * #pwa-install-card — includes/_pwa_install_card.html, "Install
+    Snowdesk". Every moment opens it: ``download`` (Download tapped in a
+    phone browser, where area downloads need the installed app —
+    docs/decisions/downloads-live-in-the-app-on-phones.md), ``alerts``,
+    ``saved``, ``visit`` and ``menu``. The module shows the one foot that
+    fits the browser: the iPhone steps, the Install button, or the
+    browser-menu line.
 
-Copy never claims downloads work better, or last longer, in the app:
-they work the same in the browser.
+The card's rows say downloads work offline in the app. Since SNOW-1589 that
+is the rule, not a claim about the browser: a phone browser starts no new
+area download, because Safari deletes a site's stored data after 7 days
+without a visit and Home Screen apps are exempt.
 {% endcomment %}
-{% trans "Install Snowdesk" as pwa_install_title %}
-{% trans "The whole screen for the map, and Map, Today and Saved one tap apart." as pwa_install_body %}
-{% trans "Install" as pwa_install_cta_label %}
-{% include "includes/_overlay_banner.html" with id="pwa-install-banner" variant="floating" role="dialog" title_id="pwa-install-title" title=pwa_install_title body=pwa_install_body cta_id="pwa-install-accept" cta_label=pwa_install_cta_label dismissible=True %}
-
-{% trans "Your area is ready offline" as pwa_install_download_title %}
-{% trans "Install the app to open it with one tap and hear when its bulletin changes." as pwa_install_download_body %}
-{% include "includes/_overlay_banner.html" with id="pwa-install-download" variant="floating" role="dialog" title_id="pwa-install-download-title" title=pwa_install_download_title body=pwa_install_download_body cta_id="pwa-install-download-accept" cta_label=pwa_install_cta_label dismissible=True %}
-
-<template id="pwa-install-nudge-template">
-    {% include "includes/_pwa_install_nudge.html" only %}
-</template>
-
-<template id="pwa-install-strings-template">
-    <span data-string="pitch-alerts">{% trans "Snowdesk tells you when the bulletin changes for your places." %}</span>
-    <span
-        data-string="pitch-app"
-    >{% trans "The whole screen for the map, and Map, Today and Saved one tap apart." %}</span>
-    <span data-string="download-title">{% blocktrans %}%(area)s is ready offline{% endblocktrans %}</span>
-    <span data-string="download-title-unnamed">{% trans "Your area is ready offline" %}</span>
-    <span data-string="alerts-line">{% trans "Alerts on iPhone need the app" %}</span>
-    <span data-string="alerts-cta">{% trans "Show me how" %}</span>
-    <span data-string="saved-line">{% trans "Get told when its bulletin changes." %}</span>
-    <span data-string="saved-cta">{% trans "Install the app." %}</span>
-</template>
-
-<div
-    id="pwa-install-ios"
-    role="dialog"
-    aria-labelledby="pwa-install-ios-title"
-    data-overlay
-    data-overlay-hide="class"
-    class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[var(--z-banner)] w-[calc(100vw-2rem)] max-w-md"
->
-    <div class="bg-card text-text-1 rounded-card border border-border shadow-glass p-4">
-        <div class="flex items-start justify-between gap-3">
-            <p id="pwa-install-ios-title" class="text-sm font-semibold">
-                {% trans "Add Snowdesk to your Home Screen" %}
-            </p>
-            <button
-                type="button"
-                data-action="dismiss"
-                aria-label="{% trans 'Dismiss' %}"
-                class="inline-flex items-center text-text-3 hover:text-text-1 px-2"
-            >
-                {% include "includes/_icon_close.html" with size=16 only %}
-            </button>
-        </div>
-        <p class="text-xs text-text-1 mt-1" data-pwa-install-pitch>
-            {% trans "Snowdesk tells you when the bulletin changes for your places." %}
-        </p>
-        <p class="text-xs text-text-2 mt-1" data-pwa-install-guide-part="ios">
-            {% blocktrans trimmed %}
-                Tap the Share icon, then choose <b>Add to Home Screen</b>. Open Snowdesk from there.
-            {% endblocktrans %}
-        </p>
-        <p class="text-xs text-text-2 mt-1" data-pwa-install-guide-part="generic" hidden>
-            {% blocktrans trimmed %}
-                Open your browser’s menu and choose <b>Install app</b> or <b>Add to Home screen</b>.
-            {% endblocktrans %}
-        </p>
-        <div class="mt-3 flex items-center justify-center gap-3 text-text-2" data-pwa-install-guide-part="ios">
-            {# Inline SVG: minimal Share icon → arrow → home-screen tile. #}
-            {# aria-hidden — the surrounding copy carries the semantics.   #}
-            <svg
-                width="28"
-                height="28"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                aria-hidden="true"
-            >
-                <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M12 3v13.5m0-13.5-3 3m3-3 3 3M4.5 12v6a2.25 2.25 0 0 0 2.25 2.25h10.5A2.25 2.25 0 0 0 19.5 18v-6"
-                />
-            </svg>
-            <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                aria-hidden="true"
-            >
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16m-6-6 6 6-6 6" />
-            </svg>
-            <svg
-                width="28"
-                height="28"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                aria-hidden="true"
-            >
-                <rect x="4" y="4" width="16" height="16" rx="3" ry="3" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v8M8 12h8" />
-            </svg>
-        </div>
-    </div>
-</div>
+{% include "includes/_pwa_install_card.html" %}

@@ -1979,23 +1979,6 @@ OVERLAY_BANNER_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
-        # SNOW-1513: the download install moment (#pwa-install-download).
-        "caption": "Floating — install moment, download finished",
-        "context": {
-            "variant": "floating",
-            "title": "Verbier is ready offline",
-            "body": (
-                "Install the app to open it with one tap and hear when its "
-                "bulletin changes."
-            ),
-            "title_id": "component-library-banner-title-4",
-            "cta_id": "component-library-banner-cta-4",
-            "cta_label": "Install",
-            "dismissible": True,
-            "static": True,
-        },
-    },
-    {
         # SNOW-1513: `dismiss_label` — a worded dismiss for a card that asks.
         "caption": "Floating — worded dismiss (first-launch 'Skip')",
         "context": {
@@ -2029,26 +2012,14 @@ OVERLAY_BANNER_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-# SNOW-1513: the install nudge, one line and one text button, as offer()
-# renders it into the alerts and saved slots.
-PWA_INSTALL_NUDGE_VARIANTS: tuple[dict[str, Any], ...] = (
+# SNOW-1589: the install card, once per foot.
+PWA_INSTALL_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "iPhone in Safari", "context": {"static": True, "foot": "ios"}},
     {
-        "caption": "Alerts — under 'Alerts for this region', iPhone in Safari",
-        "context": {
-            "moment": "alerts",
-            "text": "Alerts on iPhone need the app",
-            "cta_label": "Show me how",
-        },
+        "caption": "Android, with the browser's prompt",
+        "context": {"static": True, "foot": "prompt"},
     },
-    {
-        "caption": "Saved — a new pin's confirmation (centred)",
-        "context": {
-            "moment": "saved",
-            "text": "Get told when its bulletin changes.",
-            "cta_label": "Install the app.",
-            "centred": True,
-        },
-    },
+    {"caption": "Any other browser", "context": {"static": True, "foot": "generic"}},
 )
 
 

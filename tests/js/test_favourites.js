@@ -79,7 +79,7 @@ describe('a new pin is an install moment (SNOW-1513)', () => {
       document.body.insertAdjacentHTML(
         'beforeend',
         `<template id="favourite-confirmation-template">
-           <div><p>Pin saved!</p><div data-pwa-install-slot="saved"></div></div>
+           <div><p>Pin saved!</p></div>
          </template>`,
       );
     }
@@ -93,7 +93,7 @@ describe('a new pin is an install moment (SNOW-1513)', () => {
     document.getElementById('favourite-sheet').innerHTML = '';
   });
 
-  it('offers the saved moment in the new pin’s confirmation', () => {
+  it('offers the saved moment once the new pin is saved', () => {
     const sheet = document.getElementById('favourite-sheet');
     sheet.innerHTML = `
       <form id="favourite-create-form">
@@ -106,10 +106,8 @@ describe('a new pin is an install moment (SNOW-1513)', () => {
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
     expect(offer).toHaveBeenCalledTimes(1);
-    expect(offer.mock.calls[0][0]).toBe('saved');
-    expect(offer.mock.calls[0][1].anchor).toBe(
-      sheet.querySelector('[data-pwa-install-slot="saved"]'),
-    );
+    // SNOW-1589: the moment opens the one install card, with no anchor.
+    expect(offer).toHaveBeenCalledWith('saved');
     // After the placing task ends, which would otherwise block it.
     expect(window.PlacePicker.deactivate).toHaveBeenCalled();
   });

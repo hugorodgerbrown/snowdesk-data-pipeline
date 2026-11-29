@@ -939,3 +939,74 @@ describe('which key picks the base layer band (SNOW-868)', () => {
     expect(bandOf(plan.urls)).toEqual([0, 9]);
   });
 });
+
+describe('confirming a framed area in a phone browser (SNOW-1589)', () => {
+  // In a phone browser a new area download needs the installed app
+  // (docs/decisions/downloads-live-in-the-app-on-phones.md): Download on
+  // the framing overlay opens the install card and starts nothing. The
+  // frame needs a measurable gutter and a camera that maps pixels to
+  // ground, so the selection exists and the click reaches the gate.
+
+  /**
+   * Give the frame a 100px gutter and the map a linear camera, open
+   * framing, and wait for the readout to settle.
+   *
+   * @returns {Promise<void>}
+   */
+  async function openFramedArea() {
+    installDbStub({});
+    const zero = { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 };
+    document.getElementById('map').getBoundingClientRect = () => zero;
+    document.getElementById('map-frame-area').getBoundingClientRect = () => ({
+      left: 150, top: 150, right: 250, bottom: 250, width: 100, height: 100,
+    });
+    mapStub.unproject = ([x, y]) => ({ lng: 7.9 + x * 0.0002, lat: 46.5 - y * 0.0002 });
+    mapStub.project = ([lng, lat]) => ({ x: (lng - 7.9) / 0.0002, y: (46.5 - lat) / 0.0002 });
+    mapStub.setPadding = () => {};
+    mapStub.getPadding = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+    const handler = () => ({ enable: () => {}, disable: () => {}, isEnabled: () => true });
+    for (const name of ['scrollZoom', 'doubleClickZoom', 'dragPan', 'touchZoomRotate', 'keyboard', 'boxZoom', 'dragRotate', 'touchPitch']) {
+      mapStub[name] = handler();
+    }
+    window.pwaCustomAreaDownload.openFraming();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  /**
+   * Stub the install module's download gate.
+   *
+   * @param {boolean} needsApp
+   * @returns {{offer: Function, downloadsNeedApp: Function}}
+   */
+  function stubInstall(needsApp) {
+    window.pwaInstall = { offer: vi.fn(() => true), downloadsNeedApp: vi.fn(() => needsApp) };
+    return window.pwaInstall;
+  }
+
+  afterEach(() => {
+    delete window.pwaInstall;
+  });
+
+  it('opens the install card and starts no download', async () => {
+    await openFramedArea();
+    const install = stubInstall(true);
+    const opened = cachesStub.open.mock.calls.length;
+
+    document.getElementById('map-frame-confirm').click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(install.offer).toHaveBeenCalledWith('download');
+    expect(cachesStub.open.mock.calls.length).toBe(opened);
+  });
+
+  it('downloads as before on a desktop or in the installed app', async () => {
+    await openFramedArea();
+    const install = stubInstall(false);
+
+    document.getElementById('map-frame-confirm').click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(install.downloadsNeedApp).toHaveBeenCalled();
+    expect(install.offer).not.toHaveBeenCalled();
+  });
+});
