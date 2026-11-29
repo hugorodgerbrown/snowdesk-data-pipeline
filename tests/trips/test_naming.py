@@ -8,6 +8,10 @@ trip_name:
   with none, the first crossed region's name does;
   with neither, the word "Trip";
   the date reads "Fri 13 Mar".
+
+plan_again_name (SNOW-1584):
+  a trip still carrying its generated name gives the place alone;
+  a name the user typed is kept.
 """
 
 from __future__ import annotations
@@ -20,9 +24,10 @@ from apps.trips.services.trip_naming import (
     NAMING_RADIUS_KM,
     first_region_name,
     nearest_resort_name,
+    plan_again_name,
     trip_name,
 )
-from tests.factories import MicroRegionFactory, ResortFactory
+from tests.factories import MicroRegionFactory, ResortFactory, TripFactory
 
 # A small box centred on (46.1, 7.4), the factory resort's pin.
 _BOUNDS = [7.39, 46.09, 7.41, 46.11]
@@ -75,3 +80,30 @@ class TestTripName:
         """An empty track has no centre to measure from."""
         ResortFactory.create(name="Verbier", geocoded=True)
         assert trip_name(_DAY, None, None) == "Trip · Fri 13 Mar"
+
+
+@pytest.mark.django_db
+class TestPlanAgainName:
+    """SNOW-1584: a plan for another day is not named after the old day."""
+
+    def test_a_generated_name_gives_the_place(self) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        trip = TripFactory.create(
+            tour=True, date=_DAY, bounds=_BOUNDS, crossed_regions=[]
+        )
+        trip.name = trip_name(_DAY, _BOUNDS, [])
+
+        assert plan_again_name(trip) == "Verbier"
+
+    def test_a_typed_name_is_kept(self) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        trip = TripFactory.create(
+            tour=True, date=_DAY, bounds=_BOUNDS, name="Dawn patrol"
+        )
+
+        assert plan_again_name(trip) == "Dawn patrol"
+
+    def test_an_unnamed_plan_keeps_its_route_name(self) -> None:
+        trip = TripFactory.create(name="", route_name="Pigne")
+
+        assert plan_again_name(trip) == "Pigne"

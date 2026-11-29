@@ -145,6 +145,7 @@ from apps.trips.services.routes import (
 from apps.trips.services.shares import TripShareTokenCollision, mint_trip_share
 from apps.trips.services.tours import edit_tour, restore_tour
 from apps.trips.services.track_shares import TrackShareRefused, mint_track_share
+from apps.trips.services.trip_naming import plan_again_name
 from apps.trips.services.trip_weather import (
     TripWeather,
     meeting_point_weather,
@@ -1199,11 +1200,13 @@ def _source_label(source: Route | Trip) -> str:
         source: The Route, or the tour, a plan is drawn from.
 
     Returns:
-        Its name, falling back to a route's file or a tour's route name.
+        Its name, falling back to a route's file or a tour's route name. A
+        trip still named "<place> · <date>" offers the place alone
+        (SNOW-1584, ``plan_again_name``), as ``create_trip`` stores it.
 
     """
     if isinstance(source, Trip):
-        return source.display_name
+        return plan_again_name(source)
     return source.name or source.source_filename
 
 

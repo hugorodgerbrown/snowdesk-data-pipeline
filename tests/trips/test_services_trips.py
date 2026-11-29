@@ -86,6 +86,7 @@ from apps.routes.services.pending_uploads import (
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services import trips as trips_service
 from apps.trips.services.routes import save_recorded_route
+from apps.trips.services.trip_naming import trip_name
 from apps.trips.services.trips import (
     RecordingTargetRefused,
     TripLimitReached,
@@ -903,6 +904,36 @@ class TestPlanFromATour:
         assert plan.has_happened is False
         assert plan.planned_duration == datetime.timedelta(hours=4, minutes=30)
         assert plan.planned_moving == datetime.timedelta(hours=3)
+
+    def test_an_auto_named_source_gives_the_place_alone(self) -> None:
+        """SNOW-1584: not "Verbier · Fri 13 Mar" on a plan for another day."""
+        ResortFactory.create(name="Verbier", geocoded=True)
+        tour = TripFactory.create(tour=True, bounds=[7.39, 46.09, 7.41, 46.11])
+        tour.name = tour.route_name = trip_name(
+            tour.date, tour.bounds, tour.crossed_regions
+        )
+        tour.save(update_fields=["name", "route_name"])
+        assert tour.name == "Verbier · Fri 13 Mar"
+
+        plan = create_trip(
+            tour.created_by, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
+        )
+
+        assert plan.route_name == "Verbier"
+        assert plan.display_name == "Verbier"
+
+    def test_a_name_the_user_typed_is_kept(self) -> None:
+        """A renamed trip keeps its name, date and all."""
+        ResortFactory.create(name="Verbier", geocoded=True)
+        tour = TripFactory.create(
+            tour=True, bounds=[7.39, 46.09, 7.41, 46.11], name="Mont Fort · Fri"
+        )
+
+        plan = create_trip(
+            tour.created_by, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
+        )
+
+        assert plan.route_name == "Mont Fort · Fri"
 
     def test_the_plan_copies_the_recordings_estimate(self) -> None:
         """SNOW-1570: total and moving time, read before the times go."""
