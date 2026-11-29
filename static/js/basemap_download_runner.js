@@ -93,6 +93,128 @@
   }
 
   /**
+   * SNOW-1583: a url list as `{url, part}` pairs. A bare string takes
+   * `fallback` — the part an older deps bundle's list is counted to.
+   *
+   * @param {Array<string|{url: string, part?: string}>|null|undefined} list
+   * @param {string} fallback
+   * @returns {Array<{url: string, part: string}>}
+   */
+  function entriesOf(list, fallback) {
+    const out = [];
+    for (const item of Array.isArray(list) ? list : []) {
+      if (typeof item === 'string') {
+        if (item) out.push({ url: item, part: fallback });
+      } else if (item && typeof item.url === 'string' && item.url) {
+        out.push({ url: item.url, part: typeof item.part === 'string' && item.part ? item.part : fallback });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * SNOW-1583: the kind of one failure, through SNOW-1582's
+   * `failureKind` where the page has it. Without it a failure counts as a
+   * connection failure, which a retry may mend: an older shell is retried
+   * on the hourly back-off rather than never.
+   *
+   * @param {Object} failure The worker's `{url, status, why, detail}`.
+   * @returns {string}
+   */
+  function kindOf(failure) {
+    const logCore = self.pwaDownloadRunLogCore;
+    return logCore && typeof logCore.failureKind === 'function'
+      ? logCore.failureKind(failure)
+      : 'connection';
+  }
+
+  /**
+   * SNOW-1583: count one warm's urls to their parts.
+   *
+   * A run the worker finished (not cancelled, and answering for at least
+   * one url, landed or failed) is counted from its failures: each failed
+   * url to its part, and anything the worker counted failed without naming
+   * (its failures are a sample) to the map when the warm posted map urls,
+   * since nothing says the map is whole, and otherwise to the warm's own
+   * part (`fallback`). Every other url landed. A run
+   * that stopped part way — cancelled, or with no worker at all — is
+   * counted from what the worker said landed (`okByIndex`), and every url
+   * it never reached is a `stopped` failure, which a retry can mend.
+   *
+   * @param {Array<{url: string, part: string}>} entries What was posted.
+   * @param {Set<number>} landed Indices `onProgress` reported landed.
+   * @param {Object|null} result The worker's reply.
+   * @param {string} [fallback] The part an unnamed failure counts to when
+   *   the warm posted no map url; the first entry's part by default.
+   * @returns {{parts: Object<string, {ok: number, failed: number}>, kinds: string[]}}
+   */
+  function countParts(entries, landed, result, fallback) {
+    const parts = {};
+    const kinds = [];
+    const partByUrl = new Map();
+    entries.forEach((entry) => {
+      if (!parts[entry.part]) parts[entry.part] = { ok: 0, failed: 0 };
+      if (!partByUrl.has(entry.url)) partByUrl.set(entry.url, entry.part);
+    });
+    const finished =
+      !!result && !result.cancelled && (Number(result.ok) || 0) + (Number(result.failed) || 0) > 0;
+    if (finished) {
+      const failures = Array.isArray(result.failures) ? result.failures : [];
+      const failedBy = {};
+      failures.forEach((failure) => {
+        const part = partByUrl.get(String(failure && failure.url)) || 'map';
+        failedBy[part] = (failedBy[part] || 0) + 1;
+        kinds.push(kindOf(failure));
+      });
+      const unnamed = Math.max(0, (Number(result.failed) || 0) - failures.length);
+      if (unnamed > 0) {
+        const part = parts.map ? 'map' : fallback || (entries[0] && entries[0].part) || 'map';
+        failedBy[part] = (failedBy[part] || 0) + unnamed;
+        if (!parts[part]) parts[part] = { ok: 0, failed: 0 };
+        kinds.push('connection');
+      }
+      const planned = {};
+      entries.forEach((entry) => {
+        planned[entry.part] = (planned[entry.part] || 0) + 1;
+      });
+      Object.keys(parts).forEach((part) => {
+        const failed = Math.min(failedBy[part] || 0, planned[part] || failedBy[part] || 0);
+        parts[part] = { ok: Math.max(0, (planned[part] || 0) - failed), failed: failed };
+      });
+      return { parts, kinds };
+    }
+    let stopped = 0;
+    entries.forEach((entry, index) => {
+      if (landed.has(index)) parts[entry.part].ok += 1;
+      else {
+        parts[entry.part].failed += 1;
+        stopped += 1;
+      }
+    });
+    if (stopped > 0) kinds.push('stopped');
+    return { parts, kinds };
+  }
+
+  /**
+   * SNOW-1583: add counts the run took before the warm — the overlay
+   * feeds the content plan fetched itself, and a planning request that
+   * failed, counted as one failure to every part it would have fed.
+   *
+   * @param {Object<string, {ok: number, failed: number}>} parts Mutated.
+   * @param {Object<string, {ok?: number, failed?: number}>|null|undefined} counts
+   * @returns {void}
+   */
+  function addCounts(parts, counts) {
+    if (!counts || typeof counts !== 'object') return;
+    Object.keys(counts).forEach((part) => {
+      const add = counts[part] || {};
+      if (!parts[part]) parts[part] = { ok: 0, failed: 0 };
+      parts[part].ok += Number(add.ok) > 0 ? Number(add.ok) : 0;
+      parts[part].failed += Number(add.failed) > 0 ? Number(add.failed) : 0;
+    });
+  }
+
+  /**
    * Run one pinned basemap download end to end: pre-flight, evict, warm.
    *
    * The caller owns everything that differs between the two controls — how
@@ -116,12 +238,13 @@
    *   planBudget: function(string, number): Promise<Object|null>,
    *   confirmEviction: function(Array<Object>): Promise<boolean>,
    *   evict: function(string[]): Promise<void>,
-   *   feedUrls: function(): string[],
+   *   feedUrls: function(): Array<string|{url: string, part: string}>,
    *   terrainClassUrls?: function(Object): string[],
    *   elevationUrls?: function(Object, (string|null|undefined)): string[],
    *   elevationTemplate?: function(): string,
    *   contentUrls?: function(Object, {terrain: boolean}): Promise<string[]|{urls: string[],
-   *     short?: boolean}>,
+   *     entries?: Array<{url: string, part: string}>, short?: boolean,
+   *     counts?: Object<string, {ok: number, failed: number}>, kinds?: string[]}>,
    *   renderDeps?: function(): string[],
    *   glyphPrefix?: function(): string,
    *   extraBasemaps?: function(): Array<{key: (string|null), tileSources: string[][],
@@ -153,6 +276,9 @@
    *   `elevation` stamp.
    *   SNOW-1379: `contentUrls` is handed the run's `terrain` too, which
    *   decides whether the problem-terrain feed is in the content plan.
+   *   SNOW-1583: `feedUrls` and `contentUrls` name each url's part
+   *   (`{url, part}`), and `contentUrls` the counts it took itself
+   *   (`counts`, `kinds`); `finish` is handed the run counted part by part.
    *   SNOW-1478: `extraBasemaps` is the maps a run saves beside its primary
    *   one (`tileSources` / `basemapKey` / `renderDeps`): an area across the
    *   Swiss border saves Swisstopo and a second map. Each one's tiles over
@@ -404,7 +530,10 @@
     // with no ranges, which `rangesToTileURLs` would answer with an empty
     // list anyway.
     const gridPlan = core.tileGridPlan(tileSources, blob);
-    const feedUrls = deps.feedUrls();
+    // SNOW-1583: `{url, part}` pairs from `assembleBasemapDownloadFeedURLs`;
+    // a bare list (an older deps bundle) is counted to the map.
+    const feedEntries = entriesOf(deps.feedUrls(), 'map');
+    const feedUrls = feedEntries.map((entry) => entry.url);
 
     // SNOW-1072: the terrain-class tiles the terrain filter — and since
     // SNOW-1073 the slope layer — paints from, over the same ground as the
@@ -478,10 +607,19 @@
       typeof deps.contentUrls === 'function'
         ? (await deps.contentUrls(blob, { terrain: terrain })) || []
         : [];
-    const contentUrls = Array.isArray(contentReply)
-      ? contentReply
-      : contentReply.urls || [];
+    // SNOW-1583: the plan's `{url, part}` pairs where it names them; a bare
+    // list (an older deps bundle) is counted to the bulletin.
+    const contentEntries = Array.isArray(contentReply)
+      ? entriesOf(contentReply, 'bulletin')
+      : entriesOf(contentReply.entries || contentReply.urls, 'bulletin');
+    const contentUrls = contentEntries.map((entry) => entry.url);
     const contentShort = Array.isArray(contentReply) ? false : !!contentReply.short;
+    // SNOW-1583: what the plan counted itself — the overlay feeds it
+    // fetched, and one failure for each part a failed planning request
+    // would have fed — with the kinds of those failures.
+    const contentCounts = Array.isArray(contentReply) ? null : contentReply.counts || null;
+    const contentKinds =
+      !Array.isArray(contentReply) && Array.isArray(contentReply.kinds) ? contentReply.kinds : [];
     // SNOW-1308: the reader's own things the plan expected, by name, for
     // the caller to stamp onto the record it writes — so an area fresh
     // from its first download names them on `/offline/` as one synced
@@ -494,20 +632,33 @@
         reason: contentShort ? 'short' : null,
       });
     }
-    const extraUrls = extraBasemaps.flatMap((entry) => [
-      ...(Array.isArray(entry.renderDeps) ? entry.renderDeps : []),
-      ...core.rangesToTileURLs(entry.tileSources, blob),
-    ]);
-    const urls = [
-      ...contentUrls,
-      ...feedUrls,
-      ...(gridPlan ? gridPlan.urls : []),
+    // SNOW-1583: the Swisstopo map, saved beside another map that draws
+    // the area, is its own part (`swiss`): a missing Swiss map is not the
+    // map. Any other extra map draws part of the area, so it is the map.
+    const swissKey = core.ELEVATION_BASEMAP_KEY || 'swisstopo_winter';
+    const extraEntries = extraBasemaps.flatMap((entry) =>
+      entriesOf(
+        [
+          ...(Array.isArray(entry.renderDeps) ? entry.renderDeps : []),
+          ...core.rangesToTileURLs(entry.tileSources, blob),
+        ],
+        entry.key === swissKey ? 'swiss' : 'map',
+      ),
+    );
+    // SNOW-1583: what each posted url is part of, in the order posted —
+    // the part array `settled` indices and the worker's failures are
+    // counted against.
+    const entries = [
+      ...contentEntries,
+      ...feedEntries,
+      ...entriesOf(gridPlan ? gridPlan.urls : [], 'map'),
       // SNOW-1478: the other maps' tiles and documents, after the grid's
       // own tiles so the grid's offset still holds.
-      ...extraUrls,
-      ...terrainUrls,
-      ...elevationUrls,
+      ...extraEntries,
+      ...entriesOf(terrainUrls, 'terrain'),
+      ...entriesOf(elevationUrls, 'terrain'),
     ];
+    const urls = entries.map((entry) => entry.url);
 
     // SNOW-569: the area's tiles are drawn as an empty grid that fills in
     // as they land. SNOW-924 widened the offset to cover the content that
@@ -530,11 +681,15 @@
     // occupies its first `contentUrls.length` slots, so the split is a
     // comparison rather than a second source of truth.
     let contentOk = 0;
+    // SNOW-1583: every index the worker said landed, for a run that stops
+    // part way, whose failures alone cannot say what landed.
+    const landed = new Set();
     const onProgress = (done, total, settled, bytes) => {
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       paint('busy', pct, bytes);
       for (const index of settled || []) {
         if (index < contentUrls.length) contentOk += 1;
+        landed.add(index);
       }
       progressFill.update(done, total, settled);
     };
@@ -572,9 +727,15 @@
     // the recorded prefix disagree with the entries actually promoted.
     const glyphPrefix = typeof deps.glyphPrefix === 'function' ? deps.glyphPrefix() : '';
 
-    const settle = (result) =>
+    const settle = (result, counted) =>
       finish(result, blob, {
         core,
+        // SNOW-1583: the run counted part by part (`map`, `swiss`,
+        // `terrain`, `boundaries`, `bulletin`, …), the base layer's top-up
+        // in `map`, and whether a retry can mend what failed. A caller
+        // reads them through `core.areaOutcome`.
+        parts: counted.parts,
+        retryable: counted.retryable,
         progressFill,
         tileSources,
         basemapKey,
@@ -607,8 +768,8 @@
         // than that fetching it was. A run can post every url it was given
         // and still have fallen short, because a country's regions never
         // arrived to be listed; `ok === total` cannot see that, so it
-        // travels beside the tally. Every reader goes through
-        // `core.contentOutcome`, which weighs the two together.
+        // travels beside the tally. SNOW-1583: what a caller decides
+        // from is `parts`; the tally stays for the record's content stamp.
         content: {
           ok: contentOk,
           total: contentUrls.length,
@@ -622,28 +783,58 @@
     // a deliberate download can't be evicted by casual panning elsewhere.
     // SNOW-586: `areaId` selects WHICH bucket, so one area can never
     // perforate (or be perforated by) another.
+    /**
+     * SNOW-1583: the run's parts — the warm's, the plan's own counts and,
+     * once the map has landed whole, the base layer's top-up in `map` —
+     * then `finish`.
+     *
+     * @param {Object|null} result
+     * @param {Object} held The run's hold, for the base layer's stage.
+     * @returns {Promise<void>}
+     */
+    const countAndSettle = async (result, held) => {
+      const counted = countParts(entries, landed, result);
+      addCounts(counted.parts, contentCounts);
+      const kinds = [...counted.kinds, ...contentKinds];
+      const mapWhole =
+        !!result && !result.cancelled && !!counted.parts.map && counted.parts.map.failed === 0;
+      const base = mapWhole ? await topUpBaseLayer(deps, held) : null;
+      held.release();
+      if (base) {
+        addCounts(counted.parts, { map: base });
+        kinds.push(...base.kinds);
+      }
+      const retryable =
+        core && typeof core.retryableFrom === 'function'
+          ? core.retryableFrom(kinds)
+          : kinds.some((kind) => kind === 'connection' || kind === 'server' || kind === 'stopped');
+      return settle(result, { parts: counted.parts, retryable: retryable });
+    };
+
     log.open(areaId, 'warm');
     const warming = deps.warmCache(urls, { pinned: true, areaId, onProgress, glyphPrefix });
+    // SNOW-1582: held before `settle` can end the run, so the base
+    // layer's stage lands on this run and no other. SNOW-1583: the top-up
+    // now runs before `finish`, so its stage lands inside the run anyway;
+    // the hold stays the one writer of it.
+    const held = holdRun(log, areaId);
     if (warming) {
-      // SNOW-1582: held before `settle` can end the run, so the base
-      // layer's stage, however late, lands on this run and no other.
-      const held = holdRun(log, areaId);
       warming
-        .then(async (result) => {
-          await warmStage(log, areaId, urls.length, result);
-          settle(result);
-          return result;
-        })
-        .catch(async () => {
-          await log.exit(areaId, 'warm', 'no-worker');
-          settle(null);
-          return null;
-        })
-        .then((result) => topUpBaseLayer(deps, core, result, held));
+        .then(
+          async (result) => {
+            await warmStage(log, areaId, urls.length, result);
+            return result;
+          },
+          async () => {
+            await log.exit(areaId, 'warm', 'no-worker');
+            return null;
+          },
+        )
+        .then((result) => countAndSettle(result, held));
     } else {
       // No active worker at all — nothing ran and nothing was cached.
       log.exit(areaId, 'warm', 'no-worker');
-      settle(null);
+      countAndSettle(null, held);
     }
   }
 
@@ -683,49 +874,42 @@
    * is topped up by whichever download happens to run — the first one pays
    * for it and every one after finds it already there.
    *
-   * Three deliberate choices about WHEN, and they are all the same choice:
-   * the area is what the user asked for, and this must never make that
-   * slower, less legible or less likely to succeed.
+   * After the area, not before: ahead of it, the first download on a device
+   * would spend several megabytes before the region the user actually
+   * clicked started arriving.
    *
-   *   - **After the area, not before.** Ahead of it, the first download on
-   *     a device would spend several megabytes before the region the user
-   *     actually clicked started arriving.
-   *   - **After ``settle``, not before.** The roundel reports the AREA, and
-   *     the area genuinely is complete at that point. Holding it on 'busy'
-   *     through a supplementary fetch would misreport a finished download
-   *     as unfinished.
-   *   - **Best-effort, and never able to fail the run.** Its result is not
-   *     passed to ``finish`` and its failures are swallowed: a base layer
-   *     that half-lands is topped up by the next download (``baseLayer()``
-   *     resolves only the MISSING urls), whereas letting it mark a complete
-   *     area as failed would be a lie the user cannot act on.
+   * SNOW-1583: and before `finish`, its result counted in the area's `map`.
+   * The map is zoom 4 to 18, and below z10 it is this layer, so an area
+   * whose base layer half-landed does not draw offline at every zoom and is
+   * not a whole download. It used to run after `finish`, best-effort and
+   * uncounted, so such an area read green. A top-up that throws, or a
+   * bundle without the members, still counts nothing: there is no reading
+   * to count, and the next download or sync tops up what is missing
+   * (`baseLayer()` resolves only the MISSING urls).
    *
-   * Skipped entirely when the area run itself did not succeed —
-   * ``downloadSucceeded`` false almost always means offline, cancelled or
-   * out of quota, and none of those is improved by asking for eight more
+   * The caller runs it only once the area's own map landed whole: a run
+   * that fell short almost always means offline, cancelled or out of
+   * quota, and none of those is improved by asking for eight more
    * megabytes.
    *
    * @param {Object} deps The same bundle ``run`` takes. ``baseLayer`` and
    *   ``finishBaseLayer`` are both OPTIONAL — a bundle without them (an
    *   older shell mid-rollout, or a test fake) simply does nothing here.
-   * @param {Object} core ``pwaBasemapDownloadCore``.
-   * @param {Object|null} result The area run's own report.
    * @param {{open: function(string): void,
    *   stage: function(string, Object=): Promise<void>, release: function(): void}} [held]
    *   SNOW-1582: the area run's hold (`holdRun`), which takes the
-   *   `base-layer` stage and is released here, whatever happens. Its
-   *   failures are logged and still never fail the run.
-   * @returns {Promise<void>} Always resolves.
+   *   `base-layer` stage. The caller releases it.
+   * @returns {Promise<{ok: number, failed: number, kinds: string[]}|null>}
+   *   What the top-up fetched, or null when it fetched nothing.
    */
-  async function topUpBaseLayer(deps, core, result, held) {
+  async function topUpBaseLayer(deps, held) {
     const log = held || NO_HOLD;
     try {
-      if (!core || !core.downloadSucceeded(result)) return;
-      if (typeof deps.baseLayer !== 'function') return;
+      if (typeof deps.baseLayer !== 'function') return null;
       const plan = await deps.baseLayer();
       // No plan is a style whose bounds do not meet the map's own extent;
       // no urls is the common case — the base layer is already complete.
-      if (!plan || !Array.isArray(plan.urls) || plan.urls.length === 0) return;
+      if (!plan || !Array.isArray(plan.urls) || plan.urls.length === 0) return null;
       // SNOW-929: `glyphPrefix`, resolved exactly as `run` resolves it
       // above. There are TWO paths that warm a base-layer bucket — this
       // one, after an area download, and `warmBaseLayerWideBand` when a
@@ -743,7 +927,7 @@
         areaId: plan.areaId,
         glyphPrefix,
       });
-      if (!warming) return;
+      if (!warming) return null;
       const baseResult = await warming;
       if (baseResult) {
         await log.stage('base-layer', {
@@ -757,11 +941,14 @@
       if (typeof deps.finishBaseLayer === 'function') {
         await deps.finishBaseLayer(baseResult, plan);
       }
+      if (!baseResult) return null;
+      const counted = countParts(entriesOf(plan.urls, 'map'), new Set(), baseResult);
+      const map = counted.parts.map || { ok: 0, failed: 0 };
+      return { ok: map.ok, failed: map.failed, kinds: counted.kinds };
     } catch (_err) {
-      // Best-effort by design — see the docstring. The next download
-      // retries whatever this attempt left missing.
-    } finally {
-      log.release();
+      // No reading to count — see the docstring. The next download or
+      // sync retries whatever this attempt left missing.
+      return null;
     }
   }
 
@@ -804,16 +991,20 @@
    *   `paint` — the caller's roundel/row painter, same contract as `run`'s,
    *     plus (SNOW-1487) a fourth argument while busy: `{done, total}`,
    *     the urls settled and the urls posted.
-   *   `finish` — called as `(result, {core})` once the warm settles, and
-   *     on every early return too, with a `null` result.
+   *   `finish` — called as `(result, {core, parts, retryable})` once the
+   *     warm settles, and on every early return too, with a `null` result.
+   *     SNOW-1583: `parts` counts the urls to `options.part` (the map by
+   *     default), or to each pair's own part.
    * @returns {Promise<void>} Resolves once the repair has been DISPATCHED,
    *   matching `run`.
    */
   async function repair(deps, options) {
     const { areaId, urls, paint, finish } = options;
-    const list = (Array.isArray(urls) ? urls : []).filter(
-      (url) => typeof url === 'string' && url,
-    );
+    // SNOW-1583: `{url, part}` pairs or bare urls, counted to `options.part`
+    // (the map by default: a repair's documents are what the map draws
+    // with).
+    const repairEntries = entriesOf(urls, options.part || 'map');
+    const list = repairEntries.map((entry) => entry.url);
     // SNOW-1582: a repair's log is one `warm` stage, in the run its caller
     // began (a Retry, or the Sync this repair is part of).
     const log = runLogFor(deps);
@@ -835,15 +1026,17 @@
       // `finish` is called on EVERY path, including this one — a caller
       // that awaits the outcome (the Manage downloads sheet) must never be
       // left holding a promise nothing resolves.
-      await finish(null, { core: core });
+      await finish(null, { core: core, parts: {}, retryable: false });
       return;
     }
 
     // SNOW-1487: the counts ride along as a fourth argument, so a caller
     // can say "212 of 528" where a percentage alone says nothing about
     // how much is left. Callers that read three arguments are unaffected.
+    const landed = new Set();
     const onProgress = (done, total, settled, bytes) => {
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      for (const index of settled || []) landed.add(index);
       paint('busy', pct, bytes, { done: done, total: total });
     };
 
@@ -856,17 +1049,28 @@
     // docstring and SNOW-847.
     log.open(areaId, 'warm');
     const warming = deps.warmCache(list, { pinned: true, areaId, onProgress });
-    const settle = (result) => finish(result, { core });
+    // SNOW-1583: and the repair counted part by part, as a run is.
+    const settle = (result) => {
+      const counted = countParts(repairEntries, landed, result, options.part || 'map');
+      const retryable =
+        core && typeof core.retryableFrom === 'function'
+          ? core.retryableFrom(counted.kinds)
+          : counted.kinds.length > 0;
+      return finish(result, { core, parts: counted.parts, retryable: retryable });
+    };
     if (warming) {
       warming
-        .then(async (result) => {
-          await warmStage(log, areaId, list.length, result);
-          return settle(result);
-        })
-        .catch(async () => {
-          await log.exit(areaId, 'warm', 'no-worker');
-          return settle(null);
-        });
+        .then(
+          async (result) => {
+            await warmStage(log, areaId, list.length, result);
+            return result;
+          },
+          async () => {
+            await log.exit(areaId, 'warm', 'no-worker');
+            return null;
+          },
+        )
+        .then(settle);
     } else {
       // No active worker at all — nothing ran and nothing was cached.
       log.exit(areaId, 'warm', 'no-worker');
