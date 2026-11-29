@@ -85,6 +85,9 @@
     }
   };
 
+  /** True while apply writes, so its own writes are not taken for the map's. */
+  let writing = false;
+
   /** Bring the map to the tuning. */
   const apply = () => {
     const map = liveMap();
@@ -104,7 +107,12 @@
         tuning,
         memory,
       );
-      for (const [id, property, value] of writes) map.setPaintProperty(id, property, value);
+      writing = true;
+      try {
+        for (const [id, property, value] of writes) map.setPaintProperty(id, property, value);
+      } finally {
+        writing = false;
+      }
       applyFade(map, order);
     } catch (err) {
       // A style mid-swap: the next styledata or idle tunes it.
@@ -215,6 +223,19 @@
 
   const map = liveMap();
   if (map && typeof map.on === 'function') {
+    // Every write the map makes itself re-bases that property, even one that
+    // lands on the value this tuning last wrote (pwaMapLayerTuningCore.forget).
+    // Wrapped on this instance only, for a staff reader only.
+    const ownSetPaint = map.setPaintProperty.bind(map);
+    map.setPaintProperty = (/** @type {string} */ id, /** @type {string} */ property, /** @type {any} */ value, /** @type {any} */ options) => {
+      if (!writing) core.forget(memory, id, property);
+      return ownSetPaint(id, property, value, options);
+    };
+    const ownAddLayer = map.addLayer.bind(map);
+    map.addLayer = (/** @type {any} */ layer, /** @type {any} */ beforeId) => {
+      if (layer && typeof layer.id === 'string') core.forget(memory, layer.id);
+      return ownAddLayer(layer, beforeId);
+    };
     map.on('styledata', apply);
     map.on('idle', apply);
   }

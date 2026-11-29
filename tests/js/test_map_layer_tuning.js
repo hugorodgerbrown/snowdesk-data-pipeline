@@ -142,6 +142,15 @@ describe('map_layer_tuning.js', () => {
     expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.5);
   });
 
+  it('re-bases on a map write that lands on the tuned value itself', async () => {
+    const map = await boot({ saved: { problemTerrain: 50 } });
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.25);
+    // The Bulletin step moves to 25 %: the map writes 0.25, the tuned value.
+    map.setPaintProperty('bulletin-terrain-raster', 'raster-opacity', 0.25);
+    map.handlers.idle();
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.125);
+  });
+
   it('opens on the tuning in use', async () => {
     await boot({ saved: { problemTerrain: 150 } });
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));

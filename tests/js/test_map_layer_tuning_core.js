@@ -180,6 +180,18 @@ describe('reconcile', () => {
   });
 });
 
+describe('forget', () => {
+  it('drops one property, or every property of a layer', () => {
+    const memory = new Map([
+      ['a|line-opacity', {}], ['a|line-width', {}], ['ab|line-opacity', {}],
+    ]);
+    core.forget(memory, 'a', 'line-width');
+    expect([...memory.keys()]).toEqual(['a|line-opacity', 'ab|line-opacity']);
+    core.forget(memory, 'a');
+    expect([...memory.keys()]).toEqual(['ab|line-opacity']);
+  });
+});
+
 describe('the fade', () => {
   it('goes under the lowest tuned overlay', () => {
     const order = ['background', 'water', 'relief', 'terrain-filter-raster', 'regions-fill', 'routes-line'];

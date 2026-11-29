@@ -32,7 +32,10 @@ problem terrain, opening a route on the rail dims the other routes
 layer. An absolute override would fight each of those and lose their meaning.
 So `reconcile` remembers, per layer and property, the value the map drew (the
 base) and the value it wrote over it. When the current value is not what it
-wrote, the map has moved it, and that becomes the new base. A slider back at
+wrote, the map has moved it, and that becomes the new base. Equality alone misses a map write that lands on the very value written over
+it (a 25 % Bulletin step under a 50 % strength both give 0.25), so the panel
+also wraps that map's `setPaintProperty` and `addLayer`: a write the map makes
+itself, or a layer it adds, forgets what was known (`forget`) and re-bases. A slider back at
 its default restores the base. The pass runs on every `styledata` and `idle`
 and writes only what differs, so a quiet map costs a few reads. A zoom
 `interpolate` or `step` stays outermost, with the strength inside each output,

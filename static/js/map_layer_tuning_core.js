@@ -22,7 +22,10 @@
  * value it wrote over it. A current value that is not what it wrote means
  * the map has moved it: that becomes the new base, and the strength is
  * applied to it. A value back at its default restores the base and is
- * forgotten. See docs/decisions/staff-overlay-tuning-scales-the-map-paint.md.
+ * forgotten. Equality alone cannot see a map write that lands on the very
+ * value written over it (a Bulletin step of 25 % under a 50 % strength
+ * both make 0.25), so map_layer_tuning.js also `forget`s a property the
+ * map writes itself, and every property of a layer the map adds. See docs/decisions/staff-overlay-tuning-scales-the-map-paint.md.
  *
  * A zoom `interpolate` or `step` must stay the outermost expression, so a
  * strength goes inside each of its outputs (route_drawing_core.js's
@@ -244,6 +247,22 @@
   }
 
   /**
+   * Forget what was known of a layer's property, or of all its properties:
+   * the map has written it itself, so its current value is the new base.
+   *
+   * @param {Map<string, {base: any, applied: any}>} memory
+   * @param {string} id
+   * @param {string} [property]
+   */
+  function forget(memory, id, property) {
+    if (property !== undefined) {
+      memory.delete(`${id}|${property}`);
+      return;
+    }
+    for (const key of [...memory.keys()]) if (key.startsWith(`${id}|`)) memory.delete(key);
+  }
+
+  /**
    * The layer the fade goes directly under: the lowest layer, in paint
    * order, that a strength tunes. Null when none is on the map, so nothing
    * is faded rather than everything.
@@ -279,6 +298,7 @@
     scale,
     normaliseTuning,
     reconcile,
+    forget,
     fadeAnchor,
     fadeOpacity,
   });
