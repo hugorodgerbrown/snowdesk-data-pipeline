@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-25
+last-reviewed: 2026-11-29
 ---
 
 # Deployment / path-to-live
@@ -270,6 +270,20 @@ The new names mean **every reader is signed out once** when the release goes
 live: the browser's old `sessionid` is no longer read. Like
 [renaming an authentication backend](#renaming-or-moving-an-authentication-backend-logs-everyone-out),
 it is a forced re-login event; the release PR that carries SNOW-1541 says so.
+
+## Edge: Cloudflare in front of snowdesk.info
+
+snowdesk.info's DNS moves from Squarespace to our own Cloudflare account,
+which proxies the apex and `www` and challenges suspected bots on
+`/account/sign-in/` and `/feedback/*` before they reach Render (SNOW-1588,
+[why](decisions/bot-control-lives-at-the-edge.md)). Squarespace stays the
+registrar. `gpx`, `staging`, `build` and the mail records stay DNS only.
+
+Every step, the three rule expressions, verification and rollback:
+[`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md). Its Status line
+says whether the switch has been made. Once it has, a DNS record or a rule
+changes in the Cloudflare dashboard, not at Squarespace, and never by a
+deploy.
 
 ## Cutting a release
 
