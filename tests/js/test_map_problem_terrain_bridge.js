@@ -493,6 +493,22 @@ describe('the zoom the slopes draw from', () => {
     const map = await boot({});
     expect(regionPainted(map)).toBe(false);
   });
+
+  it('moves the gate and the fill\'s drop-out with the staff tuning, and back', async () => {
+    cameraZoom = 12;
+    const map = await boot({}, { modes: true });
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:zoom-gates-changed', changed);
+    window.pwaZoomGates.tune({ problem_terrain: 13, region_select: 8 });
+    expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 13, upTo: false });
+    expect(window.pwaZoomGates.list()).toContainEqual({ key: 'region_select', zoom: 8, upTo: true });
+    expect(regionPainted(map)).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.pwaZoomGates.tune({ problem_terrain: null, region_select: null });
+    expect(window.pwaZoomGates.list()).toContainEqual({ key: 'problem_terrain', zoom: 11, upTo: false });
+    expect(regionPainted(map)).toBe(true);
+    document.removeEventListener('snowdesk:zoom-gates-changed', changed);
+  });
 });
 
 describe('carrying "By bulletin" over to its own row', () => {

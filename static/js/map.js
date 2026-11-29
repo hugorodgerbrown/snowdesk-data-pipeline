@@ -2818,6 +2818,25 @@
   const REGION_SELECT_MAXZOOM = 10;
 
   /**
+   * The zoom gates the staff "Tune the overlays" panel has moved, by
+   * window.pwaZoomGates key (map_layer_tuning.js, through
+   * `window.pwaZoomGates.tune`). Empty for every other reader, so each gate
+   * is its constant.
+   *
+   * @type {Map<string, number>}
+   */
+  const zoomGateOverrides = new Map();
+
+  /**
+   * A gate's zoom: the tuned one, or the map's own.
+   *
+   * @param {string} key A window.pwaZoomGates key.
+   * @param {number} fallback The map's own zoom for it.
+   * @returns {number}
+   */
+  const gateZoom = (key, fallback) => (zoomGateOverrides.has(key) ? /** @type {number} */ (zoomGateOverrides.get(key)) : fallback);
+
+  /**
    * Whether a tap on the region fill selects the region at this zoom.
    *
    * Judged on the WHOLE zoom, the number the zoom roundel's face shows, so
@@ -2827,7 +2846,7 @@
    * @param {number} zoom The map's camera zoom.
    * @returns {boolean} True at REGION_SELECT_MAXZOOM or below.
    */
-  const regionsSelectableAt = (zoom) => Math.floor(zoom) <= REGION_SELECT_MAXZOOM;
+  const regionsSelectableAt = (zoom) => Math.floor(zoom) <= gateZoom('region_select', REGION_SELECT_MAXZOOM);
 
   /**
    * The slope-class segments for a routes payload, each tagged with its
@@ -6299,6 +6318,14 @@
   };
 
   /**
+   * The zoom the problem-terrain layer draws from: DRAW_MIN_ZOOM, or later
+   * where the staff tuning panel has moved it.
+   *
+   * @returns {number}
+   */
+  const bulletinTerrainFrom = () => gateZoom('problem_terrain', TERRAIN_CORE.DRAW_MIN_ZOOM);
+
+  /**
    * Drop the danger fill of every painted region while the layer shows and
    * the camera is at the layer's zoom (z11), and bring back every other. Written
    * as a difference, so a call that changes nothing writes nothing.
@@ -6310,7 +6337,7 @@
   const syncBulletinTerrainFill = (reset = false) => {
     if (!map.getSource('regions')) return;
     if (reset) bulletinTerrainHidden = new Set();
-    bulletinTerrainAtZoom = map.getZoom() >= TERRAIN_CORE.DRAW_MIN_ZOOM;
+    bulletinTerrainAtZoom = map.getZoom() >= bulletinTerrainFrom();
     const want = new Set();
     if (bulletinTerrainShown() && bulletinTerrainAtZoom && bulletinTerrainDay) {
       for (const r of bulletinTerrainDay.regions) want.add(r.featureId);
@@ -6436,19 +6463,19 @@
    * @returns {void}
    */
   const zoomToBulletinTerrain = (regionId) => {
-    if (map.getZoom() >= TERRAIN_CORE.DRAW_MIN_ZOOM) return;
+    if (map.getZoom() >= bulletinTerrainFrom()) return;
     const feature = FEATURE_BY_REGION_ID[regionId];
     if (!feature) return;
     const bbox = BULLETIN_TERRAIN_CORE.ringsBBox(BULLETIN_TERRAIN_CORE.ringsOf(feature.geometry));
     if (!bbox) return;
-    map.easeTo({ center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2], zoom: TERRAIN_CORE.DRAW_MIN_ZOOM });
+    map.easeTo({ center: [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2], zoom: bulletinTerrainFrom() });
   };
 
   if (BULLETIN_TERRAIN_ELIGIBLE) {
     // The fills drop out only from the layer's zoom, so a zoom across z11 is a
     // sync. A zoom inside one side of it writes nothing.
     map.on('zoomend', () => {
-      if ((map.getZoom() >= TERRAIN_CORE.DRAW_MIN_ZOOM) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
+      if ((map.getZoom() >= bulletinTerrainFrom()) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
     });
 
     // currentDisplayedDate is updated by an earlier listener (registration
@@ -9352,9 +9379,27 @@
      */
     list: () => ZOOM_GATES.map((gate) => ({
       key: gate.key,
-      zoom: gate.zoom,
+      zoom: gateZoom(gate.key, gate.zoom),
       upTo: !!gate.upTo,
     })),
+    /**
+     * Move gates for the staff "Tune the overlays" panel
+     * (map_layer_tuning.js): a key's number is its zoom, null its own
+     * again. The danger fill's drop-out under problem terrain is synced,
+     * and the zoom control and the layers menu redraw on
+     * snowdesk:zoom-gates-changed.
+     *
+     * @param {Record<string, ?number>} zooms
+     * @returns {void}
+     */
+    tune: (zooms) => {
+      for (const [key, zoom] of Object.entries(zooms || {})) {
+        if (typeof zoom === 'number' && Number.isFinite(zoom)) zoomGateOverrides.set(key, zoom);
+        else zoomGateOverrides.delete(key);
+      }
+      if (BULLETIN_TERRAIN_ELIGIBLE) syncBulletinTerrainFill();
+      document.dispatchEvent(new CustomEvent('snowdesk:zoom-gates-changed'));
+    },
   });
 
   // The day's level the map is painting for one region (2026-10-19), read
