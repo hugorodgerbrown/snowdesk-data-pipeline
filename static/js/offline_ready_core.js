@@ -39,8 +39,14 @@
  *
  * ## Outcomes
  *
- *   ready    The area's tiles are established and its content landed.
- *   partial  Something fell short — a repair that failed, content that did
+ *   ready    The area works offline: its map is on the device. SNOW-1583:
+ *            read from the area's `outcome` where the sync gives one — not
+ *            `unusable` — so a missing tour no longer counts against it
+ *            (docs/decisions/the-map-decides-whether-an-area-works-offline.md).
+ *            Without an outcome: its tiles are established and its content
+ *            landed.
+ *   partial  The map is not whole (`unusable`), or, without an outcome,
+ *            something fell short — a repair that failed, content that did
  *            not land, or tiles this page could not judge at all.
  *   absent   This device no longer holds the area's tiles. A sync cannot
  *            mend that and never claims to; the remedy is a re-download.
@@ -70,7 +76,7 @@
   const STAGES = ['map', 'terrain', 'bulletins', 'weather', 'things'];
 
   /** @typedef {'ready'|'partial'|'absent'} Outcome */
-  /** @typedef {{tiles?: string, content?: boolean}} SyncResult */
+  /** @typedef {{tiles?: string, content?: boolean, outcome?: (string|null)}} SyncResult */
   /**
    * SNOW-1487: how far a stage has got — files landed of files needed.
    *
@@ -123,12 +129,17 @@
    * docs/decisions/a-pre-departure-sync-is-unconditional.md. ``'unknown'``
    * is not, so it is ``partial`` rather than ``ready``.
    *
+   * SNOW-1583: a sync that says what the area holds (`outcome`) is read
+   * from that alone: available offline unless the map is not whole.
+   *
    * @param {SyncResult|null|undefined} result
    * @returns {Outcome}
    */
   function areaOutcome(result) {
     if (!result) return 'partial';
     if (result.tiles === 'absent') return 'absent';
+    if (result.outcome === 'complete' || result.outcome === 'usable') return 'ready';
+    if (result.outcome === 'unusable') return 'partial';
     const tilesOk = result.tiles === 'ok' || result.tiles === 'none';
     return tilesOk && !!result.content ? 'ready' : 'partial';
   }

@@ -211,6 +211,16 @@ describe('areaOutcome', () => {
   ])('reads %j as %s', (result, outcome) => {
     expect(core.areaOutcome(result)).toBe(outcome);
   });
+
+  // SNOW-1583: available offline means the map is on the device.
+  it.each([
+    [{ tiles: 'none', content: false, outcome: 'usable' }, 'ready'],
+    [{ tiles: 'none', content: true, outcome: 'complete' }, 'ready'],
+    [{ tiles: 'failed', content: true, outcome: 'unusable' }, 'partial'],
+    [{ tiles: 'absent', content: false, outcome: 'complete' }, 'absent'],
+  ])('reads %j by its outcome, as %s', (result, outcome) => {
+    expect(core.areaOutcome(result)).toBe(outcome);
+  });
 });
 
 describe('waitingCount', () => {
