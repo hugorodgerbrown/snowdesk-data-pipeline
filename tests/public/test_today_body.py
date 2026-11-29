@@ -82,8 +82,8 @@ def _sheet(client: Client, query: str = "") -> Any:
 
 
 def _cards(content: str) -> list[str]:
-    """Return each card's markup, in order."""
-    return content.split('data-testid="alerts-day-row"')[1:]
+    """Return each card's markup, in order, from its header on."""
+    return content.split('data-testid="today-card"')[1:]
 
 
 class TestShownDay:
@@ -295,10 +295,10 @@ class TestSheetFragment:
         sheet_cards = [header(c) for c in _cards(in_sheet)]
         assert page_cards and page_cards == sheet_cards
 
-    def test_the_header_opens_the_region_in_place(
+    def test_the_link_onward_opens_the_region_in_place(
         self, client: Client, region: Any, account: Any
     ) -> None:
-        """In the card, the header opens the region's sheet; the page's does not."""
+        """In the card, the link onward opens the region's sheet; the page's does not."""
         client.force_login(account.user)
         content = _sheet(client, f"?d={_today().isoformat()}").content.decode()
         assert 'data-panel-open="region"' in content

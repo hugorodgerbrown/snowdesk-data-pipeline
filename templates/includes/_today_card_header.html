@@ -1,0 +1,21 @@
+{% comment %}
+templates/includes/_today_card_header.html — a Today card's header: the
+danger tile, the place's name and its level and move (or why there is no
+bulletin). Only includes/_today_card.html includes it, in its <summary>
+when the card folds and in a plain row when it does not (SNOW-1577), so
+the header is written once.
+
+Context:
+  row — one card from apps.public.today_body.build_today_body.
+{% endcomment %}
+{% include "includes/_danger_tile.html" with day_rating=row.rating decorative=True only %}
+<div class="min-w-0 flex-1">
+    <h2 class="text-sm font-semibold text-text-1 truncate">{{ row.label }}</h2>
+    {% if row.rating %}
+        <p class="text-sm text-text-2" data-testid="alerts-day-level">
+            {{ row.level }}{% if row.trend %} · {{ row.trend }}{% endif %}
+        </p>
+    {% else %}
+        <p class="text-sm text-text-3" data-testid="today-missing">{{ row.missing }}</p>
+    {% endif %}
+</div>

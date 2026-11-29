@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import copy
 import datetime
+import re
 from typing import Any
 from unittest.mock import patch
 
@@ -34,6 +35,7 @@ from tests.factories import (
     TripFactory,
 )
 from tests.public.test_alert_pages import _publish
+from tests.public.test_today_body import SHEET_URL
 
 
 @pytest.fixture()
@@ -385,3 +387,104 @@ class TestCards:
         assert "Considerable · up from Moderate" in content
         # Once the trip's day is past, it is not carried onto later pages.
         assert "Mont Fort" not in past
+
+
+def _get(client: Client, where: str) -> str:
+    """Return the cards' markup on the Today page, or in the map's Today card.
+
+    Only the cards: from the first card's wrapper to the alert settings link
+    under the last, so the page's own chrome (its menus, its headings) is
+    not counted.
+    """
+    if where == "sheet":
+        content = client.get(
+            f"{SHEET_URL}?d={_today().isoformat()}", HTTP_HX_REQUEST="true"
+        ).content.decode()
+    else:
+        content = client.get(f"/today/{_today().isoformat()}/").content.decode()
+    first = content.index('data-testid="today-card"')
+    start = content.rindex("<div", 0, first)
+    return content[start : content.index("Alert settings", first)]
+
+
+@pytest.mark.parametrize("where", ["page", "sheet"])
+class TestFolding:
+    """With more than one card, each folds; one card alone is open (SNOW-1577)."""
+
+    def test_two_places_fold(self, client: Client, region: Any, where: str) -> None:
+        """Each card is a folded <details> whose summary is the header, not a link."""
+        account = _follow(region)
+        FavouriteFactory.create(
+            user=account.user,
+            region=MicroRegionFactory.create(name="Arolla"),
+            region_pin=True,
+        )
+        client.force_login(account.user)
+        content = _get(client, where)
+        cards = re.findall(r"<details[^>]*>", content)
+        assert len(cards) == 2
+        assert all(" open" not in card for card in cards)
+        summaries = re.findall(r"<summary.*?</summary>", content, re.S)
+        assert len(summaries) == 2
+        assert all("<a " not in s and "M6 9.5" in s for s in summaries)
+        assert f"Open {region.name} on the map" in content
+        assert f"#{region.region_id}" in content
+        opener = f'data-panel-id="{region.region_id}"'
+        assert (opener in content) is (where == "sheet")
+
+    def test_one_place_is_open(self, client: Client, region: Any, where: str) -> None:
+        """A single card has no fold and no chevron, and shows everything."""
+        client.force_login(_follow(region).user)
+        content = _get(client, where)
+        assert "<details" not in content
+        assert "M6 9.5" not in content
+        assert 'data-testid="alerts-day-provenance"' in content
+        assert f"Open {region.name} on the map" in content
+
+    def test_a_trip_across_two_regions_folds(
+        self, client: Client, region: Any, where: str
+    ) -> None:
+        """Two cards from one trip are two cards: they fold (Hugo, 29 Nov 2026)."""
+        account = AccountFactory.create()
+        second = MicroRegionFactory.create(name="Arolla")
+        _publish(second, _today(), "moderate")
+        trip = TripFactory.create(created_by=account.user, date=_today(), name="Haute")
+        client.force_login(account.user)
+        with patch(
+            "apps.bulletins.services.alerts.track_regions",
+            return_value=[region, second],
+        ):
+            content = _get(client, where)
+        assert content.count("<details") == 2
+        assert content.count("Open trip") == 2
+        assert content.count(f'href="/trips/{trip.uuid}/"') == 2
+
+    def test_cards_stay_alphabetical(
+        self, client: Client, region: Any, where: str
+    ) -> None:
+        """The cards keep their A–Z order, whatever their danger."""
+        account = _follow(region)
+        zermatt = MicroRegionFactory.create(name="Zermatt")
+        _publish(zermatt, _today(), "high")
+        arolla = MicroRegionFactory.create(name="Arolla")
+        _publish(arolla, _today(), "low")
+        for other in (zermatt, arolla):
+            FavouriteFactory.create(user=account.user, region=other, region_pin=True)
+        client.force_login(account.user)
+        content = _get(client, where)
+        names = re.findall(r"<h2[^>]*>([^<]+)</h2>", content)
+        assert names == sorted(names, key=str.casefold)
+        assert len(names) == 3
+
+
+def test_the_map_card_comes_back_folded(client: Client, region: Any) -> None:
+    """Fetched again, as on every open, the map's Today card is folded again."""
+    account = _follow(region)
+    FavouriteFactory.create(
+        user=account.user, region=MicroRegionFactory.create(), region_pin=True
+    )
+    client.force_login(account.user)
+    for _ in range(2):
+        content = _get(client, "sheet")
+        assert content.count("<details") == 2
+        assert "<details open" not in content

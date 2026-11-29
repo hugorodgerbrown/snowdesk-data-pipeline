@@ -1910,8 +1910,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "snowfall (the snow strip, SNOW-1574; on a waiting card too) and "
             "provider, and its link onward. The Today page and the map's "
             "Today card both draw it (public/partials/_today_body.html), built by "
-            "apps/public/today_body.py. The header is the link: over the map it opens "
-            "the region in place."
+            "apps/public/today_body.py. With more than one card each folds to its "
+            "header and opens in place, always starting folded (SNOW-1577); one "
+            "card alone is always open. The last row is the link onward: over "
+            "the map it opens the region in place."
         ),
         kind="components",
         partial="includes/_today_card.html",

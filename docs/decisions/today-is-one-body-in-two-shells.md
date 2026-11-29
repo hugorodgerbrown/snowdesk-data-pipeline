@@ -1,8 +1,8 @@
 ---
 name: today-is-one-body-in-two-shells
-description: Today page and map Today card share one body (build_today_body, _today_body.html, today_sheet_partial, today_panel.js); date row is its day
+description: Today page and map Today card share one body (build_today_body, _today_body.html, today_panel.js); cards fold (details)
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-29
 ---
 
 # Today is one body in two shells
@@ -87,3 +87,30 @@ than the page, and two surfaces named Today drifted; one body cannot.
   how the card changes day.
 - Supersedes [`today-is-its-own-panel`](today-is-its-own-panel.md), and
   amends [`the-installed-phone-app-has-a-tab-bar`](the-installed-phone-app-has-a-tab-bar.md).
+
+## Folding the cards (SNOW-1577, 29 Nov 2026)
+
+With several followed places Today was a long scroll: each card ran to
+about 385 px. Hugo chose, from three mockups, to let the cards fold.
+
+- **More than one card folds; one card is always open.** `_today_card.html`
+  takes `card_count` from `_today_body.html`. Above one, each card is a
+  native `<details>` whose `<summary>` is the header (danger tile, name,
+  level and trend) with the expand chevron. It counts cards, not places, so
+  a trip across two regions draws two cards and they fold (Hugo, 29 Nov).
+- **Folded every visit, nothing remembered.** The page renders afresh on
+  each load and `today_panel.js` fetches the body on each open, so the cards
+  always start folded. No script and no storage: Hugo chose this over
+  remembering each card per device (27 Nov).
+- **Folds are independent.** Opening one card never folds another.
+- **The link onward is the card's last row**, "Open <place> on the map ›" or
+  "Open trip ›". Until then the header was the link (17 Nov); the header now
+  folds the card.
+- **The sheet fits the cards, grows as one opens and never shrinks on a
+  fold** (Hugo, 29 Nov: "Show to content, then open a card and it resizes.
+  Close the same card and it stays tall"), so it does not hop up and down.
+  This is the shared sheet mechanic's, not Today's: `map_sheet.js` re-fits on
+  any `<details>` toggle inside a sheet (a toggle changes no child list and,
+  in a nested scroller, no child's box, so no observer saw it), and after one
+  a re-fit may grow the sheet but not shrink it. New content, a close or the
+  next open fits afresh.
