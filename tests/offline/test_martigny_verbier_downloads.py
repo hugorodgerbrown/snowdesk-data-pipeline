@@ -29,19 +29,34 @@ from the + beside the Saved tabs, and one journey reaches the list from the
 star and the Downloads tab with no connection at all: the list, an area's
 details, Remove and Sync read what the device holds.
 
+SNOW-1582: a failed download says "Download failed · View log", and the
+log says why. One journey has the proxy answer one SAC tour with a 404:
+the run ends on that toast, the row reads the same, the area's log on
+/offline/ names the tour's path as not found, and Copy report carries it.
+The Retry from a failed row is run by an account with trips and pins, and
+is the one journey in this suite that also runs under WebKit.
+
 Scenario: D1, P4
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
 from playwright.sync_api import expect
 from waffle.models import Flag
 
+from apps.accounts.models import Account
 from apps.core.sw_shell import served_cache_version
-from tests.offline.conftest import OfflineMapPage, martigny_verbier_subject
+from tests.factories import FavouriteFactory, SkiTourFactory, TripFactory
+from tests.offline.conftest import (
+    DOWNLOAD_PROXY,
+    REGION_MENU_TRIGGER,
+    OfflineMapPage,
+    martigny_verbier_subject,
+)
 from tests.offline.fuzz import OfflineSubject
 
 # Every rollout flag that changes the map page, on for everyone.
@@ -63,6 +78,86 @@ def every_flag_on(django_db_blocker: Any, _load_offline_dataset: None) -> None:
     with django_db_blocker.unblock():
         for name in _FLAGS:
             Flag.objects.update_or_create(name=name, defaults={"everyone": True})
+
+
+@pytest.fixture()
+def trips_and_pins(
+    subject: OfflineSubject, offline_account: Account, django_db_blocker: Any
+) -> None:
+    """Give the signed-in account a trip and a pin inside the region.
+
+    So the area's own things (``/api/area-items/``) are part of what a
+    Retry fetches, as they are for anyone who has planned a day there.
+    """
+    latitude, longitude = subject.centre
+    with django_db_blocker.unblock():
+        TripFactory.create(
+            created_by=offline_account.user,
+            bounds=[
+                longitude - 0.01,
+                latitude - 0.01,
+                longitude + 0.01,
+                latitude + 0.01,
+            ],
+        )
+        FavouriteFactory.create(
+            user=offline_account.user, latitude=latitude, longitude=longitude
+        )
+
+
+@pytest.fixture()
+def tour_that_404s(
+    subject: OfflineSubject, django_db_blocker: Any, _load_offline_dataset: None
+) -> str:
+    """One SAC tour at the region's centre; return its Feature's path.
+
+    The test has the proxy answer that path with a 404, so the download
+    fails on one request and every other one lands.
+    """
+    latitude, longitude = subject.centre
+    with django_db_blocker.unblock():
+        tour = SkiTourFactory.create(
+            geometry={
+                "type": "MultiLineString",
+                "coordinates": [
+                    [[longitude, latitude], [longitude + 0.002, latitude + 0.001]]
+                ],
+            },
+            west=longitude,
+            south=latitude,
+            east=longitude + 0.002,
+            north=latitude + 0.001,
+        )
+    return f"/routes/ski-tours/{tour.source_uuid}/feature.json"
+
+
+# Keep what the page copies, in Chromium and WebKit alike: neither lets a
+# test read the real clipboard without a grant WebKit does not have.
+_RECORD_CLIPBOARD_JS = """(() => {
+    window.__copied = [];
+    const clipboard = {
+      writeText: (text) => { window.__copied.push(String(text)); return Promise.resolve(); },
+    };
+    try {
+      Object.defineProperty(Navigator.prototype, 'clipboard', {
+        configurable: true, get: () => clipboard,
+      });
+    } catch (_err) {}
+  })();"""
+
+
+def _said(text: str) -> str:
+    """Collapse a rendered line's whitespace, as a reader sees it."""
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _assert_failed_row(row: Any, area_id: str) -> None:
+    """Fail unless a Downloads row reads "Download failed · View log"."""
+    meta = row.locator("[data-row-meta]")
+    expect(meta).to_contain_text("Download failed", timeout=20_000)
+    assert _said(meta.inner_text()) == "Download failed · View log"
+    link = row.locator("[data-row-log-link]")
+    assert link.get_attribute("href") == f"/offline/#area-{area_id}"
 
 
 def _unfetchable_requests(page: OfflineMapPage) -> list[str]:
@@ -242,13 +337,16 @@ _LEAVE_AS_A_FAILED_RUN_JS = """async (regionId) => {
 }"""
 
 
+@pytest.mark.webkit
 def test_a_failed_region_is_named_and_completes_from_its_row(
-    every_flag_on: None, offline_map_page: OfflineMapPage
+    every_flag_on: None, trips_and_pins: None, offline_map_page: OfflineMapPage
 ) -> None:
     """A region a failed run left behind reads by name and completes.
 
     Hugo, 12 Nov 2026: the row read "region-CH-4115", and Remove was all
-    it offered.
+    it offered. SNOW-1582: it reads "Download failed · View log", and its
+    Retry is logged as one run, by an account with trips and pins, under
+    Chromium and WebKit.
     """
     page = offline_map_page.page
     subject = offline_map_page.subject
@@ -270,19 +368,11 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
     expect(row.locator("[data-row-label]")).to_have_text(
         subject.region_name, timeout=20_000
     )
-    assert row.locator("[data-row-meta]").inner_text() == "Region · Incomplete"
+    _assert_failed_row(row, f"region-{subject.region_id}")
     assert (
         row.locator("[data-row-status]").get_attribute("data-area-verdict")
         == "incomplete"
     )
-
-    # "Incomplete" is the exception on the row, and says why when tapped.
-    row.locator("[data-incomplete-term]").click()
-    popover = row.locator("[data-incomplete-def]")
-    popover.wait_for(state="visible", timeout=5_000)
-    assert "Download failed" in popover.inner_text()
-    page.keyboard.press("Escape")
-    popover.wait_for(state="hidden", timeout=5_000)
 
     row.locator('[data-overflow-menu] [aria-haspopup="menu"]').click()
     row.locator("[data-downloads-complete]").click()
@@ -296,7 +386,93 @@ def test_a_failed_region_is_named_and_completes_from_its_row(
         arg=[subject.region_id, lost],
         timeout=240_000,
     )
+    # The Retry is one run in the area's log, of its own kind, and it ended
+    # well.
+    page.wait_for_function(
+        """async (areaId) => {
+            const runs = await window.pwaDownloadRunLog.runs(areaId);
+            return runs.length > 0 && runs[0].kind === 'complete'
+                && runs[0].outcome !== 'running';
+        }""",
+        arg=f"region-{subject.region_id}",
+        timeout=60_000,
+    )
+    latest = page.evaluate(
+        "async (areaId) => (await window.pwaDownloadRunLog.runs(areaId))[0]",
+        f"region-{subject.region_id}",
+    )
+    assert latest["outcome"] == "ok", (
+        f"The Retry of {subject.region_name} ended {latest['outcome']!r}: "
+        f"{latest['failures']!r}\n  " + offline_map_page.diagnostics()
+    )
     _assert_clean(offline_map_page)
+
+
+def test_a_tour_that_404s_fails_the_download_and_the_log_names_it(
+    every_flag_on: None, tour_that_404s: str, offline_map_page: OfflineMapPage
+) -> None:
+    """One SAC tour 404s: "Download failed · View log", and the log says so.
+
+    SNOW-1582: the toast, the row, the area's log on /offline/ and Copy
+    report all name the one request that failed, by path and as not found.
+    """
+    page = offline_map_page.page
+    subject = offline_map_page.subject
+    area_id = f"region-{subject.region_id}"
+    page.add_init_script(_RECORD_CLIPBOARD_JS)
+    offline_map_page.network.answer_not_found(tour_that_404s)
+    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.select_region(subject.region_name)
+    page.locator(REGION_MENU_TRIGGER).click()
+    page.locator(DOWNLOAD_PROXY).click()
+    page.wait_for_function(
+        """() => {
+            const state = document.getElementById('map-download-control')
+                ?.dataset.downloadState;
+            return state === 'done' || state === 'error' || state === 'incomplete';
+        }""",
+        timeout=240_000,
+    )
+    state = page.get_attribute("#map-download-control", "data-download-state")
+    assert state == "error", (
+        f"A download with {tour_that_404s} answering 404 ended {state!r}.\n  "
+        + offline_map_page.diagnostics()
+    )
+
+    # The run ends on the one failed toast, whose link opens this area's log.
+    toast = page.locator("#map-download-failed-toast")
+    expect(toast).to_be_visible(timeout=10_000)
+    assert _said(toast.inner_text()).startswith("Download failed · View log")
+    assert (
+        toast.locator("[data-toast-link]").get_attribute("href")
+        == f"/offline/#area-{area_id}"
+    )
+
+    # The row says the same.
+    page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
+    page.wait_for_load_state("load")
+    row = page.locator(f'#map-downloads-sheet li[data-row-area="{area_id}"]')
+    row.wait_for(state="visible", timeout=20_000)
+    _assert_failed_row(row, area_id)
+
+    # Copy report carries the failure, by stage, kind, status and path.
+    page.click("#downloads-header-menu-trigger")
+    page.click("[data-downloads-copy-report]")
+    page.wait_for_function("() => window.__copied.length > 0", timeout=20_000)
+    report = page.evaluate("() => window.__copied[window.__copied.length - 1]")
+    assert "## last download of each area" in report
+    assert f"warm not-found 404 {tour_that_404s}" in report, report
+
+    # View log opens the area's panel on /offline/, which names the path.
+    row.locator("[data-row-log-link]").click()
+    page.wait_for_url(f"**/offline/#area-{area_id}")
+    panel = page.locator(f"[id='area-{area_id}']")
+    expect(panel).to_be_visible(timeout=20_000)
+    failure = panel.locator(
+        '[data-journey-log-line="failure"][data-journey-log-kind="not-found"]'
+    )
+    expect(failure).to_contain_text(tour_that_404s, timeout=20_000)
+    expect(failure).to_contain_text("Not found on the server")
 
 
 def test_saved_downloads_reads_the_device_with_no_connection(
