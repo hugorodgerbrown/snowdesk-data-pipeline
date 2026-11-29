@@ -410,6 +410,29 @@ class TestReceiverForwardsDownloadFailures:
         assert response.status_code == 400
         capture.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "properties",
+        [
+            {"run_kind": ["region"]},
+            {"outcome": {"a": 1}},
+            {"stage": ["warm"]},
+            {"kind": {"kind": "not-found"}},
+            {"reason": ["failed"]},
+            {"failures": [{"path": "/t/1.pbf", "status": 404, "kind": ["server"]}]},
+            {"failures": [{"path": "/t/1.pbf", "status": 404, "kind": {"k": 1}}]},
+        ],
+    )
+    def test_a_list_or_dict_value_is_a_400(self, properties: dict[str, object]) -> None:
+        """An unhashable value is refused as malformed, never a 500."""
+        with patch("apps.core.sentry.capture_download_failure") as capture:
+            response = Client().post(
+                "/api/telemetry",
+                data=json.dumps(_download_failed_envelope(**properties)),
+                content_type="application/json",
+            )
+        assert response.status_code == 400
+        capture.assert_not_called()
+
     def test_a_js_error_is_not_a_download_failure(self) -> None:
         """Other events never reach the download helper."""
         with patch("apps.core.sentry.capture_download_failure") as capture:

@@ -319,7 +319,10 @@ def _check_download_failure(properties: dict[str, object], index: int) -> None:
         ("kind", DOWNLOAD_EVENT_KINDS),
     )
     for key, allowed in vocabularies:
-        if properties.get(key) not in allowed:
+        # A str check first: a list or dict is unhashable, and the
+        # membership test would raise TypeError (a 500, not a 400).
+        value = properties.get(key)
+        if not isinstance(value, str) or value not in allowed:
             raise TelemetrySchemaError(f"event[{index}]: {key} is not a known value")
     reason = properties.get("reason")
     if not isinstance(reason, str) or not DOWNLOAD_REASON_RE.fullmatch(reason):
@@ -377,7 +380,8 @@ def _check_one_download_failure(failure: object, index: int) -> None:
         raise TelemetrySchemaError(
             f"event[{index}]: a failure status must be an integer or null"
         )
-    if failure.get("kind") not in DOWNLOAD_FAILURE_KINDS:
+    kind = failure.get("kind")
+    if not isinstance(kind, str) or kind not in DOWNLOAD_FAILURE_KINDS:
         raise TelemetrySchemaError(f"event[{index}]: a failure kind is not known")
 
 

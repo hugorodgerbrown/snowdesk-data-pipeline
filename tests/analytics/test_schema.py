@@ -268,6 +268,23 @@ class TestDownloadFailedEvent:
         assert parse_payload(envelope) == [envelope]
 
     @pytest.mark.parametrize(
+        "field", ["run_kind", "outcome", "stage", "kind", "reason"]
+    )
+    @pytest.mark.parametrize("value", [["warm"], {"stage": "warm"}])
+    def test_a_list_or_dict_in_a_field_is_refused(
+        self, field: str, value: object
+    ) -> None:
+        """An unhashable value is refused, not a TypeError."""
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(_download_failed(**{field: value}))
+
+    @pytest.mark.parametrize("value", [["not-found"], {"kind": "not-found"}])
+    def test_a_list_or_dict_as_a_failure_kind_is_refused(self, value: object) -> None:
+        """The same for a failure's own kind."""
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(_download_failed(failures=[{**_FAILURE, "kind": value}]))
+
+    @pytest.mark.parametrize(
         "overrides",
         [
             # run_kind, outcome, stage and kind: their vocabularies only.
