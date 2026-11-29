@@ -1938,13 +1938,10 @@
     // in <head>, but a row is only ever built long after both have run.
     const stamp = window.pwaCachedStampCore;
     if (subtitle) {
-      // SNOW-844: a row that cannot render takes the same "Incomplete"
-      // line an orphan does, and for a reason the reader does not need
-      // spelling out twice: in both cases what this device holds is not a
-      // usable download. The kind and the size are not the fact worth
-      // stating on either. Unlike an orphan it gets a Repair control
-      // below — there IS a record behind it, and it names exactly what to
-      // fetch.
+      // SNOW-1582: an orphan, and a row that cannot render (SNOW-844), read
+      // "Download failed · View log": in both, what this device holds is
+      // not a usable download, and the log on /offline/ says why. A row
+      // that cannot render still gets Sync now below.
       if (row.orphaned || row.incomplete) {
         paintFailedMeta(subtitle, row);
       } else if (row.onDevice === false) {
