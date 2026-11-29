@@ -1104,6 +1104,28 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     expect(Object.values(k).every((row) => row.status === 'yes' || row.status === 'missing')).toBe(true);
   });
 
+  it('lists a part its runs could not fetch even where nothing stamped it (SNOW-1583 review)', () => {
+    // A first download whose tours, resorts and observations failed
+    // stores no `items` for them, only what the run counted.
+    const failedParts = {
+      map: { ok: 400, failed: 0 },
+      tours: { ok: 0, failed: 1 },
+      resorts: { ok: 0, failed: 1 },
+      reports: { ok: 0, failed: 1 },
+      routes: { ok: 0, failed: 1 },
+    };
+    const r = record({ outcome: 'usable', parts: failedParts }, { tours: undefined, resorts: undefined, reports: undefined, routes: undefined });
+    const k = byKey(inventory(r, { held: allHeld(r), overlayIds: OVERLAYS }));
+    expect(k.tours).toEqual({ key: 'tours', status: 'missing' });
+    expect(k.resorts.status).toBe('missing');
+    expect(k.reports.status).toBe('missing');
+    expect(k.routes.status).toBe('missing');
+    // Signed out, the reader's own things have no row.
+    const out = byKey(journey.inventoryFor(r, TODAY, { signedIn: false }));
+    expect(out.routes).toBeUndefined();
+    expect(out.tours.status).toBe('missing');
+  });
+
   it('marks the map missing on a red record', () => {
     const r = record({ outcome: 'unusable', parts: { map: { ok: 300, failed: 100 } } });
     expect(byKey(inventory(r)).map.status).toBe('missing');

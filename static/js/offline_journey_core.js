@@ -1157,12 +1157,19 @@
       typeof items.principal === 'string' &&
       items.principal !== '' &&
       items.principal === opts.principal;
+    // SNOW-1583 review: a part a run counted failed has its row, Missing,
+    // even where no run stamped what it holds (a first download whose
+    // tours failed stores no `items.tours`). The reader's own things only
+    // for a signed-in reader.
+    var signedIn = !!opts.signedIn;
     if (ours && Array.isArray(items.routes)) {
       rows.push({
         key: 'routes',
         status: settle('routes', countStatus(items.routes, idHeld(overlays.routes, 'uuid'), things)),
         count: items.routes.length,
       });
+    } else if (signedIn && failed('routes')) {
+      rows.push({ key: 'routes', status: 'missing' });
     }
     if (ours && Array.isArray(items.trips)) {
       rows.push({
@@ -1170,6 +1177,8 @@
         status: settle('trips', countStatus(items.trips, urlsHeld, things)),
         count: items.trips.length,
       });
+    } else if (signedIn && failed('trips')) {
+      rows.push({ key: 'trips', status: 'missing' });
     }
     if (ours && Array.isArray(items.pins) && items.pins.length > 0) {
       rows.push({
@@ -1177,6 +1186,8 @@
         status: settle('places', countStatus(items.pins, urlsHeld, things)),
         count: items.pins.length,
       });
+    } else if (signedIn && failed('places')) {
+      rows.push({ key: 'places', status: 'missing' });
     }
     if (Array.isArray(items.tours)) {
       rows.push({
@@ -1184,6 +1195,8 @@
         status: settle('tours', countStatus(items.tours, urlsHeld, conditions)),
         count: items.tours.length,
       });
+    } else if (failed('tours')) {
+      rows.push({ key: 'tours', status: 'missing' });
     }
     if (Array.isArray(items.resorts)) {
       rows.push({
@@ -1191,6 +1204,8 @@
         status: settle('resorts', countStatus(items.resorts, urlsHeld, conditions)),
         count: items.resorts.length,
       });
+    } else if (failed('resorts')) {
+      rows.push({ key: 'resorts', status: 'missing' });
     }
     if (Array.isArray(items.reports)) {
       rows.push({
@@ -1198,6 +1213,8 @@
         status: settle('reports', countStatus(items.reports, idHeld(overlays.reports, 'id'), conditions)),
         count: items.reports.length,
       });
+    } else if (failed('reports')) {
+      rows.push({ key: 'reports', status: 'missing' });
     }
     return rows;
   }
