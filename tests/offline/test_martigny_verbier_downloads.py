@@ -462,11 +462,33 @@ def _mends_with_no_tap(surface: OfflineMapPage, region_id: str) -> dict[str, Any
         timeout=240_000,
         polling=1_000,
     )
-    # And let the sync finish what it does after the stamp (the content,
-    # the sheet's re-read), so no fetch of it is cut off by the teardown.
-    surface.wait_for_requests_to_drain()
+    _quiesce_background_sync(surface)
     record: dict[str, Any] = page.evaluate(_REGION_RECORD_JS, region_id)
     return record
+
+
+def _quiesce_background_sync(surface: OfflineMapPage) -> None:
+    """Wait until the background sync, and the reads it sets off, are done.
+
+    The record reads ``complete`` before the sync has finished: it still
+    stamps the area, gives back the content run and re-reads the area list
+    for the sheet and the layer menu. That re-read
+    (``pwaBasemapAreas.downloadedAreas``) walks Cache Storage before it
+    fetches the account's areas, so the network can sit quiet for longer
+    than ``wait_for_requests_to_drain`` waits while it is still under way.
+    Closing the context then cuts it, and WebKit logs the cut fetch and cache
+    read as console errors, which Playwright reports as page errors.
+
+    So: wait for the content run to be free, run one more area read to its
+    end (it queues behind the ones in flight, on the same IndexedDB and
+    Cache Storage), and then for the network to drain.
+    """
+    surface.wait_until(
+        "() => window.pwaBasemapDownloads.contentRun.current() === ''",
+        timeout=120_000,
+    )
+    surface.page.evaluate("async () => { await window.pwaBasemapDownloads.areas(); }")
+    surface.wait_for_requests_to_drain()
 
 
 def test_a_tour_that_503s_leaves_the_area_amber_and_it_mends_itself(
