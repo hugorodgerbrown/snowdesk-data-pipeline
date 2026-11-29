@@ -605,6 +605,15 @@
     z-index: calc(var(--z-popup) + 1);
 }
 
+/* The open layers menu is the top surface at every width (Hugo,
+   29 Nov 2026). Its z-index only orders it inside .map-controls-br, which
+   sits level with this rail (4) and before it in the DOM, so on a phone the
+   rail's roundels painted over the menu's header. The open menu lifts its
+   column above the rail, open or not. */
+.map-controls-br:has(> #basemap-menu:not([hidden])) {
+    z-index: calc(var(--z-popup) + 2);
+}
+
 .map-utility-pill--saved-star {
     width: var(--map-control-lg);
     flex: 0 0 auto;

@@ -4697,3 +4697,20 @@ def test_conditions_group_names_the_danger_tick() -> None:
     """
     main = _layers_page(_menu_as(flag=True), "main")
     assert "Avalanche danger" in main
+
+
+def test_open_layers_menu_lifts_its_column_over_the_saved_rail() -> None:
+    """SNOW-1586: the open layers menu is the top surface at every width.
+
+    ``.map-controls-br`` and ``.map-saved-rail`` share z-index 4 and the rail
+    comes later in the DOM, so on a phone the rail's roundels painted over
+    the menu's header (Hugo, 29 Nov 2026). The open menu lifts its column
+    above the rail, including the rail's own open level (``--z-popup`` + 1).
+    """
+    css = (Path(settings.BASE_DIR) / "static" / "css" / "map.css").read_text()
+    rule = re.search(
+        r"\.map-controls-br:has\(> #basemap-menu:not\(\[hidden\]\)\)\s*\{([^}]*)\}",
+        css,
+    )
+    assert rule is not None, "the open-menu lift has gone from map.css"
+    assert "z-index: calc(var(--z-popup) + 2)" in rule.group(1)
