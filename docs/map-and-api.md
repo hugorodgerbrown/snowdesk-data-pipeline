@@ -404,6 +404,14 @@ favourites feed for that even with the favourites overlay off. A weather
 symbol steps aside only for a drawn dot (`resortsDrawnNow`). A stored
 `snowdesk.map.overlay.resorts` is ignored.
 
+**`/verbier` (SNOW-1590)** is the printed Verbier flier's QR address: a
+never-cached 302 (`public:verbier_flier`) to
+`/map/?resort=verbier&utm_source=flier&utm_medium=print&utm_campaign=verbier-2026`.
+`consumeResortDeepLink` strips only `resort`, so fivebar's page tag still
+reads the utm tags and counts the visit under the flier. Change the target in
+`apps/public/urls.py` (`VERBIER_FLIER_TARGET`); keep it a 302, since the cards
+are already printed.
+
 **Favourites overlay (SNOW-414)**: the Favourites roundel
 (`#favourite-add-btn`) in the bottom-right control column
 (`#map-controls-br`) opens the favourites panel for every visitor — a
