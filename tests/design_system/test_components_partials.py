@@ -857,7 +857,7 @@ class TestMapHoldBar:
         actions = re.findall(r'data-hold-action="([\w-]+)"', html)
         assert actions == ["save-pin", "report"]
         assert "Save pin" in html
-        assert "Report" in html
+        assert "Add observation" in html
 
     def test_each_action_carries_its_roundel_glyph(self) -> None:
         html = render_to_string("includes/_map_hold_bar.html")
