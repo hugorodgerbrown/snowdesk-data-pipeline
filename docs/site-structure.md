@@ -126,9 +126,9 @@ guarded by `require_htmx` (a plain HTTP request gets a 400 — invariant 4 in
 - `/trips/partials/…` — create, edit, delete, join, leave, save-route
   (SNOW-819). Join and save-route are addressed by share TOKEN and leave by uuid: holding a live link
   is the whole access rule for joining, and a non-participant must never be
-  handed the uuid. **`join` and `leave` are "Save this trip" and "Remove
-  from my trips" to a reader since SNOW-848** — the endpoint names predate
-  the relabelling — and `save-route` no longer has a rendering caller: a
+  handed the uuid. **`join` and `leave` are "Join this trip" and "Leave
+  this trip" to a reader**, as the endpoint names say (SNOW-848 had
+  called them Save and Remove; Join came back on 29 Nov 2026), and `save-route` no longer has a rendering caller: a
   trip is saved whole. The trip PAGES
   sit outside this prefix because they are navigations, and so do
   `/trips/<uuid>/share/` and `.../share/revoke/`, which answer JSON to a

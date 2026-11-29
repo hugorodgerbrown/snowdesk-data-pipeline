@@ -1,6 +1,6 @@
 {% load i18n components accounts_tags %}
 {% comment %}
-trips/partials/_trip_save.html — "Save this trip" (SNOW-848, replacing
+trips/partials/_trip_save.html — "Join this trip" (SNOW-848, replacing
 _trip_roster.html).
 
 THE ONE ACT A SHARED TRIP ASKS FOR. Someone plans a tour and sends the
@@ -19,7 +19,7 @@ THE CARD IS ONE OF FOUR STATES, and none of them is nothing:
 
   signed out            → a sign-in link carrying ``?next=``. Never a Save
                           button that posts to a 403.
-  signed in, not saved  → Save this trip.
+  signed in, not saved  → Join this trip.
   saved, can remove     → the quiet saved line plus Remove. Removing is
                           reachable only where ``remove_url`` is set, which
                           is the trip's own page: a link-holder who has not
@@ -57,14 +57,14 @@ Context:
                 Without it they would land on the map and have to reopen
                 the link they were sent.
             {% endcomment %}
-            {% trans "Save this trip" as trip_save_signin_label %}
+            {% trans "Join this trip" as trip_save_signin_label %}
             {% sign_in_href as trip_save_signin_href %}
             {% include "includes/_button.html" with label=trip_save_signin_label href=trip_save_signin_href variant="accent" size="compact" extra_classes="shrink-0 whitespace-nowrap" %}
             <span class="text-xs leading-normal text-text-3">
-                {% trans "Sign in and it's kept in your trips, with the route and meeting point." %}
+                {% trans "Sign in to join. It goes in your trips with the route and meeting point." %}
             </span>
         {% elif not trip_is_saved and save_url %}
-            {% trans "Save this trip" as trip_save_label %}
+            {% trans "Join this trip" as trip_save_label %}
             <form
                 hx-post="{{ save_url }}"
                 hx-target="#trip-save"
@@ -76,11 +76,11 @@ Context:
                 {% include "includes/_button.html" with label=trip_save_label variant="accent" size="compact" extra_classes="whitespace-nowrap" %}
             </form>
             <span class="text-xs leading-normal text-text-3">
-                {% trans "Keeps it in your trips with the route and meeting point." %}
+                {% trans "It goes in your trips with the route and meeting point." %}
             </span>
         {% else %}
             <p class="text-sm text-text-2" data-testid="trip-saved">
-                {% trans "Saved to your trips." %}
+                {% trans "You've joined this trip." %}
             </p>
             {% if remove_url %}
                 {% comment %}
@@ -90,7 +90,7 @@ Context:
                     can no longer reload. Sending them where the trip used
                     to be is the honest end of the action.
                 {% endcomment %}
-                {% trans "Remove from my trips" as trip_remove_label %}
+                {% trans "Leave this trip" as trip_remove_label %}
                 <form
                     hx-post="{{ remove_url }}"
                     hx-target="#trip-save"
