@@ -41,6 +41,6 @@ def feedback_url(context: dict[str, Any]) -> str:
     # The component library renders the nav against a stand-in request
     # with no get_full_path; it gets the bare page, as an email does.
     request = context.get("request")
-    if getattr(request, "get_full_path", None) is None:
+    if request is None or getattr(request, "get_full_path", None) is None:
         return base
     return f"{base}?{urlencode({'from': origin_path(request)})}"

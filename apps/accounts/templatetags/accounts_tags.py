@@ -75,7 +75,7 @@ def sign_in_href(context: Context) -> str:
 
     """
     request = context.get("request")
-    if getattr(request, "get_full_path", None) is None:
+    if request is None or getattr(request, "get_full_path", None) is None:
         # No request in the context — a plain ``Context``, or a caller
         # rendering the partial outside the request cycle.  The nav is
         # included by every page, so a tag that raised here would take down
