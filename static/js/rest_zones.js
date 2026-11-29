@@ -32,6 +32,7 @@
  * so the region under it is not selected as well.
  *
  * Publishes (frozen `window.pwaRestZones`):
+ *   hit(point)   — whether a tap at a screen point would open a zone
  *   tap(point)   — handle a map tap at a screen point; true when taken
  *   show()       — the switch on
  *   hide()       — the switch off
@@ -412,21 +413,43 @@
   }
 
   /**
+   * The zone a tap at a screen point would open, or null. Changes nothing,
+   * so the map's hover pointer can ask it on every frame (SNOW-1585).
+   *
+   * @param {{x: number, y: number}} point
+   * @returns {?Object} The zone's feature.
+   */
+  function zoneAt(point) {
+    const map = getMap();
+    // While a pin is placed the zones are drawn but take no tap: the tap
+    // belongs to the placement.
+    if (!map || !isEnabled() || held() || placing() || !map.getLayer(FILL)) return null;
+    if (map.getZoom() < core.MINZOOM) return null;
+    const zone = core.pickZone(map.queryRenderedFeatures([point.x, point.y], {
+      layers: [FILL, LINE],
+    }));
+    return zone && zone.properties ? zone : null;
+  }
+
+  /**
+   * Whether a tap at a screen point would open a zone.
+   *
+   * @param {{x: number, y: number}} point
+   * @returns {boolean}
+   */
+  function hit(point) {
+    return zoneAt(point) !== null;
+  }
+
+  /**
    * Handle a map tap at a screen point: open the zone under it.
    *
    * @param {{x: number, y: number}} point
    * @returns {boolean} Whether the tap was inside a zone.
    */
   function tap(point) {
-    const map = getMap();
-    // While a pin is placed the zones are drawn but take no tap: the tap
-    // belongs to the placement.
-    if (!map || !isEnabled() || held() || placing() || !map.getLayer(FILL)) return false;
-    if (map.getZoom() < core.MINZOOM) return false;
-    const zone = core.pickZone(map.queryRenderedFeatures([point.x, point.y], {
-      layers: [FILL, LINE],
-    }));
-    if (!zone || !zone.properties) return false;
+    const zone = zoneAt(point);
+    if (!zone) return false;
     openZone(zone.properties);
     return true;
   }
@@ -471,6 +494,7 @@
   bindMap();
 
   window.pwaRestZones = Object.freeze({
+    hit: hit,
     tap: tap,
     show: () => setEnabled(true),
     hide: () => setEnabled(false),

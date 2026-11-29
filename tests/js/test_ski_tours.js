@@ -442,3 +442,49 @@ describe('finding a tour from Conditions (SNOW-1421)', () => {
     expect(window.pwaMapMode.set).not.toHaveBeenCalled();
   });
 });
+
+describe('asking what a tap would open (SNOW-1585)', () => {
+  const TOUR_HIT = {
+    properties: { kind: 'tour', uuid: 'tour-1' },
+    geometry: { type: 'LineString', coordinates: [[0, 0], [20, 20]] },
+  };
+
+  /**
+   * Boot with the tours shown and drawn, and a hit-test answering `hits`.
+   *
+   * @param {Array<Object>} hits What the map's hit-test returns.
+   * @returns {Promise<any>} The map stub.
+   */
+  async function bootShown(hits) {
+    const map = await boot(lands);
+    window.pwaSkiRoutes.show();
+    map.flyTo({ center: [7.3, 46.0], zoom: 11 });
+    await settle();
+    map.queryRenderedFeatures = vi.fn(() => hits);
+    map.project = ([x, y]) => ({ x, y });
+    return map;
+  }
+
+  it('hit says yes over a tour line, and opens nothing', async () => {
+    const map = await bootShown([TOUR_HIT]);
+    expect(map.getLayer('ski-tours-line')).not.toBeNull();
+    const before = window.fetch.mock.calls.length;
+    expect(window.pwaSkiTours.hit({ x: 10, y: 10 })).toBe(true);
+    expect(window.fetch.mock.calls.length).toBe(before);
+    expect(map.queryRenderedFeatures).toHaveBeenCalledWith(
+      [[-10, -10], [30, 30]], { layers: ['ski-tours-line', 'ski-tours-line-down'] },
+    );
+  });
+
+  it('hit and tap agree where there is no tour', async () => {
+    await bootShown([]);
+    expect(window.pwaSkiTours.hit({ x: 10, y: 10 })).toBe(false);
+    expect(window.pwaSkiTours.tap({ x: 10, y: 10 })).toBe(false);
+  });
+
+  it('hit and tap agree over a tour', async () => {
+    await bootShown([TOUR_HIT]);
+    expect(window.pwaSkiTours.hit({ x: 10, y: 10 })).toBe(true);
+    expect(window.pwaSkiTours.tap({ x: 10, y: 10 })).toBe(true);
+  });
+});
