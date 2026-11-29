@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 from django.http import HttpResponse
-from django.test import Client, RequestFactory
+from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 
 from apps.feedback import views
@@ -46,6 +46,20 @@ class TestFeedbackGet:
         assert "(optional)" not in html
         assert 'name="started"' in html
         assert 'data-testid="feedback-reply-to"' not in html
+
+    @override_settings(SITE_ENVIRONMENT="production")
+    def test_is_never_indexed(self, client: Client) -> None:
+        """Even on production the form is noindex (SNOW-1587)."""
+        head = client.get(FEEDBACK).content.decode().split("</head>")[0]
+        assert '<meta name="robots" content="noindex, nofollow">' in head
+
+    @override_settings(SITE_ENVIRONMENT="production")
+    def test_its_links_never_nest_the_page(self, client: Client) -> None:
+        """Feedback and sign-in links on the page name its origin (SNOW-1587)."""
+        html = client.get(FEEDBACK, {"from": "/resorts/saas-fee/"}).content.decode()
+        assert "from=%2Ffeedback%2F" not in html
+        assert "next=/feedback/" not in html
+        assert "next=/resorts/saas-fee/" in html
 
     def test_signed_in_reader_is_not_asked_for_an_email(self, client: Client) -> None:
         """The page names the account's address instead of asking."""

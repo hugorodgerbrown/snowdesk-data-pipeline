@@ -348,6 +348,24 @@ class TestSignInView:
         assert response.status_code == 200
         assert b"email" in response.content.lower()
 
+    @override_settings(SITE_ENVIRONMENT="production")
+    def test_is_never_indexed(self) -> None:
+        """Even on production the sign-in page is noindex (SNOW-1587)."""
+        response = Client().get(reverse("accounts:sign_in"))
+        head = response.content.decode().split("</head>")[0]
+        assert '<meta name="robots" content="noindex, nofollow">' in head
+
+    @override_settings(SITE_ENVIRONMENT="production")
+    def test_its_links_never_nest_the_page(self) -> None:
+        """Sign-in and feedback links on the page name its ``next`` (SNOW-1587)."""
+        response = Client().get(
+            reverse("accounts:sign_in"), {"next": "/resorts/saas-fee/"}
+        )
+        html = response.content.decode()
+        assert "next=/account/sign-in/" not in html
+        assert "from=%2Faccount%2Fsign-in%2F" not in html
+        assert "from=%2Fresorts%2Fsaas-fee%2F" in html
+
     def test_authenticated_get_redirects_to_the_map(self) -> None:
         """Authenticated account hitting sign-in is redirected to manage."""
         account = AccountFactory.create()

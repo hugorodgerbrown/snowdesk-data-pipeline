@@ -79,3 +79,21 @@ class TestSignInHref:
         rendered = TEMPLATE.render(Context({"request": request}))
 
         assert rendered == f"{reverse('accounts:sign_in')}?next=/trips/"
+
+
+class TestSignInHrefNeverNests:
+    """On the sign-in and feedback pages the link names their origin (SNOW-1587)."""
+
+    def test_on_the_sign_in_page(self, rf: RequestFactory) -> None:
+        """The nav's Sign in on /account/sign-in/ keeps the same ``next``."""
+        request = rf.get(reverse("accounts:sign_in"), {"next": "/resorts/saas-fee/"})
+        assert sign_in_href(Context({"request": request})) == (
+            f"{reverse('accounts:sign_in')}?next=/resorts/saas-fee/"
+        )
+
+    def test_on_the_feedback_page(self, rf: RequestFactory) -> None:
+        """Sign in on /feedback/ names the page feedback was reached from."""
+        request = rf.get(reverse("feedback:feedback"), {"from": "/map/?d=1"})
+        assert sign_in_href(Context({"request": request})) == (
+            f"{reverse('accounts:sign_in')}?next=/map/%3Fd%3D1"
+        )

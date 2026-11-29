@@ -37,6 +37,14 @@ signed-out star is rewritten client-side by ``snowdeskSigninCta.bindNext``
 (``static/js/signin_cta.js``).  A new call site needs the same check; the
 question to ask is not "is this file a partial" but "can the signed-out branch
 render in a fragment response".
+
+**On the sign-in and feedback pages the tag does not name the current page**
+(SNOW-1587).  It names the page those pages already carry, through
+``apps.core.http.origin_path``: on ``/account/sign-in/?next=/resorts/x/`` the
+link is ``?next=/resorts/x/`` again, not ``?next=/account/sign-in/?next=…``.
+Naming the current page there nested one URL inside the next, and a scraper
+following the links on 29 November 2026 made about 13,000 requests down that
+endless chain.  ``feedback_url`` does the same for ``?from=``.
 """
 
 from urllib.parse import quote
@@ -45,12 +53,17 @@ from django import template
 from django.template import Context
 from django.urls import reverse
 
+from apps.core.http import origin_path
+
 register = template.Library()
 
 
 @register.simple_tag(takes_context=True)
 def sign_in_href(context: Context) -> str:
     """Return the sign-in URL carrying the current page as ``?next=``.
+
+    On the sign-in and feedback pages, "the current page" is the page they
+    were reached from (``origin_path``), so the URL never nests itself.
 
     Args:
         context: The template context, read for the ``request`` a
@@ -62,8 +75,7 @@ def sign_in_href(context: Context) -> str:
 
     """
     request = context.get("request")
-    path = getattr(request, "get_full_path", None)
-    if path is None:
+    if getattr(request, "get_full_path", None) is None:
         # No request in the context — a plain ``Context``, or a caller
         # rendering the partial outside the request cycle.  The nav is
         # included by every page, so a tag that raised here would take down
@@ -77,4 +89,4 @@ def sign_in_href(context: Context) -> str:
     # keeps their rendered output byte-for-byte identical — this is a
     # refactor for them, and narrowing to ``safe=""`` would silently change
     # every emitted href.
-    return f"{reverse('accounts:sign_in')}?next={quote(path(), safe='/')}"
+    return f"{reverse('accounts:sign_in')}?next={quote(origin_path(request), safe='/')}"

@@ -26,7 +26,8 @@ Context:
 {% block page_meta %}
     {% trans "Feedback · Snowdesk" as page_title %}
     {% trans "Tell Snowdesk what works, what doesn't and what's missing. The people using it steer where it goes." as page_description %}
-    {% include "includes/_page_meta.html" with title=page_title description=page_description %}
+    {# SNOW-1587: a form, not content; never indexed. #}
+    {% include "includes/_page_meta.html" with title=page_title description=page_description noindex=True %}
 {% endblock page_meta %}
 
 {% block content %}

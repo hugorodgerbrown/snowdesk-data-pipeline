@@ -54,6 +54,8 @@ def test_robots_disallows_functional_paths() -> None:
         "Disallow: /account/",
         "Disallow: /subscribe/",
         "Disallow: /api/edit/",
+        # SNOW-1587: a form whose links a crawler followed without end.
+        "Disallow: /feedback/",
         "Disallow: /partials/",
         "Disallow: /s/",
         "Disallow: /csp/",

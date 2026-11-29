@@ -1333,6 +1333,10 @@ def serve_robots(request: HttpRequest) -> HttpResponse:
         # thin crawlers don't fetch it before following the redirect (SNOW-430).
         "Disallow: /subscribe/",
         "Disallow: /api/edit/",
+        # A form, not content, and its links carried the page they were on:
+        # a crawler that ignored this followed them for ~13k requests
+        # (SNOW-1587).
+        "Disallow: /feedback/",
         "Disallow: /partials/",
         "Disallow: /s/",
         "Disallow: /csp/",
