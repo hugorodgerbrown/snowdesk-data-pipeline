@@ -18,7 +18,8 @@
  * ASKED FOR by snowdesk:map-layer-tuning-requested, the "?" menu's "Tune
  * the overlays" (map_help_menu.js). MapSheet.attach empties the sheet on
  * every close, so each open clones #map-layer-tuning-template and fills it
- * from the tuning in use. A slider applies at once and is saved
+ * from the tuning in use; an opacity left as drawn starts at the map's own
+ * level at the zoom in view. A slider applies at once and is saved
  * SAVE_DEBOUNCE_MS after the last move (a close mid-wait saves at once);
  * Reset puts the map back as drawn and forgets the saved tuning.
  */
@@ -43,7 +44,7 @@
   /** @type {Map<string, {base: any, applied: any}>} */
   const memory = new Map();
 
-  /** @returns {Record<string, number|boolean>} The saved tuning, or the defaults. */
+  /** @returns {Record<string, number|boolean|null>} The saved tuning, or the defaults. */
   const load = () => {
     try {
       const raw = window.localStorage.getItem(core.STORAGE_KEY);
@@ -88,6 +89,32 @@
   /** True while apply writes, so its own writes are not taken for the map's. */
   let writing = false;
 
+  /** The gate zooms last handed to the zoom control, as JSON. */
+  let gatesSent = JSON.stringify(core.gateZooms(core.TUNING_DEFAULTS));
+
+  /**
+   * Hand the zoom control's gates the tuned zooms (window.pwaZoomGates.tune,
+   * map.js), so its scale, the region tap and the danger fill's drop-out
+   * under problem terrain move with the layers. Only on a change.
+   */
+  const applyGates = () => {
+    const gates = core.gateZooms(tuning);
+    const sent = JSON.stringify(gates);
+    if (sent === gatesSent || !win.pwaZoomGates || typeof win.pwaZoomGates.tune !== 'function') return;
+    gatesSent = sent;
+    win.pwaZoomGates.tune(gates);
+  };
+
+  /** @returns {Array<{id: string, type: string, minzoom?: number, maxzoom?: number}>} The map's layers. */
+  const layersOf = (/** @type {any} */ map) => {
+    const layers = [];
+    for (const id of map.getLayersOrder()) {
+      const layer = map.getLayer(id);
+      if (layer) layers.push({ id: id, type: layer.type, minzoom: layer.minzoom, maxzoom: layer.maxzoom });
+    }
+    return layers;
+  };
+
   /** Bring the map to the tuning. */
   const apply = () => {
     const map = liveMap();
@@ -96,11 +123,7 @@
     if (!map || typeof map.getLayersOrder !== 'function') return;
     try {
       const order = map.getLayersOrder();
-      const layers = [];
-      for (const id of order) {
-        const layer = map.getLayer(id);
-        if (layer) layers.push({ id: id, type: layer.type, minzoom: layer.minzoom, maxzoom: layer.maxzoom });
-      }
+      const layers = layersOf(map);
       const writes = core.reconcile(
         layers,
         (/** @type {string} */ id, /** @type {string} */ property) => map.getPaintProperty(id, property),
@@ -117,6 +140,7 @@
         writing = false;
       }
       applyFade(map, order);
+      applyGates();
     } catch (err) {
       // A style mid-swap: the next styledata or idle tunes it.
       console.warn('[layer-tuning]', err);
@@ -151,31 +175,67 @@
       if (field.kind === 'switch') continue;
       const el = input(field.name);
       const readout = sheetEl.querySelector(`[data-layer-readout="${field.name}"]`);
+      if (!el || !readout) continue;
+      const bound = readout.hasAttribute('data-layer-up-to') ? '≤' : '≥';
       // i18n-allow: staff-only tuning panel
-      if (el && readout) readout.textContent = field.kind === 'zoom' ? `z${el.value}` : `${el.value} %`;
+      readout.textContent = field.kind === 'zoom' ? `${bound}z${el.value}` : `${el.value} %`;
     }
   };
 
-  /** Set the panel's controls to the tuning in use. */
-  const fill = () => {
+  /**
+   * The level the map draws an opacity left as drawn at, at the zoom in
+   * view; 100 when none of its layers is on the map.
+   *
+   * @param {string} name
+   * @returns {number}
+   */
+  const drawn = (name) => {
+    const map = liveMap();
+    if (!map || typeof map.getLayersOrder !== 'function') return 100;
+    try {
+      const zoom = typeof map.getZoom === 'function' ? map.getZoom() : 0;
+      const level = core.drawnLevel(
+        name,
+        layersOf(map),
+        (/** @type {string} */ id, /** @type {string} */ property) => map.getPaintProperty(id, property),
+        zoom,
+        memory,
+      );
+      return level === null ? 100 : level;
+    } catch (_err) {
+      return 100;
+    }
+  };
+
+  /**
+   * Set the panel's controls to the tuning in use. An opacity left as drawn
+   * shows the map's own level, so a slider starts where the map is.
+   *
+   * @param {boolean} [drawnOnly] Refresh only the opacities left as drawn.
+   */
+  const fill = (drawnOnly = false) => {
     for (const field of core.FIELDS) {
       const el = input(field.name);
       if (!el) continue;
-      if (field.kind === 'switch') el.checked = tuning[field.name] === true;
-      else el.value = String(tuning[field.name]);
+      const value = tuning[field.name];
+      if (field.kind === 'opacity' && value === null) el.value = String(drawn(field.name));
+      else if (drawnOnly) continue;
+      else if (field.kind === 'switch') el.checked = value === true;
+      else el.value = String(value);
     }
     showReadouts();
   };
 
-  /** @returns {Record<string, number|boolean>} The panel's tuning. */
-  const read = () => {
-    /** @type {Record<string, any>} */
-    const values = { ...tuning };
-    for (const field of core.FIELDS) {
-      const el = input(field.name);
-      if (el) values[field.name] = field.kind === 'switch' ? el.checked : Number(el.value);
-    }
-    return core.normaliseTuning(values);
+  /**
+   * The tuning with one control's value read in; the others keep theirs,
+   * so an opacity left as drawn stays as drawn.
+   *
+   * @param {HTMLInputElement} el
+   * @returns {Record<string, number|boolean|null>}
+   */
+  const read = (el) => {
+    const name = el.id.slice(INPUT_ID_PREFIX.length);
+    return core.normaliseTuning({ ...tuning, [name]: el.type === 'checkbox' ? el.checked : Number(el.value) });
   };
 
   /** Back to the map as drawn, and forget the saved tuning. */
@@ -208,7 +268,7 @@
   const onChange = (/** @type {Event} */ event) => {
     const target = event.target;
     if (!(target instanceof HTMLInputElement) || !target.id.startsWith(INPUT_ID_PREFIX)) return;
-    tuning = read();
+    tuning = read(target);
     showReadouts();
     apply();
     clearTimeout(saveTimer);
@@ -245,7 +305,11 @@
       return ownAddLayer(layer, beforeId);
     };
     map.on('styledata', apply);
-    map.on('idle', apply);
+    map.on('idle', () => {
+      apply();
+      // An opacity left as drawn follows the map's own level as the zoom moves.
+      if (sheet.isOpen()) fill(true);
+    });
   }
   apply();
 })();

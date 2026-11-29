@@ -9,9 +9,11 @@
  *
  * What is pinned: nothing runs without data-layer-tuning; a saved tuning is
  * brought to the map at boot and on every idle; the request event opens the
- * panel on the tuning in use; a slider repaints at once and is saved after
- * the debounce; the base map fade is laid under the lowest overlay; the
- * switch smooths the terrain cells; Reset puts the map back as drawn.
+ * panel on the tuning in use, an opacity left as drawn on the map's own
+ * level; a slider repaints at once, leaves the others as drawn and is saved
+ * after the debounce; the base map fade is laid under the lowest overlay; a
+ * zoom gate reaches window.pwaZoomGates.tune; the switch smooths the
+ * terrain cells; Reset puts the map back as drawn.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,11 +29,15 @@ const MARKUP = (tuning) => `
     <div data-map-layer-tuning>
       <output data-layer-readout="basemapFade">0 %</output>
       <input id="map-layer-tuning-basemapFade" type="range" min="0" max="90" step="5" value="0">
-      <output data-layer-readout="problemTerrain">100 %</output>
-      <input id="map-layer-tuning-problemTerrain" type="range" min="0" max="300" step="5" value="100">
+      <output data-layer-readout="problemTerrain">50 %</output>
+      <input id="map-layer-tuning-problemTerrain" type="range" min="0" max="100" step="1" value="50">
+      <output data-layer-readout="regionLines">100 %</output>
+      <input id="map-layer-tuning-regionLines" type="range" min="0" max="100" step="1" value="100">
       <input id="map-layer-tuning-smoothTerrain" type="checkbox" role="switch">
-      <output data-layer-readout="routeEndsFrom">z10</output>
+      <output data-layer-readout="routeEndsFrom">≥z10</output>
       <input id="map-layer-tuning-routeEndsFrom" type="range" min="6" max="16" step="0.5" value="10">
+      <output data-layer-readout="regionSelectUpTo" data-layer-up-to>≤z10</output>
+      <input id="map-layer-tuning-regionSelectUpTo" type="range" min="6" max="16" step="0.5" value="10">
       <button type="button" data-action="layer-tuning-reset">Reset</button>
     </div>
   </template>`;
@@ -73,6 +79,7 @@ function fakeMap() {
       handlers[event] = fn;
     },
     isStyleLoaded: () => true,
+    getZoom: () => 12,
     getLayersOrder: () => layers.map((layer) => layer.id),
     getLayer: (id) => find(id),
     getPaintProperty: (id, property) => find(id).paint[property],
@@ -135,56 +142,75 @@ afterEach(() => {
 
 describe('map_layer_tuning.js', () => {
   it('does nothing without data-layer-tuning', async () => {
-    const map = await boot({ tuning: false, saved: { problemTerrain: 200 } });
+    const map = await boot({ tuning: false, saved: { problemTerrain: 90 } });
     expect(map.handlers.idle).toBeUndefined();
     expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.5);
   });
 
   it('brings a saved tuning to the map at boot, and again when the map moves it', async () => {
-    const map = await boot({ saved: { problemTerrain: 200 } });
-    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(1);
+    const map = await boot({ saved: { problemTerrain: 90 } });
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.9);
     // The Bulletin step repaints the layer; the next idle tunes it again.
     map.setPaintProperty('bulletin-terrain-raster', 'raster-opacity', 0.25);
     map.handlers.idle();
-    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.5);
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.9);
   });
 
   it('re-bases on a map write that lands on the tuned value itself', async () => {
-    const map = await boot({ saved: { problemTerrain: 50 } });
+    const map = await boot({ saved: { problemTerrain: 25 } });
     expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.25);
-    // The Bulletin step moves to 25 %: the map writes 0.25, the tuned value.
+    // The Bulletin step moves to 25 %, the tuned value, and the tuning is
+    // then reset: the map's own 0.25 is what comes back, not the old 0.5.
     map.setPaintProperty('bulletin-terrain-raster', 'raster-opacity', 0.25);
     map.handlers.idle();
-    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.125);
+    document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
+    sheet().querySelector('[data-action="layer-tuning-reset"]').click();
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.25);
   });
 
-  it('opens on the tuning in use', async () => {
-    await boot({ saved: { problemTerrain: 150 } });
+  it('opens on the tuning in use, and an opacity left as drawn on the map\'s level', async () => {
+    await boot({ saved: { problemTerrain: 70 } });
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
     expect(controller.open).toHaveBeenCalled();
-    expect(control('problemTerrain').value).toBe('150');
-    expect(sheet().querySelector('[data-layer-readout="problemTerrain"]').textContent).toBe('150 %');
+    expect(control('problemTerrain').value).toBe('70');
+    expect(sheet().querySelector('[data-layer-readout="problemTerrain"]').textContent).toBe('70 %');
+    expect(control('regionLines').value).toBe('80');
+    expect(sheet().querySelector('[data-layer-readout="regionLines"]').textContent).toBe('80 %');
+  });
+
+  it('leaves the other opacities as drawn when one slider moves', async () => {
+    const map = await boot();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
+    set('problemTerrain', 100);
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(1);
+    // The map draws the outlines fainter: the untouched slider follows it.
+    map.setPaintProperty('regions-line', 'line-opacity', 0.4);
+    map.handlers.idle();
+    expect(paint(map, 'regions-line', 'line-opacity')).toBe(0.4);
+    expect(control('regionLines').value).toBe('40');
   });
 
   it('repaints as a slider moves and saves after the debounce', async () => {
     vi.useFakeTimers();
     const map = await boot();
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
-    set('problemTerrain', 50);
-    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.25);
-    expect(sheet().querySelector('[data-layer-readout="problemTerrain"]').textContent).toBe('50 %');
+    set('problemTerrain', 20);
+    expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.2);
+    expect(sheet().querySelector('[data-layer-readout="problemTerrain"]').textContent).toBe('20 %');
     expect(window.localStorage.getItem(core.STORAGE_KEY)).toBeNull();
     vi.advanceTimersByTime(300);
-    expect(JSON.parse(window.localStorage.getItem(core.STORAGE_KEY)).problemTerrain).toBe(50);
+    const saved = JSON.parse(window.localStorage.getItem(core.STORAGE_KEY));
+    expect(saved.problemTerrain).toBe(20);
+    expect(saved.regionLines).toBeNull();
   });
 
   it('saves at once on a close mid-wait', async () => {
     vi.useFakeTimers();
     await boot();
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
-    set('problemTerrain', 250);
+    set('problemTerrain', 85);
     controller.close();
-    expect(JSON.parse(window.localStorage.getItem(core.STORAGE_KEY)).problemTerrain).toBe(250);
+    expect(JSON.parse(window.localStorage.getItem(core.STORAGE_KEY)).problemTerrain).toBe(85);
   });
 
   it('fades the base map under the lowest overlay, and lifts the fade at 0', async () => {
@@ -204,11 +230,26 @@ describe('map_layer_tuning.js', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
     set('routeEndsFrom', 7.5);
     expect(map.getLayer('routes-endpoints').minzoom).toBe(7.5);
-    expect(sheet().querySelector('[data-layer-readout="routeEndsFrom"]').textContent).toBe('z7.5');
+    expect(sheet().querySelector('[data-layer-readout="routeEndsFrom"]').textContent).toBe('≥z7.5');
     // The map moves it itself, then the tuning goes back to its default.
     map.setLayerZoomRange('routes-endpoints', 12, 24);
     set('routeEndsFrom', 10);
     expect(map.getLayer('routes-endpoints').minzoom).toBe(12);
+  });
+
+  it('moves the zoom control\'s gate, and gives it back at the default', async () => {
+    await boot();
+    window.pwaZoomGates = { tune: vi.fn() };
+    document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
+    set('regionSelectUpTo', 8);
+    expect(sheet().querySelector('[data-layer-readout="regionSelectUpTo"]').textContent).toBe('≤z8');
+    expect(window.pwaZoomGates.tune).toHaveBeenLastCalledWith(expect.objectContaining({ region_select: 8 }));
+    set('regionSelectUpTo', 10);
+    expect(window.pwaZoomGates.tune).toHaveBeenLastCalledWith(expect.objectContaining({ region_select: null }));
+    // A move that leaves every gate where it was sends nothing.
+    set('problemTerrain', 30);
+    expect(window.pwaZoomGates.tune).toHaveBeenCalledTimes(2);
+    delete window.pwaZoomGates;
   });
 
   it('smooths the terrain cells on the switch', async () => {
@@ -221,12 +262,12 @@ describe('map_layer_tuning.js', () => {
   });
 
   it('puts the map back as drawn on Reset, and forgets the saved tuning', async () => {
-    const map = await boot({ saved: { problemTerrain: 200, basemapFade: 30 } });
+    const map = await boot({ saved: { problemTerrain: 90, basemapFade: 30 } });
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
     sheet().querySelector('[data-action="layer-tuning-reset"]').click();
     expect(paint(map, 'bulletin-terrain-raster', 'raster-opacity')).toBe(0.5);
     expect(map.getLayer(core.FADE_LAYER_ID)).toBeUndefined();
     expect(window.localStorage.getItem(core.STORAGE_KEY)).toBeNull();
-    expect(control('problemTerrain').value).toBe('100');
+    expect(control('problemTerrain').value).toBe('50');
   });
 });
