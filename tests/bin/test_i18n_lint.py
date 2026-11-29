@@ -340,7 +340,8 @@ class TestShippedTree:
         documented legitimate use. SNOW-755 added the third: the in-map
         location editor, a sibling of the resort editor already here. The
         fourth is the relief tuning panel on /map/, rendered and loaded only
-        for staff (``relief_tuning``) and calling no endpoint.
+        for staff (``relief_tuning``) and calling no endpoint; the fifth its
+        sibling that tunes the overlays (``layer_tuning``), on the same terms.
         """
         result = _run("--show-allows")
         suppressed = {
@@ -352,6 +353,7 @@ class TestShippedTree:
         assert suppressed == {
             "static/js/map_edit_locations.js",
             "static/js/map_edit_resorts.js",
+            "static/js/map_layer_tuning.js",
             "static/js/map_relief_tuning.js",
             "static/js/push_demo.js",
         }

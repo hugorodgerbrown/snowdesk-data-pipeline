@@ -235,6 +235,12 @@ in addition to the shared map assets.
             <script defer src="{% static 'js/map_relief_tuning.js' %}"></script>
         {% endif %}
     {% endif %}
+    {# A staff reader's panel that tunes the overlays up and down; after  #}
+    {# the bundle, whose map it tunes, and outside its contiguous run.    #}
+    {% if layer_tuning %}
+        <script defer src="{% static 'js/map_layer_tuning_core.js' %}"></script>
+        <script defer src="{% static 'js/map_layer_tuning.js' %}"></script>
+    {% endif %}
     {% if request.GET.layers == 'exploded' %}
         {# Loaded after map.js publishes snowdeskLayerExplainer; omitted from #}
         {# ordinary map visits so the feature has no JS cost until opened.  #}

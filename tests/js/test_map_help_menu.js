@@ -26,6 +26,7 @@ function buildFixture() {
       <button type="button" data-help-menu="help-mode">What is everything?</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
       <button type="button" data-help-menu="relief-tuning">Tune the relief</button>
+      <button type="button" data-help-menu="layer-tuning">Tune the overlays</button>
       <button type="button" data-help-menu="key">Map key</button>
       <a href="#help" data-help-menu="pages">Help pages</a>
      </div>
@@ -178,6 +179,18 @@ describe('the items', () => {
     expect(tune).toHaveBeenCalledTimes(1);
     expect(menu().hidden).toBe(true);
     document.removeEventListener('snowdesk:map-relief-tuning-requested', tune);
+  });
+
+  it('"Tune the overlays" asks for the staff overlay panel', () => {
+    const tune = vi.fn();
+    document.addEventListener('snowdesk:map-layer-tuning-requested', tune);
+    request();
+
+    menu().querySelector('[data-help-menu="layer-tuning"]').click();
+
+    expect(tune).toHaveBeenCalledTimes(1);
+    expect(menu().hidden).toBe(true);
+    document.removeEventListener('snowdesk:map-layer-tuning-requested', tune);
   });
 
   it('the help pages link is recorded and closes the menu', () => {

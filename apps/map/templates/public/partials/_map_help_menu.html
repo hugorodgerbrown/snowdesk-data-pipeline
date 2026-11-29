@@ -29,6 +29,11 @@ run it again:
                                 map_relief_tuning.js), only for a staff
                                 reader in map_beyond_switzerland
                                 (relief_tuning)
+  Tune the overlays             the staff panel that tunes the overlays up
+                                and down for a screenshot
+                                ('snowdesk:map-layer-tuning-requested',
+                                map_layer_tuning.js), only for a staff
+                                reader (layer_tuning)
   Map key                       the (i) card (window.pwaMapLegend.open),
                                 only in the installed phone app, which
                                 hides that roundel (`app-only`)
@@ -160,6 +165,22 @@ first item to show, and the "?" keeps going straight to help mode.
                             <span
                                 class="map-tour-offer-option-sub"
                             >{% trans "Staff only: rock and shadow past the border." %}</span>
+                        </span>
+                    </button>
+                </li>
+            {% endif %}
+            {% if layer_tuning %}
+                <li>
+                    <button type="button" class="map-tour-offer-option" data-help-menu="layer-tuning">
+                        <span
+                            class="map-tour-offer-option-icon"
+                            aria-hidden="true"
+                        >{% include "includes/_icon_layers.html" with size=20 %}</span>
+                        <span class="map-tour-offer-option-text">
+                            <span class="map-tour-offer-option-title">{% trans "Tune the overlays" %}</span>
+                            <span
+                                class="map-tour-offer-option-sub"
+                            >{% trans "Staff only: fade or strengthen each layer for a screenshot." %}</span>
                         </span>
                     </button>
                 </li>

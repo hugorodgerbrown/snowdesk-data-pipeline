@@ -74,6 +74,7 @@ from apps.design_system._component_fixtures import (
     MAP_3D_TEST_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
+    MAP_LAYER_TUNING_PANEL_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
     MAP_SAVED_RAIL_VARIANTS,
@@ -1824,6 +1825,27 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_map_relief_tuning_panel.html",
         variants=MAP_RELIEF_TUNING_PANEL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-layer-tuning-panel",
+        label="Overlay tuning panel",
+        description=(
+            "Tune the overlays (staff only): a form panel on the overlay "
+            "sheet, opened from the map's '?' menu for a staff reader, for "
+            "clean screenshots. Docked on the left on a desktop, sliding up "
+            "on a phone; no detents. Sliders scale each overlay's strength "
+            "in % of the map as drawn (problem and steep terrain, the danger "
+            "fill, region outlines, the route's line, casing, halo and "
+            "width, pins and labels), one fades the base map, and a switch "
+            "smooths the terrain cells. They repaint the map as they move "
+            "and are saved on this device; Reset puts the map back as "
+            "drawn. Filled on /map/ by static/js/map_layer_tuning.js from "
+            "the body's <template>. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_layer_tuning_panel.html",
+        variants=MAP_LAYER_TUNING_PANEL_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -421,3 +421,32 @@ def test_relief_tuning_loads_after_map_beyond_switzerland_for_staff_only(
         "map_relief_tuning.js"
     )
     assert "map_relief_tuning.js" not in rendered[False]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bundles", [False, True])
+def test_layer_tuning_loads_after_the_map_bundle_for_staff_only(
+    bundles: bool, settings: object
+) -> None:
+    """The staff overlay panel's core, then its script, after the bundle whose
+    map they tune; a reader who is not staff gets neither.
+    """
+    settings.JS_BUNDLES = bundles  # type: ignore[attr-defined]
+    pages = {}
+    for staff in (True, False):
+        client = Client()
+        client.force_login(UserFactory.create(is_staff=staff, is_superuser=staff))
+        pages[staff] = client.get(reverse("public:map")).content.decode()
+    staff_scripts = _SCRIPT_SRC_RE.findall(pages[True])
+    assert staff_scripts.count("map_layer_tuning.js") == 1
+    core_at = staff_scripts.index("map_layer_tuning_core.js")
+    assert core_at < staff_scripts.index("map_layer_tuning.js")
+    if bundles:
+        assert pages[True].index("/static/bundles/map.bundle.js") < pages[True].index(
+            "/static/js/map_layer_tuning_core.js"
+        )
+    else:
+        for before in _map_bundle():
+            assert staff_scripts.index(before) < core_at, before
+    for name in ("map_layer_tuning.js", "map_layer_tuning_core.js"):
+        assert name not in _SCRIPT_SRC_RE.findall(pages[False]), name

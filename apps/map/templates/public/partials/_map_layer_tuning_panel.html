@@ -1,0 +1,125 @@
+{% load i18n %}
+{% comment %}
+public/partials/_map_layer_tuning_panel.html — tune the map's overlays up and down (staff only).
+
+For clean screenshots (a flier, a deck): the route stronger, the danger
+terrain quieter, the base map faded back. Each slider is a strength in % of
+the map as drawn (100 % leaves it untouched), except the base map's fade
+(0 % is none) and the "from zoom" sliders, the zoom a mark first shows at;
+one switch smooths the terrain cells, which the map draws
+blocky on purpose. Moving a control repaints the map at once
+(static/js/map_layer_tuning.js, its maths in map_layer_tuning_core.js) and
+keeps the tuning on this device (localStorage), where it holds on every
+visit until Reset. Every other reader always sees the map as drawn. See
+docs/decisions/staff-overlay-tuning-scales-the-map-paint.md.
+
+A FORM PANEL (AGENTS.md design rule 6): includes/_overlay_sheet.html with
+no detents and so no drag-to-close, docked on the left on a desktop
+(``side="left"``) and sliding up on a phone. Opened from the "?" menu's
+"Tune the overlays" (_map_help_menu.html, ``layer_tuning``). MapSheet.attach
+empties the sheet on every close, so the body is a <template> that the
+script clones on every open and fills with the tuning in use; the values
+below are TUNING_DEFAULTS, which the component library shows.
+
+Rendered three ways, by ``part``: the panel (the empty sheet plus the
+template), ``part="body"``, and ``part="slider"`` (one row: ``name``,
+``label``, ``min``, ``max``, ``value``, and ``zoom=True`` for a zoom, which
+steps in halves and reads "z11"). ``static`` renders the body inline
+in a static card for the component library.
+
+Included by public/partials/_map_embed.html behind ``layer_tuning`` (a
+staff reader, apps/map/views.py).
+{% endcomment %}
+{% trans "Tune the overlays" as layer_tuning_title %}
+{% if part == "slider" %}
+    <div>
+        <div class="flex items-baseline justify-between gap-3">
+            <label for="map-layer-tuning-{{ name }}" class="text-sm font-semibold text-text-1">{{ label }}</label>
+            <output
+                for="map-layer-tuning-{{ name }}"
+                class="text-sm tabular-nums text-text-2"
+                data-layer-readout="{{ name }}"
+            >{% if zoom %}z{{ value }}{% else %}{{ value }} %{% endif %}</output>
+        </div>
+        <input
+            id="map-layer-tuning-{{ name }}"
+            class="mt-2 w-full accent-accent"
+            type="range"
+            min="{{ min }}"
+            max="{{ max }}"
+            step="{% if zoom %}0.5{% else %}5{% endif %}"
+            value="{{ value }}"
+        >
+    </div>
+{% elif part == "body" %}
+    <div data-map-layer-tuning class="flex flex-col">
+        {% include "includes/_sheet_header.html" with title=layer_tuning_title close_action="dismiss" title_class="text-lg font-semibold" %}
+        <div class="flex flex-col gap-4 px-2">
+            <p class="text-summary text-text-3">{% trans "100 % is the map as drawn." %}</p>
+            <h3 class="text-label text-text-3">{% trans "Base map" %}</h3>
+            {% trans "Fade the base map" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="basemapFade" label=label min=0 max=90 value=0 %}
+            <h3 class="text-label text-text-3">{% trans "Danger" %}</h3>
+            {% trans "Problem terrain" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="problemTerrain" label=label min=0 max=300 value=100 %}
+            {% trans "Steep terrain" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="steepTerrain" label=label min=0 max=200 value=100 %}
+            {% trans "Danger fill" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="dangerFill" label=label min=0 max=300 value=100 %}
+            {% trans "Region outlines" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="regionLines" label=label min=0 max=200 value=100 %}
+            <div class="flex items-center justify-between gap-3">
+                <label
+                    for="map-layer-tuning-smoothTerrain"
+                    class="text-sm font-semibold text-text-1"
+                >{% trans "Smooth the terrain cells" %}</label>
+                {% include "includes/_switch.html" with id="map-layer-tuning-smoothTerrain" %}
+            </div>
+            <h3 class="text-label text-text-3">{% trans "Routes" %}</h3>
+            {% trans "Route line" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeLine" label=label min=0 max=200 value=100 %}
+            {% trans "Route casing" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeCasing" label=label min=0 max=200 value=100 %}
+            {% trans "Route halo" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeHalo" label=label min=0 max=200 value=100 %}
+            {% trans "Route width" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeWidth" label=label min=50 max=300 value=100 %}
+            <h3 class="text-label text-text-3">{% trans "Pins and labels" %}</h3>
+            {% trans "Pins" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="pins" label=label min=0 max=200 value=100 %}
+            {% trans "Labels" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="labels" label=label min=0 max=200 value=100 %}
+            <h3 class="text-label text-text-3">{% trans "When they appear" %}</h3>
+            <p class="text-summary text-text-3">{% trans "The zoom each first shows from." %}</p>
+            {% trans "Problem and steep terrain" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="terrainFrom" label=label min=11 max=16 value=11 zoom=True %}
+            {% trans "Danger levels" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="dangerLevelsFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% trans "Route numbers" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeNumbersFrom" label=label min=6 max=16 value=11 zoom=True %}
+            {% trans "Route start and finish" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeEndsFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% trans "Resort names" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="resortNamesFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% trans "Favourite names" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="favouriteNamesFrom" label=label min=6 max=16 value=8 zoom=True %}
+            <p class="text-summary text-text-3">{% trans "Staff only. Saved on this device." %}</p>
+            <div>
+                {% trans "Reset" as reset_label %}
+                {% include "includes/_button.html" with label=reset_label button_type="button" variant="secondary" size="compact" data_action="layer-tuning-reset" %}
+            </div>
+        </div>
+    </div>
+{% elif static %}
+    <div
+        class="relative rounded-card border border-border bg-card px-4 pb-8 pt-4 shadow-glass"
+        aria-label="{{ layer_tuning_title }}"
+    >
+        {% include "public/partials/_map_layer_tuning_panel.html" with part="body" %}
+    </div>
+{% else %}
+    {% include "includes/_overlay_sheet.html" with id="map-layer-tuning-sheet" aria_label=layer_tuning_title side="left" %}
+    <template id="map-layer-tuning-template">
+        {% include "public/partials/_map_layer_tuning_panel.html" with part="body" %}
+    </template>
+{% endif %}
