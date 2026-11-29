@@ -600,7 +600,8 @@ Desktop and tablet widths are never asked.
   Download, a framed area's or drop zone's confirm, and "Download here" in
   Manage downloads open the card and start nothing, signed in or not and on
   every tap. The gates are in `map_region_download.js` (`handleClick`,
-  `startRegionDownload`), `map_custom_download.js` (`handleConfirm`,
+  `startRegionDownload`, after its probe so "Sync now" still repairs an
+  `incomplete` or `partial` area), `map_custom_download.js` (`handleConfirm`,
   `restoreArea`, which return `reason: 'app'`) and `map_drop_zone.js`.
   An area the browser already holds can still be refreshed or repaired.
 - **Install moments**, each asked for by its caller through

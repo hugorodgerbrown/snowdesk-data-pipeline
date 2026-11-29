@@ -2784,12 +2784,6 @@
    *   message from that; see `map_downloads_manager.js`.
    */
   async function startRegionDownload(regionId, options) {
-    // SNOW-1589: "Download here" starts a new download on this device, so
-    // in a phone browser it opens the install card instead.
-    if (window.pwaInstall?.downloadsNeedApp()) {
-      window.pwaInstall.offer('download');
-      return { started: false, reason: 'app' };
-    }
     if (NEEDS_SIGNIN) {
       goToSignIn();
       return { started: false, reason: 'signin' };
@@ -2849,6 +2843,18 @@
         // refused, and the sheet's only message was "Try again", which is
         // untrue: trying again fails identically until the run finishes.
         return { started: false, reason: state || 'unknown' };
+      }
+      // SNOW-1589: a NEW download on this device needs the installed app on
+      // a phone, so in a phone browser it opens the install card instead.
+      // Decided after the probe, so an 'incomplete' or 'partial' area the
+      // device already holds is still repaired or refreshed ("Sync now").
+      if (
+        state !== 'incomplete' &&
+        state !== 'partial' &&
+        window.pwaInstall?.downloadsNeedApp()
+      ) {
+        window.pwaInstall.offer('download');
+        return { started: false, reason: 'app' };
       }
       // `handleClick` reads the focus synchronously on entry, and nothing
       // has been awaited since the check above, so it starts THIS region.

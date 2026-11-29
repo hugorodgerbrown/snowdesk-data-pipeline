@@ -455,6 +455,21 @@ describe('in a phone browser (SNOW-1589)', () => {
     expect(outcome).toEqual({ started: false, reason: 'app' });
     expect(install.offer).toHaveBeenCalledWith('download');
   });
+
+  it.each(['partial', 'incomplete'])(
+    '"Sync now" on a %s region still repairs it',
+    async (state) => {
+      const install = stubInstall(true);
+      const btn = await boot({ eligible: true, cached: true });
+
+      await waitFor(() => btn.dataset.downloadState === 'done');
+      btn.dataset.downloadState = state;
+      const outcome = await window.pwaRegionDownload.start(REGION_ID);
+
+      expect(outcome.started).toBe(true);
+      expect(install.offer).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('on desktop or in the installed app (SNOW-1589)', () => {

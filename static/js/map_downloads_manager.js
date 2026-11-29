@@ -3205,6 +3205,8 @@
     if (!result.stopped || result.silent) return '';
     // Already sent to sign in — nobody is looking at this page.
     if (result.stopped === 'signin') return '';
+    // SNOW-1589: a phone browser — the install card is already open.
+    if (result.stopped === 'app') return '';
     // A run that never let go of the lock: the queue gave up waiting.
     if (result.stopped === 'timeout') return 'download-here-busy';
     return _restoreMessage(result.stopped);
