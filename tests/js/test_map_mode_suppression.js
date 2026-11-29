@@ -1,25 +1,25 @@
 /*
- * tests/js/test_map_mode_suppression.js — each map mode's suppression of
- * the other mode's own layers, wired end to end through map.js (SNOW-1394,
- * SNOW-1421).
+ * tests/js/test_map_mode_suppression.js — Conditions off holding the day's
+ * layers, wired end to end through map.js (SNOW-1394, SNOW-1421,
+ * SNOW-1586).
  *
  * tests/js/test_map_mode_core.js covers the rules in isolation and
- * tests/js/test_map_mode.js the toggle. This file boots the real bundle,
+ * tests/js/test_map_mode.js the switch. This file boots the real bundle,
  * with the flag's `data-map-modes-enabled`, and pins what only map.js,
  * ski_tours.js and rest_zones.js can get wrong:
  *
- *   - A TERRAIN BOOT. Opened on ?mode=terrain the bulletin colour is
- *     installed hidden, so the first paint never draws it, while the region
- *     boundaries, which are fixed, are drawn and stay tappable, with their
- *     bare names from z10; the field reports, shared since SNOW-1421, draw;
- *   - A CONDITIONS BOOT (SNOW-1421). On a bare URL, with the stored SAC
- *     tours, summits and rest zones on, ski_tours.js and rest_zones.js
- *     install their layers hidden before any hook is called;
- *   - SUPPRESSION, NEVER PREFERENCE. Releasing and holding again, in either
- *     mode, moves what is drawn and never a stored choice;
- *   - THE BACKSTOP. A control that paints a held overlay ("Find a route"
- *     switching the tours on from Conditions) is held again, and the rest
- *     zones still show while a route is drawn, in either mode.
+ *   - CONDITIONS OFF AT BOOT. Opened on ?mode=terrain the bulletin colour
+ *     and (SNOW-1586) the field observations are installed hidden, so the
+ *     first paint never draws them, while the region boundaries, which are
+ *     fixed, are drawn and stay tappable, with their bare names from z10;
+ *   - CONDITIONS ON AT BOOT (SNOW-1586). On a bare URL, with the stored SAC
+ *     tours, summits and rest zones on, ski_tours.js and rest_zones.js draw
+ *     their layers: the map is always the terrain, so nothing is held;
+ *   - SUPPRESSION, NEVER PREFERENCE. Releasing and holding again moves what
+ *     is drawn and never a stored choice, the observations included,
+ *     through their own setSuppressed hook;
+ *   - THE BACKSTOP. A control that paints a held overlay (the reports
+ *     panel's "Show on the map" while Conditions is off) is held again.
  *
  * Booted as tests/js/test_map_bulletins_layer.js boots it — see its header.
  */
@@ -254,7 +254,7 @@ afterAll(() => {
   delete window.MapSheet;
 });
 
-describe('a map opened on ?mode=terrain', () => {
+describe('a map opened on ?mode=terrain, Conditions off', () => {
   beforeAll(async () => {
     await boot('/map/?d=2026-02-10&mode=terrain', {
       [BULLETINS_KEY]: '0.75',
@@ -283,13 +283,25 @@ describe('a map opened on ?mode=terrain', () => {
     expect(storedChoices()).toEqual(before);
   });
 
-  it('draws the field reports, which both modes share', () => {
+  it('installs the field observations hidden: they are the day\'s (SNOW-1586)', () => {
     expect(mapStub.getLayer('community-reports-point')).not.toBeNull();
-    expect(shown(mapStub, 'community-reports-point')).toBe('visible');
+    expect(shown(mapStub, 'community-reports-point')).toBe('none');
+    expect(window.pwaMapModeState.isSuppressed('community_reports')).toBe(true);
+    // The reader's choice is kept: the menu's tick still reads it.
+    expect(window.pwaCommunityReportsOverlay.isEnabled()).toBe(true);
   });
 
-  it('brings the colour back as the reader had it on release', async () => {
+  it('holds the observations the reports panel switches on, and records the choice', () => {
+    localStorage.setItem(REPORTS_KEY, 'false');
+    window.pwaCommunityReportsOverlay.show();
+
+    expect(localStorage.getItem(REPORTS_KEY)).toBe('true');
+    expect(shown(mapStub, 'community-reports-point')).toBe('none');
+  });
+
+  it('brings the colour and the observations back as the reader had them on release', async () => {
     window.pwaBulletinsLayer.setSuppressed(MAP_MODE, false);
+    window.pwaCommunityReportsOverlay.setSuppressed(MAP_MODE, false);
     await settle();
 
     expect(shown(mapStub, 'regions-fill')).toBe('visible');
@@ -301,16 +313,24 @@ describe('a map opened on ?mode=terrain', () => {
     expect(storedChoices()).toEqual(before);
   });
 
-  it('takes the colour away again, leaves the boundaries and the reports, and writes nothing', () => {
+  it('takes the colour and the observations away again, leaves the boundaries, and writes nothing', () => {
     window.pwaBulletinsLayer.setSuppressed(MAP_MODE, true);
+    window.pwaCommunityReportsOverlay.setSuppressed(MAP_MODE, true);
 
     expect(mapStub.getPaintProperty('regions-fill', 'fill-opacity')).toBe(0);
     expect(shown(mapStub, 'regions-line')).toBe('visible');
-    expect(shown(mapStub, 'community-reports-point')).toBe('visible');
+    expect(shown(mapStub, 'community-reports-point')).toBe('none');
     expect(storedChoices()).toEqual(before);
   });
 
-  it('takes the names and the region tap with Micro regions off in Terrain', () => {
+  it('ignores a reason that is not the mode\'s', () => {
+    window.pwaCommunityReportsOverlay.setSuppressed('resort-edit', false);
+
+    expect(window.pwaMapModeState.isSuppressed('community_reports')).toBe(true);
+    expect(shown(mapStub, 'community-reports-point')).toBe('none');
+  });
+
+  it('takes the names and the region tap with Micro regions off', () => {
     // The picker hides the tier's own layers; map.js hears the flip and
     // re-derives the two it shares with the bulletins.
     document.dispatchEvent(new CustomEvent('snowdesk:overlays-changed', {
@@ -323,7 +343,7 @@ describe('a map opened on ?mode=terrain', () => {
   });
 });
 
-describe('a map opened in Conditions (SNOW-1421)', () => {
+describe('a map opened with Conditions on (SNOW-1586)', () => {
   const SAC = ['ski-tours-line', 'ski-tours-line-down', 'ski-tours-summit', 'ski-tours-summit-label'];
   const REST = ['rest-zones-fill', 'rest-zones-line'];
 
@@ -332,60 +352,44 @@ describe('a map opened in Conditions (SNOW-1421)', () => {
       [TOURS_KEY]: 'true',
       [SUMMITS_KEY]: 'true',
       [REST_KEY]: 'true',
+      [REPORTS_KEY]: 'true',
     });
     await loadTerrainModules();
   });
 
-  it('installs the SAC layers and the rest zones hidden before any hook is called', () => {
+  it('draws the SAC layers and the rest zones as the reader had them', () => {
     for (const id of [...SAC, ...REST]) {
       expect(mapStub.getLayer(id), id).not.toBeNull();
-      expect(shown(mapStub, id), id).toBe('none');
+      expect(shown(mapStub, id), id).toBe('visible');
     }
-    expect(window.pwaMapModeState.isSuppressed('ski_tours')).toBe(true);
-    expect(window.pwaMapModeState.isSuppressed('rest_zones')).toBe(true);
+    expect(window.pwaMapModeState.isSuppressed('ski_tours')).toBe(false);
+    expect(window.pwaMapModeState.isSuppressed('rest_zones')).toBe(false);
     expect(storedChoices()).toEqual(before);
   });
 
-  it('draws them as the reader had them once released, and writes nothing', () => {
+  it('draws the field observations with the day', () => {
+    expect(shown(mapStub, 'community-reports-point')).toBe('visible');
+    expect(window.pwaMapModeState.isSuppressed('community_reports')).toBe(false);
+  });
+
+  it('keeps the terrain layers when Conditions goes off, and writes nothing', () => {
+    // map_mode.js holds only Conditions' own; the terrain layers' hooks are
+    // released, which changes nothing.
+    window.pwaCommunityReportsOverlay.setSuppressed(MAP_MODE, true);
     window.pwaSkiTours.setSuppressed(MAP_MODE, false);
     window.pwaRestZones.setSuppressed(MAP_MODE, false);
 
     for (const id of [...SAC, ...REST]) expect(shown(mapStub, id), id).toBe('visible');
+    expect(shown(mapStub, 'community-reports-point')).toBe('none');
     expect(storedChoices()).toEqual(before);
   });
 
-  it('holds them again, and writes nothing', () => {
-    window.pwaSkiTours.setSuppressed(MAP_MODE, true);
-    window.pwaRestZones.setSuppressed(MAP_MODE, true);
-
-    for (const id of [...SAC, ...REST]) expect(shown(mapStub, id), id).toBe('none');
-    expect(storedChoices()).toEqual(before);
-  });
-
-  it('ignores a reason that is not the mode\'s', () => {
-    window.pwaSkiTours.setSuppressed('resort-edit', false);
-    window.pwaRestZones.setSuppressed('resort-edit', false);
-
-    expect(window.pwaMapModeState.isSuppressed('ski_tours')).toBe(true);
-    for (const id of [...SAC, ...REST]) expect(shown(mapStub, id), id).toBe('none');
-  });
-
-  it('holds the tours "Find a route" switches on, and records the choice', () => {
+  it('draws the tours "Find a route" switches on, and records the choice', () => {
     localStorage.setItem(TOURS_KEY, 'false');
     localStorage.setItem(SUMMITS_KEY, 'false');
     window.pwaSkiRoutes.show();
 
     expect(localStorage.getItem(TOURS_KEY)).toBe('true');
-    for (const id of SAC) expect(shown(mapStub, id), id).toBe('none');
-  });
-
-  it('still shows the rest zones while a route is drawn, and holds them after', () => {
-    document.dispatchEvent(new CustomEvent('snowdesk:route-draw', { detail: { active: true } }));
-    // Another layer's change must not take them away mid-drawing.
-    document.dispatchEvent(new CustomEvent('snowdesk:overlay-visibility-changed'));
-    for (const id of REST) expect(shown(mapStub, id), id).toBe('visible');
-
-    document.dispatchEvent(new CustomEvent('snowdesk:route-draw', { detail: { active: false } }));
-    for (const id of REST) expect(shown(mapStub, id), id).toBe('none');
+    for (const id of SAC) expect(shown(mapStub, id), id).toBe('visible');
   });
 });

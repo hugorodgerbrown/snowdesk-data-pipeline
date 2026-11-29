@@ -1,26 +1,28 @@
 /*
- * static/js/map_mode_core.js — the map's two modes, Conditions and Terrain
- * (SNOW-1394, SNOW-1421).
+ * static/js/map_mode_core.js — the map's Conditions overlay, on or off
+ * (SNOW-1394, SNOW-1421, SNOW-1586).
  *
- * Conditions (code: `dated`) is the map for a day: the bulletins, the
- * problem-terrain sync and the weather. Terrain is the mountains
- * themselves: Steep terrain, SAC's ski tours and summits, and the wildlife
- * rest zones. Each mode holds the other's own layers off the map
- * (SNOW-1421; until then Terrain only took the dated ones away). The rest —
- * the region boundaries, the basemap, the field reports and the
- * reader's own data — is shared, drawn in both as its switch says. Neither
- * mode switches anything on (Hugo, 2 Nov 2026).
+ * The map is always the terrain. Conditions is the day laid over it: the
+ * bulletins, the problem-terrain sync, the weather and the field
+ * observations. Since SNOW-1586 there is one switch for it, not a choice
+ * between two maps: Conditions on is the `dated` mode in code, and
+ * Conditions off is `terrain`. Off holds Conditions' own layers off the
+ * map; everything else (Steep terrain, SAC's ski tours and summits, the
+ * wildlife rest zones, the region boundaries, the basemap and the
+ * reader's own data) is drawn as its switch says whatever Conditions is
+ * set to. Until SNOW-1586 Terrain had layers of its own that Conditions
+ * held (SNOW-1421); `ONLY_IN.terrain` is empty now. Neither setting
+ * switches anything on (Hugo, 2 Nov 2026).
  *
- * The rule this module exists to keep: SUPPRESSION, NEVER PREFERENCE. The
- * mode never rewrites a reader's stored choice. What is drawn is the stored
- * preference AND-ed with "not held by the mode", so coming back to a mode
- * brings each of its layers back exactly as the reader had it, and a
- * choice made in one mode changes that choice alone.
+ * The rule this module exists to keep: SUPPRESSION, NEVER PREFERENCE.
+ * Conditions off never rewrites a reader's stored choice. What is drawn is
+ * the stored preference AND-ed with "not held", so switching Conditions
+ * back on brings each of its layers back exactly as the reader had it.
  *
  * Pure: map.js reads it at boot, before the first paint, so `?mode=terrain`
- * never flashes the Conditions layers (nor a Conditions boot the Terrain
- * ones); static/js/map_mode.js reads it to draw the controls and write the
- * URL. See docs/decisions/the-map-has-a-dated-mode-and-a-terrain-mode.md.
+ * never flashes the Conditions layers; static/js/map_mode.js reads it to
+ * draw the switches and write the URL. See
+ * docs/decisions/the-map-has-a-dated-mode-and-a-terrain-mode.md.
  *
  * Exports (frozen `self.pwaMapModeCore`):
  *
@@ -43,8 +45,8 @@
   'use strict';
 
   /**
-   * The two modes. Dated ("Conditions" on screen) is the default, and what
-   * an unknown value means.
+   * The two settings of the Conditions switch: Dated is Conditions on, the
+   * default and what an unknown value means; Terrain is Conditions off.
    */
   const MODES = Object.freeze({ DATED: 'dated', TERRAIN: 'terrain' });
 
@@ -64,22 +66,27 @@
   const VIEW_3D = '3d';
 
   /**
-   * The layers each mode has to itself — map.js's `overlayState` keys, plus
-   * `l3`, the bulletin grouping outline, which has no row of its own. A key
-   * in one list is held off the map in the other mode; a key in neither is
-   * shared.
+   * The layers each setting has to itself — map.js's `overlayState` keys,
+   * plus `l3`, the bulletin grouping outline, which has no row of its own.
+   * A key in one list is held off the map in the other setting; a key in
+   * neither is drawn as its switch says.
    *
-   * The region tiers (`l1`, `l2`, `l4`) are shared: a region is fixed, and
-   * exists beyond the day's bulletin (Hugo, 4 Nov 2026). `l3`, the bulletin
-   * grouping, changes daily, so it is Conditions'.
+   * Conditions' own are the day: the bulletins, their grouping, the
+   * problem-terrain sync, the weather and (SNOW-1586) the field
+   * observations, so switching Conditions off hides them too. The region
+   * tiers (`l1`, `l2`, `l4`) are not the day's: a region is fixed, and
+   * exists beyond the day's bulletin (Hugo, 4 Nov 2026).
    *
-   * `community_reports` (Field observations) is shared too (Hugo,
-   * 5 Nov 2026): the reports are dated, but what people have seen is worth
-   * as much to someone planning in Terrain.
+   * Terrain (Conditions off) has nothing of its own since SNOW-1586: the
+   * map is always the terrain, so Steep terrain, SAC's tours and summits
+   * and the rest zones draw with Conditions on too. Kept as an empty list
+   * so every function below reads one table.
    */
   const ONLY_IN = Object.freeze({
-    [MODES.DATED]: Object.freeze(['bulletins', 'l3', 'problem_terrain', 'weather']),
-    [MODES.TERRAIN]: Object.freeze(['terrain_filter', 'ski_tours', 'ski_summits', 'rest_zones']),
+    [MODES.DATED]: /** @type {ReadonlyArray<string>} */ (Object.freeze([
+      'bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports',
+    ])),
+    [MODES.TERRAIN]: /** @type {ReadonlyArray<string>} */ (Object.freeze([])),
   });
 
   /**
@@ -197,23 +204,24 @@
    * @typedef {Object} ProblemTerrainInput
    * @property {boolean} available The page carries the layer at all.
    * @property {boolean} problemTerrain The reader's "Sync with map terrain".
-   * @property {boolean} steepTerrain The reader's Steep terrain switch.
+   * @property {boolean} [steepTerrain] The reader's Steep terrain switch,
+   *   which no longer decides anything (SNOW-1586).
    * @property {string} mode
    */
 
   /**
-   * Whether the problem-terrain sync is drawn. Steep terrain takes
-   * precedence over it (SNOW-1377) where both are drawn, which, with the
-   * two in different modes, is only ever off the map_modes flag; Terrain
-   * suppresses the sync. Neither writes the reader's choice.
+   * Whether the problem-terrain sync is drawn: the page has it, the reader
+   * has it on and Conditions is on. Since SNOW-1586 Steep terrain no longer
+   * hides it (SNOW-1377's precedence, which applied only off the map_modes
+   * flag once SNOW-1421 split the two): problem terrain is the day's subset
+   * of steep terrain, drawn above it. `steepTerrain` is still accepted and
+   * read by no rule, so a caller passing it needs no change.
    *
    * @param {ProblemTerrainInput} input
    * @returns {boolean}
    */
   function problemTerrainShown(input) {
-    return !!input.available
-      && effective('problem_terrain', input.problemTerrain, input.mode)
-      && !effective('terrain_filter', input.steepTerrain, input.mode);
+    return !!input.available && effective('problem_terrain', input.problemTerrain, input.mode);
   }
 
   /**

@@ -1,19 +1,22 @@
 /*
- * tests/js/test_map_mode_core.js — the Conditions / Terrain mode's pure
- * rules (SNOW-1394, SNOW-1421).
+ * tests/js/test_map_mode_core.js — the Conditions switch's pure rules
+ * (SNOW-1394, SNOW-1421, SNOW-1586). Conditions on is `dated`, off is
+ * `terrain`.
  *
  * What is pinned:
- *   - the per-mode table: bulletins, their grouping, problem terrain and
- *     weather are Conditions' own; Steep terrain, SAC's tours and summits
- *     and the rest zones are Terrain's; the field reports, the region tiers
- *     and the reader's data are shared. Each mode holds the other's;
+ *   - the table: bulletins, their grouping, problem terrain, weather and
+ *     (SNOW-1586) the field observations are Conditions' own, held while it
+ *     is off; Terrain has nothing of its own, so Steep terrain, SAC's tours
+ *     and summits, the rest zones, the region tiers and the reader's data
+ *     draw as their switches say either way;
  *   - the URL and storage round trip, an unknown value read as Dated, a
  *     link's ?mode= winning over the device's last mode;
  *   - a mode change keeps ?d= and every other parameter, and a date write
  *     keeps ?mode=terrain;
- *   - SUPPRESSION, NEVER PREFERENCE: with every overlay on and off, a trip
- *     into Terrain, a Steep-terrain toggle there and back leaves every
- *     preference as it was, and only what is drawn moved.
+ *   - SUPPRESSION, NEVER PREFERENCE: with every overlay on and off,
+ *     Conditions off, a Steep-terrain toggle there and back on leaves every
+ *     preference as it was, and only what is drawn moved;
+ *   - problem terrain draws with Steep terrain on (SNOW-1586).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,41 +26,39 @@ import '../../static/js/map_mode_core.js';
 const core = window.pwaMapModeCore;
 const { DATED, TERRAIN } = core.MODES;
 
-const DATED_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather'];
-const TERRAIN_ONLY = ['terrain_filter', 'ski_tours', 'ski_summits', 'rest_zones'];
-// The region tiers are fixed (a region exists beyond the day's bulletin),
-// and the field reports matter to a planner too (Hugo, 5 Nov 2026).
-const SHARED = ['l1', 'l2', 'l4', 'community_reports', 'routes', 'favourites', 'downloads'];
+const DATED_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports'];
+// The map is always the terrain (SNOW-1586): these draw as their switches
+// say, Conditions on or off. The region tiers are fixed (a region exists
+// beyond the day's bulletin).
+const SHARED = [
+  'terrain_filter', 'ski_tours', 'ski_summits', 'rest_zones',
+  'l1', 'l2', 'l4', 'routes', 'favourites', 'downloads',
+];
 
 describe('the per-mode table', () => {
-  it('lists each mode\'s own layers', () => {
+  it('lists Conditions\' own layers, and none for Terrain', () => {
     expect([...core.ONLY_IN[DATED]]).toEqual(DATED_ONLY);
-    expect([...core.ONLY_IN[TERRAIN]]).toEqual(TERRAIN_ONLY);
+    expect([...core.ONLY_IN[TERRAIN]]).toEqual([]);
+    expect(Object.isFrozen(core.ONLY_IN[TERRAIN])).toBe(true);
   });
 
-  it.each(DATED_ONLY)('%s is Conditions\' own: held in Terrain, drawn in Conditions', (key) => {
+  it.each(DATED_ONLY)('%s is Conditions\' own: held with it off, drawn with it on', (key) => {
     expect(core.modeOf(key)).toBe(DATED);
     expect(core.isSuppressed(key, TERRAIN)).toBe(true);
     expect(core.isSuppressed(key, DATED)).toBe(false);
   });
 
-  it.each(TERRAIN_ONLY)('%s is Terrain\'s own: held in Conditions, drawn in Terrain', (key) => {
-    expect(core.modeOf(key)).toBe(TERRAIN);
-    expect(core.isSuppressed(key, DATED)).toBe(true);
-    expect(core.isSuppressed(key, TERRAIN)).toBe(false);
-  });
-
-  it.each(SHARED)('%s is shared, and neither mode holds it', (key) => {
+  it.each(SHARED)('%s is the terrain\'s, and Conditions never holds it', (key) => {
     expect(core.modeOf(key)).toBeNull();
     expect(core.isSuppressed(key, DATED)).toBe(false);
     expect(core.isSuppressed(key, TERRAIN)).toBe(false);
   });
 
-  it('holds the other mode\'s own in each', () => {
-    expect([...core.suppressedIn(DATED)]).toEqual(TERRAIN_ONLY);
+  it('holds Conditions\' own while it is off, and nothing while it is on', () => {
+    expect([...core.suppressedIn(DATED)]).toEqual([]);
     expect([...core.suppressedIn(TERRAIN)]).toEqual(DATED_ONLY);
-    // An unknown mode reads as Conditions.
-    expect([...core.suppressedIn('bogus')]).toEqual(TERRAIN_ONLY);
+    // An unknown mode reads as Conditions on.
+    expect([...core.suppressedIn('bogus')]).toEqual([]);
   });
 });
 
@@ -158,29 +159,29 @@ describe('suppression, never preference', () => {
     }
   }
 
-  it.each(COMBINATIONS)('a round trip through Terrain keeps %o', (start) => {
+  it.each(COMBINATIONS)('Conditions off and back on keeps %o', (start) => {
     const prefs = Object.freeze({ ...start });
     const dated = drawn(prefs, DATED);
 
-    // In Conditions: its own as the reader had them, Steep terrain held,
-    // the shared reports as the reader had them.
+    // Conditions on: everything as the reader had it, Steep terrain and
+    // problem terrain both (SNOW-1586).
     expect(dated.weather).toBe(prefs.weather);
-    expect(dated.terrain_filter).toBe(false);
+    expect(dated.terrain_filter).toBe(prefs.terrain_filter);
     expect(dated.community_reports).toBe(prefs.community_reports);
-    // Steep terrain is not drawn here, so it never hides the sync.
     expect(dated.problem_terrain).toBe(prefs.problem_terrain);
 
-    // Into Terrain: Conditions' own off, Steep terrain as the reader had it.
+    // Conditions off: its own held, the observations with them, Steep
+    // terrain as the reader had it.
     const inTerrain = drawn(prefs, TERRAIN);
     expect(inTerrain.weather).toBe(false);
     expect(inTerrain.problem_terrain).toBe(false);
-    expect(inTerrain.community_reports).toBe(prefs.community_reports);
+    expect(inTerrain.community_reports).toBe(false);
     expect(inTerrain.terrain_filter).toBe(prefs.terrain_filter);
 
     // Steep terrain toggled there and back changes Steep terrain alone.
     const toggled = { ...prefs, terrain_filter: !prefs.terrain_filter };
     expect(drawn(toggled, TERRAIN).terrain_filter).toBe(!prefs.terrain_filter);
-    expect(drawn(toggled, DATED)).toEqual(dated);
+    expect(drawn(toggled, DATED)).toEqual({ ...dated, terrain_filter: !prefs.terrain_filter });
     expect(toggled.problem_terrain).toBe(prefs.problem_terrain);
     const back = { ...toggled, terrain_filter: prefs.terrain_filter };
 
@@ -189,15 +190,16 @@ describe('suppression, never preference', () => {
     expect(drawn(back, DATED)).toEqual(dated);
   });
 
-  it('never lets a Steep terrain the mode holds hide the sync (SNOW-1377)', () => {
-    // Steep terrain takes precedence only where it is drawn, and with the
-    // two layers in different modes that is never in Conditions.
+  it('draws the sync with Steep terrain on, and never with Conditions off (SNOW-1586)', () => {
+    // Problem terrain is the day's subset of steep terrain, drawn over it,
+    // so Steep terrain no longer hides it (SNOW-1377's precedence).
     const shown = (steepTerrain, mode) => core.problemTerrainShown({
       available: true, problemTerrain: true, steepTerrain, mode,
     });
     expect(shown(true, DATED)).toBe(true);
     expect(shown(false, DATED)).toBe(true);
     expect(shown(true, TERRAIN)).toBe(false);
+    expect(shown(false, TERRAIN)).toBe(false);
     expect(core.problemTerrainShown({
       available: false, problemTerrain: true, steepTerrain: false, mode: DATED,
     })).toBe(false);

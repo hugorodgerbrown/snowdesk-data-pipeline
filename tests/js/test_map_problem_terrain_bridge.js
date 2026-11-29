@@ -13,9 +13,13 @@
  *     choropleth's edge band shows — WITHOUT the stored switch being
  *     rewritten, so turning Steep terrain off brings both back;
  *   - switching "Sync with map terrain" on turns Steep terrain off — but
- *     not with the map_modes flag (SNOW-1421), where the two are in
- *     different modes: there a Steep terrain Conditions holds hides nothing
- *     and is never written, and the row carries a z11 zoom gate;
+ *     not with the map_modes flag (SNOW-1421), where a Steep terrain
+ *     setting is never written from it, and the row carries a z11 zoom
+ *     gate;
+ *   - with the flag (SNOW-1586) the map is always the terrain: problem
+ *     terrain draws WITH Steep terrain on, and its raster sits above the
+ *     terrain filter's whichever order the two install in, at boot and
+ *     after a style reload;
  *   - a device that left the filter on in the retired "By bulletin" colour
  *     comes back with problem terrain on and the filter off, its own
  *     settings kept, and the carry-over runs once.
@@ -63,6 +67,16 @@ function stubMapLibre() {
   const layouts = new Map();
   const sources = new Map();
   const featureState = new Map();
+  // The draw order, bottom first, as MapLibre keeps it: `beforeId` inserts
+  // under that layer, and moveLayer moves one under another (or to the top).
+  const order = [];
+  const place = (id, beforeId) => {
+    const at = order.indexOf(id);
+    if (at !== -1) order.splice(at, 1);
+    const before = beforeId ? order.indexOf(beforeId) : -1;
+    if (before === -1) order.push(id);
+    else order.splice(before, 0, id);
+  };
   const map = {
     on: (ev, a, b) => { (handlers[ev] ||= []).push(typeof a === 'function' ? a : b); },
     once: (ev, cb) => { (handlers[ev] ||= []).push(cb); },
@@ -84,11 +98,25 @@ function stubMapLibre() {
         sources.set(id, { setData: () => {}, setTiles: () => {} });
       }
     },
-    addLayer: (def) => {
+    addLayer: (def, beforeId) => {
       layers.set(def.id, def);
       layouts.set(def.id, { ...(def.layout || {}) });
+      place(def.id, beforeId);
     },
-    removeLayer: (id) => { layers.delete(id); layouts.delete(id); },
+    removeLayer: (id) => {
+      layers.delete(id);
+      layouts.delete(id);
+      if (order.includes(id)) order.splice(order.indexOf(id), 1);
+    },
+    moveLayer: (id, beforeId) => { if (layers.has(id)) place(id, beforeId); },
+    getLayersOrder: () => [...order],
+    /** Empty the style, as setStyle does, keeping the handlers. */
+    wipeStyle: () => {
+      layers.clear();
+      layouts.clear();
+      sources.clear();
+      order.length = 0;
+    },
     removeSource: (id) => { sources.delete(id); },
     setLayoutProperty: (id, prop, value) => {
       const layout = layouts.get(id) || {};
@@ -355,15 +383,61 @@ describe('Steep terrain takes precedence', () => {
   });
 });
 
-describe('with the map_modes flag, in Conditions (SNOW-1421)', () => {
-  it('paints the slopes over a stored-on Steep terrain the mode holds', async () => {
+describe('with the map_modes flag, Conditions on (SNOW-1421, SNOW-1586)', () => {
+  /** Whether problem terrain draws above Steep terrain. */
+  const slopesOnTop = (map) => {
+    const order = map.getLayersOrder();
+    return order.indexOf(RASTER) > order.indexOf('terrain-filter-raster');
+  };
+
+  it('shows problem terrain with Steep terrain on, both drawn', async () => {
     const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
     expect(window.pwaTerrainFilter.isEnabled()).toBe(true);
-    expect(map.getLayoutProperty('terrain-filter-raster', 'visibility')).toBe('none');
+    expect(map.getLayoutProperty('terrain-filter-raster', 'visibility')).toBe('visible');
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
     expect(row().getAttribute('aria-checked')).toBe('true');
     expect(rasterVisibility(map)).toBe('visible');
     expect(regionPainted(map)).toBe(true);
+  });
+
+  it('keeps problem terrain shown when Steep terrain is switched on, writing nothing', async () => {
+    const map = await boot({}, { modes: true });
+    const writes = watchSwitchWrites();
+    window.pwaTerrainFilter.show();
+    expect(map.getLayoutProperty('terrain-filter-raster', 'visibility')).toBe('visible');
+    expect(rasterVisibility(map)).toBe('visible');
+    expect(row().getAttribute('aria-checked')).toBe('true');
+    expect(writes).toEqual([]);
+  });
+
+  it('draws problem terrain above the terrain filter on install', async () => {
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    expect(slopesOnTop(map)).toBe(true);
+  });
+
+  it('puts problem terrain back above the terrain filter when they install the other way round', async () => {
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    // A style reload before the regions are back: neither layer has its
+    // `beforeId`, so the slopes land first and the filter on top of them.
+    map.wipeStyle();
+    map.addSource('bulletin-terrain');
+    map.addLayer({ id: RASTER, type: 'raster', layout: { visibility: 'visible' } });
+    expect(slopesOnTop(map)).toBe(true);
+    for (const handler of map.handlers.styledata || []) handler();
+    await settle();
+    expect(map.getLayer('terrain-filter-raster')).not.toBeNull();
+    expect(slopesOnTop(map)).toBe(true);
+  });
+
+  it('keeps problem terrain above the terrain filter after a style reinstall', async () => {
+    const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
+    map.wipeStyle();
+    for (const handler of map.handlers['style.load'] || []) handler();
+    for (const handler of map.handlers.styledata || []) handler();
+    await settle();
+    expect(map.getLayer(RASTER)).not.toBeNull();
+    expect(map.getLayer('terrain-filter-raster')).not.toBeNull();
+    expect(slopesOnTop(map)).toBe(true);
   });
 
   it('leaves Steep terrain switched on when "Sync problem terrain" is switched on', async () => {
@@ -375,7 +449,7 @@ describe('with the map_modes flag, in Conditions (SNOW-1421)', () => {
     expect(window.pwaBulletinTerrain.isEnabled()).toBe(true);
   });
 
-  it('draws Steep terrain and hides the slopes once Terrain releases it, writing neither', async () => {
+  it('keeps Steep terrain and hides the slopes with Conditions off, writing neither', async () => {
     const map = await boot({ [FILTER_SWITCH_KEY]: 'true' }, { modes: true });
     window.pwaBulletinTerrain.setSuppressed('map-mode', true);
     window.pwaTerrainFilter.setSuppressed('map-mode', false);

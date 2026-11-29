@@ -178,7 +178,7 @@ describe('the control', () => {
 });
 
 describe('suppression, never preference', () => {
-  it('holds Conditions\' own and releases Terrain\'s, holds first, never showing or hiding one', async () => {
+  it('holds Conditions\' own and releases the rest, holds first, never showing or hiding one', async () => {
     await load();
     document.getElementById('map-mode-terrain').click();
 
@@ -186,25 +186,27 @@ describe('suppression, never preference', () => {
       ['bulletins', 'map-mode', true],
       ['weather', 'map-mode', true],
       ['problem_terrain', 'map-mode', true],
+      ['community_reports', 'map-mode', true],
       ['terrain_filter', 'map-mode', false],
       ['ski_tours', 'map-mode', false],
       ['rest_zones', 'map-mode', false],
     ]);
   });
 
-  it('holds Terrain\'s own and releases Conditions\' on the way back', async () => {
+  it('releases everything on the way back, holding nothing (SNOW-1586)', async () => {
     await load();
     document.getElementById('map-mode-terrain').click();
     calls = [];
     document.getElementById('map-calendar-toggle').click();
 
     expect(calls).toEqual([
-      ['terrain_filter', 'map-mode', true],
-      ['ski_tours', 'map-mode', true],
-      ['rest_zones', 'map-mode', true],
       ['bulletins', 'map-mode', false],
       ['weather', 'map-mode', false],
       ['problem_terrain', 'map-mode', false],
+      ['community_reports', 'map-mode', false],
+      ['terrain_filter', 'map-mode', false],
+      ['ski_tours', 'map-mode', false],
+      ['rest_zones', 'map-mode', false],
     ]);
   });
 
@@ -221,7 +223,7 @@ describe('suppression, never preference', () => {
     document.getElementById('map-mode-terrain').click();
     document.getElementById('map-mode-terrain').click();
 
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
     expect(modeEvents).toEqual(['terrain']);
   });
 });
@@ -290,7 +292,7 @@ describe('the layers menu\'s tabs', () => {
     expect(pressed()).toEqual(['false', 'true']);
     expect(document.getElementById('map-mode-terrain').getAttribute('aria-pressed')).toBe('true');
     expect(location.search).toBe('?d=2026-02-10&panel=routes&mode=terrain');
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
     expect(modeEvents).toEqual(['terrain']);
   });
 

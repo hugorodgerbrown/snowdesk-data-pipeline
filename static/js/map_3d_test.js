@@ -311,15 +311,8 @@
   const switchOnBudgetLayers = () => {
     /** @type {Array<() => void>} */
     const undo = [];
-    // Conditions holds both off the map whatever their switches say
-    // (map_mode_core.ONLY_IN), so the probe runs in Terrain and puts the
-    // reader's mode back after.
-    const modes = win.pwaMapMode;
-    const before = modes ? modes.get() : '';
-    if (modes && !modes.isTerrain()) {
-      modes.set('terrain');
-      undo.push(() => modes.set(before));
-    }
+    // SNOW-1586: both draw with Conditions on or off (the map is always
+    // the terrain), so the probe leaves the Conditions switch alone.
     for (const { bridge } of budgetLayers()) {
       if (!bridge || typeof bridge.isEnabled !== 'function' || bridge.isEnabled()) continue;
       bridge.show();

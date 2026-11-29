@@ -114,6 +114,8 @@
     ['bulletins', () => window.pwaBulletinsLayer],
     ['weather', () => window.pwaWeatherLayer],
     ['problem_terrain', () => window.pwaBulletinTerrain],
+    // SNOW-1586: the field observations are the day's too.
+    ['community_reports', () => window.pwaCommunityReportsOverlay],
     ['terrain_filter', () => window.pwaTerrainFilter],
     ['ski_tours', () => window.pwaSkiTours],
     ['rest_zones', () => window.pwaRestZones],
