@@ -12340,9 +12340,11 @@
         && !!window.pwaRegionSheet?.canReopen?.();
 
       // A region or resort was tapped. Timelapse playback suppresses selection
-      // changes (mirrors the old regions-fill IS_PLAYING guard). Reopening the
-      // selected region's sheet changes no selection, so it still works.
-      if (IS_PLAYING) return reopens ? { kind: 'reopen', target: true } : { kind: 'none', target: false };
+      // changes (mirrors the old regions-fill IS_PLAYING guard), and since
+      // SNOW-1585 the selected region's sheet does not reopen either (Hugo,
+      // 29 Nov 2026): during playback no region answers a click, so none
+      // shows the pointer.
+      if (IS_PLAYING) return { kind: 'none', target: false };
 
       // SNOW-499: a resort pin opens the resort rather than proxying to the
       // parent region's selection (former SNOW-78 behaviour). Since

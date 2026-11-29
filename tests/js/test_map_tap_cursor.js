@@ -446,13 +446,16 @@ describe('during timelapse playback', () => {
     expect(cursor()).toBe('pointer');
   });
 
-  it('the selected region with its sheet closed keeps it, as a click reopens it', () => {
+  it('the selected region with its sheet closed gets none, and a click reopens nothing', () => {
+    // Hugo, 29 Nov 2026: during playback no region answers a click.
     hitFeatures = [regionHit];
     click();
     playing(true);
     window.pwaRegionSheet.canReopen = vi.fn(() => true);
     hover();
-    expect(cursor()).toBe('pointer');
+    expect(cursor()).toBe('');
+    click();
+    expect(window.pwaRegionSheet.reopen).not.toHaveBeenCalled();
   });
 });
 

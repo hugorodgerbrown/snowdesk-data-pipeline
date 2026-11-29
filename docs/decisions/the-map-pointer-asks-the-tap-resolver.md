@@ -37,5 +37,8 @@ click's own question makes disagreement impossible.
 - The hover only clears a pointer it set itself, so a staff editor's layer
   cursor (`map_edit_resorts.js`) survives, and it stands down entirely while
   a route is drawn.
+- During timelapse playback no region answers a click, not even the
+  selected one with its sheet closed (Hugo, 29 Nov 2026), so none shows the
+  pointer; markers still do.
 - Other maps (the GPX explorer, the trip meeting-point picker) have their own
   click handling and are not covered.
