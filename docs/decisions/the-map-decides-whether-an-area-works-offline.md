@@ -56,7 +56,10 @@ places are not the map. They are "the rest".
   retry can mend: no connection, a server error (5xx or throttled), or a
   run the device stopped part way (`retryableFrom`, over SNOW-1582's
   `failureKind`). A 403, 404 or 410 is never retried, and full storage
-  keeps its own message.
+  keeps its own message. Each url that failed that way is kept on the
+  record (`gone`); the background sync never fetches one, and counts it
+  still missing. The reader's own Sync now and Refresh fetch everything,
+  and a url they fetch leaves `gone`.
 - **Legacy records.** A record written before this ticket reads through
   `recordOutcome`: a missing render dependency or missing tiles is
   `unusable`; `contentIncomplete`, missing terrain or a missing Swiss map is

@@ -1698,6 +1698,35 @@ describe('the background sync mends amber and red areas (SNOW-1583)', () => {
     expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
   });
 
+  it('never fetches what failed for good, and a Sync now still does (SNOW-1583 review)', async () => {
+    // One bulletin 404'd for good; the weather 503'd, so a retry can help.
+    const gone = absolute(BULLETIN_URL);
+    await seedArea({
+      ...RED(),
+      outcome: 'usable',
+      parts: { map: { ok: 4, failed: 0 }, bulletin: { ok: 0, failed: 1 }, weather: { ok: 0, failed: 1 } },
+      gone: [gone],
+    });
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([AREA_ID]);
+
+    const fetched = window.pwaWarmCache.mock.calls.flatMap((call) => call[0]).map(absolute);
+    expect(fetched).not.toContain(gone);
+    let record = await storedArea();
+    // Still missing, and no longer one a retry mends: it is not due again.
+    expect(record.parts.bulletin.failed).toBe(1);
+    expect(record.retryable).toBe(false);
+    expect(record.gone).toEqual([gone]);
+
+    // The reader's own Sync now fetches everything, and it landed.
+    window.pwaWarmCache.mockClear();
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    expect(window.pwaWarmCache.mock.calls.flatMap((call) => call[0]).map(absolute)).toContain(gone);
+    record = await storedArea();
+    expect(record.gone).toBeUndefined();
+    expect(record.parts.bulletin.failed).toBe(0);
+  });
+
   it('keeps the hourly back-off', async () => {
     await seedArea(RED());
     const worker = window.pwaWarmCache.getMockImplementation();

@@ -2466,6 +2466,7 @@
           basemaps,
           parts,
           retryable,
+          gone,
         },
       ) => {
         // "done" (the green offline circle) requires every part to have
@@ -2495,7 +2496,7 @@
         // switch into a forced offline mode aborts an in-flight run — and
         // it is read first: the user asking a run to stop is neither a
         // success nor a failure.
-        const run = { parts: parts || {}, retryable: !!retryable };
+        const run = { parts: parts || {}, retryable: !!retryable, gone: gone || [], goneReplaces: true };
         const outcome = runCore.areaOutcome(run.parts);
         const ok = !cancelled && outcome !== 'unusable';
         // SNOW-924/932: whether the CONTENT half landed in full, which

@@ -613,7 +613,7 @@
    * in place of the orphaned pinned bucket it used to leave.
    *
    * @param {Object} record The record the caller built.
-   * @param {{parts?: Object, retryable?: boolean}|null|undefined} run
+   * @param {{parts?: Object, retryable?: boolean, gone?: string[]}|null|undefined} run
    * @returns {Object}
    */
   function withRun(record, run) {
@@ -626,6 +626,45 @@
       retryable: outcome !== 'complete' && !!(run && run.retryable),
     });
     delete out.lastRun;
+    var gone = goneOf(run);
+    if (gone.length > 0) out.gone = gone;
+    else delete out.gone;
+    return out;
+  }
+
+  /** SNOW-1583 review: how many urls a record keeps in `gone`. */
+  var GONE_CAP = 200;
+
+  /**
+   * SNOW-1583 review: the urls a run says failed for good (403, 404,
+   * 410), which a background sync leaves alone. Strings only, capped.
+   *
+   * @param {any} run A run, or a record.
+   * @returns {string[]}
+   */
+  function goneOf(run) {
+    return absoluteUrls(run && run.gone).slice(0, GONE_CAP);
+  }
+
+  /**
+   * SNOW-1583 review: urls made absolute against the page, once each, so
+   * a worker's failure and a plan's url compare alike.
+   *
+   * @param {any} list
+   * @returns {string[]}
+   */
+  function absoluteUrls(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (url) {
+      if (typeof url !== 'string' || !url) return;
+      var href = url;
+      try {
+        href = new URL(url, self.location.origin).href;
+      } catch (_e) {
+        // Kept as given.
+      }
+      if (out.indexOf(href) === -1) out.push(href);
+    });
     return out;
   }
 
@@ -644,7 +683,8 @@
    * failed run's outcome and parts: the copy the user had still draws.
    *
    * @param {Object} prior The stored record.
-   * @param {{parts?: Object, retryable?: boolean}} run
+   * @param {{parts?: Object, retryable?: boolean, gone?: string[], goneReplaces?: boolean,
+   *   tried?: string[]}} run
    * @param {{replaced?: boolean, at?: string}} [options]
    * @returns {Object}
    */
@@ -675,6 +715,20 @@
         outcome !== 'complete' && (!!(run && run.retryable) || (!!prior.retryable && untouchedFailed)),
     });
     delete out.lastRun;
+    // SNOW-1583 review: what failed for good. A download says it afresh
+    // (`goneReplaces`); a sync or refresh keeps the record's list but for
+    // the urls it tried again (`tried`), and adds its own. A background
+    // sync never tries them, so they stay.
+    var tried = absoluteUrls(run && run.tried);
+    var kept =
+      run && run.goneReplaces
+        ? []
+        : goneOf(prior).filter(function (url) {
+            return tried.indexOf(url) === -1;
+          });
+    var gone = goneOf({ gone: kept.concat(goneOf(run)) });
+    if (gone.length > 0) out.gone = gone;
+    else delete out.gone;
     return out;
   }
 

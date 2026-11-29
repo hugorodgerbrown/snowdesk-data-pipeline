@@ -146,11 +146,15 @@
    * @param {Object|null} result The worker's reply.
    * @param {string} [fallback] The part an unnamed failure counts to when
    *   the warm posted no map url; the first entry's part by default.
-   * @returns {{parts: Object<string, {ok: number, failed: number}>, kinds: string[]}}
+   * SNOW-1583 review: `gone` lists each named failure a retry cannot
+   * mend (403, 404, 410), which a background sync then leaves alone.
+   *
+   * @returns {{parts: Object<string, {ok: number, failed: number}>, kinds: string[], gone: string[]}}
    */
   function countParts(entries, landed, result, fallback) {
     const parts = {};
     const kinds = [];
+    const gone = [];
     const partByUrl = new Map();
     entries.forEach((entry) => {
       if (!parts[entry.part]) parts[entry.part] = { ok: 0, failed: 0 };
@@ -164,7 +168,9 @@
       failures.forEach((failure) => {
         const part = partByUrl.get(String(failure && failure.url)) || 'map';
         failedBy[part] = (failedBy[part] || 0) + 1;
-        kinds.push(kindOf(failure));
+        const kind = kindOf(failure);
+        kinds.push(kind);
+        if (kind === 'not-found' && failure && failure.url) gone.push(String(failure.url));
       });
       const unnamed = Math.max(0, (Number(result.failed) || 0) - failures.length);
       if (unnamed > 0) {
@@ -181,7 +187,7 @@
         const failed = Math.min(failedBy[part] || 0, planned[part] || failedBy[part] || 0);
         parts[part] = { ok: Math.max(0, (planned[part] || 0) - failed), failed: failed };
       });
-      return { parts, kinds };
+      return { parts, kinds, gone };
     }
     let stopped = 0;
     entries.forEach((entry, index) => {
@@ -192,7 +198,7 @@
       }
     });
     if (stopped > 0) kinds.push('stopped');
-    return { parts, kinds };
+    return { parts, kinds, gone };
   }
 
   /**
@@ -736,6 +742,8 @@
         // reads them through `core.areaOutcome`.
         parts: counted.parts,
         retryable: counted.retryable,
+        // SNOW-1583 review: the urls that failed for good (`countParts`).
+        gone: counted.gone || [],
         progressFill,
         tileSources,
         basemapKey,
@@ -813,7 +821,7 @@
         core && typeof core.retryableFrom === 'function'
           ? core.retryableFrom(kinds)
           : kinds.some((kind) => kind === 'connection' || kind === 'server' || kind === 'stopped');
-      return settle(result, { parts: counted.parts, retryable: retryable });
+      return settle(result, { parts: counted.parts, retryable: retryable, gone: counted.gone });
     };
 
     log.open(areaId, 'warm');
@@ -1061,7 +1069,7 @@
         core && typeof core.retryableFrom === 'function'
           ? core.retryableFrom(counted.kinds)
           : counted.kinds.length > 0;
-      return finish(result, { core, parts: counted.parts, retryable: retryable });
+      return finish(result, { core, parts: counted.parts, retryable: retryable, gone: counted.gone });
     };
     if (warming) {
       warming

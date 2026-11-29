@@ -5114,15 +5114,19 @@ async function runBackgroundSync() {
         attempted.push(areaId);
         if (typeof autosync.retryDue === 'function' && autosync.retryDue(byId.get(areaId))) {
           try {
-            await syncArea(areaId, (name, counts) =>
-              window.pwaDownloadsManager?.progress?.(areaId, name, counts),
+            // SNOW-1583 review: `auto`, so what failed for good is skipped.
+            await syncArea(
+              areaId,
+              (name, counts) => window.pwaDownloadsManager?.progress?.(areaId, name, counts),
+              null,
+              { auto: true },
             );
           } finally {
             // SNOW-1583 review: the run has ended; its row's stage goes.
             window.pwaDownloadsManager?.progress?.(areaId, null);
           }
         } else {
-          await refreshAreaContent(areaId);
+          await refreshAreaContent(areaId, undefined, { auto: true });
         }
       }
     } finally {
@@ -5337,7 +5341,7 @@ async function downloadVerified(areaId, record, content) {
  *
  * @param {string} areaId
  * @param {string} regionId `''` for a custom area — see `_areaRecordById`.
- * @param {{parts?: Object, retryable?: boolean}} run
+ * @param {{parts?: Object, retryable?: boolean, gone?: string[], goneReplaces?: boolean}} run
  * @param {{replaced?: boolean}} [options]
  * @returns {Promise<void>} Best-effort, like the other stamps.
  */
@@ -5373,6 +5377,17 @@ function _withPlanCounts(parts, content) {
   add(parts);
   add(content && content.counts);
   return out;
+}
+
+/**
+ * SNOW-1583 review: two sets of part counts added together.
+ *
+ * @param {Object} a
+ * @param {Object} b
+ * @returns {Object<string, {ok: number, failed: number}>}
+ */
+function _sumParts(a, b) {
+  return _withPlanCounts(a, { counts: b });
 }
 
 /**
@@ -5466,6 +5481,9 @@ async function _rewriteAreaRecord(areaId, regionId, stamp) {
  * to make room, which is an absurd price for a day-old bulletin.
  *
  * @param {string} areaId The pinned bucket id, from the sheet's row.
+ * @param {function(string, {done: number, total: number}=): void} [onStage]
+ * @param {{auto?: boolean}} [options] `auto` for the background sync,
+ *   which leaves alone the urls a run found gone for good.
  * @returns {Promise<boolean>} Whether the content half landed in full —
  *   `repair`'s own contract, which the sheet reads to decide between a
  *   silent re-render and a toast. False for an area with no record, and
@@ -5475,14 +5493,51 @@ async function _rewriteAreaRecord(areaId, regionId, stamp) {
  *   no urls at all — see the empty-plan branch below for why that is a
  *   completion rather than a failure.
  */
-async function refreshAreaContent(areaId, onStage) {
-  const answer = await _refreshAreaContent(areaId, onStage, null);
+async function refreshAreaContent(areaId, onStage, options) {
+  // SNOW-1583 review: the background sync leaves alone what failed for
+  // good (`_goneSkip`); the reader's own Refresh fetches everything.
+  const skip = options && options.auto ? _goneSkip((await _areaRecordById(areaId))?.record) : null;
+  const answer = await _refreshAreaContent(areaId, onStage, null, skip);
   // SNOW-1583: and the content's parts laid over the record, as a sync's.
   const found = Object.keys(answer.parts).length > 0 ? await _areaRecordById(areaId) : null;
   if (found) {
-    await _stampAreaRun(areaId, found.regionId, { parts: answer.parts, retryable: answer.retryable });
+    await _stampAreaRun(areaId, found.regionId, {
+      parts: answer.parts,
+      retryable: answer.retryable,
+      gone: answer.gone,
+      tried: answer.tried,
+    });
   }
   return answer.ok;
+}
+
+/**
+ * SNOW-1583 review: the urls a background sync must not fetch — those an
+ * earlier run found gone for good (403, 404, 410), as the record keeps
+ * them (`gone`, absolute). Null when there are none.
+ *
+ * @param {Object|null|undefined} record
+ * @returns {Set<string>|null}
+ */
+function _goneSkip(record) {
+  const gone = record && Array.isArray(record.gone) ? record.gone : [];
+  return gone.length > 0 ? new Set(gone.map(String)) : null;
+}
+
+/**
+ * SNOW-1583 review: whether `skip` holds `url`, compared absolute.
+ *
+ * @param {Set<string>|null} skip
+ * @param {string} url
+ * @returns {boolean}
+ */
+function _skipped(skip, url) {
+  if (!skip) return false;
+  try {
+    return skip.has(new URL(url, window.location.origin).href);
+  } catch (_e) {
+    return skip.has(url);
+  }
 }
 
 /**
@@ -5495,14 +5550,22 @@ async function refreshAreaContent(areaId, onStage) {
  * @param {string} areaId
  * @param {function(string, {done: number, total: number}=): void} [onStage]
  * @param {AbortSignal|null} [signal]
+ * @param {Set<string>|null} [skip] SNOW-1583 review: urls not to fetch,
+ *   which count failed to their part, as a retry cannot mend them.
  * SNOW-1583: `parts` is the content counted part by part, the plan's own
- * counts included, and `retryable` whether a retry can mend what failed.
+ * counts included, and `retryable` whether a retry can mend what failed;
+ * `gone` and `tried` what failed for good and what was fetched.
  *
  * @returns {Promise<{ok: boolean, reason: ''|'plan'|'network'|'interrupted',
- *   done: number, total: number, parts: Object, retryable: boolean}>}
+ *   done: number, total: number, parts: Object, retryable: boolean,
+ *   gone: string[], tried: string[]}>}
  */
-async function _refreshAreaContent(areaId, onStage, signal) {
+async function _refreshAreaContent(areaId, onStage, signal, skip) {
   const tell = typeof onStage === 'function' ? onStage : () => {};
+  /** @type {string[]} */
+  let gone = [];
+  /** @type {string[]} */
+  let tried = [];
   /**
    * @param {boolean} ok
    * @param {''|'plan'|'network'|'interrupted'} [reason]
@@ -5521,6 +5584,8 @@ async function _refreshAreaContent(areaId, onStage, signal) {
     total: total || 0,
     parts: parts,
     retryable: retryable,
+    gone: gone,
+    tried: tried,
   });
   const found = await _areaRecordById(areaId);
   if (!found) return answer(false);
@@ -5575,6 +5640,23 @@ async function _refreshAreaContent(areaId, onStage, signal) {
   // SNOW-1416: only what changed — see `_contentDeltaFor`.
   const delta = await _contentDeltaFor(found.record, content);
   if (stopped()) return answer(false, 'interrupted');
+  // SNOW-1583 review: and never what failed for good, on a background
+  // sync. Each skipped url is still missing: it counts failed to its part.
+  const skippedUrls = delta.urls.filter((url) => _skipped(skip || null, url));
+  /** @type {Object<string, {ok: number, failed: number}>} */
+  const skippedParts = {};
+  skippedUrls.forEach((url) => {
+    const part = partByUrl.get(url) || 'bulletin';
+    skippedParts[part] = { ok: 0, failed: ((skippedParts[part] && skippedParts[part].failed) || 0) + 1 };
+  });
+  if (skippedUrls.length > 0) {
+    delta.urls = delta.urls.filter((url) => !_skipped(skip || null, url));
+    parts = _withPlanCounts(Object.assign({}, planParts, skippedParts), content);
+  }
+  if (delta.urls.length === 0 && skippedUrls.length > 0) {
+    await _stampAreaContent(areaId, found.regionId, false, content.items, delta.keepsContentAt);
+    return answer(false, 'network');
+  }
   if (delta.urls.length === 0) {
     const autosync = self.pwaOfflineAutosyncCore;
     // A fresh, whole area: nothing to fetch, and its `contentAt` must not
@@ -5604,9 +5686,11 @@ async function _refreshAreaContent(areaId, onStage, signal) {
       onProgress: (done, total) => tell(contentStageAt(delta.stageFrom, done), { done: done, total: total }),
     },
   );
-  parts = _withPlanCounts(Object.assign({}, planParts, fetched.parts), content);
+  parts = _withPlanCounts(_sumParts(Object.assign({}, planParts, fetched.parts), skippedParts), content);
   retryable = retryable || fetched.retryable;
-  const ok = fetched.ok && !content.short;
+  gone = fetched.gone;
+  tried = fetched.tried;
+  const ok = fetched.ok && !content.short && skippedUrls.length === 0;
   // A stopped fetch is not a short one: nothing is stamped, so the area
   // keeps the content answer it had, and the next sync fetches the rest.
   if (fetched.cancelled) return answer(false, 'interrupted', fetched.done, fetched.total);
@@ -5941,7 +6025,7 @@ async function _storageFreeMb() {
  * @param {{signal?: AbortSignal|null, onProgress?: function(number, number): void,
  *   part?: string}} [options]
  * @returns {Promise<{ok: boolean, cancelled: boolean, done: number, total: number, bytes: number,
- *   parts: Object, retryable: boolean}>}
+ *   parts: Object, retryable: boolean, gone: string[], tried: string[]}>}
  */
 function _repairInto(areaId, urls, options) {
   const opts = options || {};
@@ -5957,6 +6041,8 @@ function _repairInto(areaId, urls, options) {
       bytes: 0,
       parts: {},
       retryable: true,
+      gone: [],
+      tried: [],
     });
   }
   return new Promise((resolve) => {
@@ -6004,6 +6090,9 @@ function _repairInto(areaId, urls, options) {
           ok: !!(result && !result.cancelled && runCore && runCore.fetchLanded(extras.parts)),
           parts: (extras && extras.parts) || {},
           retryable: !!(extras && extras.retryable),
+          // SNOW-1583 review: what failed for good, and what was tried.
+          gone: (extras && Array.isArray(extras.gone) && extras.gone) || [],
+          tried: urls.map((entry) => (typeof entry === 'string' ? entry : entry.url)),
           cancelled: !!answer.cancelled,
           done: Number.isFinite(answer.ok) ? Number(answer.ok) : done,
           total: total,
@@ -6273,6 +6362,9 @@ function _syncStep(step, answer) {
  * @param {string} areaId The pinned bucket id.
  * @param {function(string, {done: number, total: number}=): void} [onStage]
  * @param {AbortSignal|null} [signal]
+ * @param {{auto?: boolean}} [options] SNOW-1583 review: `auto` for the
+ *   background sync, which leaves alone the urls a run found gone for good
+ *   (403, 404, 410); the reader's own Sync now fetches everything.
  * @returns {Promise<{tiles: 'ok'|'failed'|'none'|'unknown'|'absent'|'incomplete',
  *   tilesHeld?: boolean|null, content: boolean, steps?: SyncStep[],
  *   cancelled?: boolean}>} `tiles` is `'incomplete'`
@@ -6290,7 +6382,7 @@ function _syncStep(step, answer) {
  *   id nothing on this device carries. `steps` lists what did not finish,
  *   failed steps only; `cancelled` is set when `signal` stopped the sync.
  */
-async function syncArea(areaId, onStage, signal) {
+async function syncArea(areaId, onStage, signal, options) {
   // SNOW-1582: one press, one log entry. The repairs a sync makes join it
   // (`repairPinnedDownload`), and its end says what the sync came to.
   // An id nothing on this device records is answered without a log: there
@@ -6299,7 +6391,7 @@ async function syncArea(areaId, onStage, signal) {
   const ownsLog = !!runLog && runLog.begin(areaId, 'sync');
   let result = null;
   try {
-    result = await _syncArea(areaId, onStage, signal);
+    result = await _syncArea(areaId, onStage, signal, options);
     return result;
   } finally {
     if (runLog && ownsLog) {
@@ -6351,10 +6443,12 @@ function _syncSummary(result) {
  * @param {string} areaId
  * @param {function(string, {done: number, total: number}=): void} [onStage]
  * @param {AbortSignal|null} [signal]
+ * @param {{auto?: boolean}} [options]
  * @returns {Promise<Object>}
  */
-async function _syncArea(areaId, onStage, signal) {
+async function _syncArea(areaId, onStage, signal, options) {
   const tell = typeof onStage === 'function' ? onStage : () => {};
+  const auto = !!(options && options.auto);
   const stopped = () => !!(signal && signal.aborted);
   let found = await _areaRecordById(areaId);
   if (!found) return { tiles: 'none', content: false };
@@ -6403,6 +6497,17 @@ async function _syncArea(areaId, onStage, signal) {
   /** @type {Object<string, {ok: number, failed: number}>} */
   const runParts = {};
   let runRetryable = false;
+  // SNOW-1583 review: what this sync fetched and what failed for good,
+  // for the record's `gone`; and on a background sync, what it skips.
+  /** @type {string[]} */
+  const runTried = [];
+  /** @type {string[]} */
+  const runGone = [];
+  const learn = (/** @type {{tried?: string[], gone?: string[]}} */ fetched) => {
+    runTried.push(...(fetched.tried || []));
+    runGone.push(...(fetched.gone || []));
+  };
+  const skip = auto ? _goneSkip(found.record) : null;
   const count = (/** @type {Object} */ parts, /** @type {boolean} */ retryable) => {
     Object.keys(parts || {}).forEach((part) => {
       const entry = runParts[part] || { ok: 0, failed: 0 };
@@ -6412,7 +6517,8 @@ async function _syncArea(areaId, onStage, signal) {
     });
     runRetryable = runRetryable || !!retryable;
   };
-  const stampRun = () => _stampAreaRun(areaId, found.regionId, { parts: runParts, retryable: runRetryable });
+  const stampRun = () =>
+    _stampAreaRun(areaId, found.regionId, { parts: runParts, retryable: runRetryable, tried: runTried, gone: runGone });
 
   tell('map', { done: 0, total: 0 });
   const mapProgress = (done, total) => tell('map', { done: done, total: total });
@@ -6462,15 +6568,22 @@ async function _syncArea(areaId, onStage, signal) {
     if (partOf.holdsSwiss) count({ swiss: { ok: 0, failed: 0 } }, false);
   }
   if (missing !== null && found.record.terrain) count({ terrain: { ok: 0, failed: 0 } }, false);
-  if (missing && missing.length > 0) {
+  // SNOW-1583 review: a background sync leaves alone what failed for
+  // good; each such url is still missing, a failure no retry mends.
+  const goneMissing = (missing || []).filter((url) => _skipped(skip, url));
+  goneMissing.forEach((url) => count({ [partOf(url)]: { ok: 0, failed: 1 } }, false));
+  if (goneMissing.length > 0) tiles = 'failed';
+  const toRepair = (missing || []).filter((url) => !_skipped(skip, url));
+  if (toRepair.length > 0) {
     // The documents the area draws with, on the map stage's counts, each
     // to its part: terrain tiles to the terrain, the Swiss map's to it.
     const repaired = await _repairInto(
       areaId,
-      missing.map((url) => ({ url: url, part: partOf(url) })),
+      toRepair.map((url) => ({ url: url, part: partOf(url) })),
       { signal: signal, onProgress: mapProgress },
     );
     count(repaired.parts, repaired.retryable);
+    learn(repaired);
     if (!repaired.ok) {
       steps.push(
         _syncStep('deps', {
@@ -6482,7 +6595,7 @@ async function _syncArea(areaId, onStage, signal) {
       // A stopped repair is not a map fault: the stamp keeps what it said.
       if (repaired.cancelled) return stop({});
     }
-    tiles = repaired.ok ? 'ok' : 'failed';
+    if (goneMissing.length === 0) tiles = repaired.ok ? 'ok' : 'failed';
   }
   // SNOW-1453: every elevation tile the area should hold is in its bucket
   // now (nothing was missing, or the repair fetched it all), so the record
@@ -6513,8 +6626,10 @@ async function _syncArea(areaId, onStage, signal) {
   if (tilesHeld === false) {
     const short = await _missingAreaTiles(found.record, areaId);
     const shortParts = new Set(short && short.length > 0 ? short.map(partOf) : ['map']);
+    // A grid short only of what failed for good is not one a retry mends.
+    const mendable = !short || short.length === 0 || short.some((url) => !_skipped(skip, url));
     shortParts.forEach((part) => {
-      if (!(runParts[part] && runParts[part].failed > 0)) count({ [part]: { ok: 0, failed: 1 } }, true);
+      if (!(runParts[part] && runParts[part].failed > 0)) count({ [part]: { ok: 0, failed: 1 } }, mendable);
     });
   }
   // SNOW-1583 review: with no tile reading at all, a repair that landed
@@ -6535,7 +6650,8 @@ async function _syncArea(areaId, onStage, signal) {
     return stop({ tiles: tiles, tilesHeld: tilesHeld });
   }
 
-  const content = await _refreshAreaContent(areaId, tell, signal);
+  const content = await _refreshAreaContent(areaId, tell, signal, skip);
+  learn(content);
   ran.push('content');
   if (!content.ok && content.reason) {
     steps.push(_syncStep('content', { reason: content.reason, done: content.done, total: content.total }));

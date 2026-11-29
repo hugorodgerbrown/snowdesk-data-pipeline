@@ -1398,6 +1398,13 @@ describe('parts (SNOW-1583)', () => {
     expect(extras.retryable).toBe(false);
   });
 
+  it('names what failed for good, and only that (SNOW-1583 review)', async () => {
+    // A 404 tour is `gone`, which a background sync then leaves alone; a
+    // 503 one is not: a retry may mend it.
+    expect((await extrasOf(counted([TOUR], 404))).gone).toEqual([TOUR]);
+    expect((await extrasOf(counted([TOUR], 503))).gone).toEqual([]);
+  });
+
   it("adds the plan's own counts: an overlay feed and a failed planning request", async () => {
     const d = counted([], null, {
       contentUrls: vi.fn(async () => ({

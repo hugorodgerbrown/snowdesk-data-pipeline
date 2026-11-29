@@ -704,12 +704,13 @@
           basemaps,
           parts,
           retryable,
+          gone,
         },
       ) => {
         const cancelled = !!(result && result.cancelled);
         // SNOW-1583: as map_custom_download.js — what the run left, part by
         // part (`areaOutcome`); a map that did not land whole is `unusable`.
-        const run = { parts: parts || {}, retryable: !!retryable };
+        const run = { parts: parts || {}, retryable: !!retryable, gone: gone || [], goneReplaces: true };
         const areaOutcome = core.areaOutcome(run.parts);
         const ok = areaOutcome !== 'unusable';
         // SNOW-932: the content stamp's two facts, as map_custom_download.js.

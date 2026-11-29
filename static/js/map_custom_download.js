@@ -1337,6 +1337,7 @@
           basemaps,
           parts,
           retryable,
+          gone,
         },
       ) => {
         // SNOW-632: a cancelled run is neither success nor failure — the
@@ -1355,7 +1356,7 @@
         // SNOW-568: a run that didn't succeed says so. It used to fall
         // back to 'idle' silently, indistinguishable from never having
         // clicked Download.
-        const run = { parts: parts || {}, retryable: !!retryable };
+        const run = { parts: parts || {}, retryable: !!retryable, gone: gone || [], goneReplaces: true };
         const outcome = core.areaOutcome(run.parts);
         const ok = outcome !== 'unusable';
         // SNOW-932: the content stamp's two facts (`contentAt`,
@@ -1756,12 +1757,13 @@
             basemaps,
             parts,
             retryable,
+            gone,
           },
         ) => {
           const cancelled = !!(result && result.cancelled);
           // SNOW-1583: what the run left, part by part, as `handleConfirm`
           // reads it; the content stamp's two facts beside it.
-          const run = { parts: parts || {}, retryable: !!retryable };
+          const run = { parts: parts || {}, retryable: !!retryable, gone: gone || [], goneReplaces: true };
           const areaOutcome = runCore.areaOutcome(run.parts);
           const outcome = runCore.contentOutcome(content);
           const usable = areaOutcome !== 'unusable';

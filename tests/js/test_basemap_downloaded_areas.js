@@ -135,6 +135,30 @@ describe('the record shape (SNOW-1583)', () => {
     expect(record.parts).toEqual(run.parts);
   });
 
+  it('keeps what failed for good, absolute (SNOW-1583 review)', () => {
+    const run = { parts: { map: { ok: 3, failed: 0 }, tours: { ok: 0, failed: 1 } }, gone: ['/tours/t1.json'] };
+
+    const record = window.pwaBasemapAreas.withRun(PLAN, run);
+
+    expect(record.gone).toEqual([new URL('/tours/t1.json', window.location.origin).href]);
+    expect(window.pwaBasemapAreas.withRun(PLAN, { parts: {} }).gone).toBeUndefined();
+  });
+
+  it('keeps what failed for good through a sync that did not try it, and drops what one did', () => {
+    const t1 = new URL('/tours/t1.json', window.location.origin).href;
+    const t2 = new URL('/tours/t2.json', window.location.origin).href;
+    const prior = { ...PLAN, outcome: 'usable', parts: { map: { ok: 3, failed: 0 } }, gone: [t1, t2] };
+
+    // A background sync skipped both: they stay.
+    expect(window.pwaBasemapAreas.mergeRun(prior, { parts: {}, tried: [] }).gone).toEqual([t1, t2]);
+    // A Sync now tried t1, which landed, and t2, which is still gone.
+    expect(window.pwaBasemapAreas.mergeRun(prior, { parts: {}, tried: [t1, '/tours/t2.json'], gone: [t2] }).gone).toEqual([
+      t2,
+    ]);
+    // A download says it afresh.
+    expect(window.pwaBasemapAreas.mergeRun(prior, { parts: {}, goneReplaces: true }).gone).toBeUndefined();
+  });
+
   it('never marks a complete record retryable', () => {
     const record = window.pwaBasemapAreas.withRun(PLAN, { parts: { map: { ok: 3, failed: 0 } }, retryable: true });
 

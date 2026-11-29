@@ -471,4 +471,16 @@ describe('the dot a region download paints (SNOW-1583)', () => {
     expect(record.retryable).toBe(true);
   });
 
+  it('records a feed that 404s as gone for good (SNOW-1583 review)', async () => {
+    let feed = '';
+    nextResult = (urls) => {
+      feed = urls.find((url) => url.includes('regions.geojson'));
+      return failing((url) => url === feed, 404)(urls);
+    };
+
+    await runDownload();
+
+    const record = await recordedRegion();
+    expect(record.gone).toEqual([new URL(feed, window.location.origin).href]);
+  });
 });
