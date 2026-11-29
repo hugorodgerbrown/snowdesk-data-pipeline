@@ -27,6 +27,12 @@ test in the repo:
 3. **The subject is drawn from a seed** (``tests/offline/fuzz.py``), so the
    suite walks the region/basemap/zoom space over the weeks instead of
    re-proving one tile set.
+
+One journey also runs under WebKit (SNOW-1582): Safari is where the
+product's owner downloads, and a test marked ``webkit`` runs on each
+browser ``--browser`` names, where every other test runs on Chromium
+alone (``pytest_collection_modifyitems`` below). ``tox -e offline`` names
+both.
 """
 
 from __future__ import annotations
@@ -48,6 +54,7 @@ from PIL import Image
 from playwright.sync_api import Browser, Page, Request
 from pytest_django.live_server_helper import LiveServer
 
+from apps.accounts.models import Account
 from apps.regions.services.basemap_tiles import MICRO_BAND, lon_lat_to_tile
 from tests.factories import AccountFactory
 from tests.offline.fuzz import OfflineSubject, default_seed, draw_subject
@@ -55,6 +62,47 @@ from tests.offline.proxy import NetworkRecorder, RecordingProxy
 from tests.seeding import seed_test_dataset
 
 logger = logging.getLogger(__name__)
+
+# The browsers a test runs on unless it is marked ``webkit`` (SNOW-1582).
+_DEFAULT_BROWSERS = frozenset({"chromium"})
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the ``webkit`` marker this suite selects on."""
+    config.addinivalue_line(
+        "markers",
+        "webkit: also run this offline journey under WebKit (tests/offline only)",
+    )
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Run each test on Chromium only, unless it is marked ``webkit``.
+
+    pytest-playwright parametrises ``browser_name`` over every
+    ``--browser`` given, so ``tox -e offline``'s ``--browser webkit`` would
+    otherwise run the whole suite twice. The suite's downloads are real
+    requests to someone else's tile server, and one WebKit journey is what
+    SNOW-1582 asked for.
+    """
+    kept: list[pytest.Item] = []
+    dropped: list[pytest.Item] = []
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        browser = callspec.params.get("browser_name") if callspec else None
+        if (
+            browser is not None
+            and browser not in _DEFAULT_BROWSERS
+            and item.get_closest_marker("webkit") is None
+        ):
+            dropped.append(item)
+        else:
+            kept.append(item)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = kept
+
 
 # Session backend used for magic-link / passkey logins (apps/accounts/backends.py).
 _TOKEN_BACKEND = "apps.accounts.backends.TokenBackend"
@@ -930,9 +978,11 @@ class OfflineMapPage:
     def download_toasts(self) -> list[str]:
         """Return the download-failure toast the app is showing, if any.
 
-        ``revealBasemapDownloadError`` shows one toast per failure reason
-        (quota, budget, no worker, …), so the visible one's id names why a
-        download ended in ``error`` where the roundel's state cannot.
+        ``revealBasemapDownloadError`` shows the quota, budget and busy
+        toasts by their own ids, and every other failure as
+        ``#map-download-failed-toast`` (SNOW-1582), so the visible one's id
+        names why a download ended in ``error`` where the roundel's state
+        cannot.
 
         SNOW-1331: and the worker's sample of what failed — up to five
         ``{url, status, why, detail}`` the toast carries as
@@ -940,7 +990,8 @@ class OfflineMapPage:
         statuses rather than only a count.
         """
         toasts: list[str] = self.page.evaluate(
-            """() => [...document.querySelectorAll('[id^="map-download-error-toast"]')]
+            """() => [...document.querySelectorAll(
+                    '[id^="map-download-error-toast"], #map-download-failed-toast')]
                 .filter((el) => !el.classList.contains('hidden'))
                 .map((el) => {
                     const line = `${el.id}: ${el.textContent.trim().replace(/\\s+/g, ' ')}`;
@@ -1019,13 +1070,24 @@ def _session_login(context: Any, live_server_url: str, user: User) -> None:
 
 
 @pytest.fixture()
+def offline_account(django_db_blocker: Any) -> Account:
+    """The account ``offline_map_page`` signs in.
+
+    Its own fixture so a test can give it trips and pins before the page
+    loads (SNOW-1582).
+    """
+    with django_db_blocker.unblock():
+        return AccountFactory.create()
+
+
+@pytest.fixture()
 def offline_map_page(
     browser: Browser,
     browser_context_args: dict[str, Any],
     live_server: LiveServer,
-    django_db_blocker: Any,
     network: RecordingProxy,
     subject: OfflineSubject,
+    offline_account: Account,
 ) -> Iterator[OfflineMapPage]:
     """A signed-in, SW-controlled map page behind the recording proxy.
 
@@ -1044,8 +1106,7 @@ def offline_map_page(
         The assembled page.
 
     """
-    with django_db_blocker.unblock():
-        account = AccountFactory.create()
+    account = offline_account
 
     context = browser.new_context(
         **{**browser_context_args, "proxy": network.playwright_proxy()}

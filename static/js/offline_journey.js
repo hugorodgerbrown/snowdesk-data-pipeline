@@ -30,6 +30,15 @@
  *     loaded. Afterwards the audit re-reads storage, and the panels are
  *     repainted from what is actually there.
  *
+ * ## Each area's last download (SNOW-1582)
+ *
+ * A panel ends on its area's "Last download": the latest run of its
+ * download log (`log:download_runs`, read by the audit as `downloadRuns`),
+ * each stage with its counts and every failed request by its kind and
+ * path, a Copy for the whole entry, and up to four earlier runs folded
+ * below. The panel is `id="area-<id>"`, and a page opened at that hash —
+ * the map's "View log" — opens its log and brings it into view.
+ *
  * ## No class strings, no innerHTML
  *
  * Every element is cloned from a `<template>` in the host
@@ -51,6 +60,8 @@
     'verdict-refresh': 'Needs a refresh — tap to fix',
     'verdict-open-map': 'Needs a refresh — open the map',
     'verdict-unknown': 'Can’t tell',
+    // SNOW-1582: a panel that is only a failed download's log.
+    'verdict-failed': 'Download failed',
     'stage-map': 'The map',
     'stage-conditions': 'Bulletins and weather',
     'stage-things': 'User data',
@@ -95,6 +106,36 @@
       'device. You can download it again whenever you like.',
     'confirm-remove-unsized':
       'Remove the offline map for %(name)s? You can download it again whenever you like.',
+    // SNOW-1582: the Last download block.
+    'log-title': 'Last download',
+    'log-copy': 'Copy',
+    'log-copied': 'Copied',
+    'log-earlier': 'Earlier downloads',
+    'log-summary': '%(outcome)s · %(kind)s · %(when)s',
+    'log-outcome-ok': 'Finished',
+    'log-outcome-failed': 'Download failed',
+    'log-outcome-cancelled': 'Cancelled',
+    'log-outcome-stopped': 'Stopped by the device',
+    'log-outcome-running': 'Running',
+    'log-run-region': 'Region',
+    'log-run-custom': 'Area',
+    'log-run-sync': 'Sync',
+    'log-run-complete': 'Retry',
+    'log-stage-plan': 'Planning',
+    'log-stage-documents': 'Map documents',
+    'log-stage-content-plan': 'List of bulletins, weather and your things',
+    'log-stage-warm': 'Saving',
+    'log-stage-base-layer': 'Overview map',
+    'log-stage-verify': 'Checking',
+    'log-stage-record': 'Recording the download',
+    'log-stage-counts': '%(ok)s of %(planned)s',
+    'log-stage-failed': '%(count)s failed',
+    'log-kind-connection': 'No connection',
+    'log-kind-server': 'Server error %(status)s',
+    'log-kind-not-found': 'Not found on the server',
+    'log-kind-storage': 'Storage full',
+    'log-kind-stopped': 'Download stopped by the device',
+    'log-kind-other': 'Other error %(status)s',
   };
 
   // Which note a stage's reason reads as.
@@ -285,6 +326,170 @@
   }
 
   /**
+   * SNOW-1582: one line of a run — a name on the left, a value on the
+   * right.
+   *
+   * @param {Document} doc
+   * @param {string} hook The line's role: 'stage' or 'failure'.
+   * @param {string} name
+   * @param {string} value
+   * @returns {HTMLElement|null}
+   */
+  function logLine(doc, hook, name, value) {
+    var line = clone(doc, 'offline-journey-log-line-template');
+    if (!line) return null;
+    line.setAttribute('data-journey-log-line', hook);
+    fillSlot(line, 'data-journey-log-line-name', name);
+    fillSlot(line, 'data-journey-log-line-value', value);
+    return line;
+  }
+
+  /**
+   * SNOW-1582: one run of an area's download log — what it came to, then
+   * each stage it reached, then every failure by its kind and path.
+   *
+   * @param {Document} doc
+   * @param {Object} run A `LogRun` (offline_journey_core.js).
+   * @param {Record<string, string>} t
+   * @returns {HTMLElement|null}
+   */
+  function renderRun(doc, run, t) {
+    var el = clone(doc, 'offline-journey-log-run-template');
+    if (!el) return null;
+    el.setAttribute('data-journey-log-run', run.outcome);
+    fillSlot(
+      el,
+      'data-journey-log-run-summary',
+      say(t, 'log-summary', {
+        outcome: say(t, 'log-outcome-' + run.outcome) || run.outcome,
+        kind: say(t, 'log-run-' + run.kind) || run.kind,
+        when: runWhen(run.startedAt),
+      }),
+    );
+    var stages = /** @type {HTMLElement|null} */ (el.querySelector('[data-journey-log-run-stages]'));
+    if (stages) {
+      run.stages.forEach(function (/** @type {any} */ stage) {
+        var value = say(t, 'log-stage-counts', { ok: String(stage.ok), planned: String(stage.planned) });
+        if (stage.failed > 0) value += ' · ' + say(t, 'log-stage-failed', { count: String(stage.failed) });
+        if (stage.reason) value += ' · ' + stage.reason;
+        var line = logLine(doc, 'stage', say(t, 'log-stage-' + stage.stage) || stage.stage, value);
+        if (line) {
+          line.setAttribute('data-journey-log-stage', stage.stage);
+          stages.appendChild(line);
+        }
+      });
+    }
+    var failures = /** @type {HTMLElement|null} */ (el.querySelector('[data-journey-log-run-failures]'));
+    if (failures) {
+      run.failures.forEach(function (/** @type {any} */ failure) {
+        var status = failure.status === null ? '' : String(failure.status);
+        var kind = say(t, 'log-kind-' + failure.kind, { status: status }).trim() || failure.kind;
+        var line = logLine(doc, 'failure', kind, failure.path);
+        if (line) {
+          line.setAttribute('data-journey-log-kind', failure.kind);
+          failures.appendChild(line);
+        }
+      });
+    }
+    return el;
+  }
+
+  /**
+   * SNOW-1582: when a run began, as the downloads surfaces date a day and
+   * the clock time beside it.
+   *
+   * @param {string} startedAt
+   * @returns {string}
+   */
+  function runWhen(startedAt) {
+    if (!startedAt) return '';
+    var day = contentDay(startedAt);
+    var date = new Date(startedAt);
+    if (isNaN(date.getTime())) return day;
+    var hh = String(date.getHours()).padStart(2, '0');
+    var mm = String(date.getMinutes()).padStart(2, '0');
+    return day + ' ' + hh + ':' + mm;
+  }
+
+  /**
+   * SNOW-1582: a panel's Last download block, or null for an area with no
+   * log.
+   *
+   * @param {Document} doc
+   * @param {Object} panel
+   * @param {Record<string, string>} t
+   * @returns {HTMLElement|null}
+   */
+  function renderLog(doc, panel, t) {
+    if (!panel.log) return null;
+    var block = clone(doc, 'offline-journey-log-template');
+    if (!block) return null;
+    block.setAttribute('data-journey-log-block', panel.id);
+    fillSlot(block, 'data-journey-log-title', say(t, 'log-title'));
+    var latest = /** @type {HTMLElement|null} */ (block.querySelector('[data-journey-log-latest]'));
+    var run = renderRun(doc, panel.log.latest, t);
+    if (latest && run) latest.appendChild(run);
+    var copy = /** @type {HTMLButtonElement|null} */ (block.querySelector('[data-journey-log-copy]'));
+    if (copy) {
+      copy.textContent = say(t, 'log-copy');
+      copy.setAttribute('data-journey-log-copy', panel.id);
+      copy.setAttribute('data-journey-log-text', panel.log.latest.text);
+    }
+    var earlier = /** @type {HTMLElement|null} */ (block.querySelector('[data-journey-log-earlier]'));
+    var list = /** @type {HTMLElement|null} */ (block.querySelector('[data-journey-log-earlier-list]'));
+    if (earlier && list && panel.log.earlier.length) {
+      fillSlot(earlier, 'data-journey-log-earlier-title', say(t, 'log-earlier'));
+      panel.log.earlier.forEach(function (/** @type {any} */ older) {
+        var el = renderRun(doc, older, t);
+        if (el) list.appendChild(el);
+      });
+      earlier.hidden = false;
+    }
+    return block;
+  }
+
+  /**
+   * SNOW-1582: the area a page's hash names — `#area-<id>`, the map's
+   * View log — or '' for none.
+   *
+   * @returns {string}
+   */
+  function hashedArea() {
+    var hash = (self.location && self.location.hash) || '';
+    if (hash.indexOf('#area-') !== 0) return '';
+    try {
+      return decodeURIComponent(hash.slice('#area-'.length));
+    } catch (_err) {
+      return '';
+    }
+  }
+
+  /**
+   * SNOW-1582: open the log of the panel the hash names, and bring it into
+   * view. Once per hash: a repaint after a sync does not scroll again.
+   *
+   * @param {HTMLElement} output
+   * @param {{opened: string}} state
+   * @returns {void}
+   */
+  function openHashed(output, state) {
+    var areaId = hashedArea();
+    if (!areaId) return;
+    var panels = output.querySelectorAll('[data-journey-panel]');
+    for (var i = 0; i < panels.length; i += 1) {
+      var panel = /** @type {HTMLElement} */ (panels[i]);
+      if (panel.getAttribute('data-journey-panel') !== areaId) continue;
+      var block = /** @type {HTMLDetailsElement|null} */ (panel.querySelector('[data-journey-log-block]'));
+      if (block) block.open = true;
+      if (state.opened !== areaId && typeof panel.scrollIntoView === 'function') {
+        panel.scrollIntoView({ block: 'start' });
+      }
+      state.opened = areaId;
+      return;
+    }
+  }
+
+  /**
    * Paint one panel.
    *
    * @param {Document} doc
@@ -299,6 +504,8 @@
     if (!el) return null;
     var label = panelLabel(panel, t);
     el.setAttribute('data-journey-panel', panel.id);
+    // SNOW-1582: the anchor the map's View log opens.
+    el.id = 'area-' + panel.id;
     el.setAttribute('data-journey-verdict-state', panel.verdict);
     fillSlot(el, 'data-journey-name', label);
 
@@ -329,7 +536,10 @@
     }
 
     var stages = /** @type {HTMLElement|null} */ (el.querySelector('[data-journey-stages]'));
-    if (stages) {
+    // SNOW-1582: a log-only panel has no stages to answer — nothing of it
+    // is on the device — and no control but its log's Copy.
+    if (stages && panel.logOnly) stages.hidden = true;
+    if (stages && !panel.logOnly) {
       var map = panel.stages.map;
       var mapNote = map.status === 'yes' ? '' : say(t, MAP_NOTES[map.reason] || '');
       var mapRow = renderStage(doc, 'map', map, mapNote, t);
@@ -367,11 +577,17 @@
     }
     var remove = /** @type {HTMLButtonElement|null} */ (el.querySelector('[data-journey-remove]'));
     if (remove) {
-      remove.hidden = !host.canRemove;
+      remove.hidden = !host.canRemove || !!panel.logOnly;
       remove.textContent = say(t, 'remove');
       remove.setAttribute('aria-label', say(t, 'remove-label', { name: label }));
       remove.setAttribute('data-journey-remove', panel.id);
       remove.setAttribute('data-journey-confirm', confirmText(panel, label, t));
+    }
+    var logSlot = /** @type {HTMLElement|null} */ (el.querySelector('[data-journey-log]'));
+    var log = renderLog(doc, panel, t);
+    if (logSlot && log) {
+      logSlot.appendChild(log);
+      logSlot.hidden = false;
     }
     return el;
   }
@@ -477,6 +693,26 @@
   }
 
   /**
+   * SNOW-1582: copy one run's whole log to the clipboard, and say so on
+   * the control.
+   *
+   * @param {HTMLElement} button
+   * @param {Record<string, string>} t
+   * @returns {Promise<void>}
+   */
+  async function copyLog(button, t) {
+    var text = button.getAttribute('data-journey-log-text') || '';
+    var clipboard = navigator.clipboard;
+    if (!text || !clipboard || typeof clipboard.writeText !== 'function') return;
+    try {
+      await clipboard.writeText(text);
+      button.textContent = say(t, 'log-copied');
+    } catch (_err) {
+      // Nothing to undo: the control keeps saying Copy.
+    }
+  }
+
+  /**
    * Bind one host.
    *
    * @param {HTMLElement} root
@@ -542,7 +778,18 @@
       if (empty) empty.hidden = panels.length > 0;
       setBusy(busy || !!detail.running);
       stampVerified(panels, detail);
+      openHashed(output, hashState);
     };
+
+    // SNOW-1582: which hash has been scrolled to, so a repaint does not
+    // pull the page back to it.
+    var hashState = { opened: '' };
+    if (typeof self.addEventListener === 'function') {
+      self.addEventListener('hashchange', function () {
+        hashState.opened = '';
+        openHashed(output, hashState);
+      });
+    }
 
     var setBusy = function (on) {
       var controls = output.querySelectorAll(
@@ -597,6 +844,12 @@
     output.addEventListener('click', function (event) {
       var target = /** @type {HTMLElement} */ (event.target);
       if (!target || !target.closest) return;
+      // SNOW-1582: Copy, on a panel's Last download.
+      var copyButton = target.closest('[data-journey-log-copy]');
+      if (copyButton) {
+        copyLog(/** @type {HTMLElement} */ (copyButton), t);
+        return;
+      }
       var syncButton = target.closest('[data-journey-sync], button[data-journey-fix]');
       if (syncButton) {
         var id = syncButton.getAttribute('data-journey-sync') ||

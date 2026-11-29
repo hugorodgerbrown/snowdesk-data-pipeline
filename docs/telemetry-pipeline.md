@@ -1,8 +1,8 @@
 ---
 name: telemetry-pipeline
-description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED off switch, pwa.*/map.* event names
+description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-11-29
 ---
 
 # Telemetry pipeline
@@ -30,6 +30,7 @@ follow-up blocked on SNOW-375's IndexedDB scaffolding.
 | URL routing (namespace `analytics:`) | `apps/analytics/urls.py` mounted at `/api/telemetry` in `config/urls.py` |
 | fivebar goals client (shared with `analytics.track`) | `apps/analytics/fivebar.py` |
 | Browser-error forwarding to Sentry | `apps/core/sentry.py::capture_js_error` |
+| Failed-download forwarding to Sentry (SNOW-1582) | `apps/core/sentry.py::capture_download_failure` |
 
 ## Receiver contract — `POST /api/telemetry`
 
@@ -248,6 +249,25 @@ change the frozenset + document the property shape here.
   pinned Cache Storage bucket behind with nothing naming it, which then
   reads as an orphan; the bucket is reconciled and deletable either way,
   so this only measures how often it happens.
+- **Failed map downloads** (SNOW-1582): `pwa.download.failed`, from
+  `static/js/download_run_log.js` when a Download, Retry or Sync ends
+  failed, or when `sweep()` finds a running entry whose heartbeat has gone quiet
+  for two minutes (sent once, as `stopped`; a run another tab is still
+  writing is left alone). CRITICAL, so it fires regardless of opt-in. The
+  properties are `{run_kind, outcome, stage, reason, kind, planned, ok,
+  failed, failures}`, where `failures` is at most five `{path, status,
+  kind}`. The endpoint is unauthenticated and `stage`, `reason` and
+  `kind` make the Sentry fingerprint, so
+  `apps/analytics/schema.py::_check_download_failure` refuses the envelope
+  (400) unless `run_kind`, `outcome`, `stage`, `kind` and each failure's
+  kind are from their vocabularies (`DOWNLOAD_*` in the schema), `reason`
+  is a slug of at most 40 characters, the counts are non-negative
+  integers, and there are at most five failures, each a path that starts
+  with `/`, has no `?` or `#` and is at most 300 characters.
+  `capture_download_failure` clamps the same values again. The receiver
+  both logs the event at WARNING (it is in `FAILURE_EVENTS`) and sends it
+  to Sentry, one issue per `[stage, reason, kind]`. The full list stays on the device, in the
+  [download run log](offline-map.md#the-download-run-log-snow-1582).
 
 ### Server-emitted (via `emit_server_signal`)
 
@@ -348,6 +368,7 @@ runs the PII guard in `analytics.track()`, then goes to exactly one place:
 |-------|-------------|
 | `GOAL_EVENTS` (product events, `map.*` feature use) | fivebar goal (above) |
 | `js.error` | Sentry, via `apps/core/sentry.py::capture_js_error` (SNOW-1181) |
+| `pwa.download.failed` | Sentry, via `apps/core/sentry.py::capture_download_failure` (SNOW-1582), one issue per `[stage, reason, kind]`; also logged at WARNING (it is in `FAILURE_EVENTS`) |
 | every other client event (`pwa.*`, `map.basemap.record_write_failed`) | one log line, `telemetry.client event=<name> k=v …` — WARNING for `FAILURE_EVENTS` in `apps/analytics/views.py`, INFO otherwise |
 | server signals (`emit_server_signal`) | one INFO log line, `telemetry.signal event=<name> k=v …` |
 
@@ -442,7 +463,9 @@ The exact set from spec §16 (`static/js/telemetry.js::CRITICAL_EVENTS`):
 `pwa.reset.user_initiated`, `pwa.reset.forced`,
 `pwa.sw.fetch_undefined`, `pwa.mutation.failed_permanent`,
 `pwa.push.subscription_lost`, `pwa.sw.activation_failed` — plus `js.error`,
-which SNOW-894 added to the set (see the emitter table below).
+which SNOW-894 added to the set (see the emitter table below), and
+`pwa.download.failed` (SNOW-1582), which carries no identity and only
+paths.
 
 Every critical `emit()`:
 1. Fires `navigator.sendBeacon('/api/telemetry', envelope)` immediately
@@ -515,6 +538,7 @@ below the table.
 | `static/js/map.js` — `window.pwaRoutesOverlay` (SNOW-687) | `map.route.overlay_toggled` with `properties.visible` — emitted by the bridge's own `show()`/`hide()`, the favourites sibling the routes set was missing at SNOW-686 |
 | `static/js/mutation_queue.js` (SNOW-462) | `pwa.mutation.discarded` with `properties.reason` — `account_change` (the whole queue cleared on a principal change at load) or `principal_mismatch` (one row caught by the drain guard). A discarded row is never replayed |
 | `static/js/map_region_download.js::_recordRegionDownload` (SNOW-612) | `map.basemap.record_write_failed` with `properties.region_id` — the `basemap.regions` write failed after a completed download, leaving a pinned bucket with no record behind it. Was swallowed silently before this ticket |
+| `static/js/download_run_log.js` (SNOW-1582) | `pwa.download.failed` — `telemetryProperties` of the run (`download_run_log_core.js`): run kind, outcome, the stage that failed, its reason before any `:` detail, the first failure's kind, the summed counts and at most five failures as paths. **CRITICAL**. Never a query string |
 | `static/js/error_reporting.js` (SNOW-894) | `js.error` — every uncaught exception (`window` `error`) and unhandled rejection. **CRITICAL**, so it beacons immediately and fires regardless of opt-in; the payload is what differs. Opted in: `{kind, pathname, message, filename, lineno, colno, stack}`. Opted out: `{kind, pathname}` and nothing more. Never a query string on either branch — the map's URLs carry `?route_share=` / `?trip_share=` tokens, and a share token is a capability. Deduped per page on `message\|filename\|lineno` (3 reports per fault, 20 distinct faults), because a throw inside a MapLibre `moveend` handler fires on every frame of a pan |
 
 **SNOW-585 — suppressed in dev.** `pwa.sw.update_available` (and

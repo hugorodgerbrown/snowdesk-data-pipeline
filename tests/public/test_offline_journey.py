@@ -96,6 +96,25 @@ class TestOfflinePage:
                 assert audit < at, name
         assert html.count("js/offline_journey_core.js") == 1
 
+    def test_the_page_renders_the_last_download_strings(self, client: Client) -> None:
+        """SNOW-1582: the log View log opens is painted in this page's words."""
+        html = client.get(reverse("public:offline_page")).content.decode()
+
+        assert '<span data-string="log-title">Last download</span>' in html
+        assert (
+            '<span data-string="log-kind-not-found">Not found on the server</span>'
+            in html
+        )
+        assert 'id="offline-journey-log-template"' in html
+
+    def test_the_page_loads_the_run_log_before_the_audit(self, client: Client) -> None:
+        """SNOW-1582: the audit reads a run through the log's core."""
+        html = client.get(reverse("public:offline_page")).content.decode()
+
+        core = html.find("js/download_run_log_core.js")
+        module = html.find("js/download_run_log.js")
+        assert -1 < core < module < html.find("js/offline_audit.js")
+
     def test_the_report_no_longer_renders_map_downloads(self, client: Client) -> None:
         """The section moved to the panels whole (SNOW-1308)."""
         html = client.get(reverse("public:offline_page")).content.decode()
@@ -118,6 +137,9 @@ class TestTemplates:
             "offline-journey-thing-template",
             "offline-journey-fix-button-template",
             "offline-journey-fix-link-template",
+            "offline-journey-log-template",
+            "offline-journey-log-run-template",
+            "offline-journey-log-line-template",
         }
         for template_id in partial:
             assert f"'{template_id}'" in source, template_id
@@ -170,6 +192,34 @@ class TestTemplates:
         )
         assert "'line-problem-terrain'" in MODULE.read_text()
         assert "'problem-terrain-count'" in MODULE.read_text()
+
+    def test_the_last_download_block_is_server_translated(self) -> None:
+        """SNOW-1582: the log's title, its Copy and each failure's kind."""
+        html = render_to_string(PARTIAL, {})
+        module = MODULE.read_text()
+
+        for key, words in (
+            ("log-title", "Last download"),
+            ("log-copy", "Copy"),
+            ("log-earlier", "Earlier downloads"),
+            ("log-outcome-failed", "Download failed"),
+            ("log-outcome-stopped", "Stopped by the device"),
+            ("log-kind-connection", "No connection"),
+            ("log-kind-server", "Server error %(status)s"),
+            ("log-kind-not-found", "Not found on the server"),
+            ("log-kind-storage", "Storage full"),
+            ("log-kind-stopped", "Download stopped by the device"),
+            ("verdict-failed", "Download failed"),
+        ):
+            assert f'<span data-string="{key}">{words}</span>' in html, key
+            assert f"'{key}'" in module, key
+
+    def test_every_panel_has_a_slot_for_its_log(self) -> None:
+        """SNOW-1582: the panel template ends on its Last download."""
+        templates = _templates(render_to_string(PARTIAL, {}))
+
+        assert "data-journey-log" in templates["offline-journey-panel-template"]
+        assert "data-journey-log-copy" in templates["offline-journey-log-template"]
 
 
 class TestServiceWorkerPrecache:

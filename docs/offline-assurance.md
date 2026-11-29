@@ -2,7 +2,7 @@
 name: offline-assurance
 description: Offline-maps suite (release-PR gate) — tests/offline/, tox -e offline, RecordingProxy, SNOWDESK_OFFLINE_SEED
 status: current
-last-reviewed: 2026-11-24
+last-reviewed: 2026-11-29
 ---
 
 # Offline-maps assurance
@@ -54,6 +54,22 @@ Three modes, and they are not interchangeable:
 | `pass` | Forwards | A healthy network |
 | `reject` | RST (`SO_LINGER` 0) | `fetch` **rejects** — the radio is off |
 | `blackhole` | Accepts, answers nothing | `fetch` **hangs** — the captive portal / Underground case |
+
+On top of `pass`, `recorder.answer_not_found(path)` has the proxy answer
+one plain-HTTP path with a 404 of its own (SNOW-1582): the one failed
+request inside an otherwise healthy download, which
+`test_martigny_verbier_downloads.py` uses to check that "Download failed ·
+View log", the row, the area's log on `/offline/` and Copy report all name
+it.
+
+**One journey also runs under WebKit** (SNOW-1582). `tox -e offline`
+passes `--browser chromium --browser webkit` and installs both; the
+conftest deselects the WebKit copy of every test not marked
+`@pytest.mark.webkit`. The marked one is the Retry from a failed row, by an
+account with trips and pins. The workflow
+(`.github/workflows/offline-assurance.yml`) installs WebKit's OS libraries
+in a one-off `playwright install-deps webkit` step before the suite, and
+caches both browsers under one key.
 
 `reject` deliberately does not answer `502`: a 502 is a successful HTTP
 exchange, `fetch` resolves with it, and not one `catch` branch in the app

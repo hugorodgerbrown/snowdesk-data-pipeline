@@ -2577,3 +2577,54 @@ describe('which cached urls need a matching stamp (SNOW-1308 review)', () => {
     expect(core.isPrincipalScoped(url)).toBe(expected);
   });
 });
+
+// SNOW-1582: the last download of each area, from its own log, is in the copy.
+describe('the downloads section in the text form', () => {
+  const run = (overrides) => ({
+    id: 7,
+    areaId: 'region-CH-4115',
+    kind: 'region',
+    name: 'Martigny-Verbier',
+    startedAt: '2026-11-29T10:00:00.000Z',
+    endedAt: '2026-11-29T10:02:00.000Z',
+    outcome: 'failed',
+    stages: [
+      { stage: 'plan', planned: 1, ok: 1, failed: 0, reason: null, failures: [] },
+      { stage: 'warm', planned: 520, ok: 519, failed: 1, reason: 'other', failures: [] },
+    ],
+    failures: [
+      { stage: 'warm', path: '/api/ski-tours/abc/feature/', status: 404, kind: 'not-found', detail: 'status' },
+    ],
+    ...(overrides || {}),
+  });
+
+  it('lists the latest run of each area: its stages, each failure, its kind and path', () => {
+    const r = healthy();
+    r.downloadRuns = [run({ id: 3, outcome: 'ok', failures: [] }), run()];
+    const report = core.buildReport(r, {});
+    const text = core.reportText(report, {});
+
+    expect(report.lastDownloads).toHaveLength(1);
+    expect(report.lastDownloads[0].run.id).toBe(7);
+    expect(text).toContain('## last download of each area');
+    expect(text).toContain('  Martigny-Verbier: region failed, started 2026-11-29T10:00:00.000Z');
+    expect(text).toContain('    plan: 1 of 1');
+    expect(text).toContain('    warm: 519 of 520, 1 failed (other)');
+    expect(text).toContain('      warm not-found 404 /api/ski-tours/abc/feature/');
+  });
+
+  it('adds no section for a device with no download log', () => {
+    const text = core.reportText(core.buildReport(healthy(), {}), {});
+    expect(text).not.toContain('last download');
+  });
+
+  it('never copies a query string', () => {
+    const r = healthy();
+    r.downloadRuns = [
+      run({ failures: [{ stage: 'content-plan', path: '/api/area-items/?bbox=1,2', status: 503, kind: 'server' }] }),
+    ];
+    const text = core.reportText(core.buildReport(r, {}), {});
+    expect(text).toContain('content-plan server 503 /api/area-items/');
+    expect(text).not.toContain('bbox');
+  });
+});

@@ -1086,3 +1086,65 @@ describe('the Downloads inventory (SNOW-1418)', () => {
     expect(journey.inventoryUrls({}, ORIGIN)).toEqual([]);
   });
 });
+
+// SNOW-1582: each panel's Last download, from the area's own log.
+describe('the last download', () => {
+  const run = (id, overrides) => ({
+    id: id,
+    areaId: 'region-ch-4115',
+    kind: 'region',
+    name: 'Martigny',
+    startedAt: '2026-11-29T10:00:00.000Z',
+    endedAt: '2026-11-29T10:02:00.000Z',
+    outcome: 'failed',
+    stages: [
+      { stage: 'plan', planned: 1, ok: 1, failed: 0, reason: null, failures: [] },
+      { stage: 'warm', planned: 3, ok: 1, failed: 2, reason: 'network', failures: [] },
+    ],
+    failures: [
+      { stage: 'warm', path: '/t/14/1/2.pbf', status: null, kind: 'connection', detail: 'fetch' },
+      { stage: 'warm', path: '/api/ski-tours/x/', status: 404, kind: 'not-found', detail: 'status' },
+    ],
+    ...(overrides || {}),
+  });
+
+  it('lists the latest run’s stages, and each failure’s kind, status and path', () => {
+    const p = panel(readings([area()], { downloadRuns: [run(1, { outcome: 'ok' }), run(2)] }));
+
+    expect(p.log.latest.outcome).toBe('failed');
+    expect(p.log.latest.stages.map((s) => [s.stage, s.ok, s.planned, s.failed])).toEqual([
+      ['plan', 1, 1, 0],
+      ['warm', 1, 3, 2],
+    ]);
+    expect(p.log.latest.failures).toEqual([
+      { stage: 'warm', kind: 'connection', status: null, path: '/t/14/1/2.pbf' },
+      { stage: 'warm', kind: 'not-found', status: 404, path: '/api/ski-tours/x/' },
+    ]);
+    expect(p.log.latest.text).toContain('warm not-found 404 /api/ski-tours/x/');
+    expect(p.log.earlier.map((r) => r.outcome)).toEqual(['ok']);
+  });
+
+  it('keeps at most four earlier runs', () => {
+    const runs = [1, 2, 3, 4, 5, 6].map((id) => run(id));
+    const p = panel(readings([area()], { downloadRuns: runs }));
+    expect(p.log.earlier).toHaveLength(4);
+  });
+
+  it('names a run the device stopped', () => {
+    const p = panel(readings([area()], { downloadRuns: [run(1, { outcome: 'stopped', failures: [] })] }));
+    expect(p.log.latest.failures).toEqual([{ stage: 'warm', kind: 'stopped', status: null, path: '' }]);
+  });
+
+  it('gives an area with only a log a panel of its own', () => {
+    const orphanRun = run(9, { areaId: 'custom-zz', kind: 'custom', name: 'Box', stages: [] });
+    const panels = journey.buildPanels(readings([area()], { downloadRuns: [orphanRun] }), {}, {
+      tiles: { 'region-ch-4115': true },
+      origin: ORIGIN,
+      canFetch: true,
+    });
+    const logOnly = panels.find((p) => p.id === 'custom-zz');
+    expect(logOnly).toMatchObject({ logOnly: true, verdict: 'failed', canSync: false, name: 'Box' });
+    expect(logOnly.log.latest.kind).toBe('custom');
+    expect(panels[0].log).toBeNull();
+  });
+});

@@ -3764,6 +3764,19 @@ TOAST_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
     {
+        # SNOW-1582: a plain link after the body — the map's failed
+        # download, whose View log opens that download's log on /offline/.
+        "caption": "Error with a link (failed download) — link + dismiss",
+        "context": {
+            "kind": "error",
+            "body": "Download failed",
+            "link_label": "View log",
+            "link_href": "#",
+            "dismissible": True,
+            "static": True,
+        },
+    },
+    {
         "caption": "Success — dismissible only",
         "context": {
             "kind": "success",

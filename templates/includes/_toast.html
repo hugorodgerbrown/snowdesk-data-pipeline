@@ -13,6 +13,13 @@
     cta_href    — Sentinel value (e.g. "#") gating CTA emission. Not used
                   for navigation — the rendered button carries
                   data-action="reload" so JS can wire its own handler.
+    link_label  — Str; optional (SNOW-1582). A plain link after the body,
+                  "Download failed · View log": a link rather than a
+                  button, because it goes somewhere. Paired with
+                  ``link_href``, the base a JS owner may extend (the map's
+                  download toast adds ``#area-<id>``). Rendered as
+                  ``[data-toast-link]``.
+    link_href   — Str; the link's href. Both or neither.
     action_slot — Bool; default False. When true emits one hidden
                   ``[data-toast-action]`` button that a JS owner labels and
                   reveals for a message that can be taken back (SNOW-1536:
@@ -97,6 +104,14 @@
     {# message without rebuilding the toast (static/js/map_sheet.js). A    #}
     {# server-rendered toast simply never has it written to.               #}
     <span data-toast-body class="min-w-0">{{ body }}</span>
+    {% if link_label and link_href %}
+        <span aria-hidden="true">·</span>
+        <a
+            href="{{ link_href }}"
+            data-toast-link
+            class="shrink-0 font-medium underline underline-offset-2"
+        >{{ link_label }}</a>
+    {% endif %}
     {% if cta_label and cta_href %}
         <button
             type="button"

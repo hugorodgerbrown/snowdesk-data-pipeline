@@ -30,7 +30,8 @@ const REGION_A = 'CH-4115';
 const REGION_B = 'CH-4116';
 const TEMPLATE = 'https://tiles.example.invalid/{z}/{x}/{y}.pbf';
 const PINNED_PREFIX = 'snowdesk-basemap-pinned-';
-const ERROR_TOAST_ID = 'map-download-error-toast';
+// SNOW-1582: the one "Download failed · View log" toast.
+const ERROR_TOAST_ID = 'map-download-failed-toast';
 
 /** One region feature carrying a precomputed download summary. */
 function regionFeature(id, name, x) {

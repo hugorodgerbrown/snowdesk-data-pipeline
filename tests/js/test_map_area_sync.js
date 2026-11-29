@@ -376,7 +376,7 @@ function buildFixture() {
         >OpenFreeMap</button>
       </li>
     </ul>
-    <div id="map-download-error-toast" class="hidden"></div>`;
+    <div id="map-download-failed-toast" class="hidden"></div>`;
 }
 
 let cachesStub;

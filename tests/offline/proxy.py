@@ -38,6 +38,10 @@ them. That makes this module two things at once:
                   budgets plus ``OFFLINE_LATCH_THRESHOLD`` are the only
                   thing standing between the user and a blank page.
 
+   And, on top of ``pass``, ``answer_not_found(path)`` makes the proxy
+   answer one plain-HTTP path with a 404 of its own (SNOW-1582): the one
+   failed request inside an otherwise healthy download.
+
 Why CONNECT is tunnelled rather than intercepted
 ------------------------------------------------
 
@@ -99,8 +103,8 @@ class Exchange:
         url: Full URL for plain HTTP; for ``CONNECT`` the authority only,
             since the request line inside the tunnel is encrypted.
         at: ``time.monotonic()`` when the proxy read the request line.
-        outcome: What the proxy did — ``"forwarded"``, ``"rejected"`` or
-            ``"blackholed"``.
+        outcome: What the proxy did — ``"forwarded"``, ``"rejected"``,
+            ``"blackholed"`` or ``"not-found"``.
 
     """
 
@@ -125,6 +129,7 @@ class NetworkRecorder:
 
     mode: str = "pass"
     requests: list[Exchange] = field(default_factory=list)
+    not_found: set[str] = field(default_factory=set)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def record(self, exchange: Exchange) -> None:
@@ -151,6 +156,24 @@ class NetworkRecorder:
             raise ValueError(f"unknown proxy mode {mode!r}")
         with self._lock:
             self.mode = mode
+
+    def answer_not_found(self, path: str) -> None:
+        """Answer every plain-HTTP request for ``path`` with a 404 (SNOW-1582).
+
+        Matched on the path alone, the query string ignored. Only in
+        ``pass`` mode; the other modes never answer at all.
+
+        Args:
+            path: The URL path, such as ``/routes/ski-tours/<id>/feature.json``.
+
+        """
+        with self._lock:
+            self.not_found.add(path)
+
+    def is_not_found(self, path: str) -> bool:
+        """Return whether ``answer_not_found`` named this path."""
+        with self._lock:
+            return path in self.not_found
 
     def mark(self) -> int:
         """Return the current length of the log, as a watermark.
@@ -311,11 +334,7 @@ class _ConnectionHandler:
         """
         mode = self._recorder.current_mode()
         split = urlsplit(target)
-        outcome = {
-            "pass": "forwarded",
-            "reject": "rejected",
-            "blackhole": "blackholed",
-        }[mode]
+        outcome = self._outcome(mode, split.path)
         self._recorder.record(
             Exchange(
                 method=method,
@@ -325,11 +344,8 @@ class _ConnectionHandler:
                 outcome=outcome,
             )
         )
-        if mode == "reject":
-            self._reset()
-            return
-        if mode == "blackhole":
-            self._hang()
+        if outcome != "forwarded":
+            self._answer_unforwarded(outcome)
             return
 
         header_map = {name: value for name, value in headers}
@@ -370,6 +386,43 @@ class _ConnectionHandler:
         out.append("Connection: close")
         head = ("\r\n".join(out) + "\r\n\r\n").encode("latin-1")
         self._client.sendall(head + payload)
+
+    def _outcome(self, mode: str, path: str) -> str:
+        """Return what the proxy does with a plain-HTTP request for ``path``.
+
+        Args:
+            mode: The recorder's mode when the request arrived.
+            path: The request's URL path.
+
+        Returns:
+            ``"forwarded"``, ``"rejected"``, ``"blackholed"``, or
+            ``"not-found"`` for a path ``answer_not_found`` named while the
+            network is healthy (SNOW-1582).
+
+        """
+        if mode == "pass" and self._recorder.is_not_found(path):
+            return "not-found"
+        return {"pass": "forwarded", "reject": "rejected", "blackhole": "blackholed"}[
+            mode
+        ]
+
+    def _answer_unforwarded(self, outcome: str) -> None:
+        """Answer a plain-HTTP request the proxy does not forward.
+
+        Args:
+            outcome: ``"rejected"`` (reset), ``"blackholed"`` (hang) or
+                ``"not-found"`` (a 404 of the proxy's own, SNOW-1582).
+
+        """
+        if outcome == "rejected":
+            self._reset()
+        elif outcome == "blackholed":
+            self._hang()
+        else:
+            self._client.sendall(
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n"
+                b"Connection: close\r\n\r\n"
+            )
 
     # -- Shared mechanics ----------------------------------------------------
 

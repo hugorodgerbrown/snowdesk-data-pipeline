@@ -1,8 +1,8 @@
 ---
 name: offline-audit
-description: /offline/ unlinked debug page panels — offline_audit.js, offline_journey.js, verified stamp, bounded reads, X-SW-Principal, browsedState
+description: /offline/ debug page panels — offline_audit.js, offline_journey.js, Last download, View log, verified stamp, bounded reads
 status: current
-last-reviewed: 2026-11-10
+last-reviewed: 2026-11-29
 ---
 
 # The offline-content report (SNOW-907)
@@ -62,9 +62,10 @@ report into both:
   page a stuck user *can always* open is the one that has to carry this.
   It no longer links to `/offline/` (SNOW-1420).
 
-**`/offline/` is a debug page (SNOW-1420).** Not staff-only, but nothing a
-user sees links to it — not Help, settings, the map's Downloads sheet or
-`static/offline.html`. A user's offline answer is the Downloads sheet's
+**`/offline/` is a debug page (SNOW-1420).** Not staff-only, and nothing a
+user sees links to it — not Help, settings or `static/offline.html` —
+except "View log" on a failed download (SNOW-1582): the map's failed
+toast and a failed Downloads row link to `/offline/#area-<id>`. A user's offline answer is the Downloads sheet's
 ([downloads-is-the-home-for-offline.md](decisions/downloads-is-the-home-for-offline.md)).
 
 **Above the report, one panel per downloaded area (SNOW-1308).**
@@ -809,6 +810,12 @@ sheet says these in plain words under the row; the report is where the
 `budget` and `quota` reasons and the MB pair are spelt out
 ([`decisions/a-failed-addition-never-hides-a-working-map.md`](decisions/a-failed-addition-never-hides-a-working-map.md)).
 
+SNOW-1582: it also carries a `## last download of each area` section
+(`lastDownloads`, `runLines`): each area's newest run from
+`log:download_runs`, its outcome and kind, each stage with its counts and
+reason, and every failure as `stage path status kind`. Paths only; the
+log never stored a query string.
+
 ### Copy report from the map (SNOW-1488)
 
 The installed app has no address bar, so its reader cannot reach this page
@@ -865,6 +872,30 @@ what follows is how they meet this module.
   places inside the area's rectangle (see the glossary), as the last sync
   recorded them.
 
+### Last download (SNOW-1582)
+
+Each panel has a **Last download** block under its stages
+(`offline_journey_core.js` `downloadLog`, painted by `renderLog` from
+`#offline-journey-log-template` and its run and line templates). It shows
+the newest run from the [download run log](offline-map.md#the-download-run-log-snow-1582)
+— when, which kind, its outcome, each stage's "ok of planned" and every
+failure by path and kind ("Not found on the server", "No connection",
+"Server error 503", "Storage full") — and up to four earlier runs folded
+under "Earlier downloads". A run the device stopped reads "Download
+stopped by the device". **Copy** puts that area's log on the clipboard.
+
+- **Every View log has a target.** An area with runs but no record (an
+  orphan, or a download that failed before it was recorded) gets a
+  log-only panel: verdict "failed", no stages, no Remove.
+- **The hash opens it.** Each panel's id is `area-<id>`; a load or
+  `hashchange` with `#area-<id>` opens and scrolls to that panel
+  (`openHashed`).
+- **The reading.** `offline_audit.js` reads the store with
+  `bounded('store:log:download_runs')` (`readDownloadRuns`), reading a
+  `running` entry whose heartbeat has been quiet for two minutes as
+  `stopped` through the core's `readEntry`, or the same rule inline on `static/offline.html`, which does
+  not load the run-log modules.
+
 ## Precaching
 
 `sw.js` warms the modules onto the device on install, by their unhashed
@@ -894,6 +925,7 @@ guards on `window.pwaResetLocalData`.
 | The browsing-cache reading — `pageBasemaps` URLs, `tileTemplatesForStyle`, `browsedState`, the row and verdict (SNOW-1058) | `tests/js/test_offline_audit_core.js` ("the passive browsing cache"); the probe that never creates the cache is `tests/js/test_offline_audit.js` ("the browsing-cache probe") |
 | Storage that hangs rather than rejecting — the bounds, the latch, the throw | `tests/js/test_offline_audit.js` ("a device whose storage stops answering") |
 | The area panels — stages, verdicts, the tile reading, your things | `tests/js/test_offline_journey_core.js` |
+| Last download — the panel's log, log-only panels, the hash, Copy; the report's downloads section (SNOW-1582) | `tests/js/test_offline_journey_core.js`, `tests/js/test_offline_journey.js`, `tests/js/test_offline_audit_core.js` |
 | The panels' DOM on the fallback page's own templates, Sync now and Remove wiring | `tests/js/test_offline_journey.js`; Sync now's payload is still `tests/js/test_offline_audit.js` ("Sync now, on the area panels") |
 | The shared removal | `tests/js/test_basemap_area_removal.js` |
 | The items expectation stamped by the map's syncs | `tests/js/test_map_download_content.js` (SNOW-1308 block) |

@@ -160,6 +160,14 @@ describe('critical events', () => {
     expect(rows[0].event).toBe('pwa.kill_switch.activated');
     expect(rows[0].properties).toEqual({ reason: 'test' });
   });
+
+  it('include a failed download, sent even when opted out (SNOW-1582)', async () => {
+    expect(window.pwaTelemetry.CRITICAL_EVENTS.has('pwa.download.failed')).toBe(true);
+    await window.pwaTelemetry.setOptIn(false);
+    await window.pwaTelemetry.emit('pwa.download.failed', { run_kind: 'region', stage: 'warm' });
+
+    expect(navigator.sendBeacon).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ---------------------------------------------------------------------------

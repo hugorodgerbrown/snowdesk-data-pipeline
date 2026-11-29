@@ -131,9 +131,36 @@
    * @property {boolean} orphaned
    * @property {string|null} contentAt
    * @property {{map: Stage, conditions: Stage, things: Stage|null}} stages
-   * @property {'ready'|'open-map'|'refresh'|'unknown'} verdict
+   * @property {'ready'|'open-map'|'refresh'|'unknown'|'failed'} verdict
+   *   SNOW-1582: 'failed' only for a log-only panel.
    * @property {boolean} canSync Whether this host can run Sync now for it.
    * @property {number} bytes The recorded size, 0 where none landed.
+   * @property {DownloadLog|null} [log] SNOW-1582: its last download, and up
+   *   to four before it, from the area's own download log.
+   * @property {boolean} [logOnly] SNOW-1582: an area whose download left a
+   *   log and nothing else on the device — no record, no bucket — so its
+   *   panel is the log alone.
+   */
+
+  /**
+   * SNOW-1582: one run of an area's download log, as a panel shows it.
+   *
+   * @typedef {Object} LogRun
+   * @property {string} kind 'region' | 'custom' | 'sync' | 'complete'.
+   * @property {string} outcome 'ok' | 'failed' | 'cancelled' | 'stopped' |
+   *   'running'.
+   * @property {string} startedAt
+   * @property {Array<{stage: string, planned: number, ok: number,
+   *   failed: number, reason: string}>} stages
+   * @property {Array<{stage: string, kind: string, status: (number|null),
+   *   path: string}>} failures Every failure, a stopped run's last.
+   * @property {string} text The run as plain text, for the panel's Copy.
+   */
+
+  /**
+   * @typedef {Object} DownloadLog
+   * @property {LogRun} latest
+   * @property {LogRun[]} earlier Newest first, at most four.
    */
 
   // Regions first: a region is what most people download, and the ones
@@ -1120,6 +1147,63 @@
   }
 
   /**
+   * SNOW-1582: one stored run as a panel shows it. A run the device
+   * stopped gains one failure of kind `stopped`, at the stage it reached,
+   * so the log names it as it names every other kind.
+   *
+   * @param {any} run A `log:download_runs` entry.
+   * @returns {LogRun}
+   */
+  function logRun(run) {
+    var core = audit();
+    var stages = (Array.isArray(run.stages) ? run.stages : []).map(function (/** @type {any} */ stage) {
+      return {
+        stage: String(stage.stage || ''),
+        planned: Number(stage.planned) || 0,
+        ok: Number(stage.ok) || 0,
+        failed: Number(stage.failed) || 0,
+        reason: stage.reason ? String(stage.reason) : '',
+      };
+    });
+    var failures = (Array.isArray(run.failures) ? run.failures : []).map(function (/** @type {any} */ f) {
+      return {
+        stage: String(f.stage || ''),
+        kind: String(f.kind || 'other'),
+        status: typeof f.status === 'number' ? f.status : null,
+        path: String(f.path || '').split('?')[0],
+      };
+    });
+    if (run.outcome === 'stopped') {
+      failures.push({
+        stage: stages.length ? stages[stages.length - 1].stage : '',
+        kind: 'stopped',
+        status: null,
+        path: '',
+      });
+    }
+    return {
+      kind: String(run.kind || ''),
+      outcome: String(run.outcome || ''),
+      startedAt: String(run.startedAt || ''),
+      stages: stages,
+      failures: failures,
+      text: core && typeof core.runLines === 'function' ? core.runLines(run).join('\n') : '',
+    };
+  }
+
+  /**
+   * SNOW-1582: an area's download log — its latest run and up to four
+   * before it — or null for an area with none.
+   *
+   * @param {Array<any>|undefined} runs The area's runs, newest first.
+   * @returns {DownloadLog|null}
+   */
+  function downloadLog(runs) {
+    if (!Array.isArray(runs) || runs.length === 0) return null;
+    return { latest: logRun(runs[0]), earlier: runs.slice(1, 5).map(logRun) };
+  }
+
+  /**
    * Every panel, in paint order.
    *
    * @param {any} readings What `offline_audit.js` collected.
@@ -1149,6 +1233,10 @@
     var reportIds = r.reportIds instanceof Set ? r.reportIds : null;
     /** @type {any[]} */
     var areas = core.chosenAreas(r);
+    // SNOW-1582: each area's download log, newest run first.
+    /** @type {Record<string, Array<any>>} */
+    var byArea =
+      typeof core.runsByArea === 'function' ? core.runsByArea(r.downloadRuns) : {};
     /** @type {Panel[]} */
     var panels = [];
     KIND_ORDER.forEach(function (kind) {
@@ -1189,14 +1277,46 @@
             verdict: tapCanFix(verdictFor(stages), !failed && core.completableArea(area, r.now)),
             canSync: !!opts.canFetch && !failed && core.completableArea(area, r.now),
             bytes: typeof area.bytes === 'number' ? area.bytes : 0,
+            log: downloadLog(byArea[String(area.id)]),
           });
         });
+    });
+    // SNOW-1582: an area whose download left nothing but its log — the
+    // tile list never came, say — still has a panel, so View log has
+    // somewhere to open.
+    /** @type {Record<string, boolean>} */
+    var shown = {};
+    panels.forEach(function (panel) {
+      shown[panel.id] = true;
+    });
+    Object.keys(byArea).forEach(function (areaId) {
+      if (shown[areaId]) return;
+      var latest = byArea[areaId][0];
+      panels.push({
+        id: areaId,
+        name: String(latest.name || areaId),
+        kind: areaId.indexOf('region-') === 0 ? 'region' : 'custom',
+        orphaned: false,
+        contentAt: null,
+        stages: {
+          map: { status: 'unknown' },
+          conditions: { status: 'unknown' },
+          things: null,
+        },
+        verdict: 'failed',
+        canSync: false,
+        bytes: 0,
+        log: downloadLog(byArea[areaId]),
+        logOnly: true,
+      });
     });
     return panels;
   }
 
   self.pwaOfflineJourneyCore = Object.freeze({
     buildPanels: buildPanels,
+    // SNOW-1582: an area's download log, as its panel shows it.
+    downloadLog: downloadLog,
     verdictFor: verdictFor,
     stagesFromRecord: stagesFromRecord,
     inventoryFor: inventoryFor,

@@ -39,6 +39,8 @@ const V7_STORES = [...V6_STORES, 'data:route_bulletins'];
 // SNOW-1062 (schema v8) — removed data:route_bulletins, leaving the nine
 // version-6 stores.
 const V8_STORES = [...V6_STORES];
+// SNOW-1582 (schema v9) — added log:download_runs, indexed by areaId.
+const V9_STORES = [...V8_STORES, 'log:download_runs'];
 
 /**
  * Delete the PWA database and wait for the deletion to actually complete.
@@ -69,10 +71,17 @@ beforeEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe('fresh open', () => {
-  it('creates all nine stores at version 8', async () => {
+  it('creates all ten stores at version 9', async () => {
     const db = await window.pwaDb.open();
-    expect(db.version).toBe(8);
-    expect(Array.from(db.objectStoreNames).sort()).toEqual([...V8_STORES].sort());
+    expect(db.version).toBe(9);
+    expect(Array.from(db.objectStoreNames).sort()).toEqual([...V9_STORES].sort());
+  });
+
+  it('indexes log:download_runs by areaId (SNOW-1582)', async () => {
+    const db = await window.pwaDb.open();
+    const store = db.transaction('log:download_runs', 'readonly').objectStore('log:download_runs');
+    expect(Array.from(store.indexNames)).toEqual(['areaId']);
+    expect(store.autoIncrement).toBe(true);
   });
 });
 
@@ -219,8 +228,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -229,8 +238,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -239,8 +248,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -254,8 +263,8 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -268,20 +277,20 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
-  it('a pre-existing v6 DB (nine stores) reaches v8 unchanged', async () => {
+  it('a pre-existing v6 DB (nine stores) reaches v9 with only the run log added', async () => {
     // v7 added data:route_bulletins and v8 removed it, so a device that
     // skipped v7 ends with the store set it already had.
     const seeded = await seedLegacyDb(6, V6_STORES);
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
   });
 
@@ -293,10 +302,25 @@ describe('schema upgrades', () => {
     expect(seeded).toBe(1);
 
     const result = await openViaDbJsAndRead();
-    expect(result.version).toBe(8);
+    expect(result.version).toBe(9);
     expect(result.names).not.toContain('data:route_bulletins');
-    expect(result.names).toEqual([...V8_STORES].sort());
+    expect(result.names).toEqual([...V9_STORES].sort());
     expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
+  });
+
+  it('a pre-existing v8 DB keeps every store and its rows, and gains the indexed run log', async () => {
+    // SNOW-1582: v9 adds log:download_runs and nothing else, so a device on
+    // v8 keeps the nine stores it had, rows included.
+    const seeded = await seedLegacyDb(8, V8_STORES);
+    expect(seeded).toBe(1);
+
+    const result = await openViaDbJsAndRead();
+    expect(result.version).toBe(9);
+    expect(result.names).toEqual([...V9_STORES].sort());
+    expect(result.row).toEqual({ id: 1, event: 'pre-existing' });
+    const db = await window.pwaDb.open();
+    const store = db.transaction('log:download_runs', 'readonly').objectStore('log:download_runs');
+    expect(Array.from(store.indexNames)).toEqual(['areaId']);
   });
 });
 

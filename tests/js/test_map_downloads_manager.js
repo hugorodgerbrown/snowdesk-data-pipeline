@@ -207,13 +207,9 @@ function buildFixture() {
         </span>
       </span>
     </template>
-    <template id="map-downloads-incomplete-template">
-      <span data-incomplete-kind></span> · <span class="text-status-warning-text"><button
-        type="button" popovertarget="" aria-haspopup="dialog" class="glossary-term"
-        data-incomplete-term>Incomplete</button></span>
-      <span popover class="glossary-def" data-incomplete-def>
-        <strong data-incomplete-title></strong> <span data-incomplete-body></span>
-      </span>
+    <template id="map-downloads-failed-template">
+      <span class="text-status-warning-text" data-row-failed>Download failed</span> ·
+      <a href="/offline/" data-row-log-link>View log</a>
     </template>
     <template id="map-downloads-step-notice-template">
       <span data-row-step-notice>
@@ -240,7 +236,7 @@ function buildFixture() {
       </li>
     </ul>
     <template id="map-downloads-strings-template">
-      <span data-string="kind-incomplete">Incomplete</span>
+      <span data-string="row-failed">Download failed</span>
       <span data-string="inventory-toggle-label">What's in %(name)s</span>
       <span data-string="inventory-map">Map</span>
       <span data-string="inventory-terrain">Terrain</span>
@@ -824,13 +820,13 @@ function groupLabels() {
 
 /** The first (or only) rendered row's own `<li>`. */
 /**
- * The meta line of an incomplete row as it reads — its kind and the
- * "Incomplete" term, without the closed popover's words.
+ * SNOW-1582: the meta line of a failed row as it reads — "Download failed
+ * · View log" — or null for a row that does not read so.
  */
-function incompleteMeta(row) {
-  const kind = row.querySelector('[data-incomplete-kind]');
-  const term = row.querySelector('[data-incomplete-term]');
-  return kind && term ? `${kind.textContent} · ${term.textContent}` : null;
+function failedMeta(row) {
+  const words = row.querySelector('[data-row-failed]');
+  const link = row.querySelector('[data-row-log-link]');
+  return words && link ? `${words.textContent} · ${link.textContent}` : null;
 }
 
 function firstRowElement() {
@@ -1942,10 +1938,11 @@ describe('an area that cannot render (SNOW-844)', () => {
     await settle();
 
     const row = firstRowElement();
-    expect(incompleteMeta(row)).toBe('Region · Incomplete');
-    // 12 Nov 2026: its popover says a file is missing, and that Sync fetches it.
-    expect(row.querySelector('[data-incomplete-title]').textContent).toBe('Part of the map is missing');
-    expect(row.querySelector('[data-incomplete-body]').textContent).toContain('Sync now');
+    expect(failedMeta(row)).toBe('Download failed · View log');
+    // SNOW-1582: the link opens this area's log.
+    expect(row.querySelector('[data-row-log-link]').getAttribute('href')).toBe(
+      '/offline/#area-region-CH-2101',
+    );
   });
 
   it('leaves a complete area alone', async () => {
@@ -1957,6 +1954,9 @@ describe('an area that cannot render (SNOW-844)', () => {
 
     const row = firstRowElement();
     expect(row.querySelector('[data-row-meta]').textContent).toBe('Region · OpenFreeMap');
+    // SNOW-1582: a green row says neither "Download failed" nor View log.
+    expect(row.textContent).not.toContain('Download failed');
+    expect(row.querySelector('[data-row-log-link]')).toBeNull();
   });
 
   it('mends it from the same one control every other row carries', async () => {
@@ -2033,7 +2033,7 @@ describe('an area that cannot render (SNOW-844)', () => {
     openSheet();
     await settle();
 
-    expect(incompleteMeta(firstRowElement())).toBe('Region · Incomplete');
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
   });
 
   it('leaves an orphan remove-only', async () => {
@@ -2051,7 +2051,7 @@ describe('an area that cannot render (SNOW-844)', () => {
     await settle();
 
     const row = firstRowElement();
-    expect(incompleteMeta(row)).toBe('Region · Incomplete');
+    expect(failedMeta(row)).toBe('Download failed · View log');
     expect(row.querySelector('[data-downloads-sync]')).toBeNull();
     expect(row.querySelector('[data-downloads-delete]')).not.toBeNull();
   });
@@ -2084,20 +2084,20 @@ describe('a download that did not finish (Hugo, 12 Nov 2026)', () => {
     const row = await render([ORPHAN_REGION]);
 
     expect(row.querySelector('[data-row-label]').textContent).toBe('Martigny-Verbier');
-    expect(incompleteMeta(row)).toBe('Region · Incomplete');
+    expect(failedMeta(row)).toBe('Download failed · View log');
   });
 
-  it('makes "Incomplete" open a popover saying it failed and how to finish it', async () => {
+  it('reads "Download failed · View log", the link a plain one to its log (SNOW-1582)', async () => {
     window.pwaRegionDownload = { name: vi.fn(() => 'Martigny-Verbier') };
     const row = await render([ORPHAN_REGION]);
 
-    const term = row.querySelector('[data-incomplete-term]');
-    const def = row.querySelector('[data-incomplete-def]');
-    expect(def.id).toBe('downloads-incomplete-region-CH-4115');
-    expect(term.getAttribute('popovertarget')).toBe(def.id);
-    expect(term.closest('.text-status-warning-text')).not.toBeNull();
-    expect(def.querySelector('[data-incomplete-title]').textContent).toBe('Download failed');
-    expect(def.querySelector('[data-incomplete-body]').textContent).toContain('Retry');
+    const link = row.querySelector('[data-row-log-link]');
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('/offline/#area-region-CH-4115');
+    expect(row.querySelector('[data-row-failed]').closest('.text-status-warning-text')).not.toBeNull();
+    // "Incomplete" and its popover are gone.
+    expect(row.textContent).not.toContain('Incomplete');
+    expect(row.querySelector('[popover]')).toBeNull();
   });
 
   it('names it again once the map has loaded its regions', async () => {
@@ -2164,7 +2164,7 @@ describe('a download that did not finish (Hugo, 12 Nov 2026)', () => {
     row.querySelector('[data-downloads-complete]').click();
     await settle();
 
-    expect(window.pwaRegionDownload.start).toHaveBeenCalledWith('CH-4115', { terrain: false });
+    expect(window.pwaRegionDownload.start).toHaveBeenCalledWith('CH-4115', { terrain: false, runKind: 'complete' });
     expect(document.getElementById('map-downloads-sheet').hidden).toBe(true);
   });
 
@@ -2172,8 +2172,7 @@ describe('a download that did not finish (Hugo, 12 Nov 2026)', () => {
     const row = await render([ORPHAN_CUSTOM]);
 
     expect(row.querySelector('[data-row-label]').textContent).toBe('Custom area');
-    expect(incompleteMeta(row)).toBe('Custom area · Incomplete');
-    expect(row.querySelector('[data-incomplete-body]').textContent).toContain('frame the area again');
+    expect(failedMeta(row)).toBe('Download failed · View log');
     // Its box was never recorded, so there is nothing to complete: one
     // action, the bare Remove.
     expect(row.querySelector('[data-downloads-complete]')).toBeNull();
@@ -2213,7 +2212,7 @@ describe('an area holding more than one map (SNOW-1478)', () => {
     openSheet();
     await settle();
 
-    expect(incompleteMeta(firstRowElement())).toBe('Custom area · Incomplete');
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
   });
 
   it('leaves it alone once both maps are on disk', async () => {
@@ -2223,7 +2222,7 @@ describe('an area holding more than one map (SNOW-1478)', () => {
     openSheet();
     await settle();
 
-    expect(firstRowElement().querySelector('[data-row-meta]').textContent).not.toContain('Incomplete');
+    expect(firstRowElement().querySelector('[data-row-meta]').textContent).not.toContain('Download failed');
   });
 });
 
@@ -4557,7 +4556,7 @@ describe('terrain data (SNOW-1072)', () => {
     openSheet();
     await settle();
 
-    expect(incompleteMeta(firstRowElement())).toBe('Region · Incomplete');
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
   });
 
   it('reads an opted-in area holding every class tile as complete', async () => {
@@ -4598,7 +4597,7 @@ describe('terrain data (SNOW-1072)', () => {
     openSheet();
     await settle();
 
-    expect(incompleteMeta(firstRowElement())).toBe('Region · Incomplete');
+    expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
   });
 
   it('reads an opted-in area holding its elevation tiles as complete (SNOW-1453)', async () => {

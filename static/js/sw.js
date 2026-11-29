@@ -2183,10 +2183,14 @@ async function _trimCache(cache, max) {
 // ERR_INSUFFICIENT_RESOURCES on every one of them.
 const WARM_CACHE_CONCURRENCY = 6;
 
-// SNOW-1331: how many failed URLs a warm run names in its reply. Enough to
-// see a pattern (one host, one status) in a bug report or the offline
-// suite's assertion; few enough that a run failing every tile posts a
-// handful of lines, not four thousand.
+// SNOW-1331: how many failed URLs a warm run names in the DEBUG TRACE.
+// Enough to see a pattern (one host, one status); few enough that a run
+// failing every tile writes a handful of lines, not four thousand.
+//
+// SNOW-1582: the trace only. The ``warm-cache-done`` reply carries every
+// failure, because the run's own log (download_run_log.js) keeps them all
+// — one row per download, not one per request, so its size is the page's
+// to bound.
 const WARM_FAILURE_SAMPLE = 5;
 
 // Tile-grid rework: shortest gap between two 'warm-cache-progress' messages. The
@@ -2515,10 +2519,10 @@ async function _warmCacheResponseBytes(response) {
  * of this file for why the two offline modes part company at exactly this
  * point.
  *
- * SNOW-1331: ``failures`` is a sample of what failed — the first
- * ``WARM_FAILURE_SAMPLE`` URLs counted in ``failed``, each as
- * ``{url, status, why, detail}`` from its final attempt — and is empty when
- * nothing failed. ``failed`` still counts every failure.
+ * SNOW-1331: ``failures`` is what failed — SNOW-1582: every URL counted in
+ * ``failed``, no longer the first ``WARM_FAILURE_SAMPLE`` — each as
+ * ``{url, status, why, detail}`` from its final attempt, and is empty when
+ * nothing failed.
  *
  * @returns {Promise<{ok: number, failed: number, reason: string|null,
  *   bytes: number, cancelled: boolean,
@@ -2594,21 +2598,20 @@ async function _warmCache(urls, options) {
   };
   // SNOW-568: the most actionable failure seen so far, or null.
   let reason = null;
-  // SNOW-1331: the first WARM_FAILURE_SAMPLE failed URLs, each as its final
-  // attempt left it, so a "Download failed" can say WHAT failed — the counts
-  // alone never could, and the weekly offline suite's swisstopo weeks sat
-  // red for want of one URL and one status.
+  // SNOW-1331: the failed URLs, each as its final attempt left it, so a
+  // "Download failed" can say WHAT failed — the counts alone never could,
+  // and the weekly offline suite's swisstopo weeks sat red for want of one
+  // URL and one status. SNOW-1582: every one of them; the debug trace
+  // below takes the first WARM_FAILURE_SAMPLE.
   const failures = [];
   const noteFailure = (rawUrl, failure) => {
     reason = _warmCacheWorseReason(reason, failure.why);
-    if (failures.length < WARM_FAILURE_SAMPLE) {
-      failures.push({
-        url: String(rawUrl),
-        status: failure.status,
-        why: failure.why,
-        detail: failure.detail,
-      });
-    }
+    failures.push({
+      url: String(rawUrl),
+      status: failure.status,
+      why: failure.why,
+      detail: failure.detail,
+    });
   };
   /**
    * SNOW-1331: one failure as ``warmOne`` reports it. ``status`` is the
@@ -5604,8 +5607,8 @@ self.addEventListener('message', (event) => {
           cancelled: !!result.cancelled,
           // SNOW-1331: up to WARM_FAILURE_SAMPLE failed URLs with their
           // status and the branch that failed — the bug report's answer to
-          // "what failed?".
-          failures: result.failures || [],
+          // "what failed?". SNOW-1582: sampled here, and only here.
+          failures: (result.failures || []).slice(0, WARM_FAILURE_SAMPLE),
           areaId: areaId || null,
           requestId,
         });
@@ -5625,7 +5628,8 @@ self.addEventListener('message', (event) => {
           // _warmCache's docstring for what this does and doesn't
           // guarantee.
           cancelled: result.cancelled,
-          // SNOW-1331: the sample of failed URLs, empty on success.
+          // SNOW-1331: the failed URLs, empty on success. SNOW-1582:
+          // every one, for the run's log.
           failures: result.failures || [],
           requestId,
         });

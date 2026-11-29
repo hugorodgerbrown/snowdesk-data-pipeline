@@ -7,7 +7,8 @@ receiver forwards them rather than 400-ing), and a well-formed envelope
 carrying one of them passes ``parse_payload`` end-to-end. Also covers the
 SNOW-419 ``map.community_reports.*`` allowlist addition, and the SNOW-462
 ``pwa.mutation.discarded`` addition (mutation-queue account-change /
-principal-mismatch discards).
+principal-mismatch discards), and the SNOW-1582 ``pwa.download.failed``
+event with its property checks.
 """
 
 from __future__ import annotations
@@ -201,3 +202,125 @@ class TestContentCarriedEventAllowlisted:
             },
         }
         assert parse_payload(envelope) == [envelope]
+
+
+_FAILURE: dict[str, object] = {"path": "/t/1.pbf", "status": 404, "kind": "not-found"}
+
+
+def _download_failed(**overrides: object) -> dict[str, object]:
+    """Return a well-formed ``pwa.download.failed`` envelope."""
+    properties: dict[str, object] = {
+        "run_kind": "region",
+        "outcome": "failed",
+        "stage": "content-plan",
+        "reason": "failed",
+        "kind": "not-found",
+        "planned": 3,
+        "ok": 2,
+        "failed": 1,
+        "failures": [{"path": "/api/ski-tours/", "status": 404, "kind": "not-found"}],
+    }
+    properties.update(overrides)
+    return {
+        "event": "pwa.download.failed",
+        "timestamp": "2026-11-29T10:00:00+00:00",
+        "client_version": "2026.11.29.abc",
+        "properties": properties,
+    }
+
+
+class TestDownloadFailedEvent:
+    """SNOW-1582: a failed download's event is accepted, and checked."""
+
+    def test_event_name_in_allowed_events(self) -> None:
+        """``pwa.download.failed`` is a member of ALLOWED_EVENTS."""
+        assert "pwa.download.failed" in ALLOWED_EVENTS
+
+    def test_parse_payload_accepts_the_event(self) -> None:
+        """The shape download_run_log_core.js sends parses cleanly."""
+        envelope = _download_failed()
+        assert parse_payload(envelope) == [envelope]
+
+    def test_a_connection_failure_has_a_null_status(self) -> None:
+        """A rejected fetch has no status, and that is allowed."""
+        envelope = _download_failed(
+            failures=[{"path": "/t/1.pbf", "status": None, "kind": "connection"}]
+        )
+        assert parse_payload(envelope) == [envelope]
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"kind": "stopped", "outcome": "stopped", "failures": []},
+            {"stage": "", "reason": "", "kind": ""},
+            {"reason": "blob-failed"},
+            {
+                "failures": [
+                    {"path": "/" + "t" * 299, "status": 404, "kind": "not-found"}
+                ]
+            },
+            {"planned": 0, "ok": 0, "failed": 0},
+        ],
+    )
+    def test_every_known_value_is_accepted(self, overrides: dict[str, object]) -> None:
+        """The edges of each vocabulary parse."""
+        envelope = _download_failed(**overrides)
+        assert parse_payload(envelope) == [envelope]
+
+    @pytest.mark.parametrize(
+        "field", ["run_kind", "outcome", "stage", "kind", "reason"]
+    )
+    @pytest.mark.parametrize("value", [["warm"], {"stage": "warm"}])
+    def test_a_list_or_dict_in_a_field_is_refused(
+        self, field: str, value: object
+    ) -> None:
+        """An unhashable value is refused, not a TypeError."""
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(_download_failed(**{field: value}))
+
+    @pytest.mark.parametrize("value", [["not-found"], {"kind": "not-found"}])
+    def test_a_list_or_dict_as_a_failure_kind_is_refused(self, value: object) -> None:
+        """The same for a failure's own kind."""
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(_download_failed(failures=[{**_FAILURE, "kind": value}]))
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            # run_kind, outcome, stage and kind: their vocabularies only.
+            {"run_kind": "bulk"},
+            {"run_kind": None},
+            {"outcome": "ok"},
+            {"stage": 3},
+            {"stage": "warmup"},
+            {"kind": "anything"},
+            # reason: a slug of at most 40 characters.
+            {"reason": ["failed"]},
+            {"reason": "Blob Failed"},
+            {"reason": "a" * 41},
+            {"reason": "blob-failed: region-basemap-tiles 500"},
+            # counts: non-negative integers.
+            {"planned": -1},
+            {"ok": "2"},
+            {"failed": True},
+            {"planned": None},
+            # failures: at most five, each a short path, status, kind.
+            {"failures": "none"},
+            {"failures": [_FAILURE] * 6},
+            {"failures": ["/t/1.pbf"]},
+            {"failures": [{**_FAILURE, "path": "/t/1.pbf?key=secret"}]},
+            {"failures": [{**_FAILURE, "path": "/t/1.pbf#frag"}]},
+            {"failures": [{**_FAILURE, "path": "t/1.pbf"}]},
+            {"failures": [{**_FAILURE, "path": "https://h.test/t/1.pbf"}]},
+            {"failures": [{**_FAILURE, "path": "/" + "t" * 300}]},
+            {"failures": [{**_FAILURE, "path": 7}]},
+            {"failures": [{**_FAILURE, "status": "404"}]},
+            {"failures": [{**_FAILURE, "status": True}]},
+            {"failures": [{"path": "/t/1.pbf", "status": 404}]},
+            {"failures": [{**_FAILURE, "kind": "stopped"}]},
+        ],
+    )
+    def test_a_malformed_event_is_refused(self, overrides: dict[str, object]) -> None:
+        """Anything outside the vocabularies, or malformed, is refused."""
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(_download_failed(**overrides))

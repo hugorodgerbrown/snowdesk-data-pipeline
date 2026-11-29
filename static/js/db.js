@@ -30,6 +30,10 @@
  *   data:panel_rows  the rendered rows of a map UGC panel, kept so the
  *                     panel can repaint itself offline (SNOW-661;
  *                     keyPath: 'key', one row per panel)
+ *   log:download_runs one entry per pinned download run — its stages and
+ *                     every request that failed — kept whether or not the
+ *                     debug log is recording, newest five per area
+ *                     (SNOW-1582; autoIncrement id, index 'areaId')
  *   data:*           reserved namespace for further cached server-data
  *                     copies; added on demand by consumers.
  *
@@ -87,7 +91,12 @@
   // no longer reads the day's bulletin — the day's danger is a map layer
   // (SNOW-979) — so nothing writes or reads the store, and a device that
   // holds rows drops them on upgrade. See RETIRED_STORES.
-  const DB_VERSION = 8;
+  // v9 (SNOW-1582): added 'log:download_runs' — each pinned download's own
+  // log (download_run_log.js), indexed by 'areaId' so an area's runs are
+  // read, and trimmed to the newest five, without walking every area's.
+  // The first store with an index, which is why STORES entries may now
+  // carry `indexes` and _runMigrations creates a missing one.
+  const DB_VERSION = 9;
 
   // Static store definitions (name → createObjectStore options). Any
   // store present here is created by _runMigrations when it is missing.
@@ -118,6 +127,15 @@
     // thing it lists because a row here is a response body, not a record:
     // see observations_offline.js for why the markup is what is kept.
     'data:panel_rows': { keyPath: 'key' },
+    // SNOW-1582 (v9) — one entry per pinned download run, written by
+    // download_run_log.js whether or not Record (log:debug) is on. Indexed
+    // by the area the run was for; download_run_log.js keeps an area's
+    // newest five in the same transaction that writes a sixth.
+    'log:download_runs': {
+      keyPath: 'id',
+      autoIncrement: true,
+      indexes: { areaId: { keyPath: 'areaId', unique: false } },
+    },
   });
 
   // Stores a past version created and this one deletes on upgrade. A name
@@ -188,12 +206,28 @@
    * createObjectStore and deleteObjectStore are guarded by
    * objectStoreNames.contains().
    *
+   * SNOW-1582: a store's `indexes` (name → {keyPath, unique}) are created
+   * with it, and added to a store that already exists without one — which
+   * needs the upgrade transaction, since an index can only be created
+   * inside a versionchange transaction on the store it belongs to.
+   *
    * @param {IDBDatabase} db
+   * @param {IDBTransaction|null} [upgradeTx] The versionchange transaction.
    */
-  function _runMigrations(db) {
+  function _runMigrations(db, upgradeTx) {
     for (const [name, opts] of Object.entries(STORES)) {
+      const { indexes, ...storeOpts } = opts;
+      let store = null;
       if (!db.objectStoreNames.contains(name)) {
-        db.createObjectStore(name, opts);
+        store = db.createObjectStore(name, storeOpts);
+      } else if (indexes && upgradeTx) {
+        store = upgradeTx.objectStore(name);
+      }
+      if (!store || !indexes) continue;
+      for (const [indexName, index] of Object.entries(indexes)) {
+        if (!store.indexNames.contains(indexName)) {
+          store.createIndex(indexName, index.keyPath, { unique: !!index.unique });
+        }
       }
     }
     for (const name of RETIRED_STORES) {
@@ -290,7 +324,7 @@
       }
       req.onupgradeneeded = (evt) => {
         try {
-          _runMigrations(evt.target.result);
+          _runMigrations(evt.target.result, evt.target.transaction);
         } catch (err) {
           // Migration failure — abort the upgrade transaction and put
           // the app in Reset Required state. The onerror below fires

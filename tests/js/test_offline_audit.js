@@ -2551,6 +2551,93 @@ describe('Sync now, on the area panels (SNOW-925/951, SNOW-1308)', () => {
     );
   });
 
+  describe('a Sync from this page keeps its own log (SNOW-1582)', () => {
+    beforeAll(async () => {
+      await import('../../static/js/download_run_log_core.js');
+      await import('../../static/js/download_run_log.js');
+    });
+
+    beforeEach(async () => {
+      await window.pwaDb.clear('log:download_runs');
+    });
+
+    /** Press Sync now and hand back the run it logged, once it ended. */
+    async function syncAndReadRun(row) {
+      row.querySelector('[data-journey-sync]').click();
+      await vi.waitUntil(
+        async () => {
+          const runs = await window.pwaDownloadRunLog.runs(AREA_ID);
+          return runs.length > 0 && runs[0].outcome !== 'running';
+        },
+        { timeout: 5000 },
+      );
+      const runs = await window.pwaDownloadRunLog.runs(AREA_ID);
+      expect(runs).toHaveLength(1);
+      return runs[0];
+    }
+
+    it('writes one sync entry with its content-plan and warm stages', async () => {
+      const row = await runPanelWithArea({ contentAt: '2026-09-01T10:00:00.000Z' });
+      const run = await syncAndReadRun(row);
+      expect(run).toMatchObject({ areaId: AREA_ID, kind: 'sync', outcome: 'ok' });
+      expect(run.stages.map((stage) => stage.stage)).toEqual(['content-plan', 'warm']);
+      expect(run.stages[0]).toMatchObject({ planned: 2, ok: 2, reason: null });
+      const planned = warmed.reduce((sum, urls) => sum + urls.length, 0);
+      expect(run.stages[1]).toMatchObject({ planned, ok: planned, failed: 0 });
+      expect(run.failures).toEqual([]);
+    });
+
+    it('logs a plan request that 404s, by path, and fails the run', async () => {
+      const row = await runPanelWithArea({ contentAt: '2026-09-01T10:00:00.000Z' });
+      window.fetch.mockImplementation(async (url) => {
+        const href = String(url);
+        if (href.includes('area-items')) return { ok: false, status: 404, json: async () => null };
+        if (href.includes('area-content')) return { ok: true, status: 200, json: async () => AREA_CONTENT };
+        return { ok: true, status: 200, json: async () => ({ type: 'FeatureCollection', features: [] }) };
+      });
+      const run = await syncAndReadRun(row);
+      expect(run.outcome).toBe('failed');
+      expect(run.stages[0]).toMatchObject({ stage: 'content-plan', planned: 2, ok: 1, reason: 'short' });
+      expect(run.failures).toEqual([
+        { stage: 'content-plan', path: '/api/area-items/', status: 404, kind: 'not-found', detail: 'status' },
+      ]);
+    });
+
+    it('logs a rejected plan request as no connection', async () => {
+      const row = await runPanelWithArea({ contentAt: '2026-09-01T10:00:00.000Z' });
+      window.fetch.mockImplementation(async (url) => {
+        const href = String(url);
+        if (href.includes('area-content')) throw new TypeError('Failed to fetch');
+        if (href.includes('area-items')) return { ok: true, status: 200, json: async () => AREA_ITEMS };
+        return { ok: true, status: 200, json: async () => ({ type: 'FeatureCollection', features: [] }) };
+      });
+      const run = await syncAndReadRun(row);
+      expect(run.outcome).toBe('failed');
+      expect(run.failures).toEqual([
+        { stage: 'content-plan', path: '/api/area-content/', status: null, kind: 'connection', detail: 'Failed to fetch' },
+      ]);
+    });
+
+    it('keeps every failure the worker reports from the warm', async () => {
+      const row = await runPanelWithArea({ contentAt: '2026-09-01T10:00:00.000Z' });
+      window.pwaWarmCache.mockImplementation(async (urls) => {
+        warmed.push(urls);
+        return {
+          ok: urls.length - 1,
+          failed: 1,
+          failures: [{ url: urls[0] + '?x=1', status: 503, why: 'other', detail: 'status' }],
+        };
+      });
+      const run = await syncAndReadRun(row);
+      expect(run.outcome).toBe('failed');
+      const warm = run.stages.find((stage) => stage.stage === 'warm');
+      expect(warm.failed).toBe(warmed.length);
+      expect(run.failures).toHaveLength(warmed.length);
+      expect(run.failures[0]).toMatchObject({ stage: 'warm', status: 503, kind: 'server' });
+      expect(run.failures.every((f) => !f.path.includes('?'))).toBe(true);
+    });
+  });
+
   describe('?sync= — the handover from the network menu (SNOW-951)', () => {
     /**
      * Mount the panel at `/offline/?sync=<requested>` and let it run

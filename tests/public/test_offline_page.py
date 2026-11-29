@@ -17,6 +17,7 @@ Django client.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -516,15 +517,25 @@ class TestTheDebugPage:
         """SNOW-1420: unlisted. Still served, reached only by its url.
 
         Help, settings, the map's Downloads sheet and the service worker's
-        offline fallback all pointed here; none does now.
+        offline fallback all pointed here; none does now. SNOW-1582: but a
+        failed download's View log, on the map's toast and its row, which
+        opens that area's log here — the map's only two links to it.
         """
         offline = reverse("public:offline_page")
         pages = [
             Client().get(reverse("public:help")).content.decode(),
             _signed_in_client().get(reverse("accounts:settings")).content.decode(),
-            Client().get(reverse("public:map")).content.decode(),
             (settings.BASE_DIR / "static" / "offline.html").read_text(),
         ]
         for html in pages:
             assert f'href="{offline}"' not in html
+        map_html = Client().get(reverse("public:map")).content.decode()
+        links = [
+            tag
+            for tag in re.findall(r"<a\b[^>]*>", map_html)
+            if f'href="{offline}"' in tag
+        ]
+        assert len(links) == 2
+        assert "data-toast-link" in links[0]
+        assert "data-row-log-link" in links[1]
         assert Client().get(offline).status_code == 200

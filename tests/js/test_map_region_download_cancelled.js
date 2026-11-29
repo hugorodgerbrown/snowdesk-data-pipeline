@@ -34,7 +34,8 @@ import { loadMapBundle } from './_load_map_bundle.js';
 const REGION_ID = 'CH-4115';
 const TEMPLATE = 'https://tiles.example.invalid/{z}/{x}/{y}.pbf';
 const PINNED_PREFIX = 'snowdesk-basemap-pinned-';
-const ERROR_TOAST_ID = 'map-download-error-toast';
+// SNOW-1582: the one "Download failed · View log" toast.
+const ERROR_TOAST_ID = 'map-download-failed-toast';
 
 /** One region carrying a precomputed download summary, as /api/regions.geojson emits. */
 const REGIONS_GEOJSON = {

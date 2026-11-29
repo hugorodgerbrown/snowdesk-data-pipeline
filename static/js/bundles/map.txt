@@ -316,6 +316,14 @@ basemap_downloaded_areas.js
 # time, so outside the map bundle's contiguous run.
 basemap_area_removal.js
 
+# SNOW-1582: each download's own log — its rules (pure), then its state
+# and IndexedDB writes (window.pwaDownloadRunLog). Before the runner and
+# map_basemap_downloads.js, which write it; listed here alone, since a
+# member may appear in one list only — the surfaces that read it
+# (map_downloads_manager.js, offline_audit.js) do so at call time.
+download_run_log_core.js
+download_run_log.js
+
 # SNOW-611: the one ordered pinned-download run both map download
 # controls share (window.pwaBasemapDownloadRunner). Must load before
 # map.js, whose runPinnedDownload delegates to it.

@@ -721,6 +721,7 @@
                         <button type="button" data-journey-sync hidden></button>
                         <button type="button" data-journey-remove hidden></button>
                     </div>
+                    <div data-journey-log hidden></div>
                 </section>
             </template>
             <template id="offline-journey-stage-template">
@@ -744,6 +745,31 @@
             </template>
             <template id="offline-journey-fix-link-template">
                 <a data-journey-fix-link></a>
+            </template>
+            <!-- SNOW-1582: an area's download log, as the partial's. -->
+            <template id="offline-journey-log-template">
+                <details data-journey-log-block>
+                    <summary data-journey-log-title></summary>
+                    <div data-journey-log-latest></div>
+                    <button type="button" data-journey-log-copy></button>
+                    <details data-journey-log-earlier hidden>
+                        <summary data-journey-log-earlier-title></summary>
+                        <div data-journey-log-earlier-list></div>
+                    </details>
+                </details>
+            </template>
+            <template id="offline-journey-log-run-template">
+                <div data-journey-log-run>
+                    <p data-journey-log-run-summary></p>
+                    <ol data-journey-log-run-stages></ol>
+                    <ul data-journey-log-run-failures></ul>
+                </div>
+            </template>
+            <template id="offline-journey-log-line-template">
+                <li data-journey-log-line>
+                    <span data-journey-log-line-name></span>
+                    <span data-journey-log-line-value></span>
+                </li>
             </template>
         </div>
         <div class="audit" id="offline-audit-panel" data-offline-audit hidden>

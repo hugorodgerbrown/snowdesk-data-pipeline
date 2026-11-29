@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-29
 ---
 
 # PWA shell
@@ -2595,6 +2595,14 @@ amber "Incomplete", whose popover points at Sync now.
 `tests/offline/test_martigny_verbier_downloads.py` fails a real download and
 completes it from the row.
 
+*Superseded again 29 Nov 2026 (SNOW-1582).* "Incomplete" and its popover
+told nobody what had gone wrong. A row that is an orphan or fails the
+render check now reads **"Download failed · View log"** in amber, from
+`#map-downloads-failed-template` (`paintFailedMeta`); "View log" links to
+`/offline/#area-<id>`, which opens that area's last download. The Retry
+and Sync now menus are unchanged; Retry runs the download as a `complete`
+run. A green row shows neither.
+
 **An orphan's left rule was a PALE version of its basemap's colour, not a
 flat neutral (Hugo's correction) — GONE, with the rule, in SNOW-832.**
 Recorded because the shape of the argument outlives the code. An orphan
@@ -2620,6 +2628,73 @@ rather than leave it for later, and an exported, tested, uncalled
 inference is an invitation for a future reader to find a use for it that
 the cap does not allow. `basemapDownloadedTemplates()` and
 `cachedTilesFromURLs` are untouched; the overlay is their real caller.
+
+### The download run log (SNOW-1582)
+
+Every Download, Retry and Sync writes one entry to the IndexedDB store
+`log:download_runs` (db.js v9, index `areaId`), whether or not the debug
+log's Record is on. `static/js/download_run_log_core.js`
+(`self.pwaDownloadRunLogCore`) holds the pure rules;
+`static/js/download_run_log.js` (`window.pwaDownloadRunLog`) writes them.
+
+- **An entry** is `{areaId, kind, name, startedAt, endedAt, outcome,
+  stages, failures}`. `kind` is `region`, `custom`, `sync` or `complete`
+  (a Retry). `outcome` is `running`, `ok`, `failed` or `cancelled`.
+- **Stopped, by heartbeat.** The writing page stamps `updatedAt` on every
+  write and every 15 s while the run is in progress (`HEARTBEAT_MS`). A
+  `running` entry whose heartbeat has been quiet for two minutes
+  (`STALE_AFTER_MS`, `isStale`) reads as `stopped`; one another tab or
+  Split View window is still writing reads as running, and `sweep()`
+  leaves it alone. Two minutes, not one, because a hidden tab's timers
+  are throttled to about once a minute.
+- **Stages**, in order: `plan`, `documents`, `content-plan`, `warm`,
+  `base-layer`, `verify`, `record`. Each holds its start and end, planned,
+  ok and failed counts, a `reason` when it ended the run early
+  (`quota`, `no-sources`, `budget`, `blob-failed`, `no-worker`,
+  `no-basemap`, `short`, `write-failed`) and its failures.
+- **Failures** are `{stage, path, status, kind, detail}`. A path, never a
+  URL: the query string and fragment are dropped before storage, because a
+  tile or content URL can carry a key or a share token. `kind`
+  (`failureKind`) is `connection` (rejected fetch, timeout, abort, no
+  response), `server` (5xx, 429), `not-found` (403, 404, 410), `storage`
+  (quota) or `other`. Every failure is kept: `warm-cache-done` from sw.js
+  now carries the whole list, and only the debug trace still samples
+  `WARM_FAILURE_SAMPLE`.
+- **Who writes what.** `basemap_download_runner.js` writes `plan`, `warm`
+  and `base-layer` and every pre-warm exit; `map_basemap_downloads.js`
+  writes `documents`, `content-plan` (`fetchAreaJson`, the tours fetch),
+  `verify` and the custom-area `record`; `map_region_download.js` reports
+  `loadBlob` failures and the region `record`. A Sync's inner repairs join
+  the Sync's entry (`begin` returns false) rather than starting their own.
+- **The late base-layer stage.** The shared base layer tops up after the
+  area has settled and its run has ended, sometimes minutes later. The
+  runner takes `hold(areaId)` before the run settles and writes
+  `base-layer` through that handle, which is bound to that run; the run
+  stays active until the handle is released, and a new download of the
+  same area never receives the stage. An ended run with no hold leaves at
+  once.
+- **Kept**: five entries per area, the oldest trimmed in the same
+  transaction as the write.
+- **Telemetry.** A failed run, and a stopped one found by `sweep()` on the
+  next page load, sends one critical `pwa.download.failed` event
+  (`telemetryProperties`: at most five failures, paths only); see
+  [`telemetry-pipeline.md`](telemetry-pipeline.md).
+
+**What the user sees.** Every failure but `quota`, `budget` and `busy`
+shows the one toast `#map-download-failed-toast`: "Download failed · View
+log", the link going to `/offline/#area-<id>`
+(`revealBasemapDownloadError(reason, kind, failures, areaId)`). The
+separate no-worker toast is gone; that case is a failed download like any
+other. `/offline/` shows the log; see
+[`offline-audit.md`](offline-audit.md#last-download-snow-1582).
+
+**Every sync has its entry.** A Sync started from `/offline/`
+(`fetchAreaContent` in `offline_audit.js`) writes its own `sync` entry
+with `content-plan` and `warm` stages, its plan requests reporting through
+`fetchFailed`. A region roundel refresh (`handleRefresh`) begins its
+`sync` entry before the content plan is asked for, so a failed plan
+request lands on it; the repair it dispatches joins that entry. Background
+autosync is logged as `sync` too.
 
 ### Account sync for download areas (SNOW-749)
 

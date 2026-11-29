@@ -81,6 +81,14 @@
       // stack — on top of the id-stripping _buildEnvelope already does for
       // every critical event.
       'js.error',
+      // SNOW-1582: a pinned download that failed, or that a closed page
+      // left running (download_run_log.js). Critical because the run that
+      // most needs reporting is the one on a device whose user switched
+      // off usage data, and because a stopped run is found on the NEXT
+      // page load, which may not stay open for a flush. Its properties
+      // are the run's kind, stage, reason, counts and up to five paths
+      // with their status — never a query string.
+      'pwa.download.failed',
     ]),
   );
 
