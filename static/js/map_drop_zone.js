@@ -693,17 +693,31 @@
       finish: async (
         result,
         runBlob,
-        { core, progressFill, tileSources, basemapKey, renderDeps, content, elevation, basemaps },
+        {
+          core,
+          progressFill,
+          tileSources,
+          basemapKey,
+          renderDeps,
+          content,
+          elevation,
+          basemaps,
+          parts,
+          retryable,
+        },
       ) => {
         const cancelled = !!(result && result.cancelled);
-        const ok = core.downloadSucceeded(result);
-        // SNOW-932: as map_custom_download.js — the shared predicate, so
-        // the three controls cannot drift on what a short content half is.
+        // SNOW-1583: as map_custom_download.js — what the run left, part by
+        // part (`areaOutcome`); a map that did not land whole is `unusable`.
+        const run = { parts: parts || {}, retryable: !!retryable };
+        const areaOutcome = core.areaOutcome(run.parts);
+        const ok = areaOutcome !== 'unusable';
+        // SNOW-932: the content stamp's two facts, as map_custom_download.js.
         const outcome = core.contentOutcome(content);
         if (cancelled) {
           await progressFill.finish(false);
           paintRun(networkInUse() ? 'idle' : 'offline');
-        } else if (ok) {
+        } else {
           const ordinal = await _nextCustomAreaOrdinal();
           const area = {
             id: areaId,
@@ -730,11 +744,11 @@
             // SNOW-1478: every map the run saved, primary first; the three
             // fields above are the primary entry's.
             ...(Array.isArray(basemaps) && basemaps.length > 0 ? { basemaps: basemaps } : {}),
-            bytes: Number(result.bytes) || 0,
+            bytes: Number(result && result.bytes) || 0,
             // SNOW-924: as map_custom_download.js — a drop zone records
             // an ordinary custom area, so it carries the content stamp
             // on the same terms.
-            ...(outcome.complete ? { contentAt: new Date().toISOString() } : {}),
+            ...(ok && outcome.complete ? { contentAt: new Date().toISOString() } : {}),
             // SNOW-932: and the shortfall, on the same terms — a drop zone
             // records an ordinary custom area, so the Manage downloads
             // sheet reads and remedies it exactly as it does one of those.
@@ -742,25 +756,28 @@
             // SNOW-1072: the flag, never the class-tile URLs it implies.
             ...(terrain ? { terrain: true } : {}),
             // SNOW-1453: the elevation stamp, as map_custom_download.js.
-            ...(terrain && elevation ? { elevation: elevation } : {}),
+            ...(ok && terrain && elevation ? { elevation: elevation } : {}),
             savedAt: new Date().toISOString(),
           };
-          const verified = await downloadVerified(areaId, area, content);
+          // SNOW-1583: as map_custom_download.js — a run whose map did not
+          // land whole is recorded too, `unusable`, in place of the orphaned
+          // bucket it used to leave.
+          const verified = ok ? await downloadVerified(areaId, area, content) : null;
           if (verified) area.verified = verified;
-          await _appendCustomArea(area);
-          await progressFill.finish(true);
-          paintRun('done', undefined, area.bytes);
-        } else {
-          await progressFill.finish(false);
-          paintRun('error');
-          // SNOW-1582: with every failed url and the area whose log View
-          // log opens, as the other two controls hand them over.
-          revealBasemapDownloadError(
-            result ? result.reason : null,
-            undefined,
-            result ? result.failures : null,
-            areaId,
-          );
+          await _appendCustomArea(window.pwaBasemapAreas ? window.pwaBasemapAreas.withRun(area, run) : area);
+          await progressFill.finish(ok);
+          if (ok) paintRun('done', undefined, area.bytes);
+          else paintRun('error');
+          if (areaOutcome !== 'complete') {
+            // SNOW-1582: with every failed url and the area whose log View
+            // log opens, as the other two controls hand them over.
+            revealBasemapDownloadError(
+              result ? result.reason : null,
+              undefined,
+              result ? result.failures : null,
+              areaId,
+            );
+          }
         }
         // Same post-run refresh both shipped controls do: the layers menu is
         // a live cache-state dashboard, and the cached-tiles overlay should

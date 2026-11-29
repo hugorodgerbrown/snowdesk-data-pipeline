@@ -846,6 +846,15 @@ describe('a summit list of the wrong shape (SNOW-1320)', () => {
       summitsAnswer = () => SUMMITS;
       await waitFor(() => btn.dataset.downloadState !== 'busy');
     }
+    // SNOW-1583: the tours it could not fetch are a part missing, so the
+    // area is amber until a refresh fetches them — which the next tap does.
+    expect((await recordedRegion()).parts.tours.failed).toBeGreaterThan(0);
+    expect(btn.dataset.downloadState).toBe('partial');
+    window.pwaWarmCache.mockClear();
+    btn.click();
+    await waitFor(() => window.pwaWarmCache.mock.calls.length > 0);
+    await waitFor(() => btn.dataset.downloadState === 'done');
+    expect((await recordedRegion()).parts.tours.failed).toBe(0);
   });
 });
 
@@ -1141,7 +1150,9 @@ describe('the roundel dates bulletins from an earlier day (SNOW-1139)', () => {
       key: 'basemap.regions',
       value: row.value.map((entry) => {
         if (!entry || entry.region_id !== REGION_ID) return entry;
-        const { contentIncomplete: _c, ...rest } = entry;
+        // SNOW-1583: and what earlier tests' runs could not fetch, so the
+        // area reads as whole apart from what `fields` says.
+        const { contentIncomplete: _c, outcome: _o, parts: _p, retryable: _r, ...rest } = entry;
         return { ...rest, ...fields };
       }),
     });

@@ -389,7 +389,9 @@ describe('region download — a cancelled run is not a failure (SNOW-748)', () =
     const btn = document.getElementById('map-download-control');
     expect(btn.dataset.downloadState).toBe('error');
     expect(failureToastVisible()).toBe(true);
-    expect(await recordedRegion()).toBeUndefined();
+    // SNOW-1583: a failed first download is kept, red, so the sheet can
+    // show it and a sync can mend it.
+    expect((await recordedRegion()).outcome).toBe('unusable');
   });
   it("hands the worker's sample of failed urls to the toast (SNOW-1331)", async () => {
     const failures = [{ url: 'https://tiles.example.invalid/14/8577/5811.pbf', status: 429, why: 'other', detail: 'status' }];

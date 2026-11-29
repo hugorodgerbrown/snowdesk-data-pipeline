@@ -327,6 +327,10 @@
    *   something the account can know.
    * @param {Array<{key: (string|null), template: *, deps: string[]}>} [basemaps]
    *   SNOW-1478: every map the run saved (`finish`'s `extras.basemaps`).
+   * @param {{parts?: Object, retryable?: boolean}} [run] SNOW-1583: the run
+   *   counted part by part, stored as the record's `outcome`, `parts` and
+   *   `retryable` (`withRun`). An `unusable` run is recorded on this device
+   *   only: the account is told of an area once its map is whole.
    * @returns {Promise<void>}
    */
   async function _recordRegionDownload(
@@ -345,12 +349,13 @@
     verified,
     elevation,
     basemaps,
+    run,
   ) {
     if (!z || !window.pwaDb) return;
     try {
       const feature = FEATURE_BY_REGION_ID[regionId];
       const name = (feature && feature.properties && feature.properties.name) || regionId;
-      const record = {
+      const built = {
         region_id: regionId,
         band: band,
         z: z,
@@ -414,6 +419,9 @@
         // (`downloadVerified`), so the row starts checked.
         ...(verified ? { verified: verified } : {}),
       };
+      // SNOW-1583: and what the run left, part by part.
+      const areas = window.pwaBasemapAreas;
+      const record = run && areas && typeof areas.withRun === 'function' ? areas.withRun(built, run) : built;
       // SNOW-1142: stamped with the account it was downloaded under ('' for
       // an anonymous download) — or, for a re-download, with whatever its
       // predecessor carried. See `pwaDownloadsSync.stampPrincipal`.
@@ -474,6 +482,9 @@
       // SNOW-1142: the stamp travels with it, and `push` declines unless
       // it is the signed-in account's own — so re-downloading a region
       // another account downloaded on this browser never records it here.
+      // SNOW-1583: a download whose map did not land whole is recorded
+      // here, for its dot and its retry, and told to the account once it is.
+      if (record.outcome === 'unusable') return;
       await sync?.push({
         areaId: core ? core.areaIdForRegion(regionId) : '',
         regionId: regionId,
@@ -502,7 +513,8 @@
    * SNOW-871: take the basemap this run REPLACED out of the area's pinned
    * bucket, now that the replacement is safely in it.
    *
-   * Called from `finish`, and only on a run that `downloadSucceeded`.
+   * Called from `finish`, and only on a run whose map landed whole
+   * (SNOW-1583: `areaOutcome` is not `unusable`).
    * That ordering is the whole ticket: `beforeWarm` used to delete the
    * bucket outright before the warm began, so a replacement that then
    * failed — the offline-first case, on a device with a marginal
@@ -1038,7 +1050,10 @@
    * @param {{regionId: string, summary: Object}} data
    * @returns {Promise<{done: boolean, missingDeps: string[],
    *   otherBasemapKey: string | null, contentIncomplete: boolean,
-   *   contentAt: string | null} | null>}
+   *   contentAt: string | null, outcome?: (string|null)} | null>}
+   *   SNOW-1583: `outcome` is the record's own (`complete`, `usable`,
+   *   `unusable`), on the two branches that read a record of this area,
+   *   null for a record written before it.
    *   SNOW-1139: `contentAt` is, like `contentIncomplete`, read off the
    *   record on the own-basemap branch only, and null on the other two.
    *   SNOW-932: `contentIncomplete` is false on every branch but the
@@ -1106,6 +1121,8 @@
           otherBasemapKey: null,
           contentIncomplete: !!stored.contentIncomplete,
           contentAt: stored.contentAt || null,
+          // SNOW-1583: what the record's last run left — see `_renderControl`.
+          outcome: stored.outcome || null,
         };
       }
       if (ownTemplate) {
@@ -1215,6 +1232,8 @@
           // off the same record — the done/partial label dates bulletins
           // from an earlier day.
           contentAt: stored.contentAt || null,
+          // SNOW-1583: and what its last run left, read off it too.
+          outcome: stored.outcome || null,
         };
       }
       // SNOW-645: a record for a DIFFERENT basemap. Verify its tiles are
@@ -1686,6 +1705,11 @@
       return;
     }
     const { done, missingDeps, otherBasemapKey, contentIncomplete, contentAt } = probe;
+    // SNOW-1583: what the record's last run left. `usable` is amber — the
+    // map is here, something else is not — and `unusable` red: the map is
+    // not whole (a tile, the base layer below it), so the area does not
+    // work offline yet, and the tap downloads it again.
+    const outcome = probe.outcome || null;
     // Offline-integrity: a region already downloaded (done) still reads as
     // the green offline circle; one that isn't can't be fetched now, so it
     // shows the offline-disabled state instead of an actionable idle —
@@ -1718,7 +1742,11 @@
     // a 'partial' tap has no network, so the tap is honest either way.
     // SNOW-1139: both pass the record's `contentAt`, which `setState`
     // dates in the label when it is from an earlier day.
-    if (done && contentIncomplete) {
+    if (done && outcome === 'unusable') {
+      setState('error', data.summary);
+      return;
+    }
+    if (done && (contentIncomplete || outcome === 'usable')) {
       setState('partial', data.summary, undefined, undefined, contentAt);
       return;
     }
@@ -1739,6 +1767,11 @@
     // with the one control that could fix it refusing to.
     if (missingDeps && missingDeps.length > 0) {
       setState('incomplete', data.summary);
+      return;
+    }
+    // SNOW-1583: a first download that failed now leaves a record, red.
+    if (outcome === 'unusable') {
+      setState('error', data.summary);
       return;
     }
     if (otherBasemapKey !== null) {
@@ -1825,10 +1858,13 @@
       // SNOW-1582: finishing an incomplete download is a Retry.
       runKind: 'complete',
       paint: _runPainter(data),
-      finish: async (result, { core: runCore }) => {
-        // The same predicate a full download settles on — a partial,
-        // vacuous or absent result must not claim the area now renders.
-        if (runCore && runCore.downloadSucceeded(result)) {
+      finish: async (result, { core: runCore, parts, retryable }) => {
+        // SNOW-1583: what the repair fetched is the map's, laid over the
+        // record (`mergeRun`), so the area's dot follows it.
+        await _stampAreaRun(areaId, data.regionId, { parts: parts, retryable: retryable });
+        // A partial, vacuous or absent result must not claim the area now
+        // renders.
+        if (result && !result.cancelled && runCore && runCore.fetchLanded(parts)) {
           // End the run FIRST: `_renderControl` repaints the running
           // region as its run (that guard is what stops a basemap switch
           // or a connectivity flip clobbering a download's progress fill),
@@ -2032,6 +2068,12 @@
       // tiles off the probe and paint 'done' over a shortfall that is
       // still there — the exact repaint SNOW-932 closed.
       await _stampRegionContent(data.regionId, !content.short, content.items);
+      // SNOW-1583: and what the plan counted itself — a failed planning
+      // request is a failure of every part it would have fed.
+      await _stampAreaRun(areaId, data.regionId, {
+        parts: _withPlanCounts({}, content),
+        retryable: _planRetryable(content),
+      });
       await endLog(content.short ? 'failed' : 'ok');
       _endRun(data);
       await renderControl();
@@ -2059,21 +2101,38 @@
    * @param {Object} data The focused region's control data.
    * @param {string} areaId
    * @param {string[]} urls
-   * @param {{short?: boolean, items?: Object}} content
+   * @param {{short?: boolean, items?: Object, entries?: Array<Object>,
+   *   counts?: Object, kinds?: string[]}} content
    * @param {function('ok'|'failed'): Promise<void>} endLog
    * @returns {Promise<void>}
    */
   async function _dispatchRefresh(data, areaId, urls, content, endLog) {
     await repairPinnedDownload({
       areaId: areaId,
-      urls: urls,
+      // SNOW-1583: the plan's `{url, part}` pairs, so the refresh counts
+      // each url to its part.
+      urls: content.entries || urls,
+      part: 'bulletin',
       paint: _runPainter(data),
-      finish: async (result, { core: runCore }) => {
+      finish: async (result, { core: runCore, parts, retryable }) => {
+        // SNOW-1583: the refresh's parts, with what the plan counted
+        // itself (the overlay feeds, a failed planning request), laid over
+        // the record — only the parts it fetched change.
+        const counted = _withPlanCounts(parts, content);
+        await _stampAreaRun(areaId, data.regionId, {
+          parts: counted,
+          retryable: !!retryable || _planRetryable(content),
+        });
         // SNOW-932: a short plan is a failed refresh even when every url
-        // in it landed. The tally cannot see it — `downloadSucceeded`
-        // asks about the list it was handed, and that list is the thing
-        // that was wrong.
-        const refreshed = !!(runCore && runCore.downloadSucceeded(result) && !content.short);
+        // in it landed. The tally cannot see it — it asks about the list
+        // it was handed, and that list is the thing that was wrong.
+        const refreshed = !!(
+          result &&
+          !result.cancelled &&
+          runCore &&
+          runCore.fetchLanded(parts) &&
+          !content.short
+        );
         await endLog(refreshed ? 'ok' : 'failed');
         if (refreshed) {
           await _stampRegionContent(data.regionId, true, content.items);
@@ -2405,49 +2464,46 @@
           content,
           elevation,
           basemaps,
+          parts,
+          retryable,
         },
       ) => {
-        // "done" (the green offline circle) requires at least one success
-        // and no failures; a partial, vacuous, or absent result must not
-        // claim the region is downloaded.
+        // "done" (the green offline circle) requires every part to have
+        // landed; a run whose map did not land whole must not claim the
+        // region is downloaded.
         //
         // SNOW-568: a run that didn't succeed paints 'error' and raises the
         // shared toast, rather than reverting to 'idle' — which was
         // indistinguishable from never having clicked.
         //
-        // SNOW-632: `result.cancelled` is checked too, even though this
-        // control has no Cancel affordance of its own to trigger it — the
-        // shared runner's contract permits a cancelled result from ANY
-        // caller (basemap_download_runner.js's `finish` docstring), and a
-        // cancelled run's `failed` is always 0, which would otherwise
-        // misread as a clean success.
+        // SNOW-632: `result.cancelled` is checked too — the shared runner's
+        // contract permits a cancelled result from ANY caller
+        // (basemap_download_runner.js's `finish` docstring), and a
+        // cancelled run's `failed` is always 0.
         //
         // SNOW-649: the predicate itself lives in the core, so this control
         // and map_custom_download.js cannot drift apart on what "done"
-        // means — see downloadSucceeded's docstring for why each clause is
-        // there.
-        //
-        // SNOW-748: and cancellation is now reachable here. Toggling the
-        // header switch into a forced offline mode aborts an in-flight run,
-        // so `finish` receives a cancelled result with nobody having pressed
-        // anything this control owns. `cancelled` is read into its own local
-        // and branched on BEFORE `ok`, matching map_custom_download.js: the
-        // user asking a run to stop is neither a success nor a failure, and
-        // painting 'error' with the shared toast reported a fault where
-        // there was none.
+        // means — since SNOW-1583, `areaOutcome`.
         const cancelled = !!(result && result.cancelled);
-        const ok = runCore.downloadSucceeded(result);
-        // SNOW-924: whether the CONTENT half landed in full. `total === 0`
-        // is "there was none to fetch" — an area whose boundary contains
-        // nothing, or a shell whose deps bundle predates the phase — which
-        // is not a failure and not a completion either, so it records no
-        // stamp rather than a false one.
-        // SNOW-932: read through the core's shared predicate rather than
-        // inlined here, for `downloadSucceeded`'s reason — three controls
-        // spelled out the same boolean and this ticket needed all three to
-        // start answering a second question (`incomplete`, which is not
-        // the negation of `complete`; see `contentOutcome`).
-        const outcome = runCore.contentOutcome(content);
+        // SNOW-1583: what the run left, part by part (`areaOutcome`):
+        // `complete` (green), `usable` (amber — the map is whole, something
+        // else is missing) or `unusable` (red — the map is not). It
+        // replaced SNOW-649's `downloadSucceeded`, which read one missing
+        // tour as a failed download, and SNOW-932's `contentOutcome`.
+        //
+        // SNOW-748: cancellation is reachable here — toggling the header
+        // switch into a forced offline mode aborts an in-flight run — and
+        // it is read first: the user asking a run to stop is neither a
+        // success nor a failure.
+        const run = { parts: parts || {}, retryable: !!retryable };
+        const outcome = runCore.areaOutcome(run.parts);
+        const ok = !cancelled && outcome !== 'unusable';
+        // SNOW-924/932: whether the CONTENT half landed in full, which
+        // moves the record's `contentAt` — the stamp rule alone now
+        // (`contentOutcome`), not what the roundel paints.
+        const stamp = runCore.contentOutcome(content);
+        const contentComplete = stamp.complete;
+        const contentIncomplete = stamp.incomplete;
         // SNOW-570: record what was downloaded before anything is painted.
         // SNOW-583: records the blob's own `z` (the clipped tile set the run
         // actually fetched) rather than a bbox — `_probeDone` reads this
@@ -2468,13 +2524,14 @@
             basemapKey,
             renderDeps,
             glyphPrefix,
-            outcome.complete ? new Date().toISOString() : null,
-            outcome.incomplete,
+            contentComplete ? new Date().toISOString() : null,
+            contentIncomplete,
             terrain,
             content && content.items,
             verified,
             elevation,
             basemaps,
+            run,
           );
           // SNOW-871: and only NOW is the copy this run replaced safe to
           // take. A failed or cancelled run reaches neither line, so the
@@ -2495,6 +2552,37 @@
             glyphPrefix,
           );
           await _pruneSupersededTerrain(areaId, priorTerrainRecord, blob, terrain, basemapKey);
+        } else if (!cancelled) {
+          // SNOW-1583: a run whose map did not land whole. Over a record
+          // already here (a re-download), only the parts this run fetched
+          // change, and a replacement of a DIFFERENT basemap keeps the old
+          // record whole with this run as its `lastRun`. A first download
+          // writes a record of its own, `unusable`, in place of the orphaned
+          // bucket it used to leave — which is what a background sync
+          // retries, and what the row's dot and View log read.
+          const previous = await _storedRegionRecord(data.regionId);
+          if (previous) {
+            await _stampAreaRun(areaId, data.regionId, run, { replaced: !!replacing });
+          } else {
+            await _recordRegionDownload(
+              data.regionId,
+              tileSources,
+              blob.z,
+              blob.band || runCore.MICRO_BAND,
+              result ? result.bytes : 0,
+              basemapKey,
+              renderDeps,
+              glyphPrefix,
+              null,
+              contentIncomplete,
+              terrain,
+              null,
+              null,
+              '',
+              basemaps,
+              run,
+            );
+          }
         }
         // SNOW-569: await the on-map pulse before flipping the roundel — the
         // two are one gesture, the region finishes filling, pulses, and only
@@ -2515,7 +2603,7 @@
           // 'busy' (and so early-returned), so the resting paint is this
           // callback's job.
           _settleRun(data, networkInUse() ? 'idle' : 'offline');
-        } else if (ok && outcome.incomplete) {
+        } else if (outcome === 'usable') {
           // SNOW-924: the tiles landed and the content did not. Not 'done',
           // which would claim a completeness this area has not got, and not
           // 'error', which would raise a fault over a map that draws
@@ -2534,7 +2622,19 @@
           // carries the fact, so this paint survives the next render
           // instead of being repainted green by a probe that could not
           // know.
+          //
+          // SNOW-1583: amber for anything but the map — a tour, a bulletin,
+          // a boundaries feed, the Swiss map — and the toast says it failed,
+          // with the log that names what.
           _settleRun(data, 'partial');
+          if (Object.keys(run.parts).some((key) => run.parts[key].failed > 0)) {
+            revealBasemapDownloadError(
+              result ? result.reason : null,
+              'region',
+              result ? result.failures : null,
+              areaId,
+            );
+          }
         } else if (ok) {
           _settleRun(data, 'done');
           // SNOW-1513: a finished download is an install moment — the app
