@@ -71,6 +71,22 @@ else passes untouched, in particular:
 
 ## 4. Restore DNSSEC
 
+Wait first. Resolvers that cached the old delegation keep asking Squarespace
+until it expires, and Squarespace's answers won't validate against
+Cloudflare's key: a DS published too early makes the domain and every
+subdomain fail with SERVFAIL for them. Lowering record TTLs in step 1 doesn't
+shorten this, because the delegation's TTL is set by the `.info` registry.
+
+1. Read the delegation's TTL from a `.info` server:
+   `dig +norecurse NS snowdesk.info @$(dig +short NS info. | head -1)`. The
+   number beside each `NS` line is the TTL in seconds.
+2. Wait at least that long after Cloudflare reported the zone Active, and
+   never less than 24 hours. `dig +short NS snowdesk.info` through a couple
+   of public resolvers (`@1.1.1.1`, `@8.8.8.8`) should show only Cloudflare's
+   nameservers.
+
+Then:
+
 1. In Cloudflare (DNS → Settings), **enable DNSSEC**. It shows a DS record.
 2. Add that DS record at Squarespace (Domains → snowdesk.info → DNSSEC).
 3. Once Cloudflare reports DNSSEC active, confirm the chain validates:
@@ -189,7 +205,7 @@ Run every check and paste the results on SNOW-1588.
       the leftmost `X-Forwarded-For`, and the django-ratelimit keys depend on
       it. If it shows a Cloudflare IP, roll back the orange cloud and raise a
       ticket; don't change the code here.
-- [ ] DNSSEC validates (step 4.3).
+- [ ] DNSSEC validates (the last check in step 4).
 - [ ] gpx.snowdesk.info and staging.snowdesk.info resolve and serve, and
       signing in on snowdesk.info still signs you in on the GPX Explorer.
 
