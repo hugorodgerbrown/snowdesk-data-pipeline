@@ -16,6 +16,9 @@
  *   Tune the relief                → 'snowdesk:map-relief-tuning-requested',
  *                                    which map_relief_tuning.js answers
  *                                    (staff only, past the border).
+ *   Tune the overlays              → 'snowdesk:map-layer-tuning-requested',
+ *                                    which map_layer_tuning.js answers
+ *                                    (staff only).
  *   Map key                        → the (i) card (window.pwaMapLegend),
  *                                    in the installed phone app only,
  *                                    which hides that roundel.
@@ -106,7 +109,8 @@
       document.dispatchEvent(new CustomEvent('snowdesk:map-3d-test-requested'));
     } else if (choice === 'relief-tuning') {
       document.dispatchEvent(new CustomEvent('snowdesk:map-relief-tuning-requested'));
-
+    } else if (choice === 'layer-tuning') {
+      document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
     } else if (choice === 'key') {
       // After this click has finished bubbling: the card's own outside-tap
       // dismiss would read it as a tap away and close what just opened.

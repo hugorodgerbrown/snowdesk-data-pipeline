@@ -4482,6 +4482,80 @@ def test_relief_tuning_is_hidden_from_an_anonymous_reader() -> None:
     assert "data-relief-tuning" not in _map_div(content)
 
 
+# ---------------------------------------------------------------------------
+# The staff panel that tunes the overlays up and down
+# ---------------------------------------------------------------------------
+
+_LAYER_TUNING_MARKS = (
+    'data-help-menu="layer-tuning"',
+    'id="map-layer-tuning-sheet"',
+    'id="map-layer-tuning-template"',
+    "js/map_layer_tuning_core.js",
+    "js/map_layer_tuning.js",
+)
+
+_LAYER_TUNING_FIELDS = (
+    "basemapFade",
+    "problemTerrain",
+    "steepTerrain",
+    "dangerFill",
+    "regionLines",
+    "smoothTerrain",
+    "routeLine",
+    "routeCasing",
+    "routeHalo",
+    "routeWidth",
+    "pins",
+    "labels",
+)
+
+
+def _layer_tuning_map(*, staff: bool) -> str:
+    """Return /map/'s HTML for a signed-in reader, staff or not."""
+    client = Client()
+    client.force_login(UserFactory.create(is_staff=staff, is_superuser=staff))
+    return client.get(reverse("public:map")).content.decode()
+
+
+@pytest.mark.django_db
+def test_layer_tuning_is_offered_to_staff() -> None:
+    """A staff reader gets the menu item, the attribute, the panel and its
+    scripts, once each, with every control the script tunes, and without the
+    beyond-Switzerland flag the relief panel needs.
+    """
+    content = _layer_tuning_map(staff=True)
+    assert "data-layer-tuning" in _map_div(content)
+    for mark in _LAYER_TUNING_MARKS:
+        assert content.count(mark) == 1, mark
+    assert "Tune the overlays" in content
+    assert "Staff only: fade or strengthen each layer for a screenshot." in content
+    assert (
+        'data-sheet-side="left"'
+        in content[content.index('id="map-layer-tuning-sheet"') :]
+    )
+    for name in _LAYER_TUNING_FIELDS:
+        assert f'id="map-layer-tuning-{name}"' in content, name
+
+
+@pytest.mark.django_db
+def test_layer_tuning_is_hidden_from_a_reader_who_is_not_staff() -> None:
+    """A signed-in reader who is not staff sees none of it."""
+    content = _layer_tuning_map(staff=False)
+    assert "data-layer-tuning" not in _map_div(content)
+    for mark in _LAYER_TUNING_MARKS:
+        assert mark not in content, mark
+    assert "Tune the overlays" not in content
+
+
+@pytest.mark.django_db
+def test_layer_tuning_is_hidden_from_an_anonymous_reader() -> None:
+    """An anonymous /map/ renders none of it."""
+    content = Client().get(reverse("public:map")).content.decode()
+    assert "data-layer-tuning" not in _map_div(content)
+    for mark in _LAYER_TUNING_MARKS:
+        assert mark not in content, mark
+
+
 @pytest.mark.django_db
 def test_map_page_renders_the_offline_basemap_banner_and_its_scripts() -> None:
     """SNOW-1478: the Swisstopo offline banner and its two scripts ship.

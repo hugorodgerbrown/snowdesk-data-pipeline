@@ -225,6 +225,8 @@ Optional context:
         {# then does map_beyond_switzerland.js read a saved tuning back.   #}
         {% if relief_tuning %}data-relief-tuning{% endif %}
     {% endif %}
+    {# A staff reader may tune the overlays (map_layer_tuning.js). #}
+    {% if layer_tuning %}data-layer-tuning{% endif %}
     data-route-claim-url-template="{{ route_claim_url_template }}"
     {# SNOW-1542: a route carried over from the GPX Explorer saves here,    #}
     {# and its signed-out link comes back to /map/?route_upload=1.         #}
@@ -2252,6 +2254,11 @@ Optional context:
     {# the "?" menu; static/js/map_relief_tuning.js runs it.             #}
     {% if relief_tuning %}
         {% include "public/partials/_map_relief_tuning_panel.html" %}
+    {% endif %}
+    {# The staff panel that tunes the overlays up and down, opened from the #}
+    {# "?" menu; static/js/map_layer_tuning.js runs it.                    #}
+    {% if layer_tuning %}
+        {% include "public/partials/_map_layer_tuning_panel.html" %}
     {% endif %}
     {% if map_3d_view %}
         {% include "public/partials/_map_3d_test_panel.html" %}

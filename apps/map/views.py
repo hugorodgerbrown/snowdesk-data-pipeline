@@ -363,6 +363,10 @@ def map_page(request: HttpRequest) -> HttpResponse:
             # ("?" menu → Tune the relief); every other reader gets the
             # defaults (alpine_relief_core.TUNING_DEFAULTS).
             "relief_tuning": beyond_switzerland and request.user.is_staff,
+            # Staff may tune the overlays up and down for a clean screenshot
+            # ("?" menu → Tune the overlays), on their own device; every
+            # other reader sees the map as drawn.
+            "layer_tuning": request.user.is_staff,
             # The configured OpenFreeMap style, whose vector source the clip
             # worker resolves to a tile template: a self-hosted deployment
             # (docs/runbooks/self-hosted-tiles.md) lays its tiles out
