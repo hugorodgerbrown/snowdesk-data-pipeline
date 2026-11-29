@@ -1,0 +1,27 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_meeting_note.html — the organiser's meeting note, as
+the last cell of a trip's meeting card (SNOW-1584).
+
+``trip.description`` under "Meeting note", full width, in both of the
+card's grids: the plan's (trips/partials/_trip_details_card.html) and a
+trip's recap (trips/partials/_trip_recap_card.html). One partial so the two
+cannot drift. Nothing at all when the organiser wrote no note.
+
+User-supplied prose, rendered through ordinary auto-escaping and
+``linebreaksbr``, which turns the textarea's newlines into markup and
+admits no tag the escape pass has neutralised. Nothing here calls
+``mark_safe`` (invariant 1).
+
+Context:
+    trip : Trip — read for ``description``.
+{% endcomment %}
+{% if trip.description %}
+    <div class="col-span-full min-w-0">
+        {% trans "Meeting note" as meeting_note_label %}
+        {% include "includes/_meta_cell.html" with text=meeting_note_label tag="dt" %}
+        <dd class="text-sm leading-prose text-text-2" data-testid="trip-description">
+            {{ trip.description|linebreaksbr }}
+        </dd>
+    </div>
+{% endif %}

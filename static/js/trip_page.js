@@ -7,15 +7,17 @@
  * (apps/trips/templates/trips/trip.html). Almost everything on it is
  * htmx or a plain link; this module does the two things neither can:
  *
- *   - RENAME, in the action row's "…" menu (`data-trip-page-rename`,
- *     trips/partials/_trip_page_menu_items.html), opens the details card's
+ *   - RENAME, in the title row's "…" menu (`data-trip-page-rename`,
+ *     trips/partials/_trip_page_menu_items.html; SNOW-1584 moved it there
+ *     from the action row), opens the details card's
  *     Edit in place (`details[data-trip-edit]`,
  *     trips/partials/_trip_details_card.html) and focuses the trip's name.
  *     Opening the <details> fires its `toggle`, which the meeting picker
  *     reads to measure its map (static/js/trip_meeting_picker.js).
  *   - THE STATUS LINE (#trip-page-status, trips/partials/_trip_actions.html)
  *     says when an action was refused. htmx swaps nothing for a 4xx, so a
- *     refused Upload GPX (`[data-trip-page-upload]`) or Save to my routes
+ *     refused Upload GPX (`[data-trip-page-upload]`, a menu item since
+ *     SNOW-1584) or Save to my routes
  *     (`li[data-trip-save-to-routes]`) would otherwise look as if nothing
  *     had happened. 409 on Save to my routes is the routes cap. Upload
  *     GPX's success is an HX-Redirect; Save to my routes fills the line

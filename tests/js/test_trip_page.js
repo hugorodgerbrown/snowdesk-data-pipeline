@@ -4,9 +4,9 @@
  *
  * What is worth asserting, and why:
  *
- *   - Rename, in the action row's "…" menu, opens the details card's Edit
- *     in place and focuses the trip's name: without it the menu item does
- *     nothing at all;
+ *   - Rename, in the title row's "…" menu (SNOW-1584 moved it there, below
+ *     Upload GPX), opens the details card's Edit in place and focuses the
+ *     trip's name: without it the menu item does nothing at all;
  *   - a refused Upload GPX or Save to my routes says so in the status line,
  *     the routes cap (409) in its own words, because htmx swaps nothing on
  *     a 4xx and the press would otherwise look ignored;
@@ -25,13 +25,28 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import '../../static/js/i18n_strings.js';
 
 const PAGE = `
-  <ul id="trip-page-actions-menu" role="menu">
-    <li role="none"><button type="button" role="menuitem" data-trip-page-rename>Rename</button></li>
-    <li role="none" data-trip-save-to-routes="abc">
-      <form><button type="submit" role="menuitem" data-save>Save to my routes</button></form>
-    </li>
-  </ul>
-  <form data-trip-page-upload><input type="file" name="file" data-upload></form>
+  <div data-testid="trip-title-row">
+    <h1>Dawn patrol</h1>
+    <div data-overflow-menu>
+      <button type="button" data-overflow-trigger aria-expanded="true">…</button>
+      <ul id="trip-page-actions-menu" role="menu">
+        <li role="none"><a role="menuitem" href="#">Plan again</a></li>
+        <li role="none">
+          <form data-trip-page-upload>
+            <label role="menuitem">Upload GPX<input type="file" name="file" data-upload></label>
+          </form>
+        </li>
+        <li role="none" data-trip-save-to-routes="abc">
+          <form><button type="submit" role="menuitem" data-save>Save to my routes</button></form>
+        </li>
+        <li role="none">
+          <button type="button" role="menuitem" data-trip-page-rename>
+            <svg aria-hidden="true"></svg><span data-rename-label>Rename</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+  </div>
   <p id="trip-page-status" role="status" hidden></p>
   <details data-trip-edit>
     <summary>Edit</summary>
@@ -73,6 +88,15 @@ describe('Rename', () => {
 
     expect(document.querySelector('details[data-trip-edit]').open).toBe(true);
     expect(document.activeElement).toBe(document.querySelector('input[name="name"]'));
+  });
+
+  it('opens Edit from a press on the menu item\'s label', () => {
+    // A press lands on the item's text, inside the button.
+    document
+      .querySelector('[data-rename-label]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(document.querySelector('details[data-trip-edit]').open).toBe(true);
   });
 
   it('answers false where there is no Edit in place', () => {

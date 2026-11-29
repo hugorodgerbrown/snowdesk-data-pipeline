@@ -53,7 +53,7 @@ Context:
     {% endblocktrans %}
     {# A full share card, unfurling in a chat being the point of the   #}
     {# link, but never indexed: the URL is unguessable, as a trip's    #}
-    {# own share page is (trips/trip_share.html).                      #}
+    {# own share page is (trips/trip.html behind /trips/s/<token>/).   #}
     {% include "includes/_page_meta.html" with title=page_name description=page_description url=canonical_url noindex=True %}
 {% endblock page_meta %}
 {% block extra_head %}

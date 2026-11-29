@@ -1,4 +1,4 @@
-{% load i18n components %}
+{% load i18n %}
 {% comment %}
 trips/partials/_trip_upload_form.html — Upload GPX into a trip (SNOW-1563).
 
@@ -21,42 +21,49 @@ Two places, one form:
 Either way trips:upload answers ``HX-Trigger: trip-line-changed``, which
 static/js/map.js reads to draw the new line.
 
-  * THE TRIP'S OWN PAGE (trips/partials/_trip_actions.html, ``page=True``,
-    SNOW-1570): a <label> styled as a button round the file input, so a
-    press opens the picker with no JS, and the form posts to trips:upload
-    with ``?page=1``, which answers HX-Redirect back to the page. A refusal
-    is said in the page's status line (static/js/trip_page.js).
+  * THE TRIP'S OWN PAGE (``page=True``, SNOW-1570): a <label> round the
+    file input, so a press opens the picker with no JS, and the form posts
+    to trips:upload with ``?page=1``, which answers HX-Redirect back to the
+    page. A refusal is said in the page's status line
+    (static/js/trip_page.js). Since SNOW-1584 it is an item in the page's
+    "…" menu (trips/partials/_trip_page_menu_items.html, ``page=True
+    menu=True``): the <label> is the menu item, in its <li>.
 
 Context:
     trip          : Trip — the plan or tour, the organiser's.
-    menu          : bool — the Trips row's menu copy; default False.
+    menu          : bool — a menu's copy: the Trips row's, or with
+                    ``page`` the trip page's; default False.
     page          : bool — the trip page's copy; default False.
     uploaded_name : str  — the file just uploaded, in the answer; optional.
 {% endcomment %}
 {% if page %}
-    <form
-        hx-post="{% url 'trips:upload' trip.uuid %}?page=1"
-        hx-encoding="multipart/form-data"
-        hx-trigger="change"
-        hx-swap="none"
-        data-trip-upload-form="{{ trip.uuid }}"
-        data-trip-page-upload
-    >
-        {% csrf_token %}
-        <label
-            class="{% button_classes variant='secondary' size='compact' %} cursor-pointer focus-within:outline-2 focus-within:outline-accent"
-            data-testid="trip-upload-action"
+    <li role="none">
+        <form
+            hx-post="{% url 'trips:upload' trip.uuid %}?page=1"
+            hx-encoding="multipart/form-data"
+            hx-trigger="change"
+            hx-swap="none"
+            data-trip-upload-form="{{ trip.uuid }}"
+            data-trip-page-upload
         >
-            {% trans "Upload GPX" %}
-            <input
-                type="file"
-                name="file"
-                accept=".gpx, application/gpx+xml"
-                class="sr-only"
-                data-trip-upload-input
+            {% csrf_token %}
+            <label
+                role="menuitem"
+                class="hover-affordance flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1 focus-within:outline-2 focus-within:outline-accent"
+                data-testid="trip-upload-action"
             >
-        </label>
-    </form>
+                {% include "includes/_icon_route.html" with size=16 only %}
+                {% trans "Upload GPX" %}
+                <input
+                    type="file"
+                    name="file"
+                    accept=".gpx, application/gpx+xml"
+                    class="sr-only"
+                    data-trip-upload-input
+                >
+            </label>
+        </form>
+    </li>
 {% else %}
     <form
         hx-post="{% url 'trips:upload' trip.uuid %}"

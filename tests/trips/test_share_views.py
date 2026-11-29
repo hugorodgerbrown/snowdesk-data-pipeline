@@ -1,17 +1,22 @@
 """
 tests/trips/test_share_views.py — Tests for the SNOW-821 sharing endpoints.
 
-trip_share_create / trip_share_revoke (POST, JSON):
+trip_share_create (POST, JSON):
   the organiser gets an absolute share URL back;
   minting twice rotates, so the first URL stops working;
-  403 anonymous, 404 for another user's trip, 429 past the rate limit;
-  revoke nulls the token and is idempotent.
+  403 anonymous, 404 for another user's trip, 429 past the rate limit.
+
+Stop sharing is gone (SNOW-1584): trips:share_revoke does not resolve.
 
 trip_share_page (GET/HEAD /trips/s/<token>/):
   200 for a live token, for an ANONYMOUS visitor — that is the point;
-  404 for an unknown, revoked or expired token, all three identically;
-  no organiser controls on it, whoever is looking;
-  the organiser's note is escaped (invariant 1);
+  404 for an unknown, rotated or expired token, all three identically;
+  SNOW-1584: trips/trip.html with ``public_view``: the meeting card, trip
+    notes, observations and the review, with no "…", Edit, + Add or
+    Download GPX, and no trip uuid anywhere for a reader not on the trip;
+    Save this trip, a sign-in link when signed out; a saver pointed at
+    their trips; no organiser controls, whoever is looking;
+  the meeting note is escaped (invariant 1);
   Cache-Control: no-store;
   429 past the (token, IP) rate limit;
   the meeting point renders as a three word address behind the SNOW-840
@@ -33,12 +38,13 @@ from __future__ import annotations
 
 import datetime
 import re
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 import requests
 from django.test import Client, override_settings
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from freezegun import freeze_time
 from pytest_django.fixtures import Settings
@@ -48,8 +54,14 @@ from apps.locations.models import Location
 from apps.public.sitemaps import SITEMAP_FILES
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
-from apps.trips.services.shares import mint_trip_share, revoke_trip_share
-from tests.factories import LocationFactory, TripFactory, UserFactory
+from apps.trips.services.shares import mint_trip_share
+from tests.factories import (
+    FieldObservationFactory,
+    LocationFactory,
+    TripFactory,
+    UserFactory,
+)
+from tests.trips.recordings import verbier_trip
 
 # The dd the meeting point renders into, tag and contents. The twin of
 # tests/trips/test_views.py's, matched for the same reason: the map
@@ -124,49 +136,49 @@ class TestTripShareCreate:
 
 @freeze_time(_NOW)
 @pytest.mark.django_db
-class TestTripShareRevoke:
-    """POST /trips/<uuid>/share/revoke/."""
+class TestStopSharingIsGone:
+    """SNOW-1584: a link runs out on its own, and sharing again rotates it."""
 
-    def test_nulls_the_token_and_kills_the_link(self, client: Client) -> None:
-        """The link stops working immediately, for everyone holding it."""
-        trip = TripFactory.create()
-        client.force_login(trip.created_by)
-        url = client.post(reverse("trips:share_create", args=[trip.uuid])).json()["url"]
+    def test_the_revoke_url_no_longer_resolves(self) -> None:
+        """The endpoint is removed, not just unlinked."""
+        with pytest.raises(NoReverseMatch):
+            reverse("trips:share_revoke", args=[TripFactory.create().uuid])
 
-        response = client.post(reverse("trips:share_revoke", args=[trip.uuid]))
-
-        assert response.status_code == 200
-        assert response.json() == {"revoked": True}
-        client.logout()
-        assert client.get(url).status_code == 404
-
-    def test_is_idempotent(self, client: Client) -> None:
-        """Revoking an unshared trip is a 200, not an error."""
-        trip = TripFactory.create()
-        client.force_login(trip.created_by)
-        url = reverse("trips:share_revoke", args=[trip.uuid])
-
-        assert client.post(url).status_code == 200
-        assert client.post(url).status_code == 200
-
-    def test_403_for_an_anonymous_request(self, client: Client) -> None:
-        """A stranger cannot kill somebody's link."""
-        trip = TripFactory.create()
-        response = client.post(reverse("trips:share_revoke", args=[trip.uuid]))
-        assert response.status_code == 403
-
-    def test_404_for_another_users_trip(self, client: Client) -> None:
-        """Organiser-scoped through the service's own lookup."""
+    def test_the_old_path_is_a_404(self, client: Client) -> None:
+        """A stale client posting to it finds nothing there."""
         trip = TripFactory.create()
         mint_trip_share(trip.created_by, trip.uuid)
-        client.force_login(UserFactory.create())
+        client.force_login(trip.created_by)
 
-        assert (
-            client.post(reverse("trips:share_revoke", args=[trip.uuid])).status_code
-            == 404
-        )
+        response = client.post(f"/trips/{trip.uuid}/share/revoke/")
+
+        assert response.status_code == 404
         trip.refresh_from_db()
         assert trip.share_is_live
+
+
+def _share_page(client: Client, trip: Trip) -> str:
+    """Return the share page for a trip with a live link.
+
+    Args:
+        client: The test client, signed in or not.
+        trip: The trip, already shared.
+
+    Returns:
+        The rendered page.
+
+    """
+    response = client.get(reverse("trips:share_page", args=[trip.share_token]))
+    assert response.status_code == 200
+    return response.content.decode()
+
+
+def _shared(**kwargs: Any) -> Trip:
+    """Return a trip with a live link, its row refreshed."""
+    trip = TripFactory.create(**kwargs)
+    mint_trip_share(trip.created_by, trip.uuid)
+    trip.refresh_from_db()
+    return trip
 
 
 @freeze_time(_NOW)
@@ -178,71 +190,181 @@ class TestTripSharePage:
         self, client: Client
     ) -> None:
         """The whole point: they see what they were sent, before signing in."""
-        trip = TripFactory.create(name="Rosablanche")
-        mint_trip_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
+        trip = _shared(name="Rosablanche")
 
-        response = client.get(reverse("trips:share_page", args=[trip.share_token]))
+        html = _share_page(client, trip)
 
-        assert response.status_code == 200
-        html = response.content.decode()
         assert "Rosablanche" in html
         assert 'data-testid="trip-summary"' in html
         assert 'id="trip-map-payload"' in html
 
-    def test_404_for_unknown_revoked_and_expired_alike(self, client: Client) -> None:
+    def test_404_for_unknown_rotated_and_expired_alike(self, client: Client) -> None:
         """One answer, so a guesser learns nothing from the difference.
 
         All three dead states, each reached the way it really is: a token
-        that never existed, one whose trip has since been revoked, and one
-        whose window has closed against the frozen clock.
+        that never existed, one replaced by sharing again, and one whose
+        window has closed against the frozen clock.
         """
-        revoked = TripFactory.create(
-            share_token="revoked0001",
-            share_expires_at=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC),
-        )
-        revoke_trip_share(revoked.created_by, revoked.uuid)
+        rotated = _shared()
+        old_token = rotated.share_token
+        mint_trip_share(rotated.created_by, rotated.uuid)
         TripFactory.create(
             share_token="expired0001",
             share_expires_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
         )
 
-        for token in ("neverexisted", "revoked0001", "expired0001"):
+        for token in ("neverexisted", old_token, "expired0001"):
             url = reverse("trips:share_page", args=[token])
             assert client.get(url).status_code == 404, token
 
-    def test_carries_no_organiser_controls(self, client: Client) -> None:
-        """Even for the organiser: this is what their friends see."""
-        trip = TripFactory.create()
+    def test_renders_the_trip_page(self, client: Client) -> None:
+        """SNOW-1584: trips/trip.html, not the old thin share page."""
+        trip = _shared()
+
+        response = client.get(reverse("trips:share_page", args=[trip.share_token]))
+
+        assert [t.name for t in response.templates][0] == "trips/trip.html"
+        assert response.context["public_view"] is True
+        assert response.context["can_edit"] is False
+
+    def test_carries_the_notes_observations_and_the_review(
+        self, client: Client
+    ) -> None:
+        """The meeting card, trip notes, observations and the timeline."""
+        trip = verbier_trip(
+            notes="Great snow off the Col de la Chaux.",
+            description="Meet at Médran.",
+        )
         mint_trip_share(trip.created_by, trip.uuid)
         trip.refresh_from_db()
+        FieldObservationFactory.create(trip=trip)
+
+        html = _share_page(client, trip)
+
+        order = [
+            html.index(marker)
+            for marker in (
+                'data-testid="trip-recap"',
+                'data-testid="trip-description"',
+                'data-testid="trip-notes"',
+                'data-testid="trip-page-observations"',
+                'data-testid="explorer-review"',
+            )
+        ]
+        assert order == sorted(order)
+        assert 'data-testid="explorer-timeline"' in html
+        assert 'data-testid="explorer-day"' not in html
+        actions = html[html.index('data-testid="trip-review-actions"') :]
+        assert "View on the map" in actions
+        assert "Download GPX" not in actions
+        assert f'href="/map/?trip_share={trip.share_token}"' in actions
+
+    def test_empty_cards_are_left_out(self, client: Client) -> None:
+        """No notes and no observations: neither card, and no + Add."""
+        html = _share_page(client, _shared(notes=""))
+
+        assert 'data-testid="trip-page-notes-cards"' not in html
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    def test_a_non_member_is_handed_no_uuid_and_no_action(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        """No uuid anywhere in the HTML, no "…", no Edit, no + Add, no GPX.
+
+        Anonymous and signed in but not on the trip alike: every action is
+        uuid-addressed, and the uuid is the savers' identifier.
+        """
+        trip = verbier_trip(notes="Good corn.")
+        mint_trip_share(trip.created_by, trip.uuid)
+        trip.refresh_from_db()
+        FieldObservationFactory.create(trip=trip)
+        if signed_in:
+            client.force_login(UserFactory.create())
+
+        html = _share_page(client, trip)
+
+        assert str(trip.uuid) not in html
+        assert reverse("trips:gpx", args=[trip.uuid]) not in html
+        for absent in (
+            'id="trip-page-actions-menu"',
+            "data-overflow-menu",
+            'data-testid="trip-edit"',
+            'data-testid="trip-notes-action"',
+            'data-testid="trip-observe-action"',
+            'data-testid="trip-actions"',
+            'data-testid="trip-remove-form"',
+            "Download GPX",
+            "Add observation",
+            "Add notes",
+            "Stop sharing",
+            'data-testid="trip-share-note"',
+        ):
+            assert absent not in html, absent
+
+    def test_an_anonymous_reader_is_asked_to_sign_in(self, client: Client) -> None:
+        """Save this trip, as a sign-in link carrying ?next=."""
+        trip = _shared()
+
+        html = _share_page(client, trip)
+
+        save = html[html.index('id="trip-save"') :]
+        assert "Save this trip" in save
+        assert "next=" in save
+        assert 'data-testid="trip-save-form"' not in html
+
+    def test_a_signed_in_non_member_can_save_it(self, client: Client) -> None:
+        """The token-addressed join."""
+        trip = _shared()
+        client.force_login(UserFactory.create())
+
+        html = _share_page(client, trip)
+
+        assert 'data-testid="trip-save-form"' in html
+        assert f'hx-post="{reverse("trips:join", args=[trip.share_token])}"' in html
+
+    def test_a_saver_is_pointed_at_their_trips(self, client: Client) -> None:
+        """Open it in your trips; still no action on this page."""
+        trip = _shared()
+        saver = UserFactory.create()
+        join_trip(saver, trip)
+        client.force_login(saver)
+
+        html = _share_page(client, trip)
+
+        assert 'data-testid="trip-open-saved"' in html
+        assert f'href="{reverse("trips:detail", args=[trip.uuid])}"' in html
+        assert 'id="trip-page-actions-menu"' not in html
+
+    def test_carries_no_organiser_controls_even_for_the_organiser(
+        self, client: Client
+    ) -> None:
+        """This is what their friends see."""
+        trip = _shared()
         client.force_login(trip.created_by)
 
-        html = client.get(
-            reverse("trips:share_page", args=[trip.share_token])
-        ).content.decode()
+        html = _share_page(client, trip)
 
-        assert 'data-testid="trip-organiser-controls"' not in html
-        assert 'data-testid="trip-share-controls"' not in html
+        for absent in (
+            'data-testid="trip-organiser-controls"',
+            'data-testid="trip-edit"',
+            'id="trip-page-actions-menu"',
+            'data-testid="trip-notes-action"',
+        ):
+            assert absent not in html, absent
+        assert 'data-testid="trip-open-saved"' in html
 
-    def test_the_organisers_note_is_escaped(self, client: Client) -> None:
+    def test_the_meeting_note_is_escaped(self, client: Client) -> None:
         """Invariant 1 — no mark_safe on user-supplied content."""
-        trip = TripFactory.create(description="<script>alert(1)</script>")
-        mint_trip_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
+        trip = _shared(description="<script>alert(1)</script>")
 
-        html = client.get(
-            reverse("trips:share_page", args=[trip.share_token])
-        ).content.decode()
+        html = _share_page(client, trip)
 
         assert "<script>alert(1)</script>" not in html
         assert "&lt;script&gt;" in html
 
     def test_is_never_stored_by_an_intermediate_cache(self, client: Client) -> None:
         """The page varies with who is signed in, so it must not be shared."""
-        trip = TripFactory.create()
-        mint_trip_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
+        trip = _shared()
 
         response = client.get(reverse("trips:share_page", args=[trip.share_token]))
 
@@ -254,9 +376,7 @@ class TestTripSharePage:
         Answered BEFORE the lookup, so a scanner past its budget cannot
         even learn whether the token it guessed exists.
         """
-        trip = TripFactory.create()
-        mint_trip_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
+        trip = _shared()
 
         with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
             response = client.get(reverse("trips:share_page", args=[trip.share_token]))
@@ -265,9 +385,7 @@ class TestTripSharePage:
 
     def test_head_is_allowed(self, client: Client) -> None:
         """Unfurlers HEAD a link before they GET it."""
-        trip = TripFactory.create()
-        mint_trip_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
+        trip = _shared()
 
         response = client.head(reverse("trips:share_page", args=[trip.share_token]))
 
@@ -277,64 +395,33 @@ class TestTripSharePage:
 @freeze_time(_NOW)
 @pytest.mark.django_db
 class TestOrganiserShareControls:
-    """The organiser's own page carries the Share pair."""
+    """The organiser's own page carries Share trip in its "…" menu."""
 
-    def test_the_controls_are_on_the_object_page(self, client: Client) -> None:
-        """SNOW-1570: Share is the action row's compact primary button."""
+    def test_share_trip_is_in_the_menu(self, client: Client) -> None:
+        """SNOW-1584: a menu item, not a button in a row."""
         trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert 'data-testid="trip-share-action"' in html
-        assert f'data-trip-share="{trip.uuid}"' in html
+        menu = html[html.index('id="trip-page-actions-menu"') :]
+        assert f'data-trip-share="{trip.uuid}"' in menu
+        assert 'data-testid="trip-share-action"' not in html
 
-    def test_stop_sharing_shows_while_a_link_is_live(self, client: Client) -> None:
-        """SNOW-1570: a ghost button beside the "Shared trip" line."""
-        trip = TripFactory.create()
+    def test_no_stop_sharing_while_a_link_is_live(self, client: Client) -> None:
+        """SNOW-1584: no "Shared trip" line, Stop sharing or rotation note."""
+        trip = _shared()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert 'data-trip-share-revoke="' not in html
-
-        mint_trip_share(trip.created_by, trip.uuid)
-        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
-
-        assert f'data-trip-share-revoke="{trip.uuid}"' in html
-        assert html.index('data-testid="trip-share-note"') < html.index(
-            'data-testid="trip-share-revoke"'
-        )
-
-    def test_the_organiser_is_told_share_rotates_a_live_link(
-        self, client: Client
-    ) -> None:
-        """SNOW-1570: only while a link is live, and only on their page."""
-        trip = TripFactory.create()
-        client.force_login(trip.created_by)
-        rotates = 'data-testid="trip-share-rotates"'
-
-        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
-        assert rotates not in html
-
-        mint_trip_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
-        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
-        assert rotates in html
-        assert "the one already sent stops working" in html
-
-        joiner = UserFactory.create()
-        join_trip(joiner, trip)
-        client.force_login(joiner)
-        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
-        assert rotates not in html
-
-        client.logout()
-        html = client.get(
-            reverse("trips:share_page", args=[trip.share_token])
-        ).content.decode()
-        assert 'data-testid="trip-share-note"' in html
-        assert rotates not in html
+        for absent in (
+            "data-trip-share-revoke",
+            'data-testid="trip-share-note"',
+            'data-testid="trip-share-rotates"',
+            "Stop sharing",
+        ):
+            assert absent not in html, absent
 
 
 @freeze_time(_NOW)
@@ -469,7 +556,8 @@ class TestSharePageMeetingPoint:
             rendered = self._meeting_point_element(client, trip)
 
         assert "6.7 km west of the route&#x27;s start" in rendered
-        assert "Open in maps" in rendered
+        # SNOW-1584: no "Open in maps" on the meeting card.
+        assert "Open in maps" not in rendered
         assert "46.080012, 7.318197" not in rendered
         assert "///" not in rendered
         mock_get.assert_not_called()
@@ -506,19 +594,12 @@ class TestSharePageMeetingPoint:
         assert 'target="_blank"' in rendered
         assert 'rel="noopener noreferrer"' in rendered
 
-    def test_the_fallback_links_to_a_maps_app(self, client: Client) -> None:
-        """No address means a maps link carrying the coordinate in its href.
-
-        The coordinate travels in the link, never in the text: it is how a
-        link-holder navigates to the spot (SNOW-1214).
-        """
+    def test_the_fallback_carries_no_link(self, client: Client) -> None:
+        """SNOW-1584: the route sentence alone, no maps link, no coordinate."""
         rendered = self._meeting_point_element(client, self._shared_trip())
 
-        assert (
-            'href="https://www.google.com/maps/search/?api=1&amp;query=46.080012%2C7.318197"'
-            in rendered
-        )
-        assert 'rel="noopener noreferrer"' in rendered
+        assert "href=" not in rendered
+        assert "46.080012" not in rendered
 
     @override_flag("what3words", active=True)
     def test_a_failing_conversion_falls_back_to_the_route_sentence(

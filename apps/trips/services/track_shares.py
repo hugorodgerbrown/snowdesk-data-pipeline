@@ -4,19 +4,20 @@ apps/trips/services/track_shares.py — a trip's track on the Explorer (SNOW-157
 Share track hands out ``/t/<token>/`` on the GPX Explorer: the trip's
 recorded line and its times, with its name, date and "Shared by", and none
 of the trip's notes, description, observations, people or meeting point.
-The link is a ``TrackShare`` row of its own, so it is turned off without
-touching the trip's own link (``Trip.share_token``, ``shares.py``) and an
-old link can say it is no longer shared. See
-``docs/decisions/a-track-share-is-its-own-revocable-row.md``.
+The link is a ``TrackShare`` row of its own, apart from the trip's own link
+(``Trip.share_token``, ``shares.py``), and a row with ``revoked_at`` set
+says it is no longer shared. See
+``docs/decisions/a-track-share-is-its-own-revocable-row.md``. SNOW-1584
+removed Stop sharing the track, and with it ``revoke_track_share``: no
+control turns a track's link off any more, and rows revoked before then
+keep answering "no longer shared".
 
 Entry points:
 
-* ``mint_track_share`` and ``revoke_track_share`` — the organiser's Share
-  track and Stop sharing the track. Organiser-scoped by the lookup, so a
-  uuid that is not theirs raises ``Trip.DoesNotExist`` (a 404, never a
-  403), and both refuse a trip with no recorded track.
-* ``live_share_for`` — the trip's live share, or None, for the trip page's
-  Stop sharing the track.
+* ``mint_track_share`` — the organiser's Share track. Organiser-scoped by
+  the lookup, so a uuid that is not theirs raises ``Trip.DoesNotExist`` (a
+  404, never a 403), and it refuses a trip with no recorded track.
+* ``live_share_for`` — the trip's live share, or None.
 * ``shared_by_name`` — the page's "Shared by": the display name, or "".
 * ``untimed_track`` — the line as Save to Snowdesk hands it over: a parsed
   track with its times stripped, named after the trip.
@@ -37,7 +38,6 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 
 from apps.routes.services.gpx import ParsedRoute
 from apps.trips.models import TrackShare, Trip
@@ -98,8 +98,9 @@ def mint_track_share(user: "User", uuid: UUID) -> TrackShare:
     """Share one of the organiser's recorded trips' track, once.
 
     Idempotent while a share is live: the live row is answered, so pressing
-    Share track again hands out the same link. After a revoke a new row
-    with a new token is written, so the revoked link stays dead.
+    Share track again hands out the same link. After a revoke (only rows
+    revoked before SNOW-1584 have one) a new row with a new token is
+    written, so the revoked link stays dead.
 
     Two overlapping mints both find no live row and both insert; the
     partial unique constraint refuses the second, which then answers the
@@ -151,38 +152,6 @@ def mint_track_share(user: "User", uuid: UUID) -> TrackShare:
     raise TripShareTokenCollision(
         f"Could not mint a unique track-share token in {_TOKEN_MAX_RETRIES} attempts."
     )
-
-
-def revoke_track_share(user: "User", uuid: UUID) -> Trip:
-    """Turn off the trip's track link, leaving the trip's own link alone.
-
-    Stamps ``revoked_at`` and keeps the row, so the old link answers "no
-    longer shared" rather than not found. Idempotent: a trip with no live
-    track share is not an error.
-
-    Args:
-        user: The authenticated organiser.
-        uuid: The trip's uuid.
-
-    Returns:
-        The trip.
-
-    Raises:
-        Trip.DoesNotExist: When no trip with that uuid was organised by
-            ``user``.
-        TrackShareRefused: When the trip has no recorded track.
-
-    """
-    trip = _recorded_trip(user, uuid)
-    revoked = (
-        TrackShare.objects.live()
-        .filter(trip=trip)
-        .update(revoked_at=timezone.now(), updated_at=timezone.now())
-    )
-    logger.info(
-        "Track share revoked: user=%s trip=%s rows=%d", user.pk, trip.uuid, revoked
-    )
-    return trip
 
 
 def shared_by_name(user: "User") -> str:

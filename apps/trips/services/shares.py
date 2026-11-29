@@ -143,34 +143,3 @@ def mint_trip_share(user: "User", uuid: UUID) -> Trip:
     raise TripShareTokenCollision(
         f"Could not mint a unique trip-share token in {_TOKEN_MAX_RETRIES} attempts."
     )
-
-
-def revoke_trip_share(user: "User", uuid: UUID) -> Trip:
-    """Stop one of the organiser's own trips being reachable by link.
-
-    Nulls the token rather than expiring it. A nulled token cannot be
-    reached by any read path — ``TripQuerySet.shared()`` filters on
-    ``share_token__isnull=False`` — and it frees the value, so a later
-    re-share genuinely mints a new link rather than reviving the one that
-    was already sent to the wrong person.
-
-    Idempotent: revoking an unshared trip is not an error.
-
-    Args:
-        user: The authenticated organiser.
-        uuid: The Trip's uuid.
-
-    Returns:
-        The trip, with no live link.
-
-    Raises:
-        Trip.DoesNotExist: When no trip with that uuid was organised by
-            ``user``.
-
-    """
-    trip = Trip.objects.get(uuid=uuid, created_by=user)
-    trip.share_token = None
-    trip.share_expires_at = None
-    trip.save(update_fields=["share_token", "share_expires_at", "updated_at"])
-    logger.info("Trip share revoked: user=%s trip=%s", user.pk, uuid)
-    return trip

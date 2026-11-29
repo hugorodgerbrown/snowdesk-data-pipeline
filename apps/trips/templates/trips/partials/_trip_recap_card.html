@@ -3,7 +3,8 @@
 trips/partials/_trip_recap_card.html — the short card a trip that happened
 shows on its own page (SNOW-1570).
 
-Three cells: Met at (the meeting time and where), Conditions that day (the
+Three cells: Meeting place (the meeting time and where; "Met at" until
+SNOW-1584), Conditions that day (the
 danger level a bulletin gave each region the route crosses,
 "Considerable (3)", and the day's forecast in words) and Planned (the plan's estimate, "~5h00m, 3h20m
 moving"). Once a day has happened the page leads with what the group
@@ -16,7 +17,9 @@ form is open (``facts_hidden_when_editing``).
 
 A CELL WITH NOTHING TO SAY IS LEFT OUT, never dashed: no bulletin rated
 the day and no forecast reached it, so no Conditions; no estimate, so no
-Planned. Met at always has its time.
+Planned. Meeting place always has its time. The meeting note
+(trips/partials/_trip_meeting_note.html) follows, full width, when there is
+one (SNOW-1584).
 
 Context:
     trip                      : Trip.
@@ -31,11 +34,11 @@ Context:
 {% endcomment %}
 <dl class="grid gap-x-4.5 gap-y-4 p-4.5 sm:grid-cols-3{{ facts_hidden_when_editing }}" data-testid="trip-recap">
     <div class="min-w-0">
-        {% trans "Met at" as met_at_label %}
+        {% trans "Meeting place" as met_at_label %}
         {% include "includes/_meta_cell.html" with text=met_at_label tag="dt" %}
         <dd class="text-label font-medium text-text-1" data-testid="trip-recap-met">
             {{ trip.start_time|time:"H:i" }} ·
-            {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_url=meeting_point_place.maps_url size_class="text-label" data_testid="trip-meeting-point" %}
+            {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_link=False size_class="text-label" data_testid="trip-meeting-point" %}
         </dd>
     </div>
     {% if trip_dangers or trip_weather %}
@@ -62,4 +65,5 @@ Context:
             <dd class="text-label font-medium text-text-1" data-testid="trip-recap-planned">{{ trip_estimate }}</dd>
         </div>
     {% endif %}
+    {% include "trips/partials/_trip_meeting_note.html" %}
 </dl>

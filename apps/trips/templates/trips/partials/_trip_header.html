@@ -1,94 +1,69 @@
 {% load i18n %}
 {% comment %}
-trips/partials/_trip_header.html — the back link, the attribution and the
-title (SNOW-848).
+trips/partials/_trip_header.html — the back link, the kind line and the
+title row (SNOW-848; reshaped by SNOW-1584).
 
-ONE HEADER, TWO SURFACES: the trip's own page and the page behind its
-share link. The difference between those two is who may see the trip,
-never what it says about itself, so the heading block is shared for the
-same reason the details card and the route card are.
+ONE HEADER FOR EVERY READER: the trip's own page and the page behind its
+share link both render trips/trip.html, and the difference between them is
+who may see the trip, never what it says about itself.
 
-THE ATTRIBUTION IS THE ONE PIECE OF SOCIAL INFORMATION LEFT. "Marta's
-trip" answers "who sent me this", which is already the answer the message
-carrying the link gave; withholding it would make the page more anonymous
-than the WhatsApp thread it arrived in. Everything else went in SNOW-848 —
-no count, no names, no going state. Nobody learns who else saved a trip.
+THE TITLE ROW holds the trip's name and, on the trip's own page, the "…"
+menu (trips/partials/_trip_page_menu_items.html) beside it. SNOW-1584
+moved every action into that menu and took the button row away. The share
+page (``public_view``) renders no menu: its reader is handed nothing a
+participant has, and every item in it is uuid-addressed.
 
-It says "Your trip" to the person who wrote it. Naming the reader back to
-themselves reads as a page that has not noticed who is looking at it.
-
-THE SUBLINE IS A FACT WITH AN EXPIRY, so it is conditional on
-``share_is_live``. "Anyone with the link can save it" is true exactly while
-a link is out there; printing it for a trip whose link was revoked, or one
-that was never shared, would be describing a trip that does not exist.
+THE ATTRIBUTION IS THE ONE PIECE OF SOCIAL INFORMATION LEFT, and it shows
+only to somebody who did not write the trip: "Marta's trip" answers "who
+sent me this". SNOW-1584 dropped "Your trip", the recorded trip's Time
+line and the "Shared …" lines with their Stop sharing: a link now runs out
+on its own the day after the trip (apps.trips.services.shares).
 
 THE BACK LINK IS FOR SOMEBODY WHO HAS A TRIPS PAGE, so it is gated on
 authentication. A signed-out recipient of a share link has no agenda to go
-back to, and pointing them at one would be a sign-in wall dressed as
-navigation.
+back to.
 
 The chevron is includes/_icon_chevron.html rotated a quarter turn: that
-partial draws the site's one chevron and it points DOWN at rest, so
-``rotate-90`` turns it to point back the way this link goes. One glyph,
-one source.
+partial draws the site's one chevron and it points DOWN at rest.
 
-EVERY TRIP SAYS WHAT IT IS (SNOW-1568). A trip is a day, so its kind line
-is "Trip · Sat 14 Mar" whether the day is ahead or past, and the
-attribution sits under the title. A recorded trip's Time line ("4h25m
-total · 2h11m moving", SNOW-1562) follows it.
+EVERY TRIP SAYS WHAT IT IS (SNOW-1568, SNOW-1584): "Planned trip · Sat 5
+Dec" until the day has happened, then "Trip · Fri 13 Mar".
 
 Context:
-    trip            : Trip — read for the title and ``share_is_live``.
+    trip            : Trip — read for the title.
     organiser_label : str — how the organiser is named.
     is_organiser    : bool — whether the reader wrote it.
-    trip_eyebrow    : str — the kind line, "Trip · Sat 14 Mar".
-    tour_time_line  : str — a tour's Time line; "" for a plan or an
-                      untimed tour.
-    can_edit        : bool — SNOW-1570, the organiser on the trip's own
-                      page: Stop sharing beside the shared line, and the
-                      sentence saying Share replaces the live link.
+    trip_eyebrow    : str — the kind line.
+    public_view     : bool — the share page: no "…" menu.
+    menu_open       : bool — the "…" drawn open; the component library's
+                      alone.
+    (and the menu's keys; see _trip_page_menu_items.html.)
 {% endcomment %}
 {% if request.user.is_authenticated %}
     <a
         href="{% url 'trips:list' %}"
-        class="mb-4.5 inline-flex items-center gap-1.5 text-summary text-text-3 hover:text-text-1"
+        class="mb-2.5 inline-flex items-center gap-1.5 text-summary text-text-3 hover:text-text-1"
         data-testid="trip-back-link"
     >
         {% include "includes/_icon_chevron.html" with size=16 svg_class="rotate-90" only %}
         {% trans "Your trips" %}
     </a>
 {% endif %}
-{% if is_organiser %}
-    {% trans "Your trip" as trip_attribution %}
-{% else %}
-    {% blocktrans trimmed with name=organiser_label asvar trip_attribution %}
-        {{ name }}'s trip
-    {% endblocktrans %}
-{% endif %}
 {% include "includes/_eyebrow.html" with text=trip_eyebrow class_extra="mb-1.5" data_testid="trip-eyebrow" %}
 {% trans "Untitled trip" as untitled_trip %}
 {% firstof trip.display_name untitled_trip as trip_heading %}
-{% include "includes/_page_title.html" with text=trip_heading class_extra="mb-1" data_testid="trip-heading" %}
-<p class="text-summary text-text-3" data-testid="trip-attribution">{{ trip_attribution }}</p>
-{% if tour_time_line %}
-    <p class="text-summary text-text-2" data-testid="trip-time-line">{{ tour_time_line }}</p>
-{% endif %}
-{% if trip.share_is_live and can_edit %}
-    {# SNOW-1570: the organiser's Stop sharing sits beside the line, on #}
-    {# the trip's own page only: the share page never sets can_edit.     #}
-    <div class="flex flex-wrap items-center justify-between gap-x-3">
-        <p class="text-summary text-text-3" data-testid="trip-share-note">
-            {% trans "Shared trip · anyone with the link can save it" %}
-        </p>
-        {% include "trips/partials/_trip_share_controls.html" with trip=trip only %}
-    </div>
-    {# Share rotates a live link: say so, since a link already sent to a #}
-    {# group chat stops working. The organiser's page only.               #}
-    <p class="text-xs text-text-3" data-testid="trip-share-rotates">
-        {% trans "Sharing again replaces this link, and the one already sent stops working." %}
-    </p>
-{% elif trip.share_is_live %}
-    <p class="text-summary text-text-3" data-testid="trip-share-note">
-        {% trans "Shared trip · anyone with the link can save it" %}
-    </p>
+<div class="flex items-start justify-between gap-3" data-testid="trip-title-row">
+    {% include "includes/_page_title.html" with text=trip_heading class_extra="mb-1 min-w-0" data_testid="trip-heading" %}
+    {% if not public_view %}
+        <div class="shrink-0">
+            {% trans "More actions for this trip" as trip_menu_label %}
+            {% include "includes/_overflow_menu.html" with trigger_id="trip-page-actions" menu_id="trip-page-actions-menu" trigger_label=trip_menu_label items_template="trips/partials/_trip_page_menu_items.html" open=menu_open %}
+        </div>
+    {% endif %}
+</div>
+{% if not is_organiser %}
+    {% blocktrans trimmed with name=organiser_label asvar trip_attribution %}
+        {{ name }}'s trip
+    {% endblocktrans %}
+    <p class="text-summary text-text-3" data-testid="trip-attribution">{{ trip_attribution }}</p>
 {% endif %}

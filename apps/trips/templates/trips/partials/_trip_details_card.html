@@ -8,9 +8,19 @@ are going — the day, the time, and where the group meets — and, on the
 days a bulletin rated, the day's avalanche danger on a strip beneath them
 (SNOW-1216).
 
-The meeting point spans BOTH COLUMNS. It is the only cell whose value can
+The meeting place spans BOTH COLUMNS. It is the only cell whose value can
 be long and must not wrap mid-address: ///skis.ridge.dawn broken over two
-lines is a phone number read out wrong.
+lines is a phone number read out wrong. It carries no "Open in maps" link
+(SNOW-1584, ``maps_link=False``): the address links to its square, and the
+route sentence stands on its own.
+
+THE MEETING NOTE (``trip.description``, SNOW-1584) is the last cell, full
+width, under "Meeting note", when the organiser wrote one: it is the
+organiser's note to the group about meeting, so it sits with the meeting
+facts rather than in a card of its own (the "Your notes" card it replaced,
+_trip_notes.html, is gone). User-supplied prose, rendered through ordinary
+auto-escaping and ``linebreaksbr``; nothing here calls ``mark_safe``
+(invariant 1).
 
 THE ROUTE'S FIGURES ARE NOT HERE. Until SNOW-1216 this card's strip
 repeated them as Distance · Ascent · Descent · Time, a second spelling of
@@ -34,8 +44,7 @@ and the "no place name" rule are the way they are:
 includes/_three_word_address.html says all three.
 
 EDIT IN PLACE (SNOW-1570), on the trip's own page and for its organiser
-alone (``can_edit``, which the share page never sets, so that page renders
-as before). One <details> holds the edit form
+alone (``can_edit``, which the share page never sets). One <details> holds the edit form
 (trips/partials/_trip_form.html, posting to trips:edit, which redirects
 back): its "Edit" summary sits at the card's top right, and while it is
 open the facts are hidden (``peer-open:hidden``) so the card is the form.
@@ -107,12 +116,13 @@ Context:
             <dd class="text-label font-medium" data-testid="trip-start-time">{{ trip.start_time|time:"H:i" }}</dd>
         </div>
         <div class="col-span-2">
-            {% trans "Meeting point" as meeting_point_label %}
+            {% trans "Meeting place" as meeting_point_label %}
             {% include "includes/_meta_cell.html" with text=meeting_point_label tag="dt" %}
             <dd>
-                {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_url=meeting_point_place.maps_url size_class="text-label" data_testid="trip-meeting-point" %}
+                {% include "includes/_three_word_address.html" with location=trip.meeting_point words=meeting_point_w3w url=meeting_point_w3w_url place=meeting_point_place.place maps_link=False size_class="text-label" data_testid="trip-meeting-point" %}
             </dd>
         </div>
+        {% include "trips/partials/_trip_meeting_note.html" %}
     </dl>
 {% endif %}
 {% if saved_route_url %}

@@ -9,8 +9,8 @@ rather than by each partial: two ``json_script`` calls would put the same
 id on the document twice, and ``getElementById`` would quietly answer with
 the first.
 
-Included once by each of ``trip.html``, ``trip_share.html`` and
-``trip_new.html``. A page that renders a trip map or a meeting picker and
+Included once by each of ``trip.html`` (the trip's own page and, since
+SNOW-1584, its share page) and ``trip_new.html``. A page that renders a trip map or a meeting picker and
 forgets this include gets the site default everywhere, which is the
 pre-SNOW-829 behaviour and not a crash — ``resolveBasemap`` returns the
 default for a missing catalogue.

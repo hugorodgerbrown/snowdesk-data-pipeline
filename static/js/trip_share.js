@@ -1,9 +1,8 @@
 /*
- * static/js/trip_share.js — the organiser's Share and Stop sharing controls
- * (SNOW-821).
+ * static/js/trip_share.js — the organiser's Share controls (SNOW-821).
  *
- * Two clicks, both delegated off `document` so neither needs a closure over
- * the rendered page. The uuid rides on each button, exactly as the route
+ * Clicks delegated off `document`, so none needs a closure over the
+ * rendered page. The uuid rides on each button, exactly as the route
  * row's own Share does — which is why SNOW-834 could put the same Share on
  * every organised row of the trips list without this module learning that
  * the list exists. It reads what a control carries, not where it sits.
@@ -23,36 +22,30 @@
  * ## Rotation is not confirmed here
  *
  * Pressing Share on a trip that already has a live link ROTATES it, which
- * stops a link already sent to a group chat working. That is stated on the
- * surface itself — in the sentence under the "Shared trip" line on the
- * trip's page (`_trip_header.html`, beside `_trip_share_controls.html`'s
- * Stop sharing), and in the list row's own label and title
- * (`_trip_list_row.html`, which reads "Share again" once a link is live) —
- * rather than in a `confirm()`. A modal on the primary action of the
+ * stops a link already sent to a group chat working. On the trips list that
+ * is stated on the card itself (`_trip_card.html`'s title on Share trip)
+ * rather than in a `confirm()`: a modal on the primary action of the
  * surface would be asked and dismissed every time, which is how a warning
- * stops being read.
+ * stops being read. SNOW-1584 removed Stop sharing: a trip's link runs out
+ * on its own the day after the trip, and rotating is the only way to kill
+ * one sooner.
  *
  * ## The track's own link (SNOW-1572)
  *
  * On a recorded trip Share offers Share trip and Share track. Share track
  * (`data-trip-track-share`) mints the track's link on the GPX Explorer from
- * the page's `data-trip-track-share-url` template, hands it to the same
- * share sheet and, on the trip's page, shows the "Shared track" line with
- * its Stop sharing the track (`[data-trip-track-share-state]`, rendered
- * hidden). Stop sharing the track (`data-trip-track-share-revoke`) posts to
- * `data-trip-track-share-revoke-url` and reloads, as Stop sharing does.
- * The two pairs are one handler each, told apart by the attributes in
+ * the page's `data-trip-track-share-url` template and hands it to the same
+ * share sheet. The two are one handler, told apart by the attributes in
  * `TRIP` and `TRACK`. Their strings are the trip's own: a link copied, or
- * not made, or not revoked, reads the same for either.
+ * not made, reads the same for either.
  *
  * ## Exports (frozen `self.pwaTripShareCore`)
  *
  *   shareUrlFor(uuid)   → the mint endpoint's path
- *   revokeUrlFor(uuid)  → the revoke endpoint's path
  *
- * Both are pure string builders, so they are unit-tested directly
+ * A pure string builder, so they are unit-tested directly
  * (tests/js/test_trip_share.js) without a browser or a server. The URL
- * TEMPLATES come from the page (`data-trip-share-url`), because a JS module
+ * TEMPLATE comes from the page (`data-trip-share-url`), because a JS module
  * must not know how this project spells its URLs.
  */
 
@@ -67,7 +60,6 @@
   var STRINGS = self.pwaStrings.read('trip-share-strings-template', {
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
-    'revoke-failed': "The link couldn't be revoked. Try again.",
   });
 
   /**
@@ -78,22 +70,6 @@
    * @returns {string}
    */
   function shareUrlFor(template, uuid) {
-    if (!template || !uuid) return '';
-    return String(template).replace('__UUID__', uuid);
-  }
-
-  /**
-   * Build the revoke endpoint's URL for one trip.
-   *
-   * Separate from `shareUrlFor` rather than one function with a suffix
-   * argument: the two paths are reversed independently server-side, so a
-   * client-side suffix would be this module inventing a URL shape.
-   *
-   * @param {string} template The `__UUID__`-templated path from the page.
-   * @param {string} uuid
-   * @returns {string}
-   */
-  function revokeUrlFor(template, uuid) {
     if (!template || !uuid) return '';
     return String(template).replace('__UUID__', uuid);
   }
@@ -140,10 +116,10 @@
    *
    * Two surfaces because there are two pages. The trips list (SNOW-834)
    * renders a toast per kind, since a row's Share has no prose beside it to
-   * write into. The trip's own page renders none: the paragraph under the
-   * buttons is already the thing that describes the link's state, so a
-   * failure to change that state belongs there, and adding a toast for two
-   * messages would be a second notification system on a page with none.
+   * write into. The trip's own page renders none: its status line under
+   * the title (#trip-page-status) already says how an action went, and
+   * adding a toast for two messages would be a second notification system
+   * on a page with none.
    *
    * The paragraph ignores `kind` — it is prose, and prose is not coloured.
    *
@@ -174,40 +150,19 @@
    * @typedef {object} ShareKind
    * @property {string} share The Share control's attribute, holding a uuid.
    * @property {string} shareUrl The root's mint URL template attribute.
-   * @property {string} revoke The Stop sharing control's attribute.
-   * @property {string} revokeUrl The root's revoke URL template attribute.
-   * @property {string} state The line a mint shows, or "" for none.
    */
 
   /** @type {ShareKind} */
   var TRIP = {
     share: 'data-trip-share',
     shareUrl: 'data-trip-share-url',
-    revoke: 'data-trip-share-revoke',
-    revokeUrl: 'data-trip-share-revoke-url',
-    state: '',
   };
 
   /** @type {ShareKind} */
   var TRACK = {
     share: 'data-trip-track-share',
     shareUrl: 'data-trip-track-share-url',
-    revoke: 'data-trip-track-share-revoke',
-    revokeUrl: 'data-trip-track-share-revoke-url',
-    state: '[data-trip-track-share-state]',
   };
-
-  /**
-   * Show the line a live link adds to the page, where it renders one.
-   *
-   * @param {ShareKind} kind
-   * @returns {void}
-   */
-  function showState(kind) {
-    if (!kind.state) return;
-    var line = document.querySelector(kind.state);
-    if (line) /** @type {HTMLElement} */ (line).hidden = false;
-  }
 
   /**
    * Handle a click on Share (or, SNOW-1572, Share track).
@@ -231,8 +186,6 @@
     window.pwaShare
       .createShare(url, csrfToken())
       .then(function (shareUrl) {
-        // The link exists now, whatever the sheet does next.
-        showState(kind);
         return window.pwaShare.shareOrCopy(shareUrl);
       })
       .then(function (outcome) {
@@ -246,56 +199,14 @@
     return true;
   }
 
-  /**
-   * Handle a click on Stop sharing (or, SNOW-1572, Stop sharing the track).
-   *
-   * Reloads on success rather than repainting the controls in place: the
-   * page's own copy states when the link expires, and re-deriving that
-   * sentence client-side would put a second, translated copy of it in a
-   * module `makemessages` never scans.
-   *
-   * @param {MouseEvent} event
-   * @param {ShareKind} kind
-   * @returns {boolean} Whether this click was a revoke of this kind.
-   */
-  function handleRevokeClick(event, kind) {
-    var control = event.target.closest('[' + kind.revoke + ']');
-    if (!control) return false;
-
-    var root = document.querySelector('[' + kind.revokeUrl + ']');
-    var url = revokeUrlFor(
-      root ? root.getAttribute(kind.revokeUrl) : '',
-      control.getAttribute(kind.revoke)
-    );
-    if (!url) return true;
-
-    fetch(url, {
-      method: 'POST',
-      headers: { 'X-CSRFToken': csrfToken() },
-    })
-      .then(function (resp) {
-        if (!resp.ok) return Promise.reject(resp);
-        window.location.reload();
-        return null;
-      })
-      .catch(function () {
-        announce(STRINGS['revoke-failed'], 'error');
-      });
-
-    return true;
-  }
-
   self.pwaTripShareCore = Object.freeze({
     shareUrlFor: shareUrlFor,
-    revokeUrlFor: revokeUrlFor,
   });
 
   if (typeof document !== 'undefined') {
     document.addEventListener('click', function (event) {
       if (handleShareClick(event, TRIP)) return;
-      if (handleShareClick(event, TRACK)) return;
-      if (handleRevokeClick(event, TRIP)) return;
-      handleRevokeClick(event, TRACK);
+      handleShareClick(event, TRACK);
     });
   }
 })();
