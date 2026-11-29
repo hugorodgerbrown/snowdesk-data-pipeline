@@ -15,6 +15,14 @@
  *   - `dueAreas` — which areas a background sync should refresh now: the
  *     stale ones whose last attempt is older than the same interval, so a
  *     failing area is not retried on every trigger.
+ *   - `retryDue` — SNOW-1583: whether an area is amber or red with
+ *     something a retry can mend (`retryable`: no connection, a server
+ *     error, a download stopped part way). `dueAreas` selects those too,
+ *     on the same back-off, and the map page runs a whole `syncArea` for
+ *     them — tiles included. An area whose only failures the server said
+ *     do not exist (403, 404, 410), or that a full phone refused, is not
+ *     retried at all: a retry cannot mend it, and its content is not
+ *     refetched behind the reader's back either.
  *
  * "Stale" is one rule for both: no `contentAt`, a `contentAt` older than
  * `CONTENT_FRESH_MS`, or `contentIncomplete` set. One hour, Hugo's call
@@ -79,6 +87,39 @@
   }
 
   /**
+   * SNOW-1583: whether an area is amber or red with a failure a retry can
+   * mend — the record's `outcome` short of `complete` and its `retryable`
+   * set.
+   *
+   * @param {{outcome?: string, retryable?: boolean}|null|undefined} record
+   * @returns {boolean}
+   */
+  function retryDue(record) {
+    if (!record) return false;
+    const short = record.outcome === 'usable' || record.outcome === 'unusable';
+    return short && record.retryable === true;
+  }
+
+  /**
+   * Whether an area is due on its own terms, before the back-off: a retry
+   * can mend it (`retryDue`), or its content is stale. A record that
+   * carries an `outcome` (SNOW-1583) is stale only when it is complete:
+   * an amber or red one is due exactly when a retry can mend it, so one
+   * whose only failures are a 404 or full storage is left alone. A record
+   * from before SNOW-1583 keeps the stale rule it had.
+   *
+   * @param {any} record
+   * @param {Date} now
+   * @param {number} window_
+   * @returns {boolean}
+   */
+  function areaDue(record, now, window_) {
+    if (retryDue(record)) return true;
+    if (record && typeof record.outcome === 'string' && record.outcome !== 'complete') return false;
+    return isStale(record, now, window_);
+  }
+
+  /**
    * The areas a background sync should refresh now, in the given order.
    *
    * @param {Array<{id: string, record: Object|null|undefined}>} areas
@@ -93,7 +134,7 @@
     const tried = attempts && typeof attempts === 'object' ? attempts : {};
     return (areas || [])
       .filter((area) => area && area.id)
-      .filter((area) => isStale(/** @type {any} */ (area.record), now, window_))
+      .filter((area) => areaDue(/** @type {any} */ (area.record), now, window_))
       .filter((area) => !(ageMs(tried[area.id], now) < window_))
       .map((area) => area.id);
   }
@@ -103,5 +144,6 @@
     isStale: isStale,
     contentDelta: contentDelta,
     dueAreas: dueAreas,
+    retryDue: retryDue,
   });
 })();
