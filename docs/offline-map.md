@@ -2675,9 +2675,13 @@ separate no-worker toast is gone; that case is a failed download like any
 other. `/offline/` shows the log; see
 [`offline-audit.md`](offline-audit.md#last-download-snow-1582).
 
-**Not logged yet.** A Sync started from `/offline/` itself (its own fetch
-path in `offline_audit.js`), and a region roundel refresh's content-plan
-failures, which happen before its run begins.
+**Every sync has its entry.** A Sync started from `/offline/`
+(`fetchAreaContent` in `offline_audit.js`) writes its own `sync` entry
+with `content-plan` and `warm` stages, its plan requests reporting through
+`fetchFailed`. A region roundel refresh (`handleRefresh`) begins its
+`sync` entry before the content plan is asked for, so a failed plan
+request lands on it; the repair it dispatches joins that entry. Background
+autosync is logged as `sync` too.
 
 ### Account sync for download areas (SNOW-749)
 

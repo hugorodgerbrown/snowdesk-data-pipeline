@@ -1147,16 +1147,6 @@
   }
 
   /**
-   * Every panel, in paint order.
-   *
-   * @param {any} readings What `offline_audit.js` collected.
-   * @param {Record<string, string>} t The journey's strings.
-   * @param {{tiles?: Record<string, boolean|null>, origin?: string,
-   *   canFetch?: boolean}} [options] `tiles` is each area's
-   *   `tileReading`, by id; `canFetch` whether this host can run Sync now.
-   * @returns {Panel[]}
-   */
-  /**
    * SNOW-1582: one stored run as a panel shows it. A run the device
    * stopped gains one failure of kind `stopped`, at the stage it reached,
    * so the log names it as it names every other kind.
@@ -1213,6 +1203,16 @@
     return { latest: logRun(runs[0]), earlier: runs.slice(1, 5).map(logRun) };
   }
 
+  /**
+   * Every panel, in paint order.
+   *
+   * @param {any} readings What `offline_audit.js` collected.
+   * @param {Record<string, string>} t The journey's strings.
+   * @param {{tiles?: Record<string, boolean|null>, origin?: string,
+   *   canFetch?: boolean}} [options] `tiles` is each area's
+   *   `tileReading`, by id; `canFetch` whether this host can run Sync now.
+   * @returns {Panel[]}
+   */
   function buildPanels(readings, t, options) {
     var core = audit();
     var opts = options || {};
