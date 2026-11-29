@@ -5380,6 +5380,31 @@ function _withPlanCounts(parts, content) {
 }
 
 /**
+ * SNOW-1583 review: a content plan with the region, major-region and
+ * sub-region feeds a download fetched as `boundaries` added at its end,
+ * so a sync fetches them where the device lacks them (`_contentDeltaFor`)
+ * before it may clear that part. The plan itself is not changed.
+ *
+ * @param {{urls: string[], entries?: Array<{url: string, part: string}>}} content
+ * @returns {Object} The plan, with the feeds.
+ */
+function _withBoundaryFeeds(content) {
+  let feeds = [];
+  try {
+    feeds = assembleBasemapDownloadFeedURLs([]).filter((entry) => entry.part === 'boundaries');
+  } catch (_e) {
+    return content;
+  }
+  const have = new Set(content.urls);
+  const added = feeds.filter((entry) => !have.has(entry.url));
+  if (added.length === 0) return content;
+  return Object.assign({}, content, {
+    urls: [...content.urls, ...added.map((entry) => entry.url)],
+    entries: [...(content.entries || []), ...added],
+  });
+}
+
+/**
  * SNOW-1583 review: two sets of part counts added together.
  *
  * @param {Object} a
@@ -5595,7 +5620,7 @@ async function _refreshAreaContent(areaId, onStage, signal, skip) {
   // unreachable is short however many of its urls land, and a refresh that
   // reported success on one would clear the very flag it was called to
   // clear. See `assembleAreaContentURLs`.
-  const content = await assembleAreaContentURLs(found.record, !!found.record.terrain);
+  const content = _withBoundaryFeeds(await assembleAreaContentURLs(found.record, !!found.record.terrain));
   const planParts = {};
   const partByUrl = new Map();
   (content.entries || []).forEach((entry) => {

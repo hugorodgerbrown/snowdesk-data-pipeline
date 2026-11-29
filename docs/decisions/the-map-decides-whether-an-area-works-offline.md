@@ -47,7 +47,8 @@ places are not the map. They are "the rest".
   not fetch and its `ok` adds what it did. A sync touches a part only on
   evidence: the map and the Swiss map once it could read the dependency
   list and the tile grid, the terrain once it could read the list, the
-  base layer once it ran a top-up. A grid read whole counts the map as
+  base layer once it ran a top-up, the boundaries once it fetched (or
+  found held) the region, major-region and sub-region feeds. A grid read whole counts the map as
   landed. It counts a Swisstopo url to `swiss` where another map draws
   the area, as the download did. A failed replacement under
   another basemap keeps the old record whole and stores the run in

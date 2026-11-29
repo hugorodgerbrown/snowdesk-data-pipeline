@@ -2328,6 +2328,21 @@ describe('what a sync may clear (SNOW-1583 review)', () => {
     ],
   });
 
+  it('fetches a region feed a download could not, before it clears the boundaries', async () => {
+    await seedArea({
+      outcome: 'usable',
+      parts: { map: { ok: 4, failed: 0 }, boundaries: { ok: 2, failed: 1 } },
+      retryable: true,
+    });
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const fetched = window.pwaWarmCache.mock.calls.flatMap((call) => call[0]);
+    expect(fetched.some((url) => url.startsWith('/api/regions.geojson?country='))).toBe(true);
+    const record = await storedArea();
+    expect(record.parts.boundaries.failed).toBe(0);
+  });
+
   it("splits an area's documents into the map's and the Swiss map's", () => {
     const record = { ...BOTH_MAPS(), basemapKey: 'openfreemap_liberty' };
 
