@@ -23,6 +23,7 @@ from __future__ import annotations
 import datetime
 import json
 import re
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import patch
 
@@ -33,6 +34,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from freezegun import freeze_time
 
 from apps.public.today_body import TodayBody, build_today_body
 from apps.weather.models import Weather
@@ -355,6 +357,20 @@ def _weather_queries(context: CaptureQueriesContext) -> int:
 
 class TestSnowStrip:
     """The last week of snowfall, on every card (SNOW-1574)."""
+
+    @pytest.fixture(autouse=True)
+    def _at_midday_utc(self) -> Iterator[None]:
+        """
+        Run each test at midday UTC today.
+
+        The strip reads the Alpine local date (``local_today``) and these
+        tests seed and assert with ``timezone.localdate()``, which is UTC.
+        Between 23:00 and 00:00 UTC the two disagree by a day. Autouse, so it
+        is in place before the fixtures that publish bulletins.
+        """
+        midday = timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        with freeze_time(midday):
+            yield
 
     def test_on_a_card_with_a_bulletin(self, region: Any, account: Any) -> None:
         """Seven days of 2 cm: snowy, 14 cm over the week."""
