@@ -21,7 +21,7 @@
 
   <rect width="1600" height="990" fill="#ffffff"/>
   <text x="30" y="44" class="title">How Snowdesk runs</text>
-  <text x="30" y="68" class="sub">Render hosts the Django app; Cloudflare hosts the map tiles. Checked against render.yaml, schedule.py and the Render dashboard on 6 Nov 2026.</text>
+  <text x="30" y="68" class="sub">Render hosts the Django app; Cloudflare fronts snowdesk.info and hosts the map tiles. Checked against render.yaml, schedule.py and the Render dashboard on 6 Nov 2026; edge added 29 Nov 2026.</text>
 
   <!-- ===================== Column A: outside sources ===================== -->
   <rect x="30" y="90" width="280" height="450" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
@@ -203,7 +203,12 @@
   <path class="wire" d="M360,856 L329,856 L329,500 L358,500" marker-end="url(#a)"/>
   <text x="323" y="840" class="lab" transform="rotate(-90 323 840)">HTTPS /api/data/v2/ · OAuth client credentials</text>
   <!-- browsers -> website -->
-  <path class="wire" d="M1040,175 L1015,175 L1015,430 L982,430" marker-end="url(#a)"/>
+  <path class="wire" d="M1040,175 L1020,175 L1020,226" marker-end="url(#a)"/>
+  <path class="wire" d="M1020,404 L1020,430 L982,430" marker-end="url(#a)"/>
+  <!-- our Cloudflare zone in front of snowdesk.info (SNOW-1588, docs/runbooks/cloudflare-edge.md) -->
+  <rect x="1004" y="228" width="32" height="174" rx="6" fill="#fff7ed" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="1017" y="315" class="lab" text-anchor="middle" transform="rotate(-90 1017 315)">Cloudflare edge</text>
+  <text x="1030" y="315" class="t" font-size="10.5" text-anchor="middle" transform="rotate(-90 1030 315)">challenge sign-in, feedback</text>
   <!-- browsers -> tiles -->
   <path class="wire" d="M1305,260 L1305,298" marker-end="url(#a)"/>
   <text x="1315" y="284" class="lab">map tiles, straight from the browser</text>
