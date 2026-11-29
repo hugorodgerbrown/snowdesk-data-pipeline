@@ -415,7 +415,7 @@ interface Window {
     refresh(): void;
     sync(areaId: string): Promise<void>;
     // SNOW-1583: the background sync's stage and counts, for a red row's bar.
-    progress(areaId: string, name: string, counts?: { done?: number; total?: number } | null): void;
+    progress(areaId: string, name: string | null, counts?: { done?: number; total?: number } | null): void;
   };
   /** SNOW-1518: Saved › Downloads' sheet controller, for saved_panel.js. */
   pwaDownloadsSheet: { open(): void; close(): void; isOpen(): boolean };

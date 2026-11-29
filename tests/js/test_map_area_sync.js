@@ -1663,6 +1663,8 @@ describe('the background sync mends amber and red areas (SNOW-1583)', () => {
     expect(warmedUrls(0)).toEqual([TILEJSON_URL]);
     // Its stages reached the sheet, while the run held the lock.
     expect(seen[0]).toEqual([AREA_ID, 'map', 'auto']);
+    // SNOW-1583 review: and the run's end, which clears the row's stage.
+    expect(window.pwaDownloadsManager.progress).toHaveBeenLastCalledWith(AREA_ID, null);
     expect(window.pwaBasemapDownloads.contentRun.current()).toBe('');
     const record = (await window.pwaDb.get('meta:app', 'basemap.customAreas')).value[0];
     expect(record.outcome).toBe('complete');

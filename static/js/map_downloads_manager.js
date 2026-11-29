@@ -3697,15 +3697,21 @@
 
   /**
    * SNOW-1583: the stage and counts the background sync is on, for its
-   * area's row — painted only where the row is red (`showsProgress`).
+   * area's row — painted only where the row is red (`showsProgress`). A
+   * null stage says the run has ended, and the row's entry goes with it.
    *
    * @param {string} areaId
-   * @param {string} name The stage: `map`, `terrain`, `bulletins`, …
-   * @param {{done?: number, total?: number}|null|undefined} counts
+   * @param {string|null} name The stage: `map`, `terrain`, `bulletins`, …
+   * @param {{done?: number, total?: number}|null|undefined} [counts]
    * @returns {void}
    */
   function backgroundProgress(areaId, name, counts) {
     if (!areaId) return;
+    if (!name) {
+      rowSteps.delete(areaId);
+      repaintRowProgress();
+      return;
+    }
     const known = !!counts && Number.isFinite(counts.done) && Number.isFinite(counts.total);
     rowSteps.set(areaId, {
       name: name,

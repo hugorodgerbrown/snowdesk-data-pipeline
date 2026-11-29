@@ -5279,6 +5279,21 @@ describe('what a sync is doing, and what it could not add (SNOW-1487)', () => {
     expect(progress.querySelector('[data-row-progress-bar]').style.width).toBe('25%');
   });
 
+  it("drops the background sync's progress once its run ends (SNOW-1583 review)", async () => {
+    seed({ 'basemap.regions': REGIONS });
+    const stub = installSyncAll({ [REGION_ID]: { verdict: 'open-map', reason: '' } }, { records: { [REGION_ID]: {} } });
+    stub.state = vi.fn(() => ({ current: REGION_ID }));
+    await loadModule();
+    openSheet();
+    await settle();
+    window.pwaDownloadsManager.progress(REGION_ID, 'map', { done: 1, total: 4 });
+
+    window.pwaDownloadsManager.progress(REGION_ID, null);
+
+    // Still running, so the row says so — but no stale stage or counts.
+    expect(firstRowElement().querySelector('[data-row-progress-counts]')).toBeNull();
+  });
+
   it('moves the counts in place as they change', async () => {
     seed({ 'basemap.regions': REGIONS });
     installSyncAll({ [REGION_ID]: { verdict: 'open-map', reason: '' } }, { records: { [REGION_ID]: {} } });

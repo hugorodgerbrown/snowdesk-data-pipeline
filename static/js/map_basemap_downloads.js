@@ -5087,9 +5087,14 @@ async function runBackgroundSync() {
         await _recordAutosyncAttempt(areaId, new Date().toISOString());
         attempted.push(areaId);
         if (typeof autosync.retryDue === 'function' && autosync.retryDue(byId.get(areaId))) {
-          await syncArea(areaId, (name, counts) =>
-            window.pwaDownloadsManager?.progress?.(areaId, name, counts),
-          );
+          try {
+            await syncArea(areaId, (name, counts) =>
+              window.pwaDownloadsManager?.progress?.(areaId, name, counts),
+            );
+          } finally {
+            // SNOW-1583 review: the run has ended; its row's stage goes.
+            window.pwaDownloadsManager?.progress?.(areaId, null);
+          }
         } else {
           await refreshAreaContent(areaId);
         }
