@@ -315,7 +315,8 @@ beforeAll(async () => {
     for (const url of urls) await cache.put(url, {});
     warmed = true;
     if (duringRun) await duringRun();
-    return nextResult;
+    // SNOW-1583: a reply may be worked out from what was posted.
+    return typeof nextResult === 'function' ? nextResult(urls) : nextResult;
   });
 
   vi.resetModules();
@@ -389,7 +390,9 @@ describe('region download — a cancelled run is not a failure (SNOW-748)', () =
     const btn = document.getElementById('map-download-control');
     expect(btn.dataset.downloadState).toBe('error');
     expect(failureToastVisible()).toBe(true);
-    expect(await recordedRegion()).toBeUndefined();
+    // SNOW-1583: a failed first download is kept, red, so the sheet can
+    // show it and a sync can mend it.
+    expect((await recordedRegion()).outcome).toBe('unusable');
   });
   it("hands the worker's sample of failed urls to the toast (SNOW-1331)", async () => {
     const failures = [{ url: 'https://tiles.example.invalid/14/8577/5811.pbf', status: 429, why: 'other', detail: 'status' }];
@@ -407,5 +410,77 @@ describe('region download — a cancelled run is not a failure (SNOW-748)', () =
     await runDownload();
 
     expect(document.getElementById(ERROR_TOAST_ID).hasAttribute('data-failures')).toBe(false);
+  });
+});
+
+// SNOW-1583: the region control reaches `areaOutcome`, so the dot is the
+// map's answer: a failed boundaries feed leaves the area amber, a failed
+// tile red, and each writes its record.
+describe('the dot a region download paints (SNOW-1583)', () => {
+  // What kind each failure is, as the map page loads it (bundles/map.txt).
+  beforeAll(async () => {
+    await import('../../static/js/download_run_log_core.js');
+  });
+
+  afterAll(() => {
+    delete self.pwaDownloadRunLogCore;
+  });
+
+  beforeEach(async () => {
+    await window.pwaDb.delete('meta:app', 'basemap.regions');
+  });
+
+  /** A reply failing the first posted url `pick` matches, landing the rest. */
+  const failing = (pick, status) => (urls) => {
+    const url = urls.find(pick);
+    expect(url).toBeTruthy();
+    return {
+      ok: urls.length - 1,
+      failed: 1,
+      bytes: 10,
+      cancelled: false,
+      failures: [{ url: url, status: status, why: 'other', detail: 'status' }],
+    };
+  };
+
+  it('paints amber for a failed boundaries feed, and records it usable', async () => {
+    nextResult = failing((url) => url.includes('regions.geojson'), 503);
+
+    await runDownload();
+
+    const btn = document.getElementById('map-download-control');
+    expect(btn.dataset.downloadState).toBe('partial');
+    const record = await recordedRegion();
+    expect(record.outcome).toBe('usable');
+    expect(record.parts.boundaries.failed).toBe(1);
+    expect(record.parts.map.failed).toBe(0);
+    expect(record.retryable).toBe(true);
+  });
+
+  it('paints red for a failed map tile, and records it unusable', async () => {
+    nextResult = failing((url) => url.startsWith('https://tiles.example.invalid/'), 503);
+
+    await runDownload();
+
+    const btn = document.getElementById('map-download-control');
+    expect(btn.dataset.downloadState).toBe('error');
+    expect(failureToastVisible()).toBe(true);
+    const record = await recordedRegion();
+    expect(record.outcome).toBe('unusable');
+    expect(record.parts.map.failed).toBe(1);
+    expect(record.retryable).toBe(true);
+  });
+
+  it('records a feed that 404s as gone for good (SNOW-1583 review)', async () => {
+    let feed = '';
+    nextResult = (urls) => {
+      feed = urls.find((url) => url.includes('regions.geojson'));
+      return failing((url) => url === feed, 404)(urls);
+    };
+
+    await runDownload();
+
+    const record = await recordedRegion();
+    expect(record.gone).toEqual([new URL(feed, window.location.origin).href]);
   });
 });

@@ -3536,9 +3536,17 @@ UGC_PANEL_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
 # Downloads inventory (SNOW-1418) ---------------------------------------------
 # What one area holds, as map_downloads_manager.js paints it under the row:
 # Hugo's mockup frame "Downloads · what's in Zermatt", with yesterday's
-# bulletin, and the same list signed out.
+# bulletin, and the same list signed out. SNOW-1583: each part is on the
+# device (green, with its date where it has one) or "Missing" (amber; red
+# for the map), and the region boundaries have their own row.
 _INVENTORY_HELD = "bg-sync-ok"
-_INVENTORY_SYNC = "bg-sync-partial"
+_INVENTORY_MISSING = "bg-sync-partial"
+_INVENTORY_BOUNDARIES = {
+    "label": "Region boundaries",
+    "value": "",
+    "dot": _INVENTORY_HELD,
+    "status": "Works offline",
+}
 
 DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
     {
@@ -3558,17 +3566,18 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
                     "dot": _INVENTORY_HELD,
                     "status": "Works offline",
                 },
+                _INVENTORY_BOUNDARIES,
                 {
                     "label": "Avalanche bulletin",
                     "value": "2 Nov",
-                    "dot": _INVENTORY_SYNC,
-                    "status": "Needs a sync",
+                    "dot": _INVENTORY_HELD,
+                    "status": "Works offline",
                 },
                 {
                     "label": "Weather",
                     "value": "2 Nov 10:40",
-                    "dot": _INVENTORY_SYNC,
-                    "status": "Needs a sync",
+                    "dot": _INVENTORY_HELD,
+                    "status": "Works offline",
                 },
                 {
                     "label": "Your routes",
@@ -3617,10 +3626,11 @@ DOWNLOADS_INVENTORY_VARIANTS: tuple[dict[str, Any], ...] = (
                 },
                 {
                     "label": "Terrain",
-                    "value": "Not saved",
-                    "dot": "bg-sync-blocked",
+                    "value": "Missing",
+                    "dot": _INVENTORY_MISSING,
                     "status": "Missing",
                 },
+                _INVENTORY_BOUNDARIES,
                 {
                     "label": "Avalanche bulletin",
                     "value": "Today",

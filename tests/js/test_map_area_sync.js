@@ -1175,6 +1175,20 @@ describe('what a sync tells the connection panel (SNOW-1415)', () => {
     expect(record.verified).toMatchObject({ map: 'no', reason: 'tiles' });
   });
 
+  // SNOW-1583: a sync mends a red area's tiles, rather than leaving it
+  // to a re-download: the grid tiles the bucket lacks are fetched.
+  it('fetches the tiles a short grid lacks, and then reads the map whole', async () => {
+    await seedArea({ outcome: 'unusable', parts: { map: { ok: 3, failed: 1 } }, retryable: true });
+    tilesHeld.mockReturnValueOnce(false);
+    const result = await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const tiles = warmedUrls(0).filter((url) => url.startsWith('https://tiles.example.invalid/') && url.endsWith('.pbf'));
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(result.tiles).toBe('ok');
+    expect(result.outcome).toBe('complete');
+    expect((await storedArea()).parts.map.failed).toBe(0);
+  });
+
   it('leaves the map answer alone when the grid cannot be read', async () => {
     await seedArea({ verified: { map: 'no', reason: 'tiles', at: '2026-01-01T00:00:00.000Z' } });
     tilesHeld.mockReturnValue(null);
@@ -1609,6 +1623,123 @@ describe('the background sync (SNOW-1416)', () => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     expect(await waitFor(() => window.pwaWarmCache.mock.calls.length === 1)).toBe(true);
+  });
+});
+
+// SNOW-1583: an amber or red area a retry can mend fetches what it is
+// missing by itself — the whole sync, tiles included, under the same lock.
+describe('the background sync mends amber and red areas (SNOW-1583)', () => {
+  const RED = () => ({
+    contentAt: new Date().toISOString(),
+    outcome: 'unusable',
+    parts: { map: { ok: 3, failed: 1 } },
+    retryable: true,
+  });
+
+  beforeEach(() => {
+    window.pwaDb.rows.delete('autosync.attempts');
+    window.pwaConnectivity = { isOnline: () => true };
+  });
+
+  afterEach(() => {
+    delete window.pwaDownloadsManager;
+  });
+
+  it('runs syncArea for a retryable red area, under the lock, and turns it green', async () => {
+    holdDependencies([STYLE_URL, SPRITE_URL]);
+    await seedArea(RED());
+    const seen = [];
+    window.pwaDownloadsManager = {
+      refresh: vi.fn(),
+      progress: vi.fn((areaId, name) => {
+        seen.push([areaId, name, window.pwaBasemapDownloads.contentRun.current()]);
+      }),
+    };
+
+    const attempted = await window.pwaBasemapDownloads.backgroundSync();
+
+    expect(attempted).toEqual([AREA_ID]);
+    // The tile half ran: the missing TileJSON was fetched.
+    expect(warmedUrls(0)).toEqual([TILEJSON_URL]);
+    // Its stages reached the sheet, while the run held the lock.
+    expect(seen[0]).toEqual([AREA_ID, 'map', 'auto']);
+    // SNOW-1583 review: and the run's end, which clears the row's stage.
+    expect(window.pwaDownloadsManager.progress).toHaveBeenLastCalledWith(AREA_ID, null);
+    expect(window.pwaBasemapDownloads.contentRun.current()).toBe('');
+    const record = (await window.pwaDb.get('meta:app', 'basemap.customAreas')).value[0];
+    expect(record.outcome).toBe('complete');
+    expect(record.retryable).toBe(false);
+  });
+
+  it('runs a retryable amber area too', async () => {
+    await seedArea({ ...RED(), outcome: 'usable', parts: { map: { ok: 4, failed: 0 }, tours: { ok: 0, failed: 1 } } });
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([AREA_ID]);
+  });
+
+  it('leaves an area alone that a retry cannot mend', async () => {
+    await seedArea({ ...RED(), retryable: false });
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
+    expect(window.pwaWarmCache).not.toHaveBeenCalled();
+  });
+
+  it('stops retrying a red area whose bucket is gone, and keeps it red', async () => {
+    await seedArea(RED());
+    await window.caches.delete(PINNED_PREFIX + AREA_ID);
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([AREA_ID]);
+
+    const record = (await window.pwaDb.get('meta:app', 'basemap.customAreas')).value[0];
+    expect(record.retryable).toBe(false);
+    expect(record.outcome).toBe('unusable');
+    // An hour on, nothing is due.
+    window.pwaDb.rows.delete('autosync.attempts');
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
+  });
+
+  it('never fetches what failed for good, and a Sync now still does (SNOW-1583 review)', async () => {
+    // One bulletin 404'd for good; the weather 503'd, so a retry can help.
+    const gone = absolute(BULLETIN_URL);
+    await seedArea({
+      ...RED(),
+      outcome: 'usable',
+      parts: { map: { ok: 4, failed: 0 }, bulletin: { ok: 0, failed: 1 }, weather: { ok: 0, failed: 1 } },
+      gone: [gone],
+    });
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([AREA_ID]);
+
+    const fetched = window.pwaWarmCache.mock.calls.flatMap((call) => call[0]).map(absolute);
+    expect(fetched).not.toContain(gone);
+    let record = await storedArea();
+    // Still missing, and no longer one a retry mends: it is not due again.
+    expect(record.parts.bulletin.failed).toBe(1);
+    expect(record.retryable).toBe(false);
+    expect(record.gone).toEqual([gone]);
+
+    // The reader's own Sync now fetches everything, and it landed.
+    window.pwaWarmCache.mockClear();
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    expect(window.pwaWarmCache.mock.calls.flatMap((call) => call[0]).map(absolute)).toContain(gone);
+    record = await storedArea();
+    expect(record.gone).toBeUndefined();
+    expect(record.parts.bulletin.failed).toBe(0);
+  });
+
+  it('keeps the hourly back-off', async () => {
+    await seedArea(RED());
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async () => ({ ok: 0, failed: 1, bytes: 0, cancelled: false }));
+    try {
+      await window.pwaBasemapDownloads.backgroundSync();
+      window.pwaWarmCache.mockClear();
+
+      expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
+      expect(window.pwaWarmCache).not.toHaveBeenCalled();
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
   });
 });
 
@@ -2174,5 +2305,185 @@ describe('what the inventory measures (SNOW-1487)', () => {
     } finally {
       li.remove();
     }
+  });
+});
+
+// SNOW-1583 review: a sync clears a part's old failures only on evidence —
+// a top-up it ran, a tile grid it read — and counts each url to the part
+// its download counted it to.
+describe('what a sync may clear (SNOW-1583 review)', () => {
+  const SWISS_DEPS = [SWISS_STYLE_URL, SWISS_TILEJSON_URL];
+
+  /** Every Swisstopo tile the seeded area's ground implies. */
+  function swissTileUrls() {
+    const core = window.pwaBasemapDownloadCore;
+    return core.rangesToTileURLs([SWISS_TILES], core.buildBlob([7.0, 46.0, 7.2, 46.2], 10, 14));
+  }
+
+  /** An OpenFreeMap area that also holds the Swisstopo map, as a download saves it. */
+  const BOTH_MAPS = () => ({
+    basemaps: [
+      { key: 'openfreemap_liberty', template: TEMPLATE, deps: DEPS },
+      { key: 'swisstopo_winter', template: [SWISS_TILES], deps: SWISS_DEPS },
+    ],
+  });
+
+  it('fetches a region feed a download could not, before it clears the boundaries', async () => {
+    await seedArea({
+      outcome: 'usable',
+      parts: { map: { ok: 4, failed: 0 }, boundaries: { ok: 2, failed: 1 } },
+      retryable: true,
+    });
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const fetched = window.pwaWarmCache.mock.calls.flatMap((call) => call[0]);
+    expect(fetched.some((url) => url.startsWith('/api/regions.geojson?country='))).toBe(true);
+    const record = await storedArea();
+    expect(record.parts.boundaries.failed).toBe(0);
+  });
+
+  it("splits an area's documents into the map's and the Swiss map's", () => {
+    const record = { ...BOTH_MAPS(), basemapKey: 'openfreemap_liberty' };
+
+    const split = window.pwaBasemapDownloads.areaRenderDependencyParts(record);
+
+    expect(split.map).toEqual(expect.arrayContaining(DEPS));
+    expect(split.swiss).toEqual(SWISS_DEPS);
+    // One map alone is the map, whichever it is.
+    const alone = window.pwaBasemapDownloads.areaRenderDependencyParts({
+      basemaps: [{ key: 'swisstopo_winter', template: [SWISS_TILES], deps: SWISS_DEPS }],
+    });
+    expect(alone.swiss).toEqual([]);
+    expect(alone.map).toEqual(SWISS_DEPS);
+  });
+
+  it('keeps a base-layer failure when the top-up could not be planned', async () => {
+    // Another map is on screen: this page cannot plan the record's base
+    // layer, so what the download's top-up left still stands.
+    await seedArea({
+      basemapKey: 'swisstopo_winter',
+      outcome: 'unusable',
+      parts: { map: { ok: 4, failed: 0 }, base: { ok: 1, failed: 1 } },
+      retryable: true,
+    });
+
+    const result = await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const record = await storedArea();
+    expect(record.parts.base).toEqual({ ok: 1, failed: 1 });
+    expect(record.outcome).toBe('unusable');
+    expect(result.outcome).toBe('unusable');
+    expect(record.retryable).toBe(true);
+  });
+
+  it('clears it once a top-up on that map lands whole', async () => {
+    await seedArea({
+      outcome: 'unusable',
+      parts: { map: { ok: 4, failed: 0 }, base: { ok: 1, failed: 1 } },
+      retryable: true,
+    });
+    // The extent the base layer is planned over; the stub has none.
+    const map = new globalThis.maplibregl.Map();
+    map.getMaxBounds = () => ({ toArray: () => [[5, 45], [10, 48]] });
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      delete map.getMaxBounds;
+    }
+
+    expect(window.pwaWarmCache.mock.calls.some((call) => call[1].areaId.startsWith('base-'))).toBe(true);
+    const record = await storedArea();
+    expect(record.parts.base.failed).toBe(0);
+    expect(record.outcome).toBe('complete');
+  });
+
+  it('leaves the map counts alone when the grid cannot be read', async () => {
+    await seedArea({ outcome: 'unusable', parts: { map: { ok: 3, failed: 1 } }, retryable: true });
+    tilesHeld.mockReturnValue(null);
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const record = await storedArea();
+    expect(record.parts.map).toEqual({ ok: 3, failed: 1 });
+    expect(record.outcome).toBe('unusable');
+  });
+
+  it('reads a map that no run counted, and whose grid reads whole, as on the device', async () => {
+    // A record whose first download landed nothing it could count, and
+    // whose tiles came by later: the grid is the evidence.
+    await seedArea({ outcome: 'unusable', parts: { map: { ok: 0, failed: 2 } }, retryable: true });
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const record = await storedArea();
+    expect(record.parts.map.failed).toBe(0);
+    expect(record.parts.map.ok).toBeGreaterThan(0);
+    expect(record.outcome).toBe('complete');
+  });
+
+  it('counts a Swisstopo tile a sync could not mend to the Swiss map, not the map', async () => {
+    const swiss = swissTileUrls();
+    holdDependencies([...DEPS, ...SWISS_DEPS, ...swiss.slice(1)]);
+    await seedArea({
+      ...BOTH_MAPS(),
+      outcome: 'complete',
+      parts: { map: { ok: 4, failed: 0 }, swiss: { ok: swiss.length, failed: 0 } },
+    });
+    // Short before the mend, short after it.
+    tilesHeld.mockReturnValue(false);
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async (urls) => {
+      const failures = urls.filter((url) => swiss.includes(url)).map((url) => ({ url, status: 503 }));
+      return { ok: urls.length - failures.length, failed: failures.length, bytes: 0, failures, cancelled: false };
+    });
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+
+    const record = await storedArea();
+    expect(record.parts.swiss.failed).toBeGreaterThan(0);
+    expect(record.parts.map.failed).toBe(0);
+    expect(record.outcome).toBe('usable');
+  });
+
+  it('counts a Swiss grid still short after the mend to the Swiss map', async () => {
+    const swiss = swissTileUrls();
+    const core = window.pwaBasemapDownloadCore;
+    const own = core.rangesToTileURLs(TEMPLATE, core.buildBlob([7.0, 46.0, 7.2, 46.2], 10, 14));
+    // The area's own map whole; one Swisstopo tile short.
+    holdDependencies([...DEPS, ...SWISS_DEPS, ...own, ...swiss.slice(1)]);
+    await seedArea({ ...BOTH_MAPS(), outcome: 'complete', parts: { map: { ok: 4, failed: 0 } } });
+    // The mend reports success, and the grid still reads short.
+    tilesHeld.mockReturnValue(false);
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async (urls) => ({ ok: urls.length, failed: 0, bytes: 0, cancelled: false }));
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+
+    const record = await storedArea();
+    expect(record.parts.swiss.failed).toBe(1);
+    expect(record.parts.map.failed).toBe(0);
+    expect(record.outcome).toBe('usable');
+  });
+
+  it('keeps a Swiss failure when the Swiss tiles could not be read', async () => {
+    await seedArea({
+      ...BOTH_MAPS(),
+      outcome: 'usable',
+      parts: { map: { ok: 4, failed: 0 }, swiss: { ok: 10, failed: 5 } },
+      retryable: true,
+    });
+    holdDependencies([...DEPS, ...SWISS_DEPS]);
+    tilesHeld.mockReturnValue(null);
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    expect((await storedArea()).parts.swiss).toEqual({ ok: 10, failed: 5 });
   });
 });

@@ -4089,67 +4089,228 @@
     return missing;
   }
 
+  /* ------------------------------------------------------------------ *
+   * SNOW-1583: what a downloaded area holds, part by part.
+   *
+   * A run is counted part by part. `map` is the map — the basemap's area
+   * tiles, the shared base layer below them and the documents they draw
+   * with (style, TileJSON, sprite, glyphs) — and every other key is "the
+   * rest". `areaOutcome` turns the counts into the one of three answers
+   * the Downloads sheet's dot shows. It replaced SNOW-649's
+   * `downloadSucceeded`, and SNOW-932's `contentOutcome` as the amber
+   * predicate, which judged the whole run as one, so one missing tour
+   * marked a fully saved map Incomplete.
+   * docs/decisions/the-map-decides-whether-an-area-works-offline.md has
+   * the why.
+   * ------------------------------------------------------------------ */
+
   /**
-   * Decide whether a warm-cache result counts as a completed download.
-   *
-   * This is the "green offline circle" predicate. Both download controls
-   * (``map_region_download.js`` and ``map_custom_download.js``) spelled it
-   * out themselves inside their ``finish`` callbacks — the seam
-   * ``basemap_download_runner.js``'s header flagged as still untested when
-   * the run itself was extracted. Two copies of a four-clause boolean is
-   * exactly the shape that drifted in SNOW-607, so it lives here once
-   * (SNOW-649).
-   *
-   * Every clause earns its place:
-   *
-   * - **absent result** — the worker never ran, or the warm run rejected;
-   *   the runner settles with ``null``. Nothing was cached.
-   * - **``cancelled``** — SNOW-632. A cancelled run always reports
-   *   ``failed: 0``, so without this clause an abort reads as a clean
-   *   success and the area is marked available offline when it is not.
-   * - **``ok > 0``** — a vacuous run (no tiles, e.g. a feeds-only run when
-   *   the style has not settled) must never claim the area is downloaded.
-   * - **``failed === 0``** — a partial download is not a download. The
-   *   missing tiles are exactly the ones the user would hit offline.
-   *
-   * @param {{ok: number, failed: number, bytes: number, cancelled?: boolean}
-   *   | null | undefined} result The warm-cache worker's reply.
-   * @returns {boolean} True only for a complete, uncancelled, non-empty run.
+   * Every part of a download, the map first. The keys are the ones
+   * `offline_journey_core.js`'s `inventoryFor` lists.
    */
-  function downloadSucceeded(result) {
-    return !!(result && !result.cancelled && result.ok > 0 && result.failed === 0);
+  var AREA_PARTS = Object.freeze([
+    'map',
+    // SNOW-1583 review: the shared base layer below z10, counted apart
+    // from the area's own tiles so a sync that cannot plan it (another
+    // basemap on screen) keeps what the last top-up left. It is the map:
+    // `areaOutcome` reads a failure here as the map's, and the inventory
+    // shows it in the map's row.
+    'base',
+    'swiss',
+    'terrain',
+    'boundaries',
+    'bulletin',
+    'weather',
+    'resorts',
+    'tours',
+    'routes',
+    'trips',
+    'places',
+    'reports',
+  ]);
+
+  /** The failure kinds a retry can mend (`pwaDownloadRunLogCore.failureKind`). */
+  var RETRYABLE_KINDS = Object.freeze(['connection', 'server', 'stopped']);
+
+  /**
+   * One part's count, read defensively: a negative, absent or non-number
+   * count is zero.
+   *
+   * @param {*} part
+   * @param {'ok'|'failed'} field
+   * @returns {number}
+   */
+  function partCount(part, field) {
+    var value = part && typeof part === 'object' ? part[field] : 0;
+    return typeof value === 'number' && value > 0 ? value : 0;
   }
 
   /**
-   * SNOW-932: read a run's CONTENT tally into the two facts a caller acts on.
+   * SNOW-1583: what a run, or a record's parts, means for the area.
    *
-   * The exact precedent is `downloadSucceeded` directly above: SNOW-649
-   * moved that predicate here because two controls each spelled out their
-   * own four-clause boolean and drifted (SNOW-607). This one had drifted
-   * further before it was written down — `content && content.total > 0 &&
-   * content.ok === content.total` was inlined in THREE controls
-   * (`map_region_download.js`, `map_custom_download.js`, `map_drop_zone.js`),
-   * and SNOW-932 needed all three to agree on a second, harder question:
-   * not "did it all land" but "did this run fall SHORT", which is not the
-   * negation of the first.
+   *   - `complete` — no part has a failure.
+   *   - `usable` — the map has no failure and some other part does, the
+   *     Swiss map included: a missing Swiss map is not the map.
+   *   - `unusable` — the map has a failure, or nothing of it landed. The
+   *     base layer (`base`) is the map: a failure there is the map's.
    *
-   * It is not the negation because of the third state. A run with nothing
+   * A map with nothing fetched is unusable rather than complete: a
+   * vacuous run (no tile sources, no worker) must never claim the area is
+   * downloaded — the clause `downloadSucceeded`'s `ok > 0` carried.
+   *
+   * @param {Object<string, {ok?: number, failed?: number}>|null|undefined} parts
+   * @returns {'complete'|'usable'|'unusable'}
+   */
+  function areaOutcome(parts) {
+    if (!parts || typeof parts !== 'object') return 'unusable';
+    var map = parts.map;
+    if (partCount(map, 'failed') > 0 || partCount(parts.base, 'failed') > 0 || partCount(map, 'ok') === 0) {
+      return 'unusable';
+    }
+    var keys = Object.keys(parts);
+    for (var i = 0; i < keys.length; i += 1) {
+      if (partCount(parts[keys[i]], 'failed') > 0) return 'usable';
+    }
+    return 'complete';
+  }
+
+  /**
+   * SNOW-1583: whether a fetch landed whole — something landed and no
+   * part has a failure. What a repair (a handful of documents, or one
+   * content delta) is judged by, where there is no map part to weigh.
+   *
+   * @param {Object<string, {ok?: number, failed?: number}>|null|undefined} parts
+   * @returns {boolean}
+   */
+  function fetchLanded(parts) {
+    if (!parts || typeof parts !== 'object') return false;
+    var ok = 0;
+    var keys = Object.keys(parts);
+    for (var i = 0; i < keys.length; i += 1) {
+      if (partCount(parts[keys[i]], 'failed') > 0) return false;
+      ok += partCount(parts[keys[i]], 'ok');
+    }
+    return ok > 0;
+  }
+
+  /**
+   * SNOW-1583: whether retrying can mend any of these failures — no
+   * connection, a temporary server error (5xx, 429), or a download the
+   * device stopped part way. A 403, 404 or 410 never is, and neither is
+   * full storage.
+   *
+   * @param {Array<string|{kind?: string}>|null|undefined} failures Kinds,
+   *   or failures carrying one.
+   * @returns {boolean}
+   */
+  function retryableFrom(failures) {
+    if (!Array.isArray(failures)) return false;
+    return failures.some(function (failure) {
+      var kind = typeof failure === 'string' ? failure : failure && failure.kind;
+      return RETRYABLE_KINDS.indexOf(String(kind || '')) !== -1;
+    });
+  }
+
+  /**
+   * SNOW-1583: one run's parts laid over a record's.
+   *
+   * Only the parts the run fetched change: each one's `failed` becomes
+   * what this run still could not fetch, and its `ok` adds what it did.
+   * Every other part is the record's, as it was.
+   *
+   * @param {Object|null|undefined} prior The record's `parts`.
+   * @param {Object|null|undefined} run The run's `parts`.
+   * @returns {Object<string, {ok: number, failed: number}>}
+   */
+  function mergeParts(prior, run) {
+    var out = {};
+    var before = prior && typeof prior === 'object' ? prior : {};
+    var now = run && typeof run === 'object' ? run : {};
+    Object.keys(before).forEach(function (key) {
+      out[key] = { ok: partCount(before[key], 'ok'), failed: partCount(before[key], 'failed') };
+    });
+    Object.keys(now).forEach(function (key) {
+      var had = out[key] || { ok: 0, failed: 0 };
+      out[key] = { ok: had.ok + partCount(now[key], 'ok'), failed: partCount(now[key], 'failed') };
+    });
+    return out;
+  }
+
+  /**
+   * SNOW-1583: a record's outcome — the one it stores, or, for a record
+   * written before `outcome` existed (an older cached shell writes them
+   * still, mid-rollout), the one its other fields and the probes already
+   * taken imply:
+   *
+   *   | A legacy record with                                | Is read as |
+   *   |-----------------------------------------------------|------------|
+   *   | probes that find a render dependency or tiles gone  | unusable   |
+   *   | `contentIncomplete`, missing terrain or Swiss map   | usable     |
+   *   | everything present                                  | complete   |
+   *   | no record at all (an orphaned pinned bucket)        | unusable   |
+   *
+   * `probes` are what the caller has read: `depsMissing` (the sheet's
+   * `markIncompleteRows`, over the map's own documents), `partsMissing`
+   * (the same, over another part's), `tilesHeld` (a tile reading, null
+   * unread), `terrainMissing` and `swissMissing`. The record's own `verified` map
+   * answer stands in for a tile probe the caller did not take. With
+   * nothing read at all, a legacy record has no outcome (null): the
+   * honest answer for an area nothing has checked.
+   *
+   * The probes are evidence of what the device holds NOW, so they speak
+   * for a record with an `outcome` too: a probe that finds the map short
+   * makes any record unusable, and a Swiss map or terrain still to add
+   * makes a complete one usable.
+   *
+   * @param {Object|null|undefined} record
+   * @param {{depsMissing?: boolean, tilesHeld?: (boolean|null),
+   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [probes]
+   * @returns {'complete'|'usable'|'unusable'|null}
+   */
+  function recordOutcome(record, probes) {
+    if (!record || typeof record !== 'object') return 'unusable';
+    var p = probes || {};
+    // A probe's evidence outranks what was stored: a map the device has
+    // since lost part of does not draw, whatever the run that saved it
+    // found, and a Swiss map or terrain still to add is still missing.
+    if (p.depsMissing === true || p.tilesHeld === false) return 'unusable';
+    // SNOW-1583 review: and a part's documents the bucket lacks — the
+    // Swiss map's, the terrain's — leave the map drawing: amber.
+    var addition = p.terrainMissing === true || p.swissMissing === true || p.partsMissing === true;
+    var stored = record.outcome;
+    if (stored === 'complete' || stored === 'usable' || stored === 'unusable') {
+      return stored === 'complete' && addition ? 'usable' : stored;
+    }
+    var verified = record.verified && typeof record.verified === 'object' ? record.verified : {};
+    if (verified.map === 'no' && verified.reason !== 'terrain') return 'unusable';
+    if (record.contentIncomplete || addition) return 'usable';
+    if (p.tilesHeld === true || verified.map === 'yes') return 'complete';
+    return null;
+  }
+
+
+  /**
+   * SNOW-932: read a run's CONTENT tally into the two facts a record's
+   * content stamp keeps — `contentAt` (fetched in full) and
+   * `contentIncomplete` (fell short).
+   *
+   * SNOW-1583: no longer the amber-roundel predicate — what an area holds
+   * is `areaOutcome`'s, part by part. This is the stamp rule alone: an
+   * older cached shell still reads `contentAt` and `contentIncomplete`
+   * mid-rollout, and the sheet's legacy reading does too.
+   *
+   * It is not a negation because of the third state. A run with nothing
    * to fetch — an area whose boundary contains no bulletins, or a shell
    * whose deps bundle predates the content phase — is neither complete nor
-   * incomplete. It has nothing to say, and it must record NEITHER field:
-   * writing `contentIncomplete` for it would strand every such area amber
-   * with no shortfall behind it.
+   * incomplete. It has nothing to say, and it must record NEITHER field.
    *
    * `short` is SNOW-931's channel, opened by SNOW-932. A plan assembled
-   * while a country's regions could not be fetched is missing bulletins it
-   * should have listed, so its tally can read a clean `ok === total` over
-   * a list that was never whole. That is a shortfall the tally cannot see,
-   * which is why it travels beside it rather than inside it.
+   * while a planning request could not be read is missing urls it should
+   * have listed, so its tally can read a clean `ok === total` over a list
+   * that was never whole.
    *
    * @param {{ok?: number, total?: number, short?: boolean} | null |
    *   undefined} content The run's content tally, from `finish`'s extras.
-   *   Absent for an older shell mid-rollout, which reads as "nothing to
-   *   say" — the pre-SNOW-924 behaviour.
    * @returns {{complete: boolean, incomplete: boolean}} Both false for a
    *   run with nothing to fetch and a whole plan. Never both true.
    */
@@ -4554,8 +4715,14 @@
   }
 
   self.pwaBasemapDownloadCore = Object.freeze({
-    downloadSucceeded: downloadSucceeded,
+    // SNOW-1583: what a downloaded area holds, part by part.
+    AREA_PARTS: AREA_PARTS,
+    areaOutcome: areaOutcome,
     contentOutcome: contentOutcome,
+    fetchLanded: fetchLanded,
+    retryableFrom: retryableFrom,
+    mergeParts: mergeParts,
+    recordOutcome: recordOutcome,
     zoomRows: zoomRows,
     tileSources: tileSources,
     tileSourceCount: tileSourceCount,

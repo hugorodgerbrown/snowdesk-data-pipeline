@@ -1075,6 +1075,30 @@ function areaAllRenderDependencyURLs(record) {
   return [...new Set(urls)];
 }
 
+/**
+ * SNOW-1583 review: an area's render dependencies split as its download
+ * counted them — `swiss`, the Swisstopo map's where another map draws the
+ * area too, and `map`, every other map's. A url both need is the map's.
+ * The Downloads sheet paints a row red only for a missing `map` one.
+ *
+ * @param {Object} record
+ * @returns {{map: string[], swiss: string[]}}
+ */
+function areaRenderDependencyParts(record) {
+  const core = self.pwaBasemapDownloadCore;
+  const entries = core && typeof core.recordBasemaps === 'function' ? core.recordBasemaps(record) : [];
+  if (entries.length < 2) return { map: areaAllRenderDependencyURLs(record), swiss: [] };
+  const active = activeBasemapKey();
+  const swissKey = (core && core.ELEVATION_BASEMAP_KEY) || 'swisstopo_winter';
+  const map = new Set();
+  const swiss = new Set();
+  for (const entry of entries) {
+    const urls = areaRenderDependencyURLs(entry.deps, !!active && entry.key === active);
+    urls.forEach((url) => (entry.key === swissKey ? swiss : map).add(url));
+  }
+  return { map: [...map], swiss: [...swiss].filter((url) => !map.has(url)) };
+}
+
 // SNOW-521: same-origin data-feed + active-basemap-style URL list —
 // everything a basemap download warms besides its own tile ranges.
 // Mirrors SNOW-492/493's assembly (see the removed cacheNowInit for the
@@ -1091,35 +1115,40 @@ function areaAllRenderDependencyURLs(record) {
 // which need not be the live style's (`resolveDownloadBasemap`). Omitted,
 // the live style's, as before.
 //
+// SNOW-1583: each url with the part of the download it counts to —
+// `boundaries` for the region, major-region, sub-region and rating
+// subdivision feeds, `resorts` for the resorts GeoJSON, `bulletin` for the
+// ratings and `map` for the render dependencies, which the map draws with.
+//
 // @param {string[]} [renderDeps]
-// @returns {string[]}
+// @returns {Array<{url: string, part: string}>}
 function assembleBasemapDownloadFeedURLs(renderDeps) {
   const mapEl = document.getElementById('map');
-  const urls = [];
+  const entries = [];
   const enabledCountries = Object.keys(COUNTRY_STATE).filter((code) => COUNTRY_STATE[code]);
-  const addCountryFeeds = (base) => {
+  const addCountryFeeds = (base, part) => {
     if (!base) return;
     for (const code of enabledCountries) {
-      urls.push(base + '?country=' + code);
+      entries.push({ url: base + '?country=' + code, part: part });
     }
   };
-  addCountryFeeds(mapEl.dataset.regionsUrl);
-  addCountryFeeds(mapEl.dataset.majorRegionsUrl);
-  addCountryFeeds(mapEl.dataset.subRegionsUrl);
-  if (mapEl.dataset.resortsGeojsonUrl) urls.push(mapEl.dataset.resortsGeojsonUrl);
-  if (RATINGS_URL) {
-    for (const code of enabledCountries) {
-      urls.push(RATINGS_URL + '?country=' + code);
-    }
+  addCountryFeeds(mapEl.dataset.regionsUrl, 'boundaries');
+  addCountryFeeds(mapEl.dataset.majorRegionsUrl, 'boundaries');
+  addCountryFeeds(mapEl.dataset.subRegionsUrl, 'boundaries');
+  if (mapEl.dataset.resortsGeojsonUrl) {
+    entries.push({ url: mapEl.dataset.resortsGeojsonUrl, part: 'resorts' });
   }
+  if (RATINGS_URL) addCountryFeeds(RATINGS_URL, 'bulletin');
   // SNOW-1529: and each country's sub-levels, the ratings' twin feed.
-  addCountryFeeds(mapEl.dataset.ratingSubdivisionsUrl);
+  addCountryFeeds(mapEl.dataset.ratingSubdivisionsUrl, 'boundaries');
   // SNOW-844: the style document, the sprite and each vector source's
   // TileJSON, from the ONE definition the probe also reads — see
   // `activeBasemapRenderDependencyURLs` for why a second copy of these
   // three pushes here is the exact drift this ticket removes.
-  urls.push(...(Array.isArray(renderDeps) ? renderDeps : activeBasemapRenderDependencyURLs(MAP)));
-  return urls;
+  for (const url of Array.isArray(renderDeps) ? renderDeps : activeBasemapRenderDependencyURLs(MAP)) {
+    entries.push({ url: url, part: 'map' });
+  }
+  return entries;
 }
 
 /* -------------------------------------------------------------------- *
@@ -1163,8 +1192,19 @@ async function cacheOverlayFeedsForDownload() {
   const cache = window.pwaMapOverlayCache;
   // SNOW-1417: the reports feed this run fetched, for the area's stamp.
   // SNOW-1418: and the reader's routes feed, for the routes it counts.
-  const fetched = { reports: null, reportsAt: null, routes: null };
+  // SNOW-1583: and each feed counted to its part, a failed response, a
+  // non-OK one or a malformed body as one failure, with its kind.
+  const fetched = { reports: null, reportsAt: null, routes: null, parts: {}, kinds: [] };
   if (!mapEl || !cache) return fetched;
+  const count = (part, ok, kind) => {
+    const entry = fetched.parts[part] || { ok: 0, failed: 0 };
+    if (ok) entry.ok += 1;
+    else {
+      entry.failed += 1;
+      fetched.kinds.push(kind);
+    }
+    fetched.parts[part] = entry;
+  };
 
   const feeds = [
     ['weather', mapEl.dataset.weatherUrl],
@@ -1187,10 +1227,29 @@ async function cacheOverlayFeedsForDownload() {
   await Promise.all(
     feeds.map(async ([resource, url]) => {
       if (!url) return;
+      const part = OVERLAY_FEED_PARTS[resource];
+      let response;
       try {
-        const data = await fetch(url).then((r) => (r.ok ? r.json() : null));
-        if (!data) return;
-        if (resource === 'ski_summits' && !Array.isArray(data.summits)) return;
+        response = await fetch(url);
+      } catch (err) {
+        count(part, false, _planFailureKind({ error: err }));
+        return;
+      }
+      try {
+        if (!response || !response.ok) {
+          count(part, false, _planFailureKind({ status: response ? response.status : null }));
+          return;
+        }
+        let data = null;
+        try {
+          data = await response.json();
+        } catch (_err) {
+          data = null;
+        }
+        if (!data || (resource === 'ski_summits' && !Array.isArray(data.summits))) {
+          count(part, false, 'other');
+          return;
+        }
         // SNOW-1480: the reports cache is principal-free, so it keeps no
         // `mine` — as map.js's own write of the same feed.
         const kept = resource === 'community_reports' && window.pwaCommunityReportsCore
@@ -1202,13 +1261,54 @@ async function cacheOverlayFeedsForDownload() {
           fetched.reportsAt = new Date().toISOString();
         }
         if (resource === 'routes') fetched.routes = data;
+        count(part, true);
       } catch (_e) {
         // Best-effort, one feed at a time. The tiles are what the user
-        // asked for and they are still worth having.
+        // asked for and they are still worth having. SNOW-1583: counted.
+        count(part, false, 'other');
       }
     }),
   );
   return fetched;
+}
+
+/**
+ * SNOW-1583: the part of a download each overlay feed counts to.
+ */
+const OVERLAY_FEED_PARTS = Object.freeze({
+  weather: 'weather',
+  community_reports: 'reports',
+  favourites: 'places',
+  routes: 'routes',
+  ski_summits: 'tours',
+});
+
+/**
+ * SNOW-1583: the parts a planning request feeds. When it fails, each is
+ * counted one failure, so a request that never named its urls cannot be
+ * read as complete. SNOW-1582's `fetchFailed` records the same failure in
+ * the log.
+ */
+const PLAN_REQUEST_PARTS = Object.freeze({
+  content: ['bulletin', 'weather', 'resorts'],
+  items: ['trips', 'places'],
+  tours: ['tours'],
+});
+
+/**
+ * SNOW-1583: the kind of one failed planning or feed request, in SNOW-1582's
+ * words (`failureKind`) — `connection`, `server`, `not-found`, `storage` or
+ * `other`. A rejected fetch is read through `whyOf`, as the log reads it.
+ *
+ * @param {{status?: (number|null), why?: string, detail?: string, error?: *}} info
+ * @returns {string}
+ */
+function _planFailureKind(info) {
+  const logCore = self.pwaDownloadRunLogCore;
+  if (!logCore || typeof logCore.failureKind !== 'function') return 'connection';
+  const i = info || {};
+  if (i.error !== undefined) return logCore.failureKind({ why: logCore.whyOf(i.error) });
+  return logCore.failureKind({ status: i.status, why: i.why || 'other', detail: i.detail || 'status' });
 }
 
 /**
@@ -1301,7 +1401,16 @@ async function downloadContentDays() {
  * @param {boolean} [terrain] SNOW-1379: whether the area has terrain
  *   tiles. A first run passes the opt-in it carries, since its blob has no
  *   record yet; omitted, the record's own `terrain` is read.
- * @returns {Promise<{urls: string[], short: boolean}>} `urls` is possibly
+ * SNOW-1583: `entries` is the same list as `{url, part}` pairs, and
+ * `counts` / `kinds` what the plan counted itself: the overlay feeds, and
+ * one failure for each part a failed planning request would have fed
+ * (`/api/area-content/` the bulletin, weather and resorts;
+ * `/api/area-items/` the trips and places; the tour request the tours).
+ *
+ * @returns {Promise<{urls: string[], short: boolean,
+ *   entries?: Array<{url: string, part: string}>,
+ *   counts?: Object<string, {ok: number, failed: number}>, kinds?: string[]}>}
+ *   `urls` is possibly
  *   empty, which every caller reads as "nothing to add" rather than as a
  *   failure. `short` is true when either endpoint could not be read, so the
  *   list is missing urls it should have named — a shortfall no tally
@@ -1328,8 +1437,10 @@ async function assembleAreaContentURLs(blob, terrain) {
   const itemsUrl = mapEl.dataset.areaItemsUrl || '';
   // SNOW-1308: filled with the answer's `X-Snowdesk-Principal`.
   const itemsMeta = {};
+  // SNOW-1583: and the area-content request's failure, if it fails.
+  const contentMeta = {};
   const [content, items] = await Promise.all([
-    fetchAreaJson(mapEl.dataset.areaContentUrl, bbox, isAreaContent),
+    fetchAreaJson(mapEl.dataset.areaContentUrl, bbox, isAreaContent, contentMeta),
     itemsUrl ? fetchAreaJson(itemsUrl, bbox, isAreaItems, itemsMeta) : Promise.resolve(null),
   ]);
   const itemsShort = !!itemsUrl && !items;
@@ -1459,6 +1570,59 @@ async function assembleAreaContentURLs(blob, terrain) {
       })
       : expectation;
   const tourUrls = tours ? [...tours.boxUrls, ...tours.tours.flatMap((tour) => tour.urls)] : [];
+  // SNOW-1583: each url with its part. A trip's page and route count to
+  // `trips`, a pin's sheets to `places`, the way `areaItemURLs` composes
+  // them (a url both name is the trip's, as that list keeps it once).
+  const itemParts = new Map();
+  if (items && typeof core.areaItemExpectation === 'function') {
+    const expected = core.areaItemExpectation(items, itemTemplates);
+    expected.trips.forEach((trip) => trip.urls.forEach((url) => itemParts.has(url) || itemParts.set(url, 'trips')));
+    expected.pins.forEach((pin) => pin.urls.forEach((url) => itemParts.has(url) || itemParts.set(url, 'places')));
+  }
+  const tag = (/** @type {string[]} */ list, /** @type {string} */ part) =>
+    (list || []).map((url) => ({ url: url, part: part }));
+  const entries = [
+    ...tag(plan.bulletinUrls, 'bulletin'),
+    ...tag(plan.regionSheetUrls, 'bulletin'),
+    ...tag(plan.resortSheetUrls, 'resorts'),
+    ...tag(plan.ratingsUrls, 'bulletin'),
+    ...tag(plan.subdivisionsUrls, 'boundaries'),
+    ...tag(plan.problemTerrainUrls, 'bulletin'),
+    ...tag(plan.weatherDetailUrls, 'weather'),
+    ...itemUrls.map((url) => ({ url: url, part: itemParts.get(url) || 'places' })),
+    ...tag(tourUrls, 'tours'),
+  ];
+  // SNOW-1583: what the plan counted itself — the overlay feeds it
+  // fetched, and one failure for each part a failed planning request would
+  // have fed, so a request that never named its urls is not read as a
+  // complete part. The kinds say whether a retry can mend them.
+  const counts = {};
+  const kinds = [];
+  const addCount = (/** @type {string} */ part, /** @type {number} */ ok, /** @type {number} */ failed) => {
+    const entry = counts[part] || { ok: 0, failed: 0 };
+    entry.ok += ok;
+    entry.failed += failed;
+    counts[part] = entry;
+  };
+  Object.keys((overlays && overlays.parts) || {}).forEach((part) =>
+    addCount(part, overlays.parts[part].ok, overlays.parts[part].failed),
+  );
+  if (overlays && Array.isArray(overlays.kinds)) kinds.push(...overlays.kinds);
+  const planFailed = (/** @type {string[]} */ fed, /** @type {Object|undefined} */ info) => {
+    fed.forEach((part) => addCount(part, 0, 1));
+    kinds.push(_planFailureKind(info));
+  };
+  // A request that answered speaks for its parts, even with nothing in
+  // them: an empty answer is a whole part, and clears what an earlier
+  // run could not fetch.
+  const planAnswered = (/** @type {string[]} */ fed) => fed.forEach((part) => addCount(part, 0, 0));
+  if (!content) planFailed(PLAN_REQUEST_PARTS.content, contentMeta.failed);
+  else planAnswered(PLAN_REQUEST_PARTS.content);
+  if (itemsShort) planFailed(PLAN_REQUEST_PARTS.items, itemsMeta.failed);
+  else if (items) planAnswered(PLAN_REQUEST_PARTS.items);
+  if (tours && Array.isArray(tours.failed) && tours.failed.length > 0) {
+    planFailed(PLAN_REQUEST_PARTS.tours, tours.failed[0]);
+  } else if (tours) planAnswered(PLAN_REQUEST_PARTS.tours);
   // SNOW-1416: a trip's page and route never change once held, so a sync
   // fetches them only when missing. Every other url is dated by day.
   // SNOW-1417: and a tour's Feature and profile, which change only when
@@ -1470,7 +1634,10 @@ async function assembleAreaContentURLs(blob, terrain) {
     ...(tours ? tours.tours.flatMap((tour) => tour.urls) : []),
   ];
   return {
-    urls: [...planned, ...itemUrls, ...tourUrls],
+    urls: entries.map((entry) => entry.url),
+    entries: entries,
+    counts: counts,
+    kinds: kinds,
     permanentUrls: permanentUrls,
     short: !content || itemsShort || !!(tours && tours.short),
     items: publicExpectation,
@@ -1692,7 +1859,8 @@ const HELD_CONTENT_BUDGET_MS = 5000;
  * @param {HTMLElement} mapEl
  * @param {number[]} bbox
  * @returns {Promise<{tours: Array<{uuid: string, name: string, urls: string[]}>,
- *   boxUrls: string[], short: boolean}|null>}
+ *   boxUrls: string[], short: boolean, failed: Object[]}|null>} SNOW-1583:
+ *   `failed` holds each box request that did not answer.
  */
 async function fetchAreaTours(mapEl, bbox) {
   const core = self.pwaBasemapDownloadCore;
@@ -1701,7 +1869,9 @@ async function fetchAreaTours(mapEl, bbox) {
   const boxes = core.tourBoxes(bbox);
   const boxUrls = boxes.map((box) => core.tourBoxURL(base, box));
   const answers = [];
-  for (const url of boxUrls) answers.push(await fetchJsonBounded(url));
+  // SNOW-1583: the boxes that did not answer, for the tours part's count.
+  const failed = [];
+  for (const url of boxUrls) answers.push(await fetchJsonBounded(url, failed));
   // The templates carry the nil uuid, as ski_tours.js's own config does.
   const nil = '00000000-0000-0000-0000-000000000000';
   const plan = core.tourPlan(answers, {
@@ -1715,6 +1885,7 @@ async function fetchAreaTours(mapEl, bbox) {
     tours: plan.tours,
     boxUrls: [base + '?overview=1', ...boxUrls],
     short: plan.short || boxes.length === 0,
+    failed: failed,
   };
 }
 
@@ -1722,33 +1893,37 @@ async function fetchAreaTours(mapEl, bbox) {
  * SNOW-1417: one JSON answer under the area endpoints' budget, or null.
  *
  * @param {string} url
+ * @param {Object[]} [failed] SNOW-1583: a failure is pushed here too.
  * @returns {Promise<any>}
  */
-async function fetchJsonBounded(url) {
+async function fetchJsonBounded(url, failed) {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), AREA_CONTENT_FETCH_BUDGET_MS) : null;
+  // SNOW-1583: and each failure kept for the caller, which counts it.
+  const fail = (/** @type {Object} */ info) => {
+    _runFetchFailed('content-plan', url, info);
+    if (Array.isArray(failed)) failed.push(info);
+    return null;
+  };
   try {
     let response;
     try {
       response = await fetch(url, controller ? { signal: controller.signal } : {});
     } catch (err) {
       // SNOW-1582: a rejected fetch is a request the run's log names.
-      _runFetchFailed('content-plan', url, { error: err });
-      return null;
+      return fail({ error: err });
     }
     if (!response || !response.ok) {
-      _runFetchFailed('content-plan', url, {
+      return fail({
         status: response ? response.status : null,
         why: 'other',
         detail: 'status',
       });
-      return null;
     }
     try {
       return await response.json();
     } catch (_err) {
-      _runFetchFailed('content-plan', url, { status: response.status, why: 'parse', detail: 'json' });
-      return null;
+      return fail({ status: response.status, why: 'parse', detail: 'json' });
     }
   } finally {
     if (timer !== null) clearTimeout(timer);
@@ -1770,6 +1945,13 @@ async function fetchAreaJson(endpoint, bbox, isValid, meta) {
   } catch (_err) {
     return null;
   }
+  // SNOW-1583: a failure is logged, and kept on `meta.failed` for the
+  // caller, which counts it to every part this request would have fed.
+  const fail = (/** @type {Object} */ info) => {
+    _runFetchFailed('content-plan', url, info);
+    if (meta) meta.failed = info;
+    return null;
+  };
   try {
     if (controller) {
       timer = setTimeout(() => controller.abort(), AREA_CONTENT_FETCH_BUDGET_MS);
@@ -1781,16 +1963,14 @@ async function fetchAreaJson(endpoint, bbox, isValid, meta) {
       // SNOW-1582: every way this answers null is named in the run's log —
       // a rejected fetch (no connection, or the budget's abort), a status,
       // or a body that is not the endpoint's shape.
-      _runFetchFailed('content-plan', url, { error: err });
-      return null;
+      return fail({ error: err });
     }
     if (!response || !response.ok) {
-      _runFetchFailed('content-plan', url, {
+      return fail({
         status: response ? response.status : null,
         why: 'other',
         detail: 'status',
       });
-      return null;
     }
     if (meta) {
       // SNOW-1308: the viewer a private answer names (`attest_principal`).
@@ -1800,8 +1980,7 @@ async function fetchAreaJson(endpoint, bbox, isValid, meta) {
     try {
       data = await response.json();
     } catch (_err) {
-      _runFetchFailed('content-plan', url, { status: response.status, why: 'parse', detail: 'json' });
-      return null;
+      return fail({ status: response.status, why: 'parse', detail: 'json' });
     }
     let valid = false;
     try {
@@ -1810,8 +1989,7 @@ async function fetchAreaJson(endpoint, bbox, isValid, meta) {
       valid = false;
     }
     if (!valid) {
-      _runFetchFailed('content-plan', url, { status: response.status, why: 'parse', detail: 'shape' });
-      return null;
+      return fail({ status: response.status, why: 'parse', detail: 'shape' });
     }
     return data;
   } finally {
@@ -2814,6 +2992,9 @@ async function _appendCustomArea(area) {
   // `basemapDownloadedAreas`), in the language active then — persisting it
   // to the account would freeze one device's language into a row every
   // other device reads.
+  // SNOW-1583: a download whose map did not land whole is recorded on this
+  // device, for its dot and its retry, and told to the account once it is.
+  if (stamped.outcome === 'unusable') return;
   await sync?.push({
     areaId: area.id,
     bbox: area.bbox,
@@ -3491,6 +3672,8 @@ window.pwaBasemapDownloads = Object.freeze({
    * @returns {string[]}
    */
   areaAllRenderDependencyUrls: (row) => areaAllRenderDependencyURLs(row),
+  // SNOW-1583 review: the same, split into the map's and the Swiss map's.
+  areaRenderDependencyParts: (row) => areaRenderDependencyParts(row),
 
   /**
    * SNOW-1072: the terrain-class tiles one recorded area should hold —
@@ -4722,7 +4905,7 @@ async function runPinnedDownload(options) {
       } finally {
         pinnedRunActive = false;
         endWrite();
-        endLog(_runOutcome(args[0]));
+        endLog(_runOutcome(args[0], args[2] && args[2].parts));
       }
     },
   };
@@ -4741,17 +4924,23 @@ async function runPinnedDownload(options) {
 }
 
 /**
- * SNOW-1582: what a run's log calls its result — the predicate every
- * control's roundel settles on (`downloadSucceeded`), with a cancel read
- * first, as each control reads it.
+ * SNOW-1582: what a run's log calls its result, with a cancel read first,
+ * as each control reads it. SNOW-1583: a download's parts are judged by
+ * `areaOutcome` — anything short of complete is a failed run, whose log
+ * the row's View log opens — and a repair's, with no map to weigh, by
+ * whether it landed whole (`fetchLanded`).
  *
  * @param {Object|null|undefined} result The worker's report.
+ * @param {Object|null|undefined} parts The run counted part by part.
+ * @param {boolean} [repair] Whether the run was a repair.
  * @returns {'ok'|'failed'|'cancelled'}
  */
-function _runOutcome(result) {
+function _runOutcome(result, parts, repair) {
   if (result && result.cancelled) return 'cancelled';
   const core = self.pwaBasemapDownloadCore;
-  return core && core.downloadSucceeded(result) ? 'ok' : 'failed';
+  if (!core || !result) return 'failed';
+  if (repair) return core.fetchLanded(parts) ? 'ok' : 'failed';
+  return core.areaOutcome(parts) === 'complete' ? 'ok' : 'failed';
 }
 
 /**
@@ -4882,12 +5071,18 @@ async function _recordAutosyncAttempt(areaId, at) {
 let backgroundSyncRunning = false;
 
 /**
- * SNOW-1416: refresh, quietly, the content of every downloaded area that
- * is due (`offline_autosync_core.js`'s `dueAreas`), one at a time.
+ * SNOW-1416: refresh, quietly, every downloaded area that is due
+ * (`offline_autosync_core.js`'s `dueAreas`), one at a time.
  *
- * Content only, through `refreshAreaContent`: never `syncArea`, so no
- * tiles are fetched in the background. The queue is not drained. Nothing
- * is toasted; the Downloads sheet shows the row in flight.
+ * SNOW-1583: an amber or red area a retry can mend (`retryDue`) gets a
+ * whole `syncArea` — the pinned-run delta path, tiles included — so it
+ * fetches what it is missing by itself the next time the app is online,
+ * on any connection (`backgroundSyncAllowed`; Save Data still holds it
+ * back). A green area whose content is stale keeps SNOW-1416's content
+ * refresh (`refreshAreaContent`), which fetches no tiles. The lock, the
+ * hourly ledger and the triggers are unchanged. The queue is not drained.
+ * Nothing is toasted; the Downloads sheet shows the row in flight, and a
+ * red one its progress (`pwaDownloadsManager.progress`).
  *
  * @returns {Promise<string[]>} The areas it attempted.
  */
@@ -4899,9 +5094,15 @@ async function runBackgroundSync() {
   const attempted = [];
   try {
     const now = new Date();
-    const areas = (await basemapDownloadedAreas())
-      .filter((area) => area && !area.orphaned)
-      .map((area) => ({ id: area.id, record: area }));
+    // SNOW-1583: each area's own stored record, whose `outcome` and
+    // `retryable` the reconciled listing does not carry.
+    const listed = (await basemapDownloadedAreas()).filter((area) => area && !area.orphaned);
+    const areas = [];
+    for (const area of listed) {
+      const found = await _areaRecordById(area.id);
+      areas.push({ id: area.id, record: found ? Object.assign({}, area, found.record) : area });
+    }
+    const byId = new Map(areas.map((area) => [area.id, area.record]));
     const due = autosync.dueAreas(areas, await _readAutosyncAttempts(), now);
     if (due.length === 0 || !claimContentRun('auto')) return [];
     try {
@@ -4911,7 +5112,22 @@ async function runBackgroundSync() {
         window.pwaDownloadsManager?.refresh?.();
         await _recordAutosyncAttempt(areaId, new Date().toISOString());
         attempted.push(areaId);
-        await refreshAreaContent(areaId);
+        if (typeof autosync.retryDue === 'function' && autosync.retryDue(byId.get(areaId))) {
+          try {
+            // SNOW-1583 review: `auto`, so what failed for good is skipped.
+            await syncArea(
+              areaId,
+              (name, counts) => window.pwaDownloadsManager?.progress?.(areaId, name, counts),
+              null,
+              { auto: true },
+            );
+          } finally {
+            // SNOW-1583 review: the run has ended; its row's stage goes.
+            window.pwaDownloadsManager?.progress?.(areaId, null);
+          }
+        } else {
+          await refreshAreaContent(areaId, undefined, { auto: true });
+        }
       }
     } finally {
       releaseContentRun('auto');
@@ -5096,8 +5312,9 @@ async function downloadVerified(areaId, record, content) {
     const principal = content
       ? document.querySelector('meta[name="pwa-user-id"]')?.getAttribute('content') || ''
       : '';
-    const complete =
-      !!content && (core.contentOutcome(content).complete || (!content.short && !content.total));
+    // SNOW-1583: the content half is whole when the plan was and every
+    // url it named landed (or it named none).
+    const complete = !!content && !content.short && (content.ok || 0) === (content.total || 0);
     // SNOW-1582: the run's `verify` stage — whether the bucket holds every
     // tile the record will claim.
     self.pwaDownloadRunLog?.stage(areaId, 'verify', {
@@ -5113,6 +5330,101 @@ async function downloadVerified(areaId, record, content) {
   } catch (_err) {
     return null;
   }
+}
+
+/**
+ * SNOW-1583: lay one run over an area's stored record (`mergeRun` in
+ * basemap_downloaded_areas.js): the parts it fetched take its counts, the
+ * rest are kept, and `outcome` and `retryable` are recomputed. A failed
+ * replacement (`options.replaced`) keeps the old record whole and sets
+ * `lastRun`. Nothing is written for an area with no record.
+ *
+ * @param {string} areaId
+ * @param {string} regionId `''` for a custom area — see `_areaRecordById`.
+ * @param {{parts?: Object, retryable?: boolean, gone?: string[], goneReplaces?: boolean}} run
+ * @param {{replaced?: boolean}} [options]
+ * @returns {Promise<void>} Best-effort, like the other stamps.
+ */
+async function _stampAreaRun(areaId, regionId, run, options) {
+  const areas = window.pwaBasemapAreas;
+  if (!areas || typeof areas.mergeRun !== 'function' || !run) return;
+  const at = new Date().toISOString();
+  await _rewriteAreaRecord(areaId, regionId, (entry) =>
+    areas.mergeRun(entry, run, Object.assign({ at: at }, options || {})),
+  );
+  notifyDownloadsChanged();
+}
+
+/**
+ * SNOW-1583: a fetch's parts with what its content plan counted itself
+ * (`assembleAreaContentURLs`'s `counts`: the overlay feeds, and a failed
+ * planning request as one failure for each part it would have fed).
+ *
+ * @param {Object|null|undefined} parts
+ * @param {{counts?: Object}|null|undefined} content
+ * @returns {Object<string, {ok: number, failed: number}>}
+ */
+function _withPlanCounts(parts, content) {
+  const out = {};
+  const add = (source) => {
+    Object.keys(source || {}).forEach((part) => {
+      const entry = out[part] || { ok: 0, failed: 0 };
+      entry.ok += Number(source[part] && source[part].ok) || 0;
+      entry.failed += Number(source[part] && source[part].failed) || 0;
+      out[part] = entry;
+    });
+  };
+  add(parts);
+  add(content && content.counts);
+  return out;
+}
+
+/**
+ * SNOW-1583 review: a content plan with the region, major-region and
+ * sub-region feeds a download fetched as `boundaries` added at its end,
+ * so a sync fetches them where the device lacks them (`_contentDeltaFor`)
+ * before it may clear that part. The plan itself is not changed.
+ *
+ * @param {{urls: string[], entries?: Array<{url: string, part: string}>}} content
+ * @returns {Object} The plan, with the feeds.
+ */
+function _withBoundaryFeeds(content) {
+  let feeds = [];
+  try {
+    feeds = assembleBasemapDownloadFeedURLs([]).filter((entry) => entry.part === 'boundaries');
+  } catch (_e) {
+    return content;
+  }
+  const have = new Set(content.urls);
+  const added = feeds.filter((entry) => !have.has(entry.url));
+  if (added.length === 0) return content;
+  return Object.assign({}, content, {
+    urls: [...content.urls, ...added.map((entry) => entry.url)],
+    entries: [...(content.entries || []), ...added],
+  });
+}
+
+/**
+ * SNOW-1583 review: two sets of part counts added together.
+ *
+ * @param {Object} a
+ * @param {Object} b
+ * @returns {Object<string, {ok: number, failed: number}>}
+ */
+function _sumParts(a, b) {
+  return _withPlanCounts(a, { counts: b });
+}
+
+/**
+ * SNOW-1583: whether a retry can mend what a content plan counted failed.
+ *
+ * @param {{kinds?: string[]}|null|undefined} content
+ * @returns {boolean}
+ */
+function _planRetryable(content) {
+  const core = self.pwaBasemapDownloadCore;
+  const kinds = (content && content.kinds) || [];
+  return !!core && typeof core.retryableFrom === 'function' && core.retryableFrom(kinds);
 }
 
 /**
@@ -5194,6 +5506,9 @@ async function _rewriteAreaRecord(areaId, regionId, stamp) {
  * to make room, which is an absurd price for a day-old bulletin.
  *
  * @param {string} areaId The pinned bucket id, from the sheet's row.
+ * @param {function(string, {done: number, total: number}=): void} [onStage]
+ * @param {{auto?: boolean}} [options] `auto` for the background sync,
+ *   which leaves alone the urls a run found gone for good.
  * @returns {Promise<boolean>} Whether the content half landed in full —
  *   `repair`'s own contract, which the sheet reads to decide between a
  *   silent re-render and a toast. False for an area with no record, and
@@ -5203,8 +5518,51 @@ async function _rewriteAreaRecord(areaId, regionId, stamp) {
  *   no urls at all — see the empty-plan branch below for why that is a
  *   completion rather than a failure.
  */
-async function refreshAreaContent(areaId, onStage) {
-  return (await _refreshAreaContent(areaId, onStage, null)).ok;
+async function refreshAreaContent(areaId, onStage, options) {
+  // SNOW-1583 review: the background sync leaves alone what failed for
+  // good (`_goneSkip`); the reader's own Refresh fetches everything.
+  const skip = options && options.auto ? _goneSkip((await _areaRecordById(areaId))?.record) : null;
+  const answer = await _refreshAreaContent(areaId, onStage, null, skip);
+  // SNOW-1583: and the content's parts laid over the record, as a sync's.
+  const found = Object.keys(answer.parts).length > 0 ? await _areaRecordById(areaId) : null;
+  if (found) {
+    await _stampAreaRun(areaId, found.regionId, {
+      parts: answer.parts,
+      retryable: answer.retryable,
+      gone: answer.gone,
+      tried: answer.tried,
+    });
+  }
+  return answer.ok;
+}
+
+/**
+ * SNOW-1583 review: the urls a background sync must not fetch — those an
+ * earlier run found gone for good (403, 404, 410), as the record keeps
+ * them (`gone`, absolute). Null when there are none.
+ *
+ * @param {Object|null|undefined} record
+ * @returns {Set<string>|null}
+ */
+function _goneSkip(record) {
+  const gone = record && Array.isArray(record.gone) ? record.gone : [];
+  return gone.length > 0 ? new Set(gone.map(String)) : null;
+}
+
+/**
+ * SNOW-1583 review: whether `skip` holds `url`, compared absolute.
+ *
+ * @param {Set<string>|null} skip
+ * @param {string} url
+ * @returns {boolean}
+ */
+function _skipped(skip, url) {
+  if (!skip) return false;
+  try {
+    return skip.has(new URL(url, window.location.origin).href);
+  } catch (_e) {
+    return skip.has(url);
+  }
 }
 
 /**
@@ -5217,22 +5575,42 @@ async function refreshAreaContent(areaId, onStage) {
  * @param {string} areaId
  * @param {function(string, {done: number, total: number}=): void} [onStage]
  * @param {AbortSignal|null} [signal]
+ * @param {Set<string>|null} [skip] SNOW-1583 review: urls not to fetch,
+ *   which count failed to their part, as a retry cannot mend them.
+ * SNOW-1583: `parts` is the content counted part by part, the plan's own
+ * counts included, and `retryable` whether a retry can mend what failed;
+ * `gone` and `tried` what failed for good and what was fetched.
+ *
  * @returns {Promise<{ok: boolean, reason: ''|'plan'|'network'|'interrupted',
- *   done: number, total: number}>}
+ *   done: number, total: number, parts: Object, retryable: boolean,
+ *   gone: string[], tried: string[]}>}
  */
-async function _refreshAreaContent(areaId, onStage, signal) {
+async function _refreshAreaContent(areaId, onStage, signal, skip) {
   const tell = typeof onStage === 'function' ? onStage : () => {};
+  /** @type {string[]} */
+  let gone = [];
+  /** @type {string[]} */
+  let tried = [];
   /**
    * @param {boolean} ok
    * @param {''|'plan'|'network'|'interrupted'} [reason]
    * @param {number} [done]
    * @param {number} [total]
    */
+  // SNOW-1583: and the content counted part by part — every part the plan
+  // names, so one whose urls were all held already reads whole — with the
+  // plan's own counts, for `syncArea` to lay over the record.
+  let parts = {};
+  let retryable = false;
   const answer = (ok, reason, done, total) => ({
     ok: ok,
     reason: ok ? '' : reason || '',
     done: done || 0,
     total: total || 0,
+    parts: parts,
+    retryable: retryable,
+    gone: gone,
+    tried: tried,
   });
   const found = await _areaRecordById(areaId);
   if (!found) return answer(false);
@@ -5242,7 +5620,15 @@ async function _refreshAreaContent(areaId, onStage, signal) {
   // unreachable is short however many of its urls land, and a refresh that
   // reported success on one would clear the very flag it was called to
   // clear. See `assembleAreaContentURLs`.
-  const content = await assembleAreaContentURLs(found.record, !!found.record.terrain);
+  const content = _withBoundaryFeeds(await assembleAreaContentURLs(found.record, !!found.record.terrain));
+  const planParts = {};
+  const partByUrl = new Map();
+  (content.entries || []).forEach((entry) => {
+    planParts[entry.part] = { ok: 0, failed: 0 };
+    if (!partByUrl.has(entry.url)) partByUrl.set(entry.url, entry.part);
+  });
+  parts = _withPlanCounts(planParts, content);
+  retryable = _planRetryable(content);
   // SNOW-1487 review: a stop while the plan was read stamps nothing, so
   // the area keeps the content answer it had. A plan read while the page
   // went out of sight may be short only because the request was cut off.
@@ -5279,6 +5665,23 @@ async function _refreshAreaContent(areaId, onStage, signal) {
   // SNOW-1416: only what changed — see `_contentDeltaFor`.
   const delta = await _contentDeltaFor(found.record, content);
   if (stopped()) return answer(false, 'interrupted');
+  // SNOW-1583 review: and never what failed for good, on a background
+  // sync. Each skipped url is still missing: it counts failed to its part.
+  const skippedUrls = delta.urls.filter((url) => _skipped(skip || null, url));
+  /** @type {Object<string, {ok: number, failed: number}>} */
+  const skippedParts = {};
+  skippedUrls.forEach((url) => {
+    const part = partByUrl.get(url) || 'bulletin';
+    skippedParts[part] = { ok: 0, failed: ((skippedParts[part] && skippedParts[part].failed) || 0) + 1 };
+  });
+  if (skippedUrls.length > 0) {
+    delta.urls = delta.urls.filter((url) => !_skipped(skip || null, url));
+    parts = _withPlanCounts(Object.assign({}, planParts, skippedParts), content);
+  }
+  if (delta.urls.length === 0 && skippedUrls.length > 0) {
+    await _stampAreaContent(areaId, found.regionId, false, content.items, delta.keepsContentAt);
+    return answer(false, 'network');
+  }
   if (delta.urls.length === 0) {
     const autosync = self.pwaOfflineAutosyncCore;
     // A fresh, whole area: nothing to fetch, and its `contentAt` must not
@@ -5300,11 +5703,19 @@ async function _refreshAreaContent(areaId, onStage, signal) {
   // SNOW-1415: the counts name the stage, because the plan lists its urls
   // in stage order (`stageFrom`) and the runner counts them. SNOW-1487:
   // and they are passed on, so the row can say how far it has got.
-  const fetched = await _repairInto(areaId, delta.urls, {
-    signal: signal,
-    onProgress: (done, total) => tell(contentStageAt(delta.stageFrom, done), { done: done, total: total }),
-  });
-  const ok = fetched.ok && !content.short;
+  const fetched = await _repairInto(
+    areaId,
+    delta.urls.map((url) => ({ url: url, part: partByUrl.get(url) || 'bulletin' })),
+    {
+      signal: signal,
+      onProgress: (done, total) => tell(contentStageAt(delta.stageFrom, done), { done: done, total: total }),
+    },
+  );
+  parts = _withPlanCounts(_sumParts(Object.assign({}, planParts, fetched.parts), skippedParts), content);
+  retryable = retryable || fetched.retryable;
+  gone = fetched.gone;
+  tried = fetched.tried;
+  const ok = fetched.ok && !content.short && skippedUrls.length === 0;
   // A stopped fetch is not a short one: nothing is stamped, so the area
   // keeps the content answer it had, and the next sync fetches the rest.
   if (fetched.cancelled) return answer(false, 'interrupted', fetched.done, fetched.total);
@@ -5630,10 +6041,16 @@ async function _storageFreeMb() {
  * only the rest (`missingFromAreaBucket`). A signal already aborted
  * fetches nothing.
  *
+ * SNOW-1583: `urls` may be `{url, part}` pairs, and `options.part` names
+ * the part bare urls count to; the answer carries the fetch's `parts` and
+ * whether a retry could mend what failed (`retryable`).
+ *
  * @param {string} areaId
- * @param {string[]} urls
- * @param {{signal?: AbortSignal|null, onProgress?: function(number, number): void}} [options]
- * @returns {Promise<{ok: boolean, cancelled: boolean, done: number, total: number, bytes: number}>}
+ * @param {Array<string|{url: string, part: string}>} urls
+ * @param {{signal?: AbortSignal|null, onProgress?: function(number, number): void,
+ *   part?: string}} [options]
+ * @returns {Promise<{ok: boolean, cancelled: boolean, done: number, total: number, bytes: number,
+ *   parts: Object, retryable: boolean, gone: string[], tried: string[]}>}
  */
 function _repairInto(areaId, urls, options) {
   const opts = options || {};
@@ -5641,7 +6058,17 @@ function _repairInto(areaId, urls, options) {
   const report = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
   const total = urls.length;
   if (signal && signal.aborted) {
-    return Promise.resolve({ ok: false, cancelled: true, done: 0, total: total, bytes: 0 });
+    return Promise.resolve({
+      ok: false,
+      cancelled: true,
+      done: 0,
+      total: total,
+      bytes: 0,
+      parts: {},
+      retryable: true,
+      gone: [],
+      tried: [],
+    });
   }
   return new Promise((resolve) => {
     let done = 0;
@@ -5665,6 +6092,7 @@ function _repairInto(areaId, urls, options) {
     repairPinnedDownload({
       areaId: areaId,
       urls: urls,
+      part: opts.part || 'map',
       // Nothing to paint on a roundel: the caller is told the counts.
       paint: (_state, _pct, _bytes, counts) => {
         if (!counts || !Number.isFinite(counts.done)) return;
@@ -5681,8 +6109,15 @@ function _repairInto(areaId, urls, options) {
         // The run's own answer, not the signal: a stop that lands after
         // the last fetch settled leaves a finished fetch finished, and
         // only keeps the next stage from starting.
+        // SNOW-1583: whole when every url landed (`fetchLanded`), and
+        // with the run's parts and failures, which a sync counts.
         resolve({
-          ok: !!(runCore && runCore.downloadSucceeded(result)),
+          ok: !!(result && !result.cancelled && runCore && runCore.fetchLanded(extras.parts)),
+          parts: (extras && extras.parts) || {},
+          retryable: !!(extras && extras.retryable),
+          // SNOW-1583 review: what failed for good, and what was tried.
+          gone: (extras && Array.isArray(extras.gone) && extras.gone) || [],
+          tried: urls.map((entry) => (typeof entry === 'string' ? entry : entry.url)),
           cancelled: !!answer.cancelled,
           done: Number.isFinite(answer.ok) ? Number(answer.ok) : done,
           total: total,
@@ -5952,6 +6387,9 @@ function _syncStep(step, answer) {
  * @param {string} areaId The pinned bucket id.
  * @param {function(string, {done: number, total: number}=): void} [onStage]
  * @param {AbortSignal|null} [signal]
+ * @param {{auto?: boolean}} [options] SNOW-1583 review: `auto` for the
+ *   background sync, which leaves alone the urls a run found gone for good
+ *   (403, 404, 410); the reader's own Sync now fetches everything.
  * @returns {Promise<{tiles: 'ok'|'failed'|'none'|'unknown'|'absent'|'incomplete',
  *   tilesHeld?: boolean|null, content: boolean, steps?: SyncStep[],
  *   cancelled?: boolean}>} `tiles` is `'incomplete'`
@@ -5969,7 +6407,7 @@ function _syncStep(step, answer) {
  *   id nothing on this device carries. `steps` lists what did not finish,
  *   failed steps only; `cancelled` is set when `signal` stopped the sync.
  */
-async function syncArea(areaId, onStage, signal) {
+async function syncArea(areaId, onStage, signal, options) {
   // SNOW-1582: one press, one log entry. The repairs a sync makes join it
   // (`repairPinnedDownload`), and its end says what the sync came to.
   // An id nothing on this device records is answered without a log: there
@@ -5978,7 +6416,7 @@ async function syncArea(areaId, onStage, signal) {
   const ownsLog = !!runLog && runLog.begin(areaId, 'sync');
   let result = null;
   try {
-    result = await _syncArea(areaId, onStage, signal);
+    result = await _syncArea(areaId, onStage, signal, options);
     return result;
   } finally {
     if (runLog && ownsLog) {
@@ -6030,16 +6468,24 @@ function _syncSummary(result) {
  * @param {string} areaId
  * @param {function(string, {done: number, total: number}=): void} [onStage]
  * @param {AbortSignal|null} [signal]
+ * @param {{auto?: boolean}} [options]
  * @returns {Promise<Object>}
  */
-async function _syncArea(areaId, onStage, signal) {
+async function _syncArea(areaId, onStage, signal, options) {
   const tell = typeof onStage === 'function' ? onStage : () => {};
+  const auto = !!(options && options.auto);
   const stopped = () => !!(signal && signal.aborted);
   let found = await _areaRecordById(areaId);
   if (!found) return { tiles: 'none', content: false };
   if (!(await _areaBucketOnDevice(areaId))) {
     const gone = { tiles: 'absent', content: false };
     await _stampAreaVerified(areaId, gone);
+    // SNOW-1583 review: a sync cannot mend a bucket that is gone — only
+    // a re-download can — so the background sync stops retrying it. The
+    // record's outcome, and the row's dot, stay as they were.
+    if (found.record.retryable) {
+      await _rewriteAreaRecord(areaId, found.regionId, (entry) => ({ ...entry, retryable: false }));
+    }
     return gone;
   }
   /** @type {SyncStep[]} */
@@ -6071,6 +6517,34 @@ async function _syncArea(areaId, onStage, signal) {
   // Stopped before it began: nothing was read, so nothing is stamped.
   if (stopped()) return { tiles: 'unknown', content: false, steps: steps, cancelled: true };
 
+  // SNOW-1583: what this sync fetched, part by part, laid over the
+  // record at the end (`_stampAreaRun`): only the parts it reached change.
+  /** @type {Object<string, {ok: number, failed: number}>} */
+  const runParts = {};
+  let runRetryable = false;
+  // SNOW-1583 review: what this sync fetched and what failed for good,
+  // for the record's `gone`; and on a background sync, what it skips.
+  /** @type {string[]} */
+  const runTried = [];
+  /** @type {string[]} */
+  const runGone = [];
+  const learn = (/** @type {{tried?: string[], gone?: string[]}} */ fetched) => {
+    runTried.push(...(fetched.tried || []));
+    runGone.push(...(fetched.gone || []));
+  };
+  const skip = auto ? _goneSkip(found.record) : null;
+  const count = (/** @type {Object} */ parts, /** @type {boolean} */ retryable) => {
+    Object.keys(parts || {}).forEach((part) => {
+      const entry = runParts[part] || { ok: 0, failed: 0 };
+      entry.ok += Number(parts[part].ok) || 0;
+      entry.failed += Number(parts[part].failed) || 0;
+      runParts[part] = entry;
+    });
+    runRetryable = runRetryable || !!retryable;
+  };
+  const stampRun = () =>
+    _stampAreaRun(areaId, found.regionId, { parts: runParts, retryable: runRetryable, tried: runTried, gone: runGone });
+
   tell('map', { done: 0, total: 0 });
   const mapProgress = (done, total) => tell('map', { done: done, total: total });
   // SNOW-1478: an area in Switzerland downloaded on another map gains the
@@ -6081,6 +6555,7 @@ async function _syncArea(areaId, onStage, signal) {
   ran.push('basemap');
   if (added.status === 'failed') steps.push(_syncStep('basemap', added));
   if (added.status === 'ok') found = (await _areaRecordById(areaId)) || found;
+  count(..._additionParts('swiss', added));
   if (stopped()) return stop({});
   // SNOW-1483: and an area saved without terrain data gains it, the record
   // read again so the halves below judge (and stamp) it with its terrain,
@@ -6092,14 +6567,48 @@ async function _syncArea(areaId, onStage, signal) {
   ran.push('terrain');
   if (terrainAdded.status === 'failed') steps.push(_syncStep('terrain', terrainAdded));
   if (terrainAdded.status === 'ok') found = (await _areaRecordById(areaId)) || found;
+  count(..._additionParts('terrain', terrainAdded));
   if (stopped()) return stop({});
-  const missing = await _missingAreaRenderDependencies(found.record, areaId);
+  const missingDeps = await _missingAreaRenderDependencies(found.record, areaId);
+  // SNOW-1583: and the area's own tiles a download left behind — the map
+  // is every one of them — so a red area is mended by a sync rather than
+  // a re-download. Listed only when the grid reads short: a whole grid
+  // (the common case) costs no second walk of the bucket.
+  const heldBefore = missingDeps === null ? null : await _areaTilesHeld(areaId, found.record);
+  const missingTiles = heldBefore === false ? await _missingAreaTiles(found.record, areaId) : [];
+  const missing = missingDeps === null ? null : [...missingDeps, ...(missingTiles || [])];
   ran.push('deps');
   let tiles = missing === null ? 'unknown' : 'none';
   if ((added.status === 'ok' || terrainAdded.status === 'ok') && tiles === 'none') tiles = 'ok';
-  if (missing && missing.length > 0) {
-    // The documents the area draws with, on the map stage's counts.
-    const repaired = await _repairInto(areaId, missing, { signal: signal, onProgress: mapProgress });
+  // SNOW-1583: which part each url the area draws with is counted to —
+  // as the download counted it (`partOf`).
+  const partOf = _syncPartOf(found.record);
+  // SNOW-1583 review: a part is checked, and its old failures cleared,
+  // only on evidence. The map and the Swiss map once both the dependency
+  // list and the tile grid could be read; the terrain once the list
+  // could, which holds its tiles. A repair below adds what it still could
+  // not fetch.
+  if (missing !== null && heldBefore !== null) {
+    count({ map: { ok: 0, failed: 0 } }, false);
+    if (partOf.holdsSwiss) count({ swiss: { ok: 0, failed: 0 } }, false);
+  }
+  if (missing !== null && found.record.terrain) count({ terrain: { ok: 0, failed: 0 } }, false);
+  // SNOW-1583 review: a background sync leaves alone what failed for
+  // good; each such url is still missing, a failure no retry mends.
+  const goneMissing = (missing || []).filter((url) => _skipped(skip, url));
+  goneMissing.forEach((url) => count({ [partOf(url)]: { ok: 0, failed: 1 } }, false));
+  if (goneMissing.length > 0) tiles = 'failed';
+  const toRepair = (missing || []).filter((url) => !_skipped(skip, url));
+  if (toRepair.length > 0) {
+    // The documents the area draws with, on the map stage's counts, each
+    // to its part: terrain tiles to the terrain, the Swiss map's to it.
+    const repaired = await _repairInto(
+      areaId,
+      toRepair.map((url) => ({ url: url, part: partOf(url) })),
+      { signal: signal, onProgress: mapProgress },
+    );
+    count(repaired.parts, repaired.retryable);
+    learn(repaired);
     if (!repaired.ok) {
       steps.push(
         _syncStep('deps', {
@@ -6111,12 +6620,23 @@ async function _syncArea(areaId, onStage, signal) {
       // A stopped repair is not a map fault: the stamp keeps what it said.
       if (repaired.cancelled) return stop({});
     }
-    tiles = repaired.ok ? 'ok' : 'failed';
+    if (goneMissing.length === 0) tiles = repaired.ok ? 'ok' : 'failed';
   }
   // SNOW-1453: every elevation tile the area should hold is in its bucket
   // now (nothing was missing, or the repair fetched it all), so the record
   // takes today's template as its stamp, and 3D may be drawn there
   // offline.
+  // SNOW-1583: the shared base layer below z10 is the map too; a sync
+  // tops up what it lacks, as a download does, in its own part (`base`).
+  // A top-up this page cannot plan (another map on screen) leaves the
+  // part as the last top-up left it.
+  if (tiles === 'ok' || tiles === 'none') {
+    const base = await _topUpBaseLayerFor(areaId, found.record);
+    if (base) {
+      count({ base: base.parts.base || { ok: 0, failed: 0 } }, base.retryable);
+      if (!base.ok && tiles === 'none') tiles = 'failed';
+    }
+  }
   if (tiles === 'ok' || tiles === 'none') await _stampAreaElevation(areaId, found);
   // SNOW-1415 review: the dependencies being here is not the map being
   // here. Only a full tile grid lets the stamp say Yes; a short grid is a
@@ -6126,17 +6646,176 @@ async function _syncArea(areaId, onStage, signal) {
     tilesHeld = await _areaTilesHeld(areaId, found.record);
     if (tilesHeld === false) tiles = 'incomplete';
   }
-  if (stopped()) return stop({ tiles: tiles, tilesHeld: tilesHeld });
+  // SNOW-1583: a grid still short after the mend is a map still short —
+  // or, where only the Swiss map's tiles are, a Swiss map still short.
+  if (tilesHeld === false) {
+    const short = await _missingAreaTiles(found.record, areaId);
+    const shortParts = new Set(short && short.length > 0 ? short.map(partOf) : ['map']);
+    // A grid short only of what failed for good is not one a retry mends.
+    const mendable = !short || short.length === 0 || short.some((url) => !_skipped(skip, url));
+    shortParts.forEach((part) => {
+      if (!(runParts[part] && runParts[part].failed > 0)) count({ [part]: { ok: 0, failed: 1 } }, mendable);
+    });
+  }
+  // SNOW-1583 review: with no tile reading at all, a repair that landed
+  // whole is not evidence the map is: its counts stay as they were.
+  if (heldBefore === null && tilesHeld === null) {
+    ['map', 'swiss'].forEach((part) => {
+      if (runParts[part] && runParts[part].failed === 0) delete runParts[part];
+    });
+  }
+  // SNOW-1583 review: a grid read whole is a map on the device, though
+  // nothing of it was fetched by any run the record counts.
+  const priorMap = found.record.parts && found.record.parts.map;
+  if (tilesHeld === true && runParts.map && runParts.map.failed === 0 && runParts.map.ok === 0) {
+    if (!(Number(priorMap && priorMap.ok) > 0)) runParts.map.ok = 1;
+  }
+  if (stopped()) {
+    await stampRun();
+    return stop({ tiles: tiles, tilesHeld: tilesHeld });
+  }
 
-  const content = await _refreshAreaContent(areaId, tell, signal);
+  const content = await _refreshAreaContent(areaId, tell, signal, skip);
+  learn(content);
   ran.push('content');
   if (!content.ok && content.reason) {
     steps.push(_syncStep('content', { reason: content.reason, done: content.done, total: content.total }));
   }
-  const result = { tiles: tiles, tilesHeld: tilesHeld, content: content.ok, steps: steps };
-  if (content.reason === 'interrupted') return stop({ tiles: tiles, tilesHeld: tilesHeld });
+  if (content.reason !== 'interrupted') count(content.parts, content.retryable);
+  await stampRun();
+  // SNOW-1583: what the area holds now, for every caller's answer.
+  const now = await _areaRecordById(areaId);
+  const outcome = now && now.record ? now.record.outcome || null : null;
+  const result = { tiles: tiles, tilesHeld: tilesHeld, content: content.ok, steps: steps, outcome: outcome };
+  if (content.reason === 'interrupted') return stop({ tiles: tiles, tilesHeld: tilesHeld, outcome: outcome });
   await _stampAreaVerified(areaId, Object.assign({}, result, { ran: ran }));
   return result;
+}
+
+/**
+ * SNOW-1583: an addition's answer as the part it fetched — `swiss` or
+ * `terrain` — and whether a retry can mend it. Nothing to add, or an
+ * addition that could not be judged, claims nothing.
+ *
+ * @param {string} part
+ * @param {AdditionResult} added
+ * @returns {[Object, boolean]}
+ */
+function _additionParts(part, added) {
+  // SNOW-1583 review: nothing to add is not the part checked — the Swiss
+  // map or the terrain the area holds is judged by the tile checks.
+  if (added.status === 'none') return [{}, false];
+  if (added.status === 'ok') return [{ [part]: { ok: added.done, failed: 0 } }, false];
+  if (added.status !== 'failed') return [{}, false];
+  const failed = Math.max(1, (Number(added.total) || 0) - (Number(added.done) || 0));
+  // The budget and a full phone are not mended by trying again.
+  const retryable = added.reason !== 'budget' && added.reason !== 'quota';
+  return [{ [part]: { ok: Number(added.done) || 0, failed: failed } }, retryable];
+}
+
+/**
+ * SNOW-1583: the area's own map tiles its bucket lacks — every tile of
+ * every map it holds, over its own ground. Null when the bucket or the
+ * ground cannot be read: no claim.
+ *
+ * @param {Object} record
+ * @param {string} areaId
+ * @returns {Promise<string[]|null>}
+ */
+async function _missingAreaTiles(record, areaId) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.recordBasemaps !== 'function') return null;
+  const blob = _recordBlob(record);
+  if (!blob) return null;
+  const urls = [];
+  for (const entry of core.recordBasemaps(record)) {
+    if (entry && entry.template) urls.push(...core.rangesToTileURLs(entry.template, blob));
+  }
+  if (urls.length === 0) return null;
+  return missingFromAreaBucket(areaId, [...new Set(urls)]);
+}
+
+/**
+ * SNOW-1583 review: the part a sync counts one of an area's urls to, as
+ * its download counted it (`basemap_download_runner.js`): the terrain
+ * tiles to `terrain`, the Swisstopo map's documents and tiles to `swiss`
+ * where another map draws the area too, everything else to `map`.
+ * `holdsSwiss` says whether the record holds such a Swiss map.
+ *
+ * @param {Object} record
+ * @returns {((url: string) => string) & {holdsSwiss: boolean}}
+ */
+function _syncPartOf(record) {
+  const core = self.pwaBasemapDownloadCore;
+  const terrain = new Set([...areaTerrainClassTileUrls(record), ...areaElevationTileUrls(record)]);
+  const swiss = new Set();
+  const maps = core && typeof core.recordBasemaps === 'function' ? core.recordBasemaps(record) : [];
+  const swissKey = (core && core.ELEVATION_BASEMAP_KEY) || 'swisstopo_winter';
+  const blob = _recordBlob(record);
+  if (maps.length > 1) {
+    for (const entry of maps) {
+      if (!entry || entry.key !== swissKey) continue;
+      entry.deps.forEach((url) => swiss.add(url));
+      if (entry.template && blob) core.rangesToTileURLs(entry.template, blob).forEach((url) => swiss.add(url));
+    }
+  }
+  const partOf = (/** @type {string} */ url) => {
+    if (terrain.has(url)) return 'terrain';
+    return swiss.has(url) ? 'swiss' : 'map';
+  };
+  return Object.assign(partOf, { holdsSwiss: swiss.size > 0 });
+}
+
+/**
+ * SNOW-1583: top up the shared base layer an area draws below z10, as a
+ * download's run does — for an area on the map on screen, the only one
+ * whose base layer this page can plan. Warmed straight into the layer's
+ * own bucket, with its stage on the area's sync log, as the download's
+ * top-up writes it, counted to `base`. A plan with nothing missing is a
+ * whole base layer. Null when it was not checked: another map on screen,
+ * no plan, or a read that threw.
+ *
+ * @param {string} areaId The area whose sync this is, for its log.
+ * @param {Object} record
+ * @returns {Promise<{ok: boolean, parts: Object, retryable: boolean}|null>}
+ */
+async function _topUpBaseLayerFor(areaId, record) {
+  try {
+    if (!record || !record.basemapKey || record.basemapKey !== activeBasemapKey()) return null;
+    const plan = await resolveBaseLayerPlan();
+    if (!plan || !Array.isArray(plan.urls)) return null;
+    // SNOW-1583 review: a plan with nothing missing is a base layer
+    // checked whole.
+    if (plan.urls.length === 0) return { ok: true, parts: { base: { ok: 0, failed: 0 } }, retryable: false };
+    const warming = PINNED_DOWNLOAD_DEPS.warmCache(plan.urls, {
+      pinned: true,
+      areaId: plan.areaId,
+      glyphPrefix: activeBasemapGlyphPrefix(MAP),
+    });
+    const result = warming ? await warming : null;
+    const failures = result && Array.isArray(result.failures) ? result.failures : [];
+    self.pwaDownloadRunLog?.stage(areaId, 'base-layer', {
+      planned: plan.urls.length,
+      ok: result ? Number(result.ok) || 0 : 0,
+      failed: result ? Number(result.failed) || 0 : plan.urls.length,
+      reason: result ? result.reason || null : 'no-worker',
+      failures: failures,
+    });
+    await recordBaseLayer(result, plan);
+    const ok = result ? Number(result.ok) || 0 : 0;
+    const failed = Math.max(0, plan.urls.length - ok);
+    const logCore = self.pwaDownloadRunLogCore;
+    const core = self.pwaBasemapDownloadCore;
+    const kinds = failures.map((f) => (logCore ? logCore.failureKind(f) : 'connection'));
+    if (failed > failures.length) kinds.push('stopped');
+    return {
+      ok: failed === 0,
+      parts: { base: { ok: ok, failed: failed } },
+      retryable: !!core && core.retryableFrom(kinds),
+    };
+  } catch (_e) {
+    return null;
+  }
 }
 
 /**
@@ -6206,7 +6885,9 @@ async function repairPinnedDownload(options) {
         return await finish(...args);
       } finally {
         endWrite();
-        if (runLog && ownsLog) runLog.end(options.areaId, _runOutcome(args[0]));
+        if (runLog && ownsLog) {
+          runLog.end(options.areaId, _runOutcome(args[0], args[1] && args[1].parts, true));
+        }
         else if (runLog) runLog.leave(options.areaId);
       }
     },

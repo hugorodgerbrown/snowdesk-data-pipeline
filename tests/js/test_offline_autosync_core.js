@@ -97,3 +97,51 @@ describe('dueAreas', () => {
     expect(core.dueAreas(areas, { a: 'nope' }, NOW)).toEqual(['a']);
   });
 });
+
+/*
+ * SNOW-1583: an amber or red area fetches what is missing by itself, but
+ * only when a retry can help — no connection, a server error, a download
+ * stopped part way. A 404 or a full phone is never retried.
+ */
+describe('dueAreas (SNOW-1583)', () => {
+  it('picks retryable amber and red areas, however fresh their content', () => {
+    const areas = [
+      { id: 'amber', record: { outcome: 'usable', retryable: true, contentAt: ago(5) } },
+      { id: 'red', record: { outcome: 'unusable', retryable: true, contentAt: ago(5) } },
+    ];
+
+    expect(core.dueAreas(areas, {}, NOW)).toEqual(['amber', 'red']);
+  });
+
+  it('skips amber and red areas whose only failures are not-found or storage', () => {
+    // Neither has `contentAt`: its content fell short, which used to make
+    // it stale, and so retried every hour.
+    const areas = [
+      { id: 'tour-404', record: { outcome: 'usable', retryable: false, contentIncomplete: true } },
+      { id: 'full', record: { outcome: 'unusable', retryable: false } },
+    ];
+
+    expect(core.dueAreas(areas, {}, NOW)).toEqual([]);
+  });
+
+  it('skips a green area whose content is fresh', () => {
+    const areas = [{ id: 'green', record: { outcome: 'complete', retryable: false, contentAt: ago(10) } }];
+
+    expect(core.dueAreas(areas, {}, NOW)).toEqual([]);
+  });
+
+  it('keeps the hour between attempts for a retry', () => {
+    const areas = [{ id: 'red', record: { outcome: 'unusable', retryable: true } }];
+
+    expect(core.dueAreas(areas, { red: ago(20) }, NOW)).toEqual([]);
+    expect(core.dueAreas(areas, { red: ago(61) }, NOW)).toEqual(['red']);
+  });
+
+  it('says which areas are a retry, which a sync runs whole', () => {
+    expect(core.retryDue({ outcome: 'unusable', retryable: true })).toBe(true);
+    expect(core.retryDue({ outcome: 'usable', retryable: false })).toBe(false);
+    expect(core.retryDue({ outcome: 'complete', retryable: true })).toBe(false);
+    expect(core.retryDue({ contentIncomplete: true })).toBe(false);
+    expect(core.retryDue(null)).toBe(false);
+  });
+});

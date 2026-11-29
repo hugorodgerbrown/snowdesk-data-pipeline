@@ -19,7 +19,12 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '../../static/js/basemap_download_core.js';
+import '../../static/js/download_run_log_core.js';
 import '../../static/js/basemap_download_runner.js';
+
+// SNOW-1583: the real rule over the counts the runner hands `finish`.
+const { areaOutcome } = self.pwaBasemapDownloadCore;
 
 /** Calls recorded across every fake, in the order they happened. */
 let calls;
@@ -49,12 +54,6 @@ function deps(overrides) {
       // pre-flights rather than the arithmetic inside them (that is
       // tests/js/test_basemap_download_core.js's job).
       sourceScaledMb: (mb, spec, _count) => mb * Math.max(1, (spec || []).length),
-      // SNOW-856: `topUpBaseLayer` gates on this before asking for a base
-      // layer — a run that did not succeed is almost always offline,
-      // cancelled or out of quota, none of which is improved by eight more
-      // megabytes.
-      downloadSucceeded: (result) =>
-        !!(result && !result.cancelled && result.ok > 0 && result.failed === 0),
       CUSTOM_AREA_ID: 'custom',
     })),
     tileSources: vi.fn(() => {
@@ -618,11 +617,11 @@ describe('repair', () => {
  * SNOW-856: the shared base layer's top-up, which rides on the tail of a
  * download run rather than being a run of its own.
  *
- * Everything asserted here is about the boundary between the two: the
- * area is what the user asked for, and the base layer must never make it
- * slower, less legible, or less likely to be reported as finished. So the
- * top-up happens AFTER `finish`, its result never reaches `finish`, and
- * its failures are swallowed whole.
+ * SNOW-1583 moved it ahead of `finish` and counts it in the area's `map`:
+ * the map is zoom 4 to 18, and below z10 it is this layer, so an area
+ * whose base layer half-landed does not draw offline at every zoom. A
+ * top-up that throws still never fails the run — there is no reading to
+ * count.
  */
 describe('base layer top-up', () => {
   /**
@@ -653,17 +652,23 @@ describe('base layer top-up', () => {
     );
   }
 
-  it('warms the base layer into its OWN bucket, after the area', () => {
-    // Two properties in one assertion, because they are one decision. The
-    // base layer goes to `base-…`, never into the area's bucket — sharing
-    // one would tie it to that area's lifetime. And it runs after
-    // `finish`, so the roundel reports the area as complete (which it is)
-    // rather than staying busy through a supplementary fetch.
+  it('warms the base layer into its OWN bucket, after the area and before finish', () => {
+    // The base layer goes to `base-…`, never into the area's bucket —
+    // sharing one would tie it to that area's lifetime. It runs after the
+    // area's own warm, so the region the user clicked arrives first, and
+    // (SNOW-1583) before `finish`, which is handed what it fetched.
     const d = withBaseLayer(['/base/1', '/base/2']);
+    const o = options();
 
-    return runAndSettle(d, options()).then(() => {
-      expect(calls).toContain('warmCache:region:ch-4115');
-      expect(calls.indexOf('finish')).toBeLessThan(calls.indexOf('warmCache:base-openfreemap_liberty'));
+    return runAndSettle(d, o).then(() => {
+      expect(calls.indexOf('warmCache:region:ch-4115')).toBeLessThan(
+        calls.indexOf('warmCache:base-openfreemap_liberty'),
+      );
+      expect(calls.indexOf('warmCache:base-openfreemap_liberty')).toBeLessThan(calls.indexOf('finish'));
+      // Counted apart (SNOW-1583 review): the area's three urls in the
+      // map, the layer's two in the base layer, which is the map too.
+      expect(o.finish.mock.calls[0][2].parts.map).toEqual({ ok: 3, failed: 0 });
+      expect(o.finish.mock.calls[0][2].parts.base).toEqual({ ok: 2, failed: 0 });
       expect(d.warmCache).toHaveBeenCalledWith(['/base/1', '/base/2'], {
         pinned: true,
         areaId: 'base-openfreemap_liberty',
@@ -739,10 +744,14 @@ describe('base layer top-up', () => {
       }),
     });
 
-    await runAndSettle(d, options());
+    const o = options();
+    await runAndSettle(d, o);
 
     expect(d.baseLayer).not.toHaveBeenCalled();
     expect(calls).not.toContain('warmCache:base-openfreemap_liberty');
+    // SNOW-1583 review: unchecked, not whole — a later sync that cannot
+    // plan the base layer must not read it as fetched.
+    expect(o.finish.mock.calls[0][2].parts.base).toEqual({ ok: 0, failed: 1 });
   });
 
   it('skips the top-up when the area run was cancelled', async () => {
@@ -777,8 +786,8 @@ describe('base layer top-up', () => {
   });
 
   it("writes the base-layer stage through a hold taken before the run settles (SNOW-1582)", async () => {
-    // The top-up can land minutes after `finish` ended the run; written by
-    // area id it would be dropped, or land on the area's next download.
+    // SNOW-1583: the top-up now lands before `finish` ends the run, and
+    // the hold is still its one writer, released before `finish`.
     const order = [];
     const held = {
       open: vi.fn((stage) => order.push(`held.open:${stage}`)),
@@ -810,6 +819,28 @@ describe('base layer top-up', () => {
     expect(held.stage).toHaveBeenCalledWith('base-layer', expect.objectContaining({ planned: 1, ok: 1 }));
     expect(order).not.toContain('log.stage:base-layer');
     expect(order.indexOf('held.stage:base-layer')).toBeLessThan(order.indexOf('held.release'));
+    expect(order.indexOf('held.release')).toBeLessThan(order.indexOf('finish'));
+  });
+
+  it('counts a base layer that half-landed in its own part, as the map (SNOW-1583)', async () => {
+    const d = withBaseLayer(['/base/1', '/base/2'], {
+      warmCache: vi.fn(async (list, opts) => {
+        calls.push(`warmCache:${opts.areaId}`);
+        if (opts.areaId.startsWith('base-')) {
+          return { ok: 1, failed: 1, bytes: 10, failures: [{ url: '/base/2', status: 503 }] };
+        }
+        return { ok: list.length, failed: 0, bytes: 1024 };
+      }),
+    });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    const extras = o.finish.mock.calls[0][2];
+    expect(extras.parts.map).toEqual({ ok: 3, failed: 0 });
+    expect(extras.parts.base).toEqual({ ok: 1, failed: 1 });
+    expect(areaOutcome(extras.parts)).toBe('unusable');
+    expect(extras.retryable).toBe(true);
   });
 
   it('releases the hold when the top-up does nothing (SNOW-1582)', async () => {
@@ -1254,5 +1285,189 @@ describe('more than one map (SNOW-1478)', () => {
       { key: 'openfreemap_liberty', template: [['https://tiles/{z}/{x}/{y}.png']], deps: [] },
     ]);
     expect(d.planBudget).toHaveBeenCalledWith('region:ch-4115', 12);
+  });
+});
+
+/* -------------------------------------------------------------------- *
+ * SNOW-1583: a run counted part by part.
+ *
+ * Each posted url carries its part, and `finish` is handed the counts
+ * (`extras.parts`) and whether a retry can mend what failed
+ * (`extras.retryable`). `areaOutcome` reads them: the map decides whether
+ * the area works offline, and everything else is "the rest".
+ * -------------------------------------------------------------------- */
+describe('parts (SNOW-1583)', () => {
+  const SPRITE = 'https://tiles.example/sprite.json';
+  const BOUNDARIES = '/api/regions.geojson?country=CH';
+  const TOUR = '/routes/ski-tours/abc/feature.json';
+
+  /**
+   * A deps bundle whose feeds and content name their parts, and whose
+   * worker fails `failing` with `status`.
+   *
+   * @param {string[]} failing
+   * @param {number|null} status
+   * @param {Object} [overrides]
+   * @returns {Object}
+   */
+  function counted(failing, status, overrides) {
+    return deps(
+      Object.assign(
+        {
+          feedUrls: vi.fn(() => [
+            { url: BOUNDARIES, part: 'boundaries' },
+            { url: SPRITE, part: 'map' },
+          ]),
+          contentUrls: vi.fn(async () => ({
+            entries: [
+              { url: '/bulletin/1', part: 'bulletin' },
+              { url: TOUR, part: 'tours' },
+            ],
+            short: false,
+          })),
+          warmCache: vi.fn(async (list) => {
+            const failures = list
+              .filter((url) => failing.includes(url))
+              .map((url) => ({ url, status, why: status ? 'other' : 'network', detail: 'status' }));
+            return { ok: list.length - failures.length, failed: failures.length, bytes: 1, failures };
+          }),
+        },
+        overrides || {},
+      ),
+    );
+  }
+
+  /**
+   * Run, and return what `finish` was handed.
+   *
+   * @param {Object} d
+   * @returns {Promise<Object>}
+   */
+  async function extrasOf(d) {
+    const o = options();
+    await runAndSettle(d, o);
+    await vi.waitFor(() => expect(o.finish).toHaveBeenCalledTimes(1));
+    return o.finish.mock.calls[0][2];
+  }
+
+  it('reads a run where everything landed as complete', async () => {
+    const extras = await extrasOf(counted([], null));
+
+    expect(extras.parts).toEqual({
+      bulletin: { ok: 1, failed: 0 },
+      tours: { ok: 1, failed: 0 },
+      boundaries: { ok: 1, failed: 0 },
+      map: { ok: 3, failed: 0 },
+    });
+    expect(areaOutcome(extras.parts)).toBe('complete');
+    expect(extras.retryable).toBe(false);
+  });
+
+  it('counts one failed tour to the tours: usable', async () => {
+    const extras = await extrasOf(counted([TOUR], 503));
+
+    expect(extras.parts.tours).toEqual({ ok: 0, failed: 1 });
+    expect(areaOutcome(extras.parts)).toBe('usable');
+    expect(extras.retryable).toBe(true);
+  });
+
+  it('counts one failed area tile to the map: unusable', async () => {
+    const extras = await extrasOf(counted(['/tile/2'], 503));
+
+    expect(extras.parts.map).toEqual({ ok: 2, failed: 1 });
+    expect(areaOutcome(extras.parts)).toBe('unusable');
+  });
+
+  it('counts a failed sprite to the map: unusable', async () => {
+    const extras = await extrasOf(counted([SPRITE], 503));
+
+    expect(areaOutcome(extras.parts)).toBe('unusable');
+  });
+
+  it('counts a failed boundaries feed to the boundaries: usable', async () => {
+    const extras = await extrasOf(counted([BOUNDARIES], 503));
+
+    expect(extras.parts.boundaries).toEqual({ ok: 0, failed: 1 });
+    expect(areaOutcome(extras.parts)).toBe('usable');
+  });
+
+  it('never marks a 404 as one a retry can mend', async () => {
+    const extras = await extrasOf(counted([TOUR], 404));
+
+    expect(areaOutcome(extras.parts)).toBe('usable');
+    expect(extras.retryable).toBe(false);
+  });
+
+  it('names what failed for good, and only that (SNOW-1583 review)', async () => {
+    // A 404 tour is `gone`, which a background sync then leaves alone; a
+    // 503 one is not: a retry may mend it.
+    expect((await extrasOf(counted([TOUR], 404))).gone).toEqual([TOUR]);
+    expect((await extrasOf(counted([TOUR], 503))).gone).toEqual([]);
+  });
+
+  it("adds the plan's own counts: an overlay feed and a failed planning request", async () => {
+    const d = counted([], null, {
+      contentUrls: vi.fn(async () => ({
+        entries: [{ url: '/bulletin/1', part: 'bulletin' }],
+        short: true,
+        counts: { reports: { ok: 0, failed: 1 }, trips: { ok: 0, failed: 1 } },
+        kinds: ['server'],
+      })),
+    });
+
+    const extras = await extrasOf(d);
+
+    expect(extras.parts.reports).toEqual({ ok: 0, failed: 1 });
+    expect(extras.parts.trips).toEqual({ ok: 0, failed: 1 });
+    expect(areaOutcome(extras.parts)).toBe('usable');
+    expect(extras.retryable).toBe(true);
+  });
+
+  it('counts what a stopped run never reached as stopped, which a retry mends', async () => {
+    const d = counted([], null, {
+      warmCache: vi.fn(async (_list, opts) => {
+        // Only the content and the boundaries feed landed before the stop.
+        opts.onProgress(3, 7, [0, 1, 2], 1);
+        return { ok: 3, failed: 0, bytes: 1, cancelled: true };
+      }),
+    });
+
+    const extras = await extrasOf(d);
+
+    expect(extras.parts.bulletin).toEqual({ ok: 1, failed: 0 });
+    expect(extras.parts.map).toEqual({ ok: 0, failed: 3 });
+    expect(areaOutcome(extras.parts)).toBe('unusable');
+    expect(extras.retryable).toBe(true);
+  });
+
+  it('reads a run with no worker as unusable, and retryable', async () => {
+    const extras = await extrasOf(counted([], null, { warmCache: vi.fn(() => null) }));
+
+    expect(areaOutcome(extras.parts)).toBe('unusable');
+    expect(extras.retryable).toBe(true);
+  });
+
+  it('counts a repair to the part it is given', async () => {
+    const d = deps({
+      warmCache: vi.fn(async () => ({
+        ok: 1,
+        failed: 1,
+        bytes: 1,
+        failures: [{ url: '/b', status: 503, why: 'other', detail: 'status' }],
+      })),
+    });
+    const o = {
+      areaId: 'region-CH-1',
+      urls: ['/a', '/b'],
+      part: 'bulletin',
+      paint: vi.fn(),
+      finish: vi.fn(async () => {}),
+    };
+
+    await self.pwaBasemapDownloadRunner.repair(d, o);
+    await vi.waitFor(() => expect(o.finish).toHaveBeenCalledTimes(1));
+
+    expect(o.finish.mock.calls[0][1].parts).toEqual({ bulletin: { ok: 1, failed: 1 } });
+    expect(o.finish.mock.calls[0][1].retryable).toBe(true);
   });
 });

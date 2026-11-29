@@ -1326,7 +1326,19 @@
       finish: async (
         result,
         runBlob,
-        { core, progressFill, tileSources, basemapKey, renderDeps, content, elevation, basemaps },
+        {
+          core,
+          progressFill,
+          tileSources,
+          basemapKey,
+          renderDeps,
+          content,
+          elevation,
+          basemaps,
+          parts,
+          retryable,
+          gone,
+        },
       ) => {
         // SNOW-632: a cancelled run is neither success nor failure — the
         // user asked it to stop, not for it to fail — so this is checked
@@ -1335,24 +1347,21 @@
         // read as a clean success; see basemap_download_runner.js's
         // `finish` docstring for why the check has to come first.
         const cancelled = !!(result && result.cancelled);
-        // "done" requires at least one success and no failures; a partial,
-        // vacuous, or absent result must not claim the area is downloaded.
+        // SNOW-1583: what the run left, part by part (`areaOutcome`):
+        // `complete`, `usable` (the map is whole, something else is not) or
+        // `unusable` (the map is not). It replaced SNOW-649's
+        // `downloadSucceeded`, shared with map_region_download.js through
+        // the core so the controls cannot drift on what "done" means.
         //
-        // SNOW-568: a run that didn't succeed now says so. It used to fall
+        // SNOW-568: a run that didn't succeed says so. It used to fall
         // back to 'idle' silently, indistinguishable from never having
         // clicked Download.
-        //
-        // SNOW-649: shared with map_region_download.js via the core, so the
-        // two controls cannot drift on what "done" means. `cancelled` stays
-        // a separate local because this control branches on it for its own
-        // teardown — the core predicate already folds it in.
-        const ok = core.downloadSucceeded(result);
-        // SNOW-932: the content half's two facts, read through the same
-        // shared predicate the region control uses — the inline
-        // `content && content.total > 0 && content.ok === content.total`
-        // this replaces was the third copy of one boolean, and it could
-        // not answer the question this ticket asks (see `contentOutcome`).
-        const outcome = core.contentOutcome(content);
+        const run = { parts: parts || {}, retryable: !!retryable, gone: gone || [], goneReplaces: true };
+        const outcome = core.areaOutcome(run.parts);
+        const ok = outcome !== 'unusable';
+        // SNOW-932: the content stamp's two facts (`contentAt`,
+        // `contentIncomplete`), the stamp rule alone since SNOW-1583.
+        const outcomeOf = core.contentOutcome(content);
         if (cancelled) {
           // Overlay teardown already ran synchronously when the user
           // dismissed (see the overlay:dismissed listener below) — this
@@ -1362,7 +1371,7 @@
           // set, and painting done here would claim more than is true.
           await progressFill.finish(false);
           paintRun(networkInUse() ? 'idle' : 'offline');
-        } else if (ok) {
+        } else {
           // SNOW-632: `bytes` is this run's OWN reported total, recorded
           // outright — never accumulated onto anything, and never
           // re-measured from the bucket (a live tile response carries no
@@ -1394,13 +1403,13 @@
             // SNOW-1478: every map the run saved, primary first; the three
             // fields above are the primary entry's.
             ...(Array.isArray(basemaps) && basemaps.length > 0 ? { basemaps: basemaps } : {}),
-            bytes: Number(result.bytes) || 0,
+            bytes: Number(result && result.bytes) || 0,
             // SNOW-924: when the bulletins and weather inside this box
             // were last fetched in full. Absent means never — every area
             // framed before that ticket — which is not a fault: the tiles
             // decide whether a map draws and they are here. Separate from
             // `savedAt` because the two halves age differently.
-            ...(outcome.complete ? { contentAt: new Date().toISOString() } : {}),
+            ...(ok && outcomeOf.complete ? { contentAt: new Date().toISOString() } : {}),
             // SNOW-932: and the mirror — this run had content to fetch and
             // fell short of it. Recorded here rather than painted, because
             // a custom area has no roundel of its own once the overlay
@@ -1408,7 +1417,7 @@
             // remedy lives. Written or ABSENT, never `false`: absence is
             // the only representation of "nothing wrong", which is what
             // keeps every area framed before this ticket reading fine.
-            ...(outcome.incomplete ? { contentIncomplete: true } : {}),
+            ...(outcomeOf.incomplete ? { contentIncomplete: true } : {}),
             // SNOW-1072: the terrain-data opt-in this run carried — the
             // flag, never the class-tile URLs it implies, which the
             // probe derives again from `bbox` + `band`.
@@ -1420,37 +1429,50 @@
             // expected, by name with their urls, so the `/offline/` panels
             // name them — written with a complete content run only, the
             // rule `stampContentRecord` applies to every later sync.
-            ...(outcome.complete && content && content.items ? { items: content.items } : {}),
+            ...(ok && outcomeOf.complete && content && content.items ? { items: content.items } : {}),
             savedAt: new Date().toISOString(),
           };
+          // SNOW-1583: a run whose map did not land whole is recorded too,
+          // `unusable`, in place of the orphaned bucket it used to leave —
+          // what the row's dot, its View log and a background sync read.
+          // Every confirmed area mints a fresh id, so there is never an
+          // older record of it to keep.
+          if (!ok) delete area.elevation;
           // A finished download is a reading: the row starts checked.
-          const verified = await downloadVerified(areaId, area, content);
+          const verified = ok ? await downloadVerified(areaId, area, content) : null;
           if (verified) area.verified = verified;
-          await _appendCustomArea(area);
-          // SNOW-569's pulse still plays on success; SNOW-632 removed the
-          // overlay-close that used to precede it (SNOW-568 already left
-          // it open on failure, and requirement 5 now does the same for a
-          // success — see paintRun's 'done' branch for what replaces it).
-          await progressFill.finish(true);
-          paintRun('done', undefined, area.bytes);
-          // SNOW-1513: a finished download is an install moment. A framed
-          // area has no name until the reader gives it one.
-          window.pwaInstall?.offer('download', { area: '' });
-        } else {
-          await progressFill.finish(false);
-          paintRun('error');
-          // A null result means there was no active worker at all — nothing
-          // ran and nothing was cached, which is still a failed download
-          // from the user's point of view, just one with no reason to
-          // report beyond the generic line.
-          // SNOW-1331: with the worker's sample of failed urls, for diagnostics.
-          revealBasemapDownloadError(
-            result ? result.reason : null,
-            undefined,
-            result ? result.failures : null,
-            // SNOW-1582: the area whose log View log opens.
-            areaId,
-          );
+          await _appendCustomArea(window.pwaBasemapAreas ? window.pwaBasemapAreas.withRun(area, run) : area);
+          if (!ok) {
+            await progressFill.finish(false);
+            paintRun('error');
+            revealBasemapDownloadError(
+              result ? result.reason : null,
+              undefined,
+              result ? result.failures : null,
+              areaId,
+            );
+          } else {
+            // SNOW-569's pulse still plays on success; SNOW-632 removed the
+            // overlay-close that used to precede it (SNOW-568 already left
+            // it open on failure, and requirement 5 now does the same for a
+            // success — see paintRun's 'done' branch for what replaces it).
+            await progressFill.finish(true);
+            paintRun('done', undefined, area.bytes);
+            // SNOW-1583: a map that landed with something else missing is
+            // still a download that failed in part, and the toast says so,
+            // with the log that names what.
+            if (outcome === 'usable') {
+              revealBasemapDownloadError(
+                result ? result.reason : null,
+                undefined,
+                result ? result.failures : null,
+                areaId,
+              );
+            }
+            // SNOW-1513: a finished download is an install moment. A framed
+            // area has no name until the reader gives it one.
+            window.pwaInstall?.offer('download', { area: '' });
+          }
         }
         // SNOW-505/522: the warm-cache run has just warmed the shell +
         // pinned basemap caches; re-probe every sync dot against real
@@ -1733,11 +1755,19 @@
             content,
             elevation,
             basemaps,
+            parts,
+            retryable,
+            gone,
           },
         ) => {
           const cancelled = !!(result && result.cancelled);
+          // SNOW-1583: what the run left, part by part, as `handleConfirm`
+          // reads it; the content stamp's two facts beside it.
+          const run = { parts: parts || {}, retryable: !!retryable, gone: gone || [], goneReplaces: true };
+          const areaOutcome = runCore.areaOutcome(run.parts);
           const outcome = runCore.contentOutcome(content);
-          if (!cancelled && runCore.downloadSucceeded(result)) {
+          const usable = areaOutcome !== 'unusable';
+          if (!cancelled) {
             // `handleConfirm`'s record, field for field, under the STORED
             // id, name and kind rather than fresh ones — which is what
             // makes the account row and this record one area.
@@ -1757,35 +1787,37 @@
               deps: Array.isArray(renderDeps) ? renderDeps : [],
               // SNOW-1478: see `handleConfirm`'s record.
               ...(Array.isArray(basemaps) && basemaps.length > 0 ? { basemaps: basemaps } : {}),
-              bytes: Number(result.bytes) || 0,
-              ...(outcome.complete ? { contentAt: new Date().toISOString() } : {}),
+              bytes: Number(result && result.bytes) || 0,
+              ...(usable && outcome.complete ? { contentAt: new Date().toISOString() } : {}),
               ...(outcome.incomplete ? { contentIncomplete: true } : {}),
               ...(terrain ? { terrain: true } : {}),
               // SNOW-1453: see `handleConfirm`'s record.
-              ...(terrain && elevation ? { elevation: elevation } : {}),
+              ...(usable && terrain && elevation ? { elevation: elevation } : {}),
               // SNOW-1308: see `handleConfirm`'s record.
-              ...(outcome.complete && content && content.items ? { items: content.items } : {}),
+              ...(usable && outcome.complete && content && content.items ? { items: content.items } : {}),
               savedAt: new Date().toISOString(),
             };
-            const verified = await downloadVerified(areaId, area, content);
+            // SNOW-1583: a run whose map did not land whole is recorded too,
+            // `unusable` — see `handleConfirm`.
+            const verified = usable ? await downloadVerified(areaId, area, content) : null;
             if (verified) area.verified = verified;
-            await _appendCustomArea(area);
-            await progressFill.finish(true);
-            ok = true;
+            await _appendCustomArea(window.pwaBasemapAreas ? window.pwaBasemapAreas.withRun(area, run) : area);
+            await progressFill.finish(usable);
+            ok = usable;
             // SNOW-1513: "Download here" finishing is an install moment too.
-            window.pwaInstall?.offer('download', { area: name });
+            if (usable) window.pwaInstall?.offer('download', { area: name });
           } else {
             await progressFill.finish(false);
-            if (!cancelled) {
-              // SNOW-1331: with the worker's sample of failed urls.
-              revealBasemapDownloadError(
-                result ? result.reason : null,
-                undefined,
-                result ? result.failures : null,
-                // SNOW-1582: the area whose log View log opens.
-                areaId,
-              );
-            }
+          }
+          if (!cancelled && areaOutcome !== 'complete') {
+            // SNOW-1331: with the worker's sample of failed urls.
+            revealBasemapDownloadError(
+              result ? result.reason : null,
+              undefined,
+              result ? result.failures : null,
+              // SNOW-1582: the area whose log View log opens.
+              areaId,
+            );
           }
           // The same post-run refreshes `handleConfirm` makes.
           window.pwaLayerSyncStatus?.refresh();

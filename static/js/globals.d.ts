@@ -151,14 +151,14 @@ interface Window {
   /** static/js/map_downloads_sync_all.js — each Downloads row's offline answer (SNOW-1420; Sync all removed 19 Nov 2026). */
   pwaDownloadsSyncAll: {
     records(): Promise<Map<string, Object>>;
+    /** SNOW-1583: the dot from the record's outcome; `reason` is always ''. */
     verdict(
       record: Object | undefined,
       now?: Date,
-    ): { verdict: 'ready' | 'refresh' | 'open-map' | 'unknown'; reason: '' | 'conditions' | 'things' | 'terrain' };
+      probes?: { depsMissing?: boolean; partsMissing?: boolean },
+    ): { verdict: 'ready' | 'refresh' | 'open-map' | 'unknown'; reason: '' };
     /** SNOW-1416: the area a background sync is on, '' when none is. */
     state(): { current: string };
-    /** SNOW-1487: one `syncArea` answer in the terms of the toast a row's Sync now ends on. */
-    outcomeOf(answer: any): 'ready' | 'unfinished' | 'stopped' | 'absent';
   };
   /** static/js/downloads_restore_queue_core.js — the "Download all" queue's order and stop rules (SNOW-1140). */
   pwaDownloadsRestoreQueueCore: {
@@ -409,7 +409,14 @@ interface Window {
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,
    *  for map_basemap_downloads.js, map_region_download.js and the frame
    *  roundel (SNOW-1518: open and toggle go through Saved › Downloads). */
-  pwaDownloadsManager: { open(): void; toggle(): void; refresh(): void; sync(areaId: string): Promise<void> };
+  pwaDownloadsManager: {
+    open(): void;
+    toggle(): void;
+    refresh(): void;
+    sync(areaId: string): Promise<void>;
+    // SNOW-1583: the background sync's stage and counts, for a red row's bar.
+    progress(areaId: string, name: string | null, counts?: { done?: number; total?: number } | null): void;
+  };
   /** SNOW-1518: Saved › Downloads' sheet controller, for saved_panel.js. */
   pwaDownloadsSheet: { open(): void; close(): void; isOpen(): boolean };
   /** SNOW-1481: Saved, the five sheets as one panel (static/js/saved_panel.js;

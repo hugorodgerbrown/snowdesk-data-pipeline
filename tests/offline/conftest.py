@@ -51,7 +51,12 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import Client
 from PIL import Image
-from playwright.sync_api import Browser, Page, Request
+from playwright.sync_api import (
+    Browser,
+    Page,
+    Request,
+    TimeoutError as PlaywrightTimeoutError,
+)
 from pytest_django.live_server_helper import LiveServer
 
 from apps.accounts.models import Account
@@ -120,6 +125,11 @@ _SW_CONTROL_TIMEOUT_MS = 20_000
 # first, and this quiet spell counts as drained.
 _UPDATE_DRAIN_TIMEOUT_S = 180.0
 _UPDATE_QUIET_S = 1.5
+# How long teardown waits for the page's in-flight work (`settle_before_close`).
+_TEARDOWN_DRAIN_TIMEOUT_S = 30.0
+# `map_basemap_downloads.js`'s own `BACKGROUND_SYNC_DELAY_MS`: how long
+# after the load event the map page starts its background sync.
+_BACKGROUND_SYNC_DELAY_MS = 3000
 # A request open this long is named in a failure message.
 _SLOW_REQUEST_S = 5.0
 
@@ -164,6 +174,29 @@ _TRACK_WARMS_JS = """(() => {
     });
   })();"""
 _OPEN_WARMS_JS = "() => window.__offlineWarms ? window.__offlineWarms.size : 0"
+# One more read of the area list, run to its end (bounded at 10 s). It
+# queues behind any read in flight, on the same IndexedDB and Cache
+# Storage, so when it resolves those have finished too.
+_ONE_MORE_AREAS_READ_JS = """async () => {
+    const read = window.pwaBasemapDownloads?.areas?.();
+    if (read) await Promise.race([read, new Promise((r) => setTimeout(r, 10000))]);
+}"""
+# Resolves once a map page's background sync has read the account's
+# area list: a `downloads/areas.json` fetch that started after the sync's
+# timer (`BACKGROUND_SYNC_DELAY_MS` past the load event) and has finished.
+_BACKGROUND_AREAS_READ_JS = """(delay) => {
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (!nav || !nav.loadEventEnd) return false;
+    const after = nav.loadEventEnd + delay;
+    return performance.getEntriesByType('resource').some(
+      (entry) => entry.name.endsWith('/downloads/areas.json')
+        && entry.startTime >= after && entry.responseEnd > 0,
+    );
+}"""
+# How long `wait_for_boot` gives a page for that read and its other boot
+# fetches, and how long the network must then sit idle.
+_BOOT_TIMEOUT_MS = 15_000
+_BOOT_QUIET_S = 1.0
 
 
 @pytest.fixture(scope="session")
@@ -326,18 +359,59 @@ class OfflineMapPage:
         )
         return [f"{url} (open {now - started:.0f}s)" for started, url in slow]
 
-    def wait_for_requests_to_drain(self) -> None:
+    def wait_until(
+        self,
+        expression: str,
+        arg: Any = None,
+        timeout: float = 30_000,
+        polling: float = 250,
+    ) -> Any:
+        """Poll ``expression`` until it resolves truthy, and return its value.
+
+        For an ``async`` predicate. ``page.wait_for_function`` does not
+        await a returned Promise: it reads the Promise itself as truthy and
+        returns at once, so an async predicate passed to it never waits
+        (SNOW-1583). ``page.evaluate`` does await, so this polls with it.
+
+        Args:
+            expression: A JavaScript function, async or not, taking ``arg``.
+            arg: The argument it is called with.
+            timeout: Milliseconds to wait before failing.
+            polling: Milliseconds between reads.
+
+        Returns:
+            The first truthy value the expression resolved to.
+
+        Raises:
+            TimeoutError: It never resolved truthy within ``timeout``.
+
+        """
+        deadline = time.monotonic() + timeout / 1000
+        while True:
+            value = self.page.evaluate(expression, arg)
+            if value:
+                return value
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Waited {timeout:.0f}ms for: {expression[:120]}")
+            self.page.wait_for_timeout(polling)
+
+    def wait_for_requests_to_drain(
+        self, timeout_s: float = _UPDATE_DRAIN_TIMEOUT_S
+    ) -> None:
         """Wait until the page has had nothing open for ``_UPDATE_QUIET_S``.
 
         Nothing open means no page request and no warm-cache run the
         worker has yet to answer.
 
+        Args:
+            timeout_s: Seconds to wait before failing.
+
         Raises:
             AssertionError: The page still had requests open after
-                ``_UPDATE_DRAIN_TIMEOUT_S``; the message names them.
+                ``timeout_s``; the message names them.
 
         """
-        deadline = time.monotonic() + _UPDATE_DRAIN_TIMEOUT_S
+        deadline = time.monotonic() + timeout_s
         quiet_since: float | None = None
         while time.monotonic() < deadline:
             if self.in_flight or self._open_warms():
@@ -351,9 +425,86 @@ class OfflineMapPage:
         raise AssertionError(
             f"The page still had {len(self.in_flight)} request(s) and "
             f"{self._open_warms()} warm-cache run(s) open after "
-            f"{_UPDATE_DRAIN_TIMEOUT_S:.0f}s, so the old worker could not hand "
+            f"{timeout_s:.0f}s, so the old worker could not hand "
             "over:\n  " + "\n  ".join(open_requests[:10])
         )
+
+    def wait_for_boot(self) -> None:
+        """Wait until a freshly loaded map page has finished booting.
+
+        Booting is the map's own fetches (region outlines, favourites,
+        community reports, groupings, the account's area list), the area
+        list re-reads the worker's connectivity broadcast sets off, and the
+        background sync's read of the area list, which starts
+        ``BACKGROUND_SYNC_DELAY_MS`` after the load event
+        (``map_basemap_downloads.js``). Until then the page can still
+        repaint the downloads sheet under a test, and unloading it cuts
+        those fetches, which WebKit reports as page errors.
+
+        So: the background sync's area read finished, one more area read
+        run to its end (it queues behind any other), and a second with no
+        page request open. Not the worker's warm-cache runs: the overview
+        band a first visit warms is the worker's own fetch, cuts no page
+        fetch when the page goes, and on a live tile origin can take over a
+        minute.
+
+        Best-effort: if the page never gets there, this logs and returns,
+        and whatever it then cuts or repaints still fails the test that
+        meets it.
+        """
+        try:
+            self.page.wait_for_function(
+                _BACKGROUND_AREAS_READ_JS,
+                arg=_BACKGROUND_SYNC_DELAY_MS,
+                timeout=_BOOT_TIMEOUT_MS,
+                polling=100,
+            )
+        except PlaywrightTimeoutError:
+            logger.warning("the page's background sync never read the area list")
+        self.page.evaluate(_ONE_MORE_AREAS_READ_JS)
+        deadline = time.monotonic() + _BOOT_TIMEOUT_MS / 1000
+        quiet_since: float | None = None
+        while time.monotonic() < deadline:
+            if self.in_flight:
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = time.monotonic()
+            elif time.monotonic() - quiet_since >= _BOOT_QUIET_S:
+                return
+            self.page.wait_for_timeout(100)
+        logger.warning(
+            "the page still had %d request(s) open after booting", len(self.in_flight)
+        )
+
+    def settle_before_close(self) -> None:
+        """Let the page finish the work it has in flight, before teardown closes it.
+
+        A test ends the moment its last assertion holds, and the page may
+        still be busy: MapLibre fetching the glyphs a repaint needs, the area
+        list re-read after a sync's stamp (``pwaBasemapAreas.downloadedAreas``,
+        which walks Cache Storage before it fetches the account's areas), or
+        the refreshes teardown's own ``switch_offline_mode(False)`` sets off.
+        Closing the context cuts that work, and WebKit logs each cut fetch
+        and cache read as a console error, which Playwright reports as a page
+        error. So the page is drained first: the network, the map, one more
+        area read run to its end (it queues behind any in flight, on the same
+        IndexedDB and Cache Storage), and the network again.
+
+        This does not weaken the ``page_errors`` guard. Every error the page
+        raises, before or during this wait, is still recorded and still
+        fails the test; the wait only stops the close from manufacturing
+        errors of its own out of work it interrupted.
+
+        Only on a network in ``pass`` mode: under ``reject`` or ``blackhole``
+        nothing in flight can finish, which is what those tests are about.
+        """
+        if self.network.current_mode() != "pass":
+            return
+        self.wait_for_requests_to_drain(timeout_s=_TEARDOWN_DRAIN_TIMEOUT_S)
+        if self.page.evaluate("() => !!window.snowdeskMap"):
+            self.wait_for_map_idle(timeout=int(_TEARDOWN_DRAIN_TIMEOUT_S * 1000))
+        self.page.evaluate(_ONE_MORE_AREAS_READ_JS)
+        self.wait_for_requests_to_drain(timeout_s=_TEARDOWN_DRAIN_TIMEOUT_S)
 
     def _open_warms(self) -> int:
         """Return how many warm-cache runs the worker has not yet answered."""
@@ -776,7 +927,7 @@ class OfflineMapPage:
             AssertionError: If no base-layer bucket ever appears.
 
         """
-        self.page.wait_for_function(
+        self.wait_until(
             """async () => {
                 const names = await caches.keys();
                 const name = names.find(
@@ -1213,19 +1364,6 @@ def offline_map_page(
     )
     _session_login(context, live_server.url, account.user)
 
-    page.goto(live_server.url + "/map/")
-    page.wait_for_load_state("load")
-    page.wait_for_function(
-        "() => navigator.serviceWorker.controller?.state === 'activated'",
-        timeout=_SW_CONTROL_TIMEOUT_MS,
-    )
-    page.reload()
-    page.wait_for_load_state("load")
-    page.wait_for_function(
-        "() => navigator.serviceWorker.controller?.state === 'activated'",
-        timeout=_SW_CONTROL_TIMEOUT_MS,
-    )
-
     surface = OfflineMapPage(
         page=page,
         live_server_url=live_server.url,
@@ -1235,6 +1373,25 @@ def offline_map_page(
         console_errors=console_errors,
         in_flight=in_flight,
     )
+    page.goto(live_server.url + "/map/")
+    page.wait_for_load_state("load")
+    page.wait_for_function(
+        "() => navigator.serviceWorker.controller?.state === 'activated'",
+        timeout=_SW_CONTROL_TIMEOUT_MS,
+    )
+    if browser.browser_type.name == "webkit":
+        # The reload unloads this first visit, and WebKit logs every fetch
+        # an unload cuts as a console error, which Playwright's WebKit
+        # driver alone raises as a page error. Chromium cancels them
+        # silently, so it reloads at once.
+        surface.wait_for_boot()
+    page.reload()
+    page.wait_for_load_state("load")
+    page.wait_for_function(
+        "() => navigator.serviceWorker.controller?.state === 'activated'",
+        timeout=_SW_CONTROL_TIMEOUT_MS,
+    )
+
     try:
         yield surface
     finally:
@@ -1245,6 +1402,13 @@ def offline_map_page(
             surface.switch_offline_mode(False)
         except Exception:  # pragma: no cover - teardown is best-effort
             logger.debug("could not restore online mode during teardown")
+        # And let what the page has in flight finish, so the close does not
+        # cut it (see `settle_before_close`). After the switch, which can
+        # itself set refreshes off.
+        try:
+            surface.settle_before_close()
+        except Exception:  # pragma: no cover - teardown is best-effort
+            logger.debug("the page was still busy when teardown closed it")
         context.close()
     assert page_errors == [], (
         "JavaScript errors were raised during the test. An offline render "

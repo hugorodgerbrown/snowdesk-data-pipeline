@@ -40,7 +40,11 @@ them. That makes this module two things at once:
 
    And, on top of ``pass``, ``answer_not_found(path)`` makes the proxy
    answer one plain-HTTP path with a 404 of its own (SNOW-1582): the one
-   failed request inside an otherwise healthy download.
+   failed request inside an otherwise healthy download. SNOW-1583 adds the
+   failures a retry can mend: ``answer_unavailable(path)`` answers a path
+   with a 503, and ``refuse_host(host)`` answers every new tunnel to one
+   TLS host with a 503 and cuts the tunnels already open to it, so the
+   browser's next request there fails. ``recover()`` lifts both.
 
 Why CONNECT is tunnelled rather than intercepted
 ------------------------------------------------
@@ -104,7 +108,8 @@ class Exchange:
             since the request line inside the tunnel is encrypted.
         at: ``time.monotonic()`` when the proxy read the request line.
         outcome: What the proxy did — ``"forwarded"``, ``"rejected"``,
-            ``"blackholed"`` or ``"not-found"``.
+            ``"blackholed"``, ``"not-found"`` or (SNOW-1583)
+            ``"unavailable"``.
 
     """
 
@@ -130,6 +135,11 @@ class NetworkRecorder:
     mode: str = "pass"
     requests: list[Exchange] = field(default_factory=list)
     not_found: set[str] = field(default_factory=set)
+    unavailable: set[str] = field(default_factory=set)
+    refused_hosts: set[str] = field(default_factory=set)
+    _tunnels: list[tuple[str, socket.socket, socket.socket]] = field(
+        default_factory=list, repr=False
+    )
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def record(self, exchange: Exchange) -> None:
@@ -174,6 +184,74 @@ class NetworkRecorder:
         """Return whether ``answer_not_found`` named this path."""
         with self._lock:
             return path in self.not_found
+
+    def answer_unavailable(self, path: str) -> None:
+        """Answer every plain-HTTP request for ``path`` with a 503 (SNOW-1583).
+
+        A temporary server error, which a retry can mend, until ``recover``.
+        Matched on the path alone, as ``answer_not_found`` is.
+
+        Args:
+            path: The URL path.
+
+        """
+        with self._lock:
+            self.unavailable.add(path)
+
+    def is_unavailable(self, path: str) -> bool:
+        """Return whether ``answer_unavailable`` named this path."""
+        with self._lock:
+            return path in self.unavailable
+
+    def refuse_host(self, host: str) -> None:
+        """Answer every new tunnel to ``host`` with a 503 (SNOW-1583).
+
+        The tile origins are TLS, which this proxy tunnels rather than
+        reads, so one host's requests are failed at the tunnel: a new
+        CONNECT is answered ``503 Service Unavailable``, and the tunnels
+        already open to it are cut, so the browser cannot carry on over a
+        connection it opened before. Until ``recover``.
+
+        Args:
+            host: The host name alone, such as ``vectortiles2.geo.admin.ch``.
+
+        """
+        with self._lock:
+            self.refused_hosts.add(host)
+            cut = [tunnel for tunnel in self._tunnels if tunnel[0] == host]
+        for _host, left, right in cut:
+            for sock in (left, right):
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass  # Already closed by its peer.
+
+    def is_refused(self, host: str) -> bool:
+        """Return whether ``refuse_host`` named this host."""
+        with self._lock:
+            return host in self.refused_hosts
+
+    def recover(self) -> None:
+        """Lift every 503 ``answer_unavailable`` and ``refuse_host`` set.
+
+        A 404 stays: an item the server says does not exist does not come
+        back by itself.
+        """
+        with self._lock:
+            self.unavailable.clear()
+            self.refused_hosts.clear()
+
+    def open_tunnel(self, host: str, left: socket.socket, right: socket.socket) -> None:
+        """Note a tunnel to ``host``, so ``refuse_host`` can cut it."""
+        with self._lock:
+            self._tunnels.append((host, left, right))
+
+    def close_tunnel(self, left: socket.socket) -> None:
+        """Forget the tunnel whose client end is ``left``."""
+        with self._lock:
+            self._tunnels = [
+                tunnel for tunnel in self._tunnels if tunnel[1] is not left
+            ]
 
     def mark(self) -> int:
         """Return the current length of the log, as a watermark.
@@ -282,11 +360,16 @@ class _ConnectionHandler:
 
         """
         mode = self._recorder.current_mode()
+        host, _, port_text = authority.rpartition(":")
         outcome = {
             "pass": "forwarded",
             "reject": "rejected",
             "blackhole": "blackholed",
         }[mode]
+        # SNOW-1583: a host ``refuse_host`` named, while the network is
+        # healthy.
+        if mode == "pass" and self._recorder.is_refused(host):
+            outcome = "unavailable"
         self._recorder.record(
             Exchange(
                 method="CONNECT",
@@ -302,8 +385,13 @@ class _ConnectionHandler:
         if mode == "blackhole":
             self._hang()
             return
+        if outcome == "unavailable":
+            self._client.sendall(
+                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n"
+                b"Connection: close\r\n\r\n"
+            )
+            return
 
-        host, _, port_text = authority.rpartition(":")
         try:
             upstream = socket.create_connection(
                 (host, int(port_text)), timeout=_UPSTREAM_TIMEOUT_S
@@ -311,8 +399,14 @@ class _ConnectionHandler:
         except OSError:
             self._client.sendall(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
             return
+        # Noted before the browser hears it is open, so a ``refuse_host``
+        # from then on cuts it.
+        self._recorder.open_tunnel(host, self._client, upstream)
         self._client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-        self._relay(self._client, upstream)
+        try:
+            self._relay(self._client, upstream)
+        finally:
+            self._recorder.close_tunnel(self._client)
 
     # -- Plain HTTP ----------------------------------------------------------
 
@@ -397,11 +491,14 @@ class _ConnectionHandler:
         Returns:
             ``"forwarded"``, ``"rejected"``, ``"blackholed"``, or
             ``"not-found"`` for a path ``answer_not_found`` named while the
-            network is healthy (SNOW-1582).
+            network is healthy (SNOW-1582), ``"unavailable"`` for one
+            ``answer_unavailable`` named (SNOW-1583).
 
         """
         if mode == "pass" and self._recorder.is_not_found(path):
             return "not-found"
+        if mode == "pass" and self._recorder.is_unavailable(path):
+            return "unavailable"
         return {"pass": "forwarded", "reject": "rejected", "blackhole": "blackholed"}[
             mode
         ]
@@ -410,14 +507,20 @@ class _ConnectionHandler:
         """Answer a plain-HTTP request the proxy does not forward.
 
         Args:
-            outcome: ``"rejected"`` (reset), ``"blackholed"`` (hang) or
-                ``"not-found"`` (a 404 of the proxy's own, SNOW-1582).
+            outcome: ``"rejected"`` (reset), ``"blackholed"`` (hang),
+                ``"not-found"`` (a 404 of the proxy's own, SNOW-1582) or
+                ``"unavailable"`` (a 503, SNOW-1583).
 
         """
         if outcome == "rejected":
             self._reset()
         elif outcome == "blackholed":
             self._hang()
+        elif outcome == "unavailable":
+            self._client.sendall(
+                b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n"
+                b"Connection: close\r\n\r\n"
+            )
         else:
             self._client.sendall(
                 b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n"
