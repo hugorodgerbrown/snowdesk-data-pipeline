@@ -1175,6 +1175,20 @@ describe('what a sync tells the connection panel (SNOW-1415)', () => {
     expect(record.verified).toMatchObject({ map: 'no', reason: 'tiles' });
   });
 
+  // SNOW-1583: a sync mends a red area's tiles, rather than leaving it
+  // to a re-download: the grid tiles the bucket lacks are fetched.
+  it('fetches the tiles a short grid lacks, and then reads the map whole', async () => {
+    await seedArea({ outcome: 'unusable', parts: { map: { ok: 3, failed: 1 } }, retryable: true });
+    tilesHeld.mockReturnValueOnce(false);
+    const result = await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const tiles = warmedUrls(0).filter((url) => url.startsWith('https://tiles.example.invalid/') && url.endsWith('.pbf'));
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(result.tiles).toBe('ok');
+    expect(result.outcome).toBe('complete');
+    expect((await storedArea()).parts.map.failed).toBe(0);
+  });
+
   it('leaves the map answer alone when the grid cannot be read', async () => {
     await seedArea({ verified: { map: 'no', reason: 'tiles', at: '2026-01-01T00:00:00.000Z' } });
     tilesHeld.mockReturnValue(null);
@@ -1609,6 +1623,78 @@ describe('the background sync (SNOW-1416)', () => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     expect(await waitFor(() => window.pwaWarmCache.mock.calls.length === 1)).toBe(true);
+  });
+});
+
+// SNOW-1583: an amber or red area a retry can mend fetches what it is
+// missing by itself — the whole sync, tiles included, under the same lock.
+describe('the background sync mends amber and red areas (SNOW-1583)', () => {
+  const RED = () => ({
+    contentAt: new Date().toISOString(),
+    outcome: 'unusable',
+    parts: { map: { ok: 3, failed: 1 } },
+    retryable: true,
+  });
+
+  beforeEach(() => {
+    window.pwaDb.rows.delete('autosync.attempts');
+    window.pwaConnectivity = { isOnline: () => true };
+  });
+
+  afterEach(() => {
+    delete window.pwaDownloadsManager;
+  });
+
+  it('runs syncArea for a retryable red area, under the lock, and turns it green', async () => {
+    holdDependencies([STYLE_URL, SPRITE_URL]);
+    await seedArea(RED());
+    const seen = [];
+    window.pwaDownloadsManager = {
+      refresh: vi.fn(),
+      progress: vi.fn((areaId, name) => {
+        seen.push([areaId, name, window.pwaBasemapDownloads.contentRun.current()]);
+      }),
+    };
+
+    const attempted = await window.pwaBasemapDownloads.backgroundSync();
+
+    expect(attempted).toEqual([AREA_ID]);
+    // The tile half ran: the missing TileJSON was fetched.
+    expect(warmedUrls(0)).toEqual([TILEJSON_URL]);
+    // Its stages reached the sheet, while the run held the lock.
+    expect(seen[0]).toEqual([AREA_ID, 'map', 'auto']);
+    expect(window.pwaBasemapDownloads.contentRun.current()).toBe('');
+    const record = (await window.pwaDb.get('meta:app', 'basemap.customAreas')).value[0];
+    expect(record.outcome).toBe('complete');
+    expect(record.retryable).toBe(false);
+  });
+
+  it('runs a retryable amber area too', async () => {
+    await seedArea({ ...RED(), outcome: 'usable', parts: { map: { ok: 4, failed: 0 }, tours: { ok: 0, failed: 1 } } });
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([AREA_ID]);
+  });
+
+  it('leaves an area alone that a retry cannot mend', async () => {
+    await seedArea({ ...RED(), retryable: false });
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
+    expect(window.pwaWarmCache).not.toHaveBeenCalled();
+  });
+
+  it('keeps the hourly back-off', async () => {
+    await seedArea(RED());
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async () => ({ ok: 0, failed: 1, bytes: 0, cancelled: false }));
+    try {
+      await window.pwaBasemapDownloads.backgroundSync();
+      window.pwaWarmCache.mockClear();
+
+      expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
+      expect(window.pwaWarmCache).not.toHaveBeenCalled();
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
   });
 });
 
