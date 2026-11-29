@@ -137,12 +137,17 @@ class TestTwoPages:
         assert re.search(r'data-legend-panel="all"\s+hidden', card)
 
     def test_each_page_leads_to_the_other(self) -> None:
-        """ "Show all" (SNOW-1586) goes on; the back button comes back."""
+        """The "Show all" button (SNOW-1586) goes on; the back button comes back."""
         content = _map()
         now = _panel(content, "now")
         assert 'data-legend-go="all"' in now
         more = now[now.index('data-legend-go="all"') :]
-        assert more[: more.index("</button>")].split(">", 1)[1].strip().startswith("Show all")
+        assert (
+            more[: more.index("</button>")]
+            .split(">", 1)[1]
+            .strip()
+            .startswith("Show all")
+        )
         assert "All keys & sources" not in now
         back = _panel(content, "all")
         assert 'data-legend-go="now"' in back

@@ -3541,7 +3541,9 @@ def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
     # The Today panel's sun is a panel, not a map surface: it stays.
     assert 'id="map-today-panel-toggle"' in content
     # SNOW-1586: the Conditions switch opens the row, before the day steps.
-    assert content.index('id="map-conditions-switch"') < content.index('id="map-day-prev"')
+    assert content.index('id="map-conditions-switch"') < content.index(
+        'id="map-day-prev"'
+    )
     # The Terrain button and its strings went with the two-segment toggle.
     assert 'id="map-mode-terrain"' not in content
     assert 'id="map-mode-strings-template"' not in content
@@ -4625,9 +4627,7 @@ def test_steep_terrain_wears_the_slope() -> None:
     (SNOW-1586 took the Terrain button and tab that also wore it).
     """
     content = _menu_as(flag=True)
-    row = _one(
-        r"(<button[^>]*data-terrain-filter-open.*?</button>)", content, "steep"
-    )
+    row = _one(r"(<button[^>]*data-terrain-filter-open.*?</button>)", content, "steep")
     assert _SLOPE_PATH in row
     assert _MOUNTAIN_PATH not in content
 
