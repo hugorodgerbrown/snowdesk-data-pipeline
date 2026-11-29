@@ -2,7 +2,7 @@
 name: environment-network-allowlist
 description: Canonical egress allowlist (bare + *. pairs) for Claude Code on the web — EGRESS_BLOCKED hosts, provider APIs, basemaps, scan sites
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-29
 ---
 
 # Environment network allow-list
@@ -378,6 +378,18 @@ because git traffic goes through the session's own git proxy.
 Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
+
+## Requested — 2026-11-29 (competitor-scan routine)
+
+Both failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
+not a site's own 403.
+
+- `topoalpin.app` — topo^alpin's own site, now a profiled competitor in
+  `competitors.md`; it hosts the method papers (SLABS Tour-Check, AutoATES,
+  the AI avalanche model). Add `topoalpin.app` and `*.topoalpin.app`.
+- `tetongravity.com` — Teton Gravity Research, ski news site carrying the
+  article on SLF's new 149-region bulletin. Add `tetongravity.com` and
+  `*.tetongravity.com`.
 
 ## Requested — 2026-11-22 (competitor-scan routine)
 
