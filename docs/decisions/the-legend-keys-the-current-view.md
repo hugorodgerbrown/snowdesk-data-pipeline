@@ -19,7 +19,7 @@ legend."
 
 - **Three tiers, by how much the reader wants.** The card opens on
   **On the map now**, one compact line per layer. Its second page,
-  **All keys & sources**, lists every key short, with an "On" dot on the
+  **All keys & sources** (reached by "Show all" since SNOW-1586), lists every key short, with an "On" dot on the
   layers switched on, and the full attribution. The **Map key** help topic
   (`#help-topic-map-key`, `help/_topic_map_key.html`) is the long form,
   linked from the second page. This follows the layers menu's own pattern,

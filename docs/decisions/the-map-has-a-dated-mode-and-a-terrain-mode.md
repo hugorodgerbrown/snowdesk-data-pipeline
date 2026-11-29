@@ -1,11 +1,19 @@
 ---
 name: the-map-has-a-dated-mode-and-a-terrain-mode
-description: Conditions / Terrain modes (ONLY_IN, SUPPRESSION.MAP_MODE) suppress, never rewrite; Today row; ?view=3d; mode colours; weekday date
+description: Conditions switch, terrain-first (SNOW-1586); ONLY_IN, SUPPRESSION.MAP_MODE suppress, never rewrite; Today row; ?view=3d
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-11-29
 ---
 
 # The map has a Dated mode and a Terrain mode
+
+**SNOW-1586 (29 Nov 2026) changed this record most of all.** The map is
+always the terrain, and Conditions is an overlay with one switch, on or
+off. Conditions on is the `dated` mode, off is `terrain`. Terrain has no
+layers of its own any more, and the toggle, the layers menu's tabs and the
+"find a tour switches to Terrain" rule are gone. See [Terrain-first,
+Conditions is an overlay](#terrain-first-conditions-is-an-overlay-snow-1586)
+at the end; the sections before it are the history it replaced.
 
 **SNOW-1421 (5 Nov 2026) changed this record.** The Dated mode is called
 "Conditions" on screen (`MODES.DATED`, `dated`, in code), and each mode now
@@ -333,3 +341,73 @@ close to the browser selected-element style."
   layers with it, the danger colours first.
 - **A "No avalanche bulletins today" chip and a grey wash over the regions**
   (option C). It helps only on an empty day; not taken up.
+
+## Terrain-first, Conditions is an overlay (SNOW-1586)
+
+Hugo, 29 Nov 2026, choosing option A of the terrain-first mockups (project
+files, `terrain-first-map/`): the map is always the terrain, and one
+"Conditions" switch lays the day on top of it. Two maps that each hid the
+other's layers meant danger and steep terrain were never on screen
+together, and a reader had to know which map a layer lived on.
+
+- **One switch, on or off.** `#map-conditions-switch` (`role="switch"`,
+  named "Conditions") opens the date row, before the day steps. It is the
+  shared switch track (`includes/_switch_track.html`). On, the date stepper
+  sits beside it and says the day; off, `map.css` hides the stepper, the
+  date control and the timeline under `<html data-map-mode="terrain">`,
+  and the switch shows the word "Conditions" beside its track. The
+  two-segment toggle (`#map-mode-terrain`), its strings template and the
+  capture-phase "tap the calendar to come back" handler are gone: with
+  Conditions off there is no date control to tap. On a phone
+  `map_calendar.js` moves the switch up with the date row's parts.
+- **Codes kept.** Conditions on is `MODES.DATED`, off is `MODES.TERRAIN`;
+  `snowdesk.map.mode`, `?mode=terrain` and `window.pwaMapMode` (`get`,
+  `set`, `isTerrain`, `toConditionsToday`) and `snowdesk:map-mode-changed`
+  are unchanged, so an old `?mode=terrain` link opens with Conditions off
+  and any other with it on. A first visit has it on.
+- **Terrain has nothing of its own.** `ONLY_IN.terrain` is an empty frozen
+  list, so Steep terrain, SAC's tours and summits and the wildlife rest
+  zones are never held and draw as their switches say either way, as do
+  the regions, the basemap, places, routes and downloads. The terrain
+  layers' `setSuppressed` hooks stay, and `map_mode.js` only ever releases
+  them.
+- **The observations are the day's.** `community_reports` joins
+  `ONLY_IN.dated` (it was shared under SNOW-1421), so switching Conditions
+  off hides them too. `pwaCommunityReportsOverlay` gained a
+  `setSuppressed` hook again, the weather's shape (`setOverlaySuppressed`),
+  and its install already asked `overlayDrawn`. The reader's own
+  observations stay under Saved.
+- **Problem terrain over Steep terrain.** With Conditions on the two can
+  be on screen at once. `bulletinTerrainShown()` no longer gives way to a
+  drawn Steep terrain behind the flag (`problemTerrainShown` in the core
+  drops the term), and the problem-terrain row reads what is drawn
+  without it. Problem terrain is the day's subset of steep terrain, so it
+  draws on top: `keepBulletinTerrainAboveFilter()` in `map.js` moves the
+  terrain filter's raster back under `bulletin-terrain-raster` whenever an
+  install (boot, a style reload, the repaint fallback) leaves them the
+  other way round. Off the flag SNOW-1377's precedence is unchanged.
+- **The layers menu opens on a Conditions group.** See
+  [the-layers-menu-is-on-off-then-options.md](the-layers-menu-is-on-off-then-options.md):
+  the tabs and the per-mode blocks are gone; the group's header row is the
+  same switch (`[data-map-conditions-switch]`), names the day
+  (`[data-map-conditions-day]`, copied from the date row on every
+  `snowdesk:date-changed`) and holds ticks for Avalanche bulletins, Problem
+  terrain, Weather and Observations. Off, the ticks dim and keep their
+  values.
+- **Finding a tour switches nothing.** `ski_tours.js`'s `toTerrain()` is
+  gone: "Find a route" and a summit pick show the tours on the map as it
+  is, since the tours draw with Conditions on.
+- **What did not change.** Suppression, never preference. With Conditions
+  off a region tap does nothing and the place sheet keeps its one Today
+  row (SNOW-1422); with it on a region tap opens its bulletin. The 3-D
+  view, the calendar, the Today panel and each layer's own drawing are as
+  they were. The staff 3-D probe (`map_3d_test.js`) no longer switches to
+  Terrain to draw Steep terrain and the tours.
+- **The map key.** It lists only what is drawn, so its danger and problem
+  terrain keys show only with Conditions on, and Steep terrain's beside
+  them. Its "All keys & sources" link reads "Show all".
+
+### Rejected (SNOW-1586)
+
+- **A chip per condition** (option B of the mockups) and **Conditions
+  shown on a selection** (option C). Hugo chose option A, one switch.
