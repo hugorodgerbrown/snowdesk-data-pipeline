@@ -213,3 +213,74 @@ describe('a first write that fails', () => {
     expect((await stored()).filter((row) => row.areaId === 'area-d')).toHaveLength(0);
   });
 });
+
+describe('a late base-layer stage', () => {
+  it('lands on the run it was held for, minutes after it ended, and on no other', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(new Date('2026-11-29T10:00:00.000Z'));
+    log.begin('area-b', 'region', { name: 'first' });
+    // Held before the area settles, as the runner holds it for its top-up.
+    const held = log.hold('area-b');
+    await log.stage('area-b', 'warm', { planned: 2, ok: 2 });
+    await log.end('area-b', 'ok');
+    // Still held: the run stays the area's, though it has ended.
+    expect(log.isActive('area-b')).toBe(false);
+
+    // Five minutes on, past any fixed timeout.
+    vi.advanceTimersByTime(5 * 60000);
+    vi.setSystemTime(new Date('2026-11-29T10:05:00.000Z'));
+    await held.stage('base-layer', {
+      planned: 3,
+      ok: 2,
+      failed: 1,
+      failures: [{ url: '/base/7/66/45.pbf', status: 404, why: 'other', detail: 'status' }],
+    });
+    held.release();
+
+    // A new run of the same area, begun after the release, is its own.
+    expect(log.begin('area-b', 'region', { name: 'second' })).toBe(true);
+    await log.stage('area-b', 'warm', { planned: 1, ok: 1 });
+    await log.end('area-b', 'ok');
+    await log.flush();
+    vi.useRealTimers();
+
+    const rows = (await stored()).filter((row) => row.areaId === 'area-b');
+    const first = rows.find((row) => row.name === 'first');
+    const second = rows.find((row) => row.name === 'second');
+    expect(first.stages.map((s) => s.stage)).toEqual(['warm', 'base-layer']);
+    expect(first.failures).toEqual([
+      { stage: 'base-layer', path: '/base/7/66/45.pbf', status: 404, kind: 'not-found', detail: 'status' },
+    ]);
+    expect(second.stages.map((s) => s.stage)).toEqual(['warm']);
+  });
+
+  it('keeps a held run from a new begin, and lets it go on release', async () => {
+    log.begin('area-r', 'region', { name: 'first' });
+    const held = log.hold('area-r');
+    await log.end('area-r', 'ok');
+    // The ended run is held: a new begin starts a fresh entry, and the
+    // held writes still go to the first.
+    expect(log.begin('area-r', 'region', { name: 'second' })).toBe(true);
+    await held.stage('base-layer', { planned: 1, ok: 1 });
+    held.release();
+    held.release();
+    await log.end('area-r', 'ok');
+    await log.flush();
+    const rows = (await stored()).filter((row) => row.areaId === 'area-r');
+    expect(rows.find((r) => r.name === 'first').stages.map((s) => s.stage)).toEqual(['base-layer']);
+    expect(rows.find((r) => r.name === 'second').stages).toEqual([]);
+    // Ended and released: the area has no run left to write to.
+    await log.stage('area-r', 'verify', { planned: 1, ok: 1 });
+    await log.flush();
+    const again = (await stored()).filter((row) => row.areaId === 'area-r');
+    expect(again.every((r) => r.stages.every((s) => s.stage !== 'verify'))).toBe(true);
+  });
+
+  it('an ended run with no hold leaves at once', async () => {
+    log.begin('area-n', 'region');
+    await log.end('area-n', 'ok');
+    expect(log.begin('area-n', 'region')).toBe(true);
+    await log.end('area-n', 'ok');
+    expect(log.hold('nobody')).toBeTruthy();
+  });
+});

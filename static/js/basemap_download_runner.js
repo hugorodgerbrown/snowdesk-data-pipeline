@@ -44,12 +44,34 @@
 
   // SNOW-1582: what a run tells its log when the deps bundle carries none
   // and the page has no `pwaDownloadRunLog` — nothing, safely.
+  const NO_HOLD = Object.freeze({
+    open: () => {},
+    stage: () => Promise.resolve(),
+    release: () => {},
+  });
+
   const NO_LOG = Object.freeze({
     open: () => {},
     stage: () => Promise.resolve(),
     exit: () => Promise.resolve(),
     end: () => Promise.resolve(),
+    hold: () => NO_HOLD,
   });
+
+  /**
+   * SNOW-1582: hold the area's run for the base layer's late stage, from a
+   * log that may predate `hold` (a test fake): such a log gets no
+   * base-layer stage rather than one written by area id, which could land
+   * on the area's NEXT run.
+   *
+   * @param {Object} log
+   * @param {string} areaId
+   * @returns {{open: function(string): void,
+   *   stage: function(string, Object=): Promise<void>, release: function(): void}}
+   */
+  function holdRun(log, areaId) {
+    return log && typeof log.hold === 'function' && areaId ? log.hold(areaId) : NO_HOLD;
+  }
 
   /**
    * SNOW-1582: the download's own log — `deps.runLog`, or the page's
@@ -603,6 +625,9 @@
     log.open(areaId, 'warm');
     const warming = deps.warmCache(urls, { pinned: true, areaId, onProgress, glyphPrefix });
     if (warming) {
+      // SNOW-1582: held before `settle` can end the run, so the base
+      // layer's stage, however late, lands on this run and no other.
+      const held = holdRun(log, areaId);
       warming
         .then(async (result) => {
           await warmStage(log, areaId, urls.length, result);
@@ -614,7 +639,7 @@
           settle(null);
           return null;
         })
-        .then((result) => topUpBaseLayer(deps, core, result, areaId));
+        .then((result) => topUpBaseLayer(deps, core, result, held));
     } else {
       // No active worker at all — nothing ran and nothing was cached.
       log.exit(areaId, 'warm', 'no-worker');
@@ -685,13 +710,15 @@
    *   older shell mid-rollout, or a test fake) simply does nothing here.
    * @param {Object} core ``pwaBasemapDownloadCore``.
    * @param {Object|null} result The area run's own report.
-   * @param {string} [areaId] SNOW-1582: the area run whose log takes the
-   *   `base-layer` stage. Its failures are logged and still never fail the
-   *   run.
+   * @param {{open: function(string): void,
+   *   stage: function(string, Object=): Promise<void>, release: function(): void}} [held]
+   *   SNOW-1582: the area run's hold (`holdRun`), which takes the
+   *   `base-layer` stage and is released here, whatever happens. Its
+   *   failures are logged and still never fail the run.
    * @returns {Promise<void>} Always resolves.
    */
-  async function topUpBaseLayer(deps, core, result, areaId) {
-    const log = runLogFor(deps);
+  async function topUpBaseLayer(deps, core, result, held) {
+    const log = held || NO_HOLD;
     try {
       if (!core || !core.downloadSucceeded(result)) return;
       if (typeof deps.baseLayer !== 'function') return;
@@ -710,7 +737,7 @@
       // SNOW-929 is where the two paths were made to agree; a third one
       // has to pass it too.
       const glyphPrefix = typeof deps.glyphPrefix === 'function' ? deps.glyphPrefix() : '';
-      log.open(areaId || '', 'base-layer');
+      log.open('base-layer');
       const warming = deps.warmCache(plan.urls, {
         pinned: true,
         areaId: plan.areaId,
@@ -718,8 +745,8 @@
       });
       if (!warming) return;
       const baseResult = await warming;
-      if (areaId && baseResult) {
-        await log.stage(areaId, 'base-layer', {
+      if (baseResult) {
+        await log.stage('base-layer', {
           planned: plan.urls.length,
           ok: Number(baseResult.ok) || 0,
           failed: Number(baseResult.failed) || 0,
@@ -733,6 +760,8 @@
     } catch (_err) {
       // Best-effort by design — see the docstring. The next download
       // retries whatever this attempt left missing.
+    } finally {
+      log.release();
     }
   }
 

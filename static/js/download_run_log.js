@@ -54,7 +54,7 @@
 
   /**
    * @typedef {{entry: any, chain: Promise<void>, owners: number, done: boolean,
-   *   addTried: boolean, heartbeat: any}} ActiveRun
+   *   addTried: boolean, heartbeat: any, holds: number}} ActiveRun
    */
 
   /** @type {Map<string, ActiveRun>} */
@@ -211,6 +211,7 @@
       done: false,
       addTried: false,
       heartbeat: null,
+      holds: 0,
     };
     active.set(key, run);
     save(run);
@@ -303,7 +304,7 @@
     if (!run || !c) return Promise.resolve();
     var detail = error ? String((error && error.message) || error) : '';
     c.exitEntry(run.entry, stage, reason, now(), detail);
-    return finish(run, true);
+    return finish(run);
   }
 
   /**
@@ -335,33 +336,88 @@
     var c = core();
     if (!run || !c) return Promise.resolve();
     if (run.entry.endedAt === null) c.endEntry(run.entry, outcome, now());
-    return finish(run, false);
+    return finish(run);
   }
 
   /**
    * Write a run's last state, send its event if it failed, and let it go.
    * A run can still gain a stage after this (the base layer tops up after
-   * the area settles); `stage` writes it while the entry is held.
+   * the area settles), through a `hold` taken before it ended; it stays
+   * active until that hold is released, and no longer.
    *
-   * @param {{entry: any, chain: Promise<void>, done: boolean}} run
-   * @param {boolean} exited
+   * @param {ActiveRun} run
    * @returns {Promise<void>}
    */
-  function finish(run, exited) {
+  function finish(run) {
     var entry = run.entry;
     stopHeartbeat(run);
     if (run.done) return save(run);
     run.done = true;
-    if (active.get(entry.areaId) === run) {
-      // Kept a moment longer for the base layer's late stage.
-      setTimeout(function () {
-        if (active.get(entry.areaId) === run && entry.endedAt !== null) {
-          active.delete(entry.areaId);
-        }
-      }, exited ? 0 : 60000);
-    }
+    // An ended run leaves the active set at once unless something holds it
+    // for a late stage (the base layer, `hold`); then the last release
+    // lets it go.
+    settle(run);
     if (entry.outcome === 'failed') report(entry);
     return save(run);
+  }
+
+  /**
+   * Drop an ended run from the active set once nothing holds it, so the
+   * area's next `begin` starts a fresh one.
+   *
+   * @param {ActiveRun} run
+   * @returns {void}
+   */
+  function settle(run) {
+    if (run.entry.endedAt === null || run.holds > 0) return;
+    if (active.get(run.entry.areaId) === run) active.delete(run.entry.areaId);
+  }
+
+  /** A hold on no run: every call does nothing. */
+  var NO_HOLD = Object.freeze({
+    open: function () {},
+    stage: function () {
+      return Promise.resolve();
+    },
+    release: function () {},
+  });
+
+  /**
+   * Hold the area's current run for a stage written after the run may have
+   * ended — the base layer tops up after the area settles, and can take
+   * minutes. The handle is bound to THIS run: its writes land on it however
+   * late they come, never on a later download of the same area, and the run
+   * stays active until the handle is released.
+   *
+   * @param {string} areaId
+   * @returns {{open: function(string): void,
+   *   stage: function(string, Object=): Promise<void>,
+   *   release: function(): void}} A no-op handle when there is no run.
+   */
+  function hold(areaId) {
+    var run = areaId ? active.get(String(areaId)) || null : null;
+    if (!run) return NO_HOLD;
+    var held = run;
+    held.holds += 1;
+    var released = false;
+    return Object.freeze({
+      open: function (/** @type {string} */ name) {
+        var c = core();
+        if (c && !released) c.openStage(held.entry, name, now());
+      },
+      stage: function (/** @type {string} */ name, /** @type {Object=} */ fields) {
+        var c = core();
+        if (!c || released) return Promise.resolve();
+        c.closeStage(held.entry, name, fields || {}, now());
+        return save(held);
+      },
+      release: function () {
+        if (released) return;
+        released = true;
+        held.holds -= 1;
+        settle(held);
+      },
+    });
   }
 
   /**
@@ -450,6 +506,7 @@
 
   window.pwaDownloadRunLog = Object.freeze({
     begin: begin,
+    hold: hold,
     leave: leave,
     open: open,
     stage: stage,

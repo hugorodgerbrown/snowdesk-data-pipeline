@@ -776,6 +776,56 @@ describe('base layer top-up', () => {
     expect(calls).not.toContain('paint:error');
   });
 
+  it("writes the base-layer stage through a hold taken before the run settles (SNOW-1582)", async () => {
+    // The top-up can land minutes after `finish` ended the run; written by
+    // area id it would be dropped, or land on the area's next download.
+    const order = [];
+    const held = {
+      open: vi.fn((stage) => order.push(`held.open:${stage}`)),
+      stage: vi.fn(async (stage) => order.push(`held.stage:${stage}`)),
+      release: vi.fn(() => order.push('held.release')),
+    };
+    const runLog = {
+      open: () => {},
+      stage: async (_areaId, stage) => order.push(`log.stage:${stage}`),
+      exit: async () => {},
+      end: async () => {},
+      hold: vi.fn((areaId) => {
+        order.push(`hold:${areaId}`);
+        return held;
+      }),
+    };
+    const d = withBaseLayer(['/base/1'], { runLog });
+    const o = options();
+    const finish = o.finish;
+    o.finish = vi.fn(async (...args) => {
+      order.push('finish');
+      return finish(...args);
+    });
+
+    await runAndSettle(d, o);
+    await vi.waitFor(() => expect(held.release).toHaveBeenCalledTimes(1));
+
+    expect(order.indexOf('hold:' + o.areaId)).toBeLessThan(order.indexOf('finish'));
+    expect(held.stage).toHaveBeenCalledWith('base-layer', expect.objectContaining({ planned: 1, ok: 1 }));
+    expect(order).not.toContain('log.stage:base-layer');
+    expect(order.indexOf('held.stage:base-layer')).toBeLessThan(order.indexOf('held.release'));
+  });
+
+  it('releases the hold when the top-up does nothing (SNOW-1582)', async () => {
+    const held = { open: vi.fn(), stage: vi.fn(async () => {}), release: vi.fn() };
+    const runLog = {
+      open: () => {},
+      stage: async () => {},
+      exit: async () => {},
+      end: async () => {},
+      hold: () => held,
+    };
+    await runAndSettle(withBaseLayer([], { runLog }), options());
+    await vi.waitFor(() => expect(held.release).toHaveBeenCalledTimes(1));
+    expect(held.stage).not.toHaveBeenCalled();
+  });
+
   it('runs unchanged against a deps bundle with no base-layer members', async () => {
     // An older shell mid-rollout, and every existing caller of `run`.
     const d = deps();

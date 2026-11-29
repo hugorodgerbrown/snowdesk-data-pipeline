@@ -2666,6 +2666,13 @@ log's Record is on. `static/js/download_run_log_core.js`
   `verify` and the custom-area `record`; `map_region_download.js` reports
   `loadBlob` failures and the region `record`. A Sync's inner repairs join
   the Sync's entry (`begin` returns false) rather than starting their own.
+- **The late base-layer stage.** The shared base layer tops up after the
+  area has settled and its run has ended, sometimes minutes later. The
+  runner takes `hold(areaId)` before the run settles and writes
+  `base-layer` through that handle, which is bound to that run; the run
+  stays active until the handle is released, and a new download of the
+  same area never receives the stage. An ended run with no hold leaves at
+  once.
 - **Kept**: five entries per area, the oldest trimmed in the same
   transaction as the write.
 - **Telemetry.** A failed run, and a stopped one found by `sweep()` on the
