@@ -796,9 +796,19 @@ _TODAY_CARD_ROW: dict[str, Any] = {
 
 TODAY_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "A followed place, with its bulletin",
+        "caption": "The only card: always open, no fold",
         "solo": True,
         "context": {"row": _TODAY_CARD_ROW},
+    },
+    {
+        "caption": "One of several: folded to its header (SNOW-1577)",
+        "solo": True,
+        "context": {"row": _TODAY_CARD_ROW, "card_count": 3},
+    },
+    {
+        "caption": "One of several, opened in place",
+        "solo": True,
+        "context": {"row": _TODAY_CARD_ROW, "card_count": 3, "is_open": True},
     },
     {
         "caption": "Still waiting for tomorrow's bulletin",

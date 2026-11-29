@@ -1024,6 +1024,91 @@ describe('fitting the content (SNOW-1099)', () => {
   });
 });
 
+describe('a fold inside the sheet (SNOW-1577)', () => {
+  /**
+   * A sheet at FULL whose one child is a scroller holding a <details>; the
+   * scroller's content is `content()` px tall, its box 100 px.
+   *
+   * @param {function(): number} content
+   */
+  function foldSheet(content) {
+    const { sheet, controller } = attachSheet('peek,half,full', 'full');
+    const scroller = childEndingAt(sheet, 100, 'data-panel-scroll');
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => content() });
+    Object.defineProperty(scroller, 'clientHeight', { get: () => 100 });
+    scroller.innerHTML = '<details><summary>Basel</summary><p>Wind slab</p></details>';
+    const details = /** @type {HTMLDetailsElement} */ (scroller.querySelector('details'));
+    fillsBox(details);
+    return { sheet, controller, scroller, details };
+  }
+
+  /**
+   * Pretend `el` fills the scroller's 100 px box; what runs past it is the
+   * scroller's scrollHeight.
+   *
+   * @param {Element} el
+   */
+  function fillsBox(el) {
+    el.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({ top: 368, bottom: 468, height: 100, left: 0, right: 0, width: 0 });
+  }
+
+  /** Let the observers and the queued re-fit run. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  it('grows when a card opens, and stays tall when it folds (Hugo, 29 Nov 2026)', async () => {
+    let content = 100;
+    const { sheet, controller, details } = foldSheet(() => content);
+    controller.open();
+    await settle();
+    expect(sheet.style.getPropertyValue('--sheet-full-height')).toBe('116px');
+
+    content = 260;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await settle();
+    expect(sheet.style.getPropertyValue('--sheet-full-height')).toBe('276px');
+
+    content = 100;
+    details.open = false;
+    details.dispatchEvent(new Event('toggle'));
+    await settle();
+    expect(sheet.style.getPropertyValue('--sheet-full-height')).toBe('276px');
+  });
+
+  it('fits the content afresh on the next open', async () => {
+    const { sheet, controller, details } = foldSheet(() => 260);
+    controller.open();
+    details.dispatchEvent(new Event('toggle'));
+    await settle();
+    // Closing empties the sheet; the next open fills it again, folded.
+    controller.close();
+    const again = childEndingAt(sheet, 100, 'data-panel-scroll');
+    Object.defineProperty(again, 'scrollHeight', { get: () => 100 });
+    Object.defineProperty(again, 'clientHeight', { get: () => 100 });
+    again.innerHTML = '<details><summary>Basel</summary></details>';
+    fillsBox(/** @type {Element} */ (again.firstElementChild));
+    controller.open();
+    await settle();
+    expect(sheet.style.getPropertyValue('--sheet-full-height')).toBe('116px');
+  });
+
+  it('fits new content afresh, shorter included', async () => {
+    let content = 260;
+    const { sheet, controller, scroller, details } = foldSheet(() => content);
+    controller.open();
+    details.dispatchEvent(new Event('toggle'));
+    await settle();
+    expect(sheet.style.getPropertyValue('--sheet-full-height')).toBe('276px');
+    // Another day's cards replace these.
+    content = 100;
+    scroller.innerHTML = '<p>Another day</p>';
+    fillsBox(/** @type {Element} */ (scroller.firstElementChild));
+    await settle();
+    expect(sheet.style.getPropertyValue('--sheet-full-height')).toBe('116px');
+  });
+});
+
 describe('handing the height over to the next panel (Hugo, 25 Oct 2026)', () => {
   /**
    * Two sheets that open at PEEK, each with a handle that steps it up.

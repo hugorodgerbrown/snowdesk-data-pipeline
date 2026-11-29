@@ -90,7 +90,9 @@
  *     the ground the reader is looking at;
  *   - puts the handle back as the first child whenever a content swap
  *     removed it, and re-fits the resting detent after one, or after any
- *     child changes height in place (a ResizeObserver; never mid-drag).
+ *     child changes height in place (a ResizeObserver; never mid-drag), or
+ *     after a <details> inside it opens or folds, which grows the sheet and
+ *     never shrinks it until new content or the next open (SNOW-1577);
  *
  * Two rules hold ACROSS sheets, because every detent sheet docks to the same
  * foot of the screen (2026-10-19): opening one closes any other that is open
@@ -733,6 +735,13 @@
     var suppressClick = false;
     // When a body drag ended: the click that follows it is swallowed.
     var bodyDragEndedAt = -Infinity;
+    // A FOLD NEVER SHRINKS THE SHEET (SNOW-1577; Hugo, 29 Nov 2026: "Show
+    // to content, then open a card and it resizes. Close the same card and
+    // it stays tall"). Once a <details> inside the sheet is opened or
+    // folded, re-fits may grow the sheet and never shrink it, so it does
+    // not hop up and down under the reader's finger. A content swap, a
+    // close or the next open fits the content afresh.
+    var holdGrowth = false;
     // A card sheet is not one of the detent sheets docked at the foot: it
     // neither closes them nor is closed by them here (pwaMapOverlays does).
     if (!card) boundSheets.push({ el: el, close: opts.onClose });
@@ -955,6 +964,8 @@
       // between two values every frame (an empty Saved list did).
       var held = parseFloat(el.style.getPropertyValue(prop));
       if (Number.isFinite(held) && Math.abs(held - measured[name]) <= 1) return;
+      // After a fold, a shorter fit keeps the height the sheet stands at.
+      if (holdGrowth && name !== 'peek' && Number.isFinite(held) && measured[name] < held) return;
       el.style.setProperty(prop, value);
     }
 
@@ -971,6 +982,7 @@
       // arriving later can still bring it down (the observer below) when
       // it does not allow that height.
       var carried = takeHandOff(card);
+      holdGrowth = false;
       // Re-read at every open: a sheet that serves two kinds of content
       // can ask for a different first detent per kind (the place sheet
       // opens a resort at HALF, a saved pin at PEEK; Hugo, 27 Oct 2026).
@@ -1084,6 +1096,7 @@
       el.style.removeProperty('--sheet-drag-height');
       el.style.removeProperty('--sheet-half-height');
       el.style.removeProperty('--sheet-full-height');
+      holdGrowth = false;
       markSheet(el, null, card);
       setLift(el, 0);
     }
@@ -1167,6 +1180,8 @@
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i += 1) {
           if (records[i].target !== el) {
+            // New content (Today's cards for another day) fits afresh.
+            holdGrowth = false;
             releaseCardWhenLanded();
             queueRefit();
             return;
@@ -1174,6 +1189,17 @@
         }
       }).observe(el, { childList: true, subtree: true, characterData: true });
     }
+
+    // A <details> opened or folded in place (a Today card, SNOW-1577)
+    // changes no child list and, inside a nested scroller, no child's box,
+    // so neither observer above sees it. `toggle` does not bubble: listen
+    // in the capture phase. The re-fit grows the sheet and never shrinks it
+    // (holdGrowth, above).
+    el.addEventListener('toggle', function (event) {
+      if (!(event.target instanceof Element) || event.target.tagName !== 'DETAILS') return;
+      holdGrowth = true;
+      queueRefit();
+    }, true);
 
     /**
      * Route a pointer's later events to `node`, where the browser allows it.

@@ -2,7 +2,7 @@
 name: one-sheet-design-on-a-phone
 description: One phone card for every map sheet — shared peek, fitted half, full under the date row, × closes; one object-sheet header; opens at half
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-29
 ---
 
 # One sheet design on a phone
@@ -183,3 +183,9 @@ row, so the day stays readable above the list. A task fits its content so the ma
   it sets no height of its own (`tests/public/test_app_tabbar.py` fails one
   that does). One that is not a thing tapped on the map also passes
   `card=True` and marks its forms `data-sheet-fit`.
+- A fold never shrinks a sheet (Hugo, 29 Nov 2026, SNOW-1577). When a
+  `<details>` inside a sheet opens, the sheet re-fits and grows; when it
+  folds again, the sheet keeps its height, so it does not hop up and down
+  under the reader. New content, a close or the next open fits the content
+  afresh (`holdGrowth` in `static/js/map_sheet.js`). Today's folding cards
+  are the first to use it.
