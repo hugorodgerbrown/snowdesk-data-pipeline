@@ -2639,8 +2639,14 @@ log's Record is on. `static/js/download_run_log_core.js`
 
 - **An entry** is `{areaId, kind, name, startedAt, endedAt, outcome,
   stages, failures}`. `kind` is `region`, `custom`, `sync` or `complete`
-  (a Retry). `outcome` is `running`, `ok`, `failed` or `cancelled`; a
-  `running` entry from before this page loaded reads as `stopped`.
+  (a Retry). `outcome` is `running`, `ok`, `failed` or `cancelled`.
+- **Stopped, by heartbeat.** The writing page stamps `updatedAt` on every
+  write and every 15 s while the run is in progress (`HEARTBEAT_MS`). A
+  `running` entry whose heartbeat has been quiet for two minutes
+  (`STALE_AFTER_MS`, `isStale`) reads as `stopped`; one another tab or
+  Split View window is still writing reads as running, and `sweep()`
+  leaves it alone. Two minutes, not one, because a hidden tab's timers
+  are throttled to about once a minute.
 - **Stages**, in order: `plan`, `documents`, `content-plan`, `warm`,
   `base-layer`, `verify`, `record`. Each holds its start and end, planned,
   ok and failed counts, a `reason` when it ended the run early

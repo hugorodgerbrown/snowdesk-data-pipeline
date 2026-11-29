@@ -31,9 +31,17 @@
  * ## Failed and stopped runs reach Sentry
  *
  * A run that ends failed sends one critical `pwa.download.failed` event
- * (`window.pwaTelemetry`). One still `running` when a later page load
- * reads it was stopped by the device; the first page to find it marks it
- * `stopped` and sends the same event once.
+ * (`window.pwaTelemetry`).
+ *
+ * ## Stopped runs, and the heartbeat
+ *
+ * The page writing a run stamps `updatedAt` on every write and, while the
+ * run is in progress, every `HEARTBEAT_MS` (15 s). A reader calls a
+ * `running` entry `stopped` only once that heartbeat has been quiet for
+ * `STALE_AFTER_MS` (two minutes; `readEntry` in the core): the page closed
+ * or the device suspended it. A run another tab is still writing has a
+ * fresh heartbeat and reads as running. The first page to find a stale one
+ * marks it `stopped` and sends the same event once (`sweep`).
  *
  * Published as `window.pwaDownloadRunLog`. Needs db.js's `window.pwaDb`
  * at call time, never at parse time.
@@ -44,11 +52,12 @@
 
   var STORE = 'log:download_runs';
 
-  // What a running entry is compared with: one that began before this page
-  // loaded cannot be this page's.
-  var PAGE_LOADED_AT = new Date().toISOString();
+  /**
+   * @typedef {{entry: any, chain: Promise<void>, owners: number, done: boolean,
+   *   addTried: boolean, heartbeat: any}} ActiveRun
+   */
 
-  /** @type {Map<string, {entry: any, chain: Promise<void>, owners: number, done: boolean}>} */
+  /** @type {Map<string, ActiveRun>} */
   var active = new Map();
   /** @type {string|null} */
   var lastAreaId = null;
@@ -65,10 +74,17 @@
    * Write one entry: add it (and trim its area to the newest five) on its
    * first write, put it on every later one. Never throws.
    *
+   * An entry with no id is added only once: if that `add` failed (`run`
+   * says it was tried), a later write skips rather than adding a second
+   * row for the same run.
+   *
    * @param {Object} entry Mutated: gains `id` on its first write.
+   * @param {{addTried: boolean}} [run] The active run, when it is one.
    * @returns {Promise<void>}
    */
-  async function putEntry(entry) {
+  async function putEntry(entry, run) {
+    if (entry.id === undefined && run && run.addTried) return;
+    if (run) run.addTried = true;
     var db = window.pwaDb;
     var c = core();
     if (!db || typeof db.open !== 'function' || !c) return;
@@ -121,9 +137,39 @@
    */
   function save(run) {
     run.chain = run.chain.then(function () {
-      return putEntry(run.entry);
+      // The heartbeat: every write says this page is still writing it.
+      run.entry.updatedAt = now();
+      return putEntry(run.entry, run);
     });
     return run.chain;
+  }
+
+  /**
+   * Keep a run's heartbeat while it is in progress, so another page reads
+   * it as running rather than stopped.
+   *
+   * @param {ActiveRun} run
+   * @returns {void}
+   */
+  function startHeartbeat(run) {
+    var c = core();
+    if (!c || run.heartbeat) return;
+    run.heartbeat = setInterval(function () {
+      if (run.entry.endedAt !== null) {
+        stopHeartbeat(run);
+        return;
+      }
+      save(run);
+    }, c.HEARTBEAT_MS);
+  }
+
+  /**
+   * @param {ActiveRun} run
+   * @returns {void}
+   */
+  function stopHeartbeat(run) {
+    if (run.heartbeat) clearInterval(run.heartbeat);
+    run.heartbeat = null;
   }
 
   /**
@@ -163,9 +209,12 @@
       chain: Promise.resolve(),
       owners: 1,
       done: false,
+      addTried: false,
+      heartbeat: null,
     };
     active.set(key, run);
     save(run);
+    startHeartbeat(run);
     return true;
   }
 
@@ -300,6 +349,7 @@
    */
   function finish(run, exited) {
     var entry = run.entry;
+    stopHeartbeat(run);
     if (run.done) return save(run);
     run.done = true;
     if (active.get(entry.areaId) === run) {
@@ -370,7 +420,7 @@
       });
       return /** @type {Array<Object>} */ (rows)
         .map(function (entry) {
-          return c.readEntry(entry, PAGE_LOADED_AT);
+          return c.readEntry(entry, now());
         })
         .sort(function (a, b) {
           return (Number(b.id) || 0) - (Number(a.id) || 0);
@@ -381,8 +431,8 @@
   }
 
   /**
-   * Mark every run a closed page left running as `stopped`, and report
-   * each once.
+   * Mark every run whose heartbeat has gone quiet as `stopped`, and report
+   * each once. A run another tab is still writing is left alone.
    *
    * @returns {Promise<number>} How many were marked.
    */
@@ -399,7 +449,6 @@
   }
 
   window.pwaDownloadRunLog = Object.freeze({
-    PAGE_LOADED_AT: PAGE_LOADED_AT,
     begin: begin,
     leave: leave,
     open: open,
@@ -436,7 +485,8 @@
     },
   });
 
-  // A closed page's runs are marked once this page has its database.
+  // Runs whose heartbeat went quiet are marked once this page has its
+  // database.
   if (typeof document !== 'undefined') {
     var start = function () {
       setTimeout(function () {

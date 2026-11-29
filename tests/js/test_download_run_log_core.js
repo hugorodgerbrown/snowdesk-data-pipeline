@@ -108,17 +108,35 @@ describe('five runs kept per area', () => {
 });
 
 describe('readEntry', () => {
-  it('reads a running entry from before this page as stopped', () => {
-    const entry = core.newEntry('a', 'region', T0);
-    expect(core.readEntry(entry, T2).outcome).toBe('stopped');
+  const START = '2026-11-29T10:00:00.000Z';
+  const later = (ms) => new Date(Date.parse(START) + ms).toISOString();
+
+  it('reads a running entry whose heartbeat has gone quiet as stopped', () => {
+    const entry = { ...core.newEntry('a', 'region', START), updatedAt: START };
+    expect(core.readEntry(entry, later(core.STALE_AFTER_MS + 1)).outcome).toBe('stopped');
     expect(entry.outcome).toBe('running');
   });
 
-  it('leaves this page’s running entry and every ended one alone', () => {
-    const running = core.newEntry('a', 'region', T2);
-    expect(core.readEntry(running, T1).outcome).toBe('running');
+  it('reads one with a fresh heartbeat from another page as running', () => {
+    // Begun long before this page loaded, but its writer stamped it just now.
+    const entry = { ...core.newEntry('a', 'region', START), updatedAt: later(10 * 60000) };
+    expect(core.readEntry(entry, later(10 * 60000 + 30000)).outcome).toBe('running');
+  });
+
+  it('falls back to startedAt for an entry with no heartbeat', () => {
+    const entry = core.newEntry('a', 'region', START);
+    expect(core.readEntry(entry, later(5000)).outcome).toBe('running');
+    expect(core.readEntry(entry, later(core.STALE_AFTER_MS + 1)).outcome).toBe('stopped');
+  });
+
+  it('leaves every ended entry alone', () => {
     const ended = core.endEntry(core.newEntry('a', 'region', T0), 'ok', T1);
-    expect(core.readEntry(ended, T2).outcome).toBe('ok');
+    expect(core.readEntry(ended, later(60 * 60000)).outcome).toBe('ok');
+  });
+
+  it('beats well inside the stale threshold', () => {
+    expect(core.HEARTBEAT_MS * 4).toBeLessThanOrEqual(core.STALE_AFTER_MS);
+    expect(core.isStale({ startedAt: 'nonsense' }, START)).toBe(false);
   });
 });
 
@@ -203,8 +221,28 @@ describe('telemetryProperties', () => {
     expect(props.failures[0]).toEqual({ path: '/t/0.pbf', status: 404, kind: 'not-found' });
   });
 
+  it('sends only what the server accepts: a slug reason and short paths', () => {
+    // apps/analytics/schema.py refuses anything else, and a refused batch
+    // is dropped whole.
+    const entry = core.newEntry('a', 'region', T0);
+    core.closeStage(
+      entry,
+      'warm',
+      { reason: 'Blob Failed: region-basemap-tiles 500', failures: [{ url: '/t/' + 'x'.repeat(400) + '.pbf?k=1', status: 404 }] },
+      T1,
+    );
+    core.endEntry(entry, 'failed', T1);
+    const props = core.telemetryProperties(entry);
+    expect(props.reason).toBe('blob-failed');
+    expect(props.reason).toMatch(/^[a-z0-9-]{0,40}$/);
+    expect(props.failures[0].path).toHaveLength(300);
+    expect(props.failures[0].path.startsWith('/t/')).toBe(true);
+    expect(props.failures[0].path).not.toMatch(/[?#]/);
+  });
+
   it('names a stopped run’s kind as stopped', () => {
-    const entry = core.readEntry(core.newEntry('a', 'region', T0), T2);
+    const late = new Date(Date.parse(T0) + core.STALE_AFTER_MS + 1).toISOString();
+    const entry = core.readEntry(core.newEntry('a', 'region', T0), late);
     expect(core.telemetryProperties(entry)).toMatchObject({ outcome: 'stopped', kind: 'stopped' });
   });
 });

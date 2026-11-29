@@ -136,18 +136,23 @@ describe('telemetry', () => {
   });
 });
 
+function runningEntry(areaId, updatedAt) {
+  return {
+    areaId,
+    kind: 'region',
+    name: '',
+    startedAt: '2000-01-01T00:00:00.000Z',
+    updatedAt,
+    endedAt: null,
+    outcome: 'running',
+    stages: [{ stage: 'warm', startedAt: '2000-01-01T00:00:00.000Z', endedAt: null, planned: 9, ok: 3, failed: 0, reason: null, failures: [] }],
+    failures: [],
+  };
+}
+
 describe('a closed page’s run', () => {
-  it('reads as stopped and is reported once', async () => {
-    await window.pwaDb.put(STORE, {
-      areaId: 'area-c',
-      kind: 'region',
-      name: '',
-      startedAt: '2000-01-01T00:00:00.000Z',
-      endedAt: null,
-      outcome: 'running',
-      stages: [{ stage: 'warm', startedAt: '2000-01-01T00:00:00.000Z', endedAt: null, planned: 9, ok: 3, failed: 0, reason: null, failures: [] }],
-      failures: [],
-    });
+  it('reads as stopped once its heartbeat is stale, and is reported once', async () => {
+    await window.pwaDb.put(STORE, runningEntry('area-c', '2000-01-01T00:00:00.000Z'));
     expect((await log.runs('area-c'))[0].outcome).toBe('stopped');
     expect(await log.sweep()).toBe(1);
     expect(await log.sweep()).toBe(0);
@@ -155,5 +160,56 @@ describe('a closed page’s run', () => {
     expect(emitted[0].props).toMatchObject({ outcome: 'stopped', kind: 'stopped', stage: 'warm' });
     const [row] = await stored();
     expect(row).toMatchObject({ outcome: 'stopped', reported: true });
+  });
+});
+
+describe('a run another tab is still writing', () => {
+  it('reads as running and is neither swept nor reported', async () => {
+    // Begun long ago, but its page stamped a heartbeat just now.
+    await window.pwaDb.put(STORE, runningEntry('area-o', new Date().toISOString()));
+    expect((await log.runs('area-o'))[0].outcome).toBe('running');
+    expect(await log.sweep()).toBe(0);
+    expect(emitted).toEqual([]);
+    const [row] = await stored();
+    expect(row.outcome).toBe('running');
+    expect(row.reported).toBeUndefined();
+  });
+});
+
+describe('the heartbeat', () => {
+  it('stamps updatedAt on every write and on a timer while running, then stops', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(new Date('2026-11-29T10:00:00.000Z'));
+    log.begin('area-h', 'region');
+    await log.flush();
+    expect((await window.pwaDb.getAll(STORE))[0].updatedAt).toBe('2026-11-29T10:00:00.000Z');
+    vi.advanceTimersByTime(window.pwaDownloadRunLogCore.HEARTBEAT_MS);
+    await log.flush();
+    expect((await window.pwaDb.getAll(STORE))[0].updatedAt).toBe('2026-11-29T10:00:15.000Z');
+    await log.end('area-h', 'ok');
+    const ended = (await window.pwaDb.getAll(STORE))[0].updatedAt;
+    vi.setSystemTime(new Date('2026-11-29T10:05:00.000Z'));
+    vi.advanceTimersByTime(window.pwaDownloadRunLogCore.HEARTBEAT_MS * 3);
+    await log.flush();
+    expect((await window.pwaDb.getAll(STORE))[0].updatedAt).toBe(ended);
+  });
+});
+
+describe('a first write that fails', () => {
+  it('does not add a second row for the same run', async () => {
+    // The add that would mint the id fails once (a full disk, say); a
+    // later write must not add the run again as a new row.
+    const add = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    try {
+      log.begin('area-d', 'region');
+      await log.flush();
+      await log.stage('area-d', 'plan', { planned: 1, ok: 1 });
+      await log.end('area-d', 'ok');
+    } finally {
+      add.mockRestore();
+    }
+    expect((await stored()).filter((row) => row.areaId === 'area-d')).toHaveLength(0);
   });
 });

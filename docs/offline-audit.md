@@ -892,8 +892,8 @@ stopped by the device". **Copy** puts that area's log on the clipboard.
   (`openHashed`).
 - **The reading.** `offline_audit.js` reads the store with
   `bounded('store:log:download_runs')` (`readDownloadRuns`), reading a
-  `running` entry from before this page as `stopped` through the core's
-  `readEntry`, or the same rule inline on `static/offline.html`, which does
+  `running` entry whose heartbeat has been quiet for two minutes as
+  `stopped` through the core's `readEntry`, or the same rule inline on `static/offline.html`, which does
   not load the run-log modules.
 
 ## Precaching

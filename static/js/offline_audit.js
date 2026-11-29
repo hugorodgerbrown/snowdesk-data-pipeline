@@ -1044,16 +1044,18 @@
     }
   }
 
-  // SNOW-1582: when this page loaded — a download log entry still running
-  // from before then was left so by a closed page (see readDownloadRuns).
-  var PAGE_LOADED_AT = new Date().toISOString();
+  // SNOW-1582: how long a running download's heartbeat may be quiet before
+  // it reads as stopped — download_run_log_core.js's `STALE_AFTER_MS`, for
+  // the page that does not load the core.
+  var RUN_STALE_AFTER_MS = 120000;
 
   /**
    * SNOW-1582: every entry of ``log:download_runs`` — each download's own
    * log — read straight from the store, as every other reading here is. A
-   * run still `running` that began before this page loaded reads as
-   * `stopped` (download_run_log_core.js's `readEntry`, where it is loaded;
-   * the same comparison inline on a page without it).
+   * run still `running` whose heartbeat has been quiet for two minutes
+   * reads as `stopped` (download_run_log_core.js's `readEntry`, where it is
+   * loaded; the same rule inline on a page without it). One another tab is
+   * still writing reads as running.
    *
    * @param {IDBDatabase} db
    * @returns {Promise<Array<Object>|null>} Null where the store is missing
@@ -1061,8 +1063,9 @@
    */
   function readDownloadRuns(db) {
     var name = 'log:download_runs';
-    var loadedAt = (self.pwaDownloadRunLog && self.pwaDownloadRunLog.PAGE_LOADED_AT) || PAGE_LOADED_AT;
     var runCore = self.pwaDownloadRunLogCore;
+    var nowIso = new Date().toISOString();
+    var nowMs = Date.parse(nowIso);
     return new Promise(function (resolve) {
       try {
         if (!db.objectStoreNames.contains(name)) {
@@ -1073,8 +1076,12 @@
         request.onsuccess = function () {
           resolve(
             (request.result || []).map(function (entry) {
-              if (runCore) return runCore.readEntry(entry, loadedAt);
-              return entry && entry.outcome === 'running' && String(entry.startedAt) < loadedAt
+              if (runCore) return runCore.readEntry(entry, nowIso);
+              // The core's rule, inline for static/offline.html, which does
+              // not load it: running, and its heartbeat quiet for two
+              // minutes (`STALE_AFTER_MS`).
+              var beat = entry ? Date.parse(String(entry.updatedAt || entry.startedAt || '')) : NaN;
+              return entry && entry.outcome === 'running' && nowMs - beat > RUN_STALE_AFTER_MS
                 ? Object.assign({}, entry, { outcome: 'stopped' })
                 : entry;
             }),

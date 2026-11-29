@@ -18,10 +18,11 @@
  *
  *   kind      'region' | 'custom' | 'sync' | 'complete'
  *   outcome   'running' | 'ok' | 'failed' | 'cancelled' — and, only as READ,
- *             'stopped': an entry still running when a later page load reads
- *             it was stopped by the device (the page was closed, the phone
- *             slept and the tab was discarded), since nothing else can leave
- *             one running.
+ *             'stopped': an entry still running whose heartbeat
+ *             (`updatedAt`) has been quiet for `STALE_AFTER_MS` — its page
+ *             closed, or the phone slept and the tab was discarded. A run
+ *             another tab is still writing keeps a fresh heartbeat and
+ *             reads as running (`readEntry`).
  *   stages    the stages reached, in order: plan, documents, content-plan,
  *             warm, base-layer, verify, record. Each is {stage, startedAt,
  *             endedAt, planned, ok, failed, reason, failures}.
@@ -50,6 +51,21 @@
 
   /** How many failures the telemetry event carries. */
   var TELEMETRY_FAILURES = 5;
+
+  /**
+   * How often a page stamps `updatedAt` on a run it is still writing.
+   * Every stage write stamps it too.
+   */
+  var HEARTBEAT_MS = 15000;
+
+  /**
+   * How long a running entry's heartbeat may be silent before a reader
+   * calls it stopped. Generous against the heartbeat: a hidden tab's timers
+   * are throttled to about once a minute, and another tab (or an iPad
+   * Split View window) still running its download must not read as
+   * stopped from this one.
+   */
+  var STALE_AFTER_MS = 120000;
 
   /** The stage names, in the order a run reaches them. */
   var STAGES = Object.freeze([
@@ -91,6 +107,7 @@
    * @property {string} name
    * @property {string} startedAt
    * @property {string|null} endedAt
+   * @property {string} [updatedAt] The writing page's last heartbeat.
    * @property {string} outcome
    * @property {RunStage[]} stages
    * @property {RunFailure[]} failures
@@ -339,17 +356,36 @@
   }
 
   /**
-   * An entry as a reader sees it: one still running that began before this
-   * page loaded reads as `stopped` — nothing but the device can have left
-   * it so.
+   * Whether a running entry's writer has gone quiet: its last heartbeat
+   * (`updatedAt`, or `startedAt` for an entry that never had one) is more
+   * than `STALE_AFTER_MS` before `nowIso`.
    *
    * @param {RunEntry} entry
-   * @param {string} pageLoadedAt ISO timestamp.
+   * @param {string} nowIso The reader's clock, as an ISO timestamp.
+   * @param {number} [staleAfterMs]
+   * @returns {boolean}
+   */
+  function isStale(entry, nowIso, staleAfterMs) {
+    var limit = Number.isFinite(staleAfterMs) ? Number(staleAfterMs) : STALE_AFTER_MS;
+    var beat = Date.parse(String(entry.updatedAt || entry.startedAt || ''));
+    var at = Date.parse(String(nowIso || ''));
+    if (!Number.isFinite(beat) || !Number.isFinite(at)) return false;
+    return at - beat > limit;
+  }
+
+  /**
+   * An entry as a reader sees it: one still `running` whose heartbeat has
+   * gone quiet reads as `stopped` — its page closed, or the device
+   * suspended it, mid-download. One whose heartbeat is fresh is being
+   * written now, by this page or another tab, and reads as running.
+   *
+   * @param {RunEntry} entry
+   * @param {string} nowIso The reader's clock, as an ISO timestamp.
    * @returns {RunEntry}
    */
-  function readEntry(entry, pageLoadedAt) {
+  function readEntry(entry, nowIso) {
     if (!entry || entry.outcome !== 'running') return entry;
-    if (!(String(entry.startedAt) < String(pageLoadedAt))) return entry;
+    if (!isStale(entry, nowIso)) return entry;
     return Object.assign({}, entry, { outcome: 'stopped' });
   }
 
@@ -398,6 +434,35 @@
   }
 
   /**
+   * A reason as the server accepts it: a lowercase slug of at most 40
+   * characters (`DOWNLOAD_REASON_RE` in apps/analytics/schema.py).
+   *
+   * @param {*} reason
+   * @returns {string}
+   */
+  function telemetryReason(reason) {
+    return String(reason || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .slice(0, 40);
+  }
+
+  /**
+   * A failed request's path as the server accepts it: starting with `/`,
+   * with no query or fragment, and at most 300 characters
+   * (`DOWNLOAD_PATH_MAX`). A batch the server refuses is dropped whole, so
+   * the event must never carry one it would refuse.
+   *
+   * @param {*} path
+   * @returns {string}
+   */
+  function telemetryPath(path) {
+    var clean = pathOf(path).replace(/[?#]/g, '');
+    if (clean.charAt(0) !== '/') clean = '/' + clean;
+    return clean.slice(0, 300);
+  }
+
+  /**
    * The telemetry event's properties for a failed or stopped run: the run
    * kind, the stage and reason it failed with, the counts, and up to five
    * failures as `{path, status, kind}` — paths only.
@@ -418,13 +483,13 @@
       run_kind: entry.kind,
       outcome: entry.outcome,
       stage: stage ? stage.stage : entry.stages.length ? entry.stages[entry.stages.length - 1].stage : '',
-      reason: stage && stage.reason ? String(stage.reason).split(':')[0] : entry.outcome,
+      reason: telemetryReason(stage && stage.reason ? String(stage.reason).split(':')[0] : entry.outcome),
       kind: first ? first.kind : entry.outcome === 'stopped' ? 'stopped' : '',
       planned: totals.planned,
       ok: totals.ok,
       failed: totals.failed,
       failures: entry.failures.slice(0, TELEMETRY_FAILURES).map(function (f) {
-        return { path: pathOf(f.path), status: f.status, kind: f.kind };
+        return { path: telemetryPath(f.path), status: f.status, kind: f.kind };
       }),
     };
   }
@@ -432,6 +497,9 @@
   self.pwaDownloadRunLogCore = Object.freeze({
     MAX_RUNS_PER_AREA: MAX_RUNS_PER_AREA,
     TELEMETRY_FAILURES: TELEMETRY_FAILURES,
+    HEARTBEAT_MS: HEARTBEAT_MS,
+    STALE_AFTER_MS: STALE_AFTER_MS,
+    isStale: isStale,
     STAGES: STAGES,
     pathOf: pathOf,
     whyOf: whyOf,
