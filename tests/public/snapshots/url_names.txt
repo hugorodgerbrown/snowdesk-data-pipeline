@@ -33,6 +33,7 @@ api:edit_location_create  api/edit/locations/create/  apps.map.editor.edit_locat
 api:edit_location_unlink  api/edit/locations/links/<uuid:link_uuid>/unlink/  apps.map.editor.edit_location_unlink
 api:edit_location_save  api/edit/locations/<short_id:short_id>/save/  apps.map.editor.edit_location_save
 api:edit_location_link  api/edit/locations/<short_id:short_id>/link/  apps.map.editor.edit_location_link
+public:verbier_flier  ^verbier/?$  django.views.generic.base.RedirectView
 public:home    apps.public.views.home
 public:map  map/  apps.map.views.map_page
 public:map_3d  map/3d/  apps.map.map_3d.map_3d_redirect
