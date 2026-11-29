@@ -520,17 +520,17 @@ class Trip(BaseModel):
         db_index=True,
         help_text=(
             "URL-safe random token used in the /trips/s/<token>/ short URL. "
-            "Null until the organiser shares the trip, and nulled again when "
-            "they revoke it."
+            "Null until the organiser shares the trip; sharing again "
+            "replaces it."
         ),
     )
     share_expires_at = models.DateTimeField(
         null=True,
         blank=True,
         help_text=(
-            "When the link stops working. Derived from the trip's own DATE "
-            "plus settings.TRIP_SHARE_MAX_AGE_DAYS, never from the mint "
-            "time — see share_is_live."
+            "When the link stops working: the end of the day after the "
+            "trip when shared before it, or 24 hours after a share made on "
+            "the day or later — see share_is_live."
         ),
     )
 

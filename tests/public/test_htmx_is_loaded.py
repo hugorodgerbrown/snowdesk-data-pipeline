@@ -95,7 +95,8 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
 
     route: Route = RouteFactory.create(user=organiser)
     # A week out rather than a fixed date: a share link's life is measured
-    # from the trip's own date, so a past one would mint a dead link.
+    # from the trip's own date (until the end of the day after it,
+    # SNOW-1584), so a fixed date would drift past it.
     trip = TripFactory.create(
         created_by=organiser, date=datetime.date.today() + datetime.timedelta(days=7)
     )
