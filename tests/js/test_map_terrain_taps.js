@@ -320,20 +320,41 @@ describe('a tap in Terrain', () => {
   it('gives no pointer and no double-click zoom over a region', () => {
     const canvas = mapStub.getCanvas();
     canvas.style.cursor = '';
+    hitFeatures = [regionHit];
     terrain = true;
-    for (const fn of mapStub.handlers['mouseenter:regions-fill']) fn();
+    hoverTheMap();
     expect(canvas.style.cursor).toBe('');
     const dbl = { preventDefault: vi.fn(), features: [regionHit] };
     for (const fn of mapStub.handlers['dblclick:regions-fill']) fn(dbl);
     expect(dbl.preventDefault).not.toHaveBeenCalled();
 
     terrain = false;
-    for (const fn of mapStub.handlers['mouseenter:regions-fill']) fn();
+    hoverTheMap();
     expect(canvas.style.cursor).toBe('pointer');
     for (const fn of mapStub.handlers['dblclick:regions-fill']) fn(dbl);
     expect(dbl.preventDefault).toHaveBeenCalled();
   });
 });
+
+/**
+ * Move the mouse over the map, and let the pointer's frame run now.
+ *
+ * SNOW-1585: the pointer asks the click's own resolver on mousemove, once
+ * per animation frame, rather than on a per-layer mouseenter.
+ */
+function hoverTheMap() {
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => {
+    fn(0);
+    return 0;
+  });
+  try {
+    for (const fn of mapStub.handlers.mousemove || []) {
+      fn({ point: { x: 10, y: 10 }, originalEvent: { target: document.body } });
+    }
+  } finally {
+    raf.mockRestore();
+  }
+}
 
 describe('a region chosen another way in Terrain', () => {
   it('goes to Conditions on today, then selects, from search', () => {

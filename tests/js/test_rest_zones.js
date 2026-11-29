@@ -294,6 +294,16 @@ describe('switched on', () => {
     },
   );
 
+  it('hit says whether a tap would open a zone, and opens nothing (SNOW-1585)', async () => {
+    const map = await boot({ on: true });
+    await settle();
+    map.hits = [ZONE];
+    expect(window.pwaRestZones.hit({ x: 5, y: 6 })).toBe(true);
+    expect(sheet.open).not.toHaveBeenCalled();
+    map.hits = [];
+    expect(window.pwaRestZones.hit({ x: 5, y: 6 })).toBe(false);
+  });
+
   it('takes no tap where there is no zone', async () => {
     const map = await boot({ on: true });
     map.hits = [];

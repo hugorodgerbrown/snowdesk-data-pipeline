@@ -295,6 +295,17 @@ describe('reopening (2026-10-19)', () => {
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
 
+  it('canReopen asks without opening (SNOW-1585)', async () => {
+    const sheet = await boot();
+    expect(window.pwaRegionSheet.canReopen()).toBe(false);
+    select('CH-4115', 'tap');
+    expect(window.pwaRegionSheet.canReopen()).toBe(false);
+    sheet.setAttribute('hidden', '');
+    expect(window.pwaRegionSheet.canReopen()).toBe(true);
+    // Still closed: asking opened nothing.
+    expect(sheet.hasAttribute('hidden')).toBe(true);
+  });
+
   it('reopens on a desktop too (SNOW-1173)', async () => {
     const sheet = await boot();
     vi.stubGlobal('matchMedia', () => ({ matches: true }));

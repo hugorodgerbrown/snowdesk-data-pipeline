@@ -37,6 +37,7 @@
  * has Zoom to route and, while a point is placed, Zoom to point.
  *
  * Publishes (frozen `window.pwaSkiTours`):
+ *   hit(point)          — whether a tap at a screen point would open a tour
  *   tap(point)          — handle a map tap at a screen point; true when taken
  *   find()              — "Find a route": the overlay on, and the hint
  *   openSummit(summit)  — a summit picked in search (SNOW-1294): the layer
@@ -753,24 +754,45 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * Handle a map tap at a screen point: open the tour nearest it.
+   * The tour a tap at a screen point would open, or null. Changes nothing,
+   * so the map's hover pointer can ask it on every frame (SNOW-1585).
    *
    * @param {{x: number, y: number}} point
-   * @returns {boolean} Whether the tap was on a tour.
+   * @returns {?string} The tour's uuid.
    */
-  function tap(point) {
+  function tourAt(point) {
     const map = getMap();
     if (!map || !shown() || core.loadMode(map.getZoom()) === 'none' || !map.getLayer(LINE)) {
-      return false;
+      return null;
     }
     const px = core.TAP_PX;
     const hits = map.queryRenderedFeatures(
       [[point.x - px, point.y - px], [point.x + px, point.y + px]],
       { layers: [LINE, LINE_DOWN] },
     );
-    const uuid = core.nearestTour(hits, point, function (/** @type {Array<number>} */ c) {
+    return core.nearestTour(hits, point, function (/** @type {Array<number>} */ c) {
       return map.project(/** @type {[number, number]} */ ([c[0], c[1]]));
-    });
+    }) || null;
+  }
+
+  /**
+   * Whether a tap at a screen point would open a tour.
+   *
+   * @param {{x: number, y: number}} point
+   * @returns {boolean}
+   */
+  function hit(point) {
+    return tourAt(point) !== null;
+  }
+
+  /**
+   * Handle a map tap at a screen point: open the tour nearest it.
+   *
+   * @param {{x: number, y: number}} point
+   * @returns {boolean} Whether the tap was on a tour.
+   */
+  function tap(point) {
+    const uuid = tourAt(point);
     if (!uuid) return false;
     openTour(uuid);
     return true;
@@ -875,6 +897,7 @@
   bindMap();
 
   window.pwaSkiTours = Object.freeze({
+    hit: hit,
     tap: tap,
     find: find,
     openSummit: openSummit,

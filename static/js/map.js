@@ -1837,8 +1837,8 @@
     ];
     // SNOW-656: the fill answers to the "Bulletins" row, not to "Micro
     // regions" — and it is hidden by OPACITY, not by visibility. This layer
-    // is the map's hit-test target (``queryRenderedFeatures`` on click, the
-    // hover cursor's mouseenter/mouseleave), and a layer at
+    // is the map's hit-test target (``queryRenderedFeatures`` on click and
+    // for the hover pointer), and a layer at
     // ``visibility: none`` returns nothing from that query, so switching
     // Bulletins off that way would leave visible borders that cannot be
     // tapped. ``regionsFillLayout`` derives both values from the two rows —
@@ -10896,10 +10896,10 @@
     // double-action. These markers therefore own their tap: a click on a marker
     // glyph activates the marker and never selects the region beneath it.
     //
-    // The hotspot is the glyph's own rendered hit-area — exactly the region
-    // MapLibre uses to switch the desktop cursor to a pointer (the per-layer
-    // mouseenter handlers below). markerUnderPoint() point-tests the same way,
-    // so the exclusion zone lines up precisely with the pointer affordance: no
+    // The hotspot is the glyph's own rendered hit-area. markerUnderPoint()
+    // point-tests it, and the desktop pointer asks the same function
+    // (resolveMapTap, SNOW-1585), so the exclusion zone lines up precisely
+    // with the pointer affordance: no
     // padding, and it honours each icon's anchor/offset (e.g. the flag glyph
     // anchored bottom-left) rather than a symmetric box around the cursor.
     //
@@ -12191,46 +12191,48 @@
       if (feature) zoomToFeatureBounds(feature);
     });
 
-    // SNOW-445: single map click dispatcher. MapLibre fires this generic
-    // (non-layer-scoped) click after any layer-scoped handlers, and — unlike
-    // layer-scoped handlers — it also fires for synthetic MAP.fire('click')
-    // calls, so it is the one reliable seam for both real taps and the e2e
-    // harness. Consolidating region/resort/marker/empty-area intent here (the
-    // per-layer click handlers were removed) means one place decides
-    // marker-vs-region, with no cross-handler ordering races.
+    // SNOW-314: clicks that originate on an overlaid UI control (the
+    // scrubber/timeline, legend, search/basemap cluster, intro card, help
+    // coachmark) are not map-area taps — they must never select or deselect
+    // a region. Without this guard a scrub-tap would read as an empty-map
+    // click and drop the selection. SNOW-457 added #map-help-overlay — the
+    // coachmark tooltip's Back/Next/Skip buttons sit over the map, same
+    // reasoning as the other overlays.
     //
-    // Priority: overlay controls > markers (exclusion zone) > resort pin >
-    // wildlife rest zone (SNOW-1384) > region fill > empty-area deselect.
-    map.on('click', (e) => {
-      // SNOW-1256: while a route is being drawn, a tap on the map is a
-      // waypoint and nothing else — route_draw.js owns it. Without this a
-      // click would also open the region under it.
-      if (window.pwaRouteDraw && window.pwaRouteDraw.isActive()) return;
-      // SNOW-314: clicks that originate on an overlaid UI control (the
-      // scrubber/timeline, legend, search/basemap cluster, intro card, help
-      // coachmark) are not map-area taps — they must never select or deselect
-      // a region. Without this guard a scrub-tap would read as an empty-map
-      // click and drop the selection.
-      const tgt = e.originalEvent && e.originalEvent.target;
-      if (
+    // SNOW-1585: it reads the DOM event, not the point, so it sits beside
+    // resolveMapTap rather than inside it; the click and the hover pointer
+    // both ask it first.
+    const isOverlayControlEvent = (originalEvent) => {
+      const tgt = originalEvent && originalEvent.target;
+      return !!(
         tgt && tgt.closest &&
-        // SNOW-457: #map-help-overlay — the coachmark tooltip's Back/Next/Skip
-        // buttons sit over the map, same reasoning as the other overlays.
         tgt.closest('.season-scrubber, #map-utility-cluster, #map-controls-br, #map-legend, #map-tour-offer, #map-help-overlay')
-      ) {
-        return;
-      }
+      );
+    };
 
+    // SNOW-445: one place decides what a tap on the map means — region,
+    // resort, marker or empty area — with no cross-handler ordering races.
+    // SNOW-1585 split that decision out of the click handler so the hover
+    // pointer can ask the same question: resolveMapTap(point) says what a
+    // tap at `point` would do and changes nothing; the click handler below
+    // acts on the answer. `target` is true when the tap would open or
+    // select something, which is exactly where the pointer shows. A new
+    // tap target joins here and gets the pointer with it.
+    //
+    // Priority: markers (exclusion zone) > weather symbol > ski tour >
+    // open route (closes) > wildlife rest zone (SNOW-1384) > resort pin >
+    // region fill > empty-area deselect.
+    //
+    // Kinds: 'marker', 'weather', 'tour', 'close-route', 'rest-zone',
+    // 'deselect', 'none', 'reopen', 'resort', 'close-surfaces', 'region'.
+    const resolveMapTap = (point) => {
       // SNOW-445: a tap on a marker glyph owns the tap outright — activate it
       // and never fall through to region select/deselect. This is what stops a
       // favourite/observation tap from also selecting (and popping the tooltip
       // of) the region underneath it. Markers stay tappable during timelapse
       // playback, matching the pre-consolidation behaviour.
-      const marker = markerUnderPoint(e.point);
-      if (marker) {
-        activateMarker(marker, e.point);
-        return;
-      }
+      const marker = markerUnderPoint(point);
+      if (marker) return { kind: 'marker', target: true, marker };
 
       // SNOW-761: a weather symbol owns its tap the same way a marker does,
       // and is checked in the same place — before the region fill, so a
@@ -12253,11 +12255,11 @@
       // smaller target of the two.
       let resortFromWeather = null;
       if (map.getLayer('weather-point')) {
-        const weatherHit = map.queryRenderedFeatures(e.point, {
+        const weatherHit = map.queryRenderedFeatures(point, {
           layers: ['weather-point'],
         })[0];
         const resortUnder = weatherHit && map.getLayer('resorts-pin')
-          ? map.queryRenderedFeatures(e.point, { layers: ['resorts-pin'] })[0]
+          ? map.queryRenderedFeatures(point, { layers: ['resorts-pin'] })[0]
           : null;
         // A resort with no slug yet (a row the slug backfill has not
         // reached) feeds `id: null`, projected to '' — it has no sheet to
@@ -12272,15 +12274,15 @@
             geometry: weatherHit.geometry,
           };
         } else if (weatherHit && !resortUnder) {
-          // The coordinate rides along for the sheet's leader line
-          // (sheet_leader.js), which points from the sheet to it.
-          window.pwaWeatherDetail?.open(
-            weatherHit.properties.short_id, currentDisplayedDate,
-            weatherHit.geometry.coordinates.slice(0, 2),
-          );
-          return;
+          return { kind: 'weather', target: true, weather: weatherHit };
         }
       }
+
+      // SNOW-1278: with "Find a route"'s tours on the map, a tap on a tour
+      // line or a summit opens it — a list, or the tour — and nothing
+      // under it. Before the open-route close below, so a reader looking
+      // at one tour can tap the next.
+      if (window.pwaSkiTours?.hit?.(point)) return { kind: 'tour', target: true };
 
       // SNOW-1065: with a route open, a tap on the map that no marker and no
       // weather symbol took clears the route and the point together — the
@@ -12292,22 +12294,12 @@
       // map like a marker or a weather symbol, which already take their
       // tap with a route open, so a tap on one opens it there and then
       // rather than spending the first tap on closing the route.
-      // SNOW-1278: with "Find a route"'s tours on the map, a tap on a tour
-      // line or a summit opens it — a list, or the tour — and nothing
-      // under it. Before the open-route close below, so a reader looking
-      // at one tour can tap the next.
-      if (window.pwaSkiTours?.tap?.(e.point)) return;
-
       if (window.pwaRouteRail?.isOpen?.()) {
         const resortHit = resortFromWeather || (map.getLayer('resorts-pin')
-          ? map.queryRenderedFeatures(e.point, { layers: ['resorts-pin'] })[0]
+          ? map.queryRenderedFeatures(point, { layers: ['resorts-pin'] })[0]
           : null);
-        window.pwaRouteRail.close();
-        if (resortHit && !IS_PLAYING) {
-          closeMapDetailSurfaces();
-          openResortFeature(resortHit);
-        }
-        return;
+        const resort = resortHit && !IS_PLAYING ? resortHit : null;
+        return { kind: 'close-route', target: !!resort, resort };
       }
 
       // No marker claimed the tap. Resolve region intent from the fill layer
@@ -12319,7 +12311,7 @@
       const layers = [inTerrain() ? '' : 'regions-fill', 'resorts-pin']
         .filter((id) => id && map.getLayer(id));
       const features = layers.length
-        ? map.queryRenderedFeatures(e.point, { layers })
+        ? map.queryRenderedFeatures(point, { layers })
         : [];
 
       // SNOW-1384: a tap inside a wildlife rest zone opens the zone, and
@@ -12328,18 +12320,16 @@
       // target. Before the empty-map deselect below, because a zone can sit
       // outside every region the map draws. Not during playback, which
       // changes no selection either.
-      const resortUnderTap = resortFromWeather
+      const resort = resortFromWeather
         || features.find((f) => f.layer.id === 'resorts-pin');
-      if (!resortUnderTap && !IS_PLAYING && window.pwaRestZones?.tap?.(e.point)) return;
-
-      if (features.length === 0 && !resortFromWeather) {
-        // Genuine tap on empty map area (outside any region) — deselects the
-        // region (greys the ribbon, drops the readout to date-only, removes the
-        // highlight) and closes the place sheet. Runs even
-        // during playback (unchanged from before).
-        deselectRegion();
-        return;
+      if (!resort && !IS_PLAYING && window.pwaRestZones?.hit?.(point)) {
+        return { kind: 'rest-zone', target: true };
       }
+
+      // Genuine tap on empty map area (outside any region) — deselects the
+      // region (greys the ribbon, drops the readout to date-only, removes the
+      // highlight) and closes the place sheet. Runs even during playback.
+      if (features.length === 0 && !resortFromWeather) return { kind: 'deselect', target: false };
 
       const region = features.find((f) => f.layer.id === 'regions-fill');
       // A tap on the region already selected, with its sheet closed,
@@ -12347,87 +12337,144 @@
       // changed, which is the rule past REGION_SELECT_MAXZOOM, but a region
       // the reader can see outlined is one they can get back to. With the
       // sheet open the tap falls through as before.
-      const reopensSelected = () =>
-        !!region && region.id === selectedId && !!window.pwaRegionSheet?.reopen?.();
+      const reopens = !!region && region.id === selectedId
+        && !!window.pwaRegionSheet?.canReopen?.();
 
       // A region or resort was tapped. Timelapse playback suppresses selection
-      // changes (mirrors the old regions-fill IS_PLAYING guard). Reopening the
-      // selected region's sheet changes no selection, so it still works.
-      if (IS_PLAYING) {
-        if (reopensSelected()) closeMapDetailSurfaces();
-        return;
-      }
+      // changes (mirrors the old regions-fill IS_PLAYING guard), and since
+      // SNOW-1585 the selected region's sheet does not reopen either (Hugo,
+      // 29 Nov 2026): during playback no region answers a click, so none
+      // shows the pointer.
+      if (IS_PLAYING) return { kind: 'none', target: false };
 
       // SNOW-499: a resort pin opens the resort rather than proxying to the
       // parent region's selection (former SNOW-78 behaviour). Since
       // SNOW-1161 that is the place sheet on every width; its bulletin
       // button is the path on to the region's day.
-      const resort = resortFromWeather
-        || features.find((f) => f.layer.id === 'resorts-pin');
-      if (resort) {
-        openResortFeature(resort);
-        return;
-      }
+      if (resort) return { kind: 'resort', target: true, resort };
 
-      if (reopensSelected()) {
-        closeMapDetailSurfaces();
-        return;
-      }
+      if (reopens) return { kind: 'reopen', target: true };
+
       // Past REGION_SELECT_MAXZOOM a region is too big to see, so a tap on
       // one selects nothing and deselects nothing — the region in hand
       // stays in hand (Hugo, 18 Oct). It only closes the place sheet or
       // popup, as any tap on the map does.
-      if (region && !regionsSelectableAt(map.getZoom())) {
-        closeMapDetailSurfaces();
-        return;
-      }
-      if (region) {
-        // Tapping the region that is already selected deselects it — the same
-        // end state as an empty-canvas tap, without hunting for a gap in the
-        // choropleth to tap.
-        if (region.id === selectedId) {
+      if (!regionsSelectableAt(map.getZoom())) return { kind: 'close-surfaces', target: false };
+
+      return { kind: 'region', target: true, region };
+    };
+
+    // SNOW-445: single map click dispatcher. MapLibre fires this generic
+    // (non-layer-scoped) click after any layer-scoped handlers, and — unlike
+    // layer-scoped handlers — it also fires for synthetic MAP.fire('click')
+    // calls, so it is the one reliable seam for both real taps and the e2e
+    // harness. It asks resolveMapTap what the tap means and does that.
+    map.on('click', (e) => {
+      // SNOW-1256: while a route is being drawn, a tap on the map is a
+      // waypoint and nothing else — route_draw.js owns it. Without this a
+      // click would also open the region under it.
+      if (window.pwaRouteDraw && window.pwaRouteDraw.isActive()) return;
+      if (isOverlayControlEvent(e.originalEvent)) return;
+
+      const tap = resolveMapTap(e.point);
+      switch (tap.kind) {
+        case 'marker':
+          activateMarker(tap.marker, e.point);
+          return;
+        case 'weather':
+          // The coordinate rides along for the sheet's leader line
+          // (sheet_leader.js), which points from the sheet to it.
+          window.pwaWeatherDetail?.open(
+            tap.weather.properties.short_id, currentDisplayedDate,
+            tap.weather.geometry.coordinates.slice(0, 2),
+          );
+          return;
+        case 'tour':
+          window.pwaSkiTours.tap(e.point);
+          return;
+        case 'close-route':
+          window.pwaRouteRail.close();
+          if (tap.resort) {
+            closeMapDetailSurfaces();
+            openResortFeature(tap.resort);
+          }
+          return;
+        case 'rest-zone':
+          window.pwaRestZones.tap(e.point);
+          return;
+        case 'deselect':
           deselectRegion();
           return;
-        }
-        // SNOW-499: close any resort/favourite place sheet so it does not
-        // linger over a region the user has moved on from.
-        closeMapDetailSurfaces();
-        selectFeature(region.id, { via: 'tap' });
+        case 'reopen':
+          if (window.pwaRegionSheet.reopen()) closeMapDetailSurfaces();
+          return;
+        case 'resort':
+          openResortFeature(tap.resort);
+          return;
+        case 'close-surfaces':
+          closeMapDetailSurfaces();
+          return;
+        case 'region':
+          // Tapping the region that is already selected deselects it — the
+          // same end state as an empty-canvas tap, without hunting for a gap
+          // in the choropleth to tap.
+          if (tap.region.id === selectedId) {
+            deselectRegion();
+            return;
+          }
+          // SNOW-499: close any resort/favourite place sheet so it does not
+          // linger over a region the user has moved on from.
+          closeMapDetailSurfaces();
+          selectFeature(tap.region.id, { via: 'tap' });
+          return;
+        default:
+          // 'none': a tap during playback that changes no selection.
+          return;
       }
     });
 
-    // No pointer past REGION_SELECT_MAXZOOM, where a region is not a tap
-    // target. Left alone rather than cleared there, so it never wipes the
-    // pointer a route, pin or weather symbol on top of the fill has set.
-    map.on('mouseenter', 'regions-fill', () => {
-      // SNOW-1422: nor in Terrain, where a region is not a tap target.
-      if (!inTerrain() && regionsSelectableAt(map.getZoom())) map.getCanvas().style.cursor = 'pointer';
+    // SNOW-1585: the pointer shows exactly where a click would open
+    // something, because it asks resolveMapTap — the click's own question.
+    // It replaced twelve per-layer mouseenter/mouseleave handlers that
+    // covered six layers and had drifted from the click: a route line is
+    // hit with an 8px box, and tours and rest zones decide their own taps,
+    // so none of them ever showed a pointer. One resolve per animation
+    // frame, however fast the mouse moves. While a route is drawn the
+    // hover stands down and leaves route_draw.js's cursor alone, and it
+    // only ever clears a pointer it set itself, so a staff editor's own
+    // layer cursor (map_edit_resorts.js) is not wiped.
+    let hoverEvent = null;
+    let hoverFrame = 0;
+    let hoverSetPointer = false;
+    const setHoverPointer = (on) => {
+      const style = map.getCanvas().style;
+      if (on) {
+        style.cursor = 'pointer';
+        hoverSetPointer = true;
+      } else if (hoverSetPointer) {
+        style.cursor = '';
+        hoverSetPointer = false;
+      }
+    };
+    const applyHoverPointer = () => {
+      hoverFrame = 0;
+      const e = hoverEvent;
+      hoverEvent = null;
+      if (!e) return;
+      if (window.pwaRouteDraw && window.pwaRouteDraw.isActive()) return;
+      setHoverPointer(!isOverlayControlEvent(e.originalEvent) && resolveMapTap(e.point).target);
+    };
+    map.on('mousemove', (e) => {
+      hoverEvent = e;
+      if (!hoverFrame) hoverFrame = window.requestAnimationFrame(applyHoverPointer);
     });
-    map.on('mouseleave', 'regions-fill', () => { map.getCanvas().style.cursor = ''; });
-
-    map.on('mouseenter', 'resorts-pin', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'resorts-pin', () => { map.getCanvas().style.cursor = ''; });
-
-    // SNOW-761: the weather symbol is tappable, so say so. Bound
-    // unconditionally like the rest — MapLibre tolerates a handler on a
-    // layer that does not exist yet and starts delivering when it does,
-    // which is what the lazily-installed weather layer needs.
-    map.on('mouseenter', 'weather-point', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'weather-point', () => { map.getCanvas().style.cursor = ''; });
-
-    map.on('mouseenter', 'favourites-pin', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'favourites-pin', () => { map.getCanvas().style.cursor = ''; });
-
-    // SNOW-445: the community-reports cluster and point taps are now dispatched
-    // through the single generic click handler above (activateCommunityCluster /
-    // activateCommunityReport), so both markers get the same exclusion-zone
-    // treatment as favourites. Only the hover-cursor affordances stay bound per
-    // layer here.
-    map.on('mouseenter', 'community-reports-clusters', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'community-reports-clusters', () => { map.getCanvas().style.cursor = ''; });
-
-    map.on('mouseenter', 'community-reports-point', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'community-reports-point', () => { map.getCanvas().style.cursor = ''; });
+    map.on('mouseout', () => {
+      hoverEvent = null;
+      if (hoverFrame) window.cancelAnimationFrame(hoverFrame);
+      hoverFrame = 0;
+      if (window.pwaRouteDraw && window.pwaRouteDraw.isActive()) return;
+      setHoverPointer(false);
+    });
 
     // ---- History wiring (SNOW-39) ----
     //
@@ -13188,8 +13235,8 @@
     // and we gate the rest on whether the source needs re-adding.
     //
     // setStyle wipes all sources, layers, and feature-state added on
-    // top of the previous style. Layer-bound event handlers (the click
-    // / mouseenter / mouseleave wires above) survive because they're
+    // top of the previous style. Layer-bound event handlers (the
+    // dblclick wire above) survive because they're
     // bound by layer id — re-adding a layer with the same id revives
     // them. Feature-state does not survive: we restore the selection
     // outline here, and the whole choropleth via repaintAfterStyleSwap.

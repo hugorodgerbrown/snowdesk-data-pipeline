@@ -634,7 +634,19 @@
   // tap dispatcher asks this first for a tap on the region already
   // selected, and search asks it when the region already selected is
   // picked again (SNOW-1173).
+  //
+  // SNOW-1585: canReopen() asks without opening, so the map's hover
+  // pointer can show over a selected region whose sheet is closed.
+  const canReopen = () => !!regionId && !controller.isOpen();
   window.pwaRegionSheet = Object.freeze({
+    /**
+     * Whether reopen() would open the sheet: a region is selected and its
+     * sheet is closed. Changes nothing.
+     *
+     * @returns {boolean}
+     */
+    canReopen,
+
     /**
      * Open the sheet again for the region still selected.
      *
@@ -642,7 +654,7 @@
      *   with the sheet already open.
      */
     reopen: () => {
-      if (!regionId || controller.isOpen()) return false;
+      if (!canReopen()) return false;
       load({ paused: playback.isPlaying() });
       controller.open({ awaiting });
       applyObservationFocus();

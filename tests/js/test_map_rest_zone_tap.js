@@ -9,9 +9,9 @@
  *
  * map.js is booted as tests/js/test_map_marker_tap_exclusivity.js boots
  * it, against a MapLibre stub whose hit-test answers per layer. The zone
- * module is a stub (window.pwaRestZones.tap, recording) — the module is
+ * module is a stub (window.pwaRestZones.hit and .tap, recording) — the module is
  * covered on its own in tests/js/test_rest_zones.js — and so are the tours
- * (window.pwaSkiTours.tap) and the place sheet (window.pwaPlaceSheet).
+ * (window.pwaSkiTours.hit and .tap) and the place sheet (window.pwaPlaceSheet).
  */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -199,8 +199,10 @@ beforeEach(() => {
   rail.reset();
   regionEvents = [];
   zoneTakes = true;
-  window.pwaRestZones = { tap: vi.fn(() => zoneTakes) };
-  window.pwaSkiTours = { tap: vi.fn(() => false) };
+  // SNOW-1585: the dispatcher asks `hit` (no side effects) and then calls
+  // `tap` only when it answered yes.
+  window.pwaRestZones = { hit: vi.fn(() => zoneTakes), tap: vi.fn(() => zoneTakes) };
+  window.pwaSkiTours = { hit: vi.fn(() => false), tap: vi.fn(() => false) };
   window.pwaPlaceSheet = { open: vi.fn(() => true), close: vi.fn(), isOpen: () => false };
 });
 
@@ -213,6 +215,7 @@ describe('a tap on a wildlife rest zone', () => {
   });
 
   it('leaves a tour over the zone to open the tour', () => {
+    window.pwaSkiTours.hit = vi.fn(() => true);
     window.pwaSkiTours.tap = vi.fn(() => true);
     hitFeatures = [];
     tapTheMap(mapStub);
@@ -249,7 +252,8 @@ describe('a tap on a wildlife rest zone', () => {
     zoneTakes = false;
     hitFeatures = [];
     tapTheMap(mapStub);
-    expect(window.pwaRestZones.tap).toHaveBeenCalled();
+    expect(window.pwaRestZones.hit).toHaveBeenCalled();
+    expect(window.pwaRestZones.tap).not.toHaveBeenCalled();
     // The empty-map tap's deselect ran, as it does with no layer at all.
     expect(regionEvents).toEqual([{ region_id: null, region_name: null }]);
   });
@@ -259,6 +263,7 @@ describe('a tap on a wildlife rest zone', () => {
     try {
       hitFeatures = [];
       tapTheMap(mapStub);
+      expect(window.pwaRestZones.hit).not.toHaveBeenCalled();
       expect(window.pwaRestZones.tap).not.toHaveBeenCalled();
     } finally {
       window.snowdeskMapState.isPlaying = false;
