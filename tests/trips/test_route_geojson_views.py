@@ -10,7 +10,7 @@ trip_route_geojson (GET /trips/<uuid>/route.geojson):
 trip_share_route_geojson (GET /trips/s/<token>/route.geojson):
   200 for an ANONYMOUS link-holder who is not a participant — that is the
   whole point of the ticket, and the case that was unreachable before it;
-  404 for an unknown, revoked or expired token, all three identically,
+  404 for an unknown, rotated or expired token, all three identically,
   matching ``trip_share_page``;
   429 past the (token, IP) rate limit.
 
@@ -54,9 +54,10 @@ from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.gpx import parse_gpx
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
-from apps.trips.services.shares import mint_trip_share, revoke_trip_share
+from apps.trips.services.shares import mint_trip_share
 from apps.trips.views import _trip_map_payload
 from tests.factories import AccountFactory, RouteFactory, TripFactory, UserFactory
+from tests.trips.recordings import verbier_trip
 from track.terrain_heights import climb_totals, terrain_points
 
 # Well before TripFactory's default date, so a minted link is live.
@@ -234,20 +235,20 @@ class TestTripShareRouteGeojson:
 
         assert response.status_code == 404
 
-    def test_a_revoked_token_draws_nothing(self, client: Client) -> None:
-        """Revoking stops the map link, not just the page."""
+    def test_a_rotated_token_draws_nothing(self, client: Client) -> None:
+        """Sharing again stops the old map link, not just the old page."""
         trip = TripFactory.create()
         mint_trip_share(trip.created_by, trip.uuid)
         trip.refresh_from_db()
         token = trip.share_token
-        revoke_trip_share(trip.created_by, trip.uuid)
+        mint_trip_share(trip.created_by, trip.uuid)
 
         response = client.get(reverse("trips:share_route_geojson", args=[token]))
 
         assert response.status_code == 404
 
     def test_an_expired_token_draws_nothing(self, client: Client) -> None:
-        """The window is measured from the trip's date — see share_expiry_for."""
+        """A link past its expiry draws nothing — see share_expiry_for."""
         trip = TripFactory.create()
         mint_trip_share(trip.created_by, trip.uuid)
         trip.refresh_from_db()
@@ -494,15 +495,19 @@ class TestNoTimesOnTheSheet:
         assert "timing_summary" not in props
         assert "duration_s" not in props
 
-    def test_the_trip_page_still_shows_its_time_line(self, client: Client) -> None:
-        """SNOW-1571's page reads the recording, not this Feature."""
-        tour = TripFactory.create(tour=True)
+    def test_the_trip_page_shows_its_times_in_the_review(self, client: Client) -> None:
+        """SNOW-1571's page reads the recording, not this Feature.
+
+        SNOW-1584 dropped the Time line under the title; the review's
+        timeline is where a recorded trip's times are read.
+        """
+        tour = verbier_trip()
         client.force_login(tour.created_by)
 
         body = client.get(reverse("trips:detail", args=[tour.uuid])).content.decode()
 
-        assert 'data-testid="trip-time-line"' in body
-        assert "2h00m total" in body
+        assert 'data-testid="trip-time-line"' not in body
+        assert 'data-testid="explorer-timeline"' in body
 
 
 @freeze_time(_NOW)

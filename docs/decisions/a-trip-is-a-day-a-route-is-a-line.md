@@ -2,7 +2,7 @@
 name: a-trip-is-a-day-a-route-is-a-line
 description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; trip page, planned_duration; trip_date date row
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-11-29
 ---
 
 # A trip is a day, a route is a line (SNOW-1568)
@@ -47,8 +47,16 @@ a day, about when. "Plan", "tour", "Planned", "Recorded", "Tracks" and
   estimate or timing summary, and the route panel shows no Time line or
   stops. A trip's page keeps them; since SNOW-1579 its panel on the map
   does not (see the last section).
-- **A trip reads "Trip · Fri 13 Mar" whether it is ahead or past**, and
-  Saved › Trips lists Coming up then Earlier, as Your trips does.
+- **A trip names its day, and says whether it has happened.** Since
+  SNOW-1584 a plan reads "Planned trip · Sat 5 Dec" until it has happened
+  (`Trip.has_happened`) and "Trip · Fri 13 Mar" from then on, on its page
+  and on the map's panel (`_trip_eyebrow`); until then every trip read
+  "Trip · …" ahead or past. Saved › Trips lists Coming up then Earlier, as
+  Your trips does.
+- **Plan again does not copy the old day's name** (SNOW-1584). A plan
+  drawn from a trip that still carries its generated "Verbier · Fri 13
+  Mar" takes the place alone, "Verbier" (`plan_again_name`); a name the
+  user typed is kept.
 
 ## Why
 

@@ -112,7 +112,8 @@ class TestTourFeature:
 
         props = _feature(client, plan)["properties"]
 
-        assert props["trip_label"] == "Trip · Sat 14 Mar"
+        # SNOW-1584: a plan says it is planned.
+        assert props["trip_label"] == "Planned trip · Sat 14 Mar"
         assert "trip_kind" not in props
 
     def test_lift_ranges_ride_along(self, client: Client) -> None:
@@ -349,7 +350,8 @@ class TestPlanFromATour:
 class TestTourPage:
     """The trip page says what a tour is."""
 
-    def test_eyebrow_and_time_line(self, client: Client) -> None:
+    def test_eyebrow_and_no_time_line(self, client: Client) -> None:
+        """SNOW-1584: the kind line stays; the Time line under it goes."""
         tour = TripFactory.create(tour=True)
         client.force_login(tour.created_by)
 
@@ -357,25 +359,26 @@ class TestTourPage:
 
         assert "Trip · Fri 13 Mar" in body
         assert "Tour ·" not in body
-        assert 'data-testid="trip-time-line"' in body
-        assert "2h00m total" in body
+        assert 'data-testid="trip-time-line"' not in body
+        assert "2h00m total" not in body
 
-    def test_a_plan_keeps_its_attribution(self, client: Client) -> None:
+    def test_a_plan_reads_planned_trip(self, client: Client) -> None:
+        """SNOW-1584: "Planned trip", and no "Your trip" to its organiser."""
         plan = TripFactory.create()
         client.force_login(plan.created_by)
 
         body = client.get(reverse("trips:detail", args=[plan.uuid])).content.decode()
 
-        assert "Your trip" in body
-        assert "Trip · Sat 14 Mar" in body
+        assert "Your trip<" not in body
+        assert 'data-testid="trip-attribution"' not in body
+        assert "Planned trip · Sat 14 Mar" in body
         assert "Plan ·" not in body
-        assert 'data-testid="trip-time-line"' not in body
 
 
 class TestTripEyebrowAheadOrPast:
-    """SNOW-1568: "Trip · <date>" whether the day is ahead or past."""
+    """SNOW-1584: "Planned trip · <date>" until it happens, then "Trip · …"."""
 
-    def test_a_future_trip_reads_trip(self, client: Client) -> None:
+    def test_a_future_plan_reads_planned_trip(self, client: Client) -> None:
         day = timezone.localdate() + datetime.timedelta(days=10)
         plan = TripFactory.create(date=day)
         client.force_login(plan.created_by)
@@ -383,9 +386,18 @@ class TestTripEyebrowAheadOrPast:
         body = client.get(reverse("trips:detail", args=[plan.uuid])).content.decode()
         props = _feature(client, plan)["properties"]
 
-        label = f"Trip · {day:%a} {day.day} {day:%b}"
+        label = f"Planned trip · {day:%a} {day.day} {day:%b}"
         assert label in body
         assert props["trip_label"] == label
+
+    def test_a_trip_that_happened_reads_trip(self, client: Client) -> None:
+        tour = TripFactory.create(tour=True)
+        client.force_login(tour.created_by)
+
+        props = _feature(client, tour)["properties"]
+
+        assert props["trip_label"] == "Trip · Fri 13 Mar"
+        assert "Planned" not in props["trip_label"]
 
 
 class TestTheRouteLink:
@@ -485,15 +497,19 @@ class TestTripReviewPage:
         return response.content.decode()
 
     def test_a_timed_trip_shows_the_review(self, client: Client) -> None:
-        """The day header, the map, the legs, the profile and the timeline."""
+        """The map, the legs, the profile and the timeline; no day header.
+
+        SNOW-1584: the page's own title and meeting card say the day, so
+        the review's day-header card is left out.
+        """
         trip = verbier_trip()
 
         html = self._html(client, trip)
 
+        assert 'data-testid="explorer-day"' not in html
+        assert 'data-testid="explorer-day-key"' not in html
         for marker in (
             "data-explorer-review",
-            'data-testid="explorer-day"',
-            'data-testid="explorer-day-key"',
             'data-testid="explorer-map"',
             'data-testid="explorer-legs"',
             'data-testid="explorer-profile"',
@@ -617,7 +633,7 @@ class TestTripPageScripts:
         assert not _loads(sources, "js/explorer.js")
 
     def test_the_share_page(self, client: Client) -> None:
-        """The share page's map and profile still start, on a timed trip too."""
+        """The share page's review starts, on a timed trip (SNOW-1584)."""
         # A live link: a minted one expires with the trip's day, long past.
         trip = verbier_trip(
             share_token="verbier0001",
@@ -629,8 +645,8 @@ class TestTripPageScripts:
         ).content.decode()
 
         sources = _assert_each_once(html)
-        for name in _MAP_SCRIPTS:
+        for name in (*_MAP_SCRIPTS, *_REVIEW_SCRIPTS):
             assert _loads(sources, name), name
-        assert not _loads(sources, "js/explorer.js")
-        assert "data-trip-map" in html
-        assert "data-explorer-review" not in html
+        assert "data-explorer-review" in html
+        assert "data-trip-map" not in html
+        assert not _loads(sources, "js/trip_meeting_picker.js")

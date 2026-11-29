@@ -45,6 +45,9 @@ Context:
     default_basemap_key : str — with review_readonly, settings.BASEMAP.
     meeting_point   : str — with review_readonly, the pin's JSON, or "".
     shared_by       : str — a shared track's sharer, or "" (SNOW-1572).
+    day_header      : bool — False leaves the day header's card out
+                      (SNOW-1584: a trip's page, whose own title and
+                      meeting card already say the day). Default shown.
     map_beyond_switzerland, map_beyond_switzerland_contours, osm_style_url,
     map_3d_dem_tile_url : with review_readonly, the winter style past the
                       border (_beyond_switzerland_attrs.html); unset, as
@@ -62,9 +65,11 @@ Context:
     {% endif %}
     data-testid="explorer-review"
 >
-    {% card padding="p-4.5" %}
-    {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name trim=trim review_readonly=review_readonly shared_by=shared_by only %}
-    {% endcard %}
+    {% if day_header is not False %}
+        {% card padding="p-4.5" %}
+        {% include "explorer/partials/_day_header.html" with analysis=analysis file_name=file_name trim=trim review_readonly=review_readonly shared_by=shared_by only %}
+        {% endcard %}
+    {% endif %}
     {% card padding="p-0" extra="overflow-hidden" %}
     {# SNOW-1334's map-surface-light keeps MapLibre's controls light in #}
     {# dark mode, as on every other map surface.                          #}

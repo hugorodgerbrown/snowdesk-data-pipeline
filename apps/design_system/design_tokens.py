@@ -2735,20 +2735,18 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
     ),
     FoundationCategory(
         slug="trip-actions",
-        label="Trip page action row",
+        label="Trip page title row",
         description=(
-            "Under a trip's title on its own page (SNOW-1570), on any day: "
-            "the organiser's Add trip notes (Edit trip notes once there are "
-            "some), Add observation and Upload GPX, then Share (on a "
-            "recorded trip a menu of Share trip and Share track, SNOW-1572) "
-            "and a "
-            "\u2026 menu of Rename, Plan again, Save to my routes (a "
-            "recorded trip) and Delete, last. A participant has Add "
-            "observation and a \u2026 holding Plan again. The status line "
-            "under it says how an action went."
+            "A trip's kind line and title, with the \u2026 menu beside it "
+            "(SNOW-1584, which took the action row away), on any day. The "
+            "organiser's menu: Plan again, Share trip, Share track (a "
+            "recorded trip), Upload GPX, Save to my routes (a recorded "
+            "trip), Rename, then Delete, last. A participant's holds Plan "
+            "again, and the line under the title says whose trip it is. The "
+            "share page renders no menu."
         ),
         kind="components",
-        partial="trips/partials/_trip_actions.html",
+        partial="trips/partials/_trip_header.html",
         variants=TRIP_ACTIONS_VARIANTS,
         panel_layout="stack",
     ),
@@ -2756,9 +2754,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="trip-notes-page-form",
         label="Trip page notes form",
         description=(
-            "The Notes box the action row's Add trip notes opens under it "
-            "(SNOW-1570). Save saves the notes and reloads the page, since "
-            "notes make a plan a trip; Cancel goes back to the page."
+            "The Notes box Trip notes' Edit or + Add notes opens under the "
+            "title (SNOW-1570, SNOW-1584). Save saves the notes and reloads "
+            "the page, since notes make a plan a trip; Cancel goes back to "
+            "the page."
         ),
         kind="components",
         partial="trips/partials/_trip_notes_page_form.html",
@@ -2769,9 +2768,12 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="trip-page-notes-cards",
         label="Trip notes and observations cards",
         description=(
-            "What a trip that happened leads with on its page (SNOW-1570): "
-            "its trip notes and the observations filed for it, side by side "
-            "on a wide screen. A card with nothing in it is left out."
+            "A trip's notes and the observations filed for it, side by side "
+            "on a wide screen, after the meeting card on a plan and a trip "
+            "alike (SNOW-1570, SNOW-1584). On the trip's own page Trip notes "
+            "carries Edit or + Add notes and Observations always shows, "
+            "ending with + Add observation; on the share page neither "
+            "control renders and an empty card is left out."
         ),
         kind="components",
         partial="trips/partials/_trip_page_notes_cards.html",
@@ -2783,9 +2785,10 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Trip recap",
         description=(
             "A trip that happened, recalled in the details card (SNOW-1570): "
-            "Met at, Conditions that day (the danger level and the forecast) "
-            "and Planned (the plan's estimate). A cell with nothing to say "
-            "is left out, never dashed."
+            "Meeting place, Conditions that day (the danger level and the "
+            "forecast), Planned (the plan's estimate) and, full width, the "
+            "Meeting note (SNOW-1584). A cell with nothing to say is left "
+            "out, never dashed."
         ),
         kind="components",
         partial="trips/partials/_trip_recap_card.html",

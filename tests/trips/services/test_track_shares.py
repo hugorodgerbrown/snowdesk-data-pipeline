@@ -4,11 +4,10 @@ tests/trips/services/test_track_shares.py — a trip's track, shared (SNOW-1572)
 Covers ``apps/trips/services/track_shares.py``:
 
 * ``mint_track_share`` is idempotent while a share is live, mints a new
-  token after a revoke, refuses a non-organiser, an unknown uuid and a trip
+  token after a revoke (a row revoked before SNOW-1584 removed Stop
+  sharing the track), refuses a non-organiser, an unknown uuid and a trip
   with no recorded track, and answers the winner's row when an overlapping
-  mint loses the one-live-share constraint;
-* ``revoke_track_share`` stamps the row and keeps it, is idempotent, and
-  leaves ``Trip.share_token`` alone, as revoking the trip's own link
+  mint loses the one-live-share constraint; rotating the trip's own link
   leaves the track share alone;
 * ``shared_by_name`` is the display name, or "" for an empty one or a
   user with no Account, never the email's local part;
@@ -22,19 +21,15 @@ import uuid
 from unittest.mock import patch
 
 import pytest
+from django.utils import timezone
 from freezegun import freeze_time
 
 from apps.trips.models import TrackShare, Trip
-from apps.trips.services.shares import (
-    TripShareTokenCollision,
-    mint_trip_share,
-    revoke_trip_share,
-)
+from apps.trips.services.shares import TripShareTokenCollision, mint_trip_share
 from apps.trips.services.track_shares import (
     TrackShareRefused,
     live_share_for,
     mint_track_share,
-    revoke_track_share,
     shared_by_name,
     untimed_track,
 )
@@ -79,7 +74,8 @@ class TestMintTrackShare:
         """The revoked link stays dead; the new one is a new row."""
         trip = _recorded()
         first = mint_track_share(trip.created_by, trip.uuid)
-        revoke_track_share(trip.created_by, trip.uuid)
+        # Revoked as Stop sharing the track did before SNOW-1584.
+        TrackShare.objects.filter(pk=first.pk).update(revoked_at=timezone.now())
 
         second = mint_track_share(trip.created_by, trip.uuid)
 
@@ -138,71 +134,21 @@ class TestMintTrackShare:
             mint_track_share(trip.created_by, trip.uuid)
 
 
-class TestRevokeTrackShare:
-    """``revoke_track_share``: off, and kept."""
-
-    def test_stamps_the_row_and_keeps_it(self) -> None:
-        """The old link can say it is no longer shared."""
-        trip = _recorded()
-        share = mint_track_share(trip.created_by, trip.uuid)
-
-        revoke_track_share(trip.created_by, trip.uuid)
-
-        share.refresh_from_db()
-        assert share.revoked_at is not None
-        assert live_share_for(trip) is None
-
-    def test_is_idempotent(self) -> None:
-        """Revoking a trip with no live track share is not an error."""
-        trip = _recorded()
-
-        revoke_track_share(trip.created_by, trip.uuid)
-        revoke_track_share(trip.created_by, trip.uuid)
-
-        assert not TrackShare.objects.exists()
-
-    def test_a_non_organiser_gets_does_not_exist(self) -> None:
-        """The same lookup as the mint."""
-        trip = _recorded()
-        mint_track_share(trip.created_by, trip.uuid)
-
-        with pytest.raises(Trip.DoesNotExist):
-            revoke_track_share(UserFactory.create(), trip.uuid)
-        assert live_share_for(trip) is not None
-
-    def test_a_trip_with_no_recorded_track_is_refused(self) -> None:
-        """Both endpoints refuse a plan."""
-        trip = TripFactory.create()
-
-        with pytest.raises(TrackShareRefused):
-            revoke_track_share(trip.created_by, trip.uuid)
+class TestTripLinkAndTrackLink:
+    """The trip's own link and the track's are separate rows."""
 
     @freeze_time(_NOW)
-    def test_leaves_the_trips_own_link_alone(self) -> None:
-        """Stop sharing the track does not touch Trip.share_token."""
-        trip = _recorded()
-        mint_trip_share(trip.created_by, trip.uuid)
-        mint_track_share(trip.created_by, trip.uuid)
-        trip.refresh_from_db()
-        token = trip.share_token
-
-        revoke_track_share(trip.created_by, trip.uuid)
-
-        trip.refresh_from_db()
-        assert trip.share_token == token
-        assert trip.share_is_live
-
-    @freeze_time(_NOW)
-    def test_revoking_the_trips_link_leaves_the_track_share(self) -> None:
-        """And the reverse: Stop sharing leaves the track link live."""
+    def test_rotating_the_trips_link_leaves_the_track_share(self) -> None:
+        """Sharing the trip again leaves the track link live."""
         trip = _recorded()
         mint_trip_share(trip.created_by, trip.uuid)
         share = mint_track_share(trip.created_by, trip.uuid)
 
-        revoke_trip_share(trip.created_by, trip.uuid)
+        mint_trip_share(trip.created_by, trip.uuid)
 
         share.refresh_from_db()
         assert share.is_live
+        assert live_share_for(trip) == share
 
 
 class TestSharedByName:

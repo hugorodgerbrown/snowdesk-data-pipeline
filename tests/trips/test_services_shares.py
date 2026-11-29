@@ -3,13 +3,12 @@ tests/trips/test_services_shares.py — Tests for apps.trips.services.shares.
 
 mint_trip_share:
   sets a token and an expiry, and is organiser-scoped;
-  the expiry derives from the TRIP'S DATE, not the mint time — asserted
-    against a trip far enough out that the two differ by months;
   minting again ROTATES, so the previous link stops working;
   the collision-retry loop exhausts into TripShareTokenCollision.
 
-revoke_trip_share:
-  nulls the token, is idempotent, and is organiser-scoped.
+share_expiry_for (SNOW-1584):
+  before the trip's day, the end of the day after it;
+  on the day and after it, 24 hours from the share.
 
 The whole file runs under a frozen clock. It is not only the expiry
 assertions that need it: TripFactory's default date is fixed, so whether
@@ -25,21 +24,20 @@ from unittest.mock import patch
 
 import pytest
 from django.db import IntegrityError
-from django.test import override_settings
 from freezegun import freeze_time
 
 from apps.trips.models import Trip
 from apps.trips.services.shares import (
     TripShareTokenCollision,
     mint_trip_share,
-    revoke_trip_share,
+    share_expiry_for,
 )
 from tests.factories import TripFactory, UserFactory
 
-# A fixed "now" for every expiry assertion. Well before the trip dates
-# below, so a mint-time-derived expiry and a date-derived one land months
-# apart rather than within rounding distance of each other.
+# A fixed "now" for every expiry assertion, before TripFactory's default
+# date, so a freshly minted link is live.
 _NOW = "2026-01-10T09:00:00+00:00"
+_NOW_DT = datetime.datetime(2026, 1, 10, 9, 0, tzinfo=datetime.UTC)
 
 
 @freeze_time(_NOW)
@@ -62,30 +60,25 @@ class TestMintTripShare:
         with pytest.raises(Trip.DoesNotExist):
             mint_trip_share(stranger, trip.uuid)
 
-    @override_settings(TRIP_SHARE_MAX_AGE_DAYS=30)
-    def test_the_expiry_derives_from_the_trips_date_not_the_mint_time(
+    def test_a_link_shared_before_the_day_lasts_until_the_day_after(
         self,
     ) -> None:
-        """A trip planned months out keeps a link until months after it.
-
-        This is the whole difference from ROUTE_SHARE_MAX_AGE_DAYS. A
-        mint-time window would put this link's expiry in February, two
-        months before the trip it exists for.
-        """
+        """Minted months ahead, the link works until the end of the day after."""
         trip = TripFactory.create(date=datetime.date(2026, 4, 18))
         minted = mint_trip_share(trip.created_by, trip.uuid)
 
-        assert minted.share_expires_at is not None
-        assert minted.share_expires_at.date() == datetime.date(2026, 5, 18)
+        assert minted.share_expires_at == datetime.datetime(
+            2026, 4, 19, 23, 59, 59, 999999, tzinfo=datetime.UTC
+        )
 
-    @override_settings(TRIP_SHARE_MAX_AGE_DAYS=30)
-    def test_a_past_trips_link_is_already_dead(self) -> None:
-        """The window closes relative to the day, so an old trip has none."""
+    def test_a_link_shared_after_the_day_lasts_24_hours(self) -> None:
+        """A past trip's fresh link is live, for a day from the share."""
         trip = TripFactory.create(date=datetime.date(2025, 12, 1))
         minted = mint_trip_share(trip.created_by, trip.uuid)
 
-        assert not minted.share_is_live
-        assert not Trip.objects.shared().filter(pk=trip.pk).exists()
+        assert minted.share_expires_at == _NOW_DT + datetime.timedelta(hours=24)
+        assert minted.share_is_live
+        assert Trip.objects.shared().filter(pk=trip.pk).exists()
 
     def test_minting_again_rotates_the_token(self) -> None:
         """The organiser's only revoke-and-reshare."""
@@ -112,36 +105,43 @@ class TestMintTripShare:
             mint_trip_share(trip.created_by, trip.uuid)
 
 
-@freeze_time(_NOW)
-@pytest.mark.django_db
-class TestRevokeTripShare:
-    """Stopping the link."""
+class TestShareExpiryFor:
+    """SNOW-1584: a trip's link lasts until the day after the trip."""
 
-    def test_nulls_the_token(self) -> None:
-        """Nulled, not expired — so the value is free for a later mint."""
-        trip = TripFactory.create()
-        mint_trip_share(trip.created_by, trip.uuid)
+    def test_before_the_day_is_the_end_of_the_day_after(self) -> None:
+        """The evening before, the day and the day after."""
+        trip = Trip(date=datetime.date(2026, 3, 14))
+        now = datetime.datetime(2026, 3, 13, 20, 0, tzinfo=datetime.UTC)
 
-        revoked = revoke_trip_share(trip.created_by, trip.uuid)
+        assert share_expiry_for(trip, now) == datetime.datetime(
+            2026, 3, 15, 23, 59, 59, 999999, tzinfo=datetime.UTC
+        )
 
-        assert revoked.share_token is None
-        assert revoked.share_expires_at is None
-        assert not revoked.share_is_live
+    def test_on_the_day_is_24_hours_from_now(self) -> None:
+        """Shared on the morning of the trip: a day from the share."""
+        trip = Trip(date=datetime.date(2026, 3, 14))
+        now = datetime.datetime(2026, 3, 14, 7, 30, tzinfo=datetime.UTC)
 
-    def test_is_idempotent(self) -> None:
-        """Revoking an unshared trip is not an error."""
-        trip = TripFactory.create()
-        assert revoke_trip_share(trip.created_by, trip.uuid).share_token is None
-        assert revoke_trip_share(trip.created_by, trip.uuid).share_token is None
+        assert share_expiry_for(trip, now) == now + datetime.timedelta(hours=24)
 
-    def test_is_organiser_scoped(self) -> None:
-        """A participant cannot kill the organiser's link."""
-        trip = TripFactory.create()
-        mint_trip_share(trip.created_by, trip.uuid)
-        stranger = UserFactory.create()
+    def test_after_the_day_is_24_hours_from_now(self) -> None:
+        """Shared a week later, to show the group what they did."""
+        trip = Trip(date=datetime.date(2026, 3, 14))
+        now = datetime.datetime(2026, 3, 21, 18, 0, tzinfo=datetime.UTC)
 
-        with pytest.raises(Trip.DoesNotExist):
-            revoke_trip_share(stranger, trip.uuid)
+        assert share_expiry_for(trip, now) == now + datetime.timedelta(hours=24)
 
-        trip.refresh_from_db()
-        assert trip.share_is_live
+    @pytest.mark.django_db
+    def test_rotating_on_the_day_gives_a_fresh_24_hours(self) -> None:
+        """Sharing again mints a new token on the same rule, from now."""
+        trip = TripFactory.create(date=datetime.date(2026, 3, 14))
+        with freeze_time("2026-03-14T08:00:00+00:00"):
+            first = mint_trip_share(trip.created_by, trip.uuid)
+            first_token = first.share_token
+        with freeze_time("2026-03-14T20:00:00+00:00"):
+            second = mint_trip_share(trip.created_by, trip.uuid)
+
+        assert second.share_token != first_token
+        assert second.share_expires_at == datetime.datetime(
+            2026, 3, 15, 20, 0, tzinfo=datetime.UTC
+        )

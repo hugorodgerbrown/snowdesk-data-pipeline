@@ -1,74 +1,81 @@
 {% extends "public/base.html" %}
 {% comment %}
-trips/trip.html — one trip's own page (SNOW-820).
+trips/trip.html — one trip's page (SNOW-820), for every reader (SNOW-1584).
 
-The organiser's view of the object: the day, the meeting time, the meeting
-point, the route drawn with a marker where the group meets, the distance
-and vertical figures, the elevation profile, and their own note. SNOW-821
-adds the public share page, which renders the same summary and the same map
-from the same context builder — the difference between the two surfaces is
-who may see the trip, never what it says about it.
+The object: the day, the meeting time and place, the route drawn with a
+marker where the group meets, the figures, the profile, the trip's notes
+and observations.
 
-SCOPED BY PARTICIPATION since SNOW-822 (apps/trips/views.py's trip_detail):
-everybody who has SAVED the trip gets this page, and what differs between the
-organiser and everyone else is which controls render. Somebody holding the
-LINK who has not saved it gets trips/trip_share.html instead — a different
-URL and a different surface, because the uuid in this one's address is the
-savers' identifier.
+TWO URLS, ONE PAGE (SNOW-1584). ``trip_detail`` (/trips/<uuid>/) renders it
+for everybody who has SAVED the trip; ``trip_share_page`` (/trips/s/<token>/)
+renders it for whoever holds the link, with ``public_view``. Until
+SNOW-1584 the link opened trips/trip_share.html, a thinner page with the
+plan alone; it is gone. What differs between the two is which controls
+render, never what the page says about the trip.
+
+``public_view`` STRIPS EVERY ACTION, and the reason is the uuid as much as
+who may act: every action here is uuid-addressed, and the uuid is the
+savers' identifier, which a link-holder must never be handed. So the share
+page has no "…" menu, no Edit, no + Add, no Download GPX and no
+Remove; ``observe_url``, ``plan_again_url`` and ``review_gpx_url`` are
+empty in its context. Its one act is Join this trip (trips:join, by token).
+Anyone already on the trip, the organiser included, is redirected to the
+trip's own page instead. The trip's uuid appears nowhere in its HTML.
 
 SNOW-848 TOOK THE SOCIAL SURFACE OFF THIS PAGE. There was a roster card —
-"four people are going", the names, a Join/Leave control — and it is gone,
-along with the separate "Save route" control beside the map. A trip is a
-shareable item rather than a social event: it is planned, the link is sent,
-and whoever opens it saves it. Nobody sees who else holds it or how many do.
-The MODEL is untouched — ``TripParticipant`` still records every save, which
-is how ``Trip.objects.for_user`` knows whose agenda this belongs on — so do
-not read the rows being there as licence to print a count again.
+"four people are going", the names, a Join/Leave control — and it is gone.
+A trip is a shareable item rather than a social event: it is planned, the
+link is sent, and whoever opens it saves it. Nobody sees who else holds it
+or how many do. ``TripParticipant`` still records every save, which is how
+``Trip.objects.for_user`` knows whose agenda this belongs on — do not read
+the rows being there as licence to print a count again.
 
-SNOW-1570 MADE THIS PAGE THE ONE HOME FOR A PLAN AND A TRIP. Under the
-title, the action row (_trip_actions.html): the organiser's Add / Edit
-trip notes, Add observation and Upload GPX, then Share and a "…" with
-Rename, Plan again, Save to my routes and Delete; a participant's Add
-observation and a "…" with Plan again. Nothing waits for the day. The
-edit form sits inside the details card's own <details>, opened by its
-Edit link or the menu's Rename: editing a trip is a correction to
-something already on screen, and the facts it corrects are the card it
-opens in. The "Edit this trip" and "Delete this trip" boxes that sat at
-the foot of the page are gone.
+THE TITLE ROW (_trip_header.html): the name and the "…" menu
+(_trip_page_menu_items.html), which since SNOW-1584 holds every action
+the button row used to: the organiser's Plan again, Share trip, Share
+track, Upload GPX, Save to my routes, Rename and Delete; a participant's
+Plan again. Under it, _trip_actions.html's status line and the in-page
+notes form, with nothing visible until an action fills them.
 
-A PLAN AND A TRIP READ DIFFERENTLY (``trip.has_happened``, SNOW-1569). A
-plan opens with its note to the group and the details card, and its route
-line carries no times, only the estimate it was planned with. A trip
-opens with what the group found, its trip notes and observations, then
-the recap card (when and where it met, the conditions that day, what was
-planned), then the note.
+ONE ORDER FOR A PLAN AND A TRIP (SNOW-1584): the meeting card
+(_trip_details_card.html; a trip's recap once the day has happened),
+with the meeting note in it; Trip notes and Observations
+(_trip_page_notes_cards.html), each card carrying its own Edit or + Add;
+then the route or the track. The edit form sits inside the meeting card's
+own <details>, opened by its Edit link or the menu's Rename.
 
 SNOW-1571: A TRIP WITH A TIMED LINE IS REVIEWED THE GPX EXPLORER'S WAY.
 In place of the route card (_trip_map.html), explorer/partials/_review.html,
-read-only: the day header with lifts, climbs and descents, the map with
-its legs and the meeting pin, the leg strip, the profile, and the
-timeline with Play and Skip stops; then Download GPX and View on the map.
-A plan or an untimed trip keeps the route card. The scripts load once
-each at the foot: includes/_map_core_scripts.html, the trip map's, then
-the review's.
+read-only and, since SNOW-1584, without its day header (``day_header``):
+the title and the meeting card already say the day. The map with its legs
+and the meeting pin, the leg strip, the profile, and the timeline with Play
+and Skip stops; then Download GPX (not on the share page) and View on the
+map. The scripts load once each at the foot.
 
-SNOW-1572: on the organiser's recorded trip Share offers Share trip and
-Share track (_trip_actions.html), and a "Shared track" line under the
-header carries Stop sharing the track while the track's link is live.
-
-No share card. Until SNOW-821 this page is reachable only by the account
-that created it, so a preview of it is meaningless to anyone who could see
-one — and it is behind auth, so no unfurler will ever reach it. The
-tokenised page SNOW-821 adds is the surface that DOES unfurl, and it carries
-its own metadata.
+PAGE METADATA. The trip's own page is behind auth and never unfurls
+(``sharing=False``). The share page is the surface that DOES: the full
+og/twitter set, so the link unfurls as a card naming the trip and its day,
+and ``noindex``, since an unguessable URL in a search result would defeat
+the token.
 {% endcomment %}
 {% load i18n static components %}
 
 {% block page_meta %}
     {% trans "Trip" as page_name_fallback %}
     {% firstof trip.display_name page_name_fallback as page_name %}
-    {% trans "A trip planned on Snowdesk — the day, the meeting point and the route." as page_description %}
-    {% include "includes/_page_meta.html" with title=page_name|add:" · Snowdesk" description=page_description sharing=False %}
+    {% if public_view %}
+        {% blocktrans trimmed with day=trip.date|date:"l j F Y" at=trip.start_time|time:"H:i" asvar page_title %}
+            {{ page_name }} · {{ day }}, {{ at }}
+        {% endblocktrans %}
+        {% blocktrans trimmed with km=trip.distance_km|floatformat:1 day=trip.date|date:"l j F" at=trip.start_time|time:"H:i" asvar page_description %}
+            A trip on Snowdesk: {{ km }} km on {{ day }}, meeting at {{ at }}.
+        {% endblocktrans %}
+        {% include "includes/_page_meta.html" with title=page_title description=page_description noindex=True %}
+    {% else %}
+        {% trans "A trip planned on Snowdesk — the day, the meeting point and the route." as page_description %}
+        {# Behind auth: no unfurler ever reaches it, so it never unfurls. #}
+        {% include "includes/_page_meta.html" with title=page_name|add:" · Snowdesk" description=page_description sharing=False %}
+    {% endif %}
 {% endblock page_meta %}
 
 {% block extra_head %}
@@ -82,59 +89,38 @@ its own metadata.
 {% endblock extra_head %}
 
 {% block content %}
-    <main class="{% page_shell_classes %}">
+    {# SNOW-1584: less room above the title than an account page's shell. #}
+    <main class="{% page_shell_classes extra='pt-3' %}">
         {# The inner 640px column, the idiom every account page uses. A     #}
         {# stack of small cards read at the shell's 720px puts two words at #}
-        {# either end of an empty line in the details grid. The design       #}
-        {# draws the column at 390px, which is the mock's phone width and    #}
-        {# not a desktop instruction — every other single-column page here   #}
-        {# (the account pages, the bulletin) is 640px, and this is now one   #}
-        {# of them.                                                          #}
+        {# either end of an empty line in the details grid.                 #}
         <div class="max-w-narrow mx-auto">
             {% include "trips/partials/_trip_header.html" %}
-            {% if offer_track_share %}
-                {# SNOW-1572: the track's own link, beside the trip's in the #}
-                {# header. Rendered hidden until one is live, so Share track  #}
-                {# can show it at once (static/js/trip_share.js).             #}
-                <div
-                    class="flex flex-wrap items-center justify-between gap-x-3"
-                    data-trip-track-share-state
-                    data-testid="trip-track-share-note"
-                    {% if not track_share_live %}hidden{% endif %}
-                >
-                    <p class="text-summary text-text-3">
-                        {% trans "Shared track · anyone with the link can see the line" %}
-                    </p>
-                    {% include "trips/partials/_trip_share_controls.html" with trip=trip track=True only %}
-                </div>
+            {% if not public_view %}
+                {% include "trips/partials/_trip_actions.html" %}
             {% endif %}
-            {% include "trips/partials/_trip_actions.html" %}
 
-            {% if trip.has_happened %}
-                {% include "trips/partials/_trip_page_notes_cards.html" %}
-                <div class="mt-3">
-                    {% include "trips/partials/_trip_details_card.html" with recap=True %}
-                </div>
-                {% include "trips/partials/_trip_notes.html" %}
-            {% else %}
-                {% include "trips/partials/_trip_notes.html" %}
-                {% include "trips/partials/_trip_page_notes_cards.html" %}
-                <div class="mt-3">
-                    {% include "trips/partials/_trip_details_card.html" %}
-                </div>
-            {% endif %}
+            <div class="mt-3">
+                {% include "trips/partials/_trip_details_card.html" with recap=trip.has_happened %}
+            </div>
+            {% include "trips/partials/_trip_page_notes_cards.html" %}
 
             {% include "trips/partials/_trip_basemaps.html" %}
             {% if review %}
                 {# SNOW-1571: a timed line, reviewed the GPX Explorer's way:  #}
-                {# the day, its legs on the map, the leg strip, the profile   #}
-                {# and the timeline, read-only. Then the line's two exits.    #}
+                {# its legs on the map, the leg strip, the profile and the    #}
+                {# timeline, read-only. Then the line's exits.                #}
                 <div class="mt-3">
-                    {% include "explorer/partials/_review.html" with analysis=review payload=review_payload file_name=trip.display_name dem_tile_url=dem_tile_url review_readonly=True default_basemap_key=default_basemap_key meeting_point=review_meeting_point only %}
+                    {% include "explorer/partials/_review.html" with analysis=review payload=review_payload file_name=trip.display_name dem_tile_url=dem_tile_url review_readonly=True default_basemap_key=default_basemap_key meeting_point=review_meeting_point day_header=False only %}
                 </div>
-                <div class="mt-3 grid grid-cols-2 gap-3" data-testid="trip-review-actions">
-                    {% trans "Download GPX" as download_label %}
-                    {% include "includes/_button.html" with label=download_label href=review_gpx_url variant="secondary" full_width=True only %}
+                <div
+                    class="mt-3 grid {% if review_gpx_url %}grid-cols-2{% endif %} gap-3"
+                    data-testid="trip-review-actions"
+                >
+                    {% if review_gpx_url %}
+                        {% trans "Download GPX" as download_label %}
+                        {% include "includes/_button.html" with label=download_label href=review_gpx_url variant="secondary" full_width=True only %}
+                    {% endif %}
                     {% trans "View on the map" as map_label %}
                     {% include "includes/_button.html" with label=map_label href=map_url variant="secondary" full_width=True only %}
                 </div>
@@ -144,11 +130,12 @@ its own metadata.
                 {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
             {% endif %}
 
-            {# SNOW-848: the saved state, and the way out of it. NOT rendered   #}
-            {# for the organiser: their trip is on their agenda by authorship,  #}
-            {# they cannot remove themselves from it, and their exit is Delete  #}
-            {# in the "…" menu, which says it removes the trip for everyone.    #}
-            {% if not is_organiser %}
+            {# SNOW-848: the saved state, and the way out of it. On the trip's #}
+            {# own page NOT for the organiser: their trip is on their agenda   #}
+            {# by authorship and their exit is Delete in the "…" menu. On the  #}
+            {# share page, which only a reader not on the trip ever sees: Join #}
+            {# this trip is the one act the link asks for.                     #}
+            {% if public_view or not is_organiser %}
                 {% include "trips/partials/_trip_save.html" %}
             {% endif %}
         </div>
@@ -156,12 +143,12 @@ its own metadata.
 {% endblock content %}
 
 {% block extra_js %}
-    {# htmx for everyone on the trip: "Leave this trip" is every     #}
-    {# saver's, and the notes, upload, edit and delete forms are the       #}
-    {# organiser's. base.html does not ship htmx — each page that posts a  #}
-    {# fragment loads it itself — and this page not loading it was         #}
-    {# SNOW-834: every one of those controls rendered its hx-post and      #}
-    {# nothing read it.                                                    #}
+    {# htmx for every reader: "Join this trip" on the share page, "Leave   #}
+    {# this trip" for everyone on it, and the notes, upload, edit and      #}
+    {# delete forms for the organiser. base.html does not ship htmx — each #}
+    {# page that posts a fragment loads it itself — and this page not      #}
+    {# loading it was SNOW-834: every one of those controls rendered its   #}
+    {# hx-post and nothing read it.                                        #}
     <script defer src="{% static 'js/htmx.min.js' %}"></script>
     {# SNOW-1571: the map's and the profile's scripts, ONCE each. The shared #}
     {# prefix, then trip_map.js and its extras, which the meeting picker    #}
@@ -173,12 +160,15 @@ its own metadata.
     {% if review %}
         {% include "explorer/partials/_review_scripts.html" %}
     {% endif %}
-    {# SNOW-1570: the action row's "…" menu, and the page's own module:    #}
+    {# SNOW-1570: the title row's "…" menu, and the page's own module:     #}
     {# Rename opening Edit in place, and the status line's refusals. It    #}
     {# reads window.pwaStrings, which public/base.html loads in <head>.    #}
-    <script defer src="{% static 'js/overflow_menu.js' %}"></script>
-    <script defer src="{% static 'js/trip_page.js' %}"></script>
-    {% if is_organiser %}
+    {# Neither has anything to do on the share page, which has no menu.    #}
+    {% if not public_view %}
+        <script defer src="{% static 'js/overflow_menu.js' %}"></script>
+        <script defer src="{% static 'js/trip_page.js' %}"></script>
+    {% endif %}
+    {% if can_edit %}
         {# The native-share/clipboard helper, loaded BEFORE trip_share.js —  #}
         {# deferred scripts run in document order, so window.pwaShare exists #}
         {# by the time that module's own top level runs. i18n_strings.js is #}

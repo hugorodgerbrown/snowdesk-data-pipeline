@@ -2565,10 +2565,10 @@ TRIP_OBSERVATION_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # The trip's own page --------------------------------------------------------
-# SNOW-1570: the action row and its "…", the in-page notes form, the trip's
-# notes and observations cards, and the recap card a trip that happened
-# shows.
-def _page_trip(*, tour: bool = False, notes: str = "") -> Any:
+# SNOW-1570: the in-page notes form, the trip's notes and observations cards,
+# and the recap card a trip that happened shows. SNOW-1584: the title row and
+# its "…", which took over the action row's buttons.
+def _page_trip(*, tour: bool = False, notes: str = "", description: str = "") -> Any:
     """Build the trip stand-in the library's trip-page parts are on."""
     import uuid as uuid_module
 
@@ -2578,27 +2578,27 @@ def _page_trip(*, tour: bool = False, notes: str = "") -> Any:
         date=datetime.date(2026, 12, 4),
         start_time=datetime.time(7, 30),
         notes=notes,
+        description=description,
         has_happened=tour,
         meeting_point=SimpleNamespace(latitude=46.0961, longitude=7.2286),
     )
 
 
-def _page_actions(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
-    """Build the action row's context, its "…" menu drawn open."""
-    trip = _page_trip(tour=tour, notes="Wind crust above 3,000 m." if tour else "")
+def _page_title_row(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
+    """Build the title row's context, its "…" menu drawn open."""
+    trip = _page_trip(tour=tour)
     return {
         "trip": trip,
+        "is_organiser": organiser,
+        "organiser_label": "marta",
+        "trip_eyebrow": "Trip \u00b7 Fri 4 Dec"
+        if tour
+        else "Planned trip \u00b7 Fri 4 Dec",
         "can_edit": organiser,
-        "trip_has_notes": tour,
-        "observe_url": "#",
         "plan_again_url": "#",
         "offer_save_route": organiser and tour,
         "route_saved": False,
-        "share_url_template": "#",
-        "share_revoke_url_template": "#",
-        "track_share_url_template": "#",
-        "track_share_revoke_url_template": "#",
-        # SNOW-1572: a recorded trip's Share offers Share trip and Share track.
+        # SNOW-1572: a recorded trip's menu offers Share track too.
         "offer_track_share": organiser and tour,
         "menu_open": True,
     }
@@ -2606,22 +2606,23 @@ def _page_actions(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
 
 TRIP_ACTIONS_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "The organiser's plan: Rename, Plan again, Delete",
+        "caption": (
+            "The organiser's plan: Plan again, Share trip, Upload GPX, Rename, Delete"
+        ),
         "solo": True,
-        "context": _page_actions(organiser=True),
+        "context": _page_title_row(organiser=True),
     },
     {
         "caption": (
-            "The organiser's recorded trip: Edit trip notes, Save to my routes, "
-            "and Share offering Share trip and Share track"
+            "The organiser's recorded trip: Share track and Save to my routes join it"
         ),
         "solo": True,
-        "context": _page_actions(organiser=True, tour=True),
+        "context": _page_title_row(organiser=True, tour=True),
     },
     {
-        "caption": "A participant: Add observation, and Plan again in the \u2026",
+        "caption": "A participant: whose trip it is, and Plan again in the \u2026",
         "solo": True,
-        "context": _page_actions(organiser=False),
+        "context": _page_title_row(organiser=False),
     },
 )
 
@@ -2641,7 +2642,7 @@ TRIP_NOTES_PAGE_FORM_VARIANTS: tuple[dict[str, Any], ...] = (
 
 TRIP_PAGE_NOTES_CARDS_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Trip notes and two observations",
+        "caption": "The organiser's: trip notes with Edit, two observations",
         "solo": True,
         "context": {
             "trip": _page_trip(
@@ -2650,24 +2651,41 @@ TRIP_PAGE_NOTES_CARDS_VARIANTS: tuple[dict[str, Any], ...] = (
             ),
             "trip_has_notes": True,
             "trip_observations": _TRIP_NOTES_OBSERVATIONS,
+            "can_edit": True,
+            "observe_url": "#",
         },
     },
     {
-        "caption": "Observations only",
+        "caption": "The organiser's plan: + Add notes and + Add observation",
+        "solo": True,
+        "context": {
+            "trip": _page_trip(),
+            "trip_has_notes": False,
+            "trip_observations": [],
+            "can_edit": True,
+            "observe_url": "#",
+        },
+    },
+    {
+        "caption": "The share page: no controls, and no empty card",
         "solo": True,
         "context": {
             "trip": _page_trip(tour=True),
             "trip_has_notes": False,
             "trip_observations": _TRIP_NOTES_OBSERVATIONS[:1],
+            "public_view": True,
         },
     },
 )
 
 TRIP_RECAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Met at and Planned; no bulletin or forecast reached the day",
+        "caption": (
+            "Meeting place, Planned and the meeting note; no bulletin or "
+            "forecast reached the day"
+        ),
         "context": {
-            "trip": _page_trip(tour=True),
+            "trip": _page_trip(tour=True, description="Meet at the Médran car park."),
             "meeting_point_place": {"place": "At the route's start", "maps_url": "#"},
             "trip_dangers": [],
             "trip_weather": None,

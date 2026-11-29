@@ -3,12 +3,13 @@
 trips/partials/_trip_share_menu_items.html — what Share offers on a
 recorded trip (SNOW-1572).
 
-includes/_overflow_menu.html's ``items_template`` slot, behind a Share
-trigger with a visible label (``trigger_text``), on the two surfaces
-static/js/trip_share.js serves: the trip's own page
-(trips/partials/_trip_actions.html) and a card on the trips list
-(trips/partials/_trip_card.html). The Saved tab's row menu is already a
-menu, so it carries the same two items inline
+Two surfaces static/js/trip_share.js serves: a card on the trips list
+(trips/partials/_trip_card.html), as includes/_overflow_menu.html's
+``items_template`` behind a Share trigger with a visible label
+(``trigger_text``); and, since SNOW-1584, the trip's own page, inside its
+"…" menu (trips/partials/_trip_page_menu_items.html), where a plan passes
+``share_trip_only`` for Share trip alone. The Saved tab's row menu is
+already a menu, so it carries the same two items inline
 (trips/partials/_trip_row_menu_items.html).
 
   * Share trip (``data-trip-share``) is the existing Share: it mints, or
@@ -18,12 +19,15 @@ menu, so it carries the same two items inline
     on the GPX Explorer (trips:track_share_create), the same link while
     one is live.
 
-A plan, or a deployment with no Explorer, keeps the single Share button.
+On the trips list a plan, or a deployment with no Explorer, keeps the
+single Share button.
 
 Context:
-    trip             : Trip — the recorded trip.
+    trip             : Trip — the trip.
     share_trip_title : str, optional — the card's title on Share trip, which
                        says sharing again replaces a live link.
+    share_trip_only  : bool, optional — Share trip alone, no Share track
+                       (SNOW-1584: a plan's "…" menu on its own page).
 {% endcomment %}
 <li role="none">
     <button
@@ -38,15 +42,17 @@ Context:
         {% trans "Share trip" %}
     </button>
 </li>
-<li role="none">
-    <button
-        type="button"
-        role="menuitem"
-        data-trip-track-share="{{ trip.uuid }}"
-        data-testid="trip-share-track"
-        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-    >
-        {% include "includes/_icon_route.html" with size=16 only %}
-        {% trans "Share track" %}
-    </button>
-</li>
+{% if not share_trip_only %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-trip-track-share="{{ trip.uuid }}"
+            data-testid="trip-share-track"
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_route.html" with size=16 only %}
+            {% trans "Share track" %}
+        </button>
+    </li>
+{% endif %}

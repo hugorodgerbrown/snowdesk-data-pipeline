@@ -1,119 +1,49 @@
-{% load i18n components %}
+{% load i18n %}
 {% comment %}
-trips/partials/_trip_actions.html — the action row under a trip's title
-(SNOW-1570).
+trips/partials/_trip_actions.html — what the trip's own page needs under
+its title for the actions in its "…" menu (SNOW-1570; SNOW-1584 took the
+button row away).
 
-The trip's page is the one home for a plan and a trip, so everything a
-person does to one starts here, on any day: nothing waits for the date.
+Every action now sits in the title row's "…" menu
+(trips/partials/_trip_page_menu_items.html) or on the card it acts on:
+Edit and + Add notes on Trip notes, + Add observation on Observations
+(trips/partials/_trip_page_notes_cards.html). What is left here is what
+those controls reach for, and nothing a reader sees until they act:
 
-  The organiser: Add trip notes (Edit trip notes once there are some),
-                 Add observation and Upload GPX, then Share and a "…"
-                 menu (trips/partials/_trip_page_menu_items.html) with
-                 Rename, Plan again, Save to my routes and Delete.
-  A participant: Add observation, then a "…" holding Plan again. None of
-                 the organiser's actions.
+  * the share endpoints' URL templates, on this root, where
+    static/js/trip_share.js looks for them (``data-trip-share-url``, and
+    on a recorded trip ``data-trip-track-share-url``). The organiser's
+    alone.
+  * THE STATUS LINE (#trip-page-status), saying how an action went: a
+    failed upload or Save to my routes (static/js/trip_page.js), a copied
+    or failed share link (trip_share.js, by its ``trip-share-state``
+    testid), and Save to my routes' success (an out-of-band swap from
+    trips:save_recorded_route). Hidden until then, by its ``hidden``
+    attribute: whoever writes into it unhides it, so an empty line leaves
+    no gap.
+  * #trip-page-notes-form, which Trip notes' Edit and + Add notes GET
+    trips:notes with ``?page=1`` into
+    (trips/partials/_trip_notes_page_form.html). Saving answers
+    HX-Redirect back to this page.
+  * the strings both modules write, read with window.pwaStrings.read()
+    (tox -e i18n-lint).
 
-Every action reuses an endpoint that exists:
-
-  * Add / Edit trip notes GETs trips:notes with ``?page=1``, which answers
-    the in-page form (trips/partials/_trip_notes_page_form.html) into
-    #trip-page-notes-form below the row. Saving answers HX-Redirect back
-    to this page.
-  * Add observation is a link to the map on the trip, ``observe=1``:
-    static/js/map.js opens the trip's panel and starts its Add
-    observation, as a Trips row in Saved does.
-  * Upload GPX is trips/partials/_trip_upload_form.html's page copy: a
-    styled <label> round a hidden file input, posted on change to
-    trips:upload with ``?page=1``, which answers HX-Redirect. No JS.
-  * Share is static/js/trip_share.js's ``data-trip-share``; the endpoints'
-    URL templates ride on this row's root, where that module looks.
-    SNOW-1572: on a recorded trip (``offer_track_share``) Share is a menu
-    of two, Share trip and Share track
-    (trips/partials/_trip_share_menu_items.html); Share track is
-    ``data-trip-track-share``, its endpoints' templates beside the trip's.
-
-THE STATUS LINE (#trip-page-status) says how an action went: a failed
-upload or Save to my routes (static/js/trip_page.js), a copied or failed
-share link (trip_share.js, by its ``trip-share-state`` testid), and Save
-to my routes' success (an out-of-band swap from trips:save_recorded_route).
-Hidden until then, by its ``hidden`` attribute: whoever writes into it
-unhides it (trip_page.js's ``announce`` and its ``htmx:oobAfterSwap``
-listener, and trip_share.js's ``announce``), so an empty line leaves no gap.
+Not rendered on the share page (trips/trip.html, ``public_view``).
 
 Context:
-    trip                      : Trip.
-    can_edit                  : bool — the reader organised it.
-    trip_has_notes            : bool — Add or Edit trip notes.
-    observe_url               : str — the map on the trip, observing.
-    share_url_template        : str — ``__UUID__``-templated share path.
-    share_revoke_url_template : str — likewise, for Stop sharing.
-    track_share_url_template, track_share_revoke_url_template :
-                                str — likewise, for Share track and Stop
-                                sharing the track (SNOW-1572).
-    offer_track_share         : bool — Share offers Share trip and Share
-                                track (SNOW-1572).
-    menu_open                 : bool — the "…" drawn open; the component
-                                library's alone.
-    (and the menu's keys; see _trip_page_menu_items.html.)
+    can_edit                 : bool — the reader organised it.
+    share_url_template       : str — ``__UUID__``-templated share path.
+    track_share_url_template : str — likewise, for Share track
+                               (SNOW-1572).
+    offer_track_share        : bool — the menu offers Share track.
 {% endcomment %}
 <div
-    class="mt-4"
     data-testid="trip-actions"
     {% if can_edit %}
         data-trip-share-url="{{ share_url_template }}"
-        data-trip-share-revoke-url="{{ share_revoke_url_template }}"
-        {% if offer_track_share %}
-            data-trip-track-share-url="{{ track_share_url_template }}"
-            data-trip-track-share-revoke-url="{{ track_share_revoke_url_template }}"
-        {% endif %}
+        {% if offer_track_share %}data-trip-track-share-url="{{ track_share_url_template }}"{% endif %}
     {% endif %}
 >
-    <div class="flex flex-wrap items-center gap-2">
-        {% if can_edit %}
-            <button
-                type="button"
-                hx-get="{% url 'trips:notes' trip.uuid %}?page=1"
-                hx-target="#trip-page-notes-form"
-                hx-swap="innerHTML"
-                data-testid="trip-notes-action"
-                class="{% button_classes variant='secondary' size='compact' %}"
-            >
-                {% if trip_has_notes %}
-                    {% trans "Edit trip notes" %}
-                {% else %}
-                    {% trans "Add trip notes" %}
-                {% endif %}
-            </button>
-        {% endif %}
-        {% trans "Add observation" as observe_label %}
-        <a
-            href="{{ observe_url }}"
-            data-testid="trip-observe-action"
-            class="{% button_classes variant='secondary' size='compact' is_anchor=True %}"
-        >{{ observe_label }}</a>
-        {% if can_edit %}
-            {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True %}
-        {% endif %}
-        <div class="ml-auto flex items-center gap-2">
-            {% if can_edit and offer_track_share %}
-                {# SNOW-1572: Share trip or Share track. #}
-                {% trans "Share" as share_menu_text %}
-                {% trans "Share this trip or its track" as share_menu_label %}
-                {% include "includes/_overflow_menu.html" with trigger_id="trip-share-choices" menu_id="trip-share-choices-menu" trigger_label=share_menu_label trigger_text=share_menu_text items_template="trips/partials/_trip_share_menu_items.html" open=False %}
-            {% elif can_edit %}
-                <button
-                    type="button"
-                    data-trip-share="{{ trip.uuid }}"
-                    data-testid="trip-share-action"
-                    class="{% button_classes variant='primary' size='compact' %}"
-                >
-                    {% trans "Share" %}
-                </button>
-            {% endif %}
-            {% trans "More actions for this trip" as trip_menu_label %}
-            {% include "includes/_overflow_menu.html" with trigger_id="trip-page-actions" menu_id="trip-page-actions-menu" trigger_label=trip_menu_label items_template="trips/partials/_trip_page_menu_items.html" open=menu_open %}
-        </div>
-    </div>
     <p
         id="trip-page-status"
         role="status"

@@ -29,10 +29,8 @@ URL structure:
   trips/<uuid>/                      GET  — the trip's own page
   trips/<uuid>/route.geojson         GET  — the route, for the map (SNOW-828)
   trips/<uuid>/share/                POST — mint/rotate the link (SNOW-821)
-  trips/<uuid>/share/revoke/         POST — null the token
   trips/<uuid>/track-share/          POST — share the track on the GPX
                                            Explorer (SNOW-1572)
-  trips/<uuid>/track-share/revoke/   POST — stop sharing the track
   trips/s/<token>/                   GET  — the public page behind the link
   trips/s/<token>/route.geojson      GET  — the same route, for a link-holder
   trips/<uuid>/terrain.json          GET  — a tour's terrain rows (SNOW-1562)
@@ -62,8 +60,9 @@ non-participant has been given — the uuid keys the participant-scoped
 endpoints, so a link-holder must never see one. Leaving is a participant's
 act and a participant has the uuid.
 
-The three SNOW-821 endpoints are outside it too, each for its own reason.
-The two ``share/`` writes answer JSON to a plain ``fetch()`` — their bodies
+The SNOW-821 endpoints are outside it too, each for its own reason.
+The ``share/`` write (and SNOW-1572's ``track-share/``) answers JSON to a
+plain ``fetch()`` — their bodies
 go to the native share sheet, not into the page. ``s/<token>/`` is the URL
 a person is SENT in a message and opens in a browser, so it is short
 (``/trips/s/…``, the shape ``/s/…`` already set for bulletin and route
@@ -161,19 +160,9 @@ urlpatterns = [
         name="share_create",
     ),
     path(
-        "<uuid:uuid>/share/revoke/",
-        views.trip_share_revoke,
-        name="share_revoke",
-    ),
-    path(
         "<uuid:uuid>/track-share/",
         views.trip_track_share_create,
         name="track_share_create",
-    ),
-    path(
-        "<uuid:uuid>/track-share/revoke/",
-        views.trip_track_share_revoke,
-        name="track_share_revoke",
     ),
     path(
         "s/<str:token>/",

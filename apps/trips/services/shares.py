@@ -1,23 +1,24 @@
 """
 apps/trips/services/shares.py — the one link a trip has (SNOW-821).
 
-Two entry points, ``mint_trip_share`` and ``revoke_trip_share``, both
-organiser-scoped.
+One entry point, ``mint_trip_share``, organiser-scoped. SNOW-1584 removed
+``revoke_trip_share`` with the Stop sharing control it served: a link now
+runs out on its own a day after the trip, and sharing again rotates it.
 
 **A trip has ONE link, and the token lives on the row.** There is no
 ``TripShare`` model. ``RouteShare`` is a separate table because a route is
 handed out in many independent grants, each with claim counters worth
-auditing; a trip is one object with one roster, so a second grant would be a
-second name for the same thing. See
+auditing; a trip is one object with one roster, so a second grant would be
+a second name for the same thing. See
 ``docs/decisions/a-trip-is-one-object-with-a-roster.md`` for the cost that
 buys and why a trip does not need it.
 
-**The window is measured from the trip's DATE, never from the mint time.**
-A share link that expired ``TRIP_SHARE_MAX_AGE_DAYS`` after it was created
-would die two months before a trip planned three months out — the one case
-where a person definitely still needs it. ``ROUTE_SHARE_MAX_AGE_DAYS``
-measures from the mint because a route has no date of its own to measure
-from; a trip does, and it is the whole point of the object.
+**The link lasts until the day after the trip** (SNOW-1584,
+``docs/decisions/a-trip-link-lasts-until-the-day-after.md``). Shared before
+the day, it works until the end of the day after it; shared on the day or
+later, for 24 hours from the share. A trip planned three months out keeps
+its link until it has happened, and a link forwarded out of a group chat
+stops working within a day or two of the trip rather than weeks later.
 
 Token minting follows ``apps.routes.services.shares.create_route_share``
 exactly: ``secrets.token_urlsafe(8)`` — eleven URL-safe characters, ~66 bits
@@ -32,8 +33,8 @@ from datetime import datetime, time, timedelta, timezone as dt_timezone
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from django.conf import settings
 from django.db import IntegrityError
+from django.utils import timezone
 
 from apps.trips.models import Trip
 
@@ -53,25 +54,32 @@ class TripShareTokenCollision(Exception):
     """Raised when a unique token could not be minted after every retry."""
 
 
-def share_expiry_for(trip: Trip) -> datetime:
-    """Return when ``trip``'s share link should stop working.
+def share_expiry_for(trip: Trip, now: datetime) -> datetime:
+    """Return when ``trip``'s share link should stop working (SNOW-1584).
 
-    Midnight UTC at the END of ``trip.date`` plus
-    ``settings.TRIP_SHARE_MAX_AGE_DAYS``. The trip's own wall-clock date is
-    anchored to UTC rather than converted from a timezone the trip does not
-    record: an expiry is a coarse boundary measured in weeks, so the worst
-    a fixed anchor costs is a few hours at one end, and inventing a
-    timezone for it would be inventing a fact (see ``Trip.date``).
+    Before the trip's day, the end of the day AFTER it: the group can open
+    the link the evening before, on the day and the day after to check what
+    they did. On the day or later, 24 hours from ``now``: a link shared
+    after the fact still works long enough to be opened.
+
+    The trip's own wall-clock date is anchored to UTC rather than converted
+    from a timezone the trip does not record: the worst a fixed anchor
+    costs is a few hours at one end, and inventing a timezone for it would
+    be inventing a fact (see ``Trip.date``).
 
     Args:
         trip: The trip whose link is being minted.
+        now: The moment of the mint, an aware datetime.
 
     Returns:
         An aware datetime, the moment the link stops working.
 
     """
-    end_of_day = datetime.combine(trip.date, time.max, tzinfo=dt_timezone.utc)
-    return end_of_day + timedelta(days=settings.TRIP_SHARE_MAX_AGE_DAYS)
+    if now.astimezone(dt_timezone.utc).date() < trip.date:
+        return datetime.combine(
+            trip.date + timedelta(days=1), time.max, tzinfo=dt_timezone.utc
+        )
+    return now + timedelta(hours=24)
 
 
 def mint_trip_share(user: "User", uuid: UUID) -> Trip:
@@ -85,7 +93,8 @@ def mint_trip_share(user: "User", uuid: UUID) -> Trip:
     **Re-minting ROTATES.** Calling this on a trip that already has a live
     link replaces the token, so the previous link stops working — which is
     the only revoke-and-reshare an organiser has, and the reason a link
-    sent to the wrong person is recoverable at all.
+    sent to the wrong person is recoverable at all. The fresh link's
+    expiry follows the same rule (``share_expiry_for``), from now.
 
     Args:
         user: The authenticated organiser.
@@ -102,7 +111,7 @@ def mint_trip_share(user: "User", uuid: UUID) -> Trip:
 
     """
     trip = Trip.objects.get(uuid=uuid, created_by=user)
-    expires_at = share_expiry_for(trip)
+    expires_at = share_expiry_for(trip, timezone.now())
 
     for attempt in range(_TOKEN_MAX_RETRIES):
         trip.share_token = secrets.token_urlsafe(8)
@@ -134,34 +143,3 @@ def mint_trip_share(user: "User", uuid: UUID) -> Trip:
     raise TripShareTokenCollision(
         f"Could not mint a unique trip-share token in {_TOKEN_MAX_RETRIES} attempts."
     )
-
-
-def revoke_trip_share(user: "User", uuid: UUID) -> Trip:
-    """Stop one of the organiser's own trips being reachable by link.
-
-    Nulls the token rather than expiring it. A nulled token cannot be
-    reached by any read path — ``TripQuerySet.shared()`` filters on
-    ``share_token__isnull=False`` — and it frees the value, so a later
-    re-share genuinely mints a new link rather than reviving the one that
-    was already sent to the wrong person.
-
-    Idempotent: revoking an unshared trip is not an error.
-
-    Args:
-        user: The authenticated organiser.
-        uuid: The Trip's uuid.
-
-    Returns:
-        The trip, with no live link.
-
-    Raises:
-        Trip.DoesNotExist: When no trip with that uuid was organised by
-            ``user``.
-
-    """
-    trip = Trip.objects.get(uuid=uuid, created_by=user)
-    trip.share_token = None
-    trip.share_expires_at = None
-    trip.save(update_fields=["share_token", "share_expires_at", "updated_at"])
-    logger.info("Trip share revoked: user=%s trip=%s", user.pk, uuid)
-    return trip

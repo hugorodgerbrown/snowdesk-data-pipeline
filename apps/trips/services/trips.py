@@ -87,7 +87,7 @@ from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
-from apps.trips.services.trip_naming import trip_name
+from apps.trips.services.trip_naming import plan_again_name, trip_name
 from track.timing import strip_time
 from track.timing_summary import timing_summary
 
@@ -388,7 +388,8 @@ def create_trip(
     if tour_uuid is not None:
         source = Trip.objects.for_user(user).get(uuid=tour_uuid)
         source_route: Route | None = None
-        source_name = source.display_name
+        # SNOW-1584: not the old day's generated "Verbier · Fri 13 Mar".
+        source_name = plan_again_name(source)
     elif route_uuid is not None:
         source_route = Route.objects.for_user(user).get(uuid=route_uuid)
         source = source_route

@@ -1,51 +1,47 @@
 {% load i18n %}
 {% comment %}
 trips/partials/_trip_page_menu_items.html — the items in the "…" menu on a
-trip's own page (SNOW-1570).
+trip's own page (SNOW-1570; SNOW-1584 moved every action here).
 
-includes/_overflow_menu.html's ``items_template`` slot, reached from
-trips/partials/_trip_actions.html, so the page's context is in scope.
+includes/_overflow_menu.html's ``items_template`` slot, reached from the
+title row (trips/partials/_trip_header.html), so the page's context is in
+scope. Not rendered on the share page (``public_view``).
 
-THE ORDER: Rename, Plan again, Save to my routes, rule, Delete. Rename,
-Plan again and Delete are the signed-off order, and Delete is last as the
-destructive item (interaction principle 4). Save to my routes is
-SNOW-1568's "in the trip's ··· menu at any time afterwards", and it shows
-only under SNOW-1568's own gate: the organiser's trip with a recorded line
-(``offer_save_route``), or "Route saved" once it is a route.
+THE ORDER (SNOW-1584): Plan again, Share trip, Share track, Upload GPX,
+Save to my routes, Rename, rule, Delete. Delete is last as the
+destructive item (interaction principle 4). Share track shows only on a
+recorded trip (``offer_track_share``), and Save to my routes only under
+SNOW-1568's own gate (``offer_save_route``), or as "Route saved" once the
+line is a route.
 
-  Organiser:   Rename → Plan again → (Save to my routes) → rule → Delete.
+  Organiser:   Plan again → Share trip → (Share track) → Upload GPX →
+               (Save to my routes) → Rename → rule → Delete.
   Participant: Plan again.
 
-  * Rename (``data-trip-page-rename``) opens the details card's Edit in
-    place and focuses the name (static/js/trip_page.js).
   * Plan again links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan, from a plan or a trip.
+  * Share trip and Share track are trips/partials/_trip_share_menu_items.html's
+    items (``data-trip-share``, ``data-trip-track-share``,
+    static/js/trip_share.js). Sharing again rotates the trip's link.
+  * Upload GPX is trips/partials/_trip_upload_form.html's page menu copy:
+    a <label> round a hidden file input, posted on change to trips:upload
+    with ``?page=1``, which answers HX-Redirect. No JS.
   * Save to my routes posts to trips:save_recorded_route; its answer swaps
     the item to "Route saved" and says so in the page's status line.
+  * Rename (``data-trip-page-rename``) opens the details card's Edit in
+    place and focuses the name (static/js/trip_page.js).
   * Delete posts to trips:delete with no ``?panel=1``, so it answers
     HX-Redirect to the trips list. It asks first: deleting a trip deletes
     it for everyone on it.
 
 Context:
-    trip             : Trip.
-    can_edit         : bool — the reader organised it.
-    plan_again_url   : str — trips:new?trip=<uuid>.
-    offer_save_route : bool — SNOW-1568's gate.
-    route_saved      : bool — the line is already a route.
+    trip              : Trip.
+    can_edit          : bool — the reader organised it.
+    plan_again_url    : str — trips:new?trip=<uuid>.
+    offer_track_share : bool — a recorded trip: Share track too.
+    offer_save_route  : bool — SNOW-1568's gate.
+    route_saved       : bool — the line is already a route.
 {% endcomment %}
-{% if can_edit %}
-    <li role="none">
-        <button
-            type="button"
-            role="menuitem"
-            data-trip-page-rename
-            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-        >
-            {% include "includes/_icon_pencil.html" only %}
-            {% trans "Rename" %}
-        </button>
-    </li>
-{% endif %}
 <li role="none">
     <a
         role="menuitem"
@@ -58,9 +54,26 @@ Context:
     </a>
 </li>
 {% if can_edit %}
+    {% if offer_track_share %}
+        {% include "trips/partials/_trip_share_menu_items.html" %}
+    {% else %}
+        {% include "trips/partials/_trip_share_menu_items.html" with share_trip_only=True %}
+    {% endif %}
+    {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True menu=True %}
     {% if offer_save_route %}
         {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=route_saved menu=True page=True %}
     {% endif %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-trip-page-rename
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_pencil.html" only %}
+            {% trans "Rename" %}
+        </button>
+    </li>
     {% trans "Untitled trip" as untitled_trip %}
     {% firstof trip.display_name untitled_trip as delete_name %}
     {% blocktrans trimmed with name=delete_name asvar delete_confirm %}

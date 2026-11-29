@@ -241,9 +241,10 @@ class TestNobodyLearnsWhoElseIsOnIt:
         client.force_login(joiner)
 
         html = client.get(
-            reverse("trips:share_page", args=[trip.share_token])
+            reverse("trips:share_page", args=[trip.share_token]), follow=True
         ).content.decode()
 
+        assert "Leave this trip" in html
         assert "bruno" not in html
         assert 'data-testid="trip-roster-names"' not in html
 
@@ -274,7 +275,7 @@ class TestNobodyLearnsWhoElseIsOnIt:
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        assert "Your trip" in html
+        assert 'data-testid="trip-attribution"' not in html
         assert "olga&#x27;s trip" not in html
 
     def test_an_anonymous_visitor_gets_the_sign_in_cta(self, client: Client) -> None:

@@ -16,6 +16,10 @@ wall-clock from the recording's start, formatted as every trip eyebrow
 formats it (``D j M``). The name is written once, onto ``Trip.name`` and
 ``Trip.route_name``, and is the organiser's to rename afterwards.
 
+``plan_again_name`` is the route name a plan drawn from a trip takes
+(SNOW-1584): the place alone while the trip still carries its generated
+name, so a plan for another day is not called "Verbier · Fri 13 Mar".
+
 See docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
 """
 
@@ -24,12 +28,16 @@ from __future__ import annotations
 import datetime
 import logging
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from django.utils.formats import date_format
 from django.utils.translation import gettext
 
 from apps.regions.models import MicroRegion, Resort
 from track.geo import haversine_km
+
+if TYPE_CHECKING:
+    from apps.trips.models import Trip
 
 logger = logging.getLogger(__name__)
 
@@ -145,3 +153,24 @@ def trip_name(
     }
     logger.debug("Trip named %r from bounds=%s", name, bounds)
     return name
+
+
+def plan_again_name(source: Trip) -> str:
+    """Return the route name a plan drawn from ``source`` takes (SNOW-1584).
+
+    A recorded trip is named "<place> · <date>" (``trip_name``), and a plan
+    drawn from it is for another day, so while the trip still carries that
+    generated name the plan takes the place alone, "Verbier". A name the
+    user typed is theirs and is kept as it is.
+
+    Args:
+        source: The trip being planned again.
+
+    Returns:
+        The place, or the trip's own label.
+
+    """
+    label = source.display_name
+    if label and label == trip_name(source.date, source.bounds, source.crossed_regions):
+        return place_name(source.bounds, source.crossed_regions)
+    return label
