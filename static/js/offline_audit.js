@@ -1044,6 +1044,51 @@
     }
   }
 
+  // SNOW-1582: when this page loaded — a download log entry still running
+  // from before then was left so by a closed page (see readDownloadRuns).
+  var PAGE_LOADED_AT = new Date().toISOString();
+
+  /**
+   * SNOW-1582: every entry of ``log:download_runs`` — each download's own
+   * log — read straight from the store, as every other reading here is. A
+   * run still `running` that began before this page loaded reads as
+   * `stopped` (download_run_log_core.js's `readEntry`, where it is loaded;
+   * the same comparison inline on a page without it).
+   *
+   * @param {IDBDatabase} db
+   * @returns {Promise<Array<Object>|null>} Null where the store is missing
+   *   or cannot be read.
+   */
+  function readDownloadRuns(db) {
+    var name = 'log:download_runs';
+    var loadedAt = (self.pwaDownloadRunLog && self.pwaDownloadRunLog.PAGE_LOADED_AT) || PAGE_LOADED_AT;
+    var runCore = self.pwaDownloadRunLogCore;
+    return new Promise(function (resolve) {
+      try {
+        if (!db.objectStoreNames.contains(name)) {
+          resolve(null);
+          return;
+        }
+        var request = db.transaction(name, 'readonly').objectStore(name).getAll();
+        request.onsuccess = function () {
+          resolve(
+            (request.result || []).map(function (entry) {
+              if (runCore) return runCore.readEntry(entry, loadedAt);
+              return entry && entry.outcome === 'running' && String(entry.startedAt) < loadedAt
+                ? Object.assign({}, entry, { outcome: 'stopped' })
+                : entry;
+            }),
+          );
+        };
+        request.onerror = function () {
+          resolve(null);
+        };
+      } catch (_err) {
+        resolve(null);
+      }
+    });
+  }
+
   function readPanelRows(db, name) {
     return new Promise(function (resolve) {
       try {
@@ -2289,6 +2334,18 @@
         )
       : {};
     var mutations = db ? await boundedStore(budget, db, 'queue:mutations') : null;
+    // SNOW-1582: each download's own log, for the panels' Last download
+    // and the copied report's downloads section.
+    var downloadRuns = db
+      ? await bounded(
+          budget,
+          'store:log:download_runs',
+          function () {
+            return readDownloadRuns(db);
+          },
+          null,
+        )
+      : null;
     var currentPrincipal = db
       ? await bounded(
           budget,
@@ -2385,6 +2442,8 @@
       overlays: overlays,
       panelRows: panelRows,
       mutations: { count: mutations },
+      // SNOW-1582: every download's log, newest entries included.
+      downloadRuns: downloadRuns,
       dbAvailable: !!db,
       // What could not be read, and whether the run gave up part way. The
       // report states this rather than quietly reporting a half-read

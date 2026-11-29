@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest';
 
 import '../../static/js/download_run_log_core.js';
+import '../../static/js/offline_audit_core.js';
 
 const core = window.pwaDownloadRunLogCore;
 const T0 = '2026-11-29T10:00:00.000Z';
@@ -158,7 +159,7 @@ describe('paths, never URLs', () => {
     );
     core.endEntry(entry, 'failed', T1);
     const stored = JSON.stringify(entry);
-    const copied = core.entryLines(entry).join('\n');
+    const copied = window.pwaOfflineAuditCore.runLines(entry).join('\n');
     const sent = JSON.stringify(core.telemetryProperties(entry));
     for (const text of [stored, copied, sent]) {
       expect(text).not.toContain('?');
@@ -177,7 +178,7 @@ describe('every failure is kept', () => {
     core.closeStage(entry, 'warm', { planned: 200, ok: 80, failed: 120, failures }, T1);
     expect(entry.failures).toHaveLength(120);
     expect(entry.stages[0].failures).toHaveLength(120);
-    expect(core.entryLines(entry).filter((line) => line.includes('/t/'))).toHaveLength(120);
+    expect(window.pwaOfflineAuditCore.runLines(entry).filter((line) => line.includes('/t/'))).toHaveLength(120);
   });
 });
 

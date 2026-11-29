@@ -458,3 +458,83 @@ describe('what the panels tell the connection panel (SNOW-1415)', () => {
     expect(api.stampVerified).not.toHaveBeenCalled();
   });
 });
+
+// SNOW-1582: each panel's Last download, opened by the map's View log.
+describe('the last download', () => {
+  const run = {
+    id: 4,
+    areaId: 'region-CH-4115',
+    kind: 'region',
+    name: 'Martigny',
+    startedAt: NOW,
+    endedAt: NOW,
+    outcome: 'failed',
+    stages: [{ stage: 'warm', planned: 3, ok: 2, failed: 1, reason: 'other', failures: [] }],
+    failures: [{ stage: 'warm', path: '/api/ski-tours/x/', status: 404, kind: 'not-found', detail: 'status' }],
+  };
+
+  afterEach(() => {
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  it('lists the stages and each failure by its kind and path', () => {
+    mount();
+    announce(readings([area()], { downloadRuns: [run] }));
+
+    const panel = panelFor('region-CH-4115');
+    expect(panel.id).toBe('area-region-CH-4115');
+    const block = panel.querySelector('[data-journey-log-block]');
+    expect(block.querySelector('[data-journey-log-title]').textContent).toBe('Last download');
+    expect(block.querySelector('[data-journey-log-run-summary]').textContent).toContain('Download failed');
+    const stage = block.querySelector('[data-journey-log-stage="warm"]');
+    expect(stage.textContent).toContain('Saving');
+    expect(stage.textContent).toContain('2 of 3');
+    const failure = block.querySelector('[data-journey-log-kind="not-found"]');
+    expect(failure.textContent).toContain('Not found on the server');
+    expect(failure.textContent).toContain('/api/ski-tours/x/');
+    expect(block.open).toBe(false);
+  });
+
+  it('opens the log of the panel the hash names', () => {
+    window.history.replaceState(null, '', '#area-region-CH-4115');
+    // Earlier tests' hosts are still listening on the document, detached,
+    // so only a scroll of a panel on the page counts.
+    const scrolled = [];
+    window.HTMLElement.prototype.scrollIntoView = function () {
+      if (this.isConnected) scrolled.push(this.getAttribute('data-journey-panel'));
+    };
+    mount();
+    announce(readings([area()], { downloadRuns: [run] }));
+
+    expect(panelFor('region-CH-4115').querySelector('[data-journey-log-block]').open).toBe(true);
+    expect(scrolled).toEqual(['region-CH-4115']);
+    announce(readings([area()], { downloadRuns: [run] }));
+    expect(panelFor('region-CH-4115').querySelector('[data-journey-log-block]').open).toBe(true);
+    expect(scrolled).toEqual(['region-CH-4115']);
+  });
+
+  it('copies the whole entry', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    mount();
+    announce(readings([area()], { downloadRuns: [run] }));
+
+    const copy = panelFor('region-CH-4115').querySelector('[data-journey-log-copy]');
+    expect(copy.textContent).toBe('Copy');
+    copy.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toContain('warm not-found 404 /api/ski-tours/x/');
+    await vi.waitFor(() => expect(copy.textContent).toBe('Copied'));
+  });
+
+  it('paints an area with only a log as its log alone', () => {
+    mount();
+    announce(readings([], { downloadRuns: [{ ...run, areaId: 'custom-zz', name: 'Box' }] }));
+
+    const panel = panelFor('custom-zz');
+    expect(panel.querySelector('[data-journey-verdict]').textContent).toBe('Download failed');
+    expect(panel.querySelector('[data-journey-stages]').hidden).toBe(true);
+    expect(panel.querySelector('[data-journey-remove]').hidden).toBe(true);
+    expect(panel.querySelector('[data-journey-log-block]')).not.toBeNull();
+  });
+});

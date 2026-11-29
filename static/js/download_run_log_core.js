@@ -429,38 +429,6 @@
     };
   }
 
-  /**
-   * One run as plain text, for the Copy controls: the run, each stage with
-   * its counts, then every failure on its own line.
-   *
-   * @param {RunEntry} entry
-   * @returns {string[]}
-   */
-  function entryLines(entry) {
-    var lines = [
-      (entry.name || entry.areaId) +
-        ' — ' +
-        entry.kind +
-        ' ' +
-        entry.outcome +
-        ', started ' +
-        entry.startedAt +
-        (entry.endedAt ? ', ended ' + entry.endedAt : ''),
-    ];
-    entry.stages.forEach(function (stage) {
-      var line = '  ' + stage.stage + ': ' + stage.ok + ' of ' + stage.planned;
-      if (stage.failed) line += ', ' + stage.failed + ' failed';
-      if (stage.reason) line += ' (' + stage.reason + ')';
-      lines.push(line);
-    });
-    entry.failures.forEach(function (f) {
-      lines.push(
-        '    ' + f.stage + ' ' + f.kind + (f.status !== null ? ' ' + f.status : '') + ' ' + pathOf(f.path),
-      );
-    });
-    return lines;
-  }
-
   self.pwaDownloadRunLogCore = Object.freeze({
     MAX_RUNS_PER_AREA: MAX_RUNS_PER_AREA,
     TELEMETRY_FAILURES: TELEMETRY_FAILURES,
@@ -480,6 +448,5 @@
     trimIds: trimIds,
     runsByArea: runsByArea,
     telemetryProperties: telemetryProperties,
-    entryLines: entryLines,
   });
 })();

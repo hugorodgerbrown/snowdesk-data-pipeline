@@ -131,6 +131,8 @@
    *   reading has landed.
    * @property {Array<{name: string, steps: Array<any>}>} [areaSteps]
    *   SNOW-1487: what each area's last sync did not finish.
+   * @property {Array<{name: string, run: any}>} [lastDownloads]
+   *   SNOW-1582: the latest run of each area's download log.
    */
 
   /**
@@ -255,6 +257,10 @@
    * @property {string|null} [failure] Set where the collection threw. Every
    *   row then answers unknown — a check that did not run diagnoses
    *   nothing.
+   * @property {Array<any>|null} [downloadRuns] SNOW-1582: every entry of
+   *   ``log:download_runs`` — each download's own log — as read (a closed
+   *   page's running entry reads as stopped). Null where it could not be
+   *   read.
    */
 
   // The fixed list. Its order is the order it paints, and it is the order
@@ -2262,6 +2268,8 @@
       counts: countChecks(sections),
       // SNOW-1487: what each area's last sync did not finish.
       areaSteps: areaSteps(r),
+      // SNOW-1582: and the last download of each area, from its own log.
+      lastDownloads: lastDownloads(r),
       generatedAt: typeof r.now === 'string' ? r.now : new Date().toISOString(),
       pending: false,
     };
@@ -2287,6 +2295,92 @@
       if (steps.length) out.push({ name: String(area.name || area.id || ''), steps: steps });
     });
     return out;
+  }
+
+  /**
+   * SNOW-1582: each area's runs from its download log, newest first.
+   *
+   * @param {Array<any>|null|undefined} runs `log:download_runs` entries.
+   * @returns {Record<string, Array<any>>}
+   */
+  function runsByArea(runs) {
+    /** @type {Record<string, Array<any>>} */
+    var out = {};
+    (Array.isArray(runs) ? runs : []).forEach(function (/** @type {any} */ run) {
+      if (!run || typeof run.areaId !== 'string' || !run.areaId) return;
+      (out[run.areaId] = out[run.areaId] || []).push(run);
+    });
+    Object.keys(out).forEach(function (areaId) {
+      out[areaId].sort(function (/** @type {any} */ a, /** @type {any} */ b) {
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      });
+    });
+    return out;
+  }
+
+  /**
+   * SNOW-1582: the latest run of every area with a download log, for the
+   * copied report — the areas this device holds first, in the panels'
+   * order, then any whose download never left a record.
+   *
+   * @param {AuditReadings} r
+   * @returns {Array<{name: string, run: any}>}
+   */
+  function lastDownloads(r) {
+    var byArea = runsByArea(r.downloadRuns);
+    /** @type {Array<{name: string, run: any}>} */
+    var out = [];
+    /** @type {Record<string, boolean>} */
+    var seen = {};
+    chosenAreas(r).forEach(function (/** @type {any} */ area) {
+      var runs = byArea[area.id];
+      seen[area.id] = true;
+      if (runs && runs.length) out.push({ name: String(area.name || runs[0].name || area.id), run: runs[0] });
+    });
+    Object.keys(byArea).forEach(function (areaId) {
+      if (seen[areaId]) return;
+      var run = byArea[areaId][0];
+      out.push({ name: String(run.name || areaId), run: run });
+    });
+    return out;
+  }
+
+  /**
+   * SNOW-1582: one download's log as lines of plain text — the run, each
+   * stage with its counts, then every failure on its own line: the step,
+   * its kind, its status and its path. The copied report's downloads
+   * section, and the /offline/ panel's Copy.
+   *
+   * @param {any} run A `log:download_runs` entry.
+   * @returns {string[]}
+   */
+  function runLines(run) {
+    var lines = [
+      String(run.kind || '') +
+        ' ' +
+        String(run.outcome || '') +
+        ', started ' +
+        String(run.startedAt || '') +
+        (run.endedAt ? ', ended ' + run.endedAt : ''),
+    ];
+    (Array.isArray(run.stages) ? run.stages : []).forEach(function (/** @type {any} */ stage) {
+      var line = '  ' + stage.stage + ': ' + (Number(stage.ok) || 0) + ' of ' + (Number(stage.planned) || 0);
+      if (Number(stage.failed) > 0) line += ', ' + stage.failed + ' failed';
+      if (stage.reason) line += ' (' + stage.reason + ')';
+      lines.push(line);
+    });
+    (Array.isArray(run.failures) ? run.failures : []).forEach(function (/** @type {any} */ f) {
+      lines.push(
+        '    ' +
+          f.stage +
+          ' ' +
+          f.kind +
+          (typeof f.status === 'number' ? ' ' + f.status : '') +
+          ' ' +
+          String(f.path || '').split('?')[0],
+      );
+    });
+    return lines;
   }
 
   /**
@@ -2365,6 +2459,20 @@
         }
       });
     });
+    // SNOW-1582: the last download of each area — what it fetched, what
+    // failed and at which step — from each download's own log.
+    var downloads = Array.isArray(report.lastDownloads) ? report.lastDownloads : [];
+    if (downloads.length) {
+      lines.push('');
+      lines.push('## last download of each area');
+      downloads.forEach(function (item) {
+        var runText = runLines(item.run);
+        lines.push('  ' + item.name + ': ' + runText[0]);
+        runText.slice(1).forEach(function (line) {
+          lines.push('  ' + line);
+        });
+      });
+    }
     // SNOW-1487: and what each area's last sync did not finish.
     var unfinished = Array.isArray(report.areaSteps) ? report.areaSteps : [];
     if (unfinished.length) {
@@ -2416,6 +2524,10 @@
     reportText: reportText,
     missingLine: missingLine,
     stepLine: stepLine,
+    // SNOW-1582: each download's own log, for the report and the panels.
+    runsByArea: runsByArea,
+    lastDownloads: lastDownloads,
+    runLines: runLines,
     shortPrincipal: shortPrincipal,
     composeSummary: composeSummary,
     countChecks: countChecks,
