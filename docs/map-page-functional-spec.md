@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-11-29
 ---
 
 # Map page — functional specification
@@ -516,7 +516,9 @@ panel's "…" menu has **Zoom to route**, which frames the whole track, and,
 only while a point is placed, **Zoom to point**, which brings the point to
 the middle of the visible map at z14, where the line shows its terrain
 slope, whatever the zoom before (Hugo, 2026-11-27; one item, Centre on
-route, did both until then).
+route, did both until then). An SAC tour tapped on the ski-touring layer
+opens the same way (Hugo, 2026-11-29): the camera stays put, the tour is
+lit, and every other tour and saved route dims until the panel closes.
 
 On the profile a placed point is a vertical line with a dot where it
 crosses the top line, the point's elevation at the top of the line and

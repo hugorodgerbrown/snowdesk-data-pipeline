@@ -2,7 +2,7 @@
 name: an-sac-tour-is-a-template-for-a-route
 description: An SAC ski tour (SkiTour) is found by its summit, opened unsaved in the route panel, saved as a copy (Route.source SKI_TOUR)
 status: current
-last-reviewed: 2026-10-31
+last-reviewed: 2026-11-29
 ---
 
 # An SAC tour is a template for a route
@@ -233,15 +233,18 @@ forecast" Location waits for a second, non-SAC source of places.
   joining them in stored order doubled the line back on itself. The way is
   the longest path between two loose ends, run in the direction swisstopo
   drew most of it. The map still draws every part, spur included.
-- Opening a tour frames the whole tour, centred beside the panel, as
-  opening any route does (map.js `frameRouteLine`; Hugo, 2026-10-31).
-  SNOW-1284 had moved the camera only when part of the tour was hidden,
-  and never zoomed in (`frameTour`, `ski_tours_core.fitsView`, both
-  removed), so picking a second tour with the panel open left the map
-  where it was. The bullseye in the panel's header (its "…" menu's
-  "Centre on route" since SNOW-1524) re-frames the route
-  after the reader has moved the map; with a point placed it centres
-  the point at z14 instead, where the line is drawn in slope classes.
+- Opening a tour leaves the camera where it is, as a tap on a saved route
+  does (Hugo, 2026-11-29): the open tour is lit and every other tour and
+  saved route dims to the GPX Explorer's 0.3 while the panel is open
+  (`ski_tours.js` `paintSelection`, map.js `selectRoute`, both through
+  `route_drawing_core.js` `selectionPaint`). Zooming is asked for: the
+  panel's "…" menu has Zoom to route, which frames the whole tour beside
+  the panel (map.js `frameRouteLine`), and, while a point is placed, Zoom
+  to point, which centres it at z14. From 2026-10-31 to 2026-11-29 opening
+  a tour framed it, as opening any route then did; saved routes stopped on
+  2026-11-26, and a tour still zooming in on every tap read as a bug.
+  SNOW-1284's `frameTour` and `ski_tours_core.fitsView`, which moved the
+  camera only when part of the tour was hidden, were removed earlier.
 
 **An SAC tour looks like SAC's until it is saved (SNOW-1307).** With the
 tours layer on, tours drawn in a route's own grey and fuchsia drowned out

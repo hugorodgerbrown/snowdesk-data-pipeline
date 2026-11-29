@@ -4246,9 +4246,10 @@
 
   /**
    * Frame a route's whole line, centred in the map the route panel leaves
-   * visible (Hugo, 2026-10-31): what a share arrival and an SAC tour from
-   * Find a route do, and what Zoom to route does.
-   * A tap on a saved route no longer does (2026-11-26): it lights it. It zooms in or out as the line needs; there is no cap
+   * visible (Hugo, 2026-10-31): what a share arrival does, and what Zoom
+   * to route does. A tap on a saved route no longer does (2026-11-26), nor
+   * does opening an SAC tour (2026-11-29): each lights its line. It zooms
+   * in or out as the line needs; there is no cap
    * (SNOW-972: a route's own marks have minzooms a cap would starve).
    *
    * @param {?number[]} bounds The line's [west, south, east, north].
@@ -4286,10 +4287,12 @@
      * Open a tour's Feature in the route panel and draw it on the map.
      * Called again with the sampled Feature, it refills the open panel.
      *
+     * The camera stays where it is (Hugo, 2026-11-29), as a tap on a
+     * saved route leaves it: the tour is lit and the rest dimmed, and Zoom
+     * to route, in the panel's "…" menu, frames it on request.
+     *
      * @param {Object} feature From routes:ski_tour_feature.
-     * @param {{claim?: ?Node, frame?: boolean}} [options]
-     *   `claim` is the Save control; `frame` frames the whole tour,
-     *   centred (frameRouteLine). A refill passes no `frame`.
+     * @param {{claim?: ?Node}} [options] `claim` is the Save control.
      * @returns {boolean} Whether the panel opened.
      */
     open(feature, options) {
@@ -4306,8 +4309,6 @@
       if (index !== null && routeCursorTarget && routeCursorTarget.tour) {
         routeCursorTarget.cursor.setIndex(index);
       }
-      const bounds = parseRouteProperty(feature.properties && feature.properties.bounds);
-      if (opts.frame) frameRouteLine(bounds);
       return true;
     },
     /** @returns {?string} The open tour's uuid, or null. */
