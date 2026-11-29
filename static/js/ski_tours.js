@@ -30,6 +30,12 @@
  * (`terrain_pending`), the tour is asked for again with `?sample=1`, and
  * the panel is refilled with the profile.
  *
+ * A TOUR IS SELECTED AS A SAVED ROUTE IS (Hugo, 2026-11-29). The tap
+ * leaves the camera alone; the open tour is lit and every other tour, and
+ * every saved route, is dimmed while the panel is open (`paintSelection`
+ * here, map.js `selectRoute` for the saved routes). The panel's "…" menu
+ * has Zoom to route and, while a point is placed, Zoom to point.
+ *
  * Publishes (frozen `window.pwaSkiTours`):
  *   tap(point)          — handle a map tap at a screen point; true when taken
  *   find()              — "Find a route": the overlay on, and the hint
@@ -203,6 +209,29 @@
     }
     for (const id of [SUMMIT, LABEL]) {
       map.setLayoutProperty(id, 'visibility', partVisibility('ski_summits'));
+    }
+  }
+
+  /**
+   * Dim every tour while the route panel has a route open, and put them
+   * back when it closes (Hugo, 2026-11-29): a tour is selected the way a
+   * saved route is, lit with the rest faded to the GPX Explorer's 0.3
+   * (route_drawing_core.js `selectionPaint`). The open tour is drawn over
+   * these by the panel's own layers (map.js `paintTourRoute`), so it alone
+   * stays at full strength. The summits are labels, not routes, and stay.
+   *
+   * @returns {void}
+   */
+  function paintSelection() {
+    const map = getMap();
+    const drawing = self.pwaRouteDrawingCore;
+    if (!map || !map.getLayer(LINE) || !drawing || typeof map.setPaintProperty !== 'function') {
+      return;
+    }
+    const open = !!(window.pwaRouteRail && window.pwaRouteRail.isOpen());
+    const layers = [{ id: LINE, type: 'line' }, { id: LINE_DOWN, type: 'line' }];
+    for (const [id, property, value] of drawing.selectionPaint(layers, open ? {} : null)) {
+      map.setPaintProperty(id, property, value);
     }
   }
 
@@ -690,8 +719,8 @@
   }
 
   /**
-   * Open a tour in the route panel, brought into view, and follow with its terrain
-   * when the server has not sampled it before.
+   * Open a tour in the route panel, leaving the camera where it is, and
+   * follow with its terrain when the server has not sampled it before.
    *
    * @param {string} uuid
    */
@@ -706,7 +735,10 @@
         return;
       }
       const claim = buildClaim(feature.properties || {});
-      window.pwaSkiTourRoute.open(feature, { claim: claim, frame: true });
+      // Like a saved route, a tapped tour is lit and the camera stays put
+      // (Hugo, 2026-11-29): the reader tapped a line they can already
+      // see. Zoom to route, in the panel's "…" menu, frames it on request.
+      window.pwaSkiTourRoute.open(feature, { claim: claim });
       if (!(feature.properties && feature.properties.terrain_pending)) return;
       fetchFeature(uuid, true).then(function (sampled) {
         if (!sampled || state.opening !== uuid) return;
@@ -808,6 +840,9 @@
     if (target.closest('[data-ski-tours-hint-close]')) showHint(false);
   });
 
+  // A route opening or closing in the panel dims or restores the tours.
+  document.addEventListener('snowdesk:route-rail-changed', paintSelection);
+
   // The tour the panel showed has gone: a late answer for it is dropped.
   document.addEventListener('snowdesk:ski-tour-closed', function () {
     state.opening = null;
@@ -823,6 +858,8 @@
     const ready = function () {
       if (!map.isStyleLoaded()) return;
       installLayers(map);
+      // A basemap swap re-installs the layers at full strength.
+      paintSelection();
       load();
     };
     map.on('styledata', ready);
