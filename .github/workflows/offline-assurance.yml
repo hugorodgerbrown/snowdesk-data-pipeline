@@ -1,7 +1,9 @@
 # .github/workflows/offline-assurance.yml — offline-maps assurance.
 #
 # Runs `tox -e offline` (tests/offline/): real downloads of real basemap
-# tiles in a real Chromium, then the network cut.
+# tiles in a real Chromium, then the network cut. One journey, marked
+# `webkit`, also runs in WebKit (SNOW-1582), so the job installs WebKit's
+# OS libraries once before the suite; tox.ini installs both browsers.
 #
 # Release PRs only, since 24 Nov 2026
 # (docs/decisions/a-real-download-gates-release-prs.md):
@@ -86,7 +88,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ hashFiles('uv.lock') }}
+          # Both browsers tox -e offline installs (SNOW-1582).
+          key: playwright-chromium-webkit-${{ hashFiles('uv.lock') }}
 
       - name: Cache uv downloads
         uses: actions/cache@v6
@@ -96,13 +99,23 @@ jobs:
           restore-keys: |
             uv-offline-
 
+      - name: Install tox
+        run: pip install tox tox-uv
+
+      # SNOW-1582: WebKit, unlike Chromium, needs OS libraries the runner
+      # image does not ship (GStreamer, libsoup, …). A one-off install-deps
+      # step rather than `--with-deps` in tox.ini, for the reason tox.ini's
+      # [testenv:e2e] comment gives: apt-get on every local run is a cost
+      # and a no-op on macOS. Run from the locked offline group, so the
+      # library list matches the Playwright that will launch the browser.
+      - name: Install WebKit's system libraries
+        run: uv run --frozen --only-group offline playwright install-deps webkit
+
       - name: Run the offline assurance suite
         id: run
         env:
           SNOWDESK_OFFLINE_SEED: ${{ inputs.seed }}
-        run: |
-          pip install tox tox-uv
-          tox -e offline
+        run: tox -e offline
 
       # Runs whether the suite passed or failed: on a red run these are how
       # it gets diagnosed without a local repro, and on a green one the seed

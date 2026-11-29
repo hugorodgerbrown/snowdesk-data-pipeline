@@ -66,7 +66,10 @@ it.
 passes `--browser chromium --browser webkit` and installs both; the
 conftest deselects the WebKit copy of every test not marked
 `@pytest.mark.webkit`. The marked one is the Retry from a failed row, by an
-account with trips and pins.
+account with trips and pins. The workflow
+(`.github/workflows/offline-assurance.yml`) installs WebKit's OS libraries
+in a one-off `playwright install-deps webkit` step before the suite, and
+caches both browsers under one key.
 
 `reject` deliberately does not answer `502`: a 502 is a successful HTTP
 exchange, `fetch` resolves with it, and not one `catch` branch in the app
