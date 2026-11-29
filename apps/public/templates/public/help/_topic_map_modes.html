@@ -1,51 +1,39 @@
 {% comment %}
-apps/public/templates/public/help/_topic_map_modes.html — "Conditions and
-Terrain" panel body (SNOW-1394, rewritten by SNOW-1421; SNOW-1422 took
-out the region tap and added the place sheet's Today row).
+apps/public/templates/public/help/_topic_map_modes.html — "The Conditions
+switch" panel body (SNOW-1394; rewritten by SNOW-1421 and, for the
+terrain-first map, SNOW-1586).
 
 Content partial for the help page; included via the body_template
 parameter of includes/_collapsible_panel.html. Rendered only behind the
-map_modes flag (help_page's ``map_modes_visible``), with the toggle it
+map_modes flag (help_page's ``map_modes_visible``), with the switch it
 describes, and listed in apps.mcp_server.docs_corpus.GATED_HELP_TOPICS so
 the public MCP docs tools do not answer from it until it is ungated.
 
-Written for a first-time reader (Hugo, 5 Nov 2026): what each map is for,
-how to switch, what both share, the way back, and (5 Nov 2026) the way
-back to today: the calendar's Today. (The Today panel's Show today was
-removed on 8 Nov 2026.)
-"Conditions" is the
-code's `dated` mode.
+Short, for a first-time reader (SNOW-1586): the map is always the
+terrain; one switch lays the day over it; what off does; where the switch
+is; the way back to today. "Conditions" on is the code's `dated` mode, and
+off is `terrain`.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3 last:mb-0" data-testid="help-map-modes-two">
         {% blocktrans trimmed %}
-            Snowdesk has two maps. Conditions shows the mountains on a day: avalanche danger, the weather and what
-            people have seen. It shows today unless you pick another date. Terrain shows the mountains themselves: how
-            steep they are, where the tours go and where wildlife needs space. Use it to plan.
+            The map always shows the mountains themselves: how steep they are, where the tours go and where wildlife
+            needs space. The Conditions switch lays a day over them: avalanche danger, problem terrain, the weather and
+            what people have seen.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-modes-switch">
         {% blocktrans trimmed %}
-            Switch with the toggle by the date, or with the tabs at the top of the layers menu. The menu lists the map's
-            own layers first, in a tinted block, then the ones both maps share: resorts, regions, the basemap and user
-            data, field observations included.
+            The switch sits beside the date, and the same switch heads the Conditions group at the top of the layers
+            menu. Its ticks choose which of the day's layers it draws.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-modes-kept">
         {% blocktrans trimmed %}
-            Each map keeps its layers as you set them. Turning one on or off changes that layer alone, and neither map
-            switches anything on for you. In Terrain a tap on a region does nothing, because regions are about the day's
-            conditions. Tap a resort or a pin instead: its sheet shows one Today row with the avalanche level and the
-            weather.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-map-modes-back">
-        {% blocktrans trimmed %}
-            In Terrain the date shrinks to a calendar icon. Tap it to go back to Conditions on the day you left. The
-            Today row in a resort's or a pin's sheet goes to Conditions on today instead, with the sheet still open.
-            Picking a region from search also goes to Conditions on today. The map remembers which one you were on, and
-            a link you share opens on the same one.
+            Switched off, the date greys out, the timeline goes and the map shows the terrain alone. A tap on a region
+            does nothing, and a resort's or a pin's sheet shows one Today row; tap it to switch Conditions back on for
+            today. Your layer settings are kept either way, and the map remembers the switch.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-map-modes-today">

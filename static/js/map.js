@@ -132,11 +132,12 @@
   // of the SAC/swisstopo winter routes, drawn from z10 inside Switzerland.
   // Gated with draw mode behind the route_drawing flag, whose guide it is.
   const SKI_ROUTES_ELIGIBLE = mapEl.dataset.skiRoutesEligible === 'true';
-  // SNOW-1394: the map's Conditions (``dated``) / Terrain mode, behind the
-  // map_modes flag. Read HERE, before a single layer is installed, so a
-  // page opened on ?mode=terrain paints its first frame without the
-  // Conditions layers, and a Conditions boot without Terrain's (SNOW-1421),
-  // rather than drawing them and then taking them away. Every install below
+  // SNOW-1394: the map's Conditions switch (on is ``dated``, off is
+  // ``terrain``), behind the map_modes flag. Read HERE, before a single
+  // layer is installed, so a page opened on ?mode=terrain paints its first
+  // frame without the Conditions layers rather than drawing them and then
+  // taking them away. Since SNOW-1586 Conditions on holds nothing: the map
+  // is always the terrain. Every install below
   // asks ``modeSuppressed`` for its initial visibility, and so do
   // ski_tours.js and rest_zones.js, through window.pwaMapModeState;
   // map_mode.js drives the changes after boot through the setSuppressed
@@ -144,8 +145,8 @@
   const MAP_MODE_CORE = self.pwaMapModeCore || null;
   const MAP_MODES_ENABLED = mapEl.dataset.mapModesEnabled === 'true' && !!MAP_MODE_CORE;
   /**
-   * The keys the mode is currently holding off the map: the other mode's
-   * own (pwaMapModeCore.ONLY_IN). A Set of ``overlayState`` keys (plus
+   * The keys the mode is currently holding off the map: Conditions' own
+   * while it is off (pwaMapModeCore.ONLY_IN). A Set of ``overlayState`` keys (plus
    * ``l3``), never a copy of any preference: what is drawn is the
    * preference AND-ed with "not in here".
    *
@@ -812,10 +813,12 @@
         // ``terrain_filter`` (the storage key's name), not a key of its own.
         checked = overlayState.terrain_filter;
       } else if (key === 'problem_terrain') {
-        // SNOW-1377: the row says what is drawn, and Steep terrain's
-        // colours replace the bulletin's slopes while it is drawn — the
-        // bulletinTerrainShown() rule, which is declared further down.
-        checked = overlayDrawn('problem_terrain') && !overlayDrawn('terrain_filter');
+        // SNOW-1377: the row says what is drawn — the bulletinTerrainShown()
+        // rule, which is declared further down. Off the map_modes flag
+        // Steep terrain's colours replace the bulletin's slopes while it is
+        // drawn; behind it (SNOW-1586) the two draw together.
+        checked = overlayDrawn('problem_terrain')
+          && (MAP_MODES_ENABLED || !overlayDrawn('terrain_filter'));
       } else {
         checked = overlayState[key];
       }
@@ -5554,11 +5557,37 @@
 
   /**
    * Whether the filter's own raster draws: switched on, and not held by
-   * Conditions mode (SNOW-1421).
+   * the mode (SNOW-1421; since SNOW-1586 no setting holds it).
    *
    * @returns {boolean}
    */
   const terrainFilterRasterShown = () => overlayDrawn('terrain_filter');
+
+  /**
+   * Keep the problem-terrain raster above Steep terrain's (SNOW-1586).
+   * Behind the map_modes flag the two draw together, and problem terrain,
+   * the day's subset of steep terrain, has to win where they overlap. Each
+   * install places its own layer by its own ``beforeId`` (the filter under
+   * ``regions-fill``, the slopes under ``regions-line``), which leaves them
+   * in order whenever the regions are installed first; this puts the
+   * filter back under the slopes on any path that did not (a boot or a
+   * style reload that installs them the other way round, the repaint
+   * fallback that re-adds the filter). The slopes keep their own place.
+   * Called from both installs; it reads layer ids only, so it is safe
+   * before either exists.
+   *
+   * @returns {void}
+   */
+  const keepBulletinTerrainAboveFilter = () => {
+    if (!map.getLayer(TERRAIN_LAYER_ID) || !map.getLayer(BULLETIN_TERRAIN_LAYER_ID)) return;
+    const order = typeof map.getLayersOrder === 'function'
+      ? map.getLayersOrder()
+      : ((map.getStyle() || {}).layers || []).map((layer) => layer.id);
+    const filterAt = order.indexOf(TERRAIN_LAYER_ID);
+    const slopesAt = order.indexOf(BULLETIN_TERRAIN_LAYER_ID);
+    if (filterAt === -1 || slopesAt === -1 || filterAt < slopesAt) return;
+    map.moveLayer(TERRAIN_LAYER_ID, BULLETIN_TERRAIN_LAYER_ID);
+  };
 
   /**
    * A 2D canvas of one tile's size — an OffscreenCanvas where the browser
@@ -5737,7 +5766,7 @@
 
   /**
    * Show or hide each part's layers as its switch says, and hidden while
-   * Conditions mode holds them (SNOW-1421).
+   * the mode holds them (SNOW-1421; since SNOW-1586 no setting does).
    *
    * @returns {void}
    */
@@ -5875,6 +5904,7 @@
       beforeId,
     );
 
+    keepBulletinTerrainAboveFilter();
     raiseMarkerLayers();
     attributionSourceIds = null;
     updateMapAttribution();
@@ -5972,8 +6002,9 @@
       },
       availability: () => terrainAvailability || currentTerrainAvailability(),
       /**
-       * SNOW-1421: hold or release the raster for Conditions mode, without
-       * writing the reader's choice. isEnabled() stays that choice (the
+       * SNOW-1421: hold or release the raster for the mode, without
+       * writing the reader's choice. Since SNOW-1586 map_mode.js only ever
+       * releases it: the map is always the terrain. isEnabled() stays that choice (the
        * sheet and the menu row read it); what is drawn is it AND-ed with
        * this.
        *
@@ -6025,12 +6056,14 @@
   // menu row and the region sheet's switch both write one
   // state, overlayState.problem_terrain, so they cannot disagree.
   //
-  // SNOW-1377: Steep terrain takes precedence. While the terrain filter is
-  // on, the reader's own colours replace the bulletin's slopes: this layer
-  // is not drawn and no region's fill drops out for it, but its stored
-  // state is left alone, so turning the filter off brings the slopes back.
-  // Turning this layer on turns the filter off. (It replaces both layers
-  // being drawn at once, one above the choropleth and one under it.)
+  // SNOW-1377: Steep terrain takes precedence, off the map_modes flag.
+  // While the terrain filter is on, the reader's own colours replace the
+  // bulletin's slopes: this layer is not drawn and no region's fill drops
+  // out for it, but its stored state is left alone, so turning the filter
+  // off brings the slopes back. Turning this layer on turns the filter off.
+  // SNOW-1586: behind the flag the two draw together, this one on top
+  // (keepBulletinTerrainAboveFilter), because problem terrain is the day's
+  // subset of steep terrain.
   //
   // The tiles exist from z12, so below it nothing paints and the choropleth
   // shows as ever. From z12 each painted region's danger fill drops out
@@ -6116,16 +6149,18 @@
     : null;
 
   /**
-   * Whether the layer should be drawn: its row switched on, and the
-   * terrain filter not drawn (SNOW-1377 — Steep terrain takes precedence).
-   * SNOW-1421: "drawn", not "switched on": in Conditions mode Steep terrain
-   * is held off the map, so a stored-on Steep terrain hides nothing there.
+   * Whether the layer should be drawn: its row switched on and Conditions
+   * on. Off the map_modes flag the terrain filter, while drawn, takes
+   * precedence (SNOW-1377). Behind the flag (SNOW-1586) it does not: the
+   * map is always the terrain, and problem terrain, the day's subset of
+   * steep terrain, draws over it (keepBulletinTerrainAboveFilter).
    *
    * @returns {boolean}
    */
   const bulletinTerrainShown = () =>
-    PROBLEM_TERRAIN_ENABLED && !!overlayState.problem_terrain && !terrainFilterRasterShown()
-    // SNOW-1394: and Terrain mode is not holding it. The stored choice is
+    PROBLEM_TERRAIN_ENABLED && !!overlayState.problem_terrain
+    && (MAP_MODES_ENABLED || !terrainFilterRasterShown())
+    // SNOW-1394: and Conditions off is not holding it. The stored choice is
     // untouched either way (pwaMapModeCore.problemTerrainShown).
     && !modeSuppressed('problem_terrain');
 
@@ -6257,6 +6292,7 @@
       },
       beforeId,
     );
+    keepBulletinTerrainAboveFilter();
     raiseMarkerLayers();
     attributionSourceIds = null;
     updateMapAttribution();
@@ -7905,10 +7941,10 @@
   };
 
   /**
-   * The weather hook: hold or release one overlay for the mode. Only
-   * ``SUPPRESSION.MAP_MODE`` is a reason it takes.
+   * The weather and field-observation hooks: hold or release one overlay
+   * for the mode. Only ``SUPPRESSION.MAP_MODE`` is a reason it takes.
    *
-   * @param {string} key ``weather``.
+   * @param {string} key ``weather`` or ``community_reports`` (SNOW-1586).
    * @param {string} reason A ``pwaLayerVisibilityCore.SUPPRESSION`` value.
    * @param {boolean} active Whether the reason is now in force.
    * @returns {void}
@@ -9236,6 +9272,12 @@
     },
     isVisible: () => panelOverlayPainted('community_reports'),
     isEnabled: () => !!overlayState.community_reports,
+    // SNOW-1586: the observations are the day's, so Conditions off holds
+    // them — the weather's suppression shape. isEnabled() stays the
+    // reader's choice (the menu's tick and the reports panel's switch read
+    // it); the install asks overlayDrawn for its first visibility.
+    setSuppressed: (reason, active) => setOverlaySuppressed('community_reports', reason, active),
+    isSuppressed: () => modeSuppressed('community_reports'),
   });
 
   // SNOW-687: the fourth bridge, and the same shape as the three above —

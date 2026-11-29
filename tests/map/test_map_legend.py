@@ -3,7 +3,8 @@ tests/map/test_map_legend.py — the map legend's two tiers (3 Nov 2026).
 
 The (i) card opens on "On the map now", one compact key per layer that
 static/js/map_legend.js shows only while the current view draws it, and
-keeps every key and the sources on a second page, "All keys & sources",
+keeps every key and the sources on a second page, "All keys & sources"
+(reached by "Show all", SNOW-1586),
 whose full descriptions are the help page's "Map key" topic. These tests
 pin the server-rendered half: the two pages, the keys and their order, the
 danger scale shown once, the wildlife zones behind their flag, "Show
@@ -136,11 +137,18 @@ class TestTwoPages:
         assert re.search(r'data-legend-panel="all"\s+hidden', card)
 
     def test_each_page_leads_to_the_other(self) -> None:
-        """The "All keys & sources" button goes on; the back button comes back."""
+        """The "Show all" button (SNOW-1586) goes on; the back button comes back."""
         content = _map()
         now = _panel(content, "now")
         assert 'data-legend-go="all"' in now
-        assert "All keys & sources" in now
+        more = now[now.index('data-legend-go="all"') :]
+        assert (
+            more[: more.index("</button>")]
+            .split(">", 1)[1]
+            .strip()
+            .startswith("Show all")
+        )
+        assert "All keys & sources" not in now
         back = _panel(content, "all")
         assert 'data-legend-go="now"' in back
         assert "aria-label='Back to on the map now'" in back

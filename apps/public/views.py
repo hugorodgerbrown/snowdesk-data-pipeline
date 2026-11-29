@@ -410,8 +410,9 @@ HOME_3D_CAMERA = (7.748, 46.012, 10.9, 72, 197)
 def _home_3d_url() -> str:
     """Build the map URL the homepage's 3D card opens (SNOW-1454).
 
-    ``mode=terrain`` gives a reader in ``map_modes`` the Terrain layers and is
-    ignored for everyone else; ``at=`` leaves the address bar once the map
+    ``mode=terrain`` opens the map with Conditions off for a reader in
+    ``map_modes`` (SNOW-1586: the terrain alone) and is ignored for everyone
+    else; ``at=`` leaves the address bar once the map
     boots, so a copied link carries only ``mode`` and ``view``.
 
     Returns:
@@ -821,7 +822,7 @@ def help_page(request: HttpRequest) -> HttpResponse:
     (SNOW-724; SNOW-1377 took the problem-terrain topic's flag off with
     the layer's). A reader is never shown documentation for a feature their
     own pages do not have. ``map_modes_visible`` (SNOW-1394) is the third
-    gated topic, the Dated / Terrain toggle, read from ``map_modes_enabled``.
+    gated topic, the Conditions switch, read from ``map_modes_enabled``.
 
     Args:
         request: The incoming HTTP request.

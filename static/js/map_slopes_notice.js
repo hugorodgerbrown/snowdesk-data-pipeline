@@ -205,7 +205,10 @@
       input: {
         zoom: MAP.getZoom(),
         slopesOn: !!(window.pwaBulletinTerrain && window.pwaBulletinTerrain.isEnabled()),
-        filterOn: !!(window.pwaTerrainFilter && window.pwaTerrainFilter.isEnabled()),
+        // SNOW-1586: behind map_modes (where window.pwaMapMode exists) the
+        // slopes draw over Steep terrain, so Steep terrain hides nothing.
+        filterOn: !window.pwaMapMode
+          && !!(window.pwaTerrainFilter && window.pwaTerrainFilter.isEnabled()),
         country: props.country || null,
         sheetOpen: sheetOpen(),
         overlayOpen: overlayOpen(),

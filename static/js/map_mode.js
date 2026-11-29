@@ -1,76 +1,75 @@
 /*
- * static/js/map_mode.js — the map's Conditions / Terrain toggle (SNOW-1394,
- * SNOW-1421). Conditions is the `dated` mode in code.
+ * static/js/map_mode.js — the map's Conditions switch (SNOW-1394,
+ * SNOW-1421, SNOW-1586). Conditions on is the `dated` mode in code, off is
+ * `terrain`.
  *
- * Two controls for one mode. The first is in the date row, two segments:
- * the date, with its day steps either side, and the slope glyph. The active
- * segment carries the label and the inactive one collapses to an icon:
+ * The map is always the terrain; Conditions lays the day over it. Two
+ * controls for one setting, both drawn from one `mode`, so they stay in
+ * step:
  *
- *     Dated:    [ ‹ Today › | ◢ ]       Terrain:  [ 📅 | ◢ Terrain ]
+ *   - THE DATE ROW. #map-conditions-switch, a role="switch" button with no
+ *     visible label, right of the day steps and the date (#map-day-prev,
+ *     #map-calendar-toggle, #map-day-next stay map_day_nav.js's and
+ *     map_calendar.js's). On, the stepper says the day; off, it stays in
+ *     place, dimmed by map.css under <html data-map-mode="terrain"> and
+ *     made `inert` here, and map.css hides the timeline. `inert` rather
+ *     than `disabled`, which map_day_nav.js owns for a step at the end of
+ *     its range.
+ *   - THE LAYERS MENU. The Conditions group's header row
+ *     (`[data-map-conditions-switch]`, a menuitemcheckbox) is the same
+ *     switch, and names the day the map shows (`[data-map-conditions-day]`,
+ *     copied from #map-date-ribbon on every snowdesk:date-changed). Its
+ *     ticks are the layers' own rows, which map_basemap_picker.js drives as
+ *     ever; with Conditions off, map.css dims them and they keep their
+ *     values.
  *
- * Built from the controls the date row already has rather than beside
- * them: #map-day-prev / #map-day-next stay map_day_nav.js's, the date stays
- * #map-calendar-toggle (map_calendar.js opens the calendar from it), and
- * this module adds #map-mode-terrain after them. In Terrain the date
- * collapses to its calendar glyph, and a tap on it comes back to the dated
- * map on the day the reader left, rather than opening the calendar.
- *
- * The second is the layers menu's header (SNOW-1421): a Conditions |
- * Terrain segmented control (`[data-map-mode-tab]`, each a button with
- * aria-pressed). A tap there changes the map live, exactly as the date row
- * does, and the two stay in step because both are drawn from one `mode`.
- *
- * What the mode does is the pure module's (map_mode_core.js); this one
+ * What the setting does is the pure module's (map_mode_core.js); this one
  * applies it:
  *
  *   - SUPPRESSION, NEVER PREFERENCE. It calls the setSuppressed hook of
- *     every layer one mode has to itself (window.pwaBulletinsLayer,
- *     pwaWeatherLayer, pwaBulletinTerrain for Conditions; pwaTerrainFilter,
- *     pwaSkiTours, pwaRestZones for Terrain) with SUPPRESSION.MAP_MODE, and
- *     never a show() or hide(), so no stored choice moves. map.js read the
- *     boot mode itself before installing a layer, and ski_tours.js and
- *     rest_zones.js read it from map.js, so neither mode's first paint
- *     flashes the other's layers; this module calls the hooks only on a
- *     change.
- *   - THE LAYERS MENU. Each mode's own rows carry data-mode-only, and
- *     map.css hides the other mode's under <html data-map-mode>; nothing
- *     here touches a row. A tab tap also brings the menu back to its first
- *     level, which is what the tabs choose between.
+ *     every layer with SUPPRESSION.MAP_MODE: Conditions' own
+ *     (window.pwaBulletinsLayer, pwaWeatherLayer, pwaBulletinTerrain and,
+ *     since SNOW-1586, pwaCommunityReportsOverlay) are held while it is
+ *     off; the terrain's (pwaTerrainFilter, pwaSkiTours, pwaRestZones) are
+ *     never held now, and are only ever released. Never a show() or
+ *     hide(), so no stored choice moves. map.js read the boot setting
+ *     itself before installing a layer, so the first paint never flashes a
+ *     held layer; this module calls the hooks only on a change.
  *   - THE URL AND THIS DEVICE. ?mode=terrain is written with every other
- *     parameter kept, and the mode is stored, so a link and a reload both
- *     reproduce it. A date write keeps it (map_shared.js writeUrlDateParam).
- *   - THE PAGE. <html data-map-mode> is what map.css reads — the collapsed
- *     segments, the hidden season scrubber, the place sheet's dated parts —
- *     and snowdesk:map-mode-changed is what map.js, the legend and the
- *     place sheet hear.
- *   - CONDITIONS ON TODAY (SNOW-1422). `toConditionsToday()` switches to
- *     Dated and moves the map to today, not the day the reader left. It is
- *     what map.js calls before it selects a region chosen in Terrain (a
- *     search pick, a sheet's region row, a hash), since a region is not a
- *     Terrain thing, and what the place sheet's Today row calls.
+ *     parameter kept, and the setting is stored, so a link and a reload
+ *     both reproduce it. A date write keeps it (map_shared.js
+ *     writeUrlDateParam).
+ *   - THE PAGE. <html data-map-mode> is what map.css reads — the hidden
+ *     stepper and timeline, the dimmed ticks, the place sheet's dated
+ *     parts — and snowdesk:map-mode-changed is what map.js, the legend and
+ *     the place sheet hear.
+ *   - CONDITIONS ON TODAY (SNOW-1422). `toConditionsToday()` switches
+ *     Conditions on and moves the map to today, not the day the reader
+ *     left. It is what map.js calls before it selects a region chosen with
+ *     Conditions off (a search pick, a sheet's region row, a hash), and
+ *     what the place sheet's Today row calls.
  *
  * The Today panel's sun is a panel, not a map surface, and stays in both.
  *
- * Loaded after map.js, map_day_nav.js, map_calendar.js and map_today.js.
+ * Loaded after map.js, map_season_ribbon.js, map_day_nav.js,
+ * map_calendar.js and map_today.js.
  */
 
 (function mapModeInit() {
   'use strict';
 
   const core = self.pwaMapModeCore;
-  const terrainButton = document.getElementById('map-mode-terrain');
-  if (!core || !terrainButton) return;
+  const dateRowSwitch = document.getElementById('map-conditions-switch');
+  if (!core || !dateRowSwitch) return;
+
+  // The date stepper: shown in both states, inert with Conditions off.
+  const stepper = ['map-day-prev', 'map-calendar-toggle', 'map-day-next']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
 
   const SUPPRESSION = self.pwaLayerVisibilityCore
     ? self.pwaLayerVisibilityCore.SUPPRESSION.MAP_MODE
     : 'map-mode';
-  const dateToggle = document.getElementById('map-calendar-toggle');
-  const dateLabel = dateToggle ? dateToggle.getAttribute('aria-label') || '' : '';
-  const STRINGS = self.pwaStrings
-    ? self.pwaStrings.read('map-mode-strings-template', {
-      'back-to-date': 'Back to Conditions',
-    })
-    : { 'back-to-date': 'Back to Conditions' };
 
   /**
    * Read the stored mode; private mode can throw.
@@ -101,41 +100,62 @@
 
   let mode = core.readMode(location.search, readStored());
 
-  /** The layers menu's Conditions | Terrain segments (SNOW-1421). */
-  const tabs = /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('[data-map-mode-tab]')));
+  /** Both Conditions switches: the date row's and the layers menu's. */
+  const switches = /** @type {HTMLElement[]} */ ([
+    dateRowSwitch,
+    ...Array.from(document.querySelectorAll('[data-map-conditions-switch]')),
+  ]);
+  /** Where the layers menu's Conditions group names the day. */
+  const groupDays = /** @type {HTMLElement[]} */ (
+    Array.from(document.querySelectorAll('[data-map-conditions-day]'))
+  );
+  const dateRibbon = document.getElementById('map-date-ribbon');
 
   /**
-   * Every layer one mode has to itself, and the hook that holds it. The
-   * bulletins' hook holds their grouping outline (`l3`) too, and the ski
-   * tours' both of SAC's parts. Read lazily: map.js, ski_tours.js and
-   * rest_zones.js publish them, and the last two load after this file.
+   * Every layer with a suppression hook, and the hook. The bulletins' hook
+   * holds their grouping outline (`l3`) too, and the ski tours' both of
+   * SAC's parts. Read lazily: map.js, ski_tours.js and rest_zones.js
+   * publish them, and the last two load after this file. The terrain's
+   * three are never held since SNOW-1586; they stay listed so a change
+   * releases them whatever an older boot held.
    */
   const HOOKS = Object.freeze([
     ['bulletins', () => window.pwaBulletinsLayer],
     ['weather', () => window.pwaWeatherLayer],
     ['problem_terrain', () => window.pwaBulletinTerrain],
+    // SNOW-1586: the field observations are the day's too.
+    ['community_reports', () => window.pwaCommunityReportsOverlay],
     ['terrain_filter', () => window.pwaTerrainFilter],
     ['ski_tours', () => window.pwaSkiTours],
     ['rest_zones', () => window.pwaRestZones],
   ]);
 
   /**
-   * Draw both controls for the current mode. Touches no layer and no row.
+   * Draw both switches and the stepper's `inert` for the current setting.
+   * Touches no layer and no row: the group's ticks fold under
+   * <html data-map-mode="terrain"> (map.css).
    *
    * @returns {void}
    */
   const render = () => {
-    const terrain = mode === core.MODES.TERRAIN;
+    const on = mode === core.MODES.DATED;
     document.documentElement.dataset.mapMode = mode;
-    terrainButton.setAttribute('aria-pressed', terrain ? 'true' : 'false');
-    for (const tab of tabs) {
-      tab.setAttribute('aria-pressed', tab.dataset.mapModeTab === mode ? 'true' : 'false');
-    }
-    if (dateToggle) {
-      dateToggle.setAttribute('aria-label', terrain ? STRINGS['back-to-date'] : dateLabel);
-      // The calendar cannot open from Terrain, so it does not say it can.
-      if (terrain) dateToggle.removeAttribute('aria-controls');
-      else dateToggle.setAttribute('aria-controls', 'map-calendar');
+    for (const control of switches) control.setAttribute('aria-checked', on ? 'true' : 'false');
+    for (const control of stepper) control.inert = !on;
+  };
+
+  /**
+   * Name the map's day in the layers menu's Conditions group: the date
+   * row's own words (map_season_ribbon.js writes them), so the two never
+   * disagree.
+   *
+   * @returns {void}
+   */
+  const renderDay = () => {
+    const day = dateRibbon && !dateRibbon.hidden ? (dateRibbon.textContent || '').trim() : '';
+    for (const el of groupDays) {
+      el.textContent = day;
+      el.hidden = !day;
     }
   };
 
@@ -191,33 +211,26 @@
     document.dispatchEvent(new CustomEvent('snowdesk:map-mode-changed', { detail: { mode } }));
   };
 
-  terrainButton.addEventListener('click', () => setMode(core.MODES.TERRAIN));
+  /**
+   * Flip Conditions, from either switch.
+   *
+   * @returns {void}
+   */
+  const flip = () => setMode(core.toggled(mode));
 
-  for (const tab of tabs) {
-    tab.addEventListener('click', (e) => {
-      // Inside the menu: its outside-tap dismiss must not hear this.
+  dateRowSwitch.addEventListener('click', flip);
+  for (const control of switches) {
+    if (control === dateRowSwitch) continue;
+    control.addEventListener('click', (e) => {
+      // Inside the layers menu: its outside-tap dismiss must not hear this.
       e.stopPropagation();
-      setMode(tab.dataset.mapModeTab || '');
-      // The tabs choose what the first level lists, so an options page
-      // left open (the other mode's, perhaps) goes back to it.
-      const menu = document.getElementById('basemap-menu');
-      const back = menu && menu.querySelector('[data-layers-page]:not([hidden]) [data-layers-back]');
-      if (back instanceof HTMLElement) back.click();
+      flip();
     });
   }
 
-  // Capture phase, so these run before map_calendar.js's toggle handler and
-  // can stop it.
-  document.addEventListener('click', (e) => {
-    if (mode !== core.MODES.TERRAIN) return;
-    const target = /** @type {?Element} */ (e.target instanceof Element ? e.target : null);
-    if (!target) return;
-    if (dateToggle && target.closest('#map-calendar-toggle')) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      setMode(core.MODES.DATED);
-    }
-  }, true);
+  // The day the group names follows the map's. map_season_ribbon.js loads
+  // first, so its listener has written the ribbon by the time this runs.
+  document.addEventListener('snowdesk:date-changed', renderDay);
 
   /**
    * Switch to Conditions on TODAY, not the day the reader left (Hugo,
@@ -241,6 +254,7 @@
     history.replaceState(history.state, '', location.pathname + bootSearch + location.hash);
   }
   render();
+  renderDay();
 
   window.pwaMapMode = Object.freeze({
     get: () => mode,

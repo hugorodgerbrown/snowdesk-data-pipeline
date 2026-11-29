@@ -28,19 +28,26 @@ Parameters (passed via {% include … with … only %}):
           for a layer drawn only past a zoom (SNOW-1280): the row dims and
           says "· zoom in" on its name line outside that zoom
           (_map_layers_zoom_label.html), driven by map_layers_zoom_gates.js.
+  tick    (bool, optional) — SNOW-1586: draw the state as a tick box on
+          the left, in place of the icon and the switch, for a row inside
+          the Conditions group. Still a menuitemcheckbox with aria-checked.
 {% endcomment %}
 <li role="none" {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}>
     <button
         type="button"
         role="menuitemcheckbox"
-        class="basemap-menu-item basemap-menu-item--overlay basemap-menu-layer-row group hover-affordance"
+        class="basemap-menu-item basemap-menu-item--overlay basemap-menu-layer-row{% if tick %} basemap-menu-layer-row--tick{% endif %} group hover-affordance"
         data-overlay-key="{{ key }}"
         data-layer-switch
         aria-checked="false"
     >
-        <span
-            class="basemap-menu-layer-icon"
-        >{% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}</span>
+        {% if tick %}
+            <span class="basemap-menu-tick-slot">{% include "includes/_switch_track.html" with tick=True only %}</span>
+        {% else %}
+            <span
+                class="basemap-menu-layer-icon"
+            >{% include "includes/_icon_"|add:icon|add:".html" with size=18 only %}</span>
+        {% endif %}
         <span class="basemap-menu-item-text">
             {% if zoom_gate %}
                 {% include "public/partials/_map_layers_zoom_label.html" with label=label only %}
@@ -56,6 +63,8 @@ Parameters (passed via {% include … with … only %}):
         {% endif %}
         {# The same 60px slot the master switches sit in, so the tracks line #}
         {# up down the menu whichever kind of row each is.                     #}
-        <span class="basemap-menu-switch-slot">{% include "includes/_switch_track.html" only %}</span>
+        {% if not tick %}
+            <span class="basemap-menu-switch-slot">{% include "includes/_switch_track.html" only %}</span>
+        {% endif %}
     </button>
 </li>

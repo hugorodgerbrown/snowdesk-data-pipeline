@@ -2834,7 +2834,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "already a button — the map layers menu's menuitemcheckbox rows. "
             "Same 44×26 track and 20px thumb as the Switch; aria-hidden, and "
             "it reads its state from the nearest `group` ancestor's "
-            "aria-checked, so the button stays the one copy of the state."
+            "aria-checked, so the button stays the one copy of the state. "
+            "`tick` draws the same state as a tick box (SNOW-1586), for the "
+            "rows inside the layers menu's Conditions group."
         ),
         kind="components",
         partial="includes/_switch_track.html",

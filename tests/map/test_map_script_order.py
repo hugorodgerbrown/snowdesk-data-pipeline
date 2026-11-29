@@ -226,13 +226,13 @@ def test_map_mode_scripts_load_in_their_places_behind_the_flag() -> None:
 def test_map_mode_toggle_loads_for_everyone_but_renders_only_behind_the_flag() -> None:
     """Off, the toggle's markup is absent, so a stored or linked ?mode= has
     nothing to apply it. Its script still loads (SNOW-1412): it is a member of the map bundle, and
-    it returns early without ``#map-mode-terrain``. The pure core loads
+    it returns early without ``#map-conditions-switch``. The pure core loads
     before the bundle's contiguous run, as every core map.js reads does.
     """
     client = Client()
     content = client.get(reverse("public:map")).content.decode()
     rendered = _SCRIPT_SRC_RE.findall(content)
-    assert ' id="map-mode-terrain"' not in content
+    assert ' id="map-conditions-switch"' not in content
     assert "map_mode.js" in rendered
     assert rendered.index("map_mode_core.js") < rendered.index(_map_bundle()[0])
 

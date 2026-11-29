@@ -195,8 +195,9 @@
    The 3-D switch (#map-view-toggle) shows in both modes (SNOW-1452), once
    map_view_3d.js has set the view on :root: with or without the map_modes
    flag since SNOW-1451. It is a 3D | 2D segmented switch two cells tall: a sunken
-   track with the current view raised as a card, the Conditions | Terrain
-   switch's own look (.map-mode-tab). aria-pressed picks the raised face.
+   track with the current view raised as a card, the look the layers menu's
+   Conditions | Terrain tabs had until SNOW-1586. aria-pressed picks the
+   raised face.
    Unavailable (zoomed out, offline, outside Switzerland, drawing a route)
    it is aria-disabled and dimmed, and a tap says why. */
 .map-utility-pill--view {

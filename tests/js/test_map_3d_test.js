@@ -198,11 +198,11 @@ async function load({
       isTerrain: () => modes.current === 'terrain',
       toConditionsToday: vi.fn(),
     };
-    // map_mode_core's ONLY_IN: each mode holds the other's own keys off.
-    const terrainOnly = ['terrain_filter', 'ski_tours', 'ski_summits', 'rest_zones'];
-    const conditionsOnly = ['bulletins', 'l3', 'problem_terrain', 'weather'];
+    // map_mode_core's ONLY_IN: Conditions off holds Conditions' own keys;
+    // Conditions on holds nothing (SNOW-1586).
+    const conditionsOnly = ['bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports'];
     window.pwaMapModeState = {
-      isSuppressed: (key) => (modes.current === 'terrain' ? conditionsOnly : terrainOnly).includes(key),
+      isSuppressed: (key) => modes.current === 'terrain' && conditionsOnly.includes(key),
       hold: vi.fn(),
     };
   }
@@ -484,46 +484,34 @@ describe('Test again, with the real MapSheet', () => {
 });
 
 describe('the map mode', () => {
-  it('runs ?probe=1 in Terrain from Conditions, records what it drew, and goes back', async () => {
+  it('runs ?probe=1 with Conditions on, leaving the switch alone (SNOW-1586)', async () => {
     await load({ search: '?probe=1', mode: 'dated' });
-    expect(window.pwaMapMode.set).toHaveBeenCalledWith('terrain');
-    expect(window.pwaMapMode.get()).toBe('terrain');
     await runPasses([FAST, FAST]);
-    expect(window.pwaMapMode.set).toHaveBeenLastCalledWith('dated');
+    expect(window.pwaMapMode.set).not.toHaveBeenCalled();
     expect(window.pwaMapMode.get()).toBe('dated');
     visibleClick('[data-action="map-3d-test-send"]');
     await flush();
     const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
-    // Weather's switch is on, but Terrain holds it off the map.
-    expect(body.overlays).toEqual(['terrain', 'ski_tours']);
+    // Steep terrain and SAC tours draw with Conditions on, and so does weather.
+    expect(body.overlays).toEqual(['terrain', 'ski_tours', 'weather']);
   });
 
-  it('puts Conditions back when a probe run is cancelled', async () => {
-    await load({ search: '?probe=1', mode: 'dated' });
-    await flush();
-    env.map.fire('idle');
-    visibleClick('[data-action="dismiss"]');
-    expect(window.pwaMapView.endTest).toHaveBeenCalledWith({});
-    expect(window.pwaMapMode.get()).toBe('dated');
-    expect(window.pwaTerrainFilter.hide).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves the mode alone for a probe run already in Terrain', async () => {
+  it('leaves the mode alone for a probe run with Conditions off', async () => {
     await load({ search: '?probe=1', mode: 'terrain' });
     await runPasses([FAST, FAST]);
     expect(window.pwaMapMode.set).not.toHaveBeenCalled();
   });
 
-  it('does not record a switch the mode holds off the map', async () => {
-    await load({ mode: 'dated' });
+  it('does not record a switch Conditions off holds off the map', async () => {
+    await load({ mode: 'terrain' });
     request();
     await runPasses([FAST, FAST]);
     expect(window.pwaMapMode.set).not.toHaveBeenCalled();
     visibleClick('[data-action="map-3d-test-send"]');
     await flush();
     const body = JSON.parse(globalThis.fetch.mock.calls[0][1].body);
-    // SAC tours are switched on, but Conditions draws none of them.
-    expect(body.overlays).toEqual(['weather']);
+    // Weather's switch is on, but Conditions off holds it off the map.
+    expect(body.overlays).toEqual(['ski_tours']);
   });
 });
 

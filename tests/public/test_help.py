@@ -419,7 +419,7 @@ class TestHelpPageFlagGating:
         assert b"help-what3words-fallback" in response.content
 
     def test_map_modes_panel_absent_by_default(self, client: Client) -> None:
-        """SNOW-1394: no documentation for a toggle the map does not show."""
+        """SNOW-1394: no documentation for a switch the map does not show."""
         response = client.get(reverse("public:help"))
         assert b'data-testid="help-topic-map-modes"' not in response.content
 
@@ -434,9 +434,10 @@ class TestHelpPageFlagGating:
         assert b'data-testid="help-topic-map-modes"' in response.content
 
     def test_map_modes_panel_present_behind_the_flag(self, client: Client) -> None:
-        """Signed in with the flag, the topic answers "what are the two
-        maps" for a first-time reader (SNOW-1421): what each is for, how to
-        switch, what they share, the way back.
+        """Signed in with the flag, the topic explains the Conditions switch
+        for a first-time reader (SNOW-1586): the map is always the terrain,
+        the switch lays the day over it, where it is, what off does, and the
+        way back to today.
         """
         client.force_login(UserFactory.create())
         with override_flag("map_modes", active=True):
@@ -446,22 +447,23 @@ class TestHelpPageFlagGating:
             "help-map-modes-two",
             "help-map-modes-switch",
             "help-map-modes-kept",
-            "help-map-modes-back",
             "help-map-modes-today",
         ):
             assert f'data-testid="{testid}"' in content
-        assert "Conditions and Terrain" in content
+        assert "The Conditions switch" in content
+        assert "Conditions and Terrain" not in content
         topic = content[content.index('data-testid="help-map-modes-two"') :]
         topic = topic[: topic.index("</div>")]
-        assert "Snowdesk has two maps." in topic
-        assert "tabs at the top of the layers menu" in topic
-        # SNOW-1421 hid the other mode's rows rather than greying them out.
-        assert "greyed out" not in topic
+        assert "The map always shows the mountains themselves" in topic
+        assert "The Conditions switch lays a day over them" in topic
+        assert "heads the Conditions group at the top of the layers" in topic
+        # The two-map model and its controls are gone.
+        assert "Snowdesk has two maps." not in topic
+        assert "tabs" not in topic
         assert "Dated" not in topic
-        # SNOW-1422: no region taps in Terrain; the place sheet's Today row.
-        assert "a tap on a region does nothing" in topic
+        # SNOW-1422 still holds with Conditions off.
+        assert "A tap on a region does" in topic
         assert "one Today row" in topic
-        assert "panel in a region's sheet" not in topic
         # 5 Nov 2026: the calendar's Today. The Today panel's Show today
         # went on 8 Nov 2026.
         assert "open the calendar and press Today" in topic

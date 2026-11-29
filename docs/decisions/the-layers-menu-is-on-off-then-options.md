@@ -1,8 +1,8 @@
 ---
 name: the-layers-menu-is-on-off-then-options
-description: Layers menu #basemap-menu — switch per layer, options pages, master switches, zoom gates, Conditions | Terrain tabs (data-mode-only)
+description: Layers menu #basemap-menu — switch per layer, options pages, master switches, zoom gates, Conditions group and ticks (SNOW-1586)
 status: current
-last-reviewed: 2026-11-05
+last-reviewed: 2026-11-29
 ---
 
 # The layers menu is on/off first, options one level down
@@ -26,8 +26,14 @@ terrain filter's own sheet, because that sheet is the layer's options.
 Every open starts at level one. The menu is full width on a phone, with its
 own close button; on a desktop it sits beside the roundels at a fixed width.
 
-**Behind the `map_modes` flag (SNOW-1421, Hugo 5 Nov 2026)** the menu
-lists the map's current mode, and its header is the mode:
+**Behind the `map_modes` flag since SNOW-1586 (29 Nov 2026)** the menu
+opens on the Conditions group; see [The Conditions group](#the-conditions-group-snow-1586)
+below. The SNOW-1421 shape that follows, tabs and per-mode blocks, is
+history.
+
+**Behind the `map_modes` flag (SNOW-1421, Hugo 5 Nov 2026, replaced by
+SNOW-1586)** the menu listed the map's current mode, and its header was
+the mode:
 
 - **The header** is a Conditions | Terrain segmented control
   (`[data-map-mode-tab]`, buttons with `aria-pressed`, driven by
@@ -125,3 +131,47 @@ Field observations are user-generated content, so they belong in Your data.
   menu: a route's slope colours (z14), because the routes themselves draw
   at every zoom, and the region selector (≤z10), because the bulletins
   never stop drawing. Both are still named in the zoom control's flyout.
+
+## The Conditions group (SNOW-1586)
+
+The map is always the terrain and Conditions is an overlay, on or off
+([the-map-has-a-dated-mode-and-a-terrain-mode.md](the-map-has-a-dated-mode-and-a-terrain-mode.md#terrain-first-conditions-is-an-overlay-snow-1586)).
+Behind the `map_modes` flag the menu says so (option A of the
+terrain-first mockups, Hugo, 29 Nov 2026):
+
+- **No tabs.** The Conditions | Terrain control (`[data-map-mode-tab]`),
+  the tinted per-mode blocks (`data-mode-only`,
+  `.basemap-menu-mode-block`) and their hide rules under
+  `:root[data-map-mode]` are gone. The header is the shared "Layers"
+  header alone.
+- **Level one, in order:** the Conditions group; Steep terrain, SAC ski
+  touring and Wildlife rest zones (same conditionals as before); Regions;
+  Basemap; then "User data": Places, Routes, Downloads.
+- **The Conditions group** (`[data-map-conditions-group]`) is a tinted
+  block. Its header row is one control, a `menuitemcheckbox`
+  (`[data-map-conditions-switch]`, not a `.basemap-menu-item`, so the
+  picker never binds it): the calendar glyph, "Conditions", the day the
+  map shows under it (`[data-map-conditions-day]`) and the switch track.
+  It is the same setting as the date row's `#map-conditions-switch`, and
+  `map_mode.js` keeps the two in step. Under it, a tick per layer of the
+  day's: Avalanche danger (its tick is the bulletins' master, before
+  the opener to their options page), Problem terrain (it was "Sync
+  problem terrain"), Weather and Observations. Each tick writes the
+  layer's own preference exactly as its row always did.
+- **Ticks are the existing rows.** `_map_layers_switch_row.html` and
+  `_map_layers_options_row.html` take `tick=True`, which draws
+  `includes/_switch_track.html`'s new `tick` box on the left in place of
+  the icon and the switch; role `menuitemcheckbox` and `aria-checked` are
+  unchanged, so map.js, the picker and the bridges needed no change.
+- **Observations moved in.** Field observations are the day's, so their
+  row left "User data" for the group and switching Conditions off hides
+  them. The reader's own observations stay under Saved.
+- **Off, the group folds to its switch.** With Conditions off `map.css`
+  hides the group's ticks and its day (`:root[data-map-mode="terrain"]
+  .basemap-menu-conditions-items`). The ticks keep their stored values and
+  nothing is written for them (suppression, never preference). Dimmed
+  ticks were tried first and rejected: the bulletins' tick mirrors the
+  effective opacity step, so with nothing drawn it read "off" for a layer
+  the reader had left on.
+
+Off the flag the menu is unchanged.
