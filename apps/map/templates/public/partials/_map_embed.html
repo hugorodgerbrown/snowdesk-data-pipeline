@@ -557,8 +557,8 @@ Optional context:
                     {# the two in step), and names the day the map shows.      #}
                     {# Under it, a tick per layer of the day's, each writing   #}
                     {# its own preference exactly as its row always has. With  #}
-                    {# Conditions off they dim and keep their values          #}
-                    {# (suppression, never preference).                        #}
+                    {# Conditions off the group folds to its switch; the     #}
+                    {# ticks keep their values (suppression, never preference). #}
                     {% trans "Conditions" as conditions_label %}
                     <li role="none" class="basemap-menu-conditions" data-map-conditions-group>
                         <button
@@ -585,7 +585,8 @@ Optional context:
                             role="group"
                             aria-label="{{ conditions_label }}"
                         >
-                            {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_bulletins icon="danger" master=True checked=map_default_opacity_step tick=True only %}
+                            {% trans "Avalanche danger" as layer_danger %}
+                            {% include "public/partials/_map_layers_options_row.html" with page="bulletins" label=layer_danger icon="danger" master=True checked=map_default_opacity_step tick=True only %}
                             {# Problem terrain: the bulletin drawn on the ground,  #}
                             {# from z11, over Steep terrain where both draw        #}
                             {# (SNOW-1586). ON by default (map.js). It dims while  #}

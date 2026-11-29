@@ -2442,11 +2442,15 @@ html[data-route-drawing] #map-slopes-notice {
     padding: 0 0 0 12px;
 }
 
-/* Conditions off: the ticks dim and keep their values (suppression, never
-   preference). Still live, so a reader can set what Conditions will draw
-   before switching it on. */
-:root[data-map-mode="terrain"] .basemap-menu-conditions-items {
-    opacity: 0.45;
+/* Conditions off: the group folds to its switch. The ticks keep their
+   stored values (suppression, never preference), but some of them read
+   what is drawn (the bulletins' opacity step), so with nothing drawn they
+   would say "off" for a layer the reader left on. Folded, nothing on screen
+   contradicts the choice the switch will bring back. The day goes too: off
+   has no day. */
+:root[data-map-mode="terrain"] .basemap-menu-conditions-items,
+:root[data-map-mode="terrain"] [data-map-conditions-day] {
+    display: none;
 }
 
 /* Conditions in its own colour (Hugo, 15 Nov 2026: the two modes looked

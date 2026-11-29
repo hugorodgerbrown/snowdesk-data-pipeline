@@ -391,9 +391,9 @@ together, and a reader had to know which map a layer lived on.
   the tabs and the per-mode blocks are gone; the group's header row is the
   same switch (`[data-map-conditions-switch]`), names the day
   (`[data-map-conditions-day]`, copied from the date row on every
-  `snowdesk:date-changed`) and holds ticks for Avalanche bulletins, Problem
-  terrain, Weather and Observations. Off, the ticks dim and keep their
-  values.
+  `snowdesk:date-changed`) and holds ticks for Avalanche danger, Problem
+  terrain, Weather and Observations. Off, the group folds to its switch
+  and the ticks keep their values.
 - **Finding a tour switches nothing.** `ski_tours.js`'s `toTerrain()` is
   gone: "Find a route" and a summit pick show the tours on the map as it
   is, since the tours draw with Conditions on.

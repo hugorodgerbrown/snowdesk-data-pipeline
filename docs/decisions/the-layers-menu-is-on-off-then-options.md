@@ -154,7 +154,7 @@ terrain-first mockups, Hugo, 29 Nov 2026):
   map shows under it (`[data-map-conditions-day]`) and the switch track.
   It is the same setting as the date row's `#map-conditions-switch`, and
   `map_mode.js` keeps the two in step. Under it, a tick per layer of the
-  day's: Avalanche bulletins (its tick is the bulletins' master, before
+  day's: Avalanche danger (its tick is the bulletins' master, before
   the opener to their options page), Problem terrain (it was "Sync
   problem terrain"), Weather and Observations. Each tick writes the
   layer's own preference exactly as its row always did.
@@ -166,9 +166,12 @@ terrain-first mockups, Hugo, 29 Nov 2026):
 - **Observations moved in.** Field observations are the day's, so their
   row left "User data" for the group and switching Conditions off hides
   them. The reader's own observations stay under Saved.
-- **Off, the ticks keep their values.** With Conditions off `map.css`
-  dims the group's ticks (`:root[data-map-mode="terrain"]
-  .basemap-menu-conditions-items`); they stay live, and nothing is
-  written for them (suppression, never preference).
+- **Off, the group folds to its switch.** With Conditions off `map.css`
+  hides the group's ticks and its day (`:root[data-map-mode="terrain"]
+  .basemap-menu-conditions-items`). The ticks keep their stored values and
+  nothing is written for them (suppression, never preference). Dimmed
+  ticks were tried first and rejected: the bulletins' tick mirrors the
+  effective opacity step, so with nothing drawn it read "off" for a layer
+  the reader had left on.
 
 Off the flag the menu is unchanged.

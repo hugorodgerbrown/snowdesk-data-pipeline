@@ -3706,7 +3706,7 @@ def test_layers_menu_header_has_no_mode_tabs_behind_the_flag() -> None:
 @pytest.mark.django_db
 def test_layers_menu_opens_on_the_conditions_group() -> None:
     """Level one, flag on (SNOW-1586): the Conditions group (its switch,
-    then Avalanche bulletins, Problem terrain, Weather and Observations),
+    then Avalanche danger, Problem terrain, Weather and Observations),
     then Steep terrain, SAC ski touring, Wildlife rest zones, Regions and
     Basemap, then "User data": Places, Routes, Downloads.
     """
@@ -3865,8 +3865,8 @@ def test_layers_menu_is_unchanged_without_the_flag() -> None:
 def test_map_css_draws_conditions_off_under_the_mode() -> None:
     """The stylesheet's alone (jsdom cannot compute it): with Conditions off
     (``:root[data-map-mode="terrain"]``, which only the flag's page carries)
-    the date stepper goes, the switch shows its word and the group's ticks
-    dim. The tabs' and mode blocks' rules went with them (SNOW-1586).
+    the date stepper goes, the switch shows its word and the group folds to
+    its switch, its ticks and day hidden. The tabs' and mode blocks' rules went with them (SNOW-1586).
     """
     css = _uncommented_css("static", "css", "map.css")
     assert re.search(
@@ -3885,8 +3885,9 @@ def test_map_css_draws_conditions_off_under_the_mode() -> None:
         css,
     )
     assert re.search(
-        r':root\[data-map-mode="terrain"\] \.basemap-menu-conditions-items\s*'
-        r"\{\s*opacity:",
+        r':root\[data-map-mode="terrain"\] \.basemap-menu-conditions-items,\s*'
+        r':root\[data-map-mode="terrain"\] \[data-map-conditions-day\]\s*'
+        r"\{\s*display:\s*none;",
         css,
     )
     for gone in (
@@ -4687,3 +4688,12 @@ def test_a_dropped_pins_search_row_clones_the_places_pin() -> None:
     assert _STAR_POINTS not in template
     # The region row keeps its neutral map glyph.
     assert "<svg" in _template_body(content, "search-region-icon-template")
+
+
+@pytest.mark.django_db
+def test_conditions_group_names_the_danger_tick() -> None:
+    """The Conditions group's first tick reads "Avalanche danger" (SNOW-1586),
+    while its options page keeps the "Avalanche bulletins" title.
+    """
+    main = _layers_page(_menu_as(flag=True), "main")
+    assert "Avalanche danger" in main
