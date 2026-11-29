@@ -1909,6 +1909,26 @@ class TestTripPageLayout:
             'data-testid="explorer-review"'
         )
 
+    def test_a_recorded_trip_reviews_full_width(self, client: Client) -> None:
+        """The review runs wider than the cards on a desktop (Hugo, 29 Nov)."""
+        html = _page_html(client, verbier_trip())
+
+        main = re.search(r'<main\s+class="([^"]*)"', html)
+        assert main
+        assert "md:max-w-5xl" in main.group(1).split()
+        wide = html.index('data-testid="trip-review-wide"')
+        assert wide < html.index('data-testid="explorer-review"')
+        # The cards above stay in the 640px column, outside the wide block.
+        assert html.rindex("max-w-narrow", 0, wide) < wide
+
+    def test_a_plan_keeps_the_column(self, client: Client) -> None:
+        html = _page_html(client, TripFactory.create())
+
+        main = re.search(r'<main\s+class="([^"]*)"', html)
+        assert main
+        assert "md:max-w-5xl" not in main.group(1)
+        assert 'data-testid="trip-review-wide"' not in html
+
     def test_less_room_above_the_title(self, client: Client) -> None:
         html = _page_html(client, TripFactory.create())
 

@@ -90,7 +90,17 @@ the token.
 
 {% block content %}
     {# SNOW-1584: less room above the title than an account page's shell. #}
-    <main class="{% page_shell_classes extra='pt-3' %}">
+    {# A recorded trip's review runs wider on a desktop (Hugo, 29 Nov     #}
+    {# 2026): the map, profile and timeline at the GPX Explorer's share   #}
+    {# page width (templates/explorer/track_share.html), the cards above  #}
+    {# and below it still in the 640px column. ``md:`` is emitted after   #}
+    {# the shell's own max-width, so it wins from md up.                  #}
+    {% if review %}
+        {% page_shell_classes extra='pt-3 md:max-w-5xl' as shell_classes %}
+    {% else %}
+        {% page_shell_classes extra='pt-3' as shell_classes %}
+    {% endif %}
+    <main class="{{ shell_classes }}">
         {# The inner 640px column, the idiom every account page uses. A     #}
         {# stack of small cards read at the shell's 720px puts two words at #}
         {# either end of an empty line in the details grid.                 #}
@@ -106,7 +116,12 @@ the token.
             {% include "trips/partials/_trip_page_notes_cards.html" %}
 
             {% include "trips/partials/_trip_basemaps.html" %}
-            {% if review %}
+            {% if not review %}
+                {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
+            {% endif %}
+        </div>
+        {% if review %}
+            <div data-testid="trip-review-wide">
                 {# SNOW-1571: a timed line, reviewed the GPX Explorer's way:  #}
                 {# its legs on the map, the leg strip, the profile and the    #}
                 {# timeline, read-only. Then the line's exits.                #}
@@ -126,10 +141,9 @@ the token.
                 </div>
                 {% include "includes/_route_profile_strings.html" %}
                 {% include "explorer/_strings.html" %}
-            {% else %}
-                {% include "trips/partials/_trip_map.html" with trip=trip map_payload=map_payload map_url=map_url %}
-            {% endif %}
-
+            </div>
+        {% endif %}
+        <div class="max-w-narrow mx-auto">
             {# SNOW-848: the saved state, and the way out of it. On the trip's #}
             {# own page NOT for the organiser: their trip is on their agenda   #}
             {# by authorship and their exit is Delete in the "…" menu. On the  #}

@@ -743,12 +743,12 @@ class TestOnTheGround:
         assert 'data-testid="on-the-ground"' in content
         signed_in = _cta(content, "signed-in")
         assert 'data-action="open-report"' in signed_in
-        assert "Report what you see" in signed_in
+        assert "Add observation" in signed_in
         signed_out = _cta(content, "signed-out")
-        assert "Sign in to report" in signed_out
+        assert "Sign in to add an observation" in signed_out
         assert reverse("accounts:sign_in") in signed_out
         # The sheet IS the map: no link back to it.
-        assert "Report on the map" not in content
+        assert "Add observation on the map" not in content
 
     def test_the_section_is_headed_observations(self, client: Client) -> None:
         """SNOW-1522: the section takes the map's one name for reports."""
@@ -767,9 +767,8 @@ class TestOnTheGround:
         assert 'data-testid="on-the-ground-empty"' in content
         assert "No observations in 3 days" in content
         assert re.search(r">\s*Sign in\s*<", _cta(content, "signed-out"))
-        assert re.search(r">\s*Report\s*<", _cta(content, "signed-in"))
-        assert "Sign in to report" not in content
-        assert "Report what you see" not in content
+        assert re.search(r">\s*Add observation\s*<", _cta(content, "signed-in"))
+        assert "Sign in to add an observation" not in content
 
     def test_a_report_row_carries_its_submission(self, client: Client) -> None:
         region = MicroRegionFactory.create()

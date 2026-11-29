@@ -5798,7 +5798,7 @@ class TestOnTheGround:
         assert "WIND_STRIATIONS" not in content
         assert f'data-observation-submission="{submission}"' in content
         # On the page the call to report goes to the map.
-        assert "Report on the map" in content
+        assert "Add observation on the map" in content
 
     def test_the_page_never_says_you(self, client: Client) -> None:
         """SNOW-1480: the author's own report is not marked on the page.
@@ -5837,7 +5837,7 @@ class TestOnTheGround:
         content = client.get(url).content.decode()
         assert 'data-testid="on-the-ground-empty"' in content
         assert "No observations in 3 days" in content
-        assert "Report on the map" not in content
+        assert "Add observation on the map" not in content
 
     def test_empty_today_waits_below_a_bulletin(self, client: Client) -> None:
         """SNOW-1296: with a bulletin, the empty row follows it, not leads it."""

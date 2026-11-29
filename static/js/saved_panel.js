@@ -55,7 +55,7 @@
  *     ?panel=reports. (SNOW-1515 had the binoculars open that list; this
  *     reverses it.)
  *   - A DIRECT REPORT FORM IS NOT SAVED. The binoculars, the hold bar's
- *     Report and a region's "Report what you see" open the report form
+ *     Report and a region's "Add observation" open the report form
  *     straight in the report sheet (report.js), marking it
  *     `data-report-direct`; that sheet is not Saved › Observations until
  *     Saved opens it (the binoculars light over it all the same, and a tap
