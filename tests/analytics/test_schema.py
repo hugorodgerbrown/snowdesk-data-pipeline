@@ -7,7 +7,8 @@ receiver forwards them rather than 400-ing), and a well-formed envelope
 carrying one of them passes ``parse_payload`` end-to-end. Also covers the
 SNOW-419 ``map.community_reports.*`` allowlist addition, and the SNOW-462
 ``pwa.mutation.discarded`` addition (mutation-queue account-change /
-principal-mismatch discards).
+principal-mismatch discards), and the SNOW-1582 ``pwa.download.failed``
+event with its property checks.
 """
 
 from __future__ import annotations
@@ -201,3 +202,71 @@ class TestContentCarriedEventAllowlisted:
             },
         }
         assert parse_payload(envelope) == [envelope]
+
+
+def _download_failed(**overrides: object) -> dict[str, object]:
+    """Return a well-formed ``pwa.download.failed`` envelope."""
+    properties: dict[str, object] = {
+        "run_kind": "region",
+        "outcome": "failed",
+        "stage": "content-plan",
+        "reason": "failed",
+        "kind": "not-found",
+        "planned": 3,
+        "ok": 2,
+        "failed": 1,
+        "failures": [{"path": "/api/ski-tours/", "status": 404, "kind": "not-found"}],
+    }
+    properties.update(overrides)
+    return {
+        "event": "pwa.download.failed",
+        "timestamp": "2026-11-29T10:00:00+00:00",
+        "client_version": "2026.11.29.abc",
+        "properties": properties,
+    }
+
+
+class TestDownloadFailedEvent:
+    """SNOW-1582: a failed download's event is accepted, and checked."""
+
+    def test_event_name_in_allowed_events(self) -> None:
+        """``pwa.download.failed`` is a member of ALLOWED_EVENTS."""
+        assert "pwa.download.failed" in ALLOWED_EVENTS
+
+    def test_parse_payload_accepts_the_event(self) -> None:
+        """The shape download_run_log_core.js sends parses cleanly."""
+        envelope = _download_failed()
+        assert parse_payload(envelope) == [envelope]
+
+    def test_a_connection_failure_has_a_null_status(self) -> None:
+        """A rejected fetch has no status, and that is allowed."""
+        envelope = _download_failed(
+            failures=[{"path": "/t/1.pbf", "status": None, "kind": "connection"}]
+        )
+        assert parse_payload(envelope) == [envelope]
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"stage": 3},
+            {"run_kind": None},
+            {"reason": ["failed"]},
+            {"failures": "none"},
+            {
+                "failures": [
+                    {"path": f"/t/{i}.pbf", "status": 404, "kind": "x"}
+                    for i in range(6)
+                ]
+            },
+            {"failures": ["/t/1.pbf"]},
+            {"failures": [{"path": "/t/1.pbf?key=secret", "status": 404, "kind": "x"}]},
+            {"failures": [{"path": 7, "status": 404, "kind": "x"}]},
+            {"failures": [{"path": "/t/1.pbf", "status": "404", "kind": "x"}]},
+            {"failures": [{"path": "/t/1.pbf", "status": True, "kind": "x"}]},
+            {"failures": [{"path": "/t/1.pbf", "status": 404}]},
+        ],
+    )
+    def test_a_malformed_event_is_refused(self, overrides: dict[str, object]) -> None:
+        """Wrong types, too many failures or a query string are refused."""
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(_download_failed(**overrides))

@@ -14,6 +14,10 @@ Two entry points:
   Sentry itself: ``static/js/error_reporting.js`` keeps reporting to our
   own endpoint, so there is no third-party script, no CSP change, and
   SNOW-894's redaction still runs before anything leaves the device.
+* ``capture_download_failure(properties, ...)`` — called by the same
+  receiver for each ``pwa.download.failed`` envelope (SNOW-1582): one
+  issue per stage, reason and failure kind, with the failed paths (never a
+  query string) as extras.
 
 Privacy, by configuration rather than by convention:
 
@@ -214,6 +218,71 @@ def capture_js_error(
             key: scrub(properties[key])
             for key in ("filename", "lineno", "colno", "stack")
             if key in properties
+        },
+    }
+    sentry_sdk.capture_event(event)
+
+
+def capture_download_failure(
+    properties: dict[str, object],
+    *,
+    client_version: str,
+    platform: str | None,
+) -> None:
+    """Report one failed map download to Sentry (SNOW-1582).
+
+    The envelope comes from static/js/download_run_log.js when a run ends
+    failed or is found stopped. Issues group on the stage that failed, the
+    reason it gave and the kind of its first failure, so "warm, not found"
+    and "content-plan, connection" are separate issues however many areas
+    hit them. The counts and up to five failed paths go in extras; the
+    schema has already refused a path with a query string, and the path is
+    cut at ``?`` again here in case a caller skips it. A no-op when the SDK
+    is not initialised.
+
+    Args:
+        properties: The envelope's ``properties``.
+        client_version: The envelope's client build.
+        platform: The envelope's platform, when present.
+
+    """
+    stage = str(properties.get("stage") or "")
+    reason = str(properties.get("reason") or "")
+    kind = str(properties.get("kind") or "")
+    run_kind = str(properties.get("run_kind") or "")
+    raw_failures = properties.get("failures")
+    failures = [
+        {
+            "path": str(failure.get("path") or "").split("?", 1)[0],
+            "status": failure.get("status"),
+            "kind": failure.get("kind"),
+        }
+        for failure in (raw_failures if isinstance(raw_failures, list) else [])
+        if isinstance(failure, dict)
+    ]
+    event: Event = {
+        "level": "warning",
+        "logger": "pwa.download.failed",
+        "message": f"Map download failed at {stage or '?'}: {reason or '?'}"
+        + (f" ({kind})" if kind else ""),
+        "fingerprint": ["pwa.download.failed", stage, reason, kind],
+        "tags": {
+            "source": "browser",
+            "run_kind": run_kind,
+            "stage": stage,
+            "reason": reason,
+            "failure_kind": kind,
+            "outcome": str(properties.get("outcome") or ""),
+            "client_version": client_version,
+            "platform": platform or "",
+        },
+        "extra": {
+            **{
+                key: properties[key]
+                for key in ("planned", "ok", "failed")
+                if key in properties
+            },
+            "failures": failures,
         },
     }
     sentry_sdk.capture_event(event)

@@ -7,7 +7,8 @@ Currently exposes one endpoint:
   SNOW-381). Accepts a batched or single-event envelope from the
   client-side buffer / ``navigator.sendBeacon``, validates the shape,
   strips server-side IP, and routes each event (SNOW-1182): fivebar goal
-  events to fivebar via ``analytics.track()``, ``js.error`` to Sentry, and
+  events to fivebar via ``analytics.track()``, ``js.error`` and
+  ``pwa.download.failed`` (SNOW-1582) to Sentry, and
   every other event to a structured log line, at WARNING for the failure
   events in ``FAILURE_EVENTS`` and INFO otherwise.
 
@@ -57,6 +58,7 @@ FAILURE_EVENTS: frozenset[str] = frozenset(
         "pwa.freshness.unsafe",
         "pwa.storage.evicted_probable",
         "map.basemap.record_write_failed",
+        "pwa.download.failed",
     }
 )
 
@@ -228,6 +230,7 @@ def telemetry_receive(request: HttpRequest) -> HttpResponse:
     # SNOW-1181: browser errors go to Sentry before anything below can drop
     # the batch — error reporting does not depend on an analytics key.
     _forward_js_errors(events)
+    _forward_download_failures(events)
 
     forwarded = 0
     for event in events:
@@ -283,6 +286,26 @@ def _forward_js_errors(events: list[dict[str, object]]) -> None:
     for event in events:
         if event["event"] == "js.error":
             sentry.capture_js_error(
+                cast("dict[str, object]", event.get("properties") or {}),
+                client_version=str(event["client_version"]),
+                platform=cast("str | None", event.get("platform")),
+            )
+
+
+def _forward_download_failures(events: list[dict[str, object]]) -> None:
+    """Report each ``pwa.download.failed`` envelope to Sentry (SNOW-1582).
+
+    A no-op for every other event, and for all of them when Sentry is not
+    initialised. The event is also logged at WARNING like any other
+    failure event.
+
+    Args:
+        events: The validated envelopes of one request.
+
+    """
+    for event in events:
+        if event["event"] == "pwa.download.failed":
+            sentry.capture_download_failure(
                 cast("dict[str, object]", event.get("properties") or {}),
                 client_version=str(event["client_version"]),
                 platform=cast("str | None", event.get("platform")),

@@ -207,8 +207,24 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # ?route_share= and ?trip_share= tokens, and a share token is a
         # capability. Same rule as map.route.shared above.
         "js.error",
+        # SNOW-1582: a map download that failed, or was stopped by the
+        # device closing the page, from static/js/download_run_log.js. A
+        # CRITICAL event client-side, so it is sent whatever the opt-in
+        # preference says; it carries no identity, only
+        # {run_kind, outcome, stage, reason, kind, planned, ok, failed,
+        # failures}, where failures is at most five {path, status, kind}.
+        # Forwarded to Sentry as one issue per (stage, reason, kind).
+        #
+        # NEVER a query string in a path: a tile or content URL can carry a
+        # key or a share token. `_check_download_failure` refuses one.
+        "pwa.download.failed",
     }
 )
+
+# The most failures one ``pwa.download.failed`` event may carry; the run log
+# keeps every failure on the device and sends the first five
+# (``TELEMETRY_FAILURES`` in static/js/download_run_log_core.js).
+DOWNLOAD_FAILURES_SENT: int = 5
 
 # Maximum payload size accepted at the receiver, in bytes. Chosen to fit
 # a healthy batch of ~50 events with generous properties on each without
@@ -255,6 +271,65 @@ def _check_timestamp(event: dict[str, object], index: int) -> None:
         ) from exc
 
 
+def _check_download_failure(properties: dict[str, object], index: int) -> None:
+    """Refuse a malformed ``pwa.download.failed`` event (SNOW-1582).
+
+    ``run_kind``, ``stage`` and ``reason`` are strings; ``failures`` is a
+    list of at most ``DOWNLOAD_FAILURES_SENT`` objects, each a ``path``
+    string with no query string, a ``status`` that is an integer or null
+    and a ``kind`` string.
+
+    Args:
+        properties: The event's ``properties``.
+        index: Zero-based position in the batch, for error messages.
+
+    Raises:
+        TelemetrySchemaError: On any violation.
+
+    """
+    for key in ("run_kind", "stage", "reason"):
+        if not isinstance(properties.get(key), str):
+            raise TelemetrySchemaError(f"event[{index}]: {key} must be a string")
+    failures = properties.get("failures", [])
+    if not isinstance(failures, list) or len(failures) > DOWNLOAD_FAILURES_SENT:
+        raise TelemetrySchemaError(
+            f"event[{index}]: failures must be a list of at most "
+            f"{DOWNLOAD_FAILURES_SENT}"
+        )
+    for failure in failures:
+        _check_one_download_failure(failure, index)
+
+
+def _check_one_download_failure(failure: object, index: int) -> None:
+    """Refuse one malformed entry of a ``pwa.download.failed`` failures list.
+
+    Args:
+        failure: One entry of ``properties["failures"]``.
+        index: Zero-based position in the batch, for error messages.
+
+    Raises:
+        TelemetrySchemaError: Unless it is ``{path, status, kind}`` with a
+            query-free path string, an integer or null status and a kind
+            string.
+
+    """
+    if not isinstance(failure, dict):
+        raise TelemetrySchemaError(f"event[{index}]: a failure must be an object")
+    path = failure.get("path")
+    if not isinstance(path, str) or "?" in path:
+        raise TelemetrySchemaError(
+            f"event[{index}]: a failure path must be a string with no query"
+        )
+    status = failure.get("status")
+    # ``bool`` is an ``int`` subclass; a true/false status is malformed.
+    if status is not None and (not isinstance(status, int) or isinstance(status, bool)):
+        raise TelemetrySchemaError(
+            f"event[{index}]: a failure status must be an integer or null"
+        )
+    if not isinstance(failure.get("kind"), str):
+        raise TelemetrySchemaError(f"event[{index}]: a failure kind must be a string")
+
+
 def _validate_event(event: object, index: int) -> dict[str, object]:
     """Validate one event dict from the incoming payload.
 
@@ -288,6 +363,8 @@ def _validate_event(event: object, index: int) -> dict[str, object]:
     properties = event.get("properties", {})
     if not isinstance(properties, dict):
         raise TelemetrySchemaError(f"event[{index}]: properties must be an object")
+    if name == "pwa.download.failed":
+        _check_download_failure(properties, index)
 
     return event
 

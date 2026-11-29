@@ -6,7 +6,9 @@ and passes the privacy options when it has one; ``_before_send`` strips the
 token-bearing parts of a request; ``capture_js_error`` builds one event per
 browser error with the right grouping for opted-in and opted-out reports.
 And the receiver hands ``js.error`` envelopes to it whatever the analytics
-configuration. Nothing reaches Sentry: ``sentry_sdk`` calls are patched.
+configuration. ``capture_download_failure`` groups a failed map download
+on its stage, reason and kind (SNOW-1582), and the receiver forwards
+``pwa.download.failed`` to it. Nothing reaches Sentry: ``sentry_sdk`` calls are patched.
 """
 
 from __future__ import annotations
@@ -251,6 +253,138 @@ class TestReceiverForwardsJsErrors:
             Client().post(
                 "/api/telemetry",
                 data=json.dumps(envelope),
+                content_type="application/json",
+            )
+        capture.assert_not_called()
+
+
+class TestCaptureDownloadFailure:
+    """``capture_download_failure`` makes one issue per stage, reason, kind."""
+
+    def test_groups_on_stage_reason_and_kind(self) -> None:
+        """The fingerprint, tags and extras of a failed download."""
+        props = {
+            "run_kind": "region",
+            "outcome": "failed",
+            "stage": "warm",
+            "reason": "failed",
+            "kind": "not-found",
+            "planned": 10,
+            "ok": 8,
+            "failed": 2,
+            "failures": [
+                {"path": "/t/1.pbf", "status": 404, "kind": "not-found"},
+                {"path": "/t/2.pbf?k=1", "status": None, "kind": "connection"},
+            ],
+        }
+        with patch("sentry_sdk.capture_event") as capture:
+            sentry.capture_download_failure(props, client_version="v1", platform="ios")
+        event = capture.call_args.args[0]
+        assert event["fingerprint"] == [
+            "pwa.download.failed",
+            "warm",
+            "failed",
+            "not-found",
+        ]
+        assert event["tags"]["run_kind"] == "region"
+        assert event["tags"]["stage"] == "warm"
+        assert event["tags"]["failure_kind"] == "not-found"
+        assert event["tags"]["client_version"] == "v1"
+        assert event["tags"]["platform"] == "ios"
+        assert event["extra"] == {
+            "planned": 10,
+            "ok": 8,
+            "failed": 2,
+            "failures": [
+                {"path": "/t/1.pbf", "status": 404, "kind": "not-found"},
+                {"path": "/t/2.pbf", "status": None, "kind": "connection"},
+            ],
+        }
+        assert "?" not in json.dumps(event)
+
+    def test_a_stopped_run_with_no_failures(self) -> None:
+        """A run the device stopped still groups, with an empty list."""
+        with patch("sentry_sdk.capture_event") as capture:
+            sentry.capture_download_failure(
+                {
+                    "run_kind": "sync",
+                    "outcome": "stopped",
+                    "stage": "warm",
+                    "reason": "stopped",
+                    "kind": "stopped",
+                },
+                client_version="v1",
+                platform=None,
+            )
+        event = capture.call_args.args[0]
+        assert event["fingerprint"] == [
+            "pwa.download.failed",
+            "warm",
+            "stopped",
+            "stopped",
+        ]
+        assert event["extra"] == {"failures": []}
+        assert event["tags"]["platform"] == ""
+
+
+def _download_failed_envelope(**properties: object) -> dict[str, object]:
+    """Return a minimal ``pwa.download.failed`` envelope."""
+    base: dict[str, object] = {
+        "run_kind": "custom",
+        "outcome": "failed",
+        "stage": "content-plan",
+        "reason": "failed",
+        "kind": "not-found",
+        "failures": [{"path": "/api/ski-tours/", "status": 404, "kind": "not-found"}],
+    }
+    base.update(properties)
+    return {
+        "event": "pwa.download.failed",
+        "timestamp": "2026-11-29T10:00:00+00:00",
+        "client_version": "v1",
+        "platform": "web",
+        "properties": base,
+    }
+
+
+@pytest.mark.django_db
+class TestReceiverForwardsDownloadFailures:
+    """``/api/telemetry`` hands ``pwa.download.failed`` to Sentry."""
+
+    def test_a_failed_download_is_forwarded(self) -> None:
+        """The envelope is accepted and reaches the capture helper."""
+        envelope = _download_failed_envelope()
+        with patch("apps.core.sentry.capture_download_failure") as capture:
+            response = Client().post(
+                "/api/telemetry",
+                data=json.dumps(envelope),
+                content_type="application/json",
+            )
+        assert response.status_code == 204
+        capture.assert_called_once_with(
+            envelope["properties"], client_version="v1", platform="web"
+        )
+
+    def test_a_malformed_event_is_refused(self) -> None:
+        """A path with a query string is a 400, and nothing is forwarded."""
+        envelope = _download_failed_envelope(
+            failures=[{"path": "/t/1.pbf?key=x", "status": 404, "kind": "not-found"}]
+        )
+        with patch("apps.core.sentry.capture_download_failure") as capture:
+            response = Client().post(
+                "/api/telemetry",
+                data=json.dumps(envelope),
+                content_type="application/json",
+            )
+        assert response.status_code == 400
+        capture.assert_not_called()
+
+    def test_a_js_error_is_not_a_download_failure(self) -> None:
+        """Other events never reach the download helper."""
+        with patch("apps.core.sentry.capture_download_failure") as capture:
+            Client().post(
+                "/api/telemetry",
+                data=json.dumps(_js_error_envelope(kind="error", pathname="/map/")),
                 content_type="application/json",
             )
         capture.assert_not_called()
