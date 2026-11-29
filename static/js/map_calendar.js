@@ -536,16 +536,16 @@
   //
   // SNOW-1195: so do the day steps either side of it, (SNOW-1366) the
   // Today panel's sun, which took the place of the bell, and (SNOW-1586)
-  // the Conditions switch before them.
+  // the Conditions switch after them.
   const cluster = document.getElementById('map-utility-cluster');
   if (cluster && typeof window.matchMedia === 'function') {
     const phone = window.matchMedia('(max-width: 639.98px)');
     const moved = [
-      // SNOW-1586: the Conditions switch, first in the row as at home.
-      document.getElementById('map-conditions-switch'),
       document.getElementById('map-day-prev'),
       toggle,
       document.getElementById('map-day-next'),
+      // SNOW-1586: the Conditions switch, right of the stepper as at home.
+      document.getElementById('map-conditions-switch'),
       document.getElementById('map-today-control'),
       document.getElementById('map-today-panel-toggle'),
       root,

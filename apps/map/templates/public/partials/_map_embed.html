@@ -1582,33 +1582,6 @@ Optional context:
             it is how you choose the day in the first place.
             {% endcomment %}
             {% comment %}
-            SNOW-1586: the Conditions switch, behind the map_modes flag, first
-            in the row. The map is always the terrain; on, the day is laid
-            over it and the date stepper after this shows which day; off,
-            the stepper and the timeline go (map.css, under
-            <html data-map-mode="terrain">) and the switch says "Conditions"
-            beside its track, the only words left in the row. The same
-            setting as the layers menu's Conditions group
-            (static/js/map_mode.js). On a phone map_calendar.js moves it up
-            with the date control. Rendered on, the first visit's setting;
-            map_mode.js writes the reader's own before the first tap.
-            {% endcomment %}
-            {% if map_modes_enabled %}
-                {% trans "Conditions" as conditions_switch_label %}
-                <button
-                    id="map-conditions-switch"
-                    type="button"
-                    role="switch"
-                    aria-checked="true"
-                    aria-label="{{ conditions_switch_label }}"
-                    class="map-conditions-switch group hover-affordance"
-                    data-testid="map-conditions-switch"
-                >
-                    {% include "includes/_switch_track.html" only %}
-                    <span class="map-conditions-switch-label" aria-hidden="true">{{ conditions_switch_label }}</span>
-                </button>
-            {% endif %}
-            {% comment %}
             SNOW-1195: a day back and a day forward, either side of the date
             control and joined to it, so the day before is one press rather
             than a calendar open. static/js/map_day_nav.js binds both and
@@ -1700,6 +1673,33 @@ Optional context:
                     <path d="m9 18 6-6-6-6" />
                 </svg>
             </button>
+            {% comment %}
+            SNOW-1586: the Conditions switch, behind the map_modes flag, to
+            the right of the date stepper (Hugo, 29 Nov 2026). The map is
+            always the terrain; on, the day is laid over it and the stepper
+            says which; off, the stepper stays where it is, greyed and inert
+            (map.css under <html data-map-mode="terrain">; map_mode.js sets
+            `inert`), and the timeline goes. No visible label: aria-label
+            names it, and the layers menu's Conditions group says the word.
+            The same setting as that group (static/js/map_mode.js). On a
+            phone map_calendar.js moves it up with the date control.
+            Rendered on, the first visit's setting; map_mode.js writes the
+            reader's own before the first tap.
+            {% endcomment %}
+            {% if map_modes_enabled %}
+                {% trans "Conditions" as conditions_switch_label %}
+                <button
+                    id="map-conditions-switch"
+                    type="button"
+                    role="switch"
+                    aria-checked="true"
+                    aria-label="{{ conditions_switch_label }}"
+                    class="map-conditions-switch group hover-affordance"
+                    data-testid="map-conditions-switch"
+                >
+                    {% include "includes/_switch_track.html" only %}
+                </button>
+            {% endif %}
             {# SNOW-1449: the 3-D view's words (static/js/map_view_3d.js).      #}
             {% if map_3d_view %}
                 <template id="map-view-strings-template">

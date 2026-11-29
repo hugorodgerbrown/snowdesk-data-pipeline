@@ -351,14 +351,18 @@ other's layers meant danger and steep terrain were never on screen
 together, and a reader had to know which map a layer lived on.
 
 - **One switch, on or off.** `#map-conditions-switch` (`role="switch"`,
-  named "Conditions") opens the date row, before the day steps. It is the
-  shared switch track (`includes/_switch_track.html`). On, the date stepper
-  sits beside it and says the day; off, `map.css` hides the stepper, the
-  date control and the timeline under `<html data-map-mode="terrain">`,
-  and the switch shows the word "Conditions" beside its track. The
-  two-segment toggle (`#map-mode-terrain`), its strings template and the
-  capture-phase "tap the calendar to come back" handler are gone: with
-  Conditions off there is no date control to tap. On a phone
+  named "Conditions" by its `aria-label`, with no visible label) sits right
+  of the date stepper (Hugo, 29 Nov 2026; it opened the row at first). It
+  is the shared switch track (`includes/_switch_track.html`). On, the
+  stepper says the day. Off, the stepper and date control stay where they
+  are, so the row never moves: `map.css` dims their contents under
+  `<html data-map-mode="terrain">` and `map_mode.js` makes each `inert`
+  (not `disabled`, which `map_day_nav.js` owns at the ends of its range),
+  and the timeline is hidden. The layers menu's group keeps the word
+  "Conditions". The two-segment toggle (`#map-mode-terrain`), its strings
+  template and the capture-phase "tap the calendar to come back" handler
+  are gone. The way back to the day is the switch, or the Today tab, which
+  switches Conditions on as it opens (`today_panel.js`). On a phone
   `map_calendar.js` moves the switch up with the date row's parts.
 - **Codes kept.** Conditions on is `MODES.DATED`, off is `MODES.TERRAIN`;
   `snowdesk.map.mode`, `?mode=terrain` and `window.pwaMapMode` (`get`,

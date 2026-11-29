@@ -8,9 +8,9 @@
  * map.js and pins what the hooks then paint. What is pinned here:
  *
  *   - the switch's two states, on <html data-map-mode> and aria-checked;
- *     off hides the date stepper (map.css, under data-map-mode="terrain",
- *     which jsdom cannot compute, so the rule is pinned in
- *     tests/map/test_map_page.py and the attribute here);
+ *     off leaves the date stepper in place but `inert` (map.css dims it
+ *     under data-map-mode="terrain", which jsdom cannot compute, so that
+ *     rule is pinned in tests/map/test_map_page.py and `inert` here);
  *   - a change holds Conditions' own layers, the field observations among
  *     them, and releases the rest, through every hook's setSuppressed with
  *     MAP_MODE (holds first), and calls no show() or hide(); a boot calls
@@ -38,13 +38,13 @@ const STORAGE_KEY = 'snowdesk.map.mode';
 
 const FIXTURE = `
   <div id="map-date-row">
-    <button id="map-conditions-switch" type="button" role="switch" aria-checked="true"
-            aria-label="Conditions"><span>Conditions</span></button>
     <button id="map-day-prev" type="button"></button>
     <button id="map-calendar-toggle" type="button" aria-label="Jump to a date" aria-controls="map-calendar">
       <span id="map-date-ribbon">Tue 10 Feb</span>
     </button>
     <button id="map-day-next" type="button"></button>
+    <button id="map-conditions-switch" type="button" role="switch" aria-checked="true"
+            aria-label="Conditions"></button>
     <button id="map-today-panel-toggle" type="button"></button>
   </div>
   <div id="basemap-menu">
@@ -161,15 +161,36 @@ describe('the date row\'s switch', () => {
     expect(window.pwaMapMode.isTerrain()).toBe(false);
   });
 
-  it('switches Conditions off on a tap, which hides the date stepper', async () => {
+  it('switches Conditions off on a tap', async () => {
     await load();
     dateRowSwitch().click();
 
     expect(dateRowSwitch().getAttribute('aria-checked')).toBe('false');
-    // map.css hides the steps and the date under this attribute.
+    // map.css dims the steps and the date under this attribute.
     expect(document.documentElement.dataset.mapMode).toBe('terrain');
     expect(window.pwaMapMode.isTerrain()).toBe(true);
     expect(modeEvents).toEqual(['terrain']);
+  });
+
+  it('keeps the date stepper shown but inert while Conditions is off', async () => {
+    await load();
+    const stepper = ['map-day-prev', 'map-calendar-toggle', 'map-day-next'].map((id) =>
+      document.getElementById(id)
+    );
+    expect(stepper.map((el) => el.inert)).toEqual([false, false, false]);
+
+    dateRowSwitch().click();
+    expect(stepper.map((el) => el.inert)).toEqual([true, true, true]);
+    expect(stepper.map((el) => el.hidden)).toEqual([false, false, false]);
+
+    dateRowSwitch().click();
+    expect(stepper.map((el) => el.inert)).toEqual([false, false, false]);
+  });
+
+  it('opens with the stepper inert on ?mode=terrain', async () => {
+    history.replaceState(null, '', '/map/?mode=terrain');
+    await load();
+    expect(document.getElementById('map-calendar-toggle').inert).toBe(true);
   });
 
   it('switches Conditions back on on a second tap', async () => {

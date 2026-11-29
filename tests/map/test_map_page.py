@@ -3540,9 +3540,9 @@ def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
     assert 'id="map-today-control"' not in content
     # The Today panel's sun is a panel, not a map surface: it stays.
     assert 'id="map-today-panel-toggle"' in content
-    # SNOW-1586: the Conditions switch opens the row, before the day steps.
-    assert content.index('id="map-conditions-switch"') < content.index(
-        'id="map-day-prev"'
+    # SNOW-1586: the Conditions switch sits right of the day steps.
+    assert content.index('id="map-day-next"') < content.index(
+        'id="map-conditions-switch"'
     )
     # The Terrain button and its strings went with the two-segment toggle.
     assert 'id="map-mode-terrain"' not in content
@@ -3552,8 +3552,8 @@ def test_map_modes_toggle_renders_only_behind_the_flag() -> None:
 @pytest.mark.django_db
 def test_the_conditions_switch_is_a_named_switch_drawn_with_the_track() -> None:
     """SNOW-1586: a role="switch" button named "Conditions", rendered on (a
-    first visit's setting), drawn with the shared switch track, and saying
-    "Conditions" beside it for map.css to show while it is off.
+    first visit's setting), drawn with the shared switch track, and with no
+    visible label: the aria-label names it (Hugo, 29 Nov 2026).
     """
     content = _map_as(signed_in=True, flag=True)
     button = _one(
@@ -3565,7 +3565,7 @@ def test_the_conditions_switch_is_a_named_switch_drawn_with_the_track() -> None:
     assert 'aria-label="Conditions"' in tag
     assert "group" in tag
     assert "group-aria-checked:bg-accent" in button
-    assert re.search(r'class="map-conditions-switch-label"[^>]*>Conditions<', button)
+    assert ">Conditions<" not in button
 
 
 @pytest.mark.parametrize("signed_in", [True, False])
@@ -3865,21 +3865,30 @@ def test_layers_menu_is_unchanged_without_the_flag() -> None:
 def test_map_css_draws_conditions_off_under_the_mode() -> None:
     """The stylesheet's alone (jsdom cannot compute it): with Conditions off
     (``:root[data-map-mode="terrain"]``, which only the flag's page carries)
-    the date stepper goes, the switch shows its word and the group folds to
-    its switch, its ticks and day hidden. The tabs' and mode blocks' rules went with them (SNOW-1586).
+    the date stepper stays but dims and takes no pointer, and the group
+    folds to its switch, its ticks and day hidden. The tabs' and mode
+    blocks' rules went with them (SNOW-1586).
     """
     css = _uncommented_css("static", "css", "map.css")
     assert re.search(
         r':root\[data-map-mode="terrain"\] \.map-day-step,\s*'
         r':root\[data-map-mode="terrain"\] \.map-date-control\s*'
-        r"\{\s*display:\s*none;\s*\}",
+        r"\{\s*pointer-events:\s*none;",
         css,
-    ), "Conditions off must hide the date stepper"
+    ), "Conditions off must leave the date stepper unpressable"
     assert re.search(
-        r':root\[data-map-mode="terrain"\] \.map-conditions-switch-label\s*'
-        r"\{\s*display:\s*inline;\s*\}",
+        r':root\[data-map-mode="terrain"\] \.map-day-step > \*,\s*'
+        r':root\[data-map-mode="terrain"\] \.map-date-control > \*\s*'
+        r"\{\s*opacity:\s*0\.35;",
         css,
-    )
+    ), "Conditions off must dim the date stepper"
+    assert "display: none" not in "".join(
+        re.findall(
+            r':root\[data-map-mode="terrain"\] \.map-(?:day-step|date-control)[^{]*\{([^}]*)\}',
+            css,
+        )
+    ), "the date stepper stays shown with Conditions off"
+    assert ".map-conditions-switch-label" not in css
     assert re.search(
         r':root\[data-map-mode="terrain"\] #season-scrubber\s*\{\s*display:\s*none;',
         css,

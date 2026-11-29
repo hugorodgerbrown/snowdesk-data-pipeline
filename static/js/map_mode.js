@@ -7,12 +7,14 @@
  * controls for one setting, both drawn from one `mode`, so they stay in
  * step:
  *
- *   - THE DATE ROW. #map-conditions-switch, a role="switch" button first in
- *     the row, before the day steps and the date (#map-day-prev,
+ *   - THE DATE ROW. #map-conditions-switch, a role="switch" button with no
+ *     visible label, right of the day steps and the date (#map-day-prev,
  *     #map-calendar-toggle, #map-day-next stay map_day_nav.js's and
- *     map_calendar.js's). On, the date stepper sits beside it; off,
- *     map.css hides the stepper and the timeline under
- *     <html data-map-mode="terrain"> and the switch shows its word.
+ *     map_calendar.js's). On, the stepper says the day; off, it stays in
+ *     place, dimmed by map.css under <html data-map-mode="terrain"> and
+ *     made `inert` here, and map.css hides the timeline. `inert` rather
+ *     than `disabled`, which map_day_nav.js owns for a step at the end of
+ *     its range.
  *   - THE LAYERS MENU. The Conditions group's header row
  *     (`[data-map-conditions-switch]`, a menuitemcheckbox) is the same
  *     switch, and names the day the map shows (`[data-map-conditions-day]`,
@@ -59,6 +61,11 @@
   const core = self.pwaMapModeCore;
   const dateRowSwitch = document.getElementById('map-conditions-switch');
   if (!core || !dateRowSwitch) return;
+
+  // The date stepper: shown in both states, inert with Conditions off.
+  const stepper = ['map-day-prev', 'map-calendar-toggle', 'map-day-next']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
 
   const SUPPRESSION = self.pwaLayerVisibilityCore
     ? self.pwaLayerVisibilityCore.SUPPRESSION.MAP_MODE
@@ -124,8 +131,9 @@
   ]);
 
   /**
-   * Draw both switches for the current setting. Touches no layer and no
-   * row: the ticks dim under <html data-map-mode="terrain"> (map.css).
+   * Draw both switches and the stepper's `inert` for the current setting.
+   * Touches no layer and no row: the group's ticks fold under
+   * <html data-map-mode="terrain"> (map.css).
    *
    * @returns {void}
    */
@@ -133,6 +141,7 @@
     const on = mode === core.MODES.DATED;
     document.documentElement.dataset.mapMode = mode;
     for (const control of switches) control.setAttribute('aria-checked', on ? 'true' : 'false');
+    for (const control of stepper) control.inert = !on;
   };
 
   /**

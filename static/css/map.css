@@ -2300,17 +2300,15 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: default;
 }
 
-/* SNOW-1586: the Conditions switch, first in the date row behind the
-   map_modes flag — the glass pill of its neighbours holding the shared
-   switch track (includes/_switch_track.html, which reads this button's
-   aria-checked). On, the date stepper sits beside it and says the day; off
-   (<html data-map-mode="terrain">, written by map_mode.js), the stepper
-   goes and the switch says "Conditions", the one word left in the row. */
+/* SNOW-1586: the Conditions switch, right of the date stepper behind the
+   map_modes flag (Hugo, 29 Nov 2026) — the glass pill of its neighbours
+   holding the shared switch track (includes/_switch_track.html, which
+   reads this button's aria-checked). It has no visible label; its
+   aria-label names it. */
 .map-conditions-switch {
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 8px;
     height: var(--map-control-sm);
     padding: 0 6px;
     background: var(--color-glass);
@@ -2319,11 +2317,6 @@ html[data-route-drawing] #map-slopes-notice {
     border: 0.5px solid var(--color-border);
     border-radius: 999px;
     box-shadow: var(--shadow-glass);
-    color: var(--color-text-1);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -2332,23 +2325,20 @@ html[data-route-drawing] #map-slopes-notice {
     outline-offset: 2px;
 }
 
-.map-conditions-switch-label {
-    display: none;
-}
-
-:root[data-map-mode="terrain"] .map-conditions-switch {
-    padding-right: 12px;
-}
-
-:root[data-map-mode="terrain"] .map-conditions-switch-label {
-    display: inline;
-}
-
-/* Conditions off: no day, so no stepper and no date. The calendar has no
-   way to open, which is right: there is no day to choose. */
+/* Conditions off: the stepper stays where it is, so the row never moves,
+   but there is no day to step through. Its contents dim and the pill keeps
+   its shape (the roundel rule, DESIGN.md, as a disabled step does), and
+   map_mode.js makes each part `inert`, so neither a tap nor the keyboard
+   reaches it. pointer-events covers the moment before that script runs. */
 :root[data-map-mode="terrain"] .map-day-step,
 :root[data-map-mode="terrain"] .map-date-control {
-    display: none;
+    pointer-events: none;
+    cursor: default;
+}
+
+:root[data-map-mode="terrain"] .map-day-step > *,
+:root[data-map-mode="terrain"] .map-date-control > * {
+    opacity: 0.35;
 }
 
 /* The season scrubber is a dated control: Conditions off has no day to
