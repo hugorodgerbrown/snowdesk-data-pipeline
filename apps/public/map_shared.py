@@ -3,9 +3,10 @@ apps/public/map_shared.py — What the map shares with the help and offline page
 
 The answers the map and an apps/public page must give identically:
 
-- ``map_modes_enabled`` — whether a request gets the map's Dated / Terrain
-  toggle. The /help/ page reads it too, so the topic describing the toggle
-  shows exactly where the toggle does.
+- ``map_modes_enabled`` — whether a request gets the map's Conditions
+  switch (SNOW-1586; the Dated / Terrain toggle until then). The /help/
+  page reads it too, so the topic describing the switch shows exactly
+  where the switch does.
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page, ``/offline/`` and
@@ -47,19 +48,19 @@ logger = logging.getLogger(__name__)
 
 
 def map_modes_enabled(request: HttpRequest) -> bool:
-    """Whether this request gets the map's Dated / Terrain toggle (SNOW-1394).
+    """Whether this request gets the map's Conditions switch (SNOW-1394, SNOW-1586).
 
     Behind the ``map_modes`` waffle flag, read for every request, signed in
     or not: the launch opened every feature to every reader (Hugo,
     15 Nov 2026), so the flag is now a kill switch rather than an audience.
     The /help/ page reads the same answer, so the topic describing the
-    toggle shows exactly where the toggle does.
+    switch shows exactly where the switch does.
 
     Args:
         request: The incoming HTTP request.
 
     Returns:
-        True when the toggle (and its help topic) should render.
+        True when the switch (and its help topic) should render.
 
     """
     return bool(waffle.flag_is_active(request, "map_modes"))

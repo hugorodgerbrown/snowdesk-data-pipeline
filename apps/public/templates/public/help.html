@@ -156,12 +156,12 @@ Routes and Offline downloads came to have neither.
         {% translate "The timeline" as t_timeline %}
         {% include "includes/_collapsible_panel.html" with title=t_timeline data_testid="help-topic-timeline" anchor_id="help-topic-timeline" body_template="public/help/_topic_timeline.html" %}
 
-        {# SNOW-1394: the Dated / Terrain toggle at the start of the date  #}
-        {# row. Gated on the flag the toggle is behind, and listed in       #}
-        {# docs_corpus.GATED_HELP_TOPICS so the public MCP docs tools wait #}
-        {# for the rollout too.                                            #}
+        {# SNOW-1394: the Conditions switch at the start of the date row   #}
+        {# (SNOW-1586). Gated on the flag the switch is behind, and listed #}
+        {# in docs_corpus.GATED_HELP_TOPICS so the public MCP docs tools   #}
+        {# wait for the rollout too.                                       #}
         {% if map_modes_visible %}
-            {% translate "Conditions and Terrain" as t_map_modes %}
+            {% translate "The Conditions switch" as t_map_modes %}
             {% include "includes/_collapsible_panel.html" with title=t_map_modes data_testid="help-topic-map-modes" anchor_id="help-topic-map-modes" body_template="public/help/_topic_map_modes.html" %}
         {% endif %}
 

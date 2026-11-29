@@ -336,7 +336,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
             # SNOW-1333: the date row's bell lists the account's alerts, and
             # is not drawn at all without them to list.
             "alert_list_url": alert_list_url(request),
-            # SNOW-1394: the Dated / Terrain toggle, behind its flag.
+            # SNOW-1394: the Conditions switch (SNOW-1586), behind its flag.
             "map_modes_enabled": modes_enabled,
             # SNOW-1449: inside both flags the roundel tilts this map into
             # 3D; the view needs the modes as well. SNOW-1453: the one gate,
