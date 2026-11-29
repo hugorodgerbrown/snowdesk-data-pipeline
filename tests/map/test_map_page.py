@@ -4507,6 +4507,12 @@ _LAYER_TUNING_FIELDS = (
     "routeWidth",
     "pins",
     "labels",
+    "terrainFrom",
+    "dangerLevelsFrom",
+    "routeNumbersFrom",
+    "routeEndsFrom",
+    "resortNamesFrom",
+    "favouriteNamesFrom",
 )
 
 

@@ -180,6 +180,44 @@ describe('reconcile', () => {
   });
 });
 
+describe('reconcileZoom', () => {
+  const layers = [
+    { id: 'routes-transitions', type: 'circle', minzoom: 11 },
+    { id: 'routes-transition-labels', type: 'symbol', minzoom: 11, maxzoom: 18 },
+    { id: 'routes-line', type: 'line' },
+  ];
+
+  it('writes nothing for the defaults', () => {
+    expect(core.reconcileZoom(layers, core.TUNING_DEFAULTS, new Map())).toEqual([]);
+  });
+
+  it('moves a mark\'s first zoom, keeping its last', () => {
+    const memory = new Map();
+    expect(core.reconcileZoom(layers, tuned({ routeNumbersFrom: 8.5 }), memory)).toEqual([
+      ['routes-transitions', 8.5, 24],
+      ['routes-transition-labels', 8.5, 18],
+    ]);
+    const moved = layers.map((l) => (l.minzoom === 11 ? { ...l, minzoom: 8.5 } : l));
+    expect(core.reconcileZoom(moved, tuned({ routeNumbersFrom: 8.5 }), memory)).toEqual([]);
+    expect(core.reconcileZoom(moved, core.TUNING_DEFAULTS, memory)).toEqual([
+      ['routes-transitions', 11, 24],
+      ['routes-transition-labels', 11, 18],
+    ]);
+    expect(memory.size).toBe(0);
+  });
+
+  it('keeps its keys through a paint reconcile', () => {
+    const memory = new Map();
+    core.reconcileZoom(layers, tuned({ routeNumbersFrom: 13 }), memory);
+    core.reconcile(layers, () => undefined, core.TUNING_DEFAULTS, memory);
+    expect(memory.has('routes-transitions|minzoom')).toBe(true);
+  });
+
+  it('rounds a zoom to the half and holds the terrain at z11 or later', () => {
+    expect(core.normaliseTuning({ routeEndsFrom: 9.3, terrainFrom: 9 })).toMatchObject({ routeEndsFrom: 9.5, terrainFrom: 11 });
+  });
+});
+
 describe('forget', () => {
   it('drops one property, or every property of a layer', () => {
     const memory = new Map([

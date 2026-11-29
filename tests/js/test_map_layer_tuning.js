@@ -30,6 +30,8 @@ const MARKUP = (tuning) => `
       <output data-layer-readout="problemTerrain">100 %</output>
       <input id="map-layer-tuning-problemTerrain" type="range" min="0" max="300" step="5" value="100">
       <input id="map-layer-tuning-smoothTerrain" type="checkbox" role="switch">
+      <output data-layer-readout="routeEndsFrom">z10</output>
+      <input id="map-layer-tuning-routeEndsFrom" type="range" min="6" max="16" step="0.5" value="10">
       <button type="button" data-action="layer-tuning-reset">Reset</button>
     </div>
   </template>`;
@@ -60,6 +62,7 @@ function fakeMap() {
     { id: 'background', type: 'background', paint: {} },
     { id: 'bulletin-terrain-raster', type: 'raster', paint: { 'raster-opacity': 0.5, 'raster-resampling': 'nearest' } },
     { id: 'regions-line', type: 'line', paint: { 'line-opacity': 0.8 } },
+    { id: 'routes-endpoints', type: 'symbol', minzoom: 10, paint: {} },
   ];
   const handlers = {};
   const find = (id) => layers.find((layer) => layer.id === id);
@@ -83,6 +86,10 @@ function fakeMap() {
       const layer = find(id);
       layers.splice(layers.indexOf(layer), 1);
       layers.splice(layers.findIndex((l) => l.id === before), 0, layer);
+    },
+    setLayerZoomRange: (id, min, max) => {
+      find(id).minzoom = min;
+      find(id).maxzoom = max;
     },
     removeLayer: (id) => {
       layers.splice(layers.indexOf(find(id)), 1);
@@ -185,11 +192,23 @@ describe('map_layer_tuning.js', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
     set('basemapFade', 40);
     expect(map.getLayersOrder()).toEqual([
-      'background', core.FADE_LAYER_ID, 'bulletin-terrain-raster', 'regions-line',
+      'background', core.FADE_LAYER_ID, 'bulletin-terrain-raster', 'regions-line', 'routes-endpoints',
     ]);
     expect(paint(map, core.FADE_LAYER_ID, 'background-opacity')).toBe(0.4);
     set('basemapFade', 0);
     expect(map.getLayer(core.FADE_LAYER_ID)).toBeUndefined();
+  });
+
+  it('moves the zoom a mark first shows at, and re-bases on the map\'s own move', async () => {
+    const map = await boot();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-layer-tuning-requested'));
+    set('routeEndsFrom', 7.5);
+    expect(map.getLayer('routes-endpoints').minzoom).toBe(7.5);
+    expect(sheet().querySelector('[data-layer-readout="routeEndsFrom"]').textContent).toBe('z7.5');
+    // The map moves it itself, then the tuning goes back to its default.
+    map.setLayerZoomRange('routes-endpoints', 12, 24);
+    set('routeEndsFrom', 10);
+    expect(map.getLayer('routes-endpoints').minzoom).toBe(12);
   });
 
   it('smooths the terrain cells on the switch', async () => {

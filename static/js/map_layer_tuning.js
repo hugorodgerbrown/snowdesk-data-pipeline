@@ -99,7 +99,7 @@
       const layers = [];
       for (const id of order) {
         const layer = map.getLayer(id);
-        if (layer) layers.push({ id: id, type: layer.type });
+        if (layer) layers.push({ id: id, type: layer.type, minzoom: layer.minzoom, maxzoom: layer.maxzoom });
       }
       const writes = core.reconcile(
         layers,
@@ -110,6 +110,9 @@
       writing = true;
       try {
         for (const [id, property, value] of writes) map.setPaintProperty(id, property, value);
+        for (const [id, min, max] of core.reconcileZoom(layers, tuning, memory)) {
+          map.setLayerZoomRange(id, min, max);
+        }
       } finally {
         writing = false;
       }
@@ -149,7 +152,7 @@
       const el = input(field.name);
       const readout = sheetEl.querySelector(`[data-layer-readout="${field.name}"]`);
       // i18n-allow: staff-only tuning panel
-      if (el && readout) readout.textContent = `${el.value} %`;
+      if (el && readout) readout.textContent = field.kind === 'zoom' ? `z${el.value}` : `${el.value} %`;
     }
   };
 
@@ -230,6 +233,11 @@
     map.setPaintProperty = (/** @type {string} */ id, /** @type {string} */ property, /** @type {any} */ value, /** @type {any} */ options) => {
       if (!writing) core.forget(memory, id, property);
       return ownSetPaint(id, property, value, options);
+    };
+    const ownZoomRange = map.setLayerZoomRange.bind(map);
+    map.setLayerZoomRange = (/** @type {string} */ id, /** @type {number} */ min, /** @type {number} */ max) => {
+      if (!writing) core.forget(memory, id, 'minzoom');
+      return ownZoomRange(id, min, max);
     };
     const ownAddLayer = map.addLayer.bind(map);
     map.addLayer = (/** @type {any} */ layer, /** @type {any} */ beforeId) => {

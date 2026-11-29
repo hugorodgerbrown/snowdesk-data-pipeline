@@ -5,7 +5,8 @@ public/partials/_map_layer_tuning_panel.html — tune the map's overlays up and 
 For clean screenshots (a flier, a deck): the route stronger, the danger
 terrain quieter, the base map faded back. Each slider is a strength in % of
 the map as drawn (100 % leaves it untouched), except the base map's fade
-(0 % is none); one switch smooths the terrain cells, which the map draws
+(0 % is none) and the "from zoom" sliders, the zoom a mark first shows at;
+one switch smooths the terrain cells, which the map draws
 blocky on purpose. Moving a control repaints the map at once
 (static/js/map_layer_tuning.js, its maths in map_layer_tuning_core.js) and
 keeps the tuning on this device (localStorage), where it holds on every
@@ -22,7 +23,8 @@ below are TUNING_DEFAULTS, which the component library shows.
 
 Rendered three ways, by ``part``: the panel (the empty sheet plus the
 template), ``part="body"``, and ``part="slider"`` (one row: ``name``,
-``label``, ``min``, ``max``, ``value``). ``static`` renders the body inline
+``label``, ``min``, ``max``, ``value``, and ``zoom=True`` for a zoom, which
+steps in halves and reads "z11"). ``static`` renders the body inline
 in a static card for the component library.
 
 Included by public/partials/_map_embed.html behind ``layer_tuning`` (a
@@ -37,7 +39,7 @@ staff reader, apps/map/views.py).
                 for="map-layer-tuning-{{ name }}"
                 class="text-sm tabular-nums text-text-2"
                 data-layer-readout="{{ name }}"
-            >{{ value }} %</output>
+            >{% if zoom %}z{{ value }}{% else %}{{ value }} %{% endif %}</output>
         </div>
         <input
             id="map-layer-tuning-{{ name }}"
@@ -45,7 +47,7 @@ staff reader, apps/map/views.py).
             type="range"
             min="{{ min }}"
             max="{{ max }}"
-            step="5"
+            step="{% if zoom %}0.5{% else %}5{% endif %}"
             value="{{ value }}"
         >
     </div>
@@ -87,6 +89,20 @@ staff reader, apps/map/views.py).
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="pins" label=label min=0 max=200 value=100 %}
             {% trans "Labels" as label %}
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="labels" label=label min=0 max=200 value=100 %}
+            <h3 class="text-label text-text-3">{% trans "When they appear" %}</h3>
+            <p class="text-summary text-text-3">{% trans "The zoom each first shows from." %}</p>
+            {% trans "Problem and steep terrain" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="terrainFrom" label=label min=11 max=16 value=11 zoom=True %}
+            {% trans "Danger levels" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="dangerLevelsFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% trans "Route numbers" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeNumbersFrom" label=label min=6 max=16 value=11 zoom=True %}
+            {% trans "Route start and finish" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeEndsFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% trans "Resort names" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="resortNamesFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% trans "Favourite names" as label %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="favouriteNamesFrom" label=label min=6 max=16 value=8 zoom=True %}
             <p class="text-summary text-text-3">{% trans "Staff only. Saved on this device." %}</p>
             <div>
                 {% trans "Reset" as reset_label %}

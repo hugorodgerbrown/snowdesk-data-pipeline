@@ -25,6 +25,15 @@ and its labels and nothing above. A switch draws the terrain cells with
 better in print. The tuning is kept on the staff member's device under
 `snowdesk.map.layerTuning` and holds on every visit until Reset.
 
+**When things appear.** Six "from zoom" sliders move a layer's minzoom in half
+zooms (`reconcileZoom`, the same base-keeping; `setLayerZoomRange` is wrapped as
+`setPaintProperty` is): problem and steep terrain, danger levels, route numbers,
+route start and finish, resort names and favourite names. The terrain cannot come
+in before z11, because its tiles start at z12 and 256 px tiles are asked for from
+z11. A route's slope colours are left out: they switch on through an opacity
+`step` at `ROUTE_SLOPE_MINZOOM` inside the legs' paint, not a minzoom, so moving
+only the slope line's minzoom would draw it over the legs.
+
 **Why a strength scales rather than overrides.** The map keeps writing these
 paint properties itself: the Bulletin opacity step repaints the danger fill and
 problem terrain, opening a route on the rail dims the other routes

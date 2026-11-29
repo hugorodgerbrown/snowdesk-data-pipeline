@@ -31,6 +31,9 @@
  * strength goes inside each of its outputs (route_drawing_core.js's
  * `selectedOpacity` does the same).
  *
+ * A "FROM ZOOM" is the zoom a mark first shows at: the layer's minzoom,
+ * moved by `reconcileZoom` with the same base-keeping as the paint.
+ *
  * THE BASE MAP FADE is a white background layer (FADE_LAYER_ID) laid
  * directly under the lowest overlay this panel tunes (`fadeAnchor`), so it
  * washes out the base map, its relief and its labels and nothing above.
@@ -64,6 +67,16 @@
     Object.freeze({ name: 'pins', kind: 'strength', min: 0, max: 200, initial: 100 }),
     Object.freeze({ name: 'labels', kind: 'strength', min: 0, max: 200, initial: 100 }),
     Object.freeze({ name: 'smoothTerrain', kind: 'switch', min: 0, max: 1, initial: false }),
+    // The zoom each mark first shows at (a layer's minzoom), in half zooms;
+    // `initial` is the zoom map.js draws it from. The terrain cannot come in
+    // before z11: its tiles start at z12 (terrain_filter_core MIN_ZOOM), and
+    // 256 px tiles are asked for from z11.
+    Object.freeze({ name: 'terrainFrom', kind: 'zoom', min: 11, max: 16, initial: 11 }),
+    Object.freeze({ name: 'dangerLevelsFrom', kind: 'zoom', min: 6, max: 16, initial: 10 }),
+    Object.freeze({ name: 'routeNumbersFrom', kind: 'zoom', min: 6, max: 16, initial: 11 }),
+    Object.freeze({ name: 'routeEndsFrom', kind: 'zoom', min: 6, max: 16, initial: 10 }),
+    Object.freeze({ name: 'resortNamesFrom', kind: 'zoom', min: 6, max: 16, initial: 10 }),
+    Object.freeze({ name: 'favouriteNamesFrom', kind: 'zoom', min: 6, max: 16, initial: 8 }),
   ]);
 
   /** @type {Readonly<Record<string, number|boolean>>} */
@@ -191,9 +204,11 @@
         continue;
       }
       const n = Number(value);
+      // A zoom moves in halves, a strength or the fade in whole %.
+      const rounded = field.kind === 'zoom' ? Math.round(n * 2) / 2 : Math.round(n);
       out[field.name] = value === null || value === undefined || value === '' || !Number.isFinite(n)
         ? field.initial
-        : Math.min(field.max, Math.max(field.min, Math.round(n)));
+        : Math.min(field.max, Math.max(field.min, rounded));
     }
     return out;
   }
@@ -242,7 +257,60 @@
         }
       }
     }
-    for (const key of [...memory.keys()]) if (!seen.has(key)) memory.delete(key);
+    for (const key of [...memory.keys()]) {
+      // reconcileZoom keeps its own keys.
+      if (!seen.has(key) && !key.endsWith('|minzoom')) memory.delete(key);
+    }
+    return writes;
+  }
+
+  /**
+   * Which layers each "from zoom" moves: their minzoom becomes the value.
+   *
+   * @type {ReadonlyArray<{field: string, match: RegExp}>}
+   */
+  const ZOOM_TARGETS = Object.freeze([
+    Object.freeze({ field: 'terrainFrom', match: /^(?:bulletin-terrain-raster|terrain-filter-raster)$/ }),
+    Object.freeze({ field: 'dangerLevelsFrom', match: /^regions-level-label$/ }),
+    Object.freeze({ field: 'routeNumbersFrom', match: new RegExp(`^${ROUTE}-(?:transitions|transition-labels)$`) }),
+    Object.freeze({ field: 'routeEndsFrom', match: new RegExp(`^${ROUTE}-endpoints$`) }),
+    Object.freeze({ field: 'resortNamesFrom', match: /^resorts-label$/ }),
+    Object.freeze({ field: 'favouriteNamesFrom', match: /^favourites-label$/ }),
+  ]);
+
+  /**
+   * The zoom ranges that bring the map to a tuning's "from zoom" values,
+   * kept in `memory` under `"<layer id>|minzoom"` exactly as `reconcile`
+   * keeps paint: the minzoom the map drew is the base, a map change to it
+   * re-bases, and a value back at its default puts the base back.
+   *
+   * @param {Array<{id: string, minzoom?: number, maxzoom?: number}>} layers
+   * @param {Readonly<Record<string, number|boolean>>} tuning
+   * @param {Map<string, {base: any, applied: any}>} memory
+   * @returns {Array<[string, number, number]>} `[layer id, minzoom, maxzoom]`
+   *   for `map.setLayerZoomRange`.
+   */
+  function reconcileZoom(layers, tuning, memory) {
+    /** @type {Array<[string, number, number]>} */
+    const writes = [];
+    for (const target of ZOOM_TARGETS) {
+      const value = tuning[target.field];
+      const initial = TUNING_DEFAULTS[target.field];
+      for (const layer of layers) {
+        if (!target.match.test(layer.id)) continue;
+        const key = `${layer.id}|minzoom`;
+        const current = typeof layer.minzoom === 'number' ? layer.minzoom : 0;
+        const known = memory.get(key);
+        const base = known && known.applied === current ? known.base : current;
+        const atDefault = value === initial || typeof value !== 'number';
+        const wanted = atDefault ? base : value;
+        if (wanted !== current) {
+          writes.push([layer.id, wanted, typeof layer.maxzoom === 'number' ? layer.maxzoom : 24]);
+        }
+        if (atDefault) memory.delete(key);
+        else memory.set(key, { base, applied: wanted });
+      }
+    }
     return writes;
   }
 
@@ -299,6 +367,8 @@
     normaliseTuning,
     reconcile,
     forget,
+    ZOOM_TARGETS,
+    reconcileZoom,
     fadeAnchor,
     fadeOpacity,
   });
