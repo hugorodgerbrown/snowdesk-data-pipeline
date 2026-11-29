@@ -8,7 +8,11 @@ dependencies.
 
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlsplit
+
 from django.http import HttpRequest
+from django.urls import Resolver404, resolve
+from django.utils.http import url_has_allowed_host_and_scheme
 
 
 def client_ip(request: HttpRequest) -> str:
@@ -32,6 +36,80 @@ def client_ip(request: HttpRequest) -> str:
     if forwarded_for:
         return forwarded_for.split(",")[0].strip()
     return str(request.META.get("REMOTE_ADDR", "") or "")
+
+
+# The pages whose own links would otherwise name themselves (SNOW-1587), each
+# with the query parameter that carries the page the reader came from. The
+# sign-in and feedback links on every page carry that page; on these pages
+# they carry the origin these pages already hold instead, so a crawler that
+# follows them reaches a fixed set of URLs rather than an ever longer chain
+# (``/account/sign-in/?next=/feedback/?from=/account/sign-in/?next=…``).
+# Matched by URL name, not by path, so a route change cannot quietly undo it.
+_ORIGIN_PARAMS: dict[str, str] = {
+    "accounts:sign_in": "next",
+    "feedback:feedback": "from",
+    "feedback:thanks": "from",
+}
+
+# How many nested sign-in or feedback URLs ``origin_path`` unwraps before it
+# gives up and answers the home page. Three covers every chain a person can
+# build by clicking; anything deeper is a crawler's.
+_ORIGIN_MAX_DEPTH: int = 3
+
+
+def _origin_param(path: str) -> str | None:
+    """Return the origin parameter of the page at ``path``, if it has one.
+
+    Args:
+        path: A URL path, without its query string.
+
+    Returns:
+        ``"next"`` or ``"from"`` for a sign-in or feedback page, else None.
+
+    """
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return None
+    return _ORIGIN_PARAMS.get(match.view_name)
+
+
+def origin_path(request: HttpRequest) -> str:
+    """Return the page a sign-in or feedback link should send the reader back to.
+
+    On an ordinary page that is the page itself, ``get_full_path()``. On the
+    sign-in page it is the page's own ``next``, and on the feedback pages
+    their own ``from``; when that is itself a sign-in or feedback URL it is
+    unwrapped again, up to ``_ORIGIN_MAX_DEPTH`` times. A value that is not a
+    same-site relative path, or a chain deeper than the cap, answers ``/``.
+
+    This only shapes the links a page hands out. The sign-in view's
+    ``safe_next`` and the feedback view's ``safe_from_path`` remain the gates
+    on what is honoured or stored.
+
+    Args:
+        request: The current HTTP request.
+
+    Returns:
+        A root-relative path with any query string, such as ``/map/?d=1``.
+
+    """
+    full = request.get_full_path()
+    for _ in range(_ORIGIN_MAX_DEPTH + 1):
+        parts = urlsplit(full)
+        param = _origin_param(parts.path)
+        if param is None:
+            return full
+        values = parse_qs(parts.query).get(param)
+        candidate = values[0] if values else ""
+        if (
+            not candidate.startswith("/")
+            or candidate.startswith("//")
+            or not url_has_allowed_host_and_scheme(candidate, allowed_hosts=None)
+        ):
+            return "/"
+        full = candidate
+    return "/"
 
 
 # Sec-Purpose values that mark a request the browser made speculatively, on

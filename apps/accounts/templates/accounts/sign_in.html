@@ -20,7 +20,8 @@ the manage page can be authenticated-only.
 {% block page_meta %}
     {% trans "Sign in — Snowdesk" as page_title %}
     {% trans "Sign in to your Snowdesk account to reach your saved places, routes and offline maps." as page_description %}
-    {% include "includes/_page_meta.html" with title=page_title description=page_description sharing=False %}
+    {# SNOW-1587: a form, not content; never indexed. #}
+    {% include "includes/_page_meta.html" with title=page_title description=page_description sharing=False noindex=True %}
 {% endblock page_meta %}
 
 {% block extra_head %}
