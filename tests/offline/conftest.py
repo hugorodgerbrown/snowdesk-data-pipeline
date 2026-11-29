@@ -120,8 +120,11 @@ _SW_CONTROL_TIMEOUT_MS = 20_000
 # first, and this quiet spell counts as drained.
 _UPDATE_DRAIN_TIMEOUT_S = 180.0
 _UPDATE_QUIET_S = 1.5
-# How long teardown waits for the page's in-flight work (`settle_before_close`).
+# How long teardown waits for the page's in-flight work (`settle_before_unload`).
 _TEARDOWN_DRAIN_TIMEOUT_S = 30.0
+# `map_basemap_downloads.js`'s own `BACKGROUND_SYNC_DELAY_MS`: how long
+# after the load event the map page starts its background sync.
+_BACKGROUND_SYNC_DELAY_MS = 3000
 # A request open this long is named in a failure message.
 _SLOW_REQUEST_S = 5.0
 
@@ -398,15 +401,17 @@ class OfflineMapPage:
             "over:\n  " + "\n  ".join(open_requests[:10])
         )
 
-    def settle_before_close(self) -> None:
-        """Let the page finish the work it has in flight, before teardown closes it.
+    def settle_before_unload(self) -> None:
+        """Let the page finish the work it has in flight, before it is unloaded.
 
-        A test ends the moment its last assertion holds, and the page may
-        still be busy: MapLibre fetching the glyphs a repaint needs, the area
+        Two unloads: the fixture's setup reload, which ends the first visit
+        (the one that installs the worker) while it may still be booting,
+        and teardown's close. A test ends the moment its last assertion
+        holds, and the page may still be busy: MapLibre fetching the glyphs a repaint needs, the area
         list re-read after a sync's stamp (``pwaBasemapAreas.downloadedAreas``,
         which walks Cache Storage before it fetches the account's areas), or
         the refreshes teardown's own ``switch_offline_mode(False)`` sets off.
-        Closing the context cuts that work, and WebKit logs each cut fetch
+        Unloading the page cuts that work, and WebKit logs each cut fetch
         and cache read as a console error, which Playwright reports as a page
         error. So the page is drained first: the network, the map, one more
         area read run to its end (it queues behind any in flight, on the same
@@ -1291,19 +1296,6 @@ def offline_map_page(
     )
     _session_login(context, live_server.url, account.user)
 
-    page.goto(live_server.url + "/map/")
-    page.wait_for_load_state("load")
-    page.wait_for_function(
-        "() => navigator.serviceWorker.controller?.state === 'activated'",
-        timeout=_SW_CONTROL_TIMEOUT_MS,
-    )
-    page.reload()
-    page.wait_for_load_state("load")
-    page.wait_for_function(
-        "() => navigator.serviceWorker.controller?.state === 'activated'",
-        timeout=_SW_CONTROL_TIMEOUT_MS,
-    )
-
     surface = OfflineMapPage(
         page=page,
         live_server_url=live_server.url,
@@ -1313,6 +1305,33 @@ def offline_map_page(
         console_errors=console_errors,
         in_flight=in_flight,
     )
+    page.goto(live_server.url + "/map/")
+    page.wait_for_load_state("load")
+    page.wait_for_function(
+        "() => navigator.serviceWorker.controller?.state === 'activated'",
+        timeout=_SW_CONTROL_TIMEOUT_MS,
+    )
+    # The reload below unloads the first visit, and WebKit reports every
+    # fetch that unload cuts as a page error: the region outlines, the
+    # account's area list (`downloads/areas.json`), the favourites. Let
+    # that visit finish its boot first, its background sync included,
+    # which starts `BACKGROUND_SYNC_DELAY_MS` after the load event.
+    page.wait_for_function(
+        "(delay) => {"
+        "  const nav = performance.getEntriesByType('navigation')[0];"
+        "  return !!nav && nav.loadEventEnd > 0 && performance.now() > nav.loadEventEnd + delay;"
+        "}",
+        arg=_BACKGROUND_SYNC_DELAY_MS + 500,
+        timeout=30_000,
+    )
+    surface.settle_before_unload()
+    page.reload()
+    page.wait_for_load_state("load")
+    page.wait_for_function(
+        "() => navigator.serviceWorker.controller?.state === 'activated'",
+        timeout=_SW_CONTROL_TIMEOUT_MS,
+    )
+
     try:
         yield surface
     finally:
@@ -1324,10 +1343,10 @@ def offline_map_page(
         except Exception:  # pragma: no cover - teardown is best-effort
             logger.debug("could not restore online mode during teardown")
         # And let what the page has in flight finish, so the close does not
-        # cut it (see `settle_before_close`). After the switch, which can
+        # cut it (see `settle_before_unload`). After the switch, which can
         # itself set refreshes off.
         try:
-            surface.settle_before_close()
+            surface.settle_before_unload()
         except Exception:  # pragma: no cover - teardown is best-effort
             logger.debug("the page was still busy when teardown closed it")
         context.close()
