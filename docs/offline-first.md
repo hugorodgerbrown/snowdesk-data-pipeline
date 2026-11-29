@@ -576,13 +576,16 @@ only the precached scripts (`pwa_reset.js`, `pwa_network_mode.js` and the
 two `AUDIT_SCRIPTS`) and carries the trigger. The browser journey went with
 the Playwright lifecycle suite in SNOW-649.
 
-## Install prompt orchestration (SNOW-379, SNOW-1513)
+## Install prompt orchestration (SNOW-379, SNOW-1513, SNOW-1589)
 
-Snowdesk asks a signed-in phone reader to install it at the moments
-installing helps them, with the reason that fits the platform: alerts on
-iPhone, where Web Push needs the installed app, and the app itself on
-Android. Desktop and tablet widths are never asked, and neither is a
-signed-out visitor.
+Snowdesk asks a phone reader to install it at the moments installing
+helps them. Every moment opens one card,
+`templates/includes/_pwa_install_card.html` ("Install Snowdesk"), with the
+same three rows on iPhone and Android: Bulletin alerts, Works offline, On
+your Home Screen. Its foot says how to install: on iPhone "Tap [Share]
+then Add to Home Screen"; with a deferred `beforeinstallprompt` the
+Install button (`#pwa-install-accept`); otherwise the browser-menu line.
+Desktop and tablet widths are never asked.
 
 - **The decision** is `static/js/pwa_install_core.js`
   (`window.pwaInstallCore`), pure and tested in
@@ -591,16 +594,25 @@ signed-out visitor.
   bar's gate), the browser, online (forced offline mode included), not
   mid-task, not already asked this visit, and at least the second visit.
   `momentAllowed(moment, env)` adds the moment's own rule.
-- **Install moments**, each asked for inline by its caller through
-  `window.pwaInstall.offer(moment, opts)` (`static/js/pwa_install.js`):
+- **Area downloads are app-only on phones** (SNOW-1589,
+  [why](decisions/downloads-live-in-the-app-on-phones.md)).
+  `downloadsNeedApp(env)` is a phone in the browser. There a region's
+  Download, a framed area's or drop zone's confirm, and "Download here" in
+  Manage downloads open the card and start nothing, signed in or not and on
+  every tap. The gates are in `map_region_download.js` (`handleClick`,
+  `startRegionDownload`), `map_custom_download.js` (`handleConfirm`,
+  `restoreArea`, which return `reason: 'app'`) and `map_drop_zone.js`.
+  An area the browser already holds can still be refreshed or repaired.
+- **Install moments**, each asked for by its caller through
+  `window.pwaInstall.offer(moment)` (`static/js/pwa_install.js`):
 
-  | Moment | When | What shows |
-  |---|---|---|
-  | `alerts` | "Alerts for this region" switched on, iPhone in Safari | nudge in `[data-pwa-install-slot="alerts"]` |
-  | `download` | an area download finished (`map_region_download.js`, `map_custom_download.js`) | `#pwa-install-download`, naming the area |
-  | `saved` | a pin dropped (`favourites.js`) or a trip created (`?created=`) | nudge in `[data-pwa-install-slot="saved"]` |
-  | `visit` | the third visit in 14 days, no dismissal in 30 days | `#pwa-install-ios` (iPhone) or `#pwa-install-banner` (Android, with a deferred `beforeinstallprompt`) |
-  | `menu` | "Install the app" in the avatar or "?" menu | the guide or the browser prompt, even after a dismissal |
+  | Moment | When |
+  |---|---|
+  | `download` | a new area download tapped in a phone browser; bypasses `eligible`, so every tap, signed in or not, first visit too |
+  | `alerts` | "Alerts for this region" switched on, iPhone in Safari |
+  | `saved` | a pin dropped (`favourites.js`) or a trip created (`?created=`, `[data-pwa-install-auto]`) |
+  | `visit` | the third visit in 14 days, no dismissal in 30 days; on Android only with a deferred `beforeinstallprompt` |
+  | `menu` | "Install the app" in the avatar or "?" menu, even after a dismissal |
 
 - **Mid-task** is read from the page: route drawing
   (`<html data-route-drawing>`), placing a pin (`PlacePicker.isActive()`),
@@ -609,8 +621,8 @@ signed-out visitor.
   every moment but `menu`.
 - **Chromium**: `beforeinstallprompt` is always captured with
   `preventDefault()`, so the browser's own mini-infobar stays off at every
-  width. A `[data-pwa-install]` press calls the deferred `prompt()`; with
-  none, the guide's generic "browser menu" line opens instead.
+  width. The card's Install button calls the deferred `prompt()`; with
+  none, the card shows the browser-menu line instead.
 - **First launch**: `templates/includes/_pwa_first_launch.html` ("Turn on
   alerts?"), included for a signed-in reader with `bulletin_alerts` on
   (`PWA_FIRST_LAUNCH`, `apps.public.context_processors.pwa_first_launch`),
@@ -634,9 +646,10 @@ State: `localStorage` `pwa.install.visits` (14 days of visit timestamps),
 `pwa.install.dismissed_at`, `pwa.install.installed_at`; `sessionStorage`
 `pwa.install.visit_counted` and `pwa.install.prompted_this_visit`. The
 SNOW-379 threshold's `pwa.install.regions_viewed` and
-`pwa.install.time_engaged_ms` are cleared on load. No install copy says
-downloads work better or last longer in the app: they work the same in the
-browser.
+`pwa.install.time_engaged_ms` are cleared on load. Since SNOW-1589 the
+card says downloads work offline in the app, because on a phone that is
+where they live: Safari deletes a site's stored data after 7 days without
+a visit, and Home Screen apps are exempt.
 
 ## Deferred / follow-up
 

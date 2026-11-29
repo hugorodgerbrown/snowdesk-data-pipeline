@@ -1272,6 +1272,13 @@
    */
   async function handleConfirm() {
     if (!pendingBbox || !pendingBlob || pendingBlob.over_ceiling) return;
+    // SNOW-1589: in a phone browser a new download needs the installed app
+    // (docs/decisions/downloads-live-in-the-app-on-phones.md): the confirm
+    // opens the install card and starts nothing.
+    if (window.pwaInstall?.downloadsNeedApp()) {
+      window.pwaInstall.offer('download');
+      return;
+    }
     // SNOW-568: the overlay now stays open across a failed run (so the
     // framed area survives for a retry), and it was always open during a
     // running one — so the Download button, unlike the roundel, needs its
@@ -1469,9 +1476,6 @@
                 areaId,
               );
             }
-            // SNOW-1513: a finished download is an install moment. A framed
-            // area has no name until the reader gives it one.
-            window.pwaInstall?.offer('download', { area: '' });
           }
         }
         // SNOW-505/522: the warm-cache run has just warmed the shell +
@@ -1652,7 +1656,9 @@
    *   'dropzone' for a drop zone, and `terrain` its terrain-data choice.
    * @returns {Promise<{started: boolean, reason: string, ok?: boolean}>}
    *   `started` false with a `reason` the caller can word — `'signin'`
-   *   (already sent to sign in, say nothing), `'busy'`, `'offline'`,
+   *   (already sent to sign in, say nothing), `'app'` (SNOW-1589: a phone
+   *   browser, where the install card has opened; say nothing), `'busy'`,
+   *   `'offline'`,
    *   `'done'` (this device already holds it), `'over-ceiling'`, or
    *   `'invalid'`. Once handed to the runner it resolves when the run has
    *   settled, with `ok` saying whether the area was recorded. A run that
@@ -1666,6 +1672,12 @@
     const areaId = typeof opts.areaId === 'string' ? opts.areaId : '';
     if (!core || !core.isCustomAreaId(areaId) || !_usableBBox(opts.bbox) || !MAP) {
       return { started: false, reason: 'invalid' };
+    }
+    // SNOW-1589: "Download here" starts a new download on this device, so
+    // in a phone browser it opens the install card instead.
+    if (window.pwaInstall?.downloadsNeedApp()) {
+      window.pwaInstall.offer('download');
+      return { started: false, reason: 'app' };
     }
     if (NEEDS_SIGNIN) {
       // SNOW-903: back to the map url as it is now, not as it was at load.
@@ -1804,8 +1816,6 @@
             await _appendCustomArea(window.pwaBasemapAreas ? window.pwaBasemapAreas.withRun(area, run) : area);
             await progressFill.finish(usable);
             ok = usable;
-            // SNOW-1513: "Download here" finishing is an install moment too.
-            if (usable) window.pwaInstall?.offer('download', { area: name });
           } else {
             await progressFill.finish(false);
           }

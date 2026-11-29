@@ -1,10 +1,10 @@
 """
-Server-side tests for the install prompts (SNOW-379; install moments,
-SNOW-1513).
+Server-side tests for the install card (SNOW-379; install moments,
+SNOW-1513; one card, SNOW-1589).
 
-The JS decides when a prompt shows (tests/js/test_pwa_install.js and
-test_pwa_install_core.js). Here: the markup every page ships hidden, the
-copy, the menus' signed-in-only "Install the app" and its CSS gate, and
+The JS decides when the card shows and which foot it shows
+(tests/js/test_pwa_install.js and test_pwa_install_core.js). Here: the
+card every page ships hidden, its copy, the menus' signed-in-only "Install the app" and its CSS gate, and
 the installed app's first-launch card, which renders only for a signed-in
 reader with the bulletin_alerts flag on.
 """
@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
+from django.template.loader import render_to_string
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from waffle.testutils import override_flag
@@ -30,91 +31,94 @@ from tests.factories import (
 )
 
 
-@pytest.mark.django_db
-def test_android_install_banner_ships_hidden() -> None:
-    """The Android / Chromium banner renders on every page and is hidden."""
-    response = Client().get("/")
-    body = response.content.decode("utf-8")
-    assert 'id="pwa-install-banner"' in body
-    # The container carries the `hidden` Tailwind utility until JS
-    # strips it.
-    assert 'id="pwa-install-banner"\n     role="dialog"' in body or (
-        'id="pwa-install-banner"' in body and "hidden fixed bottom-4" in body
-    )
+def _card(body: str) -> str:
+    """The live install card's markup, from its id on.
 
+    Args:
+        body: A rendered page.
 
-@pytest.mark.django_db
-def test_ios_install_guide_ships_hidden() -> None:
-    """The iOS visual guide renders on every page and is hidden."""
-    response = Client().get("/")
-    body = response.content.decode("utf-8")
-    assert 'id="pwa-install-ios"' in body
-    assert "Add Snowdesk to your Home Screen" in body
+    Returns:
+        The page from ``id="pwa-install-card"`` on.
 
-
-@pytest.mark.django_db
-def test_pwa_install_script_loaded() -> None:
-    """The install-prompt JS is loaded on every page."""
-    response = Client().get("/")
-    body = response.content.decode("utf-8")
-    assert "pwa_install.js" in body
-
-
-@pytest.mark.django_db
-def test_install_accept_button_has_expected_id() -> None:
-    """The Install CTA carries ``id="pwa-install-accept"`` for JS lookup.
-
-    The JS binds the click handler via ``getElementById`` — a bare
-    ``[data-action]`` selector would be fragile because ``_button.html``
-    doesn't accept custom data attributes.
     """
-    response = Client().get("/")
-    body = response.content.decode("utf-8")
-    assert 'id="pwa-install-accept"' in body
+    # Partitioned, not split: the card's data-testid repeats the id string.
+    return body.partition(' id="pwa-install-card"')[2]
 
 
-# ---------------------------------------------------------------------------
-# SNOW-1513: install moments — the markup the moments render into, the
-# menus' item, its CSS gate, and the installed app's first-launch card.
-# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+class TestInstallCard:
+    """One "Install Snowdesk" card for every install moment (SNOW-1589)."""
 
-_PROMPT = Path(settings.BASE_DIR, "templates/includes/_pwa_install_prompt.html")
-
-
-class TestInstallPromptCopy:
-    """The copy leads with the platform's reason and makes no storage claim."""
-
-    source = _PROMPT.read_text()
-
-    def test_no_either_way(self) -> None:
-        """Downloads work the same in the browser; the copy says nothing else."""
-        assert "either way" not in self.source
-
-    def test_carries_both_pitches(self) -> None:
-        """Alerts on iPhone, the app itself on Android."""
-        assert (
-            "Snowdesk tells you when the bulletin changes for your places."
-            in self.source
-        )
-        assert (
-            "The whole screen for the map, and Map, Today and Saved one tap apart."
-            in self.source
-        )
-
-    @pytest.mark.django_db
-    def test_every_page_ships_the_download_banner_and_nudge_hidden(self) -> None:
-        """Both are revealed or cloned by pwa_install.js only."""
+    def test_ships_hidden_on_every_page(self) -> None:
+        """pwa_install.js reveals it; the server never shows it."""
         body = Client().get("/").content.decode()
-        banner = body.split('id="pwa-install-download"')[1].split(">")[0]
-        assert "hidden" in banner
-        assert 'id="pwa-install-nudge-template"' in body
-        assert 'id="pwa-install-strings-template"' in body
+        opening = _card(body).split(">", 1)[0]
+        assert "hidden fixed bottom-4" in opening
+        assert "data-overlay" in opening
+        assert "Install Snowdesk" in body
 
-    @pytest.mark.django_db
-    def test_the_core_loads_before_the_dom_layer(self) -> None:
+    def test_says_the_three_things_the_app_adds(self) -> None:
+        """Alerts, offline and the Home Screen, the same on every phone."""
+        body = Client().get("/").content.decode()
+        for line in (
+            "Bulletin alerts",
+            "Push alerts direct to your phone",
+            "Works offline",
+            "Download map data before heading out",
+            "On your Home Screen",
+            "App shortcut installed",
+        ):
+            assert line in body
+
+    def test_ships_all_three_feet_hidden(self) -> None:
+        """The module shows the one foot that fits the browser."""
+        card = _card(Client().get("/").content.decode())
+        for foot in ("ios", "prompt", "generic"):
+            tag = re.search(rf'<[a-z]+\s+data-pwa-install-foot="{foot}"[^>]*>', card)
+            assert tag, foot
+            assert re.search(r"\shidden[\s>]", tag.group(0)), foot
+        assert "Add to Home Screen" in card
+
+    def test_install_button_has_expected_id(self) -> None:
+        """The prompt foot's Install button is found by ``#pwa-install-accept``."""
+        body = Client().get("/").content.decode()
+        assert 'id="pwa-install-accept"' in body
+
+    def test_the_old_prompts_are_gone(self) -> None:
+        """The banner, the iOS guide, the download banner and the nudge."""
+        body = Client().get("/").content.decode()
+        for gone in (
+            'id="pwa-install-banner"',
+            'id="pwa-install-ios"',
+            'id="pwa-install-download"',
+            'id="pwa-install-nudge-template"',
+            'id="pwa-install-strings-template"',
+            "data-pwa-install-slot",
+        ):
+            assert gone not in body
+        nudge = Path(settings.BASE_DIR, "templates/includes/_pwa_install_nudge.html")
+        assert not nudge.exists()
+
+    def test_script_loaded_core_first(self) -> None:
         """pwa_install.js reads window.pwaInstallCore."""
         body = Client().get("/").content.decode()
         assert body.index("js/pwa_install_core.js") < body.index("js/pwa_install.js")
+
+
+@pytest.mark.parametrize("foot", ["ios", "prompt", "generic"])
+def test_component_library_variant_shows_only_its_foot(foot: str) -> None:
+    """The library renders the card shown, with one foot and no live ids."""
+    html = render_to_string(
+        "includes/_pwa_install_card.html", {"static": True, "foot": foot}
+    )
+    assert ' id="pwa-install-card"' not in html
+    assert 'id="pwa-install-accept"' not in html
+    assert "data-overlay" not in html
+    for other in ("ios", "prompt", "generic"):
+        tag = re.search(rf'<[a-z]+\s+data-pwa-install-foot="{other}"[^>]*>', html)
+        assert tag, other
+        shown = not re.search(r"\shidden[\s>]", tag.group(0))
+        assert shown is (other == foot), other
 
 
 @pytest.mark.django_db

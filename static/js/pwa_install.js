@@ -2,39 +2,38 @@
  * static/js/pwa_install.js — Install-prompt orchestration (SNOW-379,
  * asked at install moments since SNOW-1513).
  *
- * Snowdesk asks a signed-in phone reader to install it at the moments
- * installing helps them, with a reason that fits the platform: alerts on
- * iPhone, where they need the installed app, and the app itself on
- * Android. Desktop is never asked. The decision is
+ * Snowdesk asks a phone reader to install it at the moments installing
+ * helps them, with one card that says what the app adds. Desktop is never
+ * asked. The decision is
  * static/js/pwa_install_core.js's (window.pwaInstallCore); this module
  * reads the page into its inputs and draws the answer.
  *
- * Install moments — window.pwaInstall.offer(moment, opts)
- * -------------------------------------------------------
- * Every caller asks through ``offer``, inline at its own moment:
+ * Install moments — window.pwaInstall.offer(moment)
+ * --------------------------------------------------
+ * Every caller asks through ``offer``, inline at its own moment, and every
+ * moment opens the one card, #pwa-install-card
+ * (includes/_pwa_install_card.html, SNOW-1589):
  *
+ *   download  map_region_download.js / map_custom_download.js, when Download
+ *             is tapped in a phone browser (``downloadsNeedApp()``): no
+ *             download starts. Every tap, signed in or not.
  *   alerts    the region bulletin's "Alerts for this region" switched on,
- *             on an iPhone in Safari (handled here, on its htmx swap):
- *             a nudge in ``[data-pwa-install-slot="alerts"]``.
- *   download  map_region_download.js / map_custom_download.js, when a run
- *             finishes: #pwa-install-download, naming the area.
+ *             on an iPhone in Safari (handled here, on its htmx swap).
  *   saved     favourites.js, on a new pin's confirmation, and a new trip's
- *             "Trip created." (trips/trip_list.html marks its slot
- *             ``data-pwa-install-auto``): a nudge in
- *             ``[data-pwa-install-slot="saved"]``.
- *   visit     here, at load: the third visit in 14 days. The iPhone guide
- *             (#pwa-install-ios) or, with a deferred beforeinstallprompt,
- *             the Android banner (#pwa-install-banner).
+ *             "Trip created." (trips/trip_list.html marks the page
+ *             ``data-pwa-install-auto="saved"``).
+ *   visit     here, at load: the third visit in 14 days. On Android only
+ *             once the browser has offered its install prompt.
  *   menu      the avatar and "?" menus' "Install the app"
- *             (``data-pwa-install="menu"``): opens the guide or the
- *             browser's prompt. Ignores the cool-off and the once-per-visit
- *             key, so it works after a dismissal.
+ *             (``data-pwa-install="menu"``). Ignores the cool-off and the
+ *             once-per-visit key, so it works after a dismissal.
  *
- * A shown moment stamps the once-per-visit key and emits
- * ``pwa.install.prompted`` with ``{moment}``. Any ``[data-pwa-install]``
- * button (a nudge's, the settings page's "Show me how") opens the iPhone
- * guide, the deferred prompt, or — with neither — the guide's generic
- * browser-menu line.
+ * The card shows one foot: the iPhone steps, the Install button (a deferred
+ * ``beforeinstallprompt``), or the browser-menu line. A shown moment emits
+ * ``pwa.install.prompted`` with ``{moment}``; ``visit``, ``alerts`` and
+ * ``saved`` also stamp the once-per-visit key. Any other
+ * ``[data-pwa-install]`` button (the settings page's "Show me how") opens
+ * the card too.
  *
  * Inputs read from the page
  * -------------------------
@@ -101,20 +100,6 @@
   const RETIRED_KEYS = ['pwa.install.regions_viewed', 'pwa.install.time_engaged_ms'];
 
   const PHONE_QUERY = '(max-width: 639.98px)';
-
-  // The English for includes/_pwa_install_prompt.html's strings template,
-  // used only when it is missing.
-  // `var`, the shape tests/test_js_strings_are_translatable.py reads.
-  var STRINGS_FALLBACKS = {
-    'pitch-alerts': 'Snowdesk tells you when the bulletin changes for your places.',
-    'pitch-app': 'The whole screen for the map, and Map, Today and Saved one tap apart.',
-    'download-title': '%(area)s is ready offline',
-    'download-title-unnamed': 'Your area is ready offline',
-    'alerts-line': 'Alerts on iPhone need the app',
-    'alerts-cta': 'Show me how',
-    'saved-line': 'Get told when its bulletin changes.',
-    'saved-cta': 'Install the app.',
-  };
 
   // The ``beforeinstallprompt`` event, deferred until a moment uses it.
   let deferredPrompt = null;
@@ -218,13 +203,6 @@
     }
   }
 
-  /** @returns {Object<string, string>} the module's copy. */
-  function strings() {
-    return window.pwaStrings
-      ? window.pwaStrings.read('pwa-install-strings-template', STRINGS_FALLBACKS)
-      : STRINGS_FALLBACKS;
-  }
-
   /** @returns {boolean} the page was rendered for a signed-in reader. */
   function isSignedIn() {
     const meta = document.querySelector('meta[name="pwa-user-id"]');
@@ -309,38 +287,22 @@
   }
 
   /**
-   * Reveal a hidden prompt and note which moment opened it, so a dismissal
-   * can tell a visit banner (cool-off) from any other.
-   * @param {HTMLElement | null} el
+   * Show the install card with the one foot that fits this browser, and
+   * note which moment opened it, so a dismissal can tell a visit card
+   * (cool-off) from any other.
    * @param {string} moment
    * @returns {boolean} whether it is now showing.
    */
-  function reveal(el, moment) {
-    if (!el) return false;
-    el.setAttribute('data-pwa-install-moment', moment);
-    el.classList.remove('hidden');
-    return true;
-  }
-
-  /**
-   * Open the Add to Home Screen guide: the iPhone steps, or the generic
-   * browser-menu line where neither the iPhone flow nor a deferred prompt
-   * is available. Leads with the platform's pitch.
-   * @param {string} moment
-   * @returns {boolean}
-   */
-  function openGuide(moment) {
-    const guide = document.getElementById('pwa-install-ios');
-    if (!guide) return false;
-    const platform = installPlatform();
-    const kind = platform === 'ios' ? 'ios' : 'generic';
-    guide.querySelectorAll('[data-pwa-install-guide-part]').forEach((part) => {
-      part.hidden = part.getAttribute('data-pwa-install-guide-part') !== kind;
+  function showCard(moment) {
+    const card = document.getElementById('pwa-install-card');
+    if (!card) return false;
+    const foot = installPlatform() === 'ios' ? 'ios' : deferredPrompt ? 'prompt' : 'generic';
+    card.querySelectorAll('[data-pwa-install-foot]').forEach((part) => {
+      part.hidden = part.getAttribute('data-pwa-install-foot') !== foot;
     });
-    const pitch = guide.querySelector('[data-pwa-install-pitch]');
-    const c = core();
-    if (pitch && c) pitch.textContent = strings()['pitch-' + c.pitchFor(platform)];
-    return reveal(guide, moment);
+    card.setAttribute('data-pwa-install-moment', moment);
+    card.classList.remove('hidden');
+    return true;
   }
 
   /**
@@ -365,20 +327,7 @@
   }
 
   /**
-   * The install itself, from a button the reader pressed: the iPhone guide,
-   * the deferred prompt, or the generic guide.
-   * @param {string} moment
-   */
-  function openInstall(moment) {
-    if (installPlatform() !== 'ios' && deferredPrompt) {
-      runPrompt(moment);
-      return;
-    }
-    openGuide(moment);
-  }
-
-  /**
-   * Note a dismissal. Only the visit banner's starts the 30-day cool-off:
+   * Note a dismissal. Only the visit card's starts the 30-day cool-off:
    * every other moment is the reader's own, or happens once.
    * @param {string} moment
    * @param {string} banner
@@ -389,90 +338,34 @@
   }
 
   /**
-   * Clone the nudge into a slot with the moment's line and button.
-   * @param {Element | null} anchor
-   * @param {string} moment
-   * @returns {boolean}
-   */
-  function renderNudge(anchor, moment) {
-    const template = /** @type {HTMLTemplateElement | null} */ (
-      document.getElementById('pwa-install-nudge-template')
-    );
-    if (!anchor || !template) return false;
-    const S = strings();
-    const fragment = template.content.cloneNode(true);
-    const text = fragment.querySelector('[data-pwa-install-nudge-text]');
-    const button = fragment.querySelector('[data-pwa-install]');
-    if (text) text.textContent = S[moment + '-line'] || '';
-    if (button) {
-      button.textContent = S[moment + '-cta'] || '';
-      button.setAttribute('data-pwa-install', moment);
-      // Already counted as prompted, when it rendered.
-      button.setAttribute('data-pwa-install-counted', '');
-    }
-    const nudge = fragment.querySelector('[data-pwa-install-nudge]');
-    if (nudge && anchor.hasAttribute('data-pwa-install-centred')) {
-      nudge.classList.add('justify-center', 'text-center');
-    }
-    anchor.replaceChildren(fragment);
-    // Slots ship hidden, so an empty one takes no room.
-    anchor.removeAttribute('hidden');
-    return true;
-  }
-
-  /**
-   * The download banner, titled with the area's name.
-   * @param {string} area
-   * @returns {boolean}
-   */
-  function showDownload(area) {
-    const banner = document.getElementById('pwa-install-download');
-    if (!banner) return false;
-    const S = strings();
-    const title = document.getElementById('pwa-install-download-title');
-    if (title) {
-      title.textContent = area
-        ? window.pwaStrings
-          ? window.pwaStrings.interpolate(S['download-title'], { area: area })
-          : S['download-title'].replace('%(area)s', area)
-        : S['download-title-unnamed'];
-    }
-    return reveal(banner, 'download');
-  }
-
-  /**
-   * Ask for an install prompt at ``moment``. Shows it only when the core
+   * Ask for the install card at ``moment``. Shows it only when the core
    * allows the moment now.
    *
    * @param {string} moment  'alerts' | 'download' | 'saved' | 'visit' | 'menu'
-   * @param {{anchor?: Element | string | null, area?: string}} [opts]
-   * @returns {boolean} whether a prompt showed.
+   * @returns {boolean} whether the card showed.
    */
-  function offer(moment, opts) {
+  function offer(moment) {
     const c = core();
     if (!c || !c.momentAllowed(moment, readEnv())) return false;
-    const options = opts || {};
-    const anchor =
-      typeof options.anchor === 'string' ? document.querySelector(options.anchor) : options.anchor;
-    let shown = false;
-    if (moment === 'alerts' || moment === 'saved') {
-      shown = renderNudge(anchor || null, moment);
-    } else if (moment === 'download') {
-      shown = showDownload(typeof options.area === 'string' ? options.area : '');
-    } else if (moment === 'visit') {
-      if (installPlatform() === 'ios') {
-        shown = openGuide('visit');
-      } else if (deferredPrompt) {
-        shown = reveal(document.getElementById('pwa-install-banner'), 'visit');
-      }
-    } else if (moment === 'menu') {
-      openInstall('menu');
-      shown = true;
+    // Android is asked at a visit only once it can install in one tap.
+    if (moment === 'visit' && installPlatform() !== 'ios' && !deferredPrompt) return false;
+    if (!showCard(moment)) return false;
+    if (moment !== 'menu' && moment !== 'download') {
+      writeItem('sessionStorage', PROMPTED_KEY, '1');
     }
-    if (!shown) return false;
-    if (moment !== 'menu') writeItem('sessionStorage', PROMPTED_KEY, '1');
     emitTelemetry('pwa.install.prompted', { moment: moment });
     return true;
+  }
+
+  /**
+   * Whether a new area download must wait for the installed app: this is a
+   * phone browser (pwaInstallCore.downloadsNeedApp). False before the core
+   * loads, so a download is never blocked by a missing script.
+   * @returns {boolean}
+   */
+  function downloadsNeedApp() {
+    const c = core();
+    return !!c && c.downloadsNeedApp(readEnv());
   }
 
   /**
@@ -507,36 +400,25 @@
     const detail = event.detail || {};
     const verb = detail.requestConfig && detail.requestConfig.verb;
     if (!verb || String(verb).toLowerCase() !== 'post') return;
-    const slots = document.querySelectorAll(
-      '[data-region-alerts-switch] [data-pwa-install-slot="alerts"]',
+    const fromSwitch = [detail.elt, detail.target].some(
+      (node) => node && node.closest && node.closest('[data-region-alerts-switch]'),
     );
-    for (const slot of slots) {
-      const input = slot
-        .closest('[data-region-alerts-switch]')
-        .querySelector('input[name="alerts"]');
-      if (!input || !input.checked) continue;
-      if (needsHomeScreen()) offer('alerts', { anchor: slot });
-      return;
-    }
+    if (!fromSwitch) return;
+    const input = document.querySelector('[data-region-alerts-switch] input[name="alerts"]');
+    if (input && input.checked && needsHomeScreen()) offer('alerts');
   }
 
   /** Bind the prompts' own controls. */
   function bindControls() {
+    const card = () => document.getElementById('pwa-install-card');
     document.getElementById('pwa-install-accept')?.addEventListener('click', () => {
-      const banner = document.getElementById('pwa-install-banner');
-      banner?.classList.add('hidden');
-      if (!deferredPrompt) {
-        recordDismissal('visit', 'pwa-install-banner');
-        return;
-      }
-      runPrompt('visit');
+      const el = card();
+      el?.classList.add('hidden');
+      const moment = (el && el.getAttribute('data-pwa-install-moment')) || '';
+      if (deferredPrompt) runPrompt(moment);
     });
-    document.getElementById('pwa-install-download-accept')?.addEventListener('click', () => {
-      document.getElementById('pwa-install-download')?.classList.add('hidden');
-      openInstall('download');
-    });
-    // Every "Show me how" / "Install the app": the nudges', the settings
-    // row's, and the menus' (which go through offer('menu')).
+    // Every "Install the app" and "Show me how": the menus' go through
+    // offer('menu'); the settings row's opens the card as it is.
     document.addEventListener('click', (event) => {
       const target = /** @type {Element} */ (event.target);
       const button = target && target.closest ? target.closest('[data-pwa-install]') : null;
@@ -546,12 +428,9 @@
         offer('menu');
         return;
       }
-      if (!button.hasAttribute('data-pwa-install-counted')) {
-        emitTelemetry('pwa.install.prompted', { moment: moment });
-      }
-      openInstall(moment);
+      if (showCard(moment)) emitTelemetry('pwa.install.prompted', { moment: moment });
     });
-    // SNOW-486: the "×" on the banners is [data-action="dismiss"] inside a
+    // SNOW-486: the card's "×" is [data-action="dismiss"] inside a
     // [data-overlay], so static/js/overlays.js owns the hide; this module
     // records the dismissal.
     document.addEventListener('overlay:dismissed', (event) => {
@@ -561,9 +440,7 @@
         markFirstLaunchDone();
         return;
       }
-      if (!['pwa-install-banner', 'pwa-install-ios', 'pwa-install-download'].includes(el.id)) {
-        return;
-      }
+      if (el.id !== 'pwa-install-card') return;
       recordDismissal(el.getAttribute('data-pwa-install-moment') || '', el.id);
     });
     document.addEventListener('htmx:afterSwap', onAlertsSwap);
@@ -703,7 +580,7 @@
   });
 
   // Declared in static/js/globals.d.ts.
-  window.pwaInstall = Object.freeze({ offer: offer });
+  window.pwaInstall = Object.freeze({ offer: offer, downloadsNeedApp: downloadsNeedApp });
 
   function ready() {
     // Standalone launch — user already installed; fire the post-install
@@ -718,9 +595,9 @@
     }
     recordVisit();
     bindControls();
-    // A trip just created (trips/trip_list.html): its slot asks itself.
-    const tripSlot = document.querySelector('[data-pwa-install-slot="saved"][data-pwa-install-auto]');
-    if (tripSlot) offer('saved', { anchor: tripSlot });
+    // A trip just created (trips/trip_list.html) asks for its moment.
+    const auto = document.querySelector('[data-pwa-install-auto]');
+    if (auto) offer(auto.getAttribute('data-pwa-install-auto') || 'saved');
     offer('visit');
     firstLaunch().catch(() => {});
   }

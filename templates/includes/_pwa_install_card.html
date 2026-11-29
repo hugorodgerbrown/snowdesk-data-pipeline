@@ -1,0 +1,107 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_pwa_install_card.html — "Install Snowdesk", the one card
+every install moment opens (SNOW-1589; it replaced SNOW-1513's three
+prompts and the one-line nudge).
+
+Three rows say what the app adds, the same on iPhone and Android: alerts,
+offline, the Home Screen. One foot says how to install, and
+static/js/pwa_install.js shows exactly one of the three:
+
+  ios      — an iPhone in Safari: "Tap [Share] then Add to Home Screen".
+  prompt   — a deferred ``beforeinstallprompt`` (Android Chromium): the
+             Install button (#pwa-install-accept) runs the browser's own
+             prompt.
+  generic  — neither: the browser-menu line.
+
+The card is bespoke rather than includes/_overlay_banner.html because the
+rows and the three feet have no slot in that shape; it adopts the banner's
+--z-banner token and the data-overlay / data-action="dismiss" convention,
+so static/js/overlays.js's shared handler hides it and pwa_install.js
+hears ``overlay:dismissed``.
+
+Context:
+  static — optional; render it inline and shown, for the component library.
+  foot   — optional; with ``static``, the one foot to show ("ios", "prompt"
+           or "generic"). The live card ships with every foot hidden.
+{% endcomment %}
+<div
+    {% if not static %}id="pwa-install-card"{% endif %}
+    role="dialog"
+    aria-labelledby="{% if static %}component-library-pwa-install-title-{{ foot }}{% else %}pwa-install-title{% endif %}"
+    {% if not static %}data-overlay data-overlay-hide="class"{% endif %}
+    data-testid="pwa-install-card"
+    class="{% if static %}w-full max-w-md{% else %}hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[var(--z-banner)] w-[calc(100vw-1rem)] max-w-md{% endif %}"
+>
+    <div class="bg-card text-text-1 rounded-card border border-border shadow-glass p-4">
+        <div class="flex items-center gap-3">
+            <img src="{{ PWA_APPLE_TOUCH_ICON_URL }}" alt="" width="40" height="40" class="rounded-sm shrink-0">
+            <p
+                id="{% if static %}component-library-pwa-install-title-{{ foot }}{% else %}pwa-install-title{% endif %}"
+                class="flex-1 font-semibold"
+            >
+                {% trans "Install Snowdesk" %}
+            </p>
+            <button
+                type="button"
+                data-action="dismiss"
+                aria-label="{% trans 'Dismiss' %}"
+                class="inline-flex items-center text-text-3 hover:text-text-1 px-2 cursor-pointer"
+            >
+                {% include "includes/_icon_close.html" with size=18 only %}
+            </button>
+        </div>
+        <ul class="mt-3 grid gap-3">
+            <li class="flex items-start gap-3">
+                {% include "includes/_icon_bell.html" with svg_class="shrink-0 text-text-1" only %}
+                <div>
+                    <p class="text-sm font-semibold">{% trans "Bulletin alerts" %}</p>
+                    <p class="text-caption text-text-2">{% trans "Push alerts direct to your phone" %}</p>
+                </div>
+            </li>
+            <li class="flex items-start gap-3">
+                {% include "includes/_icon_downloads.html" with size=22 svg_class="shrink-0 text-text-1" only %}
+                <div>
+                    <p class="text-sm font-semibold">{% trans "Works offline" %}</p>
+                    <p class="text-caption text-text-2">{% trans "Download map data before heading out" %}</p>
+                </div>
+            </li>
+            <li class="flex items-start gap-3">
+                {% include "includes/_icon_add_home.html" with svg_class="shrink-0 text-text-1" only %}
+                <div>
+                    <p class="text-sm font-semibold">{% trans "On your Home Screen" %}</p>
+                    <p class="text-caption text-text-2">{% trans "App shortcut installed" %}</p>
+                </div>
+            </li>
+        </ul>
+        <p
+            data-pwa-install-foot="ios"
+            {% if not static or foot != "ios" %}hidden{% endif %}
+            class="mt-3 pt-3 border-t border-border flex items-center gap-1.5 text-sm text-text-2"
+        >
+            {% trans "Tap" %}
+            {% include "includes/_icon_ios_share.html" with size=18 svg_class="shrink-0 text-text-1" only %}
+            {% blocktrans trimmed %}
+                then <b class="text-text-1">Add to Home Screen</b>
+            {% endblocktrans %}
+        </p>
+        <div data-pwa-install-foot="prompt" {% if not static or foot != "prompt" %}hidden{% endif %} class="mt-4">
+            {% trans "Install" as install_label %}
+            {% if static %}
+                {% include "includes/_button.html" with label=install_label button_type="button" full_width=True only %}
+            {% else %}
+                {% include "includes/_button.html" with label=install_label button_type="button" button_id="pwa-install-accept" full_width=True only %}
+            {% endif %}
+        </div>
+        <p
+            data-pwa-install-foot="generic"
+            {% if not static or foot != "generic" %}hidden{% endif %}
+            class="mt-3 pt-3 border-t border-border text-sm text-text-2"
+        >
+            {% blocktrans trimmed %}
+                Open your browser’s menu and choose <b class="text-text-1">Install app</b> or <b class="text-text-1">Add
+                    to Home screen</b>.
+            {% endblocktrans %}
+        </p>
+    </div>
+</div>

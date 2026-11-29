@@ -56,10 +56,9 @@ Context:
   switch_id (string, optional) — the switch input's DOM id. Defaults to
                  ``region-alerts-toggle``, the id map_region_sheet.js
                  watches; the component library passes namespaced ones.
-  (SNOW-1513) The switch carries an empty ``[data-pwa-install-slot="alerts"]``
-  under it: on the POST that switched it on, static/js/pwa_install.js
-  renders the install nudge there on an iPhone in Safari, where alerts
-  need the installed app.
+  (SNOW-1513, SNOW-1589) On the POST that switched it on,
+  static/js/pwa_install.js opens the install card on an iPhone in Safari,
+  where alerts need the installed app.
   limit_reached (bool, optional) — turning it on would have pinned the
                  region past the saved-pin limit; the limit line shows
                  under the switch, which is drawn off.
@@ -92,10 +91,6 @@ Context:
         >
             {% translate "Alerts for this region" as alerts_label %}
             {% include "includes/_map_overlay_toggle.html" with id=switch_id|default:"region-alerts-toggle" name="alerts" label=alerts_label checked=alert_switch.on only %}
-            {# SNOW-1513: hidden and empty until static/js/pwa_install.js, #}
-            {# on the swap that switched it on, renders "Alerts on iPhone  #}
-            {# need the app" here for an iPhone in Safari.                 #}
-            <div hidden class="px-3" data-pwa-install-slot="alerts" data-testid="region-alerts-install-slot"></div>
             {% if alert_switch.account_off %}
                 <p class="px-3 text-caption text-text-3" data-testid="region-alerts-account-off">
                     {% url 'accounts:settings' as alert_settings_url %}

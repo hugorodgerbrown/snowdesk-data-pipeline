@@ -770,8 +770,9 @@ serves the second load from cache.
 > eligibility gate and the 30-day cool-off, in
 > [tests/js/test_pwa_install.js](../tests/js/test_pwa_install.js).
 
-**Goal**: Verify `#pwa-install-banner` reveals when the browser fires
-`beforeinstallprompt`, and that clicking Install completes the flow.
+**Goal**: Verify the "Install Snowdesk" card (`#pwa-install-card`) shows
+its Install button once the browser has fired `beforeinstallprompt`, and
+that clicking Install completes the flow.
 
 **Preconditions**: Chrome / Edge / any Chromium browser. The install
 prompt only fires when the site is not already installed — if the app
@@ -780,9 +781,9 @@ from within the standalone window).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Reset state, navigate to http://localhost:8000/map/ and interact with the map (scroll, tap a region) until Chrome's install engagement threshold fires | The `#pwa-install-banner` slides in over the bottom-right of the viewport with a "Snowdesk" title, one-line body, and an "Install" primary CTA + `×` dismiss |
+| 1 | Reset state, open http://localhost:8000/map/ at phone width, interact until Chrome's install engagement threshold fires, then tap a region's Download | The `#pwa-install-card` rises at the bottom: "Install Snowdesk", three rows (Bulletin alerts, Works offline, On your Home Screen), an "Install" button and `×` dismiss. No download starts |
 | 2 | Click "Install" | The browser's native install dialog opens with the manifest name, icon, and screenshots (Application → Manifest lists the same); accepting installs the app and closes the tab / opens a standalone window |
-| 3 | Reopen the tab and reset state; interact again to re-fire the prompt; this time click `×` | Banner disappears and does not re-appear during this session; a `pwa.install.dismissed` event is emitted (see Application → IndexedDB → `snowdesk-pwa` → `queue:events` if telemetry is on) |
+| 3 | Reopen the tab and reset state; interact again to re-fire the prompt; this time click `×` | The card disappears and does not re-appear during this session; a `pwa.install.dismissed` event is emitted (see Application → IndexedDB → `snowdesk-pwa` → `queue:events` if telemetry is on) |
 
 ### Scenario P3: iOS install guide
 
@@ -798,8 +799,8 @@ the LAN — `runserver 0.0.0.0:8000`).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Reset state, load the map page, and interact with it | `#pwa-install-ios` appears with an animated arrow pointing to the Share icon in the Safari toolbar and the message "Tap Share, then Add to Home Screen" |
-| 2 | Follow the guide: Share → Add to Home Screen → Add | The Snowdesk icon appears on the home screen using the Apple touch icon (not a screenshot of the page); tapping it opens the app in standalone mode without Safari chrome |
+| 1 | Reset state, load the map page, and tap a region's Download | The "Install Snowdesk" card (`#pwa-install-card`) appears with its three rows and the foot "Tap [Share] then Add to Home Screen"; no download starts |
+| 2 | Follow the foot: Share → Add to Home Screen → Add | The Snowdesk icon appears on the home screen using the Apple touch icon (not a screenshot of the page); tapping it opens the app in standalone mode without Safari chrome |
 
 ### Scenario P3b: The launch splash, per environment
 

@@ -2233,6 +2233,20 @@
       }
       return;
     }
+    // SNOW-1589: in a phone browser a NEW download needs the installed app
+    // (docs/decisions/downloads-live-in-the-app-on-phones.md), so the tap
+    // opens the install card and starts nothing — signed in or not. After
+    // the repair and refresh branches above, which act on an area already
+    // on this device, and before the sign-in gate: signing in to Safari
+    // first would be wasted on an iPhone, whose Home Screen app signs in
+    // on its own.
+    if (
+      ['idle', 'error', 'other-basemap', 'signin'].includes(state) &&
+      window.pwaInstall?.downloadsNeedApp()
+    ) {
+      window.pwaInstall.offer('download');
+      return;
+    }
     // SNOW-749: the gate, before anything else. Checked twice on purpose —
     // once on the painted state (the visitor tapped what the label said)
     // and once on NEEDS_SIGNIN itself, which covers a race where a repaint
@@ -2638,9 +2652,6 @@
           }
         } else if (ok) {
           _settleRun(data, 'done');
-          // SNOW-1513: a finished download is an install moment — the app
-          // opens the area in one tap and hears when its bulletin changes.
-          window.pwaInstall?.offer('download', { area: regionName(data.regionId) });
         } else {
           _settleRun(data, 'error');
           revealBasemapDownloadError(
@@ -2764,6 +2775,8 @@
    *   REASON, not just a boolean. `reason` is `''` on success,
    *   `'signin'` when the visitor has been sent to sign in (so the caller
    *   should say nothing — they are already looking at a new page),
+   *   `'app'` (SNOW-1589) when this is a phone browser and the install
+   *   card has opened instead (say nothing either),
    *   `'unknown-region'` when this page has no geometry for it (a country
    *   that has not been lazily loaded), or the roundel's own settled
    *   state when that state cannot run — `'busy'`, `'done'`,
@@ -2771,6 +2784,12 @@
    *   message from that; see `map_downloads_manager.js`.
    */
   async function startRegionDownload(regionId, options) {
+    // SNOW-1589: "Download here" starts a new download on this device, so
+    // in a phone browser it opens the install card instead.
+    if (window.pwaInstall?.downloadsNeedApp()) {
+      window.pwaInstall.offer('download');
+      return { started: false, reason: 'app' };
+    }
     if (NEEDS_SIGNIN) {
       goToSignIn();
       return { started: false, reason: 'signin' };

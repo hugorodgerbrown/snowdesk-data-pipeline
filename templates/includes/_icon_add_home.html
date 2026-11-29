@@ -1,0 +1,22 @@
+{% comment %}
+templates/includes/_icon_add_home.html — Add to Home Screen: a square with a plus, as iOS draws it (SNOW-1589).
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 22, the install card's row size.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:22 }}"
+    height="{{ size|default:22 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <rect x="4" y="4" width="16" height="16" rx="3" ry="3" />
+    <path d="M12 8v8M8 12h8" />
+</svg>

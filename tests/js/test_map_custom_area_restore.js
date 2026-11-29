@@ -304,6 +304,7 @@ afterEach(() => {
   delete window.pwaDb;
   delete window.pwaWarmCache;
   delete window.pwaDownloadsSync;
+  delete window.pwaInstall;
   delete globalThis.maplibregl;
   Reflect.deleteProperty(window, 'caches');
 });
@@ -667,5 +668,28 @@ describe('restoring while signed out (SNOW-1136)', () => {
     expect(assign).toHaveBeenCalledWith(
       `/accounts/sign-in/?next=${encodeURIComponent('/map/?d=2026-01-07&panel=downloads')}`,
     );
+  });
+});
+
+describe('restoring in a phone browser (SNOW-1589)', () => {
+  it('opens the install card, starts nothing and says nothing', async () => {
+    await boot();
+    window.pwaInstall = { downloadsNeedApp: vi.fn(() => true), offer: vi.fn(() => true) };
+
+    const outcome = await window.pwaCustomAreaDownload.restoreArea({ areaId: AREA_ID, bbox: BBOX });
+
+    expect(outcome).toEqual({ started: false, reason: 'app' });
+    expect(window.pwaInstall.offer).toHaveBeenCalledWith('download');
+    expect(window.pwaWarmCache).not.toHaveBeenCalled();
+  });
+
+  it('runs as before on desktop and in the installed app', async () => {
+    await boot();
+    window.pwaInstall = { downloadsNeedApp: vi.fn(() => false), offer: vi.fn(() => true) };
+
+    const outcome = await window.pwaCustomAreaDownload.restoreArea({ areaId: AREA_ID, bbox: BBOX });
+
+    expect(outcome.started).toBe(true);
+    expect(window.pwaInstall.offer).not.toHaveBeenCalled();
   });
 });
