@@ -14,7 +14,7 @@ trip_share_page (GET/HEAD /trips/s/<token>/):
   SNOW-1584: trips/trip.html with ``public_view``: the meeting card, trip
     notes, observations and the review, with no "…", Edit, + Add or
     Download GPX, and no trip uuid anywhere for a reader not on the trip;
-    Save this trip, a sign-in link when signed out; a saver pointed at
+    Join this trip, a sign-in link when signed out; a saver pointed at
     their trips; no organiser controls, whoever is looking;
   the meeting note is escaped (invariant 1);
   Cache-Control: no-store;
@@ -302,13 +302,13 @@ class TestTripSharePage:
             assert absent not in html, absent
 
     def test_an_anonymous_reader_is_asked_to_sign_in(self, client: Client) -> None:
-        """Save this trip, as a sign-in link carrying ?next=."""
+        """Join this trip, as a sign-in link carrying ?next=."""
         trip = _shared()
 
         html = _share_page(client, trip)
 
         save = html[html.index('id="trip-save"') :]
-        assert "Save this trip" in save
+        assert "Join this trip" in save
         assert "next=" in save
         assert 'data-testid="trip-save-form"' not in html
 
