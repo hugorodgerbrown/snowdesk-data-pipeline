@@ -71,7 +71,9 @@ places are not the map. They are "the rest".
 - **Auto-retry.** `offline_autosync_core.dueAreas` also picks an amber or
   red record whose `retryable` is true. `runBackgroundSync` runs `syncArea`
   for it, which fetches what the area lacks, tiles and base layer included,
-  under the same lock, ledger and one-hour back-off. Any connection will
+  under the same lock, ledger and one-hour back-off. A record whose
+  bucket is gone stops being retried (only a re-download can mend it) and
+  stays red. Any connection will
   do; Save Data still holds it back. A red row shows the sync's progress
   bar; an amber one syncs with no bar.
 - **Available offline.** `offline_ready_core.areaOutcome` counts an area

@@ -1684,6 +1684,20 @@ describe('the background sync mends amber and red areas (SNOW-1583)', () => {
     expect(window.pwaWarmCache).not.toHaveBeenCalled();
   });
 
+  it('stops retrying a red area whose bucket is gone, and keeps it red', async () => {
+    await seedArea(RED());
+    await window.caches.delete(PINNED_PREFIX + AREA_ID);
+
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([AREA_ID]);
+
+    const record = (await window.pwaDb.get('meta:app', 'basemap.customAreas')).value[0];
+    expect(record.retryable).toBe(false);
+    expect(record.outcome).toBe('unusable');
+    // An hour on, nothing is due.
+    window.pwaDb.rows.delete('autosync.attempts');
+    expect(await window.pwaBasemapDownloads.backgroundSync()).toEqual([]);
+  });
+
   it('keeps the hourly back-off', async () => {
     await seedArea(RED());
     const worker = window.pwaWarmCache.getMockImplementation();

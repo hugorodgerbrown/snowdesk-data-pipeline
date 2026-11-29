@@ -6335,6 +6335,12 @@ async function _syncArea(areaId, onStage, signal) {
   if (!(await _areaBucketOnDevice(areaId))) {
     const gone = { tiles: 'absent', content: false };
     await _stampAreaVerified(areaId, gone);
+    // SNOW-1583 review: a sync cannot mend a bucket that is gone — only
+    // a re-download can — so the background sync stops retrying it. The
+    // record's outcome, and the row's dot, stay as they were.
+    if (found.record.retryable) {
+      await _rewriteAreaRecord(areaId, found.regionId, (entry) => ({ ...entry, retryable: false }));
+    }
     return gone;
   }
   /** @type {SyncStep[]} */
