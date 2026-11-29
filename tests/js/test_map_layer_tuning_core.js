@@ -242,7 +242,26 @@ describe('reconcile', () => {
     expect(paint.read('routes-line-casing', 'line-opacity')).toBe(1);
     const writes = core.reconcile(layers, paint.read, core.TUNING_DEFAULTS, memory);
     expect(writes).toEqual([['routes-line-casing', 'line-opacity', 0.55]]);
-    expect(memory.size).toBe(0);
+    expect(memory.has('routes-line-casing|line-opacity')).toBe(false);
+  });
+
+  it('keeps the map\'s dimming of a route while another is open', () => {
+    const line = [{ id: 'routes-line', type: 'line' }];
+    const paint = paintOf({ 'routes-line|line-opacity': 1 });
+    const memory = new Map();
+    const tuning = tuned({ routeLine: 80 });
+    paint.write(core.reconcile(line, paint.read, tuning, memory));
+    expect(paint.read('routes-line', 'line-opacity')).toBe(0.8);
+    // A trip opens: the map dims every saved route to 30 % of its own.
+    core.forget(memory, 'routes-line', 'line-opacity');
+    paint.write([['routes-line', 'line-opacity', 0.3]]);
+    paint.write(core.reconcile(line, paint.read, tuning, memory));
+    expect(paint.read('routes-line', 'line-opacity')).toBe(0.24);
+    // It closes: the map writes 1 again.
+    core.forget(memory, 'routes-line', 'line-opacity');
+    paint.write([['routes-line', 'line-opacity', 1]]);
+    paint.write(core.reconcile(line, paint.read, tuning, memory));
+    expect(paint.read('routes-line', 'line-opacity')).toBe(0.8);
   });
 
   it('drops what it knew of a layer no longer on the map', () => {

@@ -43,8 +43,16 @@ staff reader, apps/map/views.py).
                 for="map-layer-tuning-{{ name }}"
                 class="text-sm tabular-nums text-text-2"
                 data-layer-readout="{{ name }}"
-            >{% if zoom %}{% if up_to %}≤z{{ value }}{% else %}≥z{{ value }}{% endif %}{% else %}{{ value }}
-                    %{% endif %}</output>
+                {% if up_to %}data-layer-up-to{% endif %}
+            >
+                {% if not zoom %}
+                    {{ value }} %
+                {% elif up_to %}
+                    ≤z{{ value }}
+                {% else %}
+                    ≥z{{ value }}
+                {% endif %}
+            </output>
         </div>
         <input
             id="map-layer-tuning-{{ name }}"

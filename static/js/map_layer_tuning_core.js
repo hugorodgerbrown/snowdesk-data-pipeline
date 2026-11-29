@@ -143,6 +143,19 @@
    */
   const levelOf = (value) => (typeof value === 'number' ? value / 100 : null);
 
+  /**
+   * An opacity field's level as a share of the map's dimming: null for as
+   * drawn, else the level times `dimmed` (1 when nothing is dimmed).
+   *
+   * @param {any} value
+   * @param {number} dimmed
+   * @returns {?number}
+   */
+  const dimmedLevel = (value, dimmed) => {
+    const target = levelOf(value);
+    return target === null ? null : Math.round(target * dimmed * 10000) / 10000;
+  };
+
   /** @type {(type: string) => string[]} */
   const opacityPaint = (type) => OPACITY_PAINT[/** @type {keyof typeof OPACITY_PAINT} */ (type)] || [];
 
@@ -151,9 +164,13 @@
    * properties it writes on each and how it changes the map's own value.
    *
    * `also` names further fields the transform reads. `opacity` marks the
-   * target whose layers `drawnLevel` reads the field's value from.
+   * target whose layers `drawnLevel` reads the field's value from. `dims`
+   * marks a route's opacities, which the map dims to SELECTION_FADE while
+   * another route is open (route_drawing_core.selectionPaint): `reconcile`
+   * hands their transform the share of its undimmed level the map is
+   * drawing, so an absolute level keeps that dimming.
    *
-   * @type {ReadonlyArray<{field: string, also?: ReadonlyArray<string>, opacity?: boolean, match: RegExp, properties: (type: string) => string[], transform: (base: any, value: any, tuning: Tuning) => any}>}
+   * @type {ReadonlyArray<{field: string, also?: ReadonlyArray<string>, opacity?: boolean, dims?: boolean, match: RegExp, properties: (type: string) => string[], transform: (base: any, value: any, tuning: Tuning, dimmed: number) => any}>}
    */
   const TARGETS = Object.freeze(/** @type {any[]} */ ([
     ['problemTerrain', /^bulletin-terrain-raster$/],
@@ -185,11 +202,12 @@
       field: 'routeLine',
       also: Object.freeze(['routeSlopesFrom']),
       opacity: true,
+      dims: true,
       match: ROUTE_LINE,
       properties: opacityPaint,
-      transform: (/** @type {any} */ base, /** @type {any} */ value, /** @type {Tuning} */ tuning) => setLevel(
+      transform: (/** @type {any} */ base, /** @type {any} */ value, /** @type {Tuning} */ tuning, /** @type {number} */ dimmed) => setLevel(
         retarget(base, TUNING_DEFAULTS.routeSlopesFrom, tuning.routeSlopesFrom),
-        levelOf(value),
+        dimmedLevel(value, dimmed),
       ),
     }),
     // "Route line" fades the whole route (Hugo, 29 Nov 2026: at 0 the grey
@@ -199,10 +217,11 @@
       field: /** @type {string} */ (field),
       also: Object.freeze(['routeLine']),
       opacity: true,
+      dims: true,
       match: /** @type {RegExp} */ (match),
       properties: opacityPaint,
-      transform: (/** @type {any} */ base, /** @type {any} */ value, /** @type {Tuning} */ tuning) => scale(
-        setLevel(base, levelOf(value)),
+      transform: (/** @type {any} */ base, /** @type {any} */ value, /** @type {Tuning} */ tuning, /** @type {number} */ dimmed) => scale(
+        setLevel(base, dimmedLevel(value, dimmed)),
         levelOf(tuning.routeLine) ?? 1,
         1,
       ),
@@ -431,9 +450,21 @@
           const current = read(layer.id, property);
           const known = memory.get(key);
           const base = known && same(current, known.applied) ? known.base : current;
+          let dimmed = 1;
+          if (target.dims) {
+            // The strongest this property has been drawn, kept through the
+            // map's own writes (`forget` drops only the property's own key):
+            // a route drawn under it now is dimmed by the map.
+            const peakKey = `${key}|peak`;
+            seen.add(peakKey);
+            const drawnNow = level(base);
+            const peak = Math.max(drawnNow, Number((memory.get(peakKey) || {}).base) || 0);
+            memory.set(peakKey, { base: peak, applied: null });
+            dimmed = peak > 0 ? drawnNow / peak : 1;
+          }
           const wanted = atDefault
             ? base
-            : target.transform(base, value === undefined ? TUNING_DEFAULTS[target.field] : value, tuning);
+            : target.transform(base, value === undefined ? TUNING_DEFAULTS[target.field] : value, tuning, dimmed);
           if (!same(current, wanted)) writes.push([layer.id, property, wanted]);
           if (atDefault) memory.delete(key);
           else memory.set(key, { base, applied: wanted });
