@@ -204,6 +204,9 @@ class TestContentCarriedEventAllowlisted:
         assert parse_payload(envelope) == [envelope]
 
 
+_FAILURE: dict[str, object] = {"path": "/t/1.pbf", "status": 404, "kind": "not-found"}
+
+
 def _download_failed(**overrides: object) -> dict[str, object]:
     """Return a well-formed ``pwa.download.failed`` envelope."""
     properties: dict[str, object] = {
@@ -248,25 +251,59 @@ class TestDownloadFailedEvent:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"stage": 3},
-            {"run_kind": None},
-            {"reason": ["failed"]},
-            {"failures": "none"},
+            {"kind": "stopped", "outcome": "stopped", "failures": []},
+            {"stage": "", "reason": "", "kind": ""},
+            {"reason": "blob-failed"},
             {
                 "failures": [
-                    {"path": f"/t/{i}.pbf", "status": 404, "kind": "x"}
-                    for i in range(6)
+                    {"path": "/" + "t" * 299, "status": 404, "kind": "not-found"}
                 ]
             },
+            {"planned": 0, "ok": 0, "failed": 0},
+        ],
+    )
+    def test_every_known_value_is_accepted(self, overrides: dict[str, object]) -> None:
+        """The edges of each vocabulary parse."""
+        envelope = _download_failed(**overrides)
+        assert parse_payload(envelope) == [envelope]
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            # run_kind, outcome, stage and kind: their vocabularies only.
+            {"run_kind": "bulk"},
+            {"run_kind": None},
+            {"outcome": "ok"},
+            {"stage": 3},
+            {"stage": "warmup"},
+            {"kind": "anything"},
+            # reason: a slug of at most 40 characters.
+            {"reason": ["failed"]},
+            {"reason": "Blob Failed"},
+            {"reason": "a" * 41},
+            {"reason": "blob-failed: region-basemap-tiles 500"},
+            # counts: non-negative integers.
+            {"planned": -1},
+            {"ok": "2"},
+            {"failed": True},
+            {"planned": None},
+            # failures: at most five, each a short path, status, kind.
+            {"failures": "none"},
+            {"failures": [_FAILURE] * 6},
             {"failures": ["/t/1.pbf"]},
-            {"failures": [{"path": "/t/1.pbf?key=secret", "status": 404, "kind": "x"}]},
-            {"failures": [{"path": 7, "status": 404, "kind": "x"}]},
-            {"failures": [{"path": "/t/1.pbf", "status": "404", "kind": "x"}]},
-            {"failures": [{"path": "/t/1.pbf", "status": True, "kind": "x"}]},
+            {"failures": [{**_FAILURE, "path": "/t/1.pbf?key=secret"}]},
+            {"failures": [{**_FAILURE, "path": "/t/1.pbf#frag"}]},
+            {"failures": [{**_FAILURE, "path": "t/1.pbf"}]},
+            {"failures": [{**_FAILURE, "path": "https://h.test/t/1.pbf"}]},
+            {"failures": [{**_FAILURE, "path": "/" + "t" * 300}]},
+            {"failures": [{**_FAILURE, "path": 7}]},
+            {"failures": [{**_FAILURE, "status": "404"}]},
+            {"failures": [{**_FAILURE, "status": True}]},
             {"failures": [{"path": "/t/1.pbf", "status": 404}]},
+            {"failures": [{**_FAILURE, "kind": "stopped"}]},
         ],
     )
     def test_a_malformed_event_is_refused(self, overrides: dict[str, object]) -> None:
-        """Wrong types, too many failures or a query string are refused."""
+        """Anything outside the vocabularies, or malformed, is refused."""
         with pytest.raises(TelemetrySchemaError):
             parse_payload(_download_failed(**overrides))

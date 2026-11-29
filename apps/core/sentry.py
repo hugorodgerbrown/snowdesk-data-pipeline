@@ -223,6 +223,18 @@ def capture_js_error(
     sentry_sdk.capture_event(event)
 
 
+# Bounds on what a ``pwa.download.failed`` event can put into Sentry
+# (SNOW-1582), matching apps/analytics/schema.py's.
+_DOWNLOAD_TAG_MAX = 40
+_DOWNLOAD_PATH_MAX = 300
+_DOWNLOAD_FAILURES_MAX = 5
+
+
+def _clamp(value: object, limit: int) -> str:
+    """Return ``value`` as a string of at most ``limit`` characters."""
+    return str(value or "")[:limit]
+
+
 def capture_download_failure(
     properties: dict[str, object],
     *,
@@ -246,18 +258,26 @@ def capture_download_failure(
         platform: The envelope's platform, when present.
 
     """
-    stage = str(properties.get("stage") or "")
-    reason = str(properties.get("reason") or "")
-    kind = str(properties.get("kind") or "")
-    run_kind = str(properties.get("run_kind") or "")
+    # The receiver's schema has already held each of these to its
+    # vocabulary; clamped again here, because they make the fingerprint and
+    # a caller that skipped the schema must not mint issues at will.
+    stage = _clamp(properties.get("stage"), _DOWNLOAD_TAG_MAX)
+    reason = _clamp(properties.get("reason"), _DOWNLOAD_TAG_MAX)
+    kind = _clamp(properties.get("kind"), _DOWNLOAD_TAG_MAX)
+    run_kind = _clamp(properties.get("run_kind"), _DOWNLOAD_TAG_MAX)
     raw_failures = properties.get("failures")
     failures = [
         {
-            "path": str(failure.get("path") or "").split("?", 1)[0],
+            "path": _clamp(
+                re.split(r"[?#]", str(failure.get("path") or ""), maxsplit=1)[0],
+                _DOWNLOAD_PATH_MAX,
+            ),
             "status": failure.get("status"),
-            "kind": failure.get("kind"),
+            "kind": _clamp(failure.get("kind"), _DOWNLOAD_TAG_MAX),
         }
-        for failure in (raw_failures if isinstance(raw_failures, list) else [])
+        for failure in (raw_failures if isinstance(raw_failures, list) else [])[
+            :_DOWNLOAD_FAILURES_MAX
+        ]
         if isinstance(failure, dict)
     ]
     event: Event = {
@@ -272,7 +292,7 @@ def capture_download_failure(
             "stage": stage,
             "reason": reason,
             "failure_kind": kind,
-            "outcome": str(properties.get("outcome") or ""),
+            "outcome": _clamp(properties.get("outcome"), _DOWNLOAD_TAG_MAX),
             "client_version": client_version,
             "platform": platform or "",
         },

@@ -302,6 +302,34 @@ class TestCaptureDownloadFailure:
         }
         assert "?" not in json.dumps(event)
 
+    def test_clamps_what_skipped_the_schema(self) -> None:
+        """Long values are cut, paths lose ``?`` and ``#``, five at most."""
+        failure = {"path": "/t/1.pbf#x" + "y" * 400, "status": 404, "kind": "k" * 99}
+        with patch("sentry_sdk.capture_event") as capture:
+            sentry.capture_download_failure(
+                {
+                    "stage": "s" * 99,
+                    "reason": "r" * 99,
+                    "kind": "k" * 99,
+                    "failures": [failure] * 9,
+                },
+                client_version="v1",
+                platform=None,
+            )
+        event = capture.call_args.args[0]
+        assert event["fingerprint"] == [
+            "pwa.download.failed",
+            "s" * 40,
+            "r" * 40,
+            "k" * 40,
+        ]
+        assert len(event["extra"]["failures"]) == 5
+        assert event["extra"]["failures"][0] == {
+            "path": "/t/1.pbf",
+            "status": 404,
+            "kind": "k" * 40,
+        }
+
     def test_a_stopped_run_with_no_failures(self) -> None:
         """A run the device stopped still groups, with an empty list."""
         with patch("sentry_sdk.capture_event") as capture:
@@ -335,6 +363,9 @@ def _download_failed_envelope(**properties: object) -> dict[str, object]:
         "stage": "content-plan",
         "reason": "failed",
         "kind": "not-found",
+        "planned": 3,
+        "ok": 2,
+        "failed": 1,
         "failures": [{"path": "/api/ski-tours/", "status": 404, "kind": "not-found"}],
     }
     base.update(properties)

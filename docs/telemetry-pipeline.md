@@ -251,13 +251,22 @@ change the frozenset + document the property shape here.
   so this only measures how often it happens.
 - **Failed map downloads** (SNOW-1582): `pwa.download.failed`, from
   `static/js/download_run_log.js` when a Download, Retry or Sync ends
-  failed, or when `sweep()` finds a run a closed page left running (sent
-  once, as `stopped`). CRITICAL, so it fires regardless of opt-in. The
+  failed, or when `sweep()` finds a running entry whose heartbeat has gone quiet
+  for two minutes (sent once, as `stopped`; a run another tab is still
+  writing is left alone). CRITICAL, so it fires regardless of opt-in. The
   properties are `{run_kind, outcome, stage, reason, kind, planned, ok,
   failed, failures}`, where `failures` is at most five `{path, status,
-  kind}`. `apps/analytics/schema.py::_check_download_failure` refuses the
-  envelope (400) on a wrong type, a sixth failure or a path with a query
-  string. The full list stays on the device, in the
+  kind}`. The endpoint is unauthenticated and `stage`, `reason` and
+  `kind` make the Sentry fingerprint, so
+  `apps/analytics/schema.py::_check_download_failure` refuses the envelope
+  (400) unless `run_kind`, `outcome`, `stage`, `kind` and each failure's
+  kind are from their vocabularies (`DOWNLOAD_*` in the schema), `reason`
+  is a slug of at most 40 characters, the counts are non-negative
+  integers, and there are at most five failures, each a path that starts
+  with `/`, has no `?` or `#` and is at most 300 characters.
+  `capture_download_failure` clamps the same values again. The receiver
+  both logs the event at WARNING (it is in `FAILURE_EVENTS`) and sends it
+  to Sentry, one issue per `[stage, reason, kind]`. The full list stays on the device, in the
   [download run log](offline-map.md#the-download-run-log-snow-1582).
 
 ### Server-emitted (via `emit_server_signal`)
