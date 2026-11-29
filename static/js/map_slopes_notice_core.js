@@ -41,8 +41,9 @@
    * @property {number} zoom The camera's zoom once the move has ended.
    * @property {boolean} slopesOn Whether the bulletin's slopes are drawn
    *   (`window.pwaBulletinTerrain.isEnabled()`).
-   * @property {boolean} filterOn Whether Steep terrain is on; it takes
-   *   precedence, so the bulletin's slopes are not drawn.
+   * @property {boolean} filterOn Whether Steep terrain is on and takes
+   *   precedence, so the bulletin's slopes are not drawn. Off the map_modes
+   *   flag only: behind it the slopes draw over Steep terrain (SNOW-1586).
    * @property {?string} [country] ISO-2 country of the region at the centre.
    * @property {boolean} sheetOpen Whether an object sheet is open.
    * @property {boolean} [overlayOpen] Whether another map overlay is open —
