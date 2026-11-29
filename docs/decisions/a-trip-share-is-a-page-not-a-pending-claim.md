@@ -2,7 +2,7 @@
 name: a-trip-share-is-a-page-not-a-pending-claim
 description: A trip link opens a public page; it needs none of SNOW-764's session pending-claim machinery, because a trip has somewhere to be seen
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-11-29
 ---
 
 # A trip share is a page, not a pending claim
@@ -64,6 +64,15 @@ the route** (SNOW-824), both `POST`s addressed by
 the token, both requiring an account. Neither is a *claim* in SNOW-764's
 sense — an intention recorded now and acted on later — so neither needs a
 place to be recorded.
+
+**Since SNOW-1584 it is the trip's own page.** `trip_share_page` renders
+`trips/trip.html`, the template `trip_detail` renders, with `public_view`:
+the meeting card and its note, the trip notes, the observations, and the
+route or the recorded timeline. `public_view` strips every action — no "…"
+menu, no Edit, no + Add, no Download GPX, no Remove — because every one is
+uuid-addressed, and the uuid is the savers' identifier: the page carries
+the trip's uuid nowhere in its HTML for a reader who has not saved it.
+`trips/trip_share.html`, the thinner page with the plan alone, is gone.
 
 ## Consequences
 

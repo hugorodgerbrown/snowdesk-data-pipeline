@@ -2,7 +2,7 @@
 name: a-trip-is-one-object-with-a-roster
 description: Trip is one row with a TripParticipant roster, never copied per person; the geometry is a snapshot and the meeting point a per-trip Location
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-11-29
 ---
 
 # A trip is one object with a roster
@@ -93,12 +93,16 @@ would show a group member abroad a different time for the same meeting.
   links. Neither is a thing a trip needs — the roster is the record of who
   came. Sharing a trip that already has a link **rotates** it, which is the
   organiser's whole revoke-and-reshare and the reason a link sent to the
-  wrong person is recoverable.
-- **The link's window is measured from the trip's DATE**, not from when it
-  was minted (`share_expiry_for`). `ROUTE_SHARE_MAX_AGE_DAYS` measures from
-  the mint because a route has no date of its own; a trip does, and a
-  mint-time window would kill the link of a trip planned three months out
-  two months before the day it exists for.
+  wrong person is recoverable. Since SNOW-1584 it is the only one: Stop
+  sharing and `trips:share_revoke` are gone.
+- **The link lasts until the day after the trip** (SNOW-1584,
+  [a-trip-link-lasts-until-the-day-after](a-trip-link-lasts-until-the-day-after.md)).
+  Shared before the day, it works until the end of the day after it; on the
+  day or later, for 24 hours from the share (`share_expiry_for`). Until
+  SNOW-1584 it ran `TRIP_SHARE_MAX_AGE_DAYS` (30) past the trip's date.
+  `ROUTE_SHARE_MAX_AGE_DAYS` measures from the mint because a route has no
+  date of its own; a trip does, and a mint-time window would kill the link
+  of a trip planned three months out before the day it exists for.
 - **The share page is `noindex`, and robots.txt is left alone.**
   `Disallow: /trips/` would prefix-match `/trips/s/<token>/` and block the
   unfurlers a share link exists to serve. `noindex` is the correct
@@ -181,8 +185,9 @@ would show a group member abroad a different time for the same meeting.
   ([a-slope-segment-is-the-shared-record](a-slope-segment-is-the-shared-record.md))
   — is deliberately NOT a `Trip` column, and `save_trip_route` enqueues
   sampling for the copy instead of inheriting a record. Nothing a trip
-  surface draws reads it: the trip page and the share page draw the line
-  plain, and it is the routes feed that is coloured.
+  surface draws reads it: the trip page (behind its own URL and its share
+  link alike, SNOW-1584) draws the line plain, and it is the routes feed
+  that is coloured.
 
   **Neither geometry is editable, and that is what makes the re-sample
   exact rather than merely acceptable.** A trip's snapshot is written once
