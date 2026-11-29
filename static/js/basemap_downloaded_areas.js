@@ -50,6 +50,9 @@
  *   readCustomAreas()
  *     The `meta:app` `basemap.customAreas` record, migrating the legacy
  *     single-row `basemap.customArea` into it on first read.
+ *   withRun(record, run) / mergeRun(prior, run, options)
+ *     SNOW-1583: a record's `outcome`, `parts`, `retryable` and `lastRun`
+ *     from a first download's run, and one run laid over a stored record.
  *   CUSTOM_AREAS_KEY / LEGACY_CUSTOM_AREA_KEY / BASE_LAYERS_KEY
  *     The `meta:app` keys above, so the writers left behind in
  *     `map_basemap_downloads.js` name the same rows this reader does.
@@ -585,7 +588,100 @@
     return manage.reconcileAreas(areas, storedIds, bytesById, accountAreas);
   }
 
+  /**
+   * SNOW-1583: the parts a record stands on before a run is laid over it.
+   * A record written before `parts` existed was only ever written for a
+   * download whose map landed whole, so it stands on a whole map — unless
+   * what it does say (`recordOutcome`) is that the map is short.
+   *
+   * @param {Object} record
+   * @returns {Object<string, {ok: number, failed: number}>}
+   */
+  function partsOf(record) {
+    if (record && record.parts && typeof record.parts === 'object') return record.parts;
+    var core = self.pwaBasemapDownloadCore;
+    var legacy = core && typeof core.recordOutcome === 'function' ? core.recordOutcome(record) : null;
+    return { map: legacy === 'unusable' ? { ok: 0, failed: 1 } : { ok: 1, failed: 0 } };
+  }
+
+  /**
+   * SNOW-1583: a record with one run's outcome on it — the record a first
+   * download writes, however it ended. `outcome` is the run's
+   * (`areaOutcome`), `parts` its counts, and `retryable` whether a retry
+   * can mend what failed, which is what a background sync selects on.
+   * A first download that failed writes one too (`outcome: 'unusable'`),
+   * in place of the orphaned pinned bucket it used to leave.
+   *
+   * @param {Object} record The record the caller built.
+   * @param {{parts?: Object, retryable?: boolean}|null|undefined} run
+   * @returns {Object}
+   */
+  function withRun(record, run) {
+    var core = self.pwaBasemapDownloadCore;
+    var parts = (run && run.parts) || {};
+    var outcome = core ? core.areaOutcome(parts) : 'unusable';
+    var out = Object.assign({}, record, {
+      outcome: outcome,
+      parts: parts,
+      retryable: outcome !== 'complete' && !!(run && run.retryable),
+    });
+    delete out.lastRun;
+    return out;
+  }
+
+  /**
+   * SNOW-1583: one run laid over a record already on the device — a sync,
+   * or a re-download that did not land whole.
+   *
+   * The record's geometry, basemap and every part this run did not fetch
+   * survive. Each part the run fetched takes its `failed` from the run and
+   * adds its `ok` (`mergeParts`), and `outcome` is recomputed. `retryable`
+   * is the run's, or the record's where a part the run did not fetch still
+   * has failures.
+   *
+   * A failed REPLACEMENT — a re-download under a different basemap
+   * (`replaced`) — keeps the old record whole, and `lastRun` holds the
+   * failed run's outcome and parts: the copy the user had still draws.
+   *
+   * @param {Object} prior The stored record.
+   * @param {{parts?: Object, retryable?: boolean}} run
+   * @param {{replaced?: boolean, at?: string}} [options]
+   * @returns {Object}
+   */
+  function mergeRun(prior, run, options) {
+    var opts = options || {};
+    var core = self.pwaBasemapDownloadCore;
+    var runParts = (run && run.parts) || {};
+    if (!core) return prior;
+    if (opts.replaced) {
+      return Object.assign({}, prior, {
+        lastRun: {
+          outcome: core.areaOutcome(runParts),
+          parts: runParts,
+          at: opts.at || new Date().toISOString(),
+        },
+      });
+    }
+    var before = partsOf(prior);
+    var parts = core.mergeParts(before, runParts);
+    var outcome = core.areaOutcome(parts);
+    var untouchedFailed = Object.keys(before).some(function (key) {
+      return !(key in runParts) && Number(before[key] && before[key].failed) > 0;
+    });
+    var out = Object.assign({}, prior, {
+      outcome: outcome,
+      parts: parts,
+      retryable:
+        outcome !== 'complete' && (!!(run && run.retryable) || (!!prior.retryable && untouchedFailed)),
+    });
+    delete out.lastRun;
+    return out;
+  }
+
   window.pwaBasemapAreas = Object.freeze({
+    // SNOW-1583: a record's outcome, parts and retry flag, and the merge.
+    withRun: withRun,
+    mergeRun: mergeRun,
     CUSTOM_AREAS_KEY: CUSTOM_AREAS_KEY,
     LEGACY_CUSTOM_AREA_KEY: LEGACY_CUSTOM_AREA_KEY,
     BASE_LAYERS_KEY: BASE_LAYERS_KEY,

@@ -118,3 +118,81 @@ describe('downloadedAreas (SNOW-1478)', () => {
     ]);
   });
 });
+
+/*
+ * SNOW-1583: a record's outcome, parts and retry flag, written by a first
+ * download however it ended, and a later run laid over it.
+ */
+describe('the record shape (SNOW-1583)', () => {
+  const PLAN = { region_id: 'CH-4115', z: { 12: [[1, 2]] }, template: [['https://t/{z}/{x}/{y}']] };
+
+  it('writes a failed first download as an unusable record, with retryable', () => {
+    const run = { parts: { map: { ok: 300, failed: 40 }, bulletin: { ok: 9, failed: 0 } }, retryable: true };
+
+    const record = window.pwaBasemapAreas.withRun(PLAN, run);
+
+    expect(record).toMatchObject({ region_id: 'CH-4115', z: PLAN.z, outcome: 'unusable', retryable: true });
+    expect(record.parts).toEqual(run.parts);
+  });
+
+  it('never marks a complete record retryable', () => {
+    const record = window.pwaBasemapAreas.withRun(PLAN, { parts: { map: { ok: 3, failed: 0 } }, retryable: true });
+
+    expect(record).toMatchObject({ outcome: 'complete', retryable: false });
+  });
+
+  it("keeps a usable record's geometry, basemap and other parts through a failed sync", () => {
+    const prior = {
+      ...PLAN,
+      basemapKey: 'swisstopo_winter',
+      outcome: 'usable',
+      parts: { map: { ok: 400, failed: 0 }, tours: { ok: 2, failed: 1 }, weather: { ok: 4, failed: 0 } },
+      retryable: true,
+    };
+    // The sync fetched the weather and fell short; the tours it never reached.
+    const run = { parts: { weather: { ok: 1, failed: 3 } }, retryable: false };
+
+    const merged = window.pwaBasemapAreas.mergeRun(prior, run);
+
+    expect(merged).toMatchObject({ region_id: 'CH-4115', z: PLAN.z, template: PLAN.template });
+    expect(merged.basemapKey).toBe('swisstopo_winter');
+    expect(merged.parts.map).toEqual({ ok: 400, failed: 0 });
+    expect(merged.parts.tours).toEqual({ ok: 2, failed: 1 });
+    expect(merged.parts.weather).toEqual({ ok: 5, failed: 3 });
+    expect(merged.outcome).toBe('usable');
+    // The tours it did not reach are still worth a retry.
+    expect(merged.retryable).toBe(true);
+  });
+
+  it('turns a record green once a sync fetches what was missing', () => {
+    const prior = {
+      ...PLAN,
+      outcome: 'unusable',
+      parts: { map: { ok: 390, failed: 10 } },
+      retryable: true,
+    };
+
+    const merged = window.pwaBasemapAreas.mergeRun(prior, { parts: { map: { ok: 10, failed: 0 } }, retryable: false });
+
+    expect(merged).toMatchObject({ outcome: 'complete', retryable: false });
+  });
+
+  it('keeps the old record whole through a failed replacement, and sets lastRun', () => {
+    const prior = { ...PLAN, basemapKey: 'openfreemap_liberty', outcome: 'complete', parts: { map: { ok: 9, failed: 0 } } };
+    const run = { parts: { map: { ok: 2, failed: 7 } }, retryable: true };
+
+    const merged = window.pwaBasemapAreas.mergeRun(prior, run, { replaced: true, at: '2026-11-29T10:00:00Z' });
+
+    expect(merged).toMatchObject({ basemapKey: 'openfreemap_liberty', outcome: 'complete' });
+    expect(merged.parts).toEqual(prior.parts);
+    expect(merged.lastRun).toEqual({ outcome: 'unusable', parts: run.parts, at: '2026-11-29T10:00:00Z' });
+  });
+
+  it('stands a legacy record on a whole map, so a content sync keeps it usable', () => {
+    const legacy = { ...PLAN, verified: { map: 'yes' } };
+
+    const merged = window.pwaBasemapAreas.mergeRun(legacy, { parts: { bulletin: { ok: 2, failed: 1 } }, retryable: true });
+
+    expect(merged.outcome).toBe('usable');
+  });
+});
