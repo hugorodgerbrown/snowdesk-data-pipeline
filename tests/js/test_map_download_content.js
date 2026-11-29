@@ -168,6 +168,8 @@ const REPORTS_GEOJSON = {
 const SUMMITS = { summits: [{ key: 'mont-fort', name: 'Mont Fort', lon: 7.3, lat: 46.08 }] };
 /** What /api/ski-summits.json answers on the next call. */
 let summitsAnswer = () => SUMMITS;
+/** SNOW-1583: whether the community reports feed answers 503. */
+let reportsFail = false;
 
 /** Minimal MapLibre stub — as test_map_region_download_cancelled.js's. */
 function stubMapLibre() {
@@ -527,8 +529,16 @@ beforeAll(async () => {
       if (href.includes('weather.geojson')) body = WEATHER_GEOJSON;
       if (href.includes('favourites.geojson')) body = FAVOURITES_GEOJSON;
       if (href.includes('routes.geojson')) body = ROUTES_GEOJSON;
-      if (href.includes('community-reports.geojson')) body = REPORTS_GEOJSON;
+      if (href.includes('community-reports.geojson')) {
+        if (reportsFail) return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) });
+        body = REPORTS_GEOJSON;
+      }
       if (href.includes('ski-summits.json')) body = summitsAnswer();
+      // SNOW-1583: the tours request, asked only where a test names its
+      // url on #map, and failing — a server error.
+      if (href.includes('/api/ski-tours.geojson')) {
+        return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) });
+      }
       return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
     }),
   );
@@ -1018,6 +1028,12 @@ describe('a content shortfall survives the next render (SNOW-932)', () => {
 
     const record = await recordedRegion();
     expect(record.contentIncomplete).toBe(true);
+    // SNOW-1583: and the parts that request would have fed are missing —
+    // the bulletin, the weather and the resorts — while the map is whole.
+    expect(record.parts.bulletin.failed).toBeGreaterThan(0);
+    expect(record.parts.weather.failed).toBeGreaterThan(0);
+    expect(record.parts.resorts.failed).toBeGreaterThan(0);
+    expect(record.outcome).toBe('usable');
   });
 
   it.each([
@@ -1070,6 +1086,10 @@ describe('a content shortfall survives the next render (SNOW-932)', () => {
 
     // Left flagged: the next test clears it through an empty plan.
     expect((await recordedRegion()).contentIncomplete).toBe(true);
+    // SNOW-1583: the request fed the trips and the places.
+    const parts = (await recordedRegion()).parts;
+    expect(parts.trips.failed).toBeGreaterThan(0);
+    expect(parts.places.failed).toBeGreaterThan(0);
   });
 
   /**
@@ -1915,5 +1935,39 @@ describe("the map's syncs stamp what they expected of your things (SNOW-1308)", 
     const record = await recordedRegion();
     expect(record.contentIncomplete).toBe(true);
     expect(record.items).toEqual(before);
+  });
+});
+
+// SNOW-1583: a tours request that fails is the tours part missing, and a
+// retry can mend a server error. Last in the file: the tours part it
+// leaves failed stays on the record.
+describe('a tours request that fails (SNOW-1583)', () => {
+  it('marks the tours missing, and the area amber', async () => {
+    const mapEl = document.getElementById('map');
+    mapEl.dataset.skiToursUrl = '/api/ski-tours.geojson';
+    try {
+      await window.pwaBasemapDownloads.refreshAreaContent(`region-${REGION_ID}`);
+    } finally {
+      delete mapEl.dataset.skiToursUrl;
+    }
+
+    const record = await recordedRegion();
+    expect(record.parts.tours.failed).toBeGreaterThan(0);
+    expect(record.outcome).toBe('usable');
+    expect(record.retryable).toBe(true);
+  });
+
+  it('counts a failed overlay feed to its own part', async () => {
+    reportsFail = true;
+    try {
+      await window.pwaBasemapDownloads.refreshAreaContent(`region-${REGION_ID}`);
+    } finally {
+      reportsFail = false;
+    }
+
+    const record = await recordedRegion();
+    expect(record.parts.reports.failed).toBe(1);
+    expect(record.parts.map.failed).toBe(0);
+    expect(record.outcome).toBe('usable');
   });
 });
