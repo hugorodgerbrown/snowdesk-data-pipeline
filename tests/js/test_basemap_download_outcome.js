@@ -5,9 +5,10 @@
  *
  * `areaOutcome` decides the Downloads sheet's dot: green when everything
  * is on the device, amber when the map is and something else is not, red
- * when the map is not. It replaced SNOW-649's `downloadSucceeded` and
- * SNOW-932's `contentOutcome`, which judged a run as one, so one missing
- * tour marked a fully saved map Incomplete.
+ * when the map is not. It replaced SNOW-649's `downloadSucceeded`, and
+ * SNOW-932's `contentOutcome` no longer paints the dot (it still sets the
+ * content stamps). Both judged a run as one, so one missing tour marked a
+ * fully saved map Incomplete.
  *
  * Getting it wrong is not cosmetic. A green or amber dot is a promise that
  * the area draws offline — a promise redeemed on a mountain with no
