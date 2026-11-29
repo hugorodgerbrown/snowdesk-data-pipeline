@@ -19,13 +19,15 @@ Context:
   map_url  — The bulletin page's link to this region on the map (page only).
   variant  — The _button variant: "secondary" under a list, "ghost" in
              the one-row empty shape, where it must not outweigh the line.
-  short    — True in the one-row shape: one-word labels, so the line
-             beside them is not truncated on a phone.
+  short    — True in the one-row shape: the shortest labels ("Add
+             observation", "Sign in"), so the line beside them is not
+             truncated on a phone. Every label says "Add observation", the
+             verb the trip page and the binoculars use (Hugo, 29 Nov 2026).
 {% endcomment %}
 {% if short %}
-    {% trans "Report" as report_label %}{% trans "Sign in" as sign_in_label %}{% trans "Report" as map_label %}
+    {% trans "Add observation" as report_label %}{% trans "Sign in" as sign_in_label %}{% trans "Add observation" as map_label %}
 {% else %}
-    {% trans "Report what you see" as report_label %}{% trans "Sign in to report" as sign_in_label %}{% trans "Report on the map" as map_label %}
+    {% trans "Add observation" as report_label %}{% trans "Sign in to add an observation" as sign_in_label %}{% trans "Add observation on the map" as map_label %}
 {% endif %}
 {% if in_map %}
     {# ``contents``: the wrapper is no box, so the button sits in the row as before. #}

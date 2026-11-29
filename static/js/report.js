@@ -40,7 +40,7 @@
  * the reader's own observations, is reached from the Saved tabs, the tab
  * bar's Saved and ?panel=reports; its [data-panel-add] starts one too.
  * The other direct routes to the form are the map's hold bar (reportAt)
- * and a region's "Report what you see" (openForm).
+ * and a region's "Add observation" (openForm).
  *
  * SNOW-1516: the roundel's `aria-expanded` — true while this sheet is open,
  * as Saved › Observations or a direct form, which map.css draws as the
@@ -53,7 +53,7 @@
  * to the basemap and a small bar with Place pin and Cancel, no pin on the
  * map yet. Nothing asks for the device's position, and the pin is never
  * put at it: the reader drops it.
- *   1. The binoculars or a region's "Report what you see" (openForm),
+ *   1. The binoculars or a region's "Add observation" (openForm),
  *      [data-panel-add] in Saved › Observations, or the Trip notes sheet's
  *      + Add observation
  *      (openForm({trip, frame, onCancel})) opens the placing step;
@@ -580,7 +580,7 @@
 
   /** Start a report straight away, with no list before it.
    *
-   * SNOW-1291: what a region's "Report what you see" does. Through the
+   * SNOW-1291: what a region's "Add observation" does. Through the
    * placing step (startReportFlow): the form opens once the pin is placed,
    * marked ``data-report-direct``, so static/js/saved_panel.js does not
    * read it as Saved › Observations. A reader who cannot report gets
@@ -622,7 +622,7 @@
     }).observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
   }
 
-  // SNOW-1291: "Report what you see" in a region's "On the ground" section
+  // SNOW-1291: "Add observation" in a region's "On the ground" section
   // (observations/partials/_on_the_ground.html) goes straight to the
   // report form — the reader has said what they want, so the panel's list
   // of their own reports would be a step in the way. Delegated on the

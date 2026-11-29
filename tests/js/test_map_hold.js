@@ -61,7 +61,7 @@ document.body.innerHTML = `
       <span>Move the map to fine-tune.</span>
       <button type="button" data-action="dismiss" aria-label="Close">x</button>
       <button type="button" data-hold-action="save-pin">Save pin</button>
-      <button type="button" data-hold-action="report">Report</button>
+      <button type="button" data-hold-action="report">Add observation</button>
     </div>
   </template>
   <template id="map-place-bar-template">

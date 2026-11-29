@@ -548,7 +548,7 @@ describe('the binoculars roundel (SNOW-1578)', () => {
   });
 });
 
-describe('"Report what you see" in a region sheet (SNOW-1291)', () => {
+describe('"Add observation" in a region sheet (SNOW-1291)', () => {
   it('places the pin, then opens the form directly, marked not Saved', () => {
     const trigger = document.createElement('button');
     trigger.setAttribute('data-action', 'open-report');

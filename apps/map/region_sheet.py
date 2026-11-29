@@ -42,7 +42,7 @@ forms — the report button and the sign-in link — and the sheet's
 CSS rule. Accepted limit: offline, a signed-in user with no ``Account``
 (``pwa-user-id`` is ``""``; an operator made with ``createsuperuser``) shares
 the worker's anonymous partition, so may get the signed-out map page and see
-"Sign in to report". The exceptions are the staff callout and a report
+"Sign in to add an observation". The exceptions are the staff callout and a report
 marked "You", both sent ``no-store``; see ``_renders_staff_callout`` and
 ``_renders_mine``.
 
