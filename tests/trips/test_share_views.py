@@ -322,36 +322,33 @@ class TestTripSharePage:
         assert 'data-testid="trip-save-form"' in html
         assert f'hx-post="{reverse("trips:join", args=[trip.share_token])}"' in html
 
-    def test_a_saver_is_pointed_at_their_trips(self, client: Client) -> None:
-        """Open it in your trips; still no action on this page."""
+    def test_a_participant_is_taken_to_the_trip_page(self, client: Client) -> None:
+        """Someone on the trip lands on its own page, with their controls."""
         trip = _shared()
         saver = UserFactory.create()
         join_trip(saver, trip)
         client.force_login(saver)
 
-        html = _share_page(client, trip)
+        response = client.get(reverse("trips:share_page", args=[trip.share_token]))
 
-        assert 'data-testid="trip-open-saved"' in html
-        assert f'href="{reverse("trips:detail", args=[trip.uuid])}"' in html
-        assert 'id="trip-page-actions-menu"' not in html
+        assert response.status_code == 302
+        assert response["Location"] == reverse("trips:detail", args=[trip.uuid])
+        assert response["Cache-Control"] == "no-store"
+        page = client.get(response["Location"]).content.decode()
+        assert "Add observation" in page
+        assert 'id="trip-page-actions-menu"' in page
+        assert "Plan again" in page
+        assert "Leave this trip" in page
 
-    def test_carries_no_organiser_controls_even_for_the_organiser(
-        self, client: Client
-    ) -> None:
-        """This is what their friends see."""
+    def test_the_organiser_is_taken_to_the_trip_page(self, client: Client) -> None:
+        """The organiser is on the trip too, so the link opens their page."""
         trip = _shared()
         client.force_login(trip.created_by)
 
-        html = _share_page(client, trip)
+        response = client.get(reverse("trips:share_page", args=[trip.share_token]))
 
-        for absent in (
-            'data-testid="trip-organiser-controls"',
-            'data-testid="trip-edit"',
-            'id="trip-page-actions-menu"',
-            'data-testid="trip-notes-action"',
-        ):
-            assert absent not in html, absent
-        assert 'data-testid="trip-open-saved"' in html
+        assert response.status_code == 302
+        assert response["Location"] == reverse("trips:detail", args=[trip.uuid])
 
     def test_the_meeting_note_is_escaped(self, client: Client) -> None:
         """Invariant 1 — no mark_safe on user-supplied content."""

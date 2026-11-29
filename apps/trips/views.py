@@ -2019,11 +2019,18 @@ def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
     except Trip.DoesNotExist as exc:
         raise Http404("No such trip.") from exc
 
+    if is_participant(request.user, trip):
+        # SNOW-1584 (Codex's scope review): somebody already on the trip,
+        # the organiser included, gets the trip as they always see it, with
+        # their own controls, so the link takes them to its own page rather
+        # than a stripped copy of it. The stripped page is for a reader who
+        # is not on the trip, and is handed no uuid.
+        response: HttpResponse = redirect("trips:detail", trip.uuid)
+        response["Cache-Control"] = "no-store"
+        return response
+
     context = _trip_context(trip, request)
-    # SNOW-1584: the trip's own page, every action stripped. "The route"
-    # is the organiser's own saved route, which is no part of what the
-    # link shows, even to the organiser opening it.
-    context["saved_route_url"] = ""
+    # SNOW-1584: the trip's own page, every action stripped.
     context.update(_trip_page_context(trip, context, public_view=True))
     context["share_token"] = token
     # "Join this trip" is addressed by TOKEN, never by uuid: somebody who
@@ -2034,13 +2041,6 @@ def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
     # SNOW-828. Token-addressed for the same reason, and answered by the
     # tokenised geojson endpoint rather than the participant-scoped one.
     context["map_url"] = _map_deep_link("trip_share", token)
-    # Remove is NOT offered here, and ``trip_url`` is what stands in its
-    # place: it is uuid-addressed and lives on the trip's own page, which
-    # every saver can reach — one exit, on the surface that also carries
-    # the plan being removed. A reader who has not saved the trip gets
-    # neither, and is handed no uuid.
-    if context["trip_is_saved"]:
-        context["trip_url"] = reverse("trips:detail", args=[trip.uuid])
     response = render(request, "trips/trip.html", context)
     # Per-recipient in the sense that matters: the page varies with who is
     # signed in — the save card shows a sign-in link, a Save button or the

@@ -18,9 +18,9 @@ who may act: every action here is uuid-addressed, and the uuid is the
 savers' identifier, which a link-holder must never be handed. So the share
 page has no "…" menu, no Edit, no + Add, no Download GPX and no
 Remove; ``observe_url``, ``plan_again_url`` and ``review_gpx_url`` are
-empty in its context. Its one act is Join this trip (trips:join, by token),
-and a saver is pointed at the trip's own page (``trip_url``). The trip's
-uuid appears nowhere in its HTML for a reader who has not saved it.
+empty in its context. Its one act is Join this trip (trips:join, by token).
+Anyone already on the trip, the organiser included, is redirected to the
+trip's own page instead. The trip's uuid appears nowhere in its HTML.
 
 SNOW-848 TOOK THE SOCIAL SURFACE OFF THIS PAGE. There was a roster card —
 "four people are going", the names, a Join/Leave control — and it is gone.
@@ -133,9 +133,8 @@ the token.
             {# SNOW-848: the saved state, and the way out of it. On the trip's #}
             {# own page NOT for the organiser: their trip is on their agenda   #}
             {# by authorship and their exit is Delete in the "…" menu. On the  #}
-            {# share page for everyone, the organiser included: Join this trip #}
-            {# is the one act the link asks for, and a saver is pointed at the #}
-            {# trip's own page.                                                #}
+            {# share page, which only a reader not on the trip ever sees: Join #}
+            {# this trip is the one act the link asks for.                     #}
             {% if public_view or not is_organiser %}
                 {% include "trips/partials/_trip_save.html" %}
             {% endif %}

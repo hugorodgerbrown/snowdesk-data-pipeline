@@ -1120,8 +1120,8 @@ class TestTripPageWeather:
 
 
 @pytest.mark.django_db
-# Frozen: the share link expires TRIP_SHARE_MAX_AGE_DAYS after the trip date,
-# so a live clock past 24 Nov 2026 returned the expired-link page.
+# Frozen: a share link expires the day after the trip (SNOW-1584), so a live
+# clock past the fixture's date returns the expired-link page.
 @freeze_time("2026-10-24 10:00:00")
 class TestTripPageDanger:
     """SNOW-1216: the plan card's danger line, only on a rated day."""
