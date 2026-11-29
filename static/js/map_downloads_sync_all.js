@@ -107,8 +107,10 @@
    *
    * @param {Object|undefined} record
    * @param {Date} [now]
-   * @param {{depsMissing?: boolean}} [probes] SNOW-844's render-dependency
-   *   probe: true when the area's bucket lacks what it draws with.
+   * @param {{depsMissing?: boolean, partsMissing?: boolean}} [probes]
+   *   SNOW-844's render-dependency probe: `depsMissing` when the area's
+   *   bucket lacks what its map draws with, `partsMissing` when it lacks
+   *   another part's (the Swiss map's, the terrain's) — amber, not red.
    * @returns {{verdict: 'ready'|'refresh'|'open-map'|'unknown', reason: ''}}
    */
   function verdict(record, now, probes) {
@@ -122,6 +124,7 @@
       terrainExpected: !!(bridge && typeof bridge.terrainExpected === 'function' && bridge.terrainExpected(record)),
       swissMissing: !!(bridge && typeof bridge.swissMapMissing === 'function' && bridge.swissMapMissing(record)),
       depsMissing: !!(probes && probes.depsMissing),
+      partsMissing: !!(probes && probes.partsMissing),
     });
     if (!stages.outcome && stages.map.status === 'unknown') return { verdict: 'unknown', reason: '' };
     return { verdict: journey.verdictFor(stages), reason: '' };

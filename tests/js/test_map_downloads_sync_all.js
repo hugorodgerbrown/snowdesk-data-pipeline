@@ -127,6 +127,17 @@ describe('verdict', () => {
     expect(syncAll.verdict(readyRecord(), TODAY, { depsMissing: true }).verdict).toBe('open-map');
   });
 
+  it("reads a part's missing documents as amber, not red (SNOW-1583 review)", async () => {
+    const syncAll = await loadModule();
+
+    expect(syncAll.verdict(readyRecord({ outcome: 'complete' }), TODAY, { partsMissing: true }).verdict).toBe(
+      'refresh',
+    );
+    expect(syncAll.verdict(readyRecord({ outcome: 'usable' }), TODAY, { partsMissing: true }).verdict).toBe(
+      'refresh',
+    );
+  });
+
   it('reads a legacy shortfall as amber', async () => {
     const syncAll = await loadModule();
 

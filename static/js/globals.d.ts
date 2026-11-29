@@ -155,7 +155,7 @@ interface Window {
     verdict(
       record: Object | undefined,
       now?: Date,
-      probes?: { depsMissing?: boolean },
+      probes?: { depsMissing?: boolean; partsMissing?: boolean },
     ): { verdict: 'ready' | 'refresh' | 'open-map' | 'unknown'; reason: '' };
     /** SNOW-1416: the area a background sync is on, '' when none is. */
     state(): { current: string };

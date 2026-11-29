@@ -898,7 +898,7 @@
    * @param {any} record A `basemap.regions` or `basemap.customAreas` row.
    * @param {string|Date} [now]
    * @param {{signedIn?: boolean, principal?: string, terrainExpected?: boolean,
-   *   depsMissing?: boolean, swissMissing?: boolean}} [options]
+   *   depsMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [options]
    * @returns {{map: Stage, conditions: Stage, things: Stage|null,
    *   outcome: ('complete'|'usable'|'unusable'|null)}}
    */
@@ -952,6 +952,7 @@
       depsMissing: !!opts.depsMissing,
       swissMissing: !!opts.swissMissing,
       terrainMissing: !!opts.terrainExpected && !r.terrain,
+      partsMissing: !!opts.partsMissing,
     });
     return { map: map, conditions: conditions, things: things, outcome: outcome };
   }
@@ -966,7 +967,7 @@
    *
    * @param {any} record
    * @param {{depsMissing?: boolean, tilesHeld?: (boolean|null),
-   *   terrainMissing?: boolean, swissMissing?: boolean}} [probes]
+   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [probes]
    * @returns {'complete'|'usable'|'unusable'|null}
    */
   function outcomeFor(record, probes) {

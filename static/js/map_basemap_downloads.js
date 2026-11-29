@@ -1075,6 +1075,30 @@ function areaAllRenderDependencyURLs(record) {
   return [...new Set(urls)];
 }
 
+/**
+ * SNOW-1583 review: an area's render dependencies split as its download
+ * counted them — `swiss`, the Swisstopo map's where another map draws the
+ * area too, and `map`, every other map's. A url both need is the map's.
+ * The Downloads sheet paints a row red only for a missing `map` one.
+ *
+ * @param {Object} record
+ * @returns {{map: string[], swiss: string[]}}
+ */
+function areaRenderDependencyParts(record) {
+  const core = self.pwaBasemapDownloadCore;
+  const entries = core && typeof core.recordBasemaps === 'function' ? core.recordBasemaps(record) : [];
+  if (entries.length < 2) return { map: areaAllRenderDependencyURLs(record), swiss: [] };
+  const active = activeBasemapKey();
+  const swissKey = (core && core.ELEVATION_BASEMAP_KEY) || 'swisstopo_winter';
+  const map = new Set();
+  const swiss = new Set();
+  for (const entry of entries) {
+    const urls = areaRenderDependencyURLs(entry.deps, !!active && entry.key === active);
+    urls.forEach((url) => (entry.key === swissKey ? swiss : map).add(url));
+  }
+  return { map: [...map], swiss: [...swiss].filter((url) => !map.has(url)) };
+}
+
 // SNOW-521: same-origin data-feed + active-basemap-style URL list —
 // everything a basemap download warms besides its own tile ranges.
 // Mirrors SNOW-492/493's assembly (see the removed cacheNowInit for the
@@ -3648,6 +3672,8 @@ window.pwaBasemapDownloads = Object.freeze({
    * @returns {string[]}
    */
   areaAllRenderDependencyUrls: (row) => areaAllRenderDependencyURLs(row),
+  // SNOW-1583 review: the same, split into the map's and the Swiss map's.
+  areaRenderDependencyParts: (row) => areaRenderDependencyParts(row),
 
   /**
    * SNOW-1072: the terrain-class tiles one recorded area should hold —

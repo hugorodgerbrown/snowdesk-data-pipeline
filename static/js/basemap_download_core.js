@@ -4250,8 +4250,9 @@
    *   | no record at all (an orphaned pinned bucket)        | unusable   |
    *
    * `probes` are what the caller has read: `depsMissing` (the sheet's
-   * `markIncompleteRows`), `tilesHeld` (a tile reading, null unread),
-   * `terrainMissing` and `swissMissing`. The record's own `verified` map
+   * `markIncompleteRows`, over the map's own documents), `partsMissing`
+   * (the same, over another part's), `tilesHeld` (a tile reading, null
+   * unread), `terrainMissing` and `swissMissing`. The record's own `verified` map
    * answer stands in for a tile probe the caller did not take. With
    * nothing read at all, a legacy record has no outcome (null): the
    * honest answer for an area nothing has checked.
@@ -4263,7 +4264,7 @@
    *
    * @param {Object|null|undefined} record
    * @param {{depsMissing?: boolean, tilesHeld?: (boolean|null),
-   *   terrainMissing?: boolean, swissMissing?: boolean}} [probes]
+   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [probes]
    * @returns {'complete'|'usable'|'unusable'|null}
    */
   function recordOutcome(record, probes) {
@@ -4273,7 +4274,9 @@
     // since lost part of does not draw, whatever the run that saved it
     // found, and a Swiss map or terrain still to add is still missing.
     if (p.depsMissing === true || p.tilesHeld === false) return 'unusable';
-    var addition = p.terrainMissing === true || p.swissMissing === true;
+    // SNOW-1583 review: and a part's documents the bucket lacks — the
+    // Swiss map's, the terrain's — leave the map drawing: amber.
+    var addition = p.terrainMissing === true || p.swissMissing === true || p.partsMissing === true;
     var stored = record.outcome;
     if (stored === 'complete' || stored === 'usable' || stored === 'unusable') {
       return stored === 'complete' && addition ? 'usable' : stored;

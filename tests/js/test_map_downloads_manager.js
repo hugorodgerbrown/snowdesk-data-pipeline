@@ -4528,6 +4528,64 @@ describe('terrain data (SNOW-1072)', () => {
     expect(failedMeta(firstRowElement())).toBe('Download failed · View log');
   });
 
+  // SNOW-1583 review: only the map's own documents make a row red. A
+  // missing terrain tile, or the Swiss map's style, is another part: amber.
+  describe('which missing document makes a row red (SNOW-1583 review)', () => {
+    /** A verdict stub that keeps the probes each row was read with. */
+    function probesSeen() {
+      const seen = [];
+      window.pwaDownloadsSyncAll = {
+        records: vi.fn(async () => new Map()),
+        verdict: vi.fn((_record, _now, probes) => {
+          seen.push(probes);
+          return { verdict: 'ready', reason: '' };
+        }),
+        state: vi.fn(() => ({ current: '' })),
+      };
+      return seen;
+    }
+
+    afterEach(() => {
+      delete window.pwaDownloadsSyncAll;
+    });
+
+    it('reads a missing terrain tile as a part missing, not the map', async () => {
+      window.caches.urls = [STYLE_URL, CLASS_URLS[0]];
+      seed({ 'basemap.regions': region({ terrain: true }) });
+      terrainBridge({ available: true, preferred: false });
+      const seen = probesSeen();
+      await loadModule();
+      openSheet();
+      await settle();
+
+      expect(seen.at(-1)).toEqual({ depsMissing: false, partsMissing: true });
+    });
+
+    it("reads a missing Swiss map's style as a part missing, not the map", async () => {
+      const SWISS_STYLE = 'https://swiss.example.invalid/styles/winter.json';
+      window.caches.urls = [STYLE_URL];
+      seed({ 'basemap.regions': region() });
+      window.pwaBasemapDownloads.areaRenderDependencyParts = vi.fn(() => ({ map: [STYLE_URL], swiss: [SWISS_STYLE] }));
+      const seen = probesSeen();
+      await loadModule();
+      openSheet();
+      await settle();
+
+      expect(seen.at(-1)).toEqual({ depsMissing: false, partsMissing: true });
+    });
+
+    it("reads a missing style of the map's own as the map", async () => {
+      window.caches.urls = [];
+      seed({ 'basemap.regions': region() });
+      const seen = probesSeen();
+      await loadModule();
+      openSheet();
+      await settle();
+
+      expect(seen.at(-1)).toEqual({ depsMissing: true, partsMissing: false });
+    });
+  });
+
   it('reads an opted-in area holding its elevation tiles as complete (SNOW-1453)', async () => {
     window.caches.urls = [STYLE_URL, ...CLASS_URLS, ...ELEVATION_URLS];
     seed({ 'basemap.regions': region({ terrain: true }) });

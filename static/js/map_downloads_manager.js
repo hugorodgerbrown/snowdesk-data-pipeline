@@ -631,11 +631,20 @@
     for (const row of rows) {
       if (row.orphaned || row.onDevice === false) continue;
       const isActive = !!activeKey && row.basemapKey === activeKey;
-      const depURLs = [
-        // SNOW-1478: over every map the row holds, where the bridge can.
-        ...(typeof bridge.areaAllRenderDependencyUrls === 'function'
+      // SNOW-1583 review: split as the download counted them. Only the
+      // map's own documents make the row red (`incomplete`); the Swiss
+      // map's, the terrain's and the elevation tiles are another part,
+      // and make it amber (`partsMissing`).
+      const split =
+        typeof bridge.areaRenderDependencyParts === 'function' ? bridge.areaRenderDependencyParts(row) : null;
+      const mapURLs = split
+        ? split.map
+        : // SNOW-1478: over every map the row holds, where the bridge can.
+          typeof bridge.areaAllRenderDependencyUrls === 'function'
           ? bridge.areaAllRenderDependencyUrls(row)
-          : bridge.areaRenderDependencyUrls(row.deps, isActive)),
+          : bridge.areaRenderDependencyUrls(row.deps, isActive);
+      const otherURLs = [
+        ...(split ? split.swiss : []),
         // SNOW-1072: and the terrain-class tiles, for a row whose area
         // includes terrain data. Empty for every other row, so an area
         // downloaded without the opt-in is never judged on them. Derived
@@ -657,7 +666,8 @@
           ? bridge.areaElevationTileUrls(row)
           : []),
       ];
-      const missing = core.missingRenderDependencies(depURLs, cached);
+      if (core.missingRenderDependencies(otherURLs, cached).length > 0) row.partsMissing = true;
+      const missing = core.missingRenderDependencies(mapURLs, cached);
       if (missing.length === 0) continue;
       row.incomplete = true;
       // SNOW-951: the missing LIST is no longer carried onto the row. It
@@ -1507,7 +1517,8 @@
    * SNOW-1583: a running row says what it was before the sync, `under`,
    * because only a red row shows the sync's progress bar.
    *
-   * @param {{id: string, onDevice?: boolean, orphaned?: boolean, incomplete?: boolean}} row
+   * @param {{id: string, onDevice?: boolean, orphaned?: boolean, incomplete?: boolean,
+   *   partsMissing?: boolean}} row
    * @returns {{verdict: string, reason: string, under?: string}|null}
    */
   function rowAnswer(row) {
@@ -1522,7 +1533,10 @@
       if (!syncAll) return null;
       // SNOW-844's render-dependency probe, read as the legacy table
       // says: an area missing what it draws with is red.
-      under = syncAll.verdict(areaRecords.get(row.id), undefined, { depsMissing: !!row.incomplete });
+      under = syncAll.verdict(areaRecords.get(row.id), undefined, {
+        depsMissing: !!row.incomplete,
+        partsMissing: !!row.partsMissing,
+      });
     }
     // Its own Sync now, or the background sync (SNOW-1416), is on it.
     if (syncing.has(row.id) || (syncAll && syncAll.state().current === row.id)) {
@@ -1549,13 +1563,13 @@
    * not fetch. An amber row with nothing failed (a Swiss map still to be
    * added) says nothing; the dot says it.
    *
-   * @param {{id: string, orphaned?: boolean, incomplete?: boolean,
+   * @param {{id: string, orphaned?: boolean, incomplete?: boolean, partsMissing?: boolean,
    *   contentIncomplete?: boolean, onDevice?: boolean}} row
    * @returns {boolean}
    */
   function rowFailed(row) {
     if (row.onDevice === false) return false;
-    if (row.orphaned || row.incomplete || row.contentIncomplete) return true;
+    if (row.orphaned || row.incomplete || row.partsMissing || row.contentIncomplete) return true;
     const record = /** @type {any} */ (areaRecords.get(row.id));
     if (!record) return false;
     if (record.contentIncomplete) return true;
@@ -1643,6 +1657,7 @@
         id: id,
         orphaned: item.hasAttribute('data-row-orphaned'),
         incomplete: item.hasAttribute('data-row-incomplete'),
+        partsMissing: item.hasAttribute('data-row-parts-missing'),
       });
       paintRowProgress(item, id, showsProgress(answer));
     }
@@ -1824,6 +1839,7 @@
     // SNOW-1583: what `repaintRowProgress` reads the row's colour from.
     if (rowItem && row.orphaned) rowItem.setAttribute('data-row-orphaned', '');
     if (rowItem && row.incomplete) rowItem.setAttribute('data-row-incomplete', '');
+    if (rowItem && row.partsMissing) rowItem.setAttribute('data-row-parts-missing', '');
     paintRowProgress(fragment, row.id, showsProgress(answer));
 
     const subtitle = fragment.querySelector('[data-row-meta]');

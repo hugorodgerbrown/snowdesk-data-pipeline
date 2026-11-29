@@ -2299,6 +2299,21 @@ describe('what a sync may clear (SNOW-1583 review)', () => {
     ],
   });
 
+  it("splits an area's documents into the map's and the Swiss map's", () => {
+    const record = { ...BOTH_MAPS(), basemapKey: 'openfreemap_liberty' };
+
+    const split = window.pwaBasemapDownloads.areaRenderDependencyParts(record);
+
+    expect(split.map).toEqual(expect.arrayContaining(DEPS));
+    expect(split.swiss).toEqual(SWISS_DEPS);
+    // One map alone is the map, whichever it is.
+    const alone = window.pwaBasemapDownloads.areaRenderDependencyParts({
+      basemaps: [{ key: 'swisstopo_winter', template: [SWISS_TILES], deps: SWISS_DEPS }],
+    });
+    expect(alone.swiss).toEqual([]);
+    expect(alone.map).toEqual(SWISS_DEPS);
+  });
+
   it('keeps a base-layer failure when the top-up could not be planned', async () => {
     // Another map is on screen: this page cannot plan the record's base
     // layer, so what the download's top-up left still stands.
