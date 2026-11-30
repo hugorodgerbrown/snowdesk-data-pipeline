@@ -454,6 +454,14 @@ map_zoom_control.js
 # bundle and outside its contiguous run (no bundle module reads it).
 map_compass.js
 
+# SNOW-1597: full map — the header roundel that hides every map control,
+# its pure half first. Reads the map (map.js) and self.pwaMapCompass
+# (map_compass.js) at parse time, so after both, and outside the bundle's
+# contiguous run (no bundle module reads it).
+map_full_map_core.js
+
+map_full_map.js
+
 # SNOW-1478: offline inside a downloaded area saved on Swisstopo, the
 # map shows Swisstopo (window.pwaOfflineBasemap), its pure half first.
 # Reads window.snowdeskMap (map.js) at parse time, so after the bundle and
