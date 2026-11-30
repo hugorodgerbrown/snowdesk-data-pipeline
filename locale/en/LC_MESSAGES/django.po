@@ -10905,11 +10905,11 @@ msgid "Region outlines"
 msgstr ""
 
 #, python-format
-msgid "%%(name)s map"
+msgid "%%(name)s"
 msgstr ""
 
 #, python-format
-msgid "%%(name)s map (on screen)"
+msgid "%%(name)s (on screen)"
 msgstr ""
 
 msgid "Bulletins you have opened"
