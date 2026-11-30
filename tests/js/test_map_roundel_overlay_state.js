@@ -260,7 +260,7 @@ beforeAll(async () => {
   await import('../../static/js/choropleth_core.js');
   // static/js/map_placement_focus.js rides along with the bundle: it reads
   // the bare ``MAP`` binding map_state.js declares, which in the browser it
-  // reaches through the shared classic-script scope home.html gives it. Its
+  // reaches through the shared classic-script scope map.html gives it. Its
   // own <script> tag is outside the bundle's contiguous run, so it is passed
   // here rather than added to MAP_BUNDLE (which mirrors that run exactly,
   // and is checked against the template by tests/map/test_map_script_order.py).

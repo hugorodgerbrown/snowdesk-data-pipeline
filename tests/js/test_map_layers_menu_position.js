@@ -98,7 +98,7 @@ async function openMenu() {
   // SNOW-658: the floor/cap arithmetic itself now lives in
   // map_overlay_bounds.js (window.pwaOverlayBounds), shared with the three
   // UGC sheets, which need the same answer in their own coordinate base.
-  // home.html loads it ahead of the map bundle; here it is imported
+  // map.html loads it ahead of the map bundle; here it is imported
   // explicitly, the way every other suite loads a module the file under test
   // reads off `window`.
   await import('../../static/js/map_overlay_bounds.js');
