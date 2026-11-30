@@ -864,9 +864,9 @@ completion toast.
 **"Download a region" (SNOW-1414)** was a second way in from the Downloads
 sheet's foot: a pick task over plain region outlines, built while Terrain
 mode held the region sheet. Hugo removed it, with the foot's "Download an
-area", on 18 Nov 2026: a region chosen in Terrain moves the map to
-Conditions (SNOW-1422), where its sheet's button is, and the + beside the
-Saved tabs frames a custom area.
+area", on 18 Nov 2026: a region's own sheet has the button (a region
+opens its sheet with Conditions on or off since 30 Nov 2026), and the +
+beside the Saved tabs frames a custom area.
 
 The control has moved twice. SNOW-521 rendered it into the bottom-right
 control stack (`#map-controls-br`), beside the layers pill — that menu is

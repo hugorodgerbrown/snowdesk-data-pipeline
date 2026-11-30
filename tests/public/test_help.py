@@ -461,9 +461,11 @@ class TestHelpPageFlagGating:
         assert "Snowdesk has two maps." not in topic
         assert "tabs" not in topic
         assert "Dated" not in topic
-        # SNOW-1422 still holds with Conditions off.
-        assert "A tap on a region does" in topic
-        assert "one Today row" in topic
+        # 30 Nov 2026: the switch changes the map, not the sheets, so
+        # SNOW-1422's Terrain rules are gone from the copy.
+        assert "The switch changes only the map" in topic
+        assert "A tap on a region does" not in topic
+        assert "one Today row" not in topic
         # 5 Nov 2026: the calendar's Today. The Today panel's Show today
         # went on 8 Nov 2026.
         assert "open the calendar and press Today" in topic

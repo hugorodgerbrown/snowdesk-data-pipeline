@@ -2347,24 +2347,6 @@ html[data-route-drawing] #map-slopes-notice {
     display: none;
 }
 
-/* The place sheet in Terrain (SNOW-1422): a resort, a saved pin or the
-   reader's location with one Today row in place of its day. What the body
-   marks data-dated (the bulletin, the weather, the problems, the links on
-   to the day) goes, and the data-terrain-only row shows instead. Off the
-   map_modes flag <html> carries no data-map-mode, so the row never shows.
-   The region sheet has no such rules: it does not open in Terrain. */
-#place-sheet [data-terrain-only] {
-    display: none;
-}
-
-:root[data-map-mode="terrain"] #place-sheet [data-terrain-only] {
-    display: flex;
-}
-
-:root[data-map-mode="terrain"] #place-sheet [data-dated] {
-    display: none;
-}
-
 /* SNOW-1586: the layers menu's Conditions group, behind map_modes — the
    day laid over the terrain, at the top of level one. A tinted block (the
    status-info tint the date row's Conditions colour uses, softened so a

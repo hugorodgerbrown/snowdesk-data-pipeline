@@ -1,11 +1,19 @@
 ---
 name: the-map-has-a-dated-mode-and-a-terrain-mode
-description: Conditions switch, terrain-first (SNOW-1586); ONLY_IN, SUPPRESSION.MAP_MODE suppress, never rewrite; Today row; ?view=3d
+description: Conditions switch (SNOW-1586) is the map, not the data, so sheets are the same either way; ONLY_IN, SUPPRESSION.MAP_MODE; ?view=3d
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-11-30
 ---
 
 # The map has a Dated mode and a Terrain mode
+
+**30 Nov 2026: the switch is the map, not the data.** Conditions changes
+only what the map draws. Every sheet (a region, a resort, a saved pin,
+the reader's location, a weather point) opens and reads the same with it
+on or off, on the map's day. That undoes SNOW-1422's Terrain rules: the
+place sheet's Today row and the block on region taps are gone. See [The
+switch is the map, not the data](#the-switch-is-the-map-not-the-data-30-nov-2026)
+at the end.
 
 **SNOW-1586 (29 Nov 2026) changed this record most of all.** The map is
 always the terrain, and Conditions is an overlay with one switch, on or
@@ -23,7 +31,8 @@ before it describe SNOW-1394 and say where SNOW-1421 replaced them.
 
 **SNOW-1422 (5 Nov 2026) changed it again.** Terrain has no region taps,
 and the place sheet there has one Today row. See [No regions to choose in
-Terrain](#no-regions-to-choose-in-terrain-snow-1422).
+Terrain](#no-regions-to-choose-in-terrain-snow-1422). Replaced on 30 Nov
+2026, apart from `toConditionsToday()`.
 
 **SNOW-1394**, behind the `map_modes` flag. Some of what the map draws
 changes by the day: the avalanche bulletin, the weather and the field
@@ -238,6 +247,9 @@ the danger colours. So each mode now has layers of its own.
 
 ## No regions to choose in Terrain (SNOW-1422)
 
+Replaced on 30 Nov 2026 by [The switch is the map, not the
+data](#the-switch-is-the-map-not-the-data-30-nov-2026); kept as history.
+
 Hugo, 5 Nov 2026: in Terrain a region tap opened a sheet that could say
 nothing about the day, and a panel that sent the reader back to
 Conditions. A region is about the day's conditions, so Terrain has none to
@@ -402,8 +414,9 @@ together, and a reader had to know which map a layer lived on.
   gone: "Find a route" and a summit pick show the tours on the map as it
   is, since the tours draw with Conditions on.
 - **What did not change.** Suppression, never preference. With Conditions
-  off a region tap does nothing and the place sheet keeps its one Today
-  row (SNOW-1422); with it on a region tap opens its bulletin. The 3-D
+  off a region tap did nothing and the place sheet kept its one Today
+  row (SNOW-1422) until 30 Nov 2026 (below); with it on a region tap
+  opens its bulletin. The 3-D
   view, the calendar, the Today panel and each layer's own drawing are as
   they were. The staff 3-D probe (`map_3d_test.js`) no longer switches to
   Terrain to draw Steep terrain and the tours.
@@ -415,3 +428,43 @@ together, and a reader had to know which map a layer lived on.
 
 - **A chip per condition** (option B of the mockups) and **Conditions
   shown on a selection** (option C). Hugo chose option A, one switch.
+
+## The switch is the map, not the data (30 Nov 2026)
+
+Hugo, 30 Nov 2026, opening Verbier with Conditions off and finding its
+sheet without the weather: "the conditions toggle should work on the map
+surface - overlay sheets (resort, region, weather point) should work in
+either. the toggle is the map, not the data." SNOW-1422 had folded a
+sheet to one Today row with Conditions off, so switching it with a sheet
+open changed what the sheet said, which read as the switch hiding data.
+
+- **One sheet in both.** The place sheet (a resort, a saved pin, the
+  reader's location) renders the same body whatever the mode. The Today
+  row (`_place_sheet_today_row.html`), its `data-terrain-only` and
+  `data-dated` marks, map.css's `#place-sheet` rules, the row's reading
+  (`_today_row_weather` and `_resort_today_weather` in
+  `apps/map/place_sheet.py`) and its component-library entry are gone.
+- **The map's day, in both.** `map_place_sheet.js` reads the map's day
+  (the date row's, dimmed but kept with Conditions off), never today in
+  its place, and a mode change asks it for nothing. A region sheet and a
+  weather sheet already read the map's day.
+- **Regions are chosen in both.** `map.js` queries `regions-fill` for a
+  tap whatever the mode (the fill is drawn at opacity 0 with Conditions
+  off, so it is still a hit target), and a double-click zooms to a
+  region in both. A search pick, a sheet's region row, a hash, the help
+  tour's region step and a field observation select the region without
+  switching Conditions on first, and entering Terrain keeps the
+  selection and its sheet open.
+- **`toConditionsToday()` stays.** The calendar's Today calls it; nothing
+  else does.
+- **What did not change.** What the switch draws: the day's layers are
+  still suppressed, never switched off, and come back as the reader left
+  them.
+
+### Rejected (30 Nov 2026)
+
+- **Keeping the Today row and opening it in full on a tap.** The sheet
+  would still change with the switch, which is what Hugo asked to stop.
+- **Reading today, not the map's day, with Conditions off.** The date row
+  still shows the day with Conditions off, so a sheet on another day
+  would disagree with it.
