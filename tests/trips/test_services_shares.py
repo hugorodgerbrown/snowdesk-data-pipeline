@@ -6,6 +6,9 @@ mint_trip_share:
   minting again ROTATES, so the previous link stops working;
   the collision-retry loop exhausts into TripShareTokenCollision.
 
+revoke_trip_share (SNOW-1596):
+  nulls the token, is idempotent, and is organiser-scoped.
+
 share_expiry_for (SNOW-1584):
   before the trip's day, the end of the day after it;
   on the day and after it, 24 hours from the share.
@@ -30,6 +33,7 @@ from apps.trips.models import Trip
 from apps.trips.services.shares import (
     TripShareTokenCollision,
     mint_trip_share,
+    revoke_trip_share,
     share_expiry_for,
 )
 from tests.factories import TripFactory, UserFactory
@@ -103,6 +107,43 @@ class TestMintTripShare:
             pytest.raises(TripShareTokenCollision),
         ):
             mint_trip_share(trip.created_by, trip.uuid)
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestRevokeTripShare:
+    """Stop sharing the link (SNOW-1596)."""
+
+    def test_nulls_the_token(self) -> None:
+        """Nulled, not expired, so the value is free for a later mint."""
+        trip = TripFactory.create()
+        mint_trip_share(trip.created_by, trip.uuid)
+
+        revoked = revoke_trip_share(trip.created_by, trip.uuid)
+
+        revoked.refresh_from_db()
+        assert revoked.share_token is None
+        assert revoked.share_expires_at is None
+        assert not revoked.share_is_live
+        assert not Trip.objects.shared().filter(pk=trip.pk).exists()
+
+    def test_is_idempotent(self) -> None:
+        """Revoking an unshared trip is not an error."""
+        trip = TripFactory.create()
+        assert revoke_trip_share(trip.created_by, trip.uuid).share_token is None
+        assert revoke_trip_share(trip.created_by, trip.uuid).share_token is None
+
+    def test_is_organiser_scoped(self) -> None:
+        """A participant or stranger cannot kill the organiser's link."""
+        trip = TripFactory.create()
+        mint_trip_share(trip.created_by, trip.uuid)
+        stranger = UserFactory.create()
+
+        with pytest.raises(Trip.DoesNotExist):
+            revoke_trip_share(stranger, trip.uuid)
+
+        trip.refresh_from_db()
+        assert trip.share_is_live
 
 
 class TestShareExpiryFor:
