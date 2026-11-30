@@ -4,7 +4,7 @@ tests/public/test_weather_surfaces.py — Tests for the server-rendered weather.
 Four surfaces read a ``Weather`` row and render it (SNOW-761):
 
 * the bulletin masthead, from the region's ``centroid_location``;
-* the resort page, a seven-day strip per Base / Mid / Summit point
+* the resort page, a seven-day strip per Base / Mid / Top point
   (SNOW-1157 — its own tests are in tests/public/test_resort_detail.py);
 * the favourite detail card, from the pin's own ``Location``;
 * the location forecast page, from one ``Location``.

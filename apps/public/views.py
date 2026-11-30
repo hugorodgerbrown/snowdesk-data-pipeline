@@ -3270,7 +3270,7 @@ def resort_detail(
     ``docs/decisions/a-resort-has-no-avalanche-danger.md``, which supersedes
     SNOW-1124's ``a-resort-page-answers-the-query.md``). The page is the
     resort's information and its weather: the seven-day strip for each of
-    its Base, Mid and Summit points (SNOW-1157, ``_resort_forecast_points``),
+    its Base, Mid and Top points (SNOW-1157, ``_resort_forecast_points``),
     the curated facts, and one row naming the avalanche region the resort
     sits in, with no level, which links to that region's bulletin. The
     bulletin card, the day's problem cards and the season's danger calendar

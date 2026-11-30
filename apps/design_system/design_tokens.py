@@ -2479,7 +2479,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Resort forecast strip",
         description=(
             "The resort page's Forecast section (SNOW-1157): an h2 eyebrow, "
-            "then a card with one chip per point — Base, Mid, Summit, each "
+            "then a card with one chip per point — Base, Mid, Top, each "
             "with its elevation — choosing that point's seven-day strip. "
             "The chips are visually hidden radios and labels; the "
             "selection is CSS-only (:checked ~ rules paired on data-point in "

@@ -977,7 +977,7 @@ def build_resort_body(
     """
     region = resort.region
     today = timezone.localdate()
-    # SNOW-1157: the forecast strip's Base / Mid / Summit points. A forward
+    # SNOW-1157: the forecast strip's Base / Mid / Top points. A forward
     # day has no row of its own — today's row carries it in its forecast —
     # so it reads today's.
     forecast_points = _resort_forecast_points(
@@ -1089,13 +1089,13 @@ def _dated_weather_url(location: Location, day: datetime.date | None) -> str:
 
 
 # SNOW-1157: the resort page's forecast points, in chip order. The role a
-# ``ResortLocation`` plays and the chip's short label — "Mid" and "Summit"
-# rather than the model's "Mid-mountain" and "Top", which name the
-# relationship rather than the place a reader picks.
+# ``ResortLocation`` plays and the chip's short label — "Mid" rather than the
+# model's "Mid-mountain", and "Top" as the role says, not "Summit": a
+# resort's top point can stand below the summit (docs/ontology.yaml).
 _RESORT_FORECAST_ROLES: tuple[tuple[str, Any], ...] = (
     (ResortLocation.ROLE.BASE, _("Base")),
     (ResortLocation.ROLE.MID, _("Mid")),
-    (ResortLocation.ROLE.TOP, _("Summit")),
+    (ResortLocation.ROLE.TOP, _("Top")),
 )
 
 
@@ -1106,7 +1106,7 @@ def _resort_forecast_points(
     *,
     link_date: datetime.date | None = None,
 ) -> list[dict[str, Any]]:
-    """Return the resort page's forecast points: Base, Mid and Summit (SNOW-1157).
+    """Return the resort page's forecast points: Base, Mid and Top (SNOW-1157).
 
     One point per role, in that order, each the resort's ``ResortLocation``
     in that role — the primary link first within a role, then by name. The
