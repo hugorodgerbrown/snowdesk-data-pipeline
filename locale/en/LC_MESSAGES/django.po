@@ -8642,11 +8642,6 @@ msgstr ""
 msgid "3D visualisations (Switzerland only)"
 msgstr ""
 
-msgid ""
-"Tilt the map and the relief stands up: the bowls, ridges and couloirs your "
-"line crosses, with your own routes draped over the ground."
-msgstr ""
-
 msgid "Open the map in 3D"
 msgstr ""
 

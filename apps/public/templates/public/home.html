@@ -22,6 +22,9 @@ the UI moves; recapture at the same ratios and they drop in unchanged.
 The copy argues from what a reader gets, never from how it is built, and
 never implies Snowdesk judges a route safe.
 
+For the same reader the 3D picture also sits, faded, behind the top of the
+page (body_class home-3d-backdrop, src/css/main.css; Hugo, 30 Nov 2026).
+
 The map itself is public/map.html. A request to / that carries map query
 parameters never reaches this template — views.home 301s it to /map/.
 {% endcomment %}
@@ -32,6 +35,8 @@ parameters never reaches this template — views.home 301s it to /map/.
     {% trans "Avalanche bulletins, weather forecasts, and route analysis for the Alps. Create and share trip plans." as page_description %}
     {% include "includes/_page_meta.html" with title=page_title description=page_description %}
 {% endblock page_meta %}
+
+{% block body_class %}{{ block.super }}{% if show_3d %} home-3d-backdrop{% endif %}{% endblock body_class %}
 
 {% block extra_head %}
     {% comment %}
