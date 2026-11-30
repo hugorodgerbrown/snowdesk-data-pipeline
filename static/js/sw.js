@@ -4647,13 +4647,34 @@ function _carryIsShellAsset(url) {
 }
 
 /**
+ * True for an old copy of a shell page saved under a query, such as
+ * ``/map/?d=…`` (30 Nov 2026).
+ *
+ * The carry leaves these behind. A shell page is the app itself, not
+ * downloaded content: ``activate`` re-warms it at its bare path, and
+ * ``_searchlessMatch`` serves that copy for any query. An old query copy
+ * only ever names the scripts of the release it was saved under, which
+ * are gone after an update, so carrying it kept a page that opens blank —
+ * served in preference to the current one, because an exact match wins.
+ * One saved before 5 Nov survived every update to 30 Nov and made the
+ * "The app opens" row read No. The bare copy is still carried, so a device
+ * whose re-warm failed keeps a page to open.
+ *
+ * @param {URL} url
+ * @returns {boolean}
+ */
+function _carryIsOldShellPageCopy(url) {
+  return url.search !== '' && SHELL_PAGES.includes(url.pathname);
+}
+
+/**
  * The carry itself, unbounded — ``_carryShellContent`` is its budget
  * (SNOW-1311).
  *
  * Three passes. **Gather**: every same-origin entry of every old
  * ``snowdesk-shell-*`` cache, keeping for each url the copy with the
- * newest ``Date`` (a tie keeps the first seen). **Plan**: drop every url
- * the new cache already holds — what the new install wrote always wins —
+ * newest ``Date`` (a tie keeps the first seen). **Plan**: drop every old
+ * query copy of a shell page, and every url the new cache already holds — what the new install wrote always wins —
  * and collect the scripts and stylesheets each remaining HTML page names
  * (``_shellSubresources``), and the images each page, sheet fragment or
  * weather sheet draws (``_pageImages``). **Copy**: ``put`` each entry into
@@ -4725,6 +4746,10 @@ async function _carryShellContentRun(tally, state) {
   const referenced = new Set();
   for (const entry of chosen.values()) {
     if (state.stopped) return;
+    if (_carryIsOldShellPageCopy(entry.url)) {
+      tally.skipped += 1;
+      continue;
+    }
     if (await target.match(entry.request, { ignoreVary: true })) {
       tally.skipped += 1;
       continue;
@@ -4778,7 +4803,9 @@ async function _carryShellContentRun(tally, state) {
  *
  * Carries every same-origin entry — pages, weather sheets, trip routes,
  * ``STATIC_PATHS`` feeds, and the weather icons those sheets draw — except
- * an old static asset no carried page or sheet references; never overwrites an entry the new cache already holds; and
+ * an old static asset no carried page or sheet references and an old query
+ * copy of a shell page (``_carryIsOldShellPageCopy``); never overwrites an
+ * entry the new cache already holds; and
  * for a url held by several old caches carries the newest ``Date``. See
  * ``_carryShellContentRun`` for the passes.
  *

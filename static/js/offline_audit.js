@@ -287,8 +287,8 @@
     'row-app-looks-right': 'The app looks right',
     'row-danger-ratings': 'Danger ratings',
     'row-region-shapes': 'Region outlines',
-    'row-basemap': '%(name)s map',
-    'row-basemap-current': '%(name)s map (on screen)',
+    'row-basemap': '%(name)s',
+    'row-basemap-current': '%(name)s (on screen)',
     'row-bulletins': 'Bulletins you have opened',
     'row-region-sheets': 'Region details for downloaded days',
     'row-saved-places': 'Your saved places',
@@ -582,32 +582,36 @@
   }
 
   /**
-   * Every entry in the shell cache, with a principal stamp on the pages
-   * and — for the map page alone — the list of modules its HTML boots
-   * from (SNOW-912).
+   * Every entry in the shell cache, with a principal stamp on the pages,
+   * and a handle on every copy of the map page (SNOW-912).
    *
    * The map page's body is read because "The app opens" has to be an
    * answer about THAT page. A device holding the HTML and none of its
    * JavaScript opens to a blank frame, and the row read Yes on a count of
    * any cached script at all — a count two precached audit modules make
-   * true on every device. One extra body read, on one entry, is what makes
-   * the row's Yes mean what the reader takes it to mean.
+   * true on every device.
+   *
+   * The body is NOT read here. Several entries can share the map's path —
+   * ``/map/`` and any ``/map/?…`` link that was navigated to — and which
+   * one the app would open depends on the account, which is read later.
+   * Reading the first in cache order read the OLDEST copy: on 30 Nov 2026
+   * a ``/map/?…`` page saved before 5 Nov, carried across every update
+   * since, made the row say No over five scripts that no longer exist,
+   * while the ``/map/`` the app opens had every script it needs.
+   * ``readMapPage`` reads the copy the core judges instead.
    *
    * @param {string[]} names Which shell caches to read. More than one
    *   means the worker did not answer and every candidate is being read,
    *   which overstates rather than understates.
    * @param {string} mapPath
    * @returns {Promise<{entries: Array<{url: string, isPage: boolean,
-   *   principal: string|null}>, mapDependencies: string[]|null}>}
-   *   ``mapDependencies`` is null when there is no map page to read, or
-   *   when its body could not be read — which the core answers No to
-   *   rather than guessing.
+   *   principal: string|null}>, mapCopies: Array<{entry: Object,
+   *   cache: Cache, request: Request}>, complete: boolean,
+   *   pagesComplete: boolean}>}
    */
   async function readShellEntries(names, mapPath, budget) {
     var entries = [];
-    var mapDependencies = null;
-    var mapDay = null;
-    var mapBasemaps = null;
+    var mapCopies = [];
     // Two different kinds of incompleteness, because they cost different
     // rows and conflating them would send five rows to unknown over one
     // unread page body.
@@ -698,52 +702,6 @@
           } catch (_err) {
             principal = null;
           }
-          // Its own try: a body that cannot be read says nothing about the
-          // stamp already read off the same response, and folding the two
-          // together would report a perfectly good page as unstamped.
-          if (response && mapDependencies === null && isMapPage(url, mapPath)) {
-            // `.text()` on the response itself, NOT on a `clone()`. The
-            // clone was free defensiveness over a body nothing else reads
-            // — `cache.match` hands back a fresh Response every call — and
-            // `clone()` tees the stream, which is one of the few
-            // constructs in this file that can leave a body pending
-            // indefinitely rather than failing. Bounded either way now,
-            // but the safest read is the one with nothing to tee.
-            var html = await bounded(
-              budget,
-              'shell.body',
-              (function (target) {
-                return function () {
-                  return target.text();
-                };
-              })(response),
-              null,
-            );
-            // Same distinction: `text()` always resolves a string, so a
-            // null is the bound and nothing else. Without this the core
-            // reads `mapDependencies: null` as "body unreadable", which is
-            // a No — and warming, the remedy it then offers, fixes
-            // nothing about a read that simply did not come back.
-            if (html === null) pagesComplete = false;
-            try {
-              var core = self.pwaOfflineAuditCore;
-              mapDependencies =
-                core && typeof html === 'string'
-                  ? core.pageDependencies(html, self.location.origin)
-                  : null;
-              // SNOW-914: and the day that page will open on, which is the
-              // day whose ratings it will ask the cache for.
-              mapDay = core && typeof html === 'string' ? core.pageDay(html) : null;
-              // SNOW-913: and the basemaps its picker offers, which is the
-              // catalogue the map's own choice-resolution runs against.
-              mapBasemaps =
-                core && typeof html === 'string' ? core.pageBasemaps(html) : null;
-            } catch (_err) {
-              mapDependencies = null;
-              mapDay = null;
-              mapBasemaps = null;
-            }
-          }
         }
         entries.push(
           scoped && !isPage
@@ -752,6 +710,9 @@
               ? { url: url, isPage: true, principal: principal, stampUnread: stampUnread }
               : { url: url, isPage: false, principal: principal },
         );
+        if (isPage && isMapPage(url, mapPath)) {
+          mapCopies.push({ entry: entries[entries.length - 1], cache: cache, request: requests[j] });
+        }
         // The latch, checked inside the hot loop rather than only between
         // caches: a shell cache can hold hundreds of pages, and a device
         // whose Cache Storage has stopped answering must not pay
@@ -768,12 +729,88 @@
     }
     return {
       entries: entries,
-      mapDependencies: mapDependencies,
-      mapDay: mapDay,
-      mapBasemaps: mapBasemaps,
+      mapCopies: mapCopies,
       complete: complete,
       pagesComplete: pagesComplete,
     };
+  }
+
+  /**
+   * What the copy of the map page the app would open asks for: its
+   * scripts and stylesheets, the day it opens on and its basemap picker
+   * (SNOW-912, SNOW-913, SNOW-914).
+   *
+   * The copy is the one the core's ``mapPageEntry`` judges — the first the
+   * worker would serve this account, else the searchless page, else the
+   * first — so the dependencies are read off the same page the row's
+   * verdict names. See ``readShellEntries`` for what reading the first
+   * copy in cache order got wrong.
+   *
+   * The body is fetched with a fresh bounded ``match`` rather than kept
+   * from the listing pass: a ``Response`` body can be read once, and
+   * holding every copy's response open to read one of them is a cost paid
+   * for nothing.
+   *
+   * @param {Array<{entry: Object, cache: Cache, request: Request}>} copies
+   * @param {Array<Object>} entries
+   * @param {string} mapPath
+   * @param {string|null} currentPrincipal
+   * @param {Object} budget
+   * @returns {Promise<{mapDependencies: string[]|null, mapDay: string|null,
+   *   mapBasemaps: Object|null, bodyUnread: boolean}>}
+   *   ``mapDependencies`` is null when there is no map page to read, or
+   *   when its body could not be read — which the core answers No to
+   *   rather than guessing.
+   */
+  async function readMapPage(copies, entries, mapPath, currentPrincipal, budget) {
+    var none = { mapDependencies: null, mapDay: null, mapBasemaps: null, bodyUnread: false };
+    var core = self.pwaOfflineAuditCore;
+    if (!core || !copies.length) return none;
+    var chosen = core.mapPageEntry(entries, mapPath, currentPrincipal);
+    var copy = null;
+    for (var i = 0; i < copies.length; i += 1) {
+      if (copies[i].entry === chosen) copy = copies[i];
+    }
+    if (!copy) return none;
+    var response = await bounded(
+      budget,
+      'shell.match',
+      function () {
+        return copy.cache.match(copy.request);
+      },
+      null,
+    );
+    if (!response) return Object.assign({}, none, { bodyUnread: response === null });
+    // `.text()` on the response itself, NOT on a `clone()`: `clone()` tees
+    // the stream, which is one of the few constructs in this file that can
+    // leave a body pending indefinitely rather than failing.
+    var html = await bounded(
+      budget,
+      'shell.body',
+      function () {
+        return response.text();
+      },
+      null,
+    );
+    // `text()` always resolves a string, so a null is the bound and nothing
+    // else. Without this the core reads `mapDependencies: null` as "body
+    // unreadable", which is a No — and warming, the remedy it then offers,
+    // fixes nothing about a read that simply did not come back.
+    if (typeof html !== 'string') return Object.assign({}, none, { bodyUnread: true });
+    try {
+      return {
+        mapDependencies: core.pageDependencies(html, self.location.origin),
+        // SNOW-914: and the day that page will open on, which is the day
+        // whose ratings it will ask the cache for.
+        mapDay: core.pageDay(html),
+        // SNOW-913: and the basemaps its picker offers, which is the
+        // catalogue the map's own choice-resolution runs against.
+        mapBasemaps: core.pageBasemaps(html),
+        bodyUnread: false,
+      };
+    } catch (_err) {
+      return none;
+    }
   }
 
   /**
@@ -2353,9 +2390,7 @@
       ? await readShellEntries(shellNames, mapPath, budget)
       : {
           entries: [],
-          mapDependencies: null,
-          mapDay: null,
-          mapBasemaps: null,
+          mapCopies: [],
           complete: true,
           pagesComplete: true,
         };
@@ -2363,6 +2398,26 @@
     var shellEntries = shell.entries;
 
     var db = await openDb(budget);
+    var currentPrincipal = db
+      ? await bounded(
+          budget,
+          'meta:mutations.principal',
+          function () {
+            return readMeta(db, 'mutations.principal');
+          },
+          null,
+        )
+      : null;
+    // The copy of the map page the app would open, chosen with the account
+    // just read — see `readMapPage`.
+    var mapPage = await readMapPage(
+      shell.mapCopies,
+      shellEntries,
+      mapPath,
+      typeof currentPrincipal === 'string' ? currentPrincipal : null,
+      budget,
+    );
+    if (mapPage.bodyUnread) shell.pagesComplete = false;
     var areaRecords = await readAreaRecords(db, budget);
     // SNOW-1138: and every pinned bucket no record accounts for, as the
     // shared reader (`basemap_downloaded_areas.js`) lists them for the
@@ -2385,7 +2440,7 @@
 
     // SNOW-913: the style on screen, resolved before the browsing-cache
     // read below needs it.
-    var current = selectedBasemap(panel, shell.mapBasemaps);
+    var current = selectedBasemap(panel, mapPage.mapBasemaps);
     // SNOW-1058: and what the passive browsing cache holds for it, and for
     // every basemap a download names — the same set the core makes rows
     // for. The style URLs come off the cached map page's own picker.
@@ -2398,7 +2453,7 @@
     );
     var browsed = await readBrowsed(
       browsedKeys,
-      shell.mapBasemaps && shell.mapBasemaps.urls ? shell.mapBasemaps.urls : {},
+      mapPage.mapBasemaps && mapPage.mapBasemaps.urls ? mapPage.mapBasemaps.urls : {},
       budget,
     );
 
@@ -2451,16 +2506,6 @@
           'store:log:download_runs',
           function () {
             return readDownloadRuns(db);
-          },
-          null,
-        )
-      : null;
-    var currentPrincipal = db
-      ? await bounded(
-          budget,
-          'meta:mutations.principal',
-          function () {
-            return readMeta(db, 'mutations.principal');
           },
           null,
         )
@@ -2520,11 +2565,11 @@
       // SNOW-912: what the cached map page itself boots from, or null when
       // there is no page to read. The core verifies "The app opens"
       // against this rather than against a count of cached scripts.
-      mapDependencies: shell.mapDependencies,
+      mapDependencies: mapPage.mapDependencies,
       // SNOW-914: the day the cached page will boot on — its own
       // ``data-today``, not this device's clock. The ratings it asks the
       // cache for are that day's.
-      mapDay: shell.mapDay,
+      mapDay: mapPage.mapDay,
       // SNOW-913: the style on screen. The basemap rows are otherwise a
       // roll-up of what the device has STORED, which is a different
       // question from the one the reader is asking.

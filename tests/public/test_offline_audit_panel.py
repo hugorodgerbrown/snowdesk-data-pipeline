@@ -181,7 +181,7 @@ class TestStringsTemplate:
         itself.
         """
         html = render_to_string(PARTIAL, {})
-        assert "%(name)s map (on screen)" in html
+        assert "%(name)s (on screen)" in html
         assert "%s " not in html.replace("%(", "")
 
     def test_the_network_row_names_its_state(self) -> None:

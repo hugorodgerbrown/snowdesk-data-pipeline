@@ -5231,6 +5231,39 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     },
   );
 
+  it('leaves an old query copy of the map page, and its scripts, behind', async () => {
+    // 30 Nov 2026, Hugo's phone: a /map/?… page saved before 5 Nov was
+    // carried across every update, naming scripts that no longer exist.
+    // An exact match is served ahead of the bare page, so that link opened
+    // offline would have opened blank. The bare /map/ still carries.
+    const mapCopy = `${ORIGIN}/map/?d=2026-11-01`;
+    const offlineCopy = `${ORIGIN}/offline/?from=menu`;
+    const bareMap = `${ORIGIN}/map/`;
+    const html = (js) =>
+      stored(`<html><script src="${js}"></script></html>`, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': 'acct-a',
+      });
+    const caches = makeCaches();
+    caches.seed(OLD, mapCopy, html('/static/js/map.0ld999.js'));
+    caches.seed(OLD, offlineCopy, html('/static/js/map.0ld999.js'));
+    caches.seed(OLD, bareMap, html('/static/js/map.abc123.js'));
+    caches.seed(OLD, STALE_JS, stored('old js', { 'Content-Type': 'text/javascript' }));
+    caches.seed(OLD, PAGE_JS, stored('js', { 'Content-Type': 'text/javascript' }));
+    const sw = await offlineSw(caches);
+
+    const result = await sw._carryShellContent();
+
+    const shell = await caches.open(SHELL);
+    expect(await shell.match(mapCopy)).toBeUndefined();
+    expect(await shell.match(offlineCopy)).toBeUndefined();
+    // Nothing carried names the old script any more, so it goes too.
+    expect(await shell.match(STALE_JS)).toBeUndefined();
+    expect(await shell.match(bareMap)).toBeTruthy();
+    expect(await shell.match(PAGE_JS)).toBeTruthy();
+    expect(result).toMatchObject({ result: 'complete', copied: 2, skipped: 3, failed: 0 });
+  });
+
   it('never overwrites an entry the new install already wrote', async () => {
     const caches = makeCaches();
     caches.seed(OLD, PAGE, bulletinPage('acct-a'));

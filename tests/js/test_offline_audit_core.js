@@ -1327,6 +1327,26 @@ describe('the app-opens row', () => {
     expect(row(report, 'app-opens').status).toBe('yes');
   });
 
+  it('judges the bare page ahead of an older query copy this account is served', () => {
+    // 30 Nov 2026: a /map/?… copy saved before 5 Nov sat first in the
+    // cache, stamped for the same account. The worker serves the bare
+    // page first when it matches (_searchlessMatch), so that is the app.
+    const entries = [
+      { url: 'https://snowdesk.info/map/?d=2026-11-01', isPage: true, principal: 'acct-uuid-a' },
+      { url: 'https://snowdesk.info/map/', isPage: true, principal: 'acct-uuid-a' },
+    ];
+    expect(core.mapPageEntry(entries, '/map/', 'acct-uuid-a')).toBe(entries[1]);
+  });
+
+  it('judges a query copy when the bare page belongs to another account', () => {
+    const entries = [
+      { url: 'https://snowdesk.info/map/', isPage: true, principal: 'acct-uuid-b' },
+      { url: 'https://snowdesk.info/map/?r=CH-4115', isPage: true, principal: 'acct-uuid-a' },
+    ];
+    expect(core.mapPageEntry(entries, '/map/', 'acct-uuid-a')).toBe(entries[1]);
+    expect(core.mapPageEntry([], '/map/', 'acct-uuid-a')).toBeNull();
+  });
+
   it('names the searchless page when no copy belongs to this account', () => {
     const report = core.buildReport(
       healthy({
