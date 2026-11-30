@@ -280,8 +280,8 @@ Run every check and paste the results on SNOW-1588. Use a GET with
 - [ ] gpx.snowdesk.info and staging.snowdesk.info resolve and serve, and
       signing in on snowdesk.info still signs you in on the GPX Explorer.
 
-Results on 30 November 2026: every check above passed except the rate-limit
-and DNSSEC ones, which were not yet run.
+Results on 30 November 2026: every check above passed except DNSSEC, which
+waits for step 4. The rate-limit loop gave twenty `200`s, then `429`.
 
 ## 8. Roll back
 
