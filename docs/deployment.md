@@ -273,17 +273,18 @@ it is a forced re-login event; the release PR that carries SNOW-1541 says so.
 
 ## Edge: Cloudflare in front of snowdesk.info
 
-snowdesk.info's DNS moves from Squarespace to our own Cloudflare account,
-which proxies the apex and `www` and challenges suspected bots on
+Since 30 November 2026 snowdesk.info's DNS is in our own Cloudflare account,
+which proxies the apex, `www` and `gpx` and challenges suspected bots on
 `/account/sign-in/` and `/feedback/*` before they reach Render (SNOW-1588,
 [why](decisions/bot-control-lives-at-the-edge.md)). Squarespace stays the
-registrar. `gpx`, `staging`, `build` and the mail records stay DNS only.
+registrar. `staging`, `build` and the mail records stay DNS only. The apex
+is a CNAME to `snowdesk-data-pipeline.onrender.com`, never an `A` record to
+Render's IP, or requests skip our rules.
 
 Every step, the three rule expressions, verification and rollback:
 [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md). Its Status line
-says whether the switch has been made. Once it has, a DNS record or a rule
-changes in the Cloudflare dashboard, not at Squarespace, and never by a
-deploy.
+says what is live. A DNS record or a rule changes in the Cloudflare
+dashboard, not at Squarespace, and never by a deploy.
 
 ## Cutting a release
 
