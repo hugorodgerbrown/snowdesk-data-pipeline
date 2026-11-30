@@ -1398,6 +1398,59 @@ input[type="time"]::-webkit-date-and-time-value {
   outline-offset: 2px;
 }
 
+/* —— Homepage 3D backdrop (2026-11-30) ————————
+   For a reader who can open the map in 3D, the 3D card's picture of the
+   Mattertal sits behind the top of the homepage under a wash of the page
+   colour, fading into --color-bg just above the cards (option A, Hugo).
+   A pseudo-element at z-index -1 paints above the body background (which
+   propagates to the canvas) and below everything in flow, so no child
+   needs repositioning. Tailwind has no utility for a layered gradient
+   over an image on ::before, so it lives here. Dark mode washes harder:
+   the picture is a light render, and at the light wash its labels show
+   through the dark page's headline.
+   ————————————————————————————————————————— */
+.home-3d-backdrop {
+  position: relative;
+  --home-3d-wash-top: 45%;
+  --home-3d-wash-mid: 60%;
+}
+.dark .home-3d-backdrop {
+  --home-3d-wash-top: 72%;
+  --home-3d-wash-mid: 82%;
+}
+.home-3d-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 38.75rem;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-bg) var(--home-3d-wash-top), transparent) 0%,
+      color-mix(in srgb, var(--color-bg) var(--home-3d-wash-mid), transparent) 45%,
+      var(--color-bg) 100%
+    ),
+    url('../img/home/3d-mobile.jpg');
+  background-size: cover;
+  background-position: center 30%;
+  background-repeat: no-repeat;
+}
+@media (min-width: 48rem) {
+  .home-3d-backdrop::before {
+    height: 47.5rem;
+    background-image:
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--color-bg) var(--home-3d-wash-top), transparent) 0%,
+        color-mix(in srgb, var(--color-bg) var(--home-3d-wash-mid), transparent) 45%,
+        var(--color-bg) 100%
+      ),
+      url('../img/home/3d-desktop.jpg');
+  }
+}
+
 /* —— Problem tag used as <summary> —————————
    Removes the native disclosure triangle when
    a .problem-tag is also a <summary>.

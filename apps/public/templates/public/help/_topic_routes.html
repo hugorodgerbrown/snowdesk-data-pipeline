@@ -15,7 +15,7 @@ WHERE A FILE IS TRIMMED, AND WHERE ONE IS LOOKED AT (Hugo, 2026-11-26).
 A route's Edit route trims its start or its end; the uploader crops,
 splits and joins nothing more. GPX Explorer (``{% explorer_url %}``, which
 follows ``EXPLORER_HOST`` per environment) draws a file and its profile
-and keeps nothing, so the copy names it for a look before an upload and
+and never keeps the file, so the copy names it for a look before an upload and
 never claims it edits. The paragraph is left out where the explorer is
 not served. The routes empty clause deliberately does NOT carry this
 link: it is two sentences telling a newcomer what to upload, and a tool
@@ -95,7 +95,7 @@ tours".
                     target="_blank"
                     rel="noopener"
                     class="text-status-info-text underline">GPX Explorer ↗</a>: it draws the track and its profile on
-                the same map, needs no account, and keeps nothing.
+                the same map, needs no account, and never keeps your file.
             {% endblocktrans %}
         </p>
         {# SNOW-1596: Share track, offered only where the Explorer is served. #}

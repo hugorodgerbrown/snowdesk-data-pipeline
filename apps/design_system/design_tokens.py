@@ -92,7 +92,6 @@ from apps.design_system._component_fixtures import (
     PANEL_ADD_BUTTON_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
     PLACE_PIN_VARIANTS,
-    PLACE_SHEET_TODAY_ROW_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
     PWA_FIRST_LAUNCH_VARIANTS,
@@ -1912,7 +1911,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Home 3D card",
         description=(
             "The homepage's 3D card (SNOW-1454): a picture of the 3D map up "
-            "the Mattertal, the coverage line and a primary CTA into /map/ in 3D, "
+            "the Mattertal filling the card, its heading and a primary CTA into /map/ "
+            "in 3D over the picture's foot (option A2, 2026-11-30), "
             "framed on HOME_3D_CAMERA. Only for readers in map_3d."
         ),
         kind="components",
@@ -2472,22 +2472,6 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_danger_tile.html",
         variants=DANGER_TILE_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
-        slug="place-sheet-today-row",
-        label="Place sheet Today row",
-        description=(
-            "Terrain's one row for the day in the place sheet (SNOW-1422, "
-            "behind map_modes): the region's level tile, 'Today', and under "
-            "it the level's name and one weather reading, the day's icon "
-            "and high. It stands in for every section marked data-dated, "
-            "and map.css shows it in Terrain only. A tap switches the map "
-            "to Conditions on today with the sheet left open."
-        ),
-        kind="components",
-        partial="public/partials/_place_sheet_today_row.html",
-        variants=PLACE_SHEET_TODAY_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
