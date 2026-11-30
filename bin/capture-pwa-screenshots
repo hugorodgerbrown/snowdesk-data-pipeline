@@ -133,13 +133,10 @@ session.create()
 print(settings.SESSION_COOKIE_NAME, session.session_key)
 """
 
-# What static/js/map_tour_offer.js and static/js/map_help.js write when the
-# offer is answered and the tour finished. Set before any page script runs.
+# What static/js/map_help.js writes when the tour is finished. Set before
+# any page script runs.
 DISMISS_INTRO = (
-    "try {"
-    " localStorage.setItem('snowdesk.map.tour-offer', 'dismissed');"
-    " localStorage.setItem('snowdesk.map.help', 'seen');"
-    " } catch (e) {}"
+    "try { localStorage.setItem('snowdesk.map.help', 'seen'); } catch (e) {}"
 )
 
 # The strip a past day shows ("Showing Thu 12 Feb · Back to today") says

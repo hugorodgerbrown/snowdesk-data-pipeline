@@ -258,7 +258,7 @@ is delegated to CI. Runs `npm ci && npm run test:js` (`vitest run`).
   (`test_mutation_queue*.js`, split across several files for the same
   per-module-instance-state reason as telemetry.js).
 - `overlays.js`, `map_tour_offer.js`, `map_help.js` — the shared dismiss
-  primitive, the tour offer's timing and once-per-device rule, and the
+  primitive, the tour offer's rows and that it never opens by itself, and the
   tour's persistence/keyboard/auto-start behaviour (`test_overlays.js`,
   `test_map_tour_offer.js`, `test_map_help.js`;
   the latter drops pixel-positioning assertions jsdom's zero-rect
