@@ -237,6 +237,9 @@ class TestHelpPage:
         assert 'target="_blank"' in link.group()
         assert 'rel="noopener"' in link.group()
         assert "gpx.studio" not in body
+        # The 29 November 2026 page audit (N22): the file, not the route.
+        assert "never keeps your file" in paragraph
+        assert "keeps nothing" not in paragraph
 
     @override_settings(EXPLORER_HOST="", EXPLORER_AT_PATH=False)
     def test_no_explorer_paragraph_where_it_is_not_served(self, client: Client) -> None:
@@ -481,6 +484,8 @@ class TestHelpPageFlagGating:
 
         assert "sends no bulletin alerts" not in content
         assert "when the avalanche bulletin changes" in paragraph
+        # The 29 November 2026 page audit (N28): snow alerts too (SNOW-1575).
+        assert "20 cm or more of snow is forecast there" in " ".join(paragraph.split())
         assert f'href="{reverse("accounts:settings")}"' in paragraph
 
     def test_downloads_account_paragraphs_are_always_present(

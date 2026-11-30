@@ -129,14 +129,21 @@ class TestPrivacyGpxExplorer:
         assert 'data-testid="privacy-gpx-explorer"' in html
         assert 'id="gpx-explorer"' in html
 
-    def test_says_the_file_is_discarded_and_nothing_stored(
+    def test_says_the_file_is_discarded_and_an_opened_route_is_held(
         self, client: Client
     ) -> None:
-        """An uploaded file is analysed and thrown away; nothing is stored."""
+        """The file is discarded; a route opened in Snowdesk waits in the session.
+
+        The 29 November 2026 page audit (N22): "Open this route in Snowdesk"
+        holds the parsed route in the session for up to an hour
+        (``apps/routes/services/pending_uploads.py``), so §2h no longer says
+        nothing is stored.
+        """
         html = client.get(reverse("public:privacy")).content.decode()
 
-        assert "analysed when you upload it and then thrown away" in html
-        assert "Nothing from it is stored" in html
+        assert "analysed when you upload it and then discarded" in html
+        assert "held with your session for up to an hour" in html
+        assert "Nothing from it is stored" not in html
 
 
 @pytest.mark.django_db
