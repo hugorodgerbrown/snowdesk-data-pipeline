@@ -151,7 +151,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                 data-testid="home-feature-route"
             >
                 <a
-                    href="{% url 'routes:example' %}"
+                    href="{{ route_card_url }}"
                     class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
                 >
                     <picture>
@@ -207,7 +207,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                 data-testid="home-feature-weather"
             >
                 <a
-                    href="{% url 'public:resorts' %}"
+                    href="{{ forecast_card_url }}"
                     class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
                 >
                     <picture>
@@ -242,7 +242,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                 data-testid="home-feature-trip"
             >
                 <a
-                    href="{% url 'trips:list' %}"
+                    href="{{ trip_card_url }}"
                     class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
                 >
                     <picture>
