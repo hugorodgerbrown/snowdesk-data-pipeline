@@ -16,6 +16,8 @@ Scenario: MS11
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 from pytest_django.live_server_helper import LiveServer
@@ -31,16 +33,21 @@ def test_full_map_on_a_phone_signed_out(live_server: LiveServer, page: Page) -> 
     before = page.evaluate("MAP.getCanvas().clientHeight")
     page.locator("#map-full-toggle").click()
     expect(page.locator("#map-full-toggle")).to_have_attribute("aria-pressed", "true")
-    for hidden in (
+    controls = (
         "#map-utility-cluster",
         "#map-controls-br",
         "#map-legend",
-        "#nav-sign-in",
-    ):
+        "body > footer",
+    )
+    for hidden in (*controls, "#nav-sign-in"):
         expect(page.locator(hidden)).to_be_hidden()
     expect(page.locator("#map-full-locate")).to_be_visible()
     expect(page.locator("#map-full-compass")).to_be_hidden()
-    page.wait_for_function(f"() => MAP.getCanvas().clientHeight > {before}")
+    expect(page.locator("#map-full-credits")).to_have_text(re.compile(r"\S"))
+    page.wait_for_function(
+        f"() => MAP.getCanvas().clientHeight > {before}"
+        " && Math.abs(MAP.getCanvas().getBoundingClientRect().bottom - innerHeight) < 2"
+    )
 
     page.evaluate("MAP.rotateTo(40, { duration: 0 })")
     expect(page.locator("#map-full-compass")).to_be_visible()
@@ -53,8 +60,9 @@ def test_full_map_on_a_phone_signed_out(live_server: LiveServer, page: Page) -> 
     page.wait_for_function("() => window.pwaMapFullMap")
     expect(page.locator("#map-full-toggle")).to_have_attribute("aria-pressed", "true")
     page.locator("#map-full-toggle").click()
-    expect(page.locator("#map-controls-br")).to_be_visible()
-    expect(page.locator("#nav-sign-in")).to_be_visible()
+    for shown in (*controls, "#nav-sign-in"):
+        expect(page.locator(shown)).to_be_visible()
+    expect(page.locator("#map-full-credits")).to_be_hidden()
 
 
 @pytest.mark.django_db(transaction=True)
