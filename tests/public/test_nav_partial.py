@@ -24,6 +24,9 @@ Covers:
   - The temporary 3D wordmark: a reader who can open the map in 3D sees
     the wordmark wearing specs, opening /map/?view=3d; anyone else, signed
     out included, sees the text wordmark. No Labs entry in the account menu.
+  - The logo mark before the wordmark, in every variant, and the installed
+    phone app's logo-only header: the words carry `app-hidden` and an
+    `app-only` sr-only "Snowdesk" keeps the link named there.
 
 That last group is not decoration. ``docs/decisions/
 account-area-navigation-lives-in-the-nav-menu.md`` makes this menu the
@@ -46,9 +49,11 @@ lists regions.)
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
+from django.conf import settings as django_settings
 from django.contrib.auth.models import AnonymousUser, User
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
@@ -1052,6 +1057,64 @@ class TestNav3dWordmark:
             html = _render_nav_for(rf, regular_user)
         assert "Labs" not in html
         assert reverse("public:map_3d") not in html
+
+
+def _wordmark_link(html: str) -> str:
+    """Return the nav's wordmark ``<a>``, from its opening tag to its close.
+
+    Args:
+        html: The rendered nav.
+
+    Returns:
+        The wordmark link's markup.
+
+    """
+    match = re.search(
+        r'<a\s[^>]*>\s*<svg[^>]*data-testid="nav-logo".*?</a>', html, re.S
+    )
+    assert match, "no wordmark link with the logo mark"
+    return match.group(0)
+
+
+@pytest.mark.django_db
+class TestNavLogoMark:
+    """The logo mark stands before the wordmark; the installed phone app drops the words."""
+
+    @pytest.mark.parametrize("map_3d", [True, False])
+    def test_the_logo_comes_before_the_words(
+        self, rf: RequestFactory, map_3d: bool
+    ) -> None:
+        """Text or 3D, the link opens with the mark, then the words."""
+        with override_flag("map_3d", active=map_3d):
+            link = _wordmark_link(_render_nav_for(rf, AnonymousUser()))
+        assert link.index('data-testid="nav-logo"') < link.index(
+            'data-testid="nav-wordmark-words"'
+        )
+
+    def test_the_mark_is_the_favicons_peaks_and_decorative(
+        self, rf: RequestFactory
+    ) -> None:
+        """The mark draws favicon.svg's peaks and is hidden from assistive tech."""
+        link = _wordmark_link(_render_nav_for(rf, AnonymousUser()))
+        favicon = (_static_dir() / "favicon.svg").read_text()
+        peaks = re.search(r'<path d="([^"]+)"', favicon)
+        assert peaks and f'd="{peaks.group(1)}"' in link
+        logo = re.search(r'<svg[^>]*data-testid="nav-logo"[^>]*>', link)
+        assert logo and 'aria-hidden="true"' in logo.group(0)
+
+    def test_the_installed_app_hides_the_words_and_keeps_the_name(
+        self, rf: RequestFactory
+    ) -> None:
+        """The words are `app-hidden`; an `app-only` sr-only span names the link."""
+        link = _wordmark_link(_render_nav_for(rf, AnonymousUser()))
+        words = re.search(r'<span[^>]*data-testid="nav-wordmark-words"[^>]*>', link)
+        assert words and "app-hidden" in words.group(0)
+        assert '<span class="sr-only app-only">Snowdesk</span>' in link
+
+
+def _static_dir() -> Path:
+    """Return the repository's ``static/`` directory."""
+    return Path(django_settings.BASE_DIR) / "static"
 
 
 _SITE = "https://snowdesk.example"

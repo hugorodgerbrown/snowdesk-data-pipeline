@@ -20,18 +20,32 @@ Context:
 {% endcomment %}
 <a
     href="{% if brand_prefix %}{{ brand_href }}{% else %}{% url 'public:map' %}{% if wears_specs %}?view=3d{% endif %}{% endif %}"
-    class="text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 {% if back_url %}text-label{% else %}text-lg{% endif %}"
+    class="inline-flex items-center gap-2 text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 {% if back_url %}text-label{% else %}text-lg{% endif %}"
     {% if brand_prefix %}data-testid="nav-wordmark-prefixed"{% endif %}
 >
-    {% if brand_prefix %}
-        <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk
-    {% elif wears_specs %}
-        {% if back_url %}
-            {% include "includes/_wordmark_3d.html" with class_extra="h-[19px] relative -top-[3px]" %}
+    <svg
+        viewBox="0 0 32 32"
+        class="block shrink-0 {% if back_url %}size-[18px]{% else %}size-[22px]{% endif %}"
+        aria-hidden="true"
+        data-testid="nav-logo"
+    >
+        {# ds-lint-allow: SVG fill — the logo tile's brand green, as in static/favicon.svg; the mark is the same in both themes. #}
+        <rect width="32" height="32" rx="6" fill="#2d4a3e" />
+        {# ds-lint-allow: SVG fill — the logo's snow-white peaks, as in static/favicon.svg. #}
+        <path d="M3.26 24.5 L12.5 8.5 L19.28 20.25 L22.75 14.25 L28.67 24.5 Z" fill="#f2f0ec" />
+    </svg>
+    <span class="app-hidden" data-testid="nav-wordmark-words">
+        {% if brand_prefix %}
+            <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk
+        {% elif wears_specs %}
+            {% if back_url %}
+                {% include "includes/_wordmark_3d.html" with class_extra="h-[19px] relative -top-[3px]" %}
+            {% else %}
+                {% include "includes/_wordmark_3d.html" with class_extra="h-[23px] relative -top-[4px]" %}
+            {% endif %}
         {% else %}
-            {% include "includes/_wordmark_3d.html" with class_extra="h-[23px] relative -top-[4px]" %}
+            Snowdesk
         {% endif %}
-    {% else %}
-        Snowdesk
-    {% endif %}
+    </span>
+    <span class="sr-only app-only">Snowdesk</span>
 </a>
