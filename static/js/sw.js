@@ -4679,10 +4679,15 @@ function _carryIsOldShellPageCopy(url, response, bareStamps) {
 }
 
 /**
- * Per shell page path, the principals a bare copy surviving this update is
- * stamped for: the new cache's own copy, and any bare copy the carry holds
- * (30 Nov 2026). What ``_carryIsOldShellPageCopy`` checks a query copy
- * against.
+ * Per shell page path, the principal the bare copy surviving this update is
+ * stamped for (30 Nov 2026). What ``_carryIsOldShellPageCopy`` checks a
+ * query copy against.
+ *
+ * The new cache's own copy when it holds one; otherwise the old bare copy
+ * the carry will copy. Never both: the plan skips an old entry the new
+ * cache already holds, so an old bare copy beside a new one does not
+ * survive, and counting its principal would drop that principal's query
+ * copy with nothing left to open.
  *
  * @param {Map<string, {url: URL, response: Response}>} chosen
  * @param {Cache} target
@@ -4696,12 +4701,19 @@ async function _carryBareShellStamps(chosen, target) {
     if (!stamps.has(path)) stamps.set(path, new Set());
     stamps.get(path).add(stamp);
   };
+  const held = new Set();
   for (const path of SHELL_PAGES) {
-    add(path, await target.match(new URL(path, self.location.origin).toString()));
+    const response = await target.match(new URL(path, self.location.origin).toString(), {
+      ignoreVary: true,
+    });
+    if (!response) continue;
+    held.add(path);
+    add(path, response);
   }
   for (const entry of chosen.values()) {
-    if (entry.url.search === '' && SHELL_PAGES.includes(entry.url.pathname)) {
-      add(entry.url.pathname, entry.response);
+    const path = entry.url.pathname;
+    if (entry.url.search === '' && SHELL_PAGES.includes(path) && !held.has(path)) {
+      add(path, entry.response);
     }
   }
   return stamps;

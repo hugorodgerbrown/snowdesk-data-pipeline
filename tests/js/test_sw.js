@@ -5266,6 +5266,30 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     expect(result).toMatchObject({ result: 'complete', copied: 2, skipped: 3, failed: 0 });
   });
 
+  it('keeps a query copy when the new cache holds the bare page for another account', async () => {
+    // Codex, PR #1795: the new install's /map/ is signed out, so the old
+    // signed-in /map/ is not carried (the new cache's copy wins). It must
+    // not count as surviving, or the account's /map/?… goes with nothing
+    // left to open.
+    const mapCopy = `${ORIGIN}/map/?r=CH-4115`;
+    const page = (principal) =>
+      stored('<html></html>', {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': principal,
+      });
+    const caches = makeCaches();
+    caches.seed(OLD, mapCopy, page('acct-a'));
+    caches.seed(OLD, `${ORIGIN}/map/`, page('acct-a'));
+    caches.seed(SHELL, `${ORIGIN}/map/`, page('anonymous'));
+    const sw = await offlineSw(caches);
+
+    await sw._carryShellContent();
+
+    const shell = await caches.open(SHELL);
+    expect(await shell.match(mapCopy)).toBeTruthy();
+    expect((await shell.match(`${ORIGIN}/map/`)).headers.get('X-SW-Principal')).toBe('anonymous');
+  });
+
   it("keeps a query copy of the map page when no bare copy is this account's", async () => {
     // Codex, PR #1781: a shared /map/?… link opened signed in, with /map/
     // cached signed out. An offline activation re-warms nothing, so the
