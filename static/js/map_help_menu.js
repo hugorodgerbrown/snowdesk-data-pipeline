@@ -5,11 +5,11 @@
  * #map-help-menu now (public/partials/_map_help_menu.html), so the welcome
  * a first visit offers is always one press away:
  *
- *   What is everything on the map?  → 'snowdesk:map-help-mode-requested',
- *                                    which map_help_mode.js answers.
  *   Where to start                 → 'snowdesk:map-welcome-requested',
  *                                    which map_tour_offer.js answers with
  *                                    "What's the plan?" (SNOW-1573).
+ *   Map tour                       → 'snowdesk:map-help-mode-requested',
+ *                                    which map_help_mode.js answers.
  *   Test 3D on this device         → 'snowdesk:map-3d-test-requested',
  *                                    which map_3d_test.js answers
  *                                    (SNOW-1456; only with the 3D view).

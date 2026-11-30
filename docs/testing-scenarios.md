@@ -318,12 +318,12 @@ again (SNOW-1573; before it the help-mode landing of 18 Nov 2026, and the
 | 3 | Click "Just show me the map", then reload the page | The card closes on the plain map, with no help-mode names; after the reload it does not come back |
 | 4 | Clear `localStorage` and open http://localhost:8000/map/?resort=verbier | The resort opens and the card never shows: a deep link came for that |
 | 5 | Clear `localStorage`, reload, and tap a region before the card shows | The region sheet opens and the card does not show over it this visit; `snowdesk.map.tour-offer` is still unset |
-| 6 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "What is everything on the map?", "Where to start", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14). No "Show me the panels" |
+| 6 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Map tour", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14). No "Show me the panels" |
 | 7 | Click "Where to start" | "What’s the plan?" opens again |
 | 8 | Click "Check the danger" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
 | 9 | Click "Done", then "?", "Where to start", "Find my resort" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
 | 10 | Exit it, then "?", "Where to start", "See an example route" | The example route opens with its walkthrough (Scenario MS7a) |
-| 11 | Click "?", then "What is everything on the map?", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
+| 11 | Click "?", then "Map tour", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
 
 To land again without clearing `localStorage`, load
 `http://localhost:8000/map/?tour-offer=1` — it shows the card whatever was
@@ -418,7 +418,7 @@ SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Walkthrough" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
+| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "Map tour", then "Walkthrough" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
 | 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed with the sheet's own rounded corners (no oval past its sides); the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
 | 4 | Click "Next" | "Search" rings the search control alone. The progress bar's current chapter is Find |
@@ -451,7 +451,7 @@ the "?" only replayed the tour).
 | 9 | Enter help mode and click "Walkthrough" | Help mode ends and the tour opens on step 1 |
 | 10 | At desktop width, enter help mode | No two names overlap; each sits beside its control, above or below it where the side is taken. No name is for a control you cannot see (no "Region", "Pin region" or "Save offline") |
 | 11 | At 1280×800, click the "?" roundel | The Help panel opens beside the "?", bottom-left, its "Help" title below the search pill. Shrink the window's height: the title stays below the pill and the rows scroll inside the panel |
-| 12 | In the installed app on a phone, tap the Help tab, then "What is everything on the map?" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
+| 12 | In the installed app on a phone, tap the Help tab, then "Map tour" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
 
 ### Scenario MS10: Tilt the map into 3D, in Terrain and in Conditions
 
