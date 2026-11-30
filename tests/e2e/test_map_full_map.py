@@ -51,9 +51,7 @@ def test_full_map_on_a_phone_signed_out(live_server: LiveServer, page: Page) -> 
     page.reload()
     expect(page.locator("#map-controls-br")).to_be_hidden()
     page.wait_for_function("() => window.pwaMapFullMap")
-    expect(page.locator("#map-full-toggle")).to_have_attribute(
-        "aria-label", "Show controls"
-    )
+    expect(page.locator("#map-full-toggle")).to_have_attribute("aria-pressed", "true")
     page.locator("#map-full-toggle").click()
     expect(page.locator("#map-controls-br")).to_be_visible()
     expect(page.locator("#nav-sign-in")).to_be_visible()

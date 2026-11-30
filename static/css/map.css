@@ -7575,6 +7575,10 @@ html[data-full-map] .map-full-credits {
     color: inherit;
 }
 
+/* Outside the app tab bar's gate on purpose (tests/public/test_app_tabbar.py
+   holds that gate for what the bar REPLACES): full map is the reader's own
+   choice, not the app's layout, it has an exit in the header, and a press
+   on the toggle brings the footer's Help back with every other control. */
 html[data-full-map] #map-utility-cluster,
 html[data-full-map] #map-saved-rail,
 html[data-full-map] #map-controls-br,

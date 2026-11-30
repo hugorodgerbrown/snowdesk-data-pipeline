@@ -599,7 +599,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon(
         "full_map_exit",
-        "Show controls — arrows in from the corners, full map's way back",
+        "Full map on — arrows in from the corners, the way back",
         20,
     ),
     _icon("help", "Help — a question mark, the phone app's Help tab", 18),
@@ -1801,9 +1801,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "The full map roundels at the head of /map/'s header (SNOW-1597): "
             "three matching 40px card roundels with a 20px glyph. The full "
-            "map toggle is always there — arrows out, 'Full map', while the "
-            "map's controls show; arrows in, 'Show controls', while full map "
-            "hides them, aria-pressed saying which. Full map on, Locate me "
+            "map toggle is always there and always named 'Full map' — arrows "
+            "out while the map's controls show, arrows in while full map "
+            "hides them, aria-pressed alone saying which. Full map on, Locate me "
             "joins it, and the compass too while the map is turned. Driven on "
             "/map/ by static/js/map_full_map.js. Static here."
         ),

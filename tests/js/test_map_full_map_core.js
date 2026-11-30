@@ -3,7 +3,7 @@
  * (static/js/map_full_map_core.js, SNOW-1597).
  *
  * The stored choice ("1" while on, nothing while off), a storage that
- * throws costing nothing, the toggle's name in each state and when the map
+ * throws costing nothing, the next state and when the map
  * counts as turned for the header's compass.
  */
 
@@ -67,17 +67,10 @@ describe('read and write', () => {
   });
 });
 
-describe('next and label', () => {
-  const strings = { enter: 'Full map', exit: 'Show controls' };
-
+describe('next', () => {
   it('flips the state', () => {
     expect(core.next(false)).toBe(true);
     expect(core.next(true)).toBe(false);
-  });
-
-  it('names the toggle by what a press does', () => {
-    expect(core.label(false, strings)).toBe('Full map');
-    expect(core.label(true, strings)).toBe('Show controls');
   });
 });
 

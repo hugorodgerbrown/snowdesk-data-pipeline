@@ -4926,7 +4926,7 @@ def _compass_variant(caption: str, bearing: float) -> dict[str, Any]:
 MAP_HEADER_CONTROLS_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Controls on show — the toggle alone", "context": {}},
     {
-        "caption": "Full map on, north up — Locate me and Show controls",
+        "caption": "Full map on, north up — Locate me and the pressed toggle",
         "context": {"full_map_on": True},
     },
     {

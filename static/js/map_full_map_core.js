@@ -74,17 +74,6 @@
   }
 
   /**
-   * The toggle's accessible name in a state.
-   *
-   * @param {boolean} on Whether full map is on.
-   * @param {{enter: string, exit: string}} strings The two names.
-   * @returns {string} "Show controls" while on, "Full map" while off.
-   */
-  function label(on, strings) {
-    return on ? strings.exit : strings.enter;
-  }
-
-  /**
    * Whether the map is turned away from north, past the dead band.
    *
    * @param {number} bearing The map's bearing in degrees, any range.
@@ -103,7 +92,6 @@
     read: read,
     write: write,
     next: next,
-    label: label,
     isRotated: isRotated,
   });
 })();

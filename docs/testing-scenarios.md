@@ -425,8 +425,8 @@ SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 | 5 | Click "Next" | "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
 | 6 | Click "Next" | "Zoom and north" rings the zoom number and the compass, stacked together. The current chapter is Move |
 | 7 | Click "Next" three times | "Locate me", "Layers" and "3D" ring the right-hand stack from the top down; "3D" says that when it is greyed out a tap says why |
-| 7b | Click "Next" | SNOW-1597: "Full map" rings the full map roundel in the header |
-| 7a | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
+| 7a | Click "Next" | SNOW-1597: "Full map" rings the full map roundel in the header |
+| 7b | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
 | 8 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
 | 9 | At desktop width, repeat steps 1–3 | Step 2 rings the region's sheet docked on the left under the search pill, or the search pill itself when no sheet opens |
 | 10 | In a window 600px high or less (a laptop with the browser shrunk, or a phone on its side), run the tour to "Saved" | The Saved column is folded behind its star, and the step unfolds the star's row of five and rings it. "Next" or "Back" folds the row again |
@@ -511,11 +511,11 @@ device. Three matching roundels, 40px with a 20px glyph.
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | On a phone-sized window, signed out, open http://localhost:8000/map/ | At the right of the header, before the connection symbol, one roundel with two arrows pointing out, named "Full map". The map's own controls are all there |
-| 2 | Tap it | Search, the Saved rail, both roundel stacks, the date row and the footer go; the map fills the screen below the header. The header shows Locate me and the roundel, now arrows in and named "Show controls". "Sign in" is hidden so the row fits. The map data credits sit small in the bottom-right corner |
+| 2 | Tap it | Search, the Saved rail, both roundel stacks, the date row and the footer go; the map fills the screen below the header. The header shows Locate me and the roundel, now arrows in; it is still named "Full map" and reads as pressed. "Sign in" is hidden so the row fits. The map data credits sit small in the bottom-right corner |
 | 3 | Tap Locate me in the header | The map centres on you, as the map's own Locate me does |
 | 4 | Turn the map with two fingers | A compass joins the header, left of Locate me, its needle pointing north; tap it and the map turns back to north and the compass goes |
 | 5 | Reload the page | It opens in full map, with no flash of the controls |
-| 6 | Tap "Show controls" | Every control comes back, with "Sign in" and the footer |
+| 6 | Tap the full map roundel again | Every control comes back, with "Sign in" and the footer |
 | 7 | Signed in, at desktop width, repeat step 2 | The avatar menu and the connection symbol stay in the header; "Sign in" is not shown because you are signed in |
 | 8 | In the installed app on a phone, repeat step 2 | The tab bar goes too, and the map runs to the bottom of the screen |
 

@@ -4827,9 +4827,9 @@ def test_the_header_carries_the_full_map_roundels(signed_in: bool) -> None:
     """SNOW-1597: compass, Locate me and the toggle, in #nav-controls.
 
     Signed in or out, all three are in the header's controls ahead of the
-    network menu, the toggle rendered off ("Full map", not pressed), with
-    both glyphs for CSS to choose between and the strings the script names
-    it from. The map draws the corner credits full map shows.
+    network menu, the toggle rendered off (not pressed) and named "Full map"
+    for good, with both glyphs for CSS to choose between. The map draws the
+    corner credits full map shows.
     """
     client = Client()
     if signed_in:
@@ -4844,11 +4844,10 @@ def test_the_header_carries_the_full_map_roundels(signed_in: bool) -> None:
 
     toggle = _button_open_tag(content, "map-full-toggle")
     assert 'aria-pressed="false"' in toggle
-    assert 'aria-label="Full map"' in toggle
+    assert re.search(r"aria-label=['\"]Full map['\"]", toggle)
     assert "map-full-glyph--enter" in content
     assert "map-full-glyph--exit" in content
-    assert 'id="map-full-map-strings-template"' in content
-    assert re.search(r'data-string="exit">\s*Show controls', content)
+    assert "Show controls" not in content
     assert "map-full-credits" in _one(
         r'(<p[^>]*id="map-full-credits"[^>]*>)', content, "the corner credits"
     )

@@ -509,7 +509,7 @@ interface Window {
   pwaMapCompass?: {
     attach: (map: any, button: HTMLElement) => () => void;
   };
-  /** static/js/map_full_map_core.js — full map's rules: KEY, ATTRIBUTE, read(storage), write(storage, on), next(on), label(on, strings), isRotated(bearing) (SNOW-1597). */
+  /** static/js/map_full_map_core.js — full map's rules: KEY, ATTRIBUTE, read(storage), write(storage, on), next(on), isRotated(bearing) (SNOW-1597). */
   pwaMapFullMapCore?: {
     KEY: string;
     ATTRIBUTE: string;
@@ -517,7 +517,6 @@ interface Window {
     read: (storage: Storage | null) => boolean;
     write: (storage: Storage | null, on: boolean) => boolean;
     next: (on: boolean) => boolean;
-    label: (on: boolean, strings: { enter: string; exit: string }) => string;
     isRotated: (bearing: number) => boolean;
   };
   /** static/js/map_full_map.js — full map on /map/: isOn() and set(on) (SNOW-1597). */
