@@ -135,14 +135,15 @@ class TestPrivacyGpxExplorer:
         """The file is discarded; a route opened in Snowdesk waits in the session.
 
         The 29 November 2026 page audit (N22): "Open this route in Snowdesk"
-        holds the parsed route in the session for up to an hour
-        (``apps/routes/services/pending_uploads.py``), so §2h no longer says
-        nothing is stored.
+        holds the parsed route in the session, savable for an hour but kept
+        until the session expires (``apps/routes/services/pending_uploads.py``),
+        so §2h no longer says nothing is stored.
         """
         html = client.get(reverse("public:privacy")).content.decode()
 
         assert "analysed when you upload it and then discarded" in html
-        assert "held with your session for up to an hour" in html
+        assert "held with your session so you can save it within the hour" in html
+        assert "stays in that session record until the session expires" in html
         assert "Nothing from it is stored" not in html
 
 
