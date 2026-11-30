@@ -82,6 +82,13 @@ class TestFeedbackGet:
         ).content.decode()
         assert 'name="from" value="/help/"' in html
 
+    def test_service_worker_referer_is_ignored(self, client: Client) -> None:
+        """A Referer of /sw.js (set by the worker) is not where the reader was."""
+        html = client.get(
+            FEEDBACK, HTTP_REFERER="http://testserver/sw.js"
+        ).content.decode()
+        assert "sw.js" not in html
+
     def test_never_says_beta(self, client: Client) -> None:
         """Beta is an internal word (Hugo, 15 Nov 2026)."""
         assert "beta" not in client.get(FEEDBACK).content.decode().lower()
@@ -230,6 +237,22 @@ class TestSafeFromPath:
         """Back never leads back to the form."""
         request = rf.get("/")
         assert views.safe_from_path(request, f"{THANKS}?from=/x/") == ""
+
+    @pytest.mark.parametrize(
+        "candidate",
+        [
+            "http://testserver/sw.js",
+            "/sw-kill.js",
+            "/manifest.webmanifest",
+            "/static/css/output.css",
+            "/api/regions.geojson?country=CH",
+            "/partials/region-sheet/CH-4115/",
+        ],
+    )
+    def test_drops_what_is_not_a_page(self, rf: RequestFactory, candidate: str) -> None:
+        """The service worker's Referer and other non-pages give empty."""
+        request = rf.get("/")
+        assert views.safe_from_path(request, candidate) == ""
 
     def test_drops_blank(self, rf: RequestFactory) -> None:
         """None and empty strings give empty."""
