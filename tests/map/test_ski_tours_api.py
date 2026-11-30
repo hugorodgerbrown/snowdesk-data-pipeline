@@ -3,7 +3,7 @@ tests/map/test_ski_tours_api.py — /api/ski-tours.geojson (SNOW-1278).
 
 The tours whose box touches the rectangle, each with what its list row
 says, and a point per summit inside it; the bbox rules ski-network's
-endpoint has; and the cap.
+endpoint has; the cap; and the Vary header that keeps it shareable.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from django.urls import reverse
 
 from apps.map import api
 from apps.routes.models import SkiTour
-from tests.factories import SkiTourFactory
+from tests.factories import SkiTourFactory, UserFactory
 from track.render import TRACK_RENDER_VERSION
 
 pytestmark = pytest.mark.django_db
@@ -69,6 +69,17 @@ def test_the_tours_and_their_summits_in_the_box_are_served(client: Client) -> No
     assert summit["id"] == "summit:piz-buin-3312"
     assert summit["properties"]["kind"] == "summit"
     assert (summit["properties"]["up"], summit["properties"]["down"]) == (1, 0)
+
+
+def test_the_answer_varies_on_language_not_the_cookie(client: Client) -> None:
+    """A signed-in visitor gets a shareable answer (SNOW-1365)."""
+    client.force_login(UserFactory.create())
+    SkiTourFactory.create()
+    response = _get(client)
+    assert response.status_code == 200
+    vary = {v.strip().lower() for v in response["Vary"].split(",")}
+    assert {"accept-encoding", "accept-language"} <= vary
+    assert "cookie" not in vary
 
 
 @pytest.mark.parametrize(
