@@ -44,6 +44,18 @@ FEEDBACK_HOURLY_RATE: str = "20/h"
 # The longest ``from`` path kept; the column is this wide.
 _PAGE_MAX: int = 500
 
+# Paths that are never a page a reader was on. A request the service worker
+# re-issues carries ``/sw.js`` as its Referer, so without this the
+# thank-you page's "Back to where you were" opened the worker's source.
+_NOT_A_PAGE: tuple[str, ...] = (
+    "/sw.js",
+    "/sw-kill.js",
+    "/manifest.webmanifest",
+    "/static/",
+    "/api/",
+    "/partials/",
+)
+
 
 def safe_from_path(request: HttpRequest, candidate: str | None) -> str:
     """Return ``candidate`` when it is a same-site path, else blank.
@@ -51,7 +63,9 @@ def safe_from_path(request: HttpRequest, candidate: str | None) -> str:
     A full URL on this host is reduced to its path and query; anything on
     another host, any scheme-relative ``//host`` and anything that does not
     start with ``/`` is dropped. The feedback pages themselves are dropped
-    too, so "back" never leads back to the form.
+    too, so "back" never leads back to the form, and so is anything that is
+    not a page (``_NOT_A_PAGE``: the service worker, static files, the API
+    and HTMX partials).
 
     Args:
         request: The current request, for the allowed host.
@@ -74,6 +88,8 @@ def safe_from_path(request: HttpRequest, candidate: str | None) -> str:
     if not path.startswith("/") or path.startswith("//"):
         return ""
     if path.startswith(reverse("feedback:feedback")):
+        return ""
+    if path.startswith(_NOT_A_PAGE):
         return ""
     full = f"{path}?{parts.query}" if parts.query else path
     return full[:_PAGE_MAX]
