@@ -4657,14 +4657,54 @@ function _carryIsShellAsset(url) {
  * are gone after an update, so carrying it kept a page that opens blank —
  * served in preference to the current one, because an exact match wins.
  * One saved before 5 Nov survived every update to 30 Nov and made the
- * "The app opens" row read No. The bare copy is still carried, so a device
- * whose re-warm failed keeps a page to open.
+ * "The app opens" row read No.
+ *
+ * Only when a bare copy stamped for the SAME principal survives the update
+ * — in the new cache, or carried from an old one. Otherwise the query copy
+ * may be the account's last page to open (a shared ``/map/?…`` link opened
+ * signed in, with ``/map/`` cached signed out), and an offline activation
+ * re-warms nothing, so it is carried as before.
  *
  * @param {URL} url
+ * @param {Response} response The query copy.
+ * @param {Map<string, Set<string>>} bareStamps Per shell page path, the
+ *   principals a surviving bare copy is stamped for.
  * @returns {boolean}
  */
-function _carryIsOldShellPageCopy(url) {
-  return url.search !== '' && SHELL_PAGES.includes(url.pathname);
+function _carryIsOldShellPageCopy(url, response, bareStamps) {
+  if (url.search === '' || !SHELL_PAGES.includes(url.pathname)) return false;
+  const stamp = response.headers.get(PRINCIPAL_HEADER);
+  const bare = bareStamps.get(url.pathname);
+  return !!(stamp && stamp !== PRINCIPAL_UNKNOWN && bare && bare.has(stamp));
+}
+
+/**
+ * Per shell page path, the principals a bare copy surviving this update is
+ * stamped for: the new cache's own copy, and any bare copy the carry holds
+ * (30 Nov 2026). What ``_carryIsOldShellPageCopy`` checks a query copy
+ * against.
+ *
+ * @param {Map<string, {url: URL, response: Response}>} chosen
+ * @param {Cache} target
+ * @returns {Promise<Map<string, Set<string>>>}
+ */
+async function _carryBareShellStamps(chosen, target) {
+  const stamps = new Map();
+  const add = (path, response) => {
+    const stamp = response && response.headers.get(PRINCIPAL_HEADER);
+    if (!stamp || stamp === PRINCIPAL_UNKNOWN) return;
+    if (!stamps.has(path)) stamps.set(path, new Set());
+    stamps.get(path).add(stamp);
+  };
+  for (const path of SHELL_PAGES) {
+    add(path, await target.match(new URL(path, self.location.origin).toString()));
+  }
+  for (const entry of chosen.values()) {
+    if (entry.url.search === '' && SHELL_PAGES.includes(entry.url.pathname)) {
+      add(entry.url.pathname, entry.response);
+    }
+  }
+  return stamps;
 }
 
 /**
@@ -4674,7 +4714,8 @@ function _carryIsOldShellPageCopy(url) {
  * Three passes. **Gather**: every same-origin entry of every old
  * ``snowdesk-shell-*`` cache, keeping for each url the copy with the
  * newest ``Date`` (a tie keeps the first seen). **Plan**: drop every old
- * query copy of a shell page, and every url the new cache already holds — what the new install wrote always wins —
+ * query copy of a shell page a bare copy replaces, and every url the new
+ * cache already holds — what the new install wrote always wins —
  * and collect the scripts and stylesheets each remaining HTML page names
  * (``_shellSubresources``), and the images each page, sheet fragment or
  * weather sheet draws (``_pageImages``). **Copy**: ``put`` each entry into
@@ -4744,9 +4785,10 @@ async function _carryShellContentRun(tally, state) {
   const target = await caches.open(CACHE_VERSION);
   const pending = [];
   const referenced = new Set();
+  const bareStamps = await _carryBareShellStamps(chosen, target);
   for (const entry of chosen.values()) {
     if (state.stopped) return;
-    if (_carryIsOldShellPageCopy(entry.url)) {
+    if (_carryIsOldShellPageCopy(entry.url, entry.response, bareStamps)) {
       tally.skipped += 1;
       continue;
     }

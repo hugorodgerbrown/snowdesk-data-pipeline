@@ -5250,6 +5250,8 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     caches.seed(OLD, bareMap, html('/static/js/map.abc123.js'));
     caches.seed(OLD, STALE_JS, stored('old js', { 'Content-Type': 'text/javascript' }));
     caches.seed(OLD, PAGE_JS, stored('js', { 'Content-Type': 'text/javascript' }));
+    // The new install's own /offline/, stamped for the same account.
+    caches.seed(SHELL, `${ORIGIN}/offline/`, html('/static/js/map.abc123.js'));
     const sw = await offlineSw(caches);
 
     const result = await sw._carryShellContent();
@@ -5262,6 +5264,40 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     expect(await shell.match(bareMap)).toBeTruthy();
     expect(await shell.match(PAGE_JS)).toBeTruthy();
     expect(result).toMatchObject({ result: 'complete', copied: 2, skipped: 3, failed: 0 });
+  });
+
+  it("keeps a query copy of the map page when no bare copy is this account's", async () => {
+    // Codex, PR #1781: a shared /map/?… link opened signed in, with /map/
+    // cached signed out. An offline activation re-warms nothing, so the
+    // query copy is the account's last page to open, and it carries with
+    // the scripts it names.
+    const mapCopy = `${ORIGIN}/map/?r=CH-4115`;
+    const caches = makeCaches();
+    caches.seed(
+      OLD,
+      mapCopy,
+      stored(`<html><script src="${STALE_JS}"></script></html>`, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': 'acct-a',
+      }),
+    );
+    caches.seed(
+      OLD,
+      `${ORIGIN}/map/`,
+      stored('<html></html>', {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': 'anonymous',
+      }),
+    );
+    caches.seed(OLD, STALE_JS, stored('old js', { 'Content-Type': 'text/javascript' }));
+    const sw = await offlineSw(caches);
+
+    const result = await sw._carryShellContent();
+
+    const shell = await caches.open(SHELL);
+    expect(await shell.match(mapCopy)).toBeTruthy();
+    expect(await shell.match(STALE_JS)).toBeTruthy();
+    expect(result).toMatchObject({ result: 'complete', copied: 3, failed: 0 });
   });
 
   it('never overwrites an entry the new install already wrote', async () => {
