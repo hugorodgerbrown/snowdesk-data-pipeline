@@ -2689,6 +2689,37 @@ TRIP_RECAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Shared trip band --------------------------------------------------------------
+# SNOW-1596: the organiser's band above the trip page, a row per live link.
+# No "neither live" variant: the band renders hidden then, so it would show
+# an empty panel.
+TRIP_SHARE_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "The trip's link is live",
+        "context": {
+            "trip": _page_trip(),
+            "trip_share_live": True,
+            "track_share_live": False,
+        },
+    },
+    {
+        "caption": "The trip's and the track's links are both live",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_share_live": True,
+            "track_share_live": True,
+        },
+    },
+    {
+        "caption": "The track's link alone is live",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_share_live": False,
+            "track_share_live": True,
+        },
+    },
+)
+
 # Since strip -----------------------------------------------------------------
 # SNOW-1328: what moved in a region's bulletin since the day before.
 SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
