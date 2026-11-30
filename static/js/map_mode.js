@@ -40,14 +40,13 @@
  *     both reproduce it. A date write keeps it (map_shared.js
  *     writeUrlDateParam).
  *   - THE PAGE. <html data-map-mode> is what map.css reads — the hidden
- *     stepper and timeline, the dimmed ticks, the place sheet's dated
- *     parts — and snowdesk:map-mode-changed is what map.js, the legend and
- *     the place sheet hear.
+ *     stepper and timeline, the dimmed ticks — and
+ *     snowdesk:map-mode-changed is what map.js and the legend hear. The
+ *     switch is the map, not the data (Hugo, 30 Nov 2026): no sheet
+ *     changes with it.
  *   - CONDITIONS ON TODAY (SNOW-1422). `toConditionsToday()` switches
  *     Conditions on and moves the map to today, not the day the reader
- *     left. It is what map.js calls before it selects a region chosen with
- *     Conditions off (a search pick, a sheet's region row, a hash), and
- *     what the place sheet's Today row calls.
+ *     left. The calendar's Today calls it.
  *
  * The Today panel's sun is a panel, not a map surface, and stays in both.
  *

@@ -27,10 +27,9 @@ body lands:
     selection, the day's level off the map, the map's day), so a tap paints the peek
     at once instead of waiting on the network.
 
-The sheet does not open in Terrain (SNOW-1422): a region chosen there
-moves the map to Conditions on today first (map.js), so nothing here is
-marked for one mode. The "Select a date…" panel SNOW-1394 put under the
-breadcrumb went with that.
+The sheet is the same with Conditions on or off (Hugo, 30 Nov 2026: the
+switch is the map, not the data), so nothing here is marked for one mode.
+SNOW-1422 kept it closed with Conditions off; that went too.
 
 The slots the script fills carry ``data-region-sheet-slot``. The tile is
 the "–" of ``no_rating`` until there is a level, in both copies, so the

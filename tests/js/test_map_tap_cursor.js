@@ -303,6 +303,19 @@ beforeEach(async () => {
 });
 
 describe('gets the pointer', () => {
+  // The Conditions switch is the map, not the data (30 Nov 2026): a region
+  // is tapped with Conditions off too.
+  it('over a region with Conditions off', () => {
+    window.pwaMapMode = { isTerrain: () => true, toConditionsToday: () => {} };
+    try {
+      hitFeatures = [regionHit];
+      hover();
+      expect(cursor()).toBe('pointer');
+    } finally {
+      delete window.pwaMapMode;
+    }
+  });
+
   it.each([
     ['a region, zoom 10 and out', () => [regionHit]],
     ['a resort pin', () => [RESORT, regionHit]],
@@ -362,17 +375,6 @@ describe('stays the normal hand', () => {
     hitFeatures = [regionHit];
     hover();
     expect(cursor()).toBe('');
-  });
-
-  it('over a region in Terrain', () => {
-    window.pwaMapMode = { isTerrain: () => true, toConditionsToday: () => {} };
-    try {
-      hitFeatures = [regionHit];
-      hover();
-      expect(cursor()).toBe('');
-    } finally {
-      delete window.pwaMapMode;
-    }
   });
 
   it('over a route still waiting to sync', () => {
