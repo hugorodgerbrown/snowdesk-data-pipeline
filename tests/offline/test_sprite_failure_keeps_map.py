@@ -21,7 +21,7 @@ Scenario: none — a resilience check on the map's own load, not a journey.
 from __future__ import annotations
 
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import Route, TimeoutError as PlaywrightTimeoutError
 
 from tests.offline.conftest import OfflineMapPage
 
@@ -45,17 +45,35 @@ def test_a_sprite_that_will_not_load_keeps_the_map_and_says_so(
     surface.choose_basemap("swisstopo_winter")
 
     dead_sprite = surface.live_server_url + "/static/snow-1531-missing/sprite"
-    page.evaluate(
+    # The style is read from the cache when the cache holds it, because a
+    # fetch() would be a cache hit, and a hit has the worker refetch the
+    # style in the background and write the live copy back
+    # (`_revalidateBasemap`). A miss is safe: the worker writes before it
+    # answers, so nothing is left in flight.
+    style = page.evaluate(
         """async ([styleUrl, sprite]) => {
-            const style = await (await fetch(styleUrl)).json();
-            style.sprite = sprite;
             const cache = await caches.open('snowdesk-basemap-v1');
+            const held = await cache.match(styleUrl);
+            const style = await (held || (await fetch(styleUrl))).json();
+            style.sprite = sprite;
             await cache.put(styleUrl, new Response(JSON.stringify(style), {
                 headers: { 'content-type': 'application/json' },
             }));
+            return style;
         }""",
         [_WINTER_STYLE, dead_sprite],
     )
+
+    # And every later fetch of the style answers with the same poisoned
+    # copy. The reload's own requests for the style are cache hits, and the
+    # first one's background refetch could otherwise put the live style
+    # back before the map read it: red in CI on 30 Nov 2026, the reload
+    # drawing swisstopo's live v1.26.0 sprite with no toast.
+    def _serve_poisoned_style(route: Route) -> None:
+        """Answer a fetch of the style with the dead-sprite copy."""
+        route.fulfill(json=style, headers={"access-control-allow-origin": "*"})
+
+    page.context.route(_WINTER_STYLE, _serve_poisoned_style)
 
     mark = surface.network.mark()
     page.reload()
@@ -63,8 +81,8 @@ def test_a_sprite_that_will_not_load_keeps_the_map_and_says_so(
     try:
         page.wait_for_selector("#map-sprite-toast:not(.hidden)", timeout=30_000)
     except PlaywrightTimeoutError:
-        # Red three times on 30 Nov 2026 in CI and never locally, with
-        # nothing to say why: name what the map was doing instead.
+        # Name what the map was doing: the style's sprite says whether the
+        # reload drew the poisoned style at all.
         state = page.evaluate(
             """() => {
                 const map = window.snowdeskMap;
