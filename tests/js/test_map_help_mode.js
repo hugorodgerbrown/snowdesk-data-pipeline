@@ -195,7 +195,7 @@ describe('the "?" roundel', () => {
     expect($('map-help-mode').hidden).toBe(true);
   });
 
-  it('says when it has ended, once, for the first visit that landed on it', async () => {
+  it('says when it has ended, once', async () => {
     await setUp();
     const ended = vi.fn();
     document.addEventListener('snowdesk:map-help-mode-ended', ended);

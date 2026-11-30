@@ -846,9 +846,9 @@ seconds and end in a button, not fifteen seconds and end in silence.
 The field-report flow no longer asks for a fix: a report is placed by
 hand (section 3.3).
 
-**A first visit lands on:** a clean map, with "What's the plan?" shown once
-it settles (`#map-tour-offer`, recorded under `snowdesk.map.tour-offer`,
-SNOW-1573), SLF (CH) bulletins, Micro (EAWS L4)
+**A first visit lands on:** a clean map, with nothing over it ("What's the
+plan?", `#map-tour-offer`, SNOW-1573, opens only from "?" → "Where to start"
+since 30 Nov 2026), SLF (CH) bulletins, Micro (EAWS L4)
 boundaries, the OpenFreeMap basemap, and bulletin fill at 50%.
 
 Four of those five are **configured, not hardcoded** (SNOW-872 for the

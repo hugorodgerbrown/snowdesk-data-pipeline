@@ -12,8 +12,8 @@
  *     auto-starts once — unless #map-help-overlay carries
  *     data-map-help-no-autostart, an opt-out the embedding page sets when
  *     it has its own, better way to offer the tour. map.html sets it: there
- *     #map-tour-offer (static/js/map_tour_offer.js, SNOW-1117) asks once the
- *     map has settled, and its "Start the tour" opens the tour.
+ *     the tour opens from the "?" menu's "Map tour" and help mode's
+ *     "Walkthrough" instead.
  *   - Steps whose target selector resolves to nothing in the DOM (the
  *     flag-gated #favourite-add-btn / #report-btn controls) are skipped
  *     automatically when the active step list is built.

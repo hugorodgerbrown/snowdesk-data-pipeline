@@ -41,9 +41,9 @@ Optional context:
   show_tour_offer     — bool (default False): when True, renders the
                         "?" menu, the walkthroughs and the hidden
                         #map-tour-offer card, "What's the plan?", which
-                        static/js/map_tour_offer.js shows a first visit
-                        once per device, after the map settles, and the
-                        menu's "Where to start" reopens (SNOW-1573).
+                        the menu's "Where to start" opens
+                        (static/js/map_tour_offer.js, SNOW-1573). It no
+                        longer opens by itself (30 Nov 2026).
   terrain_filter_eligible — bool: also renders the hidden
                         #map-slopes-notice card (SNOW-1378), which
                         static/js/map_slopes_notice.js shows once per device
@@ -54,9 +54,9 @@ Optional context:
                         static/js/map_help.js's first-load auto-start is
                         skipped — the tour then only opens on request:
                         help mode's "Walkthrough", from the "?" menu. map.html
-                        passes False: a first visit is asked what it came
-                        to do, after the map has settled, rather than the
-                        tour starting itself over a map not yet seen.
+                        passes False: a first visit lands on the plain
+                        map, with the tour and "What's the plan?" one
+                        press away under "?".
 {% endcomment %}
 {# SNOW-188: Hidden SVG sprite for country flags shown in the search   #}
 {# result badge. Extracted to a shared include (SNOW-162) so the      #}
@@ -2166,15 +2166,15 @@ Optional context:
         </div>
     </div>
     {% if show_tour_offer %}
-        {# "What's the plan?" (SNOW-1573): the card a first visit opens on,  #}
-        {# and the "?" menu's "Where to start". Each row hands off to a      #}
+        {# "What's the plan?" (SNOW-1573): the card the "?" menu's "Where to #}
+        {# start" opens; never by itself since 30 Nov 2026. Each row hands off to a #}
         {# guide that already exists: the danger row turns help mode on and  #}
         {# opens the first popular resort's region (resort_guide_popular),  #}
         {# the resort row starts the "Find a resort" walkthrough, and the    #}
         {# tour row is the example route's walkthrough while one is set      #}
         {# (example_route_url). "Just show me the map" closes it.            #}
-        {# static/js/map_tour_offer.js runs it; why it replaced the help-    #}
-        {# mode landing: docs/decisions/a-first-visit-asks-whats-the-plan.md. #}
+        {# static/js/map_tour_offer.js runs it; its history:                 #}
+        {# docs/decisions/a-first-visit-asks-whats-the-plan.md.              #}
         {# Rendered HIDDEN; role="region" rather than dialog: it is not      #}
         {# modal and the map stays usable around it. The ids are SNOW-1117's, #}
         {# kept so nothing that reads them moves.                            #}

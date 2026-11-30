@@ -104,13 +104,10 @@ session.create()
 print(settings.SESSION_COOKIE_NAME, session.session_key)
 """
 
-# Before any page script runs: the map tour and its offer marked as seen, so
-# neither covers the map.
+# Before any page script runs: the map tour marked as seen, so it does not
+# cover the map.
 DISMISS_INTRO = (
-    "try {"
-    " localStorage.setItem('snowdesk.map.tour-offer', 'dismissed');"
-    " localStorage.setItem('snowdesk.map.help', 'seen');"
-    " } catch (e) {}"
+    "try { localStorage.setItem('snowdesk.map.help', 'seen'); } catch (e) {}"
 )
 
 # The page is ready once the map has loaded and the fly-past driver is there.
