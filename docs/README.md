@@ -19,6 +19,8 @@ Read these when working in the relevant area:
 
 | Area | Doc |
 |------|-----|
+| Domain world view: concepts, relations, axioms, banned and ambiguous words (tour, band, area, pin, bulletin); read whole first | [`docs/ontology.yaml`](ontology.yaml) |
+| Why the ontology exists and the naming it settled (slope step, Top not Summit, saved place, no bare tour) | [`docs/decisions/the-ontology-grounds-every-agent.md`](decisions/the-ontology-grounds-every-agent.md) |
 | Domain term → code symbol map | [`docs/glossary.md`](glossary.md) |
 | Accepted architectural decisions | [`docs/decisions/`](decisions/) |
 | Coding standards (repo layout, style, model/service/view/test conventions) | [`docs/coding-standards.md`](coding-standards.md) |

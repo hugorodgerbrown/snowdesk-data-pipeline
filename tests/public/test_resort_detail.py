@@ -495,7 +495,7 @@ def _role_link(resort: Resort, role: str, **location_fields: Any) -> Any:
 @pytest.mark.django_db
 @freeze_time(MIDDAY)
 class TestResortForecastPoints:
-    """SNOW-1157: Base / Mid / Summit, from the roles, the pin standing in for Base.
+    """SNOW-1157: Base / Mid / Top, from the roles, the pin standing in for Base.
 
     Each test gives one point today's row: with none anywhere the card gives
     way to one line (SNOW-1205).
@@ -518,7 +518,7 @@ class TestResortForecastPoints:
         text = re.sub(r"\s+", " ", chips)
         assert "Base 1,494" in text
         assert "Mid 2,200" in text
-        assert "Summit 3,330" in text
+        assert "Top 3,330" in text
 
     def test_the_chips_are_a_labelled_group_of_radios_with_base_checked(
         self,
@@ -568,7 +568,7 @@ class TestResortForecastPoints:
         assert resort.location.get_absolute_url() not in content
 
     def test_the_primary_link_leads_within_a_role(self) -> None:
-        """Two TOP links: the primary one is the Summit point."""
+        """Two TOP links: the primary one is the Top point."""
         resort = ResortFactory.create()
         _role_link(resort, "TOP", name="Aaa peak")
         primary = LocationFactory.create(name="Zzz peak")

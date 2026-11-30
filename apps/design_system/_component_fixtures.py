@@ -5817,11 +5817,11 @@ def _build_resort_forecast_variants() -> tuple[dict[str, Any], ...]:
     autumn = datetime.date(2026, 10, 20)
 
     def points(week: _ForecastWeek, anchor: datetime.date) -> list[dict[str, Any]]:
-        """Return Base / Mid / Summit, each colder than the one below."""
+        """Return Base / Mid / Top, each colder than the one below."""
         return [
             _forecast_point("base", "Base", 1494, week, anchor=anchor),
             _forecast_point("mid", "Mid", 2200, week, anchor=anchor, shift=-3.0),
-            _forecast_point("top", "Summit", 3330, week, anchor=anchor, shift=-8.0),
+            _forecast_point("top", "Top", 3330, week, anchor=anchor, shift=-8.0),
         ]
 
     sparse_week: _ForecastWeek = (
@@ -5877,13 +5877,13 @@ def _build_resort_forecast_variants() -> tuple[dict[str, Any], ...]:
         {
             "caption": (
                 "Missing data — a three-day window with dropped values, and a "
-                "Summit with no row today"
+                "Top with no row today"
             ),
             "solo": True,
             "context": {
                 "forecast_points": [
                     _forecast_point("base", "Base", 1494, sparse_week, anchor=winter),
-                    _forecast_point("top", "Summit", 3330, None, anchor=winter),
+                    _forecast_point("top", "Top", 3330, None, anchor=winter),
                 ],
                 "target_date": winter,
                 "is_today": True,
