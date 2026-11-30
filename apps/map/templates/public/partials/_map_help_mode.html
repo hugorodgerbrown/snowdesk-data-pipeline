@@ -115,6 +115,16 @@ What the JS reads:
 <ul id="map-help-controls" hidden>
     {# The header's controls come first: names are placed in this order,  #}
     {# and on a phone the header row is the only room theirs have.        #}
+    {# SNOW-1597: full map. Its header neighbours, the compass and Locate   #}
+    {# me drawn only while it is on, share the map's own controls' cards.  #}
+    <li
+        data-control="#map-full-toggle"
+        data-label='{% trans "Full map" %}'
+        data-topic="help-topic-map"
+        data-open='{% trans "Full map" %}'
+    >
+        {% trans "Hide every control and give the whole screen to the map. Tap it again to bring them back." %}
+    </li>
     <li
         data-control="#network-indicator-toggle"
         data-label='{% trans "Connection" %}'
@@ -198,6 +208,7 @@ What the JS reads:
     </li>
     <li
         data-control="#locate-toggle"
+        data-also="#map-full-locate"
         data-label='{% trans "Locate me" %}'
         data-topic="help-topic-map"
         data-open='{% trans "Locate me" %}'
@@ -288,6 +299,7 @@ What the JS reads:
     </li>
     <li
         data-control="#map-compass"
+        data-also="#map-full-compass"
         data-label='{% trans "North" %}'
         data-topic="help-topic-map"
         data-open='{% trans "Point north" %}'
