@@ -487,16 +487,22 @@ class TestHelpMenuPanelsDemo:
         assert 'id="map-explainer-link"' not in content
         assert "Show me around again" not in self._menu(content)
 
-    def test_where_to_start_follows_help_mode(self) -> None:
-        """SNOW-1573: "Where to start" reopens the first-visit card, second.
+    def test_where_to_start_comes_first(self) -> None:
+        """The "Where to start" row reopens the first-visit card, first.
 
-        The card always has Find my resort, so the row is never left out.
+        SNOW-1573 put it second, after help mode; on 30 Nov 2026 Hugo moved
+        it to the top and renamed help mode's row "Map tour". The card
+        always has Find my resort, so the row is never left out.
         """
         menu = self._menu(_map())
         assert "Where to start" in menu
+        assert "Map tour" in menu
         assert "Show me the panels" not in menu
+        assert menu.index('data-help-menu="welcome"') < menu.index(
+            'data-help-menu="help-mode"'
+        )
         assert menu.index('data-help-menu="help-mode"') < menu.index(
-            'data-help-menu="welcome"'
+            'data-help-menu="pages"'
         )
 
 
