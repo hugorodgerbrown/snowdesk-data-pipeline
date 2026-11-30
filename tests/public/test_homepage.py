@@ -193,10 +193,11 @@ class TestHomepage3dBranding:
     def test_the_card_renders_between_the_daily_read_and_the_features(
         self, client: Client
     ) -> None:
-        """With map_3d alone, signed in: the card, in place, with its copy and CTA.
+        """With map_3d alone, signed in: the card, in place, with its heading and CTA.
 
         Today's conditions lead: the daily read sits above the 3D card (Hugo,
-        2026-11-17).
+        2026-11-17). The card is the picture, so it carries no paragraph and
+        no coverage line (option A2, Hugo, 2026-11-30).
         """
         self._rated_day()
         client.force_login(UserFactory.create())
@@ -212,11 +213,8 @@ class TestHomepage3dBranding:
         card = self._card(body)
         assert "New · 3D" in card
         assert "3D visualisations (Switzerland only)" in card
-        assert (
-            "Tilt the map and the relief stands up: the bowls, ridges and couloirs "
-            "your line crosses, with your own routes draped over the ground."
-        ) in card
-        assert "3D covers Switzerland for now" in card
+        assert "Tilt the map" not in card
+        assert "3D covers" not in card
         assert f'href="{self.MAP_3D_HREF}"' in card
         assert 'id="home-open-3d"' in card
         assert "3-D" not in card
@@ -229,7 +227,6 @@ class TestHomepage3dBranding:
         card = self._card(client.get("/").content.decode())
 
         assert "3D visualisations across the Alps" in card
-        assert "3D covers the Alps for now" in card
         assert "Switzerland" not in card
 
     @override_flag("map_3d", active=True)
@@ -244,6 +241,20 @@ class TestHomepage3dBranding:
         assert 'height="1040"' in card
         assert 'alt="The Snowdesk map in 3D: the Mattertal' in card
         assert 'loading="lazy"' not in card
+
+    @override_flag("map_3d", active=True)
+    def test_the_faded_backdrop_shows_with_the_card(self, client: Client) -> None:
+        """Inside the flag the body carries the 3D backdrop class (2026-11-30)."""
+        body = client.get("/").content.decode()
+
+        assert re.search(r'<body class="[^"]*\bhome-3d-backdrop\b', body)
+
+    @override_flag("map_3d", active=False)
+    def test_no_backdrop_outside_the_flag(self, client: Client) -> None:
+        """Outside the flag the page keeps its plain background."""
+        body = client.get("/").content.decode()
+
+        assert "home-3d-backdrop" not in body
 
     @pytest.mark.parametrize("flag", [True, False])
     def test_the_old_tilted_hero_image_is_gone(

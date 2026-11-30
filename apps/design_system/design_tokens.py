@@ -1910,7 +1910,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Home 3D card",
         description=(
             "The homepage's 3D card (SNOW-1454): a picture of the 3D map up "
-            "the Mattertal, the coverage line and a primary CTA into /map/ in 3D, "
+            "the Mattertal filling the card, its heading and a primary CTA into /map/ "
+            "in 3D over the picture's foot (option A2, 2026-11-30), "
             "framed on HOME_3D_CAMERA. Only for readers in map_3d."
         ),
         kind="components",
