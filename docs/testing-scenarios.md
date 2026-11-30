@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-11-30
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -406,9 +406,9 @@ comes back to today.
 | 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Continue with email to save Verbier" (signed in: "Save Verbier", which saves it and turns to "Verbier is saved"), "Try the example route" (once one is set) and "Done" |
 | 7 | On a day with a bulletin, repeat from step 1 | The map stays on today: no badge, no move, no toast at the end |
 
-### Scenario MS8: The tour reads the map in ten steps, in screen order
+### Scenario MS8: The tour reads the map in eleven steps, in screen order
 
-**Goal**: Verify the tour explains the map and not only its buttons: ten
+**Goal**: Verify the tour explains the map and not only its buttons: eleven
 steps in four chapters (Read the map, Find, Move, Help), the second of
 which shows a real region, each ringed to its target's shape, following
 the screen rather than jumping across it, and every one pointing at
@@ -425,6 +425,7 @@ SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 | 5 | Click "Next" | "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
 | 6 | Click "Next" | "Zoom and north" rings the zoom number and the compass, stacked together. The current chapter is Move |
 | 7 | Click "Next" three times | "Locate me", "Layers" and "3D" ring the right-hand stack from the top down; "3D" says that when it is greyed out a tap says why |
+| 7b | Click "Next" | SNOW-1597: "Full map" rings the full map roundel in the header |
 | 7a | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
 | 8 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
 | 9 | At desktop width, repeat steps 1–3 | Step 2 rings the region's sheet docked on the left under the search pill, or the search pill itself when no sheet opens |
@@ -499,6 +500,24 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 25 | Tap "Keep 3D", then keep panning for another 15 s | The line goes; the map stays in 3D and is not asked again on this visit (reload to be asked again) |
 | 26 | Reload, return to 3D and repeat step 24, then tap "Switch to 2D"; then tap "3D" | The map goes flat with "Back in 2D: 3D is too slow on this device."; tapping "3D" says "3D is too slow on this device" with "Test this device". Set CPU back to no throttling |
 | 27 | SNOW-1470: reload `/map/?view=3d`; switch to 2D, then back to 3D; close the banner with its ×, then switch 2D and 3D again; reload | "3D is experimental" shows at the top in 3D and goes in 2D. Once closed it stays away for the visit, in either view; the reload brings it back |
+
+### Scenario MS11: Full map hides every map control, and brings them back
+
+**Goal**: Verify the full map roundel in the map's header (SNOW-1597): one
+press leaves only the header and the map, the header keeps Locate me and,
+while the map is turned, the compass, and the choice is remembered on this
+device. Three matching roundels, 40px with a 20px glyph.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | On a phone-sized window, signed out, open http://localhost:8000/map/ | At the right of the header, before the connection symbol, one roundel with two arrows pointing out, named "Full map". The map's own controls are all there |
+| 2 | Tap it | Search, the Saved rail, both roundel stacks, the date row and the footer go; the map fills the screen below the header. The header shows Locate me and the roundel, now arrows in and named "Show controls". "Sign in" is hidden so the row fits. The map data credits sit small in the bottom-right corner |
+| 3 | Tap Locate me in the header | The map centres on you, as the map's own Locate me does |
+| 4 | Turn the map with two fingers | A compass joins the header, left of Locate me, its needle pointing north; tap it and the map turns back to north and the compass goes |
+| 5 | Reload the page | It opens in full map, with no flash of the controls |
+| 6 | Tap "Show controls" | Every control comes back, with "Sign in" and the footer |
+| 7 | Signed in, at desktop width, repeat step 2 | The avatar menu and the connection symbol stay in the header; "Sign in" is not shown because you are signed in |
+| 8 | In the installed app on a phone, repeat step 2 | The tab bar goes too, and the map runs to the bottom of the screen |
 
 ---
 

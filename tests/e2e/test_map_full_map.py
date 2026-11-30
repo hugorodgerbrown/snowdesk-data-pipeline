@@ -1,0 +1,75 @@
+"""tests/e2e/test_map_full_map.py — A reader hides every map control with one header roundel, and brings them back.
+
+Smoke test — one user journey, mirroring docs/testing-scenarios.md.
+Read docs/client-side-tests.md before adding anything here: the suite
+is capped, and bin/e2e-lint enforces the cap.
+
+Here for what jsdom cannot answer (SNOW-1597): that MapLibre's real canvas
+grows into the room the hidden controls and footer leave, that a real turn
+of the map draws the header's compass and its press brings the map back to
+north, and that the choice survives a reload before the first paint. The
+toggle's rules and wiring are in tests/js/test_map_full_map_core.js and
+tests/js/test_map_full_map.js; the markup and CSS in tests/map/test_map_page.py.
+
+Scenario: MS11
+"""
+
+from __future__ import annotations
+
+import pytest
+from playwright.sync_api import Page, expect
+from pytest_django.live_server_helper import LiveServer
+
+from tests.e2e.conftest import FavouritesPage
+
+
+def test_full_map_on_a_phone_signed_out(live_server: LiveServer, page: Page) -> None:
+    """The controls go, the canvas grows, the compass comes and goes, and it sticks."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{live_server.url}/map/")
+    page.wait_for_function("() => window.pwaMapFullMap && MAP && MAP.loaded()")
+    before = page.evaluate("MAP.getCanvas().clientHeight")
+    page.locator("#map-full-toggle").click()
+    expect(page.locator("#map-full-toggle")).to_have_attribute("aria-pressed", "true")
+    for hidden in (
+        "#map-utility-cluster",
+        "#map-controls-br",
+        "#map-legend",
+        "#nav-sign-in",
+    ):
+        expect(page.locator(hidden)).to_be_hidden()
+    expect(page.locator("#map-full-locate")).to_be_visible()
+    expect(page.locator("#map-full-compass")).to_be_hidden()
+    page.wait_for_function(f"() => MAP.getCanvas().clientHeight > {before}")
+
+    page.evaluate("MAP.rotateTo(40, { duration: 0 })")
+    expect(page.locator("#map-full-compass")).to_be_visible()
+    page.locator("#map-full-compass").click()
+    page.wait_for_function("() => Math.abs(MAP.getBearing()) < 0.5")
+    expect(page.locator("#map-full-compass")).to_be_hidden()
+
+    page.reload()
+    expect(page.locator("#map-controls-br")).to_be_hidden()
+    page.wait_for_function("() => window.pwaMapFullMap")
+    expect(page.locator("#map-full-toggle")).to_have_attribute(
+        "aria-label", "Show controls"
+    )
+    page.locator("#map-full-toggle").click()
+    expect(page.locator("#map-controls-br")).to_be_visible()
+    expect(page.locator("#nav-sign-in")).to_be_visible()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_full_map_on_a_desktop_keeps_the_avatar(
+    favourites_page: FavouritesPage,
+) -> None:
+    """Signed in on a desktop, full map keeps the account menu in the header."""
+    page = favourites_page.page
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(f"{favourites_page.live_server_url}/map/")
+    page.wait_for_function("() => window.pwaMapFullMap")
+    page.locator("#map-full-toggle").click()
+    expect(page.locator("#map-saved-rail")).to_be_hidden()
+    expect(page.locator("#map-full-locate")).to_be_visible()
+    expect(page.locator("#subscriber-menu-toggle")).to_be_visible()
+    expect(page.locator("#network-indicator-toggle")).to_be_visible()
