@@ -18,7 +18,7 @@
  *
  * Only two files of the bundle are booted: `map_basemap_downloads.js`
  * reads `MAP` from `map_state.js` as a bare identifier (the shared lexical
- * scope home.html gives the classic scripts), so the state file has to come
+ * scope map.html gives the classic scripts), so the state file has to come
  * first — but nothing here needs map.js's boot IIFE.
  */
 

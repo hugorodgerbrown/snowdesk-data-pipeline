@@ -15,7 +15,7 @@
  * legged route from the one layer still capable of drawing it, and the
  * track renders as nothing at all — with no error anywhere to say why.
  *
- * The core is in home.html's DEFERRED call-site script group, which is why
+ * The core is in map.html's DEFERRED call-site script group, which is why
  * the filter is computed at layer-install time rather than at parse time;
  * a module-level const would bake in "no core" on a page where the core is
  * a moment behind.
