@@ -1,0 +1,60 @@
+{% load i18n %}
+{% comment %}
+public/partials/_map_header_controls.html — the map header's full map
+roundels (SNOW-1597).
+
+Included by includes/nav.html when it is handed ``map_controls`` (only
+/map/ does), at the head of #nav-controls, and by the component library at
+/_components/?slug=map-header-controls.
+
+Three matching roundels, 40px with a 20px glyph, in the order the header
+reads them left to right:
+
+* #map-full-compass — the map's compass needle (_map_compass.html again),
+  drawn only while full map is on AND the map is turned. A press turns the
+  map back to north.
+* #map-full-locate — "Locate me", drawn only while full map is on. A press
+  presses the map's own #locate-toggle, which full map hides.
+* #map-full-toggle — full map itself, always drawn and always named
+  "Full map". Off, it shows arrows out; on, arrows in. aria-pressed alone
+  says which, so its name never changes under a screen reader.
+
+Full map is ``data-full-map`` on <html>: map.html's head sets it from
+localStorage before the first paint, and static/js/map_full_map.js flips it
+on a press. static/css/map.css hides the map's controls under it and shows
+or hides these roundels. The server renders the "off" state; the script
+puts aria-pressed right at boot.
+
+Context (all optional, for the component library, where no script runs
+and <html> never carries data-full-map):
+  full_map_on — bool: render the "on" state (aria-pressed, the exit
+                glyph and the locate roundel), as the script would.
+  rotated     — bool: with full_map_on, also draw the compass, as on a
+                turned map.
+{% endcomment %}
+<div
+    class="map-header-controls flex items-center gap-2"
+    {% if full_map_on %}data-demo-full-map{% endif %}
+    {% if rotated %}data-demo-rotated{% endif %}
+>
+    {% include "public/partials/_map_compass.html" with compass_id="map-full-compass" compass_class="map-header-roundel" compass_size=20 %}
+    <button
+        id="map-full-locate"
+        type="button"
+        class="map-header-roundel hover-affordance"
+        aria-label='{% trans "Locate me" %}'
+    >
+        {% include "includes/_icon_locate.html" with size=20 only %}
+    </button>
+    <button
+        id="map-full-toggle"
+        type="button"
+        class="map-header-roundel hover-affordance"
+        aria-pressed="{% if full_map_on %}true{% else %}false{% endif %}"
+        aria-label='{% trans "Full map" %}'
+        data-testid="map-full-toggle"
+    >
+        {% include "includes/_icon_full_map_enter.html" with size=20 svg_class="map-full-glyph map-full-glyph--enter" only %}
+        {% include "includes/_icon_full_map_exit.html" with size=20 svg_class="map-full-glyph map-full-glyph--exit" only %}
+    </button>
+</div>

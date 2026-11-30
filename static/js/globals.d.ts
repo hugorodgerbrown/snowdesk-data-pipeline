@@ -509,6 +509,21 @@ interface Window {
   pwaMapCompass?: {
     attach: (map: any, button: HTMLElement) => () => void;
   };
+  /** static/js/map_full_map_core.js — full map's rules: KEY, ATTRIBUTE, read(storage), write(storage, on), next(on), isRotated(bearing) (SNOW-1597). */
+  pwaMapFullMapCore?: {
+    KEY: string;
+    ATTRIBUTE: string;
+    ROTATED_DEGREES: number;
+    read: (storage: Storage | null) => boolean;
+    write: (storage: Storage | null, on: boolean) => boolean;
+    next: (on: boolean) => boolean;
+    isRotated: (bearing: number) => boolean;
+  };
+  /** static/js/map_full_map.js — full map on /map/: isOn() and set(on) (SNOW-1597). */
+  pwaMapFullMap?: {
+    isOn: () => boolean;
+    set: (on: boolean) => void;
+  };
   /** static/js/explorer_3d.js — the GPX Explorer's 3D view: attach(map, options) binds the 3D | 2D switch to one map and returns its detach (SNOW-1543). */
   pwaExplorer3d?: {
     attach: (map: any, options: {

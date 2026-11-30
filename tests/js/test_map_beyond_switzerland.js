@@ -507,7 +507,8 @@ describe('the attribution, with the map bundle', () => {
         data-resorts-url="/api/resorts.json"
         data-default-basemap-key="swisstopo_winter"
         data-season-end="2026-05-31"`)}
-      <section id="map-attribution-section"><p id="map-attribution-text"></p></section>`;
+      <section id="map-attribution-section"><p id="map-attribution-text"></p></section>
+      <p id="map-full-credits"></p>`;
     bundleMap = bundleStub();
     window.pwaDb = { get: async () => undefined, put: async () => undefined, delete: async () => undefined };
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })));
@@ -531,6 +532,8 @@ describe('the attribution, with the map bundle', () => {
     }
     expect(text()).toContain('OpenStreetMap');
     expect(text()).toContain(SWISSTOPO_CREDIT);
+    // SNOW-1597: full map's corner credits carry the same string.
+    expect(document.getElementById('map-full-credits').innerHTML).toBe(text());
     delete window.pwaDb;
   });
 });

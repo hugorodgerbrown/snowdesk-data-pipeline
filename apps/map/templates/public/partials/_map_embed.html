@@ -269,6 +269,11 @@ Optional context:
         {% url 'public:help' as map_unavailable_cta_href %}
         {% include "includes/_callout.html" with kind="warning" heading=map_unavailable_heading body=map_unavailable_body cta_label=map_unavailable_cta cta_href=map_unavailable_cta_href %}
     </div>
+    {# SNOW-1597: the map data credits while full map is on, when the (i)   #}
+    {# card that holds them is hidden with every other control. map.js      #}
+    {# writes the same string it writes there; CSS shows it only under      #}
+    {# html[data-full-map] (static/css/map.css).                            #}
+    <p id="map-full-credits" class="map-full-credits text-caption text-text-3"></p>
     {# SNOW-1294: search also finds SAC's summits and huts where the      #}
     {# ski-touring layer exists (the route_drawing flag), so it says so.  #}
     {% if route_drawing_enabled %}
@@ -1898,7 +1903,7 @@ Optional context:
     {# browser, on a short screen and in the app. 18 Nov 2026: ten, in the    #}
     {# order the screen reads — Read the map (colour, a region, the day),     #}
     {# Find (search, Saved), Move (zoom and north, locate, Layers, 3D) and    #}
-    {# Help.                                                                  #}
+    {# Help. SNOW-1597: eleven, full map's header roundel closing Move.       #}
     {# What each attribute does (map_help.js reads all of them):               #}
     {#   data-help-target   one selector, a comma-separated list (one ring     #}
     {#                      each, the card beside the first), "a | b" for the  #}
@@ -2062,6 +2067,12 @@ Optional context:
                 </p>
             </li>
         {% endif %}
+        {# SNOW-1597: full map, the header roundel that clears the screen. #}
+        <li data-help-target="#map-full-toggle" data-help-chapter="move" data-help-title='{% trans "Full map" %}'>
+            <p data-help-body>
+                {% trans "Hide every control and give the whole screen to the map. Tap it again to bring them back." %}
+            </p>
+        </li>
         {# The tour explains its own trigger, and this is where a user who has #}
         {# just been shown it learns how to get back to it: the "?", or in the #}
         {# installed app, which hides the "?", the Help tab. The copy names    #}

@@ -1215,6 +1215,11 @@
   // SNOW-640: the whole section, so an empty union collapses the heading
   // along with the text instead of leaving "Map data" over a blank line.
   const attributionSection = document.getElementById('map-attribution-section');
+  // SNOW-1597: the same credits in the map's corner while full map is on,
+  // which hides the (i) card above with every other control. CSS shows it
+  // only under html[data-full-map]; it is written whatever the state, so a
+  // press on the toggle never waits for the next basemap swap.
+  const fullMapCredits = document.getElementById('map-full-credits');
 
   // SNOW-614: the source-id list for the current style, and the last string
   // written to the panel.
@@ -1257,6 +1262,7 @@
     // MapLibre's stock AttributionControl renders stay clickable. The
     // basemap URLs are server-controlled, so the trust boundary matches.
     attributionTarget.innerHTML = html;
+    if (fullMapCredits) fullMapCredits.innerHTML = html;
 
     // SNOW-640: no source carried an attribution, so there is nothing to
     // put under the heading. Collapse the section rather than paint an

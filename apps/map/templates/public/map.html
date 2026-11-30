@@ -14,6 +14,9 @@ parameters (views.home).
 
 This template owns the page metadata (page_meta) and loads map_tour_offer.js
 in addition to the shared map assets.
+
+SNOW-1597: it also hands the header its full map roundels (block nav) and
+restores full map from localStorage in the head, before the first paint.
 {% endcomment %}
 
 {# SNOW-553: title and description now feed the share card as well as the #}
@@ -32,7 +35,26 @@ in addition to the shared map assets.
 {# in Safari and in the home-screen app alike.                              #}
 {% block body_class %}bg-bg text-text-1 font-sans flex flex-col map-fullscreen{% endblock %}
 
+{# SNOW-1597: the header carries the full map roundels on this page only. #}
+{% block nav %}
+    {% include "includes/nav.html" with map_controls=True %}
+{% endblock %}
+
 {% block extra_head %}
+    {# SNOW-1597: full map, as the reader left it. Inline and parser-blocking #}
+    {# so <html> carries data-full-map before the body paints, and the map's #}
+    {# controls never flash on and off. The key and the attribute are        #}
+    {# static/js/map_full_map_core.js's; keep the two in step. The read is   #}
+    {# wrapped: private browsing and blocked site data throw on access.      #}
+    <script nonce="{{ request.csp_nonce }}">
+        try {
+          if (localStorage.getItem('snowdesk.map.full_map') === '1') {
+            document.documentElement.setAttribute('data-full-map', '');
+          }
+        } catch (_e) {
+          // No stored choice reachable: the controls stay on show.
+        }
+    </script>
     {# Warm the basemap connection before anything asks for it. MapLibre only #}
     {# requests the style JSON once map.js has been fetched, parsed and run,  #}
     {# so the DNS + TCP + TLS handshake to the tile host would otherwise      #}
