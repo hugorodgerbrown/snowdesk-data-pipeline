@@ -1616,7 +1616,7 @@ def _summit_features(chosen: Iterable[Summit]) -> list[dict[str, Any]]:
     ]
 
 
-@vary_on_headers("Accept-Encoding", "Accept-Language", "Cookie")
+@vary_on_headers("Accept-Encoding", "Accept-Language")
 @require_GET
 def ski_tours_geojson(request: HttpRequest) -> HttpResponse:
     """
