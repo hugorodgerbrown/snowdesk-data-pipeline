@@ -19,9 +19,11 @@
  *
  * SNOW-1572 adds Share track: it mints from its own template and hands the
  * Explorer's link to the same sheet, and the trip's own Share is untouched
- * by it. SNOW-1584 moved both into the trip page's "…" menu and removed
- * Stop sharing, so the fixtures are the menu's markup and nothing here
- * revokes.
+ * by it. SNOW-1584 moved both into the trip page's "…" menu.
+ *
+ * SNOW-1596 brings Stop sharing back, in the Shared trip band: a row per
+ * link, hidden on a successful revoke (the band too, once no row is
+ * left), un-hidden on a successful mint, and kept on a failed revoke.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -294,7 +296,202 @@ describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
     ).toBe("That link couldn't be created. Try again.");
   });
 
-  it('exports no revoke builder: Stop sharing is gone', () => {
-    expect(core.revokeUrlFor).toBeUndefined();
+});
+
+describe('the Shared trip band (SNOW-1596)', () => {
+  const TRACK_TEMPLATE = '/trips/__UUID__/track-share/';
+  const REVOKE_TEMPLATE = '/trips/__UUID__/share/revoke/';
+  const TRACK_REVOKE_TEMPLATE = '/trips/__UUID__/track-share/revoke/';
+
+  /**
+   * The band, then the page root, the status line and the menu.
+   * @param {{trip: boolean, track: boolean}} live Which rows show.
+   * @returns {string}
+   */
+  function page(live) {
+    const hidden = (shown) => (shown ? '' : 'hidden');
+    return `
+      <div data-trip-share-band ${hidden(live.trip || live.track)}>
+        <div data-trip-share-band-row="trip" ${hidden(live.trip)}>
+          <span>Shared trip</span>
+          <button type="button" data-trip-share-revoke="${UUID}">Stop sharing</button>
+        </div>
+        <div data-trip-share-band-row="track" ${hidden(live.track)}>
+          <span>Shared track</span>
+          <button type="button" data-trip-track-share-revoke="${UUID}">Stop sharing</button>
+        </div>
+      </div>
+      <div data-trip-share-url="${SHARE_TEMPLATE}"
+           data-trip-share-revoke-url="${REVOKE_TEMPLATE}"
+           data-trip-track-share-url="${TRACK_TEMPLATE}"
+           data-trip-track-share-revoke-url="${TRACK_REVOKE_TEMPLATE}">
+        <input name="csrfmiddlewaretoken" value="tok">
+        <p id="trip-page-status" data-testid="trip-share-state" hidden></p>
+      </div>
+      <button data-trip-share="${UUID}">Share trip</button>
+      <button data-trip-track-share="${UUID}">Share track</button>`;
+  }
+
+  const band = () => document.querySelector('[data-trip-share-band]');
+  const row = (kind) =>
+    document.querySelector(`[data-trip-share-band-row="${kind}"]`);
+  const status = () => document.getElementById('trip-page-status');
+
+  /** Let a click's promise chain settle. */
+  async function settle() {
+    for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+  }
+
+  /**
+   * Stub fetch with one answer.
+   * @param {boolean} ok Whether the revoke succeeds.
+   */
+  function stubFetch(ok) {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok,
+        json: () => Promise.resolve(ok ? { revoked: true } : {}),
+      })
+    );
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it("Stop sharing POSTs to the trip's revoke URL, hides its row and says so", async () => {
+    document.body.innerHTML = page({ trip: true, track: false });
+    stubFetch(true);
+
+    document.querySelector('[data-trip-share-revoke]').click();
+    await settle();
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      `/trips/${UUID}/share/revoke/`,
+      { method: 'POST', headers: { 'X-CSRFToken': 'tok' } }
+    );
+    expect(row('trip').hidden).toBe(true);
+    expect(band().hidden).toBe(true);
+    expect(status().textContent).toBe('Trip no longer shared.');
+    expect(status().hidden).toBe(false);
+  });
+
+  it('revoking one of two rows leaves the other row and the band', async () => {
+    document.body.innerHTML = page({ trip: true, track: true });
+    stubFetch(true);
+
+    document.querySelector('[data-trip-track-share-revoke]').click();
+    await settle();
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      `/trips/${UUID}/track-share/revoke/`,
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(row('track').hidden).toBe(true);
+    expect(row('trip').hidden).toBe(false);
+    expect(band().hidden).toBe(false);
+    expect(status().textContent).toBe('Track no longer shared.');
+  });
+
+  it('revoking the last row hides the band', async () => {
+    document.body.innerHTML = page({ trip: false, track: true });
+    stubFetch(true);
+
+    document.querySelector('[data-trip-track-share-revoke]').click();
+    await settle();
+
+    expect(row('track').hidden).toBe(true);
+    expect(band().hidden).toBe(true);
+  });
+
+  it('a failed revoke keeps the row and says the share failed', async () => {
+    document.body.innerHTML = page({ trip: true, track: false });
+    stubFetch(false);
+
+    document.querySelector('[data-trip-share-revoke]').click();
+    await settle();
+
+    expect(row('trip').hidden).toBe(false);
+    expect(band().hidden).toBe(false);
+    expect(status().textContent).toBe(
+      "That link couldn't be created. Try again."
+    );
+  });
+
+  it('a network failure keeps the row too', async () => {
+    document.body.innerHTML = page({ trip: false, track: true });
+    globalThis.fetch = vi.fn(() => Promise.reject(new Error('offline')));
+
+    document.querySelector('[data-trip-track-share-revoke]').click();
+    await settle();
+
+    expect(row('track').hidden).toBe(false);
+    expect(status().textContent).toBe(
+      "That link couldn't be created. Try again."
+    );
+  });
+
+  it.each([
+    ['trip', '[data-trip-share]'],
+    ['track', '[data-trip-track-share]'],
+  ])(
+    'a successful %s mint un-hides its row and the band',
+    async (kind, selector) => {
+      document.body.innerHTML = page({ trip: false, track: false });
+      window.pwaShare = {
+        createShare: vi.fn(() => Promise.resolve('https://x/abc/')),
+        shareOrCopy: vi.fn(() => Promise.resolve('shared')),
+      };
+
+      document.querySelector(selector).click();
+      await settle();
+
+      const other = kind === 'trip' ? 'track' : 'trip';
+      expect(row(kind).hidden).toBe(false);
+      expect(row(other).hidden).toBe(true);
+      expect(band().hidden).toBe(false);
+    }
+  );
+
+  it('a failed mint leaves the band hidden', async () => {
+    document.body.innerHTML = page({ trip: false, track: false });
+    window.pwaShare = {
+      createShare: () => Promise.reject(new Error('offline')),
+      shareOrCopy: vi.fn(),
+    };
+
+    document.querySelector('[data-trip-share]').click();
+    await settle();
+
+    expect(row('trip').hidden).toBe(true);
+    expect(band().hidden).toBe(true);
+  });
+
+  it('a mint where there is no band is a no-op for it', async () => {
+    // The Saved rows and the trips list carry Share with no band.
+    document.body.innerHTML = `
+      <div data-trip-share-url="${SHARE_TEMPLATE}">
+        <input name="csrfmiddlewaretoken" value="tok">
+        <p data-testid="trip-share-state" hidden></p>
+      </div>
+      <button data-trip-share="${UUID}">Share trip</button>`;
+    window.pwaShare = {
+      createShare: vi.fn(() => Promise.resolve('https://x/abc/')),
+      shareOrCopy: vi.fn(() => Promise.resolve('copied')),
+    };
+
+    document.querySelector('[data-trip-share]').click();
+    await settle();
+
+    expect(window.pwaShare.shareOrCopy).toHaveBeenCalled();
+    expect(
+      document.querySelector('[data-testid="trip-share-state"]').textContent
+    ).toBe('Link copied.');
+  });
+
+  it('builds the revoke path from its own template', () => {
+    expect(core.shareUrlFor(REVOKE_TEMPLATE, UUID)).toBe(
+      `/trips/${UUID}/share/revoke/`
+    );
   });
 });

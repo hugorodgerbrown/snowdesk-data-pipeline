@@ -26,9 +26,8 @@
  * is stated on the card itself (`_trip_card.html`'s title on Share trip)
  * rather than in a `confirm()`: a modal on the primary action of the
  * surface would be asked and dismissed every time, which is how a warning
- * stops being read. SNOW-1584 removed Stop sharing: a trip's link runs out
- * on its own the day after the trip, and rotating is the only way to kill
- * one sooner.
+ * stops being read. A trip's link runs out on its own the day after the
+ * trip (SNOW-1584).
  *
  * ## The track's own link (SNOW-1572)
  *
@@ -39,14 +38,33 @@
  * `TRIP` and `TRACK`. Their strings are the trip's own: a link copied, or
  * not made, reads the same for either.
  *
+ * ## Stop sharing, in the Shared trip band (SNOW-1596)
+ *
+ * The trip page renders a band above its shell
+ * (`trips/partials/_trip_share_band.html`), the organiser's alone, with a
+ * row per link (`data-trip-share-band-row="trip"` / `"track"`), each
+ * hidden unless that link is live. A row's Stop sharing
+ * (`data-trip-share-revoke` / `data-trip-track-share-revoke`, holding the
+ * uuid) POSTs to the root's `data-trip-share-revoke-url` /
+ * `data-trip-track-share-revoke-url` template. On success the row is
+ * hidden, the band too once no row shows, and the status line says "Trip
+ * no longer shared." or "Track no longer shared."; on failure the row
+ * stays and the status line says the share-failed string. No reload.
+ *
+ * A successful mint un-hides its row and the band, so a link made from
+ * the "…" menu shows in the band at once. Where there is no band (the
+ * Saved rows, the trips list) that is a no-op.
+ *
  * ## Exports (frozen `self.pwaTripShareCore`)
  *
- *   shareUrlFor(uuid)   → the mint endpoint's path
+ *   shareUrlFor(template, uuid)  → an endpoint's path
  *
- * A pure string builder, so they are unit-tested directly
+ * A pure string builder, so it is unit-tested directly
  * (tests/js/test_trip_share.js) without a browser or a server. The URL
- * TEMPLATE comes from the page (`data-trip-share-url`), because a JS module
- * must not know how this project spells its URLs.
+ * TEMPLATES come from the page (`data-trip-share-url` and its siblings),
+ * because a JS module must not know how this project spells its URLs. One
+ * builder serves the mint and the revoke paths alike: each is reversed
+ * server-side, so substituting the uuid is all either needs.
  */
 
 (function () {
@@ -60,10 +78,12 @@
   var STRINGS = self.pwaStrings.read('trip-share-strings-template', {
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
+    'trip-unshared': 'Trip no longer shared.',
+    'track-unshared': 'Track no longer shared.',
   });
 
   /**
-   * Build the mint endpoint's URL for one trip.
+   * Build an endpoint's URL (a mint or a revoke) for one trip.
    *
    * @param {string} template The `__UUID__`-templated path from the page.
    * @param {string} uuid
@@ -150,19 +170,55 @@
    * @typedef {object} ShareKind
    * @property {string} share The Share control's attribute, holding a uuid.
    * @property {string} shareUrl The root's mint URL template attribute.
+   * @property {string} revoke The band's Stop sharing attribute (SNOW-1596).
+   * @property {string} revokeUrl The root's revoke URL template attribute.
+   * @property {string} row The band row's `data-trip-share-band-row` value.
+   * @property {string} unshared The strings key a successful revoke says.
    */
 
   /** @type {ShareKind} */
   var TRIP = {
     share: 'data-trip-share',
     shareUrl: 'data-trip-share-url',
+    revoke: 'data-trip-share-revoke',
+    revokeUrl: 'data-trip-share-revoke-url',
+    row: 'trip',
+    unshared: 'trip-unshared',
   };
 
   /** @type {ShareKind} */
   var TRACK = {
     share: 'data-trip-track-share',
     shareUrl: 'data-trip-track-share-url',
+    revoke: 'data-trip-track-share-revoke',
+    revokeUrl: 'data-trip-track-share-revoke-url',
+    row: 'track',
+    unshared: 'track-unshared',
   };
+
+  var BAND = '[data-trip-share-band]';
+
+  /**
+   * Show or hide one kind's row of the Shared trip band, and the band with
+   * it: the band shows while any row does. A no-op on a page with no band.
+   *
+   * @param {ShareKind} kind
+   * @param {boolean} live Whether that kind's link is now live.
+   * @returns {void}
+   */
+  function setBandRow(kind, live) {
+    var band = /** @type {HTMLElement | null} */ (document.querySelector(BAND));
+    if (!band) return;
+    var row = /** @type {HTMLElement | null} */ (
+      band.querySelector('[data-trip-share-band-row="' + kind.row + '"]')
+    );
+    if (row) row.hidden = !live;
+    var rows = band.querySelectorAll('[data-trip-share-band-row]');
+    var anyShown = Array.prototype.some.call(rows, function (each) {
+      return !(/** @type {HTMLElement} */ (each).hidden);
+    });
+    band.hidden = !anyShown;
+  }
 
   /**
    * Handle a click on Share (or, SNOW-1572, Share track).
@@ -186,11 +242,49 @@
     window.pwaShare
       .createShare(url, csrfToken())
       .then(function (shareUrl) {
+        // The link exists now, whatever the sheet does next (SNOW-1596).
+        setBandRow(kind, true);
         return window.pwaShare.shareOrCopy(shareUrl);
       })
       .then(function (outcome) {
         if (outcome === 'copied') announce(STRINGS['share-copied'], 'success');
         else if (outcome === 'failed') announce(STRINGS['share-failed'], 'error');
+      })
+      .catch(function () {
+        announce(STRINGS['share-failed'], 'error');
+      });
+
+    return true;
+  }
+
+  /**
+   * Handle a click on the band's Stop sharing, for the trip or its track
+   * (SNOW-1596).
+   *
+   * @param {MouseEvent} event
+   * @param {ShareKind} kind
+   * @returns {boolean} Whether this click was a revoke of this kind.
+   */
+  function handleRevokeClick(event, kind) {
+    var control = event.target.closest('[' + kind.revoke + ']');
+    if (!control) return false;
+
+    var root = document.querySelector('[' + kind.revokeUrl + ']');
+    var url = shareUrlFor(
+      root ? root.getAttribute(kind.revokeUrl) : '',
+      control.getAttribute(kind.revoke)
+    );
+    if (!url) return true;
+
+    fetch(url, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrfToken() },
+    })
+      .then(function (resp) {
+        if (!resp.ok) return Promise.reject(resp);
+        setBandRow(kind, false);
+        announce(STRINGS[kind.unshared], 'success');
+        return null;
       })
       .catch(function () {
         announce(STRINGS['share-failed'], 'error');
@@ -206,7 +300,9 @@
   if (typeof document !== 'undefined') {
     document.addEventListener('click', function (event) {
       if (handleShareClick(event, TRIP)) return;
-      handleShareClick(event, TRACK);
+      if (handleShareClick(event, TRACK)) return;
+      if (handleRevokeClick(event, TRIP)) return;
+      handleRevokeClick(event, TRACK);
     });
   }
 })();
