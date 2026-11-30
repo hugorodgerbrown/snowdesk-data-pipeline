@@ -404,7 +404,7 @@ describe('the Shared trip band (SNOW-1596)', () => {
     expect(band().hidden).toBe(true);
   });
 
-  it('a failed revoke keeps the row and says the share failed', async () => {
+  it('a failed revoke keeps the row and says it could not stop sharing', async () => {
     document.body.innerHTML = page({ trip: true, track: false });
     stubFetch(false);
 
@@ -414,7 +414,7 @@ describe('the Shared trip band (SNOW-1596)', () => {
     expect(row('trip').hidden).toBe(false);
     expect(band().hidden).toBe(false);
     expect(status().textContent).toBe(
-      "That link couldn't be created. Try again."
+      "Couldn't stop sharing. Try again."
     );
   });
 
@@ -427,7 +427,7 @@ describe('the Shared trip band (SNOW-1596)', () => {
 
     expect(row('track').hidden).toBe(false);
     expect(status().textContent).toBe(
-      "That link couldn't be created. Try again."
+      "Couldn't stop sharing. Try again."
     );
   });
 

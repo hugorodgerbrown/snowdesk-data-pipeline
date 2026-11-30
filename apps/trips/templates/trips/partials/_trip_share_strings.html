@@ -8,7 +8,7 @@ page's "…" menu (strings rendered by _trip_actions.html) and every
 organised card of the trips list (_trip_card.html, SNOW-834). SNOW-1584
 removed Stop sharing; SNOW-1596 brings it back in the trip page's Shared
 trip band (_trip_share_band.html), with the two lines a successful Stop
-sharing writes. A failed one says share-failed. One module reads these
+sharing writes. A failed one says unshare-failed. One module reads these
 strings, so there is one place they are written — a second copy would be a
 second thing to translate and a second thing to forget.
 
@@ -20,4 +20,5 @@ static/js, so a literal there ships as English to every locale.
     <span data-string="share-failed">{% trans "That link couldn't be created. Try again." %}</span>
     <span data-string="trip-unshared">{% trans "Trip no longer shared." %}</span>
     <span data-string="track-unshared">{% trans "Track no longer shared." %}</span>
+    <span data-string="unshare-failed">{% trans "Couldn't stop sharing. Try again." %}</span>
 </template>

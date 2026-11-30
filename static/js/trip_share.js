@@ -49,7 +49,7 @@
  * `data-trip-track-share-revoke-url` template. On success the row is
  * hidden, the band too once no row shows, and the status line says "Trip
  * no longer shared." or "Track no longer shared."; on failure the row
- * stays and the status line says the share-failed string. No reload.
+ * stays and the status line says the unshare-failed string. No reload.
  *
  * A successful mint un-hides its row and the band, so a link made from
  * the "…" menu shows in the band at once. Where there is no band (the
@@ -80,6 +80,7 @@
     'share-failed': "That link couldn't be created. Try again.",
     'trip-unshared': 'Trip no longer shared.',
     'track-unshared': 'Track no longer shared.',
+    'unshare-failed': "Couldn't stop sharing. Try again.",
   });
 
   /**
@@ -287,7 +288,7 @@
         return null;
       })
       .catch(function () {
-        announce(STRINGS['share-failed'], 'error');
+        announce(STRINGS['unshare-failed'], 'error');
       });
 
     return true;
