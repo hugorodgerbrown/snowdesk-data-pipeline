@@ -16,6 +16,7 @@ Covers:
   - The Routes card falls back to the map with no example route, and the
     forecast card to the resorts index with no forecast resort, or a
     retired one.
+  - A second homepage request reads the card targets from the cache.
 """
 
 from __future__ import annotations
@@ -25,15 +26,27 @@ from urllib.parse import urlsplit
 
 import pytest
 from django.conf import settings
+from django.core.cache import cache
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.public.views import HOME_FORECAST_RESORT_SLUG
+from apps.public.views import (
+    HOME_CARD_TARGETS_CACHE_KEY,
+    HOME_FORECAST_RESORT_SLUG,
+)
 from apps.regions.models import Resort
 from tests.factories import ResortFactory, RouteShareFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _fresh_card_targets() -> None:
+    """Drop the cached card targets, so each test reads its own rows."""
+    cache.delete(HOME_CARD_TARGETS_CACHE_KEY)
 
 
 class _HrefCollector(HTMLParser):
@@ -207,3 +220,18 @@ class TestCardDestinations:
         href = _card_href(client.get("/").content.decode(), "home-feature-trip")
 
         assert href == reverse("trips:list")
+
+
+class TestCardTargetsAreCached:
+    """The homepage keeps its query baseline (monitor_query_counts)."""
+
+    def test_a_second_request_reads_the_cache(self, client: Client) -> None:
+        """Inside the cache window the homepage asks no card-target query."""
+        client.get("/")
+
+        with CaptureQueriesContext(connection) as queries:
+            client.get("/")
+
+        sql = " ".join(q["sql"] for q in queries.captured_queries)
+        assert "routes_routeshare" not in sql
+        assert "regions_resort" not in sql

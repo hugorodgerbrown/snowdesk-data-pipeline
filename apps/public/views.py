@@ -429,6 +429,33 @@ def _home_3d_url() -> str:
 HOME_FORECAST_RESORT_SLUG = "verbier"
 
 
+HOME_CARD_TARGETS_CACHE_KEY = "home-card-targets:v1"
+HOME_CARD_TARGETS_CACHE_SECONDS = 5 * 60
+
+
+def _home_card_targets() -> tuple[bool, bool]:
+    """Say whether an example route and the forecast resort exist, cached.
+
+    Two indexed EXISTS, held for five minutes in the process-wide cache so
+    the homepage's query count stays at its baseline
+    (``monitor_query_counts``). Setting or clearing the example route shows
+    on the homepage within that window.
+
+    Returns:
+        ``(has_example_route, has_forecast_resort)``.
+
+    """
+    hit = cache.get(HOME_CARD_TARGETS_CACHE_KEY)
+    if hit is not None:
+        return bool(hit[0]), bool(hit[1])
+    targets = (
+        RouteShare.objects.example().exists(),
+        Resort.objects.filter(slug=HOME_FORECAST_RESORT_SLUG).exists(),
+    )
+    cache.set(HOME_CARD_TARGETS_CACHE_KEY, targets, HOME_CARD_TARGETS_CACHE_SECONDS)
+    return targets
+
+
 def _home_card_urls(request: HttpRequest) -> dict[str, str]:
     """Build the links behind the homepage's Routes, forecast and Trips cards.
 
@@ -452,8 +479,7 @@ def _home_card_urls(request: HttpRequest) -> dict[str, str]:
         ``route_card_url``, ``forecast_card_url`` and ``trip_card_url``.
 
     """
-    has_example = RouteShare.objects.example().exists()
-    has_forecast_resort = Resort.objects.filter(slug=HOME_FORECAST_RESORT_SLUG).exists()
+    has_example, has_forecast_resort = _home_card_targets()
     return {
         "route_card_url": reverse("routes:example" if has_example else "public:map"),
         "forecast_card_url": (
