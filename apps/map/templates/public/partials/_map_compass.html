@@ -13,20 +13,30 @@ the pitch). The glyph is a north needle: its north half filled, its south
 half drawn in outline. It is not includes/_icon_compass.html, which is
 the wind mark.
 
+SNOW-1597: the map header's full map roundels include it a second time,
+as #map-full-compass, drawn only while full map is on and the map is
+turned (public/partials/_map_header_controls.html); the same needle, the
+same press (static/js/map_full_map.js attaches it through
+self.pwaMapCompass).
+
 Context (optional; on /map/ the script sets it from the map):
 * compass_needle — number; the needle's turn in degrees, the map's bearing
                    negated. Unset, the needle points up, as /map/ boots
                    north-up.
+* compass_id     — string; the button's id. Default "map-compass".
+* compass_class  — string; the button's shape classes. Default
+                   "map-legend-toggle map-compass", the stack's roundel.
+* compass_size   — int; the needle's px, both axes. Default 18.
 {% endcomment %}
 <button
-    id="map-compass"
+    id="{{ compass_id|default:'map-compass' }}"
     type="button"
-    class="map-legend-toggle map-compass hover-affordance"
+    class="{{ compass_class|default:'map-legend-toggle map-compass' }} hover-affordance"
     aria-label='{% trans "Point north" %}'
 >
     <svg
-        width="18"
-        height="18"
+        width="{{ compass_size|default:18 }}"
+        height="{{ compass_size|default:18 }}"
         viewBox="0 0 24 24"
         aria-hidden="true"
         class="map-compass-needle"

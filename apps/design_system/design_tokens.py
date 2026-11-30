@@ -73,6 +73,7 @@ from apps.design_system._component_fixtures import (
     LIFT_POINT_CARD_VARIANTS,
     MAP_3D_TEST_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
+    MAP_HEADER_CONTROLS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
     MAP_LAYER_TUNING_PANEL_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
@@ -1792,6 +1793,23 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_map_compass_demo.html",
         variants=MAP_COMPASS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-header-controls",
+        label="Map header controls",
+        description=(
+            "The full map roundels at the head of /map/'s header (SNOW-1597): "
+            "three matching 40px card roundels with a 20px glyph. The full "
+            "map toggle is always there — arrows out, 'Full map', while the "
+            "map's controls show; arrows in, 'Show controls', while full map "
+            "hides them, aria-pressed saying which. Full map on, Locate me "
+            "joins it, and the compass too while the map is turned. Driven on "
+            "/map/ by static/js/map_full_map.js. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_header_controls.html",
+        variants=MAP_HEADER_CONTROLS_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

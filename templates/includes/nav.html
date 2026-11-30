@@ -89,6 +89,11 @@ explorer : bool, optional
     runs on both.
 explorer_href : str, optional
     With ``explorer``, where the wordmark links to: the explorer's landing.
+map_controls : bool, optional
+    SNOW-1597: the map's full map roundels (compass, Locate me and the full
+    map toggle, public/partials/_map_header_controls.html) at the head of
+    #nav-controls, before the sync badge and the network menu. Only /map/
+    passes it.
 
 Usage
 -----
@@ -96,6 +101,7 @@ Usage
     {% include "includes/nav.html" with back_url="/" back_label="Map" %}
     {% include "includes/nav.html" with back_url=map_url back_label="Map" season_trigger=True %}
     {% include "includes/nav.html" with explorer=True explorer_href="/" %}
+    {% include "includes/nav.html" with map_controls=True %}
 {% endcomment %}
 {% load i18n %}
 {% load accounts_tags site_urls %}
@@ -176,6 +182,9 @@ Usage
         >
             {# SNOW-1541: the explorer keeps only the account menu (or Sign in): #}
             {# the sync badge and the network menu belong to the main site's app. #}
+            {% if map_controls and not explorer %}
+                {% include "public/partials/_map_header_controls.html" only %}
+            {% endif %}
             {% if not explorer %}
                 {# SNOW-376: mutation-queue sync badge. Hidden by default;             #}
                 {# static/js/mutation_queue.js reveals it with the live non-"failed"   #}

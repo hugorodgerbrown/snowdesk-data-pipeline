@@ -4919,6 +4919,23 @@ def _compass_variant(caption: str, bearing: float) -> dict[str, Any]:
     }
 
 
+# ── Map header controls (SNOW-1597) ─────────────────────────────────────────
+# The full map roundels at the head of the map's header. No script runs in
+# the library, so each variant says which state to draw.
+
+MAP_HEADER_CONTROLS_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Controls on show — the toggle alone", "context": {}},
+    {
+        "caption": "Full map on, north up — Locate me and Show controls",
+        "context": {"full_map_on": True},
+    },
+    {
+        "caption": "Full map on, turned 40° — the compass joins them",
+        "context": {"full_map_on": True, "rotated": True, "compass_needle": -40},
+    },
+)
+
+
 # ── 3D test panel (SNOW-1456) ───────────────────────────────────────────────
 # The panel's states, rendered static: the partial shows the one ``state``
 # names, and each pass's status from ``pass_0`` / ``pass_1``.
