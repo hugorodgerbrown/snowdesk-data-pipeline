@@ -20,6 +20,9 @@ Scenario: none — a resilience check on the map's own load, not a journey.
 
 from __future__ import annotations
 
+import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
 from tests.offline.conftest import OfflineMapPage
 
 # The swisstopo winter style, as config/settings/base.py BASEMAP_STYLES
@@ -54,9 +57,35 @@ def test_a_sprite_that_will_not_load_keeps_the_map_and_says_so(
         [_WINTER_STYLE, dead_sprite],
     )
 
+    mark = surface.network.mark()
     page.reload()
     page.wait_for_load_state("load")
-    page.wait_for_selector("#map-sprite-toast:not(.hidden)", timeout=30_000)
+    try:
+        page.wait_for_selector("#map-sprite-toast:not(.hidden)", timeout=30_000)
+    except PlaywrightTimeoutError:
+        # Red three times on 30 Nov 2026 in CI and never locally, with
+        # nothing to say why: name what the map was doing instead.
+        state = page.evaluate(
+            """() => {
+                const map = window.snowdeskMap;
+                const style = map && map.style;
+                return {
+                    map: !!map,
+                    styleName: style && style.stylesheet && style.stylesheet.name,
+                    sprite: style && style.stylesheet && style.stylesheet.sprite,
+                    styleLoaded: !!(map && map.isStyleLoaded()),
+                    controller: navigator.serviceWorker.controller
+                        && navigator.serviceWorker.controller.scriptURL,
+                    online: window.pwaConnectivity
+                        && window.pwaConnectivity.isOnline
+                        && window.pwaConnectivity.isOnline(),
+                };
+            }"""
+        )
+        pytest.fail(
+            f"no sprite toast within 30 s; map {state}\n  {surface.diagnostics()}\n"
+            f"{surface.network.report(mark)}"
+        )
     surface.wait_for_map_idle(timeout=30_000)
 
     name = page.evaluate("() => window.snowdeskMap.getStyle().name")
