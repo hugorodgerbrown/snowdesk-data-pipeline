@@ -39,7 +39,7 @@ Two rules for editing this file:
         {% trans "Privacy Policy" as page_heading %}
         {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="privacy-heading" %}
         <p class="text-xs text-text-3 mb-6">
-            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 21 November 2026 &middot; Version 1.6" %}
+            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 30 November 2026 &middot; Version 1.8" %}
         </p>
 
         <div class="mb-6 p-4 bg-surface-2 rounded text-sm text-text-2 leading-relaxed">
@@ -159,6 +159,17 @@ Two rules for editing this file:
                     not the file, not the route, and no record of it in our database. It needs no account. Its visits,
                     and whether a file was uploaded or the link to Snowdesk followed, are counted by fivebar on a site
                     of their own, in the same cookieless way as the rest of Snowdesk.
+                {% endblocktrans %}
+            </p>
+            {# SNOW-1596: a recorded trip's Share track, a TrackShare row; the    #}
+            {# page at /t/<token>/ shows the line, its times, the trip's name    #}
+            {# and date and the display name (apps/explorer/views.track_share). #}
+            <h3 id="shared-tracks">{% trans "2i. Shared tracks" %}</h3>
+            <p class="mb-2" data-testid="privacy-shared-tracks">
+                {% blocktrans trimmed %}
+                    If you share a recorded trip&apos;s track, anyone with the link sees its line and times, the
+                    trip&apos;s name and date, and your display name. Trip notes, your email address and additional trip
+                    participants are never shared. The link works until you stop sharing it or delete the trip.
                 {% endblocktrans %}
             </p>
         </section>
