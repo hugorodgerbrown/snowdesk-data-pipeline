@@ -39,7 +39,7 @@ Two rules for editing this file:
         {% trans "Privacy Policy" as page_heading %}
         {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="privacy-heading" %}
         <p class="text-xs text-text-3 mb-6">
-            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 21 November 2026 &middot; Version 1.6" %}
+            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 30 November 2026 &middot; Version 1.7" %}
         </p>
 
         <div class="mb-6 p-4 bg-surface-2 rounded text-sm text-text-2 leading-relaxed">
@@ -149,16 +149,20 @@ Two rules for editing this file:
                 {% endblocktrans %}
             </p>
             {# SNOW-1540: the GPX Explorer at gpx.snowdesk.info, open to anyone. #}
-            {# apps/explorer saves nothing: the file is parsed in memory and     #}
-            {# dropped once the page is drawn (apps/explorer/services/analyse.py). #}
+            {# apps/explorer saves no file: it is parsed in memory and dropped   #}
+            {# once the page is drawn (apps/explorer/services/analyse.py). Open  #}
+            {# this route in Snowdesk holds the parsed route in the session: an  #}
+            {# hour to save it, but an unread entry stays in django_session      #}
+            {# until the session expires (a-pending-upload-lives-in-the-session). #}
             <h3 id="gpx-explorer">{% trans "2h. GPX Explorer" %}</h3>
             <p class="mb-2" data-testid="privacy-gpx-explorer">
                 {% blocktrans trimmed %}
                     GPX Explorer, at gpx.snowdesk.info, draws a GPX file you choose on our map with its elevation
-                    profile. The file is analysed when you upload it and then thrown away. Nothing from it is stored:
-                    not the file, not the route, and no record of it in our database. It needs no account. Its visits,
-                    and whether a file was uploaded or the link to Snowdesk followed, are counted by fivebar on a site
-                    of their own, in the same cookieless way as the rest of Snowdesk.
+                    profile. The file is analysed when you upload it and then discarded. If you choose Open this route
+                    in Snowdesk, the route, not the file, is held with your session so you can save it within the hour.
+                    If you don't, it stays in that session record until the session expires. It needs no account. Its
+                    visits, and whether a file was uploaded or the link to Snowdesk followed, are counted by fivebar on
+                    a site of their own, in the same cookieless way as the rest of Snowdesk.
                 {% endblocktrans %}
             </p>
         </section>
@@ -187,9 +191,9 @@ Two rules for editing this file:
                 </li>
                 <li>
                     {% blocktrans trimmed %}
-                        <strong>Push notifications and bulletin alerts</strong> — consent. Alerts are off until you turn
-                        them on in Settings, your browser asks you before a subscription is created, and turning either
-                        off stops them. Alert emails carry a one-click unsubscribe link.
+                        <strong>Push notifications and alerts</strong> — consent. Bulletin and snow alerts are off until
+                        you turn them on in Settings, your browser asks you before a subscription is created, and
+                        turning either off stops them. Alert emails carry a one-click unsubscribe link.
                     {% endblocktrans %}
                 </li>
                 <li>
