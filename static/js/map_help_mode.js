@@ -3,8 +3,7 @@
  * static/js/map_help_mode.js — help mode on the map (SNOW-1119).
  *
  * The "?" roundel turns help mode on and off — on the map page through its
- * menu (map_help_menu.js, SNOW-1230), whose "What is everything on the
- * map?" dispatches 'snowdesk:map-help-mode-requested'. While it is on:
+ * menu (map_help_menu.js, SNOW-1230), whose "Map tour" dispatches 'snowdesk:map-help-mode-requested'. While it is on:
  *
  *   - THE MAP SURFACE. Every control on screen has its name drawn beside it,
  *     and a bar at the top says "Tap anything to see what it does", with the
@@ -612,7 +611,7 @@
       event.stopImmediatePropagation();
       if (active) leave();
       // SNOW-1230: where the page renders the "?" menu, the roundel opens
-      // it and the menu's "What is everything on the map?" comes back here.
+      // it and the menu's "Map tour" comes back here.
       else if (document.getElementById('map-help-menu')) {
         document.dispatchEvent(new CustomEvent('snowdesk:map-help-menu-requested'));
       } else enter();
@@ -674,7 +673,7 @@
     else leave();
   }, true);
 
-  // SNOW-1230: the "?" menu's "What is everything on the map?".
+  // SNOW-1230: the "?" menu's "Map tour".
   document.addEventListener('snowdesk:map-help-mode-requested', enter);
 
   // The tour opening (from anywhere) ends help mode: the two would talk

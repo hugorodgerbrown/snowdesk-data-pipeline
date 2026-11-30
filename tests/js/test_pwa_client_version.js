@@ -38,7 +38,7 @@ document.head.innerHTML = `<meta name="pwa-app-version" content="${VERSION}">`;
 let native;
 
 // Installed BEFORE the import so the module wraps this, not jsdom's fetch —
-// the same "first wrapper is innermost" ordering home.html relies on.
+// the same "first wrapper is innermost" ordering map.html relies on.
 native = vi.fn(() => Promise.resolve(new Response('')));
 window.fetch = native;
 

@@ -23,7 +23,7 @@
  *
  * SNOW-672: `signin_cta.js` is imported here rather than stubbed. It is a
  * real module, and on the page it is always loaded ahead of the three
- * surfaces that call it (see the script tags in `public/home.html`), so a
+ * surfaces that call it (see the script tags in `public/map.html`), so a
  * test file importing `favourites.js` / `routes.js` / `report.js` should see
  * `window.snowdeskSigninCta` for the same reason the browser does.
  *

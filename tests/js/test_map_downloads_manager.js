@@ -682,7 +682,7 @@ async function loadModule() {
   await import('../../static/js/basemap_manage_core.js');
   // SNOW-658: renaming a row is an inline edit on its label, and the
   // interaction lives in its own module shared with the favourites panel.
-  // home.html loads it ahead of this one; so does this fixture.
+  // map.html loads it ahead of this one; so does this fixture.
   await import('../../static/js/inline_rename.js');
   // SNOW-1140: the "Download all" queue's rules, loaded ahead of the
   // manager as the sheet partial loads it.

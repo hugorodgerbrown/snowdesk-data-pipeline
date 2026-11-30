@@ -21,7 +21,7 @@
  *
  * SNOW-535 replaced the "does auto-start read #home-intro's visibility"
  * mechanism with a data-driven opt-out (`data-map-help-no-autostart` on
- * `#map-help-overlay`, set by home.html) and added a
+ * `#map-help-overlay`, set by _map_embed.html) and added a
  * `snowdesk:map-help-requested` CustomEvent — dispatched today by
  * `#map-tour-offer`'s "Start the tour" (map_tour_offer.js, SNOW-1117) — as
  * a second way to open the tour alongside the "?" roundel. `buildFixture`'s
@@ -97,7 +97,7 @@ function targetsMarkup() {
 /**
  * Build the #map-help-overlay fixture (mirroring
  * apps/map/templates/public/partials/_map_embed.html) plus its step targets,
- * optionally carrying the data-map-help-no-autostart opt-out home.html
+ * optionally carrying the data-map-help-no-autostart opt-out _map_embed.html
  * sets (SNOW-535) to gate map_help.js's auto-start.
  */
 function buildFixture({ noAutostart = false } = {}) {

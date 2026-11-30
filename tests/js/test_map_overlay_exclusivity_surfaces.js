@@ -148,7 +148,7 @@ const TOGGLING_SURFACE_NAMES = SURFACE_NAMES.filter(
   (name) => name !== 'map-help-overlay',
 );
 
-/** home.html's markup for the seven surfaces, cut to what the modules bind. */
+/** _map_embed.html's markup for the seven surfaces, cut to what the modules bind. */
 function buildFixture() {
   document.body.innerHTML = `
     <div id="map"></div>
@@ -256,7 +256,7 @@ function buildFixture() {
 }
 
 /**
- * Load the registry and the surface modules in home.html's order.
+ * Load the registry and the surface modules in map.html's order.
  *
  * map_basemap_picker.js carries the layers menu (it also carried the
  * bulletin fill-strength flyout until those steps became a menu row),
