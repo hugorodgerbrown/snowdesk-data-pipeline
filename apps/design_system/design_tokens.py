@@ -145,6 +145,7 @@ from apps.design_system._component_fixtures import (
     TRIP_ROUTE_PICKER_VARIANTS,
     TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
+    TRIP_SHARE_BAND_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
     UGC_PANEL_VARIANTS,
@@ -2819,6 +2820,23 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_recap_card.html",
         variants=TRIP_RECAP_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-share-band",
+        label="Shared trip band",
+        description=(
+            "Full width under the site bar on the trip's own page, the "
+            "organiser's alone (SNOW-1596): a 'Shared trip' row while the "
+            "trip's link is live and a 'Shared track' row while the track's "
+            "is, each with its own Stop sharing, a text button because it "
+            "carries the uuid the handler reads. Stop sharing turns that "
+            "link off and hides its row; the band hides once no row shows. "
+            "Status-info palette by meaning, as the another-day strip."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_share_band.html",
+        variants=TRIP_SHARE_BAND_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
