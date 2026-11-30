@@ -2,7 +2,7 @@
 name: an-update-carries-your-downloaded-content-across
 description: sw.js activate carries downloads into the new shell cache — _carryShellContent, SHELL_CARRY_BUDGET_MS, pwa.sw.content_carried
 status: current
-last-reviewed: 2026-11-30
+last-reviewed: 2026-10-30
 ---
 
 # An update carries your downloaded content across
@@ -17,10 +17,7 @@ user's content from every old `snowdesk-shell-*` cache into the
   as `/api/ratings/`. The one exception is an old static asset (`'static'`
   by an extension in `STATIC_SHELL_EXTENSIONS`, not a `STATIC_PATHS` feed)
   that no carried HTML page references, found with `_shellSubresources`
-  over each carried page. Since 30 Nov 2026 an old copy of a shell page
-  saved under a query (`/map/?…`, `/offline/?…`;
-  `_carryIsOldShellPageCopy`) is left too, when a bare copy stamped for the
-  same principal survives the update.
+  over each carried page.
 * **As stored.** `cache.put(request, oldResponse)`, so an `X-SW-Principal`
   stamp survives and no read path changes. Another principal is refused a
   carried private entry exactly as before.
@@ -81,14 +78,6 @@ another day.
 * An old `/map/` page is carried with its old assets. Online, `_rewarmShell`
   replaces it straight away; offline it is the last page that worked, as it
   was before the update.
-* **Query copies of a shell page are not carried** (30 Nov 2026). A shell
-  page is the app, not content: `activate` re-warms it at its bare path and
-  `_searchlessMatch` serves that copy for any query. A `/map/?…` copy saved
-  under an old release names that release's scripts, and an exact match is
-  served ahead of the bare page, so carrying it kept a page that could open
-  blank. One saved before 5 Nov survived to 30 Nov on Hugo's phone and made
-  `/offline/`'s "The app opens" row read No. A query copy with no bare copy for its
-  principal is still carried: it may be that account's last page to open.
 * A device that never completes a carry (permanently short of quota) keeps
   accumulating old shell caches. `pwa.sw.content_carried` with
   `result: incomplete` is the figure that would show it.
