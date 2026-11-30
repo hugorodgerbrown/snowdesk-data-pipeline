@@ -591,6 +591,16 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
             {"caption": "18 · filled", "context": {"filled": True}},
         ),
     ),
+    _icon(
+        "full_map_enter",
+        "Full map — arrows out to the corners, the map header's roundel",
+        20,
+    ),
+    _icon(
+        "full_map_exit",
+        "Show controls — arrows in from the corners, full map's way back",
+        20,
+    ),
     _icon("help", "Help — a question mark, the phone app's Help tab", 18),
     _icon("info", "Map key — an i in a circle, the (i) roundel", 18),
     _icon(

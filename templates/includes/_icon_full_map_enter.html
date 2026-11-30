@@ -1,0 +1,30 @@
+{% comment %}
+templates/includes/_icon_full_map_enter.html — the "full map" glyph: two
+arrows pointing out to opposite corners (SNOW-1597).
+
+Drawn on the map header's full map roundel while the map's controls are on
+show: a press gives the whole screen below the header to the map. Its pair,
+_icon_full_map_exit.html, points the same arrows back in.
+
+STYLE — a 24-grid 2px stroke, matching the rest of the house set
+(docs/decisions/ui-icons-are-house-stroke-partials.md).
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 20.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:20 }}"
+    height="{{ size|default:20 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <path d="M15 3h6v6M9 21H3v-6" />
+    <path d="M21 3l-7 7M3 21l7-7" />
+</svg>
