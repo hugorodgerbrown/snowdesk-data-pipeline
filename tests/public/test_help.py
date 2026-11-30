@@ -911,8 +911,11 @@ def _alternatives(target: str) -> list[str]:
 class TestTheMapTour:
     """SNOW-1525: steps in four chapters, each pointing at something drawn."""
 
-    def test_ten_steps_in_the_order_the_screen_reads(self, client: Client) -> None:
-        """18 Nov 2026: one pass over the screen, "Find your way" split."""
+    def test_eleven_steps_in_the_order_the_screen_reads(self, client: Client) -> None:
+        """18 Nov 2026: one pass over the screen, "Find your way" split.
+
+        SNOW-1597: eleven, full map's header roundel closing "move".
+        """
         page = _tour(client)
         assert page.chapters == ["read", "find", "move", "help"]
         assert [(s["chapter"], s["title"]) for s in page.steps] == [
@@ -925,6 +928,7 @@ class TestTheMapTour:
             ("move", "Locate me"),
             ("move", "Layers"),
             ("move", "3D"),
+            ("move", "Full map"),
             ("help", "Help is always here"),
         ]
 
@@ -955,7 +959,7 @@ class TestTheMapTour:
         self, client: Client
     ) -> None:
         page = _tour(client)
-        saved, help_step = page.steps[4], page.steps[9]
+        saved, help_step = page.steps[4], page.steps[10]
         assert saved["target"].split(" | ") == [
             "#map-saved-row",
             "#map-saved-star",
@@ -969,7 +973,7 @@ class TestTheMapTour:
         assert {"saved", "help"} <= tabs
 
     def test_the_help_step_names_no_control_the_app_hides(self, client: Client) -> None:
-        body = _tour(client).steps[9]["body"]
+        body = _tour(client).steps[10]["body"]
         assert body
         assert "?" not in body
         assert "Tap ?" not in body
