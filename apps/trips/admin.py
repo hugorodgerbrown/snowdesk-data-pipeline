@@ -26,6 +26,8 @@ A trip's recorded fields (SNOW-1562) are read-only on the same rule: they
 are what was recorded. ``has_happened`` (SNOW-1569) is shown, read-only and
 filterable, so a changelist tells a plan from a trip; it is derived, so
 editing it by hand would only be undone by the next recompute.
+``is_example`` (SNOW-1604) is read-only and filterable too: the sample trip
+is set by ``set_example_trip`` alone, and the filter finds it.
 
 ``TrackShareAdmin`` (SNOW-1572) is read-only on the same rule: a track
 share is the organiser's grant, and staff revoke nothing by hand.
@@ -61,7 +63,8 @@ class TripAdmin(admin.ModelAdmin):
     # ``created_by`` is in list_display and its __str__ is a query, so the
     # changelist would otherwise cost one per row.
     list_select_related = ["created_by"]
-    list_filter = ["date", "has_happened", "created_at"]
+    # SNOW-1604: ``is_example`` finds the sample trip.
+    list_filter = ["date", "has_happened", "is_example", "created_at"]
     search_fields = [
         "created_by__email",
         "name",
@@ -100,6 +103,8 @@ class TripAdmin(admin.ModelAdmin):
         "gpx_element",
         "source_point_count",
         "original",
+        # SNOW-1604: set only by set_example_trip, never by hand.
+        "is_example",
         "uuid",
         "created_at",
         "updated_at",
