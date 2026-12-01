@@ -24,6 +24,7 @@ from apps.regions.models import MicroRegion, Resort
 from apps.weather.models import Weather
 from apps.weather.services.day_strips import build_day_strips
 from apps.weather.services.hourly_chart import build_hourly_chart
+from apps.weather.services.nearest import NearestForecast, nearest_forecast
 from apps.weather.services.weather_display import build_point_forecast_panel
 
 logger = logging.getLogger(__name__)
@@ -136,6 +137,41 @@ def _location_forecast_context(
     }
 
 
+def _borrowed_forecast(
+    location: Location, target_date: datetime.date, now: datetime.datetime
+) -> tuple[dict[str, Any], NearestForecast] | None:
+    """Return a listed place's forecast, borrowed from the nearest fetched point.
+
+    SNOW-1608. A place buys no weather fetch of its own
+    (``Location.objects.fetched()`` does not reach it), so its page and its
+    weather sheet read the nearest curated point's rows for the day — as a
+    saved pin's sheet does — and name that point. A place with a row of its
+    own (one fetched before it was listed) reads that instead.
+
+    Args:
+        location: The weather point asked for.
+        target_date: The day asked for.
+        now: The reference instant for each day/night icon decision.
+
+    Returns:
+        ``(forecast context, source)``, or None for anything but a place
+        with no row of its own and a point to borrow from.
+
+    """
+    if not location.listed or not location.is_place:
+        return None
+    row_date = min(target_date, timezone.localdate())
+    if Weather.objects.filter(location=location, observed_on=row_date).exists():
+        return None
+    source = nearest_forecast(location.latitude, location.longitude, row_date)
+    if source is None:
+        return None
+    forecast = _location_forecast_context(
+        source.location, target_date, now, strips=True
+    )
+    return forecast, source
+
+
 def _weather_point_places(
     location: Location,
 ) -> tuple[Resort | None, MicroRegion | None]:
@@ -211,6 +247,10 @@ def weather_point_context(
     too, so neither container opens some other day's week under a line
     that says there is no forecast.
 
+    **A listed place borrows** (SNOW-1608): with no row of its own, it reads
+    the nearest fetched point's (``_borrowed_forecast``), and
+    ``forecast_source`` names that point with its height and distance.
+
     Args:
         location: The weather point.
         target_date: The day asked for.
@@ -221,7 +261,12 @@ def weather_point_context(
 
     """
     today = timezone.localdate()
-    forecast = _location_forecast_context(location, target_date, now, strips=True)
+    borrowed = _borrowed_forecast(location, target_date, now)
+    if borrowed is not None:
+        forecast, forecast_source = borrowed
+    else:
+        forecast = _location_forecast_context(location, target_date, now, strips=True)
+        forecast_source = None
     weather = forecast["weather"]
     panel = forecast["panel"]
     day = (
@@ -239,6 +284,9 @@ def weather_point_context(
             "day_figures": [],
         }
     place_resort, place_region = _weather_point_places(location)
+    if place_region is None and location.listed:
+        # SNOW-1608: a place is no region's centroid; its point names it.
+        place_region = location.place_region()
     return {
         "location": location,
         # A curated location has a name; an anonymous one (a region
@@ -264,5 +312,8 @@ def weather_point_context(
         # When the forecast was issued: the row's last fetch.
         "issued_at": weather.fetched_at if weather else None,
         "target_date": target_date,
+        # SNOW-1608: the point a listed place's forecast is borrowed from,
+        # named under it; None for a point read for itself.
+        "forecast_source": forecast_source,
         **forecast,
     }

@@ -112,6 +112,15 @@ class TestSyncSourceLocations:
         row.refresh_from_db()
         assert row.deleted_at is None
 
+    def test_fetched_is_stored_and_a_change_is_an_update(self) -> None:
+        """SNOW-1608: the host says whether the place is fetched."""
+        record = _record(fetched=False)
+        sync_source_locations([record])
+        assert SourceLocation.objects.get().fetched is False
+        counts = sync_source_locations([_record(uuid=record.uuid, fetched=True)])
+        assert counts["updated"] == 1
+        assert SourceLocation.objects.get().fetched is True
+
     def test_a_changed_document_is_an_update(self) -> None:
         """The host's extras travel too, and a change to them is a change."""
         record = _record(document={"kind": "PEAK"})
@@ -195,6 +204,17 @@ class TestFetchSourceWeather:
         assert {row.forecast_on for row in rows} == {today}
         assert seen == rows
         assert counts == {"created": 3, "updated": 0, "failed": 0}
+
+    def test_an_unfetched_place_costs_no_request(self) -> None:
+        """SNOW-1608: a listed place the host sent ``fetched=False`` is skipped."""
+        SourceLocationFactory.create(fetched=False)
+        today = timezone.localdate()
+
+        with mock.patch("requests.get") as get:
+            counts = fetch_source_weather(today, commit=True)
+
+        get.assert_not_called()
+        assert counts == {"created": 0, "updated": 0, "failed": 0}
 
     def test_a_second_run_refines_the_week(self) -> None:
         """Run twice in a day, every row is updated, none duplicated."""

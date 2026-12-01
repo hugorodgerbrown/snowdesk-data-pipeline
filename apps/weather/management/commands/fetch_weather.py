@@ -132,7 +132,8 @@ class Command(RegisteredCommand):
                     f"{mirrored['deleted']} deleted, "
                     f"{mirrored['linked']} location(s) linked."
                 )
-            candidates: QuerySet[Any] = SourceLocation.objects.live()
+            # SNOW-1608: a listed place is mirrored but never fetched.
+            candidates: QuerySet[Any] = SourceLocation.objects.fetched()
         else:
             # Read-only mirrors nothing, so the stations it would fetch are
             # the curated estate the mirror would make them from.

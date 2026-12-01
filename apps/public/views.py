@@ -3096,6 +3096,11 @@ def location_weather(request: HttpRequest, short_id: str) -> HttpResponse:
     real, citable thing, but it is not what the evergreen URL should point
     at. The sitemap lists only the undated form.
 
+    **A listed place** (SNOW-1608) is public, so its page answers, with the
+    forecast borrowed from the nearest fetched point and named under it
+    (``weather_point_context``). It answers ``X-Robots-Tag: noindex`` and
+    is not in the sitemap: there is nothing of its own to index.
+
     Args:
         request: The incoming HTTP request.
         short_id: The Location's opaque short id (SNOW-797).
@@ -3128,7 +3133,12 @@ def location_weather(request: HttpRequest, short_id: str) -> HttpResponse:
         "canonical_url": _build_location_canonical_url(location, observed_on),
         "today_url": location.get_absolute_url(),
     }
-    return render(request, "public/location_weather.html", context)
+    response = render(request, "public/location_weather.html", context)
+    if location.listed and location.is_place:
+        # SNOW-1608: a place's page is a borrowed forecast, nothing of its
+        # own, so it asks not to be indexed (and is not in the sitemap).
+        response["X-Robots-Tag"] = "noindex"
+    return response
 
 
 def resort_legacy_redirect(

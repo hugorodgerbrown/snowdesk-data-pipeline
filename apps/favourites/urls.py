@@ -8,6 +8,7 @@ swallow this prefix).
 URL structure:
   favourites/partials/create/               POST — save a new favourite
   favourites/partials/resort/create/        POST — save a resort favourite (SNOW-499)
+  favourites/partials/place/save/           POST — save a listed place (SNOW-1608)
   favourites/partials/resort/<slug>/toggle/  POST — toggle a resort favourite,
                                              online-only (SNOW-504)
   favourites/partials/region/<region_id>/toggle/
@@ -42,6 +43,12 @@ urlpatterns = [
         "partials/resort/create/",
         views.favourite_create_from_resort,
         name="resort_create",
+    ),
+    # SNOW-1608: the place sheet's star on a listed place.
+    path(
+        "partials/place/save/",
+        views.favourite_save_place,
+        name="save_place",
     ),
     path(
         "partials/resort/<slug:slug>/toggle/",

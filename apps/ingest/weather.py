@@ -82,6 +82,8 @@ class LocationRecord:
         elevation_m: Its height in metres, or None.
         document: What else the host curates about the place, stored as
             given and never read by the service (SNOW-1271).
+        fetched: Whether the service fetches its weather; False for a
+            listed place that borrows (SNOW-1608).
 
     """
 
@@ -91,6 +93,7 @@ class LocationRecord:
     longitude: float
     elevation_m: float | None
     document: dict[str, Any] = field(default_factory=dict)
+    fetched: bool = True
 
 
 def forecast_rows(
@@ -252,6 +255,7 @@ def sync_source_locations(records: Iterable[LocationRecord]) -> dict[str, int]:
                 "longitude": record.longitude,
                 "elevation_m": record.elevation_m,
                 "document": record.document,
+                "fetched": record.fetched,
                 "deleted_at": None,
             }
             row = existing.get(record.uuid)
@@ -335,7 +339,8 @@ def fetch_source_weather(
         observed_on: The day to fetch, the first day of each window.
         commit: When False the requests run but nothing is written.
         base_url: Overrides the configured Open-Meteo host.
-        locations: The places to walk; defaults to every live one. A host
+        locations: The places to walk; defaults to every live one whose
+            weather the service fetches (``fetched()``, SNOW-1608). A host
             command passes its own countdown-printing iterable here.
         on_location: Called before each place's request.
         on_row: Called with each row written — the host applies it.
@@ -347,7 +352,7 @@ def fetch_source_weather(
     """
     counts = {"created": 0, "updated": 0, "failed": 0}
     if locations is None:
-        locations = SourceLocation.objects.live().iterator()
+        locations = SourceLocation.objects.fetched().iterator()
 
     for location in locations:
         if on_location is not None:

@@ -1,0 +1,35 @@
+{% load i18n %}
+{% comment %}
+public/partials/_place_body.html — under the peek row of a listed place's
+sheet (SNOW-1608, place_sheet.place_sheet_partial).
+
+A place is a named village staff listed without curating it into a resort
+(docs/decisions/a-place-is-listed-before-it-is-curated.md), so the sheet
+promises what a place has and says what it does not:
+
+  1. the status ladder — Located · Described · Curated resort, Located lit
+     (includes/_place_status_ladder.html);
+  2. the region's bulletin row for the map's day, named as the region's
+     (public/partials/_place_sheet_region.html, the "Your location" sheet's);
+  3. the day's weather, borrowed from the nearest curated point and named
+     with its height and distance (public/partials/_place_sheet_weather.html,
+     with ``forecast_anchor`` "place": "… km from this place"). HALF ends
+     under it;
+  4. its facts, each with where it came from ("Map data", "Nearest point"),
+     and "Not known yet" for what we do not have
+     (public/partials/_resort_facts_list.html, the resort's rows).
+
+Context (from ``place_sheet.place_sheet_partial``):
+  place_facts — ``_place_facts``' rows.
+  plus _place_sheet_region.html's and _place_sheet_weather.html's.
+{% endcomment %}
+<div class="space-y-4" data-testid="place-body">
+    {% include "includes/_place_status_ladder.html" with reached=1 only %}
+    {% include "public/partials/_place_sheet_region.html" %}
+    {% include "public/partials/_place_sheet_weather.html" %}
+    <section aria-labelledby="place-facts-heading" data-testid="place-facts">
+        {% translate "About this place" as facts_eyebrow %}
+        {% include "includes/_eyebrow.html" with tag="h3" heading_id="place-facts-heading" text=facts_eyebrow class_extra="mb-1" only %}
+        {% include "public/partials/_resort_facts_list.html" with facts=place_facts only %}
+    </section>
+</div>

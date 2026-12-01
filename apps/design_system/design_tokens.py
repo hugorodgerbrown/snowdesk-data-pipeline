@@ -94,6 +94,7 @@ from apps.design_system._component_fixtures import (
     PANEL_ADD_BUTTON_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
     PLACE_PIN_VARIANTS,
+    PLACE_STATUS_LADDER_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
     PWA_FIRST_LAUNCH_VARIANTS,
@@ -737,6 +738,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         "Back to today",
         14,
         why="the size the date row draws it at",
+    ),
+    _icon(
+        "village",
+        "A listed place — a house, the Village tile and search row (SNOW-1608)",
+        18,
     ),
     _icon(
         "wifi",
@@ -2300,6 +2306,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_resort_tile.html",
         variants=RESORT_TILE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="place-status-ladder",
+        label="Place status ladder",
+        description=(
+            "How far Snowdesk has got with a place (SNOW-1608): three steps, "
+            "Located · Described · Curated resort, with the steps reached "
+            "lit. A listed village is Located; it is Described once its facts "
+            "are known, and a Curated resort once staff make it one — when it "
+            "stops being a place. Under a place sheet's header."
+        ),
+        kind="components",
+        partial="includes/_place_status_ladder.html",
+        variants=PLACE_STATUS_LADDER_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

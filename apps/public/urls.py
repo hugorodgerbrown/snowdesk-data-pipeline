@@ -335,6 +335,12 @@ urlpatterns += [
         place_sheet.favourite_sheet_partial,
         name="favourite_sheet_partial",
     ),
+    # SNOW-1608: a listed place's sheet — a village search found.
+    path(
+        "partials/place-sheet/place/<short_id:short_id>/",
+        place_sheet.place_sheet_partial,
+        name="place_sheet_partial",
+    ),
     # SNOW-1395: the sheet a tap on the locate-me dot opens.
     path(
         "partials/place-sheet/location/",

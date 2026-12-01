@@ -1,0 +1,59 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_place_status_ladder.html — how far Snowdesk has got with
+a place (SNOW-1608): Located · Described · Curated resort.
+
+A place is a named village staff listed without curating it into a resort
+(docs/decisions/a-place-is-listed-before-it-is-curated.md). The ladder says
+what the sheet under it can and cannot promise: a Located place has a name,
+a point and a region, and nothing more of its own. Described is the step its
+facts reach once known; Curated resort is the step at which it stops being a
+place and its sheet becomes the resort's. The steps reached are lit (a filled
+dot in ink); the rest are muted.
+
+An ordered list, so a screen reader reads the steps in order; the reached
+state is the visually hidden "(reached)" after each lit step's name.
+
+Context:
+    reached : int — how many steps are reached, 1 to 3.
+{% endcomment %}
+{% trans "Located" as step_located %}
+{% trans "Described" as step_described %}
+{% trans "Curated resort" as step_curated %}
+<ol class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta" data-testid="place-status-ladder">
+    <li
+        class="flex items-center gap-1.5 {% if reached >= 1 %}font-semibold text-text-1{% else %}text-text-3{% endif %}"
+        data-step="located"
+        {% if reached >= 1 %}data-reached{% endif %}
+    >
+        <span
+            class="size-2 flex-none rounded-full {% if reached >= 1 %}bg-text-1{% else %}border border-border-strong{% endif %}"
+            aria-hidden="true"
+        ></span>
+        {{ step_located }}{% if reached >= 1 %}<span class="sr-only"> ({% trans "reached" %})</span>{% endif %}
+    </li>
+    <li class="text-text-3" aria-hidden="true">·</li>
+    <li
+        class="flex items-center gap-1.5 {% if reached >= 2 %}font-semibold text-text-1{% else %}text-text-3{% endif %}"
+        data-step="described"
+        {% if reached >= 2 %}data-reached{% endif %}
+    >
+        <span
+            class="size-2 flex-none rounded-full {% if reached >= 2 %}bg-text-1{% else %}border border-border-strong{% endif %}"
+            aria-hidden="true"
+        ></span>
+        {{ step_described }}{% if reached >= 2 %}<span class="sr-only"> ({% trans "reached" %})</span>{% endif %}
+    </li>
+    <li class="text-text-3" aria-hidden="true">·</li>
+    <li
+        class="flex items-center gap-1.5 {% if reached >= 3 %}font-semibold text-text-1{% else %}text-text-3{% endif %}"
+        data-step="curated"
+        {% if reached >= 3 %}data-reached{% endif %}
+    >
+        <span
+            class="size-2 flex-none rounded-full {% if reached >= 3 %}bg-text-1{% else %}border border-border-strong{% endif %}"
+            aria-hidden="true"
+        ></span>
+        {{ step_curated }}{% if reached >= 3 %}<span class="sr-only"> ({% trans "reached" %})</span>{% endif %}
+    </li>
+</ol>

@@ -30,6 +30,9 @@ Two families:
   then a commit quoting the preview's ``updated_at``, audited with a
   source), defined in ``apps.mcp_server.resort_tools`` and merged in at
   the end.
+* **Places** (SNOW-1608) — ``create_place`` and ``remove_place`` (both
+  write: preview, then commit, audited with a source), from
+  ``apps.mcp_server.place_tools`` and merged in at the end.
 * **Docs** (SNOW-1393) — ``search_docs``, ``read_doc`` and ``list_docs``
   over the full documentation corpus, from ``apps.mcp_server.docs_tools``
   and also merged in at the end.
@@ -76,6 +79,7 @@ from apps.locations.models import Location
 from apps.mcp_server.command_tools import COMMAND_TOOLS
 from apps.mcp_server.docs_corpus import ops_corpus
 from apps.mcp_server.docs_tools import docs_tools
+from apps.mcp_server.place_tools import PLACE_TOOLS
 from apps.mcp_server.resolvers import _PROVIDER_BY_COUNTRY
 from apps.mcp_server.resort_tools import RESORT_TOOLS
 from apps.mcp_server.tools import (
@@ -1494,6 +1498,8 @@ OPS_TOOLS: dict[str, ToolSpec] = {
 OPS_TOOLS.update(COMMAND_TOOLS)
 # The resort tools (get_resort, find_resorts, update_resort, create_resort).
 OPS_TOOLS.update(RESORT_TOOLS)
+# The place tools (create_place, remove_place; SNOW-1608).
+OPS_TOOLS.update(PLACE_TOOLS)
 OPS_TOOLS.update(
     docs_tools(
         ops_corpus,

@@ -98,7 +98,8 @@ def stations_for(locations: QuerySet[Location]) -> QuerySet[SourceLocation]:
         sweep can re-filter it per block.
 
     """
-    return SourceLocation.objects.live().filter(
+    # SNOW-1608: a listed place has no weather of its own to backfill.
+    return SourceLocation.objects.fetched().filter(
         uuid__in=locations.filter(source_uuid__isnull=False).values("source_uuid")
     )
 
@@ -212,7 +213,7 @@ def backfill_locations(
     wanted = [location.source_uuid for location in locations]
     by_uuid = {
         station.uuid: station
-        for station in SourceLocation.objects.live().filter(
+        for station in SourceLocation.objects.fetched().filter(
             uuid__in=[u for u in wanted if u is not None]
         )
     }

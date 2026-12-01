@@ -838,6 +838,8 @@ writes below.
 | `create_resort` | **Writes.** Adds a resort at a coordinate, region from the point, flagged `needs_review` — preview (with likely duplicates), then commit |
 | `retire_resort` | **Writes.** Retires one resort — a soft delete: off every public surface, page 410 Gone, row and favourites kept (SNOW-1404) — preview, then commit |
 | `restore_resort` | **Writes.** Brings a retired resort back — preview, then commit |
+| `create_place` | **Writes.** Lists a village as a place at a coordinate — searchable, shown with its region's bulletin and a borrowed forecast, never fetched (SNOW-1608) — preview, then commit — see [Place tools](#place-tools) |
+| `remove_place` | **Writes.** Takes a place off the list; the row and its savers' pins are kept; refused for a place now a resort — preview, then commit |
 
 ### The waffle setters
 
@@ -925,6 +927,28 @@ tools, not for staging data.
   with `updated_at` and the live row count, and `mirror_reference_data`
   copies the edit — a retirement included, as fields — into the
   reference-data service within the hour.
+
+### Place tools
+
+`create_place` and `remove_place` live in `apps/mcp_server/place_tools.py`
+(SNOW-1608, [why](decisions/a-place-is-listed-before-it-is-curated.md)). A
+place is a `Location` of kind `VILLAGE` with `listed` set that nothing
+curates: public and searchable, but it buys no weather fetch.
+
+- **Creating.** `name`, `latitude`, `longitude`, `country` (ISO alpha-2),
+  `source` and `commit`. The region is `region_for_point`'s; a point in no
+  region, or in a region of another country, is refused. The preview lists
+  resorts within 2 km and places of the same name, for the operator to
+  judge; neither is refused.
+- **Removing.** `short_id`, `source` and `commit`. Clears `listed` and never
+  deletes the row, so a reader who saved the place keeps it as their own
+  pin. A place a resort now pins is refused, naming `retire_resort`.
+- **Curating.** `create_resort` with `place` (a short id) and no coordinate
+  makes that very row the resort's pin (`set_resort_pin(place=…)`): it is
+  then fetched, and search, its sheet and its savers show the resort.
+- Both writes are audited as `resort_tools` writes are: one admin `LogEntry`
+  against the staff account (on the `Location`), with the source, plus a
+  `WARNING` line carrying ids only.
 
 ### Running commands
 

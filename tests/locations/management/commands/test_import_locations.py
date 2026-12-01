@@ -30,6 +30,7 @@ from apps.locations.management.commands.import_locations import (
 )
 from apps.locations.models import Location, ResortLocation
 from tests.factories import (
+    FavouriteFactory,
     LocationFactory,
     ResortFactory,
     ResortLocationFactory,
@@ -230,6 +231,19 @@ class TestImportLocationsCommit:
         call_command("import_locations", "--commit", stdout=StringIO(), **sheets)
 
         assert Location.objects.filter(pk=minted.pk).exists()
+
+    def test_delete_never_touches_a_listed_place(self, tmp_path: Path) -> None:
+        """A place is added through the ops tools, not the sheet (SNOW-1608).
+
+        A saved one would also make PROTECT roll the whole import back.
+        """
+        place = LocationFactory.create(place=True)
+        FavouriteFactory.create(location=place)
+        sheets = write_sheets(tmp_path, [], [])
+
+        call_command("import_locations", "--commit", stdout=StringIO(), **sheets)
+
+        assert Location.objects.filter(pk=place.pk).exists()
 
     def test_mode_update_creates_and_deletes_nothing(self, tmp_path: Path) -> None:
         """--mode update refreshes existing rows only."""

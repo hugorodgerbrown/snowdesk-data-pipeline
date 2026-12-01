@@ -104,6 +104,12 @@ class TestPrivacy:
             "Mont Fort",
         ]
 
+    def test_a_listed_place_is_absent(self) -> None:
+        """SNOW-1608: a place is public but has no weather of its own."""
+        LocationFactory.create(place=True, name="Bruson")
+
+        assert _get()["features"] == []
+
 
 @pytest.mark.django_db
 class TestPayloadShape:

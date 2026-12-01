@@ -601,6 +601,21 @@ const MAP_DATA_URLS = {
     request: 'navigate',
     reason: 'signing in needs the server',
   },
+  // SNOW-1608: listed places. Neither is kept by a download: offline,
+  // search lists the resorts, summits and saved places the device holds,
+  // and a place's sheet shows its name.
+  'data-places-url': {
+    kind: 'network-by-design',
+    sample: '/api/places.json',
+    swClass: 'network',
+    reason: "search's listed places, read on first focus; offline search lists what the device holds (SNOW-1608)",
+  },
+  'data-place-sheet-url': {
+    kind: 'network-by-design',
+    sample: `/partials/place-sheet/place/Ab3dE_fGh1J/?d=${TODAY}`,
+    swClass: 'network',
+    reason: "a listed place's sheet; offline it shows the place's name (SNOW-1608)",
+  },
   'data-ski-summits-url': {
     kind: 'indexeddb',
     sample: '/api/ski-summits.json',

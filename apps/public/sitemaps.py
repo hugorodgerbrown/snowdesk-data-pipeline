@@ -296,6 +296,11 @@ class LocationWeatherSitemap(OriginSitemap):
     Villages, mid-stations and peaks have a name of their own and are the
     pages worth an index entry.
 
+    **No places** (SNOW-1608). A listed place is public — search finds it
+    and its page answers — but it promises nothing of its own beyond its
+    region's bulletin and a borrowed forecast, so its page asks not to be
+    indexed (``X-Robots-Tag: noindex``) and is not listed here.
+
     ``public()`` is the privacy ceiling — never ``active()``, which reaches
     the locations a ``Favourite`` created. A private pin must not appear
     in a sitemap any more than in ``weather.geojson``.
@@ -336,6 +341,7 @@ class LocationWeatherSitemap(OriginSitemap):
         return (
             Location.objects.public()
             .named()
+            .exclude(pk__in=Location.objects.places().values("pk"))
             .annotate(latest_weather_fetched_at=Max("weather__fetched_at"))
             .distinct()
             .order_by("id")

@@ -51,6 +51,13 @@ stands in that day's problem terrain (nothing at all otherwise — Hugo, 3
 Nov), the day's borrowed weather, and at FULL the problems annotated
 against the fix's height. The star saves the spot as a dropped pin.
 
+A LISTED PLACE (SNOW-1608). A search pick on a village staff listed opens a
+fourth kind, ``place``: the village house tile, the kind line "Village" and
+the flag, the place's name with its region and country under it, and the
+star that saves it (``data-place-star``, posted by map_place_sheet.js through
+the favourites queue). Under the header, ``_place_body.html``: the status
+ladder, the region's bulletin row, the borrowed weather and its facts.
+
 CONDITIONS ON OR OFF (Hugo, 30 Nov 2026). The switch changes the map, not
 the sheet: the body is the same either way, for the map's day. SNOW-1422's
 Terrain Today row, which stood in for the day with Conditions off, is gone.
@@ -65,7 +72,7 @@ read as a second date control), no sign-up prompt or curation hint where
 "why it matters" is unwritten, and no dashed placeholder anywhere.
 
 Context:
-  kind            — "resort", "favourite" or "location".
+  kind            — "resort", "favourite", "location" or "place".
   name            — the place's name; "" for an unnamed pin.
   ski_area        — kind "resort": the ski area it is part of
                     (``Resort.name_alt``), drawn after the name in the
@@ -100,7 +107,11 @@ Context:
   in_terrain      — kind "location": one line per problem whose ground
                     the fix stands on, or [].
   fix_lat, fix_lon — kind "location": the fix, for the star's new pin.
-  favourites_eligible — kind "location": whether the reader can save.
+  favourites_eligible — kind "location" or "place": whether the reader can save.
+  place           — kind "place": the listed Location.
+  place_country   — kind "place": its country's name, or "".
+  saved_place     — kind "place": the reader's Favourite of it, or None.
+  place_facts, forecast_anchor — kind "place": see _place_body.html.
 {% endcomment %}
 {% trans "Unnamed pin" as unnamed_pin %}
 {% firstof name unnamed_pin as label %}
@@ -109,7 +120,8 @@ Context:
     data-testid="place-sheet-body"
     data-place-kind="{{ kind }}"
     {% if kind == "resort" %}data-panel-key="resort:{{ resort.slug }}" data-panel-label="{{ label }}"{% endif %}
-    data-sheet-detents="{% if kind == 'resort' or resort_url or day_rating %}peek,half,full{% else %}peek,half{% endif %}"
+    {% if kind == "place" %}data-panel-key="place:{{ place.short_id }}" data-panel-label="{{ label }}"{% endif %}
+    data-sheet-detents="{% if kind == 'resort' or kind == 'place' or resort_url or day_rating %}peek,half,full{% else %}peek,half{% endif %}"
 >
     {# Another day says so in the peek's date row, as the region sheet's #}
     {# does (Hugo, 21 Oct; it replaced SNOW-1165's strip above the row).  #}
@@ -138,6 +150,8 @@ Context:
                     {% translate "Ski resort" as place_kind %}
                 {% elif kind == "location" %}
                     {% translate "Your location" as place_kind %}
+                {% elif kind == "place" %}
+                    {% translate "Village" as place_kind %}
                 {% else %}
                     {% translate "Saved place" as place_kind %}
                 {% endif %}
@@ -193,6 +207,46 @@ Context:
                 >
                     {% include "includes/_icon_favourite.html" with size=18 only %}
                 </a>
+            {% elif kind == "place" %}
+                {# SNOW-1608: the star saves the place itself — the favourite's  #}
+                {# Location is the listed row — through the favourites queue    #}
+                {# (map_place_sheet.js); a saved one is removed online.         #}
+                {% if favourites_eligible %}
+                    {% trans "Save place" as save_place_label %}
+                    {% trans "Remove from saved places" as remove_place_label %}
+                    <button
+                        type="button"
+                        data-place-star
+                        data-short-id="{{ place.short_id }}"
+                        data-place-name="{{ place.name }}"
+                        data-lat="{{ place.latitude|stringformat:'.6f' }}"
+                        data-lon="{{ place.longitude|stringformat:'.6f' }}"
+                        data-save-url="{% url 'favourites:save_place' %}"
+                        data-delete-url="{% if saved_place %}{% url 'favourites:delete' saved_place.uuid %}{% endif %}"
+                        data-favourited="{% if saved_place %}true{% else %}false{% endif %}"
+                        data-favourite-uuid="{{ saved_place.uuid|default:'' }}"
+                        data-label-save="{{ save_place_label }}"
+                        data-label-remove="{{ remove_place_label }}"
+                        aria-pressed="{% if saved_place %}true{% else %}false{% endif %}"
+                        aria-label="{% if saved_place %}{{ remove_place_label }}{% else %}{{ save_place_label }}{% endif %}"
+                        title="{% if saved_place %}{{ remove_place_label }}{% else %}{{ save_place_label }}{% endif %}"
+                        class="{% roundel_classes extra='map-sheet-roundel' %}"
+                    >
+                        {% include "includes/_icon_favourite.html" with size=18 filled=saved_place only %}
+                    </button>
+                {% else %}
+                    {% trans "Sign in to save this place" as signin_place_label %}
+                    <a
+                        href="{{ signin_url }}"
+                        data-signin-url="{{ signin_url }}"
+                        data-place-star-signin
+                        aria-label="{{ signin_place_label }}"
+                        title="{{ signin_place_label }}"
+                        class="{% roundel_classes extra='map-sheet-roundel' %}"
+                    >
+                        {% include "includes/_icon_favourite.html" with size=18 only %}
+                    </a>
+                {% endif %}
             {% elif kind == "location" %}
                 {# The star saves the spot as a dropped pin (map_place_sheet.js). #}
                 {% if favourites_eligible %}
@@ -277,6 +331,13 @@ Context:
                     {% endif %}
                 </h2>
             {% endif %}
+            {% if kind == "place" %}
+                {# SNOW-1608: where the place is — its region and country. #}
+                <p class="mt-0.5 truncate text-meta text-text-2" data-testid="place-sheet-whereabouts">
+                    {% if region %}{{ region.name }}{% if place_country %}
+                            · {{ place_country }}{% endif %}{% else %}{{ place_country }}{% endif %}
+                </p>
+            {% endif %}
             {% if kind == "favourite" %}
                 {% trans "Favourite name" as rename_label %}
                 <input
@@ -294,6 +355,8 @@ Context:
 
     {% if kind == "location" %}
         {% include "public/partials/_place_sheet_location_body.html" %}
+    {% elif kind == "place" %}
+        {% include "public/partials/_place_body.html" %}
     {% elif kind == "resort" %}
         {# SNOW-1164: under the peek row, the resort page's own body for   #}
         {# the map's day. The curated line is in its folded "About this    #}

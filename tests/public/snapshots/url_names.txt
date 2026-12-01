@@ -14,6 +14,7 @@ api:ski_network_geojson  api/ski-network.geojson  apps.map.api.ski_network_geojs
 api:ski_tours_geojson  api/ski-tours.geojson  apps.map.api.ski_tours_geojson
 api:rest_zones_geojson  api/rest-zones.geojson  apps.map.api.rest_zones_geojson
 api:ski_summits_json  api/ski-summits.json  apps.map.api.ski_summits_json
+api:places_json  api/places.json  apps.map.api.places_json
 api:weather_geojson  api/weather.geojson  apps.map.api.weather_geojson
 api:weather_detail_legacy  api/weather/<int:location_id>/detail/  apps.map.api.weather_detail_legacy_redirect
 api:weather_detail  api/weather/<short_id:short_id>/detail/  apps.map.api.weather_detail
@@ -76,6 +77,7 @@ public:region_sheet_partial  partials/region-sheet/<region_id:region_id>/  apps.
 public:slopes_notice_key_partial  partials/slopes-notice-key/<region_id:region_id>/  apps.map.region_sheet.slopes_notice_key_partial
 public:resort_sheet_partial  partials/place-sheet/resort/<slug:slug>/  apps.map.place_sheet.resort_sheet_partial
 public:favourite_sheet_partial  partials/place-sheet/favourite/<uuid:uuid>/  apps.map.place_sheet.favourite_sheet_partial
+public:place_sheet_partial  partials/place-sheet/place/<short_id:short_id>/  apps.map.place_sheet.place_sheet_partial
 public:location_sheet_partial  partials/place-sheet/location/  apps.map.place_sheet.location_sheet_partial
 public:season_partial  partials/season/<region_id:region_id>/  apps.public.views.season_calendar_partial
 public:region_root  <region_id:region_id>/  apps.public.views.bulletin_detail

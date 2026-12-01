@@ -46,8 +46,22 @@ const RESORT_BODY = `
   </div>
 `;
 
+// SNOW-1608: a listed place, with the star that saves it by its short id.
+const PLACE_BODY = `
+  <div data-testid="place-sheet-body" data-place-kind="place">
+    <div data-sheet-peek>
+      <h2>Bruson</h2>
+      <button type="button" data-place-star data-short-id="Br5sN" data-place-name="Bruson"
+              data-lat="46.060000" data-lon="7.220000"
+              data-save-url="/favourites/partials/place/save/" data-delete-url=""
+              data-favourited="false" aria-pressed="false"><svg fill="none"></svg></button>
+    </div>
+  </div>
+`;
+
 document.body.innerHTML = `
   <div id="map"
+       data-place-sheet-url="/partials/place-sheet/place/__SHORTID__/"
        data-resort-sheet-url="/partials/place-sheet/resort/__SLUG__/"
        data-favourite-sheet-url="/partials/place-sheet/favourite/00000000-0000-0000-0000-000000000000/"></div>
   <div id="place-sheet" data-overlay hidden tabindex="-1"
@@ -831,5 +845,91 @@ describe('snowdesk:place-sheet-changed', () => {
   it('says nothing for a place it declines', () => {
     window.pwaPlaceSheet.open({ kind: 'observation', id: 'abc-123' });
     expect(seen).toEqual([]);
+  });
+});
+
+describe('a listed place (SNOW-1608)', () => {
+  it('fetches the place by its short id', () => {
+    expect(window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' })).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/place/Br5sN/');
+  });
+
+  it('keeps the place\'s name offline', async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new Error('offline')));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' });
+    await settle();
+    expect(sheet.textContent).toContain('Bruson');
+  });
+
+  it('queues the save with the short id and turns the star', async () => {
+    const canQueue = vi.spyOn(window.MapSheet, 'canQueueMutations').mockReturnValue(true);
+    const enqueue = vi.fn(() => Promise.resolve());
+    window.pwaMutationQueue = { enqueue };
+    const pending = vi.fn();
+    document.addEventListener('snowdesk:favourite-pending', pending);
+    fetchMock.mockImplementation(() => answer(PLACE_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN' });
+    await settle();
+    const star = /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-place-star]'));
+    star.click();
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const [request] = enqueue.mock.calls[0];
+    expect(request.url).toBe('/favourites/partials/place/save/');
+    expect(request.headers['HX-Request']).toBe('true');
+    expect(new URLSearchParams(request.body).get('short_id')).toBe('Br5sN');
+    expect(pending.mock.calls[0][0].detail).toEqual({ lat: 46.06, lon: 7.22, name: 'Bruson' });
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(star.disabled).toBe(true);
+    document.removeEventListener('snowdesk:favourite-pending', pending);
+    delete window.pwaMutationQueue;
+    canQueue.mockRestore();
+  });
+
+  it('gives the star back when the server refuses the save for good', async () => {
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:favourites-changed', changed);
+    document.dispatchEvent(new CustomEvent('pwa:mutation-failed-permanent', {
+      detail: { url: '/favourites/partials/place/save/', status: 409 },
+    }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new CustomEvent('pwa:mutation-failed-permanent', {
+      detail: { url: '/favourites/partials/location/save/' },
+    }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    document.removeEventListener('snowdesk:favourites-changed', changed);
+  });
+
+  it('saves nothing on a device that cannot queue it', async () => {
+    const canQueue = vi.spyOn(window.MapSheet, 'canQueueMutations').mockReturnValue(false);
+    const enqueue = vi.fn(() => Promise.resolve());
+    window.pwaMutationQueue = { enqueue };
+    fetchMock.mockImplementation(() => answer(PLACE_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN' });
+    await settle();
+    const star = /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-place-star]'));
+    star.click();
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(star.getAttribute('aria-pressed')).toBe('false');
+    delete window.pwaMutationQueue;
+    canQueue.mockRestore();
+  });
+
+  it('unsaves through the favourite\'s delete, then announces', async () => {
+    const saved = PLACE_BODY
+      .replace('data-delete-url=""', 'data-delete-url="/favourites/partials/abc/delete/"')
+      .replace('data-favourited="false"', 'data-favourited="true"');
+    fetchMock.mockImplementation(() => answer(saved));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN' });
+    await settle();
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:favourites-changed', changed);
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
+    /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-place-star]')).click();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/favourites/partials/abc/delete/', expect.objectContaining({ method: 'POST' }),
+    );
+    await settle();
+    expect(changed).toHaveBeenCalled();
+    document.removeEventListener('snowdesk:favourites-changed', changed);
   });
 });

@@ -449,7 +449,10 @@ def _build_plan(
         plan.deletions = [
             location
             for uuid, location in sorted(by_uuid.items(), key=lambda kv: kv[1].name)
-            if uuid not in live_uuids
+            # SNOW-1608: a listed place is added through the ops tools, not
+            # the sheet, so its absence from the sheet is no reason to delete
+            # it (and a saved one would roll the whole import back on PROTECT).
+            if uuid not in live_uuids and not location.listed
         ]
 
     _plan_links(plan, link_rows, modes, by_uuid)

@@ -1,4 +1,4 @@
-# docs/ontology.yaml — Snowdesk ontology v1 (2026-11-30)
+# docs/ontology.yaml — Snowdesk ontology v1 (2026-12-01)
 #
 # The shared world view of Snowdesk, for every agent and LLM working on it.
 # It says what things ARE and how they RELATE. It does not map terms to code
@@ -21,7 +21,7 @@ meta:
   name: snowdesk
   version: 1
   status: current
-  last_reviewed: 2026-11-30
+  last_reviewed: 2026-12-01
   owner: Hugo
   sources:
     - snowdesk-data-pipeline @ 53e8de5 (models, docs/glossary.md, docs/decisions/)
@@ -67,13 +67,26 @@ concepts:
       named: a curated place (has a name). Naming is a curation act.
       anonymous: no name, no kind — minted for a favourite, an observation or a trip's meeting point.
       kind: VILLAGE | MID | PEAK — what the place is, whoever looks at it.
-      public: curated rows a public feed may publish, and the only ones whose weather is fetched.
+      public: rows a public feed may publish — the curated ones and the listed places (Location.objects.public()).
+      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()).
+      listed: staff listed it as a place (Location.listed); it stays set as provenance once a resort is made of it.
     rel:
       has_weather: Weather (one per day)
       lies_in: MicroRegion (derived, not stored)
     say: [location, place (in UI copy), point]
     not: [NamedLocation, ForecastPoint, ForecastCell, ResortLocation (as a synonym)]
     align: schema:Place + schema:GeoCoordinates
+
+  ListedPlace:
+    is: A named Location of kind VILLAGE that staff listed and nothing has curated yet — search finds it and the map flies to it, with its region's bulletin and a borrowed forecast, and nothing promised of its own.
+    code: Location.objects.places(); Location.is_place; apps.mcp_server.place_tools (create_place, remove_place)
+    rel:
+      lies_in: MicroRegion (from its point; its country is the region's)
+      becomes: Resort (create_resort with place adopts the row as the pin; it is then fetched and no longer a place)
+    rule: A place costs no weather request, is noindex and out of the sitemap. Removing one clears listed, never the row; savers keep it as a pin.
+    say: [place, listed place (where "place" could mean any Location)]
+    not: [unlisted resort, stub resort, candidate resort]
+    why: docs/decisions/a-place-is-listed-before-it-is-curated.md
 
   Resort:
     is: A curated named area people ski in or tour from, with a pin and curated facts.
@@ -209,10 +222,10 @@ concepts:
     is: What was known about one Location on one day, including the forecast for the days after it as known on it. Immutable once the day is past.
     code: apps.weather.models.Weather (location, observed_on)
     rel: {about: Location}
-    note: Fetched only for public (curated) locations. Anything else borrows one.
+    note: Fetched only for fetched() (curated) locations. Anything else — a listed place included — borrows one.
 
   BorrowedForecast:
-    is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a meeting point, a route's start — always named with its height and distance.
+    is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, a meeting point, a route's start — always named with its height and distance.
 
   SnowEvent:
     is: One snowfall, known by its onset, that a powder alert is about.
@@ -315,6 +328,7 @@ concepts:
     facets:
       pin: has a Location; its name is the user's own label
       saved_resort: points at a Resort
+      saved_place: its Location is a ListedPlace itself, shared by every saver; reads as the resort once curated, as a pin once removed
       region_pin: points at a MicroRegion; one per (account, region)
     say: [saved place (UI), favourite (code)]
     rule: Say "saved place" in product talk, matching Saved › Places. Say Favourite only when naming the model.
@@ -331,7 +345,7 @@ concepts:
   ReferenceData:
     is: Everything a signed-out visitor sees on the map — provider data, curated places and resorts, and what is derived from them.
     rule: Written only in the ingest service (Source* rows), synced one way into each instance's read-only tables.
-    members: [Bulletin, RenderModel, DayRating, Weather, curated Location, Resort, Pass, SkiTour, SkiSegment]
+    members: [Bulletin, RenderModel, DayRating, Weather, curated Location, ListedPlace, Resort, Pass, SkiTour, SkiSegment]
   UserData:
     is: Accounts, favourites, routes and shares, trips, downloads, observations, user-minted Locations. Never leaves its instance.
 

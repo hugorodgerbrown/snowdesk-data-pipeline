@@ -51,6 +51,8 @@ if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
 
+    from apps.regions.models import MicroRegion
+
 from apps.core.models import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -160,7 +162,7 @@ class LocationQuerySet(models.QuerySet["Location"]):
         return self.filter(name="")
 
     def public(self) -> "LocationQuerySet":
-        """Return the locations anyone may see — the curated estate.
+        """Return the locations anyone may see — the curated estate and the places.
 
         A location is public when a ``ResortLocation``, a resort's pin
         (``Resort.location``, SNOW-1144) or a
@@ -177,8 +179,33 @@ class LocationQuerySet(models.QuerySet["Location"]):
         favourite-only points for exactly this reason, and that contract
         survives here.
 
+        SNOW-1608: **a listed place is public too** (``listed``). A place
+        is a named point — a village search finds — that staff added
+        without curating it into a resort, so it is reference data anyone
+        may see, but it is not ``fetched()``: it borrows the nearest
+        curated forecast (docs/decisions/a-place-is-listed-before-it-is-
+        curated.md). So this set is now wider than ``fetched()``, and the
+        two answer different questions.
+
         ``.distinct()`` because a location reached from both sides — a
         resort's village that is also a region centroid — joins twice.
+
+        Returns:
+            Filtered queryset of locations reachable from a resort or a
+            region centroid, or listed as a place.
+
+        """
+        return self.filter(_CURATED | models.Q(listed=True)).distinct()
+
+    def fetched(self) -> "LocationQuerySet":
+        """Return the locations that have weather of their own — the curated estate.
+
+        SNOW-1608 split this from ``public()``: a ``ResortLocation``, a
+        resort's pin or a region centroid reaches the row, so Snowdesk pays
+        to fetch its forecast. A listed place that nothing curates is
+        public but not fetched; it borrows. Callers that start a fetch or
+        choose a forecast to borrow ask this — ``fetch_weather``, the map's
+        weather feed, ``nearest.forecast_candidates``.
 
         Returns:
             Filtered queryset of locations reachable from a resort or a
@@ -186,6 +213,26 @@ class LocationQuerySet(models.QuerySet["Location"]):
 
         """
         return self.filter(_CURATED).distinct()
+
+    def places(self) -> "LocationQuerySet":
+        """Return the listed places nothing has curated yet.
+
+        SNOW-1608. A place is a named ``Location`` staff listed
+        (``listed``) that no resort, resort link or region centroid
+        reaches. Once a resort is created at it, it is ``fetched()`` and
+        leaves this set — search then shows the resort, not the place —
+        and ``listed`` stays True as provenance.
+
+        Returns:
+            Filtered queryset of listed, uncurated locations.
+
+        """
+        return self.filter(
+            listed=True,
+            resort_locations__isnull=True,
+            micro_regions__isnull=True,
+            pinned_resorts__isnull=True,
+        )
 
     def active(self) -> "LocationQuerySet":
         """Return the locations worth spending an upstream call on.
@@ -215,12 +262,15 @@ class LocationQuerySet(models.QuerySet["Location"]):
         ``tests/locations/test_models.py`` rather than left to this
         docstring.
 
+        SNOW-1608: since a listed place joined ``public()`` the two sets
+        differ, and this is ``fetched()``: a place buys no fetch.
+
         Returns:
             Filtered queryset of locations reachable from a resort or a
             region centroid.
 
         """
-        return self.public()
+        return self.fetched()
 
     def visible_to(
         self, user: "AbstractBaseUser | AnonymousUser"
@@ -251,7 +301,9 @@ class LocationQuerySet(models.QuerySet["Location"]):
         """
         if not user.is_authenticated:
             return self.public()
-        return self.filter(_CURATED | models.Q(favourites__user=user)).distinct()
+        return self.filter(
+            _CURATED | models.Q(listed=True) | models.Q(favourites__user=user)
+        ).distinct()
 
     def unresolved(self) -> "LocationQuerySet":
         """Return locations still missing their elevation.
@@ -303,6 +355,9 @@ class LocationQuerySet(models.QuerySet["Location"]):
 
         """
         return self.anonymous().filter(
+            # SNOW-1608: a listed place is reference data, never an orphan,
+            # even if a hand edit ever left it unnamed.
+            listed=False,
             resort_locations__isnull=True,
             micro_regions__isnull=True,
             # SNOW-1144: a resort's pin. Its FK is PROTECT, so leaving this
@@ -403,6 +458,15 @@ class Location(BaseModel):
         blank=True,
         default="",
         help_text="What sort of place this is. Empty alongside an empty name.",
+    )
+    listed = models.BooleanField(
+        default=False,
+        help_text=(
+            "Listed as a place (SNOW-1608): a named point search finds and "
+            "anyone may see, added by staff without curating it into a "
+            "resort. Public, but buys no weather fetch until a resort is "
+            "created at it; stays True after that as provenance."
+        ),
     )
     latitude = models.FloatField(
         help_text=(
@@ -555,6 +619,57 @@ class Location(BaseModel):
             self.elevation_m = None
             fields.append("elevation_m")
         return fields
+
+    @property
+    def is_place(self) -> bool:
+        """Whether this row is a listed place nothing has curated (SNOW-1608).
+
+        The row-level twin of ``LocationQuerySet.places()``. Reads the three
+        curating relations, so a caller testing many rows filters with the
+        queryset instead.
+        """
+        return (
+            self.listed
+            and self.pk is not None
+            and Location.objects.places().filter(pk=self.pk).exists()
+        )
+
+    def place_region(self) -> "MicroRegion | None":
+        """Return the avalanche region this point lies in, or None outside coverage.
+
+        A place stores no region and no country (SNOW-1608): both are read
+        from the point, through ``region_for_point``.
+
+        Returns:
+            The containing MicroRegion, with its major region joined, or None.
+
+        """
+        from apps.regions.services.point_match import (  # noqa: PLC0415 — regions imports locations
+            region_for_point,
+        )
+
+        region = region_for_point(self.latitude, self.longitude)
+        if region is None:
+            return None
+        return (
+            type(region)
+            .objects.select_related("subregion__major")
+            .filter(pk=region.pk)
+            .first()
+        )
+
+    @property
+    def place_country(self) -> str:
+        """Return the ISO country code of the region this point lies in, or "".
+
+        A place's country is its region's — ``MicroRegion → SubRegion →
+        MajorRegion.country``, as ``Resort.country`` reads it — so it is
+        never stored (SNOW-1608).
+        """
+        region = self.place_region()
+        if region is None:
+            return ""
+        return str(region.subregion.major.country).upper()
 
     def get_absolute_url(self) -> str:
         """Return the location's weather page — ``/weather/<short_id>/``.

@@ -61,6 +61,12 @@
  *     listed under "Summits" and matched by name. Each carries the summit's
  *     ``key``, ``lon`` and ``lat``. Ranked under a region or resort that
  *     matches as well (TYPE_RANK).
+ *   buildPlaceEntries(places, villageLabel)
+ *     Listed places — villages staff added without curating them into a
+ *     resort (SNOW-1608) — as rows, from /api/places.json, listed under
+ *     "Places" and matched by name. Each carries the place's ``shortId``,
+ *     ``lon`` and ``lat``. Ranked under a resort that matches as well, and
+ *     over a summit (TYPE_RANK).
  *   runSearch(index, query, maxResults)
  *     The matching rows, ranked and capped.
  *   groupResults(results)
@@ -206,6 +212,8 @@
    * @property {boolean} [hut] Whether a summit row is a hut.
    * @property {number} [lon] A summit's longitude.
    * @property {number} [lat] A summit's latitude.
+   * @property {string} [shortId] A place's ``Location.short_id`` — the row
+   *   flies to it and opens its sheet (SNOW-1608).
    */
 
   /**
@@ -407,6 +415,49 @@
   }
 
   /**
+   * Listed places as search rows (SNOW-1608).
+   *
+   * A place is a named village staff listed without curating it into a
+   * resort: somewhere search finds and the map flies to, read from
+   * /api/places.json. The primary line is its name and the secondary its
+   * kind ("Village"); map.js adds the region it lies in, which it names
+   * from the regions it holds. A row matches on its name only, as a
+   * summit's does: typing a region's name is a question about the region.
+   *
+   * ``regionID`` is the region the place lies in (empty outside every
+   * region): it is what the row's region line names, not what it selects —
+   * a pick goes to the place, as a pin row does.
+   *
+   * @param {Array<{short_id?: string, name?: string, lat?: number,
+   *   lon?: number, region_id?: string, region_name?: string}>} places
+   *   The feed's rows.
+   * @param {string} villageLabel The kind word, from the strings template.
+   * @returns {SearchEntry[]} Possibly empty; a row with no id, name or
+   *   point is dropped.
+   */
+  function buildPlaceEntries(places, villageLabel) {
+    /** @type {SearchEntry[]} */
+    var entries = [];
+    (places || []).forEach(function (row) {
+      if (!row || !row.short_id || !row.name) return;
+      if (typeof row.lon !== 'number' || typeof row.lat !== 'number') return;
+      var primaryKey = normalise(row.name);
+      entries.push({
+        type: 'place',
+        primary: row.name,
+        secondary: villageLabel || '',
+        primaryKey: primaryKey,
+        regionID: row.region_id || '',
+        searchable: primaryKey,
+        shortId: row.short_id,
+        lon: row.lon,
+        lat: row.lat,
+      });
+    });
+    return entries;
+  }
+
+  /**
    * Where a row's kind falls among rows that match equally well: lower
    * first. SNOW-1294: there are ~1,800 summits against a few hundred
    * regions and resorts, so a summit is listed under a region or resort
@@ -414,9 +465,13 @@
    * for it. A summit still beats a weaker match of any kind: a typed peak's
    * name is not pushed below a region that merely contains the letters.
    *
+   * SNOW-1608: a place ranks under a resort or region scored the same — a
+   * resort of the same name always leads — and over a summit, since a
+   * village is where a reader stays.
+   *
    * @type {Object<string, number>}
    */
-  var TYPE_RANK = { summit: 1 };
+  var TYPE_RANK = { place: 1, summit: 2 };
 
   /**
    * How well ``entry`` answers ``q``: lower is better, -1 is no match.
@@ -480,7 +535,8 @@
         a.item.primary.localeCompare(b.item.primary) ||
         a.item.regionID.localeCompare(b.item.regionID) ||
         String(a.item.uuid || '').localeCompare(String(b.item.uuid || '')) ||
-        String(a.item.key || '').localeCompare(String(b.item.key || ''))
+        String(a.item.key || '').localeCompare(String(b.item.key || '')) ||
+        String(a.item.shortId || '').localeCompare(String(b.item.shortId || ''))
       );
     });
     return scored.slice(0, cap).map(function (scoredItem) {
@@ -530,6 +586,7 @@
     buildPinnedResortEntries: buildPinnedResortEntries,
     buildPinEntries: buildPinEntries,
     buildSummitEntries: buildSummitEntries,
+    buildPlaceEntries: buildPlaceEntries,
     runSearch: runSearch,
   });
 })();

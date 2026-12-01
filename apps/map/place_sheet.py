@@ -39,6 +39,14 @@ The Conditions switch changes the map, not the sheet (Hugo, 30 Nov 2026):
 every kind renders the same body for the map's day whether Conditions is
 on or off. SNOW-1422's Terrain Today row is gone.
 
+SNOW-1608 adds a fourth kind: a PLACE, a named village staff listed without
+curating it into a resort (``place_sheet_partial``). Its header says
+"Village", its name, and its region and country; under it a status ladder
+(Located · Described · Curated resort, Located lit), the region's bulletin
+row for the day, the day's weather borrowed from the nearest curated point,
+and its facts, each with where it came from — "Not known yet" for what we do
+not have. Once a resort is created at it, its sheet is the resort's.
+
 Every view reads the day the map is showing (``?d=``, today by default), as
 the region sheet does, so a reader looking at a past day reads that day's
 weather and rating. A saved pin with no rating for the day and no resort
@@ -59,6 +67,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
+from django.utils.translation import gettext as _
 
 from apps.accounts.identity import attest_principal
 from apps.bulletins.models import RegionDayRating
@@ -73,6 +82,7 @@ from apps.locations.services.what3words import what3words_map_url
 from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
 from apps.map.your_location import Ground, read_ground
 from apps.public.bulletin_panels import (
+    COUNTRY_NAMES,
     DANGER_PANEL_META,
     PROBLEM_LABELS,
     build_resort_body,
@@ -365,6 +375,125 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
     # out of every shared cache; ``no-cache`` makes an online read
     # revalidate, so a pin deleted elsewhere stops opening the moment the
     # network can say so (its 404 drops the kept copy).
+    response["Cache-Control"] = "private, no-cache"
+    return attest_principal(response, request)
+
+
+def _place_facts(
+    region: MicroRegion | None, location: Location, source: Any
+) -> list[dict[str, Any]]:
+    """Return a place's facts, each with where it came from (SNOW-1608).
+
+    A place promises nothing beyond its point, its region's bulletin and a
+    borrowed forecast, so what we do not have is said rather than left out:
+    "Not known yet", with no source. The shape is ``resort_facts``' rows, so
+    ``public/partials/_resort_facts_list.html`` draws them.
+
+    Args:
+        region: The region the place lies in, or None.
+        location: The place.
+        source: The NearestForecast its weather is borrowed from, or None.
+
+    Returns:
+        ``{key, label, value, source, missing}`` per fact, in reading order.
+
+    """
+    not_known = _("Not known yet")
+    map_data = _("Map data")
+
+    def fact(key: str, label: str, value: str, origin: str) -> dict[str, Any]:
+        """Return one fact, or its "Not known yet" form for an empty value."""
+        return {
+            "key": key,
+            "label": label,
+            "value": value or not_known,
+            "source": origin if value else "",
+            "missing": not value,
+        }
+
+    height = (
+        f"{round(location.elevation_m):,} m" if location.elevation_m is not None else ""
+    )
+    forecast = ""
+    if source is not None:
+        parts = [source.label or _("Forecast point")]
+        if source.elevation_m is not None:
+            parts.append(f"{source.elevation_m:,} m")
+        if not source.is_same_place:
+            parts.append(f"{source.distance_km:.1f} km")
+        forecast = " · ".join(parts)
+    return [
+        fact("region", _("Avalanche region"), region.name if region else "", map_data),
+        fact("height", _("Height"), height, map_data),
+        fact("forecast", _("Forecast from"), forecast, _("Nearest point")),
+        fact("lifts", _("Lifts"), "", ""),
+        fact("pistes", _("Pistes"), "", ""),
+    ]
+
+
+@require_htmx
+def place_sheet_partial(request: HttpRequest, short_id: str) -> HttpResponse:
+    """Render the place sheet's body for one listed place (SNOW-1608).
+
+    A place is a named village staff listed without curating it into a
+    resort (``Location.objects.places()``). Its body is the "Your location"
+    sheet's region row and borrowed weather, under a status ladder, with its
+    facts. Public; the star alone reads the reader — saved or not, or the
+    sign-in link — so the answer is ``private, no-cache``.
+
+    Once a resort is created at the place, it is the resort's: the answer is
+    the resort's sheet. A removed place (``listed`` cleared) is a 404.
+
+    Args:
+        request: The incoming HTMX GET request.
+        short_id: The place's ``Location.short_id``.
+
+    Returns:
+        The rendered ``public/partials/_place_sheet_body.html`` fragment, the
+        resort's when the place is now one; 404 for an unknown or removed
+        place, 400 for a malformed date.
+
+    """
+    target_date = _target_date(request)
+    if target_date is None:
+        return JsonResponse({"error": "bad_date"}, status=400)
+    location = get_object_or_404(
+        Location.objects.filter(listed=True), short_id=short_id
+    )
+    if not Location.objects.places().filter(pk=location.pk).exists():
+        resort = Resort.objects.standing_at(location).first()
+        if resort is not None and resort.slug:
+            return resort_sheet_partial(request, resort.slug)
+    region = location.place_region()
+    context = _place_context(
+        region=region,
+        location=location,
+        target_date=target_date,
+        elevation=location.elevation_m,
+    )
+    saved = (
+        Favourite.objects.filter(user=request.user, location=location).first()
+        if request.user.is_authenticated
+        else None
+    )
+    country = str(region.subregion.major.country).upper() if region else ""
+    context.update(
+        {
+            "kind": "place",
+            "name": location.name,
+            "place": location,
+            "place_country": COUNTRY_NAMES.get(country, country),
+            "place_facts": _place_facts(region, location, context["forecast_source"]),
+            # The forecast's source line names this place, not a pin.
+            "forecast_anchor": "place",
+            "saved_place": saved,
+            "favourites_eligible": request.user.is_authenticated,
+            "signin_url": reverse("accounts:sign_in"),
+            "section_day": target_date,
+            "another_day": target_date != timezone.localdate(),
+        }
+    )
+    response = render(request, "public/partials/_place_sheet_body.html", context)
     response["Cache-Control"] = "private, no-cache"
     return attest_principal(response, request)
 

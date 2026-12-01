@@ -181,7 +181,7 @@ class Command(RegisteredCommand):
         until: date = min(options["until"] or yesterday, yesterday)
         budget: float | None = options["budget"]
         if budget is None:
-            budget = backfill.sweep_budget(SourceLocation.objects.live().count())
+            budget = backfill.sweep_budget(SourceLocation.objects.fetched().count())
 
         locations = self._select(options)
         total = backfill.stations_for(locations).count()

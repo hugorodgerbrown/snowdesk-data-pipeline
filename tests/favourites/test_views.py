@@ -2998,3 +2998,189 @@ class TestFavouriteRegionAlerts:
         assert "/account/settings/#settings-alerts" in content
         user.account.refresh_from_db()
         assert user.account.notify_when == Account.NotifyWhen.OFF
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1608 — saved places
+# ---------------------------------------------------------------------------
+
+SAVE_PLACE_URL = "/favourites/partials/place/save/"
+
+
+def _saved_place(user: Any, **place: Any) -> tuple[Location, Favourite]:
+    """Return a listed place in a region and the user's favourite of it."""
+    region = MicroRegionFactory.create(name="Val de Bagnes")
+    location = LocationFactory.create(place=True, name="Bruson", **place)
+    favourite = FavouriteFactory.create(
+        user=user, name="Bruson", location=location, region=region
+    )
+    return location, favourite
+
+
+@pytest.mark.django_db
+class TestFavouriteSavePlace:
+    """favourite_save_place — the place sheet's star on a listed place."""
+
+    def test_saves_the_place_by_short_id(self, client: Client) -> None:
+        """The favourite is the listed row; the saved-pin partial comes back."""
+        user = UserFactory.create()
+        place = LocationFactory.create(place=True, name="Bruson")
+        client.force_login(user)
+
+        response = client.post(
+            SAVE_PLACE_URL, {"short_id": place.short_id}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 200
+        favourite = Favourite.objects.get(user=user)
+        assert favourite.location == place
+        assert str(favourite.uuid) in response.content.decode()
+
+    def test_a_visitor_is_refused(self, client: Client) -> None:
+        """Saving needs an account."""
+        response = client.post(SAVE_PLACE_URL, {"short_id": "x"}, **HTMX_HEADERS)
+        assert response.status_code == 403
+
+    def test_a_plain_request_is_refused(self, client: Client) -> None:
+        """An HTMX-only endpoint answers a plain POST with a 400."""
+        client.force_login(UserFactory.create())
+        assert client.post(SAVE_PLACE_URL, {"short_id": "x"}).status_code == 400
+
+    def test_a_missing_short_id_is_a_400(self, client: Client) -> None:
+        """The short id is required."""
+        client.force_login(UserFactory.create())
+        assert client.post(SAVE_PLACE_URL, {}, **HTMX_HEADERS).status_code == 400
+
+    @pytest.mark.parametrize("state", ["removed", "curated", "unknown"])
+    def test_anything_but_a_place_is_a_404(self, client: Client, state: str) -> None:
+        """A removed, curated or unknown place is not saved."""
+        location = LocationFactory.create(place=True, listed=state != "removed")
+        if state == "curated":
+            ResortFactory.create(location=location)
+        short_id = "nope" if state == "unknown" else location.short_id
+        client.force_login(UserFactory.create())
+
+        response = client.post(SAVE_PLACE_URL, {"short_id": short_id}, **HTMX_HEADERS)
+
+        assert response.status_code == 404
+        assert not Favourite.objects.exists()
+
+    def test_the_cap_is_a_409(self, client: Client, settings: Any) -> None:
+        """At the cap the queue is told to stop retrying."""
+        settings.FAVOURITES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        FavouriteFactory.create(user=user)
+        client.force_login(user)
+        place = LocationFactory.create(place=True)
+
+        response = client.post(
+            SAVE_PLACE_URL, {"short_id": place.short_id}, **HTMX_HEADERS
+        )
+
+        assert response.status_code == 409
+
+
+@pytest.mark.django_db
+class TestSavedPlaceFeed:
+    """favourites_geojson — a saved place is kind "place" with its short id."""
+
+    def _properties(self, client: Client, user: Any) -> dict[str, Any]:
+        """Return the one feature's properties."""
+        client.force_login(user)
+        (feature,) = client.get(GEOJSON_URL).json()["features"]
+        properties: dict[str, Any] = feature["properties"]
+        return properties
+
+    def test_a_saved_place_is_kind_place(self, client: Client) -> None:
+        """The map opens the place's sheet from the short id."""
+        user = UserFactory.create()
+        place, _ = _saved_place(user)
+
+        properties = self._properties(client, user)
+
+        assert (properties["kind"], properties["short_id"]) == (
+            "place",
+            place.short_id,
+        )
+        assert properties["resort_slug"] is None
+
+    def test_a_dropped_pin_is_kind_pin(self, client: Client) -> None:
+        """Every other feature says what it is too."""
+        user = UserFactory.create()
+        FavouriteFactory.create(user=user)
+
+        properties = self._properties(client, user)
+
+        assert (properties["kind"], properties["short_id"]) == ("pin", None)
+
+    def test_a_curated_place_reads_as_its_resort(self, client: Client) -> None:
+        """Once a resort is made of it, the saver sees the resort."""
+        user = UserFactory.create()
+        place, _ = _saved_place(user)
+        resort = ResortFactory.create(name="Bruson Resort", location=place)
+
+        properties = self._properties(client, user)
+
+        assert properties["kind"] == "resort"
+        assert (properties["resort_slug"], properties["resort_name"]) == (
+            resort.slug,
+            "Bruson Resort",
+        )
+
+    def test_a_removed_place_reads_as_a_pin(self, client: Client) -> None:
+        """Staff removing a place leaves the saver an ordinary pin."""
+        user = UserFactory.create()
+        place, _ = _saved_place(user)
+        place.listed = False
+        place.save(update_fields=["listed"])
+
+        properties = self._properties(client, user)
+
+        assert (properties["kind"], properties["name"]) == ("pin", "Bruson")
+
+
+@pytest.mark.django_db
+class TestPlacesSavedPlaceRows:
+    """Saved › Places — a saved place leads with the Village tile."""
+
+    def test_a_saved_place_is_a_village_row(self, client: Client) -> None:
+        """The row opens the place's sheet, under its region."""
+        user = UserFactory.create()
+        place, favourite = _saved_place(user)
+        client.force_login(user)
+
+        content = client.get(PLACES_URL, **HTMX_HEADERS).content.decode()
+
+        assert 'data-testid="places-place"' in content
+        assert 'data-testid="place-tile"' in content
+        assert 'data-panel-open="place"' in content
+        assert f'data-panel-id="{place.short_id}"' in content
+        assert f'data-place-uuid="{favourite.uuid}"' in content
+        assert "Val de Bagnes" in content
+
+    def test_a_curated_place_is_a_resort_row(self, client: Client) -> None:
+        """Once curated, the row is the resort's."""
+        user = UserFactory.create()
+        place, _ = _saved_place(user)
+        resort = ResortFactory.create(name="Bruson Resort", location=place)
+        client.force_login(user)
+
+        content = client.get(PLACES_URL, **HTMX_HEADERS).content.decode()
+
+        assert 'data-testid="places-place"' not in content
+        assert f'data-resort-slug="{resort.slug}"' in content
+        assert "Bruson Resort" in content
+
+    def test_a_removed_place_is_a_pin_row(self, client: Client) -> None:
+        """Once removed, the row is an ordinary saved pin, name kept."""
+        user = UserFactory.create()
+        place, favourite = _saved_place(user)
+        place.listed = False
+        place.save(update_fields=["listed"])
+        client.force_login(user)
+
+        content = client.get(PLACES_URL, **HTMX_HEADERS).content.decode()
+
+        assert 'data-testid="places-place"' not in content
+        assert f'data-favourite-rename="{favourite.uuid}"' in content
+        assert "Bruson" in content

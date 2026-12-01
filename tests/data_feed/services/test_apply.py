@@ -112,6 +112,14 @@ class TestApplyLocation:
         assert apply_location(item, commit=True) is Outcome.CREATED
         assert apply_location(item, commit=True) is Outcome.UNCHANGED
 
+    def test_a_listed_place_round_trips(self) -> None:
+        """SNOW-1608: ``listed`` is a served column, rebuilt on the client."""
+        item = _location_item(kind="VILLAGE", listed=True)
+        assert apply_location(item, commit=True) is Outcome.CREATED
+        location = Location.objects.get(uuid=item["uuid"])
+        assert location.listed is True
+        assert apply_location(item, commit=True) is Outcome.UNCHANGED
+
     def test_a_moved_pin_is_updated(self) -> None:
         """A corrected coordinate updates the same row."""
         item = _location_item()

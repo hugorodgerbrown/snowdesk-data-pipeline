@@ -34,7 +34,7 @@ function glyphTemplate(glyph) {
 }
 
 describe('resultTile', () => {
-  /** @type {{resort: HTMLTemplateElement, region: HTMLTemplateElement, pin: HTMLTemplateElement}} */
+  /** @type {{resort: HTMLTemplateElement, region: HTMLTemplateElement, pin: HTMLTemplateElement, place: HTMLTemplateElement}} */
   let templates;
 
   beforeEach(() => {
@@ -42,7 +42,14 @@ describe('resultTile', () => {
       resort: glyphTemplate('resort'),
       region: glyphTemplate('map'),
       pin: glyphTemplate('places-pin'),
+      place: glyphTemplate('village'),
     };
+  });
+
+  it('gives a listed place the round tile with the village house (SNOW-1608)', () => {
+    const tile = core.resultTile({ type: 'place' }, templates);
+    expect(tile.className).toBe('search-result-tile search-result-tile--place');
+    expect(tile.querySelector('svg').dataset.glyph).toBe('village');
   });
 
   it('gives a place row the round tile with the Places pin', () => {

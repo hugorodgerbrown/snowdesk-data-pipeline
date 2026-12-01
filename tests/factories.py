@@ -690,6 +690,9 @@ class LocationFactory(factory.django.DjangoModelFactory[Location]):
         anonymous = factory.Trait(name="", kind="")
         # Elevation filled in, as after an out-of-band resolution pass.
         resolved = factory.Trait(elevation_m=1500.0)
+        # SNOW-1608: a listed place — a named village staff added without
+        # curating it into a resort.
+        place = factory.Trait(kind=Location.KIND.VILLAGE, listed=True)
 
     name = factory.Sequence(lambda n: f"Location {n}")
     kind = Location.KIND.PEAK

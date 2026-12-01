@@ -24,6 +24,7 @@ from tests.factories import (
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
+    ResortFactory,
     ResortLocationFactory,
     SourceLocationFactory,
     SourceWeatherFactory,
@@ -74,6 +75,7 @@ class TestMirrorReferenceLocations:
             "kind": location.kind,
             "what3words": "filled.count.soap",
             "what3words_fetched_at": fetched.isoformat(),
+            "listed": False,
             "centroid_of": ["CH-1111", "CH-2222"],
         }
 
@@ -100,6 +102,40 @@ class TestMirrorReferenceLocations:
         link = ResortLocationFactory.create()
         mirror_reference_locations()
         link.delete()
+        counts = mirror_reference_locations()
+        assert counts["deleted"] == 1
+        assert SourceLocation.objects.get().deleted_at is not None
+
+
+class TestMirrorListedPlaces:
+    """SNOW-1608: a listed place is mirrored, but never fetched."""
+
+    def test_a_place_is_mirrored_unfetched_and_listed(self) -> None:
+        """A client learns of the place; the service pays nothing for it."""
+        place = LocationFactory.create(place=True, name="Bruson")
+        mirror_reference_locations()
+        station = SourceLocation.objects.get()
+        assert station.uuid == place.uuid
+        assert station.fetched is False
+        assert station.document["listed"] is True
+        assert station.document["kind"] == "VILLAGE"
+        assert list(SourceLocation.objects.fetched()) == []
+
+    def test_a_curated_place_is_fetched(self) -> None:
+        """Once a resort pins it, the station is fetched like any other."""
+        place = LocationFactory.create(place=True)
+        mirror_reference_locations()
+        ResortFactory.create(location=place)
+        counts = mirror_reference_locations()
+        assert counts["updated"] == 1
+        assert SourceLocation.objects.get().fetched is True
+
+    def test_a_removed_place_is_tombstoned(self) -> None:
+        """Clearing ``listed`` takes the place out of the list."""
+        place = LocationFactory.create(place=True)
+        mirror_reference_locations()
+        place.listed = False
+        place.save()
         counts = mirror_reference_locations()
         assert counts["deleted"] == 1
         assert SourceLocation.objects.get().deleted_at is not None

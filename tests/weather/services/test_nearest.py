@@ -76,6 +76,14 @@ class TestNearestForecast:
 
         assert nearest_forecast(46.0, 7.4, DAY) is None
 
+    def test_a_listed_place_is_never_a_candidate(self) -> None:
+        """SNOW-1608: a place borrows, so it lends nothing, even with a row."""
+        place = LocationFactory.create(place=True, latitude=46.0, longitude=7.4)
+        WeatherFactory.create(location=place, observed_on=DAY)
+
+        assert forecast_candidates(DAY) == []
+        assert nearest_forecast(46.0, 7.4, DAY) is None
+
     def test_the_same_place_is_flagged(self) -> None:
         """A saved resort's own pin is, near enough, the forecast point."""
         point = LocationFactory.create(latitude=46.0, longitude=7.4, elevation_m=1499.6)

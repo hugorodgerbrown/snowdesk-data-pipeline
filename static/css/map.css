@@ -1651,6 +1651,17 @@
     color: var(--color-marker-favourite);
 }
 
+/* SNOW-1608: a listed place's tile — round, because it is a place, in the
+   resort tile's neutral colours, carrying the village house. */
+.search-result-tile--place {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--color-tag);
+    color: var(--color-text-1);
+}
+
 /* SNOW-1294: an SAC summit's or hut's tile — round, because it is a place,
    and carrying the mark the Summits layer draws it with: a dot of ink for a
    peak, a ring for a hut. */
@@ -7642,4 +7653,18 @@ html[data-full-map] body {
     html[data-full-map] #nav-sign-in {
         display: none;
     }
+}
+
+/* SNOW-1608: the point a listed place's sheet is open for (map.js
+   markPlace). A place has no layer of its own, so its sheet marks it with
+   one dot: the ink of a place's name, ringed in the card colour so it
+   reads on any basemap. */
+.place-marker {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--color-text-1);
+    border: 2px solid var(--color-card);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--color-text-1) 35%, transparent);
 }

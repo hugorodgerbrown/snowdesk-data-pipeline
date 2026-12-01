@@ -18,9 +18,12 @@ from django.contrib.admin.sites import site
 from django.test import Client, RequestFactory
 from django.urls import reverse
 
+from apps.locations.models import Location
 from apps.regions.admin import ResortAdmin, ResortAdminForm
 from apps.regions.models import Resort
+from apps.regions.services.resort_pin import set_resort_pin
 from tests.factories import (
+    LocationFactory,
     MicroRegionFactory,
     ResortFactory,
     UserFactory,
@@ -51,6 +54,18 @@ class TestSaveModel:
         resort.refresh_from_db()
         assert resort.location is not None
         assert (resort.location.latitude, resort.location.longitude) == (46.2, 7.3)
+
+    def test_a_save_keeps_a_pin_curated_from_a_place(self) -> None:
+        """SNOW-1608: an admin save does not re-anchor away from the place."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        resort = ResortFactory.create()
+        set_resort_pin(resort, None, None, place=place)
+
+        _save(resort, name="Bruson")
+
+        resort.refresh_from_db()
+        assert resort.location == place
+        assert place not in Location.objects.places()
 
     def test_editing_coordinates_moves_the_same_location(self) -> None:
         """A corrected coordinate moves the existing row in place."""

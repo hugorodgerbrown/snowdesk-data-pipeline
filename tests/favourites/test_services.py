@@ -39,6 +39,7 @@ from apps.accounts.models import Account
 from apps.favourites.models import Favourite
 from apps.favourites.services import (
     FavouriteLimitReached,
+    NotAPlace,
     ResortNotGeocoded,
     create_favourite,
     create_resort_favourite,
@@ -46,6 +47,7 @@ from apps.favourites.services import (
     delete_favourite_instance,
     delete_favourites_for_user,
     region_alert_switch,
+    save_place,
     set_region_alerts,
 )
 from apps.locations.models import Location
@@ -896,3 +898,66 @@ class TestRegionAlertSwitch:
         assert state["account_off"] is True
         account.refresh_from_db()
         assert account.notify_when == Account.NotifyWhen.OFF
+
+
+_SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]],
+}
+
+
+@pytest.mark.django_db
+class TestSavePlace:
+    """SNOW-1608: a listed place is saved as itself, never as a minted copy."""
+
+    def test_the_favourite_is_the_place_itself(self) -> None:
+        """No Location is minted; the region comes from the point."""
+        region = MicroRegionFactory.create(boundary=_SQUARE)
+        place = LocationFactory.create(
+            place=True, name="Bruson", latitude=46.2, longitude=7.2
+        )
+        user = UserFactory.create()
+
+        favourite = save_place(user, place)
+
+        assert favourite.location == place
+        assert (favourite.name, favourite.region) == ("Bruson", region)
+        assert Location.objects.count() == 1
+
+    def test_saving_twice_returns_the_same_row(self) -> None:
+        """One reader saves a place once."""
+        place = LocationFactory.create(place=True)
+        user = UserFactory.create()
+
+        first = save_place(user, place)
+
+        assert save_place(user, place) == first
+        assert Favourite.objects.count() == 1
+
+    def test_two_readers_share_the_place(self) -> None:
+        """Every saver's row points at the one listed Location."""
+        place = LocationFactory.create(place=True)
+
+        save_place(UserFactory.create(), place)
+        save_place(UserFactory.create(), place)
+
+        assert set(Favourite.objects.values_list("location", flat=True)) == {place.pk}
+
+    @pytest.mark.parametrize("curated", [True, False])
+    def test_anything_but_a_place_is_refused(self, curated: bool) -> None:
+        """A curated place or an unlisted point is not saved through here."""
+        location = LocationFactory.create(place=True, listed=curated)
+        if curated:
+            ResortFactory.create(location=location)
+
+        with pytest.raises(NotAPlace):
+            save_place(UserFactory.create(), location)
+
+    def test_the_cap_holds(self, settings: Settings) -> None:
+        """A user at the cap cannot save a place either."""
+        settings.FAVOURITES_MAX_PER_USER = 1
+        user = UserFactory.create()
+        FavouriteFactory.create(user=user)
+
+        with pytest.raises(FavouriteLimitReached):
+            save_place(user, LocationFactory.create(place=True))

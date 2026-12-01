@@ -180,13 +180,15 @@ class LocationAdmin(admin.ModelAdmin):
     list_display = [
         "name",
         "kind",
+        "listed",
         "latitude",
         "longitude",
         "elevation_m",
         "weather_coverage",
         "created_at",
     ]
-    list_filter = ["kind", WeatherGapFilter]
+    # SNOW-1608: ``listed`` marks a place — public, searchable, not fetched.
+    list_filter = ["kind", "listed", WeatherGapFilter]
     actions = ["backfill_missing_weather"]
     # Empty-name rows are the anonymous ones minted from favourites and
     # observations; ordering by name puts the curated estate together.
@@ -200,7 +202,7 @@ class LocationAdmin(admin.ModelAdmin):
         "updated_at",
     ]
     fieldsets = (
-        (None, {"fields": ("name", "kind")}),
+        (None, {"fields": ("name", "kind", "listed")}),
         ("Position", {"fields": ("latitude", "longitude")}),
         (
             "Resolved out-of-band",

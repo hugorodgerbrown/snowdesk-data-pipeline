@@ -173,6 +173,13 @@ class Favourite(BaseModel):
     deleted; the partial-unique constraint below stops a user favouriting
     the same resort twice.
 
+    A **saved place** (SNOW-1608) is a placed row whose ``location`` is a
+    listed place itself (``Location.listed``), not a row minted for it: the
+    favourites feed marks it ``kind: "place"`` and Saved › Places lists it
+    with the Village tile. Once a resort is created at the place it reads
+    as that resort; once staff remove the place it reads as an ordinary
+    pin, its name and point kept.
+
     A **region pin** (SNOW-802) is the row where ``region`` is the subject
     rather than a resolution: ``location`` is null and ``region`` is set. It has nothing
     the map can draw and nothing a forecast can be read for — it is a
@@ -261,6 +268,17 @@ class Favourite(BaseModel):
                 fields=["user", "region"],
                 condition=models.Q(location__isnull=True, region__isnull=False),
                 name="favourite_unique_user_region_pin",
+            ),
+            # SNOW-1608: a saved place's Location IS the listed row, shared by
+            # everyone who saves it, so one reader saves it once. A condition
+            # cannot reach ``location.listed``, so it is stated over every
+            # placed non-resort row — which is no wider in practice: a
+            # dropped pin mints a Location of its own, so its pair is unique
+            # already.
+            models.UniqueConstraint(
+                fields=["user", "location"],
+                condition=models.Q(location__isnull=False, resort__isnull=True),
+                name="favourite_unique_user_location",
             ),
         ]
 

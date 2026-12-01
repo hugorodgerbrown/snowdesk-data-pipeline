@@ -74,6 +74,9 @@ _PLACE_DOCUMENT_FIELDS: tuple[str, ...] = (
     "kind",
     "what3words",
     "what3words_fetched_at",
+    # SNOW-1608: a listed place is rebuilt as one. A document from before
+    # it carries no key, and ``load_fields`` leaves the column alone.
+    "listed",
 )
 # A resort's document ``fields``: every curated column but its uuid.
 _RESORT_FIELDS: tuple[str, ...] = tuple(
@@ -528,7 +531,11 @@ def _bury_location(source: uuid.UUID, *, commit: bool, index: ReferenceIndex) ->
                 centroid_location=None
             )
             if users:
-                Location.objects.filter(pk=location.pk).update(source_uuid=None)
+                # SNOW-1608: a removed place a reader saved stays theirs, as
+                # an ordinary pin — it is no longer listed here either.
+                Location.objects.filter(pk=location.pk).update(
+                    source_uuid=None, listed=False
+                )
             else:
                 location.delete()
         for region in index.regions.values():

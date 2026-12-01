@@ -95,5 +95,5 @@ Context:
     {# opened on the map's day, the selected day's strips or figures, the #}
     {# provenance line and the "Where this is" rows. HALF ends under the #}
     {# week (``data-sheet-half`` on the picker).                          #}
-    {% include "public/partials/_weather_body.html" with weather=weather panel=panel show_day_picker=show_day_picker selected_index=selected_index hourly_charts=hourly_charts day_strips=day_strips day_figures=day_figures testid_prefix="weather-detail" selector_name="map-weather-day" in_map=True day=day is_forecast=is_forecast issued_at=issued_at place_resort=place_resort place_region=place_region place_region_url=place_region_url only %}
+    {% include "public/partials/_weather_body.html" with weather=weather panel=panel show_day_picker=show_day_picker selected_index=selected_index hourly_charts=hourly_charts day_strips=day_strips day_figures=day_figures testid_prefix="weather-detail" selector_name="map-weather-day" in_map=True day=day is_forecast=is_forecast issued_at=issued_at place_resort=place_resort place_region=place_region place_region_url=place_region_url forecast_source=forecast_source only %}
 </div>

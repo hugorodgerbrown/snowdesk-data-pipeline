@@ -498,3 +498,68 @@ describe('buildSummitEntries (SNOW-1294)', () => {
     expect(core.buildSummitEntries(null, STRINGS, 'en')).toEqual([]);
   });
 });
+
+describe('buildPlaceEntries (SNOW-1608)', () => {
+  /** @param {object} [over] */
+  const place = (over = {}) => ({
+    short_id: 'Ab3dE_fGh1J',
+    name: 'Bruson',
+    lat: 46.06,
+    lon: 7.22,
+    region_id: 'CH-4115',
+    country: 'CH',
+    ...over,
+  });
+
+  it('builds a place row carrying its short id and point', () => {
+    const [row] = core.buildPlaceEntries([place()], 'Village');
+    expect(row).toEqual({
+      type: 'place',
+      primary: 'Bruson',
+      secondary: 'Village',
+      primaryKey: 'bruson',
+      regionID: 'CH-4115',
+      searchable: 'bruson',
+      shortId: 'Ab3dE_fGh1J',
+      lon: 7.22,
+      lat: 46.06,
+    });
+  });
+
+  it('drops a row with no id, name or point', () => {
+    expect(core.buildPlaceEntries([
+      place({ short_id: '' }),
+      place({ name: '' }),
+      place({ lat: undefined }),
+      null,
+    ], 'Village')).toEqual([]);
+    expect(core.buildPlaceEntries(undefined, 'Village')).toEqual([]);
+  });
+
+  it('matches an accented name typed without accents', () => {
+    const rows = core.buildPlaceEntries([place({ name: 'Grächen' })], 'Village');
+    expect(primaries(core.runSearch(rows, 'grachen'))).toEqual(['Grächen']);
+  });
+
+  it('matches on the name only, never the region', () => {
+    const rows = core.buildPlaceEntries([place()], 'Village');
+    expect(core.runSearch(rows, 'CH-4115')).toEqual([]);
+  });
+
+  it('ranks a place under a resort of the same name, in its own group', () => {
+    const resorts = core.buildEntries({ regionID: 'CH-4115', name: 'Lower Valais' }, ['Bruson']);
+    const rows = resorts.concat(core.buildPlaceEntries([place()], 'Village'));
+    const found = core.runSearch(rows, 'bruson');
+    expect(found.map((r) => r.type)).toEqual(['resort', 'place']);
+    expect(core.groupResults(found).map((g) => g.type)).toEqual(['resort', 'place']);
+  });
+
+  it('ranks a place over a summit of the same name', () => {
+    const summits = core.buildSummitEntries(
+      [{ key: 'bruson-2000', name: 'Bruson', lon: 7.2, lat: 46.1, kind: 'summit' }],
+      { summit: 'Summit', hut: 'Hut', altitude: '%(value)s m', 'tours-one': '', 'tours-other': '' },
+    );
+    const rows = summits.concat(core.buildPlaceEntries([place()], 'Village'));
+    expect(core.runSearch(rows, 'bruson').map((r) => r.type)).toEqual(['place', 'summit']);
+  });
+});

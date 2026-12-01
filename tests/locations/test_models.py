@@ -6,6 +6,8 @@ Covers:
   - to_string() / __str__() for a named, an anonymous and an unresolved row.
   - Meta.ordering.
   - LocationQuerySet.named() / .anonymous() / .unresolved() / .active().
+  - SNOW-1608: a listed place — public, not fetched, in places() until a
+    resort pins it; place_region / place_country.
   - The sharing the M2M exists for: one location referenced by four
     resorts, holding a different role in each.
   - PROTECT on ResortLocation.location and CASCADE on .resort.
@@ -28,9 +30,11 @@ from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
     LocationFactory,
+    MajorRegionFactory,
     MicroRegionFactory,
     ResortFactory,
     ResortLocationFactory,
+    SubRegionFactory,
     TripFactory,
     UserFactory,
 )
@@ -469,13 +473,15 @@ class TestLocationQuerySetActive:
         assert ahead.meeting_point not in active
         assert on_the_day.meeting_point not in active
 
-    def test_active_is_public(self) -> None:
-        """What we pay to fetch is exactly the curated estate."""
+    def test_active_is_fetched(self) -> None:
+        """What we pay to fetch is exactly the curated estate (SNOW-1608)."""
         ResortLocationFactory.create()
         FavouriteFactory.create()
         TripFactory.create(date=timezone.localdate())
+        LocationFactory.create(place=True)
 
-        assert set(Location.objects.active()) == set(Location.objects.public())
+        assert set(Location.objects.active()) == set(Location.objects.fetched())
+        assert set(Location.objects.fetched()) < set(Location.objects.public())
 
     def test_an_observation_only_location_is_excluded(self) -> None:
         """A field report must never mint a billable forecast.
@@ -704,3 +710,82 @@ class TestMoveTo:
 
         stored = Location.objects.values("latitude", "what3words").get(pk=location.pk)
         assert stored == {"latitude": 46.1, "what3words": "filled.count.soap"}
+
+
+_SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]],
+}
+
+
+@pytest.mark.django_db
+class TestListedPlace:
+    """A listed place (SNOW-1608): public, searchable, never fetched."""
+
+    def test_a_listed_place_is_public_but_not_fetched(self) -> None:
+        """Anyone may see it; nobody pays to fetch it."""
+        place = LocationFactory.create(place=True)
+
+        assert place in Location.objects.public()
+        assert place not in Location.objects.fetched()
+        assert place not in Location.objects.active()
+        assert list(Location.objects.places()) == [place]
+        assert place.is_place
+
+    def test_a_place_a_resort_pins_is_fetched_and_leaves_places(self) -> None:
+        """Curated into a resort, the row buys a fetch and is no longer a place."""
+        place = LocationFactory.create(place=True)
+        ResortFactory.create(location=place)
+
+        assert place in Location.objects.fetched()
+        assert place not in Location.objects.places()
+        assert list(Location.objects.public()) == [place]
+        place.refresh_from_db()
+        assert place.listed is True
+        assert not place.is_place
+
+    def test_a_place_linked_to_a_resort_leaves_places(self) -> None:
+        """A resort link curates it as a pin does."""
+        place = LocationFactory.create(place=True)
+        ResortLocationFactory.create(location=place)
+
+        assert place not in Location.objects.places()
+
+    def test_an_unlisted_named_orphan_is_not_public(self) -> None:
+        """A name alone lists nothing: ``listed`` is explicit."""
+        named = LocationFactory.create(kind=Location.KIND.VILLAGE)
+
+        assert named not in Location.objects.public()
+        assert named not in Location.objects.places()
+
+    def test_a_place_is_visible_to_anyone(self) -> None:
+        """A visitor and a signed-in reader may both open a place's page."""
+        place = LocationFactory.create(place=True)
+
+        assert place in Location.objects.visible_to(AnonymousUser())
+        assert place in Location.objects.visible_to(UserFactory.create())
+
+    def test_a_listed_row_is_never_an_orphan(self) -> None:
+        """``prune_orphan_locations`` never collects a listed row."""
+        place = LocationFactory.create(place=True, name="")
+
+        assert place not in Location.objects.orphaned()
+
+    def test_place_country_is_the_regions(self) -> None:
+        """The country is read from the region the point lies in."""
+        major = MajorRegionFactory.create(prefix="CH-4", country="ch")
+        subregion = SubRegionFactory.create(prefix="CH-41", major=major)
+        region = MicroRegionFactory.create(
+            region_id="CH-4115", subregion=subregion, boundary=_SQUARE
+        )
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.2)
+
+        assert place.place_region() == region
+        assert place.place_country == "CH"
+
+    def test_place_country_is_empty_outside_coverage(self) -> None:
+        """A point in no region has no country to read."""
+        place = LocationFactory.create(place=True, latitude=60.0, longitude=20.0)
+
+        assert place.place_region() is None
+        assert place.place_country == ""
