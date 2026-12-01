@@ -208,7 +208,7 @@ class TestExamples:
         assert question in _page(client)
 
     def test_the_page_names_the_examples_day(self, client: Client) -> None:
-        """ "Real answers from Tuesday 1 December 2026"."""
+        """The page says the day: Real answers from Tuesday 1 December 2026."""
         assert CLAUDE_EXAMPLES_DAY.isoformat() == "2026-12-01"
         html = _squish(_page(client))
         assert "Real answers from Tuesday 1 December 2026." in html
