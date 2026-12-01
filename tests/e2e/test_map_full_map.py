@@ -7,7 +7,9 @@ is capped, and bin/e2e-lint enforces the cap.
 Here for what jsdom cannot answer (SNOW-1597): that MapLibre's real canvas
 grows into the room the hidden controls and footer leave, that a real turn
 of the map draws the header's compass and its press brings the map back to
-north, and that the choice survives a reload before the first paint. The
+north, that the choice survives a reload before the first paint, and
+(SNOW-1605) that the corner credits show on entry and at the reload, and
+a real drag folds them. The
 toggle's rules and wiring are in tests/js/test_map_full_map_core.js and
 tests/js/test_map_full_map.js; the markup and CSS in tests/map/test_map_page.py.
 
@@ -63,6 +65,26 @@ def test_full_map_on_a_phone_signed_out(live_server: LiveServer, page: Page) -> 
     for shown in (*controls, "#nav-sign-in"):
         expect(page.locator(shown)).to_be_visible()
     expect(page.locator("#map-full-credits")).to_be_hidden()
+
+
+def test_full_map_credits_fold_at_a_drag(live_server: LiveServer, page: Page) -> None:
+    """SNOW-1605: the corner credits show in full map, a real drag folds them, a reload shows them."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{live_server.url}/map/")
+    page.wait_for_function("() => window.pwaMapFullMap && MAP && MAP.loaded()")
+    page.locator("#map-full-toggle").click()
+    corner = page.locator("#map-full-credits")
+    expect(page.locator("#map-full-credits-toggle")).to_be_visible()
+    expect(corner).to_have_text(re.compile(r"\S"))
+    expect(corner).to_be_visible()
+    page.mouse.move(200, 400)
+    page.mouse.down()
+    page.mouse.move(120, 300, steps=5)
+    page.mouse.up()
+    expect(corner).to_be_hidden()
+    page.reload()
+    page.wait_for_function("() => window.pwaMapFullMap")
+    expect(corner).to_be_visible()
 
 
 @pytest.mark.django_db(transaction=True)

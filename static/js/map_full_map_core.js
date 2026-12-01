@@ -21,6 +21,12 @@
  * map is turned: further than half a degree either way from north, so a
  * bearing left a hair off north by an ease does not keep it on screen.
  *
+ * THE CREDITS (SNOW-1605). In full map the map data credits fold behind a
+ * small (i) in the corner. creditsOpen says whether they show after each
+ * event: they open when full map turns on or the page boots in it, a tap
+ * flips them, the reader's own pan or zoom folds them, and a move the map
+ * makes itself (Locate me, the compass, a search result) leaves them be.
+ *
  * Publishes `self.pwaMapFullMapCore`.
  */
 (function mapFullMapCoreInit() {
@@ -85,6 +91,25 @@
     return Math.abs(signed) > ROTATED_DEGREES;
   }
 
+  /**
+   * Whether full map's credits show after an event.
+   *
+   * @param {'enter'|'tap'|'move'|'exit'} event What happened: full map
+   *   turned on (or booted on), a tap on the (i), a map move, or full map
+   *   turned off.
+   * @param {boolean} open Whether the credits show now.
+   * @param {{user?: boolean}} [detail] For a move, whether the reader made
+   *   it.
+   * @returns {boolean} Whether the credits show next.
+   */
+  function creditsOpen(event, open, detail) {
+    if (event === 'enter') return true;
+    if (event === 'exit') return false;
+    if (event === 'tap') return !open;
+    if (event === 'move') return detail && detail.user ? false : open;
+    return open;
+  }
+
   self.pwaMapFullMapCore = Object.freeze({
     KEY: KEY,
     ATTRIBUTE: ATTRIBUTE,
@@ -93,5 +118,6 @@
     write: write,
     next: next,
     isRotated: isRotated,
+    creditsOpen: creditsOpen,
   });
 })();

@@ -4829,7 +4829,7 @@ def test_the_header_carries_the_full_map_roundels(signed_in: bool) -> None:
     Signed in or out, all three are in the header's controls ahead of the
     network menu, the toggle rendered off (not pressed) and named "Full map"
     for good, with both glyphs for CSS to choose between. The map draws the
-    corner credits full map shows.
+    corner credits full map shows, folded behind an (i) (SNOW-1605).
     """
     client = Client()
     if signed_in:
@@ -4851,6 +4851,15 @@ def test_the_header_carries_the_full_map_roundels(signed_in: bool) -> None:
     assert "map-full-credits" in _one(
         r'(<p[^>]*id="map-full-credits"[^>]*>)', content, "the corner credits"
     )
+    # SNOW-1605: folded behind a small (i), closed until map_full_map.js opens it.
+    credits_toggle = _button_open_tag(content, "map-full-credits-toggle")
+    assert 'aria-controls="map-full-credits"' in credits_toggle
+    assert 'aria-expanded="false"' in credits_toggle
+    assert re.search(r"aria-label=['\"]Map credits['\"]", credits_toggle)
+    group = _one(
+        r'(<div[^>]*id="map-full-credits-group".*?</div>)', content, "the credits group"
+    )
+    assert '<circle cx="12" cy="12" r="10"' in group, "the (i) glyph"
     assert "js/map_full_map_core.js" in content
     assert "js/map_full_map.js" in content
 

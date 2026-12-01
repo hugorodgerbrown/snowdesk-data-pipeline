@@ -22,6 +22,7 @@
  *                          view-tested key is read from
  *   legendState(view)    — { keys, items, on } for a probed view
  *   shortSources(list)   — the one-line credit for the first tier
+ *   joinCredits(list)    — the full credits line, each part once (SNOW-1605)
  */
 
 // @ts-check
@@ -278,10 +279,45 @@
     return names.length ? '© ' + names.join(' · ') : '';
   }
 
+  /**
+   * The full credits line from the sources' attribution strings, each part
+   * once.
+   *
+   * Two sources can share a part inside a longer credit: the 3D elevation
+   * credits "© Mapterhorn · Terrain Tiles" and the slope-class tiles
+   * "swisstopo — swissALTI3D · © Mapterhorn", so a union of whole strings
+   * named Mapterhorn twice (SNOW-1605). Each string is split on its " · "
+   * separators and a part whose words are already written is dropped,
+   * linked or not; the parts are kept
+   * whole, links and wording as the provider gives them, so unlike
+   * shortSources this is the licence-grade line.
+   *
+   * @param {string[]} attributions Each source's attribution HTML.
+   * @returns {string} The parts joined by " &middot; ", or "".
+   */
+  function joinCredits(attributions) {
+    /** @type {string[]} */
+    const parts = [];
+    const seen = new Set();
+    for (const raw of attributions || []) {
+      for (const part of String(raw || '').split(/\s+(?:·|&middot;)\s+/)) {
+        const trimmed = part.trim();
+        // Compared by its words, so a linked "© Mapterhorn" and a bare one
+        // are one credit; the first one seen, link and all, is kept.
+        const words = trimmed.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+        if (!words || seen.has(words)) continue;
+        seen.add(words);
+        parts.push(trimmed);
+      }
+    }
+    return parts.join(' &middot; ');
+  }
+
   self.pwaMapLegendCore = Object.freeze({
     KEYS,
     LAYERS,
     legendState,
     shortSources,
+    joinCredits,
   });
 })();
