@@ -550,3 +550,32 @@ describe('a signed-in map keeps the alert’s day ready', () => {
     expect(later).toEqual([]);
   });
 });
+
+describe('kept answers stay true', () => {
+  it('asks again, rather than keep, an answer begun before a Saved change', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
+    await answer('2026-11-02', { chosen: true, text: 'The old places' });
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+    await answer('2026-11-02', { chosen: true, text: 'The new places' });
+    expect(rows().textContent).toContain('The new places');
+    window.pwaTodayPanel.close();
+    window.pwaTodayPanel.open();
+    expect(rows().textContent).toContain('The new places');
+  });
+
+  it("moves the date row back to the kept day even when its cards are already up", async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-03', { chosen: true });
+    // The date row commits the day the card asked for.
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-03' } }));
+    // The reader picks another day; before it lands, a tapped alert reopens the alert's day.
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    scrubs.length = 0;
+    swListeners.message({ data: { type: 'open-today' } });
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+    expect(scrubs).toEqual([{ date: '2026-11-03', source: 'today-panel' }]);
+  });
+});

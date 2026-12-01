@@ -170,6 +170,14 @@
   const kept = new Map();
   /** @type {Promise<Kept|null>|null} The signed-in map's first ask, while under way. */
   let warming = null;
+  /** Bumped each time the kept answers are dropped, so an ask begun before is not kept. */
+  let generation = 0;
+
+  /** Drop every kept answer, and any answer still on its way. */
+  function forget() {
+    kept.clear();
+    generation += 1;
+  }
 
   /** @returns {string} The device's calendar day, ``YYYY-MM-DD``. */
   function deviceDay() {
@@ -189,7 +197,7 @@
     const entry = kept.get(day);
     if (!entry) return null;
     if (entry.on !== deviceDay()) {
-      kept.clear();
+      forget();
       return null;
     }
     return entry;
@@ -211,9 +219,7 @@
 
   // Following or dropping a place changes the cards: nothing kept holds.
   for (const name of ['snowdesk:favourites-changed', 'snowdesk:favourited-resorts-changed']) {
-    document.addEventListener(name, function () {
-      kept.clear();
-    });
+    document.addEventListener(name, forget);
   }
 
   const controller = window.MapSheet.attach(sheet, {
@@ -277,8 +283,9 @@
   }
 
   /**
-   * Put an answer in the card. With no day asked, the server chose it, and
-   * the date row goes there.
+   * Put an answer in the card, redrawing it only when the HTML differs from
+   * what is there. With no day asked, the server chose it, and the date row
+   * goes there.
    *
    * @param {HTMLElement} rows
    * @param {string} day The day asked, or "".
@@ -288,14 +295,18 @@
    */
   function paint(rows, day, entry, keepScroll) {
     const before = shownDate;
-    // The server's own fragment (public/partials/_today_sheet_body.html),
-    // escaped there; nothing in it is built here.
-    rows.innerHTML = entry.html;
-    shownHtml = entry.html;
+    // The same answer is not redrawn, but the day it is for still holds.
+    const changed = entry.html !== shownHtml;
+    if (changed) {
+      // The server's own fragment (public/partials/_today_sheet_body.html),
+      // escaped there; nothing in it is built here.
+      rows.innerHTML = entry.html;
+      shownHtml = entry.html;
+    }
     rows.removeAttribute('aria-busy');
     const body = rows.querySelector('[data-today-date]');
     shownDate = day || entry.chosen || (body && body.getAttribute('data-today-date')) || '';
-    if (!keepScroll || shownDate !== before) rows.scrollTop = 0;
+    if (changed && (!keepScroll || shownDate !== before)) rows.scrollTop = 0;
     // The server chose the day: the date row goes there. Set first, so the
     // date-changed the commit announces is this day, not a new one.
     const picked = !day ? entry.chosen : '';
@@ -316,6 +327,7 @@
    * @returns {Promise<Kept|null>} The answer, kept; null for a refusal.
    */
   async function ask(day, signal) {
+    const asked = generation;
     const holder = template.content.querySelector('[data-today-rows]');
     const base = holder instanceof HTMLElement ? holder.dataset.todayUrl || '' : '';
     const url = day ? base + '?d=' + encodeURIComponent(day) : base;
@@ -327,6 +339,9 @@
     if (!res.ok) return null;
     const html = await res.text();
     if (signal.aborted) return null;
+    // The Saved list changed while this was under way: it may name the old
+    // places, so ask again rather than keep it.
+    if (asked !== generation) return ask(day, signal);
     return keep(day, html, chosenDay(res));
   }
 
@@ -349,7 +364,7 @@
     inFlightDay = day;
     const hit = keptFor(day);
     if (hit) {
-      if (hit.html !== shownHtml) paint(rows, day, hit);
+      paint(rows, day, hit);
     } else if (shownDate) {
       rows.setAttribute('aria-busy', 'true');
     }
@@ -372,10 +387,9 @@
       if (!hit) showError(rows);
       return;
     }
-    if (fresh.html === shownHtml) {
-      rows.removeAttribute('aria-busy');
-      return;
-    }
+    // The kept answer already set the card and its day: the same again
+    // needs nothing.
+    if (hit && fresh.html === hit.html && fresh.chosen === hit.chosen) return;
     paint(rows, day, fresh, !!hit);
   }
 
