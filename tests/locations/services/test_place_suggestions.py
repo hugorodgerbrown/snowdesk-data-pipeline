@@ -108,6 +108,8 @@ class TestValidation:
         [
             (FIELD.LIFTS, "twelve"),
             (FIELD.LIFTS, "12.5"),
+            (FIELD.LIFTS, "²"),
+            (FIELD.TOP_HEIGHT, "2①"),
             (FIELD.LIFTS, "0"),
             (FIELD.BASE_HEIGHT, "-200"),
             (FIELD.TOP_HEIGHT, "9000"),

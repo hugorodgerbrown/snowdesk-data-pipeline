@@ -150,7 +150,8 @@ def _clean_number(field: str, raw: str) -> str:
 
     """
     digits = raw.replace(",", "").replace("'", "").replace(" ", "")
-    if not digits.isdigit():
+    # isdigit() alone accepts "²" and "①", which int() then refuses.
+    if not (digits.isascii() and digits.isdigit()):
         raise InvalidSuggestion(_("Enter a whole number."))
     number = int(digits)
     low, high = WHOLE_NUMBER_RANGES[field]
