@@ -7,7 +7,8 @@ queue, keyed by OSM id:
   - A dry run writes nothing; ``--commit`` writes.
   - A refresh updates rather than duplicates, and re-scores a pending
     candidate, so a resort added since moves it.
-  - A dropped candidate stays dropped.
+  - A dropped candidate stays dropped, including one dropped by staff
+    while the import runs.
   - An approved candidate keeps its staff-renamed name while its place's
     point (through ``move_to``, clearing derived fields) and alternate
     names update.
@@ -186,6 +187,58 @@ def test_a_dropped_candidate_stays_dropped(
     assert dropped.status == PlaceCandidate.STATUS.DROPPED
     assert dropped.name == "Bruson"
     assert _counts()["kept_dropped"] == 1
+
+
+def _drop_while_scoring(
+    monkeypatch: pytest.MonkeyPatch, candidate: PlaceCandidate
+) -> None:
+    """Make staff drop ``candidate`` after the import has read it, as it scores it."""
+    real = pc.match_score
+
+    def score_and_drop(*args: Any, **kwargs: Any) -> pc.Match:
+        PlaceCandidate.objects.filter(pk=candidate.pk).update(
+            status=PlaceCandidate.STATUS.DROPPED
+        )
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pc, "match_score", score_and_drop)
+
+
+def test_a_drop_during_the_import_is_kept(
+    region: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A candidate dropped after the import read it is not written back to pending."""
+    candidate = PlaceCandidateFactory.create(
+        osm_id="node/1",
+        name="Bruson",
+        micro_region=region,
+        status=PlaceCandidate.STATUS.MATCHED,
+        match_score=95,
+    )
+    _drop_while_scoring(monkeypatch, candidate)
+    _run(monkeypatch, tmp_path, [_row(name="Bruson-Dessus")], "--commit")
+    candidate.refresh_from_db()
+    assert candidate.status == PlaceCandidate.STATUS.DROPPED
+    assert candidate.name == "Bruson"
+    assert _counts()["updated"] == 0
+
+
+def test_a_drop_during_the_rescore_is_kept(
+    region: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The rescore of rows outside the file never overwrites a fresh drop."""
+    candidate = PlaceCandidateFactory.create(
+        osm_id="node/9",
+        name="Bruson",
+        micro_region=region,
+        status=PlaceCandidate.STATUS.MATCHED,
+        match_score=95,
+    )
+    _drop_while_scoring(monkeypatch, candidate)
+    _run(monkeypatch, tmp_path, [], "--commit")
+    candidate.refresh_from_db()
+    assert candidate.status == PlaceCandidate.STATUS.DROPPED
+    assert _counts()["rescored"] == 0
 
 
 def test_an_approved_place_keeps_its_rename_and_takes_the_new_point(

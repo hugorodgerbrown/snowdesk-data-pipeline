@@ -50,6 +50,7 @@ from typing import Any
 
 from django.core.management.base import CommandError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.core.command_iteration import countdown, iterate_rows
 from apps.core.command_register import RegisteredCommand
@@ -96,6 +97,25 @@ def _assign(instance: Any, values: dict[str, Any]) -> list[str]:
     for name in changed:
         setattr(instance, name, values[name])
     return changed
+
+
+def _save_if_status(candidate: PlaceCandidate, status: str, changed: list[str]) -> bool:
+    """Write ``changed`` only while the candidate still has the status it was read with.
+
+    A staff review can approve or drop a candidate while an import runs. The
+    write is conditional on the status the import read, so it never puts a
+    reviewed candidate back to pending or matched.
+
+    Returns:
+        Whether the row was written.
+
+    """
+    values = {name: getattr(candidate, name) for name in changed}
+    return bool(
+        PlaceCandidate.objects.filter(pk=candidate.pk, status=status).update(
+            **values, updated_at=timezone.now()
+        )
+    )
 
 
 def _scored(match: pc.Match) -> dict[str, Any]:
@@ -227,13 +247,13 @@ class Command(RegisteredCommand):
                 candidate.save(update_fields=[*changed, "updated_at"])
             moved = self._refresh_place(candidate.location_id, row)
             return "approved_updated" if changed or moved else "approved_unchanged"
+        status = candidate.status
         match = pc.match_score(
             row.name, row.alt_names, (row.latitude, row.longitude), resorts
         )
         changed = _assign(candidate, {**values, **_scored(match)})
-        if not changed:
+        if not changed or not _save_if_status(candidate, status, changed):
             return "unchanged"
-        candidate.save(update_fields=[*changed, "updated_at"])
         return "updated"
 
     def _refresh_place(self, location_id: int | None, row: pc.CandidateRow) -> bool:
@@ -292,7 +312,7 @@ class Command(RegisteredCommand):
                 (candidate.latitude, candidate.longitude),
                 resorts,
             )
+            status = candidate.status
             changed = _assign(candidate, _scored(match))
-            if changed:
-                candidate.save(update_fields=[*changed, "updated_at"])
+            if changed and _save_if_status(candidate, status, changed):
                 counts["rescored"] += 1
