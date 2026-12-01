@@ -912,7 +912,9 @@ def _build_weather_payload(
         ``fetched_at`` across the rows, or ``None`` when there are none.
 
     """
-    locations = list(Location.objects.public().order_by("id"))
+    # SNOW-1608: ``fetched()`` — a listed place is public but has no weather
+    # of its own, so it has no symbol on the weather layer.
+    locations = list(Location.objects.fetched().order_by("id"))
     week: dict[int, list[Weather]] = defaultdict(list)
     for row in (
         Weather.objects.filter(location__in=locations)

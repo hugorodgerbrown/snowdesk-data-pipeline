@@ -422,6 +422,8 @@ class TestWrittenShape:
         ResortLocationFactory.create()
         FavouriteFactory.create()
         FieldObservationFactory.create()
+        # SNOW-1608: a listed place borrows; it is never a fetch target.
+        LocationFactory.create(place=True)
         today = timezone.localdate()
         days = _window(today, 2)
         payload = {"daily": _daily(days), "hourly": _hourly(days)}
@@ -429,8 +431,8 @@ class TestWrittenShape:
         with mock.patch("requests.get", return_value=_response(payload)) as get:
             counts = fetch_all_locations(today, commit=True)
 
-        # The resort's location only — a favourite's and an observation's
-        # are excluded.
+        # The resort's location only — a favourite's, an observation's and
+        # a listed place's are excluded.
         assert get.call_count == 1
         assert counts["created"] == 2
 
