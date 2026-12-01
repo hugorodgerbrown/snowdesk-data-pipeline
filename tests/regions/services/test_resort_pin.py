@@ -100,6 +100,61 @@ class TestPlacingAPin:
         assert location in Location.objects.active()
 
 
+class TestCuratingAPlace:
+    """SNOW-1608: ``place=`` adopts a listed place as the pin, by identity."""
+
+    def test_place_is_adopted_as_the_pin(self) -> None:
+        """The very row becomes the pin, at its own coordinate, and is fetched."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        resort = ResortFactory.create()
+
+        location = set_resort_pin(resort, None, None, place=place)
+
+        resort.refresh_from_db()
+        assert location == place
+        assert resort.location == place
+        assert (resort.latitude, resort.longitude) == (46.2, 7.3)
+        assert place in Location.objects.fetched()
+        assert place not in Location.objects.places()
+        assert Location.objects.count() == 1
+
+    def test_without_place_a_place_at_the_point_is_never_adopted(self) -> None:
+        """A named place at exactly the coordinate stays a place."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        resort = ResortFactory.create()
+
+        location = set_resort_pin(resort, 46.2, 7.3)
+
+        assert location is not None and location.pk != place.pk
+        assert place in Location.objects.places()
+
+    def test_a_nearby_place_is_never_taken(self) -> None:
+        """A different named place beside the pin is left alone."""
+        place = LocationFactory.create(place=True, latitude=46.2001, longitude=7.3)
+        resort = ResortFactory.create()
+
+        location = set_resort_pin(resort, 46.2, 7.3)
+
+        assert location is not None and location.pk != place.pk
+        assert place in Location.objects.places()
+
+    def test_a_row_that_is_not_a_place_is_refused(self) -> None:
+        """Only an uncurated listed place may be named."""
+        resort = ResortFactory.create()
+        curated = ResortLocationFactory.create().location
+
+        with pytest.raises(ValueError, match="not a listed place"):
+            set_resort_pin(resort, None, None, place=curated)
+
+    def test_another_coordinate_is_refused(self) -> None:
+        """A place is pinned where it is."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        resort = ResortFactory.create()
+
+        with pytest.raises(ValueError, match="own coordinate"):
+            set_resort_pin(resort, 46.0, 7.0, place=place)
+
+
 class TestMovingAPin:
     """A moved pin corrects the same row, so its weather stays attached."""
 
