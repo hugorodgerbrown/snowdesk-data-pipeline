@@ -843,6 +843,9 @@ writes below.
 | `next_place_candidates` | The next batch (50 by default) of pending place candidates in a micro-, sub- or major region: name, point, region, nearest lift, match score, band and reason, plus the counts still left and left out (SNOW-1609) — see [Place tools](#place-tools) |
 | `list_excluded_place_candidates` | The candidates in a region left out as matching a resort (90+), each with the resort, its score and the reason |
 | `review_place_candidates` | **Writes.** Approves, renames or drops a batch of place candidates; an approval lists the place — preview, then commit |
+| `list_place_suggestions` | Readers' suggestions for places (open by default, or checked / rejected), newest first, each with its place, fact, value, source and sender (SNOW-1610) — see [Place tools](#place-tools) |
+| `check_place_suggestion` | **Writes.** Checks one suggestion: the fact's checked value, or a "Not a ski village?" that takes the place off the list — preview, then commit |
+| `reject_place_suggestion` | **Writes.** Rejects one suggestion; it leaves the sheet and its sender is emailed — preview, then commit |
 
 ### The waffle setters
 
@@ -979,6 +982,31 @@ curates: public and searchable, but it buys no weather fetch.
   Refused rows are listed with their reason; the rest go ahead, in one
   transaction. `remove_place` on an imported place drops its candidate, so a
   refresh never lists it again.
+
+**Reviewing readers' suggestions** (SNOW-1610,
+[why](decisions/place-suggestions-are-unchecked-until-staff-check-them.md)).
+A signed-in reader suggests a place's lifts, base or top lift height,
+website or why it matters from its sheet, or says it is not a ski village;
+the suggestion shows at once as unchecked. Three tools decide them, through
+`apps.locations.services.place_suggestions` as the admin's Check and Reject
+actions do.
+
+- **`list_place_suggestions`** — an optional `status` (`open`, the default;
+  `checked`; `rejected`) and `limit`. Read-only. Each row has its
+  `suggestion_id`, `place`, `short_id`, `field` and `fact`, `value` as the
+  sheet shows it, `source`, `sender` (the account's email; staff only) and
+  `status`.
+- **`check_place_suggestion`** — `suggestion_id`, `source` and `commit`.
+  The preview says what the sheet will show ("From skiers · checked",
+  Described lit for a first fact; for a removal, that the place leaves
+  search and the map, and how many readers keep it as a pin). Refused when
+  the fact already has a checked value, the place is now a resort or has
+  been removed, or the suggestion is decided. A checked removal clears
+  `listed` through `unlist_place`, the step `remove_place` takes.
+- **`reject_place_suggestion`** — the same arguments. The suggestion leaves
+  the sheet and its sender is emailed; the `source` is recorded, never sent.
+- Each decision records one `LogEntry` on the suggestion against the staff
+  account, with the source; a checked removal records one on the place too.
 
 ### Running commands
 
