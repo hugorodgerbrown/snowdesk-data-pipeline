@@ -12,6 +12,9 @@ Two registrations plus one inline:
   Fort is referenced by four resorts before trying to delete it.
 * ``ResortLocationAdmin`` — the links in their own right, filterable by
   role, for auditing which resorts still have no top.
+* ``PlaceCandidateAdmin`` — the place-candidate review queue (SNOW-1609),
+  read-mostly: staff decide in chat through the ops tools, and the admin is
+  where a decision is checked or undone by hand.
 * ``ResortLocationInline`` — exported for ``apps/regions/admin.py`` to hang
   off ``ResortAdmin``, so a curator opens Verbier and adds its village and
   its top without leaving the page. It lives here, beside the model it
@@ -47,7 +50,7 @@ from django.http import HttpRequest
 from apps.locations.services.prime import enqueue_location_prime
 from apps.weather.services import backfill
 
-from .models import Location, ResortLocation
+from .models import Location, PlaceCandidate, ResortLocation
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +196,7 @@ class LocationAdmin(admin.ModelAdmin):
     # Empty-name rows are the anonymous ones minted from favourites and
     # observations; ordering by name puts the curated estate together.
     ordering = ["name", "-created_at"]
-    search_fields = ["name"]
+    search_fields = ["name", "osm_id"]
     inlines = [ResortLocationForLocationInline]
     readonly_fields = [
         "id",
@@ -202,7 +205,7 @@ class LocationAdmin(admin.ModelAdmin):
         "updated_at",
     ]
     fieldsets = (
-        (None, {"fields": ("name", "kind", "listed")}),
+        (None, {"fields": ("name", "kind", "listed", "alt_names", "osm_id")}),
         ("Position", {"fields": ("latitude", "longitude")}),
         (
             "Resolved out-of-band",
@@ -397,3 +400,37 @@ class ResortLocationAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
         if not change or "location" in form.changed_data:
             enqueue_location_prime(obj.location)
+
+
+@admin.register(PlaceCandidate)
+class PlaceCandidateAdmin(admin.ModelAdmin):
+    """Admin view for PlaceCandidate — the place review queue (SNOW-1609)."""
+
+    list_display = [
+        "name",
+        "osm_id",
+        "settlement",
+        "micro_region",
+        "status",
+        "match_score",
+        "matched_resort",
+        "nearest_lift_m",
+    ]
+    list_filter = ["status", "settlement"]
+    search_fields = ["name", "osm_id", "micro_region__region_id"]
+    ordering = ["micro_region__region_id", "name"]
+    list_select_related = ["micro_region", "matched_resort"]
+    autocomplete_fields = ["matched_resort", "location"]
+    raw_id_fields = ["micro_region"]
+    readonly_fields = ["id", "uuid", "created_at", "updated_at"]
+    fieldsets = (
+        (None, {"fields": ("name", "osm_id", "settlement", "alt_names", "status")}),
+        ("Position", {"fields": ("latitude", "longitude", "micro_region")}),
+        (
+            "Why it is a candidate",
+            {"fields": ("qualified_by", "nearest_lift_name", "nearest_lift_m")},
+        ),
+        ("Resort match", {"fields": ("match_score", "matched_resort", "match_reason")}),
+        ("Listed as", {"fields": ("location",)}),
+        ("Metadata", {"fields": ("id", "uuid", "created_at", "updated_at")}),
+    )

@@ -65,7 +65,7 @@ from apps.ingest.models import (
     SourceWeather,
     content_hash,
 )
-from apps.locations.models import Location, ResortLocation
+from apps.locations.models import Location, PlaceCandidate, ResortLocation
 from apps.map.models import Map3dDeviceTest
 from apps.observations.models import FieldObservation
 from apps.regions.models import (
@@ -698,6 +698,38 @@ class LocationFactory(factory.django.DjangoModelFactory[Location]):
     kind = Location.KIND.PEAK
     latitude = 46.1
     longitude = 7.4
+    # SNOW-1609: set on a place approved from the candidate list only.
+    osm_id = None
+    alt_names = factory.LazyFunction(list)
+
+
+class PlaceCandidateFactory(factory.django.DjangoModelFactory[PlaceCandidate]):
+    """
+    Factory for PlaceCandidate instances (SNOW-1609).
+
+    Defaults to a pending village with no resort match, in a fresh Swiss
+    micro-region. The point is inside ``_SQUARE``-style test polygons
+    (46.2 N, 7.2 E) so a test that gives its region a boundary can reuse it.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = PlaceCandidate
+
+    osm_id = factory.Sequence(lambda n: f"node/{1000 + n}")
+    name = factory.Sequence(lambda n: f"Village {n}")
+    alt_names = factory.LazyFunction(list)
+    latitude = 46.2
+    longitude = 7.2
+    settlement = PlaceCandidate.SETTLEMENT.VILLAGE
+    qualified_by = "lift within 300 m"
+    nearest_lift_name = "Télécabine"
+    nearest_lift_m = 300
+    micro_region = factory.SubFactory(MicroRegionFactory)
+    status = PlaceCandidate.STATUS.PENDING
+    match_score = 0
+    match_reason = ""
 
 
 class ResortLocationFactory(factory.django.DjangoModelFactory[ResortLocation]):

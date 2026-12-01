@@ -12,6 +12,9 @@ Defines the two models that make ``Location`` the domain primitive
   sharing falls out of the model rather than needing a table to express it.
 * ``ResortLocation`` — the explicit through model joining a ``Resort`` to its
   locations, carrying the ``role`` each plays *for that resort*.
+* ``PlaceCandidate`` — a village from OpenStreetMap waiting for staff to
+  approve or drop it as a listed place (SNOW-1609). Operations data, never
+  synced; an approved one points at the ``Location`` it became.
 
 **A row exists for a place we keep.** A transient coordinate — a live GPS
 fix, a GPX trackpoint — is resolved *against* locations without minting one.
@@ -510,6 +513,27 @@ class Location(BaseModel):
             "square it names cannot move."
         ),
     )
+    osm_id = models.CharField(
+        max_length=32,
+        null=True,
+        blank=True,
+        unique=True,
+        help_text=(
+            "The OpenStreetMap element this place was imported from, e.g. "
+            "'node/123' (SNOW-1609). Set on a place approved from the "
+            "candidate list, so a refresh updates it rather than listing it "
+            "twice; null on every other row."
+        ),
+    )
+    alt_names = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Other names search finds this place by — 'Sankt Anton am "
+            "Arlberg' for St. Anton — from OpenStreetMap and GeoNames "
+            "(SNOW-1609). A list of strings; empty for most rows."
+        ),
+    )
     objects = LocationQuerySet.as_manager()
 
     class Meta(BaseModel.Meta):
@@ -829,6 +853,186 @@ class ResortLocation(BaseModel):
 
         """
         return f"{self.resort} -> {self.location} [{self.role}]"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# PlaceCandidate
+# ---------------------------------------------------------------------------
+
+
+class PlaceCandidateQuerySet(models.QuerySet["PlaceCandidate"]):
+    """Custom queryset for PlaceCandidate."""
+
+    def pending(self) -> "PlaceCandidateQuerySet":
+        """Return the candidates waiting for a decision."""
+        return self.filter(status=PlaceCandidate.STATUS.PENDING)
+
+    def excluded(self) -> "PlaceCandidateQuerySet":
+        """Return the candidates left out because they match a resort (90+)."""
+        return self.filter(status=PlaceCandidate.STATUS.MATCHED)
+
+    def in_region(self, region_id: str) -> "PlaceCandidateQuerySet":
+        """Return the candidates in a micro-, sub- or major region.
+
+        Args:
+            region_id: A micro-region id (``CH-4115``), a sub-region prefix
+                (``CH-41``) or a major-region prefix (``CH-4``).
+
+        Returns:
+            The candidates whose ``micro_region`` lies in it.
+
+        """
+        return self.filter(
+            models.Q(micro_region__region_id__iexact=region_id)
+            | models.Q(micro_region__subregion__prefix__iexact=region_id)
+            | models.Q(micro_region__subregion__major__prefix__iexact=region_id)
+        )
+
+
+class PlaceCandidate(BaseModel):
+    """A village from OpenStreetMap, waiting to be listed as a place (SNOW-1609).
+
+    The review queue behind the bulk import of ski villages. Each row is one
+    OpenStreetMap settlement from ``apps/locations/data/place_candidates.tsv``
+    (built offline by ``build_place_candidates``, loaded by
+    ``import_place_candidates``), with its avalanche region, the nearest
+    lift and how sure we are that it is already one of our resorts. Staff
+    approve, rename or drop it from chat with the ops tools in
+    ``apps.mcp_server.place_tools``; an approved one becomes a listed
+    ``Location`` and keeps a link to it.
+
+    **Operations data, never synced.** The queue is this instance's own; the
+    places it produces travel in the feeds as any listed ``Location`` does.
+
+    The country is the region's (``micro_region → subregion → major``), as
+    ``Location.place_country`` reads it, so it is not stored.
+
+    See docs/decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md.
+    """
+
+    class SETTLEMENT(models.TextChoices):
+        """The OpenStreetMap ``place`` value the candidate carries."""
+
+        TOWN = "TOWN", "Town"
+        VILLAGE = "VILLAGE", "Village"
+        HAMLET = "HAMLET", "Hamlet"
+
+    class STATUS(models.TextChoices):
+        """Where the candidate is in review.
+
+        ``PENDING``  — waiting for staff; shown in a batch.
+        ``APPROVED`` — listed as a place; ``location`` is the row it became.
+        ``DROPPED``  — staff said no. Never listed, and a refresh keeps it so.
+        ``MATCHED``  — scored 90 or above against a resort, so left out of
+        the batches; staff can still approve it with an override.
+        """
+
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        DROPPED = "DROPPED", "Dropped"
+        MATCHED = "MATCHED", "Matched resort"
+
+    osm_id = models.CharField(
+        max_length=32,
+        unique=True,
+        help_text="The OpenStreetMap element, e.g. 'node/123'. The upsert key.",
+    )
+    name = models.CharField(
+        max_length=120,
+        help_text="The OpenStreetMap name, as the file carries it.",
+    )
+    alt_names = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Alternate names from OpenStreetMap and GeoNames.",
+    )
+    latitude = models.FloatField(help_text="WGS-84 latitude of the OSM point.")
+    longitude = models.FloatField(help_text="WGS-84 longitude of the OSM point.")
+    settlement = models.CharField(
+        max_length=8,
+        choices=SETTLEMENT.choices,
+        help_text="Town, village or hamlet, from the OSM place tag.",
+    )
+    qualified_by = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="Why it is a candidate, e.g. 'lift within 340 m'.",
+    )
+    nearest_lift_name = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="The nearest aerialway station within 10 km; blank for none.",
+    )
+    nearest_lift_m = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="How far that station is, in metres; null for none.",
+    )
+    micro_region = models.ForeignKey(
+        "regions.MicroRegion",
+        on_delete=models.PROTECT,
+        related_name="place_candidates",
+        help_text="The avalanche region the point lies in, set at import.",
+    )
+    status = models.CharField(
+        max_length=8,
+        choices=STATUS.choices,
+        default=STATUS.PENDING,
+        help_text="Where the candidate is in review.",
+    )
+    match_score = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "0–100: how sure we are it is already one of our resorts. 90+ is "
+            "left out; 60–89 is Likely; 25–59 Possible; below 25 new."
+        ),
+    )
+    matched_resort = models.ForeignKey(
+        "regions.Resort",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_candidates",
+        help_text="The resort the score is against; null below any match.",
+    )
+    match_reason = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="The score's reason in words, e.g. \"Shares 'Saas', 2.9 km …\".",
+    )
+    location = models.ForeignKey(
+        Location,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_candidates",
+        help_text="The listed place an approved candidate became.",
+    )
+
+    objects = PlaceCandidateQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+
+    def to_string(self) -> str:
+        """Return a concise human-readable description of this candidate.
+
+        Format: ``Bruson node/123 (Village) [PENDING 12]``
+
+        Returns:
+            The description.
+
+        """
+        return (
+            f"{self.name} {self.osm_id} ({self.get_settlement_display()}) "
+            f"[{self.status} {self.match_score}]"
+        )
 
     def __str__(self) -> str:
         """Return a human-readable representation."""
